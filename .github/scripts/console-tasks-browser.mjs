@@ -1032,6 +1032,15 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await evaluate("document.activeElement.blur()");
 			await until("document.querySelector('#p-wkc-ask [data-came]') !== null", `${at}: a live update`);
 			assert.deepEqual([await evaluate(`document.querySelector(${JSON.stringify(field)}).value`), await waits(), await folds()], ["it's $(id)", "false/true,false/true", Array(7).fill(true).join()], `${at}: what was filled in and opened is kept through it`);
+			// Nor does one take a key from a person who is typing in it: the box is drawn anew with the focus and the place in it.
+			const typed = "shop-test-new-4f21", key = async (ch) => { await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: ch, text: ch }); await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: ch }); };
+			await fill("x");
+			await evaluate(`document.querySelector(${JSON.stringify(field)}).select()`);
+			for (const [i, ch] of [...typed].entries()) {
+				if (i % 6 === 3) { server.push("p-wkc-ask", `${panelOf("task-todo-steps", "p-wkc-ask")}<span data-typing="${i}" hidden></span>`); await until(`document.querySelector('#p-wkc-ask [data-typing="${i}"]') !== null`, `${at}: an update while a person types`); }
+				await key(ch);
+			}
+			assert.deepEqual([await evaluate(`document.querySelector(${JSON.stringify(field)}).value`), await evaluate(`document.activeElement === document.querySelector(${JSON.stringify(field)})`), await copiedOf(4)], [typed, true, `aws iam list-role-policies --role-name ${typed}`], `${at}: every key a person typed is in it`);
 			await fill(" ");
 			assert.equal(await waits(), "true/false,true/false", `${at}: a space alone is no value`);
 			assert.deepEqual(server.requests.slice(sent).filter((r) => r.method === "POST"), [], `${at}: a value goes nowhere`);

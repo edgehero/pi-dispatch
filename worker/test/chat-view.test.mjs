@@ -804,6 +804,19 @@ test("a note under an order is of who wrote it in the terminal too, whoever gave
 	assert.equal(said({ moved: { at: 2, by: "sam" }, note: "the shop says Wednesday", noteBy: "sam" }), "Ordered by ops until 2026-12-20, a day sam moved it to. Note by sam: the shop says Wednesday");
 });
 
+test("issue #1743: where the window is too narrow for a command it says so and how wide to make it, and a line that goes on is set in", () => {
+	const command = "rm -rf /srv/shop/releases/2025-11-03 /srv/shop/releases/2025-11-04-canary/tmp/old\nls";
+	const todo = { steps: [{ text: "Clear", where: { kind: "computer", name: "mini2, in Terminal" }, command, done: false }] };
+	const wide = [...command.split("\n")[0]].length;
+	assert.ok(todoLines(todo, { width: wide }).includes(`\n\n${command}\n`));
+	assert.ok(todoLines(todo, { width: wide }).includes("On mini2, in Terminal"));
+	const narrow = todoLines(todo, { width: 50 }).split("\n");
+	const at = narrow.findIndex((line) => line.startsWith("rm -rf"));
+	assert.ok(narrow[at - 2].includes("Do not copy it here") && narrow[at - 2].includes(`${wide + 2} columns wide`), narrow[at - 2]);
+	assert.ok(narrow[at].length === 50 && narrow[at + 1].startsWith("    ") && narrow[at + 2] === "ls", JSON.stringify(narrow.slice(at, at + 3)));
+	assert.equal(narrow[at] + narrow[at + 1].slice(4), command.split("\n")[0], "nothing of it is lost");
+});
+
 test("issue #1743: a step in the terminal has its command on lines of its own, with nothing before them", () => {
 	const command = "for name in A B; do\n  op read \"$name\"\ndone";
 	const lines = todoLines({ steps: [
@@ -815,7 +828,7 @@ test("issue #1743: a step in the terminal has its command on lines of its own, w
 		{ text: "Set it", where: { kind: "computer", name: "Terminal" }, command: "x [redacted]", lost: "command", done: false },
 	] }).split("\n");
 	assert.equal(lines.slice(3, 8).join("\n"), `\n${command}\n`);
-	for (const said of ["1. [x] Copy both (ada)", "   On your computer, in Terminal", "   The same as docs/live-test.md, lines 12 to 14", "   pi wrote this. No file on main has it, so read it before you run it.", '   If "It is not there", type /over 2', "   Put what step 2 showed (The name you see) in place of {role}, inside single quotes.", "drop --name {role}", "   Careful: One right", "   To: a@b.example", "   Subject: Days", "Hello,", "Which days?", "   With list.csv, from the task's page in the console", "   5.2 Pull the tray", "   The manual: https://ups.example/m", "   Changes: 2 secrets", "   Then: Both names", "   It looked like it held a key, so pi-dispatch never kept that part. It would not work like this."]) assert.ok(lines.includes(said), said);
+	for (const said of ["1. [x] Copy both (ada)", "   On your computer, in Terminal", "   The same as docs/live-test.md, lines 12 to 14", "   pi wrote this. No file of the project has it, so read it before you run it.", '   If "It is not there", type /over 2', "   Put what step 2 showed (The name you see) in place of {role}, inside single quotes.", "drop --name {role}", "   Careful: One right", "   To: a@b.example", "   Subject: Days", "Hello,", "Which days?", "   With list.csv, from the task's page in the console", "   5.2 Pull the tray", "   The manual: https://ups.example/m", "   Changes: 2 secrets", "   Then: Both names", "   It looked like it held a key, so pi-dispatch never kept that part. It would not work like this."]) assert.ok(lines.includes(said), said);
 	const over = todoLines({ steps: [{ text: "Look for it", over: "It is not there", done: true, by: "ops", skip: 1 }, { text: "Delete it", done: true, by: "ops", skip: 1 }] });
 	assert.match(over, /1\. \[-\] Look for it \(ops: It is not there\)\n2\. \[-\] Delete it \(not needed since step 1\)/);
 });

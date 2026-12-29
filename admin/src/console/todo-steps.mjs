@@ -41,17 +41,20 @@ export const STEP_WORDS = Object.freeze({
   lostCommand: "It looked like a key, so pi-dispatch never kept it. There is no Copy, since this would not work.",
   lostOpen: "Its address held what looked like a key, so pi-dispatch never kept it.",
   lostMessage: "A part of it looked like a key, so pi-dispatch never kept that. Read it whole before you write it yourself.",
-  piWrote: "pi wrote this. No file on main has it, so read it before you run it.",
+  piWrote: "pi wrote this. No file of the project has it, so read it before you run it.",
   waits: "Copy waits for what you fill in at",
   same: "The same as",
   mail: "Open in your mail",
   copyText: "Copy the text",
   phone: "Needs your computer, in",
+  phoneOther: "Needs",
   notNeeded: "Not needed",
   evening: "Remind me at",
   another: "Another time",
   phoneSays: "A step for a page works here. The one for your computer waits, and stands on the same page there.",
   phoneOnly: "The step for your computer waits, and stands on the same page there.",
+  phoneSaysMany: "A step for a page works here. The ones for your computer wait, and stand on the same page there.",
+  phoneOnlyMany: "The steps for your computer wait, and stand on the same page there.",
   folds: Object.freeze({ computer: "Show the command", page: "Show the page", message: "Show the message", place: "Show the step" }),
 });
 
@@ -83,13 +86,14 @@ function forgeHostOf(stands, env) {
   return base === null ? null : new URL(base).host;
 }
 
-const button = (label, icon, attrs = null) => html`<button class="btn btn--sm" type="button"${attrs}>${ui.icon(icon, { size: "sm" })}<span>${label}</span></button>`;
+/** `of` names the step for a screen reader, which hears one button like the next where several steps have one. */
+const button = (label, icon, attrs = null, of = null) => html`<button class="btn btn--sm" type="button"${attrs}>${ui.icon(icon, { size: "sm" })}<span>${label}</span>${of === null ? null : html`<span class="sr"> ${of}</span>`}</button>`;
 
 /**
  * A command, whole: each line an element of its own. A line that does not fit goes on under itself, further in, so nobody takes its second
- * half for a line of its own. `shown` is what earlier steps show, name to its step and label.
+ * half for a line of its own. `shown` is what earlier steps show, name to its step and label, and `n` the step's own number.
  */
-function commandHtml(step, shown) {
+function commandHtml(step, shown, n) {
   const { command } = step;
   const lost = step.lost === "command";
   const places = lost ? [] : requestCommandPlaces(command, [...shown.keys()]);
@@ -109,7 +113,7 @@ function commandHtml(step, shown) {
     return html`<span>${bits}${text.slice(last)}</span>`;
   };
   const lines = command.split("\n").map(line);
-  const box = html`<div class="do-c${lost ? " do-c--off" : lines.length === 1 ? " do-c--1" : ""}" data-do-command><pre tabindex="0" role="region" aria-label="${STEP_WORDS.command}">${lines}</pre>${lost ? null : button(STEP_WORDS.copy, "layers", html` data-do-copy disabled`)}</div>`;
+  const box = html`<div class="do-c${lost ? " do-c--off" : lines.length === 1 ? " do-c--1" : ""}" data-do-command><pre tabindex="0" role="region" aria-label="${STEP_WORDS.command} of step ${String(n)}">${lines}</pre>${lost ? null : button(STEP_WORDS.copy, "layers", html` data-do-copy disabled`, `the command of step ${n}`)}</div>`;
   const needs = [...new Set(places.map((p) => p.name))].map((name) => shown.get(name));
   const waits = needs.length === 0 ? null : html`<p class="do-f" data-do-waits>${STEP_WORDS.waits} ${needs.map((s, i) => `${i === 0 ? "" : " and "}step ${s.n}`).join("")}.</p>`;
   return html`${box}${lost ? html`<p class="do-f">${STEP_WORDS.lostCommand}</p>` : waits}`;
@@ -215,8 +219,13 @@ function elsewhereHtml(step, points, { said = null, button: asks = null }, forge
 
 /** Whether every step is ticked, or was over already: Done is what a person says next. */
 export const todoAllDone = (todo) => Array.isArray(todo?.steps) && todo.steps.length > 0 && todo.steps.every((step) => step.done === true);
-/** Whether a step that is still to do needs a computer. */
-export const todoNeedsComputer = (todo) => Array.isArray(todo?.steps) && todo.steps.some((step) => step.done !== true && step.where?.kind === "computer");
+/** How many steps that are still to do need a computer. */
+export const todoNeedsComputer = (todo) => (Array.isArray(todo?.steps) ? todo.steps.filter((step) => step.done !== true && step.where?.kind === "computer").length : 0);
+/** How far the steps are, in words: one that nobody had to do is not said to be done. */
+export function todoDoneText(steps) {
+  const none = steps.filter((step, i) => step.skip !== undefined && step.skip !== i + 1).length;
+  return `${steps.filter((step) => step.done).length - none} of ${steps.length} done${none === 0 ? "" : `, ${none} not needed`}`;
+}
 
 /**
  * The steps in order, as boxes a person ticks where `act` says this console takes it, else as they stand. Each box is a form of its own,
@@ -228,7 +237,9 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
   if (steps.length === 0) return null;
   const stands = todo.stands ?? null;
   const forgeHost = forgeHostOf(stands, env);
-  const said = `${steps.filter((step) => step.done).length} of ${steps.length} done`;
+  const said = todoDoneText(steps);
+  // What a step shows is asked for on this page alone and gone once it is read again: a ticked step whose box a later command waits for stays open.
+  const waited = (step, i) => step.value !== undefined && steps.some((later, k) => k > i && later.done !== true && typeof later.command === "string" && later.lost !== "command" && requestCommandPlaces(later.command, [step.value.name]).length > 0);
   const idsOf = (n) => html`<input type="hidden" name="questionId" value="${question.id}"><input type="hidden" name="generation" value="${String(question.generation)}" data-type="int"><input type="hidden" name="steps" value="${String(n)}" data-type="int">`;
   const shown = new Map();
   const [firstWanted] = stepsWanted(todo);
@@ -242,25 +253,25 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
     const label = html`<label class="do-t"><input type="checkbox"${step.done ? html` checked` : null}${act ? html` data-answerer-control` : null} disabled>${title}</label>`;
     const head = skipped ? html`<p class="do-t">${title}</p>` : act ? html`<form class="act" data-action="todo-tick" data-tick autocomplete="off">${idsOf(n)}${label}</form>` : label;
     const state = skipped ? html`<span>${STEP_WORDS.notNeeded}, since step ${String(step.skip)} was over already</span>` : step.skip === n ? html`<span>${step.over ?? "It was over already"}</span>` : null;
-    const place = kind === null ? null : html`${ui.icon(GLYPHS[kind] ?? "box", { size: "sm" })}${kind === "computer" ? html`<span class="do-w__d">${todoWhereText(step.where)}</span><span class="do-w__p">${STEP_WORDS.phone} ${step.where.name}</span>` : html`<span>${todoWhereText(step.where)}</span>`}`;
+    const place = kind === null ? null : html`${ui.icon(GLYPHS[kind] ?? "box", { size: "sm" })}${kind === "computer" ? html`<span class="do-w__d">${todoWhereText(step.where)}</span><span class="do-w__p">${/^\S+, in \S/.test(step.where.name) ? STEP_WORDS.phoneOther : STEP_WORDS.phone} ${step.where.name}</span>` : html`<span>${todoWhereText(step.where)}</span>`}`;
     const where = place === null && state === null && by === null ? null : html`<p class="do-w">${place}${state}${by}</p>`;
     const points = stepPointsAt(step, stands, env);
     const note = [...(step.changes === undefined ? [] : [/^(?:it|this|that)\b/i.test(step.changes) ? sentence(step.changes) : `It changes ${sentence(step.changes).replace(/^./, step.changes.charAt(0))}`]), ...(step.then === undefined ? [] : [sentence(step.then)])].join(" ");
     const body = [
       step.deletes === undefined ? null : html`<p class="do-f do-f--warn">${ui.icon("attention", { size: "sm" })}<span>${sentence(step.deletes)}</span></p>`,
-      step.command === undefined ? null : commandHtml(step, shown),
+      step.command === undefined ? null : commandHtml(step, shown, n),
       sourceHtml(step, stands, env),
       step.message === undefined ? null : messageHtml(step, stands),
       step.parts === undefined ? null : html`<ol class="rq-ol">${step.parts.map((part) => html`<li>${codeOf(part)}</li>`)}</ol>`,
       openHtml(step, forgeHost),
-      step.value === undefined ? null : html`<label class="field do-v"><span class="field__l">${step.value.label}</span><input class="input" type="text" data-do-value="${step.value.name}" autocomplete="off" spellcheck="false" maxlength="300"></label>`,
+      step.value === undefined ? null : html`<label class="field do-v"><span class="field__l">${step.value.label}</span><input class="input" type="text" data-do-value="${step.value.name}" data-do-asks="${step.value.label}" autocomplete="off" spellcheck="false" maxlength="300"></label>`,
       note === "" ? null : html`<p class="do-n">${codeOf(note)}</p>`,
       elsewhereHtml(step, points, n === firstWanted ? askHtml(question, todo, act) : {}, forgeHost),
       step.over === undefined || step.done || !act ? null : html`<form class="act tk__acts" data-action="todo-tick" data-tick data-do-over autocomplete="off">${idsOf(n)}<input type="hidden" name="over" value="true" data-type="json"><button class="btn btn--sm" type="button" data-answerer-control disabled>${ui.icon("done", { size: "sm" })}<span>${step.over}</span></button></form>`,
     ].filter((part) => part !== null);
     if (step.value !== undefined) shown.set(step.value.name, { n, label: step.value.label });
     // What a step holds folds away once it is ticked, and on a phone where it needs a computer: the script closes that one there.
-    const fold = body.length === 0 ? null : html`<details class="do-d"${step.done ? null : html` open`} data-do-fold="${String(n)}"><summary>${STEP_WORDS.folds[kind] ?? STEP_WORDS.folds.place}</summary><div class="do-b">${body}</div></details>`;
+    const fold = body.length === 0 ? null : html`<details class="do-d"${step.done && !waited(step, i) ? null : html` open`} data-do-fold="${String(n)}"><summary>${STEP_WORDS.folds[kind] ?? STEP_WORDS.folds.place}</summary><div class="do-b">${body}</div></details>`;
     return html`<li class="do-s${step.done ? " do-s--done" : ""}${kind === "computer" ? " do-s--pc" : ""}${skipped ? " do-s--no" : ""}">${head}${where}${fold}</li>`;
   };
   return html`<ol class="do" aria-label="Steps, ${said}">${steps.map(row)}</ol><p class="do-p" data-todo-said${todoAllDone(todo) ? html` data-todo-all` : null}>${said}${full ? ` · ${author ?? "the agent"}` : null}</p>${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;

@@ -79,7 +79,7 @@ import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { todoRecordHeld, todoReportText } from "@edgehero/pi-dispatch/question-todo";
-import { todoDayText, todoUntilText } from "./todo-part.mjs";
+import { todoDayText, todoUntilHtml, todoUntilText } from "./todo-part.mjs";
 import { todoStepsInner } from "./todo-steps.mjs";
 import { outcomeKey, recordReason } from "../words.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
@@ -1927,6 +1927,8 @@ const stepsHtmlOf = async ({ id, generation, resident = null }, todo, ctx) => {
   return { row: steps(false), full: steps(true) };
 };
 /** What a hold's lines call its end: a day, or the time somebody asked for (issue #1743). */
+/** A preview's line that names until when one waits: a time of a day stands on the page as the reader's own clock says it. */
+const untilLine = (at, before, after = "") => (at % 86_400_000 === 0 ? `${before}${todoUntilText(at)}${after}` : { text: `${before}${todoUntilText(at)}${after}`, bar: html`${before}${todoUntilHtml(at)}${after}` });
 const untilWord = (p) => (p.until % 86_400_000 === 0 ? "that day" : "then");
 /** Issue #1462: a To do as a preview names it: on its item, or the one an always-on automation asked on its page. */
 const todoNamed = (p) => (typeof p.resident === "string" ? `the To do ${p.resident} asked` : `the To do on ${shortItem(p.target)}`);
@@ -1973,7 +1975,9 @@ const todoChange = (name, change, read, words) => ({
     if (said?.unchanged !== undefined && said.todo) return { unchanged: String(said.unchanged), extra: { stepsHtml: await stepsHtmlOf(said, said.todo, ctx) } };
     const got = planned(said);
     if (!got.plan) return got;
-    return { target: got.plan.id, payload: { plan: got.plan }, summary: [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`], ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
+    // A line with a time in it is `{ text, bar }`: the page's own says it on the reader's clock.
+    const lines = [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`];
+    return { target: got.plan.id, payload: { plan: got.plan }, summary: lines.map((l) => (typeof l === "string" ? l : l.text)), ...(lines.some((l) => typeof l !== "string") ? { barLines: lines.map((l) => (typeof l === "string" ? l : l.bar)) } : {}), ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
   },
   async apply(entry, ctx) {
     const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now });
@@ -3070,7 +3074,7 @@ const jobActions = [
     `Every operator sees it, with your name, and ${todoReader(p)} reads which steps were ticked once the To do is reported.`,
   ]),
   todoChange("todo-hold", "hold", (body) => ({ holdKind: str(body, "hold", { required: true, max: 16 }), day: str(body, "day", { required: body.until === undefined, max: 10 }) ?? null, ...(body.until === undefined ? {} : { until: typeof body.until === "number" ? body.until : Number.NaN }), ...(typeof body.note === "string" ? { note: body.note } : {}) }), (p) => [
-    p.holdKind === "ordered" ? p.first ? `Wait for ${todoNamed(p)} until ${todoUntilText(p.until)}` : `Say that ${todoNamed(p)} is ordered, until ${todoUntilText(p.until)}` : `Ask again about ${todoNamed(p)} on ${todoUntilText(p.until)}`,
+    untilLine(p.until, p.holdKind === "ordered" ? p.first ? `Wait for ${todoNamed(p)} until ` : `Say that ${todoNamed(p)} is ordered, until ` : `Ask again about ${todoNamed(p)} on `),
     // Another day for what was said before: the order stays the one that was placed, by the person who placed it.
     ...(p.first ? [`${p.first.by} stays the one who ${p.holdKind === "ordered" ? "ordered it" : "asked"}; it says beside that who moved the day.`] : []),
     ...(p.pastNeeded ? [`pi needs it by ${todoDayText(Date.parse(`${p.pastNeeded}T00:00:00Z`))}, which is before that day.`] : []),
@@ -3081,7 +3085,7 @@ const jobActions = [
       ? [`Until ${untilWord(p)} it asks nobody, and nothing starts. ${p.until % 86_400_000 === 0 ? "On that day" : "Then"} it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, `${p.resident} taking it off its page ends it, held or not.`]
       : [...(p.note === "" ? [] : [`The note never stands in a comment on ${shortItem(p.target)}.`]), `Until ${untilWord(p)} its task waits in In line and asks nobody: no run starts and no slot is held. ${p.until % 86_400_000 === 0 ? "On that day" : "Then"} it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, "No follow-up goes on the task meanwhile, and its issue or pull request closing ends the To do, as it ends any question."]),
   ]),
-  todoChange("todo-release", "release", () => ({}), (p) => [`Stop waiting for ${todoUntilText(p.until)}: ${todoNamed(p)} asks again now`, "Nothing starts: it stands in Needs you, to be reported."]),
+  todoChange("todo-release", "release", () => ({}), (p) => [untilLine(p.until, "Stop waiting for ", `: ${todoNamed(p)} asks again now`), "Nothing starts: it stands in Needs you, to be reported."]),
   {
     // Issue #917, writer 4 of REQ-QUESTION-LIFECYCLE: an operator says an item no longer needs a question. Person-only and
     // audited (the funnel's row); free, and it starts nothing. The record keeps the operator's token name as a digest.

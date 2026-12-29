@@ -108,9 +108,10 @@ export function todoStepOf(step) {
 	return { ...parts, text };
 }
 
-/** The words of a step's place (issue #1743), one rule for the console and the terminal: "On your computer, in Terminal", "On github.com", "From your own mail", "At the UPS". */
+/** The words of a step's place (issue #1743), one rule for the console and the terminal: "On your computer, in Terminal", "On github.com", "From your own mail", "At the UPS"; and "On mini2, in Terminal" where it names the machine. */
 export function todoWhereText(where) {
 	const name = where.name.replace(/^(?:on|at|in|from)\s+(?=\S)/i, "");
+	if (where.kind === "computer" && /^[^\s,]+, in \S/.test(name)) return `On ${name}`;
 	return `${{ computer: "On your computer, in", page: "On", message: "From" }[where.kind] ?? "At"} ${name}`;
 }
 

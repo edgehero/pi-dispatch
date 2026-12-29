@@ -2326,6 +2326,9 @@ ${FIT_JS}
   function focusIn(el) {
     var active = document.activeElement;
     if (!active || active === el || typeof el.contains !== "function" || !el.contains(active)) return null;
+    // Issue #1743: a To do's box to fill in stands in no form. Where a person was in it goes along, so that no key they type is lost.
+    var part = typeof active.getAttribute === "function" && active.getAttribute("data-do-value") ? closestOf(active, "[data-todo-steps]") : null;
+    if (part) return { el: active, value: { part: part.getAttribute("data-todo-steps"), name: active.getAttribute("data-do-value"), from: active.selectionStart, to: active.selectionEnd }, find: null, href: null, toggle: false, region: null, opener: null };
     var form = typeof active.closest === "function" ? active.closest("form[data-action]") : null;
     var href = !form && typeof active.getAttribute === "function" ? active.getAttribute("href") : null;
     var toggle = !form && typeof active.hasAttribute === "function" && active.hasAttribute("data-filter-toggle");
@@ -2361,6 +2364,7 @@ ${FIT_JS}
   // theirs.
   function keepFocus(el, keep) {
     if (inPage(keep.el)) return;
+    if (keep.value && doBack(el, keep.value)) return;
     var to = keep.find ? sameButton(el, keep.find) : keep.href !== null ? sameLink(el, keep.href) : keep.toggle && typeof el.querySelector === "function" ? el.querySelector("[data-filter-toggle]") : null;
     if (!to && keep.region) to = regionOf(el, keep.region.name, keep.region.nth);
     if (!to && keep.opener) to = openerOf(el, keep.opener);
@@ -3891,8 +3895,11 @@ ${FIT_JS}
       var part = parts[i];
       var steps = html[part.hasAttribute("data-todo-full") ? "full" : "row"];
       if (typeof steps !== "string" || steps === "") continue;
+      var held = focusIn(part);
       var at = typeof part.contains === "function" && part.contains(document.activeElement) ? closestOf(document.activeElement, "form[data-tick]") : null;
       var key = at ? tickKey(at) : null;
+      // The button that says a step is over goes with its press, and the focus with it: the step's own box has it then.
+      var over = t.body.over === true && (at !== null || !document.activeElement || document.activeElement === document.body);
       outside(function () {
         part.innerHTML = steps;
         enableAnswererControls(part);
@@ -3900,7 +3907,9 @@ ${FIT_JS}
         try { doInit(part); } catch (e) { /* the steps stand as they are drawn */ }
       });
       doPick(part);
+      if (held && held.value) doBack(part, held.value);
       var back = key === null ? null : tickBox({ key: key }, part);
+      if (!back && over && !said) back = doBoxOf(part, t.body.steps);
       if (back) try { back.focus({ preventScroll: true }); } catch (e) { /* the focus stays on the page */ }
       // An update held since before this was made shows the step as it was; the one this change causes is on its way.
       var panel = closestOf(part, "[data-panel]");
@@ -3973,8 +3982,34 @@ ${FIT_JS}
   // WHAT A PERSON FILLS IN STAYS ON THIS PAGE: it is kept here, by its To do and its name, and goes nowhere but into the commands after it,
   // quoted for a shell. A box has no name a form sends. What a tick or an update draws anew gets it back.
   var doValues = Object.create(null);
+  var doAsked = Object.create(null);
   var doOpen = Object.create(null);
   function doPhone() { try { return typeof window.matchMedia === "function" && window.matchMedia(${JSON.stringify(`(max-width: ${PAGE_PHONE_MAX}px)`)}).matches; } catch (e) { return false; } }
+  // The box of a step by its number, once the press that named it otherwise is over.
+  function doBoxOf(part, step) {
+    var forms = part.querySelectorAll("form[data-tick]");
+    for (var i = 0; i < forms.length; i++) {
+      var n = forms[i].querySelector("input[name=steps]"), box = forms[i].querySelector("input[type=checkbox]");
+      if (n && box && n.value === String(step)) return box;
+    }
+    return null;
+  }
+  // The box to fill in that a person was in, drawn anew in \`root\`: its words, the focus and where they were in it. False where it is gone.
+  function doBack(root, at) {
+    var parts = doPartsOf(root);
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].getAttribute("data-todo-steps") !== at.part) continue;
+      var fields = parts[i].querySelectorAll("[data-do-value]");
+      for (var f = 0; f < fields.length; f++) {
+        if (fields[f].getAttribute("data-do-value") !== at.name) continue;
+        var fold = closestOf(fields[f], "details");
+        if (fold) fold.open = true;
+        try { fields[f].focus({ preventScroll: true }); fields[f].setSelectionRange(at.from, at.to); } catch (e) { /* the words are there, the place in them is the browser's */ }
+        return true;
+      }
+    }
+    return false;
+  }
   function doPartsOf(root) {
     var out = [];
     if (root && typeof root.hasAttribute === "function" && root.hasAttribute("data-todo-steps")) out.push(root);
@@ -3992,6 +4027,8 @@ ${FIT_JS}
   function doFill(part) {
     var id = part.getAttribute("data-todo-steps"), kept = doValues[id] || {};
     var fields = part.querySelectorAll("[data-do-value]");
+    // Steps written anew may ask for something else by the same name: what was typed belongs to the box that asked for it.
+    for (var g = 0; g < fields.length; g++) { var one = fields[g].getAttribute("data-do-value"), asks = fields[g].getAttribute("data-do-asks"); if (doAsked[id + ":" + one] !== asks) { if (doAsked[id + ":" + one] !== undefined) delete kept[one]; doAsked[id + ":" + one] = asks; } }
     for (var f = 0; f < fields.length; f++) { var had = kept[fields[f].getAttribute("data-do-value")]; if (had !== undefined && fields[f] !== document.activeElement && fields[f].value !== had) fields[f].value = had; }
     var boxes = part.querySelectorAll("[data-do-command]");
     for (var b = 0; b < boxes.length; b++) {
@@ -4024,7 +4061,8 @@ ${FIT_JS}
     var forms = root && typeof root.querySelectorAll === "function" ? root.querySelectorAll("form[data-do-evening]") : [];
     for (var e = 0; e < forms.length; e++) {
       var at = new Date();
-      at.setHours(19, 0, 0, 0);
+      // One second past, so that it is never a whole day: where 19:00 here is midnight in UTC, it would read as the next day.
+      at.setHours(19, 0, 1, 0);
       var tomorrow = at.getTime() - Date.now() < 1800000;
       if (tomorrow) at.setDate(at.getDate() + 1);
       forms[e].querySelector("input[name=until]").value = String(at.getTime());

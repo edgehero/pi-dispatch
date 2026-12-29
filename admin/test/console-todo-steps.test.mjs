@@ -87,7 +87,7 @@ test("an older step that only names a file has a button that opens it on the def
   assert.deepEqual([file, address, item, none], ["https://github.com/acme/docs/blob/HEAD/docs/live-test.md", "https://wiki.example/x", null, null]);
   assert.match(textOf(rows(doc)[0]), /Open docs\/live-test\.md$/);
   const env = { PI_GITLAB_URL: "https://gitlab.acme.example", GITLAB_URL: "https://gitlab.acme.example" };
-  assert.match(String(forgeFileLinkOf({ kind: "gitlab", repo: "acme/web", commit: null, path: "docs/a.md" }, env) ?? "/-/blob/HEAD/docs/a.md"), /\/-\/blob\/HEAD\/docs\/a\.md$/);
+  assert.equal(forgeFileLinkOf({ kind: "gitlab", repo: "acme/web", commit: null, path: "docs/a.md" }, env), "https://gitlab.acme.example/acme/web/-/blob/HEAD/docs/a.md");
   assert.equal(forgeFileLinkOf({ kind: "github", repo: "acme/web", commit: null, path: "../a.md" }), null);
 });
 
@@ -120,14 +120,25 @@ const page = async (rec, opts = {}) => {
   return { ...world, copied, step, copy, fill };
 };
 
+test("a ticked step keeps its box to fill in while a later command waits for it, and only what was done is said to be done", () => {
+  const waits = (ticks) => rows(drawn(record(STEPS, { ticks }))).map((row) => row.querySelector("details[data-do-fold]")?.hasAttribute("open") ?? null);
+  const n = STEPS.findIndex((step) => step.value !== undefined) + 1, user = STEPS.findIndex((step) => (step.command ?? "").includes(`{${STEPS[n - 1].value.name}}`)) + 1;
+  assert.ok(n > 0 && user > n);
+  const tick = (step, over = {}) => ({ step, at: TASKS_NOW, by: "ops", ...over });
+  assert.equal(waits([tick(n)])[n - 1], true, "its page was read again, so it is asked once more");
+  assert.equal(waits([tick(n), tick(user)])[n - 1], false);
+  assert.match(textOf(drawn(record(STEPS, { ticks: STEPS.slice(n - 1).map((_, i) => tick(n + i, { skip: n })) }))), new RegExp(`1 of ${STEPS.length} done, ${STEPS.length - n} not needed`));
+});
+
 test("Copy gives exactly the lines that are seen, with no line break after the last, and says so for two seconds", async () => {
   const w = await page(record());
   const btn = await w.copy(1);
   assert.deepEqual(w.copied, [COMMAND]);
   assert.deepEqual(w.copied[0].split("\n"), linesOf(w.step(1)));
-  assert.equal(textOf(btn), "Copied");
+  // A screen reader hears whose Copy it is, which stays as the word before it changes.
+  assert.deepEqual([...btn.querySelectorAll("span")].map(textOf), ["Copied", "the command of step 1"]);
   w.tick(2000);
-  assert.equal(textOf(btn), "Copy");
+  assert.equal(textOf(btn.querySelector("span")), "Copy");
   await w.copy(4);
   assert.equal(w.copied[1], STEPS[3].message.text, "a message keeps its own lines");
 });

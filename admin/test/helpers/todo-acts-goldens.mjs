@@ -167,7 +167,7 @@ export const TODO_ACTS_DRAW = Object.freeze({
   "task-todo-steps.operator": () => drawTodo(SHOP(), { request: null }),
   "task-todo-steps.viewer": () => drawTodo(SHOP(), { request: null, role: "viewer" }),
   "task-todo-steps-read-only.operator": () => drawTodo(SHOP(), { request: null, readOnly: true }),
-  "task-todo-steps-over.operator": () => drawTodo(SHOP(SHOP_STEPS, { ticks: [...EACH.slice(0, 4), { ...EACH[4], skip: 4 }, { ...EACH[5], skip: 4 }, { ...EACH[6], skip: 4 }] }), { request: null }),
+  "task-todo-steps-over.operator": () => drawTodo(SHOP(SHOP_STEPS, { ticks: [...EACH.slice(0, 3), { ...EACH[3], skip: 4 }, { ...EACH[4], skip: 4 }, { ...EACH[5], skip: 4 }, { ...EACH[6], skip: 4 }] }), { request: null }),
   "task-todo-steps-ticked.operator": () => drawTodo(SHOP(SHOP_STEPS, { ticks: EACH }), { request: null }),
   // One of before, whose steps hold nothing to do: to be asked for, asked for, and come back with none.
   "task-todo-steps-ask.operator": () => drawTodo(SHOP(OLDER_STEPS), stepsAsked(null)),

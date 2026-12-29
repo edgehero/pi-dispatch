@@ -182,6 +182,10 @@ any newer run on it. It takes commands, each with its preview and your `y`:
 | `/cannot The shop stopped selling them` | reports that it cannot be done, with why |
 | `/again` | sends the last report once more, where its run did not start |
 
+A step shows [what it holds](questions.md#a-to-do) under its line: where it is done, the whole command on lines of its own, the page's address, or the whole
+message. A command that holds `{role}` waits for what an earlier step showed: the view says which step, and you put it in that place yourself, inside
+single quotes. Where your window is too narrow for a command, the view says how wide to make it. Copied from a broken line it would be two commands.
+
 Where pi asked for [a photo](questions.md#a-photo-in-the-report), the view says that one is added in the console; from here the report goes without it. A question or a To do on a
 [task on a folder](questions.md#on-a-task-on-a-folder) opens by its run's id, and goes on from what pi changed so far: to start from the folder as it is, answer it in the console.
 

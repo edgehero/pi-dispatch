@@ -510,8 +510,8 @@ All steps together hold at most 12,000 characters. A step may still be a line of
 **A step that only points is given back.** Where a line names a file, an address or another text and holds nothing to do, the
 agent gets the call back and is told which step it is and what to put in it. The same goes for a To do that asks for work in a field that holds words alone. Its next call has the command or the page.
 
-**What pi-dispatch says of a command itself.** `The same as deploy/secrets.sh on main` stands there only where the worker found those
-lines in that file, at the commit the run began with. It is never the agent's word. A command that no file has says so: read it before you run it.
+**What pi-dispatch says of a command itself.** `The same as deploy/secrets.sh, lines 3 to 9` stands there, with a link to those lines, only where the worker found
+them in that file, at the commit the run began with. It is never the agent's word. A command that no file has says so: read it before you run it.
 A command, a page or a message that held a key says that too, and has no Copy, since it would not work. A command with a character nobody sees is refused.
 
 **On the page** each step says where it is done and has its own button: Copy, the page, or Open in your mail with **Copy the text** beside it, since
