@@ -1056,13 +1056,15 @@ export function btn({ kind = null, label, href = null, icon: glyph = null, type 
 /**
  * A setting's switch (`.wf-sw`): a form of one press that sends the other state, `role="switch"` with the state it is in, or,
  * with no `action`, the same mark for a reader who may not press it. The script confirms the press itself where the server says
- * its change only narrows (`atOnce`), and previews it otherwise.
+ * its change only narrows (`atOnce`), and previews it otherwise. `fields` (issue #1716) is a fragment of fields that are sent with
+ * it, for a file that is written whole, and `structured` the name the script reads them by.
  */
-export function switchHtml({ action = null, hidden = [], on, label }) {
+export function switchHtml({ action = null, hidden = [], fields = null, structured = null, on, label }) {
   const cls = classes("wf-sw", on && "wf-sw--on");
   if (action === null) return html`<span class="${cls}" role="img" aria-label="${label}: ${on ? "on" : "off"}"></span>`;
   if (!ACTION_RE.test(action)) throw new RangeError(`kit.switchHtml: an action is a name the script posts, not ${JSON.stringify(action)}`);
-  return html`<form class="act" data-action="${action}" data-at-once autocomplete="off">${hidden.map(hiddenOf)}<button class="${cls}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${label}"></button></form>`;
+  if (fields !== null && !isSafeHtml(fields)) throw new TypeError("kit.switchHtml: fields is a fragment the kit built");
+  return html`<form class="act" data-action="${action}"${structured === null ? null : html` data-structured="${structured}"`} data-at-once autocomplete="off">${hidden.map(hiddenOf)}${fields}<button class="${cls}" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${label}"></button></form>`;
 }
 
 /** Hidden fields, `[name, value, type?]` each, for a form a part of the console draws itself (`question-set-part.mjs`). */

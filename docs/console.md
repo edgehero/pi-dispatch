@@ -1039,7 +1039,7 @@ opens the page it pointed at.
 | `/spend/models` | [Models](#models): what needs a look, what pi suggests, every shared pool with who draws now and which automations use it, who does what, and what is used of each plan and key. Not live; Reload reads again. |
 | `/spend/models/pool` | [One shared pool](#one-shared-pool): its mix, what each of its models merged for each automation, and every change of it, each through a preview and a Confirm. `?name=` says which, with `scope=` for a project's own version; `?new=1` makes one. Anyone reads it, an operator changes it. |
 | `/spend/models/all` | [Every model and its numbers](#every-model-and-its-numbers): every pool with each candidate's share and state, what each model delivered on the same work, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. |
-| `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
+| `/spend/models/edit` | [Change models](#change-models): a model that retires first, by its day, then the last canary, the pools, the roles and whom doctor asks, with the form of each behind its line, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
 | `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), a sentence each, newest first, with Export. Operator only, a tab of Settings. Whether a line was changed after the fact, which rows the hash chain does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
 | `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
@@ -6868,11 +6868,23 @@ A model has the same numbers in the tool `dispatch_models`, and no way to adopt 
 
 **Change** opens `/spend/models/edit`:
 
+- **What is ready to change** stands first: a model that retires, by its day, with **Replace it**, which opens the role's form with the
+  replacement you checked filled in; a newer model of the same line, with **Try it first**; and a machine where doctor could not ask. The day
+  is there from the first doctor run of this release's worker on; until then the line says that it retires, and names no day.
+- **The last canary**, two bars for each measure, and one sentence of what it found, with **Adopt it** and **Run more**. It says "less" or
+  "more" only where every run on both sides says what it cost.
+- **Pools**, each with its mix and how many of its models can run now, and **Roles**, each with what it goes on with and who uses it.
+  **Change its weights** and **Change** open their form.
+- **Ask which models retire**: a switch for Anthropic and one for OpenAI. A switch turns its own provider and keeps the rest of the file as
+  it is. Without a proxy there is none, and the page links the form that has the field for one.
+
+Behind them stand the forms:
+
 - **A role**: its model, its fallbacks in order, and where it holds. The preview shows the difference, the jobs in line it would refuse,
   and says so where the ChatGPT sign-in does not offer the model. A run that is refused for that names the model on its page.
 - **Pools**: each candidate's weight in a pool of one automation, 1 to 100. Empty weighs 1. Which models are in it is on the
   automation's Edit tab. A shared pool is changed on [its own page](#one-shared-pool).
-- **Proposals and canaries**: what doctor proposes, each canary's result with **Run more**, and **Try a model first**, a canary with no
+- **In numbers**, and **Try a model first**: what doctor proposes, each canary's result with **Run more**, and a canary with no
   earlier one needed. Its preview says the most it can cost ([canaries](canary.md#run-canary-from-models)).
 - **Model lifecycle checks**: which provider doctor asks about models that retire, through which proxy, how many days ahead it warns,
   the replacements and the cheaper routes you declared ([`model-proposals.json`](model-proposals.md)). The form never writes over a
@@ -6901,7 +6913,8 @@ The host policy's `quotaWindows` preference chooses the Models monitoring focus 
 
 The model tool `dispatch_models` shares the reader but receives only bounded machine facts, not doctor prose,
 commands, paths, diffs or repository-agent definitions. Its `waiting` is null when the waiting jobs could not be read
-(`waitingUnread: true`), never an empty list; when the list is a floor, `waitingIncomplete` is true and `waitingMarks`
+(`waitingUnread: true`), never an empty list, and `cooldownsUnread` is true when the cooldowns could not be read, so that
+which models can run now is not known; when the list is a floor, `waitingIncomplete` is true and `waitingMarks`
 says why. See [Model roles](model-roles.md),
 [Model failover](model-failover.md), [Proposals](model-proposals.md) and [Canaries](canary.md).
 

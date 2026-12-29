@@ -22,7 +22,7 @@ FEATURES = [  # issue, what a person has from it, card, words, where
     (1309, "The board, and follow-ups", "WorkTasksCalm", r"in line.*working.*in review.*ready to merge.*done", ON),
     (1310, "A goal as several tasks, in order", "WorkGoalTasksCalm", r"its tasks.*create 4 issues", ON),
     (1311, "What the agent could read", "WorkRunCalm", r"what the agent could read", ON),
-    (1312, "Numbers for outside dashboards", "WorkSpend", r"for your dashboards", ON),
+    (1312, "Numbers for outside dashboards", "WorkSpendCalm", r"for your dashboards", ON),
     (1313, "Models compared by what they delivered", "WorkModelsCalm", r"compare", ON),
     (1314, "The question runs keep asking, with pi's fix", "WorkZeroTouchCalm", r"the question they keep asking.*try on kept runs", ON),
     (1315, "A merge grant and its record", "WorkAutomationHistoryCalm", r"merging, and its record", ON),

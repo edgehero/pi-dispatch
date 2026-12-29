@@ -59,7 +59,7 @@ export function doctorProblems(row) {
 }
 
 /** This console's own host name as the worker names it (`doctorSelf`, the fleet reader's), or null. */
-function selfOf(snapshot) {
+export function selfOf(snapshot) {
   return typeof snapshot?.doctorSelf === "string" && snapshot.doctorSelf !== "" ? snapshot.doctorSelf : null;
 }
 

@@ -12,7 +12,7 @@ import { CONNECTIONS_FROM_FILES_TEXT, EGRESS_HOSTS_UNREAD, GRANTS_UNREAD } from 
 import { SECRETS_AGENT_TEXT, SECRETS_OVERLAY_UNKNOWN, SECRETS_OVERLAY_UNKNOWN_TOO } from "../src/console/panels/secrets.mjs";
 import { HOSTS_AS_LAST_READ, hostsAsLastRead, hostsUnread } from "../src/console/panels/common.mjs";
 import { REGISTRY_UNREAD_TEXT } from "../src/console/panels/overview.mjs";
-import { ENVELOPE_WORDS, SPLIT_UNSET_TEXT, splitCounts, splitTop } from "../src/console/panels/spend-split.mjs";
+import { ENVELOPE_WORDS, SPLIT_UNSET_TEXT, splitCounts, splitShare, splitStates } from "../src/console/panels/spend-split.mjs";
 import { noSnapshotFleet, fileViewsFixture } from "./helpers/no-snapshot.mjs";
 import { CONFIGURATION_DRAW, SECRET_FILES_ENV, consoleConnectionsFixture, consoleSecretsFixture, secretFilesFixture } from "./helpers/configuration-goldens.mjs";
 import { FLEET_DRAW, FLEET_CARD_SNAPSHOT } from "./helpers/fleet-goldens.mjs";
@@ -157,7 +157,7 @@ test("Fleet and a venue say the hosts are as the registry was last read where th
 
 test("the budget split draws no amount over an envelope nobody read, and says why", () => {
   const view = (allocation) => ({ now: NOW, role: "operator", query: {}, data: { insights: { allocation } } });
-  const drawn = (allocation) => { assert.equal(String(splitCounts(view(allocation))), "", "and counts no refusal under it"); return wordsOf(splitTop(view(allocation))); };
+  const drawn = (allocation) => { assert.equal(String(splitCounts(view(allocation))), "", "and counts no refusal under it"); return `${wordsOf(splitStates(view(allocation)))} ${wordsOf(splitShare(view(allocation)))}`; };
   for (const [envelopeCase, { title }] of Object.entries(ENVELOPE_WORDS)) {
     const card = drawn({ problem: "the reader's words", envelopeCase });
     assert.ok(!/\$\d/.test(card) && card.includes(title) && !card.includes("the reader's words"), `${envelopeCase}: ${card}`);

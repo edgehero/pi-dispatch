@@ -1,5 +1,5 @@
 /**
- * Spend, Models, Change (issues #1361 and #1313, the WorkModelsEdit card): a role, a pool's weights, a canary of a model, the plans'
+ * Spend, Models, Change (issues #1361, #1313 and #1716), the parts behind the lines of the WorkModelsEditCalm card (`models-change.mjs`): a role, a pool's weights, a canary of a model, the plans'
  * own numbers, and what tells a person that a model should change. Every form is a preview and a Confirm through the action policy.
  *
  * OPENED FROM ADVICE. pi's advice and a canary fill a form in and change nothing: the address carries the digest of the comparison, the
@@ -50,6 +50,15 @@ export function openedFrom(view) {
   }
   return null;
 }
+/**
+ * The proposal of doctor this page was opened with (`replace=<model>`, issue #1716), while it still stands. The link names the model it
+ * fills in: doctor can say two things of one role, a replacement you checked and a newer model, and each opens with its own.
+ */
+export function proposalFor(view) {
+  const q = view.query ?? {};
+  if (typeof q.replace !== "string") return null;
+  return list(modelsOf(view).proposals).find((p) => p.role === q.role && (p.scope ?? "default") === (q.scope ?? "default") && p.candidate === q.replace && ["retirement", "newer-sibling"].includes(p.kind) && !p.stale) ?? null;
+}
 const refIn = (side) => (typeof side === "string" ? side : side?.ref);
 
 export function modelsEditStates(view) {
@@ -77,9 +86,9 @@ function adoptForm(view, opened) {
   return html`<form class="wf-stack" data-action="model-role-edit" autocomplete="off">${hidden("role", role)}${canary ? hidden("canary", { role, candidate: model, flow: opened.item.flow, digest: opened.item.digest }, "json") : hidden("comparison", { days: comparisonDays(view), digest: opened.item.digest }, "json")}<div class="sp-form">${field("Where", pick("scope", [["", "Choose where"], ...scopes.map((s) => [s, scopeWord(s)])], ""), { wide: true, hint: `For the role ${role}. ${canary ? "A canary" : "The advice"} does not choose this for you` })}${field("Model", box("model", model))}${field("Falls back to, in order", listBox("fallbackModels", without(base?.fallbackModels)), { hint: "Only these, when a provider limits it. Empty means none" })}${canary ? null : field("Or the first each machine has", listBox("candidates", list(base?.candidates).length > 0 ? without(base.candidates) : []), { wide: true, hint: "In place of fallbacks. Each machine takes the first it can run" })}</div>${facts([...held.map((r) => [r.scope === "default" ? "Now" : `Now in ${r.scope}`, roleModels(r)])])}${send("Preview the change")}</form>`;
 }
 /** A role's own form, or a new one's: `more` its fields that only a new role has, `about` what stands between the fields and the button. */
-function roleForm(role, { more = null, about = null } = {}) {
+function roleForm(role, { more = null, about = null, fill = null } = {}) {
   const others = list(role?.candidates).length > 0 ? refs(role.candidates).slice(1) : [];
-  return html`<form class="wf-stack" data-action="model-role-edit" autocomplete="off">${role === null ? null : html`${hidden("scope", role.scope)}${hidden("role", role.role)}`}<div class="sp-form">${more}${field("Model", box("model", role?.model ?? "", { placeholder: "provider/model" }))}${field("Falls back to, in order", listBox("fallbackModels", refs(role?.fallbackModels)), { hint: "Only these, when a provider limits it. Empty means none" })}${field("Or the first each machine has", listBox("candidates", others), { wide: true, hint: "In place of fallbacks. Each machine takes the first it can run" })}</div>${about}${send("Preview the change")}</form>`;
+  return html`<form class="wf-stack" data-action="model-role-edit" autocomplete="off">${role === null ? null : html`${hidden("scope", role.scope)}${hidden("role", role.role)}`}<div class="sp-form">${more}${field("Model", box("model", fill ?? role?.model ?? "", { placeholder: "provider/model" }), fill === null ? {} : { hint: `Filled in from doctor. It is ${role.model} now` })}${field("Falls back to, in order", listBox("fallbackModels", refs(role?.fallbackModels).filter((ref) => ref !== fill)), { hint: "Only these, when a provider limits it. Empty means none" })}${field("Or the first each machine has", listBox("candidates", others), { wide: true, hint: "In place of fallbacks. Each machine takes the first it can run" })}</div>${about}${send("Preview the change")}</form>`;
 }
 export function modelsEditRole(view) {
   const m = modelsOf(view);
@@ -91,7 +100,8 @@ export function modelsEditRole(view) {
   const q = view.query ?? {};
   const adding = offered && (q.add === "1" || roles.length === 0);
   const role = adding ? null : roles.find((r) => r.role === q.role && r.scope === (q.scope ?? "default")) ?? roles[0] ?? null;
-  const nav = roles.length === 0 ? null : tabs("Roles", [...roles.map((r) => [roleTitle(r), `${editHref({ role: r.role, scope: r.scope })}#p-wme-role`, r === role]), ...(offered ? [["A new role", `${editHref({ add: "1" })}#p-wme-role`, adding]] : [])]);
+  const swap = offered ? proposalFor(view) : null;
+  const nav = roles.length === 0 ? null : tabs("Roles", [...roles.map((r) => [roleTitle(r), `${editHref({ role: r.role, scope: r.scope })}#p-wmec-role`, r === role]), ...(offered ? [["A new role", `${editHref({ add: "1" })}#p-wmec-role`, adding]] : [])]);
   // Said once a page, where its first form would have been.
   const why = canAct(view) && !changesOffered(view) ? note(noChangeText(view)) : null;
   if (role === null && !adding) return card("Change a role", html`${say("No role is set, so every automation names its own model or takes the deployment's.")}${why}`);
@@ -106,7 +116,7 @@ export function modelsEditRole(view) {
     overrides.length === 0 ? null : ["Project override", html`${overrides.map((r, i) => html`${i > 0 ? "; " : null}${r.scope} ${r.model === role.model ? "keeps" : "has"} ${r.model}`)}`],
   ]);
   if (!offered) return card("Change a role", html`${nav}${about}${why}`);
-  return card("Change a role", html`${nav}${roleForm(role, { about })}${ui.actForm({ action: "model-role-edit", hidden: [["scope", role.scope], ["role", role.role], ["remove", "true", "json"]], label: "Take the role away", kind: ["sm", "ghost"] })}${note(MODELS_EDIT_WORDS.role)}`);
+  return card("Change a role", html`${nav}${roleForm(role, { about, fill: swap !== null && swap.model === role.model ? swap.candidate : null })}${ui.actForm({ action: "model-role-edit", hidden: [["scope", role.scope], ["role", role.role], ["remove", "true", "json"]], label: "Take the role away", kind: ["sm", "ghost"] })}${note(MODELS_EDIT_WORDS.role)}`);
 }
 
 // ---- a pool's weights ------------------------------------------------------------------------------------------------------------
@@ -118,7 +128,7 @@ export function modelsEditPools(view) {
   const pools = list(m.randomPools).filter((p) => !p.shared);
   if (pools.length === 0) return card("Pools", say("No automation draws its model from a pool."));
   const pool = pools.find((p) => String(p.index) === String(view.query?.pool ?? "")) ?? pools[0];
-  const nav = tabs("Pools", pools.map((p) => [triggerNameAt(view, p.index, `Row ${p.index + 1}`), `${editHref({ pool: String(p.index) })}#p-wme-pools`, p === pool]));
+  const nav = tabs("Pools", pools.map((p) => [triggerNameAt(view, p.index, `Row ${p.index + 1}`), `${editHref({ pool: String(p.index) })}#p-wmec-weights`, p === pool]));
   const items = list(pool.candidates);
   const shares = poolShares(pool);
   const offered = editOffered(view) && typeof pool.pageDigest === "string";
@@ -153,7 +163,7 @@ export function modelProposalSentence(p) {
   })[p.kind] ?? "Doctor said something about a model that this console does not know. Run doctor on that machine.";
 }
 /** As many runs as it had, at most the ten a canary takes: what the dollars beside it are for. */
-const canaryCount = (c) => Math.min(10, Math.max(1, list(c.rows).length));
+export const canaryCount = (c) => Math.min(10, Math.max(1, list(c.rows).length));
 function canaryBlock(view, c, offered) {
   const [s, v] = [c.sourceStats ?? {}, c.candidateStats ?? {}];
   const known = (value, count, of) => (value === null || value === undefined ? NOT_KNOWN : count < of ? small(value, `known of ${count} of ${of}`) : value);
@@ -164,11 +174,12 @@ function canaryBlock(view, c, offered) {
   const rows = [["Completed", done(s), done(v)], row("Paid a run", "costPerRun", "knownCosts", dollars), row("Turns", "averageTurns", "knownTurns", amount), row("Tokens", "averageTokens", "knownTokens", amount)];
   const runs = html`<ul class="wf-next">${list(c.rows).map((r) => html`<li>${ui.icon("runs", { size: "sm" })}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>replayed ${r.source ? runLink(r.sourceJobId, { pulse: true }) : html`${code(r.sourceJobId)}, which is no longer on record`}</small></span></li>`)}</ul>`;
   const whatIf = hrefOf("insights-breakdown", { whatif: c.candidate, flow: c.flow });
-  return html`<h3 class="wf-h4">${c.candidate} for ${c.role}, skill ${c.flow}</h3>${tableOf(`The canary of ${c.candidate} for ${c.role}`, ["", { words: "The runs it replayed", num: true }, { words: "The canary", num: true }], rows, { cls: "wt--refs" })}${c.partial ? note(MODELS_EDIT_WORDS.partial) : null}${note(MODELS_EDIT_WORDS.completed)}${offered && typeof c.digest === "string" ? acts(ui.btn({ label: "Adopt it", href: `${editHref({ canary: c.digest })}#p-wme-role`, kind: "sm", icon: "edit" }), ui.btn({ label: `Run ${canaryCount(c)} more`, href: `${editHref({ try: c.digest })}#wme-try`, kind: ["sm", "ghost"], icon: "rerun" })) : null}${fold("Its runs", html`${runs}${note(html`<a class="link" href="${whatIf}">What would every run of ${c.flow} have cost on it?</a>`)}`, { sub: plural(list(c.rows).length, "run") })}`;
+  return html`<h3 class="wf-h4">${c.candidate} for ${c.role}, skill ${c.flow}</h3>${tableOf(`The canary of ${c.candidate} for ${c.role}`, ["", { words: "The runs it replayed", num: true }, { words: "The canary", num: true }], rows, { cls: "wt--refs" })}${c.partial ? note(MODELS_EDIT_WORDS.partial) : null}${note(MODELS_EDIT_WORDS.completed)}${offered && typeof c.digest === "string" ? acts(ui.btn({ label: "Adopt it", href: `${editHref({ canary: c.digest })}#p-wmec-role`, kind: "sm", icon: "edit" }), ui.btn({ label: `Run ${canaryCount(c)} more`, href: `${editHref({ try: c.digest })}#wme-try`, kind: ["sm", "ghost"], icon: "rerun" })) : null}${fold("Its runs", html`${runs}${note(html`<a class="link" href="${whatIf}">What would every run of ${c.flow} have cost on it?</a>`)}`, { sub: plural(list(c.rows).length, "run") })}`;
 }
 function tryForm(view) {
   const m = modelsOf(view);
-  const again = list(m.canaries).find((c) => c.digest === view.query?.try) ?? null;
+  const advised = proposalFor(view);
+  const again = list(m.canaries).find((c) => c.digest === view.query?.try) ?? (advised === null ? null : { role: advised.role, candidate: advised.candidate, flow: list(list(m.roles).find((r) => r.role === advised.role && r.scope === advised.scope)?.triggers)[0]?.flow });
   const roles = [...new Set(list(m.roles).map((r) => r.role))];
   const flows = [...new Set([...list(m.roles).flatMap((r) => list(r.triggers).map((t) => t.flow)), again?.flow].filter((f) => typeof f === "string" && f !== ""))].sort();
   const command = ui.fallback([["pi-dispatch", "canary", "--role", again?.role ?? "<role>", "--model", again?.candidate ?? "<provider/model>", "--flow", again?.flow ?? "<skill>", "--cap-usd", "<dollars>", "--count", "5"]], { host: "On the machine that kept the runs. One skill, at most 10 runs, and its dollars for all of them." });
@@ -176,7 +187,7 @@ function tryForm(view) {
   const hosts = settingHosts(view);
   if (hosts.length === 0) return html`${note(MODELS_EDIT_WORDS.noHost)}${command}`;
   const same = (items) => items.map((v) => [v, v]);
-  return html`<form class="wf-stack" data-action="host-canary" autocomplete="off"><div class="sp-form">${field("Machine", pick("host", same(hosts), hosts[0]), { hint: "The one that kept the runs" })}${field("Role", pick("role", same(roles), again?.role ?? roles[0]))}${field("Try", box("model", again?.candidate ?? "", { placeholder: "provider/model" }), { hint: "An Anthropic or OpenAI model" })}${field("Skill", pick("flow", same(flows), again?.flow ?? flows[0]))}${field("Runs, 1 to 10", box("count", String(again === null ? 5 : canaryCount(again)), { type: "number", min: "1", max: "10" }))}${field("At most, dollars for all of them", box("capUsd", typeof again?.suggestedCapUsd === "string" ? again.suggestedCapUsd : "", { inputmode: "decimal", placeholder: "10.00" }))}</div>${send("Preview the canary")}</form>${note(MODELS_EDIT_WORDS.try)}${command}`;
+  return html`<form class="wf-stack" data-action="host-canary" autocomplete="off"><div class="sp-form">${field("Machine", pick("host", same(hosts), hosts[0]), { hint: "The one that kept the runs" })}${field("Role", pick("role", same(roles), again?.role ?? roles[0]))}${field("Try", box("model", again?.candidate ?? "", { placeholder: "provider/model" }), { hint: "An Anthropic or OpenAI model" })}${field("Skill", pick("flow", same(flows), again?.flow ?? flows[0]))}${field("Runs, 1 to 10", box("count", String(Array.isArray(again?.rows) ? canaryCount(again) : 5), { type: "number", min: "1", max: "10" }))}${field("At most, dollars for all of them", box("capUsd", typeof again?.suggestedCapUsd === "string" ? again.suggestedCapUsd : "", { inputmode: "decimal", placeholder: "10.00" }))}</div>${send("Preview the canary")}</form>${note(MODELS_EDIT_WORDS.try)}${command}`;
 }
 export function modelsEditCanary(view) {
   const m = modelsOf(view);
@@ -187,12 +198,12 @@ export function modelsEditCanary(view) {
     ? html`<ul class="wf-next">${proposals.map((p) => html`<li>${ui.icon(p.kind === "unavailable" ? "attention" : "info", { size: "sm" })}<span><b>${p.label ?? modelProposalSentence(p)}</b><small>doctor on ${p.host}${Number.isFinite(p.at) ? html`, ${when(p.at)}` : null}${p.stale ? ", an old result" : null}${p.fix ? html`. ${p.fix}` : null}</small></span></li>`)}</ul>`
     : say(m.proposalsUnread === true ? "What doctor said could not be read, so whether a model should change is not known." : "Doctor names no model that should change.");
   const canaries = list(m.canaries);
-  return card("Proposals and canaries", html`${said}${canaries.length === 0 ? note(m.partial ? "No canary is on record here, and not every run could be read." : "No canary is on record.") : canaries.map((c) => canaryBlock(view, c, offered))}${canaries.length === 0 ? null : note(MODELS_EDIT_WORDS.history(m))}${offered ? fold("Try a model first", tryForm(view), { sub: "no canary needed before it", open: true, id: "wme-try" }) : null}`);
+  return card("In numbers", html`${said}${canaries.length === 0 ? note(m.partial ? "No canary is on record here, and not every run could be read." : "No canary is on record.") : canaries.map((c) => canaryBlock(view, c, offered))}${canaries.length === 0 ? null : note(MODELS_EDIT_WORDS.history(m))}${offered ? fold("Try a model first", tryForm(view), { sub: "no canary needed before it", open: true, id: "wme-try" }) : null}`);
 }
 
 // ---- what doctor asks about models -------------------------------------------------------------------------------------------------
 
-const CHECKS_STATES = Object.freeze({
+export const CHECKS_STATES = Object.freeze({
   unplaced: "This console does not know its deployment folder, so the file cannot be read here.",
   unreadable: "model-proposals.json could not be read, so what doctor asks is not known. It is not written over.",
   invalid: "model-proposals.json does not load, so doctor asks nothing. Correct the file on this machine; it is not written over here.",
@@ -211,6 +222,3 @@ export function modelsEditChecks(view) {
   return draw(html`${say(MODELS_EDIT_WORDS.checks)}<form class="wf-stack" data-action="model-checks-save" autocomplete="off">${hidden("seen", f.seen)}<div class="sp-form">${asked.map(([id, words]) => tick(id, `Ask ${words}`, f[id]))}${field("Through this proxy", box("proxyUrl", f.proxyUrl, { "data-sends-empty": true, placeholder: "http://127.0.0.1:3128" }), { hint: "The only way out it takes" })}${field("Warn this many days before", box("noticeDays", f.noticeDays, { "data-sends-empty": true, inputmode: "numeric", placeholder: String(DEFAULT_NOTICE_DAYS) }), { hint: `Empty takes ${DEFAULT_NOTICE_DAYS}` })}${field("Replacements you checked", area("replacements", f.replacements), { wide: true, hint: "One a line: the old model = the new one" })}${field("The same model, cheaper elsewhere", area("routes", f.routes), { wide: true, hint: "One a line: the role's model = the same model at your own endpoint" })}</div>${send("Preview the change")}</form>${note(MODELS_EDIT_WORDS.checksOwn)}`);
 }
 export const modelsEditQuota = (view) => (modelsOf(view).state === "unreadable" ? html`` : modelsSubscriptionQuota(view));
-
-export const MODELS_EDIT_PANELS = Object.freeze([["p-wme-states", modelsEditStates], ["p-wme-role", modelsEditRole], ["p-wme-pools", modelsEditPools], ["p-wme-canary", modelsEditCanary], ["p-wme-quota", modelsEditQuota], ["p-wme-watch", modelsEditChecks]]);
-export const MODELS_EDIT_LAYOUT = Object.freeze(["p-wme-states", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wme-role", "p-wme-pools", "p-wme-canary"] }, { cls: "wf-stack", items: ["p-wme-quota", "p-wme-watch"] }] }]);

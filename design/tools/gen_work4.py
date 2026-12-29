@@ -360,11 +360,6 @@ CSS4 = """
 # A list's four lanes (.rms--4) and an item's Move (.wl-move) are bundle.css's since #1363 builds WorkLists.
 
 README4 = {
-    "WorkSpendViews": rd("Spend's Budget split, Capacity and Breakdown views.",
-                         "- **Budget split**: the envelope, what is allocated and spent, the plan in force; per project its allocation, spend and floor; Set priorities and History.\n- **Capacity**: busy, peak, wait for a slot, memory promised, per machine, by window; memory always-on automations reserve.\n- **Breakdown**: by automation, repository, model and skill, with metered, estimated and floor marks.",
-                         ["p-wsv-split", "p-wsv-capacity", "p-wsv-breakdown"],
-                         "The allocation envelope and plans, capacity per host, the spend ledger by flow, trigger, repository and model.",
-                         "It keeps SpendBudgetSplit, SpendCapacity and SpendBreakdown whole as Spend's views.", "**Built by #1361**, part of #1352, each view on its own address. WorkSpendSplit, WorkSpendCapacity and WorkSpendBreakdown draw the rest of each."),
     "WorkLists": rd("Projects > Lists: lists that span projects, the chosen list's lanes, what changed and who may move its items.",
                     "- **Lists**: each with its projects and Now limit; Add a list after a preview.\n- **The chosen list**: Now, Next, Later, Not planned; items by project and reference only; drag or Move, each with Undo.\n- **What changed**, and **who may move its items**: its projects' jobs and always-on automations (#1346).",
                     ["p-wl-lists", "p-wl-board", "p-wl-changed", "p-wl-who"],

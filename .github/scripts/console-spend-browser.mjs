@@ -44,16 +44,16 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 				paint('.wf-views a[aria-current="page"]','borderBottomColor','--ink');
 				{const e=document.querySelector('.wf-views a[aria-current="page"]');if(e&&getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)')errors.push('the current view is filled, where the views row underlines it');}
 				if(${JSON.stringify(pageName)}==='insights'){
-					paint('#p-wsp-days .sp-bar','fill','--running');paint('#p-wsp-days .sp-cap','stroke','--failed');paint('#p-caps .tone-ok .pbar__fill','fill','--ok');
-					const days=document.querySelectorAll('#p-wsp-days .sp-bar');if(days.length<2)errors.push('fewer than two days are drawn');
-					if(${width}===1440){const top=(id)=>document.getElementById(id).getBoundingClientRect();const [days,plans,projects]=['p-wsp-days','p-wsp-plans','p-wsp-projects'].map(top);if(Math.abs(days.top-plans.top)>2)errors.push('the plans do not stand beside the days');if(plans.left<=days.right)errors.push('the plans and the days overlap');const under=projects.top-Math.max(days.bottom,plans.bottom);if(under<0||under>40)errors.push('By project does not stand right under the first chart');{const e=document.querySelector('#p-wsp-top .wf-stat');if(!e||getComputedStyle(e).backgroundColor!==rgb('--surface'))errors.push('the numbers at the top are not on a white box');}}
+					paint('#p-wspc-days .db-b--now','fill','--running');paint('#p-wspc-days .db-c','stroke','--ink-muted');paint('#p-wspc-limits .tone-ok .pbar__fill','fill','--ok');
+					const days=document.querySelectorAll('#p-wspc-days .db-b');if(days.length<2)errors.push('fewer than two days are drawn');
+					if(${width}===1440){const top=(id)=>document.getElementById(id).getBoundingClientRect();const [days,limits,rest]=['p-wspc-days','p-wspc-limits','p-wspc-rest'].map(top);if(Math.abs(days.top-limits.top)>2)errors.push('the limits do not stand beside the days');if(limits.left<=days.right)errors.push('the limits and the days overlap');if(rest.top<=Math.max(days.bottom,limits.bottom))errors.push('the rest of it does not stand under both');}
 				}else if(${JSON.stringify(pageName)}==='insights-budget-split'){
-					paint('#p-wsv-split .al-bar__spent','fill','--running');paint('#p-wsv-split .al-bar__floor','stroke','--attention');
-					for(const cls of ['alloc','spent','floor'])if(!document.querySelector('#p-wsv-split .al-k--'+cls))errors.push('allocation key missing '+cls);
+					paint('#p-wsbs-share .sl-p','fill','--running');paint('#p-wsbs-share .sl-f','stroke','--ink');
+					if(document.querySelectorAll('#p-wsbs-share .sl-k > span').length<2)errors.push('the split has no key');
 				}else{
-					paint('#p-cap-hosts .cp-bar','fill','--running');paint('#p-cap-hosts .cp-slots','stroke','--ink-muted');paint('#p-cap-hosts .cp-peak','fill','--ink');
-					if(!document.querySelector('#p-wsv-capacity table')||!document.querySelector('#p-cap-hosts dl'))errors.push('host summaries are absent');
-					if(document.querySelectorAll('#p-cap-key .cp-key svg').length!==5)errors.push('five visual chart keys are absent');
+					paint('#p-wcpc-each .cp-b:not(.cp-b--f)','fill','--running');paint('#p-wcpc-hosts .cp-bar','fill','--running');paint('#p-wcpc-hosts .cp-slots','stroke','--ink-muted');paint('#p-wcpc-hosts .cp-peak','fill','--ink');
+					if(!document.querySelector('#p-wcpc-sum table')||!document.querySelector('#p-wcpc-hosts dl'))errors.push('host summaries are absent');
+					if(document.querySelectorAll('#p-wcpc-key .cp-key svg').length!==5)errors.push('five visual chart keys are absent');
 				}
 				if(document.scrollingElement.scrollWidth>${width})errors.push('page scrolls horizontally');
 				return errors;
@@ -63,16 +63,12 @@ export async function checkSpendBrowser({ browser, docs, origin, openPage, clock
 	}
 	// The Flows map is Automations > Map since issue #1359: its checks are console-map-browser.mjs's.
 	await run("breakdown-deep-link", docFor("insights-breakdown"), async ({ evaluate }) => {
-		ensure(await evaluate(`(() => {const a=document.querySelector('#p-breakdown a[href^="/automation/triggers/"]');if(!a)return false;const u=new URL(a.href);return /^\\/automation\\/triggers\\/[1-9]\\d*$/.test(u.pathname) && !u.searchParams.has('range');})()`), "Breakdown has no link to an automation's own page");
+		ensure(await evaluate(`(() => {const a=document.querySelector('#p-wsbk-rows a[href^="/automation/triggers/"]');if(!a)return false;const u=new URL(a.href);return /^\\/automation\\/triggers\\/[1-9]\\d*$/.test(u.pathname) && !u.searchParams.has('range');})()`), "Breakdown has no link to an automation's own page");
 	});
-	// Issue #1361: a link to a panel of the pages before their cards lands on what took its part, brought into view.
 	const spend = docFor("insights");
-	await run("old-anchor", spend && { ...spend, path: `${spend.path}#p-week` }, async ({ evaluate }) => {
-		ensure(await evaluate(`location.hash==='#p-wsp-today' && document.getElementById('p-wsp-today').getBoundingClientRect().top<innerHeight`), "an old anchor is left where nothing is");
-	});
-	// The way back from a counter Valkey lost is on every Caps card of an operator, behind its fold, and sends the window alone.
+	// The way back from a counter Valkey lost is a card of an operator's own page, behind the rest of it, and sends the window alone.
 	await run("lost-counter", spend, async ({ evaluate }) => {
-		await evaluate(`(() => {window.__pdActionPosts=[];const original=window.fetch;window.fetch=(url,opts)=>{if(String(url).startsWith('/api/act/')){window.__pdActionPosts.push({url:String(url),body:JSON.parse(opts.body)});return Promise.resolve({ok:false,status:409,json:async()=>({html:'<div class="confirm"><p>Browser test refusal</p><button type="button" data-close>Close</button></div>'})});}return original(url,opts);};const f=document.querySelector('#p-caps form[data-action="dollar-counter-restore"]');const d=f.closest('details');d.open=true;f.requestSubmit();})()`);
+		await evaluate(`(() => {window.__pdActionPosts=[];const original=window.fetch;window.fetch=(url,opts)=>{if(String(url).startsWith('/api/act/')){window.__pdActionPosts.push({url:String(url),body:JSON.parse(opts.body)});return Promise.resolve({ok:false,status:409,json:async()=>({html:'<div class="confirm"><p>Browser test refusal</p><button type="button" data-close>Close</button></div>'})});}return original(url,opts);};const f=document.querySelector('#p-wspc-restore form[data-action="dollar-counter-restore"]');f.requestSubmit();})()`);
 		await evaluate(paused, true);
 		const posted = await evaluate(`window.__pdActionPosts.at(-1)`);
 		ensure(posted?.url === "/api/act/dollar-counter-restore/preview" && ["day", "week", "month"].includes(posted.body.window) && Object.keys(posted.body).length === 1, `the lost counter's button sent ${JSON.stringify(posted)}`);

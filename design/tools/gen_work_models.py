@@ -167,16 +167,6 @@ README_MODELS = {
                      "Pools with their weights and checks (docs/model-failover.md), the outcome records (#1308) joined with every machine's run records, plan windows and the OpenRouter key's free read (docs/subscription-auth.md), roles, cooldowns (#1337).",
                      "Two models are only compared on work that went to both. A share without its count, or a winner from six runs, costs money for months, so neither is drawn.\n\n"
                      "**Changed for #1361.** The card named its pools strong and light; pools have no names. It had one flat table over all work; it is one for each group now. It gained Models in use, the waits, the bar, the ranges and its states.", BUILT_M),
-    "WorkModelsEdit": rd("Spend > Models > Change: a role with its diff and what it would refuse, a pool's weights, each plan's windows, the model lifecycle checks, and canaries.",
-                         "- **Change a role**: one role at a time, picked above the form; its model, its fallbacks or what each machine takes first. The preview has the diff, the jobs in line it would refuse, and what a ChatGPT sign-in does not offer.\n"
-                         "- **Pools**: one pool at a time, by its automation: each model's weight, its share, and whether it can run and how that was checked. The paid check is a fold.\n"
-                         "- **Plans**: each window, when it was read and what holds a run on it.\n"
-                         "- **Model lifecycle checks**: `model-proposals.json` as a form: whom doctor asks, through which proxy, how early it warns, and what you say replaces what.\n"
-                         "- **Proposals and canaries**: what doctor proposes, each kept canary beside the runs it replayed, Adopt it, Run more, and a first canary for any role, model and skill.",
-                         ["p-wme-role", "p-wme-pools", "p-wme-canary", "p-wme-quota", "p-wme-watch", "p-wme-states"],
-                         "Roles and pools in the triggers file, doctor's key reads, paid checks, plan reads, `model-proposals.json`, kept canaries, and each machine's worker, which runs a canary (#1393).",
-                         "An advice opens here with its change filled in, so the number and the edit are one step apart and a person still makes it.\n\n"
-                         "**Changed for #1361.** The card said that a canary waits for one that survives a worker's restart. Since #1393 a restart ends one cleanly, and its machine's worker runs it from this button. A first canary needed an earlier one; it has a form now.", BUILT_M),
 }
 
 CARDS_MODELS = [
@@ -187,5 +177,5 @@ CARDS_MODELS = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS_MODELS:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17)
-        readme(name, README_MODELS[name])
+        readme(name, README_MODELS.get(name))
     print("work first, models and their editors, written")

@@ -1,5 +1,5 @@
 /**
- * Spend, Budget split (issues #1361 and #1318, the WorkSpendViews and WorkSpendSplit cards): each project's share, what it paid and
+ * Spend, Budget split (issues #1361, #1318 and #1716, the WorkSpendSplitCalm card): each project's share, what it paid and
  * delivered, who wrote the plan, and the weekly job that can write it.
  */
 import { PLAN_REASON_TEXT } from "@edgehero/pi-dispatch/reason-catalog";
@@ -12,6 +12,9 @@ import { hrefOf } from "../addresses.mjs";
 import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, noChangeText, plural, shownPath } from "./common.mjs";
+import { moreLink } from "./fleet-parts.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
+import { settingLines } from "./setting-lines.mjs";
 import { NOT_KNOWN, acts, box, card, evidenceCells, facts, field, fold, insightsFullPaths, key, note, numbersOf, payload, pick, ptag, say, send, stats, table, tick, usd, when, whole, wholeTime } from "./spend-parts.mjs";
 
 export const allocationOf = (v) => normAllocation(payload(v).allocation);
@@ -66,7 +69,7 @@ export function splitTop(v) {
   const p = payload(v).allocation;
   const a = allocationOf(v);
   const none = splitNoAmountText(a);
-  if (none !== null) return card("Budget split", say(none));
+  if (none !== null) return html``;
   const n = numbersOf(v);
   // What is in no project stands last, whatever its name sorts to.
   const rows = a.rows.filter((r) => !v.query?.project || r.id === v.query.project).sort((x, y) => Number(x.id === "_other") - Number(y.id === "_other"));
@@ -83,12 +86,14 @@ export function splitTop(v) {
     const got = evidenceCells(n.snapshot?.projects?.[r.id]);
     return [html`${got.merged}${raw && !raw.outcomes30d ? outcomeWhy(raw.outcomes30dWhy) : null}`, got.each, raw && !raw.roadmap ? html`${raw.roadmapWhy === "off" ? "no roadmap" : got.lanes}${raw.roadmapWhy === "off" ? null : whyWord(raw.roadmapWhy)}` : got.lanes, html`${got.cost}${raw && !raw.itemCost ? whyWord(raw.itemCostWhy) : null}`];
   };
-  return card("Budget split", html`${stats([
+  // No plan is in force: that no share is given out was read, so nothing of one is "not known".
+  const free = a.state === null && !a.stateProblem;
+  return card("The same as a table", html`${stats([
     ["Envelope", usd(a.totalMicros), `paid ${PER[a.window] ?? "in its window"}, plans ${a.delegation ? "allowed" : "not allowed"}`],
-    ["Allocated", allocated === null ? "nothing yet" : usd(allocated), `${a.state?.unallocated === null || a.state === null ? "" : `${usd(a.state.unallocated)} left; `}floors ${usd(floors)}`],
+    ["Allocated", allocated === null ? (a.stateProblem ? NOT_KNOWN : "nothing yet") : usd(allocated), `${a.state?.unallocated === null || a.state === null ? "" : `${usd(a.state.unallocated)} left; `}floors ${usd(floors)}`],
     ["Paid", usd(a.deploymentSpent), over > 0 ? `${plural(over, "project")} over ${over === 1 ? "its" : "their"} share` : "held money included"],
-    ["Plan", a.state === null ? "none yet" : left ?? "no end", a.state === null ? "the default weights hold" : left === "ended" ? "the default weights return" : left === null ? "stands until another" : "left in force"],
-  ])}${rows.length === 0 ? say("The envelope does not name this project, so it has no share of its own.") : table("Each project's share", ["Project", "", ["Paid", "num"], ["Floor", "num"], ["Merged, 30 days", "num"], ["Paid for each", "num"], "Now, next", "Its cost, measured"], rows.map((r) => [html`${ptag(v, r.id)}<span class="reason">weight ${p.state?.weights?.[r.id] ?? NOT_KNOWN}</span>`, shareBar(r, top), html`${usd(r.spent)} of ${usd(r.allocation)}${overOf(r) ? html` ${ui.badge("failed", "over")}` : null}`, usd(r.floor), ...cells(r)]))}${key(["al-k al-k--alloc", "Allocated"], ["al-k al-k--spent", "Paid and held"], ["al-k al-k--floor", "Floor"], over > 0 ? ["al-k al-k--over", "Over its share"] : null)}${note(evidenceNote(evidence))}${evidence && !evidence.newer && !evidence.corrupt ? note("≥ means at least this much; in part means some of it was not read, or had no known cost.") : null}${a.state === null ? null : note(html`Plan <span class="code">${a.state.planId ?? "none"}</span>, written by ${by}${p.state?.model ? ` on ${p.state.model}` : ""} on ${wholeTime(p.state?.appliedAt)}, until ${wholeTime(p.state?.validUntil)}.`)}${a.state?.clamped ? note("It asked for a larger step than the envelope allows.") : null}${note("A project may spend up to its share or its own limit, whichever is less. A plan moves no other cap.")}${splitChanges(v) ? acts(ui.btn({ label: "Set priorities", href: "#p-priorities", icon: "edit", kind: "primary" }), html`<a class="link" href="#p-split-history">History</a>`) : acts(html`<a class="link" href="#p-split-history">History</a>`)}`);
+    ["Plan", a.state === null ? (a.stateProblem ? NOT_KNOWN : "none in force") : left ?? (v.role === "agent" ? NOT_KNOWN : "no end"), a.state === null ? (a.stateProblem ? "what is stored was not read" : "the default weights hold") : left === "ended" ? "the default weights return" : left === null ? (v.role === "agent" ? `until when is ${LEFT_OUT_TEXT}` : "stands until another") : "left in force"],
+  ])}${rows.length === 0 ? say("The envelope does not name this project, so it has no share of its own.") : table("Each project's share", ["Project", "", ["Paid", "num"], ["Floor", "num"], ["Merged, 30 days", "num"], ["Paid for each", "num"], "Now, next", "Its cost, measured"], rows.map((r) => [html`${ptag(v, r.id)}<span class="reason">${free ? "its default weight" : `weight ${p.state?.weights?.[r.id] ?? NOT_KNOWN}`}</span>`, shareBar(r, top), html`${free ? usd(r.spent) : `${usd(r.spent)} of ${usd(r.allocation)}`}${overOf(r) ? html` ${ui.badge("failed", "over")}` : null}`, usd(r.floor), ...cells(r)]))}${key(free ? null : ["al-k al-k--alloc", "Allocated"], ["al-k al-k--spent", "Paid and held"], ["al-k al-k--floor", "Floor"], over > 0 ? ["al-k al-k--over", "Over its share"] : null)}${note(evidenceNote(evidence))}${evidence && !evidence.newer && !evidence.corrupt ? note("≥ means at least this much; in part means some of it was not read, or had no known cost.") : null}${a.state === null ? null : note(html`Plan <span class="code">${a.state.planId ?? "none"}</span>, written by ${by}${p.state?.model ? ` on ${p.state.model}` : ""} on ${wholeTime(p.state?.appliedAt)}, until ${wholeTime(p.state?.validUntil)}.`)}${a.state?.clamped ? note("It asked for a larger step than the envelope allows.") : null}${note("A project may spend up to its share or its own limit, whichever is less. A plan moves no other cap.")}`);
 }
 
 // ---- the weekly job that writes it ----------------------------------------------------------------------------------------------------
@@ -104,9 +109,13 @@ const removeSplit = (v) => {
   const p = payload(v).allocation;
   return splitChanges(v) && (p?.stored === true || p?.state != null || p?.stateProblem != null) ? ["Remove the split", "Only once no machine names an envelope. The preview says which one does.", ui.actForm({ action: "split-remove", hidden: [], label: "Remove" })] : null;
 };
+const managerState = (v) => payload(v).manager ?? { state: "unread" };
+/** Before it runs, and once it does: one of the two stands on the page, each under the id its links open. */
+export const splitManagerSetup = (v) => (managerState(v).state === "on" ? html`` : splitManager(v));
+export const splitManagerOn = (v) => (managerState(v).state === "on" ? splitManager(v) : html``);
 export function splitManager(v) {
   if (v.role !== "operator") return html``;
-  const m = payload(v).manager ?? { state: "unread" };
+  const m = managerState(v);
   const a = allocationOf(v);
   const e = envelopeOf(payload(v).allocation);
   const about = say("A weekly job that reads what each project spent and delivered, and writes the split. You keep the envelope and the floors.");
@@ -144,7 +153,7 @@ export function rowInForce(rows, state) {
 export function splitHistory(v) {
   const p = payload(v).allocation;
   const rows = p?.log ?? [];
-  const body = (inner) => card("History", inner);
+  const body = (inner) => card("Every plan that was written", inner);
   if (allocationOf(v)?.kind === "unreachable") return body(say(SPLIT_UNREAD_TEXT));
   // Without an envelope that loads nobody read the log, so what it holds is not known here (issue #1361).
   if (rows.length === 0) return body(say(Array.isArray(p?.log) ? "No plan was written yet." : "The plans written before are shown on a machine with an envelope that loads."));
@@ -161,7 +170,7 @@ export function splitReasons(v) {
   if (v.role !== "operator") return html``;
   const reasons = Object.entries(payload(v).allocation?.state?.reasons ?? {});
   // An agent's words: escaped, and what a terminal or a bidi mark would do is spelled out.
-  return reasons.length === 0 ? html`` : card("Why the plan says so", html`<ul class="rs-l">${reasons.map(([id, text]) => html`<li>${ptag(v, id)}<span>${escapeInterpreted(String(text))}</span></li>`)}</ul>${note("Written by the portfolio job. Shown to operators only.")}`);
+  return reasons.length === 0 ? html`` : card("Why the plan says so, in full", html`<ul class="rs-l">${reasons.map(([id, text]) => html`<li>${ptag(v, id)}<span>${escapeInterpreted(String(text))}</span></li>`)}</ul>${note("Written by the portfolio job. Shown to operators only.")}`);
 }
 
 // ---- weights and the envelope --------------------------------------------------------------------------------------------------------------------
@@ -195,7 +204,7 @@ export function splitEnvelope(v) {
   const dollars = (n) => `$${Number(n).toFixed(2)}`;
   const shownFile = p.file ?? p.path ?? null;
   const form = html`<form id="envelope-form" class="sp-form" data-action="envelope-set" data-structured="envelope" autocomplete="off">${field("Window", pick("window", [["day", "a day"], ["week", "a week"], ["month", "a month"]], e.window))}${field("Total, dollars", box("totalUsd", e.totalUsd, { type: "number", min: 0, step: "0.000001", required: true }))}${Object.entries(e.floorsUsd).map(([id, n]) => html`${field(`${id === "_other" ? "Every other project" : id}, floor`, box(`floor:${id}`, n, { type: "number", min: 0, step: "0.000001", required: true }))}${field(`${id === "_other" ? "Every other project" : id}, default weight`, box(`weight:${id}`, e.defaultWeights?.[id] ?? 0, { type: "number", min: 0, max: 1000, step: 1, required: true }))}`)}${field("Who may write a plan", html`<input class="input" name="writers" data-type="list" value="${(e.writers ?? []).join(", ")}">`, { hint: "operator-session, portfolio-job" })}${[["maxStepPct", "Largest step, points"], ["minIntervalHours", "Hours between plans"], ["maxPlanDays", "Longest plan, days"]].map(([k, label]) => field(label, box(k, e[k], { type: "number", min: 0, required: true, "data-type": "int" })))}${tick("enabled", "Plans allowed", e.enabled)}${send("Preview the envelope")}</form>`;
-  return card("Envelope", html`${facts([
+  return card("The envelope, and its form", html`${facts([
     ["Window", `${PER[e.window] ?? e.window}, ${dollars(e.totalUsd)}`],
     ["Plans", e.enabled ? `allowed, from ${(e.writers ?? []).map((w) => WRITERS[w] ?? w).join(" and ") || "nobody"}` : "not allowed"],
     ["A step", `at most ${e.maxStepPct} points, ${e.minIntervalHours} hours apart`],
@@ -206,7 +215,7 @@ export function splitEnvelope(v) {
     same.length > 0 ? [list(same), "the same envelope"] : null,
     other.length > 0 ? [list(other), html`${ui.badge("attention", "another envelope")}`] : null,
     silent.length > 0 ? [list(silent), "does not say which one it has"] : null,
-  ])}${payload(v).hostsReadInPart === true || payload(v).hostsUnreadable ? note("Not every machine answered, so one that has another envelope may be missing here.") : null}${splitChanges(v) ? fold("Edit the envelope", form) : canAct(v) ? note(noChangeText(v, "envelope file")) : null}`);
+  ])}${payload(v).hostsReadInPart === true || payload(v).hostsUnreadable ? note("Not every machine answered, so one that has another envelope may be missing here.") : null}${splitChanges(v) ? fold("Edit the envelope", form, { open: true }) : canAct(v) ? note(noChangeText(v, "envelope file")) : null}`);
 }
 
 const REFUSALS = Object.freeze([["allocation-cap", "Jobs refused: their project's share was used up"], ["envelope-mismatch", "Jobs refused: the split was made for another envelope"], ["portfolio-no-envelope", "Portfolio jobs refused: no envelope"], ["portfolio-snapshot-oversize", "Portfolio jobs refused: too much for one snapshot"]]);
@@ -225,6 +234,117 @@ export function splitCounts(v) {
   const [first, ...rest] = REFUSALS.map(([k, words]) => [words, a.refusals[k] ?? 0]);
   const rows = [first, ["Jobs refused: a dollar limit was used up", whole(payload(v).allocation.counts?.dollarCap) ?? NOT_KNOWN], ...rest, ["Plans applied", plans.applied], ["Plans that changed nothing", plans.same], ["Plans refused", plans.refused]];
   return card("Refused, and plans", html`${table("Refusals and plans", [`${capitalised(OF_WINDOW[a.window] ?? "In this window")}, on this computer`, ["", "num"]], rows)}${note(`A run on another machine is counted there.${newer === null ? "" : ` ${newer}: the counts leave them out.`}`)}`);
+}
+
+// ---- the first screen (issue #1716, the WorkSpendSplitCalm card) -------------------------------------------------------------------------
+
+const cents = (micros) => { const words = usd(micros); return words.endsWith(".00") ? words.slice(0, -3) : words; };
+const behind = (label, id) => html`<a class="link" href="#p-wsbs-${id}">${label}</a>`;
+/** A project's share as one bar: its share, what it paid of it, what it paid over it, and a mark at what it always gets. */
+function gotBar(r, most) {
+  const at = (n) => Math.round((1000 * (whole(n) ?? 0)) / most) / 10;
+  const spent = whole(r.spent), share = whole(r.allocation), over = overOf(r);
+  const kept = over ? share : spent;
+  return html`<svg height="22" width="100%" aria-hidden="true">${share > 0 ? html`<rect class="sl-s" width="${at(share)}%" height="22" rx="7"/>` : null}${kept > 0 ? html`<rect class="sl-p" x="0" y="5" width="${Math.max(0.5, at(kept))}%" height="12" rx="5"/>` : null}${over ? html`<rect class="sl-o" x="${at(share)}%" y="5" width="${Math.max(0.5, at(spent - share))}%" height="12" rx="5"/>` : null}${r.floor > 0 ? html`<line class="sl-f" x1="${at(r.floor)}%" x2="${at(r.floor)}%" y1="0" y2="22"/>` : null}</svg>`;
+}
+/** Where there is no share to draw the cards that lead to the parts behind them are not there either, so what can still be done has its way here. */
+function stillThere(v) {
+  const written = (payload(v).allocation?.log ?? []).length > 0 ? ui.btn({ label: "Every plan that was written", href: "#p-wsbs-histall", kind: "sm" }) : null;
+  if (v.role !== "operator") return written === null ? null : acts(written);
+  const p = payload(v).allocation, manager = managerState(v).state === "on" ? "on" : "manager";
+  const way = (label, id) => ui.btn({ label, href: `#p-wsbs-${id}`, kind: "sm" });
+  return acts(way(removeSplit(v) === null ? "The portfolio manager" : "Remove the split", manager),
+    Object.keys(p?.state?.reasons ?? {}).length > 0 ? way("Why the plan says so", "reasons") : null, splitChanges(v) && envelopeOf(p) !== null ? way("Set priorities", "prio") : null, written);
+}
+/** `p-wsbs-share`: each project's share of the envelope, and what it paid of it. */
+export function splitShare(v) {
+  const a = allocationOf(v), title = "Who gets what", none = splitNoAmountText(a);
+  if (none !== null) return card(title, html`${say(none)}${stillThere(v)}`);
+  if (a.stateProblem) return card(title, html`${say(`${a.stateProblem === "newer" ? "A newer pi-dispatch wrote the split that is stored" : "The split that is stored could not be read"}, so who gets what is not known here.`)}${stillThere(v)}`, { end: behind("In numbers", "table") });
+  const change = splitChanges(v) && envelopeOf(payload(v).allocation) !== null;
+  const end = change ? ui.btn({ label: "Set priorities", href: "#p-wsbs-prio", kind: "sm", icon: "edit" }) : behind("In numbers", "table");
+  const rows = a.rows.filter((r) => !v.query?.project || r.id === v.query.project).sort((x, y) => Number(x.id === "_other") - Number(y.id === "_other") || (y.allocation ?? 0) - (x.allocation ?? 0));
+  const given = a.rows.reduce((sum, r) => sum + (r.allocation ?? 0), 0);
+  const sub = a.state === null ? `${cents(a.totalMicros)} ${PER[a.window] ?? "in its window"}, and no plan gives it out now` : `${cents(given)} of ${cents(a.totalMicros)} ${PER[a.window] ?? "in its window"} is given out`;
+  if (rows.length === 0) return card(title, say("The envelope does not name this project, so it has no share of its own."), { sub, end });
+  const most = Math.max(1, ...a.rows.flatMap((r) => [r.allocation ?? 0, r.spent ?? 0, r.floor ?? 0]));
+  const over = rows.some(overOf), floors = rows.some((r) => r.floor > 0);
+  const line = (r) => html`<li><a href="#p-wsbs-table">${ptag(v, r.id)}${gotBar(r, most)}<span class="sl-n"><b>${usd(r.spent)}</b> ${a.state === null ? "paid" : `of ${whole(r.allocation) === null ? "a share not known" : cents(r.allocation)}`}${overOf(r) ? html`<em>over by ${usd(r.spent - r.allocation)}</em>` : null}</span></a></li>`;
+  return card(title, html`<ul class="spl">${rows.map(line)}</ul><p class="sl-k">${a.state === null ? null : html`<span><i class="sl-k1"></i>its share</span>`}<span><i class="sl-k2"></i>paid</span>${over ? html`<span><i class="sl-k3"></i>over</span>` : null}${floors ? html`<span><i class="sl-k4"></i>it always gets this</span>` : null}</p>${a.state === null ? note("No plan is in force, so the default weights hold.") : null}`, { sub, end });
+}
+
+/** `p-wsbs-who`: who may write a plan, a switch each, and the one press that stops them all. An operator's alone, as its setup is. */
+export function splitWho(v) {
+  if (v.role !== "operator") return html``;
+  const m = managerState(v), a = allocationOf(v), e = envelopeOf(payload(v).allocation);
+  if (a?.kind !== "live" && m.state !== "on") return html``;
+  const change = splitChanges(v), on = m.state === "on" && !m.off;
+  const runs = m.pattern === "0 6 * * 1" ? "every Monday, from what each project spent and delivered" : "on its schedule, from what each project spent and delivered";
+  const manager = m.state === "unread" ? ["The portfolio manager", "the triggers file could not be read, so whether it runs is not known", null]
+    : m.state === "on" ? ["The portfolio manager", m.off ? "switched off" : runs, ui.switchHtml({ action: change ? (on ? "trigger-off" : "trigger-on") : null, hidden: [["index", m.index, "int"]], on, label: "The portfolio manager" })]
+      : ["The portfolio manager", "a weekly job, not set up", change ? ui.btn({ label: "Set it up", href: "#p-wsbs-manager", kind: "sm" }) : null];
+  const writers = e?.writers ?? [], mine = e?.enabled === true && writers.includes("operator-session"), alone = mine && writers.length === 1;
+  const hand = e === null ? null : ["You", !e.enabled ? "the envelope allows no plan" : alone ? "with Set priorities. Nobody else may, so stop every plan to end it" : mine ? "with Set priorities" : "the envelope does not allow it",
+    ui.switchHtml({ action: change && e.enabled && !alone ? "envelope-set" : null, structured: "envelope", fields: change && e.enabled && !alone ? envelopeFields({ ...e, writers: mine ? writers.filter((w) => w !== "operator-session") : [...writers, "operator-session"] }, { enabled: true }) : null, on: mine, label: "You" })];
+  const stop = !change || e === null ? null : e.enabled ? acts(html`<form class="act" data-action="envelope-set" data-structured="envelope" autocomplete="off">${envelopeFields(e, { enabled: false })}${ui.btn({ type: "submit", kind: ["sm", "ghost"], label: "Stop every plan" })}</form>`) : note(html`Plans are stopped, so the default weights hold. ${behind("Allow them in the envelope", "envall")}`);
+  return card("Who writes the plan", html`<ul class="setl">${[manager, hand].filter(Boolean).map(setRow)}</ul>${stop}`, { end: m.state === "on" ? behind("Its setup", "on") : change ? behind("Its setup", "manager") : null });
+}
+
+const BEFORE_SHOWN = 2;
+/** `p-wsbs-hist`: the last plans that are not in force: one to go back to, and why one was refused. */
+export function splitBefore(v) {
+  const p = payload(v).allocation, title = "Before this one", end = behind("All of them", "histall");
+  if (allocationOf(v)?.kind !== "live") return html``;
+  const rows = p.log ?? [], now = rowInForce(rows, p.state), change = splitChanges(v);
+  const before = rows.map((r, i) => ({ r, i })).filter(({ r, i }) => i !== now && r.outcome !== "duplicate");
+  if (before.length === 0) return card(title, say(rows.length === 0 ? "No plan was written yet." : "This is the first plan."), rows.length === 0 ? {} : { end });
+  const seen = ["refused", "apply-failed"];
+  // The newest one, and the newest of the other kind, so that a refusal does not hide what a person can go back to.
+  const first = before[0], other = before.find(({ r }) => seen.includes(r.outcome) !== seen.includes(first.r.outcome)) ?? before[1];
+  const line = ({ r, i }) => {
+    const bad = seen.includes(r.outcome), [, word] = SPLIT_OUTCOME_WORDS[r.outcome] ?? ["idle", r.outcome ?? NOT_KNOWN];
+    const why = r.reason ? PLAN_REASON_TEXT[r.reason]?.sentence ?? `A newer worker recorded ${r.reason}.` : null;
+    return {
+      mark: bad ? ui.mark("fix") : "done", title: bad ? (r.outcome === "refused" ? "One was refused" : "One was not written") : r.planId ? `Plan ${r.planId}` : r.weights ? "The default weights" : word,
+      small: bad ? html`${when(r.at)}${why === null ? null : html`: ${why}`}` : html`${when(r.at)}, by ${WRITERS[r.writer] ?? r.writer}`, href: "#p-wsbs-histall",
+      button: bad ? ui.btn({ label: "Why", href: "#p-wsbs-histall", kind: ["sm", "ghost"] }) : change && r.weights ? ui.actForm({ action: "allocation-revert", hidden: [["index", i, "int"]], label: "Go back to it", icon: "rerun" }) : null,
+    };
+  };
+  return card(title, ui.lineList([first, other].filter(Boolean).slice(0, BEFORE_SHOWN).sort((x, y) => x.i - y.i).map(line), { say: true }), { end });
+}
+
+const REASONS_SHOWN = 3;
+/** `p-wsbs-why`: which plan is in force, who wrote it and until when, and what it says of each project, which only an operator reads. */
+export function splitWhy(v) {
+  const p = payload(v).allocation, a = allocationOf(v);
+  if (a?.kind !== "live") return html``;
+  if (a.state === null) return a.stateProblem ? html`` : card("The plan", say("None is in force, so each project gets its floor and its default weight's part of the rest."));
+  const reasons = v.role === "operator" ? Object.entries(p.state?.reasons ?? {}) : [];
+  const until = planLeft(p.state?.validUntil, v.now);
+  const by = WRITERS[a.state.writer] ?? a.state.writer;
+  const words = html`${a.state.planId ? `Plan ${a.state.planId}` : "The default weights"}, written by ${by}${v.role === "agent" ? "" : html` ${when(p.state?.appliedAt)}`}. ${v.role === "agent" && until === null ? `When, and until when, is ${LEFT_OUT_TEXT}.` : until === null ? "It stands until another." : until === "ended" ? "It ended, so the default weights return." : html`It ends ${wholeTime(p.state.validUntil)}.`}${a.state.clamped ? " It asked for a larger step than the envelope allows." : ""}`;
+  if (reasons.length === 0) return card("The plan", html`<p class="kn-w">${words}</p>`, { end: behind("In numbers", "table") });
+  // An agent's words: escaped, and what a terminal or a bidi mark would do is spelled out.
+  return card("Why the plan says so", html`${ui.lineList(reasons.slice(0, REASONS_SHOWN).map(([id, text]) => ({ mark: "flag", title: id === "_other" ? "every other project" : id, small: escapeInterpreted(String(text)), href: "#p-wsbs-reasons" })), { say: true })}${moreLink(reasons.length - REASONS_SHOWN, "#p-wsbs-reasons")}${note(words)}`);
+}
+
+/** `p-wsbs-env`: what may be split and how fast a plan may move it, a line each. */
+export function splitEnv(v) {
+  const p = payload(v).allocation, a = allocationOf(v), e = envelopeOf(p);
+  if (e === null) return html``;
+  const hosts = p.hosts ?? payload(v).hosts ?? [], href = "#p-wsbs-envall";
+  const other = hosts.filter((h) => h.fpEnvelope && h.fpEnvelope !== p.digest), silent = hosts.filter((h) => !h.fpEnvelope);
+  const part = payload(v).hostsReadInPart === true || payload(v).hostsUnreadable;
+  const same = !p.digest || hosts.length === 0 || part && other.length === 0 ? NOT_KNOWN : other.length > 0 ? html`${ui.mark("fix", { word: "Another one" })} another on ${other.map((h) => h.name).join(", ")}` : silent.length > 0 ? `${plural(silent.length, "machine")} does not say`.replace(/^(\d\d+|[2-9]) machines does/, "$1 machines do") : "the same";
+  const refused = a?.kind !== "live" ? undefined : a.refusals === null ? null : a.refusals["allocation-cap"] ?? 0;
+  const lines = settingLines([
+    { name: capitalised(PER[e.window] ?? "Its window"), value: cents(e.totalMicros ?? Number(e.totalUsd) * 1e6), own: true, href },
+    { name: "A step moves", value: `at most ${e.maxStepPct ?? NOT_KNOWN} points`, href },
+    { name: "A plan lasts", value: `at most ${plural(e.maxPlanDays ?? 0, "day")}`, href },
+    { name: "On every machine", value: same, href },
+    refused === undefined ? null : { name: "Jobs it refused", value: refused === null ? null : `${refused} ${OF_WINDOW[a.window] ?? "in its window"}`, href: "#p-wsbs-counts" },
+  ], { label: "The envelope" });
+  return card("The envelope", html`${lines}${splitChanges(v) ? acts(ui.btn({ label: "Change the envelope", href, kind: "sm" })) : canAct(v) ? note(noChangeText(v, "envelope file")) : null}`);
 }
 
 /** The one thing that is wrong with the split now, first of the list, or null. */

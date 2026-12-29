@@ -1,6 +1,6 @@
 Spend > Models > Change, calm: what is ready to change?
 
-**Planned (#1675).** Not built. It takes the place of WorkModelsEdit once it is, on the same address, and that card goes.
+**Built (#1716, part of #1675).** It took the place of WorkModelsEdit, on the same address. Pools lists the shared ones first (#1683), then each automation's own. Replace it fills the replacement in, and nothing is written before the preview is confirmed. Where a provider names no day, or a machine's worker is of an earlier release, a line says retires and names none. Without a proxy in the file nothing can be asked, so the switches wait for its form.
 
 **How a person uses it.**
 - **Before 1 March**: a role whose model retires, with the replacement you checked. Without one it is gone.
@@ -13,7 +13,7 @@ Spend > Models > Change, calm: what is ready to change?
 
 **Panels.** `p-wmec-look`, `p-wmec-canary`, `p-wmec-pools`, `p-wmec-roles`, `p-wmec-retire`, `p-wmec-rest`, `p-wmec-role`, `p-wmec-weights`, `p-wmec-try`, `p-wmec-watch`, `p-wmec-quota`, `p-wmec-states`.
 
-**The server provides.** What WorkModelsEdit has today. Once pools have a name (#1683), Pools lists those.
+**The server provides.** As before: the triggers file, each pool's models and what stops one, the canaries among the run records, the file doctor reads and what doctor said. New: the day a model retires, as a field of its own.
 
 **Why it works this way.** Five forms stood open under each other, and a person came for one.
 

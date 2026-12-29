@@ -52,6 +52,13 @@ TAKEN_OVER = {
     "WorkHostRetire": "WorkHostRetireCalm",
     "WorkUpgrade": "WorkUpgradeCalm",
     "WorkDisk": "WorkDiskCalm",
+    "WorkSpend": "WorkSpendCalm",
+    "WorkSpendDetail": "WorkSpendCalm",
+    "WorkSpendBreakdown": "WorkSpendBreakdownCalm",
+    "WorkSpendSplit": "WorkSpendSplitCalm",
+    "WorkSpendCapacity": "WorkSpendCapacityCalm",
+    "WorkSpendViews": "WorkSpendSplitCalm",
+    "WorkModelsEdit": "WorkModelsEditCalm",
 }
 
 

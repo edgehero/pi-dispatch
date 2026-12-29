@@ -399,10 +399,11 @@ export function normAllocation(v) {
   const stored = typeof v.stored === "boolean" ? v.stored : null;
   if (v.unset === true) return { kind: "unset", stored };
   // `fileCase` (issue #988): which case the envelope file is in, a closed word; a payload that says none was refused.
-  if (typeof v.problem === "string" && v.problem !== "") return { kind: "problem", problem: clip(escapeInterpreted(v.problem), 240), fileCase: ["absent", "unreadable", "refused"].includes(v.envelopeCase) ? v.envelopeCase : "refused", stored };
+  // An agent's copy has a yes in the place of the text of either (issue #1716).
+  if (v.problem === true || typeof v.problem === "string" && v.problem !== "") return { kind: "problem", problem: v.problem === true ? null : clip(escapeInterpreted(v.problem), 240), fileCase: ["absent", "unreadable", "refused"].includes(v.envelopeCase) ? v.envelopeCase : "refused", stored };
   const window = SPLIT_WINDOWS.includes(v.window) ? v.window : null;
   const totalMicros = microsOr(v.totalMicros);
-  if (typeof v.unreachable === "string" && v.unreachable !== "") return { kind: "unreachable", unreachable: clip(escapeInterpreted(v.unreachable), 160), window };
+  if (v.unreachable === true || typeof v.unreachable === "string" && v.unreachable !== "") return { kind: "unreachable", unreachable: v.unreachable === true ? null : clip(escapeInterpreted(v.unreachable), 160), window };
   const st = v.state !== null && v.state !== undefined && typeof v.state === "object" ? v.state : null;
   const floors = splitMicrosMap(v.floors);
   const spend = v.spend !== null && v.spend !== undefined && typeof v.spend === "object" ? v.spend : {};

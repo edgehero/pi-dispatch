@@ -11,7 +11,9 @@
  */
 import { DEPLOYMENT_WINDOWS, deploymentWindowsAt, dollarWindowFloors } from "@edgehero/pi-dispatch/dollar-budget";
 import { paidOf, paidPartsOf, recordInstant } from "@edgehero/pi-dispatch/spend-money";
-import { projectKeyOf, repoKeyOf } from "./costs.mjs";
+import { roleRefsOf } from "@edgehero/pi-dispatch/model-roles";
+import { splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
+import { projectKeyOf, repoKeyOf, whatIfRuns } from "./costs.mjs";
 import { readableRecords } from "./newer-release.mjs";
 
 /** The ways a run is grouped, in the order the Breakdown card draws them. */
@@ -224,4 +226,27 @@ export function lostCounters({ records, windows, valkey, nowMs }) {
     const atLeastMicros = floors.reduce((n, f) => n + f[window], 0);
     return atLeastMicros > row.counterMicros ? [{ window, holdsMicros: row.counterMicros, atLeastMicros, capMicros: row.capMicros ?? null }] : [];
   });
+}
+
+/** The models a triggers document gives a role or a pool, in any scope, each once: what a person has chosen here already (issue #1716). */
+export function modelsInUse({ modelRoles = {}, modelPools = {} } = {}) {
+  const refs = [...Object.values(modelRoles).flatMap((scope) => Object.values(scope).flatMap(roleRefsOf)), ...Object.values(modelPools).flatMap((scope) => Object.values(scope).flatMap((pool) => pool.candidates))];
+  return [...new Set(refs)];
+}
+
+/**
+ * What the paid runs among `records` would have cost on the cheapest of `refs` (issue #1716): `{ model, usd, originalUsd, runs, paidRuns, compared }`.
+ * Runs on a plan or on its credit are left out, for nobody was billed them and "not $X" would be untrue. `model` is null where none of
+ * them can be priced, and the answer is null where no run was paid. A model without a price of its own is not compared: $0.00 is not what it costs.
+ */
+export function cheapestInUse({ refs, records, pricing, subscriptions = [] }) {
+  const paid = readableRecords(records).records.filter((record) => { const sum = paidOf([record], { subscriptions, pricing }); return sum.paidMicros > 0 && !(sum.planRuns > 0); });
+  if (paid.length === 0) return null;
+  const answers = refs.flatMap((ref) => {
+    const target = splitModelEntry(ref);
+    if (target === null) return [];
+    const { usd, originalUsd, runs } = whatIfRuns({ records: paid, target: { provider: target.provider, id: target.model }, pricing });
+    return runs === 0 || !(usd > 0) ? [] : [{ model: ref, usd, originalUsd, runs }];
+  }).sort((a, b) => b.runs - a.runs || a.usd - b.usd || a.model.localeCompare(b.model));
+  return { ...(answers[0] ?? { model: null, usd: null, originalUsd: null, runs: 0 }), paidRuns: paid.length, compared: answers.length };
 }

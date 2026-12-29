@@ -629,6 +629,13 @@ export function agentReadProjection(value, key = "", depth = 0) {
     // words) joined the list with issue #1036: each was dropped whole, the fact with the words.
     if (["invalid", "unreachable", "unreadable", "refusal", "refused", "countersUnreachable", "recordsUnreachable", "costsUnreachable", "readInPart"].includes(field) && typeof v === "string") { out[field] = true; continue; }
     const projected = agentReadProjection(v, field, depth + 1);
+    // Issue #1716: why the budget split was not read, a yes or a closed word of it. Without them a copy of a split nobody could read is one
+    // that holds none, and a page said that nothing is given out.
+    if (field === "allocation" && projected && typeof v === "object") {
+      if (typeof v.problem === "string" && v.problem !== "") projected.problem = true;
+      if (["absent", "unreadable", "refused"].includes(v.envelopeCase)) projected.envelopeCase = v.envelopeCase;
+      if (["newer", "unreadable"].includes(v.stateProblem)) projected.stateProblem = v.stateProblem;
+    }
     if (projected !== undefined) out[field] = projected;
     // Issue #1363: a reason that is none of the catalog's (a newer worker's token, an older one's free text) stays held back, and its copy
     // says that there is one: with null alone a page told an agent that the record names no reason, which is false.

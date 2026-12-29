@@ -2,10 +2,12 @@
 
 Spend has four views on the [operator console](console.md), all readable by operators and viewers. Each is drawn once per load. The tabs preserve the range, project and path choices the destination supports.
 
-- `/spend`: what was paid today and in the range, how many changes were merged and what one cost, and what the plans carried; each day's paid dollars with what running jobs hold on today's; today's money, tokens and holds; the caps; paid and plan runs by skill, model and project; job sizes; the plans in short; the what-if; and where a dashboard of your own reads the same numbers.
-- `/spend/budget-split`: the envelope, what is allocated and paid, the plan in force, and a row for each project with its floor, its share, what it merged in 30 days and what one merged change cost (issue #1318), its roadmap's Now and Next, and what a finished item cost and took. The last four are what the last portfolio snapshot gave the portfolio job, with "not known" and why where it had none. Operators preview and confirm priorities, the envelope, a way back to an earlier plan, and [the portfolio manager](portfolio-manager.md) here.
-- `/spend/capacity`: how busy the machines are, the most jobs at once, the wait for a slot and the memory promised, a row for each machine, then each machine's own chart, numbers and what is missing from them. The hours are in your own time zone.
-- `/spend/breakdown`: the money of the range by automation, repository, model, plan and skill, each day in a chart with the daily cap and what was merged, and in numbers, each plan against its price, and the what-if for one skill.
+Each page answers one question and keeps the rest one press away: a line under **The rest of it**, or a link at a card's title, opens the part it names on the same page. That part has an address of its own, so a link or a bookmark opens it.
+
+- `/spend`: **Paid**, today and in the range, and how much was merged, with a bar for each day; **Where it went**, each project with what it merged and what one merged change cost; **Limits**; **On plans**, how full each login is; and **What if**, the last 24 hours' paid runs on the cheapest model a role or a pool of yours already names. Behind them: each day in numbers, every limit and its form, putting a counter back, each login and its credit, today's money and what is held, job sizes, paid by skill and by model, the plans, the what-if with a model you type, and where a dashboard of your own reads the same numbers.
+- `/spend/breakdown`: the money of the range **by** automation, repository, model or skill, the skills with what each paid, and what a plan was worth. Behind them: every row in numbers, each plan and its form, a chart by skill, each day, the what-if for one skill, what the kinds of money mean and where the numbers come from.
+- `/spend/budget-split`: **Who gets what**, each project's share, what it paid and what it always gets, with Set priorities; who decides; the last changes, each with a way back; why it is split so (an operator's to read); and the envelope. Behind them: the priorities, the envelope and its form, [the portfolio manager](portfolio-manager.md), plans on or off, every change, and the numbers for each project: its floor and share, what it merged in 30 days and what one merged change cost (issue #1318), its roadmap's Now and Next, and what a finished item cost and took. The last four are what the last portfolio snapshot gave the portfolio job, with "not known" and why where it had none.
+- `/spend/capacity`: whether there is room, how much of the slots was in use, the most jobs at once and how long a job waited; a line for each machine with its bars; what jobs keep beside what they use; and who used the hours, by project. Behind them: the same in numbers, each machine's own chart in your own time zone, what is counted, and how to read the chart. Time that nobody recorded is drawn as no data, never as idle.
 
 The Flows map was a fifth view until #1359. It is [Automations > Map](console.md#the-map) now, at `/automation/map`, and `/spend/flows` answers with it: it answers what starts what, and counts its runs and its money over one window, the last 30 days of run records.
 
@@ -19,10 +21,10 @@ A run record a newer pi-dispatch wrote (issue #761) is left out of every total, 
 
 ## Paid, on plans and included credit
 
-Spend's first row has up to three numbers for the range, and they are never added up. **Paid** is what is on a bill. **On plans** is the runs a
+Each day in numbers, on Spend, starts with up to three numbers for the range, and they are never added up. **Paid** is what is on a bill. **On plans** is the runs a
 subscription carried, for each login by its name ("Claude, work 148 runs"), with what they would have cost at list price. **Included credit** is what
 [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) paid. It stands there only where a login has one, or
-a run in the range was on one. Below them each credit has its own bar, with what was spent and what is set aside for runs at work, what is left, and when it renews.
+a run in the range was on one. Each login and its credit has a bar for each, with what was spent and what is set aside for runs at work, what is left, and when it renews.
 **What goes first** says for each login which one pays now: the plan, its included credit, or nothing yet, so its jobs wait.
 
 Breakdown has a row for each login and one for what its credit paid. A viewer reads a login's id where an operator reads the name you gave it.
@@ -33,7 +35,7 @@ Spend counts the pull requests merged in the range that runs worked on, on the d
 
 ## A dollar counter that Valkey lost
 
-Every dollar cap is a counter in Valkey. A Valkey that lost its keys starts it at zero, and the cap then lets more through than it says. Caps on Spend compares the deployment's counters with what every machine's runs put into them. Where a counter holds less, an operator sees **Put it back**: it asks each machine what its own runs counted, shows the sum, and after the confirm raises the counter to it. It never lowers one. It refuses, and says which machine, where one is off, was renamed or removed in that window, or runs an earlier release: a sum with something missing is not a total. With an always-on automation that has a day hold, paused or not, there is no button at all, since no run record says what it holds; Caps says so and [costs.md](costs.md#when-a-counter-resets) has the way by hand. A run that ends while you press it ends in no change, and you look again. The sum leaves out what an always-on automation that is gone now spent before, which the preview says. Jobs that run keep their holds.
+Every dollar cap is a counter in Valkey. A Valkey that lost its keys starts it at zero, and the cap then lets more through than it says. Spend compares the deployment's counters with what every machine's runs put into them. Where a counter holds less, the page says so first, and an operator sees **Put it back** there and under If Valkey lost its history: it asks each machine what its own runs counted, shows the sum, and after the confirm raises the counter to it. It never lowers one. It refuses, and says which machine, where one is off, was renamed or removed in that window, or runs an earlier release: a sum with something missing is not a total. With an always-on automation that has a day hold, paused or not, there is no button at all, since no run record says what it holds; the page says so and [costs.md](costs.md#when-a-counter-resets) has the way by hand. A run that ends while you press it ends in no change, and you look again. The sum leaves out what an always-on automation that is gone now spent before, which the preview says. Jobs that run keep their holds.
 
 ## The numbers for a dashboard of your own
 
@@ -51,7 +53,7 @@ Spend says that notional part apart from what was billed (issue #1008). Today's 
 
 ## What-if estimates
 
-On Spend, choose a model and the last 24 hours or this week. Each eligible run's ledgered tokens are repriced and summed; excluded runs are counted. The estimate names plan coverage beside API-equivalent cost. Outcomes can differ because a cheaper model can take more turns or fail more often.
+**What if** on Spend compares the paid runs of the last 24 hours with the cheapest model a role or a pool of yours already names. **Try another model** takes any model, over the last 24 hours or this week. Each eligible run's ledgered tokens are repriced and summed; excluded runs are counted. The estimate names plan coverage beside API-equivalent cost. Outcomes can differ because a cheaper model can take more turns or fail more often.
 
 Breakdown estimates one flow's median ledgered run at another model's rates, then multiplies by that flow's run count in the selected window. It names coverage, exclusions and the pricing version. A flow without ledgered history has a seeded band, not a measured price.
 

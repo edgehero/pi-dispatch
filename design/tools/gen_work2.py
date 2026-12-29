@@ -568,17 +568,17 @@ ISSUES = [
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkDefaultsCalm (switches, not variables), WorkFleetCalm (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
-    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomesCalm, WorkRunCalm (Outcome), WorkRunsCalm, WorkSpend, WorkProjectCalm"),
+    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomesCalm, WorkRunCalm (Outcome), WorkRunsCalm, WorkSpendCalm, WorkProjectCalm"),
     (1309, "Work items: a board of work in flight, follow-ups", "WorkTasksCalm, WorkHomeCalm, WorkTaskCalm, WorkShell (lanes), WorkAutomationCalm and WorkAutomationEditCalm (Follow-ups)"),
     (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoalTasksCalm, WorkRoadmapCalm (from a plan), WorkRunCalm and WorkTasksCalm (what a second agent found), WorkAutomationCalm and WorkAutomationEditCalm (The chain)"),
     (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRunCalm (What the agent could read), WorkAutomationCalm"),
-    (1312, "Metrics for outside dashboards", "WorkSpend (For your dashboards)"),
+    (1312, "Metrics for outside dashboards", "WorkSpendCalm (For your dashboards)"),
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
     (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouchCalm, WorkRunsCalm (Questions runs keep asking)"),
     (1315, "Merge grants: risk classes from the changed paths", "WorkMergingCalm"),
     (1316, "Watch: health targets per project", "WorkProjectCalm (Health), WorkProjectSettingsCalm (Health targets), WorkProjectsCalm"),
     (1317, "Project knowledge: answers with sources, notes to adopt", "WorkKnowledgeCalm, WorkProjectCalm (What api knows)"),
-    (1318, "Portfolio manager: delivered work and item cost", "WorkSpend (By project)"),
+    (1318, "Portfolio manager: delivered work and item cost", "WorkSpendCalm (By project)"),
     (1319, "A change that spans repositories, as one piece of work", "WorkTasksCalm (2 parts), WorkProjectsCalm"),
     (1320, "Agents other than pi: a guarantee table", "WorkAutomationCalm (What its jobs hold) keeps its place"),
     (1321, "Fleet: route by venue and host labels", "WorkFleetCalm (labels); WorkAutomationEditCalm (Machine labels) keeps its place"),
@@ -587,7 +587,7 @@ ISSUES = [
     (1324, "Starters: upgrade and roll back", "WorkAutomationsCalm (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomationCalm (What applies to its jobs), WorkEventCheckCalm (Every check), WorkAutomationsCalm (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
-    (1327, "Delivered work, the loop", "WorkOutcomesCalm (What it learned), WorkSpend, WorkProjectCalm"),
+    (1327, "Delivered work, the loop", "WorkOutcomesCalm (What it learned), WorkSpendCalm, WorkProjectCalm"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProjectCalm (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProjectCalm (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
     (1336, "Start now for a dated or held job", "WorkTasksCalm (Tidy the site folder), WorkFleetCalm"),
@@ -601,7 +601,7 @@ ISSUES = [
     (1358, "Build 3: New task, on any forge or none", "WorkNewTaskCalm"),
     (1359, "Build 4: Automations", "WorkAutomationsCalm, WorkEventCheckCalm, WorkAutomationCalm, WorkAutomationHistoryCalm, WorkAutomationEditCalm, WorkAutomationNewCalm, WorkResidentCalm, WorkResidentEditCalm, WorkWatchCalm, WorkFlowsMapCalm"),
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRunsCalm, WorkRunCalm, WorkRunLiveCalm, WorkRunLiveCalm, WorkKeptPagesCalm, WorkKeptPageCalm, WorkSandboxesCalm"),
-    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHostCalm, WorkHostSettingsCalm, WorkHostAdd, WorkHostRetireCalm, WorkUpgradeCalm, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHostCalm, WorkHostSettingsCalm, WorkHostAdd, WorkHostRetireCalm, WorkUpgradeCalm, WorkSpendCalm, WorkSpendSplitCalm, WorkModels, WorkModelsEditCalm"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkDefaultsCalm, WorkConnectionsEdit, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjectsCalm, WorkProjectCalm, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
@@ -613,7 +613,7 @@ ISSUES = [
     (1382, "The audit log shows what always-on automations did, from every machine", "WorkAuditLogCalm"),
     (1422, "Disk: keep free space by itself, and stop before it is full", "WorkDiskCalm"),
     (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEditCalm (Limits, and No limit in the Confirm), WorkConfirmCalm (No limit), WorkNewTaskCalm, WorkRunCalm (With No limit), WorkDefaultsCalm (Turns)"),
-    (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirmCalm, WorkRunLiveCalm, WorkHomeCalm, WorkTasksCalm, WorkTaskCalm, WorkRunCalm"),
+    (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEditCalm, WorkSpendCalm, WorkSpendSplitCalm, WorkConfirmCalm, WorkRunLiveCalm, WorkHomeCalm, WorkTasksCalm, WorkTaskCalm, WorkRunCalm"),
     (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomationCalm (Needs you), WorkAutomationsCalm, WorkResidentCalm, WorkWatchCalm, WorkNeedsYou (Where it shows)"),
     (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkHomeCalm, WorkTasksCalm, WorkTaskCalm (its states), WorkResidentCalm"),
     (1476, "Home: the run timeline back on the page, what ran and what is next, per project", "WorkHomeCalm (What ran, and what is next), WorkRunTimeline"),
@@ -762,24 +762,6 @@ README2 = {
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328), the skills of its places (#1355), the budget's split (#1318).
 
 **Why it works this way.** A project's page answers "is it on track, and what does it need from me", then where its details are.
-
-{FIX}
-""",
-"WorkSpend": f"""System > Spend: what pi cost and what it delivered for it, by day and by project.
-
-**Built by #1361**, with #1312 and #1318, part of #1352. Merged changes are the ones the records name; what one cost says ≥ where a run's cost or a merge is not known.
-
-**How a person uses it.**
-- **Four numbers**: today, the last 7 days, merged in them, and cost per merged change (#1308).
-- **The last 7 days, by day**: spend as bars, with the merged count under each day.
-- **By project** (#1318): spend against allocation, merged, cost per merged change, Now and Next on the roadmap, and item cost as median and p80, or not known.
-- **For your dashboards** (#1312): the JSON reads and the metrics file.
-
-**Panels.** `p-wsp-top`, `p-wsp-days`, `p-wsp-projects`, `p-wsp-export`.
-
-**The server provides.** The cost fold, outcome records (#1308), the portfolio snapshot (#1318).
-
-**Why it works this way.** Spend means more next to what it bought.
 
 {FIX}
 """,

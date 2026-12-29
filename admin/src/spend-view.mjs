@@ -58,11 +58,13 @@ export function placeOf(key, fullPaths = false) {
 /**
  * Every number Spend draws of money and of what it delivered, or null where the payload has none (`paid` absent: the run records
  * were not read). `coverage.short` says that some of the range's runs are missing, and every sum over the range is then `atLeast`;
- * a day is only where it began before the records are whole, or where they were read in part.
+ * a day is only where it began before the records are whole, or where they were read in part. `lacking` is a caller's own word that the
+ * range misses runs `short` does not speak of: a newer pi-dispatch's, which belong in the sums and in no day anybody can name.
  */
-export function spendNumbers(p, { fullPaths = false } = {}) {
+export function spendNumbers(p, { fullPaths = false, lacking = false } = {}) {
   const records = p?.records ?? null;
-  const short = records?.short === true;
+  const unread = records?.short === true;
+  const short = unread || lacking;
   const wholeFrom = records === null ? null : records.partial ? Number.POSITIVE_INFINITY : records.fromMs;
   const paid = p?.paid ?? null;
   const rows = (list, name) => (Array.isArray(list) ? list.map((row) => ({ ...name(row), ...moneyOf(row, short) })) : null);
@@ -88,7 +90,7 @@ export function spendNumbers(p, { fullPaths = false } = {}) {
     range: p?.window ?? null, project: p?.project || null,
     coverage: {
       // null: this machine's own files alone, whole as far as they go.
-      fleet: records !== null, wholeFromMs: records !== null && Number.isFinite(records.fromMs) ? records.fromMs : null, short,
+      fleet: records !== null, wholeFromMs: records !== null && Number.isFinite(records.fromMs) ? records.fromMs : null, short: unread,
       runsRead: paid !== null, plansRead: p?.plansUnread !== true, notReadNewer: count(p?.spend?.newerSkipped ?? p?.fold?.newerSkipped) ?? 0,
     },
     paid: moneyOf(paid?.window, short),
@@ -108,6 +110,8 @@ export function spendNumbers(p, { fullPaths = false } = {}) {
     byCredit: Array.isArray(paid?.credit) ? paid.credit.map((r) => ({ login: r.key, machine: r.host, runs: count(r.runs), creditMicros: amount(r.creditMicros), creditAtLeast: short })) : null,
     bySkill: rows(paid?.flow, (r) => ({ skill: r.key })),
     byProject: rows(paid?.project, (r) => ({ project: r.key })),
+    // Issue #1716: what each project's work came to in 30 days, whatever the range is, by Outcomes' own report. A project nobody can say it of is null.
+    mergedByProject: p?.deliveredByProject === undefined ? null : Object.fromEntries(Object.entries(p.deliveredByProject).filter(([id]) => ID.test(id)).map(([id, one]) => [id, { days: 30, merged: count(one.merged), atLeast: one.partial === true, eachMicros: amount(one.costPerMergedMicros), inPart: one.inDoubt === true || (one.costUnknown ?? 0) > 0 }])),
     skillDays: Array.isArray(p?.paidDays?.skills) ? p.paidDays.skills.map((s) => ({ skill: s.key, days: s.days.map((day) => ({ date: day.date, ...dayMoney(day) })) })) : null,
     // What the last portfolio snapshot gave its job (#1318): the numbers a plan was made from, not worked out again here.
     snapshot: !evidenceRead ? null : { at: evidence.at ?? null, projects: Object.fromEntries(Object.entries(evidence.projects ?? {}).filter(([id]) => ID.test(id)).map(([id, row]) => [id, { roadmap: row.roadmap ?? null, itemCost: row.itemCost ?? null, outcomes30d: row.outcomes30d ?? null }])) },
