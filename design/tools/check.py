@@ -12,10 +12,11 @@ pages (27 Dec). The fullest calm page has 7 panels and about 205 words, so 220 l
 evening he found that much could not be reached: 33 functions hid behind a button More. They came back as a list in sight, of up to 9
 lines, and 260 words and the extra height are what that list took. On 27 Dec he missed what happened to a goal and when, and the models of an automation on its
 own page: 330 is what those take on the fullest page (325). And he said that text does not matter where something needs his full attention, so a
-request in full ([data-full]) counts for neither words nor height.
+request in full ([data-full]) counts for neither words nor height. A page of setting up, and Add a machine, ask one thing ([data-one], #1762): one
+panel and 80 words, since the fullest of them takes 69.
 
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one, and features.py whether what was
-built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks twelve things a person does, step by step.
+built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks the things a person does, step by step.
 
 A step of a To do says where it is done and holds its command or its page (#1743)."""
 import html, re, sys, pathlib
@@ -28,9 +29,10 @@ import routes
 from playwright.sync_api import sync_playwright
 
 CALM = {"words": 330, "panels": 7, "wide": 2000, "phone": 2900}
+ONE = {"words": 80, "panels": 1}
 CALM_JS = """(() => { const c = document.querySelector("[data-calm]"); if (!c) return null;
   const n = (e) => e.innerText.trim().split(/\\s+/).filter(Boolean).length, asks = [...c.querySelectorAll("[data-ask]")].reduce((a, e) => a + n(e), 0);
-  return [n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom - [...c.querySelectorAll("[data-full]")].reduce((a, e) => a + e.getBoundingClientRect().height, 0))]; })()"""
+  return [c.querySelector("[data-one]") ? 1 : 0, n(c) - asks, c.querySelectorAll("[data-panel]").length, Math.round(c.getBoundingClientRect().bottom - [...c.querySelectorAll("[data-full]")].reduce((a, e) => a + e.getBoundingClientRect().height, 0))]; })()"""
 
 # A request in full keeps the rules of every request (#1675, the owner on 28 Dec): its mark, its project or its machine, the title of the one record, and
 # on a To do nothing is picked at first. A title that is left out stands in the h1, on the task itself.
@@ -126,10 +128,11 @@ def main():
                     asks_ = asks(pg, titles) + steps(pg) + plans(pg) + signins(pg)
                     pg.close()
                     if calm and theme == "light":
-                        words, panels, end = calm
+                        one, words, panels, end = calm
+                        bound = ONE if one else CALM
                         most = CALM["phone" if w == 390 else "wide"]
-                        if words > CALM["words"]: flags.append(f"calm {w}: {words} words")
-                        if panels > CALM["panels"]: flags.append(f"calm {w}: {panels} panels")
+                        if words > bound["words"]: flags.append(f"calm {w}: {words} words")
+                        if panels > bound["panels"]: flags.append(f"calm {w}: {panels} panels")
                         if end > most: flags.append(f"calm {w}: ends at {end} of {most}")
                     if theme == "light" and w == W: flags += asks_
                     if sw > w: flags.append(f"{theme} {w}: {sw} wide")

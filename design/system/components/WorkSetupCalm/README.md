@@ -1,21 +1,20 @@
-Set up, calm: what do I have to do next?
+Set up: which subscription may pi use?
 
-**Planned (#1675).** Not built. It takes the place of WorkSetup once it is, on the same address, and that card goes.
+**Planned (#1762).** Not built. It takes the place of WorkSetup once it is, on the same address, and that card goes.
 
 **How a person uses it.**
-- **Do this next** leads: one step, why it matters, and its button. The line above it shows how far you are.
-- **Then these**: what is left. **Ready**: what is done, small.
-- **Add another model**, and **Let someone look along**: both can wait.
-- **The next step takes the place of the one that is done (#1734)**. Connect GitHub opens its four steps, and has a way for a browser on another computer. When all 8 are ready the page says so, and leads to what pi may do.
-- **The sidebar is empty** until something exists: no projects, no counts, no problems.
-- **The rest of it**: the services, the doctor, and the same in a terminal.
-- **Its other states** stand under the page on this card, never on it.
+- **One question on the page**, and nothing else: no menu, no search, no list of steps. Claude, ChatGPT and Google AI Ultra are a line each, with Sign in. One that is signed in says so, and Add another is for a second plan of the same provider.
+- **Go on** leads to the talk (WorkFirstRunCalm). It comes once there is one subscription, or a key.
+- **I have an API key instead** is a link under it.
+- **The machine gets ready by itself**: its queue, the network proxy, the worker, and the box that jobs run in. The one yes in the terminal is for these four. The page has one small line for it.
+- **When one of them does not start**, that is the only other thing on the page: what to do in a sentence, and Try again.
+- **Do it by hand** opens the list, with every step and its button. Once pi-dispatch is set up, this address shows that list.
 
-**Panels.** `p-wsuc-next`, `p-wsuc-todo`, `p-wsuc-model`, `p-wsuc-done`, `p-wsuc-look`, `p-wsuc-rest`, `p-wsuc-then`, `p-wsuc-hub`, `p-wsuc-other`, `p-wsuc-ready`, `p-wsuc-xservices`, `p-wsuc-xkey`, `p-wsuc-xfirst`, `p-wsuc-xviewer`, `p-wsuc-xall`.
+**Panels.** `p-wsuc-login`, `p-wsuc-empty`, `p-wsuc-signin`, `p-wsuc-line`, `p-wsuc-stuck`, `p-wsuc-self`, `p-wsuc-hand`, `p-wsuc-xservices`, `p-wsuc-xkey`, `p-wsuc-xfirst`, `p-wsuc-xviewer`, `p-wsuc-xall`.
 
-**The server provides.** What WorkSetup has today (#1365).
+**The server provides.** What WorkSetup has today (#1365), and the sign-in from the console (#1293). New is that the console starts the four parts by itself after the one yes of `up --console`.
 
-**Why it works this way.** It had eight steps of one weight beside four other panels, and the one that stopped every job was the fifth line.
+**Why it works this way.** The owner on 29 Dec: extremely calm, just a page to add a subscription or more, and then a chat. It had 8 steps in 6 panels, and asked a new person to start a network proxy.
 
 It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 
