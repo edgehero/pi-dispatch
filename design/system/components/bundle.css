@@ -2787,6 +2787,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .rq .ny__fig img { width: auto; max-width: 100%; max-height: 560px; }
 .rq .ny__fig figcaption { font-size: 13px; line-height: 18px; }
 .rq .ny__s { font-size: 13px; line-height: 19px; }
+.rq .wf-props { grid-template-columns: minmax(0, 1fr); }  /* its folds stand side by side, so a fact's column would be too narrow for a date */
 .rq .wac-facts { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom: 12px; }
 .rq--one .rq-b { grid-template-columns: minmax(0, 1fr); }
 .vt { display: grid; gap: 14px; margin: 4px 0 0; padding: 0; list-style: none; }

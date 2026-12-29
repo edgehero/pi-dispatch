@@ -10,6 +10,7 @@ import { COUNCIL_FLOOR_CLASSES, COUNCIL_MANDATE_CLASSES, COUNCIL_MANDATE_GATES, 
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { ACTION_AGENT_POLICIES, evaluateAgentAction } from "../src/action-policy.mjs";
 import { actionNamed } from "../src/console/actions.mjs";
+import { askOf } from "../src/console/preview-ask.mjs";
 import { councilKindField, councilMemberField } from "../src/console/council-actions.mjs";
 import { councilBack, planCouncilMandate, planCouncilNarrow, planCouncilNotes, planCouncilSettings } from "../src/council-plans.mjs";
 import { COUNCIL_KINDS, councilBannerLines, councilDrawn } from "../src/council-words.mjs";
@@ -452,4 +453,19 @@ test("issue #1363: every way to change a council keeps the project's goal, and t
 
 test("every act this file is named for had its words held to the rules of a preview (#1706)", () => {
   assert.deepEqual(HELD_ELSEWHERE["council-plans.test.mjs"].filter((name) => !held.has(name)), []);
+});
+
+test("the preview's lines say what a council does, what it costs and why none starts, and a fact is never a change", () => {
+  const said = (d, params, live = null) => askOf("council-settings", { out: { summary: [settings(d, params, live).plan.title, ...lines(settings(d, params, live))] }, label: "Confirm", undoable: true }).lines.map((l) => [l.words, l.small].filter(Boolean).join(", "));
+  const none = deployment(null);
+  const first = said(none, COUNCIL);
+  assert.deepEqual(first.slice(0, 3), ["It only keeps what it would choose, in shadow: you decide, as now", "One council costs at most $0.80, at most $3.00 a day", "It counts for requests asked from now on"]);
+  const { notes, ...bare } = COUNCIL;
+  assert.deepEqual(said(none, bare).slice(0, 3), ["No council starts yet, it has none of your decision notes", "It only keeps what it would choose, in shadow: you decide, as now", "One council costs at most $0.80, at most $3.00 a day"]);
+  const d = deployment();
+  const live = { running: 1, counted: 9, agreed: 4 };
+  assert.deepEqual(said(d, { dayUsd: "2.00" }, live)[0], "A day's cap goes from $3.00 to $2.00");
+  assert.deepEqual(said(d, { rounds: 1 }, live).slice(0, 2), ["It votes in 1 round", "Its record in shadow starts again, and a council that votes now ends"]);
+  // Each preview keeps to four lines, and none of them is a sentence about the settings as they stand.
+  for (const got of [first, said(none, bare), said(d, { rounds: 1 }, live), said(d, { mode: "off" }, live)]) assert.ok(got.length <= 4 && !/more changes|decide nothing yet/.test(got.join(" ")), JSON.stringify(got));
 });
