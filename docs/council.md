@@ -10,7 +10,7 @@ page of its own ([where you see it](#where-you-see-it)).
 
 ## Turn it on
 
-In the console, open **Projects**, the project, then **Settings**, and find **Council**
+In the console, open **Projects**, the project, then **Settings**, and open **Council**
 ([how that page works](#change-it-in-the-console)). It writes the same thing you could write by hand: a council is part of a
 project's entry in [`projects.json`](projects.md):
 
@@ -60,8 +60,9 @@ and no setting lets it. `mandate.gates` may name `budget-raise`, the one gate it
 
 ## Change it in the console
 
-The **Council** card on a project's Settings holds every setting. A project with no council has the form folded under **Give it a
-council**: choose the members' models, then Advise or Shadow. **Preview changes** sends the whole form: it says what each part
+A project's council has a page of its own, `/projects/<id>/settings/council`, which **Council** on the project's Settings opens. **How far it may go** leads: Off,
+Advise, Shadow and Decide side by side, each with what it means for you. A line under **Its members** opens that member, and **Change** under **Its limits** opens the caps, the time, the rounds and the decision model.
+A project with no council says so in one line, and **Give it a council** opens the form: choose the members' models, then Advise or Shadow. **Preview changes** stands at the foot of the page once something is changed, and sends all of it: it says what each part
 of the change does, shows the lines of the file, and writes nothing until you confirm. The change is audited with your name
 (`council-settings`), and its banner has an Undo.
 
@@ -80,7 +81,7 @@ of the change does, shows the lines of the file, and writes nothing until you co
 - **The preview says what one council may cost**: at most its cap. It also counts what your models could need for every vote at its
   longest, and warns where the cap may not hold them, with one press that puts the amount that would in the form. At the default
   of $0.30 a few large models can stop halfway, as `failed`, and what their votes cost is spent.
-- **"No council starts yet"** stands at the top of the card as long as these settings can start none: no decision notes, or a cap
+- **"No council starts yet"** stands at the top of the page as long as these settings can start none: no decision notes, or a cap
   below [what the chosen models need to start](#what-it-costs). Every request then comes to you.
 - **The decision model** is a small classifier that says which kind a request is. Without one, no request is inside the list of what
   the council may decide, so every one still comes to you.
@@ -95,10 +96,10 @@ of the change does, shows the lines of the file, and writes nothing until you co
 - If somebody changed the council after you opened the page, or the file changes between your preview and your Confirm, nothing
   is written: look again and make the change on what it says now.
 
-Below the form the card shows the **shadow record**: on how many of the newest ten requests it would have settled you chose the
-same, against the nine it needs, the misses, what came to you and why, and what its councils cost in the last 30 days. Above it stands whether the council
-[decides](#let-it-decide), since when and how much it settled in the last 24 hours, or what is in the way of that. Then what
-it knows, and what no council ever decides. A viewer reads the mode, the members, the caps, what it may decide and the counts,
+The page's title for its **shadow record** is the number itself, such as "It chose as you did 8 of 9 times": the newest ten requests it would have settled as marks, how far that is from the nine
+it needs, where it chose otherwise, and how many came to you and why. The same panel says whether the council
+[decides](#let-it-decide), since when and how much it settled in the last 24 hours, or what is in the way of that. What its councils cost in the last 30 days stands beside **Its limits**. What
+it reads, how a request is sorted, and what no council ever decides are behind the **?** of How far it may go. A viewer reads the mode, the members, the caps, what it may decide and the counts,
 and never the notes, what a member looks for or what was decided.
 
 ## Leave it out of one automation

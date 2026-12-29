@@ -15,7 +15,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { AUTOMATION_LOGIN_WORDS, choiceOf, providersOf } from "./automation-login.mjs";
-import { canAct, changesOffered, noChangeText } from "./common.mjs";
+import { changesOffered } from "./common.mjs";
 import { ofWhat } from "./login-forms.mjs";
 import { choiceLink, loginName, loginsOf, stateOf } from "./logins.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
@@ -68,5 +68,5 @@ export function projectLogin(view) {
   const own = ownChoices(view, m, p.id), unread = m.unreadFiles.filter((file) => file !== "projects");
   const keeps = own.length === 0 ? null : note(html`${own.map((c, i) => html`${i === 0 ? null : i === own.length - 1 ? " and " : ", "}${choiceLink(c, { first: i === 0 })}`)} ${own.length === 1 ? "has a choice of its own and keeps it" : "have choices of their own and keep them"}.`);
   const credit = m.logins.some((l) => l.credit !== null) ? note(html`Who may use an included credit is set on ${connections("p-wpc-each", "Connections")} and on an automation, not here.`) : null;
-  return frame(html`<div class="lgn-f">${providers.map(pick)}</div>${note(W.wins)}${keeps}${unread.length === 0 ? null : note(`The ${listed(unread)} could not be read, so which of them chose a login of their own is not known.`)}${credit}${canAct(view) && !may ? note(noChangeText(view, "projects file")) : null}`);
+  return frame(html`<div class="lgn-f">${providers.map(pick)}</div>${note(W.wins)}${keeps}${unread.length === 0 ? null : note(`The ${listed(unread)} could not be read, so which of them chose a login of their own is not known.`)}${credit}`);
 }

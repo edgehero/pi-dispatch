@@ -1,0 +1,515 @@
+{
+  "card": "WorkProjectCouncilCalm",
+  "pr": 1709,
+  "words": "7ec0a4cf94e17805131f61994adb1da0224652510bd21ad49b0391ab00be7dc6",
+  "elements": [
+    {
+      "el": "p-wpcc-mode",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council-settings.mjs#councilMode",
+      "golden": [
+        "panels/project-council-shadow.operator",
+        "panels/project-council-shadow.viewer"
+      ],
+      "shows": [
+        "How far it may go"
+      ]
+    },
+    {
+      "el": "p-wpcc-record",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council-settings.mjs#councilRecord",
+      "golden": [
+        "panels/project-council-shadow.operator",
+        "panels/project-council-shadow.viewer"
+      ],
+      "shows": [
+        "8 of 9"
+      ]
+    },
+    {
+      "el": "p-wpcc-who",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council-settings.mjs#councilWho",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "Its members",
+        "Maintainer"
+      ],
+      "reason": "an operator's; a viewer reads the mode, the limits and the counts"
+    },
+    {
+      "el": "p-wpcc-may",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council-settings.mjs#councilMay",
+      "golden": [
+        "panels/project-council-shadow.operator",
+        "panels/project-council-shadow.viewer"
+      ],
+      "shows": [
+        "What it may decide"
+      ]
+    },
+    {
+      "el": "p-wpcc-notes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council-settings.mjs#councilNotes",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "How you decide"
+      ],
+      "reason": "an operator's"
+    },
+    {
+      "el": "p-wpcc-caps",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council-settings.mjs#councilCaps",
+      "golden": [
+        "panels/project-council-shadow.operator",
+        "panels/project-council-shadow.viewer"
+      ],
+      "shows": [
+        "Its limits"
+      ]
+    },
+    {
+      "el": "p-wpcc-one",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wpcc-who",
+      "source": "admin/src/console/panels/council-settings.mjs#councilWho",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "reason": "a member opens under its own line"
+    },
+    {
+      "el": "p-wpcc-never",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wpcc-mode",
+      "source": "admin/src/console/panels/council-settings.mjs#councilMode",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "reason": "behind the ? of How far it may go"
+    },
+    {
+      "el": "p-wpcc-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wpcc-record",
+      "source": "admin/src/console/panels/council-settings.mjs#councilRecord",
+      "golden": [
+        "panels/project-council-deciding.operator",
+        "panels/project-council-back.operator",
+        "panels/project-council-in-the-way.operator"
+      ],
+      "reason": "the states are drawn where they happen: how the council stands in its record, a change under Preview changes"
+    },
+    {
+      "el": "p-wpcc-save",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council-settings.mjs#councilSave",
+      "golden": [
+        "panels/project-council-shadow.operator",
+        "panels/project-council-preview.operator"
+      ],
+      "shows": [
+        "Preview changes"
+      ],
+      "reason": "the card names it in A change is not saved yet: one press for every change on the page, at its foot"
+    },
+    {
+      "el": "How far it may go: Off, Advise, Shadow and Decide side by side, each with what it means for you",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-mode",
+      "source": "admin/src/console/panels/council-settings.mjs#COUNCIL_STEPS",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "Off",
+        "Every request comes to you.",
+        "Advise",
+        "Its vote marks one choice.",
+        "Shadow",
+        "It notes its choice, and you decide.",
+        "Decide",
+        "It settles what it may, without asking you."
+      ]
+    },
+    {
+      "el": "Its members: role, what each looks for and its model; a line opens the member, with Take it out; Add a member",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-who",
+      "source": "admin/src/console/panels/council-settings.mjs#councilWho",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "what could go wrong, and what cannot be undone",
+        "claude-opus-5-5",
+        "Take it out",
+        "Add a member"
+      ]
+    },
+    {
+      "el": "No two members share a model, and why",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-who",
+      "source": "admin/src/console/panels/council-settings.mjs#COUNCIL_SETTINGS_WORDS",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "No two members share a model: one model asked twice agrees with itself."
+      ]
+    },
+    {
+      "el": "Its limits: what one may cost, all of them a day, its time and rounds, when it agrees, and what they cost in 30 days",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-caps",
+      "source": "admin/src/console/panels/council-settings.mjs#councilCaps",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "One council",
+        "$0.80",
+        "A day",
+        "$3.00",
+        "5 minutes, 2 rounds",
+        "all 3 the same",
+        "in 30 days"
+      ]
+    },
+    {
+      "el": "Behind the ?: what no council decides, what it reads, what counts, which model sorts a request, and which automations use it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-mode",
+      "source": "admin/src/console/panels/council-settings.mjs#councilMode",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "Which kind a request is:",
+        "sorts it first."
+      ]
+    },
+    {
+      "el": "What it may decide: seven switches, and what is always yours",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-may",
+      "source": "admin/src/council-words.mjs#COUNCIL_KINDS",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "Conventions",
+        "How-to",
+        "Already decided",
+        "Scope",
+        "A raise within the cap",
+        "Roadmap",
+        "Product",
+        "Security, and money over a cap",
+        "always yours"
+      ]
+    },
+    {
+      "el": "An empty mandate sends you everything",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-may",
+      "source": "admin/src/console/panels/council-settings.mjs#COUNCIL_SETTINGS_WORDS",
+      "golden": [
+        "panels/project-council-first-preview.operator",
+        "panels/project-council-give.operator"
+      ],
+      "shows": [
+        "With every switch off, each request still comes to you."
+      ]
+    },
+    {
+      "el": "How you decide: your notes for the members, who reads them, and Ask pi to draft them",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-notes",
+      "source": "admin/src/console/panels/council-settings.mjs#COUNCIL_SETTINGS_WORDS",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "How you decide",
+        "so they go to each member's provider",
+        "Ask pi to draft them"
+      ]
+    },
+    {
+      "el": "Preview changes opens one bar for all of them: what each change does, the file's lines, its audit word and its undo",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-save",
+      "source": "admin/src/console/council-actions.mjs#councilActions",
+      "golden": [
+        "panels/project-council-preview.operator"
+      ],
+      "shows": [
+        "Change billing's council",
+        "A day&#39;s cap goes from $3.00 to $2.00: this narrows it",
+        "It may decide roadmap requests too: this widens its mandate",
+        "Audited as council-settings, with your name.",
+        "Set it back, from the banner"
+      ]
+    },
+    {
+      "el": "Turning it off, or a change that only narrows, applies at once, with Undo",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-save",
+      "source": "admin/src/console/panels/council-settings.mjs#councilSave",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "Preview changes",
+        "data-at-once"
+      ]
+    },
+    {
+      "el": "A first council: why none starts yet first and alone, the file's lines folded, and one press for the cap that holds every vote",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-save",
+      "source": "admin/src/console/council-actions.mjs#councilActions",
+      "golden": [
+        "panels/project-council-first-preview.operator"
+      ],
+      "shows": [
+        "No council starts yet: it has none of your decision notes. Until then every request comes to you.",
+        "The lines of the file",
+        "Give billing a council",
+        "holds every vote"
+      ]
+    },
+    {
+      "el": "No council starts on these settings: it stands at the top of the card as long as it is true",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-mode",
+      "source": "admin/src/council-words.mjs#councilNoStart",
+      "golden": [
+        "panels/project-council-unread.operator"
+      ],
+      "shows": [
+        "No council starts yet: it has none of your decision notes."
+      ]
+    },
+    {
+      "el": "Its record says how far Decide is: what still has to happen first",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "worker/src/council-count.mjs#councilBar",
+      "golden": [
+        "panels/project-council-shadow.operator",
+        "panels/project-council-by-hand.operator"
+      ],
+      "shows": [
+        "It may decide at 9 of 10:",
+        "1 more request to go"
+      ]
+    },
+    {
+      "el": "Open, with the danger preview",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/console/council-decide-actions.mjs#councilDecideActions",
+      "golden": [
+        "panels/project-council-open.operator",
+        "panels/project-council-decide-preview.operator"
+      ],
+      "shows": [
+        "Let the council decide"
+      ],
+      "reason": "the preview opens right under the press; panels/project-council-decide-preview.operator has its lines"
+    },
+    {
+      "el": "Deciding, with how much it settled of what it may and Back to shadow, which needs no Confirm",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/console/panels/council-settings.mjs#councilRecord",
+      "golden": [
+        "panels/project-council-deciding.operator"
+      ],
+      "shows": [
+        "It decides since",
+        "It settled 4 requests in the last 24 hours, of the 10 it may",
+        "data-action=\"council-decide-off\" data-at-once",
+        "Back to shadow"
+      ],
+      "reason": "how far it is from going back by itself stands in the same line"
+    },
+    {
+      "el": "Back in shadow by itself, with why",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/council-door.mjs#backText",
+      "golden": [
+        "panels/project-council-back.operator"
+      ],
+      "shows": [
+        "Back in shadow by itself",
+        "8 of its newest 10 agreed, and 9 have to"
+      ]
+    },
+    {
+      "el": "Decide written in the file without the switch",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/console/panels/council-settings.mjs#councilRecord",
+      "golden": [
+        "panels/project-council-by-hand.operator"
+      ],
+      "shows": [
+        "Decide in the file, without your switch"
+      ]
+    },
+    {
+      "el": "Refused while a machine runs an older release, or while a run may go on with no dollar cap",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/council-door.mjs#councilDoor",
+      "golden": [
+        "panels/project-council-in-the-way.operator"
+      ],
+      "shows": [
+        "build3 runs 5.7.0",
+        "no dollar cap at all"
+      ],
+      "reason": "both are judged again by the preview and by the Confirm"
+    },
+    {
+      "el": "Its record: the newest 10 as marks, where it chose otherwise, and how many came to you and why",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/council-settings-view.mjs#countCouncilRecord",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "It chose as you did 8 of 9 times",
+        "class=\"ten\"",
+        "Keep the v1 client?",
+        "more came to you",
+        "Outside the mandate, split, too little context."
+      ]
+    },
+    {
+      "el": "A record that could not be read says so",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/console/panels/council-settings.mjs#councilRecord",
+      "golden": [
+        "panels/project-council-unread.operator"
+      ],
+      "shows": [
+        "could not be read"
+      ]
+    },
+    {
+      "el": "What it knows about the project and you",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-mode",
+      "source": "admin/src/console/panels/council-settings.mjs#councilMode",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "What it reads:",
+        "AGENTS.md and README.md of billing",
+        "standing answers"
+      ],
+      "reason": "the card's docs/ is not read: the members get AGENTS.md and README.md at the run's base, so the page names those two"
+    },
+    {
+      "el": "Never decided by a council: the floor",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-mode",
+      "source": "admin/src/console/panels/council-settings.mjs#councilMode",
+      "golden": [
+        "panels/project-council-shadow.operator"
+      ],
+      "shows": [
+        "What no council decides:",
+        "no page, file or tool changes it"
+      ]
+    },
+    {
+      "el": "No council yet: one line, and Give it a council, which opens three roles to start from",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-mode",
+      "source": "admin/src/council-settings-view.mjs#COUNCIL_FIRST_MEMBERS",
+      "golden": [
+        "panels/project-council-none.operator"
+      ],
+      "shows": [
+        "No council yet",
+        "Give it a council"
+      ]
+    },
+    {
+      "el": "A viewer reads the mode, the mandate and the record's counts, and no notes, words or form",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wpcc-record",
+      "source": "admin/src/console/panels/council-settings.mjs#councilRecord",
+      "golden": [
+        "panels/project-council-shadow.viewer"
+      ],
+      "shows": [
+        "It chose as the person did 8 of 9 times"
+      ]
+    },
+    {
+      "el": "Council settings, from projects.json",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/council-settings-view.mjs#councilSettingsView"
+    },
+    {
+      "el": "The December story: exports across api, web and billing, its titles, votes and amounts",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample data; the goldens draw billing, and its council, from records of their own"
+    }
+  ]
+}

@@ -3,7 +3,7 @@
 Settings answers one question: what may pi do here, and what may it spend? What a person changes most stands on it, the rest is a line
 with its value that opens. What was a report and no setting (what runs load, the runs of 24 hours) stands on the project's Runs."""
 from gen_work25 import *
-from gen_work5 import size_chart
+from gen_work5 import project_runs_parts, size_chart
 from gen_work12 import swrow
 from gen_work_spend import wt as plain_wt
 
@@ -31,7 +31,7 @@ def settings_calm():
         (mark("fix"), "Runs differ by machine<small>build3 adds git-guard to each run, and mini2 does not.</small>", btn("Open build3"))]), id_="p-wpsc-look")
     may = wcard("What pi may do here", '<ul class="setl">' + swrow("Follow-ups", "pi fixes its own failed checks and conflicts") + swrow("Draft a fix", "pi drafts a sentence for an automation, and you add it") +
                 swrow("Custom views", "a page that pi drew may show as a view here") + swrow("Merging back to shadow", "the Assistant may do it. Turning merging on stays yours") +
-                swrow("The model relay", "a job holds a token of its own, never the model key") + "</ul>", id_="p-wpsc-may")
+                swrow("The model relay", "a job holds no model key where its machine has the relay") + "</ul>", id_="p-wpsc-may")
     paid, cap, pct = paid_week("api", 40)
     spend = wcard("What it may spend", meterrow("Paid this week", "its share of $120.00", pct, paid, cap) + lines([(sm("spend"), "A day, at most", "$6.00", ""), (sm("runs"), "Jobs at once", "3", ""), (sm("queue"), "Jobs a day", "no limit", ""), (sm("box"), "One job gets", "8 GiB and 4 CPUs", "")]),
                   id_="p-wpsc-spend", end='<a class="link" href="#">Change</a>')
@@ -61,7 +61,7 @@ def settings_calm():
         state_tile("fix", "A setting could not be read", "Its line says so, and its button is off. It never shows a default in its place.", ""),
         state_tile(None, "As a viewer", "The switches and counts, with no names of keys, hosts or answers. Nothing can be pressed.", "")), id_="p-wpsc-states")
     return calm("Projects", "Settings", f'{ptag("api")} acme/api and acme/api-docs', look + cols2_(may, spend) + cols2_(answers, rest), crumbs=("Projects", "api"), tabs=views(PROJECT_TABS, "Settings", "Project views"),
-                below=cols2_(kept + health + kinds, money + secret + repos) + states)
+                below=cols2_(kept + health + kinds, money + secret + repos) + states + project_runs_parts())
 
 
 # ---------------------------------------------------------------- the council of a project
@@ -103,14 +103,14 @@ def council_calm():
 
 
 CSS26 = """
-.setl--2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 36px; } .calm .setl .setr { padding: 11px 0; } .setl--2 .setr:nth-child(2) { border-top: 0; }
-.snp { display: grid; grid-template-columns: 178px minmax(0, 1fr); gap: 18px; align-items: start; } .snp__r { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
-.sn { display: grid; gap: 2px; padding: 10px; border-radius: 22px; background: var(--surface); } .sn a { display: flex; align-items: center; gap: 6px; padding: 9px 12px; border-radius: 12px; color: var(--ink-muted); font-size: 14px; line-height: 20px; font-weight: 600; text-decoration: none; } .sn a[aria-current] { background: var(--surface-2); color: var(--ink); } .sn .sn__b { color: var(--ink); }
-.lad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; } .lad li { display: grid; } .ld { display: grid; gap: 4px; align-content: start; padding: 14px 16px; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); font-size: 15px; line-height: 21px; } .ld b { display: flex; align-items: center; gap: 6px; } .ld small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.ld--on { box-shadow: inset 0 0 0 2px var(--ink); background: var(--surface-2); } .ld--off { background: var(--surface-2); box-shadow: none; } .ld--off b { color: var(--ink-muted); }
-.ten { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; } .ten i { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9px; } .ten--o { background: var(--ok); color: var(--on-ok); } .ten--x { background: var(--failed-tint); color: var(--failed-ink); } .ten--n { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
-@media (max-width: 760px) { .setl--2 .setr:nth-child(2) { border-top: 1px solid var(--line); } .setl--2, .snp { grid-template-columns: minmax(0, 1fr); } .snp { gap: 12px; } .sn { padding: 0; background: none; } .sn .sn__s { display: none; } .sn .sn__b { padding: 4px 0; } .lad { grid-template-columns: minmax(0, 1fr); gap: 8px; } .ld { padding: 11px 14px; } .snp__r { gap: 12px; } .ten { gap: 5px; } .ten i { width: 26px; height: 26px; } }
 """
+
+SETTINGS_BUILT = ("**Built (#1709), by the rules of #1675**, at `/projects/<id>/settings`, with a page for each section: `/council`, `/answers`, `/health`, `/money`, `/kinds`, `/secrets` and `/repositories` under it. "
+                  "It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: a size is suggested for memory and for CPUs, so its button names both; an answer keeps the choice's key behind its words, as pi is given it; "
+                  "the form of a section stands under its own button, and every preview opens under what asked; the logins of a project (WorkLogins) stand on Money and size.")
+COUNCIL_BUILT = ("**Built (#1709), by the rules of #1675**, at `/projects/<id>/settings/council`. It took the place of the council's panel on the card of #1363. "
+                 "Where the console differs: Off, Advise and Shadow are the choice, and Decide is one press of its own with its preview, open once the record is good enough; "
+                 "the form of its limits holds the rounds and the decision model too, since both say what a council costs.")
 
 README26 = {
     "WorkProjectSettingsCalm": rd("A project's Settings, calm: what needs a look, what pi may do here, what it may spend, and what it does not ask again.",
@@ -120,11 +120,13 @@ README26 = {
                                   "- **What pi does not ask again**: the answers kept for the whole project (#1568), each with its question.\n"
                                   "- **The other settings**: Council, Health targets, Kinds of work, Secrets and network, Repositories. Each line says what it is for and how it stands, and opens its section.\n"
                                   "- **A section** has an address of its own under `/projects/<id>/settings/` and the list of sections beside it. This card draws each one opened, under the line; the council has a card of its own (WorkProjectCouncilCalm).\n"
+                                  "- **What its runs load**, and its runs and triggers of a day, stand on the project's tab Runs. They are drawn last on this card, with the states of the first.\n"
                                   "- **On a phone** the page is the list, and a section has one link back.\n"
                                   "- **Its other states** stand under the page on this card, never on it.",
-                                  ["p-wpsc-look", "p-wpsc-may", "p-wpsc-spend", "p-wpsc-kept", "p-wpsc-rest", "p-wpsc-kept-open", "p-wpsc-health", "p-wpsc-kinds", "p-wpsc-money", "p-wpsc-secret", "p-wpsc-repos", "p-wpsc-states"], "What a project's Settings has today.",
+                                  ["p-wpsc-look", "p-wpsc-may", "p-wpsc-spend", "p-wpsc-kept", "p-wpsc-rest", "p-wpsc-kept-open", "p-wpsc-health", "p-wpsc-kinds", "p-wpsc-money", "p-wpsc-secret", "p-wpsc-repos", "p-wpsc-states", "p-wps-loads", "p-wps-runs", "p-wps-loads-incomplete", "p-wps-loads-same", "p-wps-loads-none"],
+                                  "projects.json, the scoped limits, the allocation plan, the secret bundle, the answers kept for the project, the health targets and their measurements, the requests refused by the egress log, each run's peak memory, and what each run's record says it loaded.",
                                   "Settings was one page of 14 panels over six screens, and the council took the first two and a half. A person opens it to change one thing, and had to scroll past the rest to find it.\n\n"
-                                  "**What left the page**: what its runs load, and its runs and triggers of 24 hours, are reports and no settings. They stand on the project's Runs. What needs a look of them stands here. The change as a call, to copy, is on the preview of that change.\n\n" + BOUND, PCD("WorkProjectSettings")),
+                                  "**What left the page**: what its runs load, and its runs and triggers of 24 hours, are reports and no settings. They stand on the project's Runs. What needs a look of them stands here. The change as a call, to copy, is on the preview of that change.\n\n" + BOUND, SETTINGS_BUILT),
     "WorkProjectCouncilCalm": rd("The council of a project, calm: how far it may go, how often it chose as you did, who is in it, and what it may decide.",
                                  "- **How far it may go** leads: Off, Advise, Shadow and Decide side by side, each with what it means for you. Decide is locked until its record is good enough, and says how far that is.\n"
                                  "- **Its record**: the newest 10 requests it would have settled as marks, what still has to happen, where it chose otherwise, and how many came to you.\n"
@@ -135,8 +137,8 @@ README26 = {
                                  "- **Changes** are previewed together, by Preview changes at the foot of the page once something is changed. Off, and a change that only sends you more, applies at once with an Undo.\n"
                                  "- **Behind the ?**: what no council decides, what it reads, which model sorts a request, and which automations use it.\n"
                                  "- **Its other states** stand under the page on this card, never on it.",
-                                 ["p-wpcc-mode", "p-wpcc-record", "p-wpcc-who", "p-wpcc-may", "p-wpcc-notes", "p-wpcc-caps", "p-wpcc-one", "p-wpcc-never", "p-wpcc-states"], "What the council's panel on a project's Settings has today (#1240, #1241, #1242).",
-                                 "The council's panel was a form of two and a half screens, with every field open. A person has one question here: may it decide for me? So the ladder and its record lead, and a field opens when it is changed.\n\n" + BOUND, "**Planned (#1675).** Not built. It takes the place of the council's panel on WorkProjectSettings once it is built."),
+                                 ["p-wpcc-mode", "p-wpcc-record", "p-wpcc-who", "p-wpcc-may", "p-wpcc-notes", "p-wpcc-caps", "p-wpcc-one", "p-wpcc-never", "p-wpcc-states"], "The council's settings in projects.json, what each of its runs recorded and what a person then chose, the answers and notes its members read, and each machine's release (#1240, #1241, #1242).",
+                                 "The council's panel was a form of two and a half screens, with every field open. A person has one question here: may it decide for me? So the ladder and its record lead, and a field opens when it is changed.\n\n" + BOUND, COUNCIL_BUILT),
 }
 CARDS26 = [
     ("WorkProjectSettingsCalm", 2900, 1440, "A project's Settings, calm: what needs a look, what pi may do here, what it may spend, and what it does not ask again", "api, Settings, calm", settings_calm),

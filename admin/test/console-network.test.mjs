@@ -7,7 +7,7 @@ import { loadPageData } from "../src/console/pages.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { NETWORK_DRAW, NETWORK_EVERYONE, NETWORK_PROJECTS, NETWORK_ROWS, drawNetwork, networkReads } from "./helpers/network-goldens.mjs";
-import { councilSettingsPage } from "./helpers/council-settings-goldens.mjs";
+import { projectSettingsPage, REFUSED } from "./helpers/project-settings-goldens.mjs";
 import { drawPanelState } from "./helpers/panel-goldens.mjs";
 
 const said = (page, id) => { const d = cardDocument(String(page)); return cardText(String(d.within(d.byId.get(id)))).replace(/&#39;/g, "'"); };
@@ -54,9 +54,8 @@ test("each state says what is known and no more: not recorded, in part, not read
   // None tied to a run: how many hosts is not known, and a project's own card does not say that it was refused nothing.
   assert.match(await refused("network-untied.operator"), /3 requests, to hosts that are not known.*3 requests could not be tied to one run/);
   assert.match(await refused("network-untied.viewer"), /refused 3 requests, to hosts that are not known/);
-  const untied = { rows: [], more: 0, untied: 3, total: 0 }, machines = [{ name: "mini1", egressLists: [{ runtime: "docker", word: "held" }] }];
-  assert.match(said(await councilSettingsPage({ network: { refused: untied, machines } }), "p-wps-network"), /none that was listed/);
-  assert.match(said(await councilSettingsPage({ network: { refused: { ...untied, untied: 0 }, machines } }), "p-wps-network"), /Refused in 7 days nothing/);
+  assert.match(said(await projectSettingsPage({ page: "project-secrets", refused: { ...REFUSED, rows: [], more: 0, untied: 3 } }), "p-wpsc-secret"), /none that was listed/);
+  assert.match(said(await projectSettingsPage({ page: "project-secrets", refused: { ...REFUSED, rows: [] } }), "p-wpsc-secret"), /Refused in 7 days nothing/);
 });
 
 test("where a file with lists was not read, no automation is said to be gone and no host to be on no list", async () => {

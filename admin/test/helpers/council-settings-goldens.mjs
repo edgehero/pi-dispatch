@@ -1,5 +1,5 @@
 /**
- * A project's council in its Settings (issue #1242, the WorkProjectSettings card), each state as the whole page: in shadow with a
+ * A project's council in its Settings (issue #1242, the WorkProjectSettingsCalm card), each state as the whole page: in shadow with a
  * record and a miss, as a viewer reads it, with no council yet, while Valkey does not answer, off, and on a console that takes no changes. Over
  * records written by the worker's own rules and read by the console's own reader, so a count on the page is a count of records.
  */
@@ -67,14 +67,14 @@ export function switchOf({ council = councilOf({ mode: "decide" }), agreed = 9, 
 }
 
 /** The project's Settings page with `council`, its records from `store` (null: Valkey does not answer). */
-export async function councilSettingsPage({ council = councilOf(), role = "operator", readOnly = false, store = councilStoreOf(), held = null, lately = 0, hosts = COUNCIL_HOSTS, env = { PI_MAX_COST_USD: "2.00" }, chat = true, settledAnswers = null, triggersPath = COUNCIL_TRIGGERS, flash = null, dock = "closed", knowledge = undefined, network = {} } = {}) {
+export async function councilSettingsPage({ page = "project-council", give = null, council = councilOf(), role = "operator", readOnly = false, store = councilStoreOf(), held = null, lately = 0, hosts = COUNCIL_HOSTS, env = { PI_MAX_COST_USD: "2.00" }, chat = true, settledAnswers = null, triggersPath = COUNCIL_TRIGGERS, flash = null, dock = "closed", knowledge = undefined, network = {} } = {}) {
   const value = { ...consoleProjectFixture(NOW), council, councilWho: council === null ? null : councilWho(council), councilEntry: council === null ? null : { id: "billing", council, members: COUNCIL_REPOSITORIES } };
-  const parsed = parsePageQuery("project", "id=billing");
+  const parsed = parsePageQuery(page, `id=billing${give === null ? "" : `&give=${give}`}`);
   const fleet = { ...networkReads(network), snapshot: async () => ({ parked: [] }), parkedCount: async () => 0, councilRecord: async (project, settings, options) => (store === null ? { unread: true } : countsOf(store, settings, { ...options, held })),
     councilSwitch: { standing: async (entry) => (store === null ? null : councilStanding({ entry, records: (await store.list()).records, held, lately, now: NOW })), hosts: async () => hosts }, ...(settledAnswers === null ? {} : { settledAnswers }) };
   const deps = { now: () => NOW, env, fleet, ...(knowledge && { knowledge }), projectView: async () => value, paths: { triggersPath }, pricedModels: () => ["anthropic/claude-haiku-5-5", "anthropic/claude-opus-5-5", "google/gemini-3.5-flash", "openai/gpt-5.2"] };
-  const data = await loadPageData("project", parsed.query, deps, { role, readOnly });
-  return String((await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly, theme: null, flash, ...(chat && role === "operator" ? { fleetChat: { declared: true, dock, waiting: 0, state: null } } : {}) })).html);
+  const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
+  return String((await renderPage(page, { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly, theme: null, flash, ...(chat && role === "operator" ? { fleetChat: { declared: true, dock, waiting: 0, state: null } } : {}) })).html);
 }
 
 /** Ten it would have settled, one of them otherwise than the person; and while it decides, four it settled and three it sent on this week. */
@@ -93,10 +93,21 @@ const UNCAPPED = (() => {
   return path;
 })();
 
+const LONG = () => {
+  const council = councilOf({ members: Array.from({ length: 5 }, (_, i) => ({ role: `${"w".repeat(23)}${i}`, model: `openrouter/${"m".repeat(56)}${i}`, looksFor: "L".repeat(80) })) });
+  const { setup } = councilWho(council);
+  const store = councilStoreOf(COUNCIL_RECORDS.map((r) => ({ ...r, setup, ...(r.request.item?.endsWith("#122") ? { request: { ...r.request, item: `github:${"o".repeat(39)}/${"r".repeat(60)}#123456` } } : {}) })));
+  return { council, store: { ...store, readText: async () => ({ ask: "Keep the v1 client of the export, or drop it? ".repeat(170).trim(), summary: null, choices: [{ key: "keep", label: "K".repeat(60) }, { key: "drop", label: "D".repeat(60) }], reasons: [] }) } };
+};
+
 export const COUNCIL_SETTINGS_DRAW = Object.freeze({
   "project-council-shadow.operator": () => councilSettingsPage(),
   "project-council-shadow.viewer": () => councilSettingsPage({ role: "viewer" }),
   "project-council-none.operator": () => councilSettingsPage({ council: null, store: councilStoreOf([], { decisions: 0 }) }),
+  // Give it a council, pressed: the form of a first one, its notes leading, since no council starts without them (issue #1709).
+  "project-council-give.operator": () => councilSettingsPage({ council: null, give: "1", store: councilStoreOf([], { decisions: 0 }) }),
+  "project-council-no-notes.operator": () => councilSettingsPage({ council: councilOf({ notes: undefined }), store: councilStoreOf([], { decisions: 2 }) }),
+  "project-council-settles-nothing.operator": () => councilSettingsPage({ council: councilOf({ mandate: { classes: [], gates: [] } }) }),
   "project-council-none.viewer": () => councilSettingsPage({ council: null, role: "viewer" }),
   "project-council-unread.operator": () => councilSettingsPage({ council: councilOf({ mode: "advise", mandate: undefined, notes: undefined, decisionModel: undefined }), store: null }),
   "project-council-read-only.operator": () => councilSettingsPage({ readOnly: true }),
@@ -109,6 +120,9 @@ export const COUNCIL_SETTINGS_DRAW = Object.freeze({
   "project-council-changed.operator": () => councilSettingsPage({ council: councilOf({ mode: "decide", rounds: 1 }), store: councilStoreOf(DECIDED), held: switchOf() }),
   "project-council-by-hand.operator": () => councilSettingsPage({ council: councilOf({ mode: "decide" }) }),
   "project-council-in-the-way.operator": () => councilSettingsPage({ store: councilStoreOf(MET), env: {}, triggersPath: UNCAPPED, hosts: [...COUNCIL_HOSTS, { name: "build3", jobDataVersion: "24", version: "5.7.0" }] }),
+  // Everything at its bound: five members, long models with no place to break, a long request and a long repository (#1709).
+  "project-council-long.operator": () => councilSettingsPage(LONG()),
+  "project-council-long.viewer": () => councilSettingsPage({ ...LONG(), role: "viewer" }),
   // The fleet chat open beside it, its default where one is declared: console-chat-browser.mjs measures the form there.
   "project-council-chat-beside.operator": () => councilSettingsPage({ dock: "open" }),
 });

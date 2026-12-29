@@ -1,5 +1,5 @@
 /**
- * A person lets a project's council decide, and takes that back (issue #1241, the WorkProjectSettings card), in the console's one action table:
+ * A person lets a project's council decide, and takes that back (issue #1241, the WorkProjectCouncilCalm card), in the console's one action table:
  *
  *   council-decide-on   a danger preview and a Confirm, a person's alone. It writes `decide` into projects.json and then the switch in Valkey, and judges everything again
  *                       at the confirm, before either: the bar, every worker's release, a dollar cap on every run that could go on.
@@ -90,7 +90,7 @@ export const COUNCIL_DECIDE_WRITE_RULES = Object.freeze({
   }),
   "council-decide-off": Object.freeze({
     fields: ["project"], danger: false,
-    undo: () => "Let it decide again on the project's page, once it meets the bar",
+    undo: () => "Let it decide again under Council in the project's Settings, once it meets the bar",
     inverse: () => null,
     confirmLabel: () => "Back to shadow",
     done: (out) => `${out.payload.kept.project}'s council is back in shadow: every request comes to you`,

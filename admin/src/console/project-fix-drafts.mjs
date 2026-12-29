@@ -1,5 +1,5 @@
 /**
- * A project's opt-out of drafted fixes (issue #1314, the WorkProjectSettings card's `p-wps-defaults`), a person's switch in its
+ * A project's opt-out of drafted fixes (issue #1314, the WorkProjectSettingsCalm card's `p-wpsc-may`), a person's switch in its
  * Settings beside its follow-ups' (`project-follow-ups.mjs`): `project-fix-drafts`, `{ project, on }`, written through the projects
  * file's one funnel and audited as `project-edit`. No tool and no agent has it (`action-policy.mjs`).
  *
