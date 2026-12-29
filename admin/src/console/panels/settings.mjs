@@ -156,7 +156,7 @@ function readIt(view, known) {
   const blocked = view.readOnly ? "This console is read-only, so it asks no machine for its settings." : deploymentUnread(view) ? "The deployment could not be read, so this page asks no machine. Reload to try again." : hostAskBlocked(view, host);
   if (blocked !== null) return note(blocked);
   const label = known.at === null ? `Read ${host}'s settings` : "Read them again";
-  return html`${known.at === null ? says(null, html`<span class="mk" aria-hidden="true">${ui.icon("clock", { size: "sm" })}</span>`, html`<b>${host}.</b> ${SETTINGS_WORDS.notRead}`) : note(html`${host} answered ${timeHtml(known.at)}. This console forgets it after ten minutes.`)}${acts([ui.actForm({ action: "host-settings-read", hidden: [["host", host]], label, icon: "eye" })])}`;
+  return html`${known.at === null ? says(null, ui.mark(), html`<b>${host}.</b> ${SETTINGS_WORDS.notRead}`) : note(html`${host} answered ${timeHtml(known.at)}. This console forgets it after ten minutes.`)}${acts([ui.actForm({ action: "host-settings-read", hidden: [["host", host]], label, icon: "eye" })])}`;
 }
 
 // ---- General ------------------------------------------------------------------------------------------------------------------
