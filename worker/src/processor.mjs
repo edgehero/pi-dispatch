@@ -88,7 +88,7 @@ import { keepJobDirYoung, withWhatIsLeft } from "./question-pause-files.mjs";
 import { makePauseAsk } from "./question-pause-run.mjs";
 import { renewedForStart } from "./credential-refresh.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
-import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
+import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, agentRefusalComment, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
 import { mayProposeView } from "./project-view-collect.mjs";
 
@@ -1686,9 +1686,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const agentMisses = agentShortfall(job.agent, agentNeeds, agents);
 		if (agentMisses === null || agentMisses.length > 0) {
 			const agent = typeof job.agent === "string" && AGENT_NAME_RE.test(job.agent) ? job.agent : job.agent === undefined ? DEFAULT_AGENT : null;
-			await comment(job, agentMisses === null
-				? `Refused: this trigger's jobs run with ${agent === null ? "an agent" : `the agent "${agent}", which`} this worker does not have. Nothing was spent, and no other agent took its place. Not run.`
-				: `Refused: this job needs an agent that can ${agentMisses.map((miss) => miss.can).join("; and ")}. "${agent}" can't, or was never tried for it. Nothing was spent, and no other agent took its place. Not run.`);
+			await comment(job, agentRefusalComment(agent, agentMisses));
 			// The agent's name is operator-authored config and the guarantees are this build's own words, so both are PII-safe.
 			log("refused_agent_guarantee", { agent, missing: agentMisses?.map((miss) => miss.guarantee) ?? null });
 			return { outcome: "policy", reason: "agent-guarantee-missing", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(agentMisses !== null && { lacksGuarantees: agentMisses.map((miss) => miss.guarantee) }) }; // return => not retried

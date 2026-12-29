@@ -60,6 +60,8 @@ export const OWN_SHAPES = Object.freeze([
 	"Refused: this trigger sets `run.{}`, but the job reached the worker without it, so it would have run as though the trigger did not set it. (...) still reading an older copy of the triggers file and in need of a restart. Not run.",
 	"Refused: this trigger declares {} wait condition{}, but the job reached the worker without them, which means it would have run immediately. (...) still running against an older copy of the triggers file and needs restarting. Not run.",
 	"Refused: this trigger asks to run on the \"{}\" backend, which this deployment does not bless. Not run.",
+	"Refused: this trigger's jobs run with {} this worker does not have. Nothing was spent, and no other agent took its place. Not run.",
+	"Refused: this job needs an agent that can {}. \"{}\" can't, or was never tried for it. Nothing was spent, and no other agent took its place. Not run.",
 	"Refused: this trigger's jobs run only on a machine that holds {}, and the machine that took this one does not. Not run.",
 	"Refused: this job runs against a folder on this machine, and its venue \"{}\" copies a job's files instead of editing a folder in place. Run it on a venue that mounts folders (local or podman). Not run.",
 	"Refused: this deployment's PI_BACKEND_FLOOR requires a guarantee this host is not observed to provide right now ({}). Not run.",

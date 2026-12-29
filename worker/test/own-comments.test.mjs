@@ -82,6 +82,8 @@ const NAMED = {
 	"processor.mjs: gate.comment(img.image ?? job.image ?? \"selected image\", \"lacks file secret support\")": gates,
 	// Issue #1311: the relay's own question of the image, in the capability gates' words.
 	"processor.mjs: modelRelayImageComment(image, (img.capabilities ?? []).length > 0 ? `declares: ${img.capabilities.join(\", \")}` : \"is absent\")": ["declares: mcp, watch", "is absent"].map((declared) => modelRelayImageComment("pi:1", declared)),
+	// Issue #1320: an agent that lacks one thing, or two, and one this worker does not have.
+	"processor.mjs: agentRefusalComment(agent, agentMisses)": [["made", [{ can: "take a message while it works" }]], ["made", [{ can: "a" }, { can: "b" }]], ["made", null], [null, null]].map(([agent, misses]) => tables.agentRefusalComment(agent, misses)),
 	"processor.mjs: modelUnknownComment(why)": [tables.modelUnknownComment("overlay-unreadable"), tables.modelUnknownComment("x")],
 	"processor.mjs: typeof text === \"string\" && text !== \"\" ? text : VENUE_REFUSED_COMMENT": [tables.VENUE_REFUSED_COMMENT, ...stringsOf(tables.OPENSHELL_REFUSALS)],
 	"processor.mjs: typeof text === \"string\" && text !== \"\" ? text : VENUE_BUNDLE_REFUSED_COMMENT": [tables.VENUE_BUNDLE_REFUSED_COMMENT, ...stringsOf(tables.OPENSHELL_REFUSALS)],
