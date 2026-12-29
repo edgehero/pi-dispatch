@@ -53,7 +53,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     // Every provider's key and its form stand behind a line of Connections, drawn while the address names them (issue #1717).
     const openPart = async (path, part) => {
       await navigate(path); await evaluate(`location.hash=${JSON.stringify(part)}`);
-      await until(`document.getElementById(${JSON.stringify(part)}).getClientRects().length>0`);
+      await until(`document.getElementById(${JSON.stringify(part)})?.getClientRects().length>0`);
     };
     const click = selector => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.focus();el.select();})()`); await tab.send("Input.insertText", { text }); };

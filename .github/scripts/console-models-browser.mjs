@@ -47,7 +47,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       await until("document.readyState==='complete'"); await readAgain(evaluate, "document.fonts.ready.then(()=>true)");
     };
     // A calm page draws a part behind "The rest of it" while the address names it (issue #1716).
-    const openPart = async id => { await evaluate(`location.hash=${JSON.stringify(id)}`); await until(`document.getElementById(${JSON.stringify(id)}).getClientRects().length>0`); };
+    const openPart = async id => { await evaluate(`location.hash=${JSON.stringify(id)}`); await until(`document.getElementById(${JSON.stringify(id)})?.getClientRects().length>0`); };
     const click = selector => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select();})()`); await tab.send("Input.insertText", { text }); };
     const key = async (key, code, windowsVirtualKeyCode) => { for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode, ...(type === "keyDown" && key === "Enter" ? { text: "\r", unmodifiedText: "\r" } : {}) }); };
@@ -190,7 +190,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     await browser.send("Browser.grantPermissions", { origin: fixture.origin, permissions: ["clipboardSanitizedWrite"] });
     // Issue #1293: the command is folded below the host's own Sign in, so a person opens "Or on the host" first.
     await evaluate("document.querySelectorAll('#p-wlgc-all .lgn details').forEach(e=>{e.open=true;})");
-    await until("document.querySelector('#p-wlgc-all .lgn .fallback [data-copy]').getClientRects().length>0");
+    await until("document.querySelector('#p-wlgc-all .lgn .fallback [data-copy]')?.getClientRects().length>0");
     await evaluate("document.querySelector('#p-wlgc-all .lgn .fallback [data-copy]').focus()"); await key("Enter", "Enter", 13);
     await until("document.querySelector('#p-wlgc-all .lgn .fallback [data-copy]').textContent==='Copied'");
     assert.equal(await evaluate("window.__modelsClipboard"), "pi-dispatch auth login claude-work");
@@ -394,7 +394,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     stage = "every old anchor of Models lands on what took its part";
     for (const [old, now] of [["/spend/models#p-roles", "/spend/models#p-wpls-roles"], ["/spend/models#p-cooldowns", "/spend/models/all#p-wm2-cool"], ["/spend/models#p-wm2-plans", "/spend/models/all#p-wm2-plans"], ["/spend/models#p-proposals", "/spend/models/edit#p-wmec-try"], ["/spend/models#p-subscription-quota", "/spend/models/edit#p-wmec-quota"]]) {
       await navigate("/fleet"); await sendOn(evaluate, `location.assign('${old}')`);
-      await until(`location.pathname+location.hash===${JSON.stringify(now)}&&document.getElementById(${JSON.stringify(now.split("#")[1])}).getClientRects().length>0`);
+      await until(`location.pathname+location.hash===${JSON.stringify(now)}&&document.getElementById(${JSON.stringify(now.split("#")[1])})?.getClientRects().length>0`);
     }
 
     stage = "no-JavaScript facts, plain links and disabled writes";

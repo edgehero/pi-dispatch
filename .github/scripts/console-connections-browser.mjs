@@ -121,7 +121,7 @@ export async function checkConnectionsBrowser({ chrome, slice, shots = null, san
     const visit = async (part = slice === "endpoints" ? "p-wcc-ends" : "p-wcc-forges") => {
       await navigate(page);
       if (slice === "hooks") return;
-      await evaluate(`location.hash=${JSON.stringify(part)}`); await until(`document.getElementById(${JSON.stringify(part)}).getClientRects().length>0`);
+      await evaluate(`location.hash=${JSON.stringify(part)}`); await until(`document.getElementById(${JSON.stringify(part)})?.getClientRects().length>0`);
       // Both at once is more than a person sees, and what the slice that checks everything measures.
       if (slice === "all" || slice === "baseline") await evaluate("document.querySelector('#p-wcc-ends').setAttribute('data-part-open','')");
     };
