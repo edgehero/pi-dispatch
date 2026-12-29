@@ -469,12 +469,13 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   // A section's view is named by its view's label (Spend's Budget split, Settings' Audit log), where its title is the
   // section's own and the crumbs would say "Spend / Spend"; a page about one subject names the subject.
   const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
-  // Issue #1355: a project's skills are a page of the project, which its title names; issue #1363: and its roadmap.
-  if (["project-skills", "project-roadmap", "project-knowledge", "project-progress"].includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
+  // Issue #1363: a project's roadmap is a page of the project, which its title names.
+  if (name === "project-roadmap") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
   // Issue #1363: and so are its settings, whose heading is its name (the WorkProjectSettings card's "Projects / api / Settings").
   else if (name === "project") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">Settings</span>`);
-  // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViews card's crumbs).
-  else if (name === "project-views") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">${heading}</span>`);
+  // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViews card's crumbs); issue #1708: and what it knows, its skills
+  // and its progress, by what each page is called.
+  else if (["project-views", "project-skills", "project-knowledge", "project-progress"].includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1363: one roadmap item is a page under its project's Roadmap tab, by the item (the WorkRoadmapItem card's crumbs).
   else if (name === "project-roadmap-item") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1363: an update is a page of its project's roadmap, named by when it ran (the WorkRoadmapRun card's "06:00 update").
@@ -532,7 +533,7 @@ function tabbarHtml({ here, role, chat }) {
 }
 /** The sections with a tab of their own; the menu has the others. */
 /** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
-export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "project-skills"]);
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "project-skills", "project-knowledge"]);
 
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 

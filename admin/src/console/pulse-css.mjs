@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "906729a1743dded1dee84de14f93c523ee19c3bb3a1f8a8bc5f0f0ee930ed0b0";
+export const PULSE_CSS_SHA256 = "1101eaffab1483700dc2db5e084c20a0c67e06ccea6fd6d83b080c4ee6e9606c";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2828,6 +2828,29 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .nt--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 988px) {
   .nt, .nt-l, .nt--even { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+.bz { display: grid; margin: 0; padding: 0; list-style: none; }
+.bz li + li { border-top: 1px solid var(--line); }
+.bz a:not(.btn) { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 40px; gap: 16px; align-items: center; padding: 10px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
+.bz small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.bz b { text-align: right; }
+.bz svg { display: block; }
+.bz-t { fill: var(--surface-3); }
+.bz-f { fill: var(--running); }
+.bz-f--wait { fill: var(--attention); }
+.bz-f--bad { fill: var(--failed); }
+.bz-f--ok { fill: var(--ok); }
+.bz-f--you { fill: var(--parked); }
+.knw { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.knw li { display: grid; gap: 4px; align-content: start; padding: 18px 20px; border-radius: 18px; background: var(--parked-tint); }
+.kn-q { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.knw p { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; }
+.knw small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.knw .tk__acts { margin-top: 10px; }
+.bz-n { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .bz a:not(.btn) { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 34px; gap: 12px; }
+  .knw { grid-template-columns: minmax(0, 1fr); }
 }
 .skls { margin: 0; padding: 0; list-style: none; }
 .skl { display: grid; grid-template-columns: minmax(0, 1fr) 100px minmax(0, 156px); gap: 18px; align-items: center; margin: 0 -14px; padding: 12px 14px; border-radius: 14px; color: var(--ink); font-size: 14px; line-height: 19px; text-decoration: none; }

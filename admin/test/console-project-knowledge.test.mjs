@@ -13,6 +13,8 @@ import { WITH_ASSISTANT, drawProjectPage, livePanels, projectDeps } from "./help
 // Issue #1317: a project's Knowledge tab, drawn from what the console's own service makes of a triggers file, the looks and the notes.
 const textOf = (markup) => String(markup).replace(/<svg[^]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replaceAll("&#39;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ").trim();
 const panel = (page, id) => { const at = page.indexOf(`id="${id}"`); assert.ok(at >= 0, id); return page.slice(at, page.indexOf("</section>", at)); };
+/** Every answer with its files, under The rest of it. */
+const every = (page) => { const at = page.indexOf('id="every-answer"'); assert.ok(at >= 0, "every answer"); return page.slice(at, page.indexOf("</section>", at)); };
 const drawn = (page, id) => !page.includes(`<section id="${id}" data-panel></section>`);
 const page = async (opts) => { const got = await drawKnowledge(opts); assert.equal(got.status, 200); return got; };
 const said = async (id, opts) => textOf(panel((await page(opts)).html, id));
@@ -21,12 +23,15 @@ const PRESSES = /data-action="(?:knowledge-|standing-answer)/;
 
 test("an answer is drawn with its words, its files as they are now, how often it is cited and who adopted it from where", async () => {
   const { html } = await page();
-  const rows = panel(html, "p-wk-answers").split("<tr>").slice(1).map(textOf);
-  assert.match(rows[1], /^Where do API changes get documented\? In acme\/api-docs, docs\/changes\.md\. adopted by ops, .* from run gh-77c1 , about acme\/api, also of docs\. Edit README\.md at 91ce02a changed since, seen 3h ago acme\/api-docs docs\/changes\.md at 5512fe0 the same, read 3h ago 0$/);
+  const rows = every(html).split("<tr>").slice(1).map(textOf);
+  // How often each helped stands first, the most used on top, and one that is held back says so.
+  assert.match(textOf(panel(html, "p-wkn-know")), /^Which Node|What pi knows and how often it helped/);
+  assert.match(textOf(panel(html, "p-wkn-know")), /Where do API changes get documented\? In acme\/api-docs, docs\/changes\.md, held back 0/);
+  assert.match(rows.find((r) => r.startsWith("Where do API")), /^Where do API changes get documented\? In acme\/api-docs, docs\/changes\.md\. adopted by ops, .* from run gh-77c1 , about acme\/api, also of docs\. Edit README\.md at 91ce02a changed since, seen 3h ago acme\/api-docs docs\/changes\.md at 5512fe0 the same, read 3h ago 0$/);
   // An answer a person took from an always-on automation's note has no run page to go to.
   const tests = rows.find((r) => r.startsWith("Which command"));
   assert.match(tests, /from the always-on automation triage , about/);
-  assert.ok(panel(html, "p-wk-answers").includes(`href="${hrefOf("resident", { name: "triage" })}"`));
+  assert.ok(every(html).includes(`href="${hrefOf("resident", { name: "triage" })}"`));
   assert.doesNotMatch(html, /\/run\?id=resident/);
   // The one that could not be read since says so beside what was read last, in the reason's own words.
   assert.match(rows.find((r) => r.startsWith("Which Node")), new RegExp(`the same, read .*; not read since .*: ${SOURCE_WHY_WORDS.refused}`));
@@ -34,40 +39,39 @@ test("an answer is drawn with its words, its files as they are now, how often it
 
 test("what could not be read is not known, and no answer is then called the same or fresh", async () => {
   const looks = (await page({ site: { down: ["looks"] } })).html;
-  assert.ok(textOf(panel(looks, "p-wk-answers")).includes(W.looksUnread));
-  assert.doesNotMatch(textOf(panel(looks, "p-wk-answers")), /the same|changed since/);
-  assert.match(await said("p-wk-answers", { site: { projects: null } }), /Whose files these are is not known/);
+  assert.ok(textOf(panel(looks, "p-wkn-know")).includes(W.looksUnread));
+  assert.doesNotMatch(textOf(every(looks)), /the same|changed since/);
+  assert.match(await said("p-wkn-know", { site: { projects: null } }), /Whose files these are is not known/);
   const notes = (await page({ site: { down: ["notes"] } })).html;
-  assert.ok(textOf(panel(notes, "p-wk-proposed")).endsWith(W.proposedUnread) && textOf(panel(notes, "p-wk-answers")).includes("Staging URL"), "a failed read costs its own panel alone");
-  assert.ok(textOf(notes).includes("its notes are not known") && !/\b0 proposed/.test(textOf(notes)), "and the head never counts what was not read");
+  assert.ok(textOf(panel(notes, "p-wkn-prop")).endsWith(W.proposedUnread) && textOf(panel(notes, "p-wkn-know")).includes("Staging URL"), "a failed read costs its own panel alone");
   const file = (await page({ site: { text: "{" } })).html;
-  assert.ok(textOf(panel(file, "p-wk-answers")).includes(W.fileUnread) && textOf(panel(file, "p-wk-proposed")).includes("How are the export tests seeded?"));
+  assert.ok(textOf(panel(file, "p-wkn-know")).includes(W.fileUnread) && textOf(panel(file, "p-wkn-prop")).includes("How are the export tests seeded?"));
   const all = (await page({ knowledge: null, settled: null })).html;
-  assert.ok(textOf(panel(all, "p-wk-answers")).includes(W.unread) && textOf(panel(all, "p-wk-kept")).includes(W.keptUnread));
+  assert.ok(textOf(panel(all, "p-wkn-know")).includes(W.unread) && textOf(panel(all, "p-wkn-kept")).includes(W.keptUnread));
   assert.doesNotMatch(all, new RegExp(W.none.slice(0, 20)));
   // Never read since a person agreed to it is not "the same".
-  assert.match(await said("p-wk-answers", { site: { looks: [] } }), /not read since it was agreed to, so whether it changed is not known/);
+  assert.match(textOf(every((await page({ site: { looks: [] } })).html)), /not read since it was agreed to, so whether it changed is not known/);
 });
 
 test("a file nobody owns, and words nobody sees, hold an answer back and say so; hidden words are changed, never agreed to", async () => {
   const site = { answers: [{ ...ANSWERS[0], sources: [{ repo: "github:acme/old", path: "docs/plan.md", sha: "a".repeat(40) }] }, { ...ANSWERS[2], text: `Its ${"\u200b"}words` }] };
   const { html } = await page({ site });
-  assert.match(textOf(panel(html, "p-wk-answers")), /it is in acme\/old, which this project does not have, so no worker looks at it/);
-  const again = panel(html, "p-wk-reconfirm");
+  assert.match(textOf(every(html)), /it is in acme\/old, which this project does not have, so no worker looks at it/);
+  const again = panel(html, "p-wkn-again");
   assert.match(textOf(again), /Its words hold a character nobody sees: change them/);
   const agree = forms(again, "knowledge-reconfirm");
   assert.equal(agree.length, 1);
-  assert.ok(agree[0].includes('value="sa-node"'), "the one with hidden words has Edit alone");
+  assert.ok(agree[0].includes('value="sa-node"'), "the one with hidden words has Change it alone");
 });
 
 test("Agree again and the note's presses send what the row holds, and nothing of the page is a person's name", async () => {
   const { html, data } = await page();
   const row = data.knowledge.answers.find((a) => a.id === "sa-docs");
-  const agree = forms(panel(html, "p-wk-reconfirm"), "knowledge-reconfirm")[0];
+  const agree = forms(panel(html, "p-wkn-again"), "knowledge-reconfirm")[0];
   assert.ok(agree.includes(`name="id" value="sa-docs"`) && agree.includes(`name="seen" value="${row.seen}"`));
-  const notes = panel(html, "p-wk-proposed");
+  const notes = panel(html, "p-wkn-prop");
   for (const action of ["knowledge-adopt", "knowledge-dismiss"]) assert.ok(forms(notes, action)[0].includes(`name="project" value="api"`) && forms(notes, action)[0].includes(`value="${NOTES[0].id}"`), action);
-  assert.match(textOf(notes), /from run gh-a40b , 2h ago \. Ends .*from the always-on automation triage , .*A note ends after 30 days; a project keeps 100/);
+  assert.match(textOf(notes), /from run gh-a40b , 2h ago \. It rests on scripts\/seed\.ts\. About acme\/api, ends .*from the always-on automation triage , .*A note ends after 30 days; a project keeps 100/);
 });
 
 /** What the page's script posts of a form: each named control, the blank ones only where the control says so. */
@@ -86,21 +90,21 @@ function bodyOf(form) {
 const preview = (name, body, site) => actionNamed(name).preview(body, { a: { knowledge: knowledgeSite(site) }, session: { name: "robin", role: "operator" } });
 
 test("the form is of what the address opened, filled in, and its preview is the console's own", async () => {
-  const note = forms(panel((await page({ query: `&open=note&of=${NOTES[0].id}` })).html, "p-wk-form"), "knowledge-adopt")[0];
+  const note = forms(panel((await page({ query: `&open=note&of=${NOTES[0].id}` })).html, "p-wkn-form"), "knowledge-adopt")[0];
   assert.deepEqual(bodyOf(note), { project: "api", id: NOTES[0].id, title: NOTES[0].title, text: NOTES[0].text, sources: "scripts/seed.ts", reviewAfterDays: "" });
   const adopted = await preview("knowledge-adopt", { ...bodyOf(note), title: "Seeds?" });
   assert.match(adopted.summary.join("\n"), /Seeds\?/);
   // An answer that rests on a file of the project's other repository keeps that file where only its words change.
-  const answer = forms(panel((await page({ query: "&open=answer&of=sa-docs" })).html, "p-wk-form"), "knowledge-reconfirm")[0];
+  const answer = forms(panel((await page({ query: "&open=answer&of=sa-docs" })).html, "p-wkn-form"), "knowledge-reconfirm")[0];
   assert.equal(bodyOf(answer).sources, "README.md\ngithub:acme/api-docs docs/changes.md");
-  assert.match(textOf(panel((await page({ query: "&open=answer&of=sa-docs" })).html, "p-wk-form")), /It is an answer of docs too/);
+  assert.match(textOf(panel((await page({ query: "&open=answer&of=sa-docs" })).html, "p-wkn-form")), /It is an answer of docs too/);
   const changed = await preview("knowledge-reconfirm", { ...bodyOf(answer), text: "In docs/changes.md." });
   const kept = changed.payload.plan.standingAnswers.find((a) => a.id === "sa-docs");
   assert.deepEqual(kept.sources.map((s) => [s.repo, s.path]), [["github:acme/api", "README.md"], ["github:acme/api-docs", "docs/changes.md"]]);
 });
 
 test("Add an answer names one repository or folder, which the action files as the one or the other", async () => {
-  const form = forms(panel((await page({ query: "&open=add" })).html, "p-wk-form"), "standing-answer-add")[0];
+  const form = forms(panel((await page({ query: "&open=add" })).html, "p-wkn-form"), "standing-answer-add")[0];
   assert.deepEqual(bodyOf(form), { projects: ["api"], title: "", text: "", sources: "", reviewAfterDays: "" });
   assert.match(form, /<option value="" selected>Choose one<\/option><option value="github:acme\/api">/);
   const added = await preview("standing-answer-add", { ...bodyOf(form), title: "Who?", text: "sam", about: "github:acme/api" });
@@ -113,9 +117,9 @@ test("Add an answer names one repository or folder, which the action files as th
 test("an answer kept for the project opens the form filled in: its repository from its task, a person's to choose without one, its question to be shortened", async () => {
   const settled = { settled: [KEPT_LONG, ...KEPT] };
   const { html } = await page({ settled });
-  assert.equal([...panel(html, "p-wk-kept").matchAll(/open=kept/g)].length, 3);
-  assert.match(textOf(panel(html, "p-wk-kept")), /It stays on this list until you let pi ask again, under Settings/);
-  const open = async (id) => { const got = panel((await page({ settled, query: `&open=kept&of=${id}` })).html, "p-wk-form"); return { said: textOf(got), body: bodyOf(forms(got, "standing-answer-add")[0]) }; };
+  assert.equal([...panel(html, "p-wkn-kept").matchAll(/open=kept/g)].length, 3);
+  assert.match(textOf(panel(html, "p-wkn-kept")), /Open one to make it a standing answer\. Let pi ask one again/);
+  const open = async (id) => { const got = panel((await page({ settled, query: `&open=kept&of=${id}` })).html, "p-wkn-form"); return { said: textOf(got), body: bodyOf(forms(got, "standing-answer-add")[0]) }; };
   const long = await open(KEPT_LONG.id);
   assert.equal(long.body.about, "github:acme/api");
   assert.match(long.said, /This one is 183 bytes: shorten it to 160 or fewer/);
@@ -123,13 +127,13 @@ test("an answer kept for the project opens the form filled in: its repository fr
   assert.equal(long.body.title, KEPT_LONG.question, "the whole question stands in the box: nothing is cut for the person");
   assert.equal((await open(KEPT[0].id)).body.about, undefined);
   // Adopted as it is, the list says it stands too and offers it no second time.
-  const twice = await said("p-wk-kept", { site: { answers: [{ id: "sa-key", title: KEPT[1].question, text: KEPT[1].answer, projects: ["api"], repo: "github:acme/api", adoptedAt: "2026-10-01T00:00:00.000Z" }] } });
-  assert.match(twice, /per API key .* It is a standing answer too\. May the export/);
+  const twice = await said("p-wkn-kept", { site: { answers: [{ id: "sa-key", title: KEPT[1].question, text: KEPT[1].answer, projects: ["api"], repo: "github:acme/api", adoptedAt: "2026-10-01T00:00:00.000Z" }] } });
+  assert.match(twice, /per API key, .* a standing answer too May the export/);
 });
 
 test("a form of something that is gone says so, and offers no button that would act", async () => {
   for (const [query, words, opts] of [[`&open=note&of=${"f".repeat(24)}`, W.noteGone], ["&open=answer&of=sa-gone", W.answerGone], ["&open=kept&of=gone", W.keptGone], [`&open=note&of=${NOTES[0].id}`, W.proposedUnread, { site: { down: ["notes"] } }]]) {
-    const got = panel((await page({ query, ...opts })).html, "p-wk-form");
+    const got = panel((await page({ query, ...opts })).html, "p-wkn-form");
     assert.ok(textOf(got).includes(words), query);
     assert.doesNotMatch(got, /<form/);
   }
@@ -142,14 +146,14 @@ test("a viewer and an agent's token read counts, and the page's data holds no wo
     const held = JSON.stringify({ k: data.knowledge, p: data.projectKnowledge, s: data.projectSettled });
     for (const word of words) assert.ok(!held.includes(word) && !html.includes(word), `${role}: ${word}`);
     assert.equal(data.knowledge, undefined);
-    assert.match(textOf(panel(html, "p-wk-answers")), /4 standing answers\. 2 wait for a person to look at them again\. 2 notes wait for a person to adopt\./);
+    assert.match(textOf(panel(html, "p-wkn-know")), /4 standing answers\. 2 wait for a person to look at them again\. 2 notes wait for a person to adopt\./);
     assert.doesNotMatch(html, PRESSES);
-    for (const id of ["p-wk-form", "p-wk-reconfirm", "p-wk-proposed"]) assert.ok(!drawn(html, id), `${role} ${id}`);
-    assert.equal(drawn(html, "p-wk-kept"), role === "viewer");
+    for (const id of ["p-wkn-form", "p-wkn-again", "p-wkn-prop"]) assert.ok(!drawn(html, id), `${role} ${id}`);
+    assert.equal(drawn(html, "p-wkn-kept"), role === "viewer");
     assert.deepEqual(agentReadProjection(data).projectKnowledge, { state: "read", answers: 4, reconfirm: 2, notes: 2, unreadable: 0 });
   }
   // Unknown is said, never a 0.
-  assert.match(await said("p-wk-answers", { role: "viewer", site: { down: ["looks", "notes"] } }), /look at it again is not known\. Whether a note waits is not known/);
+  assert.match(await said("p-wkn-know", { role: "viewer", site: { down: ["looks", "notes"] } }), /look at it again is not known\. Whether a note waits is not known/);
   // The chat reads a page for a model: no words, and nothing a person keeps, for an operator either.
   const service = knowledgeSite();
   const chat = await loadPageData("project-knowledge", { id: "api" }, await projectDeps({ knowledge: (ask) => service.read(ask), settled: { settled: KEPT } }), { role: "operator", chat: true });
@@ -158,20 +162,20 @@ test("a viewer and an agent's token read counts, and the page's data holds no wo
 
 test("a console that takes no change draws every answer and note, with nothing to press", async () => {
   const { html } = await page({ readOnly: true });
-  assert.match(textOf(panel(html, "p-wk-proposed")), /How are the export tests seeded\?/);
+  assert.match(textOf(panel(html, "p-wkn-prop")), /How are the export tests seeded\?/);
   assert.doesNotMatch(html, PRESSES);
   assert.doesNotMatch(html, /open=(?:add|note|answer|kept)/);
 });
 
 test("two hundred answers and a hundred notes are all on the page, the ones held back outside the fold", async () => {
   const { html } = await page({ site: { answers: MANY.answers, notes: MANY.notes } });
-  const answers = panel(html, "p-wk-answers");
+  const answers = every(html);
   for (const a of MANY.answers) assert.ok(answers.includes(`<b>${a.title}</b>`), a.title);
   const open = answers.slice(0, answers.indexOf("more answers"));
-  const held = MANY.answers.filter((a) => a.title && html.includes(`of=${a.id}`) && panel(html, "p-wk-reconfirm").includes(`<b>${a.title}</b>`));
+  const held = MANY.answers.filter((a) => a.title && html.includes(`of=${a.id}`) && panel(html, "p-wkn-again").includes(`<span>${a.title}<small>`));
   assert.ok(held.length > 10);
   for (const a of held) assert.ok(open.includes(`<b>${a.title}</b>`), a.title);
-  for (const n of MANY.notes) assert.ok(panel(html, "p-wk-proposed").includes(`<b>${n.title}</b>`), n.title);
+  for (const n of MANY.notes) assert.ok(panel(html, "p-wkn-prop").includes(`<span class="kn-q">${n.title}</span>`), n.title);
 });
 
 test("what a model wrote is text: escaped, on no address and in no attribute that acts", async () => {
@@ -200,7 +204,7 @@ test("the address names the form and what it is of, and nothing else", () => {
 test("the Overview's way to what a project knows is this tab, for a viewer too, and Edit then adopt opens its note", async () => {
   const at = async (role) => (await drawProjectPage("project-home", { role, query: "id=api" })).html;
   const operator = await at("operator");
-  assert.match(panel(operator, "p-wp-knowledge"), /href="\/projects\/api\/knowledge\?open=note&amp;of=n1a2b3c4d5e6f708#p-wk-form"/);
+  assert.match(panel(operator, "p-wp-knowledge"), /href="\/projects\/api\/knowledge\?open=note&amp;of=n1a2b3c4d5e6f708#p-wkn-form"/);
   for (const html of [operator, await at("viewer")]) assert.match(html, /<a[^>]*href="\/projects\/api\/knowledge"[^>]*>(?:<svg[^]*?<\/svg>)?Knowledge/);
   assert.doesNotMatch(operator, /href="[^"]*answer-rules/);
   assert.ok(LOOKS.length > 0);
@@ -211,8 +215,7 @@ test("notes this release does not know are said and never read as none, for an o
     const { html } = await drawKnowledge({ role, site: { notes, unreadable } });
     const page = textOf(html);
     assert.match(page, unreadable === 1 ? /1 proposed note is in a form this release does not know, as a newer one may write it\. It counts towards the 100/ : /2 proposed notes are in a form this release does not know, as a newer one may write them\. They count towards the 100/, role);
-    assert.ok(!/No note waits|0 a note|No proposed note/.test(page) && !page.includes(W.proposedNone), `${role}: ${notes.length}`);
-    assert.match(page, new RegExp(`${notes.length} proposed, ${unreadable} more this release does not know`), role);
+    assert.ok(!/No note waits|0 a note|No proposed note/.test(page), `${role}: ${notes.length}`);
   }
   // None lost: the sentence that none waits stands again.
   assert.match(textOf((await drawKnowledge({ role: "viewer", site: { notes: [] } })).html), /No note waits for a person to adopt/);

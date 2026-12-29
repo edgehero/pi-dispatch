@@ -1,7 +1,8 @@
 /**
- * A project's Knowledge tab, the WorkKnowledge card (issue #1317, `REQ-PROJECT-KNOWLEDGE`): the answers that stand, with the files they rest
- * on and whether those changed; what a person keeps for the whole project (#1568); what the council reads; the notes pi proposed; the
- * answers held back until a person agrees again; and one form for a new answer, an answer that is changed and a note that is edited.
+ * What a project knows, the WorkKnowledgeCalm card (issues #1317, #1708, `REQ-PROJECT-KNOWLEDGE`): the notes pi proposes, the answers a person has
+ * to agree to again, how often each answer was used, and what is settled for the whole project (#1568). Every answer with its files, and what
+ * the council reads, open under The rest of it; the one form, for a new answer, one that is changed and a note that is edited, stands on top
+ * where the address opens it.
  *
  * UNREAD IS NEVER FRESH. The service (`knowledge-data.mjs`) says of each answer that it is held back, that it stands, or null where that is
  * not known, and each part of its read is said for itself: the file, the kept looks, the notes.
@@ -10,7 +11,7 @@
  * which no other load holds), and every other reader the counts (`data.projectKnowledge`). A note is drawn as the data it is, escaped and
  * marked as pi's. Each press is a person's alone, a preview and a Confirm (`knowledge-actions.mjs`).
  *
- * NOTHING IS LEFT OUT of a long list: what is not drawn at once is folded, with how many. An answer that is held back is never folded away.
+ * NOTHING IS LEFT OUT of a long list: what is not drawn at once is folded, with how many.
  */
 import { KNOWLEDGE_LIMITS } from "@edgehero/pi-dispatch/knowledge";
 import { NOTE_KEEP_MS, NOTES_LIMITS } from "@edgehero/pi-dispatch/knowledge-notes";
@@ -20,20 +21,28 @@ import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { changesOffered, clockHtml, count, plural, runLink, timeHtml } from "./common.mjs";
-import { card, line, NEXT_TRY, projectTag } from "./project-list-parts.mjs";
+import { card, line, NEXT_TRY } from "./project-list-parts.mjs";
 
 const DAY = 86_400_000;
 const KEEP_DAYS = Math.round(NOTE_KEEP_MS / DAY);
 /** How many rows a list draws before its fold, and how much of one answer. */
 const ANSWERS_SHOWN = 10;
-const ROWS_SHOWN = 5;
+const ROWS_SHOWN = 4;
+const NOTES_SHOWN = 2;
 const WORDS_SHOWN = 280;
-const FORM = "p-wk-form";
+/** How much of an answer stands under its question in a list of lines. */
+const LINE_SHOWN = 90;
+const FORM = "p-wkn-form";
+/** Every answer with its files, and what the council reads: under The rest of it, each at its own address. */
+const EVERY = "every-answer";
+const COUNCIL = "council-notes";
 
 /** The page's own words, for the ledger, the docs and the tests. */
 export const PROJECT_KNOWLEDGE_WORDS = Object.freeze({
-  answers: "Standing answers",
-  used: "Used says how many kept drafts cite it. A job gets an answer as data, never as an instruction.",
+  know: "What pi knows",
+  knowSub: "and how often it helped",
+  all: "Every answer",
+  used: "The number says how many kept drafts cite it. A job gets an answer as data, never as an instruction.",
   sources: "Every source is a file on the default branch: when it changes, the answer is held back until a person agrees to it again.",
   none: "No standing answer yet. An answer you keep is read by every later job here, so pi does not ask it again.",
   noneRead: "No standing answer yet.",
@@ -41,10 +50,11 @@ export const PROJECT_KNOWLEDGE_WORDS = Object.freeze({
   unread: "What this project knows could not be read, so it is not known. Load the page again.",
   looksUnread: "Whether the files of these answers changed is not known: Valkey did not answer. No answer is called up to date.",
   projectsUnread: "Whose files these are is not known: the projects file could not be read. No answer is called up to date.",
-  kept: "Answers kept for the whole project",
+  kept: (id) => `Settled for all of ${id}`,
+  keptSub: "pi asks these no more",
   keptNone: "None yet. When you answer a question of pi you can keep the answer for every task of this project.",
   keptUnread: "What is kept for the whole project could not be read, so it is not known.",
-  council: "The council's decision notes",
+  council: "What the council reads",
   councilNone: "This project has no council.",
   councilNotesNone: "None are written.",
   councilRead: "Read by each member with every request.",
@@ -56,14 +66,14 @@ export const PROJECT_KNOWLEDGE_WORDS = Object.freeze({
   noteGone: `It was adopted, dismissed or is over ${KEEP_DAYS} days old, so its form is not here any more.`,
   answerGone: "It is not in the triggers file any more, so its form is not here.",
   keptGone: "It is not kept for the project any more, so its form is not here.",
-  reconfirm: "To look at again",
+  reconfirm: "Is this still true?",
   held: "Held back from every job, draft and council until you agree again.",
-  heldNone: "None. An answer comes here when a file it rests on changed, or its review date passed.",
-  proposed: "Proposed by pi",
-  proposedNone: "No note waits. A job or an always-on automation proposes one where its automation lets it.",
+  proposed: (n) => `pi proposes ${n === 1 ? "1 note" : `${n} notes`}`,
+  proposedSub: "nothing reads them until you adopt one",
+  proposedLost: "What pi proposes",
   proposedUnread: "Whether a note waits is not known: Valkey did not answer.",
   unreadable: (n) => `${n === 1 ? "1 proposed note is" : `${n} proposed notes are`} in a form this release does not know, as a newer one may write ${n === 1 ? "it" : "them"}. ${n === 1 ? "It counts" : "They count"} towards the ${NOTES_LIMITS.open} a project keeps, and ${n === 1 ? "ends" : "end"} after ${KEEP_DAYS} days.`,
-  proposedFoot: `pi wrote these, and nothing reads one until a person adopts it. A note ends after ${KEEP_DAYS} days; a project keeps ${NOTES_LIMITS.open}, then no new one is taken.`,
+  proposedFoot: `A note ends after ${KEEP_DAYS} days; a project keeps ${NOTES_LIMITS.open}, then no new one is taken.`,
 });
 const W = PROJECT_KNOWLEDGE_WORDS;
 
@@ -88,24 +98,14 @@ function cutWords(text, title = "The whole answer") {
   return flat.length <= WORDS_SHOWN ? [linesOf(text), null] : [`${flat.slice(0, WORDS_SHOWN - 1).trimEnd()}…`, foldHtml(title, html`<p class="ny__body">${linesOf(text)}</p>`)];
 }
 
+/** One line of a text, for a list: its start where it is long. */
+const short = (text) => { const flat = String(text).replace(/\s+/g, " ").trim(); return flat.length <= LINE_SHOWN ? flat.replace(/\.$/, "") : `${flat.slice(0, LINE_SHOWN - 1).trimEnd()}…`; };
+/** The first `shown` of `rows` through `wrap`, and the rest of them folded with how many. */
+const foldRows = (rows, shown, wrap, what = "more") => html`${wrap(rows.slice(0, shown))}${rows.length <= shown ? null : foldHtml(`${count(rows.length - shown)} ${what}`, wrap(rows.slice(shown)))}`;
+
 // ---- the head ---------------------------------------------------------------------------------------------------------------
 
-export const projectKnowledgeTitle = (view) => declaredOf(view)?.name || idOf(view) || "Project";
-/** Under the project's name: what it knows, in numbers; one that is not known says so and is never a 0. */
-export function projectKnowledgeHeadline(view) {
-  const id = idOf(view);
-  const k = countsOf(view);
-  const tag = projectTag(id, view?.data?.snapshot ?? null);
-  if (k === null || k.state !== "read") return html`${tag} what it knows could not be read`;
-  return html`${tag} what ${id} knows: ${joined([
-    k.answers === null ? "its answers are not known" : plural(k.answers, "standing answer"),
-    k.answers === null || k.answers === 0 ? null : k.reconfirm === null ? "whether one is to look at again is not known" : `${count(k.reconfirm)} to look at again`,
-    k.notes === null ? "its notes are not known" : `${count(k.notes)} proposed${k.unreadable > 0 ? `, ${count(k.unreadable)} more this release does not know` : ""}`,
-  ])}`;
-}
-export function projectKnowledgeEnd(view) {
-  return changesOffered(view) && idOf(view) !== null ? html`<div class="wf-head__end">${ui.btn({ href: knowledgeFormHref(idOf(view), "add"), icon: "plus", label: W.form })}</div>` : null;
-}
+export const projectKnowledgeTitle = (view) => `What ${declaredOf(view)?.name || idOf(view) || "a project"} knows`;
 
 // ---- the answers that stand -------------------------------------------------------------------------------------------------
 
@@ -141,78 +141,96 @@ function answerRow(a, view, act) {
   const files = a.sources.length === 0 ? html`<span class="wt__t">no file<small>${review ?? "nothing says when to look at it again"}</small></span>` : html`${a.sources.map((s) => sourceHtml(s, now, memberOf(a)))}${review === null ? null : html`<span class="wt__t"><small>${review}</small></span>`}`;
   return html`<tr><td>${a.stale === true ? ui.mark("fix") : ui.mark()}</td><td><span class="wt__t"><b>${a.title}</b><small>${words}</small>${whole}${hidden}<small>${adopted}, ${place}.${act ? html` ${link(knowledgeFormHref(id, "answer", a.id), "Edit")}` : null}</small></span></td><td>${files}</td><td class="num">${a.used === null ? "not known" : count(a.used)}</td></tr>`;
 }
+/** The questions of `rows`, with how much of the most used each was. A bar is an answer's alone where how often it was used is known. */
+function usedBars(answers, id, act) {
+  const most = Math.max(1, ...answers.map((a) => a.used ?? 0));
+  return ui.usedBars(answers.map((a) => ({
+    name: a.title, small: joined([a.why.includes("hidden") ? "its words hold a character nobody sees" : short(a.text), a.stale === true ? "held back" : a.stale === null ? "not known whether it still holds" : null]),
+    share: a.used === null ? null : a.used / most, value: a.used === null ? "?" : count(a.used), kind: a.stale === true ? "wait" : null, href: act ? knowledgeFormHref(id, "answer", a.id) : null,
+  })), "How often each answer was used");
+}
 const answersTable = (rows, label) => html`<div class="wt-wrap" role="region" aria-label="${label}" tabindex="0"><table class="wt wt--slot wt--wrap"><thead><tr><th scope="col"><span class="sr">Its state</span></th><th scope="col">Question and answer</th><th scope="col">Rests on</th><th scope="col" class="num">Used</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 
 /** What every reader but an operator is told: how many, and that the words are an operator's. */
 function countedAnswers(k) {
-  if (k === null || k.state !== "read") return card({ title: W.answers, body: line(W.unread) });
+  if (k === null || k.state !== "read") return card({ title: W.know, body: line(W.unread) });
   const parts = [
     k.answers === null ? W.fileUnread : k.answers === 0 ? W.noneRead : `${plural(k.answers, "standing answer")}.`,
     k.answers === null || k.answers === 0 ? null : k.reconfirm === null ? "Whether one waits for a person to look at it again is not known." : `${k.reconfirm === 0 ? "None waits" : `${count(k.reconfirm)} ${k.reconfirm === 1 ? "waits" : "wait"}`} for a person to look at ${k.reconfirm === 1 ? "it" : "them"} again.`,
     k.notes === null ? "Whether a note waits is not known." : k.notes === 0 && k.unreadable > 0 ? null : `${k.notes === 0 ? "No note waits" : `${plural(k.notes, "note")} ${k.notes === 1 ? "waits" : "wait"}`} for a person to adopt.`,
     k.unreadable > 0 ? W.unreadable(k.unreadable) : null,
   ];
-  return card({ title: W.answers, body: html`<p class="wf-say"><span>${joined(parts, " ")}</span></p>${line("An operator reads the questions, the answers and the files they rest on.")}` });
+  return card({ title: W.know, body: html`<p class="wf-say"><span>${joined(parts, " ")}</span></p>${line("An operator reads the questions, the answers and the files they rest on.")}` });
 }
 
-/** `p-wk-answers`. */
-export function knowledgeAnswers(view) {
+/** `p-wkn-know`: each answer pi has here and how often it helped, the most used first; what is held back says so. */
+export function knowledgeKnow(view) {
   if (view.role !== "operator") return countedAnswers(countsOf(view));
   const k = wholeOf(view);
-  if (k === null) return card({ title: W.answers, body: line(W.unread) });
-  if (!Array.isArray(k.answers)) return card({ title: W.answers, body: line(W.fileUnread) });
-  if (k.answers.length === 0) return card({ title: W.answers, sub: "0", body: line(W.none) });
+  const end = changesOffered(view) ? ui.btn({ href: knowledgeFormHref(idOf(view), "add"), icon: "plus", label: W.form }) : null;
+  if (k === null) return card({ title: W.know, body: line(W.unread) });
+  if (!Array.isArray(k.answers)) return card({ title: W.know, body: line(W.fileUnread) });
+  if (k.answers.length === 0) return card({ title: W.know, end, body: line(W.none) });
+  const why = k.looks === "unread" ? W.looksUnread : k.projects === "unread" ? W.projectsUnread : null;
+  const rows = [...k.answers].sort((a, b) => (b.used ?? -1) - (a.used ?? -1));
+  return card({ title: W.know, sub: W.knowSub, end, body: html`${why === null ? null : line(why)}${foldRows(rows, ROWS_SHOWN, (some) => usedBars(some, idOf(view), changesOffered(view)), "more answers")}` });
+}
+
+/** Every answer with its files: a table under The rest of it, the ones held back never behind its fold. */
+function everyAnswer(view, k) {
   const act = changesOffered(view);
   const held = k.answers.filter((a) => a.stale === true).length;
-  const unsure = k.answers.some((a) => a.stale === null);
   const shown = Math.max(ANSWERS_SHOWN, held);
-  const rows = k.answers.map((a) => answerRow(a, view, act));
-  const why = k.looks === "unread" ? W.looksUnread : k.projects === "unread" ? W.projectsUnread : null;
-  return card({
-    title: W.answers, sub: joined([count(k.answers.length), unsure ? `${held > 0 ? `at least ${count(held)}` : "not known whether one is"} to look at again` : held === 0 ? null : `${count(held)} to look at again`]),
-    body: html`${why === null ? null : line(why)}${answersTable(rows.slice(0, shown), W.answers)}${rows.length <= shown ? null : foldHtml(`${count(rows.length - shown)} more answers`, answersTable(rows.slice(shown), "More standing answers"))}${line(W.used)}${line(W.sources)}`,
-  });
+  const rows = [...k.answers].sort((a, b) => Number(b.stale === true) - Number(a.stale === true)).map((a) => answerRow(a, view, act));
+  return html`${foldRows(rows, shown, (some) => answersTable(some, W.all), "more answers")}${line(W.used)}${line(W.sources)}`;
 }
 
 // ---- kept for the whole project, and the council's notes --------------------------------------------------------------------
 
-/** `p-wk-kept`: what a person keeps for every run of the project (#1568), each with the way to make it a standing answer. */
+/** `p-wkn-kept`: what a person keeps for every run of the project (#1568), each a way to make it a standing answer. */
 export function knowledgeKept(view) {
   if (view.role === "agent") return null;
   const got = view.data?.projectSettled ?? null;
   if (got === null) return null;
-  if (got.unread === true) return card({ title: W.kept, body: line(W.keptUnread) });
-  if (view.role !== "operator" || !Array.isArray(got.answers)) return card({ title: W.kept, body: line(got.count === 0 ? "None." : `${plural(got.count, "answer")}, which an operator reads.`) });
-  if (got.answers.length === 0) return card({ title: W.kept, sub: "0", body: line(W.keptNone) });
   const id = idOf(view);
+  const title = W.kept(id);
+  if (got.unread === true) return card({ title, body: line(W.keptUnread) });
+  if (view.role !== "operator" || !Array.isArray(got.answers)) return card({ title, body: line(got.count === 0 ? "None." : `${plural(got.count, "answer")}, which an operator reads.`) });
+  if (got.answers.length === 0) return card({ title, body: line(W.keptNone) });
   const act = changesOffered(view);
   const standing = wholeOf(view)?.answers ?? [];
   const row = (e) => {
-    const same = standing.find((a) => a.text === e.answer && a.title === e.question) ?? null;
-    const [words, whole] = cutWords(e.answer);
-    const where = e.item === undefined ? (act ? ", on no task: you choose the repository" : ", on no task") : html` on ${link(hrefOf("task", { item: e.item }), shortRef(e.item))}`;
-    return html`<li>${ui.icon("done", { size: "sm" })}<span><b>${e.question}</b><small>${words}</small>${whole}<small>answered ${clockHtml(e.at, view.now)}${where}. ${same !== null ? "It is a standing answer too." : act ? link(knowledgeFormHref(id, "kept", e.id), "Adopt it") : null}</small></span></li>`;
+    const stands = standing.some((a) => a.text === e.answer && a.title === e.question);
+    return {
+      mark: "done", title: e.question, href: act && !stands ? knowledgeFormHref(id, "kept", e.id) : null,
+      small: joined([short(e.answer), clockHtml(e.at, view.now), stands ? "a standing answer too" : null]),
+    };
   };
-  const rows = [...got.answers].reverse().map(row);
-  return card({
-    title: W.kept, sub: count(rows.length),
-    body: html`<ul class="wf-next">${rows.slice(0, ROWS_SHOWN)}</ul>${rows.length <= ROWS_SHOWN ? null : foldHtml(`${count(rows.length - ROWS_SHOWN)} more`, html`<ul class="wf-next">${rows.slice(ROWS_SHOWN)}</ul>`)}<p class="wf-sys__l">pi asks these no more in this project. Adopt one and it is a standing answer too, with files that say when to look again.</p><p class="wf-sys__l">It stays on this list until you let pi ask again, under ${link(`${hrefOf("project", { id })}#p-wps-council`, "Settings")}.</p>`,
-  });
+  return card({ title, sub: W.keptSub, body: html`${foldRows([...got.answers].reverse().map(row), ROWS_SHOWN, (some) => ui.lineList(some, { say: true }))}${act ? html`<p class="wf-sys__l">Open one to make it a standing answer. ${link(`${hrefOf("project", { id })}#p-wps-settled`, "Let pi ask one again")}</p>` : null}` });
 }
 
-/** `p-wk-council`: what each member of its council reads with every request; written in Settings, read here. */
-export function knowledgeCouncil(view) {
+/** What each member of its council reads with every request, written in Settings and read here: a row of The rest of it, or null for no such project. */
+function councilWay(view) {
   const p = declaredOf(view);
   if (p === null) return null;
+  const row = { icon: "shield", title: W.council, id: COUNCIL };
   const c = p.council ?? null;
+  if (c === null) return { ...row, small: "no council", body: line(W.councilNone) };
   const at = `${hrefOf("project", { id: idOf(view) })}#p-wps-council`;
-  if (c === null) return card({ title: W.council, body: line(W.councilNone) });
   const notes = typeof c.notes === "string" && c.notes !== "" ? c.notes : null;
   const has = notes !== null || c.hasNotes === true;
   const way = changesOffered(view) ? link(at, has ? "Change them in Settings" : "Write them in Settings") : null;
+  if (!has) return { ...row, small: "no notes", body: html`<p class="wf-sys__l">${W.councilNotesNone} ${way}</p>` };
   const [words, whole] = notes === null ? [null, null] : cutWords(notes, "All of them");
-  if (!has) return card({ title: W.council, body: html`<p class="wf-sys__l">${W.councilNotesNone} ${way}</p>` });
-  return card({ title: W.council, body: html`${view.role === "operator" && notes !== null ? html`<p class="wf-say"><span>${words}</span></p>${whole}` : line("They are set; an operator reads them.")}<p class="wf-sys__l">${W.councilRead} ${way}</p>` });
+  return { ...row, small: "its decision notes", body: html`${view.role === "operator" && notes !== null ? html`<p class="wf-say"><span>${words}</span></p>${whole}` : line("They are set; an operator reads them.")}<p class="wf-sys__l">${W.councilRead} ${way}</p>` };
+}
+
+/** `p-wkn-rest`. */
+export function knowledgeRest(view) {
+  const k = wholeOf(view);
+  const all = Array.isArray(k?.answers) && k.answers.length > 0 ? { icon: "folder", title: W.all, small: "with the files it rests on", id: EVERY, body: everyAnswer(view, k) } : null;
+  const rows = ui.ways([councilWay(view), all]);
+  return rows === null ? null : card({ title: ui.REST_TITLE, body: rows });
 }
 
 // ---- the form ---------------------------------------------------------------------------------------------------------------
@@ -232,10 +250,10 @@ ${ui.field({ label: "Its answer", id: "wk-text", control: ui.textarea({ id: "wk-
 ${place}
 ${ui.field({ label: "Files it rests on", id: "wk-sources", control: ui.textarea({ id: "wk-sources", name: "sources", value: sources, rows: 3, sendsEmpty: true }), hint: `One path a line, at most ${KNOWLEDGE_LIMITS.sources}. A file of another repository of the project has its name first: github:acme/docs docs/guide.md. None means only its date holds it back.` })}
 ${ui.field({ label: "Look at it again after, in days", id: "wk-days", control: ui.input({ id: "wk-days", name: "reviewAfterDays", value: days, sendsEmpty: true }), hint: `${KNOWLEDGE_LIMITS.reviewMin} to ${KNOWLEDGE_LIMITS.reviewMax} days, or empty for never.` })}
-<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview" })}${view.query.open === undefined ? null : ui.btn({ href: hrefOf("project-knowledge", { id: idOf(view) }), kind: ["sm", "ghost"], label: "Close" })}</div></div></form>${line(W.formFoot)}`;
+<div class="tk__acts">${ui.btn({ type: "submit", kind: ["sm", "primary"], icon: "eye", label: "Preview" })}${ui.btn({ href: hrefOf("project-knowledge", { id: idOf(view) }), kind: ["sm", "ghost"], label: "Close" })}</div></div></form>${line(W.formFoot)}`;
 }
 
-/** `p-wk-form`: the one form, of what the address opened; closed as Add an answer where it opened nothing. */
+/** `p-wkn-form`: the one form, of what the address opened; no form where it opened nothing. */
 export function knowledgeForm(view) {
   if (!changesOffered(view)) return null;
   const id = idOf(view);
@@ -244,6 +262,7 @@ export function knowledgeForm(view) {
   const members = (Array.isArray(p?.members) ? p.members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string");
   if (members.length === 0) return null;
   const { open, of } = view.query;
+  if (open === undefined) return null;
   const add = ({ kept = null, ...over } = {}) => answerForm({ view, action: "standing-answer-add", hidden: [["projects", id, "list"], ...(kept === null ? [] : [["kept", kept]])], title: "", text: "", sources: "", days: "", about: members.length === 1 ? members[0] : "", members, ...over });
   const gone = (title, words) => card({ title, body: html`${line(words)}<div class="tk__acts">${ui.btn({ href: hrefOf("project-knowledge", { id }), kind: ["sm"], label: "Back to the list" })}</div>` });
   if (open === "note") {
@@ -265,7 +284,7 @@ export function knowledgeForm(view) {
     const about = members.find((m) => m.toLowerCase() === repo) ?? (members.length === 1 ? members[0] : "");
     return card({ title: W.formKept, body: add({ kept: e.id, title: e.question.replace(/\s+/g, " ").trim(), text: e.answer, about }) });
   }
-  return open === "add" ? card({ title: W.form, body: add() }) : card({ title: W.form, body: foldHtml("Write an answer yourself", add(), { sub: "a preview first" }) });
+  return card({ title: W.form, body: add() });
 }
 
 // ---- to look at again, and the notes ----------------------------------------------------------------------------------------
@@ -283,45 +302,47 @@ function heldWords(a, now) {
   ], "; ");
 }
 
-/** `p-wk-reconfirm`: each answer that is held back, and why, with Agree again and Edit. */
-export function knowledgeReconfirm(view) {
+/** `p-wkn-again`: each answer that is held back, and why, with Agree again beside it; its line opens it to be changed. Null where none is. */
+export function knowledgeAgain(view) {
   const k = wholeOf(view);
   if (k === null || !Array.isArray(k.answers)) return null;
   const held = k.answers.filter((a) => a.stale === true);
-  const unsure = k.answers.some((a) => a.stale === null);
-  if (held.length === 0) return card({ title: W.reconfirm, body: line(unsure ? "Whether one is to look at again is not known." : W.heldNone) });
+  if (held.length === 0) return null;
   const id = idOf(view);
   const act = changesOffered(view);
-  const rows = held.map((a) => {
+  const row = (a) => {
+    const change = act ? knowledgeFormHref(id, "answer", a.id) : null;
     // Words nobody can read whole are changed and never agreed to as they are.
-    const agree = a.why.includes("hidden") ? null : ui.actForm({ action: "knowledge-reconfirm", hidden: [["id", a.id], ["seen", a.seen]], label: "Agree again", kind: ["sm", "primary"], icon: "done", slotTo: "p-wk-reconfirm" });
-    return html`<li>${ui.icon(a.why.length === 1 && a.why[0] === "review" ? "clock" : "attention", { size: "sm" })}<span><b>${a.title}</b><small>${heldWords(a, view.now)}.</small>${act ? html`<div class="tk__acts">${agree}${ui.btn({ href: knowledgeFormHref(id, "answer", a.id), kind: ["sm"], icon: "edit", label: "Edit" })}</div>` : null}</span></li>`;
-  });
-  return card({ title: W.reconfirm, sub: `${unsure ? "at least " : ""}${count(held.length)}`, body: html`<ul class="wf-next">${rows.slice(0, ROWS_SHOWN)}</ul>${rows.length <= ROWS_SHOWN ? null : foldHtml(`${count(rows.length - ROWS_SHOWN)} more`, html`<ul class="wf-next">${rows.slice(ROWS_SHOWN)}</ul>`)}${line(W.held)}` });
+    const button = !act ? null : a.why.includes("hidden") ? ui.btn({ href: change, label: "Change it" }) : ui.actForm({ action: "knowledge-reconfirm", hidden: [["id", a.id], ["seen", a.seen]], label: "Agree again", kind: [], icon: "done", slotTo: "p-wkn-again" });
+    return { mark: a.why.length === 1 && a.why[0] === "review" ? "clock" : "attention", title: a.title, small: html`${heldWords(a, view.now)}.`, href: change, button };
+  };
+  return card({ title: W.reconfirm, body: html`${foldRows(held.map(row), ROWS_SHOWN, (some) => ui.lineList(some, { say: true }))}${line(W.held)}` });
 }
 
-/** One note a model proposed: its words as the data they are, where from, when it ends, and what a person can do with it. */
-function proposalHtml(n, view, act) {
+/** One note a model proposed: its words as the data they are, where from, what it rests on, when it ends, and what a person can do with it. */
+function proposalHtml(n, view, act, first) {
   const id = idOf(view);
   const now = view.now;
   const [words, whole] = cutWords(n.text, "The whole note");
-  const files = n.sources.length === 0 ? "Rests on no file" : html`Rests on ${n.sources.map((s, i) => html`${i > 0 ? ", " : null}${memberOf(s) === memberOf(n) ? null : `${placeText(s)} `}<span class="code">${s.path}</span>${typeof s.sha === "string" ? ` at ${s.sha.slice(0, 7)}` : null}`)}`;
+  const files = n.sources.length === 0 ? "It rests on no file" : html`It rests on ${n.sources.map((s, i) => html`${i > 0 ? ", " : null}${memberOf(s) === memberOf(n) ? null : `${placeText(s)} `}${s.path}`)}`;
   const hidden = [["project", id], ["id", n.id]];
-  const acts = !act ? null : html`<div class="tk__acts">${ui.actForm({ action: "knowledge-adopt", hidden, label: "Adopt", kind: ["sm", "primary"], icon: "done", slotTo: "p-wk-proposed" })}${ui.btn({ href: knowledgeFormHref(id, "note", n.id), kind: ["sm"], icon: "edit", label: "Edit, then adopt" })}${ui.actForm({ action: "knowledge-dismiss", hidden, label: "Dismiss", kind: ["sm", "ghost"], slotTo: "p-wk-proposed" })}</div>`;
-  return html`<li class="kn"><span class="kn__h"><span class="wf-pi wf-pi--sm" aria-label="pi">pi</span><b>${n.title}</b><small>from ${originHtml(n.runId) ?? "a run that is not known"}, ${timeHtml(n.at, now)}. Ends ${clockHtml(n.endsAt, now)}</small></span><p>${words}</p>${whole}<span class="kn__s">${files}, about ${placeText(n)}</span>${acts}</li>`;
+  const acts = !act ? null : html`<div class="tk__acts">${ui.actForm({ action: "knowledge-adopt", hidden, label: "Adopt", kind: first ? ["answer"] : [], icon: "done", slotTo: "p-wkn-prop" })}${ui.btn({ href: knowledgeFormHref(id, "note", n.id), kind: first ? [] : ["ghost"], label: W.formNote })}${ui.actForm({ action: "knowledge-dismiss", hidden, label: "Dismiss", kind: ["ghost"], slotTo: "p-wkn-prop" })}</div>`;
+  return html`<li><span class="kn-q">${n.title}</span><p>${words}</p>${whole}<small>from ${originHtml(n.runId) ?? "a run that is not known"}, ${timeHtml(n.at, now)}. ${files}. About ${placeText(n)}, ends ${clockHtml(n.endsAt, now)}</small>${acts}</li>`;
 }
 
-/** `p-wk-proposed`. */
+/** `p-wkn-prop`: the notes that wait for a person. Null where none does. */
 export function knowledgeProposed(view) {
   const k = wholeOf(view);
   if (k === null) return null;
-  if (!Array.isArray(k.proposals)) return card({ title: W.proposed, body: line(W.proposedUnread) });
+  if (!Array.isArray(k.proposals)) return card({ title: W.proposedLost, body: line(W.proposedUnread) });
   const lost = countsOf(view)?.unreadable ?? 0;
-  if (k.proposals.length === 0) return lost > 0 ? card({ title: W.proposed, sub: `${count(lost)} not shown`, body: line(W.unreadable(lost)) }) : card({ title: W.proposed, sub: "0", body: line(W.proposedNone) });
+  if (k.proposals.length === 0) return lost > 0 ? card({ title: W.proposedLost, body: line(W.unreadable(lost)) }) : null;
   const act = changesOffered(view);
-  const rows = k.proposals.map((n) => proposalHtml(n, view, act));
-  return card({ title: W.proposed, sub: `${count(rows.length)} ${rows.length === 1 ? "waits" : "wait"}`, body: html`<ul class="vw-props">${rows.slice(0, ROWS_SHOWN)}</ul>${rows.length <= ROWS_SHOWN ? null : foldHtml(`${count(rows.length - ROWS_SHOWN)} more notes`, html`<ul class="vw-props">${rows.slice(ROWS_SHOWN)}</ul>`)}${lost > 0 ? line(W.unreadable(lost)) : null}${line(W.proposedFoot)}` });
+  const rows = k.proposals.map((n, i) => proposalHtml(n, view, act, i === 0));
+  return card({ title: W.proposed(rows.length), sub: W.proposedSub, body: html`${foldRows(rows, NOTES_SHOWN, (some) => html`<ul class="knw" data-ask>${some}</ul>`, "more notes")}${lost > 0 ? line(W.unreadable(lost)) : null}${line(W.proposedFoot)}` });
 }
 
-export const PROJECT_KNOWLEDGE_PANELS = Object.freeze([["p-wk-answers", knowledgeAnswers], ["p-wk-kept", knowledgeKept], ["p-wk-council", knowledgeCouncil], [FORM, knowledgeForm], ["p-wk-reconfirm", knowledgeReconfirm], ["p-wk-proposed", knowledgeProposed]]);
-export const PROJECT_KNOWLEDGE_LAYOUT = Object.freeze([{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wk-answers", "p-wk-kept", "p-wk-council"] }, { cls: "wf-stack", items: [FORM, "p-wk-reconfirm", "p-wk-proposed"] }] }]);
+/** While a form is open the page is that form: the rest comes back with Close. */
+const unlessOpen = (draw) => (view) => (view.query.open !== undefined && changesOffered(view) ? null : draw(view));
+export const PROJECT_KNOWLEDGE_PANELS = Object.freeze([[FORM, knowledgeForm], ["p-wkn-prop", unlessOpen(knowledgeProposed)], ["p-wkn-again", unlessOpen(knowledgeAgain)], ["p-wkn-kept", unlessOpen(knowledgeKept)], ["p-wkn-know", unlessOpen(knowledgeKnow)], ["p-wkn-rest", unlessOpen(knowledgeRest)]]);
+export const PROJECT_KNOWLEDGE_LAYOUT = Object.freeze([FORM, "p-wkn-prop", { cls: "nt nt--even", items: [{ cls: "nt-l", items: ["p-wkn-again", "p-wkn-kept"] }, { cls: "nt-l", items: ["p-wkn-know"] }] }, "p-wkn-rest"]);
