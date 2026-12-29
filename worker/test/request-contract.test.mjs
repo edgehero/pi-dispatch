@@ -342,7 +342,7 @@ test("issue #1743: a command with a character a person cannot see, or tell from 
 });
 
 test("issue #1743: a step that names another place and holds nothing to do goes back, for each way to name one", () => {
-	const ways = { "a file": ["Run the command from docs/live-test.md", "Send the mail in ./mails/one.eml", "Follow deploy.sh", "See the README", "Copy .env", "Run setup.js", "Run ./install"], "a folder": ["Run what is in scripts/"], "an address": ["Open https://github.com/acme/web/settings"], "an issue or a comment": ["Do what this issue says", "Run the 3 commands in #12", "Use the commands of acme/web#12", "Do what the comment asks", "Run the three commands in issue 1743", "Do what comment 3 says"], "another text": ["Follow the runbook", "Do the steps below", "Run the part of the section Sign in"] };
+	const ways = { "a file": ["Run the command from docs/live-test.md", "Send the mail in ./mails/one.eml", "Follow deploy.sh", "See the README", "Copy .env", "Run setup.js", "Run ./install"], "a folder": ["Run what is in scripts/"], "an address": ["Open https://github.com/acme/web/settings"], "an issue or a comment": ["Do what this issue says", "Run the 3 commands in #12", "Use the commands of acme/web#12", "Do what the comment asks", "Run the three commands in issue 1743", "Do what comment 3 says", "Do what is asked in ticket 12"], "another text": ["Follow the runbook", "Do the steps below", "Run the part of the section Sign in"] };
 	for (const [what, lines] of Object.entries(ways)) {
 		for (const line of lines) {
 			const back = [`todo.steps[0] sends a person to ${what} and holds nothing to do: put the command itself in command, or the page and its line in open.`];
@@ -352,7 +352,7 @@ test("issue #1743: a step that names another place and holds nothing to do goes 
 			assert.deepEqual([stepped([line], { steps: undefined }), stepped([line], { steps: false }), stepped([line], { wire: true })], [[], [], []], "only the tool that offers the rest gives one back");
 		}
 	}
-	for (const line of ["Swap the batteries", "Buy 2 batteries at shop.example", "Install Node.js", "Read about Next.js", "Write 3 comments", "Turn the UPS off and on", "Press 1/2 of the way", "Put it in the box"]) assert.deepEqual(stepped([line]), [], line);
+	for (const line of ["Swap the batteries", "Buy 2 batteries at shop.example", "Install Node.js", "Read about Next.js", "Write 3 comments", "Turn the UPS off and on", "Press 1/2 of the way", "Put it in the box", "Install Moment.js", "Install Discord.js and restart", "Take ticket 12 from the machine at the desk", "Restart the Meraki MR 46 access point"]) assert.deepEqual(stepped([line]), [], line);
 });
 
 test("issue #1743: a key it does not know hides none of a step's other problems", () => {
@@ -365,7 +365,7 @@ test("issue #1743: work for a person is a To do, and a question stays a question
 	const asked = (args, over = {}) => requestFieldProblems(args, { kind: "question", options: "free-text", forge: GITHUB, steps: true, ...over });
 	const back = "asks a person for work, and nobody can say Done in a field for words: ask for a To do, cue action with options todo.";
 	for (const question of ["Run the live test and paste the output", "**Can you send the two mails?**\n\nThey stand below.", "Please buy a battery", "Somebody must rotate the key", "We need you to restart mini1", "Send the two mails", "Run npm install on mini1", "Restart mini1", "Pay the invoice"]) assert.deepEqual(asked({ question }), [`question ${back}`], question);
-	for (const question of ["Which limit do you want?", "Add a table, or reuse the old one?", "Should I delete the key?", "What is the shop's address?", "Email address for the invoices", "Order of the columns in the table: by date or by name", "Phone number to show in the footer", "Book title to show", "Copy text for the banner"]) assert.deepEqual(asked({ question }), [], question);
+	for (const question of ["Which limit do you want?", "Add a table, or reuse the old one?", "Should I delete the key?", "What is the shop's address?", "Email address for the invoices", "Order of the columns in the table: by date or by name", "Phone number to show in the footer", "Book title to show", "Copy text for the banner", "Email to use for the invoices", "Email address.", "Email on the invoice", "Order in the list: newest first", "Restart policy for the service: always, on-failure, no", "Install location on the server", "Delete protection: on, off", "Delete the old key or keep it"]) assert.deepEqual(asked({ question }), [], question);
 	const set = (over) => ({ questions: [{ key: "a", name: "Mail", question: "Send the two mails", ...over }] });
 	assert.deepEqual(asked(set({})), [`questions[0] ${back}`]);
 	assert.deepEqual(asked(set({ choices: [{ key: "x", label: "Now" }, { key: "y", label: "Later" }] })), [], "one with choices is answered by a choice");
@@ -378,6 +378,9 @@ test("issue #1743: a value stands in a later command, on its own and outside quo
 	// A Mac's own shell reads on inside a quote of a comment: what is filled in after it would run there (measured with zsh -f -i).
 	for (const command of ["# don't do this twice\necho {role}\n# that's it", "a {role} # don't\nshow {role}"]) assert.deepEqual(stepped([computer("list", value), computer(command)]), ["todo.steps[1].command has a quote in a # comment before a value's place: a Mac's shell reads on inside that quote, so leave it out of the comment."], command);
 	assert.deepEqual(stepped([computer("list", value), computer("a {role} # don't")]), [], "after the last place it takes nothing along");
+	// It also takes a !" out of what is pasted, which leaves the quote open.
+	assert.deepEqual(stepped([computer("list", value), computer('echo "Look!"\necho {role}\necho "done"')]), ['todo.steps[1].command has !" before a value\'s place: a Mac\'s shell takes that out and leaves the quote open, so leave the ! out.']);
+	assert.deepEqual(stepped([computer("list", value), computer('echo {role}\necho "Done!"')]), []);
 	const quoted = "todo.steps[1].command has a value's place inside quotes: let it stand outside them, since what is filled in is quoted.";
 	for (const command of ["a '{role}'", 'a "{role}"', "a # don't\nb '{role}'", 'a "$(b {role})"', "a `b {role}`", "a $'x\\'{role}'", "a \\{role}"]) assert.deepEqual(stepped([computer("list", value), computer(command)]), [quoted], command);
 	assert.deepEqual(stepped([computer("list", value), computer("cat <<EOF\n{role}\nEOF")]), ["todo.steps[1].command has a value's place and a here document: use one of the two."]);

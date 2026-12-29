@@ -41,6 +41,10 @@ test("a repository's commit says which file holds a command, that none does, or 
 	const root = tempDir("command-source-");
 	const dir = repo(root);
 	const commit = git(dir, "rev-parse", "HEAD");
+	// The same with a picture as large in its place: there no file having one is an answer.
+	git(dir, "mv", "big.txt", "big.png");
+	git(dir, "commit", "-qm", "a picture");
+	const plain = git(dir, "rev-parse", "HEAD");
 	const forge = await serveGit(root, { token: "read-token" });
 	t.after(() => forge.close());
 	const tmp = tempDir("command-source-tmp-");
@@ -48,7 +52,8 @@ test("a repository's commit says which file holds a command, that none does, or 
 	const read = (commands, over = {}) => readRepositoryCommands({ remoteUrl: forge.url("web/.git"), token: "read-token", commit, commands, tmp, log: (event, fields) => logged.push([event, fields]), ...over });
 	const other = COMMAND.replace("SHOP_TEST_", "SHOP-TEST_");
 	const got = await read([COMMAND, other, "npm ci", "only in the big one"]);
-	assert.deepEqual([...got], [[COMMAND, { path: "docs/live-test.md", from: 8, to: 11 }], [other, null], ["npm ci", { path: "bin/a.sh", from: 7, to: 7 }], ["only in the big one", null]], "a page of text before a script, never a link, and a file past the bound is not here to be looked into");
+	assert.deepEqual([...got], [[COMMAND, { path: "docs/live-test.md", from: 8, to: 11 }], ["npm ci", { path: "bin/a.sh", from: 7, to: 7 }]], "a page of text before a script, never a link, and nothing is said of what no small file has while one past the bound was left out");
+	assert.equal((await read([other], { commit: plain })).get(other), null, "a picture holds no command");
 	// A later commit is not the one the run began with.
 	writeFileSync(join(dir, "docs/live-test.md"), "gone\n");
 	writeFileSync(join(dir, "bin/a.sh"), "gone\n");

@@ -168,6 +168,15 @@ test("one request is asked for once however often it is pressed, and a second pi
 	assert.deepEqual([(await w.run(first)).reason, w.bought(), (await w.drafts.read(first)).state], ["task-draft-not-needed", 0, "running"]);
 });
 
+test("a draft paid for another repository's request than the one that asks buys nothing", { skip }, async (t) => {
+	const w = await world(t);
+	const { record } = await w.questions.read(w.question.id);
+	const got = await w.drafts.add({ question: record.id, generation: record.generation, member: "github:acme/other", provider: "anthropic", model: "claude-x", capMicros: 200_000, by: "ops" });
+	assert.equal(got.outcome, "added");
+	await enqueueStepsDraftJob(w.queue, { id: got.draft.id });
+	assert.deepEqual([(await w.run(got.draft.id)).reason, w.bought()], ["task-draft-not-needed", 0]);
+});
+
 test("a step that sends its reader to the issue is written from the issue's text, and one that names a file nobody has too", { skip }, async (t) => {
 	for (const step of [ISSUE_STEP, "Run the command from docs/gone.md"]) {
 		const w = await world(t, { steps: [step] });

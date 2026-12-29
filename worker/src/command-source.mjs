@@ -13,8 +13,8 @@
  * person reads (a page of text, a script) and a file no person opens count alike: the page names it with its lines, and a person looks.
  *
  * Three answers, and no answer is one of them: a commit that could not be read says nothing about where a command came from, and a page
- * that then said pi wrote it would be wrong half the time. The same where more files hold its longest line than this looks into, or one of
- * them is past the bound.
+ * that then said pi wrote it would be wrong half the time. The same where more files hold its longest line than this looks into, one of them
+ * is past the bound or has a name no page can say, or the fetch left out a file past the bound that could hold it.
  *
  * A FOLDER'S OBJECTS ARE HELD TO THEIR IDS (`makeCommitGit`). A run in a person's own folder can write in its git folder, and an object put
  * there under another's id would have this say that a project's file holds a line it never held.
@@ -61,19 +61,21 @@ const pastBound = (error) => error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
  * Each command's file in `commit`: a Map from the command to `{ path, from, to }`, null where no file has it, and nothing at all where that was
  * not looked at to the end. `ask(args)` lists by what a line holds; `read(args, options)` says what the commit holds there.
  */
-async function sourcesAt(ask, read, commit, commands) {
+async function sourcesAt(ask, read, commit, commands, { cut = async () => false } = {}) {
 	const out = new Map();
+	let missed = null;
 	for (const command of commands) {
 		// No file has it is an answer of git's own: it ends with 1 and says nothing.
 		const listed = await ask(["grep", "-l", "-z", "-I", "-F", "--full-name", "-e", tellingLine(command), commit, "--"]).catch((error) => {
 			if (error?.code === 1 && error.killed !== true) return "";
 			throw error;
 		});
-		const paths = String(listed).split("\0").map((name) => name.slice(commit.length + 1)).filter((path) => path !== "" && path.length <= PATH_MAX && PATH_RE.test(path));
+		const named = String(listed).split("\0").map((name) => name.slice(commit.length + 1)).filter((path) => path !== "");
+		const paths = named.filter((path) => path.length <= PATH_MAX && PATH_RE.test(path));
 		// A page of text first: it is the one a person can read around the command.
 		paths.sort((a, b) => Number(/\.(?:md|mdx|txt|rst|adoc)$/i.test(b)) - Number(/\.(?:md|mdx|txt|rst|adoc)$/i.test(a)) || a.localeCompare(b, "en"));
 		const some = paths.slice(0, COMMAND_FILES_MAX);
-		let whole = paths.length === some.length;
+		let whole = named.length === some.length;
 		const files = some.length === 0 ? new Map() : plainFilesOf(await read(["ls-tree", "-z", commit, "--", ...some]));
 		let found = null;
 		for (const path of some) {
@@ -86,9 +88,26 @@ async function sourcesAt(ask, read, commit, commands) {
 			found = { path, ...at };
 			break;
 		}
+		// A file the fetch left out was in no list either: where one could hold a command, no file having it is not known.
+		if (found === null && whole) whole = !(missed ??= await cut());
 		if (found !== null || whole) out.set(command, found);
 	}
 	return out;
+}
+
+/** A file that is a picture, a sound, a font or a packed one by its name: no command stands in it. */
+const NO_TEXT_RE = /\.(?:png|jpe?g|gif|webp|avif|ico|icns|bmp|tiff?|heic|psd|mp[34]|m4[av]|mov|webm|avi|mkv|wav|ogg|flac|woff2?|ttf|otf|eot|pdf|zip|t?gz|bz2|xz|zst|7z|rar|jar|war|whl|dmg|iso|exe|dll|so|dylib|wasm|bin|dat|db|sqlite3?|pack|onnx|safetensors|parquet)$/i;
+
+/** Whether the fetch left out a file of `commit` that could hold a command: one past the bound, by the ids its trees name. More than can be listed counts as yes. */
+async function leftOut(read, commit) {
+	try {
+		const absent = new Set(String(await read(["rev-list", "--objects", "--missing=print", "--no-object-names", commit])).split("\n").filter((line) => line.startsWith("?")).map((line) => line.slice(1).trim()));
+		if (absent.size === 0) return false;
+		return String(await read(["ls-tree", "-r", "-z", commit])).split("\0").some((row) => absent.has(/^\S+ blob ([0-9a-f]+)\t/.exec(row)?.[1]) && !NO_TEXT_RE.test(row));
+	} catch (error) {
+		if (pastBound(error)) return true;
+		throw error;
+	}
 }
 
 /** The commands of one repository's `commit`: a Map as `sourcesAt` makes it, or null where the commit could not be read. Never throws. */
@@ -118,7 +137,7 @@ export async function readRepositoryCommands({ remoteUrl, token = null, commit, 
 		// A file past the filter is one this host has not: asked for, git would fetch it by itself with the token's helper gone.
 		for (const key of ["promisor", "partialclonefilter"]) await run(gitDir, ["config", "--unset-all", `remote.origin.${key}`]).catch(() => {});
 		const ask = (args, over) => run(gitDir, args, over);
-		return await sourcesAt(ask, ask, commit, commands);
+		return await sourcesAt(ask, ask, commit, commands, { cut: () => leftOut(ask, commit) });
 	} catch (error) {
 		log("command_source_unread", { why: ended.aborted ? "timeout" : fetchFault(error) });
 		return null;
