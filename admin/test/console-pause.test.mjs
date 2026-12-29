@@ -18,26 +18,27 @@ import { ANSWER_JOB, ASK, drawTask, gh, inLine, taskData, taskFleet } from "./he
 import { FRESH, TASKS_NOW, drawTasks, freshFleet, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { panelOf } from "./helpers/panel-of.mjs";
 
-// The line under a question whose sandbox waits paused (issue #1567, REQ-QUESTION-PAUSE, the WorkQuestions card's `p-wq-pause`): which
+// The line under a question whose sandbox waits paused (issue #1567, REQ-QUESTION-PAUSE, the WorkQuestionsCalm card's `p-wqc-place`): which
 // step it is in, who may keep it longer or free it, what an answer does there, and what every other page says of a job that waits.
 
 const text = (html) => String(html).replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
 const partOf = (page, id) => { const cut = panelOf(page, id); assert.ok(cut !== "", `the page has ${id}`); return cut; };
-const lineOf = (page) => /<ul class="wq-lines">.*?<\/ul>/s.exec(page)?.[0] ?? null;
+/** The line as it stands: a bar of its own under a set that waits (issue #1719), a row with its word everywhere else. */
+const lineOf = (page) => (/<div class="pk">.*?<\/div>/s.exec(page) ?? /<ul class="wq-lines">.*?<\/ul>/s.exec(page))?.[0] ?? null;
 const actions = (html) => [...html.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]);
 const drawn = async (state) => String(await PAUSE_DRAW[state]());
 
 test("each step of a sandbox that waits says how long pi keeps its place and what holds it up, with the one thing a person may do about it", async () => {
   const cases = [
-    ["task-pause.operator", /^Paused pi keeps its place for 23h 34m Its sandbox is paused: no CPU, no job slot, no model cost\. It wakes when you send\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
-    ["task-pause-turn.operator", /^Gave its turn pi keeps its place for 23h 34m Another job has its turn, so that one goes first\. .* Keep a day longer Free it now$/, ["question-keep", "question-free"]],
-    ["task-pause-fleet.operator", /^In line pi keeps its place for 23h 34m Every job is held: somebody paused pi-dispatch\. pi wakes when it is resumed\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
-    ["task-pause-lock.operator", /^Holds a lock pi keeps its place for 12 minutes It holds staging-stack, and 2 jobs wait for it\. After 15 minutes the sandbox closes and the lock is free\. Your answer then starts a new run\. Free it now$/, ["question-free"]],
-    ["task-pause-most.operator", /^Paused pi keeps its place for 3h 12m .* That is 48 hours in all, the longest a sandbox may wait\. After that your answer starts a new run\. Free it now$/, ["question-free"]],
-    ["task-pause-asleep.operator", /^Asleep pi keeps its place for 19h Another job needed the memory, .* same files and conversation\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
-    ["task-pause-over.operator", /^Time is over Your questions stay open The sandbox is closed\. Your answer starts a new run on the same branch, with every earlier answer\.$/, []],
-    ["task-pause-stopped.operator", /^Closed Your question stays open The sandbox is closed\. Its run was cancelled, or its worker stopped or restarted\. .* Your answer starts a new run/, []],
-    ["task-pause-none.operator", /^Not paused Its run ended as it asked Its job image is from before .* Your answer starts a new run/, []],
+    ["task-pause.operator", /^pi keeps its place for 23h 34m\. Its sandbox is paused: no CPU, no job slot, no model cost\. It wakes when you send\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
+    ["task-pause-turn.operator", /^pi keeps its place for 23h 34m\. Another job has its turn, so that one goes first\. .* Keep a day longer Free it now$/, ["question-keep", "question-free"]],
+    ["task-pause-fleet.operator", /^pi keeps its place for 23h 34m\. Every job is held: somebody paused pi-dispatch\. pi wakes when it is resumed\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
+    ["task-pause-lock.operator", /^pi keeps its place for 12 minutes\. It holds staging-stack, and 2 jobs wait for it\. After 15 minutes the sandbox closes and the lock is free\. Your answer then starts a new run\. Free it now$/, ["question-free"]],
+    ["task-pause-most.operator", /^pi keeps its place for 3h 12m\. .* That is 48 hours in all, the longest a sandbox may wait\. After that your answer starts a new run\. Free it now$/, ["question-free"]],
+    ["task-pause-asleep.operator", /^pi keeps its place for 19h\. Another job needed the memory, .* same files and conversation\. Keep a day longer Free it now$/, ["question-keep", "question-free"]],
+    ["task-pause-over.operator", /^Your questions stay open\. The sandbox is closed\. Your answer starts a new run on the same branch, with every earlier answer\.$/, []],
+    ["task-pause-stopped.operator", /^Your question stays open\. The sandbox is closed\. Its run was cancelled, or its worker stopped or restarted\. .* Your answer starts a new run/, []],
+    ["task-pause-none.operator", /^Its run ended as it asked\. Its job image is from before .* Your answer starts a new run/, []],
   ];
   for (const [state, says, acts] of cases) {
     const line = lineOf(partOf(await drawn(state), "p-wkc-ask"));
@@ -86,7 +87,7 @@ test("an answer sent while pi-dispatch is paused stands in line on its task's pa
     snapshot.queue = { ...snapshot.queue, pausedState };
     return lineOf(String(await drawTask(gh("api", 131), { snapshot, fleet: (s) => taskFleet(s, { over: pauseReads(paused()) }) })));
   };
-  assert.match(text(await says(true)), /^In line .* somebody paused pi-dispatch\./);
+  assert.match(text(await says(true)), /^.* somebody paused pi-dispatch\./);
   assert.equal(await says(false), null);
 });
 
@@ -110,11 +111,11 @@ test("the run that went on says so on its own card, with what changed while it w
   // The answer is in line for it: what still holds it up is said, and nothing tells a person to send it again.
   const sent = (pause) => pauseLineHtml(pause, { now: TASKS_NOW, answered: true });
   assert.equal(sent(paused()), null);
-  assert.match(text(pauseLineHtml(paused(), { now: TASKS_NOW, answered: true, held: true })), /^In line .* Every job is held: somebody paused pi-dispatch\. pi wakes when it is resumed\.$/, "a queue that is paused hands no worker the answer");
+  assert.match(text(pauseLineHtml(paused(), { now: TASKS_NOW, answered: true, held: true })), /^.* Every job is held: somebody paused pi-dispatch\. pi wakes when it is resumed\.$/, "a queue that is paused hands no worker the answer");
   assert.match(text(pauseLineHtml(paused(), { now: TASKS_NOW, held: true })), /^Paused/, "nobody answered yet");
   assert.match(text(sent(paused({ state: "turn" }))), /^Gave its turn/);
   assert.match(text(sent(paused({ state: "waking" }))), /^Working/);
-  assert.match(text(sent(paused({ state: "turn", hold: "restart" }))), /^In line .* Its worker is about to restart, which closes the sandbox\. The answer then starts a new run\.$/);
+  assert.match(text(sent(paused({ state: "turn", hold: "restart" }))), /^.* Its worker is about to restart, which closes the sandbox\. The answer then starts a new run\.$/);
   assert.deepEqual([working(ended("closed", "time")), working(paused()), pauseLineHtml(ended("woken", null), { now: TASKS_NOW })], [null, null, null]);
 });
 

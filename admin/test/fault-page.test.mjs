@@ -1,4 +1,4 @@
-/** Issue #1580, the WorkFault card: what the page, Home, Needs you, an agent and the chat say of one fault behind several stopped runs. */
+/** Issue #1580, drawn calm since #1719 (the WorkFaultCalm card): what the page, Home, Needs you, an agent and the chat say of one fault behind several stopped runs. */
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
@@ -11,15 +11,18 @@ import { parkedForChat } from "../src/chat-reads.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { FAULT_CHANGE_KINDS, FAULT_CHANGES_SHOWN, faultChangesOf } from "../src/console/fault-changes.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { FAULT_OVER_SHOWN_MS, agentFaults, faultId, faultJobs, faultNoun, faultRows, faultSettingsOf, faultWaits } from "../src/faults-view.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { AUDIT, ENDS, FAULT_DRAW, FAULT_ID, WAITS, drawFault, faultOf, faultSnapshot } from "./helpers/fault-goldens.mjs";
 import { NOW } from "./helpers/overview-snapshot.mjs";
+import { runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const words = (html) => main(html).replace(/<svg[^]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
-const actions = (html) => [...String(html).matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]);
+/** Every action a press can post: a form's own, or the one its picked row names. */
+const actions = (html) => [...String(html).matchAll(/data-action(?:-is)?="([a-z-]+)"/g)].map((m) => m[1]);
 const main = (html) => String(html).slice(String(html).indexOf("<main"));
 const only = (over) => faultRows({ faults: [faultOf(over)], ends: ENDS })[0];
 
@@ -70,7 +73,8 @@ test("a viewer reads that tasks wait and for what kind of fault: never what was 
   }
   const page = main(await FAULT_DRAW["fault-doctor.viewer"]());
   assert.ok(!/mini1/.test(page), "nor the machine");
-  assert.match(words(page), /8 tasks wait, and nothing more is spent/);
+  assert.match(words(page), /and 8 tasks wait\. That costs nothing\./);
+  assert.ok(!words(page).includes("What you can do"), "no heading over an answer that is not theirs to give");
   const operator = main(await FAULT_DRAW["fault-night.operator"]());
   for (const said of ["ETIMEDOUT", "Egress allow mini1", "Open mini1"]) assert.ok(operator.includes(said), said);
   assert.deepEqual([...new Set(actions(operator))].filter((name) => /^(fault|host)-/.test(name)).sort(), ["fault-go-on", "fault-try", "host-doctor", "host-env-set"]);
@@ -138,9 +142,34 @@ test("the night as the worker keeps it, after each task has tried: when each fir
   for (const n of [1, 2, 3]) attempt(n, n);
   attempt(1, 4, { fault: null, reason: "over-budget", cost: 900_000 });
   const drawn = words(await drawFault({ snapshot: faultSnapshot({ faults: state.faults, ends: state.ends, waiting: [] }) }));
-  assert.match(drawn, /3 in a row: one fault\. No more jobs start on mini1\./);
-  assert.equal(drawn.match(/stopped at 08:4\d UTC ?, tried once since/g)?.length, 3, drawn);
-  assert.match(drawn, /\$1\.50 paid 7 runs, 4 of them tries/);
+  assert.match(drawn, /No more jobs start on mini1 3 in a row is one fault\./);
+  assert.match(drawn, /One job tried, and stopped The same fault\..*2 more tries.*One job tried It ended for something else/);
+  assert.equal(drawn.match(/stopped at 08:4\d UTC ?, tried (?:once|2 times) since/g)?.length, 3, drawn);
+  assert.match(drawn, /The 3 runs and 4 tries cost \$1\.50\./);
+});
+
+test("the picture: a line for each machine, the fault's own first, with what completed, what it stopped and what tried; a run that ended for something else stands in none", () => {
+  const night = only({}).night;
+  const counts = (lane) => ["good", "stopped", "try"].map((end) => lane.runs.filter((run) => run.end === end).length);
+  assert.deepEqual(night.map((lane) => [lane.name, ...counts(lane)]), [["mini1", 1, 3, 5], ["mini2", 4, 0, 0]]);
+  const other = { ...ENDS.at(-1), at: NOW - MIN, good: false, fault: { cause: "setup", group: "setup" }, reason: "x" };
+  const drawn = (over, ends = ENDS) => faultRows({ faults: [faultOf(over)], ends })[0].night;
+  assert.equal(drawn({}, [...ENDS, other]).find((lane) => lane.name === "mini2").runs.length, 4, "a run that ended for something else");
+  assert.deepEqual(drawn({ closedAt: faultOf().openedAt }).map((lane) => counts(lane)), [[1, 3, 0]], "nothing from after it was over");
+  assert.deepEqual(drawn({ cause: "setup" }), [], "an automation's own fault is of no machine");
+  assert.deepEqual(drawn({ cause: "provider" }), [], "no provider named by these runs is no line, never one without a name");
+});
+
+test("the picture, the titles and what changed are an operator's: none of them in a viewer's page or an agent's copy", async () => {
+  const [operator, viewer] = [main(await FAULT_DRAW["fault-night.operator"]()), main(await FAULT_DRAW["fault-night.viewer"]())];
+  assert.match(operator, /<svg class="ny-img"[^>]*aria-label="mini1: 1 completed, 3 stopped, 5 tries\. mini2: 4 completed, 0 stopped, 0 tries"/);
+  assert.ok(!/ny-img|mini[12]/.test(viewer));
+  assert.ok(operator.includes("Export the invoices as CSV") && !viewer.includes("Export the invoices"));
+  assert.equal("night" in agentFaults({ rows: [only({})] }).rows[0], false);
+  // Every task that waits is asked for by its title, one that is on no board too.
+  const asked = [];
+  await loadPageData("fault", { id: FAULT_ID }, { now: () => NOW, fleet: { snapshot: async () => faultSnapshot(), workTitles: async (items) => (asked.push(...items), { titles: {} }) }, audit: async () => ({ rows: [], positions: [] }) }, { role: "operator" });
+  for (const row of WAITS) assert.ok(asked.includes(row.item), row.item);
 });
 
 test("beside a doctor's finding no job is promised on the first day, and from the second on it is", async () => {
@@ -236,4 +265,82 @@ test("the console's own reader over a real Valkey: none is no row, one is read, 
   await redis.hset(FAULTS_KEY, { n: "9", body: "{" });
   assert.equal((await reader.faults.read(row.id)).unread, true);
   assert.notEqual((await reader.snapshot()).faults.unreadable, undefined);
+});
+
+test("a fault that nothing waits for counts nothing: no 0 tasks, and the job that comes next is the one that tries", async () => {
+  const none = faultOf({ runs: [], tries: [] });
+  const page = words(await drawFault({ snapshot: faultSnapshot({ faults: [none], waiting: [] }) }));
+  assert.doesNotMatch(page, /\b0 tasks|\ball 0|The first in line/i);
+  assert.match(page, /no task waits\. That costs nothing/);
+  assert.match(page, /Nothing waits now, so the next job that comes tries it\. When it gets through, this closes\./);
+  assert.match(page, /Nothing waits for it, so no job tries it\./);
+  assert.match(page, /When a job gets through One job tries It gets through the fault is over Jobs start again none waits now This closes/);
+  // Not read is not none: nothing says that no task waits.
+  const base = faultSnapshot({ faults: [none], waiting: [] }), unread = words(await drawFault({ snapshot: { ...base, waiting: { unreachable: true } } }));
+  assert.match(unread, /how many tasks wait is not known\. That costs nothing/);
+  assert.match(unread, /The first in line goes first\. When it gets through, every task that waits goes on and this closes\./);
+  assert.match(unread, /Which jobs wait could not be read/);
+  assert.doesNotMatch(unread, /no task waits|nothing waits|none waits|\b0 tasks/i);
+  // Neither is a read that has one queue's list, or some of the queues, missing: on the fault's page and on Needs you.
+  for (const mark of [{ truncated: true, listsUnread: [{ queue: "pi-jobs", error: "WRONGTYPE" }] }, { queuesShort: true }, { truncated: true, queuesCut: 2 }]) {
+    const part = { ...base, waiting: { rows: [], ...mark } };
+    const missing = words(await drawFault({ snapshot: part }));
+    assert.match(missing, /how many tasks wait is not known/, JSON.stringify(mark));
+    assert.match(missing, /What waits Not every job that waits could be read, so some may be missing here\./, JSON.stringify(mark));
+    assert.doesNotMatch(missing, /no task waits|\b0 tasks/i, JSON.stringify(mark));
+    // With tasks known, its card counts them as the request does.
+    const five = faultSnapshot();
+    assert.match(words(await drawFault({ snapshot: { ...five, waiting: { ...five.waiting, ...mark } } })), /What waits at least \d+ tasks, in this order Not every job/, JSON.stringify(mark));
+    assert.doesNotMatch(words(await drawFault({ page: "parked", q: {}, snapshot: part })), /no task waits/i, JSON.stringify(mark));
+  }
+  const some = faultSnapshot(), known = words(await drawFault({ snapshot: { ...some, waiting: { unreachable: true } } }));
+  assert.match(known, /at least 5 tasks wait\. That costs nothing/, "the ones it stopped are known");
+  const row = words(await drawFault({ page: "parked", q: {}, snapshot: faultSnapshot({ faults: [none], waiting: [] }) }));
+  assert.match(row, /Jobs stop on mini1: no task waits for one fault/);
+  assert.doesNotMatch(row, /\b0 tasks/);
+});
+
+test("a look by the doctor and a job that had to wait are no tries, and are said as what they are", async () => {
+  const one = (said, i) => ({ run: said === "doctor" ? null : `gh-${i}`, at: NOW - (90 - i * 10) * MIN, endedAt: NOW - (89 - i * 10) * MIN, said });
+  const story = async (...said) => { const page = words(await drawFault({ snapshot: faultSnapshot({ faults: [faultOf({ tries: said.map(one) })] }) })); return page.slice(page.indexOf("What happened"), page.indexOf("Your answer")); };
+  const looks = await story("fault", "doctor", "doctor", "doctor", "doctor");
+  assert.match(looks, /The doctor looked 3 more times It found something, so no job was paid for\./);
+  assert.doesNotMatch(looks, /more tries|Try 5/);
+  const mixed = await story("fault", "fault", "doctor", "waited", "fault");
+  assert.match(mixed, /1 more try Never more than one job at a time\. The doctor looked 1 time too and found something\. 1 job had to wait for something else\./);
+  assert.match(mixed, /Try 3 ended the same/);
+  assert.match(await story("fault", "unclear", "fault", "fault"), /2 more tries They ended in different ways\./);
+  assert.match(await story("fault", "waited", "waited", "fault"), /2 more jobs had to wait Nothing was tried\./);
+});
+
+test("a fault that is over still names the tasks it stopped, each the way to its page, and nothing promises a message", async () => {
+  const over = await FAULT_DRAW["fault-over.operator"]();
+  assert.match(words(over), /What goes on 5 tasks, in this order Export the invoices as CSV .* goes on/);
+  assert.match(over, /href="\/tasks\/github%3Aacme%2Fweb%23544"/);
+  assert.doesNotMatch(words(over), /goes first|When a job gets through/);
+  assert.doesNotMatch(words(await FAULT_DRAW["fault-let-go.viewer"]()), /Export the invoices/);
+  for (const key of ["fault-night.operator", "fault-over.operator"]) assert.doesNotMatch(await FAULT_DRAW[key](), /one message/, key);
+});
+
+test("the rest of the tasks that wait stays open as the page is drawn anew, though fewer wait by then", async () => {
+  const drawn = await FAULT_DRAW["fault-night.operator"]();
+  const w = runConsoleScript(CONSOLE_SCRIPT, drawn, { url: `/tasks/fault?id=${FAULT_ID}` });
+  const rest = () => w.document.getElementById("p-wflc-waits").querySelector("details.cl-d");
+  assert.match(rest().textContent, /^4 more/);
+  rest().setAttribute("open", "");
+  rest().querySelector("summary").focus();
+  const markup = w.document.getElementById("p-wflc-waits").innerHTML.replace("4 more", "3 more").replace(' open=""', "");
+  w.streams[0].emit("panel", JSON.stringify({ id: "p-wflc-waits", html: markup }));
+  assert.match(rest().textContent, /^3 more/);
+  assert.equal(rest().hasAttribute("open"), true);
+  assert.ok(w.document.activeElement === rest().querySelector("summary"), "and who stood on it still does");
+});
+
+test("the picture holds a run to all of what the fault's share, and calls it a try only from the moment of the try on", () => {
+  const counts = (lane) => ["good", "stopped", "try"].map((end) => lane.runs.filter((run) => run.end === end).length);
+  const drawn = (over, ends = ENDS) => faultRows({ faults: [faultOf(over)], ends })[0].night;
+  const elsewhere = { ...ENDS[1], run: "gh-1", job: "gh-1", facts: { ...ENDS[1].facts, venue: "mini1|openshell" } };
+  assert.deepEqual(drawn({}, [...ENDS, elsewhere]).map((lane) => counts(lane)), drawn({}).map((lane) => counts(lane)), "one of another venue shares less than the fault does");
+  const [first] = faultOf().tries, before = { ...ENDS.find((end) => end.run === first.run && end.at >= first.at), at: first.at - MIN };
+  assert.deepEqual(counts(drawn({}, [before])[0]), [0, 1, 0], "the run that it stopped before that job tried again");
 });

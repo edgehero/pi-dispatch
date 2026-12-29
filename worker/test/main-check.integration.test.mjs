@@ -455,7 +455,9 @@ test("a round is used by a test that had the fix in it, never by one that began 
 	w.jobs.set(jobId, "ended");
 	assert.equal((await w.tick(2)).fix.round, 1, "4 is not tested yet");
 	await w.test(["Still"]);
-	assert.equal((await w.tick(2)).fix.round, 2);
+	const { fix } = await w.tick(2);
+	assert.equal(fix.round, 2);
+	assert.deepEqual([fix.rounds.length, fix.rounds[0].number, fix.rounds[0].count, fix.rounds[0].failed], [1, 4, 1, ["Still"]], "and what it came to is kept: its pull request and what its test then said");
 });
 
 test("a call that fails loses neither the question nor the open task", { skip }, async (t) => {

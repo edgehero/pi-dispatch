@@ -1,6 +1,6 @@
 One fault stops several jobs, calm: what broke, and what do you want to do about it?
 
-**Planned (#1675).** Not built. It takes the place of WorkFault once it is, on the same address, and that card goes.
+**Built (#1719), by the rules of #1675**, at `/parked/fault`, behind its request on Needs you and on Home (`admin/src/console/panels/fault.mjs`). It took the place of the card of #1580, whose anchors still open what took their part. Where the console differs: its answers are choices without a box for words of your own, since nobody reads words about a machine; the tasks that went to another machine are not counted, since no record says it; the picture has no larger version of itself.
 
 **How a person uses it.**
 - **The request** follows the rules of every request: the purple ground, its mark, the machine it is about, a picture, what changed just before, each choice with what it does, and what happened. It is about a machine and not about a project, so the machine stands in the place of the project.
@@ -13,10 +13,10 @@ One fault stops several jobs, calm: what broke, and what do you want to do about
 
 **Panels.** `p-wflc-ask`, `p-wflc-waits`, `p-wflc-then`, `p-wflc-set`, `p-wflc-rest`, `p-wflc-well`, `p-wflc-share`, `p-wflc-where`, `p-wflc-setall`, `p-wflc-states`.
 
-**The server provides.** What WorkFault has today (#1580). The picture is drawn from the runs of both machines, which pi-dispatch keeps.
+**The server provides.** The last runs with their reason, machine, model connection, automation and forge, the held jobs, and what changed before the first stop (#1580). The picture is drawn from the runs of each machine, which pi-dispatch keeps.
 
 **Why it works this way.** It had its own look: a red mark on white, three boxes of facts, and the story beside a preview that nobody had opened.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

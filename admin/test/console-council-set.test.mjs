@@ -47,7 +47,7 @@ test("what the council said stands beside each question as words, picks nothing 
   const ask = said(html, "p-wkc-ask");
   for (const words of ["The council 3 of 3 chose Per API key", "The council 2 of 3 chose Refuse and say when; the maintainer chose Queue the export", "The council 3 of 3 chose With the billing launch"]) assert.ok(ask.includes(words), words);
   // Nothing is suggested for the third question: the council's three votes leave its choice open and count for no answer.
-  assert.ok(ask.includes("Start Yours to decide") && ask.includes("0 of 3 answered"));
+  assert.ok(ask.includes("Start yours to decide") && ask.includes("0 of 3 answered"));
   assert.ok(!/value="launch"[^>]* checked/.test(html), "a council's vote is not picked for a person");
   assert.ok(said(await COUNCIL_SET_DRAW["task-set-council-words.operator"](), "p-wkc-ask").includes("The council no vote: it has no named choices"));
   const viewer = text(await COUNCIL_SET_DRAW["task-set-council.viewer"]());

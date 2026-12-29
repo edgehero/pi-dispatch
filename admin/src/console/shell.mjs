@@ -476,6 +476,8 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   else if (name === "project") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">Settings</span>`);
   // Issue #1709: a section of them is a page under Settings, by its own name (the WorkProjectCouncilCalm card's crumbs).
   else if (PROJECT_SETTINGS_PAGES.includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project", { id: query?.id }) ?? PAGES.projects.path}">Settings</a>`, html`<span aria-current="page">${heading}</span>`);
+  // Issue #1719: its main is a page of it, which its title names whole.
+  else if (name === "project-main") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">main</span>`);
   // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViews card's crumbs); issue #1708: and what it knows, its skills
   // and its progress, by what each page is called.
   else if (["project-views", "project-skills", "project-knowledge", "project-progress"].includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">${heading}</span>`);
@@ -495,7 +497,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
     // Issue #1363: a list drawn whole is a page under Lists, as the WorkLists card's crumbs say it: "Projects / Lists / Launch".
     parts.push(html`<a href="${PAGES[name].path}">${PAGES[name].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   } else if (name === "fault") {
-    // Issue #1580: a fault is a page under Needs you, by what it is with, as the WorkFault card's crumbs say it.
+    // Issue #1580: a fault is a page under Needs you, by what it is with, as the WorkFaultCalm card's crumbs say it.
     parts.push(html`<a href="${PAGES.parked.path}">${PAGES.parked.title}</a>`, html`<span aria-current="page">${heading}</span>`);
   } else if (name === "models-all" || name === "model-pool") {
     // Issue #1683: a pool, and every number of the models, stand under Models, as the WorkPool card's crumbs say it.
@@ -550,7 +552,7 @@ function tabbarHtml({ here, role, chat }) {
 }
 /** The sections with a tab of their own; the menu has the others. */
 /** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
-export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "projects", "project-new", "project-home", "project-skills", "project-knowledge", "project-progress", "secrets", "devices", "updates", "audit", "settings-defaults", "setup", "timeline"]);
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "projects", "project-new", "project-home", "project-skills", "project-knowledge", "project-progress", "secrets", "devices", "updates", "audit", "settings-defaults", "setup", "timeline", "project-main"]);
 
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 

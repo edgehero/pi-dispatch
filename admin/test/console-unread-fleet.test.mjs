@@ -337,6 +337,7 @@ const READ = Object.freeze({
   projects: { snapshot: SNAP, projectsDelivered: { state: "ready" }, projectSplit: { state: "no-envelope" }, healthByProject: { state: "read" }, councilTallies: { web: { would: 0 } }, roadmaps: { rows: [{ project: "web", read: { current: null } }] } },
   "project-views": { snapshot: SNAP, projectViews: { views: [] }, viewReads: { lanes: true } },
   "project-home": { snapshot: SNAP, projectView: { state: "ready" }, projectsDelivered: { state: "off" }, healthByProject: { state: "read" }, projectKnowledge: { state: "read" }, councilTallies: {}, projectViews: { views: [] }, viewReads: { lanes: true } },
+  "project-main": { snapshot: SNAP, mainPage: { unread: false, asks: true } },
   system: { snapshot: SNAP },
   "task-new": { snapshot: { ...SNAP, work: { read: "whole", lanes: {}, items: [], cards: {} } }, newTask: { projects: [], project: null } },
   timeline: { snapshot: SNAP },
@@ -463,6 +464,12 @@ const MARKS = Object.freeze({
     ["a triggers file nobody could read", { snapshot: { ...SNAP, triggers: { unreadable: "EACCES" } } }],
   ],
   // Issue #1580: the faults, the jobs that wait for one, and to an operator what changed just before.
+  "project-main": [
+    ["whether main works, or the files that say what tests it", { mainPage: { unread: true, asks: false } }],
+    ["the question's words", { requestTexts: { unreachable: true }, mainPage: { unread: false, asks: true } }],
+    ["whether it can be answered here", { parkedChecks: { "gh-1": { unreachable: true } }, mainPage: { unread: false, asks: true } }],
+    ["what its choices are", { questionChoices: { unreachable: true }, mainPage: { unread: false, asks: true } }],
+  ],
   fault: [
     ["the faults", { snapshot: { ...SNAP, faults: { rows: [], unreadable: "error" } } }],
     ["the waiting jobs", { snapshot: { ...SNAP, faults: { rows: [{}] }, waiting: { unreachable: true } } }],
@@ -638,7 +645,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fault", "fleet", "host", "host-add", "host-disk", "host-retire", "jobs", "overview", "parked", "project-home", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fault", "fleet", "host", "host-add", "host-disk", "host-retire", "jobs", "overview", "parked", "project-home", "project-main", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

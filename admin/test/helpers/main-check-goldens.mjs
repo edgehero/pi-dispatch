@@ -1,9 +1,11 @@
-/** Whether main works after a merge, on the three pages that say it (issue #1581, the WorkAfterMerge card): the console's own load and draw over what the worker's own steps keep. */
-import { heldOf, makeStates } from "./main-check-states.mjs";
+/** Whether main works after a merge, on the three pages that say it (issue #1581, the WorkAfterMergeCalm card): the console's own load and draw over what the worker's own steps keep. */
+import nodeFs from "node:fs";
+import { heldOf, makeStates, shaOf } from "./main-check-states.mjs";
+import { mainAsk } from "../../../worker/src/main-check-fix.mjs";
 import { mainHeldKey, mainStateKey } from "@edgehero/pi-dispatch/main-check-store";
 import { makeMainCheckService } from "../../src/main-check-view.mjs";
 import { chainTask } from "./chain-goldens.mjs";
-import { PAGES_NOW, asked, drawProjectPage, projectDeps } from "./project-page-goldens.mjs";
+import { PAGES_NOW, drawProjectPage, projectDeps } from "./project-page-goldens.mjs";
 import { active, tasksSnapshot } from "./task-goldens.mjs";
 import { drawHomeWith } from "./home-health-goldens.mjs";
 import { NOW, drawAutomation, drawNew } from "./automation-page-goldens.mjs";
@@ -25,12 +27,27 @@ const TRIGGERS = [{ index: 1, type: "label", name: "Fix what is asked", forge: "
 
 const at = makeStates({ now: PAGES_NOW, repo: "acme/api", id: "api-works" });
 const HELD = heldOf(PAGES_NOW, [[23, 9], [31, 5]]);
-/** A project's Overview with what `states` keeps. */
-export async function drawMain(states, { role = "operator", held = {}, readOnly = false, rows = [API_ROW], running = [], parked = [], projects, live = false } = {}) {
-  const deps = { ...(await projectDeps({ triggers: [...TRIGGERS, ...rows], ...(projects && { projects }), tasks: { running, waiting: [], parked } })), mainCheck: mainCheckOver(states, held) };
-  return (await drawProjectPage("project-home", { query: "id=api", role, readOnly, deps, live })).html;
+/** The page about a project's main with what `states` keeps, or another page of that project. */
+export async function drawMain(states, { role = "operator", held = {}, readOnly = false, rows = [API_ROW], running = [], parked = [], projects, live = false, page = "project-main", query = "", over = (d) => d } = {}) {
+  const deps = over({ ...(await projectDeps({ triggers: [...TRIGGERS, ...rows], ...(projects && { projects }), tasks: { running, waiting: [], parked } })), mainCheck: mainCheckOver(states, held) });
+  return (await drawProjectPage(page, { query: `id=api${query}`, role, readOnly, deps, live })).html;
 }
 const FAILS = { "api-works": at.failsWith(at.fixAt({ jobId: "gh-fix-77" })) };
+/** Three rounds that did not mend it, each with what its test then said; and what the worker asks then, in its own words. */
+const ROUNDS = [[1, 100, 32, ["Exporting an account answers 500", "The filter by date"]], [2, 104, 18, ["Exporting an account answers 500"]], [3, 107, 5, ["Exporting an account answers 500"]]]
+  .map(([n, number, ago, failed]) => ({ n, at: PAGES_NOW - ago * MIN, number, sha: shaOf(number), runId: `main-api-works-${n + 1}`, failed, count: failed.length }));
+const ASKS = at.failsWith(at.fixAt({ round: 3, asked: "rounds", rounds: ROUNDS, at: PAGES_NOW - 4 * MIN }));
+const MAIN_Q = "ab".repeat(32);
+export const mainQuestion = (state = ASKS, why = "rounds", over = {}) => {
+  const { text, choices } = mainAsk(state, why);
+  return { text: { text, request: { choices } }, choices, row: { kind: "github", project: "api", answered: false, chainCount: 0, pendingScan: { jobId: null }, reason: "awaiting-input", jobId: "gh-main-ask", target: "acme/api#77", parkedAt: PAGES_NOW - 4 * MIN, ageMs: 4 * MIN, question: { id: MAIN_Q, main: "api-works", state: "open", mode: "fresh", cue: "decision", cueWords: "Needs a decision", options: "choice", choiceKeys: choices.map((c) => c.key), generation: 1, askCount: 1 }, request: { priority: "normal", blocks: 0, choices: choices.length, details: 0, links: 0 }, ...over } };
+};
+const asksOver = ({ text, choices }) => (deps) => ({ ...deps, fleet: { ...deps.fleet, questionChoices: async (ids) => ({ choices: ids.includes(MAIN_Q) ? { [MAIN_Q]: choices } : {}, words: {} }), requestTexts: async () => ({ texts: { [MAIN_Q]: text } }), parkedAnswerCheck: async () => ({ ok: true }) } });
+/** The deployment's triggers file with that automation in it, as an operator's forms read it. */
+export const FILE_ENTRY = { on: { type: "after_merge", id: "api-works", paths: ["src/**"] }, name: "After a merge on api", run: { kind: "github", repository: "acme/api", flow: "smoke", main: { proof: "skill", hold: true, fix: "pi:fix" }, maxCostUsd: "2.00", locks: ["staging"] } };
+export const withFile = (entry = FILE_ENTRY) => (deps) => ({ ...deps, paths: { ...deps.paths, triggersPath: "/op/main-triggers.json" }, fs: { ...nodeFs, readFileSync: (path, ...rest) => (path === "/op/main-triggers.json" ? JSON.stringify({ triggers: [entry] }) : nodeFs.readFileSync(path, ...rest)) } });
+/** The page while main waits for a person's answer. */
+export const drawMainAsk = ({ state = ASKS, why = "rounds", row = {}, ...opts } = {}) => { const q = mainQuestion(state, why, row); return drawMain({ "api-works": state }, { held: { "api-works": HELD }, parked: [q.row], over: asksOver(q), ...opts }); };
 const FIXING = [active("gh-fix-77", "acme/api#77", "api", PAGES_NOW - 6 * MIN)];
 const failing = (over = {}) => () => drawMain(FAILS, { held: { "api-works": HELD }, running: FIXING, ...over });
 /** The task whose merge main was tested with. Its pull request is acme/web#821. */
@@ -68,12 +85,24 @@ export const MAIN_DRAW = Object.freeze({
   "automation-main-untested.operator": card(ownAt.untested()),
   "automation-main-quiet.operator": card(ownAt.quiet()),
   "automation-main-unread.operator": card(null),
-  // What a project's Overview says of it: one line while main fails, and nothing while it works.
+  // The page about it (issue #1719), and the lines on the Overview and Home that open it.
   "main-works.operator": () => drawMain({ "api-works": at.testing() }),
+  "main-works.viewer": () => drawMain({ "api-works": at.testing() }, { role: "viewer" }),
   "main-fails.operator": failing(),
   "main-fails.viewer": failing({ role: "viewer" }),
   "main-fails-agent.viewer": failing({ role: "agent", live: true }),
-  "main-asks.operator": () => drawMain({ "api-works": at.failsWith(at.fixAt({ round: 3, asked: "rounds" })) }, { held: { "api-works": HELD }, parked: [asked("gh-main-ask", "api", { kind: "github", target: "acme/api#77" })] }),
+  "main-fails-read-only.operator": failing({ readOnly: true }),
+  "main-asks.operator": () => drawMainAsk({ over: (deps) => withFile()(asksOver(mainQuestion())(deps)) }),
+  "main-fix-off.operator": () => drawMain({ "api-works": at.works() }, { rows: [{ ...API_ROW, main: { proof: "skill", hold: false, fix: null, status: true } }], over: withFile({ ...FILE_ENTRY, run: { ...FILE_ENTRY.run, main: { proof: "skill", hold: false, status: true } } }) }),
+  "main-asks.viewer": () => drawMainAsk({ role: "viewer" }),
+  "main-asks-read-only.operator": () => drawMainAsk({ readOnly: true }),
+  "main-asks-unlisted.operator": () => drawMain({ "api-works": ASKS }, { held: { "api-works": HELD } }),
+  "main-none.operator": () => drawMain({}, { rows: [] }),
+  "main-overview.operator": () => drawMain({ "api-works": ASKS }, { held: { "api-works": HELD }, page: "project-home" }),
+  "main-overview.viewer": () => drawMain({ "api-works": at.works() }, { role: "viewer", page: "project-home" }),
+  "main-let-go.operator": () => drawMain({ "api-works": { ...at.failsWith(at.fixAt({ round: 3, asked: "rounds", left: "let-go" })), letGo: true } }),
+  "main-untested.operator": () => drawMain({ "api-works": at.untested() }),
+  "main-quiet.operator": () => drawMain({ "api-works": at.quiet() }),
   "main-take-out.operator": () => drawMain({ "api-works": at.failsWith(at.fixAt({ round: 3, takeOut: { number: 519, pullRequest: 90 } })) }),
   "main-unread.operator": () => drawMain(null),
   "main-two.operator": () => drawMain({ "api-works": at.works(), "web-works": webAt.failsWith(null) }, { rows: [API_ROW, DOCS_ROW], projects: [{ id: "api", members: ["github:acme/api", "github:acme/web"] }] }),

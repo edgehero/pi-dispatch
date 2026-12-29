@@ -6,7 +6,7 @@ import { drawNeeds, needsFleet } from "./needs-goldens.mjs";
 import { TASKS_NOW, tasksSnapshot } from "./task-goldens.mjs";
 import { ASK, ASK_TEXT, drawTask, gh, recordOf, run, taskFleet } from "./task-page-goldens.mjs";
 
-// A change to a protected file on its task and in Needs you (issue #1571, the WorkApproveChange card): the card's own words and lines, the
+// A change to a protected file on its task and in Needs you (issue #1571, the WorkApproveChangeCalm card): the card's own words and lines, the
 // ones that take, a branch that moved, an identity that cannot push it, a long one, and what stands on the branch after an approval.
 
 const MIN = 60_000;

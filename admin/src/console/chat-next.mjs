@@ -55,6 +55,7 @@ export const CHAT_TRY = Object.freeze({
   "project-runs": ITS_PROJECT,
   "project-knowledge": ITS_PROJECT,
   "project-progress": ITS_PROJECT,
+  "project-main": ITS_PROJECT,
   "project-views": ITS_PROJECT,
   "project-roadmap": ITS_ROADMAP,
   "project-roadmap-update": ITS_ROADMAP,

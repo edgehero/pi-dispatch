@@ -4,8 +4,8 @@ import { rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-	MAIN_FAILED_LINE_MAX, MAIN_FAILED_MAX, MAIN_MERGES_MAX, MAIN_RETRY_MS, MAIN_TRIES_MAX, MAIN_VERDICT_FILE, branchMoved, buildMainCheckPrompt, freshMain, holdsBack, inTested, mainTurn,
-	MAIN_PART_RESULTS, resultOf, readMainVerdict, suspectsOf, testBegan, testDue, testEnded, testQueued, tokenAskOf, touchesMain,
+	MAIN_FAILED_LINE_MAX, MAIN_FAILED_MAX, MAIN_MERGES_MAX, MAIN_RETRY_MS, MAIN_ROUNDS_KEPT, MAIN_TRIES_MAX, MAIN_VERDICT_FILE, branchMoved, buildMainCheckPrompt, freshMain, holdsBack, inTested, mainTurn,
+	MAIN_PART_RESULTS, resultOf, readMainVerdict, roundUsed, suspectsOf, testBegan, testDue, testEnded, testQueued, tokenAskOf, touchesMain,
 } from "../src/main-check.mjs";
 import * as runner from "../../image/runner/src/main-verdict.mjs";
 import { parseTriggersDocument } from "../src/triggers.mjs";
@@ -119,6 +119,23 @@ test("whether a merge was in the last test: by what it covered, else by when the
 	assert.deepEqual([1, 2, 3, 4, 5].map((n) => inTested(state, n, 1)), [false, false, true, true, true]);
 	assert.deepEqual([99, 100, 101, null].map((at) => inTested(state, 9, at)), [true, false, false, false]);
 	assert.equal(inTested({ merges: [], tested: null }, 9, 1), false);
+});
+
+test("issue #1719: a round that is used up is remembered, with its pull request and what still failed, and a fix from before this has none", () => {
+	const tested = { sha: "c".repeat(40), at: 50, runId: "main-1", failed: ["Paying with a saved card stays on One moment", "The receipt is empty", "A third"], more: true };
+	const first = roundUsed({ number: 9, round: 1, at: 1, fault: { n: 1 }, gone: { job: null, at: 2 } }, { at: 60, number: 31, tested });
+	assert.deepEqual(first.rounds, [{ n: 1, at: 60, number: 31, sha: tested.sha, runId: "main-1", failed: tested.failed.slice(0, 2), count: 3, more: true }]);
+	assert.deepEqual([first.round, first.judged, first.due, "fault" in first, "gone" in first], [2, 31, 2, false, false], "the rest is as it was");
+	// One that opened no pull request had no test of its own: the last test says nothing of it.
+	const second = roundUsed(first, { at: 70, tested });
+	assert.deepEqual(second.rounds[1], { n: 2, at: 70, number: null });
+	const third = roundUsed(second, { at: 80, number: 33, tested });
+	assert.deepEqual([third.question, third.rounds.map((r) => r.n)], ["rounds", [1, 2, 3]], "the question has all three beside it");
+	// A person may give more rounds, and a fix an older worker wrote has no list.
+	let long = { number: 9, round: 1, more: 40, at: 1 };
+	for (let i = 0; i < 20; i += 1) long = roundUsed(long, { at: 100 + i, number: 100 + i, tested });
+	assert.deepEqual([long.rounds.length, long.rounds.at(-1).n, long.rounds[0].n], [MAIN_ROUNDS_KEPT, 20, 20 - MAIN_ROUNDS_KEPT + 1]);
+	assert.equal(roundUsed({ number: 9, round: 1, at: 1 }, { at: 5 }).rounds.length, 1);
 });
 
 test("the state stays small", () => {

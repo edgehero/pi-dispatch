@@ -1,5 +1,5 @@
 /**
- * The setup of a test of main after a merge (issue #1581, the WorkAfterMerge card's `p-wam-set`): its boxes from an entry, and an entry from its boxes. One
+ * The setup of a test of main after a merge (issue #1581, the WorkAfterMergeCalm card's `p-wamc-set`): its boxes from an entry, and an entry from its boxes. One
  * form for a new one (New automation, After a merge) and for its Edit tab. Pure: `file-forms.mjs` plans the write (`main-set`), and the worker's loader
  * has the last word on every value.
  *

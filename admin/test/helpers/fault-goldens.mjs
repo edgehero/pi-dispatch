@@ -1,5 +1,5 @@
 /**
- * Issue #1580, the WorkFault card: the request of one fault, drawn through the real page loader over the night the card tells. Three runs of
+ * Issue #1580, the WorkFaultCalm card: the request of one fault, drawn through the real page loader over the night the card tells. Three runs of
  * three tasks stop on mini1 for its proxy, five more tasks wait in line, and what changed just before is in the audit log.
  */
 import assert from "node:assert/strict";
@@ -29,6 +29,7 @@ export const faultOf = (over = {}) => ({
   trying: null, checking: null, checkedAt: at(7, 28), doctor: { at: at(7, 28), host: "mini1", finding: null }, nextTryAt: at(8, 28), closedAt: null, closedBy: null, ...over,
 });
 export const ENDS = [
+  end("gh-543", "github:acme/web#543", at(1, 48), { fault: null, reason: null, good: true }),
   ...STOPPED.map(([job, item, when], i) => end(job, item, when, i === 0 ? { began: true, cost: 60_000 } : {})), ...TRIES.map((t) => end(t.job, t.item, t.at + MIN, { run: t.run, began: true, cost: 50_000 })),
   ...[at(3, 40), at(4, 10), at(5, 5), at(6, 0)].map((when, i) => end(`gh-60${i}`, `github:acme/api#60${i}`, when, { fault: null, reason: null, good: true, facts: { ...FACTS, machine: "mini2", venue: "mini2|local", image: FACTS.image.replace("mini1", "mini2") }, of: undefined })),
 ];

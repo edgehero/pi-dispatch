@@ -274,7 +274,10 @@ test("the first request of the project is answered on its Overview, and one of a
 test("main that fails is the line on top, before a health target that is off, with who has it", async () => {
   const at = (over) => ({ state: "read", rows: [{ id: "deploy", index: 1, repo: "acme/api", key: "github:acme/api", forge: "github", branch: "main", off: false, word: "fails", since: PAGES_NOW - 6 * 3_600_000, fixes: true, fix: null, ...over }] });
   const drawn = async (mainChecks) => said("p-wprc-off", { data: (d) => ({ ...d, mainChecks }) });
-  assert.match(await drawn(at({})), /Main is red for 6 hours\. pi fixes it\. Open/);
+  // The project has two repositories and one of them is tested, so the line names it; with one repository there is nothing to tell apart.
+  assert.match(await drawn(at({})), /Main of acme\/api is red for 6 hours\. pi fixes it\. Open/);
+  const alone = (d) => ({ ...d, mainChecks: at({}), snapshot: { ...d.snapshot, projects: { ...d.snapshot.projects, projects: d.snapshot.projects.projects.map((p) => (p.id === "api" ? { ...p, members: ["github:acme/api"] } : p)) } } });
+  assert.match(await said("p-wprc-off", { data: alone }), /Main is red for 6 hours\. pi fixes it\. Open/);
   assert.match(await drawn(at({ fix: { word: "asks" } })), /It waits for you\./);
   assert.match(await drawn(at({ word: "works" })), /A health target is off\. CI of acme\/api is red for 6h\. Its target is at most 4h\./);
   assert.match(await drawn(at({ word: "unread" })), /A health target is off\..* Whether main works could not be read\./);

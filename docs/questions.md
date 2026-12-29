@@ -404,7 +404,7 @@ reviews read the words, and nobody else.
 ### An answer for the whole project
 
 An answer about how a project works, such as which word its pages use for a customer, holds for more than one task. In the console, tick
-**Use it for other web tasks too** beside your answer (under **What stays settled** at Submit, for a set). It is off each time it is drawn, and
+**Use it for other web tasks too** beside your answer (under **Check and send**, for a set). It is off each time it is drawn, and
 the preview says what is kept, and for which project. From then on every later run of the project's automations, their
 follow-ups and their reviews get it, on any issue, on none (a schedule's run) and on the project's folders, and pi cannot ask it again
 there either. In the list such an answer has `"for": "project"`:

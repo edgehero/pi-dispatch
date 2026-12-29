@@ -1,5 +1,5 @@
 /**
- * What a person does about when a task is done (issue #1568, `REQ-FINISH-LINE`, the WorkQuestions card's Done means): sets its lines.
+ * What a person does about when a task is done (issue #1568, `REQ-FINISH-LINE`, the WorkQuestionsCalm card's Done means): sets its lines.
  * One act of the console's one table, a person's alone (`action-policy.mjs`), since a review holds the agent's change to these lines.
  *
  *   finish-set   Set Done means: later runs work to these lines and reviews judge by them. An emptied box hands the task back:

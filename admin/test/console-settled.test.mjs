@@ -11,7 +11,7 @@ import { QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.
 import { ASK, drawTask, gh, only, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { panelOf } from "./helpers/panel-of.mjs";
 
-// What is settled on a task (issue #1568, REQ-SETTLED-ANSWERS, the WorkQuestions card): who reads which part of it on the task's
+// What is settled on a task (issue #1568, REQ-SETTLED-ANSWERS, the WorkQuestionsCalm card): who reads which part of it on the task's
 // page, what its button posts, and what a person reads of a question that is asked again.
 
 const part = (page, id) => { const cut = panelOf(page, id); assert.ok(cut !== "", `the page has ${id}`); return cut; };
@@ -65,19 +65,19 @@ test("a person's words and pi's are escaped wherever they stand", async () => {
 test("a question asked again says what changed since, first of its facts and beside the question of a set, and a viewer reads neither", async () => {
   const again = part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wkc-ask");
   assert.match(again, /<b>What changed:?<\/b>:? sam wrote on the issue/);
-  assert.match(part(await SETTLED_DRAW["task-set-changed.operator"](), "p-wkc-ask"), /What does the export limit count\?<\/h3>[^]*<b>What changed<\/b> sam wrote on the issue[^]*data-set-q="start"/);
+  assert.match(part(await SETTLED_DRAW["task-set-changed.operator"](), "p-wkc-ask"), /What does the export limit count\?<\/h2>[^]*<b>What changed<\/b> sam wrote on the issue[^]*data-set-q="start"/);
   assert.doesNotMatch(await SETTLED_DRAW["task-asked-again.viewer"](), /sam wrote on the issue/);
 });
 
-test("Submit says that the answers stay settled, and a set of one question has no such step", async () => {
-  assert.match(text(part(await QUESTION_SET_DRAW["task-set.operator"](), "p-wkc-ask")), /Check your answers .*What stays settled Later runs and reviews of this task get these answers and can't ask them again\. .*Send 3 answers/);
-  assert.doesNotMatch(await QUESTION_SET_DRAW["task-set-one.operator"](), /What stays settled/);
+test("Check and send says that the answers stay settled, and a set of one question has no such step", async () => {
+  assert.match(text(part(await QUESTION_SET_DRAW["task-set.operator"](), "p-wkc-ask")), /Check and send What does the export limit count\? Not answered yet .*Send 3 answers pi goes on with them\. It can't ask one of these again, unless it says what changed\./);
+  assert.doesNotMatch(await QUESTION_SET_DRAW["task-set-one.operator"](), /It can't ask one of these again/);
 });
 
-test("the box that keeps the answers for the whole project is on Submit and on a single question, never ticked, names its project, and is not drawn for a task in none, for a decision, for a viewer or on a read-only console", async () => {
+test("the box that keeps the answers for the whole project is on Check and send and on a single question, never ticked, names its project, and is not drawn for a task in none, for a decision, for a viewer or on a read-only console", async () => {
   const box = (words) => new RegExp(`<label class="wq-keep"><input type="checkbox" name="keep" data-sends="api"> ${words}</label>`);
   const ask = async (state) => part(await QUESTION_SET_DRAW[state](), "p-wkc-ask");
-  assert.match(await ask("task-set.operator"), new RegExp(`What stays settled[^]*${box("Use them for other api tasks too").source}`));
+  assert.match(await ask("task-set.operator"), new RegExp(`Check and send</h2>[^]*${box("Use them for other api tasks too").source}`));
   assert.match(await ask("task-set-one.operator"), box("Use it for other api tasks too"));
   assert.match(part(await drawTask(gh("api", 131)), "p-wkc-ask"), box("Use it for other api tasks too"));
   assert.match(part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wkc-ask"), box("Use it for other api tasks too"));

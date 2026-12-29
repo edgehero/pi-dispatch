@@ -22,6 +22,9 @@ export const MAIN_TRIES_MAX = 3;
 export const MAIN_RETRY_MS = 30 * 60_000;
 /** The rounds of the fix before a person is asked. */
 export const MAIN_ROUNDS_MAX = 3;
+/** The rounds a fix remembers, the newest last, and the lines each keeps of what still failed after it (issue #1719). */
+export const MAIN_ROUNDS_KEPT = 12;
+export const MAIN_ROUND_LINES = 2;
 /** What a test may say failed; the runner's own numbers (image/runner/src/main-verdict.mjs), held equal by a test. */
 export const MAIN_FAILED_MAX = 10;
 export const MAIN_FAILED_LINE_MAX = 200;
@@ -126,8 +129,15 @@ export const testAsked = (state, { number = null, at }) => ({ ...state, want: { 
 
 /** What a person is asked, by why the fix goes no further by itself (`mainAsk`, main-check-fix.mjs). */
 export const MAIN_ASKS = Object.freeze(["rounds", "no-word", "stopped", "not-started", "refused", "taken", "take-closed", "fault", "closed"]);
-/** One round of the fix is used up: the next one, whose job is owed, or after the last one the question. `number` its pull request. */
-export function roundUsed({ fault: _fault, gone: _gone, ...fix }, { at, number = null }) {
+/**
+ * One round of the fix is used up: the next one, whose job is owed, or after the last one the question. `number` its pull request, null where it
+ * opened none, and `tested` the test that said main still fails. Both stay in `rounds`, so a person who is asked reads what each one tried.
+ */
+export function roundUsed({ fault: _fault, gone: _gone, ...before }, { at, number = null, tested = null }) {
+	const said = Array.isArray(tested?.failed) ? tested.failed : [];
+	// Only a test that had the pull request in it says anything of the round.
+	const proof = number === null || tested === null ? {} : { sha: tested.sha, runId: tested.runId ?? null, failed: said.slice(0, MAIN_ROUND_LINES), count: said.length, ...(tested.more === true && { more: true }) };
+	const fix = { ...before, rounds: [...(Array.isArray(before.rounds) ? before.rounds : []), { n: before.round, at, number, ...proof }].slice(-MAIN_ROUNDS_KEPT) };
 	const round = fix.round + 1;
 	const judged = number === null ? {} : { judged: number };
 	return round > MAIN_ROUNDS_MAX + (fix.more ?? 0) ? asksPerson({ ...fix, ...judged }, "rounds") : { ...fix, ...judged, round, due: round, open: true, at };

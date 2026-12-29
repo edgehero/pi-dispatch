@@ -1,7 +1,7 @@
 """Work first (#1352): a set of questions, the paused sandbox, and how a task ends, 22 Dec.
 
 Cards:
-- WorkQuestions (#1566, #1567, #1568): on a task's page. Everything a run needs to know in one set: the questions across the
+- WorkQuestions: taken over by WorkQuestionsCalm (#1719), which draws what its lines open from it. (#1566, #1567, #1568): on a task's page. Everything a run needs to know in one set: the questions across the
   top with Submit last, the question with its text and image, the choices on the left and the picked one explained on the
   right, as the owner drew it. Under it the line that says what the sandbox does while it waits, and how a task that keeps
   coming back is ended once."""

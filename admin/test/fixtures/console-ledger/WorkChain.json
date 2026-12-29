@@ -1,7 +1,7 @@
 {
   "card": "WorkChain",
   "pr": 1568,
-  "words": "7ecccf903b74a0caafb7e01c1ef3c2252d641de2b6ec89d48172b78fbf945a80",
+  "words": "8c403adeda29b5f8d5e47e104a807d5eb0be1e15fe411f37dff14c75d744e714",
   "elements": [
     {"el":"p-wtc-chain","kind":"panel","status":"new","source":"admin/src/console/panels/task-chain.mjs#chainParts","golden":["panels/task-chain.operator","panels/task-chain.viewer"],"shows":["Where it is","reads the change, 3m","It came back once.","round 1 of 3."],"reason":"its limit is said where the task's follow-ups have one; a card on a folder has no steps, since it has no checks, no review and no merge (#1319)","as":"p-wkc-done"},
     {"el":"p-wtc-yours","kind":"panel","status":"new","source":"admin/src/console/panels/task-chain.mjs#chainParts","golden":["panels/task-chain-protected.operator"],"shows":["a protected file","by its merge grant","A change to a protected file needs a person. It uses no round."],"as":"p-wkc-done"},

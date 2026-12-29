@@ -956,7 +956,7 @@ def goal_page():
 TIP_CSS = ".sh-tip { min-height: 264px; }\n"
 
 # The lanes (.rms, .rm), the timeline (.gt-*) and its legend (.rm-legend) are bundle.css's since #1363.
-# The line of a sandbox that waits for an answer (#1567): WorkQuestions', and the cards that draw it beside it.
+# The line of a sandbox that waits for an answer (#1567): WorkQuestionsCalm's, and the cards that draw it beside it.
 WAIT_CSS = """.wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
 .wq-lines li > span:nth-child(2) { display: grid; flex: 1 1 280px; gap: 2px; min-width: 0; }
 .wq-lines li > span:nth-child(3) { display: flex; flex-wrap: wrap; gap: 8px; }

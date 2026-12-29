@@ -1,6 +1,6 @@
 A task that asks for a change to a protected file, calm: what are the lines, what can they reach, and is it right?
 
-**Planned (#1675).** Not built. It takes the place of WorkApproveChange once it is, on the same address, and that card goes.
+**Built (#1719), by the rules of #1675**, on a task's page. It took the place of the card of #1571. Where the console differs: Approve waits until the whole of a long change was shown; a change of several files says what holds for each. Not built yet: the steps after an answer with Tell me when it is done, and what stands there once you declined (#1734).
 
 **How a person uses it.**
 - **The request** follows the rules of every request. The lines stand in it, open, since they are what you approve. What they can reach is worked out by pi-dispatch and never by pi, so it stands where another request says why pi suggests an answer. pi suggests nothing here.
@@ -12,10 +12,10 @@ A task that asks for a change to a protected file, calm: what are the lines, wha
 
 **Panels.** `p-wacc-ask`, `p-wacc-done`, `p-wacc-then`, `p-wacc-rest`, `p-wacc-after`, `p-wacc-no`, `p-wacc-preview`, `p-wacc-applied`, `p-wacc-reach`, `p-wacc-how`, `p-wacc-states`.
 
-**The server provides.** What WorkApproveChange has today (#1571).
+**The server provides.** The proposed lines on the branch, what they ask for that the file did not have, the commit they make and the audit row (#1571).
 
 **Why it works this way.** The lines stood in the middle of 7 panels, and the answers came after them, far apart.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.
