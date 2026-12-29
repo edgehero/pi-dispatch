@@ -9103,10 +9103,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **ADDED 2026-12-29 (#1320).** Why: pi runs every job, and the owner wants to try another agent for some models (#1778). An agent
   that can't be steered, or that counts no helper, would take such a job and drop what it can't do in silence.
 - **Statement**: What runs a model inside a job is an **agent**, a row of one table (`worker/src/agents.mjs`,
-  `DES-AGENT-TABLE`). For each of sixteen guarantees the row declares `enforced`, `asserted` or `absent`, the venues' words
+  `DES-AGENT-TABLE`). For each of seventeen guarantees the row declares `enforced`, `asserted` or `absent`, the venues' words
   (`DES-CONTAINER-BACKEND-REGISTRY`), or nothing: nobody tried it, which counts as absent. pi is the default and the only row.
-- **What a job needs** is worked out from its own fields, its dollar limit, its login and the machine's staged packages. Every field a
-  trigger's `run` can hold says which guarantees it needs, or that it needs none, and a test holds that list equal to the loader's.
+- **What a job needs** is worked out from its own fields, its limits in dollars and tokens, a subscription's login for a provider it can call, and
+  the machine's staged packages. Every field a trigger's `run` can hold says which guarantees it needs, or that it needs none, and a test holds that list
+  equal to the loader's. So do the fields only a job has: its model roles, a test of main, a merge review and a fork.
 - **Money takes `enforced` and nothing less** (`CONST-BUDGET-BEFORE-TOKENS`): a limit the agent keeps by itself is one nothing here
   could hold it to.
 - **Refused before it spends**: a job whose agent lacks a guarantee it needs, or whose agent this worker does not have, is refused

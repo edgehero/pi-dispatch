@@ -1254,7 +1254,7 @@ trigger no live machine can run. See [triggers.md](triggers.md#which-machine-run
 
 An agent is what runs the model inside a job. The one this job names can't do something the job asks for, or was never
 tried for it, or the worker does not have an agent by that name. The run's page says what is missing: "take a message while
-it works", for example. Nothing was spent, the job is not tried again, and no other agent took it over, since that one would
+it works", for example; for an agent the worker does not have, the comment on the item names that agent instead. Nothing was spent, the job is not tried again, and no other agent took it over, since that one would
 draw from another limit.
 
 pi is the only agent of this release and can do all of it, so you only meet this for a job that was made by hand.

@@ -18,7 +18,7 @@ import { note, tableOf } from "./fleet-parts.mjs";
 export const AGENTS_WORDS = Object.freeze({
   title: "What each agent can do",
   about: "An agent is the program that works inside a job's container.",
-  self: "Yes, by itself: the agent does it, as its trial saw. A limit in dollars takes no such word.",
+  self: "Yes, by itself: the agent does it, and pi-dispatch can only see that it does. A limit in dollars takes no such word.",
   sameTitle: "The same for each",
   same: "Its own box for each job, the network list, the token of one repository, and no merge by itself. Those are around the agent, and not in it.",
   needs: "What its agent has to do",
@@ -44,10 +44,13 @@ export function venuesAgents(_view, agents = AGENTS) {
   });
 }
 
-/** What an automation's jobs need of their agent, as its Edit tab lists it: `run` is its row with what the deployment adds. */
-export function agentNeedsHtml(run, added = {}) {
-  const row = agentFor(run?.agent);
-  return html`<h3 class="wf-h4">${AGENTS_WORDS.needs}</h3><ul class="ny__list">${agentNeedsOf(run, added).map(({ guarantee }) => html`<li>${upper(GUARANTEES[guarantee].can)}: ${agentSays(row?.declares[guarantee])}</li>`)}</ul>${note(html`${AGENT_NAMES.length === 1 ? `${DEFAULT_AGENT} runs it. ` : null}<a class="link" href="${AGENTS_HREF}">${AGENTS_WORDS.title}</a>`)}`;
+/**
+ * What an automation's jobs need of their agent, as its Edit tab lists it: `run` is its row with what the deployment adds. `unsure` are the guarantees
+ * this page can't tell a need of, each with when it is one: said under the list, so the list never looks whole where it is not.
+ */
+export function agentNeedsHtml(run, added = {}, unsure = {}) {
+  const row = agentFor(run?.agent), needs = agentNeedsOf(run, added), maybe = Object.entries(unsure).filter(([name]) => !needs.some((need) => need.guarantee === name));
+  return html`<h3 class="wf-h4">${AGENTS_WORDS.needs}</h3><ul class="ny__list">${needs.map(({ guarantee }) => html`<li>${upper(GUARANTEES[guarantee].can)}: ${agentSays(row?.declares[guarantee])}</li>`)}</ul>${maybe.length === 0 ? null : note(`It may also have to ${listed(maybe.map(([name, when]) => `${GUARANTEES[name].can} ${when}`))}.`)}${note(html`${AGENT_NAMES.length === 1 ? `${DEFAULT_AGENT} runs it. ` : null}<a class="link" href="${AGENTS_HREF}">${AGENTS_WORDS.title}</a>`)}`;
 }
 
 /** What an agent could not do for a run that was refused for it, off its record in this table's order; null (no row) for any other run. */

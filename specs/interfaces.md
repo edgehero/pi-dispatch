@@ -7604,7 +7604,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   asks more, never less, and a file it cannot read keeps the last list it read. NOT an `AUTHORED_NARROWING_FIELDS` row, for
   `run.locks`' reason. A carried list this build cannot read refuses the job, never "no requirement".
 - **`run.agent`** (ADDED 2026-12-29, issue #1320, `REQ-AGENT-GUARANTEES`): the agent that runs this trigger's jobs, one of `AGENT_NAMES`
-  (`worker/src/agents.mjs`), which is `"pi"` alone, on every kind of trigger, a watch rule and a test of main included. Refused: any
+  (`worker/src/agents.mjs`), which is `"pi"` alone, on every kind of trigger, a watch rule and a test of main by its own job included (one by `"proof": "checks"` starts no job
+  and takes no such field). Refused: any
   other name or type, and a near miss under `run` or `on` (`agents`, `agentName`, `runAgent`, `runWith`, in any case and with any marks
   between); `on.agent` is not a field. NO version of the file moves: an older loader drops the key and runs pi, which is what it says. NOT CARRIED on the job
   yet, for the same reason; a name that means anything else brings its own versions.
@@ -26321,4 +26322,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |
 | 2026-12-29 (#1717, two switches for what tells a person) | **NEW `INT-NOTIFY-SWITCH`**: `notify:off`, its two kinds, that no answer runs the script, and that nothing is told later. **`INT-ON-FAILURE-HOOK-CONTRACT`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: neither runs while its switch is off. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `notifySwitch`. `INT-HOOK-RUNS-KEY` UNCHANGED, checked: it holds what ran. No job data, trigger or file version changes. |
 | 2026-12-28 (#1719, what each round of the fix came to) | **`INT-MAIN-CHECK-STATE` AMENDED**: `fix.rounds`, additive, no new `v`: an older worker keeps the key as it copies the fix, and an older console does not read it. |
-| 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. `INT-JOB-DATA-VERSION-CONTRACT` UNCHANGED, checked: no job carries an agent yet. |
+| 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |

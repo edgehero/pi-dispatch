@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AGENTS, AGENT_NAMES, DEFAULT_AGENT, GUARANTEES, GUARANTEE_NAMES, RUN_NEEDS, agentFor, agentNeedsOf, agentShortfall } from "../src/agents.mjs";
-import { ENFORCED, isDeclaration } from "../src/backends.mjs";
+import { AGENTS, AGENT_NAMES, DEFAULT_AGENT, GUARANTEES, GUARANTEE_NAMES, JOB_NEEDS, RUN_NEEDS, agentFor, agentNeedsOf, agentShortfall } from "../src/agents.mjs";
+import { ASSERTED, ENFORCED, isDeclaration } from "../src/backends.mjs";
 import { runJob } from "../src/processor.mjs";
 import { DRIVE_RUN_FIELDS } from "../src/roadmap-drive-start.mjs";
 import { buildRecord } from "../src/run-history.mjs";
@@ -16,9 +16,9 @@ const names = (needs) => needs.map((need) => need.guarantee);
 
 // ── The table ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-test("pi is the only agent, the default, and does everything there is by pi-dispatch's own hand; nothing in the table can be written", () => {
+test("pi is the only agent, the default, and does everything there is, two by itself; nothing in the table can be written", () => {
 	assert.deepEqual([AGENT_NAMES, DEFAULT_AGENT], [["pi"], "pi"]);
-	assert.deepEqual(AGENTS.pi.declares, Object.fromEntries(GUARANTEE_NAMES.map((name) => [name, ENFORCED])));
+	assert.deepEqual(AGENTS.pi.declares, Object.fromEntries(GUARANTEE_NAMES.map((name) => [name, ["skills", "thinkingLevel"].includes(name) ? ASSERTED : ENFORCED])));
 	for (const [name, { can, want }] of Object.entries(GUARANTEES)) assert.ok(isDeclaration(want) && want !== "absent" && /^[a-z].{8,70}$/.test(can) && !/[a-z][A-Z]/.test(can), name);
 	for (const it of [AGENTS, AGENTS.pi, AGENTS.pi.declares, GUARANTEES, GUARANTEES.steer, RUN_NEEDS, RUN_NEEDS.steer, RUN_NEEDS.steer.guarantees]) assert.ok(Object.isFrozen(it));
 	assert.equal(agentFor(undefined), AGENTS.pi);
@@ -27,17 +27,17 @@ test("pi is the only agent, the default, and does everything there is by pi-disp
 });
 
 test("every field of a run has said what it needs of the agent, or that it needs nothing: a new one fails here until it does", () => {
-	// Every field the loader reads off a run in its own code, and every one another table names. The words left out are those of a
-	// test of main's own block (`run.main`), which is no job's; `tools` and `noTools` are only read to be refused.
+	// Every field the loader reads off a run in its own code, and every one another table names. The words left out are those
+	// inside a test of main's own block (`run.main`); `tools` and `noTools` are only read to be refused.
 	const code = SOURCE.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 	const read = new Set([...code.matchAll(/\b(?:run|raw)\??\.([a-zA-Z]+)\b/g)].map((m) => m[1]));
-	for (const none of ["main", "proof", "hold", "fix", "status", "includes", "tools", "noTools", "trim", "startsWith"]) read.delete(none);
+	for (const none of ["proof", "hold", "fix", "status", "includes", "tools", "noTools", "trim", "startsWith"]) read.delete(none);
 	const named = [...read, ...DRIVE_RUN_FIELDS, ...Object.keys(TRIGGER_RUN_FIELD_VERSIONS), ...Object.keys(TRIGGER_RUN_VALUE_VERSIONS)];
 	assert.ok(read.size > 50, `${read.size} fields read off the loader: it reads them in another way now`);
 	assert.deepEqual([...new Set(named)].filter((field) => !Object.hasOwn(RUN_NEEDS, field)).sort(), []);
 	for (const [field, need] of Object.entries(RUN_NEEDS)) if (need !== null) assert.ok(need.guarantees.length > 0 && need.guarantees.every((name) => Object.hasOwn(GUARANTEES, name)), field);
 	// And each guarantee is asked for by something, but the one a page only shows.
-	const asked = new Set([...Object.values(RUN_NEEDS).flatMap((need) => need?.guarantees ?? []), "personaInSystemPrompt", "subscriptionAuth"]);
+	const asked = new Set([...[...Object.values(RUN_NEEDS), ...Object.values(JOB_NEEDS)].flatMap((need) => need?.guarantees ?? []), "personaInSystemPrompt", "subscriptionAuth"]);
 	assert.deepEqual(GUARANTEE_NAMES.filter((name) => !asked.has(name)), ["loadedRecord"]);
 });
 
@@ -61,10 +61,10 @@ test("what a job needs comes from its fields and from what its deployment adds, 
 test("a guarantee nobody tried is not one the agent has, and money takes no word of the agent's own", () => {
 	const agents = { made: { declares: { personaInSystemPrompt: "asserted", tokenBudget: "asserted", costCapPerCall: "asserted", steer: "absent" } } };
 	const short = agentShortfall("made", agentNeedsOf({ steer: true, recover: true, models: ["a/b"] }), agents);
-	assert.deepEqual(short.map(({ guarantee, have }) => [guarantee, have]), [["costCapPerCall", "asserted"], ["steer", "absent"], ["recoverTranscript", null]]);
-	assert.equal(short[1].can, "take a message while it works");
+	assert.deepEqual(short.map(({ guarantee, have }) => [guarantee, have]), [["costCapPerCall", "asserted"], ["childMetering", null], ["steer", "absent"], ["recoverTranscript", null]]);
+	assert.equal(short[2].can, "take a message while it works");
 	assert.equal(agentShortfall("gone", [], agents), null, "no row is not a row with nothing missing");
-	const all = Object.fromEntries(Object.keys(RUN_NEEDS).map((field) => [field, ["x"]]));
+	const all = Object.fromEntries([...Object.keys(RUN_NEEDS), ...Object.keys(JOB_NEEDS)].map((field) => [field, field === "maxTokens" ? 1 : ["x"]]));
 	assert.deepEqual(agentShortfall(undefined, agentNeedsOf(all, { capped: true, subscription: true, packages: true })), [], "pi, asked for everything at once");
 });
 
@@ -154,8 +154,19 @@ test("what a deployment adds counts: its dollar limit, the job's subscription an
 	assert.equal(await missing({}), undefined);
 	assert.deepEqual(await missing({ maxCostMicros: 2_000_000 }), ["costCapPerCall"]);
 	assert.deepEqual(await missing({ logins: { anthropic: "a" } }), ["subscriptionAuth"]);
+	assert.equal(await missing({ logins: { "openai-codex": "a" } }), undefined, "the host's login for a provider this job can't call");
+	assert.deepEqual(await missing({ logins: { "openai-codex": "a" }, models: ["anthropic/m", "openai-codex/x"] }), ["costCapPerCall", "subscriptionAuth"], "and one it may switch to");
 	assert.deepEqual(await missing({}, { packagesStaged: () => true }), ["piExtensions"]);
 	assert.equal(await missing({ packages: false }, { packagesStaged: () => true }), undefined);
+});
+
+test("what only a job has counts too: its token limit, its helpers, a test of main, a merge review and a fork", async () => {
+	for (const [job, lacks] of [[{ maxTurns: "none", maxTokens: 50_000 }, ["tokenBudget"]], [{ modelRoles: { build: "a/b" } }, ["childMetering", "roleHelpers"]], [{ mainCheck: { id: "m" } }, ["mcpTools"]], [{ mergeReview: {} }, ["mcpTools"]], [{ fork: {} }, ["resumeTranscript"]], [{ statusComment: true }, ["liveTranscript"]], [{ models: ["a/b"] }, ["childMetering"]]]) {
+		const agents = { made: { declares: Object.fromEntries(GUARANTEE_NAMES.filter((name) => !lacks.includes(name)).map((name) => [name, ENFORCED])) } };
+		assert.deepEqual((await runJob({ ...ISSUE, agent: "made", ...job }, pickup({ agents }).deps)).lacksGuarantees, lacks, JSON.stringify(job));
+	}
+	const source = ["processor", "run-container", "merge-review"].map((name) => readFileSync(new URL(`../src/${name}.mjs`, import.meta.url), "utf8")).join("\n");
+	for (const field of Object.keys(JOB_NEEDS)) assert.match(source, new RegExp(`\\b(?:job|data|value)\\??\\.${field}\\b`), `${field} is still a job's field`);
 });
 
 test("a job of pi is asked nothing new and its record holds no new key", async () => {

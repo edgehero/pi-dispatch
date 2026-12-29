@@ -457,8 +457,10 @@ function modelLines(view, t, d) {
 function agentPart(view, t, d) {
   if (agentOf(view)) return null;
   const switched = Object.fromEntries(["steer", "recover", "progress", "awaitInput"].filter((key) => takes(t, key)).map((key) => [key, t[key] ?? deployedSwitch(view, key)]));
-  const { capKnown, cap } = deploymentLimits(view);
-  return html`${agentNeedsHtml({ ...t, ...switched }, { capped: cap !== null, subscription: Object.keys(t.logins ?? {}).length > 0, packages: list(d.got?.extensions?.items).length > 0 })}${capKnown ? null : note(LIMITS_UNREAD)}`;
+  const { capKnown, cap } = deploymentLimits(view), staged = list(d.got?.extensions?.items).length > 0;
+  // Whose plan pays is only known at the start, and what the machines have staged only to who may change it.
+  const unsure = { subscriptionAuth: "where a plan pays", ...(staged || t.packages === false ? {} : { piExtensions: "where its machine has some" }) };
+  return html`${agentNeedsHtml({ ...t, ...switched }, { capped: cap !== null, subscription: Object.keys(t.logins ?? {}).length > 0, packages: staged }, unsure)}${capKnown ? null : note(LIMITS_UNREAD)}`;
 }
 
 /** `p-waec-where`: where it runs. */

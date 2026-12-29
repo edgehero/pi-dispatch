@@ -90,6 +90,8 @@ Each guide keeps the notes about its own feature. [The last sections](#notes-kep
 20. **Before 5.9.0, if you use GitLab, decide about paid jobs.** Its label triggers with `"resume": true` start follow-ups by
    themselves from then on, up to 3 for each merge request, also for ones that are red already ([how to turn them off
    first](#follow-ups-on-gitlab-start-paid-jobs-1443)).
+21. **Before 5.10.0**, run `pi-dispatch triggers check` with 5.10.0 on your triggers file. It refuses a `run.agent` other than `"pi"` and words close to it, which
+   earlier releases read past ([what is new](#what-each-agent-can-do-in-a-table-1320)).
 
 ## The order
 
@@ -460,7 +462,7 @@ pi still runs every job, and nothing changes for one. [What each agent can do](a
 automation's Edit tab says under **Runs in** what its agent has to do.
 
 - **`run.agent` is a field of a trigger now**, and takes `"pi"` alone. A file that already holds another value there, or a word close to it such as `agents` or
-  `runWith`, was read without a word before and is refused now. Run `pi-dispatch triggers check` before you upgrade.
+  `runWith`, was read without a word before and is refused now. The check that says so is this release's own: see step 21 of [Before you start](#before-you-start).
 
 ### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
 

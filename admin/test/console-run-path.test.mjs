@@ -446,6 +446,8 @@ test("GET /search: a 303 to the page the words lead to, for every role, and neve
   const out = await c.send({ path: "/search?q=web", headers: HTML });
   assert.deepEqual([out.status, new URL(out.headers.location, "http://console.invalid").pathname], [303, "/login"]);
   assert.equal(new URL(out.headers.location, "http://console.invalid").searchParams.get("next"), "/search?q=web");
+  // Issue #1320: words that name a part of a page open that part.
+  assert.equal((await go("?q=agents")).headers.location, "/fleet/venues#p-wvc-agents");
   // Nothing behind it: the board still opens.
   assert.equal((await (await runConsole(null)).send({ path: "/search?q=web", headers: { cookie: c.op } })).status, 303);
 });

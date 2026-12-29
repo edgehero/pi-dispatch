@@ -18,6 +18,7 @@ import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKI
 import { sessionKeyFor } from "./session-key.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { jobProviders } from "./job-credentials.mjs";
 import { AGENTS, AGENT_NAME_RE, DEFAULT_AGENT, agentNeedsOf, agentShortfall } from "./agents.mjs";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
@@ -1680,7 +1681,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// drops a limit, a tool or a message in silence is the one thing the table exists against. Free and determinate, so it
 		// stands with the venue's own check, before anything is minted, cloned or reserved, and is returned, never retried. pi does
 		// all of it, so no job of pi reaches the refusal. No other agent takes the job over: it would draw from another limit.
-		const agentNeeds = agentNeedsOf(job, { capped: Number.isSafeInteger(job.maxCostMicros), subscription: Object.keys(job.logins ?? {}).length > 0, packages: packagesStaged() });
+		const agentNeeds = agentNeedsOf(job, { capped: Number.isSafeInteger(job.maxCostMicros), subscription: jobProviders(job).some((provider) => typeof job.logins?.[provider] === "string"), packages: packagesStaged() });
 		const agentMisses = agentShortfall(job.agent, agentNeeds, agents);
 		if (agentMisses === null || agentMisses.length > 0) {
 			const agent = typeof job.agent === "string" && AGENT_NAME_RE.test(job.agent) ? job.agent : job.agent === undefined ? DEFAULT_AGENT : null;

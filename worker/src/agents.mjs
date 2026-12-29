@@ -5,7 +5,7 @@
  *
  * The venues' table (`backends.mjs`) says where the box stands; this one says what works inside it. It takes the venues' three
  * words, and their rule: a declaration says WHO MAKES IT TRUE. `enforced`: pi-dispatch builds it around that agent and a test
- * reads it back. `asserted`: the agent does it by itself, as its trial saw. `absent`: it can't. A guarantee nobody tried has no
+ * reads it back. `asserted`: the agent does it by itself, and pi-dispatch can only see that it does. `absent`: it can't. A guarantee nobody tried has no
  * word at all, and counts as absent wherever it is asked for: not tried is never read as yes.
  *
  * WHAT A JOB NEEDS is worked out from its own fields (`RUN_NEEDS`), and compared with that row before anything is spent
@@ -33,6 +33,7 @@ export const DEFAULT_AGENT = "pi";
 const GUARANTEES_TABLE = {
 	costCapPerCall: { can: "stop at your limit in dollars, or keep to the models you allow", want: ENFORCED },
 	childMetering: { can: "count what its helpers spend", want: ENFORCED },
+	roleHelpers: { can: "start the helpers you set up, each on its own model", want: ASSERTED },
 	tokenBudget: { can: "stop at your limit of turns or tokens", want: ASSERTED },
 	loadedRecord: { can: "say what it loaded", want: ASSERTED },
 	excludeTools: { can: "leave out tools you forbid", want: ASSERTED },
@@ -56,7 +57,9 @@ const AGENTS_TABLE = {
 		describe: "the agent pi-dispatch is built on",
 		// Its exact version is the job image's (`CONST-PI-VERSION-PINNED`), which each worker publishes and this leaf can't read.
 		version: null,
-		declares: Object.fromEntries(GUARANTEE_NAMES.map((name) => [name, ENFORCED])),
+		// Two are pi's own doing, which pi-dispatch only reads back: a flow that did not load is said on the run and does not stop it
+		// (`flow_not_loaded`), and a level a model lacks becomes the nearest it has.
+		declares: { ...Object.fromEntries(GUARANTEE_NAMES.map((name) => [name, ENFORCED])), skills: ASSERTED, thinkingLevel: ASSERTED },
 	},
 };
 /** Frozen whole, the venues' own rule: a shared table one reader could write is a promise anybody could change. */
@@ -92,31 +95,43 @@ export const RUN_NEEDS = Object.freeze({
 	steer: needs("steer"), recover: needs("recoverTranscript"), resume: needs("resumeTranscript"), followUp: null,
 	// Money and models. A turn limit is always there, the deployment's own where the trigger names none, unless a person lifted it.
 	maxCostUsd: needs(["costCapPerCall", "childMetering"], (usd) => set(usd) && !isNoLimit(usd)), maxSubscriptionUsd: needs(["costCapPerCall", "childMetering"]),
-	models: needs("costCapPerCall", some), auxiliaryModels: needs(["costCapPerCall", "childMetering"], some),
+	models: needs(["costCapPerCall", "childMetering"], some), auxiliaryModels: needs(["costCapPerCall", "childMetering"], some),
 	maxTurns: needs("tokenBudget", (turns) => !isNoLimit(turns)),
 	provider: null, model: null, fallbackModels: null, modelSelection: null, logins: null, planCredit: null, quotaReserve: null, agent: null,
 	// What stands around the job, the same for each agent.
 	kind: null, folder: null, repository: null, task: null, instructions: null, github: null, worker: null, requires: null, image: null, backend: null,
 	secrets: null, secretFiles: null, secretsProfile: null, secretBundle: null, privateEndpoints: null, egress: null, locks: null, repositoryLock: null, waitFor: null, pauseHours: null,
-	replicas: null, retainSandbox: null, statusComment: null, idleTimeoutMinutes: null, stallTimeoutMinutes: null, maxMinutes: null, memory: null, cpus: null,
+	replicas: null, retainSandbox: null, statusComment: needs("liveTranscript"), idleTimeoutMinutes: null, stallTimeoutMinutes: null, maxMinutes: null, memory: null, cpus: null,
 	mayMerge: null, mergeGrant: null, review: null, council: null, roadmap: null, roadmapDrive: null, portfolio: null, knowledge: null, onlyWhenOff: null,
 	// The staged pi packages load unless a trigger says no, so it is a need only where some are staged (`packages` below).
 	packages: null,
+	// A test of main says its result with a tool of pi-dispatch's own.
+	main: needs("mcpTools"),
 	// A watch rule's own.
 	mode: null, issue: null, queryLogs: null,
 });
 
 /**
+ * And the fields only a job has, which no trigger writes: what the worker put on it, or what a person asked of one run. What a job is only
+ * offered, such as the tools that move a roadmap's items, is no need: it can finish without. A test of main carries
+ * `mainCheck` where its trigger has `main`.
+ */
+export const JOB_NEEDS = Object.freeze({
+	maxTokens: needs("tokenBudget", (tokens) => Number.isSafeInteger(tokens)), mainCheck: needs("mcpTools"), mergeReview: needs("mcpTools"),
+	modelRoles: needs(["roleHelpers", "childMetering"]), fork: needs("resumeTranscript"),
+});
+
+/**
  * What a job, or a trigger's `run`, needs of the agent that takes it, in the table's order: `[{ guarantee, from }]`, `from` the
  * fields that ask for it. `capped` and `subscription` are what the job got on its way: a dollar limit in force, the deployment's too, and
- * a subscription's login. `packages` is whether this machine has pi packages staged.
+ * a subscription's login for a provider it can call. `packages` is whether this machine has pi packages staged.
  *
  * Every job needs its rules kept (`CONST-PERSONA-IN-CACHED-PREFIX`), whatever its fields say.
  */
 export function agentNeedsOf(run, { capped = false, subscription = false, packages = false } = {}) {
 	const from = new Map([["personaInSystemPrompt", []]]);
 	const add = (guarantee, field) => from.set(guarantee, [...(from.get(guarantee) ?? []), ...(field === null ? [] : [field])]);
-	for (const [field, need] of Object.entries(RUN_NEEDS)) {
+	for (const [field, need] of [...Object.entries(RUN_NEEDS), ...Object.entries(JOB_NEEDS)]) {
 		if (need !== null && need.when(run?.[field])) for (const guarantee of need.guarantees) add(guarantee, field);
 	}
 	if (capped) for (const guarantee of ["costCapPerCall", "childMetering"]) add(guarantee, null);

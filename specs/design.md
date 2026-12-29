@@ -15299,8 +15299,8 @@ a tunnel.
   (`DES-CONTAINER-BACKEND-REGISTRY`) and in its shape and words. The venues' table can't hold it: a venue's properties say where the
   wall is, and an agent changes none of them. What stands around the agent (the container, the network list, the repository's
   token, the queue, the locks, the merge rule) is in no row, because no agent changes it.
-- **The words say who makes it true.** `enforced`: pi-dispatch builds it around that agent. `asserted`: the agent does it by itself, as its trial
-  saw. A guarantee without a word was not tried, and is shown so; for a job that needs it, it counts as `absent`.
+- **The words say who makes it true.** `enforced`: pi-dispatch builds it around that agent. `asserted`: the agent does it by itself, and pi-dispatch can only see
+  that it does. A guarantee without a word was not tried, and is shown so; for a job that needs it, it counts as `absent`.
 - **`RUN_NEEDS` lists every `run` field, those that need nothing too.** The alternative, a list of the ones that do, goes stale in silence:
   a field added later would reach an agent that has never heard of it. The test reads the fields off the loader's own source and the
   version tables, so the new field fails there until somebody says what it needs.
@@ -15309,8 +15309,8 @@ a tunnel.
   builder sets yet, so every job is pi's and passes without a word.
 - **`agent-guarantee-missing` is its own reason**, not `host-requirement-unmet` with a detail: another machine would refuse it too, and what puts it
   right is the automation or its model. It is no fault (`fault-reasons`): a person's own choice made it.
-- **pi declares `enforced` throughout.** Each of its guarantees is built or read back by pi-dispatch's own runner today, which is what the
-  word claims. Its version is the job image's own (`CONST-PI-VERSION-PINNED`), so its row holds none.
+- **pi declares `enforced`, but for two.** pi-dispatch's own runner builds each of the others around it. A flow that did not load is said on the run and
+  does not stop it, and a thinking level a model lacks becomes the nearest it has: `skills` and `thinkingLevel` are pi's own doing, so `asserted`. Its version is the job image's own (`CONST-PI-VERSION-PINNED`), so its row holds none.
 - **The console names a guarantee as the thing a person knows** (`GUARANTEES[key].can`), one phrase for the refusal, the run's page, Fleet and
   Edit; its key is never shown. The table is drawn from the build, as Venues draws the promises, so it stands while Valkey is down.
 
