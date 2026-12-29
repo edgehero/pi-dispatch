@@ -6,12 +6,12 @@ How full each plan is: can work go on on this plan, and how do I know?
 - **A bar is a number that the provider gave.** pi-dispatch works out none itself, and its own runs are never drawn as a part of a plan.
 - **When it was read** stands beside each plan. A number of more than 5 minutes ago is grey. Opening the page asks for a new one, at most once in 5 minutes for a login, and that costs nothing.
 - **Claude** has 5 hours and a week, and a limit for one family of models where the plan has one. That one stands there by the name Anthropic gives it.
-- **Google AI Ultra** has its month, with the day it starts again as Google says it, and the part of each model.
+- **Google AI Ultra** has its month, with the day it starts again as Google says it, and the part of each model. It is the allowance for apps such as pi, apart from what a person uses in Gemini.
 - **ChatGPT** has no bar. OpenAI gives apps no number, and asks them to open Usage in ChatGPT. So the line says that, with what ran on it from here, when it last worked and when it was last full. It never says has room.
 - **A full ChatGPT** can be the plan, or the part of it that you gave pi-dispatch in ChatGPT. OpenAI does not say which, and neither does the page.
 - **An OpenRouter key** is in dollars, and stands apart from what was paid and from the plans. They are never one sum.
 - **Each model of a pool** says what it draws now, with the share you gave it under that. Can it run? is answered by its last run that worked, which costs nothing. The paid check is only for a model that never ran.
-- **A provider that stops on a day**, as Google's trial does on 9 January, is in Needs a look two weeks before, with what uses it.
+- **A provider that stops on a day**, as Google's pilot does on 9 January, is in Needs a look two weeks before, with what uses it.
 
 **Panels.** `p-wplu-each`, `p-wplu-chat`, `p-wplu-google`, `p-wplu-where`, `p-wplu-model`, `p-wplu-states`.
 
