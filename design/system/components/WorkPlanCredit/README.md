@@ -21,6 +21,6 @@ The API credit a plan includes: used when the plan is full, counted apart, and n
 
 **pi-dispatch can't see what other tools spend from it, and can't stop a bill at the provider.** The card says both where a person sets it up.
 
-**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. As built every plan in the list goes first.
+**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. Paid extra usage goes last, after the next login, since it is money on the bill. As built paid extra usage and every plan in the list go before the credit.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

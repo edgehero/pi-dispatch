@@ -48,11 +48,14 @@ def plans_(signed_in=False, wide=False, credit=False):
 PAYS = ["Its plan", "Its credit", "Next login", "Wait"]
 
 
-def pays_(*rows):
-    """What pays for the next job (#1751), in the order that never changes: the plan, the credit that came with it, the next login, wait."""
+def pays_(*rows, extra=None):
+    """What pays for the next job (#1751), in the order that never changes: the plan, the credit that came with it, the next login, wait.
+    `extra` is paid extra usage. It is money on the bill, so it is the last step before wait, and only where a person turned it on."""
+    steps = list(zip(PAYS, rows))
+    if extra: steps.insert(-1, ("Extra usage", extra))
     word = {"full": "full", "now": "now", "": "not used"}
-    return '<ol class="pays" aria-label="What pays for the next job">' + "".join(
-        f'<li{f" class=pays--{k}" if k else ""}{" aria-current=step" if k == "now" else ""}><b>{n}</b><span class="sr">{word[k]}:</span><small>{t}</small></li>' for n, (k, t) in zip(PAYS, rows)) + "</ol>"
+    return f'<ol class="pays{" pays-5" if extra else ""}" aria-label="What pays for the next job">' + "".join(
+        f'<li{f" class=pays--{k}" if k else ""}{" aria-current=step" if k == "now" else ""}><b>{n}</b><span class="sr">{word[k]}:</span><small>{t}</small></li>' for n, (k, t) in steps) + "</ol>"
 
 
 PLU_CSS = """

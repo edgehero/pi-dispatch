@@ -1,21 +1,22 @@
-Home before the first task, calm: what do I do first, and what will pi do then?
+Set up, the talk: what would you like pi-dispatch to do for you?
 
-**Planned (#1675).** Not built. It takes the place of WorkFirstRun once it is, on the same address, and that card goes.
+**Planned (#1762).** Not built. It takes the place of WorkFirstRun once it is, on the same address, and that card goes. Home itself is WorkHomeCalm from the first task on.
 
 **How a person uses it.**
-- **Three steps** as a line: done, now, and later.
-- **What may pi do on its own?** Three choices side by side. More than one may be ticked, and nothing is saved before you saw it.
-- **What happens to a task** is drawn, with the one place where it stops for you.
-- **Your first task**, and **Or tell pi what you work on**.
-- **Turn it on** opens its preview: you label, pi fixes, you merge.
-- **The first finished task (#1734)** stands here once, with what it took and three things to do next.
-- It goes once the first task ran.
+- **One question at a time**, five in all: your name, what pi may do, where the work lives, one look, and a first task. The open one is the title of the page. What you said before stands small above it.
+- **Every question can be answered with a button**, and also in your own words. The buttons need no model, so they wait for nothing.
+- **What pi may do** is picked from what the starters do, in the words of a person. No starter, trigger or flow is named.
+- **Where it lives** connects git in the same talk. pi then reads which repositories it may open, and makes a project of each.
+- **One look, before anything is made**: the projects, the automations, the subscription, and the most it may cost. Set it up is the only button that writes, and Undo takes all of it away again.
+- **A first task** from the open issues, or in a sentence. Then Home.
+- **Go on later** keeps what was said. Home then has one line to go on with.
+- **It never asks** which model does what, which folder, or which limits. It chooses, says what it chose, and Change something opens it.
 
-**Panels.** `p-wfrc-way`, `p-wfrc-pick`, `p-wfrc-moves`, `p-wfrc-task`, `p-wfrc-talk`, `p-wfrc-sure`, `p-wfrc-won`, `p-wfrc-xlanes`, `p-wfrc-xsteps`.
+**Panels.** `p-wfrc-where`, `p-wfrc-name`, `p-wfrc-jobs`, `p-wfrc-hub`, `p-wfrc-other`, `p-wfrc-look`, `p-wfrc-task`, `p-wfrc-moves`, `p-wfrc-won`, `p-wfrc-half`, `p-wfrc-states`, `p-wfrc-xlanes`, `p-wfrc-xsteps`.
 
-**The server provides.** What WorkFirstRun has today (#1365).
+**The server provides.** The starters, the Assistant's setup questions (`dispatch_ask_choice`, `dispatch_starter_apply`), the GitHub App from the console, and the first finished task (#1365, #1734). New are the name a person is called by, and the talk before a model answers.
 
-**Why it works this way.** It explained six lanes in a list, and its first step was the longest text on the page though it was done.
+**Why it works this way.** The owner on 29 Dec: a chat that walks you through the most basic steps, of your name and what kind of jobs you want, and adds the starters and projects for it and connects git. It was a page of five panels that a person had to put in order.
 
 It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
 

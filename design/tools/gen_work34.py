@@ -92,20 +92,10 @@ def assistant_calm():
                 below=below("WorkAssistantPage", "p-wap-", [("chat", "whole", "A conversation with everything in it"), ("overlay", "over"), ("rail", "rail"), ("about", "conv"), ("state", "state"), ("never", "never"), ("who", "who"), ("on", "on"), ("setting", "setting"), ("states", "states"), ("built", "built"), ("list", "lists")], "p-wapc-"))
 
 
-# ---------------------------------------------------------------- Add a machine, Upgrade
+# ---------------------------------------------------------------- Upgrade
 def flow_(rows):
     """Steps of something a person does once: done with what came of it, the one that is open with its form, and the rest by name."""
     return '<ol class="fl">' + "".join(f'<li class="fl--{k}"><i>{ic("done", "ic ic--sm") if k == "done" else n}</i><div><h3>{t}</h3>{b}</div></li>' for n, (k, t, b) in enumerate(rows, 1)) + "</ol>"
-
-
-def add_calm():
-    cmd = '<pre class="fl-c">npx pi-dispatch init</pre>'
-    steps = ('<section class="wf-card" id="p-whac-steps" data-panel aria-label="The steps">' + flow_([("done", "Let it reach this one", '<p>It listens on 10.0.0.5 too, on your network. <a class="link" href="#">Change the address</a></p>'),
-                             ("now", "On the new machine", '<label class="field"><span class="field__label">Its name</span><input class="input" type="text" value="build4"></label><p>It needs Docker or Podman, and Node.js 22.19. Run this there, in an empty folder:</p>' + cmd + acts(btn("Copy all of it", "primary", "layers"), btn("What it does", "ghost"))),
-                             ("to", "Its first beat", "<p>This page sees it by itself, within a minute.</p>"), ("to", "After it joins", "<p>Is everything the same there? It compares, and copies what differs.</p>")]) + "</section>")
-    then = wcard("When build4 has joined", lines_act([(sm("done"), "The release, the job image and the clock<small>the same as the others</small>", ""), (mark("fix"), "Its triggers file differs<small>so it starts no schedule yet</small>", btn("Copy it to build4", "", "layers")), (mark("fix"), "It has no key for openai<small>jobs on it go to the others</small>", btn("Add a key", ""))]) + acts(btn("Open build4", "primary"), btn("Its labels and settings", "ghost")), id_="p-whac-then")
-    stuck = wcard("It does not show up", say_l([("key", "The password is wrong", "look at VALKEY_PASSWORD in its .env"), ("globe", "It can't get in", "the address, or a firewall between them"), ("terminal", "Ask the machine itself", "npx pi-dispatch doctor")]), id_="p-whac-stuck")
-    return calm("Fleet", "Add a machine", "", steps, crumbs=("System", "Fleet"), below=cols2_(then, stuck) + below("WorkHostAdd", "p-wha-", [("valkey", "s1"), ("install", "s2"), ("wait", "s3"), ("checks", "s4"), ("states", "states")], "p-whac-"))
 
 
 def upgrade_calm():
@@ -154,7 +144,6 @@ CARDS34 = [("WorkJobsCalm", 5200, 1440, "Fleet, Jobs, calm: what runs, what is h
            ("WorkSandboxesCalm", 4600, 1440, "Runs, Sandboxes, calm: what is open, what is kept, and a fresh one", "Sandboxes, calm", boxes_calm),
            ("WorkConnectionsCalm", 4200, 1440, "Settings, Connections, calm: which login has room, and what is connected", "Connections, calm", connections_calm),
            ("WorkAssistantCalm", 4600, 1440, "Ask pi, calm: the conversation, and what it proposes", "Ask pi, calm", assistant_calm),
-           ("WorkHostAddCalm", 3400, 1440, "Add a machine, calm: four steps, the open one with its form", "Add a machine, calm", add_calm),
            ("WorkUpgradeCalm", 3400, 1440, "Upgrade, calm: how far each machine is, and why it stands still", "Upgrade, calm", upgrade_calm),
            ("WorkHostSettingsCalm", 5600, 1440, "A machine's Settings, calm: every setting a line with its value", "A machine's Settings, calm", hostset_calm)]
 GUIDES34 = lambda: {
@@ -182,10 +171,6 @@ GUIDES34 = lambda: {
        '- **The conversation** is in the middle. What pi proposes is a purple part in it with its button, and nothing changes before that.\n- **The conversations** stand at the left, those that wait for you say so. On a phone they stand under it.\n- **The Assistant**: its money today, its model, its machine, and how it is shown: a page, at the side or over a page.\n- **Its other states** stand under the page on this card, never on it.',
        panels_of('WorkAssistantCalm'), 'What WorkAssistantPage has today.',
        'Twelve parts explained how it works beside the talk itself.' + '\n\n' + BOUND, PCD('WorkAssistantPage')),
-    'WorkHostAddCalm': rd('System > Fleet > Add a machine, calm: what do I do next?',
-       '- **Four steps**, and the one that is open has its form and its one command. A step that is done says what came of it. The others are a name and a sentence.\n- **When it has joined** the page says what is the same and what differs, each with its button.\n- **It does not show up** has the three reasons there are.\n- **Its other states** stand under the page on this card, never on it.',
-       panels_of('WorkHostAddCalm'), 'What WorkHostAdd has today.',
-       'All four steps stood open, with every command and every fault.' + '\n\n' + BOUND, PCD('WorkHostAdd')),
     'WorkUpgradeCalm': rd('System > Fleet > Upgrade, calm: how far is it, and why does it stand still?',
        '- **It stands still at build3** leads, with the reason and Open it, Go on, or End it and resume. It is not there while the upgrade goes on.\n- **One after the other**: a bar for each machine, from which release to which.\n- **Back to how it was** and **Yours to do**.\n- **Its other states** stand under the page on this card, never on it.',
        panels_of('WorkUpgradeCalm'), 'What WorkUpgrade has today.',
