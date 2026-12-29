@@ -15471,8 +15471,9 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   first made) to the plan record,
   JSON, `worker/src/goal-plan.mjs` (`planOf`, the issue's `plan:<project>:<id>`, kept as one field of one hash a project so a
   Roadmap reads every plan of it in one read): `{ v: 1, id, project, goal, by, who: { by, via }, at, until, state, tasks,
-  moved, digest?, host?, takenAt?, endedAt?, closedBy? }`. `goal` the person's words (at most 600 characters, an operator's alone);
-  `by` a date or null; `who.by` the console token that confirmed it and `via` `new-task` or `chat`; `until` 30 days after
+  moved, digest?, aim?, helps?, host?, takenAt?, endedAt?, closedBy? }`. `goal` the person's words (at most 600 characters, an operator's alone);
+  `by` a date or null; `aim` or `helps`, where given, a goal's id (ADDED 2026-12-29, #1707, `INT-GOALS`): with `aim` the plan's tasks are that goal's and the plan is no goal of its own,
+  with `helps` it is one that helps that goal, and a release from before either says nothing of them; `who.by` the console token that confirmed it and `via` `new-task` or `chat`; `until` 30 days after
   `at` (`PLAN_MOVING_MS`). `state`: `asked` (the console's confirm wrote it), `making` (a host claimed it, `host`, `takenAt`),
   `open`, then `done` (every issue it made closed), `closed` (`closedBy` a token, or null where its 30 days ran out) or
   `expired` (no host took it within 15 minutes, `PLAN_ASK_MS`: nothing was made). Each task `{ n, member, needs, state, ref?,
@@ -26256,4 +26257,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-28 (#1683, #1687, shared model pools) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `modelPools`, a pool's name on `run.modelSelection` and on a review, file version 27 and job data version 30. **`INT-MODEL-SELECTION-STATE`, `INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `pool` and `weights` of a shared pool at the draw, and a fresh draw where the pool changed. **`INT-MERGE-GATE-STATE` AMENDED**: a review's own pool in its identity. |
 | 2026-12-28 (#1706, what pi read, and who has a request) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a question's `read`, 1 to 8 files with what pi found there. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_READ`. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `needs:passed` beside its keys. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `request-pass`. The job data's version is UNCHANGED, checked: nothing of either is on a job. |
 | 2026-12-28 (#1706, the time a run worked) | **`INT-WORK-RECORD` AMENDED**: `startedAt`, `workedMs` and `pausedMs` on a run of the record, each absent where it is not known. |
-| 2026-12-29 (#1707, pi drafts a goal's tasks) | **NEW `INT-PLAN-DRAFTS`**: `projects:plan-drafts`, a draft's fields, states and times, its job at data version 32, what the runner gets and gives back. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `/job/plan-draft.json` and the capability `planDraft`. |
+| 2026-12-29 (#1707, pi drafts a goal's tasks) | **NEW `INT-PLAN-DRAFTS`**: `projects:plan-drafts`, a draft's fields, states and times, its job at data version 32, what the runner gets and gives back. **`INT-ROADMAP-STATE` AMENDED**: a plan's `aim` and `helps`. |

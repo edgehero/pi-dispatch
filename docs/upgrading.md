@@ -478,6 +478,13 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **A preview** asks a question, says at most four things, and its button says it again with the most it may pay. All the rest is behind **Every detail**.
 - **On a phone** the bar is Home, Goals, Tasks, Ask pi and Menu. Menu has the other sections.
 - **Unpin** moved from Home to [every kept page and file](console.md#every-kept-page-and-file), and the agents' writes from Home to [the audit log](console.md#the-audit-log).
+
+### New task is a page, and pi can draft a goal's tasks (#1707)
+
+- **[New task](console.md#new-task)** is a page of its own in place of a window over the board. Its address, its options and N are as they were. **Escape no longer leaves it.** It closes an open preview.
+- **A task can be for a goal from the start**, on a forge and on a folder, and so can the tasks of a plan.
+- **[Draft its tasks](work.md#let-pi-draft-a-goals-tasks)** is new and is paid: up to $0.05 a press, the cap a draft of one task has. Nothing asks for one by itself. `PI_TASK_DRAFT_COST_USD=0` turns both off.
+- **Upgrade the job image with the workers.** An older image is refused before it spends anything (`job-image-plan-draft-unsupported`), and an older worker leaves the job alone.
 - **Upgrade the job image and the workers** and a question can say what pi read and found there. Until then a task shows the paths alone. No job is refused for it.
 
 ### A project of more than 200 open items, and what its goals say (#1688)
@@ -2358,6 +2365,16 @@ Release numbers come from the git tags.
 | `needs:passed` in Valkey | NEW, only after somebody passes a request on: who has it and who gave it, for 90 days after the last pass. An earlier console ignores it. |
 | A question's record | NEW, optional: `read`, the files pi says it rests on. An earlier worker offers it to no job, and an earlier console does not show it. |
 | Audit log | NEW rows `request-pass`. |
+
+#### New task and a goal's tasks (#1707)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects:plan-drafts*` in Valkey | NEW: the tasks pi drafted for a goal, for a day ([what it holds](backup.md)). An earlier release reads none of it. |
+| Job data | A draft of a goal's tasks (`taskDraft.plan`) is version 32, which an earlier worker holds (`newer-release`) without spending. No other job moves. |
+| Job image | NEW capability `planDraft`, which only that draft needs. |
+| A plan (`roadmap:<p>:plans`) | NEW, optional: `aim`, the goal its tasks are for, or `helps`, the goal it helps. An earlier release reads the plan and leaves them out, so it takes the plan for a goal of its own. |
+| Audit log | NEW rows `plan-draft` and `plan-draft-stop`. |
 | Job data, triggers file, `projects.json`, settings | Nothing. |
 | Rolling back | Nothing to do. Bookmarks of `/parked?pick=` and `/tasks?goal=` open the page without the request or the filter. |
 
