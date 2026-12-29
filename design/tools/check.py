@@ -55,6 +55,23 @@ def steps(pg):
     return out
 
 
+PLAN_JS = """() => [...document.querySelectorAll('[data-plan]')].map((l) => ({ who: l.dataset.plan, text: l.innerText.replace(/\\s+/g, ' '), around: (l.closest('[data-panel]') || l).innerText,
+  bars: [...l.querySelectorAll('[role=meter]')].map((m) => [m.getAttribute('aria-label'), +m.getAttribute('aria-valuenow')]) }))"""
+
+
+def plans(pg):
+    """Design rule 22 (#1746): a bar is a number that the provider gave, with its time, and a plan reads the same on every page."""
+    from planuse import GOOGLE_MONTH
+    out = []
+    for p in pg.evaluate(PLAN_JS):
+        bars = [b for b in p["bars"] if not b[0].startswith("Its credit")]
+        if p["who"] == "chatgpt" and (bars or re.search(r"\d+%|has room", p["text"])): out.append(f"a ChatGPT plan with a number or a green word: {p['text'][:50]!r}")
+        if p["who"] == "chatgpt" and "no number" not in p["text"]: out.append("a ChatGPT plan that does not say that OpenAI gives no number")
+        if bars and not re.search(r"\bread \d\d:\d\d", p["around"]): out.append(f"a bar of a plan without the time it was read: {p['text'][:50]!r}")
+        if p["who"] == "google" and any(b[0].lower().startswith("month") and b[1] != GOOGLE_MONTH for b in bars): out.append("Google AI Ultra reads another number here")
+    return out
+
+
 def asks(pg, titles):
     out = []
     for r in pg.evaluate(ASK_JS):
@@ -94,7 +111,7 @@ def main():
                     sw = pg.evaluate("document.documentElement.scrollWidth")
                     sh = pg.evaluate("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")
                     calm = pg.evaluate(CALM_JS)
-                    asks_ = asks(pg, titles) + steps(pg)
+                    asks_ = asks(pg, titles) + steps(pg) + plans(pg)
                     pg.close()
                     if calm and theme == "light":
                         words, panels, end = calm
