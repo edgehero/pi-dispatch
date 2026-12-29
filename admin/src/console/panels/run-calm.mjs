@@ -395,7 +395,8 @@ function restRows(view) {
 
 const restCard = (view) => { const list = ui.ways(restRows(view)); return list === null ? html`` : wfCard({ title: ui.REST_TITLE, body: list }); };
 export const runRest = (view) => (runEnded(view) && !fromNewerRelease(recordOf(view)) ? restCard(view) : html``);
-export const runLiveRest = (view) => { const s = runStateOf(view); return s === null || (recordOf(view) === null && !(view.data?.activeRun ?? null)) ? html`` : restCard(view); };
+/** Also where nothing of the run itself could be read: its messages, or its sandbox, are then still parts of it, and are reached from here alone. */
+export const runLiveRest = (view) => (runStateOf(view) === null && recordOf(view) !== null ? html`` : restCard(view));
 
 /** Whether a run's question is still to be dealt with: the run has not ended, or its record's request is open. */
 const questionLeads = (view) => !runEnded(view) || waitsOnRecord(requestOfRun(view.data));

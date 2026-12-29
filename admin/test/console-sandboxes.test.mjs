@@ -11,7 +11,7 @@ import { readSandboxHosts, sandboxCommand } from "@edgehero/pi-dispatch/sandbox-
 import { outLink } from "../src/console/kit.mjs";
 import { PAGES, dataQueryOf, loadPageData, pageQueryString, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { SANDBOX_PANELS } from "../src/console/panels/sandboxes.mjs";
+import { SANDBOX_PANELS, sandboxOpen } from "../src/console/panels/sandboxes.mjs";
 import { PAGE_CSS, SHELL_CSS } from "../src/console/page-css.mjs";
 import { PORT_WORDS, sandboxPort } from "../src/sandbox-port.mjs";
 import { chromeLaunchArgs } from "../../.github/scripts/console-width-check.mjs";
@@ -72,6 +72,15 @@ test("the page of one sandbox has the shell that is open on it in sight: Attach,
   // The fixture's one shell is gh-9575's: a page of another sandbox says nothing of it, and draws no empty card.
   const other = inSight(await SANDBOX_DRAW["sandboxes-port.operator"]());
   assert.equal(panelOf(other, "p-wsbc-open"), ""); assert.doesNotMatch(other, /sandbox-end|sandbox\/gateway\/launch/);
+});
+
+test("on the page of one sandbox a list of shells that was not read whole is never no shell (issue #1713)", () => {
+  const draw = (change, query = { id: "gh-9575", host: "mini1" }) => { const data = sandboxFixture(NOW); data.sessions = []; data.notices = []; Object.assign(data, change); return String(sandboxOpen({ role: "operator", now: NOW, query, data: { sandboxes: data, browserGateways: { enabledHosts: [], sessions: [] } } }) ?? ""); };
+  assert.equal(draw({}), "", "read whole and none open: no card");
+  for (const change of [{ sessionsUnavailable: true }, { sessionsMore: 40 }, { sessionsUnreadable: 2 }, { noticesUnavailable: true, noticesUnread: true }]) for (const query of [undefined, { id: "gh-9575" }]) {
+    const card = draw(change, query);
+    assert.match(card, /could not be read|not whole|not known in full/, JSON.stringify(change)); assert.match(card, /href="#p-wsbc-now"/);
+  }
 });
 
 test("browser attachment is offered only for the exact live incarnation on an enrolled host; native routes remain", async () => {

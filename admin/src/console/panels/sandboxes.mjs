@@ -265,8 +265,7 @@ export function sandboxNew(v) {
   const plan = data.plan;
   const end = v.query?.repo || v.query?.fromRun ? html`<a class="link" href="${hrefOf("sandboxes")}">Close</a>` : null;
   const form = html`${sourceNote(data)}<form method="get" action="${hrefOf("sandboxes")}" class="wf-cardform" data-live-hold>${data.fromRun ? html`<input type="hidden" name="fromRun" value="${data.fromRun}">` : null}<div class="ew-f">${fields}</div><div class="tk__acts">${ui.btn({ type: "submit", label: "Review settings", kind: "sm" })}</div></form>`;
-  const noscript = html`<noscript>${line(SANDBOX_WORDS.noScript)}</noscript>`;
-  if (!plan) return wfCard({ title, sub, end, body: html`${form}${line(data.refusal ?? "It shows what you get first. Nothing starts yet.", true)}${noscript}` });
+  if (!plan) return wfCard({ title, sub, end, body: html`${form}${line(data.refusal ?? "It shows what you get first. Nothing starts yet.", true)}` });
   const facts = props([
     ["Image", html`<span class="code">${plan.image ?? "not published"}</span>`],
     ["Size", plan.size ? `${plan.size.memMiB} MiB, ${plan.size.cpuCenti / 100} CPU` : "not published"],
@@ -280,7 +279,7 @@ export function sandboxNew(v) {
   const act = acts(v)
     ? html`<div class="tk__acts">${ui.actForm({ action: "sandbox-prepare", hidden: [["repo", s.repo], ["index", s.index, "int"], ["ref", s.ref], ["host", s.host], ["pin", Boolean(s.pin), "json"]], label: "Prepare it", kind: ["sm", "primary"], icon: "plus" })}</div>`
     : line("This console is read-only, so it prepares nothing.");
-  return wfCard({ title, sub, end, body: html`${form}<h3 class="wf-h3">What you get, as its jobs do</h3>${facts}${loads}${costs}${act}${cli}${noscript}` });
+  return wfCard({ title, sub, end, body: html`${form}<h3 class="wf-h3">What you get, as its jobs do</h3>${facts}${loads}${costs}${act}${cli}` });
 }
 
 // ---- open now ----------------------------------------------------------------------------------------------------------
@@ -401,16 +400,16 @@ const allLink = (href, words) => html`<a class="link" href="${href}">${words}</a
 /**
  * `p-wsbc-open`: a line a shell that is open now. What a cleanup left, or that the list is not whole, stands over them. On the page of one
  * sandbox it is that one's shell alone, under it: Attach, the browser's route and End are nowhere else in sight there. Where it has none
- * there is no card, and that nobody could tell is said by the sandbox itself (`shellsNote`).
+ * and every list was read whole there is no card; where one was not, the card says so and never that there is none.
  */
 export function sandboxOpen(v) {
   if (!allowed(v) || v.query?.gatewaySelect) return null;
   const data = report(v), id = v.query?.id ?? null;
-  if (!data) return id === null ? notReady("Open now") : null;
+  if (!data) return notReady("Open now");
   const here = (x) => id === null || (x.id === id && (!v.query.host || x.host === v.query.host));
   const sessions = (data.sessions ?? []).filter(here), notices = (data.notices ?? []).filter(here);
-  if (id !== null && sessions.length + notices.length === 0) return null;
   const short = data.sessionsMore > 0 || data.sessionsUnreadable > 0, why = noticesShort(data);
+  if (id !== null && sessions.length + notices.length === 0 && !data.sessionsUnavailable && !short && why === null) return null;
   const look = notices.length > 0 ? `${plural(notices.length, "sandbox")} did not close cleanly, on ${[...new Set(notices.map((n) => n.host))].join(", ")}.` : why !== null ? "What did not close cleanly is not known in full." : null;
   const published = rows(v);
   const shells = sessions.map((s) => {
@@ -471,11 +470,12 @@ export function sandboxRest(v) {
   const config = v.data?.sandboxHosts?.hosts;
   const names = config ? new Set([...hostsOf(v).map((h) => h.name), ...Object.keys(config)]).size : null;
   const how = "#p-wsbc-how";
-  return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+  // The buttons that need the script stand in several cards; this one is in sight beside each of them.
+  return wfCard({ title: ui.REST_TITLE, body: html`${ui.ways([
     { icon: "terminal", title: "Install the opener", small: "once, on your computer", href: how },
     { icon: "globe", title: "Open it in the browser", small: gateway?.problem || !gateway ? "not known" : enrolled.length === 0 ? "off" : `on for ${plural(enrolled.length, "machine")}`, href: how },
     { icon: "plug", title: "How each machine is reached", small: names === null ? "not known" : String(names), href: how },
-  ]) });
+  ])}<noscript>${line(SANDBOX_WORDS.noScript)}</noscript>` });
 }
 
 export const SANDBOX_PANELS = Object.freeze([["p-wsbc-one", sandboxOne], ["p-wsbc-open", sandboxOpen], ["p-wsbc-kept", sandboxKept], ["p-wsbc-wait", sandboxWait], ["p-wsbc-fresh", sandboxNew], ["p-wsbc-rest", sandboxRest], ["p-wsbc-now", sandboxNow], ["p-wsbc-all", sandboxAll], ["p-wsbc-paused", sandboxPaused], ["p-wsbc-how", sandboxHow]]);

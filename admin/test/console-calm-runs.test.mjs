@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { RUN_CSS } from "../src/console/run-css.mjs";
 import { RUNS_CSS } from "../src/console/runs-css.mjs";
@@ -505,6 +506,22 @@ test("#1713 a filter of the transcript ends when it goes back to In short, which
 });
 
 // ---- the rules of the styles that nothing else holds ------------------------------------------------------------------------------------
+
+test("#1713 no button of a run's page stands in a part that nothing in sight leads to, whatever of the run could not be read", () => {
+  const dir = new URL("./fixtures/console/panels/", import.meta.url), files = readdirSync(dir).filter((f) => /^run-.*\.html$/.test(f));
+  let looked = 0;
+  for (const file of files) {
+    const [seen, hidden] = readFileSync(new URL(file, dir), "utf8").split('<div class="rg-part">');
+    if (hidden === undefined) continue;
+    const named = [...seen.matchAll(/href="[^"#]*#([^"]+)"/g)].map((x) => x[1]);
+    for (const [, id, body] of hidden.matchAll(/<section[^>]*id="([^"]+)" data-panel>([^]*?)<\/section>/g)) {
+      if (!body.includes("data-action=")) continue;
+      looked += 1;
+      assert.ok(named.some((to) => to === id || body.includes(`id="${to}"`)), `${file}: ${id} holds a button and no line in sight opens it`);
+    }
+  }
+  assert.ok(looked > 20, `the stored pages hold such parts (${looked})`);
+});
 
 test("#1713 the styles keep a half typed message in sight, open a named part, and give the Outcomes drawing its columns and words", () => {
   // The box of an ended run is hidden, but not while its message form is held (script.mjs hold puts `.held` first in the panel).
