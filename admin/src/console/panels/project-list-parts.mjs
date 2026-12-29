@@ -33,9 +33,10 @@ export const NOT_YET = "No person has to decide it yet.";
 export const itsCouncilLink = () => html`<a class="link" href="${`${hrefOf("parked")}#p-wtc-all`}">Its council</a>`;
 
 /** A project's own tag, in its colour (`projectSlot`); a link where `href` is given. */
-export function projectTag(id, s, href = null) {
+export function projectTag(id, s, href = null, wrap = null) {
   const slot = projectSlot(id, s);
   const cls = `wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}`;
+  if (wrap !== null) return html`<a class="${wrap}" href="${href}"><span class="${cls}">${id}</span></a>`;
   return href === null ? html`<span class="${cls}">${id}</span>` : html`<a class="${cls}" href="${href}">${id}</a>`;
 }
 

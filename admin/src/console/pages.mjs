@@ -163,7 +163,7 @@ import { projectSkillsView, skillMembersOf, skillsForAgent, triggerMembers } fro
 import { SKILL_NAME_RE } from "@edgehero/pi-dispatch/flow-gate";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { automationPageTabs, automationTabs, fleetSectionTabs, projectTabs, projectsSectionTabs, machineTabs, settingsNav } from "./panels/section-tabs.mjs";
-import { PROJECTS_WORDS, projectsAcross, projectsGrid, projectsHeadEnd, projectsNew } from "./panels/projects.mjs";
+import { PROJECTS_WORDS, projectNew, projectsHeadEnd, projectsList, projectsMerged, projectsRest, projectsSoon } from "./panels/projects.mjs";
 import { PROJECT_VIEWS_LAYOUT, PROJECT_VIEWS_PANELS, projectViewsCrumb, projectViewsEnd, projectViewsHeadline, projectViewsTitle } from "./panels/project-views.mjs";
 import { viewFormOf } from "./project-view-form.mjs";
 import { PROJECT_PROGRESS_LAYOUT, PROJECT_PROGRESS_PANELS, projectProgressTitle } from "./panels/project-progress.mjs";
@@ -374,6 +374,8 @@ export const PAGES = Object.freeze({
   goal: Object.freeze({ path: PAGE_PATHS["goal"], auth: "viewer", live: false, title: "Goal", nav: null, icon: "flag", section: "goals" }),
   // Issue #1259: the Projects section: every project, and one project's Overview and its runs (its settings are `project`).
   projects: Object.freeze({ path: PAGE_PATHS["projects"], auth: "viewer", live: true, title: "Projects", nav: "Projects", icon: "folder", section: "projects" }),
+  // Issue #1708: a project is made on a page of its own, which stands under Projects.
+  "project-new": Object.freeze({ path: PAGE_PATHS["project-new"], auth: "operator", live: false, title: "New project", nav: null, icon: "plus", section: "projects" }),
   "projects-timeline": Object.freeze({ path: PAGE_PATHS["projects-timeline"], auth: "viewer", live: false, title: "Timeline", nav: null, icon: "folder", section: "projects" }),
   // Central lists: every list across projects, and one drawn whole (its lanes, what changed), `?id=` naming which.
   "projects-lists": Object.freeze({ path: PAGE_PATHS["projects-lists"], auth: "viewer", live: false, title: "Lists", nav: null, icon: "folder", section: "projects" }),
@@ -473,7 +475,8 @@ const PAGE_PANELS = Object.freeze({
   goals: GOALS_PANELS,
   goal: GOAL_PANELS,
   // Issue #1259: the Projects section and Automation's All (`panels/projects.mjs`, `panels/automation.mjs`).
-  projects: [["p-wps-grid", projectsGrid], ["p-wps-across", projectsAcross], ["p-wps-new", projectsNew]],
+  projects: [["p-wpc-list", projectsList], ["p-wpc-soon", projectsSoon], ["p-wpc-merged", projectsMerged], ["p-wpc-rest", projectsRest]],
+  "project-new": [["p-wpc-new", projectNew]],
   // Issue #1363: every project on one timeline as the WorkTimeline card draws it.
   "projects-timeline": [["p-wtl-chart", timelineChart], ["p-wtl-path", timelinePath], ["p-wtl-parked", timelineParked], ["p-wtl-blocked", timelineBlocked]],
   // Central lists (`panels/lists.mjs`, the WorkLists card since #1363): the chosen list's board, every list, what changed and
@@ -674,7 +677,7 @@ const PAGE_LAYOUT = Object.freeze({
   "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-main", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
   // Issue #1363, the WorkProjects card: a card per project, then what spans them beside the form that makes one.
   // The form's own column, a stack: its preview opens under it there, never as the grid's next cell, which is the other column.
-  projects: ["p-wps-grid", { cls: "wf-cols wf-cols--even", items: ["p-wps-across", { cls: "wf-stack", items: ["p-wps-new"] }] }],
+  projects: ["p-wpc-list", { cls: "wf-cols wf-cols--even", items: ["p-wpc-soon", "p-wpc-merged"] }, "p-wpc-rest"],
   // Issue #1363: the WorkTimeline card's chart, and its path, what needs you and what is blocked in a row of three under it.
   "projects-timeline": ["p-wtl-chart", { cls: "gt-row3", items: ["p-wtl-path", "p-wtl-parked", "p-wtl-blocked"] }],
   // Issue #1363, the WorkLists card: the chosen list's board over every list, beside what changed and who may move its items.
@@ -898,7 +901,8 @@ const PAGE_PARAMS = Object.freeze({
   goals: ["view", "show", "project", "open", "rows", "news", "all", "form"],
   goal: ["id", "form", "all"],
   // Issue #1259: the Projects section.
-  projects: [],
+  projects: ["all"],
+  "project-new": [],
   // Issue #1363: the timeline's project filter, Only what is blocked or parked, and its range.
   "projects-timeline": ["project", "only", "range"],
   "projects-lists": ["id"],
@@ -1325,6 +1329,12 @@ export function parsePageQuery(name, searchParams) {
       const all = one("all");
       if (all !== null && all !== "1") return { refusal: "all must be 1 or left out" };
       return { query: Object.freeze({ id, ...(form === null ? {} : { form }), ...(all === null ? {} : { all: true }) }) };
+    }
+    case "projects": {
+      // Issue #1708: more projects than one page shows, all of them.
+      const all = one("all");
+      if (all !== null && all !== "1") return { refusal: "all must be 1 or left out" };
+      return { query: Object.freeze(all === null ? {} : { all: true }) };
     }
     case "projects-timeline": {
       // Issue #1363: one project's items alone, by its id; only what is blocked or parked; two weeks around today. None, all of it.
@@ -1931,6 +1941,7 @@ export const PAGE_READS = Object.freeze({
   goals: ["snapshot", "goals"],
   goal: ["snapshot", "goals", "goalDecisions"],
   // Issue #1363: the list each project's lanes and roadmap, and what `loadProjectsList` reads beside them.
+  "project-new": ["snapshot"],
   projects: ["snapshot", "waiting", "workCards", "goals", "roadmaps", "residentItems"],
   // Issue #1363: and an operator's titles of the items on every roadmap (`roadmapTitles`), as a project's Roadmap tab reads its own.
   "projects-timeline": ["snapshot", "goals", "roadmaps", "roadmapTitles", "residentItems", "lists"],
@@ -2938,7 +2949,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         if (drive !== null) data.roadmapDriveRun = drive;
       }
     }
-    if (reads.includes("roadmaps")) {
+    // Issue #1708: the Projects page draws no roadmap; the chat's own read of it still says what each has in Now.
+    if (reads.includes("roadmaps") && (name !== "projects" || who?.chat === true)) {
       const ids = (Array.isArray(data.snapshot?.projects?.projects) ? data.snapshot.projects.projects : []).filter((p) => p.roadmap && p.roadmap.mode !== "off").map((p) => p.id);
       // No snapshot, no projects file read: the roadmaps are unread, never an empty fleet.
       data.roadmaps = !data.snapshot ? { unreadable: "snapshot" } : ids.length > 0 ? await askedOr(() => deps.roadmap.readAll(ids), { unreadable: "timeout" }) : { rows: [] };

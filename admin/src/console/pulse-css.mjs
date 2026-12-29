@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "f305f57ffc084116b899d64ca3b936e03e08a3466b6541b940a122894f4cf65e";
+export const PULSE_CSS_SHA256 = "3a786163f20938867aa3525bdff6cd91a6ddbd60afa3578beae4b86f5a827901";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2828,6 +2828,29 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .nt--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 988px) {
   .nt, .nt-l, .nt--even { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+/* Projects: a line for each, with what is off under its name */
+.pcl { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; text-decoration: none; }
+.pcl::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+.pct td { padding-block: 16px; vertical-align: middle; font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; }
+.pct td:first-child { max-width: 300px; }
+.pct .wf-ptag { min-width: 0; min-height: 24px; height: auto; padding: 2px 9px; font-size: 13px; }
+.pct .pcx, .pct .pcw { display: block; margin-top: 4px; font-size: 12.5px; line-height: 17px; }
+.pct .pcx { color: var(--tone-ink); }
+.pct .pcx--idle, .pct .pcw { color: var(--ink-muted); }
+.pct .pcw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcg { color: var(--ink); text-decoration: none; }
+.pcg:hover { text-decoration: underline; }
+.pcm { display: inline-flex; }
+.pcn { color: var(--ink-muted); }
+.pcy { margin-left: 0; text-decoration: none; }
+.pcd { color: var(--tone-ink); }
+#p-wpc-soon .wf-ptag { max-width: 150px; overflow: hidden; }
+@media (max-width: 760px) {
+  .pct :is(th, td):nth-child(2) { display: none; }
+  .pct td:first-child { max-width: 42vw; }
+  .pct td, .pct th { padding-inline: 6px; }
+  #p-wpc-soon .wf-ptag { max-width: 96px; }
 }
 .bz { display: grid; margin: 0; padding: 0; list-style: none; }
 .bz li + li { border-top: 1px solid var(--line); }

@@ -167,7 +167,7 @@ function countedAnswers(k) {
 export function knowledgeKnow(view) {
   if (view.role !== "operator") return countedAnswers(countsOf(view));
   const k = wholeOf(view);
-  const end = changesOffered(view) ? ui.btn({ href: knowledgeFormHref(idOf(view), "add"), icon: "plus", label: W.form }) : null;
+  const end = changesOffered(view) && typeof idOf(view) === "string" ? ui.btn({ href: knowledgeFormHref(idOf(view), "add"), icon: "plus", label: W.form }) : null;
   if (k === null) return card({ title: W.know, body: line(W.unread) });
   if (!Array.isArray(k.answers)) return card({ title: W.know, body: line(W.fileUnread) });
   if (k.answers.length === 0) return card({ title: W.know, end, body: line(W.none) });

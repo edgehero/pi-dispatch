@@ -18,7 +18,7 @@ export function isProjectId(value) {
 
 /**
  * The project ids the console's own addresses take (issue #1285): `/projects/timeline` is the Projects section's
- * Timeline and `/projects/lists` its Lists, each matched before `/projects/:id`. Each maps to the words a refusal
+ * Timeline, `/projects/lists` its Lists and `/projects/new` where a project is made (issue #1708), each matched before `/projects/:id`. Each maps to the words a refusal
  * and doctor say of it. A new project may not take one (the console's and the fleet chat's project writers refuse
  * it); a file that already names one still loads, doctor warns, and its Overview opens at `/projects/<id>/overview`.
  * `admin/src/console/addresses.mjs` restates the ids (it imports nothing), and a test holds the two equal.
@@ -26,4 +26,5 @@ export function isProjectId(value) {
 export const RESERVED_PROJECT_IDS = Object.freeze({
 	timeline: "the address of the Projects section's Timeline tab (/projects/timeline)",
 	lists: "the address of the Projects section's Lists tab (/projects/lists)",
+	new: "the address where the console makes a project (/projects/new)",
 });

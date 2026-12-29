@@ -4,7 +4,7 @@ import { renderPage } from "../src/console/pages.mjs";
 import { automationsKinds, automationsList, automationsOf } from "../src/console/panels/automation.mjs";
 import { triggerListOf } from "../src/trigger-list.mjs";
 import { overviewYou } from "../src/console/panels/project-overview.mjs";
-import { projectsAcross, projectsGrid } from "../src/console/panels/projects.mjs";
+import { projectsList, projectsRest } from "../src/console/panels/projects.mjs";
 import { projectTabs, sectionTabs } from "../src/console/panels/section-tabs.mjs";
 import { runsTableModel } from "../src/console/panels/runs.mjs";
 
@@ -62,11 +62,13 @@ test("the Automations list says what it could not read, never none, and a trigge
 
 test("Projects says a parked read that failed and a waiting read cut short as such, never a bare count", () => {
   const s = { projects: { projects: [{ id: "billing", members: ["github:acme/billing"] }] }, parked: [], parkedUnreachable: "down", waiting: { rows: [{ project: "billing" }], truncated: true } };
-  assert.match(text(projectsGrid(view(s))), /How many requests wait for you is not known, at least 1 job in line\./);
-  assert.match(text(projectsAcross(view(s))), /How many requests wait is not known .* at least 1 job in line over every project/);
+  assert.match(text(projectsList(view(s))), /billing not known not known The requests that wait could not be read, so how many there are is not known\./);
+  assert.match(text(projectsRest(view({ ...s, waiting: { rows: [{}], truncated: true } }))), /At least 1 job in line of no project/);
+  assert.match(text(projectsRest(view({ ...s, waiting: null }))), /How many jobs are in line is not known/);
   assert.match(text(overviewYou(view(s, { query: { id: "billing" } }))), /What waits for a person could not be read, so nothing here says that nothing does/);
   const whole = { ...s, parkedUnreachable: undefined, parked: [{ jobId: "gh-1", project: "billing", reason: "awaiting-input" }], waiting: { rows: [{ project: "billing" }] } };
-  assert.match(text(projectsGrid(view(whole))), /1 request waits for you, 1 job in line\./);
+  assert.match(text(projectsList(view(whole))), /Needs you billing not known 1 Not read/);
+  assert.equal(projectsRest(view(whole)), null, "a job in line of a project is that project's own");
 });
 
 test("a project's runs page its runs on its own tab, and a project the file does not hold is the no-project 404", async () => {

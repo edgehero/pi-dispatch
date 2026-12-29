@@ -2813,6 +2813,30 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 @media (max-width: 988px) {
   .nt, .nt-l, .nt--even { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+/* Projects: a line for each, with what is off under its name */
+.pcl { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; text-decoration: none; }
+.pcl::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+.pct td { padding-block: 16px; vertical-align: middle; font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; }
+.pct td:first-child { max-width: 300px; }
+.pct .wf-ptag { flex: 0 1 auto; min-width: 0; min-height: 24px; height: auto; padding: 2px 9px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+.pct .pcx, .pct .pcw { display: block; margin-top: 4px; font-size: 12.5px; line-height: 17px; }
+.pct .pcx { color: var(--tone-ink); }
+.pct .pcx--idle, .pct .pcw { color: var(--ink-muted); }
+.pct .pcw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcg { color: var(--ink); text-decoration: none; }
+.pcg:hover { text-decoration: underline; }
+.pcm { display: inline-flex; }
+.pcn { color: var(--ink-muted); }
+.pcy { margin-left: 0; text-decoration: none; }
+.pcd { color: var(--tone-ink); }
+#p-wpc-soon .wf-ptag { max-width: 150px; overflow: hidden; }
+@media (max-width: 760px) {
+  .pct :is(th, td):nth-child(2) { display: none; }
+  .pct td:first-child { max-width: 42vw; }
+  .pct td, .pct th { padding-inline: 6px; }
+  #p-wpc-soon .wf-ptag { max-width: 96px; }
+  #p-wpc-soon .cl small { display: grid; justify-items: end; gap: 3px; }
+}
 .bz { display: grid; margin: 0; padding: 0; list-style: none; }
 .bz li + li { border-top: 1px solid var(--line); }
 .bz a:not(.btn) { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 40px; gap: 16px; align-items: center; padding: 10px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
@@ -2915,6 +2939,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .hb li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 28px; gap: 12px; align-items: center; font-size: 14px; }
 .hb a { color: var(--ink); text-decoration: none; }
 .hb a:hover { text-decoration: underline; }
+.hb .wf-ptag { justify-self: start; max-width: 100%; overflow: hidden; }
 .hb svg { display: block; width: 100%; }
 .hb rect { fill: var(--ok); }
 .hb b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

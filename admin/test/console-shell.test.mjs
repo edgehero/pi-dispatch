@@ -217,7 +217,7 @@ test("the head and the crumbs: the page's title, its section and System above it
   assert.equal(crumbs((await draw("project")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Settings</span>`);
   // Issue #1355: the Skills page is a page of the project's own, so its crumbs go back through the project.
   assert.equal(crumbs((await draw("task")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">api#131</span>`, "a task by its reference, whatever its title");
-  assert.equal(crumbs((await draw("project-skills")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Skills</span>`);
+  assert.equal(crumbs((await draw("project-skills")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Skills of billing</span>`);
   assert.equal(crumbs((await draw("council")).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<span aria-current="page">Council</span>`);
   assert.equal(crumbs((await draw("council", { query: { id: "billing", run: "ab".repeat(32) } })).html), `<a href="/projects">Projects</a>${sep}<a href="/projects/billing">billing</a>${sep}<a href="/projects/billing/council">Council</a>${sep}<span aria-current="page">abababa</span>`);
   assert.equal(crumbs((await draw("resident")).html), `<a href="/automation">Automations</a>${sep}<span aria-current="page">triage</span>`);

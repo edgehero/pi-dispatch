@@ -115,11 +115,12 @@ export function weekPicture(w, { project, caption = null, live = null, brief = f
 const nowOf = (view) => ((value) => (value === null ? null : view?.role === "operator" ? value : partsNowCounts(value)))(view?.data?.partsNow ?? null);
 const nowHtml = (view, got, now) => html`<div class="pg-pc">${partMarks({ parts: now.parts ?? null, counts: now.counts })}<span><b>${workText(now.work)}</b><small>${latestText(now, got.zone)}</small></span></div>`;
 
-/** On a project's card on Projects: a mark for each part, how many work and what changed last. `act` whether this reader may name parts. */
-export function projectPartsLine(view, id, { act = false } = {}) {
+/** On a project's line on Projects: a mark for each part, which opens its Progress. `act` whether this reader may name parts, `words` what the page says where there are none. */
+export function projectPartsCell(view, id, { act = false, words }) {
   const got = nowOf(view);
   if (got === null) return null;
-  if (got.state !== "read") return html`<p class="pc__c">Which of its parts work is not known.</p>`;
-  const now = got.projects[id] ?? null;
-  return now === null ? html`<p class="pc__c">No parts named yet.${act ? html` <a class="link" href="${hrefOf("project-progress", { id, open: "add" })}#p-wpgc-parts">Name them</a>` : null}</p>` : nowHtml(view, got, now);
+  const now = got.state === "read" ? got.projects[id] ?? null : null;
+  if (got.state !== "read") return html`<span class="pcn">${words.unknown}</span>`;
+  if (now === null) return act ? html`<a class="link" href="${hrefOf("project-progress", { id, open: "add" })}#p-wpgc-parts">${words.nameParts}</a>` : html`<span class="pcn">${words.noParts}</span>`;
+  return html`<a class="pcm" href="${hrefOf("project-progress", { id })}" title="${workText(now.work)}">${partMarks({ parts: now.parts ?? null, counts: now.counts })}</a>`;
 }

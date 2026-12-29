@@ -101,6 +101,8 @@ export const PAGE_PATHS = Object.freeze({
   // Central lists: every list across projects, one of them drawn whole. Exact too, so a project of the id `lists` has
   // its Overview at `/projects/lists/overview`, as one of the id `timeline` has.
   "projects-lists": "/projects/lists",
+  // Issue #1708: where a project is made. Exact as well, so one of the id `new` has its Overview at `/projects/new/overview`.
+  "project-new": "/projects/new",
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",
@@ -150,7 +152,7 @@ const PATH_OFFSETS = Object.freeze({ trigger: 1, "trigger-tasks": 1, "trigger-ed
  * (worker/src/project-id.mjs; this module imports nothing, and a test holds the two equal). A project of one of these ids
  * has its Overview at `PROJECT_HOME_ALIAS`, which answers for every project and is written only for these.
  */
-export const RESERVED_PROJECT_IDS = Object.freeze(["timeline", "lists"]);
+export const RESERVED_PROJECT_IDS = Object.freeze(["timeline", "lists", "new"]);
 export const PROJECT_HOME_ALIAS = "/projects/:id/overview";
 
 /** A trigger's row number in a path: a whole number from 1, at most the index rule's bound (999999) plus one. */
@@ -354,6 +356,7 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
   // Issue #1708: the pages of a project of before.
+  "p-wps-grid": "p-wpc-list", "p-wps-across": "p-wpc-soon", "p-wps-new": "p-wpc-list",
   "p-wpg-now": "p-wpgc-now", "p-wpg-weeks": "p-wpgc-weeks", "p-wpg-week": "p-wpgc-week", "p-wpg-parts": "the-parts", "p-wpg-pic": "week-picture", "p-wpg-when": "when-it-moves",
   "p-wk-answers": "every-answer", "p-wk-kept": "p-wkn-kept", "p-wk-council": "council-notes", "p-wk-form": "p-wkn-form", "p-wk-reconfirm": "p-wkn-again", "p-wk-proposed": "p-wkn-prop",
   "p-wsk-list": "p-wskc-list", "p-wsk-bad": "p-wskc-look", "p-wsk-where": "p-wskc-rest", "p-wsk-skill": "p-wskc-one",
@@ -372,9 +375,9 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrm-lanes": "p-wrc-road",
   "p-projects-timeline": "p-wtl-chart",
   // Issue #1363: the Projects list's cards and a project's Overview's, before the WorkProjects and WorkProject cards.
-  "p-projects-list": "p-wps-grid",
-  "p-projects-stuck": "p-wps-across",
-  "p-roadmap-now": "p-wps-grid",
+  "p-projects-list": "p-wpc-list",
+  "p-projects-stuck": "p-wpc-soon",
+  "p-roadmap-now": "p-wpc-list",
   "p-project-board": "p-wp-board",
   "p-project-now": "p-wp-goal",
   "p-project-goals": "p-wp-goal",
@@ -518,7 +521,7 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "cf-navigation": "#p-wse-general",
     "cf-files": "#p-wse2-settings",
     "cf-triggers": `${PAGE_PATHS.automation}#p-wau-list`,
-    "cf-projects": `${PAGE_PATHS.projects}#p-wps-grid`,
+    "cf-projects": `${PAGE_PATHS.projects}#p-wpc-list`,
     "cf-mcp-servers": `${PAGE_PATHS.connections}#p-mcp`,
     "cf-packages": `${PAGE_PATHS.connections}#p-packages`,
     "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-secret-profiles`,

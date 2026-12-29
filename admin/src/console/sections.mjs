@@ -21,7 +21,7 @@ export const SECTIONS = Object.freeze([
   Object.freeze({ id: "runs", label: "Runs", icon: "runs", page: "runs", tabs: Object.freeze([["runs", "Runs"], ["outcomes", "Outcomes"], ["zero-touch", "Zero touch"], ["kept-pages", "Kept pages"], ["sandboxes", "Sandboxes", "operator"]]) }),
   // Issue #1674: every goal of every project, in one place.
   Object.freeze({ id: "goals", label: "Goals", icon: "flag", page: "goals", tabs: Object.freeze([]) }),
-  Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "Cards"], ["projects-timeline", "Timeline", null, "clock"], ["projects-lists", "Lists"]]) }),
+  Object.freeze({ id: "projects", label: "Projects", icon: "folder", page: "projects", tabs: Object.freeze([["projects", "Projects"], ["projects-timeline", "Timeline", null, "clock"], ["projects-lists", "Lists"]]) }),
   Object.freeze({ id: "automation", label: "Automation", icon: "bolt", page: "automation", tabs: Object.freeze([["automation", "All"], ["automation-map", "Map"], ["trigger-check", "Check an event"], ["watch", "Watch"], ["dispatchers", "Dispatchers"], ["residents", "Always on"], ["starters", "Starters"]]) }),
   Object.freeze({ id: "fleet", label: "Fleet", icon: "fleet", page: "fleet", tabs: Object.freeze([["fleet", "Machines"], ["jobs", "Jobs"], ["locks", "Locks"], ["network", "Network"], ["venues", "Venues"]]) }),
   Object.freeze({ id: "spend", label: "Spend", icon: "spend", page: "insights", tabs: Object.freeze([["insights", "Spend"], ["insights-budget-split", "Budget split"], ["insights-capacity", "Capacity"], ["insights-breakdown", "Breakdown"], ["models", "Models"]]) }),
