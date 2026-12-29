@@ -16,7 +16,7 @@ import { PROGRESS_OF, progressWorld } from "./progress-world.mjs";
 
 // Issue #1363: the Projects list and a project's Overview, each a whole page drawn from what the page's own loader made of a
 // deployment's reads (`loadPageData`), so a golden holds the loader, the roles' rules and the panels at once. Sample data: the
-// WorkProjects and WorkProject cards' own projects.
+// WorkProjectsCalm and WorkProjectCalm cards' own projects.
 
 export const PAGES_NOW = TASKS_NOW;
 const MIN = 60_000;
@@ -236,6 +236,9 @@ export const PROJECT_PAGE_DRAW = Object.freeze({
   "projects-everything.viewer": everything({ role: "viewer" }),
   // The same with the failed jobs and the councils not read: at least, and the request the council had is a person's.
   "projects-everything-unread.operator": everything({ over: { failed: { rows: [], more: 0, unreachable: "timeout" }, councilsUnreachable: true, parked: [asked("gh-c9", "api", { kind: "github", target: "acme/api#165" })] } }),
+  // New project has a page of its own (#1708).
+  "project-new.operator": draw("project-new"),
+  "project-new-read-only.operator": draw("project-new", { readOnly: true }),
   "projects-none.operator": draw("projects", { projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-none.viewer": draw("projects", { role: "viewer", projects: [], tasks: NOTHING.tasks, triggers: [], decisions: { rows: [] } }),
   "projects-one.operator": draw("projects", NOTHING),

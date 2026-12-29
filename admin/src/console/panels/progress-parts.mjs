@@ -1,5 +1,5 @@
 /**
- * The parts of a project as lines and marks (issue #1668, the WorkProgress card), drawn one way on the project's Progress tab, its Overview,
+ * The parts of a project as lines and marks (issue #1668, the WorkProgressCalm card), drawn one way on the project's Progress tab, its Overview,
  * Projects and Home. PURE, over `progressShown` and `partsNowShown` (progress-view.mjs): nothing is counted here.
  *
  * A STATE IS NEVER ITS COLOUR ALONE: each block has its mark, its line says every state in words to a reader of the screen, and the state now

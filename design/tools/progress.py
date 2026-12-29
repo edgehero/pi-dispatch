@@ -1,5 +1,5 @@
-"""Progress through time (#1668): the parts of a project, week by week, drawn the same way on its Progress tab (WorkProgress), its
-Overview (WorkProject), Projects (WorkProjects) and Home (WorkHomeCalm). The data stands here once, so the four agree."""
+"""Progress through time (#1668): the parts of a project, week by week, drawn the same way on its Progress tab (WorkProgressCalm), its
+Overview (WorkProjectCalm), Projects (WorkProjectsCalm) and Home (WorkHomeCalm). The data stands here once, so the four agree."""
 from pulse import ic
 
 # two checks, as a message that was read: completed, and it held
@@ -146,8 +146,6 @@ img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--li
 .pg-pic text { font-size: 7px; fill: var(--ink-muted); }
 .pg-i0 { fill: var(--surface); stroke: var(--line); } .pg-i1 { fill: var(--surface-2); } .pg-i2 { fill: var(--surface-3); } .pg-i3 { fill: var(--ink); } .pg-ix { fill: var(--failed-tint); }
 .pg-pic .pg-t3 { fill: var(--surface); } .pg-pic .pg-tx { fill: var(--failed-ink); }
-.pg-top { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 16px; }
-.pg-top p { margin: 0; }
 .pg-say { overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
 .pg-hs { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
 .pg-hs li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: start; }
@@ -162,6 +160,5 @@ img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--li
   .pg-wk--on { min-width: max-content; padding: 4px 8px; justify-self: center; }
   .pg-r--h:not(.pg-r--sm) .pg-wk--odd { visibility: hidden; }
   .pg-r--h .pg-n, .pg-r--h .pg-now { display: none; }
-  .pg-top { grid-template-columns: minmax(0, 1fr); }
 }
 """.replace("WIDE", " ".join(f".pg-w{n} {{ grid-column: span {n}; }}" for n in range(11, 53)))

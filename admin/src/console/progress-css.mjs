@@ -1,5 +1,5 @@
 /**
- * The rules of the parts of a project (issue #1668): the WorkProgress card's own, which bundle.css has none of. `PROGRESS_CSS` is what the four
+ * The rules of the parts of a project (issue #1668): the WorkProgressCalm card's own, which bundle.css has none of. `PROGRESS_CSS` is what the four
  * pages share (`progress-parts.mjs`), `PROGRESS_PAGE_CSS` what the Progress tab alone draws.
  */
 export const PROGRESS_CSS = `
@@ -42,8 +42,6 @@ export const PROGRESS_CSS = `
 .pg-pic { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; overflow: visible; }
 img.pg-pic { overflow: clip; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-2); }
 .pg-i0 { fill: var(--surface); stroke: var(--line); }
-.pg-top { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 16px; }
-.pg-top p { margin: 0; }
 .pg-say { overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
 @media (max-width: 760px) {
   .pg-r, .pg-rs--sm .pg-r, .pg-r--sm { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
@@ -55,7 +53,6 @@ img.pg-pic { overflow: clip; object-fit: cover; object-position: top; border: 1p
   .pg-wk--on { min-width: max-content; padding: 4px 8px; justify-self: center; }
   .pg-r--h:not(.pg-r--sm) .pg-wk--odd { visibility: hidden; }
   .pg-r--h .pg-n, .pg-r--h .pg-now { display: none; }
-  .pg-top { grid-template-columns: minmax(0, 1fr); }
 }
 `;
 export const PROGRESS_PAGE_CSS = `

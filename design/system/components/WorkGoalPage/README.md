@@ -9,7 +9,7 @@ One goal: what waits for you, what it still needs, what happened until now, and 
 - **It helps**: each goal it helps, with its projects and one mark for each of that goal's subgoals.
 - **What it still needs**: its open tasks as bars in time, by the lane of the roadmap they stand in, with today, the goal's own day, and how many are done. Roadmap opens its row. A goal with subgoals has those here instead. A task without a forecast has no bar and says so.
 - **What happened**: a line for each thing that changed the goal, the newest first, with its day, who or what did it, why, and what it did to the slack. Beside it the days of slack from the day it was made until today: a step down is where it lost time. On a phone the 3 newest stand here. Everything opens all of it, with the tasks that were merged.
-- **Its parts**: the newest picture and the last 10 weeks of the parts it is about (WorkProgress).
+- **Its parts**: the newest picture and the last 10 weeks of the parts it is about (WorkProgressCalm).
 - **The rest of it** is a line each: when it is completed and proven, what belongs to it, what it cost, Plan its tasks, Give it a task, helping another goal, saying it is completed, and End it. Change it stands on top.
 - **A goal that was just made** opens with Plan its tasks. That opens New task with the goal filled in. **A goal whose work is done** is WorkGoalDone.
 - **Its other states** stand under the page on this card, never on it.

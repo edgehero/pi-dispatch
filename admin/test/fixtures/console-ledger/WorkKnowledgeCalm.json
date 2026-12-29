@@ -1,0 +1,256 @@
+{
+ "card": "WorkKnowledgeCalm",
+ "pr": 1708,
+ "words": "768dcd4e87c64e67d8e270f437efb11168e055310828bf958d5d6ff8deca7056",
+ "elements": [
+  {
+   "el": "p-wkn-prop",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeProposed",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "nothing reads them until you adopt one"
+  },
+  {
+   "el": "p-wkn-again",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeAgain",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "Is this still true?"
+  },
+  {
+   "el": "p-wkn-kept",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKept",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "Settled for all of api"
+  },
+  {
+   "el": "p-wkn-know",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKnow",
+   "golden": [
+    "panels/project-knowledge.operator",
+    "panels/project-knowledge.viewer"
+   ],
+   "shows": "What pi knows"
+  },
+  {
+   "el": "p-wkn-rest",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeRest",
+   "golden": [
+    "panels/project-knowledge.operator",
+    "panels/project-knowledge.viewer"
+   ],
+   "shows": "What the council reads"
+  },
+  {
+   "el": "p-wkn-all",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wkn-rest",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeRest",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "Every answer with the files it rests on",
+   "reason": "opens in place, as a line of The rest of it"
+  },
+  {
+   "el": "p-wkn-form",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeForm",
+   "golden": [
+    "panels/project-knowledge-note.operator"
+   ],
+   "shows": "Files it rests on"
+  },
+  {
+   "el": "p-wkn-reconf",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wkn-again",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeAgain",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "Agree again",
+   "reason": "the same answers in one place, not a second time below"
+  },
+  {
+   "el": "p-wkn-props",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wkn-prop",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeProposed",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "Dismiss",
+   "reason": "the same notes in one place, not a second time below"
+  },
+  {
+   "el": "p-wkn-keptall",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wkn-kept",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKept",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "Let pi ask one again",
+   "reason": "the same answers in one place, not a second time below"
+  },
+  {
+   "el": "p-wkn-council",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wkn-rest",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeRest",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": "Prefer the smallest change",
+   "reason": "opens in place, as a line of The rest of it"
+  },
+  {
+   "el": "p-wkn-states",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "the card's list of states; each is held below on the panel it belongs to"
+  },
+  {
+   "el": "What pi knows: each answer with how often it was used",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-know",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKnow",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": [
+    "and how often it helped",
+    "Which Node version?",
+    "held back"
+   ]
+  },
+  {
+   "el": "Standing answers: question, answer, the files it rests on with their ids, how often it is cited, who adopted it when and from which run; each file's state in its own words",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-rest",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeRest",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": [
+    "changed since, seen",
+    "its review date passed",
+    "not read since",
+    "from the always-on automation"
+   ]
+  },
+  {
+   "el": "To look at again: held back until a person agrees again; Agree again, or Edit",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-again",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeAgain",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": [
+    "Agree again",
+    "Held back from every job, draft and council"
+   ]
+  },
+  {
+   "el": "Proposed by pi: who proposed it and when it ends; Adopt, Edit then adopt, Dismiss; 100 a project, 30 days",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-prop",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeProposed",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": [
+    "Edit, then adopt",
+    "Dismiss",
+    "A note ends after 30 days; a project keeps 100"
+   ]
+  },
+  {
+   "el": "The form: one for a new answer, a note and an answer that is edited, opened by its link",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-form",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeForm",
+   "golden": [
+    "panels/project-knowledge-note.operator"
+   ],
+   "shows": [
+    "Edit, then adopt",
+    "Files it rests on",
+    "The preview reads the files as they are now"
+   ]
+  },
+  {
+   "el": "Answers kept for the whole project (#1568): Adopt it opens the form filled in; the entry stays on its list",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-kept",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKept",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": [
+    "Open one to make it a standing answer.",
+    "Let pi ask one again"
+   ]
+  },
+  {
+   "el": "The council's decision notes, read here and changed in Settings",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-rest",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeRest",
+   "golden": [
+    "panels/project-knowledge.operator"
+   ],
+   "shows": [
+    "Prefer the smallest change",
+    "Change them in Settings"
+   ]
+  },
+  {
+   "el": "A viewer and an agent's token read numbers alone",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wkn-know",
+   "source": "admin/src/console/panels/project-knowledge.mjs#knowledgeKnow",
+   "golden": [
+    "panels/project-knowledge.viewer",
+    "panels/project-knowledge-agent.viewer"
+   ],
+   "shows": "4 standing answers. 2 wait for a person"
+  },
+  {
+   "el": "Standing answers and the looks at their files on the default branch, notes of runs, what is settled for the project, the council's notes, how often a draft cites an answer (#1317)",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/console/project-pages-load.mjs#loadProjectKnowledge"
+  }
+ ]
+}

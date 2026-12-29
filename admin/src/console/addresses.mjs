@@ -113,7 +113,7 @@ export const PAGE_PATHS = Object.freeze({
   // names it, one segment percent-encoded (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`). Its project is the path's too.
   "project-roadmap-item": "/projects/:id/roadmap/:item",
   "project-skills": "/projects/:id/skills",
-  // Issue #1317: what a project knows (the WorkKnowledge card), the form it has open in its query.
+  // Issue #1317: what a project knows (the WorkKnowledgeCalm card), the form it has open in its query.
   "project-knowledge": "/projects/:id/knowledge",
   // Issue #1668: what works in the project, week by week.
   "project-progress": "/projects/:id/progress",
@@ -377,7 +377,7 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrm-goal": "p-wrc-road",
   "p-wrm-lanes": "p-wrc-road",
   "p-projects-timeline": "p-wtl-chart",
-  // Issue #1363: the Projects list's cards and a project's Overview's, before the WorkProjects and WorkProject cards.
+  // Issue #1363: the Projects list's cards and a project's Overview's, before the cards of #1363.
   "p-projects-list": "p-wpc-list",
   "p-projects-stuck": "p-wpc-soon",
   "p-roadmap-now": "p-wpc-list",

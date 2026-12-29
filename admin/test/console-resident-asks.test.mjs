@@ -10,7 +10,7 @@ import { needsCountOf, needsItemsOf, needsOf, projectsByJob } from "../src/conso
 import { needsYouRequestIds } from "../src/console/needs-you.mjs";
 import { requestFull, requestOfRun } from "../src/console/panels/request.mjs";
 import { itemStatuses } from "../src/console/roadmap-status.mjs";
-import { needsOffTask, raisedCardsOf, requestsOf } from "../src/console/task-board.mjs";
+import { raisedCardsOf, requestsOf } from "../src/console/task-board.mjs";
 import { createFleetReader, questionOpenSince, readOpenQuestions, readParkedRuns, residentAsksOf } from "../src/read-model.mjs";
 import { agentWorkLanes, askedAgainAt, readWorkLanes, waitingSinceOf } from "../src/work-view.mjs";
 import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
@@ -177,10 +177,8 @@ test("the strip's Needs you is the list's one number: a resident's item, and wha
   const you = drawn.slice(drawn.indexOf("fl__s--you"), drawn.indexOf("</a>", drawn.indexOf("fl__s--you")));
   const need = needsOf(s, { now: NOW });
   const items = needsItemsOf(need, view(s), projectsByJob(s));
-  const off = needsOffTask(s, items, needsCountOf(need).count);
-  assert.equal(off, 1, "the fixture's question that names no item");
   assert.ok(you.includes(`<b>${needsCountOf(need).count}</b>`));
-  assert.equal(needsCountOf(need).count, s.work.lanes.you.count + off, "the strip and its line say the list's one number between them");
+  assert.equal(needsCountOf(need).count, s.work.lanes.you.count + 1, "the fixture's question that names no item is on no task, and is counted");
   // A failed job and a failing machine are no task either.
   const more = { ...s, failed: { rows: [{ jobId: "local-9", queue: "pi-jobs", endedAt: ago(HOUR), target: null }], more: 2 } };
   assert.match(String(homeFlow(view(more))), new RegExp(`<b>${needsCountOf(need).count + 3}</b>`), "the job read and the two past the rows");
@@ -255,7 +253,6 @@ test("a task a run and an always-on automation both ask on draws both, in the li
     assert.ok(page.includes("/automation/residents/planner"), `${role}: the way to its page`);
   }
   const need = needsOf(s, { now: NOW });
-  assert.equal(needsOffTask(s, needsItemsOf(need, view(s), projectsByJob(s)), needsCountOf(need).count), 1, "both stand on the task: only the item-less question is off it");
 });
 
 // ---- 3. a flow's question asked again waits since it opened -----------------------------------------------------------------

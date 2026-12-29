@@ -6,7 +6,7 @@ import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { projectSkillsView } from "../../src/skills-view.mjs";
 import { triggerGolden } from "./trigger-goldens.mjs";
 
-// Issue #1355: a project's Skills page, the WorkSkills card's story and the states the card only names. Each skill is a real
+// Issue #1355: a project's Skills page, the WorkSkillsCalm card's story and the states the card only names. Each skill is a real
 // SKILL.md put through the worker's own listing and read back as a key gives it, so a golden draws what a host would answer.
 
 export const NOW = Date.UTC(2026, 11, 13, 15, 39, 8);
@@ -107,7 +107,7 @@ const SPREAD = () => ({
 });
 
 export const SKILLS_DRAW = Object.freeze({
-  // The WorkSkills card: its eight skills, one open beside the list, two files that need a fix.
+  // The WorkSkillsCalm card: its eight skills, one open beside the list, two files that need a fix.
   "skills.operator": () => drawSkills({}),
   "skills.viewer": () => drawSkills({ role: "viewer" }),
   // A file that needs a fix, open: its text as it stands, the faulty list marked.

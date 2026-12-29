@@ -93,11 +93,6 @@ export function decisionsSentence(got) {
 /** Whether a goal waits for a decision, or nobody knows: then a list with nothing in it says "nothing else", never "nothing". */
 export const decisionsWait = (snapshot) => { const got = decisionsCount(snapshot); return got !== null && (got.open > 0 || got.atLeast); };
 
-/** Whether what one project's goal waits for could not be read: the decisions themselves, or that project's. */
-export function decisionsUnreadOf(view, project) {
-  const got = view?.data?.snapshot?.goalDecisions ?? null;
-  return Boolean(got?.unreadable) || (Array.isArray(got?.rows) ? got.rows : []).some((r) => r?.project === project && r.unread === true);
-}
 /** How many decisions one project's goal waits for, for every role; 0 where none is, or where that was not read. */
 export const decisionsOpenOf = (view, project) => howMany((Array.isArray(view?.data?.snapshot?.goalDecisions?.rows) ? view.data.snapshot.goalDecisions.rows : []).find((r) => r?.project === project) ?? null);
 

@@ -34,7 +34,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkApproveChangeCalm: "Planned by #1675, in the one layout of #1352: a change to a protected file drawn calm; it takes WorkApproveChange's ledger over when it is built.",
   WorkAfterMergeCalm: "Planned by #1675, in the one layout of #1352: main after a merge drawn calm; it takes WorkAfterMerge's ledger over when it is built.",
   WorkAutomationNewCalm: "Planned by #1675, in the one layout of #1352: New automation drawn calm; it takes over that part of WorkAutomationEdit's ledger when it is built.",
-  WorkSkillsCalm: "Planned by #1675, in the one layout of #1352: a project's Skills drawn calm; it takes WorkSkills's ledger over when it is built.",
   WorkTimelineCalm: "Planned by #1675, in the one layout of #1352: the Timeline of all projects drawn calm; it takes WorkTimeline's ledger over when it is built.",
   WorkListsCalm: "Planned by #1675, in the one layout of #1352: Lists drawn calm; it takes WorkLists's ledger over when it is built.",
   WorkRoadmapItemCalm: "Planned by #1675, in the one layout of #1352: one item of a roadmap drawn calm; it takes WorkRoadmapItem's ledger over when it is built.",
@@ -60,7 +59,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkRunsCalm: "Planned by #1675, in the one layout of #1352: Runs drawn calm; it takes WorkRuns's ledger over when it is built.",
   WorkRunLiveCalm: "Planned by #1675, in the one layout of #1352: A run at work drawn calm; it takes WorkRunLive's ledger over when it is built.",
   WorkAutomationHistoryCalm: "Planned by #1675, in the one layout of #1352: An automation's History drawn calm; it takes WorkAutomationHistory's ledger over when it is built.",
-  WorkKnowledgeCalm: "Planned by #1675, in the one layout of #1352: What a project knows drawn calm; it takes WorkKnowledge's ledger over when it is built.",
   WorkZeroTouchCalm: "Planned by #1675, in the one layout of #1352: Zero touch drawn calm; it takes WorkZeroTouch's ledger over when it is built.",
   WorkNetworkCalm: "Planned by #1675, in the one layout of #1352: Network drawn calm; it takes WorkNetwork's ledger over when it is built.",
   WorkWatchCalm: "Planned by #1675, in the one layout of #1352: Watch drawn calm; it takes WorkWatchLearn's ledger over when it is built.",
@@ -83,15 +81,12 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkHostRetireCalm: "Planned by #1675, in the one layout of #1352: Rename or retire a machine drawn calm; it takes WorkHostRetire's ledger over when it is built.",
   WorkLoginsCalm: "Planned by #1675, in the one layout of #1352: Subscriptions drawn calm; it takes WorkLogins's ledger over when it is built.",
   WorkMcpSignInCalm: "Planned by #1675, in the one layout of #1352: MCP servers drawn calm; it takes WorkMcpSignIn's ledger over when it is built.",
-  WorkProgressCalm: "Planned by #1675, in the one layout of #1352: A project's Progress drawn calm; it takes WorkProgress's ledger over when it is built.",
   WorkModelsEditCalm: "Planned by #1675, in the one layout of #1352: Change models drawn calm; it takes WorkModelsEdit's ledger over when it is built.",
   WorkCredentialsCalm: "Planned by #1675, in the one layout of #1352: What jobs hold drawn calm; it takes WorkCredentials's ledger over when it is built.",
   WorkMergingCalm: "Planned by #1675, in the one layout of #1352: An automation's Merging drawn calm; it takes WorkMerging's ledger over when it is built.",
   WorkAutomationEditCalm: "Planned by #1675, in the one layout of #1352: an automation's Edit tab drawn calm; it takes that part of WorkAutomationEdit's ledger over when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",
   WorkModelsCalm: "Proposed by #1675, in the one layout of #1352: a panel for each pool, from before a pool had a name. WorkPools (#1683) is what Models became.",
-  WorkProjectsCalm: "Planned by #1675, in the one layout of #1352: Projects drawn calm; it takes WorkProjects's ledger over when it is built.",
-  WorkProjectCalm: "Planned by #1675, in the one layout of #1352: a project's Overview drawn calm; it takes WorkProject's ledger over when it is built.",
 });
 
 function assertDispositionOwner(card, disposition, preview) {

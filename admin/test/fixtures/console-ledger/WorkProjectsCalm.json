@@ -1,0 +1,282 @@
+{
+ "card": "WorkProjectsCalm",
+ "pr": 1708,
+ "words": "5c1c89a43da2ca1a5b964c2f0babdbbb221d01389fd68dcca25c3f0a71518af1",
+ "elements": [
+  {
+   "el": "p-wpc-list",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/projects.mjs#projectsList",
+   "golden": [
+    "projects.operator",
+    "projects.viewer",
+    "panels/projects-cards.operator",
+    "panels/projects-cards.viewer"
+   ],
+   "shows": [
+    "Works toward",
+    "What works"
+   ]
+  },
+  {
+   "el": "p-wpc-soon",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/projects.mjs#projectsSoon",
+   "golden": [
+    "projects.operator",
+    "panels/projects-cards.operator",
+    "panels/projects-cards.viewer"
+   ],
+   "shows": [
+    "Coming up",
+    "Timeline"
+   ]
+  },
+  {
+   "el": "p-wpc-merged",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/projects.mjs#projectsMerged",
+   "golden": [
+    "projects.operator",
+    "panels/projects-cards.operator"
+   ],
+   "shows": [
+    "Merged",
+    "30 days"
+   ]
+  },
+  {
+   "el": "p-wpc-rest",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/projects.mjs#projectsRest",
+   "golden": [
+    "panels/projects-everything.operator"
+   ],
+   "shows": [
+    "The rest of it"
+   ],
+   "reason": "the card has it not: it stands there only when there is any work of no project, for a machine that is gone, or over several repositories, which the page before had and nothing else says"
+  },
+  {
+   "el": "p-wpc-new",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/projects.mjs#projectNew",
+   "golden": [
+    "panels/project-new.operator"
+   ],
+   "shows": [
+    "data-action=\"project-add\"",
+    "name=\"id\"",
+    "name=\"members\"",
+    "Preview the project"
+   ],
+   "reason": "New project's own page, /projects/new, which the card names and does not draw"
+  },
+  {
+   "el": "p-wpc-states",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "the card's list of states; each is held below on the panel it belongs to"
+  },
+  {
+   "el": "A line: the project, the goals it works toward, a mark for each part, and how many things need you",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wpc-list",
+   "source": "admin/src/console/panels/projects.mjs#projectsList",
+   "golden": [
+    "panels/projects-cards.operator"
+   ],
+   "shows": [
+    "Stable exports",
+    "4 of 6 parts work",
+    "Name them",
+    "href=\"/projects/api\""
+   ]
+  },
+  {
+   "el": "What is off is one line under its name, the worst only; a project where all is fine has none",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wpc-list",
+   "source": "admin/src/console/panels/projects.mjs#projectsList",
+   "golden": [
+    "panels/projects-cards.operator"
+   ],
+   "shows": "CI of acme/api is red for 6h, its target is at most 4h"
+  },
+  {
+   "el": "The order: what needs you first, then what is late, then by name",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wpc-list",
+   "source": "admin/src/console/panels/projects.mjs#projectsList",
+   "golden": [
+    "panels/projects-many.operator"
+   ],
+   "shows": "All 30 projects",
+   "reason": "only where more than 12 projects stand; up to that the projects file's own order, which the sidebar has too"
+  },
+  {
+   "el": "Coming up: the next days that a goal has",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wpc-soon",
+   "source": "admin/src/console/panels/projects.mjs#projectsSoon",
+   "golden": [
+    "panels/projects-cards.operator"
+   ],
+   "shows": [
+    "Billing launch",
+    "14 Oct"
+   ],
+   "reason": "the day a goal is proven comes with #1723"
+  },
+  {
+   "el": "Merged: one bar for each project, over 30 days",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wpc-merged",
+   "source": "admin/src/console/panels/projects.mjs#projectsMerged",
+   "golden": [
+    "panels/projects-cards.operator"
+   ],
+   "shows": [
+    "class=\"hb\"",
+    "<b>23</b>"
+   ]
+  },
+  {
+   "el": "New project opens a page of its own",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/projects.mjs#projectsHeadEnd",
+   "golden": [
+    "projects.operator"
+   ],
+   "shows": "href=\"/projects/new\""
+  },
+  {
+   "el": "Its tabs: Projects, Timeline and Lists",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/sections.mjs#SECTIONS",
+   "golden": [
+    "projects.operator",
+    "projects.viewer"
+   ],
+   "shows": [
+    "href=\"/projects\" aria-current=\"page\"",
+    "href=\"/projects/timeline\"",
+    "href=\"/projects/lists\""
+   ]
+  },
+  {
+   "el": "As a viewer: the lines without a goal's name and with no form",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wpc-list",
+   "source": "admin/src/console/panels/projects.mjs#projectsList",
+   "golden": [
+    "panels/projects-cards.viewer"
+   ],
+   "shows": [
+    "A goal, 25 Oct",
+    "Needs a person"
+   ]
+  },
+  {
+   "el": "No project yet",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wpc-list",
+   "source": "admin/src/console/panels/projects.mjs#PROJECTS_WORDS",
+   "golden": [
+    "panels/projects-none.operator"
+   ],
+   "shows": [
+    "No project yet",
+    "href=\"/projects/new\""
+   ]
+  },
+  {
+   "el": "One read that failed is not known in its cells and one sentence under the lines",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wpc-list",
+   "source": "admin/src/console/panels/projects.mjs#PROJECTS_WORDS",
+   "golden": [
+    "panels/projects-unread.operator"
+   ],
+   "shows": [
+    "not known",
+    "The goals could not be read just now."
+   ]
+  },
+  {
+   "el": "What of it was not read is said beside a number that stands",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wpc-list",
+   "source": "admin/src/console/panels/projects.mjs#projectsList",
+   "golden": [
+    "panels/projects-everything-unread.operator"
+   ],
+   "shows": "Not read: the failed jobs, so more may wait for you."
+  },
+  {
+   "el": "One change in two repositories",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wpc-rest",
+   "source": "admin/src/console/panels/projects.mjs#projectsRest",
+   "golden": [
+    "panels/projects-across.operator",
+    "panels/projects-across-partly.viewer"
+   ],
+   "shows": "One change in api and web"
+  },
+  {
+   "el": "Work of no project, with why",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wpc-rest",
+   "source": "admin/src/console/panels/projects.mjs#projectsRest",
+   "golden": [
+    "panels/projects-everything.operator"
+   ],
+   "shows": [
+    "3 jobs in line and 5 requests of no project",
+    "are no project&#39;s"
+   ]
+  },
+  {
+   "el": "A read-only console draws no form",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wpc-new",
+   "source": "admin/src/console/panels/projects.mjs#projectNew",
+   "golden": [
+    "panels/project-new-read-only.operator"
+   ],
+   "shows": "read-only"
+  },
+  {
+   "el": "What Projects had on 28 December 2026, with the goals of #1674 and the parts of #1668",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/console/project-pages-load.mjs#loadProjectsList"
+  },
+  {
+   "el": "The December story: its five projects",
+   "kind": "sample",
+   "status": "illustrative",
+   "reason": "sample data; the goldens draw their own fixed deployment"
+  }
+ ]
+}

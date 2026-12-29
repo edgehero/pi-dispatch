@@ -1,0 +1,433 @@
+{
+ "card": "WorkProjectCalm",
+ "pr": 1708,
+ "words": "6f17c40c9f833dbda3d3bab98b56a6a3b8f5054cb9265aee863f0490207fc7fa",
+ "elements": [
+  {
+   "el": "p-wprc-off",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewOff",
+   "golden": [
+    "panels/project-overview.operator",
+    "panels/project-overview.viewer"
+   ],
+   "shows": [
+    "A health target is off.",
+    "CI of acme/api is red for 6h"
+   ]
+  },
+  {
+   "el": "p-wprc-you",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewYou",
+   "golden": [
+    "panels/project-overview.operator",
+    "panels/project-overview.viewer"
+   ],
+   "shows": "Holds up 2 tasks"
+  },
+  {
+   "el": "p-wprc-goal",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewGoal",
+   "golden": [
+    "panels/project-overview.operator",
+    "panels/project-overview.viewer"
+   ],
+   "shows": "13 days of slack"
+  },
+  {
+   "el": "p-wprc-works",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-progress.mjs#overviewWorks",
+   "golden": [
+    "panels/project-overview.operator",
+    "panels/project-overview.viewer"
+   ],
+   "shows": [
+    "What works",
+    "4 of 5 parts work"
+   ]
+  },
+  {
+   "el": "p-wprc-next",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewNext",
+   "golden": [
+    "panels/project-overview.operator",
+    "panels/project-overview.viewer"
+   ],
+   "shows": [
+    "Next",
+    "Roadmap"
+   ]
+  },
+  {
+   "el": "p-wprc-done",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewDelivered",
+   "golden": [
+    "panels/project-overview.operator",
+    "panels/project-overview.viewer"
+   ],
+   "shows": [
+    "Delivered",
+    "30 days"
+   ]
+  },
+  {
+   "el": "p-wprc-rest",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator",
+    "panels/project-overview.viewer"
+   ],
+   "shows": [
+    "The rest of api",
+    "How work runs in api"
+   ]
+  },
+  {
+   "el": "p-wprc-view",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewView",
+   "golden": [
+    "panels/project-overview-many.operator"
+   ],
+   "reason": "a view a person chose to open the project with, drawn whole; the card names it as one of the project's own views"
+  },
+  {
+   "el": "p-wprc-numbers",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewNumbers",
+   "golden": [
+    "panels/project-overview-custom.operator",
+    "panels/project-overview-custom.viewer"
+   ],
+   "shows": "data-view-numbers=\"api/release-map\"",
+   "reason": "the numbers a view that somebody drew is given; no person sees this part"
+  },
+  {
+   "el": "p-wprc-knows",
+   "kind": "panel",
+   "status": "new",
+   "as": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "Export tests run on a fake exporter",
+    "test/exports/README.md",
+    "Edit, then adopt"
+   ],
+   "reason": "the card draws what the line opens beside the page; built, it opens in its place"
+  },
+  {
+   "el": "p-wprc-states",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "the card's list of states; each is held below on the panel it belongs to"
+  },
+  {
+   "el": "What is off is one line on top, and only then",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-off",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewOff",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": "Its target is at most 4h."
+  },
+  {
+   "el": "Needs you: the first request, to answer here with what it is about and why pi suggests an answer",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-you",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewYou",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "Per API key, or per account?",
+    "Billing meters per key.",
+    "Something else"
+   ]
+  },
+  {
+   "el": "The others are lines that say what they are about",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-you",
+   "source": "admin/src/console/panels/needs.mjs#askNext",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "goal waits for 2 decisions",
+    "All on Tasks"
+   ]
+  },
+  {
+   "el": "Its goal: its day, its slack and its first open tasks",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-goal",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewGoal",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "Stable exports",
+    "25 Oct",
+    "Rotate the staging key",
+    "Change the goal"
+   ]
+  },
+  {
+   "el": "What works: the newest picture, how many parts work, and each part with its mark",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-works",
+   "source": "admin/src/console/panels/project-progress.mjs#overviewWorks",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "Rate limits",
+    "Webhooks",
+    "href=\"/projects/api/progress\""
+   ]
+  },
+  {
+   "el": "Next: the next items of its roadmap, each with its goal",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-next",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewNext",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "Retry exports on HTTP 429",
+    "Stable exports"
+   ]
+  },
+  {
+   "el": "Delivered: merged, the cost of each and what was reverted, and what was paid this week against its limit",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-done",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewDelivered",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "merged",
+    "reverted",
+    "What some of them cost is not known",
+    "$11.40"
+   ]
+  },
+  {
+   "el": "Its tabs are all in sight",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/section-tabs.mjs#projectTabs",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "aria-label=\"Project views\"",
+    "href=\"/projects/api/progress\"",
+    "href=\"/projects/api/views?view=exports-migration\"",
+    "href=\"/projects/api/runs\""
+   ]
+  },
+  {
+   "el": "How work runs in api: each automation with what starts it and its steps",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "Fix api issues",
+    "declares 3 steps",
+    "declares no steps",
+    "updates Now and Next",
+    "so it stands here too"
+   ]
+  },
+  {
+   "el": "Its health targets: each against its bound, and what a repair would have started",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "1 of 4 targets is off",
+    "target: at most 4h",
+    "filed as api#171, open",
+    "its script took too long",
+    "4 of 5 the same"
+   ]
+  },
+  {
+   "el": "Its council: its mode, its record and what it may decide",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "9 of 10 toward its bar",
+    "May decide",
+    "Decision notes"
+   ]
+  },
+  {
+   "el": "What it knows: the first note pi proposes, and how many answers stand",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "pi proposes a note",
+    "14 answers"
+   ]
+  },
+  {
+   "el": "The week, and what each task was for",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "The week",
+    "8 tasks finished last week"
+   ]
+  },
+  {
+   "el": "A new view, and one that waits to be adopted",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewRest",
+   "golden": [
+    "panels/project-overview.operator"
+   ],
+   "shows": [
+    "A view waits to be adopted",
+    "Which part lags",
+    "New view",
+    "Ask pi to propose one"
+   ]
+  },
+  {
+   "el": "As a viewer: references, numbers and times",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wprc-goal",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewGoal",
+   "golden": [
+    "panels/project-overview.viewer"
+   ],
+   "shows": [
+    "A goal",
+    "waits for a person"
+   ]
+  },
+  {
+   "el": "A new project: each part is one line and the one button that starts it",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wprc-goal",
+   "source": "admin/src/console/panels/project-overview.mjs#PROJECT_OVERVIEW_WORDS",
+   "golden": [
+    "panels/project-overview-empty.operator"
+   ],
+   "shows": [
+    "Say what this works toward.",
+    "New goal"
+   ]
+  },
+  {
+   "el": "Nothing starts work here yet, and no health targets",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wprc-rest",
+   "source": "admin/src/console/panels/project-overview.mjs#PROJECT_OVERVIEW_WORDS",
+   "golden": [
+    "panels/project-overview-empty.operator"
+   ],
+   "shows": [
+    "Nothing starts work here yet.",
+    "No health targets.",
+    "Set a target"
+   ]
+  },
+  {
+   "el": "What could not be read says so, each part for itself",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wprc-works",
+   "source": "admin/src/console/panels/project-progress.mjs#overviewWorks",
+   "golden": [
+    "panels/project-overview-unread.operator"
+   ],
+   "shows": "could not be read"
+  },
+  {
+   "el": "The view the project opens with, one an agent drew",
+   "kind": "state",
+   "status": "new",
+   "panel": "p-wprc-view",
+   "source": "admin/src/console/panels/project-overview.mjs#overviewView",
+   "golden": [
+    "panels/project-overview-custom.operator",
+    "panels/project-overview-custom.viewer"
+   ],
+   "shows": [
+    "Custom view: drawn by run gh-77c1",
+    "sandbox=\"allow-scripts\""
+   ]
+  },
+  {
+   "el": "What a project's Overview had on 28 December 2026, with the goals of #1674 and the parts of #1668",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/console/project-pages-load.mjs#loadProjectHome"
+  },
+  {
+   "el": "The December story: exports across api, web and billing",
+   "kind": "sample",
+   "status": "illustrative",
+   "reason": "sample data; the goldens draw their own fixed deployment"
+  }
+ ]
+}

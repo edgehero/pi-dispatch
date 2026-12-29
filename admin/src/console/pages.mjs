@@ -388,9 +388,9 @@ export const PAGES = Object.freeze({
   "project-roadmap-update": Object.freeze({ path: PAGE_PATHS["project-roadmap-update"], auth: "viewer", live: false, title: "Roadmap update", nav: null, icon: "folder", section: "projects" }),
   // Issue #1363: one item of a project's roadmap (the WorkRoadmapItem card), under its Roadmap tab.
   "project-roadmap-item": Object.freeze({ path: PAGE_PATHS["project-roadmap-item"], auth: "viewer", live: false, title: "Roadmap item", nav: null, icon: "folder", section: "projects" }),
-  // Issue #1355: a project's skills and the steps each declares (the WorkSkills card), live: a read it asked for comes in.
+  // Issue #1355: a project's skills and the steps each declares (the WorkSkillsCalm card), live: a read it asked for comes in.
   "project-skills": Object.freeze({ path: PAGE_PATHS["project-skills"], auth: "viewer", live: true, title: "Skills", nav: null, icon: "skill", section: "projects" }),
-  // Issue #1317: what a project knows (the WorkKnowledge card); not live, since it holds a form a person types in.
+  // Issue #1317: what a project knows (the WorkKnowledgeCalm card); not live, since it holds a form a person types in.
   "project-views": Object.freeze({ path: PAGE_PATHS["project-views"], auth: "viewer", live: true, title: "Views", nav: null, icon: "eye", section: "projects" }),
   "project-knowledge": Object.freeze({ path: PAGE_PATHS["project-knowledge"], auth: "viewer", live: false, title: "Knowledge", nav: null, icon: "info", section: "projects" }),
   "project-progress": Object.freeze({ path: PAGE_PATHS["project-progress"], auth: "viewer", live: false, title: "Progress", nav: null, icon: "layers", section: "projects" }),
@@ -482,7 +482,7 @@ const PAGE_PANELS = Object.freeze({
   // Central lists (`panels/lists.mjs`, the WorkLists card since #1363): the chosen list's board, every list, what changed and
   // who may move its items.
   "projects-lists": [["p-wl-board", listsBoard], ["p-wl-lists", listsIndex], ["p-wl-changed", listsChanged], ["p-wl-who", listsWho]],
-  // Issue #1363: the WorkProject card's panels (`panels/project-overview.mjs`).
+  // Issue #1363: the WorkProjectCalm card's panels (`panels/project-overview.mjs`).
   "project-home": PROJECT_HOME_PANELS,
   // A project's runs: the runs table alone, its pager on this tab; the filters stay on Runs (the title bar links there).
   "project-runs": [["p-runs", runsTable]],
@@ -675,7 +675,7 @@ const PAGE_LAYOUT = Object.freeze({
   // and its roll back (`starterLayoutOf`).
   starter: STARTER_LAYOUT,
   "trigger-add": [{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wae-sentence", "p-wae-sentence-off", "p-wae-parts", "p-wae-watch", "p-wae-learn", "p-wae-main", "p-wae-paste"] }, { cls: "wf-stack", items: ["p-wae-preview"] }] }, { cls: "cards-2", items: ["p-wae-reach", "p-wae-labels"] }],
-  // Issue #1363, the WorkProjects card: a card per project, then what spans them beside the form that makes one.
+  // Issue #1363, the WorkProjectsCalm card: a card per project, then what spans them beside the form that makes one.
   // The form's own column, a stack: its preview opens under it there, never as the grid's next cell, which is the other column.
   projects: ["p-wpc-list", { cls: "wf-cols wf-cols--even", items: ["p-wpc-soon", "p-wpc-merged"] }, "p-wpc-rest"],
   // Issue #1363: the WorkTimeline card's chart, and its path, what needs you and what is blocked in a row of three under it.
@@ -685,7 +685,7 @@ const PAGE_LAYOUT = Object.freeze({
   goals: GOALS_LAYOUT,
   goal: GOAL_LAYOUT,
   "project-home": PROJECT_HOME_LAYOUT,
-  // The WorkSkills card: the list, what needs a fix and where steps show, and one skill beside them.
+  // The WorkSkillsCalm card: the list, what needs a fix and where steps show, and one skill beside them.
   task: ["p-wkc-states", "p-wkc-ask", "p-wkc-done", "p-wkc-way", "p-wkc-set", "p-wkc-rest"],
   fault: [{ cls: "wf-stack", items: ["p-wfl-ask"] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wfl-night"] }, { cls: "wf-stack", items: ["p-wfl-well"] }] }, { cls: "wf-stack", items: ["p-wfl-tasks", "p-wfl-share"] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wfl-set"] }, { cls: "wf-stack", items: ["p-wfl-where"] }] }, { cls: "wf-stack", items: ["p-wfl-states"] }],
   "answer-rules": [{ cls: "wf-cols", items: ["p-wt-rule", "p-wt-standing"] }],

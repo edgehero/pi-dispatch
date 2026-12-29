@@ -40,7 +40,11 @@ const home = (role) => () => drawHomeWith({ role, deps: { mainCheck: mainCheckOv
 
 /** The automation's own page: its row is the fifth of the story's file. */
 const ownAt = makeStates({ now: NOW, repo: "acme/web", id: "web-works" });
-export const drawMainAutomation = (page, { main = "skill", state = ownAt.works(), ...opts } = {}) => drawAutomation({ page, index: 4, file: { main }, beside: { mainCheck: mainCheckOver({ "web-works": state }) }, ...opts });
+export const drawMainAutomation = (page, { main = "skill", state = ownAt.works(), held = {}, ...opts } = {}) => drawAutomation({ page, index: 4, file: { main }, beside: { mainCheck: mainCheckOver(state === null ? null : { "web-works": state }, held) }, ...opts });
+/** The card itself in each of its states, on that page (#1708: a project's Overview has one line of it). */
+const card = (state, opts = {}) => () => drawMainAutomation("trigger", { state, ...opts });
+const OWN_HELD = { "web-works": heldOf(NOW, [[23, 9], [31, 5]]) };
+const ownFails = (over = {}) => card(ownAt.failsWith(ownAt.fixAt({ jobId: "gh-fix-77" })), { held: OWN_HELD, ...over });
 
 export const MAIN_DRAW = Object.freeze({
   "automation-main.operator": () => drawMainAutomation("trigger"),
@@ -52,17 +56,25 @@ export const MAIN_DRAW = Object.freeze({
   "automation-main-edit-checks.operator": () => drawMainAutomation("trigger-edit", { main: "checks" }),
   "automation-new-main.operator": () => drawNew({ query: "starts=merge" }),
   "automation-main-merging.operator": () => drawMainAutomation("trigger-merging"),
+  "automation-main-testing.operator": card(ownAt.testing()),
+  "automation-main-testing.viewer": card(ownAt.testing(), { role: "viewer" }),
+  "automation-main-fails.operator": ownFails(),
+  "automation-main-fails.viewer": ownFails({ role: "viewer" }),
+  "automation-main-fails-agent.viewer": ownFails({ role: "agent" }),
+  "automation-main-fails-read-only.operator": ownFails({ readOnly: true }),
+  "automation-main-asks.operator": card(ownAt.failsWith(ownAt.fixAt({ round: 3, asked: "rounds" })), { held: OWN_HELD }),
+  "automation-main-let-go.operator": card({ ...ownAt.failsWith(ownAt.fixAt({ round: 3, asked: "rounds", left: "let-go" })), letGo: true }),
+  "automation-main-take-out.operator": card(ownAt.failsWith(ownAt.fixAt({ round: 3, takeOut: { number: 519, pullRequest: 90 } }))),
+  "automation-main-untested.operator": card(ownAt.untested()),
+  "automation-main-quiet.operator": card(ownAt.quiet()),
+  "automation-main-unread.operator": card(null),
+  // What a project's Overview says of it: one line while main fails, and nothing while it works.
   "main-works.operator": () => drawMain({ "api-works": at.testing() }),
-  "main-works.viewer": () => drawMain({ "api-works": at.testing() }, { role: "viewer" }),
   "main-fails.operator": failing(),
   "main-fails.viewer": failing({ role: "viewer" }),
   "main-fails-agent.viewer": failing({ role: "agent", live: true }),
-  "main-fails-read-only.operator": failing({ readOnly: true }),
   "main-asks.operator": () => drawMain({ "api-works": at.failsWith(at.fixAt({ round: 3, asked: "rounds" })) }, { held: { "api-works": HELD }, parked: [asked("gh-main-ask", "api", { kind: "github", target: "acme/api#77" })] }),
-  "main-let-go.operator": () => drawMain({ "api-works": { ...at.failsWith(at.fixAt({ round: 3, asked: "rounds", left: "let-go" })), letGo: true } }),
   "main-take-out.operator": () => drawMain({ "api-works": at.failsWith(at.fixAt({ round: 3, takeOut: { number: 519, pullRequest: 90 } })) }),
-  "main-untested.operator": () => drawMain({ "api-works": at.untested() }),
-  "main-quiet.operator": () => drawMain({ "api-works": at.quiet() }),
   "main-unread.operator": () => drawMain(null),
   "main-two.operator": () => drawMain({ "api-works": at.works(), "web-works": webAt.failsWith(null) }, { rows: [API_ROW, DOCS_ROW], projects: [{ id: "api", members: ["github:acme/api", "github:acme/web"] }] }),
   "main-home.operator": home("operator"),

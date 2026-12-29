@@ -44,6 +44,7 @@ import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { overviewWorks } from "./project-progress.mjs";
 import { roadRows } from "./roadmap-goals.mjs";
 import { itemMarkHtml, itemStateWord, roadmapItemHref, workOf } from "./roadmap-tab.mjs";
+import { lastWeekText } from "./week.mjs";
 import { roadmapModel } from "./roadmap.mjs";
 import { grantNow, grantPart } from "./automation-merging.mjs";
 
@@ -134,7 +135,7 @@ export function overviewOff(view) {
     const [r] = failing;
     const branch = mainBranchOf(r);
     const where = failing.length === 1 ? null : ` and ${count(failing.length - 1)} more`;
-    return say(`${branch === "main" ? "Main" : branch} is red${r.since === null ? "" : ` for ${longAge(view.now - r.since)}`}.`, `${firstUp(mainWho(r, !operatorOf(view)))}${where === null ? "" : `, ${where.trim()}`}.`, r.index === null ? null : `${hrefOf("trigger", { index: r.index })}#p-wam-main`);
+    return say(`${branch === "main" ? "Main" : branch}${rows.length > 1 && typeof r.repo === "string" ? ` of ${r.repo}` : ""} is red${r.since === null ? "" : ` for ${longAge(view.now - r.since)}`}.`, `${firstUp(mainWho(r, !operatorOf(view)))}${where === null ? "" : `, ${where.trim()}`}.`, r.index === null ? null : `${hrefOf("trigger", { index: r.index })}#p-wam-main`);
   }
   const off = targetsOf(view).filter((t) => t.state === "off");
   if (off.length > 0) return say(`${off.length === 1 ? "A health target is" : `${count(off.length)} health targets are`} off.`, `${firstUp(healthTitle(off[0]))}. Its target is ${healthBound(off[0])}.`, `#${HEALTH_ID}`);
@@ -476,8 +477,7 @@ function councilWay(view) {
 /** What the project's own page has besides, a line each with its value now. */
 export function overviewRest(view) {
   const id = idOf(view);
-  const last = view.data?.lastWeek?.record ?? null;
-  const week = { icon: "pie", title: W.weekTitle, small: last === null || !(last.total > 0) ? W.weekSay : `${last.totalShort ? "at least " : ""}${plural(last.total, "task")} finished last week`, href: `${hrefOf("outcomes", { of: id })}#p-wo-week` };
+  const week = { icon: "pie", title: W.weekTitle, small: `${W.weekSay}: ${lastWeekText(view.data?.lastWeek)}`, href: `${hrefOf("outcomes", { of: id })}#p-wo-week` };
   return card({ title: `The rest of ${id}`, body: html`${ui.ways([chainsWay(view), healthWay(view), councilWay(view), knowsWay(view), week, ...viewWays(view)])}${projectViewsSaid(view.data?.projectViews ?? null)}${(view.data?.projectKnowledge?.unreadable ?? 0) > 0 ? line(PROJECT_KNOWLEDGE_WORDS.unreadable(view.data.projectKnowledge.unreadable)) : null}` });
 }
 

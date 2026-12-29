@@ -64,8 +64,6 @@ export function goalSharers(projects, goals, id) {
 export const goalDays = (g, now) => (g.dates.length === 0 ? "no day" : listed(g.dates.map((date) => dayText(dateMs(date), now))));
 /** A goal as a sentence names it: an operator reads its name, a viewer "the goal". */
 export const goalSaid = (g, { operator }) => (operator && g.name !== null ? g.name : "the goal");
-/** A goal's own page, which is where it is changed. */
-export const goalLinkTo = (g, words) => html`<a class="link" href="${hrefOf("goal", { id: g.id })}">${words}</a>`;
 
 /** Where a goal for project `id` is made: the page Goals with its form open and the project in it. */
 export const newGoalHref = (id) => `${hrefOf("goals", { project: id, form: "new" })}#p-wgl-new`;

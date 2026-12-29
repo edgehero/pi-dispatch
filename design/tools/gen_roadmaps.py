@@ -3,7 +3,7 @@
 The old layout's roadmap cards (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapUpdate, RoadmapContract,
 RoadmapPhone, RoadmapLists and ProjectsTimeline) and its project cards (ProjectsScreen and ProjectHome, with their
 generator) went with their pages in #1363: WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists,
-WorkProjects and WorkProject draw them. What is left is what
+WorkProjectsCalm and WorkProjectCalm draw them. What is left is what
 gen_work.py and gen_work3.py import: the mark (`sm`) and the Gantt (`gantt`, its rows `R` and `G`, `GT_LEGEND`)."""
 from pulse import *
 

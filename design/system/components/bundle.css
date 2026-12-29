@@ -1019,7 +1019,7 @@ tr.tk--asked { outline-offset: 2px; }
   .wf-dlg__f > .muted { flex-basis: 100%; }
 }
 
-/* ============ a skill's declared steps (WorkSkills, WorkAutomation, #1355) ============ */
+/* ============ a skill's declared steps (WorkSkillsCalm, WorkAutomation, #1355) ============ */
 /* Moved from the Work cards' page style, so the console can paste them: a project's skills, one skill's frontmatter with its
    steps marked, and the steps inside a box of an automation's chain. */
 .sk-sel td { background: var(--running-tint); }
@@ -1046,7 +1046,7 @@ tr.tk--asked { outline-offset: 2px; }
 .ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ins__t small code { color: var(--ink); font-size: 11.5px; }
 
-/* ============ an automation's follow-ups and a project's board in short (WorkAutomation, WorkAutomationEdit, WorkProjectSettings, WorkProject, #1309) ============ */
+/* ============ an automation's follow-ups (WorkAutomation, WorkAutomationEdit, WorkProjectSettings, #1309) ============ */
 .wf-set { display: grid; gap: 14px; align-content: start; min-width: 0; }  /* settings with their line above and their note under them, and a form of them with its button */
 .wf-set > .act { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .wf-set > .act > .btn { justify-self: start; }
@@ -1059,17 +1059,6 @@ input.wf-box[type="number"] { width: 76px; }
 input.wf-box::placeholder { color: var(--ink-muted); font-weight: 600; opacity: 1; }  /* what holds while it is empty */
 button.wf-sw { padding: 0; border: 0; cursor: pointer; }
 button.wf-sw[disabled] { cursor: default; }
-/* A project's board in short: every lane with its count and its first tasks. Moved from WorkProject's page style. */
-.minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.mini { display: grid; gap: 6px; align-content: start; min-width: 0; padding: 10px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; overflow-wrap: anywhere; }
-.mini > b { display: flex; justify-content: space-between; gap: 6px; color: var(--tone-ink); font-size: 12.5px; }
-.mini > span { padding: 6px 8px; border-radius: 8px; background: var(--surface); }
-.mini a { color: inherit; text-decoration: none; }
-.mini a:hover { text-decoration: underline; }
-.mini > span a { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.wf-sys__l + .minis { margin-top: 10px; }
-.mini > small { color: var(--ink-muted); font-size: 12px; }
-@media (max-width: 760px) { .minis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ============ an automation's pages and an always-on automation's (WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, #1359) ============ */
 /* Moved from the Work cards' page style (#1352), so the console can paste them, with what the five pages needed beside it. */
@@ -2196,33 +2185,7 @@ input.cst-n { width: 76px; }
 .vw-own__h > span { flex: 1 1 200px; min-width: 0; }
 /* The Projects list and a project's Overview (issue #1363): a project as a card with its tasks by lane as one bar (pc, lb), health
    targets and runs as a list with a mark or a dot (htl), a note pi proposes (kn), the project's views (vw) and its automations' chains (cr). */
-.pcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.pc { display: grid; gap: 12px; align-content: start; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
-.pc--new { place-items: center; align-content: center; text-align: center; gap: 6px; box-shadow: inset 0 0 0 1.5px var(--line-strong); background: transparent; color: var(--ink-muted); min-height: 200px; }
-.pc--new small { max-width: 240px; font-size: 12.5px; line-height: 17px; }
-.pc__top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
-.pc__top .wf-ptag { height: 26px; padding: 0 10px 0 8px; font-size: 14px; }
-.pc__r { flex: 1 1 150px; color: var(--ink-muted); font-size: 12.5px; min-width: 0; overflow-wrap: anywhere; }
-.pc__goal { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; line-height: 19px; }
-.pc__goal .ic { flex: none; margin-top: 2px; color: var(--attention-ink); }
-.pc__goal--none { color: var(--ink-faint); }
-.pc__n { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
-.pc__n div { display: grid; gap: 1px; }
-.pc__n dt { color: var(--ink-faint); font-size: 11.5px; font-weight: 650; }
-.pc__n dd { margin: 0; font-size: 18px; font-weight: 800; }
-.pc__f { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
-.pc__h { margin: 0; display: inline-flex; gap: 6px; align-items: center; color: var(--tone-ink); font-weight: 650; }
-.pc__h .dot, .htl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
-.pc__h--none { color: var(--ink-faint); font-weight: 500; }
-.pc__c { display: inline-flex; gap: 5px; align-items: center; min-width: 0; overflow-wrap: anywhere; color: var(--ink-muted); }
-.pc > * { min-width: 0; }
-.pc .meterrow { grid-template-columns: minmax(64px, .8fr) minmax(40px, 1fr) auto; margin: 0; }  /* a card is narrow: the bar keeps a length to read */
-.lb { display: grid; gap: 6px; }
-.lb__bar { display: flex; gap: 3px; height: 8px; }
-.lb__s { flex: 1 1 0; border-radius: 4px; background: var(--tone); }
-.lb__k { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-muted); font-size: 11.5px; font-weight: 600; }
-.lb__k span { display: inline-flex; gap: 4px; align-items: center; }
-.lb__k i { width: 7px; height: 7px; border-radius: 2px; background: var(--tone); }
+.htl .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); flex: none; }
 .htl { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .htl li { display: flex; gap: 10px; align-items: flex-start; }
 .htl li .dot { margin-top: 6px; }
@@ -2247,8 +2210,7 @@ input.cst-n { width: 76px; }
 .cr__p span { padding: 4px 10px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
 .cr__a { color: var(--ink-faint); font-style: normal; }
 .cr__s { display: inline-flex; gap: 5px; align-items: center; margin-left: 6px; color: var(--ink-muted); font-size: 12px; }
-@media (max-width: 1180px) { .pcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .pcs, .cr li { grid-template-columns: minmax(0, 1fr); } .vw li { flex-wrap: wrap; } }
+@media (max-width: 760px) { .cr li { grid-template-columns: minmax(0, 1fr); } .vw li { flex-wrap: wrap; } }
 /* A machine's own page and its settings (#1361), with its disk (#1422). */
 .wdk-n { margin: 0 0 12px; font-size: 15px; line-height: 24px; color: var(--ink-muted); }
 .wdk-n b { color: var(--ink); font-size: 26px; line-height: 32px; font-weight: 750; }

@@ -170,7 +170,7 @@ test("Home has one line while main fails, and none while it works", () => {
   assert.equal(line(undefined), null);
   assert.match(line({ state: "unread", rows: [] }), /not read this time/);
   assert.match(line(facts({ unread: true })), /not known for 1 repository/);
-  assert.match(String(homeMainLine(facts(FAILS()), { now: NOW, projectOf: () => "shop" })), /href="\/projects\/shop#p-wam-main"/);
+  assert.match(String(homeMainLine(facts(FAILS()), { now: NOW, projectOf: () => "shop" })), /href="\/projects\/shop#p-wprc-off"/);
 });
 
 test("the sixth step of a task: what main says of its own merge, and none where nothing tests main", () => {
@@ -400,9 +400,9 @@ test("a pull request that takes a merge out is said where the project lists what
   for (const role of ["operator", "viewer"]) {
     const html = await page(takes, { role });
     assert.match(html, /#90 that takes #519 out of main waits for a person to merge it\./, role);
-    assert.doesNotMatch(html, /Nothing here waits for a person/, role);
+    assert.doesNotMatch(html, /Nothing (?:needs you|waits for a person)/, role);
   }
   const fixing = await page({});
-  assert.match(fixing, /Nothing here waits for a person/);
+  assert.match(fixing, /Nothing needs you/);
   assert.doesNotMatch(fixing, /waits for a person to merge it/);
 });

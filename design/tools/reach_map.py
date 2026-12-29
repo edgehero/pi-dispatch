@@ -9,11 +9,6 @@ AUTOS = r"triage new api issues|fix (api|billing|frontend) issues(, merging)?|an
 CHOICES = ["Show 2 more", "Bill it", "Charge from day one", "Free until March", "In the app", "Ops does each one", "Start clean", "The partner's desk", "Type your own", "Us, by mail", "No date yet", "Charge for exports at launch, or later?", "Do we bill for work done before the launch?", "How do refunds go at first?", "Who answers customers in the first week?"]
 
 REACH = {
-    "WorkProjects": {"to": ["WorkProjectsCalm"], "named": {"Cards": "Projects"}, "behind": {"New project": ["Id", "Name", "Repositories and folders", "Preview the project"], "api": ["Now"]}, "shown": {"needs you": ["Needs you"]}},
-    "WorkProject": {"to": ["WorkProjectCalm"],
-        "named": {"All of api's runs": "Runs", "Open the board": "Board"},
-        "behind": {"What api knows": ["All 14", "Adopt", "Edit, then adopt", "Dismiss"], "Health": ["Targets", "What a repair would have started"], "Progress": ["Keys", "Orders", "Webhooks", "Rate limits", "Exports"], "Exports migration": ["Open with it"], "New view": ["Look at it"], "Roadmap": ["Its goal waits for 6 decisions"]},
-        "shown": {"needs you": ["Needs you"]}},
     "WorkAutomations": {"to": ["WorkAutomationsCalm"],
         "named": {"Describe an automation": "What should start pi, and what should it do?", "Draft": "Draft it", "Change its cap": "Lower its cap"},
         "behind": {"All 25": ["All ¦ head", "All ¦ p-wau-kinds"], "All 9": ["All ¦ p-wau-templates", "Read it", "The rest of its README", "Apply Marketing drafts", "No forge", "acme/site", "Preview", "Go to the preview of what it adds", "40 characters, never a branch or a tag"],
@@ -72,8 +67,6 @@ REACH = {
     "WorkAutomationHistory": {"to": ["WorkAutomationHistoryCalm"],
         "panel": {"Start it on an issue": ["p-wah-fire"], "All 8 kinds": ["p-wah-gets", "p-wah-gets-refused"], "Schedule and Fire now": ["p-wah-fire-now", "p-wah-fire-confirm", "p-wah-health", "p-wah-other", "p-wah-elsewhere"], "Merging, and its record": ["p-wah-merge"], "Before you change it": ["p-wah-before"], "Delete it": ["p-wah-delete", "p-wah-delete-confirm", "p-wah-back"]},
         "behind": {"All 8 kinds": ["Ask each machine again", "Change it"]}, "named": {"All 41 in Runs": "All 41", "Prepare a sandbox as this automation": "Prepare a sandbox"}, "data": ["web#", "fix frontend issues"]},
-    "WorkKnowledge": {"to": ["WorkKnowledgeCalm"],
-        "panel": {"Every answer": ["p-wk-answers", "p-wk-kept"], "What the council reads": ["p-wk-council"], "Edit, then adopt": ["p-wk-form"], "API changes go into docs/changes.md": ["p-wk-reconfirm"]}, "behind": {"api": ["Exports migration"]}},
     "WorkZeroTouch": {"to": ["WorkZeroTouchCalm"],
         "panel": {"2 more questions": ["p-wzt-asks"], "All 5": ["p-wzt-projects"], "Questions": ["p-wzt-rules"]}, "named": {"Undo this fix": "Undo the last one", "Undo": "Undo the last one"}, "behind": {"2 more questions": ["Confirm: draft a fix", "Draft again", "Preview settling"]}},
     "WorkNetwork": {"to": ["WorkNetworkCalm"],
@@ -122,8 +115,6 @@ REACH = {
         "panel": {"Each in full": ["p-wlg-logins"], "Choose a login": ["p-wlg-set"], "Add a login": ["p-wlg-add"], "Go on with the next login": ["p-wlg-next", "p-wlg-states"]}},
     "WorkMcpSignIn": {"to": ["WorkMcpSignInCalm"],
         "panel": {"Sign in": ["p-msi-in"], "An app of your own": ["p-msi-own"], "What its jobs get": ["p-msi-gets"], "Sign out": ["p-msi-out"], "Each in full": ["p-msi-states"]}},
-    "WorkProgress": {"to": ["WorkProgressCalm"],
-        "panel": {"The week of 16 Nov": ["p-wpg-week"], "The parts of web": ["p-wpg-parts", "p-wpg-states"], "The picture of a week": ["p-wpg-pic"]}},
     "WorkModelsEdit": {"to": ["WorkModelsEditCalm"],
         "panel": {"Change": ["p-wme-role"], "Change its weights": ["p-wme-pools"], "Try a model first": ["p-wme-canary"], "Replacements you checked": ["p-wme-watch"], "Plans": ["p-wme-quota"], "Replace it": ["p-wme-states"]}},
     "WorkCredentials": {"to": ["WorkCredentialsCalm"],
@@ -141,7 +132,6 @@ REACH = {
         "panel": {"Fill in the rest again": ["p-wae-sentence", "p-wae-sentence-off"], "Called": ["p-wae-name"], "Starts in": ["p-wae-start"], "Runs in": ["p-wae-runs"], "A run, paid": ["p-wae-limits", "p-wae-turns"], "Review after it": ["p-wae-chain"], "When it asks": ["p-wae-council"], "All 44": ["p-wae-reach", "p-wae-it", "p-wae-settings", "p-wae-trust"],
                   "Repairs": ["p-wae-follow", "p-wae-follow-on"], "Its jobs get": ["p-wae-jobs"], "What web knows": ["p-wae-knows"], "Its lines in the file": ["p-wae-change"], "Someone writes a phrase": ["p-wae-kinds"], "Watch something": ["p-wae-watch"], "Learning": ["p-wae-learn"], "Turns": ["p-wae-nolimit"], "Paste it as JSON": ["p-wae-paste"]},
         "state": {"After Confirm": ["Undo"], "This page in its other states": ["Open Connections", "Restart the receiver"]}, "data": [AGENTS, AUTOS]},
-    "WorkSkills": {"to": ["WorkSkillsCalm"], "named": {"Open line 9 in acme/web": "Open line 9", "Open it in acme/web": "Open it", "Open in acme/web": "Its file"}, "behind": {"Where each one lives": ["changelog", "triage"], "Open line 9": ["steps unreadable: what it means"], "Open it": ["pi skips this file: what it means"]}},
     "WorkTimeline": {"to": ["WorkTimelineCalm"], "named": {"To the goal": "To the last goal"}, "behind": {"Every link between tasks": ["Its council"]}},
     "WorkLists": {"to": ["WorkListsCalm"], "named": {"Move api#131": "Move Export limit", "Move web#527": "Move Filter controls for exports", "Move billing#261": "Move Usage metering", "Move docs#95": "Move Pages of the old API"}},
     "WorkRoadmapItem": {"to": ["WorkRoadmapItemCalm"], "panel": {"Not on the roadmap": ["p-wri-off"]}},

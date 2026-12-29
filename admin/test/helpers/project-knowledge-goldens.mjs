@@ -1,5 +1,5 @@
 /**
- * A project's Knowledge tab (issue #1317, the WorkKnowledge card), each state as the whole page. The page's data is what the console's own
+ * A project's Knowledge tab (issue #1317, the WorkKnowledgeCalm card), each state as the whole page. The page's data is what the console's own
  * knowledge service makes of a triggers file, the kept looks and the notes on disk and in the stores' doubles: no row is written by hand.
  */
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -1,5 +1,5 @@
 /**
- * What the Projects list and a project's Overview both draw (issue #1363, the WorkProjects and WorkProject cards): a project's tag and its
+ * What the Projects list and a project's Overview both draw (issue #1363, the WorkProjectsCalm and WorkProjectCalm cards): a project's tag and its
  * members in short, what it paid against its share, and a health target in words. One module, so a number reads the same on both.
  *
  * NOT KNOWN IS SAID. A number nobody could read is "not known", and one that may be short "at least"; neither is ever 0.
@@ -43,16 +43,6 @@ export function projectTag(id, s, href = null, wrap = null) {
   return href === null ? html`<span class="${cls}">${id}</span>` : html`<a class="${cls}" href="${href}">${id}</a>`;
 }
 
-const FORGE_MEMBER = /^(?:github|gitlab|forgejo|azure):(.+)$/;
-/** A project's members in short: its repositories by path, and how many folders, whose paths are places on a machine. */
-export function membersShort(members, max = 3) {
-  const list = (Array.isArray(members) ? members : []).map((m) => (typeof m === "string" ? m : m?.label)).filter((m) => typeof m === "string");
-  const repos = list.flatMap((m) => FORGE_MEMBER.exec(m)?.[1] ?? []);
-  const folders = list.length - repos.length;
-  const shown = repos.slice(0, max);
-  const parts = [...shown, ...(repos.length > shown.length ? [`${repos.length - shown.length} more`] : []), ...(folders === 0 ? [] : [folders === 1 ? "a folder" : `${folders} folders`])];
-  return parts.length === 0 ? "no repository or folder" : parts.join(", ");
-}
 
 const WINDOW_WORDS = Object.freeze({ day: "Today", week: "This week", month: "This month" });
 export const windowWords = (window) => WINDOW_WORDS[window] ?? WINDOW_WORDS.week;
@@ -119,5 +109,3 @@ export function healthShort(health, id) {
   if (unknown.length > 0) return { tone: "idle", words: `${count(unknown.length)} of ${plural(targets.length, "health target")} not known` };
   return { tone: "ok", words: `${plural(targets.length, "health target")} met` };
 }
-/** A roadmap's mode as a project's card says it. */
-export const ROADMAP_MODE_WORDS = Object.freeze({ advise: "its roadmap is advised", keep: "its roadmap is kept", drive: "its roadmap drives" });

@@ -1,5 +1,5 @@
 /**
- * Let pi propose parts, on a project's Progress tab (issue #1668, the WorkProgress card, `INT-PARTS-DRAFTS`): the button with what it may cost, where the
+ * Let pi propose parts, on a project's Progress tab (issue #1668, the WorkProgressCalm card, `INT-PARTS-DRAFTS`): the button with what it may cost, where the
  * proposal stands and the one thing to do next, and the form it fills, which a person changes before anything is added.
  *
  * PURE, over `data.partsDraft` (`loadPartsDraft`), which an operator's own load has alone. Every word of a proposal is a model's, so it stands in a

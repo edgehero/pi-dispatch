@@ -1,5 +1,5 @@
 /**
- * A project's skills (issue #1355, the WorkSkills card), assembled for its page and for a trigger's: every skill pi can load in
+ * A project's skills (issue #1355, the WorkSkillsCalm card), assembled for its page and for a trigger's: every skill pi can load in
  * a job there, what it declares, what it calls, what starts it and where it lives. Pure: the answers come from
  * `makeSkillReads` (the repositories and the hosts' own places) and `readFolderSkills` (a folder on this host), and the
  * triggers from the triggers file, so nothing here reads anything.
