@@ -2818,7 +2818,8 @@ button.link { padding: 0; background: none; font-size: inherit; }
 @container projects (max-width: 640px) { .pct td, .pct th { padding-inline: 6px; } .pct td:first-child { min-width: 136px; } }
 @container projects (max-width: 460px) {
   .pct :is(th, td):nth-child(2) { display: none; }
-  .pct td:first-child { min-width: 0; max-width: 42cqw; }
+  .pct th { white-space: normal; }
+  .pct td:first-child { min-width: 96px; max-width: 42cqw; }
 }
 @media (max-width: 760px) {
   #p-wpc-soon .wf-ptag { max-width: 96px; }
