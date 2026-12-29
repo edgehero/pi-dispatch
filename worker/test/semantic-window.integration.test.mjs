@@ -276,7 +276,7 @@ test("an expired owner between add and snapshot retries the ordinary add without
 		name: "pi-jobs-test",
 		add: async (_kind, _data, opts) => ({ id: ++adds === 1 ? "gh-expired" : opts.jobId }),
 		client: Promise.resolve({ eval: async (_script, count) => {
-			assert.equal(count, 6, "only snapshot, never a conditional delete");
+			assert.equal(count, 7, "only snapshot, never a conditional delete");
 			return ["changed"];
 		} }),
 	};

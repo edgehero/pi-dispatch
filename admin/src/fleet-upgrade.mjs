@@ -196,7 +196,7 @@ const doneReason = (r) => (oldImages(r).length > 0 ? "old-image" : null);
 export async function stepFleetUpgrade(before, world, save) {
   const r = clone(before);
   const now = Number(world.now());
-  const stop = (reason) => ({ ...r, state: "stopped", reason, waits: null });
+  const stop = (reason) => ({ ...r, state: "stopped", reason, waits: null, stoppedAt: now });
   if (r.state !== "running") return r;
   /** It goes on by itself, and until then this is why it does not: `why` and the queues or machines it is about. */
   const waits = (why, names) => { const about = [...names].sort().slice(0, 5); return { ...r, waits: r.waits?.why === why && String(r.waits.about) === String(about) ? r.waits : { why, about, since: now } }; };
@@ -229,6 +229,8 @@ export async function stepFleetUpgrade(before, world, save) {
   const m = r.machines.find((x) => x.state !== "done");
   if (!m) return r.resumedAt !== null ? { ...r, state: "done", reason: doneReason(r), endedAt: now } : { ...r, phase: "resume", tries: 0 };
   m.state = "going";
+  // Issue #1715: how long a machine took, for a person who waits for the next one. One of an earlier release says no beginning.
+  m.began ??= now;
   const to = m.back ? m.from : r.to;
   const next = (step) => { m.step = step; m.asked = null; r.tries = 0; return r; };
   const note = (word) => { if (!m.notes.includes(word) && m.notes.length < FLEET_UPGRADE_LIMITS.notes) m.notes.push(word); };
@@ -337,14 +339,28 @@ export async function stepFleetUpgrade(before, world, save) {
   return (await ask("doctor", {}, () => null)) ?? r;
 }
 
+/** The record at work again. The time it stood still is no time a machine took (issue #1715): each that was half way keeps how much of it there was. */
+function goesOnFrom(record, now) {
+  const { stoppedAt, ...r } = clone(record);
+  const stood = Number.isSafeInteger(stoppedAt) ? Math.max(0, now - stoppedAt) : 0;
+  for (const m of r.machines) if (m.state === "going" && Number.isSafeInteger(m.began)) m.stood = (m.stood ?? 0) + stood;
+  return { ...r, state: "running", reason: null, tries: 0, waits: null };
+}
+/** How long a machine took, in milliseconds, or null: not said by an earlier release, or times that cannot be so. */
+export function tookMs(record, m) {
+  const times = [m.began, m.at, m.stood ?? 0];
+  if (!times.every((n) => Number.isSafeInteger(n)) || m.began < record.at || m.at < m.began || m.stood < 0 || m.stood > m.at - m.began) return null;
+  return m.at - m.began - (m.stood ?? 0);
+}
+
 /** Whether a Go on pauses the fleet again first: its queues run, since it was ended or done, and a machine has yet to be upgraded. */
 export const pausesAgain = (record) => record.resumedAt !== null && record.machines.find((x) => x.state !== "done")?.back === false;
 /**
  * A person's Go on: the step it stopped at is looked at afresh, and one only a person could do counts as done by them. `paused` are
  * the queues paused now, which stay paused at the end where the fleet is paused again.
  */
-export function goOn(record, { paused = record.pausedBefore } = {}) {
-  const r = { ...clone(record), state: "running", reason: null, tries: 0, waits: null };
+export function goOn(record, { paused = record.pausedBefore, now = Date.now() } = {}) {
+  const r = goesOnFrom(record, now);
   if (pausesAgain(record)) return { ...r, phase: "pause", resumedAt: null, pausedBefore: [...paused] };
   // A fleet somebody resumed is paused again first, by this person's own word.
   if (record.reason === "resumed-meanwhile") return { ...r, phase: "pause" };
@@ -361,13 +377,13 @@ export function goOn(record, { paused = record.pausedBefore } = {}) {
 }
 
 /** One machine goes back to the release it had: its image, then its worker, then doctor. Only on an upgrade that stands still. */
-export function putBack(record, name) {
-  const r = { ...clone(record), state: "running", reason: null, tries: 0, waits: null, phase: "machines" };
+export function putBack(record, name, { now = Date.now() } = {}) {
+  const r = { ...goesOnFrom(record, now), phase: "machines" };
   const at = r.machines.findIndex((m) => m.name === name);
   const [m] = r.machines.splice(at, 1);
   const cut = Math.max(0, r.machines.findIndex((x) => x.state !== "done"));
   // It goes next, and a machine that was half way keeps its place behind it.
-  r.machines.splice(r.machines.every((x) => x.state === "done") ? r.machines.length : cut, 0, { ...m, back: true, state: "going", step: "image", asked: null, lateImage: false, passed: [], notes: m.notes.filter((n) => !Object.values(LEFT_IMAGES).includes(n)), looked: undefined, silent: undefined, found: undefined });
+  r.machines.splice(r.machines.every((x) => x.state === "done") ? r.machines.length : cut, 0, { ...m, back: true, state: "going", step: "image", asked: null, lateImage: false, passed: [], notes: m.notes.filter((n) => !Object.values(LEFT_IMAGES).includes(n)), looked: undefined, silent: undefined, found: undefined, began: undefined, at: undefined, stood: undefined });
   return r;
 }
 

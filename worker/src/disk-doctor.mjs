@@ -2,10 +2,13 @@
  * What a machine's disk record says, for `pi-dispatch doctor` and `pi-dispatch status` (issue #1422). The worker is the one
  * that reads the disk, plans and removes; these say its own last plan, so what a person reads is what it would do.
  */
-import { diskMarks, markWords } from "./disk-marks.mjs";
+import { DISK_CRITICAL_GB, DISK_CRITICAL_PERCENT, DISK_LOW_GB, DISK_LOW_PERCENT, diskMarks, markWords } from "./disk-marks.mjs";
 import { bytesWords, diskKey, parseDiskRecord, volumeWords } from "./disk-guard.mjs";
 export { bytesWords, diskMarks, markWords, volumeWords };
 import { keptWords } from "./disk-plan.mjs";
+
+/** The disk's two marks as pi-dispatch ships them, for a page that says which of a machine's own are set by hand (#1715). */
+export const DISK_MARKS_SHIPPED = Object.freeze({ clean: Object.freeze([DISK_LOW_PERCENT, DISK_LOW_GB]), hold: Object.freeze([DISK_CRITICAL_PERCENT, DISK_CRITICAL_GB]) });
 
 const USE_WORDS = Object.freeze({ "build-cache": "build cache", sandboxes: "kept sandboxes", "job-images": "job images", "run-files": "files of runs", valkey: "Valkey", "docker-other": "Docker's other images, volumes and containers" });
 const VOLUME_WORDS = Object.freeze({ jobs: "the jobs folder", sandboxes: "the kept sandboxes", logs: "the logs", artifacts: "the artifacts", checkpoints: "the checkpoints of durable runs", docker: "Docker's own disk", podman: "Podman's own store" });

@@ -39,7 +39,7 @@ function build(forge, { disabled = false, dedup = false, lookup = false, enqueue
 	const resolveAuthority = async () => lookup ? { indeterminate: "lookup-failed" } : { authorized: true };
 	const handler = makeReceiver({ queue, selfId: 999, cfg: { servesGithub: !disabled, webhookSecret: SECRET, triggers: { ...groups, knownFlows: new Set(["triage"]) } }, log: error ? () => { throw new Error("sink"); } : () => {}, now, observations,
 		gitlab: disabled ? null : { mode: "token", secret: SECRET, selfId: 999, resolveAuthority }, forgejo: disabled ? null : { secret: SECRET, selfId: 999, resolveAuthority }, azure: disabled ? null : { mode: "header", headerName: "x-auth", secret: SECRET, selfId: { id: "self", email: "bot@example.com" }, resolveAuthority }, resolveAuthority });
-	return { handler, observations, adds: () => adds, clients: () => clients, reads, snapshotArgs: () => [6, semanticWindowKeyOf(queue, addedOpts.deduplication.id), jobKeyOf(queue, "survivor"), queueKeyOf(queue, QUEUE_KEY.completed), queueKeyOf(queue, QUEUE_KEY.failed), "wait:asked:survivor", `wait:asked:${addedOpts.jobId}`, "survivor", addedOpts.deduplication.id, String(now()), String(ASKED_KEPT_MS)] };
+	return { handler, observations, adds: () => adds, clients: () => clients, reads, snapshotArgs: () => [7, semanticWindowKeyOf(queue, addedOpts.deduplication.id), jobKeyOf(queue, "survivor"), queueKeyOf(queue, QUEUE_KEY.completed), queueKeyOf(queue, QUEUE_KEY.failed), jobKeyOf(queue, "survivor"), "wait:asked:survivor", `wait:asked:${addedOpts.jobId}`, "survivor", addedOpts.deduplication.id, String(now()), String(ASKED_KEPT_MS), ""] };
 }
 async function drive(handler, req, raw) {
 	const res = { statusCode: 0, headersSent: false, body: null, ended: false, writeHead(status) { this.statusCode = status; this.headersSent = true; }, end(body) { this.ended = true; this.body = body; return this; } };
@@ -73,11 +73,12 @@ for (const forge of RECEIVER_FORGES) {
 			assert.equal(fixture.reads.length, snapshots, "exactly one read, with no telemetry storage call");
 			if (snapshots) {
 				const [script, ...args] = fixture.reads[0];
-				assert.deepEqual(args, fixture.snapshotArgs(), "the read names only this semantic key, its surviving job and, since issue #1309, the time this request joined it");
+				assert.deepEqual(args, fixture.snapshotArgs(), "the read names only this semantic key, its surviving job, by issue #1715 the id one that was moved left here and, since issue #1309, the time this request joined it");
 				// Issue #932 adds the key's PTTL and failed membership, both reads, so the receiver can tell an ended owner apart.
 				// Issue #1309 adds the ask time's own read and write, and the window an owner that ends unstarted gives up.
-				assert.deepEqual([...script.matchAll(/redis\.call\("([A-Z]+)"/g)].map((match) => match[1]), ["GET", "SET", "PTTL", "GET", "HGET", "PTTL", "ZSCORE", "HGET", "ZSCORE", "GET", "DEL", "SET"], "no telemetry write hidden in its script");
-				assert.deepEqual([...script.matchAll(/redis\.call\("(?:SET|DEL)", ([^,)]+)/g)].map((match) => match[1]), ["key", "KEYS[1]", "KEYS[6]"], "and its writes are the ask time, the window itself and this delivery's first ask");
+				// Issue #1715 adds where a moved owner went, read from the id it left, and the window of one that is no more there.
+				assert.deepEqual([...script.matchAll(/redis\.call\("([A-Z]+)"/g)].map((match) => match[1]), ["GET", "SET", "PTTL", "GET", "HGET", "EXISTS", "HGET", "DEL", "EXISTS", "HGET", "PTTL", "ZSCORE", "HGET", "ZSCORE", "GET", "DEL", "SET"], "no telemetry write hidden in its script");
+				assert.deepEqual([...script.matchAll(/redis\.call\("(?:SET|DEL)", ([^,)]+)/g)].map((match) => match[1]), ["key", "KEYS[1]", "KEYS[1]", "KEYS[7]"], "and its writes are the ask time, the window itself and this delivery's first ask");
 				assert.ok(script.includes('redis.call("GET", KEYS[1]) ~= ARGV[1]'), "the key's current owner is checked");
 				assert.ok(script.includes(`redis.call("HGET", KEYS[2], "${JOB_FIELD.dedupId}") ~= ARGV[2]`), "the stored semantic identity is checked");
 				assert.ok(script.includes('redis.call("ZSCORE", KEYS[3], ARGV[1])'), "completed membership is checked");

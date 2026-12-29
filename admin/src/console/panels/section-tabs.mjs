@@ -70,12 +70,12 @@ export function automationPageTabs(view) {
   return ui.tabs(AUTOMATION_TABS.map(([page, label, icon]) => ({ href: hrefOf(page, { index, ...because }), label: page === "trigger-edit" ? edit : label, icon, current: view.page === page })), { label: "Automation views" });
 }
 
-/** Issue #1361: one machine's two tabs, each at the machine the page's query names. Its Settings are an operator's, and Retire stands under them. */
+/** Issue #1361: one machine's two tabs, each at the machine the page's query names. Its Settings are an operator's, and Retire stands under them, as its disk does under its Overview. */
 export function machineTabs(view) {
   const name = view?.query?.name;
   if (typeof name !== "string" || name === "") return null;
   const tabs = [["host", "Overview", "home"], ...(view.role === "operator" ? [["host-settings", "Settings", "config"]] : [])];
-  return ui.tabs(tabs.map(([page, label, icon]) => ({ href: hrefOf(page, { name }), label, icon, current: (view.page === "host-retire" ? "host-settings" : view.page) === page })), { label: "Machine views" });
+  return ui.tabs(tabs.map(([page, label, icon]) => ({ href: hrefOf(page, { name }), label, icon, current: (view.page === "host-retire" ? "host-settings" : view.page === "host-disk" ? "host" : view.page) === page })), { label: "Machine views" });
 }
 
 /** The panels that draw a row. */

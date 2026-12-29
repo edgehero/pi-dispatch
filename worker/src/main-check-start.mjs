@@ -7,6 +7,7 @@
  * NOTHING HERE MERGES. It holds a merge grant back, opens a task, asks a person, and pushes a branch a person may merge.
  */
 import { AFTER_MERGE_TYPE } from "./triggers.mjs";
+import { leftBehind } from "./bullmq-internals.mjs";
 import { issueBranch } from "./branch.mjs";
 import { MAIN_FAILED_MAX, MAIN_TRIES_MAX, asksPerson, branchMoved, freshMain, holdsBack, inTested, mergesGo, resultOf, roundUsed, suspectsOf, testAsked, testBegan, testDue, testEnded, testQueued, touchesMain } from "./main-check.mjs";
 import { isFixable } from "./follow-up.mjs";
@@ -86,7 +87,7 @@ const stillWords = (state) => [`The test failed again, on \`${state.branch}\` at
 export const makeTestState = ({ queues, owes }) => async (jobId) => {
 	for (const queue of await queues()) {
 		const job = await queue.getJob(jobId);
-		if (!job) continue;
+		if (!job || leftBehind(job)) continue;
 		if (!["completed", "failed"].includes(await job.getState()) || (await owes(jobId))) return "live";
 		return ["operator-cancel", "agent-cancel"].includes(job.returnvalue?.reason) ? "cancelled" : "ended";
 	}

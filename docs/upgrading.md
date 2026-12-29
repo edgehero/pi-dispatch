@@ -510,6 +510,15 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **The days left of a goal are "not known" where open items of one of its projects were not read**: a repository that did not answer, one this worker has no credentials for, or more than 400 open items. Before, the days came from the part that was read, and nothing said so. The goal's page names the project.
 - **Right after the upgrade a goal may say "not known" for about half an hour**, until the worker that keeps the roadmap has looked at the forge again. Where the roadmap's automation is switched off nobody looks, and it stays so until it is on. That is where a read from before the upgrade was cut, on GitLab and Forgejo also where only links were not read. That look costs nothing.
 
+### A machine's pages say one line a thing (#1715)
+
+A machine's page, its Settings, and the pages that upgrade, rename and retire one are drawn anew. Every address and link still works, and
+one to a part of the old pages opens what took its place. A machine's disk has a page of its own, `/fleet/host/disk`.
+
+- **Move them** is new: it gives the jobs in line for a machine to the others while that machine goes on. The id of a moved job stays known in the line it left, so a
+  webhook that is delivered again starts nothing twice, and the next event for the same issue joins the moved job within its ten minutes. `pi-dispatch cancel` and `pi-dispatch steer` of 5.9.0 find that id there and say that the job is over. Upgrade the machine where you type them, or cancel the job in the console. A receiver of 5.9.0 joins the next event to the moved job too, and may tell the issue that its earlier job had ended.
+- **An upgrade says how long each machine took.** The console that drives it writes the time down, so one of 5.9.0 leaves it out, and the page then says "done" with no time. The time an upgrade stood still is left out.
+
 ## 5.9.0: goals and parts of a project, merging you can grade, also on GitLab, several logins, and every page in the one layout
 
 5.9.0 ships everything since 5.8.1. This part is one story: what to do and in which order, what each step gives, what changes by itself, and how

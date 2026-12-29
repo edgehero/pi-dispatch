@@ -71,6 +71,7 @@ export const CHAT_TRY = Object.freeze({
   system: MACHINES,
   fleet: MACHINES,
   host: ITS_MACHINE,
+  "host-disk": ITS_MACHINE,
   "host-settings": ITS_MACHINE,
   "host-retire": Object.freeze(["What is still bound to this machine?", "What happens to its jobs?", "What runs here now?"]),
   "host-add": MACHINES,

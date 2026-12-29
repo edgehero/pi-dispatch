@@ -146,7 +146,7 @@ import { deferredSourceReadable, deferredStartSourceText } from "@edgehero/pi-di
 // from the leaf the worker writes with, so the reader and the writer cannot drift on the key, a field or a bucket.
 import { DEFER_BLOCKER_FIELDS, DEFER_BUCKETS, DEFER_FIELDS, DEFER_HOST_RE, DEFER_PROJECT_RE, DEFER_TIME_MAX_MS, WAITING_DUE_GRACE_MS, deferKey, parseDefer, recordMatchesDue } from "@edgehero/pi-dispatch/defer-reasons";
 export { WAITING_DUE_GRACE_MS };
-import { JOB_FIELD, META_FIELD, QUEUE_KEY, SCHEDULER_ID_MAX, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, dueOfScore, isPausedFlag, isSchedulerNext, jobKeyOf, queueKeyOf, refusedBeforeScript } from "@edgehero/pi-dispatch/bullmq-internals";
+import { JOB_FIELD, META_FIELD, QUEUE_KEY, SCHEDULER_ID_MAX, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, dueOfScore, isPausedFlag, isSchedulerNext, jobKeyOf, leftBehind, queueKeyOf, refusedBeforeScript } from "@edgehero/pi-dispatch/bullmq-internals";
 // The subscriptions validator is shared for the same anti-drift reason: the admin prices finished runs
 // against the exact schema the file declares, and re-deriving it here is how the two would disagree.
 import { parseSubscriptions, SUBSCRIPTIONS_VERSION } from "@edgehero/pi-dispatch/subscriptions";
@@ -3594,7 +3594,7 @@ export async function cancelHeldJob({ url, jobId, redisFn = makeRedisClient, que
         // never answered ends at the command bound, where a plain fail-fast queue's waited for as long as Valkey did.
         const q = queueFn(consoleQueueConnection(url), { name });
         queues.push(q);
-        if (owner === null && (await q.getJob(jobId))) owner = q;
+        if (owner === null) { const job = await q.getJob(jobId); if (job && !leftBehind(job)) owner = q; }
         if (owner !== null) break;
       }
       const queue = owner ?? queues[0];
@@ -6822,7 +6822,7 @@ export function createFleetReader(
       for (const q of queues) {
         if (typeof q?.getJob !== "function") continue;
         const job = await q.getJob(jobId);
-        if (job) return job;
+        if (job && !leftBehind(job)) return job;
       }
       return whole ? null : undefined;
     };
@@ -13134,7 +13134,7 @@ export async function readRunProgress({ redis, queues, jobId, record = null, tim
     for (const q of Array.isArray(queues) ? queues : []) {
       if (typeof q?.getJob !== "function") continue;
       const job = await q.getJob(id).catch(() => null);
-      if (job) return { job, queue: q.name };
+      if (job && !leftBehind(job)) return { job, queue: q.name };
     }
     return null;
   };
@@ -13176,7 +13176,7 @@ export async function readJobStatus({ queues, jobId, whole = true, timeoutMs = F
       for (const q of Array.isArray(queues) ? queues : []) {
         if (typeof q?.getJob !== "function") continue;
         const job = await q.getJob(id);
-        if (job) return { job, queue: q.name };
+        if (job && !leftBehind(job)) return { job, queue: q.name };
       }
       return null;
     };
@@ -13446,7 +13446,7 @@ export async function readJobInbox({ redis, queues, jobId, operator = false, tim
       for (const q of Array.isArray(queues) ? queues : []) {
         if (typeof q?.getJob !== "function") continue;
         const job = await q.getJob(id);
-        if (job) return { job, queue: q.name };
+        if (job && !leftBehind(job)) return { job, queue: q.name };
       }
       return null;
     };

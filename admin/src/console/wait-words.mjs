@@ -462,7 +462,7 @@ const limits = page("Change the limit", "settings-defaults", null, "p-wdfc-xlim"
  * Issue #1361: where the limit of a full machine budget is changed. A project's share of a machine is a scoped limit; the machine's own
  * memory, CPUs and number of jobs are its Settings, which only an operator opens; a budget not read yet has no limit to change.
  */
-const budgetLimit = (row, ctx) => (row.budgetWhy === "share" || nameOf(row.host) === null ? [limits] : sees(ctx) && row.budgetWhy !== "running-here" && row.budgetWhy !== "unseeded" ? [page("Change the limit", "host-settings", { name: row.host }, "p-whs-room")] : []);
+const budgetLimit = (row, ctx) => (row.budgetWhy === "share" || nameOf(row.host) === null ? [limits] : sees(ctx) && row.budgetWhy !== "running-here" && row.budgetWhy !== "unseeded" ? [page("Change the limit", "host-settings", { name: row.host }, "p-whsc-f2")] : []);
 const pauseWindows = page("Edit the pause windows", "settings-defaults", null, "p-wdfc-xwin");
 const models = page("See the models", "models-all", null, "p-wm2-pools");
 /** Issue #1337: where a person clears a model's cooldown. */

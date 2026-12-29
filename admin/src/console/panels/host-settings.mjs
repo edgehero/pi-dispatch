@@ -1,16 +1,16 @@
 /**
- * A machine's Settings (issue #1361, the WorkHostSettings card), an operator's alone: its name, labels and description (issue #1321),
- * its room, its venues, what it keeps, how its sandboxes open, when it cleans up by itself and the images it may remove (issue #1422),
- * the last requests to its worker, its services, its network proxy, its image and keys, and on the console's own machine Valkey's
- * address and this console.
+ * A machine's Settings (issue #1715, the WorkHostSettingsCalm card), an operator's alone: how is it set, and is what runs on it well? What
+ * runs on it leads, each service with its state and its button. Then every setting is a line with its value (`setting-lines.mjs`), bold where
+ * it is set here, and a line opens its form on the page (`rg-part`), each with its own preview as before. Its disk's marks are changed on the
+ * disk's own page (`hostDiskWhen`, `host-disk`).
  *
  * NOW BESIDE NEW. Each setting is one field with its own preview, and a change goes to the machine's own worker, which judges it again.
- * A `.env` change made here waits for one Restart, under Services, so that four changes are not four restarts. What a machine does not
- * publish is said as that, with an empty field: a guess in the field would be sent as if the person had chosen it.
+ * A `.env` change made here waits for one Restart, under What runs on it, so that four changes are not four restarts. What a machine does
+ * not publish is said as that, with an empty field: a guess in the field would be sent as if the person had chosen it.
  * An older worker takes no request, and a read-only console sends none: every value, no button, and one line that says why.
  */
 import { RELAY_STAYS } from "@edgehero/pi-dispatch/model-relay-record";
-import { bytesWords, markWords } from "@edgehero/pi-dispatch/disk-doctor";
+import { DISK_MARKS_SHIPPED, bytesWords, markWords } from "@edgehero/pi-dispatch/disk-doctor";
 import { HOST_DESCRIPTION_MAX, HOST_PERSON_TEXT_MAX } from "@edgehero/pi-dispatch/host-labels";
 import { loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { HOST_LOGIN_OPERATIONS, MACHINE_LIMITS } from "@edgehero/pi-dispatch/setup-contract";
@@ -24,14 +24,16 @@ import { settingReasonWords } from "../host-settings.mjs";
 import { openerInstallFold } from "../sandbox-links.mjs";
 import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { ageText, canAct, doctorAskedLine, hostDescriptionOf, plural, restartNeededOf, timeHtml, upgradeAskedLine, upgradeFold, upgradeOfferOf } from "./common.mjs";
+import { doctorStale } from "../../doctor-view.mjs";
+import { ageText, canAct, doctorAskedLine, hostDescriptionOf, plural, restartNeededOf, rowLastSeen, timeHtml, upgradeAskedLine, upgradeFold, upgradeOfferOf } from "./common.mjs";
 import { labelsOf, machineProblems } from "./fleet.mjs";
-import { acts, doctorOf, list, note, tableOf } from "./fleet-parts.mjs";
+import { acts, doctorOf, list, note, tableOf, operatorOf } from "./fleet-parts.mjs";
 import { concurrencyAboveBudget, restartAsked } from "./host.mjs";
 import { budgetNowText } from "./host-room.mjs";
 import { ask, askBlocked, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullRelease, readOf, said, says } from "./machine-parts.mjs";
 import { relayModeText, relayStateText } from "./credentials.mjs";
 import { residentsOf } from "./residents.mjs";
+import { settingLines } from "./setting-lines.mjs";
 
 export const RESTART_DEADLINE_DEFAULT_MIN = 30;
 /** A log's lines, each escaped and on a line of its own. */
@@ -44,6 +46,8 @@ const open = (view) => canAct(view) && askBlocked(view) === null;
 /** A setting's value on the console's own machine: its text, null where it is not set there, or undefined where it is not known. */
 const ownOf = (view, key) => { const own = readOf(view).own; return own ? own.settings[key] : undefined; };
 const notKnown = "not known";
+/** How long a sandbox waits where nobody set it (`config.mjs`, `PI_SANDBOX_RETENTION_HOURS`). */
+export const SANDBOX_HOURS_SHIPPED = 24;
 const SHIPPED = Object.freeze({ PI_SANDBOX_IDLE_MINUTES: "30", PI_LOG_RETENTION_DAYS: "30", PI_EGRESS: "1", PI_GLOBAL_ALLOW_EXTENSIONS: "1" });
 /**
  * One of the four settings a worker publishes (issue #1632): `now` what it runs with, as text, or null where nothing says; `next` what
@@ -126,7 +130,7 @@ export function settingsRoom(view) {
       setRow(view, { words: "Jobs at once", now: h.concurrency ?? "not published", key: "concurrency", action: "host-setting-set", value: h.concurrency ?? "" }),
       setRow(view, { words: "Memory budget", now: budgetNowText(h, "memory"), key: "PI_HOST_MEMORY_BUDGET", value: budgetValue(h, "memory") }),
       setRow(view, { words: "CPU budget", now: budgetNowText(h, "cpu"), key: "PI_HOST_CPU_BUDGET", value: budgetValue(h, "cpu") }),
-    ])}${note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job, the budgets once the worker restarts.")}${note("Change what you want, then restart once, under Services.")}${blockedNote(view)}`,
+    ])}${note("auto, a value such as 24g or 12, or off. Jobs at once holds from the next job, the budgets once the worker restarts.")}${note("Change what you want, then restart once, under What runs on it.")}${blockedNote(view)}`,
   });
 }
 
@@ -193,10 +197,12 @@ export function settingsTerminal(view) {
 
 /** One mark in the words of its two settings, or that it is off. */
 const markOf = (percent, gb) => (percent === 0 ? "off" : `${markWords(percent, gb)} free`.replace(/, whichever is less free$/, " free, whichever is less"));
-export function settingsDisk(view) {
+/** `p-wdkc-xwhen`, behind Change when on the disk's own page: each mark, and its field for an operator. */
+export function hostDiskWhen(view) {
   const disk = readOf(view).disk;
   const h = machineOf(view);
-  const title = "What it does by itself", sub = "to its disk";
+  const title = "When it cleans up", sub = "by itself";
+  if (!operatorOf(view)) return html``;
   if (h === null && !disk) return html``;
   if (disk?.unread) return wfCard({ title, sub, body: note("Not known: what the machine says of its disk could not be read. The next look tries again.") });
   if (!disk) return wfCard({ title, sub, body: html`${note("Its worker does not publish it. A release that cleans up by itself does.")}${blockedNote(view)}` });
@@ -252,24 +258,43 @@ function refusedWords(view, row) {
   return /^.*?[.!?](?=\s|$)/.exec(String(words))?.[0] ?? String(words);
 }
 const REQUESTS_FIRST = 6;
+/** What was asked of it, newest first, a line each, or null where the read failed. A preview that was answered is no change. */
+function askedOf(view) {
+  const got = readOf(view).requests;
+  if (!got || got.unreachable) return null;
+  // A preview that was answered is no change: what a person looks for here is what was asked for, and what got no answer.
+  const rows = list(got.rows).filter((r) => r.phase === "apply" || ["taken", "no-answer"].includes(r.state));
+  return rows.map((r) => {
+    // Adding up what its runs spent is a look and never a change, so there is nothing it would be a preview of.
+    const title = `${REQUEST_WORDS[r.op] ?? r.op}${r.phase === "plan" && r.op !== "counted-dollars" ? ", the preview" : ""}`;
+    const at = html`${timeHtml(r.endedAt ?? r.at, view.now)}`;
+    const row = (mark, small) => ({ mark, title, small });
+    if (r.state === "sent") return row(ui.mark(), html`sent ${timeHtml(r.at, view.now)} by ${r.by}, not taken yet`);
+    if (r.state === "taken") return row(ui.mark(), html`sent ${timeHtml(r.at, view.now)} by ${r.by}, its worker has it`);
+    if (r.state === "no-answer") return row(ui.mark("fix"), html`no answer, sent ${timeHtml(r.at, view.now)} by ${r.by}. Is the worker running?`);
+    if (r.state === "refused") return row(ui.mark("fix"), html`refused ${at}, asked by ${r.by}: ${refusedWords(view, r)}`);
+    if (r.result === "unknown" || r.result === "partial") return row(ui.mark("fix"), html`${r.result === "partial" ? "done in part" : "how it ended is not known"}, ${at}, by ${r.by}`);
+    return row(ui.mark("ready"), html`${r.result === "unchanged" ? "nothing to change" : "done"} ${at}, by ${r.by}`);
+  });
+}
+
+const ASKED_FIRST = 3;
+/** `p-whsc-asked`: the newest of what this console asked its worker, and what came of it. */
+export function settingsAsked(view) {
+  const title = "Asked of it";
+  const rows = askedOf(view);
+  if (rows === null) return wfCard({ title, body: note("Not known: the last requests could not be read. Reload to try again.") });
+  const at = "#p-whsc-f12";
+  return wfCard({ title, end: rows.length === 0 ? null : html`<a class="link" href="${at}">Every request</a>`, body: rows.length === 0 ? note("Nothing lately.") : ui.lineList(rows.slice(0, ASKED_FIRST).map((r) => ({ ...r, href: at })), { say: true }) });
+}
+
+/** `p-whsc-f12`, behind Every request. */
 export function settingsRequests(view) {
   const name = nameOf(view);
   const title = `Requests to ${name}'s worker`;
-  const got = readOf(view).requests;
-  if (!got || got.unreachable) return wfCard({ title, body: note("Not known: the last requests could not be read. Reload to try again.") });
-  // A preview that was answered is no change: what a person looks for here is what was asked for, and what got no answer.
-  const rows = list(got.rows).filter((r) => r.phase === "apply" || ["taken", "no-answer"].includes(r.state));
-  const one = (r) => {
-    // Adding up what its runs spent is a look and never a change, so there is nothing it would be a preview of.
-    const words = `${REQUEST_WORDS[r.op] ?? r.op}${r.phase === "plan" && r.op !== "counted-dollars" ? ", the preview" : ""}`;
-    const at = html`${timeHtml(r.endedAt ?? r.at, view.now)}`;
-    if (r.state === "sent") return said(ui.mark(), words, [html`sent ${timeHtml(r.at, view.now)} by ${r.by}, not taken yet`]);
-    if (r.state === "taken") return said(ui.mark(), words, [html`sent ${timeHtml(r.at, view.now)} by ${r.by}, its worker has it`]);
-    if (r.state === "no-answer") return said(ui.mark("fix"), words, [html`no answer, sent ${timeHtml(r.at, view.now)} by ${r.by}. Is the worker running?`]);
-    if (r.state === "refused") return said(ui.mark("fix"), words, [html`refused ${at}, asked by ${r.by}: ${refusedWords(view, r)}`]);
-    if (r.result === "unknown" || r.result === "partial") return said(ui.mark("fix"), words, [html`${r.result === "partial" ? "done in part" : "how it ended is not known"}, ${at}, by ${r.by}`]);
-    return said(ui.mark("ready"), words, [html`${r.result === "unchanged" ? "nothing to change" : "done"} ${at}, by ${r.by}`]);
-  };
+  const rows = askedOf(view);
+  if (rows === null) return wfCard({ title, body: note("Not known: the last requests could not be read. Reload to try again.") });
+  const one = (r) => said(r.mark, r.title, [r.small]);
   return wfCard({
     title,
     body: html`${rows.length === 0 ? note("No change was asked of it lately.") : html`<ul class="wf-next">${rows.slice(0, REQUESTS_FIRST).map(one)}</ul>`}${rows.length > REQUESTS_FIRST ? fold("Earlier ones", plural(rows.length - REQUESTS_FIRST, "request"), html`<ul class="wf-next">${rows.slice(REQUESTS_FIRST).map(one)}</ul>`) : null}${note("The console asks; the machine's own worker does it and says how it ended. The newest 50 of each kind are kept.")}${note("A secret, a sign-in and a log leave no line here; the audit has them.")}`,
@@ -350,14 +375,16 @@ function relayPart(view, h) {
   const mode = relayModeText(relay);
   const providers = Object.entries(relay.providers);
   const through = providers.filter(([, how]) => how === "relay").map(([name]) => name);
-  const why = [...new Set(providers.map(([, how]) => how).filter((how) => how !== "relay"))].map((how) => `${providers.filter(([, own]) => own === how).map(([name]) => name).join(", ")}: ${RELAY_STAYS[how]}`);
+  const why = [...new Set(providers.map(([, how]) => how).filter((how) => !["relay", "no-key"].includes(how)))].map((how) => `${providers.filter(([, own]) => own === how).map(([name]) => name).join(", ")}: ${RELAY_STAYS[how]}`);
+  // An endpoint that takes no key puts none in a job, and a machine with subscriptions alone has none to give.
+  const keyless = providers.filter(([, how]) => how === "no-key").map(([name]) => name), hasKey = providers.some(([, how]) => !["subscription", "no-key"].includes(how));
   // With no relay here yet, a stricter setting would only make its jobs wait for one.
   const options = absent ? RELAY_CHOICES.filter(([word]) => ["auto", "off", relay.setting].includes(word)) : RELAY_CHOICES;
   return fold("Its model relay", relayStateText(relay), html`${props([
-    ["Through the relay", through.length === 0 ? "no provider" : through.join(", ")], ...(why.length > 0 ? [["In the job itself", why.join("; ")]] : []),
+    ["Through the relay", through.length === 0 ? "no provider" : through.join(", ")], ...(why.length > 0 ? [["In the job itself", why.join("; ")]] : []), ...(keyless.length > 0 ? [["Takes no key", keyless.join(", ")]] : []),
     ...(mode === "" ? [] : [["What it does", mode]]), ...(relay.apart === null ? [] : [["Last apart from pi's own count", relay.apart]]),
   ])}${settingsTable(view, `Model relay of ${h.name}`, [setRow(view, { words: "Jobs get a token, not the key", now: RELAY_CHOICES.find(([word]) => word === relay.setting)[1], key: "PI_MODEL_RELAY", value: relay.setting, options })])}${absent
-    ? html`${note("Set it up once on the machine. Until it has answered, jobs run as they did, with the key.")}${byHand(view, [["pi-dispatch", "service", "install", "--relay"]])}`
+    ? html`${note(hasKey ? "Set it up once on the machine. Until it has answered, jobs run as they did, with the key." : "Set it up once on the machine. It has no key to give a job now, so nothing waits for it.")}${byHand(view, [["pi-dispatch", "service", "install", "--relay"]])}`
     : ["down", "other"].includes(relay.state) ? byHand(view, [["pi-dispatch", "service", "restart", "--relay"]]) : null}${note(html`<a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`)}`);
 }
 
@@ -432,3 +459,132 @@ export function settingsConsole(view) {
   });
 }
 
+// ---- the page's own six panels -----------------------------------------------------------------------------------------------
+
+const proxyChecks = (doctor) => (doctor === null || doctor.unreadable ? null : list(doctor.checks).filter((c) => /^egress\.proxy(?:-\d+)?$/.test(String(c.id))));
+
+/** `p-whsc-run`: each service with its state and its one button, and what was read of it a moment ago. */
+export function settingsRuns(view) {
+  const h = machineOf(view), c = readOf(view).console ?? null;
+  const own = c === null ? null : { mark: ui.mark("ready"), title: "This console", small: c.version ?? "a version not known", href: "#p-whsc-f11", button: canAct(view) && c.managed ? ui.actForm({ action: "console-restart", label: "Restart the console", kind: ["sm"], icon: "rerun" }) : null };
+  if (h === null) return own === null ? html`` : wfCard({ title: "What runs on it", body: ui.lineList([own], { say: true }) });
+  const read = readOf(view);
+  const bad = machineProblems(view, h).filter((p) => ["stopped", "restart", "late"].includes(p.kind));
+  const last = rowLastSeen(view.data?.snapshot, h);
+  const took = read.receiver;
+  const doctor = doctorOf(view.data?.snapshot, h.name);
+  const checks = proxyChecks(doctor);
+  const down = checks?.some((x) => x.level === "fail") === true;
+  const stale = doctor !== null && !doctor.unreadable && doctorStale(doctor);
+  const fence = plainOf(view, h, "PI_EGRESS").now;
+  const leftovers = Array.isArray(h.jobs) && !h.jobsUnreadable ? h.jobs.filter((j) => j.o).length : 0;
+  const lower = (t) => `${t.charAt(0).toLowerCase()}${t.slice(1)}`;
+  const rows = [
+    { mark: last ? ui.mark() : bad.length > 0 ? ui.mark("fix") : ui.mark("ready"), title: "Worker", small: [h.version ?? "its release is not published", ...(last ? ["its row was not read"] : bad.map((p) => lower(p.word)))].join(", "), href: "#p-whsc-f6", button: ask(view, "host-restart", "Restart", { hidden: [["mode", "drained"], ["deadlineMin", String(RESTART_DEADLINE_DEFAULT_MIN)]], icon: "rerun" }) },
+    { mark: took && !took.unread ? ui.mark("ready") : ui.mark(), title: "Receiver", small: took === undefined || took?.unread ? "could not be read" : took === null ? "none reports from here" : took.version, href: "#p-whsc-f6", button: took && !took.unread ? ask(view, "receiver-restart", "Restart", { icon: "rerun" }) : null },
+    { mark: down ? ui.mark("fix") : checks !== null && checks.length > 0 && !stale ? ui.mark("ready") : ui.mark(), title: "Network proxy", small: checks === null ? "not known: doctor has not said" : down ? html`does not answer, ${timeHtml(doctor.at, view.now)}` : checks.length > 0 ? html`${stale ? "answered then" : "answers"}, ${timeHtml(doctor.at, view.now)}` : fence === "0" ? "not used" : "doctor had nothing to check of it", href: "#p-whsc-f7", button: down ? ask(view, "egress-start", "Start the proxy", { icon: "play" }) : null },
+    h.jobsUnreadable || !Array.isArray(h.jobs) ? { mark: ui.mark(), title: "Leftover containers", small: "not known: its jobs could not be read", href: "#p-whsc-f6" } : leftovers === 0 ? null : { mark: "box", title: plural(leftovers, "leftover container"), small: leftovers === 1 ? "of a job that ended" : "of jobs that ended", href: "#p-whsc-f6", button: ask(view, "host-leftover-remove", leftovers === 1 ? "Remove" : "Remove all", { hidden: [["all", "1"]] }) },
+    own,
+    read.log === null || read.log === undefined ? null : { mark: "runs", title: "The worker's log", small: html`read ${timeHtml(read.log.at, view.now)}`, href: "#p-whsc-f6" },
+  ].filter((r) => r !== null);
+  return wfCard({
+    title: "What runs on it",
+    body: html`${ui.lineList(rows, { say: true })}${restartAsked(view, h)}${upgradeAskedLine(view, h.name, h, "wf-sys__l")}${doctorAskedLine(view, h.name, doctor && !doctor.unreadable ? doctor.at : null)}${acts([ask(view, "host-doctor", "Run doctor", { icon: "beat" }), ask(view, "host-log-read", "Read the worker's log", { kind: "ghost" })])}${blockedNote(view)}`,
+  });
+}
+
+/** `p-whsc-id`: its name, its description and its labels, or why there is no row of it. */
+export function settingsIs(view) {
+  const h = machineOf(view), name = nameOf(view);
+  const title = "What it is";
+  if (h === null) { const why = noRow(view); return wfCard({ title, body: html`${settingLines([{ name: "Name", value: name, own: true }], { label: title })}${says(why.kind === "unread" ? "attention" : null, why.kind === "unread" ? ui.mark("fix") : ui.mark(), html`<b>${why.title}.</b> ${why.body}`)}` }); }
+  const labels = labelsOf(h), hidden = h.capsSeen === false;
+  const own = labels.filter((l) => l.startsWith("arch:")), given = labels.filter((l) => !l.startsWith("arch:"));
+  const description = hostDescriptionOf(view, name);
+  const unnamed = machineProblems(view, h).find((p) => p.kind === "name") ?? null;
+  const at = "#p-whsc-f1";
+  return wfCard({
+    title,
+    body: html`${unnamed === null ? null : html`${says("attention", ui.mark("fix"), html`<b>It has no name of its own.</b> It goes by its computer's, so no job is sent to it by name or by label.`)}${acts([unnamed.act()])}`}${settingLines([
+      { name: "Name", value: name, own: unnamed === null, href: at },
+      { name: "Description", value: description ?? "none", own: description !== null && description !== undefined, href: at },
+      { name: "Labels", value: hidden ? null : given.length > 0 ? given.join(", ") : "none", own: given.length > 0, href: at },
+      { name: "Its own label", value: hidden || own.length === 0 ? null : own.join(", "), href: at },
+    ], { label: title })}${acts([html`<a class="btn btn--sm btn--ghost" href="${hrefOf("host-retire", { name })}">Rename or retire it</a>`])}`,
+  });
+}
+
+/** `p-whsc-room`: how many jobs it takes, of what, and where they run. */
+export function settingsTakes(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const title = "How much it takes";
+  const above = concurrencyAboveBudget(view, h.name);
+  const allowed = Array.isArray(h.backends?.blessed) ? [...h.backends.blessed].sort((a, b) => (a === h.backends.default ? -1 : b === h.backends.default ? 1 : 0)) : null;
+  const floor = h.backends?.floor && typeof h.backends.floor === "object" ? Object.entries(h.backends.floor) : null;
+  const budget = (key) => { const text = budgetNowText(h, key); return { value: text === "not published" ? null : text.replace(/, set by hand$/, "").replace(/^auto: /, "all of it: "), own: !/^auto|^not published/.test(text) }; };
+  const venue = allowed?.find((v) => REAL_CHECK.includes(v)) ?? null;
+  return wfCard({
+    title,
+    body: html`${settingLines([
+      { name: "Jobs at once", value: h.concurrency === null || h.concurrency === undefined ? null : above === null ? h.concurrency : `${h.concurrency}, with room for ${above.budget}`, own: true, href: "#p-whsc-f2" },
+      { name: "Memory", ...budget("memory"), href: "#p-whsc-f2" },
+      { name: "CPU", ...budget("cpu"), href: "#p-whsc-f2" },
+      { name: "Runs jobs in", value: allowed === null ? null : allowed.join(", "), own: true, href: "#p-whsc-f3" },
+      { name: "Asks of a venue", value: floor === null ? null : floor.length === 0 ? "nothing" : floor.map(([k, v]) => (k === "egress" && v === "enforced" ? "the network enforced" : `${k}=${v}`)).join(", "), own: floor !== null && floor.length > 0, href: "#p-whsc-f3" },
+    ], { label: title })}${acts([venue === null ? null : ask(view, "host-venue-check", `Check ${venue} for real`, { hidden: [["venue", venue]], icon: "play" })])}`,
+  });
+}
+
+/** `p-whsc-keep`: how long what it keeps stays, and when its disk is cleaned. */
+export function settingsStays(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const title = "What it keeps", name = h.name;
+  const hours = h.sandboxRetentionHours ?? null;
+  const [idle, records] = ["PI_SANDBOX_IDLE_MINUTES", "PI_LOG_RETENTION_DAYS"].map((key) => ({ key, ...plainOf(view, h, key) }));
+  const plain = (p, zero, unit) => ({ value: p.now === null ? null : `${p.now === "0" ? zero : plural(Number(p.now), unit)}${p.later ? ", its .env has changed" : ""}`, own: p.now !== null && p.now !== SHIPPED[p.key] });
+  const disk = readOf(view).disk, known = disk && !disk.unread ? disk : null;
+  const on = known === null ? null : markedDisk(known);
+  const when = `${hrefOf("host-disk", { name })}#p-wdkc-xwhen`;
+  const mark = (percent, gb, key) => (known === null ? { value: null } : { value: percent === 0 ? "off" : on === null ? markOf(percent, gb) : `${bytesWords(on.marks[key])} free`, own: percent !== DISK_MARKS_SHIPPED[key][0] || gb !== DISK_MARKS_SHIPPED[key][1] });
+  const images = readOf(view).images ?? null, rows = list(images?.images);
+  return wfCard({
+    title,
+    body: settingLines([
+      { name: "Sandboxes", value: hours === null ? null : Number(hours) === 0 ? "none" : hoursText(hours), own: hours !== null && Number(hours) !== SANDBOX_HOURS_SHIPPED, href: "#p-whsc-f4" },
+      { name: "A shell nobody uses", ...plain(idle, "never closes", "minute"), href: "#p-whsc-f4" },
+      { name: "Run records", ...plain(records, "for ever", "day"), href: "#p-whsc-f4" },
+      { name: "Cleans up below", ...mark(known?.settings.low, known?.settings.lowGb, "clean"), href: when },
+      { name: "Starts no job below", ...mark(known?.settings.critical, known?.settings.criticalGb, "hold"), href: when },
+      { name: "Images it may remove", value: images === null ? "read when you ask" : rows.length === 0 ? "none of yours here" : `${rows.filter((r) => r.adopted).length} of ${rows.length}`, own: rows.some((r) => r.adopted), href: "#p-whsc-f9" },
+    ], { label: title }),
+  });
+}
+
+/** `p-whsc-hold`: what is on it for its jobs: their image, the keys, the relay, and how this console reaches it. */
+export function settingsHolds(view) {
+  const h = machineOf(view);
+  const valkey = readOf(view).own?.valkey ?? null;
+  const address = valkey === null ? null : { name: "Valkey's address", value: Object.hasOwn(VALKEY_FINISHED_WORDS, valkey.finished ?? "") || valkey.listen === null ? "127.0.0.1 alone" : valkey.listen, own: valkey.listen !== null, href: "#p-whsc-f10" };
+  const title = "What it holds";
+  if (h === null) return address === null ? html`` : wfCard({ title, body: settingLines([address], { label: title }) });
+  const offer = upgradeOfferOf(view, h), release = pullRelease(view, h);
+  const keys = Array.isArray(h.credProviders) ? h.credProviders : null;
+  const relay = h.modelRelay ?? null;
+  const fence = plainOf(view, h, "PI_EGRESS");
+  const data = view.data ?? {};
+  const set = data.sandboxHosts?.hosts?.[h.name] ?? null, unread = Boolean(data.sandboxHostsProblem) || data.sandboxHostsUnread === true;
+  return wfCard({
+    title,
+    body: html`${settingLines([
+      { name: "Job image", value: h.version ? `${h.version}${offer === null ? "" : `, and ${offer.to} is out`}` : h.image ?? null, own: true, href: "#p-whsc-f8" },
+      { name: "Model keys", value: keys === null ? null : keys.length === 0 ? "none" : keys.length > 3 ? `${keys.slice(0, 3).join(", ")} and ${keys.length - 3} more` : keys.join(", "), own: keys !== null && keys.length > 0, href: "#p-whsc-f8" },
+      { name: "Its relay", value: relay === null ? null : relayStateText(relay), href: "#p-whsc-f8" },
+      { name: "Jobs go through the proxy", value: fence.now === null ? null : `${fence.now === "0" ? "no" : "yes"}${fence.later ? ", its .env has changed" : ""}`, own: fence.now === "0", href: "#p-whsc-f7" },
+      { name: "Terminal from here", value: unread ? null : set === null ? "not set" : set.target ? set.target : "this computer", own: set !== null, href: "#p-whsc-f5" },
+      { name: "Metrics file", value: readOf(view).metrics === true ? "turn it on or off" : null, href: "#p-whsc-f6" },
+      address,
+    ], { label: title })}${acts([offer === null || release === null ? null : ask(view, "host-image-pull", `Pull ${release}`, { hidden: [["release", release]] })])}`,
+  });
+}

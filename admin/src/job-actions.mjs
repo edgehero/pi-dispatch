@@ -80,7 +80,7 @@ import { HELD_CHANGE_WHYS, HELD_CHECK_KEEP, heldChangeOf, heldChangeRefusal } fr
 import { DEFER_MODEL_REF_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { loginCooldownsKey, modelCooldownKey, readCooldownRows } from "@edgehero/pi-dispatch/model-cooldowns";
 import { releaseCooldownJobs } from "@edgehero/pi-dispatch/pause-release";
-import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
+import { MANUAL_JOB_PREFIX, QUEUE_KEY, SCHEDULER_ID_RE, SCHEDULER_JOB_PREFIX, cronRunOf, isSchedulerNext, leftBehind, queueKeyOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { councilAhead, councilStands } from "./council-view.mjs";
 import { scrubControls } from "./panel.mjs";
 import { activeJobOfRun, laterTryWorks, liveJobsOfRun, makeLocalRunIndex, PENDING_SCAN_BUDGET, QUEUE_CLOSE_TIMEOUT_MS, readFleetQueues, readPendingAnswer, readPendingQuestionAnswer, readProgress, readRunById, readWaitingRow, RUN_RECORD_UNREAD, targetKeyOf, WAITING_STATES, writeTracking } from "./read-model.mjs";
@@ -195,7 +195,7 @@ async function openFleet({ url, redisFn, queueFn, parseConnectionFn, timeoutMs, 
       const order = typeof hint === "string" && names.includes(hint) ? [hint, ...names.filter((n) => n !== hint)] : names;
       for (const name of order) {
         const job = await queueOf(name).getJob(jobId);
-        if (job) return { job, queue: name };
+        if (job && !leftBehind(job)) return { job, queue: name };
       }
       return null;
     },

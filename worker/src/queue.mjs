@@ -13,6 +13,7 @@ import { Queue } from "bullmq";
 // BullMQ the very question the boot asks without a second module importing the library.
 export { defaultRepeatStrategy } from "bullmq";
 import { metaKeyPattern, queueNameOfMetaKey, readSemanticWindowOwner, releaseCompletedSemanticWindow } from "./bullmq-internals.mjs";
+import { windowsLeft } from "./machine-queue.mjs";
 import { semanticWindowDisposition } from "./semantic-window-policy.mjs";
 import { DUPLICATE_NOTICE_SUFFIX, duplicateNoticeData } from "./duplicate-notice.mjs";
 import { DEFERRED_START_WAKE_SUFFIX, deferredStartKeyPart, deferredStartOf, deferredStartWakeData } from "./deferred-start.mjs";
@@ -789,6 +790,7 @@ export const SEMANTIC_WINDOW_MS = 10 * 60 * 1000;
  * job now holds.
  *
  * Fails open with a named line: a failure only leaves today's behaviour (the answer waits out the window).
+ * A job that was moved here from another machine holds that window on the queue it came from too (`windowsLeft`): both go.
  * `released` is false, logged as a release and not as a failure, when the key is already gone (the window lapsed
  * during a long run) or now names another job.
  */
@@ -801,7 +803,12 @@ export async function releaseSemanticWindow(job, log = () => {}, { cause = "park
 		// Worker connections wait through reconnects indefinitely. Cleanup must not keep a refused job active that
 		// long; a late command remains safe because the job's method compares ownership inside its delete.
 		const released = (await Promise.race([
-			Promise.resolve().then(() => job.removeDeduplicationKey()),
+			Promise.resolve().then(async () => {
+				const freeWindows = await windowsLeft(await job.queue?.client, job.queue, job);
+				const own = await job.removeDeduplicationKey();
+				await freeWindows();
+				return own;
+			}),
 			new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("semantic window release timed out"), { code: "ETIMEDOUT" })), timeoutMs); }),
 		])) === true;
 		note("semantic_window_released", { released });
@@ -856,7 +863,7 @@ async function addForgeWithSemanticRepair(queue, kind, data, opts, onAdd = null,
 		// Every conditional delete gets its following add, including the final allowed repair. A replacement
 		// that keeps changing is an enqueue failure, never a 202 claiming this event was safely coalesced.
 		if (repairs >= SEMANTIC_REPAIR_LIMIT) throw semanticStateError("semantic-window-repair-contended");
-		if (owner.state === "completed") await releaseCompletedSemanticWindow(queue, opts.deduplication.id, added.id, owner.rawResult);
+		if (owner.state === "completed") await releaseCompletedSemanticWindow(queue, opts.deduplication.id, added.id, owner.rawResult, owner.at);
 		// An expired/replaced key or a failed compare also asks add again; it may now be this event's turn, or a
 		// different live job may own the key. No bespoke insertion and no deletion of the delivery's job hash.
 	}

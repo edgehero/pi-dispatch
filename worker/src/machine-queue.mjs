@@ -12,7 +12,7 @@
  *
  * The keys and fields are BullMQ's (bullmq-internals.mjs, pinned against the installed one by machine-queue's test).
  */
-import { DELAYED_SCORE_SHIFT, JOB_FIELD, QUEUE_KEY, isSchedulerJobId, queueKey, semanticWindowKeyOf } from "./bullmq-internals.mjs";
+import { DELAYED_SCORE_SHIFT, JOB_CAME_FROM, JOB_FIELD, JOB_WENT_TO, QUEUE_KEY, isSchedulerJobId, queueKey, semanticWindowKeyOf } from "./bullmq-internals.mjs";
 import { pausedRunKey } from "./question-pause-store.mjs";
 
 /** A queue's keys all begin with its key of no type. */
@@ -21,9 +21,12 @@ const NO_TYPE = "";
 const WINDOW = semanticWindowKeyOf({ toKey: (type) => type }, "");
 /** What a queue holds beside its jobs, as BullMQ's obliterate removes it. */
 const REST = ["events", "delay", "stalled-check", "stalled", "id", "pc", "marker", "meta", "limiter", "metrics:completed", "metrics:completed:data", "metrics:failed", "metrics:failed:data"];
+/** How long BullMQ refuses to remove an id that a job left behind: whoever read the job there before it went removes nothing by it. */
+const LEFT_HELD_MS = 60_000;
 const JOB_REST = [":logs", ":dependencies", ":processed", ":failed", ":unsuccessful"];
 
-// KEYS: from's base, to's base, the word that this job waited paused on each. ARGV: id, data ("" as it is), why it ends ("" where it goes on), now, "1" where the same id is the same run.
+// KEYS: from's base, to's base, the word that this job waited paused on each. ARGV: id, data ("" as it is), why it ends ("" where it goes on), now, "1" where the same id is the same run,
+// "1" where `from` goes on and its id stays known there.
 const MOVE = `-- machine-move
 local from, to, id = KEYS[1], KEYS[2], ARGV[1]
 local job, there = from .. id, to .. id
@@ -38,6 +41,7 @@ if same and ARGV[5] ~= '1' then
   if over and born then
     redis.call('DEL', there)
     redis.call('ZREM', to .. '${QUEUE_KEY.completed}', id)
+    redis.call('DEL', there .. ':lock')
     same = false
   end
 end
@@ -47,25 +51,56 @@ local begun = redis.call('LREM', from .. 'active', 0, id)
 if n + begun == 0 then return 'ended' end
 redis.call('SREM', from .. 'stalled', id)
 local rest = { '${JOB_REST.join("', '")}' }
+local window = redis.call('HGET', job, '${JOB_FIELD.dedupId}')
+local function known()
+  if ARGV[6] ~= '1' then return end
+  redis.call('HSET', job, '${JOB_FIELD.name}', redis.call('HGET', there, '${JOB_FIELD.name}') or '', '${JOB_FIELD.data}', '{}', 'opts', '{}', '${JOB_FIELD.timestamp}', redis.call('HGET', there, '${JOB_FIELD.timestamp}') or ARGV[4], '${JOB_FIELD.finished}', ARGV[4])
+  -- A receiver finds this id by its window. It follows the word of where the job went; one of an earlier release reads a job that is over.
+  redis.call('HSET', job, '${JOB_WENT_TO}', to)
+  if window then redis.call('HSET', job, '${JOB_FIELD.dedupId}', window, '${JOB_FIELD.result}', 'null') end
+  redis.call('SET', job .. ':lock', 'moved', 'PX', ${LEFT_HELD_MS})
+  redis.call('ZADD', from .. '${QUEUE_KEY.completed}', ARGV[4], id)
+end
 if same then
   redis.call('DEL', job)
   for _, r in ipairs(rest) do redis.call('DEL', job .. r) end
   redis.call('DEL', KEYS[3])
+  known()
   return 'moved'
 end
 redis.call('RENAME', job, there)
 if redis.call('EXISTS', KEYS[3]) == 1 then redis.call('RENAME', KEYS[3], KEYS[4]) end
 for _, r in ipairs(rest) do if redis.call('EXISTS', job .. r) == 1 then redis.call('RENAME', job .. r, there .. r) end end
 redis.call('HDEL', there, '${JOB_FIELD.schedulerKey}')
-local window = redis.call('HGET', there, '${JOB_FIELD.dedupId}')
-if window and redis.call('GET', from .. '${WINDOW}' .. window) == id then redis.call('RENAMENX', from .. '${WINDOW}' .. window, to .. '${WINDOW}' .. window) end
+local came = redis.call('HGET', there, '${JOB_CAME_FROM}')
+-- The ids it left on its way name the queue it is on now.
+for left in string.gmatch(came or '', '%S+') do
+  if left ~= to and redis.call('HEXISTS', left .. id, '${JOB_WENT_TO}') == 1 then redis.call('HSET', left .. id, '${JOB_WENT_TO}', to) end
+end
+-- Whoever stays known on this queue is told of every later step, also when no window is open any more: a dated job waits longer than one.
+if ARGV[6] == '1' and not string.find(' ' .. (came or '') .. ' ', ' ' .. from .. ' ', 1, true) then
+  redis.call('HSET', there, '${JOB_CAME_FROM}', (came and came .. ' ' or '') .. from)
+end
+if window and redis.call('GET', from .. '${WINDOW}' .. window) == id then
+  local ttl = redis.call('PTTL', from .. '${WINDOW}' .. window)
+  if ARGV[6] == '1' and ttl > 0 then
+    -- The receiver goes on placing the same issue there: another event for it joins this job, which knows by the ids it left which windows end with it.
+    redis.call('SET', to .. '${WINDOW}' .. window, id, 'PX', ttl, 'NX')
+  else
+    redis.call('RENAMENX', from .. '${WINDOW}' .. window, to .. '${WINDOW}' .. window)
+  end
+end
 if ARGV[2] ~= '' then redis.call('HSET', there, '${JOB_FIELD.data}', ARGV[2]) end
 if begun > 0 and redis.call('HEXISTS', there, '${JOB_FIELD.deferredFailure}') == 0 then redis.call('HSET', there, '${JOB_FIELD.deferredFailure}', ARGV[3], '${JOB_FIELD.stalls}', '1') end
 if not score then score = math.min(tonumber(ARGV[4]), tonumber(redis.call('HGET', there, '${JOB_FIELD.timestamp}')) or 0) * ${DELAYED_SCORE_SHIFT} end
 redis.call('ZADD', to .. '${QUEUE_KEY.delayed}', score, id)
 local first = redis.call('ZRANGE', to .. '${QUEUE_KEY.delayed}', 0, 0, 'WITHSCORES')
 redis.call('ZADD', to .. 'marker', tonumber(first[2]) / ${DELAYED_SCORE_SHIFT}, '1')
+known()
 return 'moved'`;
+
+const FREE = `-- machine-windows
+for i = 1, #KEYS do if redis.call('GET', KEYS[i]) == ARGV[1] then redis.call('DEL', KEYS[i]) end end`;
 
 // The same id again is the same delivery: it stays known for as long as it would have been, by the time it ended.
 const CARRY = `-- machine-carry
@@ -78,6 +113,19 @@ for i = 1, #ARGV do
     if redis.call('EXISTS', KEYS[1] .. id .. ':logs') == 1 then redis.call('RENAME', KEYS[1] .. id .. ':logs', KEYS[2] .. id .. ':logs') end
     redis.call('ZADD', KEYS[2] .. set, score, id)
     redis.call('ZREM', KEYS[1] .. set, id)
+    -- A finished job may still hold a window where it came from: the ids it left there name the queue it is on now.
+    local came = redis.call('HGET', KEYS[2] .. id, '${JOB_CAME_FROM}')
+    for left in string.gmatch(came or '', '%S+') do
+      if left ~= KEYS[2] and redis.call('HEXISTS', left .. id, '${JOB_WENT_TO}') == 1 then redis.call('HSET', left .. id, '${JOB_WENT_TO}', KEYS[2]) end
+    end
+    -- An id a job left here goes along too: the job, wherever it is, knows this queue by its new name from now on.
+    local went = redis.call('HGET', KEYS[2] .. id, '${JOB_WENT_TO}')
+    local knows = went and redis.call('HGET', went .. id, '${JOB_CAME_FROM}')
+    if knows then
+      local names = {}
+      for left in string.gmatch(knows, '%S+') do names[#names + 1] = left == KEYS[1] and KEYS[2] or left end
+      redis.call('HSET', went .. id, '${JOB_CAME_FROM}', table.concat(names, ' '))
+    end
     carried = carried + 1
   end
 end
@@ -111,8 +159,28 @@ return 0`;
 
 const base = (queue) => (typeof queue?.toKey === "function" ? queue.toKey(NO_TYPE) : queueKey(queue?.name, NO_TYPE));
 
-/** One job in line, or one whose worker is gone, from `from` to `to`: `moved`, `gone`, `ended`, `locked` (somebody runs it) or `taken`. */
-export const moveOne = (redis, from, to, id, { data = null, over = "", now = Date.now(), sameRun = false } = {}) => redis.eval(MOVE, 4, base(from), base(to), pausedRunKey(from.name, id), pausedRunKey(to.name, id), id, data === null ? "" : JSON.stringify(data), over, String(now), sameRun ? "1" : "0");
+/**
+ * One job in line, or one whose worker is gone, from `from` to `to`: `moved`, `gone`, `ended`, `locked` (somebody runs it) or `taken`.
+ * `known` where `from` stays in use (issue #1715): the receiver chooses that same queue for the same delivery sent again, so its id stays
+ * known there, as `KNOWN` makes one of a queue that goes, and in the one step that takes the job away. `leftBehind` (bullmq-internals.mjs) tells one apart.
+ */
+export const moveOne = (redis, from, to, id, { data = null, over = "", now = Date.now(), sameRun = false, known = false } = {}) => redis.eval(MOVE, 4, base(from), base(to), pausedRunKey(from.name, id), pausedRunKey(to.name, id), id, data === null ? "" : JSON.stringify(data), over, String(now), sameRun ? "1" : "0", known ? "1" : "0");
+
+/**
+ * For a job that is taken out of line: `await windowsLeft(redis, queue, job)` before it goes, and the function it answers after. BullMQ frees the
+ * duplicate window on the queue a job is on; one that was moved here left the same window on the queue it came from (`moveOne`), where the next
+ * event for that issue would join a job that is no more. Never throws: at the worst that window ends by itself, within its ten minutes.
+ */
+export async function windowsLeft(redis, queue, job) {
+	const none = async () => {};
+	if (typeof job?.deduplicationId !== "string" || typeof redis?.hget !== "function" || typeof redis.eval !== "function") return none;
+	try {
+		const came = await redis.hget(base(queue) + job.id, JOB_CAME_FROM);
+		if (typeof came !== "string" || came === "") return none;
+		const keys = came.split(" ").map((from) => from + WINDOW + job.deduplicationId);
+		return () => Promise.resolve().then(() => redis.eval(FREE, keys.length, ...keys, job.id)).then(() => {}, () => {});
+	} catch { return none; }
+}
 
 /** The schedules of a queue nobody reads any more, each with its next run. */
 export async function endSchedules(queue) {

@@ -1,23 +1,23 @@
 /**
- * What a machine has and what is left of it (issue #1361, the WorkHost card): its room, its last seven days and its disk (issue #1422).
+ * What a machine has and what is left of it (issue #1715, the WorkHostCalm card): its room and its last seven days, each short on the page
+ * (`hostRoomShort`, `hostWeekShort`) and whole one press behind it (`hostRoom`, `hostWeek`). Its disk is in `host-disk.mjs`.
  *
  * ROOM IS THE MACHINE'S OWN COUNT. The whole of its budget and what is promised come from its row; what the promise is made of (jobs,
  * sandboxes that wait paused, leftovers) from the row's list of jobs, and only where that list is whole. An always-on automation's share
  * is off the budget before any of it. THE WEEK is the seven-day fold Spend draws (`insights-assembly.mjs`), read once a page load; its
- * hours are drawn here in blocks of six, and an hour with no history is neither busy nor idle. THE DISK is the machine's own last look
- * (`machine-view.mjs`): a part it did not measure leaves the split unknown, and never a zero.
+ * hours are drawn here in blocks of six, and an hour with no history is neither busy nor idle.
  */
-import { bytesWords, keptLine, unreadDiskWords } from "@edgehero/pi-dispatch/disk-doctor";
+import { durationText } from "@edgehero/pi-dispatch/capacity-cli";
 import { projectBudgetRow } from "@edgehero/pi-dispatch/host-budget";
-import { disksOf, holdUnmeasured } from "../../machine-view.mjs";
-import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { BEAT_FRESH_MS, ageText, beatAgeOf, plural, rowLastSeen, timeHtml, utcText } from "./common.mjs";
-import { acts, list, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
-import { LEFT_OUT_TEXT, askBlocked, ask, blockedNote, byHand, fold, line, machineOf, nameOf, notSaid, pullImage, readOf, says, settingsHref } from "./machine-parts.mjs";
+import { BEAT_FRESH_MS, ageText, beatAgeOf, plural, rowLastSeen, utcText } from "./common.mjs";
+import { budgetRow } from "./fleet.mjs";
+import { list, moreLink, note, operatorOf, runLink, tableOf } from "./fleet-parts.mjs";
+import { ptagHtml } from "./frame.mjs";
+import { LEFT_OUT_TEXT, fold, line, machineOf, nameOf, notSaid, says, settingsHref } from "./machine-parts.mjs";
 import { hostResidentsFact } from "./residents.mjs";
 
 const num = (n) => (n !== null && n !== undefined && n !== "" && Number.isFinite(Number(n)) ? Number(n) : null);
@@ -72,6 +72,18 @@ function shareText(view, h) {
   return rules.map((r) => [r.hostShare === null ? null : `${r.id} at most ${r.hostShare}% of it`, Number(r.minJobs) > 0 ? `${r.hostShare === null ? `${r.id} ` : ""}keeps room for ${plural(Number(r.minJobs), "job")}` : null].filter((x) => x !== null).join(", ")).join("; ");
 }
 
+/** `p-whc-room`: what is promised to jobs of its memory and of its CPU, a bar each. */
+export function hostRoomShort(view) {
+  const h = machineOf(view);
+  if (h === null) return html``;
+  const bars = [budgetRow(h, "Memory", "budgetMemMiB", "usedMemMiB", 1024, "GiB", "promised to jobs"), budgetRow(h, "CPU", "budgetCpuCenti", "usedCpuCenti", 100, "cores", "promised to jobs")].filter((x) => x !== null);
+  return wfCard({
+    title: "Room", end: html`<a class="link" href="#p-whc-room-open">How it is set</a>`,
+    body: bars.length > 0 ? bars : note(view.role === "agent" ? `Not known: its budget is ${LEFT_OUT_TEXT}.` : "Not known: its worker does not publish its budget, or not yet."),
+  });
+}
+
+/** `p-whc-room-open`, behind How it is set: the split over jobs, paused, leftover and free, and where each budget comes from. */
 export function hostRoom(view) {
   const h = machineOf(view);
   if (h === null) return html``;
@@ -114,7 +126,7 @@ export function hostRoom(view) {
   const mode = (key) => (h[DIMENSIONS[key].budget] === "off" ? "off" : h.budgetFrom?.[DIMENSIONS[key].mode] ?? null);
   const how = [...new Set(["memory", "cpu"].map(mode).filter((m) => m !== null))].map((m) => ({ auto: "auto", value: "by hand", off: "off" })[m] ?? m);
   return wfCard({
-    title: "Room",
+    title: "How its room is set", end: operatorOf(view) ? html`<a class="link" href="${settingsHref(h.name)}#p-whsc-f2">Change</a>` : null,
     body: html`<div class="wf-stats">${slotStat}${budgetStat("memory")}${budgetStat("cpu")}</div>${rows.length > 0 ? tableOf("What its room is promised to", [{ name: "What" }, ...["Jobs", "Paused", "Leftover", "Free"].map((words) => ({ words, num: true }))], rows) : whole || last ? null : note("What it is promised to is not known: its list of jobs was not published whole.")}${paused.length > 0 && !last ? says(null, null, html`<b>${plural(paused.length, "sandbox waits", "sandboxes wait")} for an answer</b> and ${paused.length === 1 ? "keeps" : "keep"} ${keeps > 0 ? `${round(keeps / 1024)} GiB, and no slot or CPU` : "no slot, CPU or memory: it sleeps on disk"}. A nearly full disk closes ${paused.length === 1 ? "it" : "them"}, and so does a stop of the worker. ${paused.length === 1 ? "Its question stays" : "Their questions stay"} open either way.`) : null}${paused.length > 0 && operatorOf(view) ? html`<a class="link" href="${hrefOf("sandboxes")}#p-wsbc-paused">Every sandbox that waits</a>` : null}${fold("How the budget is set", how.length === 0 ? null : how.join(" and "), html`${props([
       ["Memory", budgetSetText(h, "memory", notSaid(view))],
       ["CPU", budgetSetText(h, "cpu", notSaid(view))],
@@ -150,108 +162,73 @@ function weekChart(cap, host, buckets) {
   const y = (n) => 96 - (Math.min(n, top) / top) * 84.7;
   const at = (n) => ui.svgNum(n, 0, 96);
   const x = (i, more = 0) => ui.svgNum(i * 12 + 1 + more, 0, 336);
-  return html`<svg class="hw" viewBox="0 0 336 96" role="img" aria-label="Slots in use, by six hours, over 7 days from ${utcText(cap.window.fromMs)}. The most at once was ${most}${slots === null ? null : ` of ${slots}`}.">${blocks.map((b, i) => (b === null ? html`<rect class="hw-none" x="${x(i)}" y="4" width="10" height="92"/>` : html`<rect class="hw-bar" x="${x(i)}" y="${at(y(b.average))}" width="10" height="${at(96 - y(b.average))}"/>${b.peak > 0 ? html`<line class="hw-peak" x1="${x(i)}" x2="${x(i, 10)}" y1="${at(y(b.peak))}" y2="${at(y(b.peak))}"/>` : null}`))}${slots === null ? null : html`<line class="hw-slots" x1="0" x2="336" y1="${at(y(slots))}" y2="${at(y(slots))}"/>`}</svg><p class="wf-sys__l hw-key"><span><span class="hw-k hw-k--bar"></span>average in use</span><span><span class="hw-k hw-k--peak"></span>most at once</span>${slots === null ? null : html`<span><span class="hw-k hw-k--slots"></span>all ${plural(slots, "slot")}</span>`}<span><span class="hw-k hw-k--none"></span>no history</span></p>`;
+  return html`<svg class="hw" viewBox="0 0 336 96" role="img" aria-label="Slots in use, by six hours, over 7 days from ${utcText(cap.window.fromMs)}. The most at once was ${most}${slots === null ? null : ` of ${slots}`}.">${blocks.map((b, i) => (b === null ? html`<rect class="hw-none" x="${x(i)}" y="4" width="10" height="92"/>` : html`<rect class="hw-bar" x="${x(i)}" y="${at(y(b.average))}" width="10" height="${at(96 - y(b.average))}"/>${b.peak > 0 ? html`<line class="hw-peak" x1="${x(i)}" x2="${x(i, 10)}" y1="${at(y(b.peak))}" y2="${at(y(b.peak))}"/>` : null}`))}${slots === null ? null : html`<line class="hw-slots" x1="0" x2="336" y1="${at(y(slots))}" y2="${at(y(slots))}"/>`}</svg>`;
 }
+const weekKey = (slots) => html`<p class="wf-sys__l hw-key"><span><span class="hw-k hw-k--bar"></span>average in use</span><span><span class="hw-k hw-k--peak"></span>most at once</span>${slots === null ? null : html`<span><span class="hw-k hw-k--slots"></span>all ${plural(slots, "slot")}</span>`}<span><span class="hw-k hw-k--none"></span>no history</span></p>`;
 const JOBS_ALONE = "Jobs only: an always-on automation is in none of these numbers, and a machine busy with other work reads as idle.";
 
-export function hostWeek(view) {
+/** The page's one read of the week: the report, this machine's part of it, and why there are no facts to draw (null where there are). */
+function weekOf(view) {
   const cap = view.data?.hostCapacity;
   const host = cap?.hosts?.[0] ?? null;
-  const title = "Last 7 days";
-  const end = html`<a class="link" href="${hrefOf("insights-capacity")}">Every machine</a>`;
-  const byCli = () => (operatorOf(view) ? ui.fallback([["pi-dispatch", "capacity", "--host", nameOf(view), "--since", "7d"]], { host: "The same report in a terminal, where --since takes another window." }) : null);
   // Issue #962: a report that names no such machine says that none is kept only where the registry and the fleet's mirror both answered.
   const none = cap !== null && typeof cap === "object" && !cap.unreachable && cap.sourcesRead === true && Array.isArray(cap.hosts) && cap.hosts.length === 0;
   const facts = host?.facts ?? null;
+  const buckets = list(host?.buckets);
+  const windowMs = Number(cap?.window?.toMs) - Number(cap?.window?.fromMs);
+  return {
+    cap, host, facts, buckets, windowMs, drawn: Number.isFinite(windowMs) && windowMs > 0 && Number(cap.window.bucketMs) > 0 && buckets.length > 0,
+    why: facts !== null ? null : host?.notShared ?? (host?.empty || none ? HOST_CAPACITY_WORDS.none : HOST_CAPACITY_WORDS.unread),
+  };
+}
+const waitOf = (facts, which) => new RegExp(`${which}\\s+([^,(]+)`).exec(facts?.wait ?? "")?.[1]?.trim() ?? null;
+
+/** The most projects the short week draws; its numbers have the others. */
+export const WEEK_PROJECTS = 4;
+/** `p-whc-week`: how many slots were in use, how long a job waited for one, the week drawn, and the hours its jobs ran by project. */
+export function hostWeekShort(view) {
+  const { cap, host, facts, buckets, drawn, why } = weekOf(view);
+  const title = "Last 7 days";
+  const end = html`<a class="link" href="#p-whc-week-open">In numbers</a><a class="link" href="${hrefOf("insights-capacity")}">Every machine</a>`;
+  if (facts === null) return wfCard({ title, end, body: note(why) });
+  const s = view.data?.snapshot ?? null;
+  const known = facts.avg !== undefined && facts.avg !== null;
+  const wait = waitOf(facts, "p95");
+  const rows = list(host.projectMs);
+  const most = Math.max(1, ...rows.map((r) => r.runMs));
+  const name = (r) => (r.others !== undefined ? plural(r.others, "other") : r.project === null ? "no project" : ptagHtml(r.project, s));
+  const bar = (r) => html`<svg class="mb" height="8" aria-hidden="true"><rect class="mb__t" width="100%" height="8" rx="4"/><rect class="mb__f--run" width="${ui.svgNum((r.runMs / most) * 100, 0, 100, 1)}%" height="8" rx="4"/></svg>`;
+  return wfCard({
+    title, end,
+    body: html`<p class="hs"><span><b>${!known ? "Not known" : facts.slots === null || facts.slots === undefined ? facts.avg : `${facts.avg} of ${facts.slots}`}</b> slots in use${known && (cap?.truncated || host?.truncated || (facts.missing ?? null) !== null) ? ", where its history is known" : null}</span><span><b>${wait ?? (view.role === "agent" ? "Not known" : "Not recorded")}</b> wait for one</span></p>${drawn ? html`${weekChart(cap, host, buckets)}<p class="hx"><span>7 days ago</span><span>now</span></p>` : null}${rows.length === 0 ? null : html`<ul class="hp" aria-label="Hours its jobs ran, by project">${rows.slice(0, WEEK_PROJECTS).map((r) => html`<li>${name(r)}${bar(r)}<b>${durationText(r.runMs)}</b></li>`)}</ul>${moreLink(rows.length - WEEK_PROJECTS, "#p-whc-week-open")}`}`,
+  });
+}
+
+/** `p-whc-week-open`, behind In numbers: how long it was busy, idle or without history, what these numbers rest on, and the report's command. */
+export function hostWeek(view) {
+  const { cap, host, facts, buckets, windowMs, drawn, why } = weekOf(view);
+  const title = "Last 7 days, in numbers";
+  const end = html`<a class="link" href="${hrefOf("insights-capacity")}">Every machine</a>`;
+  const byCli = () => (operatorOf(view) ? ui.fallback([["pi-dispatch", "capacity", "--host", nameOf(view), "--since", "7d"]], { host: "The same report in a terminal, where --since takes another window." }) : null);
   const leaves = [...(cap?.truncated || host?.truncated ? ["The history was cut short; the time before it is no history."] : []), ...list(cap?.coverage), ...list(host?.caveats), ...(typeof host?.notes === "string" ? [host.notes] : [])];
   const leavesOut = leaves.length === 0 ? null : fold("What these numbers rest on", null, html`<ul class="wf-next">${leaves.map((line) => html`<li>${ui.mark()}<span>${line}</span></li>`)}</ul>`);
-  if (facts === null) return wfCard({ title, end, body: html`${note(host?.notShared ?? (host?.empty || none ? HOST_CAPACITY_WORDS.none : HOST_CAPACITY_WORDS.unread))}${leavesOut}${byCli()}` });
+  if (facts === null) return wfCard({ title, end, body: html`${note(why)}${leavesOut}${byCli()}` });
   // An agent's copy holds the hours and not the report's own words, so what only those say is said to be left out (`notSaid`).
   const agent = view.role === "agent", noted = agent ? LEFT_OUT_TEXT : "not recorded";
-  const windowMs = Number(cap.window?.toMs) - Number(cap.window?.fromMs);
-  const buckets = list(host.buckets);
-  const drawn = Number.isFinite(windowMs) && windowMs > 0 && Number(cap.window.bucketMs) > 0 && buckets.length > 0;
   const total = (key) => buckets.reduce((n, b) => n + Math.max(0, Number(b[key]) || 0), 0);
   const share = (ms) => `${Math.round(Math.max(0, Math.min(1, ms / windowMs)) * 100)}% of the time`;
-  const p = (which) => new RegExp(`${which}\\s+([^,(]+)`).exec(facts.wait ?? "")?.[1]?.trim() ?? null;
+  const p = (which) => waitOf(facts, which);
   const plain = (text, lead) => (typeof text === "string" ? text.replace(new RegExp(`^${lead}:?\\s+`), "") : null);
   const promised = (text, lead) => { const t = plain(text, lead); return t === null ? noted : /^\d/.test(t) ? `${t} promised` : t; };
   const projects = list(facts.projects).map((line) => { const m = /^(.+?) (\d.*)$/.exec(line); return m ? [m[1], m[2]] : [line, ""]; });
   return wfCard({
     title, end,
-    body: html`<div class="wf-stats">${stat("In use on average", facts.avg === undefined || facts.avg === null ? "Not known" : facts.slots === null || facts.slots === undefined ? facts.avg : `${facts.avg} of ${facts.slots}`, facts.avg === undefined || facts.avg === null ? noted : "slots, where history is known")}${stat("Most at once", facts.peak === undefined || facts.peak === null ? "Not known" : `${facts.peak}`, facts.full === null || facts.full === undefined ? `how long it was full is ${agent ? LEFT_OUT_TEXT : "not known"}` : `full for ${facts.full} of the time known`)}${stat("Wait for a slot", p("p95") ?? (agent ? "Not known" : "Not recorded"), p("p95") === null ? (agent ? LEFT_OUT_TEXT : "no run says it") : `95 of 100 waited less${p("p50") === null ? "" : `, half less than ${p("p50")}`}`)}</div>${drawn ? weekChart(cap, host, buckets) : null}${props([
+    body: html`<div class="wf-stats">${stat("In use on average", facts.avg === undefined || facts.avg === null ? "Not known" : facts.slots === null || facts.slots === undefined ? facts.avg : `${facts.avg} of ${facts.slots}`, facts.avg === undefined || facts.avg === null ? noted : "slots, where history is known")}${stat("Most at once", facts.peak === undefined || facts.peak === null ? "Not known" : `${facts.peak}`, facts.full === null || facts.full === undefined ? `how long it was full is ${agent ? LEFT_OUT_TEXT : "not known"}` : `full for ${facts.full} of the time known`)}${stat("Wait for a slot", p("p95") ?? (agent ? "Not known" : "Not recorded"), p("p95") === null ? (agent ? LEFT_OUT_TEXT : "no run says it") : `95 of 100 waited less${p("p50") === null ? "" : `, half less than ${p("p50")}`}`)}</div>${drawn ? html`${weekChart(cap, host, buckets)}${weekKey(num(host.slots))}` : null}${props([
       ["Busy", drawn ? share(total("busyMs")) : facts.busy ?? "not known"],
       ["Idle", drawn ? share(Math.max(0, total("coveredMs") - total("busyMs"))) : facts.idle ?? "not known"],
       ["No history", drawn ? share(Math.max(0, windowMs - total("coveredMs"))) : facts.missing ?? "none missing"],
       ["Memory", promised(facts.memory, "memory")],
       ["CPU", `${promised(facts.cpu, "CPU")}${typeof facts.cpuUsed === "string" ? `; ${facts.cpuUsed} used` : ""}`],
     ])}${projects.length > 0 ? fold("By project", "hours its jobs ran", props(projects)) : null}${leavesOut}${note(`${JOBS_ALONE} Read once, when this page opens.`)}${byCli()}`,
-  });
-}
-
-// ---- its disk ----------------------------------------------------------------------------------------------------------------
-
-const USES = Object.freeze({ "build-cache": "Build cache", sandboxes: "Kept sandboxes", "job-images": "Job images", "run-files": "Files of runs", valkey: "Valkey" });
-/** Why the rest of a part stays, in the settings and counts of the record itself. */
-function staysWhy(disk, id) {
-  if (id === "build-cache") return `used in the last ${plural(disk.settings.cacheHours, "hour")}`;
-  if (id === "sandboxes") return "pinned, or a question is open on it";
-  if (id === "run-files") return "the daily sweep takes what is past its time";
-  if (id === "valkey") return "the queue and its history";
-  const kept = Object.entries(disk.images?.kept ?? {}).filter(([, n]) => n > 0);
-  return disk.imagesUnread ? unreadDiskWords(disk.imagesUnread) : kept.length === 0 ? "none stays" : kept.map(keptLine).join("; ");
-}
-const WHERE = Object.freeze({ jobs: "the jobs", sandboxes: "the kept sandboxes", logs: "the logs", artifacts: "the kept files", checkpoints: "the checkpoints of durable runs", docker: "Docker", podman: "Podman" });
-const diskName = (d, i, of) => (of === 1 ? null : d.ids.includes("docker") ? "Docker's own disk" : `The disk of ${listed(d.ids.map((id) => WHERE[id] ?? id))}`);
-
-function diskBar(split) {
-  const gb = (n) => Math.max(0, n / 1e9);
-  const rows = [["other", split.other], ["keep", split.keep], ["may", split.may], ["free", split.free]];
-  const total = rows.reduce((n, [, v]) => n + gb(v), 0);
-  if (!(total > 0)) return null;
-  // Shares of a fixed width: a bar's own numbers may be any size, and svgNum holds each to its range.
-  let at = 0;
-  const rects = rows.map(([kind, v]) => { const w = (gb(v) / total) * 460; const out = html`<rect class="wdk-${kind}" x="${ui.svgNum(at, 0, 460)}" y="0" width="${ui.svgNum(w, 0, 460)}" height="20"/>`; at += w; return out; });
-  const words = [["other", "other files on this machine"], ["keep", "pi-dispatch keeps"], ["may", split.least ? "pi-dispatch may remove, or more" : "pi-dispatch may remove"], ["free", "free"]];
-  return html`<svg class="wdk-bar" viewBox="0 0 460 20" preserveAspectRatio="none" role="img" aria-label="${bytesWords(split.other)} of other files, ${bytesWords(split.keep)} that pi-dispatch keeps, ${bytesWords(split.may)} it may remove, ${bytesWords(split.free)} free">${rects}</svg><ul class="wdk-key">${words.map(([kind, text]) => html`<li><span class="wdk-dot wdk-dot--${kind}"></span><b>${bytesWords(split[kind])}</b> ${text}</li>`)}</ul>`;
-}
-
-const DISK_STATE = Object.freeze({
-  cleaning: "It cleans up now.", "nothing-left": "Its last clean-up found nothing more that it may remove.", off: "It does not clean up by itself: every mark is set to 0.",
-});
-/** What its last clean-up took, or null for none. */
-function lastClean(view, last) {
-  if (!last) return null;
-  const took = [last.sandboxes > 0 ? plural(last.sandboxes, "sandbox", "sandboxes") : null, last.images > 0 ? plural(last.images, "job image") : null, last.cacheBytes > 0 ? `${bytesWords(last.cacheBytes)} of build cache` : null].filter((x) => x !== null);
-  return note(html`Its last clean-up, ${timeHtml(last.at, view.now)}, took ${took.length === 0 ? "nothing" : listed(took)}.`);
-}
-
-export function hostDisk(view) {
-  const disk = readOf(view).disk;
-  const name = nameOf(view);
-  const title = "Disk";
-  if (disk === undefined) return view.role === "agent" || view.data?.machine === undefined ? wfCard({ title, body: note("Its disk is not shown here.") }) : html``;
-  if (disk?.unread) return wfCard({ title, body: note("Not known: what the machine says of its disk could not be read. The next refresh tries again.") });
-  if (disk === null) return machineOf(view) === null ? html`` : wfCard({ title, body: html`${note(`Not known: ${name}'s worker does not publish its disk. A release that cleans up by itself does.`)}${blockedNote(view)}` });
-  const disks = disksOf(disk);
-  const old = view.now - disk.at > 30 * 60_000;
-  const parts = disks.map((d, i) => {
-    const called = diskName(d, i, disks.length);
-    const free = !d.read ? html`<p class="wdk-n">${d.unmeasured ? "Not measured: Docker has no image left to measure with" : "Its free space was not measured"}</p>` : html`<p class="wdk-n"><b>${bytesWords(d.free)} free</b>${d.total === null ? null : ` of ${bytesWords(d.total)}`}</p>`;
-    const rows = list(d.uses).filter((r) => r.id !== "docker-other").map((r) => {
-      const more = r.id === "run-files" ? "not counted" : r.removable === null ? "not known" : r.removable === 0 ? "nothing" : bytesWords(r.removable);
-      return [html`<b>${USES[r.id] ?? "A part this console does not know"}</b>`, r.bytes === null ? "not measured" : bytesWords(r.bytes), more, staysWhy(disk, r.id)];
-    });
-    return html`${called === null ? null : html`<h3 class="wf-h3">${called}</h3>`}${free}${d.split === null ? (d.read && d.uses !== null ? note("What takes the rest is not known: a part of it was not measured.") : null) : diskBar(d.split)}${rows.length === 0 ? null : tableOf(called ?? title, ["What", { words: "Uses", num: true }, { words: "May remove", num: true }, "Why the rest stays"], rows)}`;
-  });
-  const held = disk.hold === null ? null : disks.filter((d) => d.held);
-  const noImage = holdUnmeasured(disk);
-  const hold = held === null ? null : noImage
-    ? says("attention", ui.mark("fix"), html`<b>No new job starts here, and a clean-up cannot end it.</b> Docker has no image left, so how full its disk is cannot be measured. Pull the job image: the next look measures it again.`)
-    : says("attention", ui.mark("fix"), html`<b>No new job starts here.</b> ${held.map((d) => { const called = disks.length === 1 ? "Its disk" : diskName(d, 0, 2); return !d.read ? `The free space of ${called.replace(/^(?=Its|The)./, (c) => c.toLowerCase())} could not be measured at the last look.` : d.marks === null ? null : `${called} has ${bytesWords(d.free)} left; jobs start again at ${bytesWords(d.marks.again)}.`; }).filter((x) => x !== null).join(" ")} Running jobs finish. It cleans up by itself, and so does Free space now.`);
-  const clean = noImage ? pullImage(view) : ask(view, "host-disk-clean", "Free space now", { icon: "clock" });
-  return wfCard({
-    title, sub: html`Measured ${timeHtml(disk.at, view.now)}`,
-    body: html`${hold}${old ? note("That is long ago for a look it takes every few minutes, so it may not be so any more.") : null}${disk.usage === null ? note("What takes the room was not measured yet.") : null}${parts}${DISK_STATE[disk.state] ? note(DISK_STATE[disk.state]) : null}${disk.imagesUnread ? note(`No image goes now: ${unreadDiskWords(disk.imagesUnread)}.`) : null}${lastClean(view, disk.last)}${acts([clean, operatorOf(view) && machineOf(view) !== null ? html`<a class="link" href="${settingsHref(name)}#p-wdk-alone">When it cleans up by itself</a>` : null])}${askBlocked(view) === null ? null : blockedNote(view)}`,
   });
 }

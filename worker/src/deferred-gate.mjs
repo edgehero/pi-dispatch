@@ -36,7 +36,7 @@ import { DEFERRED_START_INVALID_COMMENT, DEFERRED_START_UNREADABLE_COMMENT, date
 import { semanticItemOfId } from "./forges.mjs";
 import { jobIsLive, lostJobsOf } from "./host-lost.mjs";
 import { cronJobId } from "./trigger-identity.mjs";
-import { semanticWindowKeyOf } from "./bullmq-internals.mjs";
+import { MOVES_FOLLOWED, leftBehind, queueJobWentTo, readSemanticWindowOwner, semanticWindowKeyOf } from "./bullmq-internals.mjs";
 import { afterHolds, waitBackoffMs } from "./wait-for.mjs";
 
 /** The re-read's first wait after a failed read of a wake, and the ceiling its backoff climbs to. */
@@ -63,6 +63,23 @@ export const DATED_SKEW_HOP_MAX_MS = 30_000;
 export const DATED_JOINED_ACTIVE_MAX = 500;
 
 /**
+ * `jobIsLive` by its id, for whoever holds a job's name and the queue it was on: false for one that is no more, true wherever it is under way.
+ * One that was given to another machine's queue left its id behind as a job that is over (issue #1715), and what names it follows a moment
+ * later, so the id is asked where it went. Null where it went on faster than it could be followed: that is not known, and never "gone".
+ */
+export async function jobIsLiveById(queue, jobId, queueNamed) {
+	let at = queue;
+	for (let moves = 0; moves <= MOVES_FOLLOWED; moves++) {
+		const held = await at.getJob(jobId);
+		if (held && (await jobIsLive(at, held))) return true;
+		const went = await queueJobWentTo(queue, jobId);
+		if ((went ?? queue.name) === at.name) return false;
+		at = went === null ? queue : queueNamed(went);
+	}
+	return null;
+}
+
+/**
  * The live undated job that carries a dated job's item and flow at its date, or null (start.mjs wires it as
  * `liveWindowOwner`): the plain window's owner when it is still queued or running, else a job of the same queue that
  * RUNS, or waits for its machine to run once more (issue #1422), whose semantic id is `dedupId`. The window lives ten minutes from the undated job's enqueue (and goes on a policy end),
@@ -75,6 +92,8 @@ export async function liveUndatedJob({ queue, job, dedupId }) {
 	if (typeof owner === "string" && owner !== "" && owner !== job?.id) {
 		const found = await queue.getJob(owner);
 		if (found && (await jobIsLive(queue, found))) return owner;
+		// It went to another machine's queue and left its id here (issue #1715): live is what it is there.
+		if (leftBehind(found) && (await readSemanticWindowOwner(queue, dedupId, owner)).state === "retained") return owner;
 	}
 	const running = await queue.getJobs(["active"], 0, DATED_JOINED_ACTIVE_MAX - 1);
 	const live = [...(running ?? []), ...(await lostJobsOf(queue))].find((other) => other?.deduplicationId === dedupId && other.id !== job?.id);

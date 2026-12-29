@@ -237,9 +237,9 @@ test("over a registry read in part a row it did not read is not counted, dated o
 test("the host page's headline over a registry read in part says the host is not known, never that it has no row (#1062)", async () => {
   const page = async (snapshot) => wordsOf((await renderPage("host", { query: { name: "hostz" }, session: OP, data: { page: "host", now: NOW, env: {}, snapshot }, readOnly: false, theme: null, maxStreams: 4 })).html);
   const part = await page(snap({ queue: partQueue(), hostsReadAt: NOW - 1_000 }));
-  assert.ok(part.includes("It was not read: nothing here says whether hostz is live."), part.slice(0, 800));
+  assert.ok(/It was not read .*Nothing here says whether hostz is live, late or gone\./.test(part), part.slice(0, 800));
   assert.ok(!part.includes("No machine of that name") && !part.includes("It is gone"));
-  assert.ok((await page(snap())).includes("No machine of that name."), "a whole read says so");
+  assert.ok((await page(snap())).includes("No machine of that name"), "a whole read says so");
 });
 
 // ---- /models ----------------------------------------------------------------------------------------------------------
@@ -552,6 +552,11 @@ const MARKS = Object.freeze({
     ["the waiting jobs", { snapshot: { ...READ.host.snapshot, waiting: { unreachable: true } } }],
     ["the doctor results", { snapshot: { ...READ.host.snapshot, doctor: { unreachable: "the doctor results could not be read" } } }],
   ],
+  // Issue #1715: a machine's disk, a page of its own.
+  "host-disk": [
+    ["the machine's disk record", { machine: { disk: { unread: true }, retired: null } }],
+    ["whether a machine with no row retired", { machine: { disk: null, retired: { unread: true } } }],
+  ],
 });
 
 test("dataUnread, by page: each read a page makes beside its snapshot marks the pill when it failed, and none does while it answered", () => {
@@ -633,7 +638,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fault", "fleet", "host", "host-add", "host-retire", "jobs", "overview", "parked", "project-home", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fault", "fleet", "host", "host-add", "host-disk", "host-retire", "jobs", "overview", "parked", "project-home", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {

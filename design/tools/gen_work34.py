@@ -173,12 +173,12 @@ GUIDES34 = lambda: {
        'Twelve parts explained how it works beside the talk itself.' + '\n\n' + BOUND, PCD('WorkAssistantPage')),
     'WorkUpgradeCalm': rd('System > Fleet > Upgrade, calm: how far is it, and why does it stand still?',
        '- **It stands still at build3** leads, with the reason and Open it, Go on, or End it and resume. It is not there while the upgrade goes on.\n- **One after the other**: a bar for each machine, from which release to which.\n- **Back to how it was** and **Yours to do**.\n- **Its other states** stand under the page on this card, never on it.',
-       panels_of('WorkUpgradeCalm'), 'What WorkUpgrade has today.',
-       'The reason stood in one paragraph with the way on.' + '\n\n' + BOUND, PCD('WorkUpgrade')),
+       panels_of('WorkUpgradeCalm'), 'As before: the upgrade\'s record in Valkey, the machine registry, each machine\'s worker, doctor and the run records. New in the record: when each machine began and when it was done.',
+       'The reason stood in one paragraph with the way on.' + '\n\n' + BOUND, BCD('WorkUpgrade', 1715, "Each machine's bar says when it began and how long it took, which an upgrade of an earlier release does not know.")),
     'WorkHostSettingsCalm': rd('System > Fleet > a machine > Settings, calm: how is it set, and is what runs on it well?',
        '- **What runs on it** leads: each service with its state and its button.\n- **What it is, How much it takes, What it keeps, What it holds**: a line for each setting with its value. Bold is set here, grey is as it comes. A line opens its field and its preview.\n- **Asked of it**: what the console asked its worker, and what came of it (#1293).\n- **Its other states** stand under the page on this card, never on it.',
-       panels_of('WorkHostSettingsCalm'), 'What WorkHostSettings has today.',
-       'Fourteen forms, each with a field and a button, for values that are read far more often than changed.' + '\n\n' + BOUND, PCD('WorkHostSettings')),
+       panels_of('WorkHostSettingsCalm'), 'As before: the machine\'s own settings and .env, read and written by its worker on request, its registry row, doctor\'s result and the last requests to it.',
+       'Fourteen forms, each with a field and a button, for values that are read far more often than changed.' + '\n\n' + BOUND, BCD('WorkHostSettings', 1715, "When its disk is cleaned is set on the disk's own page (WorkDiskCalm). A form opens on the page, at an address of its own.")),
 }
 
 if __name__ == "__main__":

@@ -57,6 +57,10 @@ import { answerConfigDigest, makeAnswerDraftStore } from "@edgehero/pi-dispatch/
 import { makeQuestionPauseStore } from "@edgehero/pi-dispatch/question-pause";
 import { makeQuestionStore } from "@edgehero/pi-dispatch/question-record";
 import { removeQueuedJob } from "@edgehero/pi-dispatch/cancel-state";
+import { hostMovingKey } from "@edgehero/pi-dispatch/machine-names";
+import { moveOne } from "../../worker/src/machine-queue.mjs";
+import { placedKey } from "../../worker/src/merge-gate-store.mjs";
+import { makeGoneMachines } from "../src/gone-machines.mjs";
 import { finishModelAttempt, modelAttemptIdOf, modelAttemptKey } from "@edgehero/pi-dispatch/model-attempts";
 import { MODEL_ATTEMPT_FINISHED_TTL_MS } from "@edgehero/pi-dispatch/retention";
 import { closeInbox, listInboxPublic, markState, readInbox, registerLive } from "@edgehero/pi-dispatch/steer-inbox";
@@ -166,6 +170,39 @@ function writeRecord(logsDir, record) {
 // ---- cancel held: every fleet queue ----
 
 const NOW_1360 = Date.parse("2026-12-24T09:00:00Z");
+
+test("a look at what waits for a machine first finishes a move that was cut short there (#1715)", live, async () => {
+  const v = await freshValkey();
+  try {
+    const was = await v.q("pi-jobs@mini1"), now = await v.q("pi-jobs");
+    for (const name of ["mini1", "mini2"]) await beat(v.redis, name, "b:local");
+    await was.add("github", { kind: "github", repo: "o/r" }, { jobId: "gh-cut" });
+    await v.redis.hset(hostMovingKey("mini1"), "gh-cut", now.name);
+    await v.redis.set(placedKey("cut"), JSON.stringify({ queue: was.name, jobId: "gh-cut", gen: 1 }));
+    await moveOne(v.redis, was, now, "gh-cut", { known: true });
+    const away = makeGoneMachines({ redis: v.redis, url: URL12, open: (name) => makeQueue(parseConnection(URL12), { name }) });
+    assert.deepEqual((await away.waiting("mini1")).goes, []);
+    assert.deepEqual([JSON.parse(await v.redis.get(placedKey("cut"))).queue, await v.redis.exists(hostMovingKey("mini1"))], ["pi-jobs", 0]);
+  } finally {
+    await v.done();
+  }
+});
+
+test("a job that was given to another machine is cancelled where it is now, not where its id stayed (#1715)", live, async () => {
+  const v = await freshValkey();
+  try {
+    const was = await v.q("pi-jobs@mini1"), now = await v.q("pi-jobs@mini2");
+    await was.add("github", { kind: "github", repo: "o/r" }, { jobId: "gh-went", delay: 60 * 60 * 1000 });
+    assert.equal(await moveOne(v.redis, was, now, "gh-went", { known: true }), "moved");
+    const plan = await planCancelQueued({ url: URL12, jobId: "gh-went" });
+    assert.equal(plan.plan?.queue ?? plan.queue, "pi-jobs@mini2", JSON.stringify(plan));
+    const res = await cancelQueuedJob({ url: URL12, jobId: "gh-went", expect: { queue: "pi-jobs@mini2", attemptsMade: 0, stalledCounter: 0 } });
+    assert.deepEqual([res.ok, res.queue], [true, "pi-jobs@mini2"], JSON.stringify(res));
+    assert.equal(await now.getJob("gh-went"), undefined);
+  } finally {
+    await v.done();
+  }
+});
 
 test("cancelHeldJob finds a held job on a HOST queue, which the shared-queue-only version refused as gone", live, async () => {
   const v = await freshValkey();
@@ -1437,6 +1474,8 @@ test("publicInboxEntry rebuilds each field and drops what fails; readJobInbox ke
   assert.deepEqual(got, { found: true, steer: true, state: "unknown", open: true, entries: [{ id, mode: "steer", source: "cli", state: "queued", at: 5, bytes: 2 }], closed: true });
   const openFails = await readJobInbox({ redis: redis({ exists: async () => { throw new Error("x"); } }), queues: q(job("active")), jobId: "gh-1" });
   assert.equal(openFails.open, null, "an unread open key is null, never false");
+  const away = await readJobInbox({ redis: redis({ closed: 1 }), queues: [{ name: "pi-jobs@m1", getJob: async () => ({ id: "gh-1", data: {}, finishedOn: 5, getState: async () => "completed" }) }, ...q(job("waiting"))], jobId: "gh-1" });
+  assert.deepEqual([away.found, away.steer, away.state], [true, true, "waiting"], "a job that was moved left its id behind (#1715)");
   const shut = await readJobInbox({ redis: redis({ exists: async () => 0 }), queues: q(job("active")), jobId: "gh-1" });
   assert.equal(shut.open, false);
   const listFails = await readJobInbox({ redis: redis({ multi: () => { throw new Error("m"); } }), queues: q(job("active")), jobId: "gh-1" });
@@ -1528,7 +1567,7 @@ test("a parked answer's refusal for a run that is not parked names how it ended 
 test("failed-job and steering refusals keep the result before a long job id", async () => {
   const jobId = "j".repeat(200);
   const redisFn = () => ({ on() {}, smembers: async () => [], scan: async () => ["0", []], disconnect() {} });
-  const job = { id: jobId, data: {}, attemptsMade: 1, finishedOn: 1, getState: async () => "waiting" };
+  const job = { id: jobId, data: { kind: "github" }, attemptsMade: 1, finishedOn: 1, getState: async () => "waiting" };
   const queueFn = (_connection, { name }) => ({ name, getJob: async () => job, close: async () => {} });
   const fakes = { url: "redis://x", parseConnectionFn: () => ({}), redisFn, queueFn, timeoutMs: 200 };
   const failed = await retryFailedJob({ ...fakes, jobId, expect: { attemptsMade: 1, finishedOn: 1 } });
@@ -1822,7 +1861,7 @@ test("a steer confirm that was sent and not answered says may or may not, and on
 test("a failed-job action whose answer is lost says which step lost it, stops there, and reports the rest not tried (#842)", async () => {
   const asked = [];
   const acted = [];
-  const failedJob = (id, act) => ({ id, attemptsMade: 1, finishedOn: 5, data: {}, getState: async () => "failed", retry: async () => (acted.push(`retry ${id}`), act()), remove: async () => (acted.push(`remove ${id}`), act()) });
+  const failedJob = (id, act) => ({ id, attemptsMade: 1, finishedOn: 5, data: { kind: "github" }, getState: async () => "failed", retry: async () => (acted.push(`retry ${id}`), act()), remove: async () => (acted.push(`remove ${id}`), act()) });
   const jobs = ["gh-a", "gh-b", "gh-c"].map((jobId) => ({ jobId, attemptsMade: 1, finishedOn: 5 }));
   const queueFn = (getJob) => () => ({ name: "pi-jobs", getJob: async (id) => (asked.push(id), getJob(id)), close: neverAnswers, disconnect() {} });
   const common = { url: "redis://x", redisFn: () => quietClient(), parseConnectionFn: () => ({}) };
@@ -1976,7 +2015,7 @@ test("a failed-job confirm's read that answers after its bound: what it then ope
     // The touch store's own write before the retry lost its answer (its error carries the client's mark): the retry
     // itself was never sent, so this is unreachable, never "the retry may or may not have been made".
     let retried = 0;
-    const job = { id: "gh-a", attemptsMade: 1, finishedOn: 5, data: {}, getState: async () => "failed", retry: async () => (retried += 1) };
+    const job = { id: "gh-a", attemptsMade: 1, finishedOn: 5, data: { kind: "github" }, getState: async () => "failed", retry: async () => (retried += 1) };
     const touchStore = { begin: () => Promise.reject(lostAnswer()), write: async () => ({ ok: true }), abort: async () => {} };
     const before = await retryFailedJob({ url: "redis://x", jobId: "gh-a", expect: { attemptsMade: 1, finishedOn: 5 }, redisFn: () => quietClient(), queueFn: () => ({ name: "pi-jobs", getJob: async () => job, close: async () => {} }), parseConnectionFn: () => ({}), touchStore });
     assert.deepEqual([before, retried], [{ jobId: "gh-a", unreachable: "Command timed out" }, 0]);

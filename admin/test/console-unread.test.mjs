@@ -150,7 +150,7 @@ test("/fleet/host says gone, no record and no result only of a read that showed 
   const gone = ["It is gone", "No machine of that name", "no run names it", "Doctor has not run"];
   for (const state of ["host-no-snapshot.operator", "host-registry-never-read.viewer", "host-outage.viewer"]) {
     const words = wordsOf(await FLEET_DRAW[state]());
-    assert.match(words, /It was not read: nothing here says whether build3 is live\./, `${state}: the headline`);
+    assert.match(words, /It was not read [^]*(?:could not be read|Nothing here says whether build3 is live, late or gone\.)/, `${state}: its first card`);
     for (const said of gone) assert.ok(!words.includes(said), `${state}: ${said}`);
   }
   // Its runs are read apart from its row: a mirror that gave none says nothing of whether a run names it.
@@ -161,7 +161,7 @@ test("/fleet/host says gone, no record and no result only of a read that showed 
   for (const mirror of ["ok", "off"]) assert.match(await row({ records: [], mirror }), /No worker published it, and no run names it\./, mirror);
   assert.match(await row({ records: [{ jobId: "gh-1", endedAt: new Date(NOW).toISOString() }], mirror: "unreachable" }), /Its last run here ended/);
   // The control: a read that showed no row still says so.
-  assert.match(wordsOf(await FLEET_DRAW["host-unknown.viewer"]()), /No machine of that name\. No worker published it, and no run names it\./);
+  assert.match(wordsOf(await FLEET_DRAW["host-unknown.viewer"]()), /No machine of that name No worker published it, and no run names it\./);
 });
 
 test("/fleet/venues with no snapshot, and with a registry never read, says not known where it names hosts", async () => {

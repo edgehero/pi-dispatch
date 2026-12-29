@@ -5,7 +5,7 @@ import { REASONS } from "@edgehero/pi-dispatch/reason-catalog";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { SETUP_ACTIONS } from "../src/setup-view.mjs";
 import { html } from "../src/console/html.mjs";
-import { hostDoctor, hostJobs, hostKept, hostNow, orphanContainer } from "../src/console/panels/host.mjs";
+import { hostDoctor, hostJobsList, hostKept, hostLook, orphanContainer } from "../src/console/panels/host.mjs";
 import { fleetMachines, fleetState } from "../src/console/panels/fleet.mjs";
 import { jobsPause } from "../src/console/panels/jobs.mjs";
 import { connectionsPackages } from "../src/console/panels/connections.mjs";
@@ -120,7 +120,7 @@ test("Fleet offers Run doctor on every machine whose result is old and whose wor
   const row = (name) => ({ name, ageMs: 72 * 3_600_000, every: 24, counts: { fail: 0, warn: 0, ok: 9 }, checks: [] });
   const hostRow = (name, hostRequests) => ({ name, hostRequests, version: "5.6.1", staleMs: 1000 });
   const v = ({ role: "operator", readOnly: false, now: NOW, query: {}, data: { setupGranted: true, snapshot: { doctorSelf: "mini1", doctor: { hosts: [row("mini1"), row("mini2"), row("old")], more: 0 }, hostBudgets: [hostRow("mini1", null), hostRow("mini2", 1), hostRow("old", null)] } } });
-  const page = (name) => String(hostNow({ ...v, query: { name } }));
+  const page = (name) => { const at = { ...v, query: { name } }; return `${hostLook(at)}${hostDoctor(at)}`; };
   // Each on its own: a page of several draws some of them as a line, which has no button.
   const block = (name) => String(fleetMachines({ ...v, data: { ...v.data, snapshot: { ...v.data.snapshot, hostBudgets: v.data.snapshot.hostBudgets.filter((h) => h.name === name) } } }));
   assert.match(block("mini1"), DOCTOR_FORM("mini1"), "this console's own host, whose worker takes no request, under the grant: the setup child does it");
@@ -162,7 +162,7 @@ test("a leftover's Remove names its container as its runtime lists it, Remove al
   assert.equal(orphanContainer(orphan({ v: undefined })), null);
   const view = (fields = {}, jobs = [orphan({})]) => ({ role: "operator", readOnly: false, now: NOW, query: { name: "build3" }, data: { snapshot: { hostBudgets: [{ name: "build3", hostRequests: 1, jobs, sandboxes: [{ id: "gh-pinned", v: "local", until: NOW - 1000 }] }] } }, ...fields });
   // Issue #1361: the leftovers stand among the machine's jobs, the pins in its kept sandboxes.
-  const drawn = (v) => html`${hostJobs(v)}${hostKept(v)}`;
+  const drawn = (v) => html`${hostJobsList(v)}${hostKept(v)}`;
   const page = String(drawn(view()));
   assert.match(page, /<form class="act" data-action="host-leftover-remove" autocomplete="off"><input type="hidden" name="host" value="build3"><input type="hidden" name="name" value="pi-job-gh-4a7e">/);
   assert.doesNotMatch(page, /name="all"/, "one leftover, one button");

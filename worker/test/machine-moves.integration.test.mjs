@@ -2,20 +2,25 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import * as fs from "node:fs";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
-import { STALLED_FAILED_REASON, jobLockKeyOf } from "../src/bullmq-internals.mjs";
-import { removeQueuedJob } from "../src/cancel-state.mjs";
+import { STALLED_FAILED_REASON, jobLockKeyOf, leftBehind } from "../src/bullmq-internals.mjs";
+import { removeHeldJob, removeQueuedJob } from "../src/cancel-state.mjs";
+import { jobIsLiveById, liveUndatedJob } from "../src/deferred-gate.mjs";
 import { HOST_SET, hostKey } from "../src/host-registry.mjs";
-import { onlyThere } from "../src/job-placement.mjs";
+import { onlyThere, placeAway } from "../src/job-placement.mjs";
 import { KNOWLEDGE_LOOKS_KEY, lookField } from "../src/knowledge-looks.mjs";
 import { CLAIM_KEYS, claimOn, moveClaims } from "../src/machine-claims.mjs";
 import { hostRetiredKey, writeJournal } from "../src/machine-journal.mjs";
-import { automationsOn, boundInValkey, clearNameKeys, giveJobsAway, jobsOn, moveJobs, removeQueues } from "../src/machine-names.mjs";
+import { carryFinished } from "../src/machine-queue.mjs";
+import { automationsOn, awayFrom, boundInValkey, clearNameKeys, emptyName, finishMoves, giveJobsAway, giveWaitingAway, hostMovingKey, jobsOn, moveJobs, removeQueues } from "../src/machine-names.mjs";
 import { finishRenameOnce } from "../src/machine-rename.mjs";
 import { finishRetire, goneFacts, retireGone } from "../src/machine-retire.mjs";
 import { makeEnqueueContinuation } from "../src/question-enqueue.mjs";
 import { makeQuestionPauseStore, pausedRunKey } from "../src/question-pause-store.mjs";
 import { makeQuestionStore, openQuestions } from "../src/question-record.mjs";
-import { QUEUE, hostQueueName, makeQueue } from "../src/queue.mjs";
+import { QUEUE, enqueueForgeJob, hostQueueName, makeQueue, releaseSemanticWindow } from "../src/queue.mjs";
+import { semanticWindowDisposition } from "../src/semantic-window-policy.mjs";
+import { readTargetStatus } from "../src/target-status.mjs";
+import { HELD_SET, jobKey } from "../src/wait-state.mjs";
 import { closeAfter } from "./helpers/close-after.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -380,4 +385,421 @@ test("a machine's looks at what a project knows are its new name's after a renam
 			assert.deepEqual(await redis.hmget(KNOWLEDGE_LOOKS_KEY, ...fields), [null, null, row(to, "b", 200), row(gone, "a", 100), row(to, "a", 100)], again === 0 ? "moved, and what the new name wrote stays" : "again is nothing more");
 		}
 	} finally { await redis.hdel(KNOWLEDGE_LOOKS_KEY, ...fields); }
+});
+
+test("a machine that stays: what waits for it goes to the others, and what it runs, its schedules and its own work stay (#1715)", opts, async () => {
+	const label = `gpu${process.pid}w`;
+	const host = await beats([`l:${label}`]);
+	const gpu = await beats([`l:${label}`]);
+	await beats([]);
+	const own = open(hostQueueName(host)), there = open(hostQueueName(gpu));
+	const [goes, named, runs] = [`${host}-goes`, `${host}-named`, `${host}-runs`];
+	await own.add("job", { kind: "github", requires: [label] }, { jobId: goes, attempts: 3 });
+	await own.add("job", { kind: "github", worker: host }, { jobId: named });
+	await own.add("job", { kind: "github", requires: [label] }, { jobId: runs });
+	// One somebody runs, whose lock a slow moment let go: a retirement would end it, and here its worker still has it.
+	await redis.lrem(`bull:${own.name}:wait`, 1, runs);
+	await redis.lpush(`bull:${own.name}:active`, runs);
+	await own.upsertJobScheduler("nightly", { every: 3_600_000 }, { name: "job", data: { kind: "github" } });
+	const claims = CLAIM_KEYS["a review's job"].replace("*", `t${process.pid}w`);
+	const stays = claims.replace(`t${process.pid}w`, `t${process.pid}s`);
+	await redis.set(claims, JSON.stringify({ queue: own.name, jobId: goes, gen: 1 }));
+	await redis.set(stays, JSON.stringify({ queue: own.name, jobId: named, gen: 1 }));
+	try {
+		const plan = await awayFrom(redis, host, { open });
+		assert.deepEqual([plan.goes, plan.stays.includes(named)], [[{ id: goes, to: hostQueueName(gpu) }], true]);
+		assert.equal((await ids(hostQueueName(gpu))).length, 0, "a look moves nothing");
+		assert.deepEqual(await giveWaitingAway(redis, host, [goes, named, runs], { open }), { moved: [goes], stayed: [], taken: [] });
+		assert.deepEqual(await ids(hostQueueName(gpu)), [goes]);
+		assert.equal((await there.getJob(goes)).opts.attempts, 3);
+		assert.ok((await ids(hostQueueName(host))).includes(named));
+		assert.equal(await redis.lrange(`bull:${own.name}:active`, 0, -1).then((a) => a.includes(runs)), true, "a job it runs is not touched");
+		assert.equal((await own.getJob(runs)).deferredFailure, undefined);
+		assert.equal((await own.getJobSchedulers(0, -1)).length, 1, "its schedule stands");
+		assert.deepEqual([JSON.parse(await redis.get(claims)).queue, JSON.parse(await redis.get(stays))], [hostQueueName(gpu), { queue: own.name, jobId: named, gen: 1 }]);
+		assert.equal(await redis.exists(hostMovingKey(host)), 0);
+		// The receiver may choose this same machine for the same delivery sent again: it is known, and runs once.
+		await own.add("job", { kind: "github", requires: [label] }, { jobId: goes });
+		assert.equal((await ids(hostQueueName(host))).includes(goes), false);
+		assert.deepEqual([leftBehind(await own.getJob(goes)), leftBehind(await there.getJob(goes))], [true, false]);
+		// And back: its own old id does not hold it off.
+		assert.deepEqual((await giveWaitingAway(redis, gpu, [goes], { open })).moved, [goes]);
+		assert.ok((await ids(hostQueueName(host))).includes(goes));
+		assert.deepEqual((await own.getJob(goes)).data, { kind: "github", requires: [label] });
+	} finally {
+		await redis.del(claims, stays);
+		await Promise.all([own.close(), there.close()]);
+	}
+});
+
+test("where a job may go that leaves a machine at work: never back to where it was, and never to who would refuse it (#1715)", () => {
+	const row = (name, caps, rest = {}) => ({ name, caps: ["b:local", ...caps].join(","), routes: "true", staleMs: 1_000, ...rest });
+	const away = (hosts, data) => placeAway({ hosts, host: "m1", job: { id: "gh-1", data: { kind: "github", ...data } } });
+	const gpu = { requires: ["gpu"] };
+	assert.equal(away([row("m1", []), row("m2", [])], {}), QUEUE, "it asks for nothing");
+	assert.equal(away([row("m1", []), row("m2", ["l:gpu"])], gpu), hostQueueName("m2"), "m1 lost the label and reads the shared queue: from there it would take the job and refuse it");
+	assert.equal(away([row("m1", ["l:gpu"]), row("m2", ["l:gpu"])], gpu), QUEUE, "every machine can, so the shared queue will do");
+	assert.equal(away([row("m1", ["l:gpu"]), row("m2", ["l:gpu"]), row("m3", [])], gpu), hostQueueName("m2"), "not m1 again");
+	assert.equal(away([row("m1", ["l:gpu"]), row("m2", [])], gpu), null, "only m1");
+	assert.equal(away([row("m1", []), row("m2", ["l:gpu"], { routes: "false" })], gpu), null, "m2 has no queue of its own, and in the shared one m1 could take it");
+	const signIn = { mcpSignIns: [{ server: "linear", ownerHost: "m1", state: "ok" }] };
+	assert.equal(away([row("m1", ["m:linear"], signIn), row("m2", ["m:linear"], signIn)], { mcp: ["linear"] }), null, "its sign-in is kept on m1");
+});
+
+test("the next event for the same issue joins a job that was moved, on either queue, and a cancel lets go of both (#1715)", opts, async () => {
+	const label = `gpu${process.pid}j`;
+	const host = await beats([`l:${label}`]), gpu = await beats([`l:${label}`]);
+	await beats([]);
+	const own = open(hostQueueName(host)), there = open(hostQueueName(gpu));
+	const deduplication = { id: `o/r#${process.pid}:work`, ttl: 60_000 }, data = { kind: "github", requires: [label] };
+	const first = `${host}-first`;
+	try {
+		await own.add("job", data, { jobId: first, deduplication });
+		assert.deepEqual((await giveWaitingAway(redis, host, [first], { open })).moved, [first]);
+		for (const [i, queue] of [own, there].entries()) assert.equal((await queue.add("job", data, { jobId: `${host}-again${i}`, deduplication })).id, first, "one paid job, whichever machine the receiver chose");
+		assert.deepEqual([(await ids(own.name)).length, await ids(there.name)], [0, [first]]);
+		const ttl = await redis.pttl(`bull:${there.name}:de:${deduplication.id}`);
+		assert.ok(ttl > 0 && ttl <= 60_000, `it ends when it would have: ${ttl}`);
+		assert.equal((await removeQueuedJob({ redis, queue: there, job: await there.getJob(first), jobId: first, touchStore: null })).ok, true);
+		assert.equal((await own.add("job", data, { jobId: `${host}-next`, deduplication })).id, `${host}-next`, "the job is no more, so the next event starts one");
+	} finally { await Promise.all([own.close(), there.close()]); }
+});
+
+test("a cancel lets go of its own window alone (#1715)", opts, async () => {
+	const label = `gpu${process.pid}k`;
+	const host = await beats([`l:${label}`]), gpu = await beats([`l:${label}`]);
+	await beats([]);
+	const own = open(hostQueueName(host)), there = open(hostQueueName(gpu));
+	const deduplication = { id: `o/r#${process.pid}:other`, ttl: 60_000 }, data = { kind: "github", requires: [label] };
+	try {
+		await own.add("job", data, { jobId: `${host}-a`, deduplication });
+		await giveWaitingAway(redis, host, [`${host}-a`], { open });
+		await redis.set(`bull:${own.name}:de:${deduplication.id}`, "another");
+		await removeQueuedJob({ redis, queue: there, job: await there.getJob(`${host}-a`), jobId: `${host}-a`, touchStore: null });
+		assert.equal(await redis.get(`bull:${own.name}:de:${deduplication.id}`), "another");
+	} finally { await redis.del(`bull:${own.name}:de:${deduplication.id}`); await Promise.all([own.close(), there.close()]); }
+});
+
+test("a move cut short between a job and its claims is finished, by its worker's look or by the next one (#1715)", opts, async () => {
+	const label = `gpu${process.pid}c`;
+	const host = await beats([`l:${label}`]), gpu = await beats([`l:${label}`]);
+	await beats([]);
+	const own = open(hostQueueName(host)), there = open(hostQueueName(gpu));
+	const data = { kind: "github", requires: [label] };
+	const claim = CLAIM_KEYS["a review's job"].replace("*", `t${process.pid}c`);
+	const at = async () => JSON.parse(await redis.get(claim)).queue;
+	try {
+		for (const how of ["worker", "next"]) {
+			const cut = `${host}-${how}`, waits = `${host}-${how}-waits`;
+			await own.add("job", data, { jobId: cut });
+			await own.add("job", data, { jobId: waits });
+			await redis.set(claim, JSON.stringify({ queue: own.name, jobId: cut, gen: 1 }));
+			// As `giveWaitingAway` leaves it when it dies there; the other job had its word and never went.
+			await redis.hset(hostMovingKey(host), cut, there.name, waits, there.name);
+			await moveJobs(redis, own, async (job) => (job.id === cut ? there : null), { stays: true });
+			assert.equal(await at(), own.name);
+			if (how === "worker") {
+				assert.equal(await finishMoves(redis, host, { open }), 1);
+				assert.deepEqual(Object.keys(await redis.hgetall(hostMovingKey(host))), [waits], "a word for a job that is still here is not judged");
+				assert.equal(await finishMoves(redis, host, { open }), 0);
+			} else await giveWaitingAway(redis, host, [], { open });
+			assert.equal(await at(), there.name);
+			await redis.del(hostMovingKey(host));
+		}
+	} finally { await redis.del(claim, hostMovingKey(host)); await Promise.all([own.close(), there.close()]); }
+});
+
+test("only the jobs a person read go, and none is taken up from a checkpoint of the machine it left (#1715)", opts, async () => {
+	const host = await beats([]);
+	await beats([]);
+	const own = open(hostQueueName(host)), there = open(QUEUE);
+	const [read, later] = [`${host}-read`, `${host}-later`];
+	try {
+		await own.add("job", { kind: "github", repo: "o/r", recover: true }, { jobId: read });
+		await redis.hset(`bull:${own.name}:${read}`, "defa", "it ends here"); // as a stall leaves one that is over
+		await own.add("job", { kind: "github" }, { jobId: later });
+		assert.deepEqual((await giveWaitingAway(redis, host, [read], { open })).moved, [read]);
+		assert.deepEqual(await ids(own.name), [later]);
+		assert.deepEqual((await there.getJob(read)).data, { kind: "github", repo: "o/r" });
+	} finally { await Promise.all([own.close(), there.close()]); }
+});
+
+/** Three machines that can run the same jobs, and the receiver's own way of putting one there. `finish` runs the job that is due on `queue` to `result`. */
+async function receivers(tag) {
+	const { Worker } = await import("bullmq");
+	const label = `gpu${process.pid}-${tag}`, item = 1_000 + n;
+	const hosts = [await beats([`l:${label}`]), await beats([`l:${label}`])];
+	await beats([]);
+	const queues = hosts.map((host) => open(hostQueueName(host)));
+	const event = (id) => ({ repo: "o/r", target: { type: "issue", number: item, title: "t", body: "b" }, flow: "fix", requires: [label], trigger: { event: "issues", action: "labeled", deliveryId: `${hosts[0]}-${id}`, sender: { id: 1 } } });
+	return {
+		hosts, queues, item: `o/r#${item}`,
+		enqueue: (queue, id) => enqueueForgeJob(queue, "github", event(id)),
+		move: async (from, id) => assert.deepEqual((await giveWaitingAway(redis, hosts[from], [id], { open })).moved, [id]),
+		window: (queue) => redis.get(`bull:${queue.name}:de:o/r#${item}:fix`),
+		async finish(queue, result, then = () => {}) {
+			const w = new Worker(queue.name, null, { connection: parseConnection(url), autorun: false });
+			try { const job = await w.getNextJob("t", { block: false }); assert.ok(job); await job.moveToCompleted(result, "t", false); return await then(job); } finally { await w.close(); }
+		},
+		close: () => Promise.all(queues.map((q) => q.close())),
+	};
+}
+const REFUSED = { outcome: "policy", reason: "secret-bundle-trigger-changed", budgetReserved: false };
+
+test("the receiver's next event for the same issue joins a moved job, wherever it is by then, and starts one once it is over (#1715)", opts, async () => {
+	const r = await receivers("r"), [a, b] = r.queues;
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		await r.move(0, jobId);
+		for (const [i, queue] of [a, b].entries()) {
+			const got = await r.enqueue(queue, `2${i}`);
+			assert.deepEqual([got.deduplicated, got.survivingJobId], [true, jobId], queue.name);
+		}
+		// A receiver of an earlier release follows no word: it reads a job that is over, and starts none beside it.
+		const old = await redis.hmget(`bull:${a.name}:${jobId}`, "deid", "returnvalue");
+		assert.deepEqual([old, semanticWindowDisposition(JSON.parse(old[1]))], [[`${r.item}:fix`, "null"], "retain"]);
+		// There and back again, and once more: each id it left knows where it is.
+		await r.move(1, jobId);
+		assert.equal((await r.enqueue(b, "3")).survivingJobId, jobId);
+		await r.move(0, jobId);
+		assert.deepEqual([(await r.enqueue(a, "4")).survivingJobId, (await r.enqueue(b, "5")).survivingJobId], [jobId, jobId]);
+		assert.deepEqual([await ids(a.name), await ids(b.name)], [[], [jobId]], "one paid job");
+		// A dated task for it whose date comes meanwhile joins it as well.
+		assert.equal(await liveUndatedJob({ queue: a, job: { id: "dated" }, dedupId: `${r.item}:fix` }), jobId);
+		// What the item is said to have: that job once, where it is, and its state there.
+		const said = await readTargetStatus([a, b], r.item);
+		assert.deepEqual(said.jobs.map((j) => [j.id, j.queue]), [[jobId, b.name]]);
+		assert.deepEqual(said.windows.map((w) => [w.queue, w.owner, w.ownerState, w.newRequest]).sort(), [a, b].map((q) => [q.name, jobId, "delayed", "joined"]).sort());
+		// Refused there, with nobody to let go of the window it left: the next event sees that, and has its turn.
+		await r.finish(b, REFUSED);
+		const next = await r.enqueue(a, "6");
+		assert.deepEqual([next.deduplicated, (await ids(a.name)).length], [false, 1]);
+	} finally { await r.close(); }
+});
+
+test("a moved job that ends lets go of the window on the queue it came from, and one that is no more holds none (#1715)", opts, async () => {
+	const r = await receivers("e"), [a, b] = r.queues;
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		await r.move(0, jobId);
+		assert.equal(await r.finish(b, REFUSED, (job) => releaseSemanticWindow(job, () => {}, { cause: "policy" })), true);
+		assert.deepEqual([await r.window(a), await r.window(b)], [null, null]);
+		const second = await r.enqueue(a, "2");
+		await r.move(0, second.jobId);
+		await (await b.getJob(second.jobId)).remove();
+		assert.equal(await r.window(a), second.jobId);
+		assert.equal((await r.enqueue(a, "3")).deduplicated, false, "it is gone, so nothing was joined");
+	} finally { await r.close(); }
+});
+
+test("a cancel that looked just before the move removes nothing, says so, and finds the job when it is asked again (#1715)", opts, async () => {
+	const r = await receivers("c"), [a, b] = r.queues;
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		const seen = await a.getJob(jobId);
+		await r.move(0, jobId);
+		const got = await removeQueuedJob({ redis, queue: a, job: seen, jobId, state: "waiting", touchStore: null });
+		assert.deepEqual([got.ok, got.raced, got.state], [undefined, true, "on another machine's queue"]);
+		assert.deepEqual([await ids(b.name), leftBehind(await a.getJob(jobId))], [[jobId], true]);
+		assert.equal((await r.enqueue(a, "1")).deduplicated, false);
+		assert.deepEqual(await ids(a.name), [], "the same delivery starts nothing");
+		assert.equal((await removeQueuedJob({ redis, queue: b, job: await b.getJob(jobId), jobId, touchStore: null })).ok, true);
+		// Back on the machine it left, it can be cancelled at once.
+		const second = await r.enqueue(a, "2");
+		await r.move(0, second.jobId);
+		await r.move(1, second.jobId);
+		assert.equal((await removeQueuedJob({ redis, queue: a, job: await a.getJob(second.jobId), jobId: second.jobId, touchStore: null })).ok, true);
+	} finally { await r.close(); }
+});
+
+test("a job that waits on a condition, moved and then cancelled, lets go of both windows (#1715)", opts, async () => {
+	const r = await receivers("h"), [a, b] = r.queues;
+	const { jobId } = await r.enqueue(a, "1");
+	try {
+		await redis.hset(jobKey(jobId), { since: String(Date.now()), target: r.item, label: "jira" });
+		await redis.sadd(HELD_SET, jobId);
+		await r.move(0, jobId);
+		assert.equal((await removeHeldJob({ redis, queue: b, jobId, touchStore: null })).ok, true);
+		assert.deepEqual([await r.window(a), await r.window(b)], [null, null]);
+	} finally { await redis.del(jobKey(jobId)); await redis.srem(HELD_SET, jobId); await r.close(); }
+});
+
+for (const how of ["renamed", "retired"]) test(`a machine that is ${how} just after a move that was cut short: what names the moved job follows that job (#1715)`, opts, async () => {
+	const r = await receivers(how), [a, b] = r.queues, dir = tempDir("machine-moves-");
+	const claim = CLAIM_KEYS["a review's job"].replace("*", `t${process.pid}${how}`);
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		await redis.set(claim, JSON.stringify({ queue: a.name, jobId, gen: 1 }));
+		await redis.hset(hostMovingKey(r.hosts[0]), jobId, b.name);
+		await moveJobs(redis, a, async () => b, { stays: true });
+		if (how === "retired") await giveJobsAway(redis, r.hosts[0], { open });
+		else {
+			writeJournal(dir, { v: 1, op: "rename", from: r.hosts[0], to: nameOf(), tried: false, at: Date.now(), by: "alice" }, { fs });
+			assert.equal(await finishRenameOnce({ again, dir, redis, open, fs }), true);
+		}
+		assert.equal(JSON.parse(await redis.get(claim)).queue, b.name);
+	} finally { await redis.del(claim); await r.close(); }
+});
+
+test("a moved job whose new machine then leaves is still found by the id it left on its first (#1715)", opts, async () => {
+	const r = await receivers("l"), [a, b] = r.queues, c = open(hostQueueName(nameOf()));
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		await r.move(0, jobId);
+		// As a retirement or a rename gives a line away: nothing of it stays there.
+		assert.deepEqual((await moveJobs(redis, b, async () => c)).moved, [jobId]);
+		assert.equal((await r.enqueue(a, "2")).survivingJobId, jobId);
+		assert.equal((await removeQueuedJob({ redis, queue: c, job: await c.getJob(jobId), jobId, touchStore: null })).ok, true);
+		assert.equal(await r.window(a), null);
+	} finally { await r.close(); await c.close(); }
+});
+
+test("a machine that leaves between the two looks of a window's owner: the moved job is found where it is then, and nothing is started beside it (#1715)", opts, async () => {
+	const r = await receivers("w"), [a, b] = r.queues, c = open(hostQueueName(nameOf()));
+	const client = await a.client, real = client.eval;
+	/** Runs `step` once, right after this queue's client was told that the job went elsewhere. */
+	const between = (step) => {
+		let done = false;
+		client.eval = async (...args) => {
+			const reply = await real.apply(client, args);
+			if (!done && Array.isArray(reply) && reply[0] === "moved") { done = true; await step(); }
+			return reply;
+		};
+		return () => done;
+	};
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		await r.move(0, jobId);
+		// The second machine is retired or renamed: nothing of the job stays there.
+		const left = between(() => moveJobs(redis, b, async () => c));
+		const next = await r.enqueue(a, "2");
+		assert.deepEqual([left(), next.deduplicated, next.survivingJobId, await r.window(a)], [true, true, jobId, jobId]);
+		// It comes back to the queue the event is for.
+		const back = between(() => moveJobs(redis, c, async () => a));
+		const again = await r.enqueue(a, "3");
+		assert.deepEqual([back(), again.deduplicated, again.survivingJobId, await r.window(a)], [true, true, jobId, jobId]);
+		assert.deepEqual([await ids(a.name), await ids(b.name), await ids(c.name)], [[jobId], [], []], "one paid job");
+		// A dated task whose date comes at that moment looks once, and finds it as well: moved on, and come back.
+		await r.move(0, jobId);
+		for (const [from, to] of [[b, c], [c, a]]) {
+			const seen = between(() => moveJobs(redis, from, async () => to));
+			assert.deepEqual([await liveUndatedJob({ queue: a, job: { id: "dated" }, dedupId: `${r.item}:fix` }), seen()], [jobId, true], to.name);
+		}
+		// One that is truly gone by then still holds nothing.
+		await r.move(0, jobId);
+		const gone = between(async () => { await (await b.getJob(jobId)).remove(); });
+		assert.deepEqual([(await r.enqueue(a, "4")).deduplicated, gone()], [false, true]);
+	} finally { client.eval = real; await r.close(); await c.close(); }
+});
+
+test("a moved job that finished goes on holding its window on its first machine when its new one is renamed (#1715)", opts, async () => {
+	const r = await receivers("n"), [a, b] = r.queues, c = open(hostQueueName(nameOf()));
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		await r.move(0, jobId);
+		await r.finish(b, { outcome: "completed" });
+		assert.equal((await r.enqueue(a, "2")).survivingJobId, jobId);
+		await carryFinished(redis, b, c);
+		const next = await r.enqueue(a, "3");
+		assert.deepEqual([next.deduplicated, next.survivingJobId], [true, jobId]);
+	} finally { await r.close(); await c.close(); }
+});
+
+test("a machine renamed after its job moved on is still followed to it, whatever the job's new machine does next (#1715)", opts, async () => {
+	for (const over of [false, true]) for (const second of ["renamed", "retired"]) {
+		const r = await receivers(`f${second[2]}${over ? 1 : 0}`), [a, b] = r.queues, a2 = open(hostQueueName(nameOf())), c = open(hostQueueName(nameOf()));
+		const said = `${over ? "finished" : "waiting"}, then ${second}`;
+		// The queue steps of a rename and of a retirement: what waits goes, and with a rename the finished jobs go along.
+		const rename = async (from, to) => { await moveJobs(redis, from, async () => to); await carryFinished(redis, from, to); };
+		try {
+			const { jobId } = await r.enqueue(a, "1");
+			await r.move(0, jobId);
+			if (over) await r.finish(b, { outcome: "completed" });
+			await rename(a, a2);
+			// A finished job of a retired machine stays where it is.
+			if (second === "renamed" || over) await rename(b, c); else await moveJobs(redis, b, async () => c);
+			const next = await r.enqueue(a2, "2");
+			assert.deepEqual([next.deduplicated, next.survivingJobId], [true, jobId], said);
+			assert.equal(await jobIsLiveById(a2, jobId, open), !over, said);
+		} finally { await r.close(); await Promise.all([a2.close(), c.close()]); }
+	}
+});
+
+test("a move cut short, and the job gone on since: what names it still finds it, also when its window is long over (#1715)", opts, async () => {
+	for (const over of [false, true]) for (const how of ["renamed", "moved on"]) {
+		const r = await receivers(`g${how[0]}${over ? 1 : 0}`), [a, b] = r.queues, c = open(hostQueueName(nameOf())), host = r.hosts[0];
+		const said = `${how}, window ${over ? "over" : "open"}`, claim = CLAIM_KEYS["a review's job"].replace("*", `t${process.pid}g${n}`);
+		const named = async () => JSON.parse(await redis.get(claim)).queue;
+		try {
+			const { jobId } = await r.enqueue(a, "1");
+			await redis.set(claim, JSON.stringify({ queue: a.name, jobId, gen: 1 }));
+			if (over) await redis.del(`bull:${a.name}:de:${r.item}:fix`);
+			// As `giveWaitingAway` leaves it when it dies there: the word is written and the job went.
+			await redis.hset(hostMovingKey(host), jobId, b.name);
+			await moveJobs(redis, a, async () => b, { stays: true });
+			await moveJobs(redis, b, async () => c, { stays: how === "moved on" });
+			if (how === "renamed") await carryFinished(redis, b, c);
+			assert.equal(await jobIsLiveById(a, jobId, open), true, said);
+			assert.equal(await finishMoves(redis, host, { open }), 1);
+			assert.equal(await named(), c.name, said);
+			// There and back leaves each queue that knows it once.
+			if (how === "moved on") {
+				await moveJobs(redis, c, async () => b, { stays: true });
+				await moveJobs(redis, b, async () => c, { stays: true });
+				assert.deepEqual((await redis.hget(`bull:${c.name}:${jobId}`, "pdfrom")).split(" ").sort(), [a, b, c].map((q) => `bull:${q.name}:`).sort(), said);
+				assert.equal(await jobIsLiveById(b, jobId, open), true, said);
+			}
+		} finally { await redis.del(claim, hostMovingKey(host)); await r.close(); await c.close(); }
+	}
+});
+
+test("a move cut short, and the first machine retired before it looked again: what names the job names the queue it is on (#1715)", opts, async () => {
+	for (const over of [false, true]) {
+		const r = await receivers(`h${over ? 1 : 0}`), [a, b] = r.queues, c = open(hostQueueName(nameOf())), host = r.hosts[0];
+		const claim = CLAIM_KEYS["a review's job"].replace("*", `t${process.pid}h${n}`), said = `window ${over ? "over" : "open"}`;
+		try {
+			const { jobId } = await r.enqueue(a, "1");
+			await redis.set(claim, JSON.stringify({ queue: a.name, jobId, gen: 1 }));
+			if (over) await redis.del(`bull:${a.name}:de:${r.item}:fix`);
+			await redis.hset(hostMovingKey(host), jobId, b.name);
+			await moveJobs(redis, a, async () => b, { stays: true });
+			// The second machine takes another name, and its old queue goes.
+			await moveJobs(redis, b, async () => c);
+			await carryFinished(redis, b, c);
+			assert.equal(await emptyName(redis, host, { open, again, settle: async () => (await giveJobsAway(redis, host, { open })).stayed.length === 0 }), true);
+			await clearNameKeys(redis, host);
+			assert.equal(JSON.parse(await redis.get(claim)).queue, c.name, said);
+			assert.equal(await jobIsLiveById(c, jobId, open), true, said);
+		} finally { await redis.del(claim); await r.close(); await c.close(); }
+	}
+});
+
+test("a job that goes on while the claims of its move are still to follow is named where it is, not where it was sent (#1715)", opts, async () => {
+	const r = await receivers("i"), [a, b] = r.queues, c = open(hostQueueName(nameOf())), claim = CLAIM_KEYS["a review's job"].replace("*", `t${process.pid}i${n}`);
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		await redis.set(claim, JSON.stringify({ queue: a.name, jobId, gen: 1 }));
+		let on = 0;
+		const meanwhile = new Proxy(redis, { get: (t, k) => (k === "eval" ? async (...args) => { const got = await t.eval(...args); if (on === 0 && /machine-move/.test(args[0])) { on = 1; await moveJobs(redis, b, async () => c, { stays: true }); } return got; } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
+		assert.deepEqual((await giveWaitingAway(meanwhile, r.hosts[0], [jobId], { open })).moved, [jobId]);
+		assert.deepEqual([on, await ids(b.name), await ids(c.name), JSON.parse(await redis.get(claim)).queue], [1, [], [jobId], c.name]);
+	} finally { await redis.del(claim); await r.close(); await c.close(); }
+});
+
+test("a job that is asked for by the queue it was on is live wherever it went, and gone only when it is over (#1715)", opts, async () => {
+	const r = await receivers("v"), [a, b] = r.queues;
+	try {
+		const { jobId } = await r.enqueue(a, "1");
+		const live = () => jobIsLiveById(a, jobId, open);
+		assert.equal(await live(), true, "where it was added");
+		// What names it, a dated hold or a wait's place, follows a moment after the job itself.
+		assert.equal(await r.move(0, jobId), undefined);
+		assert.equal(await live(), true, "given to another machine");
+		assert.equal(await jobIsLiveById(a, "gh-never", open), false, "one that never was");
+		// Its id says one queue and it is not there: gone. A queue that is never the one it went to: not known, and not "gone".
+		const empty = (name) => () => ({ name, getJob: async () => undefined });
+		assert.deepEqual([await jobIsLiveById(a, jobId, empty(b.name)), await jobIsLiveById(a, jobId, empty("elsewhere"))], [false, null]);
+		await r.finish(b, { outcome: "completed" });
+		assert.equal(await live(), false, "over");
+	} finally { await r.close(); }
 });

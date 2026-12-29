@@ -222,16 +222,6 @@ README16 = {
                     "The work record of the item: its runs, the checks and the review of the newest commit, its rounds, the merge gate's word and what waits for a person (#1568). Whether a job's automation is still the one that queued it (#1542).",
                     "A task that came back said so in four places: its lane, its story, its runs and its request. One line says where it is and one sentence why.\n\n"
                     "**It adds no part to the page.** #1568 built it on the task's page of then, and since #1706 WorkTaskCalm draws the same steps in When is it done? A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.", PCHAIN),
-    "WorkDisk": rd("A machine's disk: what fills it, what pi-dispatch may remove, and what it does by itself before the disk is full.",
-                   "- **How much is free** leads, with one bar to scale: other files, what pi-dispatch keeps, what it may remove, and free.\n"
-                   "- **A table** says for each kind what it uses, what may go, and why the rest stays.\n"
-                   "- **Free space now** opens a preview that names what goes. It has no undo: what is needed again is built or pulled again.\n"
-                   "- **What it does by itself**: the daily sweep, cleaning up at once below 15% or 30 GB free, and no new job below 5% or 10 GB, whichever is less for each disk. Jobs start again by themselves a quarter above that, at least 2 GB. The numbers can be changed.\n"
-                   "- **Every state**: cleaning up, no new job starts, nothing left to remove, Docker did not answer, not read, on the other pages, as a viewer.",
-                   ["p-wdk-now", "p-wdk-preview", "p-wdk-alone", "p-wdk-states"],
-                   "Each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).",
-                   "A full disk stopped a machine for two hours, and most of what filled it was old job images and build cache that nothing used. A person should hear of it only when pi-dispatch has nothing left to remove.\n\n"
-                   "**It is one part of a machine's page**, not a page of its own: `p-wdk-now` stands in WorkHost beside its room, and `p-wdk-alone` in WorkHostSettings, since its numbers are set there.", PDISK),
 }
 
 CARDS16 = [

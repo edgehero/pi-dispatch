@@ -484,6 +484,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   // Issue #1363: an update is a page of its project's roadmap, named by when it ran (the WorkRoadmapRun card's "06:00 update").
   else if (name === "project-roadmap-update") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1361: retiring a machine is a page of that machine.
+  else if (name === "host-disk") parts.push(html`<a href="${ui.pageHref(PAGES, "host", { name: query?.name }) ?? PAGES.fleet.path}">${query?.name ?? "Machine"}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
   else if (name === "host-retire") parts.push(html`<a href="${ui.pageHref(PAGES, "host", { name: query?.name }) ?? PAGES.fleet.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
   // Issue #1240: a project's councils are a page of it, and one council a page under them, by the request it judged.
   else if (name === "council") {
@@ -634,7 +635,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const dockMode = chatOn ? ctx.fleetChat.dock ?? "open" : null;
   const askTop = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat" }) : null;
   const askSide = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat", side: true }) : null;
-  const aboutRef = name === "run" ? ctx?.query?.id : ["host", "host-settings", "host-retire", "resident", "artifact", ...PROJECT_SETTINGS_PAGES].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
+  const aboutRef = name === "run" ? ctx?.query?.id : ["host", "host-disk", "host-settings", "host-retire", "resident", "artifact", ...PROJECT_SETTINGS_PAGES].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
   const aboutTitle = typeof aboutRef === "string" && aboutRef !== "" ? `${meta.title} ${aboutRef}` : meta.title;
   const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;

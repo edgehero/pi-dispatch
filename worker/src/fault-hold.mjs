@@ -1,4 +1,4 @@
-import { QUEUE_KEY, queueKeyOf } from "./bullmq-internals.mjs";
+import { QUEUE_KEY, leftBehind, queueKeyOf } from "./bullmq-internals.mjs";
 import { DEFER_FIELDS, deferKey, dueOfScore, parseDefer, recordMatchesDue } from "./defer-reasons.mjs";
 import { FAULT_WINDOW_MS, faultHost, laterRun, needsAll, openFaults } from "./fault-judge.mjs";
 import { faultOf, findingOf } from "./fault-reasons.mjs";
@@ -117,6 +117,13 @@ export function makeFaultHold({
 	const trying = new Map();
 	// Null where nobody can say: then a job waits for this machine's own try, and no other machine's fault is closed.
 	let elsewhere = null;
+	/** The job of a run, or null. One that was moved left only its id on the queue it came from (issue #1715): then it is looked for on this worker's own. */
+	const jobAt = async (one) => {
+		const job = await queueOf(one.queue).getJob(one.job);
+		if (!leftBehind(job)) return job;
+		for (const queue of queues()) { const moved = await queue.getJob(one.job); if (moved && !leftBehind(moved)) return moved; }
+		return null;
+	};
 	const lease = (id, run) => store.take(id, { run, untilMs: FAULT_TRY_LEASE_MS });
 	const due = (fault) => now() >= fault.nextTryAt && fault.checkedAt >= fault.nextTryAt;
 	/** A run that cannot go again, such as an answer's, is the try only where nothing else waits: stopped once more, a person would have to answer anew. */
@@ -242,7 +249,7 @@ export function makeFaultHold({
 			const same = (run) => run.run === one.run && run.at === one.at;
 			// `unless` names a field that another worker's pass may have set first: then nothing is written, and it answers false.
 			const mark = (fields, unless = null) => store.patch(fault.id, (kept) => (unless !== null && kept.runs.some((run) => same(run) && run[unless]) ? null : { runs: kept.runs.map((run) => (same(run) ? { ...run, ...fields } : run)) }));
-			const job = await queueOf(one.queue).getJob(one.job);
+			const job = await jobAt(one);
 			const state = job ? await job.getState() : null;
 			// Its worker records the end before the queue has it.
 			if (state === "active" && job.attemptsMade < one.attempts && now() - one.at < CHECKING_MS) continue;
@@ -293,7 +300,7 @@ export function makeFaultHold({
 		if (promoted > 0) log("fault_released", { fault: fault.id, promoted });
 		for (const one of fault.runs.filter((run) => run.comment && run.says === "held" && !run.gone)) {
 			const says = (from, to) => store.patch(fault.id, (kept) => (kept.runs.some((run) => run.run === one.run && run.says === from) ? { runs: kept.runs.map((run) => (run.run === one.run ? { ...run, says: to } : run)) } : null));
-			const job = (await says("held", "over")) ? await queueOf(one.queue).getJob(one.job) : null;
+			const job = (await says("held", "over")) ? await jobAt(one) : null;
 			// Not written for a moment's trouble: the next look tells it.
 			if (job && (await tellAgain(job, one, fault)) === false) await says("over", "held");
 		}

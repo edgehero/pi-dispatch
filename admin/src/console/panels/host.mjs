@@ -1,12 +1,13 @@
 /**
- * A machine's own page, its Overview (issue #1361, the WorkHost card): what is wrong with it and the one thing to do, its jobs and who
- * takes them, its disk (issue #1422), where its jobs run, its kept sandboxes, its room and its week (`host-room.mjs`), its labels and
- * versions, and doctor in full. Its forms are on its Settings (`host-settings.mjs`).
+ * A machine's own page, its Overview (issue #1715, the WorkHostCalm card): can it work, and what is on it? What is wrong with it leads, each
+ * with its one button; then its slots as tiles, its week, its room (`host-room.mjs`) and its disk (`host-disk.mjs`), and a line each to the rest. A line opens
+ * its part on the page (`rg-part`): every job, who takes them, doctor in full, its venues, its kept sandboxes, its labels and versions. Its
+ * disk is a page of its own (`host-disk`), and its forms are on its Settings (`host-settings.mjs`).
  *
  * WHAT WAS NOT READ IS SAID AS THAT. A row the registry read did not reach is drawn as it was last seen, and its beat, slots and jobs
  * are not judged (issue #1062); no row says which case that is (`noRow`); a field an older worker does not publish is "not published".
- * Every change is a request the machine's own worker plans, behind the one preview (`INT-HOST-REQUESTS`); its commands stand in one
- * fold a card. A VIEWER reads the same page without a button, an address, a path, a description or the words of doctor's checks.
+ * Every change is a request the machine's own worker plans, behind the one preview (`INT-HOST-REQUESTS`); its commands stand with the
+ * part they belong to. A VIEWER reads the same page without a button, an address, a path, a description or the words of doctor's checks.
  */
 import { jobContainerName, sandboxNameOf } from "@edgehero/pi-dispatch/container-names";
 import { ROUTE_FRESH_MS } from "@edgehero/pi-dispatch/capabilities";
@@ -23,19 +24,22 @@ import * as ui from "../kit.mjs";
 import { sandboxNativeLink } from "../sandbox-links.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import {
-  ageText, beatAgeOf, canAct, clockHtml, doctorAskedLine, exactTimeHtml, hostActiveGap, hostAskOf, hostQueueErrorsOf, hostQueueOf, hostsUnread, plural,
+  RUN_ID_RE, ageText, beatAgeOf, canAct, clockHtml, doctorAskedLine, exactTimeHtml, hostActiveGap, hostAskOf, hostQueueErrorsOf, hostQueueOf, hostsUnread, plural,
   registryPartText, registryReadInPart, rowLastSeen, timeHtml, unaskedQueuesText, unreadHostText, upgradeAskedLine, upgradeFold, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
-import { labelsOf, machineProblems, waitsFor } from "./fleet.mjs";
-import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, list, note, operatorOf, ref, runLink, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
+import { labelsOf, machineProblems, slotTiles, waitsFor } from "./fleet.mjs";
+import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, jobTitle, list, moreLink, note, operatorOf, ref, rowSlots, runLink, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
 import { ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, notSaid, pullImage, readOf, said, says, settingsHref } from "./machine-parts.mjs";
+import { ptagHtml } from "./frame.mjs";
+import { probeNamesOf } from "./host-probes.mjs";
 import { HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, hostSkewText } from "./overview.mjs";
 import { answerWords, askMark, pausedJob, questionHref } from "./paused-jobs.mjs";
 
-export { hostRoom, hostWeek, hostDisk, HOST_CAPACITY_WORDS } from "./host-room.mjs";
+export { hostRoom, hostRoomShort, hostWeek, hostWeekShort, HOST_CAPACITY_WORDS } from "./host-room.mjs";
+export { hostDisk, hostDiskAlone, hostDiskShort } from "./host-disk.mjs";
 
 const jobsOf = (h) => list(h?.jobs);
-const slotTo = "p-who-now";
+const slotTo = "p-whc-look";
 export const sizeText = (size) => (size && Number.isFinite(size.memMiB) && Number.isFinite(size.cpuCenti) ? `${size.memMiB / 1024} GiB, ${plural(size.cpuCenti / 100, "core")}` : "size not published");
 /**
  * Issue #1610: what a job in line for this machine asks for. Which automation queued it is not always known
@@ -53,12 +57,12 @@ export function hostHead(view) {
   if (!canAct(view) || h === null) return html``;
   const queue = list(view.data?.snapshot?.queueCounts).find((q) => q.queue === hostQueueName(h.name)) ?? null;
   return acts([
-    ask(view, "host-doctor", "Run doctor", { icon: "doctor", slotTo }),
-    queue === null ? null : queue.paused ? act(view, "queue-resume", "Resume its own queue", [["queue", queue.queue]], { kind: "paid", icon: "play", slotTo }) : act(view, "queue-pause", "Pause its own queue", [["queue", queue.queue]], { kind: "danger", icon: "pause", slotTo }),
+    ask(view, "host-doctor", "Run doctor", { icon: "doctor", slotTo, small: false }),
+    queue === null ? null : queue.paused ? act(view, "queue-resume", "Resume its own queue", [["queue", queue.queue]], { kind: "paid", icon: "play", slotTo, small: false }) : act(view, "queue-pause", "Pause its own queue", [["queue", queue.queue]], { icon: "pause", slotTo, small: false }),
   ]) ?? html``;
 }
 
-// ---- now ---------------------------------------------------------------------------------------------------------------------
+// ---- needs a look -------------------------------------------------------------------------------------------------------------
 
 const HOLD_UNMEASURED = Object.freeze({
   word: "Docker has no image left",
@@ -82,7 +86,7 @@ export function nowItems(view, h) {
     hold: () => (noImage ? pullImage(view) : ask(view, "host-disk-clean", "Free space now", { icon: "clock" })),
     doctor: () => (failing.some((c) => PROXY_CHECK_RE.test(String(c.id))) ? ask(view, "egress-start", "Start the proxy", { icon: "play" }) : null),
     upgrade: (p) => { const offer = p.line ? null : upgradeOfferOf(view, h); return offer === null ? null : ask(view, "host-upgrade", `Upgrade to ${offer.to}`, { icon: "rerun", hidden: [["version", offer.to]] }); },
-    orphan: () => ask(view, "host-leftover-remove", "Free the slot", { hidden: [["all", "1"]], kind: "ghost", icon: "cancel" }),
+    orphan: () => ask(view, "host-leftover-remove", "Free the slot", { hidden: [["all", "1"]] }),
     "doctor-old": () => ask(view, "host-doctor", "Run doctor", { icon: "doctor" }),
   };
   const items = machineProblems(view, h).map((p) => {
@@ -105,32 +109,54 @@ export function restartAsked(view, h) {
   return note(html`${ui.icon("hourglass", { size: "sm" })} A restart was asked at ${exactTimeHtml(asked.at)}; its worker has not come back yet.`);
 }
 
-/** The commands the card's buttons stand for, one each. */
+/** The commands the buttons above stand for, one each: they stand with the part that says more of the problem. */
 const HAND = Object.freeze({
-  stopped: [["pi-dispatch", "service", "restart"]], restart: [["pi-dispatch", "service", "restart"]], doctor: [["pi-dispatch", "up"]], "doctor-old": [["pi-dispatch", "doctor"]],
-  late: [["pi-dispatch", "service", "status"]], hold: [["pi-dispatch", "doctor"]], relay: [["pi-dispatch", "service", "restart", "--relay"]], "relay-setup": [["pi-dispatch", "service", "install", "--relay"]],
+  stopped: [["pi-dispatch", "service", "restart"]], doctor: [["pi-dispatch", "up"]], "doctor-old": [], late: [["pi-dispatch", "service", "status"]],
 });
+const handOf = (view, h, kinds) => (h === null ? [] : [...new Map(nowItems(view, h).filter((p) => kinds.includes(p.kind)).flatMap((p) => HAND[p.kind] ?? []).map((argv) => [argv.join(" "), argv])).values()]);
 
-export function hostNow(view) {
+/** The most lines Needs a look draws before a fold has the others. */
+export const LOOK_MAX = 4;
+/** Where the line of a problem leads: the part of this page, or the other page of this machine, that says more of it. */
+function moreOf(view, kind) {
+  const name = nameOf(view);
+  if (kind === "hold") return hrefOf("host-disk", { name });
+  if (kind === "restart" || kind === "relay" || kind === "relay-setup") return operatorOf(view) ? `${settingsHref(name)}#${kind === "restart" ? "p-whsc-f6" : "p-whsc-f8"}` : null;
+  if (kind === "doctor" || kind === "doctor-old") return "#p-whc-doctor";
+  if (["upgrade", "clock", "no-expiry", "name"].includes(kind)) return "#p-whc-labels";
+  return kind === "gh-login" ? null : "#p-whc-list";
+}
+
+/**
+ * `p-whc-look`: each thing that keeps this machine from work or soon will, what it stops, and its one button. Nothing at all where nothing is
+ * wrong. An older release that holds no job up is a line under The rest of it. Without a row of the machine, which case that is (`noRow`).
+ */
+export function hostLook(view) {
   const h = machineOf(view);
-  if (h === null) { const why = noRow(view); return wfCard({ title: "Now", body: html`${says(why.kind === "unread" ? "attention" : null, why.kind === "unread" ? ui.mark("fix") : ui.mark(), html`<b>${why.title}.</b> ${why.body}`)}${acts([why.kind === "console" && operatorOf(view) ? html`<a class="link" href="${settingsHref(nameOf(view))}">Its settings</a>` : why.kind === "gone" && operatorOf(view) ? html`<a class="link" href="${hrefOf("host-retire", { name: nameOf(view) })}">Retire it</a>` : why.kind !== "unread" ? html`<a class="link" href="${hrefOf("fleet")}">Every machine</a>` : null])}` }); }
+  if (h === null) {
+    const why = noRow(view);
+    const go = why.kind === "console" && operatorOf(view) ? [settingsHref(nameOf(view)), "Its settings"] : why.kind === "gone" && operatorOf(view) ? [hrefOf("host-retire", { name: nameOf(view) }), "Retire it"] : why.kind !== "unread" ? [hrefOf("fleet"), "Every machine"] : null;
+    const silent = why.kind === "gone" && view.data?.snapshot ? silentText(view.data.snapshot, nameOf(view), null) : null;
+    return wfCard({ title: why.title, body: html`<p class="kn-w">${why.body}</p>${silent === null ? null : note(silent)}${go === null ? null : acts([html`<a class="link" href="${go[0]}">${go[1]}</a>`])}` });
+  }
   const s = view.data.snapshot;
   const last = rowLastSeen(s, h);
-  const items = nowItems(view, h);
-  const [lead, ...rest] = items;
+  const items = nowItems(view, h).filter((p) => p.kind !== "upgrade" || p.line !== null || waitsFor(s, h).some((r) => r.why === "newer-release"));
   const asked = restartAsked(view, h);
   const seen = last ? note(html`<b>It is drawn as it was last seen.</b> Its beat, slots and jobs are not known. ${unreadHostText(s, h.name) ?? (registryReadInPart(s) ? registryPartText(s) : REGISTRY_UNREAD_TEXT)}`) : null;
-  if (lead === undefined) {
-    if (last) return wfCard({ title: "Now", body: html`${seen}${asked}` });
-    return wfCard({ title: "Now", body: html`${says(null, ui.mark("ready"), html`<b>Nothing is wrong.</b> Its worker beats${h.consumerHealth?.state === "healthy" ? ", its queues are served" : ""} and doctor found nothing that fails.${h.consumerHealth?.state === "healthy" ? null : ` ${consumerHealthText(h.consumerHealth)}`}`)}${asked}` });
-  }
-  const doctorSaw = operatorOf(view) && items.some((p) => p.kind === "doctor") ? html`<a class="link" href="#p-who-doctor">What the doctor saw</a>` : null;
-  const seenActs = new Set([String(lead.act ?? "")]);
-  const more = rest.map((p) => p.act).filter((a) => { const key = String(a ?? ""); if (key === "" || seenActs.has(key)) return false; seenActs.add(key); return true; });
-  const hand = [...new Map(items.flatMap((p) => HAND[p.kind] ?? []).map((argv) => [argv.join(" "), argv])).values()];
+  if (items.length === 0 && asked === null && seen === null) return null;
+  // One button that ends two things stands on the first of them.
+  const drawn = new Set();
+  const once = (act) => { const key = String(act ?? ""); if (key === "" || drawn.has(key)) return null; drawn.add(key); return act; };
+  const silent = silentText(s, h.name, h);
+  const rows = items.map((p) => ({
+    mark: p.mild ? ui.mark() : ui.mark("fix"), title: p.word, href: moreOf(view, p.kind), button: once(p.act),
+    small: p.kind === "late" && silent !== null ? `${p.say} ${silent}` : p.say,
+  }));
+  const later = rows.slice(LOOK_MAX);
   return wfCard({
-    title: "Now",
-    body: html`${seen}${says(lead.mild ? null : "attention", lead.mild ? ui.mark() : ui.mark("fix"), html`<b>${lead.word}.</b>${lead.say === null ? null : ` ${lead.say}`}`)}${lead.line}${acts([lead.act, doctorSaw])}${rest.length > 0 ? html`<ul class="wf-next">${rest.map((p) => said(p.mild ? null : ui.mark("fix"), p.word, [p.say, p.line]))}</ul>` : null}${acts(more)}${asked}${items.some((p) => p.act !== null) ? null : blockedNote(view)}${hand.length > 0 ? byHand(view, hand) : null}`,
+    title: "Needs a look",
+    body: html`${seen}${ui.lineList(rows.slice(0, LOOK_MAX), { say: true })}${later.length === 0 ? null : html`<details class="mrow-more" data-live-fold><summary class="cl-more">${later.length} more</summary>${ui.lineList(later, { say: true })}</details>`}${items.map((p) => p.line)}${asked}${items.length === 0 || items.some((p) => p.act !== null) ? null : blockedNote(view)}`,
   });
 }
 
@@ -227,15 +253,53 @@ export function silentText(s, name, h) {
   return `${lead}, and no other machine beats: the shared jobs wait, and so do those for ${name} alone${now}.`;
 }
 
+/** What is on the machine, read once for its tiles and its list alike. */
+function onIt(view) {
+  const name = nameOf(view), s = view.data.snapshot, h = machineOf(view), mine = hostQueueOf(name);
+  return {
+    name, s, h, active: list(s.active).filter((j) => j.host === name), leftovers: jobsOf(h).filter((j) => j.o),
+    waiting: h === null ? list(s.waiting?.rows).filter((j) => j.host === name || j.queue === hostQueueName(name)) : waitsFor(s, h),
+    gap: activeText(s, name), floor: waitingFloor(s.waiting, mine), pausedUnread: waitingPausedUnread(s.waiting, mine), readWaits: Boolean(s.waiting) && !s.waiting.unreachable,
+  };
+}
+
+const SLOT_HELP = Object.freeze({
+  what: "Slot", docs: "docs/console.md#machine-and-venue",
+  body: "Room for one job at a time. How many there are is set in Settings. A question that waits for you holds none: its sandbox sleeps and keeps its memory, until you answer or the disk is nearly full.",
+});
+/** The most lines under the tiles; the list has every one. */
+export const JOBS_LINES = 4;
+/**
+ * `p-whc-jobs`: a tile for each slot, then the jobs that wait paused for an answer, which hold none, and those in line. Where the slots are not
+ * known, or no row of the machine is left, the running jobs are lines too, so none is on the machine unseen.
+ */
 export function hostJobs(view) {
+  const title = `Jobs on ${nameOf(view)}`;
+  if (!view.data?.snapshot) return wfCard({ title, body: note("Not known: the jobs on this machine could not be read.") });
+  const { s, h, active, waiting, gap, floor, pausedUnread, readWaits } = onIt(view);
+  const sl = h === null ? null : rowSlots(s, h);
+  const tiled = sl !== null && sl.unknown === null && sl.total !== null;
+  const line = (j, mark, small, href = null) => ({ mark, small, title: html`${typeof j.project === "string" && j.project !== "" ? html`${ptagHtml(j.project, s)} ` : null}${jobTitle(view, j)}`, href: href ?? (RUN_ID_RE.test(String(j.jobId)) ? hrefOf("run", { id: j.jobId }) : null) });
+  const held = active.map((j) => [j, pausedJob(view, j.jobId)]);
+  const rows = [
+    ...held.filter(([, w]) => w !== null).map(([j, w]) => line(j, askMark(view), html`waits for ${answerWords(view)}, ${forText(view, w.pause?.since ?? j.startedAt)}`, questionHref(view, w))),
+    ...(tiled ? [] : held.filter(([, w]) => w === null).map(([j]) => line(j, "running", `at work, ${forText(view, j.startedAt)}`))),
+    ...waiting.map((r) => line(r, waitIcon(view, r), Number.isFinite(r.queuedAt) ? `in line, ${forText(view, r.queuedAt)}` : "in line")),
+  ];
+  const notes = [gap, h?.jobsUnreadable ? JOBS_UNREAD_TEXT : null, readWaits ? null : "Waiting jobs could not be read.", floor?.text ?? null, pausedUnread?.text ?? null].filter((x) => x !== null);
+  const nothing = rows.length > 0 || notes.length > 0 || tiled || sl?.unknown ? null : note("No job runs here, and none waits for this machine.");
+  return wfCard({
+    title, help: h === null ? null : SLOT_HELP, end: html`<a class="link" href="#p-whc-list">Open the list</a>`,
+    body: html`${h === null ? null : slotTiles(view, h, sl, { doing: true })}${rows.length === 0 ? null : ui.lineList(rows.slice(0, JOBS_LINES))}${moreLink(rows.length - JOBS_LINES, "#p-whc-list")}${nothing}${notes.map((t) => note(t))}`,
+  });
+}
+
+/** `p-whc-list`, behind Open the list and Who takes its jobs: each attempt with Cancel and Remove, and which worker serves its lines. */
+export function hostJobsList(view) {
   const name = nameOf(view);
-  const title = `Jobs on ${name}`;
-  const s = view.data?.snapshot;
-  if (!s) return wfCard({ title, body: note("Not known: the jobs on this machine could not be read.") });
-  const h = machineOf(view);
-  const active = list(s.active).filter((j) => j.host === name);
-  const waiting = h === null ? list(s.waiting?.rows).filter((j) => j.host === name || j.queue === hostQueueName(name)) : waitsFor(s, h);
-  const leftovers = jobsOf(h).filter((j) => j.o);
+  const title = `Every job on ${name}`;
+  if (!view.data?.snapshot) return wfCard({ title, body: note("Not known: the jobs on this machine could not be read.") });
+  const { s, h, active, waiting, leftovers, gap, floor, pausedUnread, readWaits } = onIt(view);
   let runs = 0, asks = 0;
   const rows = active.map((j) => {
     const waits = pausedJob(view, j.jobId);
@@ -259,22 +323,31 @@ export function hostJobs(view) {
   for (const r of waiting.slice(0, MACHINE_LINE_MAX)) {
     rows.push([waitIcon(view, r), taskOf(view, r), ref(runLink(r.jobId), r.jobId), html`${ui.badge("idle", "In line")}<span class="reason">${waitHtml(view, r)}.${askedText(s, r)}</span>`, forText(view, r.queuedAt), cellActs(waitActs(view, r))]);
   }
-  const gap = activeText(s, name);
-  const mine = hostQueueOf(name);
-  const floor = waitingFloor(s.waiting, mine);
-  const pausedUnread = waitingPausedUnread(s.waiting, mine);
-  const readWaits = Boolean(s.waiting) && !s.waiting.unreachable;
+  // Its row does not list every job, or was not read just now: that no job is in it does not say that none runs.
+  const unlisted = h !== null && rowSlots(s, h).unknown !== null;
   const parts = [
-    gap === null && runs === 0 ? "nothing runs" : runs > 0 ? `${gap === null ? "" : "at least "}${plural(runs, "run", "run")}${runs === 1 ? "s" : ""}` : "what runs is not known",
+    gap === null && runs === 0 ? (unlisted ? "none is known to run" : "nothing runs") : runs > 0 ? `${gap === null ? "" : "at least "}${plural(runs, "run", "run")}${runs === 1 ? "s" : ""}` : "what runs is not known",
     asks > 0 ? `${asks} ${asks === 1 ? "waits" : "wait"} for an answer` : null,
     !readWaits ? "the line was not read" : waiting.length > 0 ? `${floor === null ? "" : "at least "}${waiting.length} in line` : null,
   ].filter((x) => x !== null);
   const unnamed = leftovers.filter((j) => orphanContainer(j) === null).length;
   const gone = h === null && noRow(view).kind === "gone";
   const silent = h !== null || gone ? silentText(s, name, h) : null;
+  const looks = byHand(view, handOf(view, h, ["stopped", "late"]));
   return wfCard({
     title, sub: rows.length === 0 && gap === null && readWaits && floor === null ? null : parts.join(", "),
-    body: html`${rows.length > 0 ? tableOf(title, [{ name: WHAT_IT_IS }, "Task", "Attempt", "State", { words: "For", num: true }, { name: "What you can do" }], rows, { cls: "wt--close wt--at" }) : note(gap !== null || !readWaits ? "None was read." : floor !== null ? "No job runs here. Whether one waits for this machine is not known." : "No job runs here, and none waits for this machine.")}${gap === null ? null : note(gap)}${h?.jobsUnreadable ? note(JOBS_UNREAD_TEXT) : null}${Number(h?.jobsMore) > 0 ? note(`${plural(Number(h.jobsMore), "more running job")} it did not list.`) : null}${waiting.length > MACHINE_LINE_MAX ? note(html`${waiting.length - MACHINE_LINE_MAX} more in line on <a class="link" href="${hrefOf("jobs")}#p-wjc-hall">Jobs</a>.`) : null}${readWaits ? null : note("Waiting jobs could not be read.")}${floor === null ? null : note(floor.text)}${pausedUnread === null ? null : note(pausedUnread.text)}${leftovers.length > 0 ? html`${unnamed > 0 ? note(`${unnamed === 1 ? "One of them did" : `${unnamed} of them did`} not publish which container it is; Remove all leftovers takes every one its container engine lists.`) : null}${acts([leftovers.length > 1 || unnamed > 0 ? ask(view, "host-leftover-remove", "Remove all leftovers", { hidden: [["all", "1"]], kind: "danger", icon: "cancel" }) : null])}${note("Its room comes back within seconds once the container is gone.")}${blockedNote(view)}${byHand(view, [...new Map(leftovers.map(orphanCommand).filter((argv) => argv !== null).map((argv) => [argv.join(" "), argv])).values()])}` : null}${h === null ? (gone ? html`<h3 class="wf-h3">Who takes its jobs</h3>${note(silent)}` : null) : html`<h3 class="wf-h3">Who takes its jobs</h3>${silent === null ? null : note(silent)}${takers(view, h)}${note(h.notRead === true || beatAgeOf(h) === null ? `Its last heartbeat was not read this time. ${proves(h)}` : `Last heartbeat ${ageText(beatAgeOf(h))} ago; one is late past 1 minute. ${proves(h)}`)}`}`,
+    body: html`${rows.length > 0 ? tableOf(title, [{ name: WHAT_IT_IS }, "Task", "Attempt", "State", { words: "For", num: true }, { name: "What you can do" }], rows, { cls: "wt--close wt--at" }) : note(gap !== null || !readWaits ? "None was read." : floor !== null ? `${unlisted ? "None is known to run here." : "No job runs here."} Whether one waits for this machine is not known.` : unlisted ? "None is known to run here, and none waits for this machine." : "No job runs here, and none waits for this machine.")}${gap === null ? null : note(gap)}${h?.jobsUnreadable ? note(JOBS_UNREAD_TEXT) : null}${Number(h?.jobsMore) > 0 ? note(`${plural(Number(h.jobsMore), "more running job")} it did not list.`) : null}${waiting.length > MACHINE_LINE_MAX ? note(html`${waiting.length - MACHINE_LINE_MAX} more in line on <a class="link" href="${hrefOf("jobs")}#p-wjc-hall">Jobs</a>.`) : null}${readWaits ? null : note("Waiting jobs could not be read.")}${floor === null ? null : note(floor.text)}${pausedUnread === null ? null : note(pausedUnread.text)}${leftovers.length > 0 ? html`${unnamed > 0 ? note(`${unnamed === 1 ? "One of them did" : `${unnamed} of them did`} not publish which container it is; Remove all leftovers takes every one its container engine lists.`) : null}${acts([leftovers.length > 1 || unnamed > 0 ? ask(view, "host-leftover-remove", "Remove all leftovers", { hidden: [["all", "1"]], kind: "danger", icon: "cancel" }) : null])}${note("Its room comes back within seconds once the container is gone.")}${blockedNote(view)}${byHand(view, [...new Map(leftovers.map(orphanCommand).filter((argv) => argv !== null).map((argv) => [argv.join(" "), argv])).values()])}` : null}${looks}`,
+  });
+}
+
+/** `p-whc-takers`, behind Who takes its jobs: which worker serves its two lines, and what a heartbeat does not prove. */
+export function hostTakers(view) {
+  const s = view.data?.snapshot ?? null, h = machineOf(view), name = nameOf(view);
+  if (s === null || (h === null && noRow(view).kind !== "gone")) return html``;
+  const silent = silentText(s, name, h);
+  return wfCard({
+    title: "Who takes its jobs",
+    body: h === null ? note(silent) : html`${silent === null ? null : note(silent)}${takers(view, h)}${note(h.notRead === true || beatAgeOf(h) === null ? `Its last heartbeat was not read this time. ${proves(h)}` : `Last heartbeat ${ageText(beatAgeOf(h))} ago; one is late past 1 minute. ${proves(h)}`)}`,
   });
 }
 
@@ -351,7 +424,7 @@ export function hostKept(view) {
     ];
   });
   const target = view.data?.sandboxHosts?.hosts?.[h.name] ?? null;
-  const unset = unread !== null ? unread : anyShell && operatorOf(view) && target === null ? note(html`This console was not told how to reach ${h.name} for Open. <a class="link" href="${settingsHref(h.name)}#p-whs-terminal">Set it</a>`) : null;
+  const unset = unread !== null ? unread : anyShell && operatorOf(view) && target === null ? note(html`This console was not told how to reach ${h.name} for Open. <a class="link" href="${settingsHref(h.name)}#p-whsc-f5">Set it</a>`) : null;
   return wfCard({
     title, sub, end,
     body: html`${tableOf(title, ["Run", "Task", "Kept until", { name: "What you can do" }], rows)}${note(html`Each keeps the run's clone, <span class="code">prompt.md</span> and <span class="code">event.json</span>, the text of the issue with them.`)}${more}${unset}${byHand(view, [["pi-dispatch", "sandbox", "--list"], ...pins.slice(0, 1)])}`,
@@ -388,7 +461,7 @@ export function hostLabels(view) {
   // An agent's copy has no labels and no profiles, which is not that the machine has none, whatever else of its list the copy keeps (its probes).
   const none = notSaid(view), capsLeft = h.capsSeen === false || view.role === "agent";
   return wfCard({
-    title: "Labels and versions", end: operator ? html`<a class="link" href="${settingsHref(h.name)}">Change</a>` : null,
+    title: "Labels and versions", end: operator ? html`<a class="link" href="${settingsHref(h.name)}#p-whsc-f1">Change</a>` : null,
     body: html`${props([
       ["Labels", labels.length > 0 ? html`${labels.map((l, i) => html`${i > 0 ? " " : null}<span class="lbl">${l}</span>`)}` : capsLeft ? none : "none"],
       ["pi-dispatch", html`${h.version ?? none}${offer === null || asked !== null ? null : html` ${ask(view, "host-upgrade", `Upgrade to ${offer.to}`, { icon: "rerun", hidden: [["version", offer.to]] })}`}`],
@@ -426,7 +499,7 @@ export function hostDoctor(view) {
   const operator = operatorOf(view);
   const title = "Doctor";
   const d = s === null ? null : doctorOf(s, name);
-  const run = html`${operator ? doctorAskedLine(view, name, d && !d.unreadable ? d.at : null) : null}${acts([ask(view, "host-doctor", "Run doctor", { icon: "doctor" })])}${blockedNote(view)}${byHand(view, [["pi-dispatch", "doctor"]])}`;
+  const run = html`${operator ? doctorAskedLine(view, name, d && !d.unreadable ? d.at : null) : null}${acts([ask(view, "host-doctor", "Run doctor", { icon: "doctor" })])}${blockedNote(view)}${byHand(view, [["pi-dispatch", "doctor"], ...handOf(view, machineOf(view), ["doctor"])])}`;
   if (d === null) {
     const unread = s === null || Boolean(s.doctor?.unreachable);
     return wfCard({ title, body: html`${note(unread ? "Not known: the doctor results could not be read. The next refresh tries again." : hostsUnread(s) ? "Not known: which machines there are could not be read, so neither were their doctor results." : `Doctor has not run on ${name}, so this page cannot say how it is set up.`)}${run}` });
@@ -449,4 +522,63 @@ export function concurrencyAboveBudget(view, name) {
     if (m && Number(m[2]) >= 1) return { concurrency: Number(m[1]), budget: Number(m[2]) };
   }
   return null;
+}
+
+// ---- the rest of it ----------------------------------------------------------------------------------------------------------
+
+/** The page's one mark for a part of it that fails. */
+const failMark = () => ui.mark("fix");
+/** What doctor found in short, `[words, fails]`, or that it is not known. */
+function doctorShort(s, name) {
+  const d = s === null ? null : doctorOf(s, name);
+  if (d === null) return [s === null || Boolean(s.doctor?.unreachable) || hostsUnread(s) ? "not known" : "has not run", false];
+  if (d.unreadable) return ["its result cannot be read", false];
+  const n = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+  const fail = n(d.counts?.fail), warn = n(d.counts?.warn);
+  const found = [fail > 0 ? `${plural(fail, "check fails", "checks fail")}` : null, warn > 0 ? `${warn}${fail > 0 ? "" : warn === 1 ? " check" : " checks"} ${warn === 1 ? "warns" : "warn"}` : null].filter((x) => x !== null);
+  return [`${found.length === 0 ? "every check passed" : found.join(", ")}${doctorStale(d) ? ", an old result" : ""}`, fail > 0];
+}
+/** Who serves its two lines, in short: only what its worker's own look says. */
+function servedShort(h) {
+  const rows = consumers(h);
+  if (h.notRead === true || rows.length === 0) return "not known";
+  const bad = rows.filter((c) => ["failed", "stalled"].includes(c.verdict)).length;
+  if (bad > 0) return `${bad} of ${plural(rows.length, "line")} ${bad === 1 ? "is" : "are"} not served`;
+  if (!rows.every((c) => ["idle", "busy"].includes(c.verdict))) return [...new Set(rows.filter((c) => !["idle", "busy"].includes(c.verdict)).map((c) => (VERDICTS[c.verdict] ?? VERDICTS.unknown)[1].toLowerCase()))].join(", ");
+  return rows.length === 2 ? "both lines are served" : `${plural(rows.length, "line is", "lines are")} served`;
+}
+function keptShort(h) {
+  const hours = h.sandboxRetentionHours;
+  if (!Array.isArray(h.sandboxes)) return "not known";
+  const count = h.sandboxes.length + (Number(h.sandboxesMore) || 0);
+  if (hours === 0) return count > 0 ? `${count}, and no new one is kept` : "none are kept here";
+  return `${count === 0 ? "none now" : count}${hours === null || hours === undefined ? "" : `, for ${plural(Number(hours), "hour")} each`}`;
+}
+/** The first of some names, and how many more there are. */
+const few = (names, none) => (names.length === 0 ? none : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`);
+
+/** `p-whc-rest`: a line for each part that is fine or seldom needed, with its value now. */
+export function hostRest(view) {
+  const h = machineOf(view), s = view.data?.snapshot ?? null, name = nameOf(view), operator = operatorOf(view);
+  const why = h === null ? noRow(view).kind : null;
+  if (why === "unknown" || why === "renamed") return html``;
+  const [found, fails] = doctorShort(s, name);
+  const doctor = { icon: fails ? failMark() : "doctor", title: "Doctor", small: found, href: "#p-whc-doctor" };
+  const leave = operator ? { icon: "edit", title: "Rename or retire", href: hrefOf("host-retire", { name }) } : null;
+  if (h === null) return wfCard({ title: ui.REST_TITLE, body: ui.ways([doctor, why === "gone" ? leave : null]) });
+  const blessed = list(h.backends?.blessed);
+  const live = liveCheck(doctorOf(s, name));
+  const offer = upgradeOfferOf(view, h);
+  const probes = probeNamesOf(h);
+  const left = h.capsSeen === false || view.role === "agent";
+  return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+    doctor,
+    { icon: "box", title: "Where jobs run here", small: blessed.length === 0 ? "not published" : `${few(blessed)}${live === null ? "" : live.failed ? ", its check failed" : ", checked"}`, href: "#p-whc-venues" },
+    { icon: "queue", title: "Who takes its jobs", small: servedShort(h), href: "#p-whc-takers" },
+    { icon: "terminal", title: "Kept sandboxes", small: keptShort(h), href: "#p-whc-kept" },
+    { icon: "tag", title: "Labels and versions", small: few(labelsOf(h), left ? notSaid(view) : "no label"), href: "#p-whc-labels" },
+    offer === null ? null : { icon: "rerun", title: `Upgrade to ${offer.to}`, small: `it runs ${h.version}`, href: "#p-whc-labels" },
+    { icon: "beat", title: "Health probes", small: probes === null ? (view.role === "agent" ? notSaid(view) : "not known") : few(probes, "none"), href: "#p-whc-probes" },
+    leave,
+  ]) });
 }
