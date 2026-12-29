@@ -4,7 +4,6 @@ import { QUESTION_TODO_OPTIONS } from "@edgehero/pi-dispatch/question-contract";
 import { needParts, needsAcross } from "../src/console/project-needs.mjs";
 import { itemStatuses, statusWordOf } from "../src/console/roadmap-status.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { homeNext } from "../src/console/panels/home.mjs";
 import { needsCountOf, needsItemsOf, needsOf, projectsByJob } from "../src/console/panels/overview.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
@@ -41,7 +40,7 @@ test("Across projects says the number Needs you and the sidebar say for the same
       const [, plus, badge] = /<span class="wf-badge">[^]*?<span class="sr">(at least )?(\d+) needs? you</.exec(html);
       assert.deepEqual([badge, plus !== undefined], [n, floor !== undefined], `${name}, ${role}: the sidebar's`);
       const page = await drawNeeds({ role, snapshot: data.snapshot, ...(role === "agent" ? { live: true } : {}) });
-      const said = /(at least )?(\d+) requests/.exec(textOf(panel(page, "p-wrq-needs")));
+      const said = /<h2>[^<]*<\/h2>(?:<details[^]*?<\/details>)?<b>([Aa]t least )?(\d+)/.exec(panel(page, "p-wtc-you"));
       assert.deepEqual([said[2], said[1] !== undefined], [n, floor !== undefined], `${name}, ${role}: Needs you's`);
     }
   }
@@ -178,7 +177,7 @@ test("the timeline draws an item with its council in a grey bar of its own, coun
     assert.match(parked, new RegExp(`<span class="wf-card__sub">${role === "operator" ? 3 : 2}</span>`), "it is in no count");
     const row = parked.slice(parked.indexOf("api#131"));
     assert.match(textOf(row), /^api#131: with its council holds up api#140, billing#270, and the path to [^.]+\. No person has to decide it yet\. Its council$/);
-    assert.match(row, /href="\/parked#p-wrq-council"/);
+    assert.match(row, /href="\/parked#p-wtc-all"/);
     assert.doesNotMatch(row, /Decide</);
     assert.match(textOf(panel(page, "p-wtl-blocked")), /api#140 by api#131, with its council/);
     assert.match(textOf(panel(page, "p-wtl-path")), /api#131 \(with its council\)/);
@@ -210,7 +209,7 @@ test("a project's Roadmap tab says With the council on the item, and in what wai
   assert.match(await ROADMAP_DRAW["roadmap-gantt-council.operator"](), /<rect class="gt-b gt-b--council[ "]/);
 });
 
-test("a central list, a project's view and Home call it the same, and none says that it waits for you", async () => {
+test("a central list and a project's view call it the same, and none says that it waits for you", async () => {
   const data = listsData();
   const parked = data.snapshot.parked.map((p) => ({ ...p, council: queued(LISTS_NOW) }));
   const list = panel(await drawLists({ data: { ...data, snapshot: { ...data.snapshot, parked } } }), "p-wl-board");
@@ -228,16 +227,6 @@ test("a central list, a project's view and Home call it the same, and none says 
   assert.match(await table(true), /With its council/);
   assert.doesNotMatch(await table(true), /Waits for a person/);
   assert.match(await table(false), /Waits for a person/);
-
-  const { data: home } = await drawProjectPage("projects");
-  assert.equal(home.snapshot.work.byItem["github:acme/api#131"], "you");
-  const next = async (council) => {
-    const s = home.snapshot;
-    const of = s.parked.map((p) => (p.target === "acme/api#131" ? { ...p, ...(council ? { council: queued(PAGES_NOW) } : {}) } : p));
-    return textOf(homeNext({ data: { roadmapNow: { rows: [{ project: "api", now: ["github:acme/api#131"], next: [] }] }, snapshot: { ...s, parked: of } }, now: PAGES_NOW, role: "operator", query: {} }));
-  };
-  assert.match(await next(true), /api#131[^]{0,80}with its council/);
-  assert.match(await next(false), /api#131[^]{0,80}waits for you/);
 });
 
 // ---- one task, two numbers ---------------------------------------------------------------------------------------------------------------
@@ -256,7 +245,6 @@ async function pageOver(name, snapshot, { role = "operator", query = "" } = {}) 
   const { query: q } = parsePageQuery(name, new URLSearchParams(query));
   const deps = await projectDeps({});
   deps.roadmap.decisions ??= async () => ({ rows: [] });
-  deps.roadmap.nowOf ??= async (ids) => ({ rows: ids.map((project) => ({ project, now: project === "api" ? ["github:acme/api#131"] : [], next: [] })) });
   deps.fleet = { ...deps.fleet, snapshot: async () => snapshot };
   const data = await loadPageData(name, q, deps, { role, readOnly: false });
   const page = await renderPage(name, { query: q, session: { name: role, role }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 });
@@ -292,13 +280,10 @@ test("a request on a task's pull request is the task's: a person's request there
     assert.doesNotMatch(line, /with its council|No person has to decide it yet/, role);
     const home = textOf(await pageOver("project-home", s, { role, query: "id=api" }));
     if (role !== "agent") assert.match(home, new RegExp(`On its path: api#131 \\(waits for ${you}\\)`), `${role}: the goal's line`);
-    const next = textOf(homeNext({ data: { roadmapNow: { rows: [{ project: "api", now: ["github:acme/api#131"], next: [] }] }, snapshot: role === "agent" ? agentReadProjection({ snapshot: s }).snapshot : s }, now: PAGES_NOW, role, query: {} }));
-    assert.match(next, /api#131[^]{0,60}waits for (?:you|a person)/, `${role}: Home`);
-    assert.doesNotMatch(next, /with its council/, role);
   }
 });
 
-test("a task another run works on is Working on the tab and on Home, whatever its council has", async () => {
+test("a task another run works on is Working on the tab, whatever its council has", async () => {
   const s = await twoNumbers({ council: "gh-2f6a" });
   const [card] = s.work.cards.you.filter((c) => c.item === "github:acme/api#131");
   const only = { ...s, parked: s.parked.filter((p) => p.jobId !== "gh-pr1"), work: { ...s.work, byItem: { ...s.work.byItem, "github:acme/api#131": "work" }, cards: { ...s.work.cards, you: s.work.cards.you.filter((c) => c !== card), work: [...s.work.cards.work, { ...card, lane: "work", asks: ["gh-2f6a"] }] } } };
@@ -307,8 +292,6 @@ test("a task another run works on is Working on the tab and on Home, whatever it
   const badge = tab.slice(at, tab.indexOf("</li>", at));
   assert.match(textOf(badge), /Working/);
   assert.doesNotMatch(textOf(badge), /With the council/);
-  const next = textOf(homeNext({ data: { roadmapNow: { rows: [{ project: "api", now: ["github:acme/api#131"], next: [] }] }, snapshot: only }, now: PAGES_NOW, role: "operator", query: {} }));
-  assert.doesNotMatch(next, /with its council/);
 });
 
 // ---- what an agent's token reads of it ---------------------------------------------------------------------------------------------------

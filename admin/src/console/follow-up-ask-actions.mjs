@@ -1,5 +1,5 @@
 /**
- * What a person does about a task whose follow-ups stopped (issue #1309 part 3, `REQ-FOLLOW-UPS`, the WorkTask and WorkNeedsYou
+ * What a person does about a task whose follow-ups stopped (issue #1309 part 3, `REQ-FOLLOW-UPS`, the WorkTaskCalm and WorkNeedsYou
  * cards): three acts of the console's one table, each a person's alone (`action-policy.mjs`), each written to the item's work
  * record by the worker's own operations (`follow-up-asks.mjs`) and to nothing else.
  *

@@ -355,6 +355,7 @@ test("issue #1495: a question block may carry a job's request fields, judged by 
 		[{ todo: { steps: ["buy it"] } }, "a To do"],
 		[{ extra: 1 }, "a key the wire form lacks"],
 		[{ egressHosts: ["registry.example.com"] }, "hosts to reach (issue #1416)"],
+		[{ read: [{ path: "docs/a.md", found: "x" }] }, "what it rests on (issue #1706)"],
 	]) assert.deepEqual(asking({ ...ASK, request: { ...REQUEST, ...over } }), { refused: "page-invalid" }, why);
 	// Its one form is a free-text question, which the contract itself would take from a job.
 	const { choices: _choices, ...words } = ASK;

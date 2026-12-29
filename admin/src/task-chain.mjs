@@ -113,6 +113,7 @@ const SETTLED = Object.freeze({
   you(t) {
     if (t.end?.choice === "merge") return step("done", "merge it as it is");
     if (t.end?.choice === "close") return step("done", "close it");
+    if (t.unplaced === true) return step("later", "not known");
     return t.building || t.at === "test" ? step("later") : step("skip", "nothing to decide");
   },
   merge(t) {

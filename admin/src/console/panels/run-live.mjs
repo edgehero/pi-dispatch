@@ -26,7 +26,7 @@ import { BUCKET_STATES, LIFE_STATES, PAUSE_STATE_OF, WAIT_STATES, familyOf } fro
 import { sandboxBrowserLink, sandboxCopy, sandboxDriverLine, sandboxNativeLink } from "../sandbox-links.mjs";
 import { explainWait, leversHtml, partsHtml as waitPartsHtml, waitActionsOf, waitContextOf, waitLinksOf } from "../wait-words.mjs";
 import { HOSTS_UNREAD, RUN_ID_RE, SHELLS_SHOWN, ageText, bannerCut, canAct, cell, clockHtml, costText, count, exactTimeHtml, hostOperation, hostPartCase, hostsUnread, msOf, registryReadInPart, rowLastSeen, runCost, runLink, runLoginsHtml, shellsShort, staleText, targetLink, timeHtml, upgradeLeverCtx, waitsForMachine, cancellable } from "./common.mjs";
-import { wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
 import { hrefTo } from "./overview.mjs";
 import { pausedRequestOf, requestOfRun } from "./request.mjs";
 import { forkOffer, messageNotTaken, ownTaskLink, ownTaskOf, rerunRefusal } from "./run-actions.mjs";

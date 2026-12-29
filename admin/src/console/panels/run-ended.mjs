@@ -42,7 +42,7 @@ import { preText } from "../transcript.mjs";
 import { runPathLink } from "../run-path.mjs";
 import { RUN_LOG_WORDS, runLogHref } from "../run-log-words.mjs";
 import { foldHtml } from "../needs-you.mjs";
-import { wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
 import { hrefTo } from "./overview.mjs";
 import { titleOf, triggerWords } from "./tasks.mjs";
 import { NO_LIMIT_WORDS, isNoLimit } from "../../no-limit-words.mjs";

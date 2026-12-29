@@ -31,7 +31,7 @@ import * as ui from "../kit.mjs";
 import { canAct, count, exactTimeHtml, timeHtml } from "./common.mjs";
 import { askedBox } from "../page-asked-box.mjs";
 export { ARTIFACT_ASK_READ_ONLY, ARTIFACT_ASK_VIEWER } from "../page-asked-box.mjs";
-import { wfCard } from "./home.mjs";
+import { wfCard } from "./frame.mjs";
 import { pinControl, pinnedBy } from "./pins.mjs";
 
 /** The states the page draws (docs/console.md's table, console-doc-tables.test.mjs). */

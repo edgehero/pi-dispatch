@@ -45,9 +45,6 @@ img.pg-pic { object-fit: cover; object-position: top; border: 1px solid var(--li
 .pg-top { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 16px; }
 .pg-top p { margin: 0; }
 .pg-say { overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
-.pg-hs { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.pg-hs li { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 10px; align-items: start; }
-.pg-hs li > :first-child { justify-self: start; }
 @media (max-width: 760px) {
   .pg-r, .pg-rs--sm .pg-r, .pg-r--sm { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
   .pg-b { grid-column: 1 / -1; grid-row: 2; }

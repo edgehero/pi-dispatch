@@ -21,6 +21,10 @@ import { makeGoalsDraftService, proposalRows } from "../src/goals-draft-view.mjs
 import { makeGoalsService } from "../src/goals-service.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { storeRoadmap } from "../../worker/test/helpers/stored-roadmap.mjs";
+import { HELD_ELSEWHERE, holding } from "./helpers/ask-rules.mjs";
+
+/** The acts whose words were held to the rules of a preview (issue #1706). */
+const held = new Set();
 
 // Issue #1674: what a person changes of the goals, each act previewed, confirmed and undone against a real Valkey, whose one script writes a change whole. The goals' keys have fixed
 // names, so this file takes a database no other test keeps goals in, and removes only what it wrote. Gated on VALKEY_TEST_URL.
@@ -55,7 +59,7 @@ beforeEach(async () => {
 const serviceOf = () => makeGoalsService({ redis, logsDir: logs, projects: () => projects, now: () => clock });
 const session = { role: "operator", name: "sam" };
 const ctxOf = (goals) => ({ a: { goals }, now: () => clock, session });
-const act = (name) => GOAL_SET_ACTIONS.find((a) => a.name === name);
+const act = (name) => holding(GOAL_SET_ACTIONS.find((a) => a.name === name), held);
 const audited = () => { const dir = join(logs, "roadmaps"); return existsSync(dir) ? readdirSync(dir).flatMap((f) => readFileSync(join(dir, f), "utf8").trim().split("\n").map(JSON.parse)) : []; };
 /** An act previewed and confirmed: its preview, with the Undo as the pipeline makes one. */
 async function both(goals, name, body) {
@@ -273,7 +277,7 @@ test("a goal a newer release wrote is left alone, and a projects file that does 
 // ---- a move on the roadmap ----
 const actsOf = () => ({ goals: serviceOf(), roadmap: makeRoadmapService({ redis, logsDir: logs, now: () => clock }), rm: { readProjects: () => ({ projects }) }, paths: { projectsFile: "/projects.json" } });
 const RULES = { ...ROADMAP_WRITE_RULES, ...GOAL_PLACE_WRITE_RULES };
-const moveAct = (name) => [...ROADMAP_ACTIONS, ...GOAL_PLACE_ACTIONS].find((a) => a.name === name);
+const moveAct = (name) => holding([...ROADMAP_ACTIONS, ...GOAL_PLACE_ACTIONS].find((a) => a.name === name), held);
 const moveCtx = (more = {}) => ({ a: actsOf(), now: () => clock, session, ...more });
 async function moved(name, body) {
   const out = await moveAct(name).preview(body, moveCtx());
@@ -527,7 +531,7 @@ async function looked({ proposed = [], did = null, ...more } = {}) {
   assert.equal(await drafts.end(draft.id, { state: "drafted", proposed, did: did?.changes ?? [], about, ...(did && { back: did.back, ...(did.why && { why: did.why }) }), costMicros: 10_000 }), true);
   return { goals, service, drafts, id: draft.id, ctx: { ...ctxOf(goals), a: { goals, goalsDrafts: service, env: {}, rm: { estimateReserve: () => ({ micros: 400_000 }), enqueueGoalsDraft: async () => ({ id: "x" }) }, paths: {}, fleet: { cancelActive: async () => ({ ack: true }) } }, reserveInputs: () => ({ overlay: { provider: "anthropic", model: "claude-x" } }), reserveInputsLive: async () => ({ notional: new Set() }) } };
 }
-const piAct = (name) => GOALS_DRAFT_ACTIONS.find((a) => a.name === name);
+const piAct = (name) => holding(GOALS_DRAFT_ACTIONS.find((a) => a.name === name), held);
 async function piBoth(at, name, body) {
   const out = await piAct(name).preview(body, at.ctx);
   assert.equal(out.refusal ?? out.unchanged, undefined, `${name} ${JSON.stringify(body)}`);
@@ -793,4 +797,8 @@ test("what pi did stands on the page that waited for it at once, with the goals 
   assert.equal(free(data), true, "the read of before the look ended");
   await loadGoalsPage({ goals, goalsDrafts: { page: service.page, terms: () => ({}) } }, { data, query: {}, who: { role: "operator" }, askedOr: (fn) => fn() });
   assert.deepEqual([data.goalsPi.did.map((d) => [d.of, d.changes.length]), free(data)], [[["did", 1]], false]);
+});
+
+test("every act this file is named for had its words held to the rules of a preview (#1706)", { skip }, () => {
+  assert.deepEqual(HELD_ELSEWHERE["goals-actions.valkey.test.mjs"].filter((name) => !held.has(name)), []);
 });

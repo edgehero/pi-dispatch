@@ -24,7 +24,7 @@ New task, as a goal: the goal in a person's words for one project, its tasks in 
 
 **Redrawn on 15 Dec (#1310).** The card and its issue had drifted apart, and the owner decided that the issue wins. What changed: a goal is for one project, where the card planned over four; Confirm adds no label and is no start of its own, where task 1 started at once and the rest followed by themselves: drive or a person starts each; the switch for an independent review is gone, because review is a field of the automation (`run.review`) and the page shows what that automation has; pi's plan is now its tasks, written by hand or with the Assistant; Only open the issues is gone, because that is what Create does. New are each task's text, Now and Next, the partial results, the plan's record with Close plan, Keep the goal moving and the refusals.
 
-**One thing the issue does not name:** By. Home's Coming up names a date ahead (WorkHome), and a plan had none to give. It is the plan's own: a project's goals have dates of their own, which Projects (WorkProjects) and its Roadmap draw.
+**One thing the issue does not name:** By. Home's Coming up names a date ahead, and a plan had none to give. It is the plan's own: a project's goals have dates of their own, which Projects (WorkProjects) and its Roadmap draw.
 
 **For whoever builds it.**
 - **Drive waits** (decided on 15 Dec). It starts an item of a plan only once every issue it needs is closed. Today it picks the first item in Now that nothing works on and reads no link (`driveCandidate` in `roadmap-drive.mjs`), so that function and `INT-ROADMAP-DRIVE` change, with the links, later in #1310. Real starts on a plan wait for that.

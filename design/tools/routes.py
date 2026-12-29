@@ -91,7 +91,7 @@ ROUTES = {
         ("It works, and what waited goes on", "WorkLoginsCalm", PART, r"works again, and 3 tasks go on", "Exports fail in Safari"),
     ],
     "A change to a protected file, until it is merged": [
-        ("What pi asks for, line by line, and why", "WorkApproveChangeCalm", PAGE, r"let ci run the export tests against a real database", "Approve and apply"),
+        ("What pi asks for, line by line, and why", "WorkApproveChangeCalm", PAGE, r"let ci run the export tests against a real database", "Send"),
         ("What my name goes on, before anything changes", "WorkApproveChangeCalm", PART, r"add these 9 lines to #184.*it merges nothing", "Approve and apply"),
         ("What happens now, and the next one that waits", "WorkApproveChangeCalm", PART, r"once you approved.*its checks run.*next: which site", "Tell me when it is done"),
         ("I can still take it back", "WorkApproveChangeCalm", PART, r"applied to #184", "Take it back"),

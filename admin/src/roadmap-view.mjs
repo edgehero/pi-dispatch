@@ -11,10 +11,9 @@ import { makeDriveStore, makeDriveSwitch } from "@edgehero/pi-dispatch/roadmap-d
 import { ROADMAP_LOG_MAX, makeRoadmapAudit, makeRoadmapStore } from "@edgehero/pi-dispatch/roadmap-store";
 import { answerBefore, answerOf, decisionDigest, misread, openDecisions, replacedBy, sameLine, sameWords, settledOfDecision, undecidedNow } from "@edgehero/pi-dispatch/roadmap-decisions";
 import { makeRoadmapAsks } from "@edgehero/pi-dispatch/roadmap-asks";
-import { makePlans, planMoving } from "@edgehero/pi-dispatch/goal-plan";
+import { makePlans } from "@edgehero/pi-dispatch/goal-plan";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { makeListsService } from "./list-view.mjs";
-import { countsAlone, nearestFirst, plansAsGoals, openPlanOf } from "./open-plans.mjs";
 
 /** How many of the newest log rows a Roadmap page lists. */
 export const ROADMAP_LOG_ROWS = 10;
@@ -84,14 +83,6 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
   const asks = makeRoadmapAsks({ redis, now });
   // Issue #1310: a person's goals as several tasks, each a plan the same host takes (goal-plan.mjs).
   const plans = makePlans({ redis, now });
-  let nowKept = null;
-  let openPlansKept = null;
-  // Moved on by each plan a person makes or changes here, so a read begun before it is never kept after it.
-  let plansEpoch = 0;
-  const forgetPlans = () => {
-    plansEpoch += 1;
-    openPlansKept = null;
-  };
   let placeKept = null;
   let waitingKept = null;
   let decisionsKept = null;
@@ -222,51 +213,6 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
       });
     },
     /**
-     * Each project's Now, for Home and Projects: `{ rows: [{ project, now, next, at }] }` in the order asked, for each
-     * project with a roadmap kept; references alone (Home's Coming up names the first of Next too, issue #1356).
-     */
-    async nowOf(projects) {
-      const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string").slice(0, ROADMAP_WAITING_MAX);
-      const key = ids.join("\n");
-      const at = now();
-      if (nowKept && nowKept.key === key && at >= nowKept.at && at - nowKept.at < ROADMAP_NOW_KEEP_MS) return nowKept.value;
-      const value = await guarded(async () => {
-        const got = await Promise.all(ids.map((p) => store.current(p)));
-        return { rows: ids.flatMap((project, i) => (got[i]?.roadmap && !got[i].corrupt ? [{ project, now: (got[i].roadmap.lanes?.now ?? []).filter((r) => typeof r === "string").slice(0, 10), next: (got[i].roadmap.lanes?.next ?? []).filter((r) => typeof r === "string").slice(0, 10), at: typeof got[i].at === "string" ? got[i].at : null }] : [])) };
-      });
-      // An unanswered read is never kept: the next tick asks again.
-      if (!value.unreadable) nowKept = { key, at, value };
-      return value;
-    },
-    /**
-     * The open plans of these projects, for Home (issue #1645): `{ plans, unread }`, `plans` as `openPlanOf` says each, the nearest date
-     * first, and `unread` the projects whose plans did not read, or that hold a plan this release does not read: a nearer one may be
-     * missing there, and it is never "no plan". A roadmap that does not read leaves its plan's slack not known. Every project asked about
-     * is read, `ROADMAP_WAITING_MAX` at a time, and its roadmap only where it has an open plan with a date. Kept as `nowOf` keeps its own, never where
-     * Valkey did not answer for one. `words`, for an operator's page alone; without it only the counts (`countsAlone`). `goals` the goals as the page read them, whose name, day and slack count (`plansAsGoals`).
-     */
-    async nearestPlans(projects, { words = false, goals = null } = {}) {
-      const ids = (Array.isArray(projects) ? projects : []).filter((p) => typeof p === "string");
-      const key = ids.join("\n");
-      const at = now();
-      let value = openPlansKept && openPlansKept.key === key && at >= openPlansKept.at && at - openPlansKept.at < ROADMAP_NOW_KEEP_MS ? openPlansKept.value : null;
-      if (value === null) {
-        const epoch = plansEpoch;
-        const read = (project) => guarded(async () => {
-          const rows = await plans.rows(project);
-          const open = rows.map((r) => r.plan).filter((p) => p !== null && planMoving(p, at));
-          const current = open.some((p) => p.by !== null) ? await store.current(project) : null;
-          return { plans: open.map((p) => openPlanOf(p, current?.corrupt ? null : current?.roadmap ?? null, at)), unread: rows.some((r) => r.plan === null) };
-        });
-        const got = [];
-        for (let i = 0; i < ids.length; i += ROADMAP_WAITING_MAX) got.push(...(await Promise.all(ids.slice(i, i + ROADMAP_WAITING_MAX).map(read))));
-        value = { plans: nearestFirst(got.flatMap((g) => g.plans ?? [])), unread: ids.filter((_, i) => got[i].unreadable !== undefined || got[i].unread) };
-        if (epoch === plansEpoch && got.every((g) => g.unreadable === undefined)) openPlansKept = { key, at, value };
-      }
-      const shown = goals === null ? value : { ...value, plans: nearestFirst(plansAsGoals(value.plans, goals)) };
-      return words ? shown : countsAlone(shown);
-    },
-    /**
      * Where one project's roadmap has `item`, whole lanes however long (issue #1357): `{ lane }`, `now`, `next` or null for
      * neither, `{ none: true }` for a project that keeps none, or `{ unreadable }`.
      */
@@ -357,9 +303,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
      * audit file holds what the host makes of it, an issue at a time.
      */
     async addPlan(project, plan) {
-      const got = await guarded(() => plans.add(project, plan));
-      forgetPlans();
-      return got;
+      return guarded(() => plans.add(project, plan));
     },
     /** A project's plans as this release reads them, `{ plans }`, or `{ unreadable }`. */
     plansOf(project) {
@@ -371,9 +315,7 @@ export function makeRoadmapService({ redis, logsDir, fs, host = "console", now =
     },
     /** A plan's one write, over the value it was read as: `{ outcome: "swapped" | "lost" }`, or `{ unreadable }`. */
     async swapPlan(project, id, raw, next) {
-      const got = await guarded(async () => ({ outcome: await plans.swap(project, id, raw, next) }));
-      forgetPlans();
-      return got;
+      return guarded(async () => ({ outcome: await plans.swap(project, id, raw, next) }));
     },
     /**
      * Change the proposal under the lock (`editProposal`), its audit row first. `answered` (issue #1242), `{ choice, by }`: what the

@@ -99,6 +99,8 @@ Each goal keeps 200 lines and one slack a day for 400 days, and Goals keeps the 
 Goals lists what waits for a person and holds up a goal: a question, an approval, a To do. The one that holds up most goals stands first, then
 the one whose goal has the least slack. **Needs you**, on Home, in Tasks and on a project, has the same order: what holds up most goals, then the least slack, then what blocks, then the oldest.
 
+A [decision](roadmaps.md#what-a-goal-waits-for) that a goal waits for stands on the goal's own page too, with its choices, and you decide it there or in Needs you.
+
 ## Goals you had already
 
 - **The `goal` of a project in `projects.json`** is a goal from the start, and projects that give theirs the same name share it. The file is only
@@ -142,7 +144,7 @@ day, with one **Undo** for all of it. Every change is in the audit log with who 
 ### A proposal
 
 What pi may not do alone comes as one proposal, on Goals under **pi suggests**. Each change has its reason and a box. Take out the ticks of what you do not want.
-Under them stands what the proposal does to the slack of each goal. The preview says it again for the changes you kept, one **Confirm** makes them all, and one **Undo** takes them all back.
+Under them stands what the proposal does to the slack of each goal. The preview says it again for the changes you kept, one press makes them all, and one **Undo** takes them all back.
 Not what you meant? Say what you want in your own words, and pi makes another, which costs a look.
 
 - **It fits or it is out of date.** When a goal or a task in it changed since, nothing of it can be saved, and pi can make it again.

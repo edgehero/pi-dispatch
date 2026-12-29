@@ -508,3 +508,13 @@ test("a host a question asks to reach is kept as it was written or not at all, w
 	assert.equal(asked([`${hex}.evil.example`], { secrets: [value] }).egressHosts, undefined, "none left is no field, never an empty list");
 	assert.equal(scrubRequest({ egressHosts: ["registry.example.com"] }, { redact, forge: GITHUB, kind: "approval" }).egressHosts, undefined);
 });
+
+test("a file a question rests on goes whole where its path held a secret, and what was found there is cleaned (issue #1706)", () => {
+	const read = [{ path: `logs/${SECRET}.csv`, found: "214 by one key" }, { path: "logs/keys.csv", found: `Holds ${SECRET}.` }, { path: "web/limits.md", found: "Says per customer." }];
+	const out = scrubRequest({ read }, { redact, forge: GITHUB });
+	assert.deepEqual(out.read.map((f) => f.path), ["logs/keys.csv", "web/limits.md"]);
+	assert.equal(out.read[1].found, "Says per customer.");
+	assert.ok(!JSON.stringify(out).includes(SECRET));
+	assert.equal(scrubRequest({ read: [read[0]] }, { redact, forge: GITHUB }).read, undefined, "none left is no field, never an empty list");
+	assert.equal(scrubRequest({ read }, { redact, forge: GITHUB, kind: "approval" }).read, undefined);
+});

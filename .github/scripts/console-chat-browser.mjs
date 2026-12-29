@@ -47,7 +47,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { openChrome } from "../../launch/chrome-pipe.mjs";
 import { chromeLaunchArgs, findChrome } from "./console-width-check.mjs";
-import { previewBarHtml, refusalHtml } from "../../admin/src/console/confirm-view.mjs";
+import { refusalHtml } from "../../admin/src/console/confirm-view.mjs";
+import { barLike } from "../../admin/test/helpers/preview-bar.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { ASKED_BY_HEADER } from "../../admin/src/console/page-ask.mjs";
 import { PERSON_HEADER } from "../../admin/src/console/session-ends.mjs";
@@ -183,12 +184,12 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 			if (url.pathname === "/api/chat/note" && req.method === "POST") return json(200, { ok: true });
 			if (url.pathname === "/api/chat/stop" && req.method === "POST") return json(200, { ok: true });
 			if (url.pathname === "/api/act/resident-resume/preview" && req.method === "POST") {
-				return json(200, { ticket: "tk-1", action: "resident-resume", html: String(previewBarHtml({ title: "Resume resident labeler", lines: ["Asked by the Assistant, in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
+				return json(200, { ticket: "tk-1", action: "resident-resume", html: String(barLike({ title: "Resume resident labeler", lines: ["Asked by the Assistant, in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
 			}
 			if (url.pathname === "/api/act/resident-resume/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Resumed.</p>" });
 			// Issue #1292: an answer card's preview and its confirm, the console's own.
 			if (url.pathname === "/api/act/parked-answer/preview" && req.method === "POST") {
-				return json(200, { ticket: "tk-2", action: "parked-answer", html: String(previewBarHtml({ title: "Answer parked run gh-4f21", lines: ["Drafted by the Assistant, on its card in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Answer" })) });
+				return json(200, { ticket: "tk-2", action: "parked-answer", html: String(barLike({ title: "Answer parked run gh-4f21", lines: ["Drafted by the Assistant, on its card in your conversation."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Answer" })) });
 			}
 			if (url.pathname === "/api/act/parked-answer/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Answered.</p>" });
 			res.writeHead(404);
@@ -523,14 +524,14 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 				return stream(res, [{ type: "data-turn", data: { turn: "t2a3b4c5d6e7f8a9b0c1", conv: CONV }, transient: true }, { type: "start", messageId: "a3" }, { type: "text-start", id: "w" }, { type: "text-delta", id: "w", delta: "Map each on its card." }, { type: "text-end", id: "w" }, { type: "tool-input-available", toolCallId: "call_11", toolName: "dispatch_council_narrow", input: {} }, { type: "tool-output-available", toolCallId: "call_11", output: narrowed }, { type: "finish" }]);
 			}
 			if (url.pathname === "/api/act/model-role-edit/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Mapped.</p>" });
-			if (url.pathname === "/api/act/parked-answer/preview" && req.method === "POST") return json(200, { ticket: "tk-set", action: "parked-answer", html: String(previewBarHtml({ title: "Answer the 3 questions of api#131", lines: ["pi goes on with these answers."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Send the answers" })) });
+			if (url.pathname === "/api/act/parked-answer/preview" && req.method === "POST") return json(200, { ticket: "tk-set", action: "parked-answer", html: String(barLike({ title: "Answer the 3 questions of api#131", lines: ["pi goes on with these answers."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Send the answers" })) });
 			// The first Confirm comes too late: its ticket ended, and the bar offers Preview again.
 			if (url.pathname === "/api/act/parked-answer/confirm" && req.method === "POST") return server.requests.filter((r) => r.path === url.pathname).length > 1 ? json(200, { ok: true, html: "<p>Sent.</p>" }) : json(409, { error: LATE, html: String(refusalHtml({ where: "confirm", sentence: LATE, status: 409, state: "ticket" })) });
 			if (url.pathname === "/api/act/limit-add/preview" && req.method === "POST") return json(409, { error: "project:web has a limit already; nothing was changed" });
 			if (url.pathname === "/api/act/council-undo/confirm" && req.method === "POST") return json(200, { ok: true, html: "<p>Changed.</p>" });
-			if (url.pathname === "/api/act/council-undo/preview" && req.method === "POST") return json(200, { ticket: "tk-undo", action: "council-undo", html: String(previewBarHtml({ title: "Change web's council", lines: ["It may decide budget raise requests too."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Change the council" })) });
+			if (url.pathname === "/api/act/council-undo/preview" && req.method === "POST") return json(200, { ticket: "tk-undo", action: "council-undo", html: String(barLike({ title: "Change web's council", lines: ["It may decide budget raise requests too."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Change the council" })) });
 			if (url.pathname === "/api/chat/note" && req.method === "POST") return json(200, {});
-			if (url.pathname === "/api/act/model-role-edit/preview" && req.method === "POST") return json(200, { ticket: "tk-roles", action: "model-role-edit", html: String(previewBarHtml({ title: "Map strong", lines: ["Model role strong becomes openai/gpt-6-luna."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
+			if (url.pathname === "/api/act/model-role-edit/preview" && req.method === "POST") return json(200, { ticket: "tk-roles", action: "model-role-edit", html: String(barLike({ title: "Map strong", lines: ["Model role strong becomes openai/gpt-6-luna."], expiresAt: Date.now() + 300_000, now: Date.now(), confirmLabel: "Confirm" })) });
 			res.writeHead(404);
 			res.end();
 		});

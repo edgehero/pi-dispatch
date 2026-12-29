@@ -110,9 +110,8 @@ test("who ended it is said as it was: only a run that got through means that it 
 
 test("Home and Needs you hold one item for one fault, blocking, whatever number of tasks it stops; faults that were not read are said, never left out", async () => {
   const two = words(await FAULT_DRAW["parked-faults.operator"]());
-  assert.match(two, /2 requests/);
-  assert.match(two, /mini1 8 tasks wait for one fault .*openrouter 3 tasks wait for one fault/);
-  assert.match(words(await FAULT_DRAW["overview-fault.operator"]()), /1 problem: Jobs stop on mini1: 8 tasks wait for one fault/);
+  assert.match(two, /One press Jobs stop on mini1: 8 tasks wait for one fault Open it .*with openrouter on mini1: 3 tasks wait for one fault Open it/);
+  assert.match(words(await FAULT_DRAW["overview-fault.operator"]()), /Needs you Holds up 8 tasks .* Jobs stop on mini1: 8 tasks wait for one fault/);
   const unread = words(await drawFault({ page: "overview", q: {}, snapshot: faultSnapshot({ unreadable: true, waiting: [] }) }));
   assert.match(unread, /faults that hold jobs/);
   assert.doesNotMatch(unread, /No problems\./);

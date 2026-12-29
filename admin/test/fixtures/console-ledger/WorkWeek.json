@@ -1,7 +1,7 @@
 {
   "card": "WorkWeek",
   "pr": 1572,
-  "words": "dfc1f6fdfc78ff28dcf1289f48a36f5ef5cd5e5d20948c968332700f5ac0ad95",
+  "words": "7d0f03fc6ad02e1833ea6234444be7b5966056382350ca5311b56ef12a82a9d7",
   "elements": [
     {"el": "p-wo-week", "kind": "panel", "status": "new", "source": "admin/src/console/panels/week.mjs#weekPanel", "golden": ["outcomes.operator", "outcomes.viewer", "panels/outcomes-week.operator", "panels/outcomes-week.viewer"], "shows": "The week"},
     {"el": "p-wo-learn", "kind": "panel", "status": "new", "source": "admin/src/console/panels/week.mjs#learnPanel", "golden": ["outcomes.operator", "outcomes.viewer", "panels/outcomes-week.operator", "panels/outcomes-week.viewer"], "shows": "What it learned"},

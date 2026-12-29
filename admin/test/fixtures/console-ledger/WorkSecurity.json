@@ -1,7 +1,7 @@
 {
   "card": "WorkSecurity",
   "pr": 1362,
-  "words": "295964be78f7cbd6c63c690090afc2fb50da3e30dcbf4c7b8fcb673f5bec429c",
+  "words": "3a94810e50fae4d2b2d3bb086037647437430a69f2ab2fbe9aa421f00bf7a59d",
   "elements": [
     {"el":"p-wse-secrets","kind":"panel","status":"new","as":"p-secret-profiles","source":"admin/src/console/panels/secrets.mjs#secretsProfiles","golden":["panels/secrets-populated.operator","panels/secrets-populated.viewer"]},
     {"el":"p-wse-access","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessPeople","golden":["panels/settings-access.operator"],"shows":["operator","viewer","agent"]},

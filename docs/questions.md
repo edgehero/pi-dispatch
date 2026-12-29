@@ -177,6 +177,115 @@ where the worker also writes `PI_REQUEST_SUMMARY`, which a worker of this releas
 approval's summary is `request_approval`'s own argument, as before. And since issue #1568 it takes `changed`, on a question a person
 [settled](#what-is-settled) before.
 
+### Each part of a request
+
+This says who writes each part. Only pi-dispatch's own are facts.
+
+| Part | Who writes it | What it holds | Who reads it |
+|---|---|---|---|
+| **Priority** | the agent | blocking, high, normal or low | everyone |
+| **The ask** | the agent | the question, or the gate and what it asks for | operators |
+| **In short** | the agent | the request in one paragraph | operators |
+| **Why you** | the council, or pi-dispatch | why a person decides, naming who disagreed and why | operators; a viewer reads the outcome |
+| **pi suggests** | the agent | one of its choices, how sure, why, and what would change its mind | operators |
+| **Blocks** | the agent | up to 4 items on this forge, each with one line why | operators; a viewer reads how many |
+| **Choices** | the agent | each with what happens if you choose it; Approve and Decline are the gate's own | operators; a viewer reads how many |
+| **A set of questions** | the agent | up to 5 questions in one ask, each with its own choices and what they mean | operators; a viewer reads how many |
+| **What changed** | the agent | why it asks again what a person settled: the fact that changed, or what the answer left open | operators |
+| **Details and images** | the agent | up to 6 sections of plain text; an image is a file the run kept | operators; a viewer reads how many |
+| **Links** | the agent | up to 8, its host always shown, never fetched | operators; a viewer reads how many |
+| **Council** | the council | each vote, how sure, and its reason | operators; a viewer reads the outcome |
+| **Checked by pi-dispatch** | pi-dispatch | when it was asked, what waits behind it, what answering holds, what was held back | operators; a viewer reads the wait |
+| **A draft** | the answer rule's job | an answer with the sources it cites | operators; a viewer reads that there is one |
+| **A To do** | the agent; a person ticks its steps | what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom | operators; a viewer reads how many steps are done and its day |
+| **A report** | the person who did it | done, or what stops them, with the number, the day, the photo and a note pi asked to have back | operators, and pi |
+
+A choice beside Approve and Decline carries no authority: the run goes on with it, and nothing is approved. A
+[change to a protected file](console.md#a-change-to-a-protected-file-on-its-task) has these parts too, and no choice of pi's own, council, draft or
+set of questions:
+
+| Part | Who writes it | What it holds | Who reads it |
+|---|---|---|---|
+| **The change** | the agent; pi-dispatch reads it off the branch | every line, of up to 5 protected files and 400 lines | operators; a viewer reads that one waits |
+| **What it can reach** | pi-dispatch | what is new in those lines: rights, secrets, actions, images | operators |
+
+### What pi may send
+
+`await_human_input` and `request_approval` take the same fields, each optional. A call that breaks a bound is refused
+whole, and pi reads why.
+
+| Field | Its bounds | What pi reads when it is wrong |
+|---|---|---|
+| `priority` | blocking, high, normal or low; normal when left out | priority is one of blocking, high, normal, low. |
+| `blocks` | up to 4; an issue, pull request or run on this forge; why, up to 140 | blocks[1].ref is not an item on this forge. |
+| `choices` | a question: 2 to 4; an approval: up to 2 beside Approve and Decline; a label of 40, an effect of 140 | choices[0].key is taken: approve and decline are the gate's own. |
+| `questions` | a question alone, in words: 1 to 5, each with a name of 20, the question in 200, a text of 600, up to 2 details and up to 4 choices with note, why, effect and undo | questions[0].suggested names no choice of this question. |
+| `changed` | a question a person settled on this task: one line, up to 280; without it that question is refused, with its answer | changed is longer than 280 characters. |
+| `recommendation` | one of the choices; sure, likely or unsure; why, up to 280; change, up to 200 | recommendation.choice names no choice. |
+| `details` | up to 6; a title of 60, plain text of 2,000; up to 2 images each, 4 a request, a caption of 140 | details[3].body is longer than 2,000 characters. |
+| `summary` | In short: plain text, up to 16,384 characters; an approval's is its ask | summary is longer than 16,384 characters. |
+| `links` | up to 8; https, or http on a self hosted forge's own host; a label of 60 | links[0] is not https. |
+| `todo` | a question alone, with cue action: up to 8 steps of 200, neededBy, outsideCost, report, for and effects, each optional | todo.steps holds at most 8. |
+| `patch` | with a change to a protected file alone, and then required: a file made with git diff; up to 5 files, 400 lines and 64 KB, text only | The patch is larger than 64 KB. Propose less at a time. |
+
+### Where each part goes
+
+| Part | Operators | Viewers | Agents and the state API | The forge |
+|---|---|---|---|---|
+| **Priority** | yes | yes | yes | no |
+| **Blocks, choices, details, images, links** | yes | how many | how many | no |
+| **The suggestion** | yes | that there is one | the choice's key | no |
+| **The questions of a set** | yes | how many | how many | no |
+| **What changed** | yes | no | no | no |
+| **Council votes and reasons** | yes | the outcome and counts | the outcome and counts | one fixed line when it settles |
+| **In short** | yes | no | no | pi posts it itself, as today |
+| **A To do's steps, day and cost** | yes | how many steps are done, and its day | how many steps are done, and its day | no |
+| **A report of a To do** | yes | done, or that it cannot be done | done, or that it cannot be done | who reported it and which of the two |
+| **The change and what it can reach** | yes | that one waits, and for how long | that one waits, and for how long | the commit, once a person approved it |
+
+### How an answer travels
+
+| Step | What happens | Who moves it on |
+|---|---|---|
+| **pi asks** | Its run ends, and holds no slot while it waits. | pi-dispatch |
+| **Others look first** | A project's council votes on named choices. The answer rule drafts an answer in words. | pi-dispatch |
+| **It reaches you** | On Home, the board and Needs you, the most urgent first. | You open it |
+| **You answer** | A choice, your own words, or the draft. | You preview it |
+| **It is sent** | Your Confirm puts the run back in line; once it passes its checks, your answer is posted on the issue. | You confirm it |
+| **pi goes on** | In the same session, from where it stopped. Zero touch counts that it asked. | pi-dispatch |
+
+These are the steps of a question whose run kept its conversation. Others differ in some of them:
+
+| What is asked | Step | What happens instead |
+|---|---|---|
+| An approval | **Others look first** | A project's council votes on it. No rule drafts a decision. |
+| An approval | **You decide** | Approve, decline, one of pi's choices, or a question back. |
+| An approval | **It is sent** | Your Confirm puts the run back in line. A worker applies your decision when it picks the run up, and not before. |
+| An approval | **pi goes on** | In a new container, in the same session, with your decision. Zero touch counts that it asked. |
+| A question without a conversation | **pi asks** | Its run ends and keeps no conversation. The question waits on its own record. |
+| A question without a conversation | **Others look first** | A project's council votes on named choices. No rule drafts an answer to this kind. |
+| A question without a conversation | **You answer** | One of its choices, approve or decline, or your own words, as it asks. |
+| A question without a conversation | **It is sent** | Your Confirm puts the answer in line. A worker takes it before it spends anything, and posts it on the item. |
+| A question without a conversation | **A new run starts** | Of the flow that asked, with the question and your answer. Zero touch counts that it asked. |
+| A question whose sandbox waits paused | **pi asks** | Its sandbox pauses. It holds no slot and runs nothing while it waits. |
+| A question whose sandbox waits paused | **pi goes on** | In the same sandbox, from where it stopped. If that closes first, a new run of its flow starts. |
+| A set of questions | **Others look first** | A project's council votes on each question with named choices, and settles all of them or none. No rule drafts an answer. |
+| A set of questions | **You answer** | Each question with a choice or your own words, all in one go, or a question back. |
+| A question of a task on a folder | **No one looks first** | No council votes on it and no rule drafts an answer: a task on a folder asks a person. |
+| A question of a task on a folder | **It is sent** | Your Confirm writes the answer down. It is posted nowhere: the machine that has the folder takes it. |
+| A question of a task on a folder | **A new run starts** | On a new copy of the folder, with the question and your answer, from where you said it starts. |
+
+A change to a protected file goes its own way:
+
+| Step | What happens | Who moves it on |
+|---|---|---|
+| **pi proposes** | The lines, and why. The rest of its work is on the branch, and its run has ended. | pi |
+| **It is checked** | It fits the branch, touches protected files alone, and holds no secret of the run. | pi-dispatch |
+| **You see it** | The difference as it stands on the branch now. Decline it or ask for something else, and pi goes on with your words in a new run. | You |
+| **It is applied** | After your Confirm: one commit with exactly those lines, before any run starts. | pi-dispatch |
+| **Its checks run, then pi goes on** | pi waits for the checks of that commit, two hours at most. Then it goes on in a new run and is told how they ended. Zero touch counts that it asked. | pi-dispatch |
+| **The merge** | As without it: a person's, or a merge grant's. These lines count there as seen by a person. | You |
+
 ### Images in a request
 
 Since issue #1405 a detail of either tool's request may show images. The agent saves the picture in `/artifacts`
@@ -323,6 +432,16 @@ there either. In the list such an answer has `"for": "project"`:
 [council](council.md) does not vote on a question that says what changed: what a person settled, a person changes. The refusal needs a
 job image of this release and a worker that writes `PI_REQUEST_SETTLED`, which it does wherever it writes `PI_REQUEST_FIELDS`. On an
 older image the list is still in the event file and the prompt, and nothing stops the question.
+
+## What it read
+
+A question can say what it rests on: `read`, up to eight files, each a `path` (200 characters at most) and what pi found there in
+`found`, a few words on one line (80 at most). The task's page shows them under **What pi read**, before the other files its run
+opened, which the page takes from the [live transcript](console.md#the-live-transcript) for as long as that is kept: a day after the run.
+
+An operator alone reads them, on the pages: the Assistant and the fleet chat are given neither. Both are a model's words, cleaned of the job's secrets as every text of a request is, and a path that
+held a secret is left out with its line. Neither is in the run record or in a log. The runner offers `read` where its worker writes
+`PI_REQUEST_READ`; with an older image or worker there are only the paths.
 
 ## Hosts it asks to reach
 

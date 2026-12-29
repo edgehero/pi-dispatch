@@ -9,7 +9,7 @@ import { html } from "../src/console/html.mjs";
 import { STREAMS_OPERATOR_RESERVE, STREAMS_TOTAL_MAX } from "../src/console/server.mjs";
 import { ENDED_REASONS, SIGN_IN_NOTICES, endedNotices } from "../src/console/session-ends.mjs";
 import { LINK_NOTICES, LINK_STATES, LISTEN_FOOTERS, NO_SCRIPT_TEXT, linkContent, signInContent } from "../src/console/signin.mjs";
-import { HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, LIVE_STREAMS_OPERATOR_RESERVE, NAV, NAV_HEALTH_ID, NAV_PARKED_ID, NAV_PROJECTS_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
+import { CALM_PAGES, HEADLINE_ID, LINK_PAGE_TITLE, LIVE_GLYPHS, LIVE_NOTES, LIVE_STATES, LIVE_STREAMS_TOTAL, LIVE_STREAMS_OPERATOR_RESERVE, NAV, NAV_HEALTH_ID, NAV_PARKED_ID, NAV_PROJECTS_ID, READ_ONLY_TITLE, SEARCH_HREF, SHELL_PANEL_IDS, SIGN_OUT_REMEMBERED_WORDS, SIGN_OUT_WORDS, frameHtml, liveNoteHtml, loginCodePage, loginPage, navParkedCount, navParkedHtml, restartBannerHtml, shellHtml, signedInHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE, restartNoticeOf, restartReasons } from "../src/console/restart-notice.mjs";
 import { RESERVED_IDS, SEARCH_ID } from "../src/console/kit.mjs";
 import { SHELL_SEARCH_RE } from "./helpers/shell-search.mjs";
@@ -107,18 +107,21 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
       // Issue #1191: the fleet chat's page is none of the items, so it marks none.
       else if (name === "chat") assert.deepEqual(current, [], `${name}.${role}: no item is the Assistant`);
       else assert.deepEqual(current, [PAGES[here].path], `${name}.${role}: the one current item`);
-      // The phone's tab bar: Home, Tasks and System (the System page), with no fleet chat declared; the System tab lights
-      // for the System page and each System section.
-      const tabs = /<nav class="wf-tabbar" aria-label="Console, on a phone">([^]*?)<\/nav>/.exec(html)?.[1] ?? null;
-      assert.ok(tabs !== null, `${name}.${role}: the tab bar`);
-      assert.deepEqual([...tabs.matchAll(/<a href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]), [["/", "Home"], ["/tasks", "Tasks"], ["/system", "System"]]);
-      const tab = [...tabs.matchAll(/<a href="[^"]*" aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
+      // The phone's tab bar (issue #1706): Home, Goals, Tasks and Menu, with no fleet chat declared; Menu holds every section the bar has no
+      // tab for, and is the current one on their pages.
+      const bar = /<nav class="wf-tabbar" aria-label="Console, on a phone">([^]*?)<details class="wf-menu wf-tabmenu"><summary( aria-current="page")?>[^]*?<span>Menu<\/span><\/summary>([^]*?)<\/details><\/nav>/.exec(html);
+      assert.ok(bar !== null, `${name}.${role}: the tab bar`);
+      const [, tabs, onMenu, menu] = bar;
+      const linksOf = (part) => [...part.matchAll(/<a (?:class="wf-menu__i" )?href="([^"]*)"[^>]*>[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
+      const currentOf = (part) => [...part.matchAll(/<a [^>]*aria-current="page">[^]*?<span>([^<]*)<\/span>/g)].map((m) => m[1]);
+      assert.deepEqual(linksOf(tabs), [["/", "Home"], ["/goals", "Goals"], ["/tasks", "Tasks"]]);
+      assert.deepEqual(linksOf(menu), [["/projects", "Projects"], ["/automation", "Automations"], ["/system", "System"], ["/runs", "Runs"], ["/fleet", "Fleet"], ["/spend", "Spend"], ["/settings", "Settings"]]);
       const section = PAGES[name].auth === "operator" && role !== "operator" ? null : PAGES[name].section;
-      // Issue #1358: New task's own tab, an operator's, between Tasks and System, is the current one on its page.
-      const add = [...tabs.matchAll(/<a class="wf-tab-new" href="([^"]*)"( aria-current="page")?>/g)].map((m) => [m[1], m[2] !== undefined]);
-      assert.deepEqual(add, role === "operator" ? [["/tasks/new", name === "task-new"]] : [], `${name}.${role}: New`);
-      const want = name === "task-new" ? [] : section === "home" ? ["Home"] : section === "tasks" ? ["Tasks"] : section === "system" || SIDEBAR.system.some(([id]) => id === section) ? ["System"] : [];
-      assert.deepEqual(tab, want, `${name}.${role}: the current tab`);
+      const label = [...SIDEBAR.work, ...SIDEBAR.system, ["system", "System"]].find(([id]) => id === section)?.[1] ?? null;
+      const tabbed = ["Home", "Goals", "Tasks"].includes(label);
+      assert.deepEqual(currentOf(tabs), tabbed ? [label] : [], `${name}.${role}: the current tab`);
+      assert.deepEqual(currentOf(menu), !tabbed && label !== null ? [label] : [], `${name}.${role}: the current line of the menu`);
+      assert.equal(onMenu !== undefined, !tabbed && label !== null, `${name}.${role}: Menu is current on its sections' pages`);
     }
   }
   // A resident's kept file lights Automations, where the resident is.
@@ -136,7 +139,7 @@ test("every page, both roles: one h1, one sprite, a skip link to the focusable m
         assert.equal(count(html, "<h1"), 1, `${key}: one h1`);
         assert.equal(count(html, '<svg class="sprite"'), 1, `${key}: one sprite`);
         assert.ok(html.indexOf('<a class="skip" href="#main">Skip to content</a>') < html.indexOf('<nav class="wf-side"'), `${key}: the skip link comes first`);
-        assert.equal(count(html, '<main id="main" class="wf-main" tabindex="-1">'), 1, `${key}: its target, focusable`);
+        assert.equal(count(html, `<main id="main" class="wf-main${CALM_PAGES.has(name) ? " calm" : ""}" tabindex="-1">`), 1, `${key}: its target, focusable`);
         const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
         assert.equal(new Set(ids).size, ids.length, `${key}: ids are unique (${ids.filter((id, i) => ids.indexOf(id) !== i)})`);
         for (const m of html.matchAll(/<use href="#([^"]+)"/g)) assert.ok(symbols.has(m[1]), `${key}: #${m[1]} is a symbol in the sprite`);
@@ -161,8 +164,11 @@ test("the search: a form in the top line over tasks, projects and runs, after th
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const { html: page } = await draw(name, { role, readOnly });
-        assert.equal(count(page, want), 1, `${name}.${role}${readOnly ? ".read-only" : ""}: the search, once`);
-        assert.ok(page.includes(`</nav>${want}`), `${name}.${role}: right after the crumbs, as the card draws it`);
+        // On Tasks it is the page's own (issue #1706): over the tasks alone, narrowing them as it is typed, and Enter looks everywhere.
+        const own = ["tasks", "parked"].includes(name) ? (role === "operator" ? "Search tasks, by number or title" : "Search tasks, by number") : null;
+        const here = own === null ? want : want.replace('role="search">', 'role="search" data-narrow-by>').replace("Search tasks, projects, runs", own).replace("Search tasks, projects and runs", own);
+        assert.equal(count(page, here), 1, `${name}.${role}${readOnly ? ".read-only" : ""}: the search, once`);
+        assert.ok(page.includes(`${own === null ? "</nav>" : ""}${here}`), `${name}.${role}: right after the crumbs, as the card draws it`);
       }
     }
   }
@@ -184,9 +190,9 @@ test("the head and the crumbs: the page's title, its section and System above it
   const sep = ' <span aria-hidden="true">/</span> ';
   assert.match((await draw("runs")).html, /<div class="wf-head"><div class="wf-head__lead"><h1>Runs<\/h1><p class="wf-sub">[^<]+<\/p><\/div><\/div>/);
   assert.equal(crumbs((await draw("runs")).html), `<span>System</span>${sep}<span aria-current="page">Runs</span>`, "a System section's first page: System, then the page");
-  assert.equal(crumbs((await draw("parked")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Needs you</span>`, "a section's view: its section, then its own name");
+  assert.equal(crumbs((await draw("outcomes")).html), `<span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">Outcomes</span>`, "a section's view: its section, then its own name");
   assert.equal(crumbs((await draw("projects")).html), `<span aria-current="page">Projects</span>`, "a Work section's first page: the page alone");
-  assert.equal(crumbs((await draw("tasks")).html), `<a href="/tasks">Tasks</a>${sep}<span aria-current="page">Board</span>`, "the board, which has a name beside its section's (the WorkBoard card)");
+  for (const name of ["tasks", "parked"]) assert.equal(crumbs((await draw(name)).html), null, `${name}: its search stands in their place, under one title (issue #1706)`);
   // The overview's title has its headline under it (PR 3), a panel the stream fills; see the headline's own test. Issue
   // #1356: Home's heading is its greeting, by the page's clock in UTC and the signed-in name; its crumb keeps Home.
   const home = (await draw("overview")).html;
@@ -287,7 +293,7 @@ test("the theme button: in the person's menu, hidden until the script shows it, 
   for (const theme of [null, ...THEMES]) {
     const label = THEME_LABELS[theme ?? "system"];
     const { html } = await draw("overview", { theme });
-    assert.ok(html.includes(`</a></div><button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}"><svg class="ic" aria-hidden="true"><use href="#i-theme"></use></svg><span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`), String(theme));
+    assert.ok(html.includes(`<div class="wf-menu__b"><button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}"><svg class="ic" aria-hidden="true"><use href="#i-theme"></use></svg><span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`), String(theme));
     assert.match(html, theme === null ? /<html lang="en">\n/ : new RegExp(`<html lang="en" data-theme="${theme}">\n`));
   }
   assert.deepEqual(THEME_LABELS, { system: "Theme: follows the system", light: "Theme: light", dark: "Theme: dark" });
@@ -323,17 +329,11 @@ test("who is signed in: the person menu's summary, the name and role, escaped, w
   // When this session signed in (#1356): an age, its UTC instant its title, as every page says one; nothing where the start or the clock is not known, or the start is later than the page.
   const since = Date.UTC(2026, 9, 8, 13, 39);
   const menuOf = async (session, now) => String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator", ...session }, data: { now, env: {} } })).html);
-  assert.ok((await menuOf({ since }, since + 125 * 60_000)).includes('<div class="wf-menu__b"><p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">2h ago</time></p><div class="wf-menu__nav"'));
+  assert.ok((await menuOf({ since }, since + 125 * 60_000)).includes('<div class="wf-menu__b"><p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">2h ago</time></p><button class="wf-menu__i"'));
   // Past seven days, the date (the card's rule: times relative for 7 days).
   assert.ok((await menuOf({ since }, since + 8 * 86_400_000)).includes('title="Signed in 2026-10-08 13:39 UTC">8 Oct 13:39 UTC</time>'));
   for (const [session, now] of [[{}, since], [{ since }, Number.NaN], [{ since: since + 1 }, since], [{ since: "2026-10-08" }, since], [{ since: 9e15 }, 9e15]]) assert.ok(!(await menuOf(session, now)).includes("wf-menu__l"), JSON.stringify(session));
   assert.equal(String(signedInHtml(since, since + 30_000)), '<p class="wf-menu__l">Signed in <time datetime="2026-10-08T13:39:00.000Z" title="Signed in 2026-10-08 13:39 UTC">now</time></p>');
-  // Every section in the menu, for a phone (the stylesheet hides it above one): the role's, plain links, no current
-  // item and no id, after the signed-in line and before the theme.
-  const group = (page) => /<div class="wf-menu__nav" role="group" aria-label="Every section">([^]*?)<\/div>/.exec(page)?.[1] ?? null;
-  const links = (page) => [...group(page).matchAll(/<a class="wf-menu__i" href="([^"]*)"><svg[^]*?<span>([^<]*)<\/span><\/a>/g)].map((m) => [m[1], m[2]]);
-  assert.deepEqual(links((await draw("overview")).html), [...SIDEBAR.work, ...SIDEBAR.system].map(([id, label]) => [PAGES[sectionOf(id).page].path, label]));
-  assert.ok(!/aria-current|\sid=/.test(group((await draw("runs", { role: "viewer" })).html)));
   // Sign out says what it ends: this browser's session, and a remembered browser's memory too.
   assert.deepEqual([SIGN_OUT_WORDS, SIGN_OUT_REMEMBERED_WORDS], ["this browser only", "this browser only, which stops remembering it"]);
   assert.ok((await menuOf({}, 0)).includes(`<span>Sign out<small>${SIGN_OUT_WORDS}</small></span></button>`));
@@ -733,6 +733,8 @@ function shellDom({ theme = null, clipboard = null, secure = true, openView = nu
   const toggle = element({ "data-theme-toggle": "", hidden: "" });
   const summary = element({}, { focus() { summary.focused = true; } });
   const inMenu = element();
+  const inTabs = element();
+  const tabMenu = element({}, { open: false, contains: (n) => n === tabMenu || n === inTabs, querySelector: () => null });
   const more = element({}, { open: false, contains: (n) => n === more || n === summary || n === inMenu, querySelector: (s) => (s === "summary" ? summary : null) });
   const code = element();
   code.textContent = "pi-dispatch sandbox gh-1";
@@ -746,7 +748,7 @@ function shellDom({ theme = null, clipboard = null, secure = true, openView = nu
     body: { getAttribute: (n) => (n === "data-page" ? "overview" : null) },
     getElementById: () => null,
     querySelector: (s) => ({ "[data-theme-toggle]": toggle, 'meta[name="color-scheme"]': meta, "details.wf-menu": more, '.wf-views [aria-current="page"]': openView })[s] ?? null,
-    querySelectorAll: (s) => (s === "button[data-copy][hidden]" ? [copy].filter((b) => b.hidden) : []),
+    querySelectorAll: (s) => (s === "button[data-copy][hidden]" ? [copy].filter((b) => b.hidden) : s === "details.wf-menu" ? [more, tabMenu] : []),
     addEventListener(type, fn) {
       const previous = docListeners.get(type);
       docListeners.set(type, previous ? event => { previous(event); fn(event); } : fn);
@@ -757,7 +759,7 @@ function shellDom({ theme = null, clipboard = null, secure = true, openView = nu
   const navigator = clipboard === null ? {} : { clipboard };
   const timers = [];
   new Function("document", "location", "history", "EventSource", "navigator", "isSecureContext", "setTimeout", CONSOLE_SCRIPT)(document, { hash: "", pathname: "/" }, { replaceState() {} }, undefined, navigator, secure, (fn) => timers.push(fn));
-  return { root, meta, toggle, more, summary, inMenu, copy, cookies, document, docListeners, timers };
+  return { root, meta, toggle, more, tabMenu, inTabs, summary, inMenu, copy, cookies, document, docListeners, timers };
 }
 
 test("on a phone the open view of a page is brought into its row, which alone moves, and a row that fits stays where it is (#1355)", () => {
@@ -829,6 +831,15 @@ test("the script closes the person menu on Escape (focus back on its summary, th
   assert.equal(d.more.open, true, "a click inside is the menu's own");
   d.docListeners.get("click")({ target: element() });
   assert.equal(d.more.open, false);
+  // The phone bar's Menu (issue #1706) closes the same way, each for itself.
+  d.tabMenu.open = true;
+  d.docListeners.get("click")({ target: d.inTabs });
+  assert.equal(d.tabMenu.open, true);
+  d.docListeners.get("click")({ target: d.inMenu });
+  assert.equal(d.tabMenu.open, false);
+  d.tabMenu.open = true;
+  d.docListeners.get("keydown")({ key: "Escape", preventDefault: () => {} });
+  assert.equal(d.tabMenu.open, false);
 });
 
 test("the script shows a Copy button only with a clipboard in a secure context, and copies its box's code", async () => {

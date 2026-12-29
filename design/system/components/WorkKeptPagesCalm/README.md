@@ -8,7 +8,7 @@ Runs > Kept pages, calm: what did pi make, and where is it?
 - **The rest of it**: how long files are kept, what is pinned on Home, and who sees what.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wklc-grid`, `p-wklc-away`, `p-wklc-rest`, `p-wklc-xtable`, `p-wklc-xhosts`.
+**Panels.** `p-wklc-grid`, `p-wklc-away`, `p-wklc-rest`, `p-wklc-xpins`, `p-wklc-xtable`, `p-wklc-xhosts`.
 
 **The server provides.** What WorkKeptPages has today (#1271). New are the small pictures.
 

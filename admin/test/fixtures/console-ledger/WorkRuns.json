@@ -1,7 +1,7 @@
 {
   "card": "WorkRuns",
   "pr": 1360,
-  "words": "da81088cc3f022ddfe2058688c11a4273052948f87b2beacb402bd0a40a0aa93",
+  "words": "40c71486fe7a6e20a3c86ea7757fd7da91b0599e9c35779daecaaa416574dbdc",
   "elements": [
     {"el":"p-wrs-find","kind":"panel","status":"new","source":"admin/src/console/panels/runs.mjs#runsFind","golden":["runs.operator","runs.viewer","panels/runs-full.operator","panels/runs-full.viewer"]},
     {"el":"p-wrs-list","kind":"panel","status":"new","source":"admin/src/console/panels/runs.mjs#runsList","golden":["runs.operator","runs.viewer","panels/runs-full.operator","panels/runs-full.viewer"],"shows":"Every attempt"},

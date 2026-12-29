@@ -3,11 +3,12 @@ import { askedNow, decidedNow, decisionsOf, openDecisions, settledOfDecision } f
 import { projectEntries } from "@edgehero/pi-dispatch/settled";
 import { decisionsShown } from "../../src/roadmap-view.mjs";
 import { agentReadProjection } from "../../src/agent-read.mjs";
+import { needKeyOf } from "../../src/console/panels/needs.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { NEEDS_NOW, needsFleet, needsSnapshot } from "./needs-goldens.mjs";
 
-// The decisions a goal waits for (issue #1573): Home and the Roadmap tab over the WorkHome card's six, billing's, beside the
-// WorkRequests card's nine requests. Drawn from a load, over the real record and the real rule of what is open.
+// The decisions a goal waits for (issue #1573): Home and the Roadmap tab over the WorkHomeCalm card's six, billing's, beside the
+// WorkTasksCalm card's nine requests. Drawn from a load, over the real record and the real rule of what is open.
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const B = (n) => `github:acme/billing#${n}`;
@@ -84,6 +85,8 @@ export async function drawDecisions({ page = "overview", query = "", role = "ope
 }
 
 const draw = async (opts) => (await drawDecisions(opts)).html;
+/** Needs you with the goal of `project` open. */
+const inNeeds = (project = "billing") => ({ page: "parked", query: `pick=${needKeyOf({ kind: "goal-decisions", ref: project, project })}` });
 const roadmapPage = { page: "project-roadmap", query: "id=billing" };
 /** Long words at every bound: a person reads all of it on a phone too. */
 const longList = () => [{ id: "A-decision-id-of-24-char", question: "W".repeat(200), why: "W".repeat(280), choices: [choice("W".repeat(80), "W".repeat(140)), choice("<b>Not markup</b> [link](https://example.test)", "x"), choice("c"), choice("d")], suggested: "c", unblocks: [B(270), B(271), B(274)] }];
@@ -91,10 +94,13 @@ const longList = () => [{ id: "A-decision-id-of-24-char", question: "W".repeat(2
 export const DECISIONS_DRAW = Object.freeze({
   "overview-decisions.operator": () => draw({}),
   "overview-decisions.viewer": () => draw({ role: "viewer" }),
-  "overview-decisions-read-only.operator": () => draw({ readOnly: true }),
+  // Issue #1706: they are answered in Needs you, where the goal is a line that opens them all.
+  "needs-decisions.operator": () => draw(inNeeds()),
+  "needs-decisions.viewer": () => draw({ ...inNeeds(), role: "viewer" }),
+  "needs-decisions-read-only.operator": () => draw({ ...inNeeds(), readOnly: true }),
   "overview-decisions-do.operator": () => draw({ query: "kind=do" }),
   "overview-decisions-two-goals.operator": async () => draw({ records: { billing: recordOf(ASKED.slice(0, 2)), web: recordOf([{ ...ASKED[4], id: "W1" }]), api: null } }),
-  "overview-decisions-long.operator": async () => draw({ records: { billing: recordOf(longList()) } }),
+  "needs-decisions-long.operator": async () => draw({ ...inNeeds(), records: { billing: recordOf(longList()) } }),
   "overview-decisions-unread.operator": () => draw({ unreadable: "timeout" }),
   "roadmap-decisions.operator": () => draw({ ...roadmapPage, records: { billing: decidedRecord() } }),
   "roadmap-decisions-again.operator": () => draw({ ...roadmapPage, records: { billing: laterRecord() } }),

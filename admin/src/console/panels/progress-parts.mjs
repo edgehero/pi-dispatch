@@ -12,7 +12,6 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { partsNowCounts } from "../../progress-view.mjs";
 import { plural } from "./common.mjs";
-import { card, line, projectTag } from "./project-list-parts.mjs";
 
 /** Each state by the card's own key: `[key, icon, tone, word]`. `before`, `unknown` and `unread` are a week's, where it has no states. */
 export const PART_LOOKS = Object.freeze({
@@ -110,7 +109,7 @@ export function weekPicture(w, { project, caption = null, live = null }) {
   return html`<figure class="pg-f"><img class="pg-pic" src="${p.href}" alt="${project} in the week of ${mondayText(w.week)}, ${from}" data-week-picture="${`${p.host} keeps this picture, and it could not be read now`}">${under(from, ", ")}</figure>`;
 }
 
-// ---- in short: a project's card, and Home -------------------------------------------------------------------------------------
+// ---- in short: a project's card -------------------------------------------------------------------------------------
 
 /** The parts of every project now, as this reader may have them; null where this console reads none. */
 const nowOf = (view) => ((value) => (value === null ? null : view?.role === "operator" ? value : partsNowCounts(value)))(view?.data?.partsNow ?? null);
@@ -123,15 +122,4 @@ export function projectPartsLine(view, id, { act = false } = {}) {
   if (got.state !== "read") return html`<p class="pc__c">Which of its parts work is not known.</p>`;
   const now = got.projects[id] ?? null;
   return now === null ? html`<p class="pc__c">No parts named yet.${act ? html` <a class="link" href="${hrefOf("project-progress", { id, open: "add" })}#p-wpg-parts">Name them</a>` : null}</p>` : nowHtml(view, got, now);
-}
-
-/** `p-wh-progress`, on Home: one line for each project that has parts, one that broke first. No project has any: no card. */
-export function homeProgress(view) {
-  const got = nowOf(view);
-  if (got === null) return null;
-  const end = html`<a class="link" href="${hrefOf("projects")}">Projects</a>`;
-  if (got.state !== "read") return card({ title: "What works now", end, body: line("What works in your projects could not be read. The next refresh tries again.") });
-  const rows = Object.entries(got.projects).sort(([, a], [, b]) => (b.counts.broke ?? 0) - (a.counts.broke ?? 0));
-  if (rows.length === 0) return null;
-  return card({ title: "What works now", end, body: html`<ul class="pg-hs">${rows.map(([id, now]) => html`<li>${projectTag(id, view.data.snapshot, hrefOf("project-progress", { id }))}${nowHtml(view, got, now)}</li>`)}</ul>` });
 }

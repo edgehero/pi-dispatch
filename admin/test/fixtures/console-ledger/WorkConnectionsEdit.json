@@ -1,7 +1,7 @@
 {
   "card": "WorkConnectionsEdit",
   "pr": 1362,
-  "words": "80a4f78a6a52e1d2bd91af074ea65886a541e237a6539cdfe1b60a92fd899a25",
+  "words": "b0106ac9056353c4b469d32b1e61bed0c35c159185e0f03cb9a15431e316a90e",
   "elements": [
     {"el":"p-wce-forge","kind":"panel","status":"new","source":"admin/src/console/panels/connections-edit.mjs#connectionsForgeForm","golden":["panels/settings-connections.operator","panels/settings-connections-forgejo.operator"]},
     {"el":"p-wce-endpoints","kind":"panel","status":"new","as":"p-wce-endpoint","source":"admin/src/console/panels/connections-edit.mjs#connectionsEndpointForm","golden":["panels/settings-connections.operator","panels/settings-connections-endpoint.operator"]},

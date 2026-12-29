@@ -122,6 +122,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// which only a worker that reads `changed` writes beside PI_REQUEST_FIELDS. `false` keeps the tool byte for byte what it was.
 		requestSettled: parseRequestSettled(env, "PI_REQUEST_SETTLED", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		requestEgress: parseRequestEgress(env, "PI_REQUEST_EGRESS", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
+		// Issue #1706: whether `await_human_input` offers `read`, the files a question rests on, which only a worker that reads them writes
+		// beside PI_REQUEST_FIELDS.
+		requestRead: parseRequestRead(env, "PI_REQUEST_READ", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -433,6 +436,16 @@ function parseRequestEgress(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer hosts to ask for, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads the hosts a question asks for reads a question's request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_READ: the worker's own per-job input (issue #1706), "1" or absent. A runner offers `read` only then: a worker of
+// an earlier release refuses a request with a key it does not know. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestRead(env, name, requestFields) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer what a question rests on, or leave it unset)`);
+	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads what a question rests on reads a question's request fields too`);
 	return true;
 }
 

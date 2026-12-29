@@ -1,7 +1,7 @@
 {
   "card": "WorkJobs",
   "pr": 1361,
-  "words": "2853578e02d6478caa7020c03aee994133078f27c12dc82760adf1dbec2cab65",
+  "words": "af41fcaab209fd49ae178689bc15db89e33bf16d4387d81ae0071bedb44238b2",
   "elements": [
     {"el":"p-wj-active","kind":"panel","status":"new","source":"admin/src/console/panels/jobs.mjs#jobsActive","golden":["panels/jobs-running.operator"],"shows":["Running","turn 7, phase 2/3"]},
     {"el":"p-wj-queues","kind":"panel","status":"new","source":"admin/src/console/panels/jobs.mjs#jobsQueues","golden":["panels/jobs-running.operator"],"shows":["0 of 4 paused","shared by 3 machines"]},

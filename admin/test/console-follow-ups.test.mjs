@@ -12,7 +12,8 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { actionAgentPolicy, authorizeTransition, evaluateAgentAction } from "../src/action-policy.mjs";
 import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { followUpTriggersOf } from "../src/console/project-follow-ups.mjs";
-import { AT_ONCE_WAITS, bulkResultsHtml, doneBannerHtml, previewBarHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { AT_ONCE_WAITS, bulkResultsHtml, doneBannerHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { barLike } from "./helpers/preview-bar.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -643,7 +644,7 @@ test("an agent reads the settings off its copy of the automation, right and whol
 // ---- a press in the browser --------------------------------------------------------------------------------------------------
 
 const AT_ONCE_URL = "/api/act/trigger-follow-up";
-const atOnceBar = (over = {}) => String(previewBarHtml({ title: "Put follow-ups in shadow", lines: ["x"], confirmLabel: "Put follow-ups in shadow", expiresAt: NOW + 300_000, now: NOW, ...over }));
+const atOnceBar = (over = {}) => String(barLike({ title: "Put follow-ups in shadow", lines: ["x"], confirmLabel: "Put follow-ups in shadow", expiresAt: NOW + 300_000, now: NOW, ...over }));
 const confirmsOf = (w) => w.fetch.calls.filter((c) => c.url === `${AT_ONCE_URL}/confirm`).map((c) => JSON.parse(c.init.body));
 const slotOf = (w) => w.document.getElementById("confirm-slot");
 /** The automation's page in the script's stand-in, one of its buttons pressed, its preview not answered yet. */

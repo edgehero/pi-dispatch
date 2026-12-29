@@ -16,7 +16,7 @@
  */
 
 /** The ledgers whose "state" elements must each be reached here. */
-export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "WorkSignIn", "WorkAutomationEdit", "WorkConfirm", "WorkLive"]);
+export const LEDGER_CARDS = Object.freeze(["ConfirmStates", "LiveStates", "WorkSignIn", "WorkAutomationEdit", "WorkConfirmCalm", "WorkLive"]);
 
 /**
  * The ledgers above whose "state" elements also name states the server draws, each shown by a golden (WorkAutomationEdit's watch
@@ -110,16 +110,16 @@ export const CLIENT_STATES = Object.freeze([
   row("WorkSignIn", "p-link-used", T.link),
   row("WorkSignIn", "p-link-nocode", T.link),
   row("WorkSignIn", "p-link-wait", T.link),
-  // WorkConfirm and WorkLive (issue #1356): the one shell's bar and live states, reached by the same tests.
-  row("WorkConfirm", "The bar: what happens, what it holds, Undo and Confirm with its expiry", T.paid),
-  row("WorkConfirm", "A bulk preview: one line per job, what is left out, the total held", T.bulk),
-  row("WorkConfirm", "Previewing: Confirm waits", T.previewing),
-  row("WorkConfirm", "No change, with Close", T.unchanged),
-  row("WorkConfirm", "Refused, this console cannot take it, the preview failed", T.refusedPreview),
-  row("WorkConfirm", "The confirmation cannot be used, changed since, Valkey, the fleet, the audit log, no answer, signed out", T.refusedConfirm),
-  row("WorkConfirm", "Confirm expires with the preview", T.expiry),
-  row("WorkConfirm", "Partly done, with Reload", T.bulk),
-  row("WorkConfirm", "Done, with its audit row and Undo", T.done),
+  // WorkConfirmCalm and WorkLive (issue #1356): the one shell's bar and live states, reached by the same tests.
+  row("WorkConfirmCalm", "The button of one that may pay names the most it may pay", T.paid),
+  row("WorkConfirmCalm", "A bulk preview: one line for each job in Every detail, what is left out, and the total held", T.bulk),
+  row("WorkConfirmCalm", "Previewing: Confirm waits", T.previewing),
+  row("WorkConfirmCalm", "No change, with Close", T.unchanged),
+  row("WorkConfirmCalm", "Refused, and nothing was changed", T.refusedPreview),
+  row("WorkConfirmCalm", "The confirmation cannot be used any more, with Preview again", T.refusedConfirm),
+  row("WorkConfirmCalm", "Confirm expires with the preview", T.expiry),
+  row("WorkConfirmCalm", "Partly done, with Reload", T.bulk),
+  row("WorkConfirmCalm", "Done, with its audit row and Undo", T.done),
   row("WorkLive", "The pill: Live, Reconnecting, Not live with Reload, Signed out", T.pill),
   row("WorkLive", "Console not reachable, retrying", T.unreachable),
   row("WorkLive", "A panel in use is not swapped: newer data waits", T.held),

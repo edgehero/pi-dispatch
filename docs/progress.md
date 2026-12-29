@@ -107,8 +107,7 @@ A picture shows whatever the screen showed, so let the test photograph a page wi
 
 ## On the other pages
 
-The project's Overview, each card on Projects, and **What works now** on Home show the same parts in short, with the same count. Home leaves out a project without parts, and puts
-one with a broken part first.
+The project's Overview and each card on Projects show the same parts in short, with the same count.
 
 ## Who sees what
 

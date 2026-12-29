@@ -1,5 +1,5 @@
 /**
- * A change that spans repositories, drawn (issue #1319, the WorkBoard card's one card for it): its words and its line for each part, shared by
+ * A change that spans repositories, drawn (issue #1319, the WorkTasksCalm card's one card for it): its words and its line for each part, shared by
  * the Tasks board, a task's page and Projects. `work-set-view.mjs` says how it stands. Every role reads the same: references, numbers and closed words.
  */
 import { MERGE_GATE_REASON_WORDS, MERGE_PART_WORDS } from "../merge-gate-view.mjs";

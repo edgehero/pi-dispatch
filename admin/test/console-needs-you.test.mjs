@@ -1,4 +1,5 @@
 import { boardOf } from "../src/console/task-board.mjs";
+import { needKeyOf } from "../src/console/panels/needs.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOW } from "../../launch/fixture-deployment.mjs";
@@ -148,16 +149,22 @@ const FLEET = {
   },
 };
 
-async function draw(role, { readOnly = false, who = { role, readOnly } } = {}) {
-  const data = await loadPageData("overview", { rows: null, zoom: null, project: null }, { fleet: FLEET, now: () => NOW, deployment: { folder: "pi-dispatch" } }, who);
-  const page = await renderPage("overview", { query: { rows: null, zoom: null, project: null }, session: { name: "ops", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 });
+const OVERVIEW = { rows: null, zoom: null, project: null };
+/** A page for `role`: Home, or Needs you with the request of `pick`'s task open (issue #1706), whose words are all there. */
+async function draw(role, { readOnly = false, who = { role, readOnly }, page: name = "overview", query = OVERVIEW, fleet = FLEET } = {}) {
+  const data = await loadPageData(name, query, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, who);
+  const page = await renderPage(name, { query, session: { name: "ops", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 });
   return { data, html: String(page.html) };
 }
 
 test("a request's words reach an operator escaped, and a viewer, an agent's page and /api/state never, not even read", async () => {
   asked = 0;
-  const op = await draw("operator");
+  const home = await draw("operator");
   assert.equal(asked, 1, "an operator's load reads them");
+  assert.ok(home.html.includes(`${MARK}-text`) && !home.html.includes("<script>alert(1)") && !home.html.includes("<img src=x"));
+  // Each open in Needs you, where the whole of a request is.
+  const both = await Promise.all(PARKED.map((p) => draw("operator", { page: "parked", query: { pick: needKeyOf({ kind: p.reason === "awaiting-approval" ? "approval" : "question", request: p }) } })));
+  const op = { html: both.map((got) => got.html).join("") };
   for (const field of ["text", "summary", "why", "change", "block", "effect", "dtitle", "dbody", "caption", "hcaption", "label", "asummary", "awhy"]) assert.ok(op.html.includes(`${MARK}-${field}`), `the operator reads ${field}`);
   assert.ok(!op.html.includes("<script>alert(1)") && !op.html.includes("<img src=x"), "escaped, never markup");
   assert.ok(op.html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
@@ -185,7 +192,8 @@ test("a request's words reach an operator escaped, and a viewer, an agent's page
   assert.ok(liveRo.includes(`${MARK}-text<`) && !liveRo.includes(`${MARK}-aeffect<`) && !liveRo.includes(`${MARK}-why<`), "a read-only console's live load drops the choices as it reads");
   // A read-only console: the ask and the request's words, never a choice, its label or effect, or pi's suggestion
   // among them, neither in what its load holds nor in what its page draws, even from an operator's full data.
-  const ro = await draw("operator", { readOnly: true });
+  const open = await Promise.all(PARKED.map((p) => draw("operator", { readOnly: true, page: "parked", query: { pick: needKeyOf({ kind: p.reason === "awaiting-approval" ? "approval" : "question", request: p }) } })));
+  const ro = { html: open.map((got) => got.html).join(""), data: { requestTexts: open.map((got) => got.data.requestTexts) } };
   for (const field of ["text", "summary", "block", "dtitle", "dbody", "caption", "label", "asummary"]) assert.ok(ro.html.includes(`${MARK}-${field}`), `read-only reads ${field}`);
   for (const field of ["qlabel", "alabel", "aeffect", "effect", "why", "awhy", "change"]) {
     assert.ok(!ro.html.includes(`${MARK}-${field}`), `read-only: no ${field}`);
@@ -194,7 +202,7 @@ test("a request's words reach an operator escaped, and a viewer, an agent's page
   const roFromFull = String((await renderPage("overview", { query: { rows: null, zoom: null, project: null }, session: { name: "ops", role: "operator" }, data: op.data, readOnly: true, theme: null, flash: null, maxStreams: 4 })).html);
   assert.ok(!roFromFull.includes('data-action="parked-answer"'), "a read-only console draws no choices");
   for (const field of ["qlabel", "alabel", "aeffect", "effect", "why", "awhy", "change"]) assert.ok(!roFromFull.includes(`${MARK}-${field}`), `read-only, drawn from full data: no ${field}`);
-  assert.ok(roFromFull.includes("This console is read-only: the choices are made on one that takes changes."));
+  assert.ok(ro.html.includes("This console is read-only: the choices are made on one that takes changes."), "said where the request is open");
   // /api/state, from a snapshot that carries the words where a careless reader might put them, for every role.
   const laden = { ...SNAPSHOT, parked: PARKED.map((p) => ({ ...p, text: BAD("ptext"), question: p.question && { ...p.question, text: BAD("qtext") }, request: { ...p.request, summary: BAD("psummary") } })), requestTexts: { texts: TEXTS } };
   for (const role of ["operator", "viewer", "agent"]) assert.ok(!JSON.stringify(stateOf(laden, role, { now: NOW })).includes(MARK), `/api/state for ${role}`);
@@ -282,18 +290,19 @@ test("a question's choice keyed approve or decline is its own, never an approval
   const qid = "c".repeat(64);
   const row = { ...PARKED[0], jobId: "gh-9q01", question: { ...PARKED[0].question, id: qid, choiceKeys: ["approve", "revise"] } };
   const fleet = { ...FLEET, snapshot: async () => ({ ...SNAPSHOT, parked: [row] }), questionChoices: async () => ({ choices: { [qid]: [{ key: "approve", label: "Ship it" }, { key: "revise", label: "Revise it" }] } }), requestTexts: async () => ({ texts: { [qid]: { text: "Ship?", request: { recommendation: { choice: "approve", sure: "likely", why: "it passes" } } } } }) };
-  const data = await loadPageData("overview", { rows: null, zoom: null, project: null }, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, { role: "operator" });
-  const out = String((await renderPage("overview", { query: { rows: null, zoom: null, project: null }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).html);
-  const buttons = [...out.matchAll(/<button class="([^"]+)" type="submit">([^<]+)<\/button>/g)].map((m) => `${m[2]}:${m[1]}`);
-  assert.deepEqual(buttons.filter((b) => /Ship it|Revise it|Approve|Decline/.test(b)), ["Ship it:btn btn--sm btn--answer", "Revise it:btn btn--sm"]);
-  assert.match(out, /<dt>pi suggests<\/dt><dd><b>Ship it<\/b>, likely: it passes<\/dd>/);
+  const { html: out } = await draw("operator", { page: "parked", query: {}, fleet });
+  assert.deepEqual([...out.matchAll(/<input type="radio" name="ans-1" value="([^"]+)" data-key="([^"]+)"[^>]*><span><b>([^<]+)<\/b>/g)].map((m) => m.slice(1)), [["approve", "choice", "Ship it"], ["revise", "choice", "Revise it"]], "each is sent as the question's own choice");
+  assert.match(out, /<h3>Why pi suggests Ship it<\/h3><p>It passes\. pi calls it likely\.<\/p>/);
+  const { html: home } = await draw("operator", { fleet });
+  assert.deepEqual([...home.matchAll(/<button class="([^"]+)" type="submit">([^<]+)<\/button>/g)].map((m) => `${m[2]}:${m[1]}`).filter((b) => /Ship it|Revise it|Approve|Decline/.test(b)), ["Ship it:btn btn--sm btn--answer", "Revise it:btn btn--sm"]);
 });
 
 test("words that could not be read are said, and no item claims pi said nothing", async () => {
   const fleet = { ...FLEET, requestTexts: async () => ({ unreachable: true }) };
-  const data = await loadPageData("overview", { rows: null, zoom: null, project: null }, { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } }, { role: "operator" });
-  const out = String((await renderPage("overview", { query: { rows: null, zoom: null, project: null }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, flash: null, maxStreams: 4 })).html);
-  assert.equal((out.match(/pi asked in <span class="code">gh-[0-9a-f]+<\/span>\. Its words could not be read just now\./g) ?? []).length, 2);
+  for (const p of PARKED) {
+    const { html } = await draw("operator", { page: "parked", query: { pick: needKeyOf({ kind: p.reason === "awaiting-approval" ? "approval" : "question", request: p }) }, fleet });
+    assert.equal((html.match(/Its words could not be read just now\./g) ?? []).length, 1, p.jobId);
+  }
 });
 
 test("an item's More from pi, opened to read, holds its panel still: a live update waits until it is closed", async () => {

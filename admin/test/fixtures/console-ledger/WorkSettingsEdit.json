@@ -1,7 +1,7 @@
 {
   "card": "WorkSettingsEdit",
   "pr": 1362,
-  "words": "f8da96ca6241496fdf74aced886ff7c9888597fe5459d1b4f7a791e0723e87e6",
+  "words": "10f65d66613a2be1fa0c34fd723f8e8846c96ff563293b46c03d013ad428125e",
   "elements": [
     {"el":"p-wse2-settings","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#everySetting","golden":["panels/settings-general.operator","panels/settings-general.viewer","panels/settings-general-other.operator"],"shows":["Every setting","The .env file"]},
     {"el":"p-wse2-windows","kind":"panel","status":"new","source":"admin/src/console/panels/settings.mjs#pauseWindows","golden":["panels/settings-general.operator","panels/settings-general.viewer"],"shows":["Pause windows"]},

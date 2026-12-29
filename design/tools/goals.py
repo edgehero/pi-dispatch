@@ -187,19 +187,8 @@ GOALS_CSS = """
 .rg-c { padding: 10px 12px; border-radius: 14px; background: var(--surface-2); } .rg-c--0 { background: none; border: 1px dashed var(--line); }
 .rg-c ul, .ef { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; } .rg-c a { display: flex; align-items: flex-start; gap: 9px; color: var(--ink); font-size: 13.5px; line-height: 20px; font-weight: 600; text-decoration: none; }
 .rg-c .gl-m { width: 20px; height: 20px; border-radius: 6px; } .rg-c .gl-m--no, .rg-c .gl-m--line { background: var(--surface); } .rg-l { display: none; }
-.gl-m--line { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
 .ef li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; font-size: 14px; line-height: 20px; } .ef .ic { color: var(--ink-faint); } .ef li > span:nth-child(2) { color: var(--ink-muted); } .ef b { color: var(--tone-ink); }
-.gl-m { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; color: var(--tone-ink); background: var(--tone-tint); }
-.gl-m--reached, .gl-m--you { background: var(--tone); color: var(--on-tone); }
-.gl-m--no { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
-.gl-ms { display: inline-flex; gap: 4px; }
-.gl-rows, .gm ul, .gm-list, .gm-list ul { margin: 0; padding: 0; list-style: none; }
-.gl-rows > li + li { border-top: 1px solid var(--line); }
-.gl-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 14px 0; color: var(--ink); text-decoration: none; }
-.gl-rows > li:first-child .gl-row { padding-top: 4px; } .gl-rows > li:last-child .gl-row { padding-bottom: 4px; }
-.gl-row__n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 15px; line-height: 21px; }
-.gl-row__n small, .gl-row__s { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.gl-row__s { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; } .gl-ps { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.gm ul, .gm-list, .gm-list ul { margin: 0; padding: 0; list-style: none; }
 .gm { display: grid; grid-template-columns: minmax(0, 5fr) minmax(60px, 2fr) minmax(0, 4fr); }
 .gm__l, .gm__r { display: grid; gap: 10px; }
 .gm__r { grid-auto-rows: 1fr; }

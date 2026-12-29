@@ -42,6 +42,21 @@ export function dayLine(g, today, { by = "By" } = {}) {
 }
 export const isLate = (g) => g.ended === undefined && g.state !== "reached" && ((g.slack.days !== null && g.slack.days < 0) || g.slack.word === "later");
 
+const STATE_FIRST = ["late", "waits", "work", "none", "reached", "ended"];
+/**
+ * A goal as a line of a list that opens it: its name and day, the marks of its subgoals with those that need a look first (its own mark where it has
+ * none), and under them the projects that work toward it, its days of slack and how many of its subgoals are reached. `by` the goals by id, `tag`
+ * draws a project.
+ */
+export function goalRow(g, { by, operator, today, tag }) {
+  const subs = g.subgoals.map((id) => by.get(id)).filter((x) => x !== undefined).sort((a, b) => STATE_FIRST.indexOf(stateOf(a)) - STATE_FIRST.indexOf(stateOf(b)));
+  const open = g.ended === undefined && g.state !== "reached" && (g.day !== null || g.days !== undefined);
+  const day = !open ? dayLine(g, today) : `By ${g.days === undefined ? dayWords(g.day, today) : g.days.map((d) => dayWords(d, today)).join(" or ")}`;
+  const marks = subs.length === 0 ? goalMark(stateOf(g), operator) : subs.map((x) => goalMark(stateOf(x), operator));
+  const reached = subs.length === 0 ? null : html`<span>${count(subs.filter((x) => stateOf(x) === "reached").length)} of ${count(subs.length)} reached</span>`;
+  return html`<li><a class="gl-row" href="${hrefOf("goal", { id: g.id })}"><span class="gl-row__n"><b>${operator && g.name !== null ? g.name : "A goal"}</b><small>${day}</small></span><span class="gl-ms">${marks}</span><span class="gl-row__s"><span class="gl-ps">${g.projects.map((id) => tag(id))}</span>${open ? html`<span>${goalSlackWords(g.slack)}</span>` : null}${reached}</span></a></li>`;
+}
+
 // ---- over time ----------------------------------------------------------------------------------------------------------------
 
 const BACK_MAX = 120, AHEAD_MAX = 180, SPAN_MIN = 28;

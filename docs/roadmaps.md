@@ -146,7 +146,7 @@ With goals in the snapshot, an update may say for which goal it places an item, 
 
 ### What a goal waits for
 
-An update may name the decisions its project's goal waits for (issue #1573). They stand first on Home, and a person decides them:
+An update may name the decisions its project's goal waits for (issue #1573). They stand in [Needs you](console.md#needs-you), a line for each project, and on the page of each [goal](goals.md) they hold up. A person decides them:
 
 ```json
 "decisions": [{
@@ -165,7 +165,7 @@ An update may name the decisions its project's goal waits for (issue #1573). The
 - **In the same words it is not asked again**, unless the update says in `changed`, one line of at most 280 characters, which fact changed since.
 - **The whole update stays under 128 KiB**, the items, their reasons and the decisions together.
 
-**To answer**, pick a choice or write your own words on Home or on the Roadmap tab, and confirm the preview. The answer is kept with your name and the time. Every later run of the project gets it
+**To answer**, pick a choice or write your own words in Needs you, on the goal's page or on the Roadmap tab, and confirm the preview. The answer is kept with your name and the time. Every later run of the project gets it
 as [settled](questions.md#an-answer-for-the-whole-project), and so does the next update. It starts no run and costs nothing. **Undo** takes it back, but not another answer of the project that yours replaced: the preview says when there was one. Only a signed-in operator can answer: no council, answer rule, job,
 tool or Assistant can. A viewer reads how many are open and since when, and none of the words.
 
@@ -313,7 +313,7 @@ Under **Beside the lanes**, one of the lines of The rest of it, for an operator 
   Next** and **Add to Later**, at once. A new issue waits here for you unless the flow may add it to Later alone.
 - **Make a new item** (folded): a title (one line, up to 256 characters), an optional description (up to 8 KiB), the
   repository where the project has several, the lane and where in it. **Preview** shows exactly what is written and
-  where; on **Confirm** the host that keeps the roadmap opens the issue with pi-dispatch's own identity on the forge
+  where; when you press its button the host that keeps the roadmap opens the issue with pi-dispatch's own identity on the forge
   (on GitHub, with the GitHub App a token minted with Issues write for that repository, with a PAT or the gh CLI that token as it is; the jobs' token on the other forges),
   recorded as yours, then places it as your move. Its line says **being made**, then the new issue's reference with
   its **Undo**, which takes it off the lanes: the issue stays open on the forge, since nothing is deleted there. An
@@ -338,7 +338,7 @@ Each item has a page of its own, at `/projects/<id>/roadmap/<item>`, its referen
   request on it that waits for you, with what the project's council made of it and the way to answer it on the tab. Where
   the project's council has roadmap in its mandate, a tile says that it advises, or records what it would choose, and that a
   person settles each request here, also where the [council decides](council.md#let-it-decide) others. **Pin here** (or **Unpin**) and **Move** (to the top,
-  to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, and **Confirm**
+  to the bottom, or to another lane) are the tab's own actions: on this page each opens its preview, whose button
   makes it, with its **Undo** in the line that says it. An item that closed in the last 14 days says how and when; one
   that is open on the forge and on no lane has **Add to Now**, **Add to Next** and **Add to Later**; one the last read
   does not hold has the Add box with its reference in it, read by the host that keeps the roadmap first.

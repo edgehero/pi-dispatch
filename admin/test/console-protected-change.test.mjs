@@ -21,25 +21,26 @@ import { TODO_ID, onHome, todoFleet, todoRecord, todoSnapshot } from "./helpers/
 import { ASK, ASK_TEXT, drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { BESIDE, CHANGE, CHANGE_COMMIT, CHANGE_DIGEST, CHANGE_DRAW, CHANGE_JOB, CHANGE_PLAN, CHANGE_REQUEST, CHANGE_ROW, TAKE_BACK_PLAN, applied, changeData, drawBeside, drawChange, textsOf } from "./helpers/protected-change-goldens.mjs";
 
-// A change to a protected file on the console (issue #1571, REQ-PROTECTED-CHANGE, the WorkTask card): who reads its lines, what a person
+// A change to a protected file on the console (issue #1571, REQ-PROTECTED-CHANGE, the WorkTaskCalm card): who reads its lines, what a person
 // is offered under them, what each form posts, and that nothing a file or pi wrote is markup or pi-dispatch's own word.
 
 const main = (page) => page.slice(page.indexOf("<main"), page.indexOf("</main>"));
 const text = (markup) => markup.replace(/<svg[^]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const draw = async (name) => main(await CHANGE_DRAW[name]());
-const actions = (markup) => [...markup.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]);
+/** What a form posts: its own action, and that of a row with one of its own (the calm request's Approve and apply). */
+const actions = (markup) => [...markup.matchAll(/data-action(?:-is)?="([^"]+)"/g)].map((m) => m[1]);
 const field = (name, value) => `name="${name}" value="${value}"`;
 
 test("an operator reads the question, the three facts and the lines, and approves exactly those: the form names the request and the digest of what was drawn", async () => {
   const page = await draw("task-change.operator");
   const said = text(page);
-  for (const words of ["Approve a change", CHANGE_WORDS.why, "What changes 1 file, 5 lines added nothing removed", "What it can reach No new secret, no new permission It starts one image from outside, postgres:17.2, not pinned to a digest", "To undo it One click until #184 merges", CHANGE_WORDS.only]) assert.ok(said.includes(words), words);
+  for (const words of ["Only a person can approve a change to this file.", "What changes 1 file, 5 lines added nothing removed", "What it can reach No new secret, no new permission It starts one image from outside, postgres:17.2, not pinned to a digest", "To undo it One click until #184 merges", CHANGE_WORDS.approveDoes]) assert.ok(said.includes(words), words);
   assert.match(page, /<span class="d-add">        image: postgres:17\.2<\/span>/, "a line as it stands, its spaces with it");
   assert.match(page, /<span class="d-gap">Lines 4 to 9<\/span>/);
   assert.ok(page.includes('<div class="diff diff--read">') && !page.includes('<div class="diff">'), "and it wraps: no end of a line stands out of sight");
-  assert.deepEqual(actions(page), ["change-approve", "parked-answer"]);
+  assert.deepEqual(actions(page), ["parked-answer", "change-approve"]);
   assert.ok(page.includes(field("requestId", CHANGE_REQUEST)) && page.includes(field("digest", CHANGE_DIGEST)) && page.includes(field("jobId", CHANGE_JOB)));
-  assert.ok(!/value="approve"/.test(page), "no other way to approve stands on the page");
+  assert.equal((page.match(/value="approve"/g) ?? []).length, 1, "one way to approve stands on the page");
   assert.ok(!said.includes("advisory") && !said.includes("What an approval cannot do"), "its gate is the worker's own");
   // Something else is the person's words, a decline its own, with a reason or without.
   assert.match(page, /<div class="field" data-with="_words"><label[^>]*>What should it be instead\?/);
@@ -55,7 +56,7 @@ test("a viewer reads that a change waits and for how long; a read-only console d
   }
   const page = await draw("task-change-read-only.operator");
   assert.ok(page.includes("d-add") && text(page).includes("What it can reach No new secret"));
-  for (const never of ["change-approve", "parked-answer", CHANGE_WORDS.only, CHANGE_WORDS.unseen]) assert.ok(!page.includes(never), never);
+  for (const never of ["change-approve", "parked-answer", CHANGE_WORDS.approveDoes, CHANGE_WORDS.unseen]) assert.ok(!page.includes(never), never);
   const done = main(await drawChange(CHANGE, { row: null, changes: [applied()], role: "viewer" }));
   for (const never of [CHANGE_COMMIT.slice(0, 7), ".github", CHANGE_WORDS.approved]) assert.ok(!done.includes(never), never);
   assert.ok(!main(await drawChange(CHANGE, { row: null, changes: [applied()], readOnly: true })).includes("change-take-back"));
@@ -69,7 +70,7 @@ test("a long change is folded, and Approve is offered once every line of every f
   assert.ok(text(short).includes(CHANGE_WORDS.unseen));
   assert.match(short, /href="\/tasks\/[^"]*\?lines=all"/);
   assert.equal(rows(all), 22);
-  assert.deepEqual(actions(all), ["change-approve", "parked-answer"]);
+  assert.deepEqual(actions(all), ["parked-answer", "change-approve"]);
   const said = text(all);
   for (const words of [".github/workflows/ship.yml, a new file", ".pi/old.md, removed", "It may now write to pull requests", "It reads the secret DEPLOY_KEY", "It changes who has to review web/", "Every later job of api reads this file", "acme-tools/setup@v3, which is not pinned to a commit", "CODEOWNERS: it has letters that can look like others", "* @acme/a<U+200B>ll", "web/ @acme/w\u0435b (a Windows line end)", "(no line end)", "Lines 1 to 13", ".github/hooks/check, a new file, can be run as a program"]) assert.ok(said.includes(words), words);
 });
@@ -79,33 +80,26 @@ test("what stopped it stands over the lines, and the patch goes to a page only w
   const page = await draw("task-change-identity.operator");
   assert.ok(text(page).includes("The merge identity can't push it") && page.includes("+++ b/.github/workflows/test.yml"));
   assert.match(page, /href="https:\/\/github\.com\/edgehero\/pi-dispatch\/blob\/main\/docs\/merge-grant\.md#what-the-merge-identity-needs"/);
-  assert.deepEqual(actions(page), ["change-approve", "parked-answer"], "approved again once the permission is on");
+  assert.deepEqual(actions(page), ["parked-answer", "change-approve"], "approved again once the permission is on");
   const record = (last) => ({ change: JSON.stringify({ v: 1, files: [], patch: "SECRET-SHAPED", ...(last ? { last: { word: last } } : {}) }) });
   for (const last of [null, "moved", "closed", "unreached"]) assert.ok(!JSON.stringify(changeShown(record(last))).includes("SECRET-SHAPED"), String(last));
   for (const word of CHANGE_BY_HAND) assert.equal(changeShown(record(word)).patch, "SECRET-SHAPED", word);
   // Known before anybody approves: which permission it is, where to read about it, and the patch.
   const without = await draw("task-change-workflows.operator");
   assert.ok(text(without).includes("The merge App has no Workflows permission") && text(without).includes(CHANGE_WORDS.permission) && without.includes("+++ b/.github/workflows/test.yml"));
-  assert.deepEqual(actions(without), ["change-approve", "parked-answer"]);
+  assert.deepEqual(actions(without), ["parked-answer", "change-approve"]);
   for (const bad of [null, {}, { change: "{" }, { change: JSON.stringify({ v: 2, files: [] }) }]) assert.equal(changeShown(bad), null);
   // Every word a worker leaves has its sentence, on the one page or the other.
   for (const word of CHANGE_LAST) assert.ok(Object.hasOwn(CHANGE_LAST_WORDS, word) || Object.hasOwn(TAKE_BACK_WORDS, word), word);
 });
 
-test("how it travels and how it is written are a change's own: no council, no draft and no To do on its page, and the commit and its checks come before pi", async () => {
+test("a change goes its own way: no council, no draft and no To do on its page, and what an approval holds is said with its checks", async () => {
   const [mine, theirs] = [text(main(await draw("task-change.operator"))), text(main(await draw("task-change.viewer")))];
   for (const said of [mine, theirs]) {
     assert.ok(!/council|votes|draft|To do|A set of questions|await_human_input|How an answer travels/i.test(said), said.match(/.{60}(?:council|votes|draft|To do|A set of questions|await_human_input|How an answer travels).{40}/i)?.[0]);
     assert.ok(!/puts the run back in line/.test(said));
-    assert.match(said, /How it travels .*pi proposes .*It is checked .*sees? it .*It is applied .*one commit with exactly those lines, before any run starts.*Its checks run, then pi goes on .*in a new run and is told how they ended.*The merge/);
-    assert.match(said, /The change the agent; pi-dispatch reads it off the branch/);
-    assert.match(said, /patch with a change to a protected file alone/);
   }
-  assert.ok(mine.includes("After your Confirm") && theirs.includes("After an operator's Confirm") && !/[Yy]our (?:Confirm|words)/.test(theirs));
   assert.match(mine, /Approving holds nothing until the checks of its commit are over, then 1 job slot and up to \$2\.00/);
-  // A question beside it keeps its own words, with the change's part among them.
-  const both = text(main(String(await CHANGE_DRAW["task-change-first.operator"]())));
-  assert.ok(both.includes("A set of questions") && both.includes("The change the agent"));
 });
 
 test("what stands on the branch is said with its commit, who approved it and Take it back, until its pull request is over", async () => {
@@ -126,12 +120,12 @@ test("what stands on the branch is said with its commit, who approved it and Tak
   assert.ok(text(main(await drawChange(CHANGE, { row: null, changes: { unreachable: true } }))).includes(CHANGE_WORDS.unread));
 });
 
-test("Needs you offers the way to the lines and a decline, and never an approval", async () => {
+test("Needs you has the lines and the three ways to answer them, as its task has", async () => {
   const page = await draw("needs-change.operator");
   const said = text(page);
-  assert.ok(said.includes("A change to a protected file: 1 file, 5 lines added") && said.includes(CHANGE_WORDS.see));
-  assert.ok(/name="decision" value="decline"/.test(page) && !/value="approve"/.test(page) && !page.includes("change-approve"));
-  assert.ok(!page.includes("d-add") && !page.includes("services:"), "and no line of it");
+  assert.ok(said.includes("What changes 1 file, 5 lines added") && page.includes("d-add"));
+  assert.deepEqual(actions(page), ["parked-answer", "change-approve"]);
+  assert.ok(page.includes(field("digest", CHANGE_DIGEST)), "and an approval is of the lines on this page");
 });
 
 test("the lines and the names in them are text: markup in a path, a line, a secret's name or an image is escaped, and no word of a file is said as pi-dispatch's", async () => {
@@ -189,12 +183,13 @@ test("a task with a question whose sandbox waits and another run's change is one
     assert.deepEqual(sideOf(s, TASKS_NOW).projects, alone.projects, "the sidebar's number counts tasks");
     const texts = { ...textsOf(CHANGE), [ASK.question.id]: ASK_TEXT };
     const page = main(String(await drawTask(item, { snapshot: s, fleet: (x) => taskFleet(x, { texts, over: { ...pauseReads(paused()), changesOn: async () => ({ changes: [] }) } }) })));
-    assert.ok(text(page).includes("2 requests, the oldest first"));
-    assert.deepEqual([(page.match(/data-action="change-approve"/g) ?? []).length, (text(page).match(/pi keeps its place for/g) ?? []).length], [1, 1], "the lines are approved, and one sandbox waits");
-    assert.match(text(page), /pi goes on in the same sandbox, from where it stopped/);
-    const needs = async (kind) => main(String(await drawNeeds({ snapshot: s, role: "operator", query: `kind=${kind}`, fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } }))).split("<tr").filter((row) => row.includes('title="acme/api#131"')).map(text);
-    const rows = [await needs("decide"), await needs("do"), await needs("change")];
-    assert.deepEqual(rows.map((of) => of.map((row) => [row.includes("Decision"), row.includes(CHANGE_WORDS.see)])), [[[true, false]], [], [[false, true]]], "one row a request, each under its own kind, and never one for both");
+    assert.ok(text(page).includes("Needs you 2"));
+    assert.deepEqual([(page.match(/data-action-is="change-approve"/g) ?? []).length, (text(page).match(/pi keeps its place for/g) ?? []).length], [1, 1], "the lines are approved, and one sandbox waits");
+    assert.match(text(page), /pi keeps its place for .* It wakes when you send\./);
+    const needs = main(String(await drawNeeds({ snapshot: s, role: "operator", query: "kind=change", fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } })));
+    const rows = needs.slice(needs.indexOf('<nav class="qu"')).split("</nav>")[0].split("<li>").slice(1).map(text);
+    assert.deepEqual([rows.filter((row) => row.includes("Per API key, or per account?")).length, rows.filter((row) => row.includes("Let CI run the export tests against a real database?")).length], [1, 1], "one row a request, and never one for both");
+    assert.ok(needs.includes("d-add") && !needs.includes("question-answer"), "and the change opens as a change");
     const fleet = { snapshot: async () => s, runById: async () => ({ missing: true }) };
     assert.deepEqual(await resolveSearch(fleet, "api#131", "operator"), { page: "task", query: { item } });
   }
@@ -202,7 +197,7 @@ test("a task with a question whose sandbox waits and another run's change is one
 
 test("a change waits with its run over: the page says a new run goes on and never that a sandbox keeps its place", async () => {
   const page = text(await draw("task-change.operator"));
-  assert.match(page, /each answer starts one more run, with a limit of its own/);
+  assert.match(page, /Approving holds nothing until the checks of its commit are over, then 1 job slot/);
   assert.doesNotMatch(page, /keeps its place|same sandbox|Paused/);
   assert.match(text(main(String(await CHANGE_DRAW["task-change-done.operator"]()))), /pi goes on in a new run once its checks are over/);
 });
@@ -273,17 +268,17 @@ test("a question whose answer would start a run beside a change has no box in an
     const s = await tasksSnapshot({ parked: [CHANGE_ROW, row(first)] });
     const texts = { ...textsOf(CHANGE), [ASK.question.id]: ASK_TEXT };
     const needs = main(String(await drawNeeds({ snapshot: s, role: "operator", fleet: { ...needsFleet(s), requestTexts: async () => ({ texts }) } })));
-    const mine = needs.split("<tr").find((r) => r.includes("Per API key, or per account")).split("</tr>")[0];
-    assert.ok(text(mine).includes(said) && text(mine).includes("Open its task"), text(mine));
-    assert.deepEqual([actions(mine), text(mine).replace(said, "").includes("Answer")], [[], false], state);
-    // The board: its card where the question is the one it draws, and the task beside it.
+    const open = needs.slice(needs.indexOf('<article class="rq'), needs.indexOf("</article>"));
+    assert.ok(text(open).includes("Per API key, or per account") && text(open).includes(said), text(open));
+    assert.deepEqual([actions(open), /name="(?:text|choice)"/.test(open)], [[], false], state);
+    // Tasks, where the question is the one that is open, and the task beside the board.
     const alone = await tasksSnapshot({ parked: [row(first)] });
-    const board = async (query) => String(await drawTasks({ snapshot: alone, query, fleet: { ...taskFleet(alone, { texts }), parkedAnswerCheck: async () => ({ ok: true }) } }));
-    const card = (await board("")).split("<article").find((a) => a.includes("Per API key, or per account"));
-    assert.deepEqual([text(card).includes(said), text(card).includes("Open its task"), actions(card)], [true, true, []], `${state}: ${text(card)}`);
-    const beside = await board(`open=${encodeURIComponent("github:acme/api#183")}`);
-    const side = beside.slice(beside.indexOf("wf-x"));
-    assert.deepEqual([text(side).includes(said), actions(side).filter((a) => a !== "question-withdraw")], [true, []], `${state}: ${text(side).slice(0, 600)}`);
+    const board = async (query) => main(String(await drawTasks({ snapshot: alone, query, fleet: { ...taskFleet(alone, { texts }), parkedAnswerCheck: async () => ({ ok: true }) } })));
+    for (const query of ["", `open=${encodeURIComponent("github:acme/api#183")}`]) {
+      const drawn = await board(query);
+      const one = drawn.slice(drawn.indexOf('<article class="rq'), drawn.indexOf("</article>"));
+      assert.deepEqual([text(one).includes(said), actions(one)], [true, []], `${state}: ${query}: ${text(one).slice(0, 600)}`);
+    }
     // One number (issue #1573): it is still a person's to decide, beside the change that is theirs to approve.
     const counted = needsCountOf(needsOf(s, { now: TASKS_NOW })).kinds;
     assert.deepEqual([counted.decide, counted.change, ...["decide", "change"].map((of) => needsYouRequestIds(s, TASKS_NOW, of).questions.length)], [1, 1, 1, 0], state);
@@ -311,7 +306,7 @@ test("a commit that somebody pushed over is not said to be applied, and its take
   assert.ok(text(await draw("task-change-done.operator")).includes(`Applied to #${CHANGE.pr}`));
 });
 
-test("a To do beside a change that waits says what comes first and offers no report, on Home and in Needs you alike", async () => {
+test("a To do beside a change that waits says what comes first and offers no report", async () => {
   const first = { change: true, state: "waits" };
   const snapshot = await todoSnapshot(todoRecord());
   const beside = { ...snapshot, parked: snapshot.parked.map((p) => (p.question?.id === TODO_ID ? { ...p, first } : p)) };
@@ -320,5 +315,6 @@ test("a To do beside a change that waits says what comes first and offers no rep
   const [plain, held] = await Promise.all([snapshot, beside].map((s) => drawNeeds({ snapshot: s, query: "kind=do", fleet: { ...needsFleet(s), ...todoFleet(s, todoRecord()) } })));
   assert.deepEqual([reports(main(plain)).length > 0, text(main(plain)).includes(said)], [true, false]);
   assert.deepEqual([reports(main(held)), text(main(held)).includes(said)], [[], true]);
-  assert.deepEqual([reports(main(await onHome(todoRecord()))).length > 0, reports(main(await onHome(todoRecord(), { first }))), text(main(await onHome(todoRecord(), { first }))).includes(said)], [true, [], true]);
+  // Home answers only its first request; a To do among the others leads to Needs you, which says it.
+  assert.deepEqual([reports(main(await onHome(todoRecord()))), reports(main(await onHome(todoRecord(), { first })))], [[], []]);
 });

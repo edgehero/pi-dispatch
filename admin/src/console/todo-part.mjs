@@ -371,7 +371,7 @@ const orderNote = (todo) => (todo?.hold?.kind === "ordered" ? todo.hold.note ?? 
  * The report: nothing picked but what the person pressed on the way here, each choice with what it leads to and its own fields. One that
  * is ordered and waits for its day offers no Ordered: It came early is about what came of it, and Another day is beside it.
  */
-function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, solid, hold }) {
+function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, solid, hold, bare = false }) {
   const q = p.question;
   // Issue #1462: an always-on automation's To do: no run goes on with its report, which reaches its inbox, and nothing waits in In line.
   const resident = typeof p.resident === "string" ? p.resident : null;
@@ -408,7 +408,9 @@ function reportForm(p, view, todo, { id, at, lands, limits, picked, days: open, 
   const remind = days === null || cameBack || hold !== null ? null : ui.btn({ href: at("remind"), kind: ["sm", "ghost"], icon: "clock", label: TODO_WORDS.remind });
   const tell = resident !== null ? `Tell ${resident}` : TODO_WORDS.send;
   const after = resident !== null ? `${tell} opens a preview first. Your report reaches ${resident}'s inbox: it starts no run and spends nothing.` : folder ? html`It opens a preview first. ${FOLDER_ASK_WORDS.settles}` : html`It opens a preview first. Report it here, or with <span class="code">pi-dispatch chat ${p.jobId}</span>: a comment on ${itemText(p)} does not settle it.`;
-  return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${tell}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : tell}</span>`, solid, also: remind, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after });
+  // On a request in full the form says the one thing a person could get wrong: that only a report here reaches pi.
+  const only = resident !== null ? null : folder ? FOLDER_ASK_WORDS.settles : `A comment on ${itemText(p)} does not settle it.`;
+  return ui.requestForm({ action: "todo-report", id, anchor: todoAnchor(q.id), hidden: idsOf(q), options, fields, above: never, icon: picked === "ordered" && days !== null ? "clock" : "comment", submit: html`<span data-way-said data-tell="${tell}" data-wait="${TODO_WORDS.wait}">${picked === "ordered" && days !== null ? `${TODO_WORDS.wait} that day` : tell}</span>`, solid, also: remind, lands, unscripted: resident !== null ? TODO_WORDS.noScriptHere : TODO_WORDS.noScript, after: bare ? only : after });
 }
 
 /** A day to be asked again on: a reminder, or another day for one that is ordered. */
@@ -432,7 +434,7 @@ function dayForm(p, view, todo, { id, at, lands, kind, days, hold }) {
 
 const tile = (mark, title, text, acts) => html`<article class="stt">${mark}<div><b>${title}</b>${(Array.isArray(text) ? text : [text]).map((line) => html`<p>${line}</p>`)}${acts === null ? null : html`<div class="tk__acts">${acts}</div>`}</div></article>`;
 
-/** One that waits for its day: who said so, when and until which day, their note, and the three ways on (the WorkTask card's tile). */
+/** One that waits for its day: who said so, when and until which day, their note, and the three ways on (the WorkTaskCalm card's tile). */
 function heldTile(p, todo, hold, { now, at, lands, act }) {
   const by = todo?.hold?.by ?? "A person";
   const day = todoDayText(hold.until);
@@ -471,7 +473,7 @@ const itemText = (p) => (typeof p.target === "string" ? p.target.replace(/^[^/#]
  * (the run's), which is then read again as it is once something was made; `limits` the planner's check of the run a report starts
  * (`todoCheck`), `solid` whether its button may be the solid one. A console that takes no change draws the state and no control.
  */
-export function todoWays(p, view, todo, { id, address, stays = false, limits = null, solid = true }) {
+export function todoWays(p, view, todo, { id, address, stays = false, limits = null, solid = true, bare = false }) {
   const q = p.question;
   const unread = canAct(view) && (todo === null || todo === undefined);
   const act = canAct(view) && !unread;
@@ -489,5 +491,5 @@ export function todoWays(p, view, todo, { id, address, stays = false, limits = n
   if (kind !== null && days !== null) return html`${returned}${held}${dayForm(p, view, todo, { id, at, lands, kind, days, hold })}`;
   // One that waits for its day draws its form only where a person pressed for it: It came early opens Done.
   if (hold !== null && wanted === null) return html`${returned}${held}`;
-  return html`${returned}${held}${reportForm(p, view, todo, { id, at, lands, limits, picked: wanted, days, solid, hold })}`;
+  return html`${returned}${held}${reportForm(p, view, todo, { id, at, lands, limits, picked: wanted, days, solid, hold, bare })}`;
 }

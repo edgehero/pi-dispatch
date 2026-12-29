@@ -185,7 +185,7 @@ touch page; do not repeat an edit because its metric is pending. Conflicting lat
 partial.
 
 Opening the page never settles anything (2026-11-25, #1076): a page view is a read. The page counts what waits, and an
-operator settles it with **Preview settling** and **Confirm** on a writable console. A settle records an action that
+operator settles it with **Preview settling** and the preview's button on a writable console. A settle records an action that
 ran and whose touch was not recorded, once, completes a fix whose change landed and whose completion was lost, and
 closes one whose change the console knows was not made (see below).
 It never runs an action again, and settling twice records nothing twice. The worker's daily sweep also records

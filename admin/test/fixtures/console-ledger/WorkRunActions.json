@@ -1,7 +1,7 @@
 {
   "card": "WorkRunActions",
   "pr": 1360,
-  "words": "872a929933f67f32b964e8274b76b0bb013db879c1b2a89793dd90fab27d017c",
+  "words": "a65d64fb2fb7e72bab80b11362e4d0e11a05b1c31ab9956163d9c48f00f9709d",
   "elements": [
     {"el":"p-wra-chat","kind":"panel","status":"new","as":"p-chat","source":"admin/src/console/panels/run-actions.mjs#runChat","golden":["panels/run-actions-live.operator"],"shows":["id=\"p-wra-chat\"","<h2>Message pi</h2>","Steer is read after pi","Preview the message"],"reason":"the page's own panel keeps its id, which links lead to, and holds the card's part inside it"},
     {"el":"p-wra-inbox","kind":"panel","status":"new","as":"p-inbox","source":"admin/src/console/panels/run-actions.mjs#runInbox","golden":["panels/run-actions-live.operator","panels/run-actions-live.viewer"],"shows":["id=\"p-wra-inbox\"","<h2>Inbox</h2>"],"reason":"the page's own panel keeps its id, which links lead to, and holds the card's part inside it; a message's text is not listed (REQ-STEER-RUNNING-JOB)"},

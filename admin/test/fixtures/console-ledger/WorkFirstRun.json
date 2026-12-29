@@ -1,7 +1,7 @@
 {
   "card": "WorkFirstRun",
   "pr": 1365,
-  "words": "72eb8a00f629a3f954051d6a3c4d4c0af70b9461fe2e955a9da374525d21c83e",
+  "words": "1c67ea54084ed8db007774d7552a4802c977be6be7eb196d1976a3056d52cd89",
   "elements": [
     {"el":"p-wfr-steps","kind":"panel","status":"new","source":"admin/src/console/panels/first-run.mjs#firstRunPanel","golden":["panels/setup-connected.operator","panels/setup-connected.viewer","panels/setup-partial.operator"],"shows":"Three steps to your first finished task"},
     {"el":"p-wfr-new","kind":"panel","status":"new","source":"admin/src/console/panels/first-run.mjs#firstRunNew","golden":["panels/setup-connected.operator"],"shows":"What should pi do next?"},

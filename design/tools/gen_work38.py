@@ -65,8 +65,6 @@ def questions_calm():
 
 
 CSS38 = """
-.rq-at { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink); font-size: 13px; line-height: 20px; font-weight: 600; }
-.rq .diff { margin: 0; } .rq .rq-3 code { overflow-wrap: anywhere; }
 .mln { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 6px 0 0; padding: 0; list-style: none; } .mln li { position: relative; display: grid; align-content: start; gap: 2px; padding-right: 18px; font-size: 14px; line-height: 19px; } .mln i { position: relative; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border-radius: 50%; background: var(--surface-3); color: var(--ink-muted); }
 .mln li:not(:last-child)::before { content: ""; position: absolute; top: 16px; left: 34px; right: 0; border-top: 2px solid var(--line-strong); } .mln a { color: var(--ink); text-decoration: none; } .mln a:hover b { text-decoration: underline; } .mln b { display: block; font-weight: 700; } .mln span { display: block; } .mln small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .mln--ok i { background: var(--ok); color: var(--surface); } .mln--bad i { background: var(--failed); color: var(--surface); } .mln--bad small { color: var(--failed); font-weight: 600; } .mln--to i { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); } .mln .mln--bad:not(:last-child)::before, .mln .mln--bad ~ li:not(:last-child)::before { border-top-style: dashed; }

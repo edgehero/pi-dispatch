@@ -1,7 +1,7 @@
 {
   "card": "WorkModels",
   "pr": 1361,
-  "words": "68f6eb68325f838407e952dc395c528281fb2e097da65f74c579129f6f5d57b1",
+  "words": "384e781c45deb27b5eded6f4e3a5deb4c228b8036dc8e5574f23a2c1534f4e10",
   "elements": [
     {"el":"p-wm2-pools","kind":"panel","status":"new","source":"admin/src/console/panels/models.mjs#modelsPools","golden":["panels/models-populated.operator","panels/models-populated.viewer"],"shows":["Answer @pi in comments","Share now"]},
     {"el":"p-wm2-compare","kind":"panel","status":"new","source":"admin/src/console/panels/models.mjs#modelsCompared","golden":["panels/models-populated.operator","panels/models-populated.viewer"],"shows":"Compared by what they delivered"},

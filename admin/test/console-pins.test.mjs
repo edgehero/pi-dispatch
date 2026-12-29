@@ -8,6 +8,7 @@ import { PAGE_READS, loadPageData } from "../src/console/pages.mjs";
 import { PIN_CHECK_EVERY_MS, makePinChecks } from "../src/console/pin-checks.mjs";
 import { PINS_UNREAD_TEXT, pinControl } from "../src/console/panels/pins.mjs";
 import { homePins } from "../src/console/panels/home.mjs";
+import { keptPins } from "../src/console/panels/kept.mjs";
 import { agentPins, agentReadProjection } from "../src/agent-read.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { OVERVIEW_PINS, OVERVIEW_PINS_GONE } from "./helpers/residents-goldens.mjs";
@@ -15,38 +16,42 @@ import { OVERVIEW_PINS, OVERVIEW_PINS_GONE } from "./helpers/residents-goldens.m
 const view = (role, pins, readOnly = false) => ({ role, readOnly, data: { pins }, query: {}, now: 0 });
 const text = (h) => String(h);
 
-test("Home's Pinned: each pin by its kind, who pinned it, Open, and Unpin for an operator alone; an agent's row draws no file; nothing where nothing is pinned (#1192)", () => {
+test("Home's Pinned: a small picture of each with its name; who pinned it on hover; Unpin on All kept pages, for an operator alone; an agent's row draws no file; nothing where nothing is pinned (#1192, #1706)", () => {
   const op = text(homePins(view("operator", OVERVIEW_PINS)));
-  assert.match(op, /4 of 8, the same on every console/);
   assert.equal((op.match(/<iframe /g) ?? []).length, 3, "the page, the text and the report: each in the sealed frame");
   assert.ok(!/allow-same-origin/.test(op));
   assert.match(op, /data-src="\/api\/artifact\/frame\?resident=triage&amp;name=decisions\.html&amp;host=build3" sandbox="allow-scripts"/);
   assert.doesNotMatch(op, /<iframe[^>]* src=/, "loaded by the script, after its message listener");
-  assert.match(op, /<span class="pin__f"><img src="\/api\/artifact\?id=gh-9575&amp;name=after\.png&amp;host=mini1" alt="after\.png" loading="lazy"><\/span>/);
-  // Issue #1356: the WorkHome card's row: who pinned it and where, then what the pin follows.
-  assert.match(op, /Pinned by triage itself, build3\. Follows its latest copy\./);
-  assert.match(op, /Pinned by an agent, ops-bot, mini1\. That one file, until its machine&#39;s retention removes it\./);
-  assert.equal((op.match(/data-action="artifact-unpin"/g) ?? []).length, 4);
-  assert.match(op, /name="pin" value="resident\|build3\|triage\|decisions\.html"/);
-  for (const role of ["viewer"]) assert.doesNotMatch(text(homePins(view(role, OVERVIEW_PINS))), /artifact-unpin/, role);
-  assert.doesNotMatch(text(homePins(view("operator", OVERVIEW_PINS, true))), /artifact-unpin/, "a read-only console unpins nothing");
+  assert.match(op, /<span class="pn__f"><img src="\/api\/artifact\?id=gh-9575&amp;name=after\.png&amp;host=mini1" alt="" loading="lazy"><\/span><a class="pn__n"[^>]*>after\.png<\/a>/, "its name is the link beside it");
+  // Issue #1356: who pinned it and where, then what the pin follows.
+  assert.match(op, /title="Pinned by triage itself, build3\. Follows its latest copy\./);
+  assert.match(op, /title="Pinned by an agent, ops-bot, mini1\. That one file, until its machine&#39;s retention removes it\./);
+  assert.match(op, /<a class="link" href="\/runs\/kept-pages#p-wkl-pins">All kept pages<\/a>/);
+  // The page that has Unpin, and says the same of each.
+  const kept = text(keptPins(view("operator", OVERVIEW_PINS)));
+  assert.equal((kept.match(/data-action="artifact-unpin"/g) ?? []).length, 4);
+  assert.match(kept, /name="pin" value="resident\|build3\|triage\|decisions\.html"/);
+  assert.match(kept, /Pinned by triage itself/);
+  for (const draw of [homePins, keptPins]) {
+    assert.doesNotMatch(text(draw(view("viewer", OVERVIEW_PINS))), /artifact-unpin/);
+    assert.doesNotMatch(text(draw(view("operator", OVERVIEW_PINS, true))), /artifact-unpin/, "a read-only console unpins nothing");
+  }
   const agent = text(homePins(view("agent", OVERVIEW_PINS)));
-  assert.doesNotMatch(agent, /<iframe|<img|\/api\/artifact|Open|Download/, "an agent's row reads no file");
+  assert.doesNotMatch(agent, /<iframe|<img|\/api\/artifact|Download/, "an agent's row reads no file");
   assert.match(agent, /decisions\.html/);
-  // Issue #1356: every panel keeps its place; nothing pinned is said.
-  assert.match(text(homePins(view("operator", { pins: [], unreadable: 0 }))), /<h2>Pinned<\/h2><\/div><p class="wf-sys__l">Nothing is pinned\./);
+  assert.equal(text(homePins(view("operator", { pins: [], unreadable: 0 }))), "", "with nothing pinned Home has no such card");
   assert.equal(text(homePins(view("operator", undefined))), "");
   assert.match(text(homePins(view("operator", { unread: "ETIMEDOUT" }))), new RegExp(PINS_UNREAD_TEXT.replace(/[().?]/g, "\\$&")));
   assert.match(text(homePins(view("operator", { pins: OVERVIEW_PINS.pins, unreadable: 2 }))), /2 stored pins could not be read, and are not drawn\./);
 });
 
 test("a pin whose machine no longer has the file says so, with no frame and no link to it, and can still be unpinned (#1356)", () => {
-  const op = text(homePins(view("operator", OVERVIEW_PINS_GONE)));
-  const rows = op.split("<li ").slice(1);
-  assert.match(rows[0], /^class="pin pin--gone">.*No longer kept: it shows again when the automation writes this page\./s);
-  assert.match(rows[1], /^class="pin pin--gone">.*No longer kept: its machine does not have the file any more\./s);
-  for (const row of rows.slice(0, 2)) { assert.doesNotMatch(row, /<iframe|<img|Open<|Download|\/api\/artifact/); assert.match(row, /data-action="artifact-unpin"/); }
+  const rows = text(homePins(view("operator", OVERVIEW_PINS_GONE))).split("<li").slice(1);
+  for (const row of rows.slice(0, 2)) { assert.match(row, /^ class="pn--gone">.*No longer kept/s); assert.doesNotMatch(row, /<iframe|<img|<a |\/api\/artifact/); }
+  assert.match(rows[0], /it shows again when the automation writes this page\./);
+  assert.match(rows[1], /its machine does not have the file any more\./);
   for (const row of rows.slice(2)) assert.doesNotMatch(row, /No longer kept/);
+  assert.equal((text(keptPins(view("operator", OVERVIEW_PINS_GONE))).match(/data-action="artifact-unpin"/g) ?? []).length, OVERVIEW_PINS_GONE.pins.length);
 });
 
 test("whether a pinned file is kept is asked by a person's own load alone, not waited for, one round at a time, and not again for ten minutes (#1356)", async () => {
@@ -108,12 +113,12 @@ test("an agent's copy: each pin's id, place, kind and the role that pinned it, n
   assert.equal(agentPins("x"), undefined);
 });
 
-test("the pins are read where they are drawn, and Home draws them in the WorkHome card's rows (#1192, #1356)", () => {
+test("the pins are read where they are drawn, and Home draws them in the WorkHomeCalm card's rows (#1192, #1356, #1706)", () => {
   for (const page of ["overview", "run", "resident", "artifact"]) assert.ok(PAGE_READS[page].includes("pins"), page);
-  const card = readFileSync(new URL("../../design/system/components/WorkHome/preview.html", import.meta.url), "utf8");
-  for (const cls of ['<ul class="pins">', '<li class="pin pin--page">', '<span class="pin__f"']) assert.ok(card.includes(cls), `on the card: ${cls}`);
-  // The console's own: the sealed frame and the image fill the card's frame.
-  assert.ok(PAGE_CSS.overview.includes(".pin__if{display:block;width:calc(100% - 3px);height:calc(100% - 3px);margin:1.5px;border:0;border-radius:6.5px;background:#fff}"));
+  const card = readFileSync(new URL("../../design/system/components/WorkHomeCalm/preview.html", import.meta.url), "utf8");
+  assert.ok(card.includes('<ul class="pn">'), "on the card");
+  const drawn = readFileSync(new URL("./fixtures/console/panels/overview-pins-gone.operator.html", import.meta.url), "utf8");
+  for (const cls of ['<ul class="pn">', '<li class="pn--gone">', '<span class="pn__f">']) assert.ok(drawn.includes(cls), `on Home: ${cls}`);
   assert.ok(PAGE_CSS.run.includes(PINNED_CSS) && PAGE_CSS.resident.includes(PINNED_CSS));
 });
 

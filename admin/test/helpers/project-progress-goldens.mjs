@@ -3,7 +3,6 @@
  * what the console's own service makes of facts as a worker keeps them (`progress-world.mjs`); whether main is tested is its own state too.
  */
 import { partsDraftAsk, partsDraftDigest } from "@edgehero/pi-dispatch/parts-draft";
-import { drawHomeWith } from "./home-health-goldens.mjs";
 import { mainCheckOver } from "./main-check-goldens.mjs";
 import { makeStates } from "./main-check-states.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps, PROJECTS } from "./project-page-goldens.mjs";
@@ -49,12 +48,6 @@ const TEN = Object.freeze({ repair: ["bug"], parts: [...WEB, ...MORE.map((id) =>
 const LINES = Object.freeze({ "sign-in": "2344444444", orders: "1223444444", search: "0012344444", checkout: "012234xx34", exports: "0001122222", invoices: "0000011122" });
 /** The way the card draws it when a part broke this week and is not fixed. */
 export const BROKEN = Object.freeze({ web: { ...LINES, checkout: "012234443x" } });
-
-/** Home of a deployment whose projects have parts: `parts` what `progressWorld` takes, `projects` others. */
-export async function drawHomeParts({ role = "operator", parts = {}, projects = PROJECTS } = {}) {
-  return drawHomeWith({ role, deps: { projectProgress: progressWorld({ now: TASKS_NOW, projects, ...parts }) }, snapshot: async () => ({ ...(await tasksSnapshot({ running: [], waiting: [], parked: [] })), projects: { projects } }) });
-}
-const home = (opts) => () => drawHomeParts(opts);
 
 export const PROJECT_PROGRESS_DRAW = Object.freeze({
   ...both("project-progress"),
@@ -103,8 +96,5 @@ export const PROJECT_PROGRESS_DRAW = Object.freeze({
   "project-progress-proposal-unread.operator": draw({ ...NEW, proposal: { unread: true } }),
   "project-progress-proposal-read-only.operator": draw({ ...NEW, readOnly: true, proposal: { draft: DONE } }),
   // On Home: a line for each project with parts, the one that has a broken part first; a viewer's counts; and a store that did not answer.
-  "overview-progress.operator": home({ parts: { lines: { api: { keys: "4444444444", orders: "3444444444", webhooks: "1223444444", "rate-limits": "0000112223", exports: "0012222222" }, billing: { plans: "4444444444", payments: "3444444444", invoices: "0011222222", exports: "0000000111" }, ...BROKEN } } }),
-  "overview-progress.viewer": home({ role: "viewer" }),
-  "overview-progress-unread.operator": home({ parts: { down: true } }),
 });
 export const PROJECT_PROGRESS_STATES = Object.freeze(Object.keys(PROJECT_PROGRESS_DRAW));

@@ -9,7 +9,7 @@ import {
 } from "../src/console/panels/overview.mjs";
 import { withGoneHosts } from "../src/read-model.mjs";
 import { WAIT_BUCKET_WORDS, BEAT_FRESH_MS, SCHEDULES_PART_TEXT, WAITING_CUT_TEXT, dataUnread } from "../src/console/panels/common.mjs";
-import { homeFlow } from "../src/console/panels/home.mjs";
+import { sideOf } from "../src/console/panels/overview.mjs";
 import {
   SCHEDULED_MAX, SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemDeeper, systemLimits, systemLine, systemMachines, systemPause, systemProblems, systemState,
 } from "../src/console/panels/system.mjs";
@@ -151,14 +151,13 @@ test("the state over reads that failed: each fact says it is not known, a cut re
 
 // ---- Needs a look --------------------------------------------------------------------------------------------------------
 
-test("Needs a look: each problem with what it stops and its fix, the count Home's own line gives", () => {
+test("Needs a look: each problem with what it stops and its fix, the count the sidebar's dot gives", () => {
   const snap = snapshot();
   const out = draw(systemProblems, snap);
   assert.equal((out.match(/wf-row--prob/g) ?? []).length, 1, "a question and a failed job need a person, and are no problem of the machines");
   assert.match(text(out), /^Needs a look 1 build3's doctor fails Docker daemon unreachable\. /);
   assert.match(out, /<div class="wf-row__a"><a class="btn[^"]*" href="\/fleet[^"]*"/);
-  const home = said(homeFlow, snap);
-  assert.match(home, /1 problem/, `Home counts the same: ${home}`);
+  assert.equal(sideOf(snap, NOW).problems.count, 1, "the dot beside System in every page's sidebar counts the same");
   const viewer = draw(systemProblems, snap, { role: "viewer" });
   assert.ok(viewer.includes("Docker daemon unreachable") && !viewer.includes("data-action"));
 });

@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { CONFIRM_SLOT_ID, previewBarHtml, refusalHtml } from "../src/console/confirm-view.mjs";
+import { CONFIRM_SLOT_ID, refusalHtml } from "../src/console/confirm-view.mjs";
+import { barLike } from "./helpers/preview-bar.mjs";
 import { ASKED_BY_HEADER } from "../src/console/page-ask.mjs";
 import { ARTIFACT_ASK_VIEWER } from "../src/console/panels/artifact.mjs";
 import { ARTIFACT_DRAW } from "./helpers/artifact-goldens.mjs";
@@ -66,7 +67,7 @@ test("an action opens that action's own preview above the frame, naming the page
   assert.ok(box.nextElementSibling === slot, "the slot sits right above the frame, after the page's own ask box");
   assert.ok(slot.closest("section[data-panel]") === frame.closest("section[data-panel]"), "inside the page's panel");
   assert.ok(w.document.activeElement === slot.querySelector("[data-slot-title]"), "the slot's title has the focus, the slot already in its place when focused");
-  await call.answer(200, { ticket: "tk-1", action: "rerun", html: String(previewBarHtml({ title: "Re-run gh-03a9", lines: ["Asked by decisions.html"], expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
+  await call.answer(200, { ticket: "tk-1", action: "rerun", html: String(barLike({ title: "Re-run gh-03a9", lines: ["Asked by decisions.html"], expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
   const confirm = slot.querySelector("[data-confirm]");
   assert.equal(confirm.disabled, true, "not yet");
   w.tick(999);
@@ -123,7 +124,7 @@ async function asked() {
   frame.offsetHeight = 420;
   post({ action: "rerun", body: { jobId: "gh-03a9" } });
   const early = [frame.style.display, frame.parentNode.style.minHeight];
-  await w.fetch.open("/api/act/rerun/preview").answer(200, { ticket: "tk-1", action: "rerun", html: String(previewBarHtml({ title: "Re-run gh-03a9", expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
+  await w.fetch.open("/api/act/rerun/preview").answer(200, { ticket: "tk-1", action: "rerun", html: String(barLike({ title: "Re-run gh-03a9", expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
   const confirm = slot.querySelector("[data-confirm]");
   const on = (type, more) => w.document.dispatchEvent(Object.assign(new Event(type), more));
   return {
@@ -225,7 +226,7 @@ test("issue #1364: a card of the Assistant's arms Confirm at its second, also un
   for (const [k, v] of [["data-chat-ask", ""], ["data-chat-key", "a1:c1"], ["data-asked-by", ASKED]]) card.setAttribute(k, v);
   w.document.querySelector("[data-artifact-ask]").after(card);
   w.window.piDispatchAsk(card, "rerun", { jobId: "gh-03a9" });
-  await w.fetch.open("/api/act/rerun/preview").answer(200, { ticket: "tk-1", action: "rerun", html: String(previewBarHtml({ title: "Re-run gh-03a9", expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
+  await w.fetch.open("/api/act/rerun/preview").answer(200, { ticket: "tk-1", action: "rerun", html: String(barLike({ title: "Re-run gh-03a9", expiresAt: NOW + 300_000, now: NOW, paid: true, confirmLabel: "Re-run" })) });
   const confirm = slot.querySelector("[data-confirm]");
   assert.equal(confirm.disabled, true, "not at once");
   w.tick(1000);

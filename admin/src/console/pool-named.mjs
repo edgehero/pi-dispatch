@@ -23,9 +23,7 @@ export const rowPoolTitle = (t) => (typeof t?.modelPool?.name !== "string" ? nul
 const rowPoolHref = (t) => (t.modelPool.missing === true ? null : poolHref({ name: t.modelPool.name, scope: t.modelPool.scope ?? "default" }));
 
 /** One line that names a pool and opens it, with its mix. */
-export function poolNamedLine({ title, small, href, mix }) {
-  return html`<li><a href="${href}">${ui.icon("layers", { size: "sm" })}<span>${title}<small>${small}</small></span>${mix}</a></li>`;
-}
+const poolNamedLine = ({ title, small, href, mix }) => ({ mark: "layers", title, small, href, end: mix });
 
 /** The review an automation has, its grant's or its own, `{ flow, maxCostUsd?, pool?, grant }`, or null for none. */
 export function reviewOfRow(t) {
@@ -38,12 +36,12 @@ export function reviewOfRow(t) {
 export function poolNamedRows(view, t) {
   const work = rowPoolTitle(t), review = reviewOfRow(t), rows = list(view.data?.snapshot?.triggers?.sharedPools);
   const lines = [];
-  if (work !== null) lines.push(t.modelPool.missing === true ? html`<li><a href="${automationPickHref(t.index, "shared")}">${ui.mark("fix")}<span>${work} is gone<small>it starts nothing until you choose a pool</small></span></a></li>` : poolNamedLine({ title: work, small: "its work draws from it", href: rowPoolHref(t), mix: mixLine(namedParts(view, t.modelSelection)) }));
+  if (work !== null) lines.push(t.modelPool.missing === true ? { mark: ui.mark("fix"), title: `${work} is gone`, small: "it starts nothing until you choose a pool", href: automationPickHref(t.index, "shared") } : poolNamedLine({ title: work, small: "its work draws from it", href: rowPoolHref(t), mix: mixLine(namedParts(view, t.modelSelection)) }));
   if (typeof review?.pool === "string") {
     const found = rows.find((p) => p.name === review.pool && p.scope === (t.modelPool?.scope ?? "default")) ?? rows.find((p) => p.name === review.pool && p.scope === "default") ?? rows.find((p) => p.name === review.pool);
     lines.push(poolNamedLine({ title: poolTitleOf(review.pool), small: "its review draws from it", href: poolHref({ name: review.pool, scope: found?.scope ?? "default" }), mix: found === undefined ? html`<small>not in the file</small>` : mixLine(namedParts(view, found)) }));
   }
-  return lines.length === 0 ? null : html`<ul class="cl cl--say cl--pool">${lines}</ul>`;
+  return ui.lineList(lines, { say: true, cls: "cl--pool" });
 }
 
 /** A pool's name on a run or a job, which opens it as that project meets it now. */

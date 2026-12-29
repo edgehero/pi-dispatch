@@ -7,40 +7,45 @@ import { LIVE_DEFAULTS } from "../src/console/live.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { homeYou } from "../src/console/panels/home.mjs";
 import { askHref, needsItemsOf, needsOf, projectsByJob } from "../src/console/panels/overview.mjs";
-import { NEEDS_ROWS, NEEDS_WORDS, NEED_STATES, needsChecked, needsHow, needsList, needsPageOf, needsReads, needsStates } from "../src/console/panels/needs.mjs";
+import { NEEDS_ROWS, needHref, needKeyOf, needsPanel, needsReads, queueOf } from "../src/console/panels/needs.mjs";
 import { parkedCheckRows } from "../src/console/panels/parked.mjs";
-import { tasksBoard, taskPanel } from "../src/console/panels/tasks.mjs";
+import { taskWay } from "../src/console/panels/task.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
 import { answerLimitsOf } from "../src/read-model.mjs";
 import { makeRoadmapService, ROADMAP_NOW_KEEP_MS } from "../src/roadmap-view.mjs";
+import { answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { roadmapAskOf, roadmapRequestId } from "@edgehero/pi-dispatch/roadmap-request";
 import { FLAGGED_WORDS, NEEDS_NOW, MANY_ASKED, drawNeeds, flaggedRoadmaps, manySnapshot, needsData, needsFleet, needsSnapshot, raisedSnapshot } from "./helpers/needs-goldens.mjs";
-import { CHECKS, MOVED, TASK_IMAGES, tasksData, tasksFleet } from "./helpers/task-goldens.mjs";
+import { CHECKS, MOVED, TASK_IMAGES, drawTasks, tasksData, tasksFleet } from "./helpers/task-goldens.mjs";
 import { APPROVAL_LOST_SAYS, APPROVAL_LOST_SHORT, APPROVAL_LOST_TITLE, APPROVAL_MOVED_SAYS, APPROVAL_MOVED_SHORT, APPROVAL_MOVED_TITLE, NEED_GROUPS, needGroupOf, needItemHtml } from "../src/console/needs-you.mjs";
 import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
+import { panelInner } from "./helpers/panel-of.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-// Tasks > Needs you (issue #1357, the WorkRequests card) at the address the Parked page had: one list of everything a person
-// can clear, in Home's order, a page at a time, with nothing a role may not read, and what it stands on said where a read
-// failed. Over the canned fleet the goldens draw (`helpers/needs-goldens.mjs`), at a fixed instant.
+// Tasks > Needs you (issue #1706, the WorkTasksCalm card) at the address the Parked page had: one queue of everything a person
+// can clear beside the one that is open, in Home's order, a page at a time, with nothing a role may not read, and what it stands
+// on said where a read failed. Over the canned fleet the goldens draw (`helpers/needs-goldens.mjs`), at a fixed instant.
 
 const MIN = 60_000;
 const NOW = NEEDS_NOW;
 const text = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-const panelOf = (page, id) => { const at = page.indexOf(`id="${id}" data-panel`); assert.ok(at > 0, id); return page.slice(at, page.indexOf("</section>", at)); };
-/** The list's panel as it is read shut: what its ? opens is a definition, held in `console-page-parts.test.mjs`. */
-const listOf = (page) => panelOf(page, "p-wrq-needs").replace(/<details class="wf-tip".*?<\/details>/s, "");
-const rowsOf = (page) => listOf(page).match(/<tr data-slot-here>[^]*?<\/tr>/g) ?? [];
-/** The rows of all three tabs (issue #1573), in the tabs' order. */
-const everyRow = async (opts = {}) => (await Promise.all(Object.keys(NEED_GROUPS).map((kind) => drawNeeds({ ...opts, query: `kind=${kind}` })))).flatMap(rowsOf);
+/** The queue with the open request, as it is read shut: what its ? opens is a definition, held in `console-page-parts.test.mjs`. */
+const listOf = (page) => panelInner(page, "p-wtc-you").replace(/<details class="wf-tip".*?<\/details>/s, "");
+/** The queue's lines, in its order, and the one that is open, in full. */
+const rowsOf = (page) => listOf(page).split("</nav>")[0].match(/<li(?: class="qi-1")?><a class="qi[^]*?<\/li>/g) ?? [];
+const openOf = (page) => /<article class="rq[^]*?<\/article>/.exec(listOf(page))?.[0] ?? "";
+/** The page with the item `it` of `snapshot` open. */
+const opened = (snapshot, match, opts = {}) => { const it = itemsOf(snapshot).find(match); assert.ok(it, "the item is in the queue"); return drawNeeds({ snapshot, ...opts, query: `pick=${needKeyOf(it)}` }).then(openOf); };
+const itemsOf = (snapshot, over) => queueOf(viewOf(snapshot, over)).items;
+const job = (jobId) => (it) => it.jobId === jobId;
 const viewOf = (snapshot, over = {}) => ({ page: "parked", role: "operator", readOnly: false, query: {}, env: {}, now: NOW, pages: PAGES, ...over, data: { snapshot, ...(over.data ?? {}) } });
-const kinds = (snapshot, over) => needsPageOf(viewOf(snapshot, over)).items.map((it) => it.kind);
+const kinds = (snapshot, over) => itemsOf(snapshot, over).map((it) => it.kind);
 
 // ---- the list ------------------------------------------------------------------------------------------------------------------
 
 test("one list, most urgent first: every item Home would draw, in the same order, with what the board's lane raises among them", async () => {
   const s = await needsSnapshot();
-  const items = needsPageOf(viewOf(s)).items;
+  const items = itemsOf(s);
   assert.deepEqual(items.map((it) => [it.kind, it.ref]), [
     ["question", "api#131"], ["approval", "web#415"], ["roadmap", "api's roadmap"], ["failed", "gh-7c21"], ["resident", "ops-desk"], ["question", "docs#88"], ["setup", "billing#260"], ["subscription-sign-in", "claude-team"], ["resident-question", "inbox-desk"],
   ], "the nine things the card draws, each once");
@@ -49,114 +54,111 @@ test("one list, most urgent first: every item Home would draw, in the same order
     const before = items[i - 1];
     assert.ok(rank(before) < rank(it) || (rank(before) === rank(it) && (before.at ?? Infinity) <= (it.at ?? Infinity)), `${before.ref} before ${it.ref}`);
   }
-  // Home's five are the first of the tab's own, in this order, and each is in one tab alone (issue #1573).
-  for (const kind of Object.keys(NEED_GROUPS)) {
-    const own = items.filter((it) => needGroupOf(it) === kind);
-    const home = text(homeYou(viewOf(s, { page: "overview", query: { kind } })));
-    const at = own.slice(0, 5).map((it) => home.indexOf(it.ref));
-    assert.ok(at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), `${kind}: ${at}`);
-    for (const it of items.filter((other) => needGroupOf(other) !== kind)) assert.ok(!home.includes(it.ref), `${it.ref} is not in ${kind}`);
-  }
+  // Home's are the first of these: one to answer, two as lines, and the rest a number (issue #1706).
+  const home = String(homeYou(viewOf(s, { page: "overview" })));
+  assert.deepEqual([...new Set([...home.matchAll(/pick=([0-9a-f]{12})/g)].map((m) => m[1]))], items.filter((it) => !["failed", "resident", "subscription-sign-in"].includes(it.kind)).slice(0, 3).map(needKeyOf));
+  assert.match(home, /All 9 on Tasks/);
 });
 
 test("what the lanes raise itself is a row of each kind, and a failed job whose task the setup refused is one row, the job's", async () => {
   assert.deepEqual([...new Set(kinds(await raisedSnapshot()))].sort(), ["checks-failed", "conflict", "doctor", "follow-ups-stopped", "merge-left", "setup", "subscription-used", "task-end", "wait-unclear"]);
   const s = await needsSnapshot();
-  const refused = needsPageOf(viewOf(s)).items.find((it) => it.kind === "setup");
-  const job = { jobId: refused.runId, queue: "pi-jobs", endedAt: NOW - MIN, attemptsMade: 1, attempts: 1, reason: "egress-proxy-stopped", hasRecord: true, target: "acme/billing#260", outcome: "failed", supersededBy: null };
-  const both = { ...s, failed: { rows: [job], more: 0 } };
-  const items = needsPageOf(viewOf(both)).items;
+  const refused = itemsOf(s).find((it) => it.kind === "setup");
+  const failedJob = { jobId: refused.runId, queue: "pi-jobs", endedAt: NOW - MIN, attemptsMade: 1, attempts: 1, reason: "egress-proxy-stopped", hasRecord: true, target: "acme/billing#260", outcome: "failed", supersededBy: null };
+  const both = { ...s, failed: { rows: [failedJob], more: 0 } };
+  const items = itemsOf(both);
   assert.equal(items.filter((it) => it.kind === "setup").length, 0, "the refusal is not listed beside its job");
-  const [row] = items.filter((it) => it.jobId === job.jobId);
+  const [row] = items.filter((it) => it.jobId === failedJob.jobId);
   assert.equal(row.kind, "failed");
-  const page = await drawNeeds({ snapshot: both, query: "kind=do" });
-  const html = rowsOf(page).find((r) => r.includes(job.jobId));
+  const html = await opened(both, job(failedJob.jobId));
   assert.match(html, /data-action="retry-failed"/, "its way on");
   assert.match(text(html), /egress|proxy/, "and why its task stopped");
   // The run's other lane facts stand: only the one whose job is listed gives way.
-  assert.ok(needsPageOf(viewOf({ ...both, failed: { rows: [{ ...job, jobId: "gh-other" }], more: 0 } })).items.some((it) => it.kind === "setup"));
+  assert.ok(itemsOf({ ...both, failed: { rows: [{ ...failedJob, jobId: "gh-other" }], more: 0 } }).some((it) => it.kind === "setup"));
 });
 
-test("every row says what it is, how urgent, what it holds up and how long, and for an operator has its one way on", async () => {
+test("every line says what it is, whose and how long, and opens it; what one button settles has its button on its line", async () => {
   for (const snapshot of [await needsSnapshot(), await raisedSnapshot()]) {
-    const rows = await everyRow({ snapshot });
-    assert.equal(rows.length, needsPageOf(viewOf(snapshot)).items.length);
+    const page = await drawNeeds({ snapshot });
+    const rows = rowsOf(page);
+    assert.equal(rows.length, itemsOf(snapshot).length);
+    const [attention, press] = [rows.filter((r) => !r.startsWith('<li class="qi-1">')), rows.filter((r) => r.startsWith('<li class="qi-1">'))];
+    assert.ok(attention.length > 0 && press.length > 0);
     for (const row of rows) {
-      const cells = row.match(/<td[^>]*>[^]*?<\/td>/g);
-      assert.equal(cells.length, 6, row);
-      assert.match(cells[0], /<span class="mk mk--(?:ask|decide|fix)" role="img" aria-label="[^"]+"/);
-      assert.match(cells[1], /<(?:a class="link" href|b)/, "its reference");
-      assert.match(text(cells[2]), /^(?:blocking|high|normal|low)$/);
-      assert.ok(text(cells[3]) !== "" && text(cells[4]) !== "", row);
-      assert.match(cells[5], /<(?:a class="btn|form class="act")/, "a way on");
+      assert.match(row, /<a class="qi(?: qi--on)?" href="\/parked\?pick=[0-9a-f]{12}#need"/);
+      assert.match(row, /<span class="mk mk--(?:ask|decide|fix)" role="img" aria-label="[^"]+"/);
+      assert.ok(text(/<b>([^]*?)<\/b>/.exec(row)[1]) !== "", row);
     }
-    for (const kind of Object.keys(NEED_GROUPS)) assert.ok((listOf(await drawNeeds({ snapshot, query: `kind=${kind}` })).match(/btn--(?:answer|primary)\b/g) ?? []).length <= 1, "one solid button a card");
+    for (const row of attention) assert.ok(/<time datetime=/.test(row) && !/<form|class="btn/.test(row), row);
+    for (const row of press) assert.match(row, /<div class="qi-b"><(?:a class="btn|form class="act")/, "one way on");
+    // Each opens with what a person can do about it.
+    for (const it of itemsOf(snapshot)) assert.match(await opened(snapshot, (other) => needKeyOf(other) === needKeyOf(it)), /<(?:a class="btn|form class="act)/, it.kind);
+    assert.ok((listOf(page).match(/btn--(?:answer|primary)\b/g) ?? []).length <= 1, "one solid button");
   }
 });
 
-test("the actions a row posts are the console's own, with the fields each reads, and the preview opens above the table", async () => {
-  const page = await drawNeeds();
-  assert.match(listOf(page), /<div class="wt-wrap" role="region" aria-label="[^"]+" tabindex="0" data-slot-above>/);
-  const forms = (await everyRow()).join("").match(/<form class="act"[^]*?<\/form>/g);
-  assert.ok(forms.length >= 4);
+test("the actions a line and an open request post are the console's own, with the fields each reads, and the preview opens above them", async () => {
+  const s = await needsSnapshot();
+  const page = await drawNeeds({ snapshot: s });
+  assert.match(listOf(page), /^<div class="nq" data-slot-above>/);
+  const whole = [listOf(page), ...await Promise.all(itemsOf(s).map((it) => opened(s, (other) => needKeyOf(other) === needKeyOf(it))))].join("");
+  const forms = whole.match(/<form class="act[^]*?<\/form>/g);
+  assert.ok(new Set(forms.map((form) => /data-action="([^"]+)"/.exec(form)[1])).size >= 3);
   for (const form of forms) {
     const action = ACTIONS.find((a) => a.name === /data-action="([^"]+)"/.exec(form)[1]);
     assert.ok(action, form);
-    for (const [, name] of form.matchAll(/\sname="([^"]+)"/g)) assert.ok(action.fields.includes(name), `${action.name}: ${name}`);
+    // A choice is named by what it sends (`data-key`), since the radios of one form share a name of their own.
+    const names = [...form.matchAll(/<(?:input|textarea|select)\b[^>]*>/g)].map(([tag]) => (/type="radio"/.test(tag) ? / data-key="([^"]+)"/.exec(tag)?.[1] : / name="([^"]+)"/.exec(tag)?.[1])).filter((name) => name !== undefined);
+    for (const name of names) assert.ok(action.fields.includes(name), `${action.name}: ${name}`);
   }
   // An approval's amount is named where the planner's check read it, and never made up.
-  assert.match(text(listOf(page)), /Raise the limit from \$5\.00 to \$8\.00 for one run/);
-  const s = await needsSnapshot();
-  const unnamed = text(listOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks: { "gh-7b21": { ok: true } } }) })));
-  assert.match(unnamed, /Approval for budget-raise/);
+  assert.match(text(await opened(s, job("gh-7b21"))), /Approve \$8\.00/);
+  const unnamed = text(await opened(s, job("gh-7b21"), { fleet: needsFleet(s, { checks: { "gh-7b21": { ok: true } } }) }));
   assert.ok(!/Approve \$/.test(unnamed) && /Approve/.test(unnamed));
 });
 
 // ---- a page at a time ----------------------------------------------------------------------------------------------------------
 
-test("past twenty rows the list is a page at a time, saying which of how many, and an address past the end is the last page", async () => {
+test("past twenty the queue is a page at a time, and an address past the end is the last page", async () => {
   const s = await manySnapshot();
-  const of = (part) => needsPageOf(viewOf(s, { query: part === undefined ? {} : { part } }));
-  assert.deepEqual([of().shown.length, of(2).shown.length, of(2).from, of(99).part], [NEEDS_ROWS, MANY_ASKED - NEEDS_ROWS, NEEDS_ROWS, 2]);
-  assert.equal(new Set([...of().shown, ...of(2).shown].map((it) => it.ref + it.refTitle)).size, MANY_ASKED, "every one is on a page");
+  const of = (part) => queueOf(viewOf(s, { query: part === undefined ? {} : { part } }));
+  assert.deepEqual([of().shown.length, of(2).shown.length, of(99).part, of().parts], [NEEDS_ROWS, MANY_ASKED - NEEDS_ROWS, 2, 2]);
+  assert.equal(new Set([...of().shown, ...of(2).shown].map(needKeyOf)).size, MANY_ASKED, "every one is on a page");
   const first = listOf(await drawNeeds({ snapshot: s }));
-  assert.match(text(first), /1 to 20 of 23/);
-  assert.match(first, /href="\/parked\?kind=decide&amp;part=2"/, "the next page of this tab");
+  assert.match(first, new RegExp(`<h2>Needs you</h2><b>${MANY_ASKED}</b>`), "the number is of them all");
+  assert.match(first, /<a class="btn[^>]*href="\/parked\?part=2">/, "the next page");
   const last = listOf(await drawNeeds({ snapshot: s, query: "part=2" }));
-  assert.match(text(last), /21 to 23 of 23/);
-  assert.match(last, /<a class="btn[^>]*href="\/parked\?kind=decide">/, "the way back is the tab's own address");
-  assert.ok(!last.includes("btn--answer"), "one solid button, on the most urgent row");
+  assert.match(last, /<a class="btn[^>]*href="\/parked">/, "the way back is the page's own address");
+  assert.equal((last.match(/<article class="rq/g) ?? []).length, 1, "and the first of that page is open");
 });
 
-test("a load reads the words and the checks of the rows its page draws and of the request it checks, and of no others", async () => {
+test("a load reads the words of the lines its page draws and the check of the request it opens, and of no others", async () => {
   const s = await manySnapshot();
   const asked = { texts: null, checks: [] };
   const fleet = needsFleet(s, { over: { requestTexts: async (ids) => ((asked.texts = ids), { texts: {} }), parkedAnswerCheck: async (id) => (asked.checks.push(id), { ok: true }) } });
   await needsData({ snapshot: s, fleet, query: "part=2" });
-  const drawn = needsPageOf(viewOf(s, { query: { part: 2 } })).shown.map((it) => it.request.jobId);
-  const top = needsPageOf(viewOf(s)).items[0].request.jobId;
-  assert.deepEqual(asked.checks.slice().sort(), [...drawn, top].sort());
-  assert.equal(asked.texts.questions.length, drawn.length + 1);
+  const got = queueOf(viewOf(s, { query: { part: 2 } }));
+  assert.deepEqual(asked.checks, [got.picked.request.jobId], "whether it can be answered is asked of the one that is open");
+  assert.equal(asked.texts.questions.length, got.shown.length);
   assert.deepEqual(asked.texts.approvals, []);
-  assert.ok(needsReads(s, {}, NOW).runs.size <= NEEDS_ROWS);
+  assert.ok(needsReads(s, {}, NOW).questions.length <= NEEDS_ROWS);
   // The fleet chat reads the page to name every request, so its load checks the first ones of them all, whatever the page.
   const chat = [];
   await needsData({ snapshot: s, fleet: { ...fleet, parkedAnswerCheck: async (id) => (chat.push(id), { ok: true }) }, chat: true, query: "part=2" });
   assert.deepEqual(chat.slice().sort(), parkedCheckRows(s).map((p) => p.jobId).sort());
 });
 
-test("a row cuts a request's words and its task has them whole; a name of any length stays in its cell", async () => {
+test("a line cuts a request's words and the open one has them whole; an update of the list stays small", async () => {
   const s = await manySnapshot();
-  const long = "W".repeat(400);
+  const long = `${"W".repeat(400)}.`;
   const texts = Object.fromEntries(s.parked.map((p) => [p.question.id, { text: long, request: { blocks: [] } }]));
-  const page = listOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts }) }));
-  assert.ok(page.includes(`“${"W".repeat(NEEDS_WORDS)}…”`) && !page.includes("W".repeat(NEEDS_WORDS + 1)));
-  const open = String(taskPanel({ ...viewOf(s, { page: "tasks", query: { open: `github:${s.parked[2].target}` }, data: { requestTexts: { texts } } }) }));
-  assert.ok(open.includes(long));
-  // Words that escape six-fold, on every row: one live event of the list stays far from the stream's buffer, which a panel
+  const page = await drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts }) });
+  for (const row of rowsOf(page)) assert.ok(!row.includes("W".repeat(200)), row);
+  assert.ok(openOf(page).includes("W".repeat(400)));
+  // Words that escape six-fold, on every line: one live event of the list stays far from the stream's buffer, which a panel
   // past it is cut from and sent again for ever.
   const quotes = Object.fromEntries(s.parked.map((p) => [p.question.id, { text: '"'.repeat(4000), request: { blocks: [] } }]));
-  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-wrq-needs", html: listOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: quotes }) })) })}\n\n`);
+  const event = Buffer.byteLength(`data: ${JSON.stringify({ id: "p-wtc-you", html: listOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { texts: quotes }) })) })}\n\n`);
   assert.ok(event < LIVE_DEFAULTS.maxBufferBytes / 8, `${event} bytes`);
 });
 
@@ -165,8 +167,8 @@ test("a row cuts a request's words and its task has them whole; a name of any le
 test("a viewer, an agent and a live load's viewer read marks, references, kinds, priority, counts and waits: no title, no words, no form", async () => {
   const s = await needsSnapshot();
   const secrets = ["Per API key, or per account", "Raise this task's limit", "Which site should host", "Support issue 88", "it is on the launch path", "docs or the main site", "$8.00", "Export limit"];
-  const operator = text(listOf(await drawNeeds({ snapshot: s })));
-  assert.ok(secrets.slice(0, 5).every((x) => operator.includes(x)), operator);
+  const operator = text(rowsOf(await drawNeeds({ snapshot: s })).join("") + await opened(s, job("gh-2f6a")));
+  assert.ok(secrets.slice(0, 4).every((x) => operator.includes(x)), operator);
   for (const role of ["viewer", "agent"]) {
     const page = await drawNeeds({ snapshot: s, role });
     const said = text(page.slice(page.indexOf("<main"), page.indexOf("</main>")));
@@ -175,8 +177,8 @@ test("a viewer, an agent and a live load's viewer read marks, references, kinds,
     assert.equal(rowsOf(page).length, rowsOf(await drawNeeds({ snapshot: s })).length, `${role}: the same rows`);
     // A subscription's wait is a row of each; an agent reads that it is one, and never which.
     for (const { id } of s.subscriptionAuth.connections) assert.equal(listOf(page).includes(id), role !== "agent" && operator.includes(id), `${role}: ${id}`);
-    for (const word of ["api#131", "Question", "blocking", "2 items", "An operator decides each of these"]) assert.ok(said.includes(word), `${role}: ${word}`);
-    assert.doesNotMatch(text(listOf(page)).replace("Needs you, most urgent first", ""), /\byour?\b/i, `${role}: nothing here is theirs to do`);
+    for (const word of ["Question, api#131", "Blocking", "holds up 2 tasks", "Only an operator sees the rest"]) assert.ok(said.includes(word), `${role}: ${word}`);
+    assert.doesNotMatch(text(listOf(page)), /\byour?\b/i, `${role}: nothing here is theirs to do`);
   }
   // Its load never asked the store for a word.
   const asked = [];
@@ -190,97 +192,94 @@ test("a viewer, an agent and a live load's viewer read marks, references, kinds,
   // A live load names no role, for an operator's tab may draw it: it reads, and a viewer's tab draws none of it.
   const live = await needsData({ snapshot: s, live: true });
   assert.ok(JSON.stringify(live.data.requestTexts).includes("Per API key, or per account"));
-  const shared = text(needsList({ ...viewOf(s, { role: "viewer" }), data: live.data }));
+  const shared = text(String(needsPanel({ ...viewOf(s, { role: "viewer" }), data: live.data })).replace(/<details class="wf-tip".*?<\/details>/s, ""));
   for (const secret of secrets) assert.ok(!shared.includes(secret), `a viewer's tab of a live load: ${secret}`);
 });
 
 test("a console that takes no change keeps each ask and says why there is nothing to press: no form, no choice and no suggestion", async () => {
-  const page = await drawNeeds({ readOnly: true });
-  const list = listOf(page);
-  // Whatever the load held: one whose checks said ok draws no form here either.
   const s = await needsSnapshot();
+  // Whatever the load held: one whose checks said ok draws no form here either.
   const { data } = await needsData({ snapshot: s });
-  for (const drawn of [list, String(needsList({ ...viewOf(s, { readOnly: true }), data }))]) {
+  const readOnly = { fleet: needsFleet(s), readOnly: true };
+  for (const drawn of [listOf(await drawNeeds({ snapshot: s, ...readOnly })), await opened(s, job("gh-7b21"), readOnly), String(needsPanel({ ...viewOf(s, { readOnly: true }), data }))]) {
     assert.ok(!drawn.includes("<form") && !drawn.includes("data-action") && !/>(?:Answer|Approve(?! a change)[^<]*|Decline|Retry|Resume)</.test(drawn), drawn);
-    for (const ref of ["api%23131", "web%23415"]) assert.match(drawn, new RegExp(`<a class="btn btn--sm" href="/tasks/github%3Aacme%2F${ref}">(?:(?!</a>).)*Open</a>`), "the way to read it stays");
-    assert.match(drawn, /<a class="btn btn--sm" href="\/automation\/residents\/inbox-desk">(?:(?!<\/a>).)*Open its page<\/a>/, "and to an automation's question, on its page");
+    assert.match(text(drawn), /This console is read-only: the choices are made on one that takes changes\./);
+    for (const word of ["pi suggests", "Per account<"]) assert.ok(!drawn.includes(word), word);
   }
-  assert.match(text(list), /Per API key, or per account/);
-  assert.match(text(list), /This console is read-only: the choices are made on one that takes changes\./);
-  assert.ok(!text(panelOf(page, "p-wrq-checked")).includes("Answering holds"), "what an answer holds is for the one who may give it");
-  for (const word of ["pi suggests", "Per account<"]) assert.ok(!list.includes(word), word);
+  const page = await drawNeeds({ snapshot: s, ...readOnly });
+  assert.match(text(listOf(page)), /Per API key, or per account/);
+  assert.match(rowsOf(page).join(""), /Open the run<\/a>/, "a failed job can still be looked at");
+  assert.match(await opened(s, (it) => it.kind === "resident-question", readOnly), /href="\/automation\/residents\/inbox-desk/, "and an automation's question, on its page");
 });
 
 test("a request says when it cannot be answered here, and is never a button that would refuse", async () => {
   const s = await needsSnapshot();
-  const draw = async (checks) => rowsOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks }) }));
-  const row = (rows, ref) => rows.find((r) => r.includes(`>${ref}</a>`));
-  const refused = await draw({ "gh-2f6a": { refusal: "answer on the forge instead" }, "gh-7b21": { refusal: "its data has expired" } });
-  for (const ref of ["api#131", "web#415"]) {
-    assert.match(text(row(refused, ref)), /It cannot be answered here: its task says why\./, ref);
-    assert.ok(!row(refused, ref).includes("<form") && !/>(?:Answer|Approve[^<]*)</.test(row(refused, ref)) && />Open</.test(row(refused, ref)), ref);
-    assert.ok(!row(refused, ref).includes("forge instead"), "its sentence is on its task, whole");
+  const draw = (checks, id) => opened(s, job(id), { fleet: needsFleet(s, { checks }) });
+  const refused = { "gh-2f6a": { refusal: "answer on the forge instead" }, "gh-7b21": { refusal: "its data has expired" } };
+  for (const [id, says] of [["gh-2f6a", "Answer on the forge instead."], ["gh-7b21", "Its data has expired."]]) {
+    const open = await draw(refused, id);
+    assert.ok(/cannot be (?:answered|decided) here/.test(text(open)) && text(open).includes(says), `${id}: ${text(open)}`);
+    assert.ok(!open.includes("<form"), id);
   }
-  const unread = await draw({ "gh-7b21": { unreachable: true } });
-  assert.ok(!row(unread, "web#415").includes("<form"), "an approval's buttons wait for the check");
+  assert.match(text(await draw({ "gh-7b21": { unreachable: true } }, "gh-7b21")), /could not be (?:read|checked)/, "one that was not read says so, and its preview judges it again");
 });
 
 test("a fresh question whose record was not read can be looked at and not answered, for every role", async () => {
   const s = await needsSnapshot();
   const parked = s.parked.map((p) => (p.jobId === "gh-6d3b" ? { ...p, question: { ...p.question, mode: "fresh", state: "unreachable" } } : p));
   for (const role of ["operator", "viewer"]) {
-    const row = rowsOf(await drawNeeds({ snapshot: { ...s, parked }, role })).find((r) => r.includes(">docs#88</a>"));
-    assert.match(text(row), /Its question's state could not be read, so it may be answered already\./, role);
-    assert.ok(!/>Answer</.test(row), role);
+    const open = await opened({ ...s, parked }, job("gh-6d3b"), { role });
+    if (role === "operator") assert.match(text(open), /state could not be read/, role);
+    assert.ok(!open.includes("<form"), role);
   }
 });
 
 // ---- nothing, and what was not read --------------------------------------------------------------------------------------------
 
-test("All clear only over a whole read; a read that failed is named, makes the count a floor, and an empty list then says nothing of nothing", async () => {
+test("one line that nothing needs a person only over a whole read; a read that failed is named, makes the count a floor, and an empty list then says nothing of nothing", async () => {
   const empty = { ...(await needsSnapshot()), parked: [], failed: { rows: [], more: 0 }, residents: { state: "read", rows: [] }, subscriptionAuth: { state: "ok", connections: [] }, roadmapsWaiting: { rows: [] }, work: { read: "whole", cards: { you: [] }, lanes: {} }, doctor: { hosts: [{ name: "mini1", counts: { ok: 1, warn: 0, fail: 0 }, checks: [] }] }, waiting: { at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false } };
   const said = async (over, role = "operator") => text(listOf(await drawNeeds({ snapshot: { ...empty, ...over }, role })));
   for (const role of ["operator", "viewer"]) {
     const clear = await said({}, role);
-    assert.match(clear, /most urgent first 0 /, clear);
-    assert.match(clear, /Nothing needs you All clear\. Nothing waits for a person\./, role);
+    assert.equal(clear, role === "operator" ? "Nothing needs you" : "Nothing waits for a person", "one line, and no empty list");
     for (const [over, names] of [
       [{ parkedUnreachable: "timeout" }, /The parked runs could not be read/], [{ failed: { unreachable: "x" } }, /The failed jobs could not be read/], [{ roadmapsWaiting: { rows: [], unreadable: "timeout" } }, /The roadmaps could not be read/],
       [{ work: { read: "partial", cards: { you: [] } } }, /Part of the work could not be read/], [{ work: { read: "unreadable", cards: null } }, /The tasks could not be read/], [{ work: undefined }, /The tasks could not be read/],
     ]) {
       const part = await said(over, role);
       assert.match(part, names, `${role} ${JSON.stringify(over)}`);
-      assert.match(part, /most urgent first not known Nothing that could be read waits for a person\./);
-      assert.ok(!part.includes("All clear") && !part.includes("Nothing needs you"), part);
+      assert.match(part, /^Nothing that could be read waits for a person\./);
+      assert.ok(!part.includes("Nothing needs you"), part);
       assert.ok(!/\btimeout\b/.test(part), "never the read's own words");
     }
   }
   const floor = text(listOf(await drawNeeds({ snapshot: { ...(await needsSnapshot()), failed: { unreachable: "x" } } })));
-  assert.match(floor, /most urgent first at least \d+ /);
+  assert.match(floor, /^Needs you at least \d+ /);
 });
 
 test("what is past the console's own read is counted, never cut silently, and one a run is answering is named and not counted", async () => {
   const s = await needsSnapshot();
-  const total = needsPageOf(viewOf(s)).items.length;
+  const total = itemsOf(s).length;
   const more = text(listOf(await drawNeeds({ snapshot: { ...s, parkedQuestionsMore: 3 } })));
-  assert.match(more, new RegExp(`most urgent first ${total + 3} `));
+  assert.match(more, new RegExp(`^Needs you ${total + 3} `));
   assert.match(more, /3 more open questions are not shown/);
   const parked = s.parked.map((p) => (p.jobId === "gh-6d3b" ? { ...p, answering: "gh-3c88", pendingScan: { jobId: "gh-3c88" } } : p));
-  const page = await drawNeeds({ snapshot: { ...s, parked } });
-  assert.equal((await everyRow({ snapshot: { ...s, parked } })).length, total - 1);
-  assert.match(listOf(page), /Being answered now: <a class="link" href="\/tasks\/github%3Aacme%2Fdocs%2388">docs#88<\/a> by <a class="link code" href="\/run\?id=gh-3c88">gh-3c88<\/a>\./);
+  const snapshot = { ...s, parked };
+  assert.equal(itemsOf(snapshot).length, total - 1);
+  // Named where the board is, under the list, with its Undo while it can be taken back (`console-tasks.test.mjs`).
+  assert.match(text(await drawTasks({ snapshot })), /Answered, and in line/);
 });
 
 // ---- the roadmaps --------------------------------------------------------------------------------------------------------------
 
 test("a waiting roadmap is a row for every role, its words an operator's, and it counts on Home, here and in the badge; one unread leaves all three a floor", async () => {
   const s = await needsSnapshot();
-  const row = (page) => rowsOf(page).find((r) => r.includes("/projects/api/roadmap#p-wrm-waiting"));
-  const operator = row(await drawNeeds({ snapshot: s })), viewer = row(await drawNeeds({ snapshot: s, role: "viewer" }));
-  assert.match(text(operator), /Move api#170 from Next to Now.*it is on the launch path|api#170.*launch path/);
-  assert.match(operator, />Decide</);
-  assert.match(text(viewer), /api's roadmap It waits with 1 request Roadmap/);
-  assert.ok(!viewer.includes("170") && !viewer.includes("btn"));
+  const roadmap = (it) => it.kind === "roadmap";
+  const operator = await opened(s, roadmap), viewer = await opened(s, roadmap, { role: "viewer" });
+  assert.match(text(operator), /One move on api's roadmap waits for you api's roadmap asks to move api#170 into Now\..*It is on the launch path, says the roadmap's flow/);
+  assert.match(operator, /href="\/projects\/api\/roadmap#p-wrm-waiting"[^>]*>(?:(?!<\/a>).)*Decide<\/a>/s);
+  assert.match(text(viewer), /api's roadmap/);
+  assert.ok(!viewer.includes("170") && !viewer.includes("<form") && !viewer.includes("Decide<"));
   const badge = (snapshot) => navParkedCount({ snapshot });
   const all = badge(s).count;
   assert.equal(badge({ ...s, roadmapsWaiting: { rows: [] } }).count, all - 1);
@@ -292,14 +291,14 @@ test("a waiting roadmap is a row for every role, its words an operator's, and it
 test("a roadmap with a change a member of its council flagged says so in the list, on Home and to every role, and the flow's reason is nowhere: not the row's, not the item's", async () => {
   const s = await flaggedRoadmaps();
   const WHY = "without looking";
-  const of = (page, id) => rowsOf(page).find((r) => r.includes(`/projects/${id}/roadmap#p-wrm-waiting`));
-  const MARK = '<span class="mk mk--fix" aria-hidden="true">';
+  const of = (id, opts = {}, snapshot = s) => opened(snapshot, (it) => it.kind === "roadmap" && it.project === id, { roadmap: FLAGGED_WORDS, ...opts });
   const list = await drawNeeds({ snapshot: s, roadmap: FLAGGED_WORDS });
-  for (const id of ["api", "web"]) assert.ok(of(list, id).includes(MARK) && text(of(list, id)).includes("Flagged by the council"), text(of(list, id)));
-  assert.match(text(of(list, "api")), /Move api#170 into Now/, "what it asks is the roadmap's own fact, and stands");
-  assert.ok(!list.includes(WHY));
-  const viewer = await drawNeeds({ snapshot: s, roadmap: FLAGGED_WORDS, role: "viewer" });
-  assert.ok(of(viewer, "api").includes(MARK) && text(of(viewer, "api")).includes("A member of the council flagged it, so a person decides this.") && !viewer.includes(">Flagged by the council<"));
+  assert.equal(rowsOf(list).filter((r) => r.includes('<span class="mk mk--fix"')).length, 2, "each line's mark says so");
+  for (const id of ["api", "web"]) assert.ok(text(await of(id)).includes("Flagged by the council"), id);
+  assert.match(text(await of("api")), /asks to move api#170 into Now/, "what it asks is the roadmap's own fact, and stands");
+  for (const id of ["api", "web"]) assert.ok(!(await of(id)).includes(WHY));
+  const viewer = await of("api", { role: "viewer" });
+  assert.ok(text(viewer).includes("A member of the council flagged it, so a person decides this."), text(viewer));
   // The item as Home draws it, in full words.
   const { data } = await needsData({ snapshot: s, roadmap: FLAGGED_WORDS });
   const view = (role) => ({ page: "overview", role, readOnly: false, now: NEEDS_NOW, env: {}, data: role === "operator" ? data : { ...data, roadmapWaiting: { rows: s.roadmapsWaiting.rows } } });
@@ -311,8 +310,8 @@ test("a roadmap with a change a member of its council flagged says so in the lis
   for (const t of items("viewer")) assert.ok(t.includes("A member of the council flagged it, so a person decides this"), t);
   // One that nobody flagged is as it was.
   const plain = { ...s, roadmapsWaiting: { rows: s.roadmapsWaiting.rows.map(({ flagged, ...row }) => row) } };
-  const before = of(await drawNeeds({ snapshot: plain, roadmap: FLAGGED_WORDS }), "api");
-  assert.ok(before.includes(WHY) && !before.includes(MARK) && !before.includes("Flagged"));
+  const before = await of("api", {}, plain);
+  assert.ok(text(before).toLowerCase().includes(WHY) && !before.includes("mk--fix") && !before.includes("Flagged"), before);
 });
 
 test("which roadmaps wait is kept ten seconds for the badge of every page, per set of projects, dropped by a person's decision, and a read that failed is never kept", async () => {
@@ -368,107 +367,41 @@ test("what an answer may hold: the rule's limit under the deployment's, the rais
   assert.deepEqual(answerLimitsOf({ maxCostUsd: "lots" }, false, { settingsFile: none }), {}, "a value nobody can parse names none");
 });
 
-test("Checked by pi-dispatch is of the most urgent question or approval: who asked, what waits behind it, what an answer holds, its end, and what was held back", async () => {
-  const s = await needsSnapshot();
-  const { data } = await needsData({ snapshot: s });
-  const view = (over = {}) => ({ ...viewOf(s), ...over, data });
-  const op = text(needsChecked(view()));
-  assert.match(op, /^Checked by pi-dispatch, on api#131/);
-  assert.match(op, /by gh-2f6a ?, triage on mini1/);
-  assert.match(op, /1 run on api#131: gh-2f9b/);
-  assert.match(op, /30 days after it was asked/);
-  assert.match(op, /Answering holds/);
-  for (const over of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!text(needsChecked(view(over))).includes("Answering holds"));
-  assert.ok(!text(needsChecked(view({ role: "viewer" }))).includes("Held back"), "what its words held is an operator's");
-  // With only an approval left, its end is its own request's, whatever its trigger says now or whichever stands at its place.
-  const approvals = { ...s, parked: s.parked.filter((p) => p.reason === "awaiting-approval") };
-  const [asking] = approvals.parked;
-  const ends = async (over = {}, snapshot = approvals) => { const got = await needsData({ snapshot, fleet: needsFleet(snapshot, { over }) }); return /Expires (.*?)(?: Held back| Each part)/.exec(text(needsChecked({ ...viewOf(snapshot), data: got.data })))[1]; };
-  assert.equal(await ends(), "15 Oct 15:27 UTC , when it is declined by itself");
-  assert.equal(await ends({}, { ...approvals, triggers: { triggers: [] } }), "15 Oct 15:27 UTC , when it is declined by itself", "a trigger gone or changed since moves nothing");
-  let asked = null;
-  assert.equal(await ends({ approvalEnds: async (ids) => ((asked = ids), { ends: { [asking.approval.requestId]: null } }) }), "never by itself: it was asked with no deadline");
-  assert.deepEqual(asked, [asking.approval.requestId], "read for the one request the panel is about");
-  for (const lost of [{ approvalEnds: async () => ({ unreachable: true }) }, { approvalEnds: async () => ({ ends: {} }) }, { approvalEnds: undefined }]) assert.equal(await ends(lost), "not known: its request was not read here");
-  // Every role reads when it ends: a time and no word.
-  const viewer = await needsData({ snapshot: approvals, role: "viewer" });
-  assert.match(text(needsChecked({ ...viewOf(approvals, { role: "viewer" }), data: viewer.data })), /Expires 15 Oct 15:27 UTC/);
-  // A waiting read that was cut says at least, and one that failed says so.
-  assert.match(text(needsChecked({ ...view(), data: { ...data, snapshot: { ...s, waiting: { unreachable: "x" } } } })), /not known: the waiting jobs could not be read/);
-});
-
-test("Checked says an answer holds nothing where none can be given here, and what is not known is said", async () => {
-  const s = await needsSnapshot();
-  const holds = async (check, over = (p) => p) => {
-    const snapshot = { ...s, parked: s.parked.map((p) => (p.jobId === "gh-2f6a" ? over(p) : p)) };
-    const { data } = await needsData({ snapshot, fleet: needsFleet(snapshot, { checks: { "gh-2f6a": check } }) });
-    return /Answering holds (.*?) Expires/.exec(text(needsChecked({ ...viewOf(snapshot), data })))[1];
-  };
-  assert.equal(await holds({ ok: true, limitMicros: 1_000_000 }), "1 job slot and up to $1.00 , its limit");
-  assert.equal(await holds({ refusal: "its trigger is gone; nothing was queued" }), "nothing: it cannot be answered here, and its task says why");
-  const unread = "not known: whether it can be answered here was not read";
-  assert.equal(await holds({ unreachable: true }), unread);
-  assert.equal(await holds({ ok: true, limitMicros: 1_000_000 }, (p) => ({ ...p, pendingScan: { unknown: true }, answering: null })), unread);
-  // A fresh question is answered on its record, which no check of a run is read for.
-  const fresh = (state) => (p) => ({ ...p, question: { ...p.question, mode: "fresh", state } });
-  assert.equal(await holds(undefined, fresh("open")), "1 job slot; its preview says how much money");
-  assert.equal(await holds(undefined, fresh(null)), unread);
-});
-
-test("an agent's copy of the waiting jobs names no item, so what waits behind a request is not known there, never nothing", async () => {
-  const s = await needsSnapshot();
-  const { data } = await needsData({ snapshot: s, role: "agent" });
-  const own = text(needsChecked({ ...viewOf(s, { role: "agent" }), data }));
-  assert.match(own, /Waiting behind it not known here: the waiting jobs' items are not in this copy/);
-  assert.doesNotMatch(own, /nothing on|1 run on/);
-  // With nothing waiting anywhere there is nothing to leave out.
-  const idle = { ...s, waiting: { ...s.waiting, rows: [] } };
-  const got = await needsData({ snapshot: idle, role: "agent" });
-  assert.match(text(needsChecked({ ...viewOf(idle, { role: "agent" }), data: got.data })), /Waiting behind it nothing on api#131/);
-});
-
 test("a machine whose doctor fails says when it was checked, and stands in the list by that time", async () => {
   const s = await raisedSnapshot();
   const checked = (ageMs) => ({ ...s, doctor: { ...s.doctor, hosts: s.doctor.hosts.map((h) => ({ ...h, at: NEEDS_NOW - ageMs, ageMs })) } });
-  const at = (snapshot) => needsPageOf(viewOf(snapshot)).items.findIndex((it) => it.kind === "doctor");
-  const row = (await everyRow({ snapshot: checked(3 * 24 * 60 * MIN) })).find((r) => r.includes("Docker"));
-  assert.match(row, /checked <time datetime="2026-10-05T[^"]*" title="Checked 2026-10-05 15:39 UTC">Mon 15:39 UTC<\/time>/);
+  const at = (snapshot) => itemsOf(snapshot).findIndex((it) => it.kind === "doctor");
+  assert.match(await opened(checked(3 * 24 * 60 * MIN), (it) => it.kind === "doctor"), /<time class="rq-w" datetime="2026-10-05T[^"]*" title="Checked 2026-10-05 15:39 UTC">/);
   assert.equal(at(checked(3 * 24 * 60 * MIN)), 0, "the longest ago is first of its rank");
-  assert.equal(at(checked(0)), needsPageOf(viewOf(s)).items.length - 1);
+  assert.equal(at(checked(0)), itemsOf(s).length - 1);
   // The instant is the one its doctor recorded (#1325). The reader measures an age on a clock it reads some milliseconds after the
   // page's, so one taken back from that age would move at each read, and a live page would draw the card again for nothing.
   const readAgain = (later) => ({ ...s, doctor: { ...s.doctor, hosts: s.doctor.hosts.map((h) => ({ ...h, at: NEEDS_NOW - 60 * MIN, ageMs: 60 * MIN + later })) } });
   assert.equal(await drawNeeds({ snapshot: readAgain(7) }), await drawNeeds({ snapshot: readAgain(3) }));
 });
 
-test("a request with images is a row of its words: the list draws no image and asks no machine for one, and Checked says what was held back (#1405)", async () => {
+test("the open request draws its images and asks for its own run's alone; every other is a line of words (#1405)", async () => {
   const s = await needsSnapshot();
-  let asked = 0;
-  const fleet = needsFleet(s, { texts: TASK_IMAGES, over: { requestImages: async () => { asked += 1; return {}; } } });
+  const asked = [];
+  const fleet = needsFleet(s, { texts: TASK_IMAGES, over: { requestImages: async (runs, opts) => { asked.push([runs.map((r) => r.runId), opts.ask]); return {}; } } });
   for (const live of [false, true]) {
     const page = await drawNeeds({ snapshot: s, fleet, live });
-    assert.ok(text(rowsOf(page).find((r) => r.includes(">api#131<"))).includes("“"), "its words");
-    assert.doesNotMatch(page, /<img\b/);
+    assert.doesNotMatch(rowsOf(page).join(""), /<img\b/);
+    assert.match(openOf(page), /<img\b/);
   }
-  assert.equal(asked, 0);
-  const { data } = await needsData({ snapshot: s, fleet });
-  const held = /Held back (.*?) Each part/.exec(text(needsChecked({ ...viewOf(s), data })))[1];
-  assert.equal(held, "no secrets found; 1 image: 1 is an SVG; 3 links kept, never fetched");
+  assert.ok(asked.length > 0 && asked.every(([ids]) => ids.length === 1 && ids[0] === "gh-2f6a"), JSON.stringify(asked));
+  assert.ok(asked.some(([, ask]) => ask === false), "a live tick asks no other host");
 });
 
 test("a request's words are never drawn beside a line that says they could not be read", async () => {
   const s = await needsSnapshot();
   const unread = "Its words could not be read just now.";
   // One store of the two could not be read, and the other one's words, or a kept copy of these, are here.
-  const rows = async (requestTexts) => rowsOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { over: { requestTexts } }) }));
   const { data } = await needsData({ snapshot: s });
-  for (const partial of [["questions"], ["approvals"], ["questions", "approvals"]]) {
-    const all = await rows(async () => ({ texts: data.requestTexts.texts, partial }));
-    assert.ok(all.some((r) => r.includes("“")), "its words are drawn");
-    for (const r of all) assert.ok(!(r.includes("“") && text(r).includes(unread)), text(r));
-  }
-  const none = await rows(async () => ({ texts: {}, partial: ["questions", "approvals"] }));
-  assert.equal(none.filter((r) => text(r).includes(unread)).length, 3, "said where there are none");
+  const asks = ["gh-2f6a", "gh-7b21", "gh-6d3b"];
+  const all = (requestTexts) => Promise.all(asks.map(async (id) => text(await opened(s, job(id), { fleet: needsFleet(s, { over: { requestTexts } }) }))));
+  for (const partial of [["questions"], ["approvals"], ["questions", "approvals"]]) for (const said of await all(async () => ({ texts: data.requestTexts.texts, partial }))) assert.ok(!said.includes(unread), said);
+  assert.equal((await all(async () => ({ texts: {}, partial: ["questions", "approvals"] }))).filter((said) => said.includes(unread)).length, 3, "said where there are none");
 });
 
 test("a read-only console keeps an always-on automation's question in its words, with no choice read into its load", async () => {
@@ -480,7 +413,7 @@ test("a read-only console keeps an always-on automation's question in its words,
   for (const live of [false, true]) {
     asked.length = 0;
     const page = await drawNeeds({ snapshot: s, fleet, readOnly: true, live });
-    assert.ok(text(rowsOf(page).find((r) => r.includes("inbox-desk"))).includes(words), `live ${live}`);
+    assert.ok(text(rowsOf(page).join("")).includes(words), `live ${live}`);
     const { data } = await needsData({ snapshot: s, fleet, readOnly: true, live });
     assert.ok(!JSON.stringify(data).includes("CANARY"), "no choice and no label in what a read-only load holds");
     assert.deepEqual(new Set(asked.flat()).size, 1, "the always-on automations' questions alone");
@@ -491,33 +424,30 @@ test("a read-only console keeps an always-on automation's question in its words,
   assert.deepEqual(asked, []);
 });
 
-test("each row leads to its issue on its forge, for an operator and a viewer, and names the repository whole where two share its short name", async () => {
+test("a question an approval on its task goes before says what comes first, on Home and open, and neither offers an answer (#1571)", async () => {
   const s = await needsSnapshot();
-  const link = (r) => /<small><a class="link" href="([^"]+)" rel="noreferrer noopener" target="_blank">([^<]+)<\/a><\/small>/.exec(r)?.slice(1) ?? null;
-  for (const role of ["operator", "viewer"]) {
-    const rows = await everyRow({ snapshot: s, role });
-    assert.deepEqual(link(rows.find((r) => r.includes(">web#415<"))), ["https://github.com/acme/web/issues/415", "On GitHub"], role);
-    assert.deepEqual(link(rows.find((r) => r.includes(">billing#260<"))), ["https://github.com/acme/billing/issues/260", "On GitHub"], `${role}: what the board raises too`);
-    assert.equal(link(rows.find((r) => r.includes("claude-team"))), null, "a subscription is on no forge");
-  }
-  const twin = (over) => ({ ...s, parked: [...s.parked, { ...s.parked.find((p) => p.jobId === "gh-7b21"), jobId: "gh-twin", ...over }] });
-  const pair = async (over) => rowsOf(await drawNeeds({ snapshot: twin(over), role: "viewer" })).filter((r) => r.includes(">web#415<")).map((r) => link(r)?.[1] ?? text(/<small>(?!.*<small>)([^<]*)<\/small>/.exec(r)?.[1] ?? "")).sort();
-  assert.deepEqual(await pair({ target: "other/web#415" }), ["acme/web#415 on GitHub", "other/web#415 on GitHub"]);
-  // A forge this deployment has no address for has no link, and is still named where the name alone would mislead.
-  assert.deepEqual(await pair({ kind: "gitlab" }), ["acme/web#415 on GitHub", "acme/web#415 on GitLab"]);
+  const first = { change: true, state: "waiting", run: "gh-9c01", at: NOW - 60 * MIN };
+  const held = { ...s, parked: s.parked.filter((p) => p.jobId === "gh-2f6a").map((p) => ({ ...p, first })) };
+  const says = answerFirstText(first);
+  const home = text(homeYou(viewOf(held, { page: "overview" })));
+  assert.ok(home.includes(says), home);
+  const open = String(needsPanel(viewOf(held, { query: { pick: needKeyOf(itemsOf(held).find(job("gh-2f6a"))) } })));
+  assert.ok(text(open).includes(says));
+  for (const drawn of [String(homeYou(viewOf(held, { page: "overview" }))), open]) assert.ok(!drawn.includes('data-action="parked-answer"'), "no answer that would be refused");
+  const free = { ...held, parked: held.parked.map(({ first: _f, ...p }) => p) };
+  assert.ok(!text(homeYou(viewOf(free, { page: "overview" }))).includes(says));
 });
 
-test("an approval says that its named choices are on its task too, to the person who may choose", async () => {
+test("the open one leads to its issue on its forge, for an operator and a viewer; what is on no forge has no such link", async () => {
   const s = await needsSnapshot();
-  const row = async (opts = {}) => text(rowsOf(await drawNeeds({ snapshot: s, ...opts })).find((r) => r.includes(">web#415<")));
-  const named = "Its task has its named choices too.";
-  const { data } = await needsData({ snapshot: s });
-  const id = s.parked.find((p) => p.jobId === "gh-7b21").approval.requestId;
-  const texts = (choices) => ({ ...data.requestTexts.texts, [id]: { summary: "Raise it?", request: { choices } } });
-  const withChoices = (choices) => needsFleet(s, { texts: texts(choices) });
-  assert.ok((await row({ fleet: withChoices([{ key: "ship", label: "Ship what works" }]) })).includes(named));
-  assert.ok(!(await row({ fleet: withChoices([]) })).includes(named));
-  for (const opts of [{ readOnly: true }, { role: "viewer" }]) assert.ok(!(await row({ ...opts, fleet: withChoices([{ key: "ship", label: "Ship what works" }]) })).includes("named choices"));
+  const link = (html) => /<a class="link" href="(https:[^"]+)" rel="noreferrer noopener" target="_blank">([^<]+)<\/a>/.exec(/<header class="rq-h">[^]*?<\/header>/.exec(html)[0])?.slice(1) ?? null;
+  for (const role of ["operator", "viewer"]) {
+    assert.deepEqual(link(await opened(s, job("gh-7b21"), { role })), ["https://github.com/acme/web/issues/415", "on GitHub"], role);
+    assert.equal(link(await opened(s, (it) => it.kind === "subscription-sign-in", { role })), null, "a subscription is on no forge");
+  }
+  // Two repositories with one short name: the issue itself is a click away, and the link is each one's own.
+  const twin = (over) => ({ ...s, parked: [...s.parked, { ...s.parked.find((p) => p.jobId === "gh-7b21"), jobId: "gh-twin", approval: { ...s.parked.find((p) => p.jobId === "gh-7b21").approval, requestId: "9".repeat(64) }, ...over }] });
+  assert.deepEqual(link(await opened(twin({ target: "other/web#415" }), job("gh-twin"))), ["https://github.com/other/web/issues/415", "on GitHub"]);
 });
 
 test("an approval its trigger left behind is ended by a person wherever it is drawn, in place of every answer; nobody else is offered it", async () => {
@@ -528,34 +458,25 @@ test("an approval its trigger left behind is ended by a person wherever it is dr
   const ends = (markup) => [...String(markup).matchAll(form)].length;
   const answers = (markup) => /data-action="parked-answer"|name="decision"|name="choice"|Approve|>Decline|question back/.test(String(markup).replace(/<p class="ny__s">[^]*?<\/p>/g, ""));
   const opts = { snapshot: s, fleet: needsFleet(s, { checks }) };
-  // The list's row: what stands in its way, and the one button.
-  const row = rowsOf(await drawNeeds(opts)).find((r) => r.includes(">web#415<"));
-  assert.equal(ends(row), 1, row);
-  assert.ok(!answers(row), row);
-  assert.ok(text(row).includes(APPROVAL_MOVED_SHORT) && !text(row).includes("its task says why"), text(row));
-  // Home's item, the board's card and the open task, each over its own page's load.
-  const { data } = await needsData(opts);
-  const item = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny" data-slot-here>').find((li) => li.includes("web#415</a>"));
+  const open = await opened(s, job("gh-7b21"), { fleet: opts.fleet });
+  assert.equal(ends(open), 1, open);
+  assert.ok(!answers(open), open);
+  assert.ok(text(open).includes(APPROVAL_MOVED_TITLE) && text(open).includes(APPROVAL_MOVED_SAYS) && !open.includes("Answer on GitHub"), text(open));
+  // Home's first request, where it is the first, and the task's own page, each over its own page's load.
+  const only = { ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") };
+  const { data } = await needsData({ snapshot: only, fleet: needsFleet(only, { checks }) });
+  const item = String(homeYou({ ...viewOf(only, { page: "overview" }), data }));
   assert.equal(ends(item), 1, item);
-  assert.ok(!answers(item) && text(item).includes(APPROVAL_MOVED_SHORT), item);
-  const open = "open=github%3Aacme%2Fweb%23415";
-  const task = await tasksData({ snapshot: s, query: open, fleet: { ...tasksFleet(s), parkedAnswerCheck: async (id) => checks[id] ?? { ok: true } } });
-  const board = { ...viewOf(s), page: "tasks", query: { open: "github:acme/web#415" }, data: task.data };
-  const card = String(tasksBoard(board)).match(/<article class="tk ny[^]*?<\/article>/g).find((a) => a.includes("web#415"));
-  assert.equal(ends(card), 1, card);
-  assert.ok(!answers(card), card);
-  const panel = String(taskPanel(board));
-  assert.equal(ends(panel), 1, panel);
-  assert.ok(!answers(panel), panel);
-  assert.ok(text(panel).includes(APPROVAL_MOVED_TITLE) && text(panel).includes(APPROVAL_MOVED_SAYS) && !panel.includes("Answer on GitHub"), text(panel));
-  const said = text(needsChecked({ ...viewOf({ ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") }), data: { ...data, snapshot: { ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") } } }));
-  assert.match(said, /Answering holds nothing: its automation changed or moved since pi asked, so nobody can approve it/);
+  assert.ok(!answers(item.split("</div></div>")[0]), item);
+  const board = await drawTasks({ snapshot: s, query: "open=github%3Aacme%2Fweb%23415", fleet: { ...tasksFleet(s), parkedAnswerCheck: async (id) => checks[id] ?? { ok: true } } });
+  assert.equal(ends(openOf(board)), 1, "and on the board's own queue");
+  assert.ok(!answers(openOf(board)));
   // A viewer, an agent and a read-only console get none of it, whatever the load holds.
   for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) {
-    for (const markup of [needsList({ ...viewOf(s, over), data }), homeYou({ ...viewOf(s, { page: "overview", ...over }), data }), tasksBoard({ ...board, ...over }), taskPanel({ ...board, ...over })]) assert.ok(!String(markup).includes("approval-end") && !String(markup).includes("End this request"), JSON.stringify(over));
+    for (const markup of [needsPanel({ ...viewOf(only, over), data }), homeYou({ ...viewOf(only, { page: "overview", ...over }), data })]) assert.ok(!String(markup).includes("approval-end") && !String(markup).includes("End this request"), JSON.stringify(over));
   }
   // An approval that follows its trigger is answered, and never ended.
-  const stands = rowsOf(await drawNeeds({ snapshot: s })).find((r) => r.includes(">web#415<"));
+  const stands = await opened(s, job("gh-7b21"));
   assert.ok(ends(stands) === 0 && answers(stands));
 });
 
@@ -563,25 +484,21 @@ test("an approval whose answer's job is gone says so wherever it is drawn, with 
   const s = await needsSnapshot();
   const requestId = s.parked.find((p) => p.jobId === "gh-7b21").approval.requestId;
   const checks = { ...CHECKS, "gh-7b21": { refusal: APPROVAL_JOB_GONE, ends: requestId, lost: true } };
-  const { data } = await needsData({ snapshot: s, fleet: needsFleet(s, { checks }) });
   const only = { ...s, parked: s.parked.filter((p) => p.jobId === "gh-7b21") };
-  const open = { ...viewOf(s), page: "tasks", query: { open: "github:acme/web#415" }, data: (await tasksData({ snapshot: s, query: "open=github%3Aacme%2Fweb%23415", fleet: { ...tasksFleet(s), parkedAnswerCheck: async (id) => checks[id] ?? { ok: true } } })).data };
-  const row = rowsOf(await drawNeeds({ snapshot: s, fleet: needsFleet(s, { checks }) })).find((r) => r.includes(">web#415<"));
-  const home = String(homeYou({ ...viewOf(s, { page: "overview" }), data })).split('<li class="ny" data-slot-here>').find((li) => li.includes("web#415</a>"));
-  for (const [where, markup, words] of [["the list", row, [APPROVAL_LOST_SHORT]], ["Home", home, [APPROVAL_LOST_SHORT]], ["the open task", String(taskPanel(open)), [APPROVAL_LOST_TITLE, APPROVAL_LOST_SAYS]]]) {
+  const { data } = await needsData({ snapshot: only, fleet: needsFleet(only, { checks }) });
+  const list = await opened(s, job("gh-7b21"), { fleet: needsFleet(s, { checks }) });
+  const home = String(homeYou({ ...viewOf(only, { page: "overview" }), data }));
+  for (const [where, markup, words] of [["the queue", list, [APPROVAL_LOST_TITLE, APPROVAL_LOST_SAYS]], ["Home", home, []]]) {
     for (const said of words) assert.ok(text(markup).includes(said), `${where}: ${text(markup)}`);
     assert.equal([...markup.matchAll(/data-action="approval-end"/g)].length, 1, where);
     assert.ok(!/data-action="parked-answer"/.test(markup) && !text(markup).includes("automation changed"), where);
   }
-  const checked = text(needsChecked({ ...viewOf(only), data: { ...data, snapshot: only } }));
-  assert.match(checked, /Answering holds nothing: the job that took its answer is gone/);
-  assert.match(checked, /never by itself: the job that could end it is gone/);
 });
 
 test("the story of a task says that a person ended its approval request, to every role, with the run for an operator", async () => {
   const s = await needsSnapshot();
   const ended = (over) => ({ ...s, parked: s.parked.filter((p) => p.jobId !== "gh-7b21"), approvalsEnded: [{ jobId: "gh-7b21", kind: "github", target: "acme/web#415", at: NOW - 2 * MIN, ...over }] });
-  const story = async (snapshot, role = "operator") => { const { data } = await tasksData({ snapshot, role, query: "open=github%3Aacme%2Fweb%23415" }); return text(/<ol class="wf-story">[^]*?<\/ol>/.exec(String(taskPanel({ ...viewOf(snapshot, { role }), page: "tasks", query: { open: "github:acme/web#415" }, data })))?.[0] ?? ""); };
+  const story = async (snapshot, role = "operator") => { const { data } = await tasksData({ snapshot, role, query: "open=github%3Aacme%2Fweb%23415" }); return text(taskWay({ ...viewOf(snapshot, { role }), page: "task", query: { item: "github:acme/web#415" }, data })); };
   assert.match(await story(ended()), /A person ended the approval request of gh-7b21 ?: nothing was approved/);
   const viewer = await story(ended(), "viewer");
   assert.match(viewer, /A person ended its approval request: nothing was approved/);
@@ -593,9 +510,9 @@ test("the story of a task says that a person ended its approval request, to ever
 
 test("a task that asks while the kept lanes still say something else of it is one row, its request's", async () => {
   const s = await needsSnapshot();
-  const refused = needsPageOf(viewOf(s)).items.find((it) => it.kind === "setup");
+  const refused = itemsOf(s).find((it) => it.kind === "setup");
   const asks = (target) => ({ ...s, parked: [...s.parked, { ...s.parked.find((p) => p.jobId === "gh-2f6a"), jobId: "gh-asks", target }] });
-  const of = (snapshot) => needsPageOf(viewOf(snapshot)).items.filter((it) => it.kind === "setup" || it.jobId === "gh-asks").map((it) => it.kind);
+  const of = (snapshot) => itemsOf(snapshot).filter((it) => it.kind === "setup" || it.jobId === "gh-asks").map((it) => it.kind);
   assert.equal(refused.ref, "billing#260");
   assert.deepEqual(of(asks("acme/billing#260")), ["question"], "its issue asked since");
   assert.deepEqual(of(asks("acme/billing#261")).sort(), ["question", "setup"], "another task's question hides nothing");
@@ -603,7 +520,7 @@ test("a task that asks while the kept lanes still say something else of it is on
   const raised = await raisedSnapshot();
   const conflict = raised.work.cards.you.find((c) => c.asks.length === 0 && Number.isSafeInteger(c.pr?.number));
   const onPull = { ...raised, parked: [{ ...s.parked.find((p) => p.jobId === "gh-2f6a"), jobId: "gh-asks", target: `${conflict.item.replace(/^github:/, "").replace(/#.*$/, "")}#${conflict.pr.number}` }] };
-  assert.equal(needsPageOf(viewOf(onPull)).items.filter((it) => it.items?.includes(conflict.item)).length, 0);
+  assert.equal(itemsOf(onPull).filter((it) => it.items?.includes(conflict.item)).length, 0);
 });
 
 test("the request of a pull request joined to its issue opens the issue's task, where its card is", async () => {
@@ -636,16 +553,6 @@ test("a read of what waits begun before a person's change is never kept after it
   assert.deepEqual(await service.waitingNow(["web"]), { rows: [] }, "asked again");
 });
 
-test("the seventeen states a request can be in, in the card's order, and none of them waits for a later release", () => {
-  assert.deepEqual(NEED_STATES.map(([, title]) => title), ["Awaiting a decision", "Awaiting approval", "A To do", "With the council", "Settled by the council", "Back in shadow", "Advised", "Flagged", "Too little context", "The council did not run", "Parts held back", "From an older runner", "Expired", "Withdrawn", "As a viewer", "On a read-only console", "Nothing needs you"]);
-  assert.deepEqual(NEED_STATES.filter(([, , said]) => said.includes("waits for #")).map(([, title]) => title), []);
-  const drawn = String(needsStates(viewOf(null)));
-  assert.equal((drawn.match(/<article class="stt">/g) ?? []).length, 17);
-  assert.ok(!drawn.includes("<button") && !drawn.includes("<a "), "nothing to press on a state that is not there");
-  // To a viewer they speak of the person who decides, never of the reader.
-  for (const role of ["viewer", "agent"]) for (const panel of [needsStates, needsHow]) assert.doesNotMatch(text(panel(viewOf(null, { role }))).replace("Nothing needs you", ""), /\byour?\b/i, `${role} ${panel.name}`);
-});
-
 // ---- the open task, where every answer is --------------------------------------------------------------------------------------
 
 test("a request opened from here is drawn although the lanes were not read or hold its task elsewhere", async () => {
@@ -653,7 +560,7 @@ test("a request opened from here is drawn although the lanes were not read or ho
   const { data } = await tasksData({ snapshot: s, query: "open=github%3Aacme%2Fapi%23131" });
   const open = { ...viewOf(s), page: "tasks", query: { open: "github:acme/api#131" } };
   for (const work of [{ read: "unreadable", lanes: null, items: [], cards: null }, { read: "whole", lanes: {}, cards: { you: [] } }, undefined]) {
-    const panel = String(taskPanel({ ...open, data: { ...data, snapshot: { ...s, work } } }));
+    const panel = String(needsPanel({ ...open, data: { ...data, snapshot: { ...s, work } } }));
     assert.match(text(panel), /Per API key, or per account/, JSON.stringify(work));
     assert.match(panel, /data-action="parked-answer"/);
     assert.ok(!panel.includes("This task is not on the board"));
@@ -663,29 +570,24 @@ test("a request opened from here is drawn although the lanes were not read or ho
   const review = s.work.cards.review[0], left = { ...review, lane: "you", asks: [] };
   const parked = [{ ...s.parked.find((p) => p.jobId === "gh-6d3b"), target: review.item.replace("github:", "") }];
   for (const [lane, card] of [["review", { ...review, asks: [] }], ["you", { ...left, gate: { outcome: "left", reason: "floor", mode: "merge", at: NOW - MIN } }]]) {
-    const snapshot = { ...s, parked, work: { ...s.work, cards: { ...s.work.cards, [lane]: [card] } } };
-    const panel = String(taskPanel({ ...viewOf(snapshot), page: "tasks", query: { open: review.item }, data: { ...data, snapshot, parkedChecks: { "gh-6d3b": { ok: true } } } }));
-    assert.match(panel, /<span class="ny__kind">Decide · Information needed<\/span>/, lane);
-    assert.equal((panel.match(/<form class="act field"[^>]*data-action="parked-answer"/g) ?? []).length, 1, lane);
+    const snapshot = { ...s, parked, work: { ...s.work, cards: { ...s.work.cards, you: [], [lane]: [card] } } };
+    const panel = String(needsPanel({ ...viewOf(snapshot), page: "tasks", query: { open: review.item }, data: { ...data, snapshot, parkedChecks: { "gh-6d3b": { ok: true } } } }));
+    assert.match(panel, /<article class="rq/, lane);
+    assert.equal((panel.match(/<form [^>]*data-action="parked-answer"/g) ?? []).length, 1, lane);
     assert.equal((panel.match(/btn--(?:answer|primary)\b/g) ?? []).length, 1, `${lane}: one solid button, the request's`);
   }
 });
 
 test("the page draws in every console it can be opened on: no Tasks page, no roadmap store, no answer rules", async () => {
   const s = await needsSnapshot();
-  const html = String(needsList({ ...viewOf(s), pages: {} }));
-  assert.ok(html.includes("api#131"));
-  // A task the board raised has nowhere to open there: its reference is text, on both pages that list it, never a link to nothing.
+  assert.ok(String(needsPanel({ ...viewOf(s), pages: {} })).includes("<nav"));
+  // A task the board raised has nowhere to open there: no link leads to nothing, on either page that lists it.
   const { tasks: _tasks, ...pages } = PAGES;
-  for (const drawn of [needsList(viewOf(s, { pages, query: { kind: "do" } })), homeYou(viewOf(s, { page: "overview", pages, query: { kind: "do" } }))].map(String)) {
-    assert.match(text(drawn), /billing#260/);
-    assert.doesNotMatch(drawn, /href="(?:"|[^"]*(?:null|undefined))/);
-    assert.doesNotMatch(drawn, /<a[^>]*>\s*billing#260/);
-  }
+  for (const drawn of [needsPanel(viewOf(s, { pages })), homeYou(viewOf(s, { page: "overview", pages }))].map(String)) assert.doesNotMatch(drawn, /href="(?:"|[^"]*(?:null|undefined))/);
   const { data, query } = await needsData({ snapshot: s, roadmap: null });
   const page = await renderPage("parked", { query, session: { name: "ops", role: "operator" }, data });
   assert.equal(page.status, 200);
-  assert.match(text(listOf(String(page.html))), /api's roadmap/);
+  assert.match(listOf(String(page.html)), /<span class="wf-ptag wf-ptag--1">api<\/span>/);
 });
 
 test("Needs you, Home and navigation leave the same retries to Fleet without hiding requests", async () => {
@@ -697,22 +599,16 @@ test("Needs you, Home and navigation leave the same retries to Fleet without hid
   const badge = (s) => navParkedCount({ snapshot: s, now: NOW });
   assert.deepEqual(badge(shown), badge(snapshot));
   assert.deepEqual(kinds(shown), kinds(snapshot), "the other owner requests stay in the same order");
-  const home = String(homeYou(viewOf(shown, { page: "overview", query: { kind: "do" } })));
-  const list = listOf(await drawNeeds({ snapshot: shown, query: "kind=do" }));
-  for (const html of [home, list]) {
-    assert.doesNotMatch(html, /gh-set-aside-/);
-    assert.match(html, /href="\/fleet\/jobs#p-wj-failed"/);
-    assert.match(text(html), /The same work is running/);
-    assert.match(text(html), /The same work is in line/);
-    assert.match(text(html), /automation is switched off/);
-    assert.match(text(html), /Automatic follow-ups are switched off/);
-    assert.match(text(html), /Only the latest failure/);
-    assert.equal(html.match(/data-action="retry-failed"/g)?.length, 1);
-  }
-  const row = needsPageOf(viewOf(shown)).items.find((it) => it.kind === "failed");
+  const list = listOf(await drawNeeds({ snapshot: shown }));
+  assert.doesNotMatch(list, /gh-set-aside-/);
+  assert.doesNotMatch(String(homeYou(viewOf(shown, { page: "overview" }))), /gh-set-aside-/);
+  assert.match(list, /href="\/fleet\/jobs#p-wj-failed"/);
+  for (const said of [/The same work is running/, /The same work is in line/, /automation is switched off/, /Automatic follow-ups are switched off/, /Only the latest failure/]) assert.match(text(list), said);
+  assert.equal(list.match(/data-action="retry-failed"/g)?.length, 1);
+  const row = itemsOf(shown).find((it) => it.kind === "failed");
   assert.equal(row.rowHref, "/fleet/jobs#p-wj-failed", "a failure with no run record links to the queue's record");
   assert.match(String(row.acts), /Open Fleet/);
-  const viewer = listOf(await drawNeeds({ snapshot: shown, role: "viewer", query: "kind=do" }));
+  const viewer = listOf(await drawNeeds({ snapshot: shown, role: "viewer" }));
   assert.doesNotMatch(viewer, /retry-failed|gh-set-aside-/);
   const unknown = { ...shown, failed: { rows: [{ ...actual, retryAside: "unknown" }], more: 3 } };
   assert.equal(badge(unknown).count, badge(snapshot).count + 3, "an unknown reason and unread rows are still counted");

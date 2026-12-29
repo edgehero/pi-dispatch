@@ -31,6 +31,7 @@ import { drawNeeds, needsData } from "./helpers/needs-goldens.mjs";
 import { TASKS_NOW, drawTasks, tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 /**
  * Issue #1470 on the console: every page that draws a To do says what it is, and none offers a box that would take words for an
@@ -60,7 +61,7 @@ test("a due To do is drawn truthfully on its task, in Needs you and on the board
     const s = await tasksSnapshot({ parked: [rowOf(r)] });
     assert.equal(s.work.lanes.you.count >= 1 && s.work.byItem[OPS16], "you");
     const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r) });
-    for (const said of ["buy two batteries?", "EVIL&lt;img src=x onerror=1&gt;@all swap them", "pi asked for something only a person can do", "1 of 2 done", "Fri 30 Oct", "about €38.50 EVIL&lt;img src=x onerror=1&gt;@all a month, paid by you, not by pi-dispatch: pi&#39;s estimate", "pi never buys or books", "pi-dispatch chat gh-ups1", "does not settle it"]) assert.ok(page.includes(said), `${mode}: ${said}`);
+    for (const said of ["buy two batteries?", "EVIL&lt;img src=x onerror=1&gt;@all swap them", "pi asked for something only a person can do", "1 of 2 done", "Fri 30 Oct", "about €38.50 EVIL&lt;img src=x onerror=1&gt;@all a month, paid by you, not by pi-dispatch: pi&#39;s estimate", "pi never buys or books", "or pi-dispatch chat on a machine"]) assert.ok(page.includes(said), `${mode}: ${said}`);
     // What pi wants back by the name pi gave it, on the box that takes it, and what pi does after each report, in pi's words.
     assert.match(page, /ticked by (?:<[^>]+>)*ada-token/);
     assert.match(page, /<label for="[^"]+-done-reference">EVIL&lt;img src=x onerror=1&gt;@all order number<\/label>/);
@@ -70,7 +71,7 @@ test("a due To do is drawn truthfully on its task, in Needs you and on the board
     for (const [where, html] of Object.entries({ page, list, board })) {
       assert.ok(!html.includes("EVIL<img"), `${where}: escaped`);
       for (const never of ['data-action="question-answer"', 'data-action="parked-answer"']) assert.ok(!html.includes(never), `${mode}, ${where}: ${never} would settle it wrongly`);
-      assert.match(html, where === "board" ? /aria-label="Yours to do"/ : /To do/, where);
+      assert.match(html, where === "page" ? /To do/ : /aria-label="Yours to do"/, where);
     }
     assert.match(page, /data-action="question-withdraw"/, "a person may still say that it is not needed");
   }
@@ -91,7 +92,7 @@ test("a held To do leaves Needs you for In line with its day, in every count, an
   const board = await drawTasks({ snapshot: s });
   assert.match(board, /Ordered: it asks again on Tue 20 Oct/);
   const page = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(record({ hold: HOLD })) });
-  assert.match(page, /<h2>In line<\/h2>/);
+  assert.match(page, /<div class="tln__h tone-idle"><h2>In line<\/h2><\/div>/);
   assert.match(page, /Ordered by rob-token, <time [^>]+>[^<]+<\/time>\. It asks again on Tue 20 Oct: Did it arrive\?/);
   assert.ok(page.includes("30 days after the day a person gave"), "its expiry is the hold's");
   for (const said of ["pi asked for something only a person can do", "rob-token ordered it, due Tue 20 Oct"]) assert.ok(page.includes(said), said);
@@ -149,8 +150,8 @@ test("a viewer, an agent and the state document read counts, days and closed wor
   }
   const s = await tasksSnapshot({ parked: [rowOf(record())] });
   const home = (role) => String(homeYou({ page: "overview", role, readOnly: false, query: {}, env: {}, now: TASKS_NOW, pages: PAGES, data: { now: TASKS_NOW, snapshot: s, requestTexts: { texts: { [QID]: { text: record().text, todo: questionTodoOf(record()) } } } } }));
-  assert.match(home("operator"), /EVIL&lt;img[^<]* buy them[^]*ticked by[^]*ada-token[^]*EVIL&lt;img[^<]* swap them[^]*1 of 2 done/);
-  assert.match(home("viewer"), /A person has something to do for this: 1 of 2 steps done, needed by Fri 30 Oct\. Only an operator sees the rest\./);
+  assert.match(home("operator"), /By Fri 30 Oct[^]*EVIL&lt;img[^<]* buy two batteries\?[^]*Details/);
+  assert.match(home("viewer"), /By Fri 30 Oct[^]*To do, ops#16[^]*Details/);
   for (const secret of SECRETS) assert.ok(!home("viewer").includes(secret), secret);
 });
 
@@ -317,7 +318,7 @@ test("a To do is High on the board and in Needs you from the day before its day,
   const soon = record({ askedRunId: "gh-ups1", todo: { ...record().todo, neededBy: { date: new Date(TASKS_NOW).toISOString().slice(0, 10), why: "runs out" } } });
   const todo = { ...rowOf(soon), target: "acme/ops#16" };
   const earlier = { ...rowOf(record({ id: "8".repeat(64), cue: "input", options: "free-text", todo: undefined, ticks: undefined, askedRunId: "gh-q1", target: { type: "issue", number: 12 } }), { request: { priority: "normal" } }), target: "acme/ops#12", waitingSince: TASKS_NOW - 5 * 3_600_000, parkedAt: TASKS_NOW - 5 * 3_600_000 };
-  const at = async (parked, now = TASKS_NOW) => { const html = await drawTasks({ snapshot: await tasksSnapshot({ parked, now }) }); return [html.indexOf("ops#16"), html.indexOf("ops#12")]; };
+  const at = async (parked, now = TASKS_NOW) => { const html = await drawTasks({ snapshot: await tasksSnapshot({ parked, now }) }); const list = panelOf(html, "p-wtc-you"); return ["by [A-Z][a-z]{2} \\d+ Oct", "5h ago"].map((words) => list.search(new RegExp(words))); };
   const [first, second] = await at([earlier, todo]);
   assert.ok(first > 0 && first < second, `the To do leads the lane: ${first}, ${second}`);
   const far = { ...todo, question: { ...todo.question, todo: { ...todo.question.todo, neededBy: "2026-10-30" } } };

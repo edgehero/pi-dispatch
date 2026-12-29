@@ -1,7 +1,7 @@
 {
   "card": "WorkResidentEdit",
   "pr": 1359,
-  "words": "5ddf92c4aeb22baf0a076d81a9f6a97916fa83500bc96115c2f0cda0a2682d7f",
+  "words": "b4ddbb131268ba6048c912ae812e634b081bd1d8b20006c89867820ebde2b616",
   "elements": [
     {"el":"p-wre-form","kind":"panel","status":"new","source":"admin/src/console/panels/resident-edit.mjs#residentEditForm","golden":["resident-edit.operator","panels/resident-edit.operator"],"shows":["Change triage","only what you change is open","What it is","Models, money","a person only"],"reason":"each group drawn closed until a person opens it, as the card says (only the group a person is changing is open), its Changed mark and the bar's count the script's (data-entry-changed, data-entry-bar); a duration as the file holds it, in seconds and minutes beside its box, where the card writes 2m and 10m"},
     {"el":"p-wre-change","kind":"panel","status":"new","source":"admin/src/console/panels/resident-edit.mjs#residentChange","golden":["panels/resident-edit-preview.operator"],"shows":["The change","A day at most: $4.00 to $5.00","This widens what it may do. Egress: it may reach openrouter.ai, api.openai.com"],"reason":"the console's one preview slot, opened in this column by the form's data-slot-to; its Confirm is paid as the card draws it, plain where the entry names no model, which the preview says"},

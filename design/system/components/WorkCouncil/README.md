@@ -21,7 +21,7 @@ A council's run: the request it judged, what it knew, each member's vote, the co
 
 **Why it works this way.** It keeps CouncilRun whole; the project's council settings are on WorkProjectSettings.
 
-**Added for #1357.** From the carry-over list: the two conditions the count lacked (not flagged, not on the floor), earlier decisions and the person's own in what it knew, What a council can record, a flagged member, the job's facts and the viewer's page. Decide now moved from the finished votes to While it votes, the one state it can act in. The members, caps and class now agree with the project's settings (WorkProjectSettings) and the task (WorkTask).
+**Added for #1357.** From the carry-over list: the two conditions the count lacked (not flagged, not on the floor), earlier decisions and the person's own in what it knew, What a council can record, a flagged member, the job's facts and the viewer's page. Decide now moved from the finished votes to While it votes, the one state it can act in. The members, caps and class now agree with the project's settings (WorkProjectSettings) and the task (WorkTaskCalm).
 
 **Changed by #1240.** What a council can record, what its members read and its states say what the worker built (`docs/council.md`): three readings behind one class, two files of the project, the choices people made and not a council's, and a cap that stops a council before it starts. The project's latest councils were added.
 

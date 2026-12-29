@@ -1,7 +1,7 @@
 {
   "card": "WorkGoal",
   "pr": 1310,
-  "words": "585163dff5709091510738d8d8a79aa35dee800586a5fc80538957bb5aa9587e",
+  "words": "1b16a6752f32a6c00273cd7ec63e006c26e1c1a66b5cefee0c3d0a5708d7d03c",
   "elements": [
     {"el":"p-wg-dialog","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/goal.mjs#goalForm","golden":["panels/task-new-goal.operator","panels/task-new-goal-drive.operator"],"shows":["id=\"p-wg-dialog\"","1 · The goal","A goal, as several tasks"],"reason":"New task's dialog, its second tab, drawn once with the page so no live update takes a field a person is writing in; the page's one live panel, What happens (p-wn-next), stands inside it"},
     {"el":"p-wg-place","kind":"panel","as":"p-wn-next","status":"new","source":"admin/src/console/panels/goal.mjs#goalForm","golden":["panels/task-new-goal.operator"],"shows":["id=\"p-wg-place\"","Where its tasks go","so there is room for 2"],"reason":"drawn under the goal in the dialog; the browser script says it again as rows come and go"},
@@ -20,7 +20,7 @@
     {"el":"Its tasks: 1 to 8 in order, a title, a repository, what it needs first, its text; Up, Down, Take out and Add a task","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/script.mjs#CONSOLE_SCRIPT","holds":"data-goal-op","golden":["panels/task-new-goal.operator"],"shows":["Take out","of 8 at most"]},
     {"el":"Where its tasks go: Now under its limit, then Next","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/goal-view.mjs#goalLanesOf","golden":["panels/task-new-goal.operator","panels/task-new-goal-full.operator"],"shows":["Where its tasks go"]},
     {"el":"What happens: opened and linked, placed as your own moves, nothing starts by itself or drive starts each","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/panels/goal.mjs#goalForm","golden":["panels/task-new-goal.operator","panels/task-new-goal-drive.operator"],"shows":["as your own moves"]},
-    {"el":"The preview, and the yellow one where real starts are on","kind":"readme","status":"new","source":"admin/src/goal-view.mjs#planGoal","golden":["panels/plan-create-drive-preview.operator"],"shows":["let drive start them","for up to $24.00","confirm--paid"]},
+    {"el":"The preview, and the yellow one where real starts are on","kind":"readme","status":"new","source":"admin/src/goal-view.mjs#planGoal","golden":["panels/plan-create-drive-preview.operator"],"shows":["let drive start them","Create, up to $24.00","pv--pay"]},
     {"el":"What became of each: made, not known and never asked again, refused with Try this one again","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/panels/goal.mjs#goalAfter","golden":["panels/task-new-goal-making.operator"],"shows":["It is never asked again","Refused:"]},
     {"el":"The plan's record (open, done, closed) with Close plan","kind":"readme","status":"new","panel":"p-wn-next","source":"admin/src/console/panels/goal.mjs#planRecordHtml","golden":["panels/task-new-goal-open.operator","panels/plan-close-preview.operator"],"shows":["Open","Close plan"]},
     {"el":"Keep the goal moving, 30 days at most","kind":"readme","status":"new","source":"worker/src/goal-plan.mjs#PLAN_MOVING_MS"},

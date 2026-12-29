@@ -1,7 +1,7 @@
 // Issue #1242: a project's council on its Settings page, and the switch of an automation's page, as the server draws them: each role's
 // part, each state, and a form that sends back what it shows through the browser script's own reading of it.
 import assert from "node:assert/strict";
-import { previewBarHtml } from "../src/console/confirm-view.mjs";
+import { barLike } from "./helpers/preview-bar.mjs";
 import { html } from "../src/console/html.mjs";
 import { test } from "node:test";
 import { writeFileSync } from "node:fs";
@@ -202,7 +202,7 @@ async function sendForm(change = () => {}) {
   const form = w.document.querySelector('form[data-action="council-settings"]');
   change(w, form);
   w.submit(form);
-  const bar = (lines) => String(previewBarHtml({ title: "Change billing's council", lines, confirmLabel: "Change the council", expiresAt: NOW + 300_000, now: NOW }));
+  const bar = (lines) => String(barLike({ title: "Change billing's council", lines, confirmLabel: "Change the council", expiresAt: NOW + 300_000, now: NOW }));
   return { w, form, asked: () => w.fetch.calls.filter((c) => c.url === `${COUNCIL_URL}/preview`).map((c) => JSON.parse(c.init.body)), confirms: () => w.fetch.calls.filter((c) => c.url === `${COUNCIL_URL}/confirm`).length, answer: (lines, over = {}) => w.fetch.open(`${COUNCIL_URL}/preview`).answer(200, { ticket: "tk-1", action: "council-settings", html: bar(lines), ...over }) };
 }
 const enough = (value) => html`$${value} holds every vote <button class="btn btn--sm" type="button" data-put="maxCostUsd" data-put-value="${value}">Put $${value} in the form</button>`;

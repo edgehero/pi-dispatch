@@ -17,7 +17,7 @@ import { commentTriggerOf, councilNoWords, councilRepliers } from "@edgehero/pi-
 import { COUNCIL_KEPT_MS } from "@edgehero/pi-dispatch/council-record";
 import { councilParts, labelsOf } from "@edgehero/pi-dispatch/council-set";
 import { councilClock, councilOutcomeWords, councilStands, councilStarted } from "../council-view.mjs";
-import { listed, shortRef } from "../words.mjs";
+import { capitalised, listed, shortRef } from "../words.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -101,7 +101,7 @@ export function standsText(record, now) {
   const words = councilStandsWords(record, now);
   return words === null ? "Where it stands is not known" : words.fact === "votes now" && Array.isArray(record.members) ? votedText(record, now) : words.title;
 }
-/** What Decide now does, wherever it stands (the WorkNeedsYou and WorkTask cards' sentence). */
+/** What Decide now does, wherever it stands (the WorkNeedsYou and WorkTaskCalm cards' sentence). */
 export const DECIDE_NOW_TEXT = "Decide now stops its job; the votes so far stay as advice.";
 
 /** Why a council that started got no further, after its stop. */
@@ -393,7 +393,38 @@ function tallyHtml(record, labelOf, now) {
 }
 
 /**
- * The Council fold of a request in full (the WorkTask card, #1239's carry-over): each member's last vote with how sure it was and
+ * The votes beside a request in full (issue #1706): `{ title, rows, note }`, the title how they stand ("The council voted 2 to 1"), a
+ * row each member's last vote with its reason, those with the choice most named marked, `told` whether the title says what came of it, and `note` what a reader has to know where no
+ * reason stands. Of a set the votes on each question, by its number. Null where there is no vote to show.
+ */
+export function councilVotes(record, { reasons = null, labelOf = null } = {}) {
+  if (record === null || record === undefined || !Array.isArray(record.members) || record.state !== "finished") return null;
+  const parts = councilParts(record);
+  const rowsOf = (part, n = null) => {
+    const last = lastVotes(part), many = new Map();
+    for (const v of last) many.set(v.choice, (many.get(v.choice) ?? 0) + 1);
+    const most = Math.max(0, ...many.values());
+    return last.map((v) => {
+      const why = reasons?.find((r) => r.member === v.member && r.round === v.round && r.question === part.question)?.text ?? "";
+      return { on: many.get(v.choice) === most && most > 1 && !v.flagged, role: capitalised(roleOf(record, v.member)), choice: keyWords(v.choice, labelOf, part.question), n, unsure: v.sure === "unsure", flagged: v.flagged === true, why, model: modelOf(record.members[v.member].model) };
+    });
+  };
+  const rows = parts === null ? rowsOf(record) : parts.flatMap((part, i) => rowsOf(part, i + 1));
+  if (rows.length === 0) return null;
+  const counts = parts !== null ? null : [...rows.reduce((m, r) => m.set(String(r.choice), (m.get(String(r.choice)) ?? 0) + 1), new Map()).values()].sort((a, b) => b - a);
+  const whose = `${record.mode === "shadow" ? "The council, in shadow, " : "The council "}`;
+  // One that failed, was unsure, had too little to go on or may not decide it came to no count, whatever its members chose: the title says no
+  // tally then, and `told` false that why it came to a person stands beside the votes.
+  const lead = councilLead(record), told = counts !== null && (["split", "advised"].includes(lead) || (lead === "would-settle" && record.mode !== "decide"));
+  return {
+    told,
+    title: rows.some((r) => r.flagged) ? "A member of the council flagged it" : counts === null || !told ? "What the council chose" : `${whose}voted ${counts.length === 1 ? `${count(counts[0])} to 0` : counts.map((n) => count(n)).join(" to ")}`,
+    rows, note: rows.every((r) => r.why === "") ? "Why each chose it is not on this page." : null,
+  };
+}
+
+/**
+ * The Council fold of a request in full (the WorkTaskCalm card, #1239's carry-over): each member's last vote with how sure it was and
  * why, and the way to the council's own page. `reasons` are the private half's, an operator's. Null with no council.
  */
 export function councilFold(record, { reasons = null, labelOf = null, now = null } = {}) {

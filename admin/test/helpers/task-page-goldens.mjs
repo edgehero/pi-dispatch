@@ -5,7 +5,7 @@ import { answererPublicRow } from "../../src/answerer-data.mjs";
 import { RUN_GONE_ANSWER, ANSWER_WITHDRAW_REFUSALS, APPROVAL_POLICY_MOVED } from "../../src/job-actions.mjs";
 import { FOLLOWED, TASKS_NOW, tasksFleet, tasksSnapshot, waitRow } from "./task-goldens.mjs";
 
-// A task's own page (issue #1357, the WorkTask card) in every state it draws, over the board's own canned deployment: the
+// A task's own page (issue #1357, the WorkTaskCalm card) in every state it draws, over the board's own canned deployment: the
 // card's question and approval with the words it draws them with; a drafted answer, offered, opened and not made; a question
 // this console cannot answer; an answer in line, taken back, taken by a worker and given through the fleet chat; a question
 // asked without a conversation; a task in each other lane, its issue closed while pi works and before it started; one that
