@@ -171,6 +171,7 @@ export function scrubForTerminal(text, { maxBytes = ENTRY_MAX_BYTES } = {}) {
  * What the operator typed into the live view's editor:
  *   - `/later <text>`: a follow-up, read once the agent would otherwise stop (`{kind: "followUp", text}`);
  *   - `/withdraw <id>`: take a queued or written message back (`{kind: "withdraw", id}`);
+ *   - `/plans`: how full each plan is, for this person alone and nothing the run reads (`{kind: "plans"}`, issue #1746);
  *   - any other text: a steer, read after the current tool calls (`{kind: "steer", text}`);
  *   - blank: `{kind: "empty"}`; a slash word the view does not know: `{refusal}` (so `/latr fix it` is never sent to the
  *     agent as a message by a typo).
@@ -190,7 +191,18 @@ export function parseChatInput(text) {
 		if (!/^[0-9a-f]{32}$/.test(rest)) return { refusal: "/withdraw needs a message id (32 lowercase hex characters, as the send printed it)" };
 		return { kind: "withdraw", id: rest };
 	}
-	return { refusal: `/${word.slice(0, 20)} is not a chat command (use /later <text> or /withdraw <id>; start a message with // to send a leading slash)` };
+	if (word === "plans") return rest === "" ? { kind: "plans" } : { refusal: "/plans takes nothing after it" };
+	return { refusal: `/${word.slice(0, 20)} is not a chat command (use /later <text>, /withdraw <id> or /plans; start a message with // to send a leading slash)` };
+}
+
+/** The most plans and lines of one the screen writes; a console that sends more is cut, never trusted. */
+const PLANS_MAX = 32, PLAN_LINES_MAX = 24;
+/** `/api/plans`' answer as text (issue #1746): each plan with the time of its number, then a line for each limit. The words are the console's. */
+export function plansText(json) {
+	const said = (v) => typeof v === "string" && v !== "";
+	const plans = (Array.isArray(json?.plans) ? json.plans : []).filter((plan) => said(plan?.name)).slice(0, PLANS_MAX);
+	if (plans.length === 0) return json?.partial === true ? "No plan was read, and not every machine's could be." : "No machine says that it has a plan signed in.";
+	return scrubForTerminal([...plans.flatMap((plan) => [`${plan.name}${said(plan.read) ? `, ${plan.read}` : ""}`, ...(Array.isArray(plan.lines) ? plan.lines : []).filter(said).slice(0, PLAN_LINES_MAX).map((line) => `  ${line}`)]), ...(json.partial === true ? ["Not every machine's plans could be read."] : [])].join("\n"), { maxBytes: 8192 });
 }
 
 /**
@@ -568,6 +580,10 @@ export async function runLiveView({ client, lookup, info: first, who, pi, termin
 		if (parsed.refusal) {
 			keep();
 			return screen.setNotice(parsed.refusal, "warn");
+		}
+		if (parsed.kind === "plans") {
+			const got = await client.getJson("/api/plans").catch(() => null);
+			return got?.status === 200 ? screen.setNotice(plansText(got.json)) : screen.setNotice(typeof got?.json?.error === "string" ? got.json.error : "how full the plans are could not be read", "warn");
 		}
 		const target = liveJobIdOf(info) ?? jobId;
 		const [name, body] = parsed.kind === "withdraw" ? ["steer-withdraw", { jobId: target, id: parsed.id }] : ["steer", { jobId: target, text: parsed.text, mode: parsed.kind }];

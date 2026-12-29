@@ -321,7 +321,7 @@ function bounded(promise, ms) {
 /** A usage window as the answer carries it: closed words, a whole percent, a reset time. */
 function windowOf(w) {
 	const used = typeof w?.usedPercent === "number" && Number.isFinite(w.usedPercent) && w.usedPercent >= 0 && w.usedPercent <= 10_000 ? Math.round(w.usedPercent) : null;
-	return { window: ["five-hour", "seven-day"].includes(w?.window) ? w.window : "other", scope: w?.scope === "account" ? "account" : w?.scope === "scoped" ? "scoped" : "unknown", usedPercent: used, resetAt: instant(w?.resetAt) ? w.resetAt : null, state: ["available", "exhausted"].includes(w?.state) ? w.state : "unknown" };
+	return { window: ["five-hour", "seven-day", "monthly"].includes(w?.window) ? w.window : "other", scope: w?.scope === "account" ? "account" : w?.scope === "scoped" ? "scoped" : "unknown", usedPercent: used, resetAt: instant(w?.resetAt) ? w.resetAt : null, state: ["available", "exhausted"].includes(w?.state) ? w.state : "unknown" };
 }
 
 /**

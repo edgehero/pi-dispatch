@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import { chatTheme, editorAvailability, ENTRY_MAX_BYTES, entryView, guardTerminal, lastAssistantText, LATEX_MAX_BRACE_DEPTH, LATEX_MAX_COMMANDS, liveJobIdOf, loadPiTui, makeChatScreen, MARKDOWN_MAX_DEPTH, markdownPlan, parseChatInput, questionOf, runLiveView, runReplyView, scrubForTerminal, statusText, TOOL_PREVIEW_LINES, todoLines } from "../src/chat-view.mjs";
+import { chatTheme, editorAvailability, ENTRY_MAX_BYTES, entryView, guardTerminal, lastAssistantText, LATEX_MAX_BRACE_DEPTH, LATEX_MAX_COMMANDS, liveJobIdOf, loadPiTui, makeChatScreen, MARKDOWN_MAX_DEPTH, markdownPlan, parseChatInput, plansText, questionOf, runLiveView, runReplyView, scrubForTerminal, statusText, TOOL_PREVIEW_LINES, todoLines } from "../src/chat-view.mjs";
 
 // Issue #647: the terminal chat's screens, drawn headless by the pinned pi-tui on a fake terminal. The plain theme
 // writes no escape of its own, so any ESC in a drawn line came from an entry: the hostile-text tests require none.
@@ -100,6 +100,7 @@ test("parseChatInput: a steer, /later, /withdraw <id>, // for a leading slash, a
 	assert.deepEqual(parseChatInput("/later then write the docs"), { kind: "followUp", text: "then write the docs" });
 	assert.deepEqual(parseChatInput(`/withdraw ${"ab".repeat(16)}`), { kind: "withdraw", id: "ab".repeat(16) });
 	assert.deepEqual(parseChatInput("//etc/hosts is wrong"), { kind: "steer", text: "/etc/hosts is wrong" });
+	assert.deepEqual(parseChatInput(" /plans "), { kind: "plans" }); assert.match(parseChatInput("/plans now").refusal, /takes nothing/);
 	assert.match(parseChatInput("/later").refusal, /needs the message/);
 	assert.match(parseChatInput("/withdraw 123").refusal, /32 lowercase hex/);
 	assert.match(parseChatInput("/latr fix it").refusal, /not a chat command/);
@@ -802,6 +803,15 @@ test("a note under an order is of who wrote it in the terminal too, whoever gave
 	const said = (over) => /^Ordered .*$/m.exec(todoLines({ steps: [], hold: { ...hold, ...over } }))[0];
 	assert.equal(said({}), "Ordered by ops until 2026-12-20: order BX-2207");
 	assert.equal(said({ moved: { at: 2, by: "sam" }, note: "the shop says Wednesday", noteBy: "sam" }), "Ordered by ops until 2026-12-20, a day sam moved it to. Note by sam: the shop says Wednesday");
+});
+
+test("issue #1746: /plans writes what the console says of each plan, scrubbed and cut, and says when there is none", () => {
+	const answer = { version: 1, partial: true, plans: [{ name: "Claude, work", read: "read 15:41", lines: ["5 hours: 38%, resets 17:10", "Week: 61%\u001b[31m"] }, { name: "ChatGPT Pro", read: null, lines: ["OpenAI gives apps no number"] }, { name: 7, lines: ["x"] }] };
+	const text = plansText(answer);
+	assert.match(text, /^Claude, work, read 15:41\n {2}5 hours: 38%, resets 17:10\n/); assert.match(text, /\nChatGPT Pro\n {2}OpenAI gives apps no number\n/); assert.match(text, /Not every machine's plans could be read\.$/);
+	assert.equal(text.includes("\u001b"), false);
+	assert.equal(plansText({ plans: Array.from({ length: 99 }, () => ({ name: "a", lines: Array(99).fill("b") })) }).split("\n").length, 32 * 25);
+	assert.match(plansText({ plans: [], partial: false }), /No machine says/); assert.match(plansText({ partial: true }), /not every machine/); assert.match(plansText(null), /No machine/);
 });
 
 test("issue #1743: where the window is too narrow for a command it says so and how wide to make it, and a line that goes on is set in", () => {

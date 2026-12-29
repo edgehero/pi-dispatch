@@ -1422,6 +1422,13 @@ test("run-history: makeLogSink receives config.logsDir and the captureJobLogs ga
 	assert.equal(off.logSinkCalls[0].enabled, false, "enabled must be false when PI_CAPTURE_JOB_LOGS is unset");
 });
 
+test("issue #1746: each record this worker writes of a run that ended is told to what counts a plan's runs", { skip }, () => {
+	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	const written = src.match(/^\t+writeRecord\(\w+\);$/gm) ?? [];
+	assert.ok(written.length >= 2);
+	assert.equal((src.match(/^\t+writeRecord\((\w+)\);\n\t+planUse\?\.ran\(\1\);$/gm) ?? []).length, written.length, "a write without it leaves a run out of the plan's count until the worker starts again");
+});
+
 test("run-history: recordRun is passed to createWorker as a TOP-LEVEL arg, not nested under deps", { skip }, async () => {
 	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
 	const { captured } = await runStart({ makeAuth, makeHost: () => fakeHost() });

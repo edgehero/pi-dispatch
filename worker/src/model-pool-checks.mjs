@@ -209,7 +209,7 @@ export const usd = (micros) => `$${formatMicros(Math.max(0, safe(micros) ? micro
 export const KEY_SOURCES = Object.freeze(["worker", "run-secrets", "none"]);
 
 /**
- * The nine states a candidate's check line takes (the WorkModels card), each with its tone:
+ * The eleven states a candidate's check line takes (the WorkModels card), each with its tone:
  * `can-run` and `answered` ok; `little-room`, `run-secrets` and `old-result` attention; `budget-spent`, `key-refused` and
  * `call-failed` failed; `not-checked` idle.
  */
@@ -223,6 +223,8 @@ export const POOL_CHECK_STATES = Object.freeze({
 	"not-checked": "idle",
 	"run-secrets": "attention",
 	"old-result": "attention",
+	worked: "ok",
+	"run-failed": "attention",
 });
 
 /** The states that say a candidate cannot run now: the Models page's banner, doctor's failing line. */
@@ -246,21 +248,65 @@ export function paidResultOf(record) {
 }
 
 /**
+ * The newest runs of each model that say whether it can run (issue #1746), `{ ref: { workedAt, host, failedAt, kind } }`, of `records` in any order:
+ * the last one that completed, and the last that its provider failed since. A run costs nothing extra to read, and says more than any check. One
+ * that made a paid check is a check, and one that ended for another reason says nothing of its model.
+ * Beside the model's own row it has one for each that paid, `lastRunOn`'s: a run on a key says nothing of a plan, nor a run on one login of another.
+ */
+export function lastRunsOf(records, { now = Infinity } = {}) {
+	const out = new Map();
+	for (const record of records ?? []) {
+		if (!object(record) || record.purpose === "model-pool-check" || record.modelPoolCheck || typeof record.provider !== "string" || typeof record.model !== "string") continue;
+		const at = Date.parse(record.endedAt ?? "");
+		const worked = record.outcome === "completed", failed = record.reason === "provider-error";
+		if (!Number.isSafeInteger(at) || at > now || !worked && !failed) continue;
+		const ref = `${record.provider}/${record.model}`, one = {
+			workedAt: worked ? at : null, host: worked && typeof record.host === "string" ? record.host : null,
+			failedAt: failed ? at : null, kind: failed && /^[a-z][a-z0-9-]{0,63}$/.test(record.providerFailure?.kind ?? "") ? record.providerFailure.kind : null,
+		};
+		// A failed run may have made no call that counts, so its login is the one it was started on.
+		const plans = (Array.isArray(record.logins) ? record.logins : []).filter((at) => at?.provider === record.provider && typeof at.id === "string").map((at) => at.id);
+		for (const key of [ref, ...(plans.length === 0 ? [""] : plans).map((payer) => payerKey(ref, payer))]) out.set(key, newestRun(out.get(key), one));
+	}
+	return out;
+}
+const payerKey = (ref, payer) => `${ref}\n${payer}`;
+const newestRun = (a, b) => (a === undefined ? b : {
+	...((b.workedAt ?? -1) > (a.workedAt ?? -1) ? { workedAt: b.workedAt, host: b.host } : { workedAt: a.workedAt, host: a.host }),
+	...((b.failedAt ?? -1) > (a.failedAt ?? -1) ? { failedAt: b.failedAt, kind: b.kind } : { failedAt: a.failedAt, kind: a.kind }),
+});
+/**
+ * Of `lastRunsOf`'s answer the newest runs of `ref` that `logins` paid for, the ids of the plans a job would run on: none is its key, and null is
+ * not known, where any run of the model counts. Null where there is none.
+ */
+export function lastRunOn(runs, ref, logins) {
+	if (logins === null) return runs.get(ref) ?? null;
+	return (logins.length === 0 ? [""] : logins).map((payer) => runs.get(payerKey(ref, payer))).filter((row) => row !== undefined).reduce((all, row) => newestRun(all, row), undefined) ?? null;
+}
+
+/**
  * One candidate's check line, the words doctor and the console both say (issue #1108). Inputs:
  * - `provider`: the candidate's provider;
  * - `keySource`: `{ kind, name }` (`KEY_SOURCES`);
  * - `keyRead`: the freshest free read of that key on a host, `keyReadOf`'s shape plus `{ host, at, stale }`, or null;
  * - `capMicros`: the job cap a run of that trigger holds, or null;
- * - `paid`: the newest paid check's result (`paidResultOf`, plus `stale`), or null.
+ * - `paid`: the newest paid check's result (`paidResultOf`, plus `stale`), or null;
+ * - `ran`: its newest runs (`lastRunsOf`), or null. A run that worked is the check: it is the line unless something newer says that the model cannot
+ *   run, and a model that ran is never called not checked. The line then has `at`, so a page can write the time its own way.
  * The newer of the two results speaks; a stale one says when it was read. Answers `{ state, tone, text, how }`.
  */
-export function poolCheckLine({ provider, keySource = { kind: "worker" }, keyRead = null, capMicros = null, paid = null } = {}) {
+export function poolCheckLine({ provider, keySource = { kind: "worker" }, keyRead = null, capMicros = null, paid = null, ran = null } = {}) {
 	const free = KEY_READ_PROVIDERS.includes(provider);
 	const freeLine = keyRead && keyRead.state !== "read-failed" && keySource.kind === "worker" ? freeReadLine(keyRead, capMicros) : null;
 	const paidLine = paid ? paidCheckLine(paid) : null;
 	const newest = [freeLine && { line: freeLine, at: keyRead.at, stale: keyRead.stale }, paidLine && { line: paidLine, at: paid.at, stale: paid.stale }]
 		.filter(Boolean)
 		.sort((a, b) => (b.at ?? 0) - (a.at ?? 0))[0];
+	const ranAt = Math.max(ran?.workedAt ?? -1, ran?.failedAt ?? -1);
+	if (ranAt >= 0 && !(newest && newest.stale !== true && CANNOT_RUN_STATES.includes(newest.line.state) && (newest.at ?? 0) > ranAt)) {
+		if ((ran.failedAt ?? -1) > (ran.workedAt ?? -1)) return { ...line("run-failed", `Its provider failed its last run, ${utcWhen(ran.failedAt)}`, `${ran.workedAt === null || ran.workedAt === undefined ? "No run of it worked in the last 30 days" : `It last worked ${utcWhen(ran.workedAt)}`}.`), at: ran.failedAt };
+		return { ...line("worked", `Worked ${utcWhen(ran.workedAt)}`, `Its newest completed run${ran.host ? `, on ${ran.host}` : ""}.`), at: ran.workedAt };
+	}
 	if (newest) {
 		if (newest.stale === true) return line("old-result", `Read on ${utcWhen(newest.at)}, so it may no longer hold`, `${newest.line.text}. ${newest.line.how}`);
 		return newest.line;

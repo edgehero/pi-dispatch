@@ -101,6 +101,9 @@ export const NAME_VALUES = Object.freeze({
 	// Issue #1605: which machine kept the logins a run was started on. A login holds a rename and a retirement back, and so does a run that needs
 	// one, so only a note of a login that was taken out by hand has an old name: `nameNowOf` (machine-journal.mjs) says what it is called now.
 	"dispatch:job-logins, the machine that kept the logins then": "kept",
+	// Issue #1746: a field for each machine with a login. A login holds a rename and a retirement back, and the last one that is taken out
+	// takes the field with it, so an old name is here only of a machine that never came back, until the field is 90 days old.
+	"dispatch:plan-use, a field for each machine": "kept",
 	// Issue #1606: whose count of a login's credit it is, as in the journal below. The key has the login's id and no machine's name.
 	"dispatch:plan-credit, the machine that counts": "kept",
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",

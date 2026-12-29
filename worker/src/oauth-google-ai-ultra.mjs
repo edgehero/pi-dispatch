@@ -33,6 +33,12 @@ import { createJiti } from "jiti";
 import { GOOGLE_DPOP_NONCE_RE, authError, validateAuthCredential } from "./auth-store.mjs";
 
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+/**
+ * How much of the plan's month is used in apps such as pi (issue #1746): one read, free, with the plan's access token as a plain
+ * bearer. The scope it needs (`generative-language.peruserquota`) is one the sign-in asks for already. The address and the answer's
+ * fields are from the public code of two tools that use them and from Google's page; no live account confirmed them here (`OQ-064`).
+ */
+export const GOOGLE_PLAN_USE_URL = "https://generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota";
 const PROVIDER = "google-ai-ultra";
 
 /**
@@ -372,6 +378,14 @@ export function createGoogleAiUltraAuthAdapter({ client = null, fetch = globalTh
 			catch (error) { throw renewalFailure(error); }
 			// The refresh token, its key, the client and the grant's start are this host's own, never Google's answer.
 			return keptCredential({ ...next, refresh, dpopKey, clientId: credential.clientId, grantStartedAt: credential.grantStartedAt }, { failure: () => authError("auth-response-invalid", { transient: true }) });
+		},
+		/** Google's answer as it came; plan-use.mjs says what of it is a number. A failure names no token and nothing Google said. */
+		async usage({ access, signal }) {
+			try {
+				const response = await fetch(GOOGLE_PLAN_USE_URL, { headers: { Authorization: `Bearer ${access}`, Accept: "application/json" }, redirect: "error", signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(15_000)]) });
+				if (!response.ok) throw authError("auth-usage-unavailable", { transient: response.status === 429 || response.status >= 500 });
+				return JSON.parse(await boundedText(response));
+			} catch (error) { throw codeOf(error) ?? authError("auth-usage-unavailable", { transient: !(error instanceof SyntaxError) }); }
 		},
 	};
 }
