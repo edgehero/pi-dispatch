@@ -1,6 +1,6 @@
 Settings > Connections, calm: which login has room, and is everything connected?
 
-**Planned (#1675).** Not built. It takes the place of WorkConnectionsEdit once it is, on the same address, and that card goes.
+**Built (#1717, part of #1675).** It took the place of WorkConnectionsEdit, on the same address. Every form stands behind its line, and a secret is still sealed in the browser to one machine.
 
 **How a person uses it.**
 - **Subscriptions** (#1605): each login with who uses it, its limits as bars, and until when it is full. A provider that says no use has words in place of a bar. Each in full opens the card of today, with sign-in, reserve, paid extra usage and credit.
@@ -10,7 +10,7 @@ Settings > Connections, calm: which login has room, and is everything connected?
 
 **Panels.** `p-wcc-subs`, `p-wcc-forge`, `p-wcc-keys`, `p-wcc-own`, `p-wcc-rest`, `p-wcc-each`, `p-wcc-gitlab`, `p-wcc-ends`, `p-wcc-mcp`, `p-wcc-keyall`, `p-wcc-import`.
 
-**The server provides.** What WorkConnectionsEdit and WorkLogins have today.
+**The server provides.** As before: the forges and webhooks, the logins with their windows, provider keys by machine, model servers, MCP servers and packages.
 
 **Why it works this way.** Every form stood open below each other.
 

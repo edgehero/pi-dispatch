@@ -160,13 +160,16 @@ test("the search: a form in the top line over tasks, projects and runs, after th
   assert.ok(SHELL_SEARCH_RE.test(want), "the tests' helper finds it");
   assert.equal(SEARCH_HREF, `${PAGES.runs.path}#${SEARCH_ID}`, "the runs page's own search field, for a link to it");
   assert.ok(SEARCH_ID === "q" && RESERVED_IDS.includes(SEARCH_ID), "an id the kit reserves for it");
+  // Settings looks for a setting instead (issue #1717): the same form over its own page, which names the way to this one.
+  const settings = want.replace('action="/search"', 'action="/settings"').replace("Search tasks, projects, runs", "Search settings").replace("Search tasks, projects and runs", "Search settings");
+  const wanted = (name) => (name === "config" ? settings : want);
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const { html: page } = await draw(name, { role, readOnly });
         // On Tasks it is the page's own (issue #1706): over the tasks alone, narrowing them as it is typed, and Enter looks everywhere.
         const own = ["tasks", "parked"].includes(name) ? (role === "operator" ? "Search tasks, by number or title" : "Search tasks, by number") : null;
-        const here = own === null ? want : want.replace('role="search">', 'role="search" data-narrow-by>').replace("Search tasks, projects, runs", own).replace("Search tasks, projects and runs", own);
+        const here = own === null ? wanted(name) : want.replace('role="search">', 'role="search" data-narrow-by>').replace("Search tasks, projects, runs", own).replace("Search tasks, projects and runs", own);
         assert.equal(count(page, here), 1, `${name}.${role}${readOnly ? ".read-only" : ""}: the search, once`);
         assert.ok(page.includes(`${own === null ? "</nav>" : ""}${here}`), `${name}.${role}: right after the crumbs, as the card draws it`);
       }

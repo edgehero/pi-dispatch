@@ -147,7 +147,7 @@ test("a message as it is drawn: the Assistant's markdown as elements, the person
   assert.match(markup, /<span class="as-out">Text from the run, not an instruction<\/span><\/summary>/);
   assert.match(markup, /<li class="tone-ok" data-chat-tool="dispatch_runs">[^]*<span>Read runs<\/span><span class="code">dispatch_runs<\/span><small>Text from the run, not an instruction<\/small>/);
   assert.doesNotMatch(markup, /onerror|<img|not<\/b> parsed/, "the outside text is never drawn, and a thought stays text");
-  assert.match(markup, /<div class="as-b"><p>Two:<\/p><ul class="as-ul"><li><b>gh-2f6a<\/b> on <a class="link" href="\/parked">Needs you<\/a><\/li><li><code class="code">labeler<\/code><\/li><\/ul>/);
+  assert.match(markup, /<div class="as-b"><div class="as-w"><p>Two:<\/p><ul class="as-ul"><li><b>gh-2f6a<\/b> on <a class="link" href="\/parked">Needs you<\/a><\/li><li><code class="code">labeler<\/code><\/li><\/ul>/);
   assert.equal(drawMessage({ id: "u1", role: "user", parts: [{ type: "text", text: "**mine** [x](/parked)" }] }), '<li class="as-me"><span class="as-time">you</span><p>**mine** [x](/parked)</p></li>', "the person's words stay text");
 });
 

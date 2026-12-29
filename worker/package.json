@@ -347,6 +347,7 @@
     "./host-requests": "./src/host-requests.mjs",
     "./machine-manage": "./src/machine-manage.mjs",
     "./machine-names": "./src/machine-names.mjs",
+    "./notify-switch": "./src/notify-switch.mjs",
     "./machine-ops": "./src/machine-ops.mjs",
     "./machine-retire": "./src/machine-retire.mjs",
     "./host-labels": "./src/host-labels.mjs",

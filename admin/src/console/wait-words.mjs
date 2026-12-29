@@ -469,7 +469,7 @@ const models = page("See the models", "models-all", null, "p-wm2-pools");
 const cooldowns = page("Clear a cooldown", "models-all", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
 const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Open its run", "run", { id: row.jobId })] : []);
-const subscriptions = page("See the subscription", "connections", null, "p-wce-subs");
+const subscriptions = page("See the subscription", "connections-subscriptions");
 
 /**
  * Each reason's entry: `short`, a phrase after a count on In line ("3 held on a wait check"); `selfClears`, whether the
@@ -492,9 +492,9 @@ export const WAIT_REASONS = Object.freeze({
 	"schedule-busy": { short: "behind their schedule's previous run", selfClears: true, levers: editTrigger },
 	"scope-repo": { short: "on a full repository limit", selfClears: true, levers: () => [limits] },
 	"scope-project": { short: "on a full project limit", selfClears: true, levers: () => [limits] },
-	endpoint: { short: "on a busy model endpoint", selfClears: true, levers: () => [page("See the endpoints", "connections", null, "p-endpoints")] },
-	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
-	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, ...(CREDIT_NEEDS.includes(row.credit) ? [page("Put its credit right", "connections", null, "p-wpc-each")] : []), models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
+	endpoint: { short: "on a busy model endpoint", selfClears: true, levers: () => [page("See the endpoints", "connections", null, "p-wcc-ends")] },
+	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-wcc-private")] },
+	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, ...(CREDIT_NEEDS.includes(row.credit) ? [page("Put its credit right", "connections-subscriptions", null, "p-wlgc-credit")] : []), models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
 	"login-choice": { short: "waiting until the login is known", selfClears: true, levers: () => [subscriptions] },
 	// Issue #1605: only a person ends it, and then it goes on by itself.
 	"login-signed-out": { short: "on a login that is signed out", selfClears: false, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Sign it in there", `pi-dispatch auth login ${row.connection}`)] : [])] },
@@ -508,10 +508,10 @@ export const WAIT_REASONS = Object.freeze({
 	"host-budget": { short: "on a full machine budget", selfClears: true, levers: (row, ctx) => [...hostPage(row), ...budgetLimit(row, ctx)] },
 	"bundle-profile": { short: "waiting for a machine that serves their secrets", selfClears: false, levers: () => [page("See the secrets", "secrets")] },
 	// Issue #1264: the host that is signed in to an MCP server they use is away, or full.
-	"mcp-sign-in-host": { short: "waiting for the machine signed in to their MCP server", selfClears: false, levers: () => [page("See the MCP servers", "connections", null, "p-mcp")] },
+	"mcp-sign-in-host": { short: "waiting for the machine signed in to their MCP server", selfClears: false, levers: () => [page("See the MCP servers", "connections-mcp")] },
 	// Issue #1311: the process that keeps this machine's model keys is not running, or its proxy does not let jobs reach it.
 	"model-relay": { short: "waiting for their machine's model relay", selfClears: false, levers: hostPage },
-	"private-endpoint-host": { short: "waiting for a machine with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-private-endpoints")] },
+	"private-endpoint-host": { short: "waiting for a machine with their endpoint", selfClears: false, levers: () => [page("See the private endpoints", "connections", null, "p-wcc-private")] },
 	chained: { short: "chained after another run", selfClears: true, levers: holderRun },
 	// Issue #1394: a named lock another job holds; it lifts when that job's container is gone.
 	"lock-busy": { short: "waiting for a named lock", selfClears: true, levers: (row) => [...holderRun(row), page("See the locks", "locks", null, nameOf(row.lock) !== null ? `lock-${row.lock}` : null), ...editTrigger(row)] },

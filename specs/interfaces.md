@@ -3428,6 +3428,9 @@ refactor apart.
   tree of plain values (`chat-view.mjs`) that the page's HTML (`chat-tree-html.mjs`) and the bundle (`chat-tree.mjs`, elements
   and `textContent`, tags and attributes from one allowlist) both draw, in the card's `as-*` classes, so no `fc-tool`, `fc-ul`,
   `fc-ol` or `fc-pre` remains.
+  AMENDED 2026-12-29 (#1717): the page is the WorkAssistantCalm card. In sight are `p-wapc-list`, `p-wapc-chat` and `p-wapc-about`; behind lines `p-wapc-conv`
+  (this conversation), `p-wapc-rail` (how it is shown), `p-wapc-state`, `p-wapc-on` and the rules `p-wac-marks`, `p-wapc-never`, `p-wapc-who`, `p-wac-all` and
+  `p-wapc-built`, which are the page of a viewer. The allowlist takes `progress` and its `max` for the bar of today's money.
 - **The browser bundle** (`GET /static/chat.js`, `auth: none` as the console's other static files): `chat-client.mjs`
   and the AI SDK's `AbstractChat` and `DefaultChatTransport` it imports, built by `.github/scripts/chat-assets.mjs` into
   `chat-assets.generated.mjs` with each bundled package's license after it. The page's own script loads it on `/chat`
@@ -16821,6 +16824,7 @@ workers as unknown. No run-record or job-data version changes.
 - **`modelRelay` and `githubLogin` (AMENDED 2026-12-26, #1311)**: `modelRelay` is this host's relay as JSON (`worker/src/model-relay-field.mjs`, the one grammar both sides read): its state (one of `RELAY_HOST_STATES`), its mode and
   the setting, the relay's release while it answers, the jobs that agreed so far, the jobs that use it, and which providers' calls go through it and which keep their key. The worker asks its relay once a minute. `githubLogin` is where the jobs' GitHub token comes from:
   `app`, `pat` or `gh`, "" where GitHub is not used. Absent (a worker before the fields) reads as null, which the console says as not known. Never a key, a token or a path. Display alone: a pickup asks the relay itself.
+- **`notifySwitch` (AMENDED 2026-12-29, #1717)**: `1` from a worker that hears `INT-NOTIFY-SWITCH`; absent from one before it, which runs its scripts whatever the switches say. The console names such a machine beside the switches where it has a script. Display alone.
 - **`w` on an entry of `jobs` (AMENDED 2026-12-23, #1567)**: `1` where the job's container waits for an answer (`INT-QUESTION-WAIT-CONTRACT`), absent otherwise. It holds no slot, and `c` is left
   out; `m` stands until it sleeps. A reader counts it in no slot. One from before passes over it and counts one running job too many.
 - **`plainSettings` (AMENDED 2026-12-26, #1632)**: four settings this worker RUNS with, as its config read them when it
@@ -18608,12 +18612,31 @@ this project never grows one.
   Timeout `PI_ON_FAILURE_TIMEOUT_MS` (default 10s), then SIGTERM and SIGKILL after a 2s grace, every
   timer unref'd. The executable is resolved at FIRE time (realpath + the executable bit), so a script
   installed mid-day works and one deleted mid-day logs `unresolvable` rather than pretending.
+- **AMENDED 2026-12-29 (#1717)**: while the switch of `failure` is off (`INT-NOTIFY-SWITCH`) it is not spawned, now or later, the call for a full disk among them.
 - **Unset is absence**: no construction, no spawn, no log line, byte-identically -- the falsification
   test is a deployment diff with the variable unset, which must be empty.
 
 **Code evidence**: worker/src/on-failure.mjs -> makeOnFailure; worker/src/start.mjs -> the
 completed/failed listener bodies, HOOK_POLICY_REASONS; worker/src/config.mjs -> parseOnFailure,
 onFailureTimeoutMs; worker/test/on-failure.test.mjs; worker/test/start-wiring.test.mjs.
+
+## INT-NOTIFY-SWITCH
+
+**Producer**: the console's `notify-off` and `notify-on` (#1717). **Consumer**: every worker, where it would run `PI_ON_FAILURE` or
+`PI_ON_NEEDS_PERSON`. Two switches for the whole deployment; the scripts stay each machine's own.
+
+- **`notify:off`**, a hash with no expiry: a kind that is off (`failure` for `INT-ON-FAILURE-HOOK-CONTRACT`, `needs` for
+  `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`; the closed list `NOTIFY_KINDS`) to `{ by, at }`, the session's name and the time. **No field is on.** A field
+  is off whatever it holds, and where it holds something else the reader says neither who nor when.
+- **Read at each event**, by `HEXISTS`, in the place of the spawn: after a request's own claim (`needs:told:*`), so **what happens while a kind
+  is off is not told later**. Held back, it logs `notify_switched_off { kind, jobId }`, and no entry joins `INT-HOOK-RUNS-KEY`, since nothing ran.
+- **No answer in two seconds, or an error, runs the script** (`notify_switch_unread { kind, code }`): one push too many is heard, one lost is not.
+- **Nothing about a job stands on it.** The listener does not wait for it, and the comments on an item do not ask it.
+- **`notifySwitch`** on the host's row (`INT-HOST-REGISTRY-CONTRACT`) says the worker listens.
+
+**Code evidence**: worker/src/notify-switch.mjs -> makeNotifySwitch, heldToSwitch; worker/src/start.mjs; admin/src/read-model.mjs -> notifySwitch;
+admin/src/console/notify-actions.mjs; admin/src/console/panels/settings-front.mjs; worker/test/notify-switch.test.mjs;
+admin/test/settings-front.test.mjs; admin/test/console-actions.test.mjs; admin/test/lost-answers.valkey.test.mjs.
 
 ## INT-ON-NEEDS-PERSON-HOOK-CONTRACT
 
@@ -18647,6 +18670,7 @@ its own.
   preview read; each write drops the fields older than 90 days, and the key goes 90 days after the last. It holds no word of a request, moves no right and pushes nothing. An unknown `v` reads as nobody.
 - **Told for nothing else**: not a question already open under its key, not one whose reply is held already, not a run that ends, a refusal,
   a drafted answer or a withdrawal. A paused sandbox (#1567) tells when it falls asleep and not again when it ends.
+- **AMENDED 2026-12-29 (#1717)**: while the switch of `needs` is off (`INT-NOTIFY-SWITCH`) the claim is taken and the script does not run, now or later.
 - **Nothing flows back**: it is called without being waited for, after the request is saved and commented. One `on_needs_person` log line
   `{ jobId, event, code, detail }`, and the history of `INT-HOOK-RUNS-KEY`. Unset is absence: no store, no timer, no key.
 - **Mixed fleet**: a worker of an earlier release tells nothing of what its own runs ask, and leaves the keys alone.
@@ -26331,3 +26355,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1707, pi drafts a goal's tasks) | **NEW `INT-PLAN-DRAFTS`**: `projects:plan-drafts`, a draft's fields, states and times, its job at data version 32, what the runner gets and gives back. **`INT-ROADMAP-STATE` AMENDED**: a plan's `aim` and `helps`. |
 | 2026-12-29 (#1743, a To do's step holds the thing itself) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a step that is an object, what is given back, and what the worker makes of it. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: record version 6, `skip` on a tick, the move `restep`, a reminder at a time of a day. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_STEPS`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: page version 3, `over` and `steps` in an answer's file. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `steps` and `where`, additive. **NEW `INT-STEPS-DRAFTS`**: `questions:steps-drafts*` and its job at data version 33. |
 | 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |
+| 2026-12-29 (#1717, two switches for what tells a person) | **NEW `INT-NOTIFY-SWITCH`**: `notify:off`, its two kinds, that no answer runs the script, and that nothing is told later. **`INT-ON-FAILURE-HOOK-CONTRACT`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: neither runs while its switch is off. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `notifySwitch`. `INT-HOOK-RUNS-KEY` UNCHANGED, checked: it holds what ran. No job data, trigger or file version changes. |

@@ -556,7 +556,7 @@ function goldens(dir) {
 }
 
 /** The console's paths that are not pages: its files, its API, sign-in, the run short links and the sandbox gateway. */
-const NOT_PAGES = /^\/(?:static\/|api\/|login(?:\/|$)|logout$|run\/|sandbox\/gateway\/)/;
+const NOT_PAGES = /^\/(?:static\/|api\/|login(?:\/|$)|logout$|search$|run\/|sandbox\/gateway\/)/;
 
 test("every link a golden draws opens a page this console answers, at its new address, with a query its page takes", () => {
   const files = goldens(new URL("./fixtures/console", import.meta.url).pathname);
@@ -812,4 +812,9 @@ test("WorkMap's page table names every page once, by its title and address, each
     assert.equal(matchPagePath(path) === null && !Object.values(PAGE_PATHS).includes(path), true, `${path}: a planned row names no address a page answers on`);
     assert.deepEqual(old, []);
   }
+});
+
+test("a panel that moved from Connections to Subscriptions is found by a saved link (#1717)", () => {
+  const here = OLD_PAGE_ANCHORS[PAGE_PATHS.connections];
+  for (const [old, now] of Object.entries({ "p-subscription-auth": "p-wlgc-each", "p-wce-subs": "p-wlgc-each", "p-wlg-who": "p-wlgc-who", "p-wlg-next": "p-wlgc-next", "p-wpc-each": "p-wlgc-credit", "p-wpc-cant": "p-wlgc-ends" })) assert.equal(here[old], `${PAGE_PATHS["connections-subscriptions"]}?#${now}`, old);
 });

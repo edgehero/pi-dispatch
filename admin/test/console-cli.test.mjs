@@ -849,9 +849,10 @@ test("serve wires one fleet reader on the deployment, answers /api/state and a l
   clock += realWhatif.WHATIF_LIMITS.ttlMs;
   await deps.whatIf({ model: "acme/m-1", flow: "tidy" });
   assert.equal(modules.calls.filter((c) => c[0] === "scan").length, 2, "past it on the injected clock, a new scan");
+  const reads = auditReads.length;
   await deps.audit({ limit: 5, before: null });
   await deps.audit({ limit: 50, before: "2026-10:7", positions: true });
-  assert.deepEqual(auditReads.map((a) => [a.logsDir, a.limit, a.before, a.positions]), [[join(dep.dir, "logs"), 5, null, false], [join(dep.dir, "logs"), 50, "2026-10:7", true]], "positions only when the page asks");
+  assert.deepEqual(auditReads.slice(reads).map((a) => [a.logsDir, a.limit, a.before, a.positions]), [[join(dep.dir, "logs"), 5, null, false], [join(dep.dir, "logs"), 50, "2026-10:7", true]], "positions only when the page asks");
   // The chain verification (issue #737): one walk per 30 s on serve's clock, asking for its last good row, and stamped
   // with when it ran (`checkedAt`, serve's clock), which the audit page's About card shows: a cached answer is that old.
   const walked = clock;

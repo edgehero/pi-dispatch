@@ -96,7 +96,7 @@ test("issue #1593: a wait for a plan's usage says that the worker could not read
 	assert.equal(partsText(waitWhy(r)), "The worker could not read how much of its subscription's plan is used, so it does not start yet. Asks again at 2026-12-08 09:01 UTC");
 	const said = explainWait(r, { role: "viewer" });
 	assert.match(partsText(said.blocker), /^Subscription claude-main; .*claude-opus-5-5.*the worker could not read its plan's usage/);
-	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [true, ["connections", "pi-dispatch auth usage claude-main"]]);
+	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [true, ["connections-subscriptions", "pi-dispatch auth usage claude-main"]]);
 	const agent = waitForAgent(r, {});
 	assert.match(agent.says, /could not read/);
 	assert.ok(!JSON.stringify(agent).includes("claude-main"));
@@ -109,7 +109,7 @@ test("issue #1605: a job whose login is signed out waits for a person, says whic
 	const said = explainWait(r, { ...out, role: "operator" });
 	assert.equal(partsText(said.blocker), "Waits for a person to sign in to chatgpt-two");
 	assert.equal(partsText(explainWait({ ...r, giveUpAt: NOW + 7 * 86_400_000 }, out).blocker), "Waits for a person to sign in to chatgpt-two. If nobody does that, the job ends at 2026-12-15 09:00 UTC");
-	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [false, ["connections", "pi-dispatch auth login chatgpt-two"]]);
+	assert.deepEqual([said.selfClears, said.levers.map((lever) => lever.command ?? lever.page)], [false, ["connections-subscriptions", "pi-dispatch auth login chatgpt-two"]]);
 	assert.deepEqual([waitNeedsPerson(r, out), waitNeedsPerson(r, {}), waitNeedsPerson({ ...r, connection: undefined }, out)], ["subscription-sign-in", "subscription-sign-in", null], "the worker looked, so no status is needed");
 	assert.equal(waitNeedsPerson(r, { connections: [{ id: "chatgpt-two", state: "connected" }] }), null, "signed in since: the next look starts it");
 	const agent = waitForAgent(r, out);

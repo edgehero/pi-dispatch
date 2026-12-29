@@ -143,7 +143,7 @@ export const SHOTS = Object.freeze([
   // Issue #1192: a run's kept HTML report inside the console, its scripts on (the fixture keeps no file, so the shot's
   // manifest is canned: `ARTIFACT_SHOT`).
   ["artifact", "artifact", "id=gh-2f6a&name=report.html"],
-  // Issue #1191: the fleet chat's page over a canned chat service (`CHAT_SHOT`): the WorkAssistantPage card's conversation.
+  // Issue #1191: the fleet chat's page over a canned chat service (`CHAT_SHOT`): the WorkAssistantCalm card's conversation.
   ["chat", "chat", "conv=c4f21a9e0d3b7c6e5a10"],
   // Issue #1193: the StarterGallery card, with one starter applied, and the StarterApply card for dev-team.
   ["starters", "starters", ""],
@@ -165,6 +165,9 @@ export const SHOTS = Object.freeze([
   ["settings-defaults", "settings-defaults", ""],
   ["secrets", "secrets", ""],
   ["connections", "connections", ""],
+  // Issue #1717: what Connections has a page of its own for.
+  ["connections-subscriptions", "connections-subscriptions", ""],
+  ["connections-mcp", "connections-mcp", ""],
   // Issue #1362: the three pages of Settings that are new in its one frame.
   ["settings-notifications", "settings-notifications", ""],
   ["settings-integrations", "settings-integrations", ""],

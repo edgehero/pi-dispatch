@@ -115,7 +115,7 @@ test("proxy rows carry concise glyph-word states and stale evidence stays separa
 test("Model endpoints links to the permanent provider-key card without duplicating credential source claims", async () => {
   const facts = await consoleConnectionsFixture(AT);
   const result = draw("connectionsEndpoints", facts);
-  assert.match(result, /href="#p-provider-keys"/);
+  assert.match(result, /href="#p-wcc-keyall"/);
   assert.doesNotMatch(result, /ANTHROPIC_API_KEY|Provider keys, by name|pi login on each host/);
 });
 

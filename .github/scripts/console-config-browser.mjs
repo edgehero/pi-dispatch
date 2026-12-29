@@ -67,19 +67,17 @@ export async function checkConfigBrowser({
       if (target) await target.close().catch(() => {});
     }
   };
-  // General is a page of Settings: its sections beside the open one, every card in the frame, and nothing wider than the window (issue #1362).
+  // Settings, calm (#1717): its six parts, each in the frame, the search in one place, and nothing wider than the window.
   for (const width of [390, 800, 1440])
     for (const theme of ["light", "dark"])
       await run(
         `paint-config-${width}-${theme}`,
         "config",
         async ({ evaluate }) => {
-          ensure(
-            await evaluate(
-              `(()=>{const nav=[...document.querySelectorAll('.st__nav a')],cards=[...document.querySelectorAll('main .wf-card')];const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return nav.length===11&&nav.filter(e=>e.getAttribute('aria-current')==='page').length===1&&cards.length>=1&&cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10&&e.getBoundingClientRect().width>=(${width}<760?inner*.8:260))&&document.scrollingElement.scrollWidth<=${width};})()`,
-            ),
-            "The Settings sections, cards or responsive layout is absent",
+          const wrong = await evaluate(
+            `(()=>{const seen=(e)=>e.getClientRects().length>0,finds=[...document.querySelectorAll('input[name="q"]')].filter(seen),cards=[...document.querySelectorAll('main .wf-card')].filter(seen),btn=document.querySelector('main .wf-card .btn'),main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);const narrow=cards.filter(e=>!(e.getBoundingClientRect().width>=(${width}<760?inner*.8:260)));return Object.entries({['one search, not '+finds.length]:finds.length===1,'no side list':!document.querySelector('.st__nav'),'its six parts':['con','safe','tell','gen','tools','rest'].every(id=>document.getElementById('p-wsec-'+id)?.querySelector('.wf-card')),'round cards':cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10),['wide cards: '+narrow.map(e=>e.innerText.slice(0,20)+' '+Math.round(e.getBoundingClientRect().width)).join(', ')]:narrow.length===0,'its own font':btn&&getComputedStyle(btn).fontFamily!=='Times New Roman','no wider than the window':document.scrollingElement.scrollWidth<=${width}}).filter(([,ok])=>!ok).map(([name])=>name)})()`,
           );
+          ensure(Array.isArray(wrong) && wrong.length === 0, `Settings misses: ${JSON.stringify(wrong)}`);
         },
         { width, theme },
       );
@@ -196,7 +194,7 @@ export async function checkConfigBrowser({
     }, { width, docOverride: docs.find((d) => d.file.endsWith("automation-new-learning-shadow.operator.html")) });
   await run(
     "sections-without-javascript",
-    "config",
+    "settings-integrations",
     async ({ evaluate }) => {
       ensure(
         await evaluate(`!!document.querySelector('.st__nav a[href="/settings/notifications"]')&&!!document.querySelector('.st__nav a[href="/settings/defaults"]')&&document.querySelector('[data-theme-toggle]').hidden`),
@@ -211,9 +209,9 @@ export async function checkConfigBrowser({
     async ({ evaluate }) => {
       ensure(
         await evaluate(
-          `document.querySelectorAll('#p-wdfc-xall tbody tr').length>=14&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('main form[data-action]')].every(f=>!f.hasAttribute('action')&&!f.hasAttribute('method'))`,
+          `document.querySelectorAll('#p-wdfc-xall tbody tr').length>=14&&!!document.getElementById('p-wdfc-xwin')&&!!document.getElementById('p-wdfc-xlim')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('main form[data-action]')].every(f=>!f.hasAttribute('action')&&!f.hasAttribute('method'))`,
         ),
-        "Without a script the settings are gone, or a form would send something",
+        "Without a script the settings, the pauses or the limits are gone, or a form would send something",
       );
     },
     { noScript: true },

@@ -380,7 +380,7 @@ function relayPart(view, h) {
   const keyless = providers.filter(([, how]) => how === "no-key").map(([name]) => name), hasKey = providers.some(([, how]) => !["subscription", "no-key"].includes(how));
   // With no relay here yet, a stricter setting would only make its jobs wait for one.
   const options = absent ? RELAY_CHOICES.filter(([word]) => ["auto", "off", relay.setting].includes(word)) : RELAY_CHOICES;
-  return fold("Its model relay", relayStateText(relay), html`${props([
+  return fold("Its model relay", relayStateText(relay, h), html`${props([
     ["Through the relay", through.length === 0 ? "no provider" : through.join(", ")], ...(why.length > 0 ? [["In the job itself", why.join("; ")]] : []), ...(keyless.length > 0 ? [["Takes no key", keyless.join(", ")]] : []),
     ...(mode === "" ? [] : [["What it does", mode]]), ...(relay.apart === null ? [] : [["Last apart from pi's own count", relay.apart]]),
   ])}${settingsTable(view, `Model relay of ${h.name}`, [setRow(view, { words: "Jobs get a token, not the key", now: RELAY_CHOICES.find(([word]) => word === relay.setting)[1], key: "PI_MODEL_RELAY", value: relay.setting, options })])}${absent
@@ -580,7 +580,7 @@ export function settingsHolds(view) {
     body: html`${settingLines([
       { name: "Job image", value: h.version ? `${h.version}${offer === null ? "" : `, and ${offer.to} is out`}` : h.image ?? null, own: true, href: "#p-whsc-f8" },
       { name: "Model keys", value: keys === null ? null : keys.length === 0 ? "none" : keys.length > 3 ? `${keys.slice(0, 3).join(", ")} and ${keys.length - 3} more` : keys.join(", "), own: keys !== null && keys.length > 0, href: "#p-whsc-f8" },
-      { name: "Its relay", value: relay === null ? null : relayStateText(relay), href: "#p-whsc-f8" },
+      { name: "Its relay", value: relay === null ? null : relayStateText(relay, h), href: "#p-whsc-f8" },
       { name: "Jobs go through the proxy", value: fence.now === null ? null : `${fence.now === "0" ? "no" : "yes"}${fence.later ? ", its .env has changed" : ""}`, own: fence.now === "0", href: "#p-whsc-f7" },
       { name: "Terminal from here", value: unread ? null : set === null ? "not set" : set.target ? set.target : "this computer", own: set !== null, href: "#p-whsc-f5" },
       { name: "Metrics file", value: readOf(view).metrics === true ? "turn it on or off" : null, href: "#p-whsc-f6" },

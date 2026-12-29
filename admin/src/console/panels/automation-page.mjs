@@ -25,7 +25,7 @@ import { listed } from "../../words.mjs";
 import { countedCredentials } from "@edgehero/pi-dispatch/job-credentials-record";
 import { hrefOf } from "../addresses.mjs";
 import { heldInShort } from "../credential-words.mjs";
-import { jobsHold } from "../held-by-jobs.mjs";
+import { jobsHold, machinesInPart, nobodyRuns } from "../held-by-jobs.mjs";
 import { poolTitleOf } from "../pool-mix.mjs";
 import { rowPoolTitle } from "../pool-named.mjs";
 import { html } from "../html.mjs";
@@ -75,7 +75,6 @@ export const AUTOMATION_WORDS = Object.freeze({
   deliveredMain: "Its runs test main and change nothing, so they deliver no pull request. What they found is on main's own card.",
   deliveredFolder: "Its runs work in a folder, not on a forge, so what they delivered is on each task and is not counted here.",
   holdTitle: "What its jobs hold",
-  holdUnknown: "not known: no live machine would run it",
   holdLast: "What its last run held",
   holdNote: "What a job would hold if it started now. What its jobs get is under History.",
   holdTile: "What its agent guarantees",
@@ -623,10 +622,10 @@ export function deliveredBody(view, t) {
 /** What a job of it would hold now (issue #1311), and its newest run that says what it held, behind its line. */
 export function holdBody(view, t) {
   const w = AUTOMATION_WORDS;
-  const holds = jobsHold({ ...t, index: view.query.index }, view.data?.snapshot);
+  const holds = jobsHold({ ...t, index: view.query.index }, view.data?.snapshot), unknown = `not known: ${nobodyRuns(view.data?.snapshot)}`;
   const last = list(view.data?.triggerDetail?.history).find((r) => countedCredentials(r?.credentials) !== null);
-  const rows = [["Model", holds.model ?? w.holdUnknown], ["Forge", holds.forge ?? w.holdUnknown], ["Secrets", holds.secrets], ...(last ? [[w.holdLast, html`${heldInShort(countedCredentials(last.credentials))}, ${runLink(last.jobId)}`]] : [])];
-  return { small: holds.model === null || holds.model === undefined ? "not known now" : holds.secrets, body: html`${facts(rows)}<p class="wf-sys__l">${w.holdNote} <a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a></p>` };
+  const rows = [["Model", holds.model ?? unknown], ["Forge", holds.forge ?? unknown], ["Secrets", holds.secrets], ...(last ? [[w.holdLast, html`${heldInShort(countedCredentials(last.credentials))}, ${runLink(last.jobId)}`]] : [])];
+  return { small: holds.model === null || holds.model === undefined ? "not known now" : holds.secrets, body: html`${facts(rows)}<p class="wf-sys__l">${w.holdNote} <a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a></p>${machinesInPart(view.data?.snapshot) ? html`<p class="wf-sys__l">Not every machine could be read, so another may give it something else.</p>` : null}` };
 }
 
 // ---- a schedule's machines ----------------------------------------------------------------------------------------------------

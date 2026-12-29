@@ -1208,6 +1208,9 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   of the request. Several workers, a set of questions and a request told twice make one run of it. A request a council may still answer
   is held until the council leaves it to its person. What it leaves out stays left out: completions, refusals before spend, a drafted or
   withdrawn question. Still no transport. Unset, the worker builds nothing and behaves as before.
+- **AMENDED 2026-12-29 (#1717)**: an operator may turn either command off for the whole deployment, from Settings, and on again
+  (`INT-NOTIFY-SWITCH`). Both are on until then. What happens while one is off is not told later, a switch nobody can read is on, and the page
+  names each machine whose worker does not listen to it.
 - **Why**: the cheap failures announce themselves (every pre-spend refusal comments) while the expensive
   ones -- the only ones that already cost a container and tokens -- were the silent ones, visible only in
   a worker log nothing tails. A hook with id-only argv is the entire notification feature; a transport
@@ -3421,6 +3424,32 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - What is not built is not on the page and nothing says so: a repaired fault's line and Run it again (#1724).
   - Acceptance: `admin/test/console-system.test.mjs`, `console-fleet-pages.test.mjs`, `console-network.test.mjs`, `console-unread-fleet.test.mjs`,
     `console-addresses.test.mjs`, the goldens and the six cards' ledgers.
+- **AMENDED 2026-12-29 (#1717, part of #1675), Settings, Connections, what jobs hold and Ask pi, calm.** `/settings`, `/settings/connections`, `/settings/credentials` and `/chat`
+  shall be drawn as the WorkSettingsCalm, WorkConnectionsCalm, WorkCredentialsCalm and WorkAssistantCalm cards draw them, at the addresses they had, and the subscriptions and the
+  MCP servers at addresses of their own, `/settings/connections/subscriptions` (WorkLoginsCalm) and `/settings/connections/mcp` (WorkMcpSignInCalm). What the older bullets ask of
+  these pages holds; what this one changes is where it stands and in which panel, by the same two levels as System and Fleet's pages (a line, and what it stands for behind it):
+  - **Settings**: Connected (`p-wsec-con`), Kept safe (`p-wsec-safe`), When it tells you (`p-wsec-tell`), How it works for you (`p-wsec-gen`), Tools pi can use (`p-wsec-tools`) and The rest
+    of it (`p-wsec-rest`). The part something is wrong in shall lead. A backup, a sign-in or an audit log that was not read shall say so, never none and never fine, and so shall machines that were not read, or not all of them. A login is signed out only where a sign-in is what it wants. The line of the audit
+    log is an operator's alone, as its page is. The deployment's own settings, pause windows and scoped limits stand at `/settings/defaults` (page `settings-defaults`).
+  - **When it tells you** has two switches for the whole deployment, `notify-off` and `notify-on` (`REQ-OPERATOR-CONSOLE-ACTIONS`). It shall name a machine without a script, and one whose worker does
+    not hear the switches yet.
+  - **Its search** (`p-wsec-find`, `?q=`) shall find a setting of the deployment, a project or an automation by the name a person reads or by its key, with its value now and a link to where it is changed. A folder's path is
+    in no search. Each role shall find what it may already open and no more: an agent's holds no setting of the deployment and nothing of a project. A value that is set and not shown says that, and one that
+    was not read says it is not known.
+  - **Connections**: what is wrong first (`p-wcc-look`), Subscriptions (`p-wcc-subs`), Where the code is (`p-wcc-forge`), Model keys (`p-wcc-keys`), Of your own (`p-wcc-own`) and The rest of it
+    (`p-wcc-rest`). Each form and table stands behind its line. A key or a token shall still be sealed in the browser to one machine, in the form it had.
+  - **Subscriptions**: each login with its limits and who uses it (`p-wlgc-each`), which work uses which (`p-wlgc-who`) and what happens when one is full (`p-wlgc-full`). A viewer and an agent shall read
+    a login's id at most, as before.
+  - **MCP servers**: the ones that need a sign-in (`p-wmcc-need`, only while there is one; a server shall have its box there or, where there is no room, in full, and never in neither), which jobs get which server (`p-wmcc-all`), who holds a sign-in (`p-wmcc-how`) and what happens before a job
+    starts (`p-wmcc-then`).
+  - **What jobs hold**: what needs a look (`p-wcrc-look`), what each automation's jobs would hold for the model, for the code and as secrets, and whether it ends with the job (`p-wcrc-hold`), each
+    relay (`p-wcrc-relay`) and the tokens of the last 24 hours (`p-wcrc-ended`). A token whose end is not recorded shall be counted apart.
+  - **Ask pi**: the conversations (`p-wapc-list`), the one that is open (`p-wapc-chat`) and the Assistant's state, its money of today, its model and its machine (`p-wapc-about`). Its rules and what this
+    conversation spent stand behind lines. For a viewer the rules are the page, and nothing of a conversation is read for them. The money of today shall say "at least" where a part of it is only
+    set aside, and shall have no bar where it was not read.
+  - A link to a panel of an older form of these pages, by its anchor, shall land on what took its part (`OLD_PAGE_ANCHORS`), and an address that opened a form on `/settings` on `/settings/defaults`.
+  - Acceptance: `admin/test/settings-front.test.mjs`, `assistant-page.test.mjs`, `console-config-pages.test.mjs`, `mcp-sign-ins.test.mjs`, `logins-view.test.mjs`, `console-chat-page.test.mjs`,
+    `console-addresses.test.mjs`, `worker/test/notify-switch.test.mjs`, the goldens and the six cards' ledgers.
 - **AMENDED 2026-12-28 (#1716, part of #1675), Spend and Change models, calm.** `/spend`, `/spend/breakdown`, `/spend/budget-split`, `/spend/capacity` and
   `/spend/models/edit` shall be drawn as the WorkSpendCalm, WorkSpendBreakdownCalm, WorkSpendSplitCalm, WorkSpendCapacityCalm and WorkModelsEditCalm cards draw them, at the
   addresses they had. What item (e) below and the Models bullets ask of these pages holds; what this one changes is where it stands and in which panel, by the same two
@@ -6715,6 +6744,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     fleet is upgraded, and where what waits could not be read. A job that went shall not run on both machines, the same delivery sent again shall start nothing, the next event for the same work shall join it for as long as it would have, and a move cut short shall be
     finished by that machine's worker within a minute or by the next move (`DES-MACHINE-LEAVES-NOTHING-UNREAD`). No Undo.
     Acceptance: `worker/test/machine-moves.integration.test.mjs`, `console-actions.test.mjs`.
+  - **AMENDED 2026-12-29 (#1717): `notify-off` and `notify-on`** (`kind`: `failure` or `needs`), not destructive, done by the console itself and a person's alone: whether the machines' scripts of that kind run
+    at all (`INT-NOTIFY-SWITCH`). Each applies at once, since it starts, stops and spends nothing. Its plan shall say that no machine runs its script for it and that what happens meanwhile is not told later. One that is so already is refused. Undo is the other one.
+    Acceptance: `console-actions.test.mjs`, `lost-answers.valkey.test.mjs`.
   - `host-name` (`host`): this console's own machine, which has no `PI_WORKER_NAME`, gets the name it goes by already, through the setup
     child (`--host-setup`); refused for any other machine, and for one that has a name.
   - `valkey-listen` (`address`, empty for 127.0.0.1 alone), destructive, with an Undo: only in a console on Valkey's own machine, through the
@@ -18494,3 +18526,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-29 (#1768, the width check in two halves) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the width check has a job of its own, in two parts, and the required check passes only where the suite, the browsers and both parts did. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: that job, and what a part measures. Nothing is measured less. |
 | 2026-12-28 (#1721, Home > Timeline from its calm card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: `/timeline` is the WorkRunTimelineCalm card, a bar a run with its task's title, a length of 7 days, the picked bar, why the next ones wait, and the browser of every run behind A time of your own. |
 | 2026-12-28 (#1721, a calmer Set up and first Home) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: the two pages are the WorkSetupSteps and WorkFirstHome cards; Setup leads with one next step, and the services, doctor, a first automation, the GitHub App and the terminal's commands are each behind one line. |
+| 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings with its search, Connections, Subscriptions, MCP servers, What jobs hold and Ask pi from their calm cards, and Defaults for every job at an address of its own. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `notify-off` and `notify-on`. **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: either command can be off for the whole deployment. `REQ-FLEET-CHAT` UNCHANGED, checked: what the Assistant may do, and who may talk to it. |

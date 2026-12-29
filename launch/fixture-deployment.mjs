@@ -514,6 +514,7 @@ export function hostRows({ liveJobsOf, liveJobsFields, version, hostBackendsFiel
 				jobsMore: live.jobsMore,
 				// Issue #1293: each worker answers host requests and runs the settings its `.env` says, as start.mjs publishes it.
 				hostRequests: "1",
+				notifySwitch: "1",
 				restartNeeded: "[]",
 				// A caller without the writer (one from before #712) publishes no `backends`, as an older worker would.
 				...(hostBackendsField ? { backends: hostBackendsField(VENUES[name]) } : {}),

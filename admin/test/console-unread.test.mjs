@@ -230,7 +230,7 @@ test("/settings/defaults with no snapshot: what the files hold, once why no chan
   assert.match(words, /acme\/web 10 jobs a day/);
   // Issue #1073: why, in the words of the cause, above everything it holds for.
   assert.equal(words.split("Valkey could not be read, so this shows what the file holds and offers no change.").length - 1, 1);
-  assert.ok(page.indexOf("offers no change") < page.indexOf('id="p-wdfc-xall"'));
+  assert.ok(page.indexOf("offers no change") < page.indexOf("maxCostUsd") && page.indexOf("offers no change") < page.indexOf('id="p-wdfc-xall"'));
   assert.ok(!page.includes('data-action="') && !/[?&](?:change|window|limit)=/.test(page), "no change is offered");
   // No file views at all: each card says it could not be read, and none is called empty or given a default.
   const data = await loadPageData("settings-defaults", {}, { now: () => NOW, fleet: { snapshot: async () => { throw new Error("down"); } } });

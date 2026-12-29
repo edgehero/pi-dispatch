@@ -1956,7 +1956,7 @@ What to do: allow the registry in the egress allowlist, or install the server in
 
 The trigger names an MCP server its host signs in to, and nobody is signed in to it. Nothing was spent.
 
-What to do: sign in on the console's Connections page, or run `pi-dispatch mcp login <server>` on the host that keeps the
+What to do: sign in on the console's MCP servers page, or run `pi-dispatch mcp login <server>` on the host that keeps the
 sign-in. See [mcp.md](mcp.md#sign-in-to-a-server).
 
 ### mcp-sign-in-ended

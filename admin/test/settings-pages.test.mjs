@@ -89,7 +89,7 @@ test("a file of windows or limits that could not be read says so, and says nothi
 });
 
 test("Connections: a machine's folders are said as not read where they were not, and as set where only that is known", async () => {
-  const folders = async (more) => words(rowOf(panel(await drawSettings("connections", "", { answers: { build3: { ...BUILD3_SETTINGS, env: {}, set: [], unread: [], ...more } } }), "p-wce-folders"), "build3"));
+  const folders = async (more) => words(rowOf(panel(await drawSettings("connections", "", { answers: { build3: { ...BUILD3_SETTINGS, env: {}, set: [], unread: [], ...more } } }), "p-wcc-folders"), "build3"));
   assert.match(await folders({ unread: ["PI_DISPATCH_RUN_ROOTS"] }), /not read/);
   assert.match(await folders({ set: ["PI_DISPATCH_RUN_ROOTS"] }), /set, not shown/);
   assert.match(await folders({}), /none/);
@@ -135,22 +135,22 @@ test("Notifications: the script for what waits for you stands beside the failure
 });
 
 test("Connections: one form at a time, on the machine that was asked; a global file that holds a secret is not shown", async () => {
-  const forge = panel(await drawSettings("connections", "forge=forgejo&host=build3"), "p-wce-forge");
+  const forge = panel(await drawSettings("connections", "forge=forgejo&host=build3"), "p-wcc-gitlab");
   const connect = forge.querySelector("form[data-action]");
   assert.equal(connect.querySelector('[name="host"]').getAttribute("value") ?? connect.querySelector('[name="host"] option[selected]')?.getAttribute("value"), "build3");
   assert.equal(connect.querySelectorAll('input[type="password"]').every((i) => (i.getAttribute("value") ?? "") === ""), true);
   // This console's own machine says its folders as the one that answered does, and one that did neither is not read.
-  const folders = panel(await drawSettings("connections"), "p-wce-folders");
+  const folders = panel(await drawSettings("connections"), "p-wcc-folders");
   assert.match(words(rowOf(folders, "mini1")), /\/srv\/work/);
-  const endpoint = panel(await drawSettings("connections", "endpoint=model.ollama-mini2"), "p-wce-endpoint");
+  const endpoint = panel(await drawSettings("connections", "endpoint=model.ollama-mini2"), "p-wcc-endform");
   assert.ok(forms(endpoint).some((a) => /endpoint-set$/.test(a)), forms(endpoint).join(", "));
-  const global = panel(await drawSettings("connections", "", { globalFiles: GLOBAL_FILES }), "p-wce-global");
+  const global = panel(await drawSettings("connections", "", { globalFiles: GLOBAL_FILES }), "p-wcc-global");
   assert.match(words(global), /release-notes/);
-  const held = panel(await drawSettings("connections", "file=skill.release-notes", { globalFiles: GLOBAL_FILES }), "p-wce-file");
+  const held = panel(await drawSettings("connections", "file=skill.release-notes", { globalFiles: GLOBAL_FILES }), "p-wcc-file");
   assert.equal(held.querySelector("textarea") === null || held.querySelector("textarea").textContent === "", true, "its text stays on the machine");
   for (const query of ["forge=forgejo", "endpoint=model.ollama-mini2", "file=skill.triage"]) {
     const html = await drawSettings("connections", query, { role: "viewer", globalFiles: GLOBAL_FILES });
-    for (const id of ["p-wce-forge", "p-wce-endpoint", "p-wce-file"]) { const el = parseDocument(html).getElementById(id); if (el) assert.deepEqual(forms(el), [], `${query}: ${id}`); }
+    for (const id of ["p-wcc-gitlab", "p-wcc-endform", "p-wcc-file"]) { const el = parseDocument(html).getElementById(id); if (el) assert.deepEqual(forms(el), [], `${query}: ${id}`); }
   }
 });
 
@@ -182,7 +182,7 @@ test("each page of Settings takes only its own parameters, and refuses a value i
   const ask = (page, query) => parsePageQuery(page, new URLSearchParams(query));
   assert.deepEqual({ ...ask("settings-defaults", "host=build3&window=add").query }, { host: "build3", window: "add" });
   assert.deepEqual({ ...ask("connections", "forge=gitlab&host=build3").query }, { host: "build3", forge: "gitlab" });
-  for (const [page, query] of [["settings-defaults", "host=../x"], ["settings-defaults", "change=a-b"], ["settings-defaults", "window=0"], ["settings-defaults", "limit=all"], ["settings-notifications", "window=1"], ["settings-integrations", "add=../x"], ["connections", "forge=github.evil"], ["connections", "endpoint=model./etc"], ["connections", "file=skill.../x"], ["settings-backup", "host=mini1"]]) {
+  for (const [page, query] of [["config", "host=build3"], ["config", `q=${"x".repeat(201)}`], ["settings-defaults", "host=../x"], ["settings-defaults", "change=a-b"], ["settings-defaults", "window=0"], ["settings-defaults", "limit=all"], ["settings-notifications", "window=1"], ["settings-integrations", "add=../x"], ["connections", "forge=github.evil"], ["connections", "endpoint=model./etc"], ["connections", "file=skill.../x"], ["settings-backup", "host=mini1"]]) {
     const { refusal } = ask(page, query);
     assert.ok(refusal, `${page}?${query}`);
     assert.ok(!refusal.includes(query.split("=")[1]) || /^(?:1|0|all|mini1)$/.test(query.split("=")[1]), `${page}?${query}: ${refusal}`);
@@ -191,7 +191,7 @@ test("each page of Settings takes only its own parameters, and refuses a value i
 
 test("Times: Exact is a choice of this browser alone, written once, never read by the script, and it changes the page at once", async () => {
   const html = await drawSettings("config");
-  assert.equal(panel(html, "p-wse-general").querySelector("[data-times-choice]").hidden, true, "without the script the row is not there");
+  for (const id of ["p-wsec-gen", "p-wse-general"]) assert.equal(panel(html, id).querySelector("[data-times-choice]").hidden, true, "without the script the row is not there");
   // One of each beside the row: how long something waits stays a length, whatever is chosen.
   const waited = '<time id="long" datetime="2026-10-08T06:02:08.000Z" data-time="wait">9h 37m</time><time id="when" datetime="2026-10-08T06:02:08.000Z" data-time="ago">9h ago</time></main>';
   const w = runConsoleScript(CONSOLE_SCRIPT, html.replace("</main>", () => waited), { url: "/settings" });
@@ -203,12 +203,15 @@ test("Times: Exact is a choice of this browser alone, written once, never read b
   assert.deepEqual([ago.getAttribute("aria-pressed"), exact.getAttribute("aria-pressed")], ["false", "true"]);
   assert.match(w.document.querySelector("#when").textContent, /^2026-10-08 /);
   assert.doesNotMatch(w.document.querySelector("#long").textContent, /2026|:/);
+  // The page draws the choice twice, on its card and behind "All of them": both say the same, and either one is a choice.
+  const other = w.document.querySelectorAll("[data-times-choice]")[1];
+  assert.equal(other.hidden, false); assert.equal(other.querySelector('[data-times="exact"]').getAttribute("aria-pressed"), "true");
   ago.click();
   assert.deepEqual(w.document.cookies, [`${TIMES_COOKIE}=exact; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE_SEC}; SameSite=Lax`, `${TIMES_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`]);
 });
 
 test("an agent's and a viewer's copy of what was read draws every page of Settings, on this machine and on another, with no form on it", async () => {
-  for (const role of ["agent", "viewer"]) for (const name of ["config", "settings-defaults", "settings-notifications", "settings-integrations", "settings-credentials", "connections", "secrets", ...(role === "viewer" ? ["devices"] : []), "updates", "settings-backup"]) for (const query of ["settings-defaults", "connections"].includes(name) ? ["", "host=build3"] : [""]) {
+  for (const role of ["agent", "viewer"]) for (const name of ["config", "settings-defaults", "settings-notifications", "settings-integrations", "settings-credentials", "connections", "connections-subscriptions", "connections-mcp", "secrets", ...(role === "viewer" ? ["devices"] : []), "updates", "settings-backup"]) for (const query of ["settings-defaults", "connections"].includes(name) ? ["", "host=build3"] : [""]) {
     const html = await drawSettings(name, query, { role });
     const main = parseDocument(html).querySelector("main");
     assert.deepEqual(forms(main), [], `${role} ${name} ${query}`);

@@ -1,6 +1,6 @@
 Ask pi, calm: a talk, and what it wants to change.
 
-**Planned (#1675).** Not built. It takes the place of WorkAssistantPage once it is, on the same address, and that card goes.
+**Built (#1717, part of #1675).** It took the place of WorkAssistantPage, on the same address. Its rules, and how it is built, are behind Which ones. For a viewer they are the page, since a talk is for operators alone.
 
 **How a person uses it.**
 - **The conversation** is in the middle. What pi proposes is a purple part in it with its button, and nothing changes before that.
@@ -10,7 +10,7 @@ Ask pi, calm: a talk, and what it wants to change.
 
 **Panels.** `p-wapc-list`, `p-wapc-chat`, `p-wapc-about`, `p-wapc-whole`, `p-wapc-over`, `p-wapc-rail`, `p-wapc-conv`, `p-wapc-state`, `p-wapc-never`, `p-wapc-who`, `p-wapc-on`, `p-wapc-setting`, `p-wapc-states`, `p-wapc-built`, `p-wapc-lists`.
 
-**The server provides.** What WorkAssistantPage has today.
+**The server provides.** As before: the conversations of the person who is signed in, the Assistant's state, its hold of a day and what it spent of it.
 
 **Why it works this way.** Twelve parts explained how it works beside the talk itself.
 

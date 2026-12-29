@@ -1071,7 +1071,7 @@ export function needsItemsOf(need, view, projects) {
       items.push({ ...row, kind: "wait-unclear", trigger: w.trigger, say: `answers its wait check unreadably, ${count(w.streak)} times in a row`, rowHref: page, ref: name, title: `${name} answers its wait check unreadably; ${jobs}`, why: NEED_WHY["wait-unclear"], todo: "fix its wait check, or what it reads", acts: ui.btn({ href: page ?? `${hrefTo(view, "system")}#wl-check`, kind: ["sm"], icon: "chev-r", label: page === null ? "See it in line" : "Open the trigger" }), after: page === null ? null : "Its wait check is changed on the trigger's page." });
       continue;
     }
-    const page = hrefTo(view, "connections");
+    const page = hrefTo(view, "connections-subscriptions");
     // An agent reads the kind; a person the connection's id, as Connections names it.
     // Issue #1605: an operator the name a person gave it, and its machine where another machine keeps a login of that id.
     const login = typeof w.id !== "string" ? null : loginAt(view, w.id, w.host);
@@ -1081,11 +1081,11 @@ export function needsItemsOf(need, view, projects) {
     const by = Number.isSafeInteger(w.endsAt) ? ` by ${dayText(w.endsAt, view.now)}, or ${w.count === 1 ? "its job ends" : "its first job ends"}` : "";
     if (w.kind === "included-credit") {
       // Issue #1606: a run that started on its plan's credit is held to it, and what closed that credit is a person's to put right.
-      items.push({ ...row, kind: "included-credit", say: `Its included credit needs a person${by}`, rowHref: page === null ? null : `${page}#p-wpc-each`, ref: name, title: `${login === null ? "A subscription's" : `${login}'s`} included credit needs a person${day}; ${jobs}`, why: NEED_WHY["included-credit"], todo: "put its credit right on Connections: its key, or what was spent", after: ends, acts: page === null ? null : ui.btn({ href: `${page}#p-wpc-each`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+      items.push({ ...row, kind: "included-credit", say: `Its included credit needs a person${by}`, rowHref: page === null ? null : `${page}#p-wlgc-credit`, ref: name, title: `${login === null ? "A subscription's" : `${login}'s`} included credit needs a person${day}; ${jobs}`, why: NEED_WHY["included-credit"], todo: "put its credit right under Subscriptions: its key, or what was spent", after: ends, acts: page === null ? null : ui.btn({ href: `${page}#p-wlgc-credit`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
       continue;
     }
     const words = w.kind === "subscription-used" ? `used up six hours or more, no reset known; ${jobs}` : `needs signing in again${day}; ${jobs}`;
-    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : `Needs signing in again${by}`, rowHref: page === null ? null : `${page}#p-wce-subs`, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again on Connections", after: w.kind === "subscription-used" ? null : ends === null ? "Signing in happens on Connections." : html`Signing in happens on Connections. ${ends}`, acts: page === null ? null : ui.btn({ href: `${page}#p-wce-subs`, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
+    items.push({ ...row, kind: w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in", say: w.kind === "subscription-used" ? "No reset known, and its retest has passed" : `Needs signing in again${by}`, rowHref: page === null ? null : page, ref: name, title: `${name} ${words}`, why: NEED_WHY[w.kind === "subscription-used" ? "subscription-used" : "subscription-sign-in"], todo: w.kind === "subscription-used" ? "run its jobs on another connection, or wait for it to reset" : "sign in again under Subscriptions", after: w.kind === "subscription-used" ? null : ends === null ? "Signing in happens under Subscriptions." : html`Signing in happens under Subscriptions. ${ends}`, acts: page === null ? null : ui.btn({ href: page, kind: ["sm"], icon: "chev-r", label: "Open Connections" }) });
   }
   // Issue #1136: a resident that needs a person. Over a crash loop's or an exit 2's stored pause its fix is Resume, the
   // residents page's own action, whose preview says what it starts and refuses while the kill switch holds it (#1356:

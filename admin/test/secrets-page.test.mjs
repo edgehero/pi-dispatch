@@ -163,7 +163,7 @@ test("Role separation, trigger/project/run links and bundle facts are server-sid
 
 test("An undeclared profile never claims its resolver is declared in the .env", () => {
   const row = (v) => parseDocument(String(page({ title: "Secrets", name: "secrets", body: secretsProfiles(ctxOf(v)) }))).querySelectorAll("tr").find((r) => r.querySelector(".code")?.textContent === "default");
-  // Issue #1293 (PR 5): where it is declared is said by where it is changed, its key under Settings, General, never "in the .env".
+  // Issue #1293 (PR 5): where it is declared is said by where it is changed, its key under Settings, never "in the .env".
   assert.match(row(secretsView(fixture())).textContent, /PI_SECRET_PROFILES in Settings/);
   const missing = secretsView(fixture({ PI_SECRET_PROFILES: "" }));
   assert.equal(missing.profiles.find((p) => p.name === "default").source, "undeclared");

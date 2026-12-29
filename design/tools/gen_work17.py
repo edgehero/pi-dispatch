@@ -66,7 +66,7 @@ def fault_page():
         ["<b>Two of these</b>", "jobs that need both", "jobs that need one of them. They show which one it is"]]), id_="p-wfl-share")
     set_ = wcard("When it steps in", '<ul class="setl">' + swrow("Stop for one fault", "On from the start. It can only spend less") + '</ul><div class="wdk-set">' + "".join(
         f'<label class="field"><span class="field__l">{l}</span><input class="input" type="number" value="{v}"></label>' for l, v in [("The same fault, in a row", 3), ("First try after, minutes", 30), ("Then a try every, minutes", 60)]) + "</div>" +
-        acts(btn("Preview the change", "", "eye")), id_="p-wfl-set", sub="Settings, General")
+        acts(btn("Preview the change", "", "eye")), id_="p-wfl-set", sub="Settings, Defaults")
     where = wcard("Where else it shows", '<ul class="wq-lines">' + pline("attention", "Home", f"{WAIT} tasks wait for one fault on mini1", "One line, with this request behind it.") +
                   pline("idle", "Board", "In line, with what it waits for", "The tasks keep their lane. None moves to Needs you.") +
                   pline("idle", "The issue", "One comment", "It says that the task waits and goes on by itself. It is edited when it does.") + "</ul>", id_="p-wfl-where")

@@ -48,10 +48,12 @@ const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker
 
 /** How often a worker looks for a move of its own jobs that was cut short. */
 const MOVES_LOOK_MS = 60_000;
+/** A look that has not ended by then got no answer, and holds the next one back no longer. */
+const MOVES_HUNG_MS = 5 * 60_000;
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined, movesLookMs = MOVES_LOOK_MS }) {
+export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined, movesLookMs = MOVES_LOOK_MS, movesHungMs = MOVES_HUNG_MS }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -157,7 +159,14 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 	};
 	let finishing = null, moves = null;
 	/** Issue #1715: a move of its jobs in line that was cut short is finished here. A look that fails is the next one's: it says nothing to a person. */
-	const lookAtMoves = () => { finishMoves(redis, host, { open }).then((n) => { if (n > 0) log("jobs_move_finished", { jobs: n }); }).catch(() => {}); };
+	// One look at a time: over a slow Valkey a second one would do the same work beside it, and say it twice.
+	// One that never gets an answer must not end them all: the job it is about reads as over here, so its work could be started again.
+	let looking = null;
+	const lookAtMoves = () => {
+		if (looking !== null && performance.now() - looking.at < movesHungMs) return;
+		const mine = looking = { at: performance.now() };
+		finishMoves(redis, host, { open }).then((n) => { if (n > 0) log("jobs_move_finished", { jobs: n }); }).catch(() => {}).finally(() => { if (looking === mine) looking = null; });
+	};
 	return {
 		operations,
 		changing: () => { const got = under(); return got.unread === true || got.journal !== null; },

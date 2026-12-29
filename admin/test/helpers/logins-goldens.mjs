@@ -1,5 +1,5 @@
 /**
- * The Connections page with several logins of one provider and the credit their plans include (issues #1605 and #1606): each state a person
+ * Connections > Subscriptions with several logins of one provider and the credit their plans include (issues #1605 and #1606): each state a person
  * can meet, and who reads what in it. Drawn from the fixture's published status through the real load, view and render.
  */
 import assert from "node:assert/strict";
@@ -8,17 +8,19 @@ import { creditFixture, loginsFixture, loginsWork } from "./logins-fixture.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 
+const noneWait = () => ({ at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false });
+
 /** The page's HTML. `logins` changes the published status, `work` the snapshot; `text: null` is an operator's read that failed. */
-export async function drawLogins({ role = "operator", readOnly = false, logins = () => {}, work = () => {}, text = undefined, page = "connections", query = "", deps = {} } = {}) {
+export async function drawLogins({ role = "operator", readOnly = false, logins = () => {}, work = () => {}, text = undefined, page = "connections-subscriptions", query = "", titles = null, deps = {} } = {}) {
   const parsed = parsePageQuery(page, query);
   assert.ok(!parsed.refusal, `${page}: fixture query is valid`);
   const published = loginsFixture(NOW, logins);
   // Imported here: that module lists these states among its own.
   const { consoleConnectionsFixture } = await import("./configuration-goldens.mjs");
   let snapshot;
-  const connections = await consoleConnectionsFixture(NOW, { change: (s) => { loginsWork(s); s.subscriptionAuth = published.status; s.parked = []; s.doctorSelf = "mini1"; work(s); snapshot = s; } });
+  const connections = await consoleConnectionsFixture(NOW, { change: (s) => { loginsWork(s); s.subscriptionAuth = published.status; s.parked = []; s.doctorSelf = "mini1"; s.waiting = noneWait(); work(s); snapshot = s; } });
   const data = await loadPageData(page, parsed.query, {
-    now: () => NOW, env: {}, consoleVersion: "5.9.0", fleet: { snapshot: async () => snapshot, parkedCount: async () => 0 },
+    now: () => NOW, env: {}, consoleVersion: "5.9.0", fleet: { snapshot: async () => snapshot, parkedCount: async () => 0, workTitles: async () => ({ titles: titles ?? {}, openedBy: {} }) },
     loginText: async () => (text === undefined ? published.text : text), connections: async () => connections,
     setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }), ...deps,
   }, { role, readOnly });
@@ -57,7 +59,33 @@ const both = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropi
 const closed = (s, { row, now }) => { row("claude-team").credit = creditFixture(now, { closed: "provider-closed", spent: 91_200_000, reserved: 0, left: 8_800_000 }); row("claude-own").credit = creditFixture(now, { closed: "refused-for-now", opens: now + 40 * 60_000 }); row("chatgpt-main").credit = creditFixture(now, { spent: null, reserved: null, left: null, before: null, sure: null, start: null, end: null, closed: "count-unknown", opens: null }); };
 const noWork = (s) => { s.triggers = { triggers: [] }; s.projects = { missing: true }; };
 
+/** The WorkLoginsCalm card's own morning: one job waits for the full login, and what a job reads when nobody could tell which wait. */
+const calmWork = (s) => {
+  s.waiting = { at: NOW, rows: [{ jobId: "gh-api-41", item: "github:acme/api#41", queue: "pi-jobs", project: "api", why: "subscription-quota", bucket: "check", known: true, connection: "claude-team", host: "mini1", resetAt: NOW + 80 * 60_000, dueAt: NOW + 300_000, queuedAt: NOW - 1_200_000, recordedAt: NOW - 60_000 }], scheduled: [], byBucket: { check: 1 }, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: false }], truncated: false };
+};
+const reserved = (s, { row }) => { row("claude-team").reservePercent = 90; row("claude-own").reservePercent = 90; row("claude-own").extraUsageCreditMicros = 2_000_000; };
+const calmTitles = Object.freeze({ "github:acme/api#41": "Exports fail in Safari" });
+
+/** Connections over the logins and the WorkMcpSignInCalm card's servers: one ended, one nobody signed in to yet. */
+const withServers = async (options) => {
+  const { mcpCalmSnapshot } = await import("./configuration-goldens.mjs"), held = {};
+  mcpCalmSnapshot(held);
+  const signIns = (name) => held.hostBudgets.find((h) => h.name === name)?.mcpSignIns ?? null;
+  return drawLogins({ page: "connections", ...options, work: (s) => { s.overlayMcp = held.overlayMcp; s.hostBudgets = s.hostBudgets.map((h) => ({ ...h, mcpSignIns: signIns(h.name) })); } });
+};
+
 export const LOGINS_DRAW = Object.freeze({
+  "connections-subscriptions-calm.operator": () => drawLogins({ work: calmWork, titles: calmTitles, logins: reserved }),
+  "connections-subscriptions-calm.viewer": () => drawLogins({ role: "viewer", work: calmWork, titles: calmTitles, logins: reserved }),
+  // The page over them, Connections (WorkConnectionsCalm): the card's morning, what each reader gets, and what no machine said.
+  "connections-calm.operator": () => withServers({ logins: reserved }),
+  "connections-calm.viewer": () => withServers({ role: "viewer", logins: reserved }),
+  "connections-calm-agent.viewer": () => drawLogins({ page: "connections", role: "agent" }),
+  "connections-calm-readonly.operator": () => drawLogins({ page: "connections", readOnly: true }),
+  "connections-calm-out.operator": () => drawLogins({ page: "connections", logins: (s, { row }) => { row("claude-own").state = "disconnected"; row("ultra-main").state = "reauth-required"; } }),
+  "connections-calm-twelve.operator": () => drawLogins({ page: "connections", logins: twelve }),
+  "connections-calm-unread.operator": () => drawLogins({ page: "connections", logins: (s) => { Object.assign(s, { state: "unavailable", partial: true, connections: [], hosts: undefined }); }, text: null }),
+  "connections-subscriptions-waits-unread.operator": () => drawLogins({ work: (s) => { s.waiting = { unreachable: true }; } }),
   "connections-logins.operator": () => drawLogins(),
   "connections-logins.viewer": () => drawLogins({ role: "viewer" }),
   "connections-logins-agent.viewer": () => drawLogins({ role: "agent" }),

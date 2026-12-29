@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
+import net from "node:net";
 import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { makeConsumerSupervisor } from "../src/consumer-supervision.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
@@ -201,25 +202,56 @@ test("a machine as `init` leaves it, with no PI_TRIGGERS_FILE and nothing bound,
 });
 
 test("its worker finishes a move that was cut short, at its start and again each minute, until it closes (#1715)", opts, async () => {
-	const m = await machine({ hold: true, over: { movesLookMs: 60 } }), there = makeQueue(parseConnection(url), { name: `${m.q.name}-other` });
+	const m = await machine({ hold: true, over: { movesLookMs: 3 } }), there = makeQueue(parseConnection(url), { name: `${m.q.name}-other` });
 	const cut = async (id) => {
 		await m.q.add("j", { kind: "github" }, { jobId: id });
 		await redis.hset(hostMovingKey(m.host), id, there.name);
 		await moveJobs(redis, m.q, async () => there, { stays: true });
 	};
 	const settled = async () => (await redis.exists(hostMovingKey(m.host))) === 0;
+	// The record goes first and the worker says it a moment later, so a look is over once it is said.
+	// It looks every 3 ms here, far sooner than a look is over: each move is still said once.
+	const said = () => m.logs.filter(([event]) => event === "jobs_move_finished").map(([, f]) => f.jobs);
 	let open = true;
 	try {
 		await cut(`${m.host}-1`);
 		m.wired.start();
-		await until(settled, "the look at its start");
+		await until(async () => (await settled()) && said().length === 1, "the look at its start");
 		await cut(`${m.host}-2`);
-		await until(settled, "a later look");
-		assert.deepEqual(m.logs.filter(([event]) => event === "jobs_move_finished").map(([, f]) => f.jobs), [1, 1]);
+		await until(async () => (await settled()) && said().length === 2, "a later look");
+		assert.deepEqual(said(), [1, 1]);
 		open = false;
 		await m.wired.close();
 		await cut(`${m.host}-3`);
 		await sleep(250);
 		assert.equal(await settled(), false);
 	} finally { await redis.del(hostMovingKey(m.host)); if (open) await m.wired.close(); await there.obliterate({ force: true }); await there.close(); await m.close(); }
+});
+
+test("a look for a move that was cut short and never gets an answer does not hold back the later ones (#1715)", opts, async () => {
+	// In front of Valkey: what the first look's connection says is kept, and only passed on at `release`.
+	const real = parseConnection(url), waiting = [];
+	const slow = net.createServer((socket) => { socket.on("error", () => {}); socket.pause(); waiting.push(socket); });
+	await new Promise((resolve) => slow.listen(0, "127.0.0.1", resolve));
+	const release = () => { for (const socket of waiting.splice(0)) { const to = net.connect(real.port, real.host ?? "127.0.0.1"); to.on("error", () => {}); socket.pipe(to).pipe(socket); } };
+	let asked = 0;
+	const connection = () => ((asked += 1) === 1 ? { ...real, host: "127.0.0.1", port: slow.address().port } : real);
+	const m = await machine({ hold: true, over: { movesLookMs: 20, movesHungMs: 3000, connection } }), there = makeQueue(real, { name: `${m.q.name}-other` });
+	const id = `${m.host}-1`, looks = () => m.logs.filter(([event]) => event === "jobs_move_finished").length;
+	try {
+		await m.q.add("j", { kind: "github" }, { jobId: id });
+		await redis.hset(hostMovingKey(m.host), id, there.name);
+		await moveJobs(redis, m.q, async () => there, { stays: true });
+		asked = 0;
+		m.wired.start();
+		await until(() => waiting.length === 1, "the first look asks");
+		await sleep(200);
+		assert.deepEqual([asked, looks()], [1, 0], "held back while the first may still get its answer");
+		await until(() => looks() === 1, "a later look finished it");
+		assert.equal(await redis.exists(hostMovingKey(m.host)), 0);
+	} finally {
+		release();
+		await redis.del(hostMovingKey(m.host)); await m.wired.close(); await sleep(100); await there.obliterate({ force: true }); await there.close(); await m.close();
+		slow.close();
+	}
 });

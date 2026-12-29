@@ -39,6 +39,13 @@ test("the audit log has a sentence for every kind of write there is, and for no 
   }
 });
 
+test("a switched message is said by when it is told, and one of a later release without a name it does not have (#1717)", () => {
+  const did = (kind, target) => textOf(auditDidWords({ action: "write", kind, target, outcome: "ok" }).words);
+  assert.equal(did("notify-off", "failure"), "switched off what is told when a job fails");
+  assert.equal(did("notify-on", "needs"), "switched on what is told when something needs you");
+  assert.equal(did("notify-off", "moon"), "switched off a message");
+});
+
 test("a refusal, a failure and a write whose outcome nobody knows are each said as that", () => {
   const row = (over) => ({ action: "write", kind: "setting-set", target: "maxTurns", outcome: "ok", ...over });
   const plain = auditDidWords(row({}));

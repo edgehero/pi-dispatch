@@ -43,7 +43,7 @@ const changingNow = (view) => (stoppedHalfWay(view) ? null : leavingOf(view).cha
 const JOBS_HREF = Object.freeze({
   running: ["Jobs", () => hrefOf("jobs")], queued: ["Jobs", () => hrefOf("jobs")], pinned: ["Jobs", () => hrefOf("jobs")], retrying: ["Jobs", () => hrefOf("jobs")],
   resident: ["Always on", () => hrefOf("residents")], automation: ["Automations", () => hrefOf("automation")], sandbox: ["Sandboxes", () => hrefOf("sandboxes")],
-  approval: ["To do", () => hrefOf("parked")], question: ["To do", () => hrefOf("parked")], "folder-task": ["Tasks", () => hrefOf("tasks")], subscription: ["Connections", () => hrefOf("connections")], "mcp-sign-in": ["Connections", () => hrefOf("connections")],
+  approval: ["To do", () => hrefOf("parked")], question: ["To do", () => hrefOf("parked")], "folder-task": ["Tasks", () => hrefOf("tasks")], subscription: ["Subscriptions", () => hrefOf("connections-subscriptions")], "mcp-sign-in": ["MCP servers", () => hrefOf("connections-mcp")],
 });
 
 const OWN_FILE = "its own triggers file";
@@ -290,8 +290,8 @@ const LINES = Object.freeze({
     return ["box", `${several(count, "sandbox is", "sandboxes are")} kept there`, until.length === 0 || until.length < count ? "each goes at its own time" : Math.max(...until) <= view.now ? `its worker takes ${count === 1 ? "it" : "them"} away in its next sweep` : html`the last until ${clockHtml(Math.max(...until), view.now)}`, ["Let them go sooner", `${settingsHref(nameOf(view))}#p-whsc-f4`]];
   },
   recovery: ({ count }, view) => ["rerun", `${several(count, "run has", "runs have")} a checkpoint on it`, leavingOf(view).live === true ? `let ${count === 1 ? "it" : "each"} recover, or cancel it` : "it cannot recover any more", null],
-  subscription: ({ names, count }) => ["key", NAMED(names, count, "is signed in there", (n) => `${n} plans are signed in there`), "sign in where its work goes on first", ["Open Connections", hrefOf("connections")]],
-  "mcp-sign-in": ({ names, count }) => ["key", NAMED(names, count, "is signed in from there", (n) => `${n} MCP servers are signed in from there`), "sign in from another machine first", ["Open Connections", hrefOf("connections")]],
+  subscription: ({ names, count }) => ["key", NAMED(names, count, "is signed in there", (n) => `${n} plans are signed in there`), "sign in where its work goes on first", ["Open Subscriptions", hrefOf("connections-subscriptions")]],
+  "mcp-sign-in": ({ names, count }) => ["key", NAMED(names, count, "is signed in from there", (n) => `${n} MCP servers are signed in from there`), "sign in from another machine first", ["Open MCP servers", hrefOf("connections-mcp")]],
 });
 const OTHER_ICONS = Object.freeze({ retrying: "rerun", preparing: "box", recovery: "rerun", approval: "parked", question: "comment", "folder-task": "folder" });
 const lineOf = (row, view) => {

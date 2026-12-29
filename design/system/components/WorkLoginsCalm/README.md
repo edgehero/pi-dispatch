@@ -1,6 +1,6 @@
 Settings > Connections > Subscriptions, calm: which login has room, and which work is on it?
 
-**Planned (#1675).** Not built. It takes the place of WorkLogins once it is, on the same address, and that card goes.
+**Built (#1717, part of #1675).** It took the place of WorkLogins, on the same address. Its address is new: before, it was a part of Connections. A viewer reads that logins exist and never their names. The first place and the steps of a login that is signed out (`p-wlgc-out`, `p-wlgc-signin`, `p-wlgc-signed`) come with #1734.
 
 **How a person uses it.**
 - **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it. Who uses it stands in Which work uses which. The line on a bar is the reserve: from there only work you marked for it starts.
@@ -15,7 +15,7 @@ Settings > Connections > Subscriptions, calm: which login has room, and which wo
 
 **Panels.** `p-wlgc-each`, `p-wlgc-who`, `p-wlgc-full`, `p-wlgc-rest`, `p-wlgc-out`, `p-wlgc-signed`, `p-wlgc-signin`, `p-wlgc-all`, `p-wlgc-set`, `p-wlgc-next`, `p-wlgc-wait`, `p-wlgc-pool`, `p-wlgc-rules`, `p-wlgc-shows`, `p-wlgc-add`, `p-wlgc-states`, `p-wlgc-credit`, `p-wlgc-creditset`, `p-wlgc-creditstates`.
 
-**The server provides.** What WorkLogins has today.
+**The server provides.** As before: the connections with a given name, which one is the default, the login a project and an automation name, each login's windows and credit, and what waits for one.
 
 **Why it works this way.** Four logins had six buttons and a fold each, and eight more parts stood under them.
 

@@ -1,5 +1,5 @@
 /**
- * Issue #1364 (REQ-FLEET-CHAT, the WorkAssistant, WorkAssistantPage and WorkAssistantChanges cards): the Assistant as it is drawn,
+ * Issue #1364 (REQ-FLEET-CHAT, the WorkAssistant, WorkAssistantCalm and WorkAssistantChanges cards): the Assistant as it is drawn,
  * for the console's page and the browser bundle alike (`chat-tree.mjs`): a message, the line under an answer, a card for a change,
  * an answer or a question, the box, and what stands there when it does not run.
  *
@@ -10,13 +10,15 @@ import { answerLinks, toolPageLink, triesFor } from "./chat-next.mjs";
 import { consolePath, parseChatMarkdown } from "./chat-markdown.mjs";
 import {
   CHAT_ANSWER_DECISIONS, CHAT_ASK_CLOSED_WORDS, CHAT_ASK_ROLES_QUESTION, CHAT_FILL_FOOT, CHAT_FILL_LABEL, CHAT_FILL_TITLE, CHAT_NEEDS_CONFIRM, CHAT_OUTSIDE_LABEL, CHAT_READ_ONLY_CARD,
-  answerAskedBy, answerChoiceWords, cardKey, chatStateLine, chatViewHref, proposedViewOf, fillLine, fillLinkOf, messageSpent, messageView, proposalLine, setOpen, settledCards, spentWords,
+  answerAskedBy, answerChoiceWords, cardKey, chatMoneyOf, chatStateLine, chatViewHref, proposedViewOf, fillLine, fillLinkOf, messageSpent, messageView, proposalLine, setOpen, settledCards, spentWords,
 } from "./chat-parts.mjs";
 import { glyph, h } from "./chat-tree.mjs";
 
 export const CHAT_FOOT_WORDS = "Most changes wait for your Confirm. What an agent may do alone it does at once, and says so.";
 /** Where the rules stand: on the Assistant's own page, which a viewer reads too. */
 export const CHAT_RULES_HREF = "/chat#p-wac-marks";
+/** The conversations the list shows before "more": the page is a talk, and its list can hold 50. */
+export const CHAT_CONVS_SHOWN = 8;
 export const CHAT_PLACEHOLDER = "Ask pi, or describe a task";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -120,7 +122,7 @@ function card({ key, asked, mark, title, badge = "preview", rows, extra = null, 
     review ?? h("button", { type: "button", class: danger ? "btn btn--sm btn--confirm-danger" : "btn btn--sm btn--confirm", "data-chat-review": true }, "Review and confirm"),
     second === null ? null : second === "change" ? h("button", { type: "button", class: "btn btn--sm", "data-chat-change": true }, "Change") : h("button", { type: "button", class: "btn btn--sm", "data-chat-left": true }, "Not now"),
   ];
-  return h("div", { class: "as-card", "data-chat-ask": true, "data-chat-key": key, "data-asked-by": asked, ...attrs },
+  return h("div", { class: buttons.length > 0 && !no ? "as-card as-card--waits" : "as-card", "data-chat-ask": true, "data-chat-key": key, "data-asked-by": asked, ...attrs },
     h("div", { class: "as-card__h" }, glyph(settled !== null && !left ? "done" : no ? "attention" : mark), h("b", null, title), h("span", { class: "badge tone-idle" }, left ? "not now" : settled !== null ? endedBadge : no ? "refused" : badge)),
     left ? null : [rowsTree(rows), extra],
     buttons.length === 0 && said === null ? null : h("div", { class: "as-card__a" }, buttons, said === null ? null : h("span", { class: "muted", "data-chat-confirmed": settled !== null }, said)));
@@ -248,7 +250,7 @@ export function messageTree(message, { conv = null, person = null, now = null, c
     return notes.length === 0 ? null : h("li", { class: "as-pi" }, notes.map((p) => h("small", { class: "as-line", "data-chat-note": true }, p.text)));
   }
   const body = view.parts.map((part) => {
-    if (part.kind === "text") return wordsTree(part.text);
+    if (part.kind === "text") return h("div", { class: "as-w" }, wordsTree(part.text));
     if (part.kind === "note") return part.key === null ? h("p", { class: "muted" }, part.text) : null;
     if (part.kind !== "tool") return null;
     const key = cardKey(view.id, part);
@@ -269,22 +271,44 @@ export function messageTree(message, { conv = null, person = null, now = null, c
 export const threadTree = (messages, ctx) => messages.map((m) => messageTree(m, { ...ctx, settled: ctx.settled ?? settledCards(messages) })).filter((t) => t !== null);
 
 // ── Around them ─────────────────────────────────────────────────────────────────────────────────────────────────────
-/** The state under the Assistant's name: `Ready · $0.42 of its $3.00 today`. Its dot's tone and its words, or hidden where it was not read. */
-export function stateLineTree(state) {
+/**
+ * The state under the Assistant's name: `Ready · $0.42 of its $3.00 today`. Its dot's tone and its words, or hidden where it was not read.
+ * `money: false` leaves the amounts out, where `todayTree` stands beside it.
+ */
+export function stateLineTree(state, { money = true } = {}) {
   const line = chatStateLine(state);
-  if (line === null) return h("small", { "data-chat-state": true, hidden: true });
-  return h("small", { class: `tone-${line.tone}`, "data-chat-state": true }, h("span", { class: "dot" }), [line.word, line.money].filter(Boolean).join(" · "));
+  const mark = money ? true : "word";
+  if (line === null) return h("small", { "data-chat-state": mark, hidden: true });
+  return h("small", { class: `tone-${line.tone}`, "data-chat-state": mark }, h("span", { class: "dot" }), [line.word, money ? line.money : null].filter(Boolean).join(" · "));
+}
+
+/** Today's money against its day hold, on its own page (issue #1717): the words of `chatMoneyText`, and a bar only where what was spent is known. */
+export function todayTree(state) {
+  const words = chatStateLine(state)?.money ?? null;
+  if (words === null) return h("div", { "data-chat-today": true, hidden: true });
+  const { spent, hold } = chatMoneyOf(state);
+  const tone = spent === null ? "idle" : spent >= hold ? "failed" : spent >= hold * 0.8 ? "attention" : "ok";
+  return h("div", { class: `as-today tone-${tone}`, "data-chat-today": true }, h("b", null, words.charAt(0).toUpperCase() + words.slice(1)), spent === null ? null : h("progress", { max: hold, value: Math.min(spent, hold), "aria-label": `Today's money: ${words}` }));
 }
 
 /** One conversation of the person's list: its title, when it was last written in, and which one is open. */
 export function convTree(c, { here = null, now = null } = {}) {
   const at = atWords(c.at, now);
-  return h("a", { class: c.id === here ? "as-conv as-conv--on" : "as-conv", href: `/chat?conv=${encodeURIComponent(c.id)}`, "aria-current": c.id === here ? "page" : null }, h("span", null, c.title || "A conversation"), at === null && !(c.waiting > 0) ? null : h("small", null, [at, c.waiting > 0 ? `${c.waiting} waiting` : null].filter(Boolean).join(" · ")));
+  return h("a", { class: c.id === here ? "as-conv as-conv--on" : "as-conv", href: `/chat?conv=${encodeURIComponent(c.id)}`, "aria-current": c.id === here ? "page" : null }, h("span", null, c.title || "A conversation"), at === null && !(c.waiting > 0) ? null : h("small", null, [at, c.waiting > 0 ? `${c.waiting} ${c.waiting === 1 ? "waits" : "wait"} for you` : null].filter(Boolean).join(", ")));
+}
+
+/** The person's list: the newest, then the rest behind a line, which stands open while the conversation on the page is in it. */
+export function convsTree(convs, { here = null, now = null } = {}) {
+  const line = (c) => h("li", null, convTree(c, { here, now }));
+  // One of them that waits for the person is said on the line, or nobody would open it.
+  const rest = convs.slice(CHAT_CONVS_SHOWN), waits = rest.filter((c) => c.waiting > 0).length;
+  return [convs.length === 0 ? null : h("ul", { class: "as-convs" }, convs.slice(0, CHAT_CONVS_SHOWN).map(line)),
+    rest.length === 0 ? null : h("details", { class: "as-more", open: rest.some((c) => c.id === here) }, h("summary", null, `${rest.length} more${waits === 0 ? "" : `, ${waits === 1 ? "one waits" : `${waits} wait`} for you`}`), h("ul", { class: "as-convs" }, rest.map(line)))].filter(Boolean);
 }
 
 /** What stands above the box while the Assistant does not answer: what is so, and where it is put right. Null while it runs. */
 const STATE_CARDS = Object.freeze({
-  none: ["Not switched on", () => ["Switch it on", "/chat#p-wap-on"]],
+  none: ["Not switched on", () => ["Switch it on", "/chat#p-wapc-on"]],
   paused: ["Paused", (s) => ["Open its page", s.page]],
   "fleet-paused": ["Everything is paused", () => ["Open Fleet", "/fleet"]],
   spent: ["Today's money is spent", (s) => ["Change its limit", s.edit]],
@@ -321,11 +345,14 @@ export function boxTree({ id, about = null, running = true }) {
 export const footTree = () => h("p", { class: "as-foot" }, `${CHAT_FOOT_WORDS} `, h("a", { class: "link", href: CHAT_RULES_HREF }, "Which ones"));
 export const statusTree = () => h("p", { class: "as-line", "data-chat-status": true, role: "status", hidden: true });
 
-/** The conversation whole: its messages, what stands in its way, the questions to try, the box and the foot. */
-export function conversationTree({ messages = [], state = null, unread = false, about = null, path = null, id, ctx }) {
+/**
+ * The conversation whole: its messages, what stands in its way, the questions to try, the box and the foot. On its own page (`calm`) the
+ * foot's words stand in the card beside it, and the questions to try only where nothing was said yet.
+ */
+export function conversationTree({ messages = [], state = null, unread = false, about = null, path = null, id, ctx, calm = false }) {
   const running = state?.running === true;
   return [
     h("ol", { class: "as-msgs", "data-chat-log": true, "aria-live": "polite" }, threadTree(messages, ctx)),
-    unread ? null : stateTree(state), statusTree(), running ? triesTree(path) : null, boxTree({ id, about, running }), footTree(),
+    unread ? null : stateTree(state), statusTree(), running && !(calm && messages.length > 0) ? triesTree(path) : null, boxTree({ id, about, running }), calm ? null : footTree(),
   ];
 }

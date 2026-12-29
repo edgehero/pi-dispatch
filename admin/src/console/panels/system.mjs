@@ -905,7 +905,7 @@ export function systemRest(view) {
     { icon: "beat", title: SYSTEM_WORDS.health, small: "each machine", href: "#p-wsc-health" },
     { icon: "queue", title: SYSTEM_WORDS.queues, small: s ? queuesWords(s) : null, href: "#p-wsc-queues" },
     shared.locks, shared.sandboxes, shared.network,
-    view?.role === "operator" ? { icon: "plug", title: "Subscriptions", small: out === 0 ? null : `${count(out)} signed out`, href: `${hrefOf("connections")}#p-wce-subs` } : null,
+    view?.role === "operator" ? { icon: "plug", title: "Subscriptions", small: out === 0 ? null : `${count(out)} signed out`, href: hrefOf("connections-subscriptions") } : null,
   ];
   return wfCard({ title: ui.REST_TITLE, body: ui.ways(rows) });
 }

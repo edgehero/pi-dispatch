@@ -2458,7 +2458,7 @@ const DRAW = {
     await w.fetch.open("/api/act/host-webhook-secret/confirm").answer(200, { ok: true, secretShown: { host: "mini1", key: "WEBHOOK_SECRET", forge: "GitHub", value: "5e".repeat(32) } });
     const slot = w.document.getElementById(CONFIRM_SLOT_ID);
     assert.ok(slot.querySelector("[data-secret-shown]"), "the script drew the value once");
-    return openSlotAfter(page, "p-connection-problems", { inner: slot.innerHTML });
+    return openSlotAfter(page, "p-wcc-look", { inner: slot.innerHTML });
   },
   // The page after a write: the session's flash, drawn once as the done banner, with its Undo where the write has one.
   "confirm-done.operator": async () => {

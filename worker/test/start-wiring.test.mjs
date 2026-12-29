@@ -10325,6 +10325,9 @@ test("issue #1580: a run that a fault stopped sets off nothing that an end does,
 				const from = bootLines.length;
 				await act();
 				await settleDurable();
+				// The failure command asks its switch in Valkey first (issue #1717): an answer to a later question is after the one to that.
+				await captured.redis.ping();
+				await settleDurable();
 				return parseLines(bootLines.slice(from)).map((l) => l.event).filter((event) => ["job_failed", "job_completed", "on_failure", "job_stopped_by_fault"].includes(event)).sort();
 			};
 			const gone = (opened) => Object.assign(new InfraRetry("gone", { reason: "container-exit-unknown", budgetReserved: true }), back(opened));

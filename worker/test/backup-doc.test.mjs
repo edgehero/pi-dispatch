@@ -348,6 +348,7 @@ const KEY_FAMILIES = new Map([
 	["doctor:*", [["worker/src/doctor-results.mjs", '"doctor:hosts"']]],
 	["hook:*", [["worker/src/hook-runs.mjs", 'HOOK_HOSTS = "hook:hosts"'], ["worker/src/hook-runs.mjs", "`hook:h:"], ["worker/src/hook-runs.mjs", "`hook:n:h:"]]],
 	["needs:*", [["worker/src/needs-person.mjs", '"needs:told:"'], ["worker/src/needs-person.mjs", '"needs:held"']]],
+	["notify:off", [["worker/src/notify-switch.mjs", 'NOTIFY_OFF_KEY = "notify:off"']]],
 	["runs:*", [["worker/src/run-mirror.mjs", '"runs:index"']]],
 	["console:audit", [["worker/src/console-audit.mjs", '"console:audit"']]],
 	["console:trail:*", [["worker/src/processor.mjs", "`console:trail:"]]],
