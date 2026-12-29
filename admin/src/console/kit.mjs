@@ -58,7 +58,7 @@ const ICONS = new Set(ICON_NAMES);
  * page's panels and every id the script names in a `getElementById("...")` is refused (listed here, the sprite's, or
  * one of the families below), and each one listed here is still one of those.
  */
-export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "q", "transcript", "wf-dlg-t"]);
+export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "q", "transcript"]);
 
 /**
  * The runs search field's id (the WorkRuns card's search pill): the top bar's Search button links to `/runs#q`

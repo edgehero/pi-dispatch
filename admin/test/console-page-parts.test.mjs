@@ -334,6 +334,7 @@ const CHIP_TABLES = new Map([]);
  * and not behind a ?. A sentence of a refusal or of a failed read stays where the refusal is (the owner's decision of 9 Dec).
  */
 const LONG_SUBS = [
+  [/^pi reads only these words and the code of \S{60,}, with \S+\. Words that hold a key are refused\.$/, "the name of a person's own repository"],
   [/^The last setup(?:, of \S+ \(id \d+\),)? ended: /, "why the last GitHub App setup ended, and what to do: a refusal's sentence"],
   [/^\S+'s worker publishes no seal key, so no secret is sent to it from here: /, "a refusal's sentence: why the App's key is not sent to that machine, and what to do there"],
   // Issue #1359: where what its jobs get is switched, on an automation's Edit tab, each machine's last doctor run by name and time.
@@ -349,7 +350,6 @@ const LONG_SUBS = [
   [/^The triggers file does not load\. pi-dispatch doctor on this host \(/, "doctor's own named check of the file, quoted whole on a row's No such row card, which History now draws where it drew Before you change it (#1359 row 4)"],
   [/^Put them back makes the folder what it was before the Apply, /, "what a press does to a person's own files, beside that press"],
   [/^Without the first, pi starts from the folder's last commit\./, "what each of two boxes does to a person's own files, beside them"],
-  [/^pi reads only these words and acme\/a-repository-whose-name-goes-on-/, "a repository's name as long as a forge allows"],
   [/^The steps s{40,} declares, read from /, "a skill's name as long as one may be, which the golden spells with one letter, and its file"],
   [/^Members read these as how you decide, so they go to each member's provider/, "a warning beside its box: where what a person writes there goes, and that no key goes in it"],
   [/^(?:Turning the council off applies at once|On for every project unless it opts out here)/, "what applies at once and what asks first, beside the press"],
@@ -362,8 +362,6 @@ const LONG_SUBS = [
   [/^The host registry was read in part: this size is judged against the hosts whose rows answered, /, "a read that is short says so beside the size it was judged for, with the hosts that did not answer"],
   [/^Valkey could not be read, so this page offers no change\. What a change to the projects file would meet is not known: /, "a failed read's sentence where the forms would be: why none is offered"],
   // Issue #1310: the WorkGoal card's own lines, each beside what it is about.
-  [/^(?:Or write|Write) them yourself, beside this: that is free\. /, "the WorkGoal card's words beside the goal: writing its tasks is free, and what the Assistant does with them"],
-  [/^The first ones go into Now while it has room, up to /, "the WorkGoal card's words under where its tasks go: whose say-so each move is, beside the Confirm that gives it"],
   [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoal card's words while a plan's issues are made: why a second press makes nothing twice"],
   [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoal card's words beside Close plan: what it does not undo"],
   // Issue #1363: the WorkTimeline card's own line under its legend.

@@ -4335,8 +4335,8 @@ ${FIT_JS}
     var rows = goalRows();
     rows.forEach(function (li, i) { goalShow(li, i < Math.max(1, tasks.length)); goalWrite(i + 1, tasks[i] || goalBlank()); });
   }
-  function goalKeptTask(t, i) {
-    var v = t && typeof t === "object" ? t : {};
+  function goalKeptTask(one, i) {
+    var v = one && typeof one === "object" ? one : {};
     return { title: String(v.title || ""), repo: String(v.repo || ""), text: String(v.text || ""), needs: Array.isArray(v.needs) ? v.needs.filter(function (k) { return k >= 1 && k <= i; }) : [], days: Number(v.days) > 0 ? Number(v.days) : null };
   }
   function goalKeptTasks(list) { return Array.isArray(list) ? list.slice(0, goalRows().length).map(goalKeptTask) : null; }

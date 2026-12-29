@@ -49,7 +49,7 @@ test("the address takes a draft by its id alone, and the form is for that draft'
 test("before a press the page says the cost, the model the words go to and what pi reads; with drafts off there is no button, and a task by hand all the same", async () => {
   const page = await drawNewTask({ query: "project=web" });
   assert.match(page, /<button class="btn btn--sm btn--primary" type="submit" form="wn-ask">[^]*?Draft it, up to \$0\.05<\/button>/);
-  assert.match(texts(page), /Write it yourself, free [^]*pi reads only these words and the code of acme\/web, with anthropic\/claude-sonnet-5-5\. Words that hold a key are refused before they leave\./);
+  assert.match(texts(page), /Write it yourself, free [^]*pi reads only these words and the code of acme\/web, with anthropic\/claude-sonnet-5-5\. Words that hold a key are refused\./);
   // A model no draft fits inside the cap: no button, the cap it needs, and where to go.
   const short = await draw("short");
   assert.ok(!/wn-ask|Draft it/.test(short) && /data-action="task-create"/.test(short));
@@ -205,7 +205,7 @@ test("a draft that arrives opens by itself only where nothing was written meanwh
     assert.equal(ready(world), false);
     await arrives(world);
     assert.deepEqual([world.location.reloads, ready(world), field(world, name).value], [0, true, value], name);
-    assert.equal(world.document.querySelector("#p-wntc-drafts a").getAttribute("href"), AT);
+    assert.equal(world.document.querySelector("#p-wntc-drafts a[href]").getAttribute("href"), AT);
     // Opened, it is in the form, and what was written waits to be put back.
     const then = open(await draw("done"), AT, { sessionStorage: tab });
     assert.match(field(then, "title").value, /^Export button/);
@@ -332,11 +332,11 @@ test("no one is told they picked an automation that nobody picked: options set o
   const billing = (automation, more = {}) => drawNewTask({ query: `draft=${ID}${more.query ?? ""}`, triggers: NEW_TASK_MANY, drafted: { ...DRAFT, project: "billing", member: "github:acme/billing", state: "drafted", title: "t", body: "", doneWhen: [], ...(automation && { automation }), ...more.drafted } });
   const { data } = await newTaskData({ query: "project=billing", triggers: NEW_TASK_MANY });
   const of = (index) => { const a = data.newTask.automations.find((x) => x.index === index); return { index, digest: a.digest }; };
-  const said = (page) => [/name="automation" value="(\d)"/.exec(page)?.[1] ?? null, /(?:You picked this one|Your options are for this one|pi suggested this automation|pi found no automation for it|The automation pi picked changed since)[^<]*/.exec(page)?.[0], />Create task</.test(page)];
+  const said = (page) => [/name="automation" value="(\d)"/.exec(page)?.[1] ?? null, /(?:You picked this one|Your options are for this one|pi suggested this automation|No automation of billing fits it|The automation pi picked changed since)[^<]*/.exec(page)?.[0], />Create task</.test(page)];
   for (const [what, page, ...is] of [
     ["pi suggests another", billing(of(3), { query: "&options=2" }), "1", "Your options are for this one. pi suggested fix (Trigger 4).", true],
     ["pi suggests that one", billing(of(1), { query: "&options=2" }), "1", "pi suggested this automation.", true],
-    ["pi found none", billing(null, { query: "&options=2" }), null, "pi found no automation for it", false],
+    ["pi found none", billing(null, { query: "&options=2" }), null, "No automation of billing fits it", false],
     ["the one pi picked is another now", billing({ index: 3, digest: "d".repeat(64) }, { query: "&options=2" }), null, "The automation pi picked changed since", false],
     ["no option, or the start alone", billing(of(3)), "3", "pi suggested this automation.", true],
     ["the person picked it", billing(of(3), { query: "&automation=2" }), "1", "You picked this one. pi suggested fix (Trigger 4).", true],
@@ -362,7 +362,7 @@ test("that pi's draft is ready is said where the options are too, once, and goes
   await arrives(world);
   assert.equal(there().length, 1, "once, however often the panel is drawn");
   assert.match(there()[0].textContent, /pi's draft is ready/);
-  assert.equal(there()[0].nextElementSibling ?? form(world).querySelector("details.wf-fold"), form(world).querySelector("details.wf-fold"));
+  assert.ok(there()[0].parentNode === form(world).querySelector("[data-nt-sets]").parentNode, "in the card of the options, above them");
   const use = there()[0].querySelector("[data-nt-use]");
   click(world, use);
   assert.equal(use.getAttribute("href"), `${AT}&options=2`);
@@ -416,7 +416,8 @@ const chosen = (world, value) => { const list = field(world, "flow"); list.value
 
 test("on a folder the page says what pi reads there before a press, and offers none where no run starts; a press sends the folder by its place", async () => {
   const page = await NEW_TASK_DRAW["task-new-folder.operator"]();
-  assert.match(texts(page), /pi reads only these words and the last commit of the folder site, with anthropic\/claude-sonnet-5-5 \. A draft costs at most \$0\.05/);
+  assert.match(texts(page), /pi reads only these words and the last commit of the folder site, with anthropic\/claude-sonnet-5-5\. Words that hold a key are refused\./);
+  assert.match(page, /Draft it, up to \$0\.05</);
   assert.ok(!/only for a repository on a forge/.test(page));
   for (const state of ["no-repo", "no-commit", "roots", "no-skill"]) assert.ok(!/wn-ask|Draft it/.test(await NEW_TASK_DRAW[`task-new-folder-${state}.operator`]()), state);
   const sent = [];
