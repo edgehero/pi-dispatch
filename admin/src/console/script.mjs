@@ -1038,10 +1038,23 @@ export const CONSOLE_SCRIPT = `"use strict";
     location.replace("#" + to);
     if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
   }
+  // Issue #1714: a calm page draws a part behind one of its lines while the address names it, or something inside it. An update
+  // replaces what is inside, and the browser then has no target any more: the part is marked, so that it stays open until the
+  // address names something else. Without the script the stylesheet alone opens it.
+  function openNamedPart() {
+    var id = location.hash.length > 1 ? location.hash.slice(1) : "";
+    var part = id ? document.getElementById(id) : null;
+    while (part && !(part.parentNode && / rg-part /.test(" " + String(part.parentNode.className) + " "))) part = part.parentNode;
+    var open = document.querySelectorAll("[data-part-open]");
+    for (var i = 0; i < open.length; i++) if (open[i] !== part) open[i].removeAttribute("data-part-open");
+    if (part) part.setAttribute("data-part-open", "");
+  }
   try { moveOldAnchor(); } catch (e) { /* the page opens at its top */ }
   try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
+  try { openNamedPart(); } catch (e) { /* the stylesheet opens it, until an update */ }
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () {
     try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
+    try { openNamedPart(); } catch (e) { /* the stylesheet opens it, until an update */ }
   });
   // ---- issue #1193: a subscription's sign-in from the browser ----
   // Each [data-login-box] starts its connection's login on the console's host, then reads its frames every 2 s: the
@@ -2285,9 +2298,9 @@ ${FIT_JS}
   function foldsIn(el) {
     var out = [];
     // A line that opens (.ways__d) and a head's own menu (.hm, issue #1706) are always the reader's, on any page.
-    var lines = el.querySelectorAll("details.ways__d, details.hm");
-    var scoped = typeof el.closest === "function" && (el.closest(".wf-panel") || /^p-(?:wt|wkc|wtc)-/.test(String(el.id)) || el.querySelector(".ny__acc, .rq") || el.querySelector("[data-live-fold]"));
-    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm") : lines;
+    var lines = el.querySelectorAll("details.ways__d, details.hm, details[data-live-fold]");
+    var scoped = typeof el.closest === "function" && (el.closest(".wf-panel") || /^p-(?:wt|wkc|wtc)-/.test(String(el.id)) || el.querySelector(".ny__acc, .rq"));
+    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm, details[data-live-fold]") : lines;
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
       var title = folds[i].querySelector("summary b") || folds[i].querySelector("summary");

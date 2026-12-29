@@ -1,17 +1,24 @@
 /**
- * Fleet's Jobs (issue #1361, the WorkJobs card): what runs, what each queue holds, what is held or delayed and why, what failed, the
+ * Fleet's Jobs (issue #1361, the WorkJobsCalm card): what runs, what each queue holds, what is held or delayed and why, what failed, the
  * schedules, and pausing everything. It took over the job cards of the old Fleet page; the machines are Fleet's own page.
  *
- * THE PANELS, each `(view) -> SafeHtml`:
- *   - `p-wj-active`, Running: each job, its task, machine, how long and how far, and a job that ended and still holds a slot; under
+ * WHAT THE PAGE SHOWS (issue #1714, the WorkJobsCalm card), each `(view) -> SafeHtml`:
+ *   - `p-wjc-state`: only where the fleet is paused, part paused, not read whole or served by nobody (`pausedCard`, Fleet's too);
+ *   - `p-wjc-run`: the jobs at work, a line each with how far it is; a job that ended and still holds its slot; one that waits for an answer;
+ *   - `p-wjc-held`: the held jobs that waited longest, with Start now, and in one line what waits for something else;
+ *   - `p-wjc-bad`: the first failed jobs, each with why and its one button;
+ *   - `p-wjc-queues`: a line a queue, with Pause or Resume;
+ *   - `p-wjc-sched`: the schedules that come next, those with a problem first.
+ * WHAT ITS LINES OPEN, on this page, only while the address names it:
+ *   - `p-wjc-active`, Running, as a table: each job, its task, machine, how long and how far, and a job that ended and still holds a slot; under
  *     it, in no count of what runs, the jobs that wait paused for an answer (#1567) with what each keeps;
- *   - `p-wj-queues`: each queue's state and counts, a queue Valkey answered with an error in words;
- *   - `p-wj-held`, Held and delayed: a fold a held job with its conditions and Change when it starts, then every other wait by its
+ *   - `p-wjc-qall`, Queues, in numbers: each queue's state and counts, a queue Valkey answered with an error in words;
+ *   - `p-wjc-hall`, Everything held or delayed: a fold a held job with its conditions and Change when it starts, then every other wait by its
  *     reason with that reason's own lever;
- *   - `p-wj-failed`: each failed job with why and what next, and several at once by queue or repository;
- *   - `p-wj-head`, in the page's head: Pause everything, Resume everything, as they apply;
- *   - `p-wj-pause`: whether the fleet is paused, and what a pause or a resume of all of it does;
- *   - `p-wj-sched`: the schedules, and those that do not fire here.
+ *   - `p-wjc-fall`, Failed, with every way on: each failed job with why and what next, and several at once by queue or repository;
+ *   - `p-wjc-head`, in the page's head: Pause everything, Resume everything, as they apply;
+ *   - `p-wjc-pause`: whether the fleet is paused, and what a pause or a resume of all of it does;
+ *   - `p-wjc-schedall`, Schedules, in full: the schedules, and those that do not fire here.
  *
  * NEVER A ZERO FOR A READ THAT FAILED. A list, count or state that was not read says so in its place (issues #962, #1035, #1064).
  * A VIEWER sees every list and count and no button, no name of a check, no Valkey address and no queue's own words of a failure.
@@ -30,8 +37,9 @@ import {
   registryReadInPart, retryAsideText, schedulesCount, schedulesShort, timeHtml, unaskedQueuesText, waitBucketOf, waitingFloor, waitingPausedUnread, workersOnline,
 } from "./common.mjs";
 import { copyActs, copyTargetsOf, putBackActs } from "./elsewhere-parts.mjs";
-import { WHAT_IT_IS, act, acts, cellActs, fleetUnreadText, heldByWords, hostHref, jobAct, linkHost, list, note, operatorOf, ref, runLink, said, tableOf, taskName, taskOf, waitActs, waitHtml, waitSlot, whileJobEnded } from "./fleet-parts.mjs";
-import { NO_WORKER_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, pageMarks, runMark, slotOf } from "./overview.mjs";
+import { WHAT_IT_IS, act, acts, cellActs, fleetUnreadText, heldByWords, hostHref, jobAct, jobTitle, linkHost, list, moreLink, note, operatorOf, ref, runLink, said, tableOf, taskName, taskOf, waitActs, waitHtml, waitIcon, waitSlot, whileJobEnded } from "./fleet-parts.mjs";
+import { ptagHtml } from "./frame.mjs";
+import { NO_WORKER_TEXT, REGISTRY_UNREAD_TEXT, STALE_BEATS_TEXT, pageMarks, runMark, slotOf, waitingSentence } from "./overview.mjs";
 import { answerWords, askMark, keepsHtml, pausedJob, questionHref } from "./paused-jobs.mjs";
 import { fleetResidentsNote } from "./residents.mjs";
 
@@ -54,8 +62,13 @@ export const SUPERSEDED_ROW_TEXT = "The same work ran again later and completed:
 export const JOBS_WORDS = Object.freeze({
   description: "What runs, waits, is held or failed, and why",
   active: "Running",
+  activeAll: "Running, as a table",
   queues: "Queues",
-  held: "Held and delayed",
+  queuesAll: "Queues, in numbers",
+  held: "Held",
+  heldAll: "Everything held or delayed",
+  failedAll: "Failed, with every way on",
+  schedulesAll: "Schedules, in full",
   heldOn: "Held on a time or a check",
   delayed: "Delayed for another reason",
   failed: "Failed",
@@ -105,7 +118,7 @@ function pausedPart(s, v, paused) {
   return html`<h3 class="wf-h4">${askMark(v)} Paused, waiting for ${answerWords(v)} <span class="muted">${paused.length}, not counted as running</span></h3>${tableOf(`Jobs that wait for ${answerWords(v)}`, ["Job", "Task", "What it holds", { name: "What you can do" }], rows)}${note(JOBS_WORDS.asks)}`;
 }
 
-export const jobsActive = card(JOBS_WORDS.active, (s, v) => {
+export const jobsActive = card(JOBS_WORDS.activeAll, (s, v) => {
   const can = canAct(v);
   const { running, paused } = atWork(s, v);
   const rows = running.map((j) => {
@@ -149,9 +162,10 @@ function heldByQueue(s) {
   }
   return out;
 }
-export const jobsQueues = card(JOBS_WORDS.queues, (s, v) => {
+export const jobsQueues = card(JOBS_WORDS.queuesAll, (s, v) => {
   const held = heldByQueue(s);
-  const shared = hostsUnread(s) ? `shared; its machines are ${HOSTS_UNREAD}` : `shared by ${plural(list(s.hostBudgets).length, "machine")}${hostsAsLastRead(s) ? ` ${HOSTS_AS_LAST_READ}` : ""}`;
+  const noRow = list(s.hostBudgets).length === 0 && registryReadInPart(s);
+  const shared = hostsUnread(s) ? `shared; its machines are ${HOSTS_UNREAD}` : noRow ? "shared; which machines take from it was not read" : `shared by ${plural(list(s.hostBudgets).length, "machine")}${hostsAsLastRead(s) ? ` ${HOSTS_AS_LAST_READ}` : ""}`;
   // A held list cut at its bound was read: only how many each queue holds is not known.
   const cutShort = held === null && Boolean(s.held) && !s.held.unreachable && Array.isArray(s.waiting?.rows);
   // A job that waits paused for an answer is active to its queue and runs nothing.
@@ -263,7 +277,7 @@ function delayedPart(s, v) {
   return html`<h3 class="wf-h4">${JOBS_WORDS.delayed} <span class="muted">${floor === null ? "" : "at least "}${rows.length}</span></h3>${groups.length === 0 ? note(floor === null ? "Nothing else waits." : "None was read.") : tableOf("Jobs that wait for another reason", [{ name: WHAT_IT_IS }, "Job", "Task", "Why it waits", ...(can ? [{ name: "What you can do" }] : [])], groups, CLOSE)}${floor === null ? null : note(floor.text)}${unread === null ? null : note(unread.text)}${schedulesShort(s) ? note(SCHEDULES_PART_TEXT) : note(html`${list(s.schedulers).length === 0 ? null : `${schedulesCount(s)} ${list(s.schedulers).length === 1 ? "keeps its next start" : "keep their next starts"} among the delayed, under Schedules. `}A job whose models can still draw does not wait here: it draws among those that can run.`)}`;
 }
 
-export const jobsHeld = card(JOBS_WORDS.held, (s, v) => html`${heldPart(s, v)}${delayedPart(s, v)}${delaysFold()}`, {
+export const jobsHeld = card(JOBS_WORDS.heldAll, (s, v) => html`${heldPart(s, v)}${delayedPart(s, v)}${delaysFold()}`, {
   sub: (s) => {
     const n = s.queue?.counts?.delayed;
     if (!Number.isFinite(n)) return "not read";
@@ -284,14 +298,18 @@ export function failedWhy(r) {
 }
 const superseded = (r) => typeof r?.supersededBy === "string" && RUN_ID_RE.test(r.supersededBy);
 
-export const jobsFailed = card(JOBS_WORDS.failed, (s, v) => {
+/** Whether a queue that may keep a failed job was not read: then a count is a floor, and none that was read is not none. */
+const failedShort = (s) => s.failed?.truncated === true || hostQueuesUnasked(s) || queueErrorsOf(s).length > 0;
+const noFailed = (s) => note(failedShort(s) ? "No failed job was read, and not every queue was read." : "No failed job is kept by a queue.");
+
+export const jobsFailed = card(JOBS_WORDS.failedAll, (s, v) => {
   const f = s.failed;
   if (!f || f.unreachable) return note("The failed jobs could not be read.");
   const rows = list(f.rows);
   const can = canAct(v);
   const marks = pageMarks(v);
   const aside = (r) => (superseded(r) ? html`<span class="reason">${SUPERSEDED_ROW_TEXT} ${runLink(r.supersededBy)}</span>` : retryAsideText(r) === null ? null : html`<span class="reason">${retryAsideText(r)}</span>`);
-  const table = rows.length === 0 ? note("No failed job is kept by a queue.") : tableOf("Failed jobs", [{ name: WHAT_IT_IS }, "Job", "Queue", "Attempts", "Why, and what next", ...(can ? [{ name: "What you can do" }] : [])], rows.map((r) => [
+  const table = rows.length === 0 ? noFailed(s) : tableOf("Failed jobs", [{ name: WHAT_IT_IS }, "Job", "Queue", "Attempts", "Why, and what next", ...(can ? [{ name: "What you can do" }] : [])], rows.map((r) => [
     slotOf(v, runMark(r, marks)), ref(html`${runLink(r.jobId)}<span class="reason">${taskOf(v, r)}</span>`, `${r.jobId}`.length > `${taskName(v, r)}`.length ? r.jobId : taskName(v, r)), ref(html`<span class="code">${r.queue}</span>`, r.queue), html`${r.attemptsMade ?? "not known"}${Number.isFinite(r.attempts) ? ` of ${r.attempts}` : ""}<span class="reason">${r.endedAt ? timeHtml(r.endedAt) : "when is not known"}</span>`,
     said(html`${failedWhy(r)}${aside(r)}`),
     ...(can ? [cellActs([superseded(r) ? null : jobAct(v, "retry-failed", "Retry", r, { icon: "rerun" }), jobAct(v, "remove-failed", "Remove", r, { kind: "ghost" })])] : []),
@@ -305,7 +323,7 @@ export const jobsFailed = card(JOBS_WORDS.failed, (s, v) => {
   const more = Number(f.more ?? 0);
   const all = (n) => `${more > 0 || f.truncated ? "" : ` ${n}`}`;
   return html`${table}${more > 0 ? note(`${more} more failed, not listed here.`) : null}${can && rows.length > 0 ? bulk([...(retryable > 0 ? [{ action: "retry-all-failed", kind: ["sm"], label: `Retry all${all(retryable)}`, icon: "rerun" }] : []), { action: "remove-all-failed", kind: ["ghost", "sm"], label: `Remove all${all(rows.length)}` }]) : null}${rows.length === 0 ? null : operatorOf(v) ? html`<details class="wf-fold" data-live-fold><summary>${ui.icon("chev-r", { size: "sm" })}<b>Why each failed, in the queue's own words</b><span>operators only</span></summary><div class="wf-fold__b">${rows.map((r) => html`<p><span class="code">${r.jobId}</span> ${r.failedReason ?? "no words kept"}</p>`)}</div></details>` : note("What the queue itself says of a failure is shown to operators only.")}${note(`Kept by the queue until retried or removed. Retry keeps the model the job drew${can ? ", and its preview says what it reserves" : ""}.`)}`;
-}, { sub: (s) => (!s.failed || s.failed.unreachable ? "not read" : `${s.failed.truncated ? "at least " : ""}${list(s.failed.rows).length + Number(s.failed.more ?? 0)}`) });
+}, { sub: (s) => (!s.failed || s.failed.unreachable ? "not read" : `${failedShort(s) ? "at least " : ""}${list(s.failed.rows).length + Number(s.failed.more ?? 0)}`) });
 
 // ---- Pause everything ------------------------------------------------------------------------------------------------------
 
@@ -335,7 +353,7 @@ export function pauseState(s) {
 /** Pause everything and Resume everything as they apply, or null for a reader who changes nothing. */
 const pauseButtons = (v, s, slotTo) => {
   const st = pauseState(s);
-  return canAct(v) ? html`<div class="tk__acts">${st.resume ? ui.actForm({ action: "fleet-resume", label: JOBS_WORDS.resume, kind: ["paid"], icon: "play", slotTo }) : null}${st.pause ? ui.actForm({ action: "fleet-pause", label: JOBS_WORDS.pause, kind: ["danger"], icon: "pause", slotTo }) : null}</div>` : null;
+  return canAct(v) ? html`<div class="tk__acts">${st.resume ? ui.actForm({ action: "fleet-resume", label: JOBS_WORDS.resume, kind: ["paid"], icon: "play", slotTo }) : null}${st.pause ? ui.actForm({ action: "fleet-pause", label: JOBS_WORDS.pause, kind: [], icon: "pause", slotTo }) : null}</div>` : null;
 };
 
 /** Issue #1293 (PR 6): where this console and the deployment's `.env` name two Valkeys, the deployment's own resume. */
@@ -363,16 +381,164 @@ export function fleetTrouble(v, s) {
 
 /** The two buttons in the page's head, Fleet's too; without a snapshot they stand in the pause card, with why. */
 const headOf = (slotTo) => (view) => (view.data?.snapshot ? pauseButtons(view, view.data.snapshot, slotTo) : null);
-export const fleetHead = (view) => (operatorOf(view) ? html`<div class="tk__acts">${ui.btn({ icon: "plus", label: "Add a machine", href: hrefOf("host-add") })}${ui.btn({ icon: "rerun", label: "Upgrade", href: hrefOf("upgrade") })}${headOf("p-wf-state")(view)}</div>` : null);
-export const jobsHead = headOf("p-wj-state");
+export const fleetHead = (view) => (operatorOf(view) ? html`<div class="tk__acts">${ui.btn({ icon: "plus", label: "Add a machine", href: hrefOf("host-add") })}${headOf("p-wfc-state")(view)}</div>` : null);
+export const jobsHead = headOf("p-wjc-state");
 
-/** The page's first line where anything is paused, or not known to run; nothing where all runs. */
-export function jobsState(view) {
+/**
+ * The one card that says the fleet is paused, part paused, not read whole or served by nobody, on Fleet and on Jobs; null where all runs.
+ * With no snapshot it holds the kill switch, which works without a read (`killSwitchUnreadForms`), for who may press it.
+ */
+export function pausedCard(view) {
   const s = view.data?.snapshot;
-  const st = s ? pauseState(s) : null;
-  if (!st?.off) return null;
+  if (!s) return canAct(view) ? wfCard({ title: "The fleet could not be read", body: html`${note(fleetUnreadText(view))}${killSwitchUnreadForms(view)}` }) : null;
+  const st = pauseState(s);
+  const trouble = fleetTrouble(view, s);
+  const valkeys = twoValkeys(view);
+  if (!st.off && valkeys === null && String(trouble) === "") return null;
   const paused = st.paused.map((q) => q.queue);
-  return wfCard({ title: st.title, end: html`<a class="link" href="#p-wj-pause">What a pause does</a>`, body: paused.length > 0 && !st.all ? note(`Starts nothing new: ${listed(paused)}.`) : null });
+  return wfCard({
+    title: st.title, end: html`<a class="link" href="${hrefOf("jobs")}#p-wjc-pause">What a pause does</a>`,
+    body: html`${paused.length > 0 && !st.all ? note(`Starts nothing new: ${listed(paused)}.`) : null}${trouble}${valkeys}`,
+  });
+}
+export const jobsState = pausedCard;
+
+// ---- the page itself (issue #1714): a line a job, a queue and a schedule -------------------------------------------------------
+
+/** The most lines of a list on the page; the rest are in its part. */
+export const JOBS_FIRST = Object.freeze({ running: 8, held: 3, failed: 3, queues: 6, schedules: 4 });
+const cardOf = (title, id, view, fn) => {
+  const s = view.data?.snapshot;
+  if (!s) return wfCard({ title, body: note(fleetUnreadText(view)) });
+  const { sub = null, end = null, body } = fn(s);
+  return wfCard({ title, sub, end: end === null ? null : html`<a class="link" href="#${id}">${end}</a>`, body });
+};
+const titled = (v, s, row) => html`${ptagHtml(row.project, s)}<b>${jobTitle(v, row)}</b>`;
+
+/** `p-wjc-run`, Running: a line a job, how far it is and where; a slot held by a job that ended, and a job that waits for an answer, after them. */
+export function jobsRunning(v) {
+  return cardOf(JOBS_WORDS.active, "p-wjc-active", v, (s) => {
+    const { running, paused } = atWork(s, v);
+    const orphans = orphanRows(s);
+    const on = (host, at) => `${typeof host === "string" ? host : "no machine recorded"}${Number.isFinite(at) && at > 0 && v.now >= at ? `, ${ageText(v.now - at)}` : ""}`;
+    const li = ({ href, title, words, where, act: button, held = false }) => html`<li${held ? html` class="jb--held"` : null}><a href="${href}"><span class="jb-t">${title}</span><span class="jb-w">${words}</span><span class="jb-m">${where}</span></a>${button}</li>`;
+    const runHref = (id) => (RUN_ID_RE.test(String(id)) ? hrefOf("run", { id }) : "#p-wjc-active");
+    const lines = [
+      ...paused.map(({ job: j, waits }) => ({ href: runHref(j.jobId), title: titled(v, s, j), words: `waits for ${answerWords(v)}`, where: on(j.host ?? waits.pause?.host, waits.pause?.since), act: questionHref(v, waits) === null ? null : ui.btn({ kind: ["sm"], label: "Open the question", href: questionHref(v, waits) }) })),
+      ...orphans.map((j) => ({ held: true, href: `${hostHref(j.host.name)}#p-who-jobs`, title: html`<b>${whileJobEnded(j) ? "A job that ended" : "A leftover container"}</b>`, words: "holds its slot", where: on(j.host.name, Number(j.at)), act: canAct(v) ? ui.btn({ kind: ["sm"], label: "Free the slot", href: `${hostHref(j.host.name)}#p-who-jobs` }) : null })),
+      ...running.map((j) => ({ href: runHref(j.jobId), title: titled(v, s, j), words: j.progress && !j.progress.ended && !j.progress.absent ? progressText(j.progress, v.now) : "", where: on(j.host, j.startedAt), act: jobAct(v, "cancel-active", "Cancel", j, { kind: "ghost" }) })),
+    ];
+    const first = lines.slice(0, JOBS_FIRST.running);
+    const short = activeUnread(s) ? unaskedQueuesText(s) ?? (lines.length > 0 ? ACTIVE_PARTIAL_TEXT : ACTIVE_UNREAD_TEXT) : null;
+    const n = running.length;
+    return {
+      sub: `${activeUnread(s) ? (n > 0 ? `at least ${n}` : "not known") : n}${orphans.length > 0 ? `, and ${plural(orphans.length, "slot")} held` : ""}${paused.length > 0 ? `, and ${paused.length} paused` : ""}`,
+      end: "As a table",
+      body: html`${lines.length === 0 ? (short === null ? note("Nothing is running.") : null) : html`<ul class="jb" data-slot-above>${first.map(li)}</ul>`}${moreLink(lines.length - first.length, "#p-wjc-active")}${short === null ? null : note(short)}${pausesNotRead(v.data) ? note(JOBS_WORDS.asksUnread) : null}`,
+    };
+  });
+}
+
+/** `p-wjc-held`, Held: the jobs a time or a check holds back, longest first; then one line for all that waits for something else. */
+export function jobsHeldFirst(v) {
+  return cardOf(JOBS_WORDS.held, "p-wjc-hall", v, (s) => {
+    const unread = !s.held || s.held.unreachable;
+    const rows = unread ? [] : [...list(s.held.rows)].sort((a, b) => (b.waitedMs ?? 0) - (a.waitedMs ?? 0));
+    const more = Number(s.held?.more ?? 0);
+    const w = s.waiting;
+    const waits = !w || w.unreachable || !Array.isArray(w.rows) ? null : w.rows;
+    const lines = rows.slice(0, JOBS_FIRST.held).map((r) => {
+      const wait = list(waits).find((row) => row?.jobId === r.jobId) ?? null;
+      const unclear = list(r.answers).filter((a) => a.answer === "unclear" || a.answer === "fault").length;
+      const row = wait ?? r;
+      return {
+        mark: wait === null ? "clock" : waitIcon(v, wait), href: RUN_ID_RE.test(String(r.jobId)) ? hrefOf("run", { id: r.jobId }) : "#p-wjc-hall", title: html`${ptagHtml(row.project ?? r.project, s)} ${jobTitle(v, row)}`,
+        small: html`${wait === null ? "Held for" : html`${waitingSentence({ ...wait, attemptsMade: null })}, held`} ${ageText(r.waitedMs)}${unclear === 0 ? null : `. ${plural(unclear, "check")} could not tell`}`,
+        button: wait === null ? jobAct(v, "cancel-held", "Cancel", r, { kind: "ghost" }) : waitActs(v, { ...wait, attemptsMade: null })[0] ?? jobAct(v, "cancel-held", "Cancel", r, { kind: "ghost" }),
+      };
+    });
+    const held = new Set(rows.map((r) => r.jobId));
+    const other = waits === null ? [] : waits.filter((r) => !held.has(r.jobId));
+    if (other.length > 0) {
+      const why = WAIT_BUCKETS.filter((bucket) => other.some((r) => waitBucketOf(r) === bucket)).map((bucket) => { const words = WAIT_BUCKET_WORDS[bucket].title; return `${words.charAt(0).toLowerCase()}${words.slice(1)}`; });
+      const cools = canAct(v) ? other.find((r) => r.why === "model-cooldown" || String(waitActs(v, r)[0] ?? "").includes("cooldown-clear")) ?? null : null;
+      lines.push({ mark: "hourglass", href: "#p-wjc-hall", title: `${other.length} ${rows.length > 0 ? "more " : ""}${other.length === 1 ? "waits" : "wait"} for something else`, small: listed(why), button: cools === null ? null : waitActs(v, cools)[0] ?? null });
+    }
+    const floor = waitingFloor(w);
+    return {
+      sub: unread ? "not read" : rows.length + more === 0 ? null : `${s.held.truncated === true ? "at least " : ""}${rows.length + more}${rows.length > 1 ? ", longest first" : ""}`,
+      end: "Everything held",
+      body: html`${lines.length > 0 ? ui.lineList(lines, { say: true, above: true }) : null}${moreLink(rows.length + more - Math.min(rows.length, JOBS_FIRST.held), "#p-wjc-hall")}${unread ? note("The held jobs could not be read.") : null}${waits === null ? note("The waiting jobs could not be read.") : floor === null ? null : note(floor.text)}${lines.length === 0 && !unread && waits !== null && floor === null ? note(s.held.truncated === true ? "No held job was read, and not every one was read." : "No job is held, and none waits.") : null}${rows.length > 1 && canAct(v) ? acts([act(v, "cancel-all-held", "Cancel all held", [], { kind: "ghost", icon: "cancel" })]) : null}`,
+    };
+  });
+}
+
+/** `p-wjc-bad`, Failed: the first failed jobs a queue keeps, each with why in one sentence, and Retry, or Remove where a retry would undo work. */
+export function jobsBad(v) {
+  return cardOf(JOBS_WORDS.failed, "p-wjc-fall", v, (s) => {
+    const f = s.failed;
+    if (!f || f.unreachable) return { sub: "not read", body: note("The failed jobs could not be read.") };
+    const rows = list(f.rows);
+    const total = rows.length + Number(f.more ?? 0);
+    const lines = rows.slice(0, JOBS_FIRST.failed).map((r) => {
+      const words = r.reasonHeld === true || !r.reason ? null : reasonWords(r.reason);
+      const title = superseded(r) ? "The same work ran again later and completed" : words?.known ? ui.withCode(words.short) : r.reasonHeld === true ? REASON_HELD_TEXT : typeof r.reason === "string" ? r.reason : "Why is not known here";
+      const tried = Number.isSafeInteger(r.attemptsMade) ? `, tried ${r.attemptsMade === 1 ? "once" : `${r.attemptsMade} times`}` : "";
+      return { mark: slotOf(v, superseded(r) ? null : "fix"), href: RUN_ID_RE.test(String(r.jobId)) ? hrefOf("run", { id: r.jobId }) : "#p-wjc-fall", title, small: html`${String(jobTitle(v, r)) === String(r.jobId) ? null : html`${r.jobId}, `}${jobTitle(v, r)}${tried}`,
+        button: superseded(r) ? jobAct(v, "remove-failed", "Remove", r, { kind: "ghost" }) : jobAct(v, "retry-failed", "Retry", r, { icon: "rerun" }) };
+    });
+    return { sub: total === 0 ? null : `${failedShort(s) ? "at least " : ""}${total}`, end: rows.length === 0 ? null : canAct(v) ? "Several at once" : "In full", body: html`${rows.length === 0 ? noFailed(s) : ui.lineList(lines, { say: true, above: true })}${moreLink(total - lines.length, "#p-wjc-fall")}` };
+  });
+}
+
+/** `p-wjc-queues`, Queues: a line each, what it runs and what waits in it, with Pause or Resume. One that needs a look stands first. */
+export function jobsLines(v) {
+  return cardOf(JOBS_WORDS.queues, "p-wjc-qall", v, (s) => {
+    const asking = new Map();
+    for (const { job } of atWork(s, v).paused) asking.set(job.queue, (asking.get(job.queue) ?? 0) + 1);
+    const own = (queue) => (queue.includes("@") ? queue.slice(queue.indexOf("@") + 1) : queue === "pi-jobs" ? "shared" : queue);
+    const href = (queue) => (queue.includes("@") ? hostHref(own(queue)) : "#p-wjc-qall");
+    const words = (q) => {
+      const n = (key) => (Number.isFinite(q.counts?.[key]) ? q.counts[key] : 0);
+      const active = Math.max(0, n("active") - (asking.get(q.queue) ?? 0));
+      const line = [q.paused ? "paused" : null, active > 0 ? `${active} at work` : null, n("waiting") > 0 ? `${n("waiting")} ${n("waiting") === 1 ? "waits" : "wait"}` : null, n("delayed") > 0 ? `${n("delayed")} delayed` : null].filter(Boolean);
+      return { active, waiting: n("waiting"), text: q.counts ? line.join(", ") || "nothing in it" : "not read" };
+    };
+    const counted = new Set([...list(s.queueCounts), ...queueErrorsOf(s)].map((q) => q.queue));
+    const rows = [
+      ...queueErrorsOf(s).map((e) => ({ queue: e.queue, first: 0, text: "not read" })),
+      ...list(s.waiting?.byQueue).filter((q) => typeof q?.queue === "string" && !counted.has(q.queue) && Number(q.inLine) > 0).map((q) => ({ queue: q.queue, first: 0, text: `${q.inLine} in line, ${typeof q.goneHost === "string" ? "its machine is gone" : "its counts were not read"}` })),
+      ...list(s.queueCounts).map((q) => ({ queue: q.queue, first: q.paused ? 1 : 2, ...words(q), act: act(v, q.paused ? "queue-resume" : "queue-pause", q.paused ? "Resume" : "Pause", [["queue", q.queue]], { kind: q.paused ? null : "ghost", icon: q.paused ? "play" : "pause" }) })),
+    ];
+    const shown = (rows.length > JOBS_FIRST.queues ? [...rows].sort((a, b) => a.first - b.first) : rows).slice(0, JOBS_FIRST.queues);
+    const boxes = (r) => { const n = (r.active ?? 0) + (r.waiting ?? 0); return n === 0 || n > 8 ? html`<span></span>` : html`<span class="sq" aria-hidden="true">${Array(r.active).fill(html`<i class="sq--run"></i>`)}${Array(r.waiting).fill(html`<i class="sq--free"></i>`)}</span>`; };
+    return {
+      end: "In numbers",
+      body: html`${rows.length === 0 ? note("No queue was read.") : html`<ul class="mrow mrow--b" data-slot-above>${shown.map((r) => html`<li><a href="${href(r.queue)}"><b>${r.first === 0 ? html`${ui.mark("fix")} ` : null}${own(r.queue)}</b>${boxes(r)}<small>${r.text}</small></a>${r.act ?? null}</li>`)}</ul>`}${moreLink(rows.length - shown.length, "#p-wjc-qall")}${hostsUnread(s) ? note(QUEUES_UNREAD_TEXT) : null}`,
+    };
+  });
+}
+
+/** `p-wjc-sched`, Schedules: the next ones, after any that is overdue and, first of all, that some do not fire here. */
+export function jobsNext(v) {
+  return cardOf(JOBS_WORDS.schedules, "p-wjc-schedall", v, (s) => {
+    const triggers = list(s.triggers?.triggers);
+    const late = (x) => Boolean(x.next) && (x.next <= v.now || Number(x.overdueMs) > 0);
+    const rows = [...list(s.schedulers)].sort((a, b) => Number(late(b)) - Number(late(a)) || (a.next ?? Infinity) - (b.next ?? Infinity));
+    const first = rows.slice(0, JOBS_FIRST.schedules).map((x) => {
+      const t = triggers.find((one) => one?.type === "cron" && one.id === x.key) ?? null;
+      return {
+        mark: late(x) ? ui.mark("fix") : "clock", href: Number.isSafeInteger(t?.index) ? hrefOf("trigger", { index: t.index }) : "#p-wjc-schedall",
+        title: typeof t?.name === "string" && t.name !== "" ? t.name : x.key ?? "a schedule with no name",
+        small: late(x) ? `overdue by ${ageText(x.overdueMs || v.now - x.next)}` : x.next ? html`next ${clockHtml(x.next, v.now)}` : "next start not recorded",
+      };
+    });
+    const apart = schedulesApart(s, v) === null ? [] : [{ mark: ui.mark("fix"), href: "#p-wjc-schedall", title: SCHEDULES_APART_WORDS.heading, small: "why, and what to do about it" }];
+    return {
+      end: rows.length === 0 && apart.length === 0 ? null : "In full",
+      body: html`${rows.length === 0 ? note(schedulesShort(s) ? "No schedule was read." : "No schedule is registered.") : null}${apart.length + first.length === 0 ? null : ui.lineList([...apart, ...first], { say: true })}${moreLink(rows.length - first.length, "#p-wjc-schedall")}${rows.length > 0 && schedulesShort(s) ? note(SCHEDULES_PART_TEXT) : null}`,
+    };
+  });
 }
 
 export function jobsPause(v) {
@@ -381,7 +547,7 @@ export function jobsPause(v) {
   const st = pauseState(s);
   const online = workersOnline(s);
   const machines = list(s.hostBudgets).length;
-  const beating = online.online !== null && machines === 0 ? (online.online > 0 ? `${plural(online.online, "worker")} connected, no machine registered` : "no machine registered") : online.online === null ? "its machines were not read whole" : online.atLeast && online.online === 0 ? NO_BEAT_READ : `${online.atLeast ? "at least " : ""}${online.online} of ${plural(Math.max(machines, online.online), "machine")} beating`;
+  const beating = machines === 0 && registryReadInPart(s) ? "its machines were not read whole" : online.online !== null && machines === 0 ? (online.online > 0 ? `${plural(online.online, "worker")} connected, no machine registered` : "no machine registered") : online.online === null ? "its machines were not read whole" : online.atLeast && online.online === 0 ? NO_BEAT_READ : `${online.atLeast ? "at least " : ""}${online.online} of ${plural(Math.max(machines, online.online), "machine")} beating`;
   const inPaused = st.partial ? st.paused.reduce((n, q) => n + Number(q.counts?.waiting ?? 0) + Number(q.counts?.paused ?? 0), 0) : 0;
   const li = (icon, title, text) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${text}</small></span></li>`;
   const queues = list(s.queueCounts).map((q) => q.queue);
@@ -395,7 +561,7 @@ export function jobsPause(v) {
 
 // ---- Schedules -------------------------------------------------------------------------------------------------------------
 
-export const jobsSchedules = card(JOBS_WORDS.schedules, (s, v) => {
+export const jobsSchedules = card(JOBS_WORDS.schedulesAll, (s, v) => {
   const triggers = list(s.triggers?.triggers);
   const rows = list(s.schedulers).map((x) => {
     // The reader keeps null for a stall counter it could not read, and has no entry for a schedule that never stalled: only that is 0.
@@ -422,7 +588,7 @@ export const SCHEDULES_APART_WORDS = Object.freeze({
 });
 
 /**
- * Issue #1359 (row 11), the WorkJobs card's part of three carry-over items: under the schedules, those that do not fire on
+ * Issue #1359 (row 11), the WorkJobsCalm card's part of three carry-over items: under the schedules, those that do not fire on
  * their own here. While the machines' files or clocks differ, every schedule is held, said with Copy the triggers file to the
  * machine that differs (`copyActs`); a schedule of this console's file that no live machine serves (none installed, over a whole
  * read, and no disagreement to explain it); and one another machine serves (`scheduleZones`), whose Fire now that machine's

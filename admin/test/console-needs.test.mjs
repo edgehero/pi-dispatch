@@ -602,11 +602,11 @@ test("Needs you, Home and navigation leave the same retries to Fleet without hid
   const list = listOf(await drawNeeds({ snapshot: shown }));
   assert.doesNotMatch(list, /gh-set-aside-/);
   assert.doesNotMatch(String(homeYou(viewOf(shown, { page: "overview" }))), /gh-set-aside-/);
-  assert.match(list, /href="\/fleet\/jobs#p-wj-failed"/);
+  assert.match(list, /href="\/fleet\/jobs#p-wjc-fall"/);
   for (const said of [/The same work is running/, /The same work is in line/, /automation is switched off/, /Automatic follow-ups are switched off/, /Only the latest failure/]) assert.match(text(list), said);
   assert.equal(list.match(/data-action="retry-failed"/g)?.length, 1);
   const row = itemsOf(shown).find((it) => it.kind === "failed");
-  assert.equal(row.rowHref, "/fleet/jobs#p-wj-failed", "a failure with no run record links to the queue's record");
+  assert.equal(row.rowHref, "/fleet/jobs#p-wjc-fall", "a failure with no run record links to the queue's record");
   assert.match(String(row.acts), /Open Fleet/);
   const viewer = listOf(await drawNeeds({ snapshot: shown, role: "viewer" }));
   assert.doesNotMatch(viewer, /retry-failed|gh-set-aside-/);

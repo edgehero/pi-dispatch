@@ -1333,7 +1333,7 @@ test("readWaiting: a dated hold names where its date came from, from the hold re
 test("issue #1340 (#1297 end to end): from the queue's own lists, the chat's waiting read and System's In line give the same total, reason, longest wait and cron schedules", async () => {
   const { waitingForAgent } = await import("../src/tool-reads.mjs");
   const { waitContextOf } = await import("../src/console/wait-words.mjs");
-  const { systemLine } = await import("../src/console/panels/system.mjs");
+  const { systemQueues } = await import("../src/console/panels/system.mjs");
   const v = fakeValkey();
   const M = 60_000;
   const longest = (8 * 60 + 24) * M;
@@ -1350,8 +1350,8 @@ test("issue #1340 (#1297 end to end): from the queue's own lists, the chat's wai
   assert.equal(chat.scheduled, 8, "a cron schedule's next run waits for its time and is not in line");
   assert.deepEqual(chat.jobs.map((j) => j.queuedAt), waiting.rows.map((r) => r.queuedAt));
   assert.ok(chat.jobs.every((j) => Number.isSafeInteger(j.queuedAt) && j.says.startsWith("Held on its wait check")));
-  const card = String(systemLine({ role: "operator", now: AT, data: { snapshot: { waiting } } }));
-  assert.match(card, /<h2>In line<\/h2><span class="wf-card__sub">8 jobs<\/span>/);
+  const card = String(systemQueues({ role: "operator", now: AT, data: { snapshot: { waiting } } }));
+  assert.match(card, /<h2>In line, by reason, and what each queue holds<\/h2><span class="wf-card__sub">8 jobs<\/span>/);
   assert.match(card, /<b>Waiting on a time or a check<\/b><span>8<\/span>/);
   assert.match(card, /Waiting longest, 8h 24m: /);
 });

@@ -231,7 +231,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360, of #1714 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -320,11 +320,21 @@ const OLD_PANELS_1706 = Object.freeze([
 ]);
 /** The panels System, Runs, Runs > Zero touch and a kept page drew before issue #1360, each the id a link named it by, and the one that took its part. */
 const OLD_PANELS_1360 = Object.freeze({
-  system: { "p-waiting": "p-ws-line", "p-active": "p-ws-machines", "p-caps": "p-ws-limits", "p-waitlists": "p-ws-line", "p-hosts": "p-ws-machines" },
+  system: { "p-waiting": "p-wsc-queues", "p-active": "p-wsc-machines", "p-caps": "p-wsc-all", "p-waitlists": "p-wsc-queues", "p-hosts": "p-wsc-health" },
   runs: { "p-filters": "p-wrs-find", "p-summary": "p-wrs-list", "p-runs": "p-wrs-list" },
   artifact: { "p-artifact": "p-wkp-page" },
   sandboxes: { "p-sb-run": "p-wsb-kept", "p-sb-new": "p-wsb-fresh", "p-sb-open": "p-wsb-open", "p-sb-kept": "p-wsb-kept", "p-sb-browser": "p-wsb-how" },
   "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
+});
+
+/** The panels System and Fleet's pages drew before issue #1714, each with the one that took its part. */
+const OLD_PANELS_1714 = Object.freeze({
+  system: { "p-ws-state": "p-wsc-now", "p-ws-problems": "p-wsc-look", "p-ws-machines": "p-wsc-health", "p-ws-line": "p-wsc-queues", "p-ws-limits": "p-wsc-all", "p-ws-deeper": "p-wsc-rest", "p-ws-pause": "p-wsc-now" },
+  fleet: { "p-wf-state": "p-wfc-state", "p-wf-filter": "p-wfc-filter", "p-wf-machines": "p-wfc-machines", "p-wf-line": "p-wfc-all" },
+  jobs: { "p-wj-state": "p-wjc-state", "p-wj-active": "p-wjc-active", "p-wj-queues": "p-wjc-qall", "p-wj-held": "p-wjc-hall", "p-wj-failed": "p-wjc-fall", "p-wj-pause": "p-wjc-pause", "p-wj-sched": "p-wjc-schedall" },
+  locks: { "p-wlk-list": "p-wlc-all", "p-wlk-line": "p-wlc-line", "p-wlk-held": "p-wlc-held", "p-wlk-how": "p-wlc-set", "p-wlk-states": "p-wlc-states" },
+  venues: { "p-wvn-list": "p-wvc-all", "p-wvn-compare": "p-wvc-compare", "p-wvn-one": "p-wvc-one", "p-wvn-serves": "p-wvc-serves", "p-wvn-floors": "p-wvc-fl", "p-wvn-gateway": "p-wvc-gw" },
+  network: { "p-wnet-refused": "p-wnc-all", "p-wnet-suggest": "p-wnc-suggest", "p-wnet-lists": "p-wnc-listall", "p-wnet-edit": "p-wnc-edit", "p-wnet-reach": "p-wnc-rule", "p-wnet-inbound": "p-wnc-inbound", "p-wnet-states": "p-wnc-states" },
 });
 
 /** The panels a run's page still has and leaves empty while the run is in line, where each drew a line of its own before issue #1360. */
@@ -361,6 +371,20 @@ test("issue #1360: a run's old panel anchors land on what took their part on the
   for (const id of ["p-artifacts", "p-workspace", "p-actions"]) assert.equal(lands(ended, id), `#${id}`);
 });
 
+test("issue #1714: each panel System and Fleet's pages drew before lands on what took its part, for an operator and a viewer", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  for (const [name, moved] of Object.entries(OLD_PANELS_1714)) {
+    const page = drawnWhole(name);
+    for (const [id, now] of Object.entries(moved)) {
+      assert.equal(OLD_PANEL_ANCHORS[id], now, id);
+      assert.ok(STORED.panels.get(name).has(now), `${name}: ${now} is drawn`);
+      assert.ok(!STORED.panels.get(name).has(id), `${name}: and nothing of ${id}`);
+      assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `${hrefOf(name)}#${id}` }).location.hash, `#${now}`, `${name}: ${id}`);
+    }
+  }
+});
+
 test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep their addresses, and each old panel's anchor lands on what took its part; Fleet's own p-active and p-hosts lead to Jobs and Machines (#1361)", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
@@ -380,8 +404,8 @@ test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep thei
   const early = readFileSync(new URL("./fixtures/console/panels/zero-touch-not-started.operator.html", import.meta.url), "utf8");
   for (const id of [...Object.keys(OLD_PANELS_1360["zero-touch"]), "zt-counting"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, early, { url: `/runs/zero-touch#${id}` }).location.hash, "#p-wzt-numbers", id);
   const fleet = readFileSync(new URL("./fixtures/console/fleet.operator.html", import.meta.url), "utf8");
-  assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: "/fleet#p-hosts" }).location.hash, "#p-wf-machines", "Fleet's own, never System's");
-  assert.deepEqual([OLD_PAGE_ANCHORS["/fleet"]["p-active"], OLD_PAGE_ANCHORS["/fleet"]["p-hosts"]], ["/fleet/jobs#p-wj-active", "#p-wf-machines"]);
+  assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: "/fleet#p-hosts" }).location.hash, "#p-wfc-machines", "Fleet's own, never System's");
+  assert.deepEqual([OLD_PAGE_ANCHORS["/fleet"]["p-active"], OLD_PAGE_ANCHORS["/fleet"]["p-hosts"]], ["/fleet/jobs#p-wjc-active", "#p-wfc-machines"]);
   const own = readFileSync(new URL("./fixtures/console/project-runs.operator.html", import.meta.url), "utf8");
   assert.equal(runConsoleScript(CONSOLE_SCRIPT, own, { url: "/projects/web/runs#p-runs" }).location.hash, "#p-runs", "a project's Runs tab draws p-runs itself");
 });
@@ -411,8 +435,8 @@ test("an old roadmap panel's anchor is swapped by the page's script for what too
 // Issue #1361: Fleet's one page is four, and a venue's own page is a part of Venues. Every panel the two old pages drew, written out
 // here so a later change of the table cannot drop one, and what its anchor opens.
 const OLD_FLEET_ANCHORS = Object.freeze({
-  "/fleet": { "p-fleetbar": "/fleet/jobs#p-wj-pause", "p-queues": "/fleet/jobs#p-wj-queues", "p-active": "/fleet/jobs#p-wj-active", "p-held": "/fleet/jobs#p-wj-held", "p-failed": "/fleet/jobs#p-wj-failed", "p-delayed": "/fleet/jobs#p-wj-held", "p-schedules": "/fleet/jobs#p-wj-sched", "p-hosts": "/fleet#p-wf-machines", "p-doctor": "/fleet#p-wf-machines", "p-venues": "/fleet/venues#p-wvn-list" },
-  "/fleet/venue?name=podman": { "p-venue": "/fleet/venues?name=podman#p-wvn-list", "p-venue-serves": "/fleet/venues?name=podman#p-wvn-serves", "p-venue-hosts": "/fleet/venues?name=podman#p-wvn-gateway", "p-venue-props": "/fleet/venues?name=podman#p-wvn-one", "p-venue-fix": "/fleet/venues?name=podman#p-wvn-one", "p-venue-compare": "/fleet/venues?name=podman#p-wvn-compare" },
+  "/fleet": { "p-fleetbar": "/fleet/jobs#p-wjc-pause", "p-queues": "/fleet/jobs#p-wjc-qall", "p-active": "/fleet/jobs#p-wjc-active", "p-held": "/fleet/jobs#p-wjc-hall", "p-failed": "/fleet/jobs#p-wjc-fall", "p-delayed": "/fleet/jobs#p-wjc-hall", "p-schedules": "/fleet/jobs#p-wjc-schedall", "p-hosts": "/fleet#p-wfc-machines", "p-doctor": "/fleet#p-wfc-machines", "p-venues": "/fleet/venues#p-wvc-all" },
+  "/fleet/venue?name=podman": { "p-venue": "/fleet/venues?name=podman#p-wvc-all", "p-venue-serves": "/fleet/venues?name=podman#p-wvc-serves", "p-venue-hosts": "/fleet/venues?name=podman#p-wvc-gw", "p-venue-props": "/fleet/venues?name=podman#p-wvc-one", "p-venue-fix": "/fleet/venues?name=podman#p-wvc-one", "p-venue-compare": "/fleet/venues?name=podman#p-wvc-compare" },
   // A machine's page, whose buttons stand in its Settings now: another address, with the machine's name kept.
   "/fleet/host?name=build3": { "p-hoststate": "/fleet/host?name=build3#p-who-now", "p-hostjobs": "/fleet/host?name=build3#p-who-jobs", "p-hostsandboxes": "/fleet/host?name=build3#p-who-kept", "p-hostbudget": "/fleet/host?name=build3#p-who-room", "p-hostcap": "/fleet/host?name=build3#p-who-week", "p-hostrow": "/fleet/host?name=build3#p-who-labels", "p-hostdoctor": "/fleet/host?name=build3#p-who-doctor", "p-hostops": "/fleet/host/settings?name=build3#p-whs-services" },
 });
@@ -570,7 +594,7 @@ const DATED_ID = /^(?:lp-q-[a-f0-9]{12}|seq-(?:\d+|N)|narrow-[\w-]+|lock-[\w.-]+
 // gives it, each grouping, the long list, and its cards; every page that names a list leads to that list's form.
 test("Network's page opens every list, grouping and card it is asked for, from each page that leads there, and refuses the rest (#1416)", () => {
   const drawn = STORED.ids.get("network");
-  for (const id of ["p-wnet-refused", "p-wnet-suggest", "p-wnet-lists", "p-wnet-edit", "p-wnet-reach", "p-wnet-inbound"]) assert.ok(drawn.has(id), id);
+  for (const id of ["p-wnc-all", "p-wnc-suggest", "p-wnc-listall", "p-wnc-edit", "p-wnc-rule", "p-wnc-inbound"]) assert.ok(drawn.has(id), id);
   const lists = ["everyone", "project-web", "project-billing", "automation-0", "automation-12"];
   for (const list of lists) for (const by of [null, "project", "automation"]) for (const rows of [null, "all"]) {
     const query = { ...(by === null ? {} : { by }), ...(rows === null ? {} : { rows }), list };

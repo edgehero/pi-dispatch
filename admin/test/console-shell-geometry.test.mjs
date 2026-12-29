@@ -66,6 +66,8 @@ test("shellMedia moves a page's breakpoints to its content's windows: a phone's 
   assert.deepEqual(DEVICE_PARTS, ["sandbox-opener", "sandbox-browser"]);
   const device = '@media (max-width: 760px){body[data-page="sandboxes"] .sandbox-opener,body[data-page="sandboxes"] .sandbox-browser{display:none !important}}';
   assert.equal(shellMedia(device), device);
+  const shared = device.replaceAll('body[data-page="sandboxes"]', 'body:is([data-page="sandboxes"],[data-page="runs"])');
+  assert.equal(shellMedia(shared), shared, "and so is one that several pages share");
   assert.equal(shellMedia('@media (max-width: 760px){.sandbox-opener{display:none}.sx-form{gap:0}}'), "@media (max-width: 988px){.sandbox-opener{display:none}.sx-form{gap:0}}", "a block with anything else in it is the page's");
   // Issue #1360: the shell hides an opener's link on every page, at the device's own width. The gateway's link carries the class too.
   assert.match(CONSOLE_CSS, /@media \(max-width: ?760px\) ?\{\.sandbox-opener\{display:none!important\}/, "as served");

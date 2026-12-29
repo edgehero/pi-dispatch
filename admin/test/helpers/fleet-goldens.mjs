@@ -82,7 +82,7 @@ async function draw(page, { role = "operator", name = page === "venues" ? null :
   return String(result.html);
 }
 /**
- * Issue #1359 (row 11), the WorkJobs card's part: schedules that do not fire here. Held: build3's triggers file differs from mini1's,
+ * Issue #1359 (row 11), the WorkJobsCalm card's part: schedules that do not fire here. Held: build3's triggers file differs from mini1's,
  * this console's machine, so every schedule is held and Copy goes to build3. Apart: the machines agree, docs-nightly is installed
  * nowhere (its folder on no machine that is up) and pm-weekly is build3's, whose Fire now its worker takes.
  */
@@ -282,7 +282,7 @@ const states = {
   ...Object.fromEntries(["local", "remote", "unknown"].map((word) => [`venues-gateway-${word}.operator`, () => draw("venues", { name: "openshell", snap: snapshot({ hostBudgets: [host({ backends: parseHostBackends(`blessed=openshell,openshell-bind;floor=nonRoot:enforced;os=podman:${word}`) })] }) })])),
   "venues-unpublished.operator": () => draw("venues", { name: "openshell", snap: snapshot({ hostBudgets: [host({ backends: null })] }) }),
   ...Object.fromEntries(Object.entries({ stale: doctor({ ageMs: 72 * HOUR }), manual: doctor({ by: { worker: false, uid: 1002 }, workerRun: { uid: 1001, at: NOW - 2 * HOUR } }), more: doctor({ more: 12 }), passing: doctor({ counts: { ok: 43, warn: 0, fail: 0 }, checks: [{ id: "docker.1", level: "ok" }] }), unreadable: { name: "build3", unreadable: true }, missing: null }).map(([key, d]) => [`host-doctor-${key}.operator`, () => draw("host", { snap: snapshot({ doctor: { hosts: d ? [d] : [], more: 0 } }) })])),
-  // Issue #1361: what the WorkFleet card's state tiles say, each on the machine it holds for: late, held by its disk guard, its
+  // Issue #1361: what the WorkFleetCalm card's state tiles say, each on the machine it holds for: late, held by its disk guard, its
   // own queue paused, no name of its own, and a job no machine can run.
   "fleet-states.operator": () => draw("fleet", { snap: STATES_SNAPSHOT(), setupGranted: true }),
   "fleet-states.viewer": () => draw("fleet", { role: "viewer", snap: STATES_SNAPSHOT(), setupGranted: true }),

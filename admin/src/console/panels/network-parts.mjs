@@ -1,5 +1,5 @@
 /**
- * The hosts jobs may reach, as every page that shows a list draws them (issue #1416, the WorkNetwork card): one list open with a way to
+ * The hosts jobs may reach, as every page that shows a list draws them (issue #1416, the WorkNetworkCalm card): one list open with a way to
  * take a host off and to add more, an automation's for its Edit tab, and what one run was refused. A project's own card is its Settings'
  * (`projectNetwork`, project-settings.mjs).
  * Each is a part of its own, so that a page can take it along when it moves.

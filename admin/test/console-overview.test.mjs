@@ -18,7 +18,7 @@ import { FIRST_RUN_CHOICES, FIRST_RUN_WORDS, afterFirstRun, firstRunAsk, firstRu
 import { FIRST_RUN_SUB } from "../src/console/first-run-words.mjs";
 import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
 import { schedulerRunOf } from "../src/console/kit.mjs";
-import { systemLine } from "../src/console/panels/system.mjs";
+import { systemLine, systemQueues } from "../src/console/panels/system.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
 import { PAGES } from "../src/console/pages.mjs";
 import { FIRST_RUN_COMMANDS } from "../src/doctor-view.mjs";
@@ -257,7 +257,7 @@ test("Needs you: the failed jobs past the list's bound count to fix and in the r
   const view = viewOf(snap);
   const need = needsOf(snap, { now: NOW });
   const items = needsItemsOf(need, view, new Map());
-  assert.match(String(needsNotes(snap, view, need, items, items.length, { whole: true })), /The failed jobs past these are on <a class="link" href="\/fleet\/jobs#p-wj-failed">Fleet, Jobs<\/a>\./);
+  assert.match(String(needsNotes(snap, view, need, items, items.length, { whole: true })), /The failed jobs past these are on <a class="link" href="\/fleet\/jobs#p-wjc-fall">Fleet, Jobs<\/a>\./);
 });
 
 test("Needs you: a failed job whose work a later run has since done is not to fix, not a row and not in the headline; the list says how many it left out (issue #897)", () => {
@@ -267,7 +267,7 @@ test("Needs you: a failed job whose work a later run has since done is not to fi
   assert.equal(String(overviewHeadline(viewOf(snap))), "Needs you: 1 to fix. 4 jobs running.");
   const out = listed(snap);
   assert.ok(out.includes("gh-f1") && !out.includes("repeat:nightly:1794691800000") && !out.includes("manual:nightly:1794691140000"), "only the open one is a row");
-  assert.ok(out.includes(`<a class="link" href="/fleet/jobs#p-wj-failed">${esc(supersededText(2))}</a>`), "the left-out ones are said once, linked to Fleet's failed jobs");
+  assert.ok(out.includes(`<a class="link" href="/fleet/jobs#p-wjc-fall">${esc(supersededText(2))}</a>`), "the left-out ones are said once, linked to Fleet's failed jobs");
   assert.equal(supersededText(1), "1 failed job is not counted: the same work ran again later and completed. Fleet still lists it.");
   // Every failed job superseded, and a quiet day: nothing needs the person.
   const quiet = snapshot({ ...CALM, failed: { rows: [done], more: 0 } });
@@ -406,12 +406,15 @@ test("a scheduler's run is named by its trigger and its run time wherever a row 
   assert.deepEqual(schedulerRunOf(id), { scheduler: "hourly-sync", at: at(15, 0) });
   for (const other of ["gh-1", "repeat:x", `repeat::${at(15, 0)}`, `repeat:a b:${at(15, 0)}`, "repeat:x:01", null]) assert.equal(schedulerRunOf(other), null, String(other));
   assert.deepEqual(schedulerRunOf("repeat:x:9999999999999999"), { scheduler: "x", at: null }, "a slot no date can show");
-  const shown = `<span class="code" title="${id}">hourly-sync, <time datetime="2026-10-08T15:00:00.000Z" data-time="exact">2026-10-08 15:00 UTC</time> run</span>`;
+  const words = 'hourly-sync, <time datetime="2026-10-08T15:00:00.000Z" data-time="exact">2026-10-08 15:00 UTC</time> run</span>';
+  const shown = `<span class="code" title="${id}">${words}`;
   const triggers = { triggers: [{ type: "cron", id: "hourly-sync", index: 3 }] };
-  assert.ok(draw(systemLine, snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) })).includes(shown));
+  const due = snapshot({ triggers, waiting: waitingOf([row({ jobId: id, bucket: "due", schedulerNext: true, dueAt: at(15, 0) })]) });
+  assert.ok(draw(systemQueues, due).includes(shown));
+  assert.ok(draw(systemLine, due).includes(`<span title="${id}">${words}`), "and where it leads its line");
   // In Needs you it is the words of a line, so its time is words, never an element inside them.
   assert.ok(draw(homeYou, snapshot({ ...CALM, failed: { rows: [{ jobId: id, queue: "pi-jobs" }], more: 0 } })).includes("hourly-sync, 2026-10-08 15:00 UTC run stopped"), "a failed scheduler run in Needs you too");
-  const far = draw(systemLine, snapshot({ waiting: waitingOf([row({ jobId: "repeat:x:9999999999999999", bucket: "none" })]) }));
+  const far = draw(systemQueues, snapshot({ waiting: waitingOf([row({ jobId: "repeat:x:9999999999999999", bucket: "none" })]) }));
   assert.ok(far.includes('<span class="code">repeat:x:9999999999999999</span>'), "with no date to show, the raw id");
 });
 
@@ -575,7 +578,7 @@ test("Needs you: a used-up subscription past its retest, a sign-in to renew, a w
   for (const absent of ["chatgpt-fresh", "claude-trial", "claude-team", "Trigger #6"]) assert.ok(!out.includes(absent), `${absent}: the retest is still ahead, a trial is granted, a reset is known, or the check failed twice only`);
   assert.equal(String(overviewHeadline(viewOf(s))), "Needs you: 4 to fix. 4 jobs running.");
   // System's In line says the same of those jobs: a person-only wait is no wait that clears itself.
-  assert.match(draw(systemLine, s), /Mostly: 3 on a used-up subscription, 2 on a subscription used up six hours or more, 4 other\.<\/p>/);
+  assert.match(draw(systemQueues, s), /Mostly: 3 on a used-up subscription, 2 on a subscription used up six hours or more, 4 other\.<\/p>/);
 });
 
 test("All clear is never said over a waiting list read only in part, nor over a subscription state nobody read while a job waits on one", () => {

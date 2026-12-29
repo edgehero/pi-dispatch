@@ -2164,14 +2164,14 @@ MAP_PAGES = [
     ("Edit", "/automation/residents/:name/edit", [], "Automations &gt; an always-on automation &gt; Edit", "WorkResidentEdit"),
     ("Starters", "/automation/starters", ["/starters"], "Automations &gt; All, Start from a template", "WorkAutomations"),
     ("Starter", "/automation/starters/:name", ["/starters/starter"], "Automations &gt; All, a starter&#39;s own page", "WorkAutomations"),
-    ("System", "/system", [], "System", "WorkSystem"),
+    ("System", "/system", [], "System", "WorkSystemCalm"),
     ("Runs", "/runs", [], "System &gt; Runs", "WorkRuns"),
     ("Run", "/run", [], "System &gt; Runs &gt; an attempt", "WorkRun, WorkRunLive"),
     ("Sandboxes", "/runs/sandboxes", [], "System &gt; Runs &gt; Sandboxes", "WorkSandboxes"),
     ("Outcomes", "/runs/outcomes", [], "System &gt; Runs &gt; Outcomes", "WorkOutcomes"),
     ("Zero touch", "/runs/zero-touch", [], "System &gt; Runs &gt; Zero touch", "WorkZeroTouch"),
-    ("Fleet", "/fleet", [], "System &gt; Fleet &gt; Machines", "WorkFleet"),
-    ("Jobs", "/fleet/jobs", [], "System &gt; Fleet &gt; Jobs", "WorkJobs"),
+    ("Fleet", "/fleet", [], "System &gt; Fleet &gt; Machines", "WorkFleetCalm"),
+    ("Jobs", "/fleet/jobs", [], "System &gt; Fleet &gt; Jobs", "WorkJobsCalm"),
     ("Kept pages", "/runs/kept-pages", [], "System &gt; Runs &gt; Kept pages", "WorkKeptPages"),
     ("Kept file", "/runs/kept", ["/artifact"], "System &gt; Runs &gt; Kept pages &gt; a page", "WorkKeptPage"),
     ("Machine", "/fleet/host", [], "System &gt; Fleet &gt; a machine", "WorkHost"),
@@ -2179,9 +2179,9 @@ MAP_PAGES = [
     ("Retire", "/fleet/host/retire", [], "System &gt; Fleet &gt; a machine &gt; Settings &gt; Rename or retire it", "WorkHostRetire"),
     ("Add a machine", "/fleet/add", [], "System &gt; Fleet &gt; Add a machine", "WorkHostAdd"),
     ("Upgrade", "/fleet/upgrade", [], "System &gt; Fleet &gt; Upgrade", "WorkUpgrade"),
-    ("Venues", "/fleet/venues", ["/fleet/venue"], "System &gt; Fleet &gt; Venues", "WorkVenues"),
-    ("Locks", "/fleet/locks", [], "System &gt; Fleet &gt; Locks", "WorkLocks"),
-    ("Network", "/fleet/network", [], "System &gt; Fleet &gt; Network", "WorkNetwork"),
+    ("Venues", "/fleet/venues", ["/fleet/venue"], "System &gt; Fleet &gt; Venues", "WorkVenuesCalm"),
+    ("Locks", "/fleet/locks", [], "System &gt; Fleet &gt; Locks", "WorkLocksCalm"),
+    ("Network", "/fleet/network", [], "System &gt; Fleet &gt; Network", "WorkNetworkCalm"),
     ("Spend", "/spend", ["/insights"], "System &gt; Spend", "WorkSpend"),
     ("Spend", "/spend/budget-split", ["/insights/budget-split"], "System &gt; Spend &gt; Budget split", "WorkSpendViews"),
     ("Spend", "/spend/capacity", ["/insights/capacity"], "System &gt; Spend &gt; Capacity", "WorkSpendViews"),
@@ -2240,7 +2240,7 @@ def map_page():
            ("Runs", "System > Runs", "attempts, a live attempt, outcomes, zero touch: WorkRuns, WorkRunLive, WorkOutcomes, WorkWeek, WorkZeroTouch"),
            ("Projects", "Projects", "overview, progress, roadmap, views, knowledge, skills: WorkProject, WorkProgress, WorkRoadmapCalm, WorkViews, WorkKnowledge, WorkSkills"),
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomations, WorkAutomation, WorkAutomationEdit"),
-           ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleet, WorkJobs, WorkHost"),
+           ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleetCalm, WorkJobsCalm, WorkHost"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpend, WorkModels"),
            ("Settings", "System > Settings", "general, defaults, secrets, access, what jobs hold, integrations: WorkSettings, WorkDefaultsCalm, WorkSecretsCalm, WorkAccessCalm, WorkCredentials, WorkIntegrations"),
            ("Sign in, errors", "Sign in", "sign-in and its one-time link stay outside the shell; a 404 keeps the sidebar: WorkSignIn"),
@@ -2545,27 +2545,6 @@ README = {
 **Added for #1242.** The mandate changed from the chat, from the carry-over list.
 
 {FIX} Trigger 13 is sample data.
-""",
-"WorkSystem": f"""System: how the factory runs, in one page, for when something is wrong or you want the machinery.
-
-**Built (#1360).** The page at `/system`, in these panels and this order. As built, the sentence counts jobs, the word every page of the machinery uses; a fold of In line is titled in the worker's own words for a wait; a limit that is full or past the soft hold stands outside Every other limit; and the soft hold's line is on the job counts alone, since the worker refuses dollars at the cap.
-
-**How a person uses it.**
-- **The state in a sentence**, toned: running, with 3 problems; paused, or part of it; what was not read. While a pause window for everything is on, it opens with "Paused now: everything until" its end, in yellow, and says what the window holds. A person's own pause, and no worker online, come before it.
-- **Needs a look**: each problem, what it stops, and how to fix it. The same problems Home's line of health counts.
-- **Machines**: each with its slots and what is wrong. A fold holds each one's beat, doctor result, own queue and pause.
-- **In line**: a fold for each reason, with its jobs, why each waits and what a person can do (Start now, Clear cooldown, Cancel). Under it **Scheduled next**: every pause that is on, a pause of everything first, the pause that starts next within a week, and the next three schedules, with how many are overdue; then what each queue holds.
-- **Limits**: the deployment's dollars and job counts, with the soft hold's line; a fold with every other limit (the month, tokens, projects, models, a repository's own), what the soft hold refused today, and the plans.
-- **Go deeper**: Runs, Fleet, Spend and Settings.
-- **Pause everything**: nothing new starts; running tasks finish. **Resume everything** once it is paused, and both where a queue was not read.
-
-**Panels.** `p-ws-state`, `p-ws-problems`, `p-ws-machines`, `p-ws-line`, `p-ws-limits`, `p-ws-deeper`, `p-ws-pause`.
-
-**The server provides.** What the Overview's machinery panels read: hosts, slots and doctor results, waiting jobs by reason, the pause windows and the schedules' next starts, cap windows, and the kill switch.
-
-**Why it works this way.** Nothing from the Overview is lost. It moves one click away, and a problem still reaches Needs you when it stops a task.
-
-{FIX}
 """,
 "WorkFirstRun": f"""Home before the first task: three steps to a first finished task, how a task moves, and the assistant to do it with.
 

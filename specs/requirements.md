@@ -3374,14 +3374,33 @@ writes retain their existing interactive confirmation. This adds no unattended p
   holds neither its name, its digest nor how many there are. A link to an old panel by its anchor shall land on what took its part.
   Acceptance: `admin/test/console-runs.test.mjs`, `console-kept-pages.test.mjs`, `console-artifact-page.test.mjs`,
   `console-page-deadline.test.mjs`, `console-addresses.test.mjs`, the goldens and the three cards' ledgers.
-- **AMENDED 2026-12-25 (#1416), Network from its card.** `/fleet/network`, a tab of Fleet drawn as the WorkNetwork card draws it, viewer-readable and
+- **AMENDED 2026-12-28 (#1714, part of #1675), System and Fleet's pages, calm.** `/system`, `/fleet`, `/fleet/jobs`, `/fleet/locks`,
+  `/fleet/venues` and `/fleet/network` shall be drawn as the WorkSystemCalm, WorkFleetCalm, WorkJobsCalm, WorkLocksCalm, WorkVenuesCalm and
+  WorkNetworkCalm cards draw them, at the addresses they had. What the amendments of 2026-12-23 to 25 below ask of these pages holds; what this one
+  changes is where it stands and in which panel:
+  - A page leads with what needs a person, one line a thing with at most one button of its own, and what a line stands for in full is on the
+    same page, shown while the address names it (the line's link). No function, count, refusal or sentence for a failed read goes with the old form; what goes is the sentence that only an operator can pause or
+    resume, since a viewer is shown no button.
+  - **System**: why nothing starts (`p-wsc-now`, only while it is so); Needs a look (`p-wsc-look`, only while something is wrong or was not
+    read); In line, Limits, Machines and Next (`p-wsc-line`, `p-wsc-limits`, `p-wsc-machines`, `p-wsc-next`); The rest of it (`p-wsc-rest`), which
+    opens `p-wsc-health`, `p-wsc-queues` and `p-wsc-all`. The line under the title is live. The kill switch stands at the title (`p-wsc-head`).
+  - **Fleet** draws what runs in each slot of a machine. **A slot is drawn free only where every job of its machine is known**: a machine that
+    names fewer jobs than it counts has slots that are not known.
+  - **Jobs**: `p-wjc-run`, `p-wjc-held`, `p-wjc-bad`, `p-wjc-queues` and `p-wjc-sched`, with the full lists in `p-wjc-active`, `p-wjc-hall`, `p-wjc-fall`,
+    `p-wjc-qall` and `p-wjc-schedall`. **Locks** draws each lock's line, holder first (`p-wlc-list`). **Venues** answers five things a person
+    notices (`p-wvc-list`) before the 14 promises (`p-wvc-compare`). **Network** has Allow and Block on the refused host's own line (`p-wnc-ref`).
+  - A link to a panel of an older form of these pages, by its anchor, shall land on what took its part (`OLD_PANEL_ANCHORS`).
+  - What is not built is not on the page and nothing says so: a repaired fault's line and Run it again (#1724).
+  - Acceptance: `admin/test/console-system.test.mjs`, `console-fleet-pages.test.mjs`, `console-network.test.mjs`, `console-unread-fleet.test.mjs`,
+    `console-addresses.test.mjs`, the goldens and the six cards' ledgers.
+- **AMENDED 2026-12-25 (#1416), Network from its card.** `/fleet/network`, a tab of Fleet drawn as its card draws it (since #1714 WorkNetworkCalm), viewer-readable and
   not live, shall show:
-  - `p-wnet-refused`: each refused host of the last seven days with why, its automation and project, its machines, how often, in how many runs, and when first and
+  - `p-wnc-all`: each refused host of the last seven days with why, its automation and project, its machines, how often, in how many runs, and when first and
     last; grouped by project or automation on `?by=`; with Allow and Block for the levels that can take it, each previewed. What was counted
     without a host is said with why, and a number that may be too low says "at least".
   - "Not recorded yet" wherever no proxy records, and each machine that records nothing, does not answer, has no policy or runs on OpenShell in
-    `p-wnet-states` with what to do. A read that failed says so and draws no zero.
-  - `p-wnet-suggest`, `p-wnet-lists`, `p-wnet-edit` (`?list=everyone`, `project-<id>` or `automation-<place in the file, from 0>`), `p-wnet-reach` and `p-wnet-inbound`: that
+    `p-wnc-states` with what to do. A read that failed says so and draws no zero.
+  - `p-wnc-suggest`, `p-wnc-listall`, `p-wnc-edit` (`?list=everyone`, `project-<id>` or `automation-<place in the file, from 0>`), `p-wnc-rule` and `p-wnc-inbound`: that
     nothing connects to a job from outside.
   - To a viewer every number and no host; to a read-only console no button. No address of the page holds a host.
   - A refusal stays with its automation when rows of the file move (`INT-EGRESS-REFUSALS-KEY`, `mark`). Where which automation it was is not certain the
@@ -3396,19 +3415,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - From 1280 px both tables fit their cards with any name in them; below it each row is a block, so no button stands behind a sideways scroll. Held in a
     browser by `.github/scripts/console-network-browser.mjs`.
   - Acceptance: `admin/test/console-network.test.mjs`, `network-wired.test.mjs` (two real consoles over real records, each drawn form posted as
-    drawn), `egress-view.test.mjs`, the goldens `network-*`, and the WorkNetwork card's ledger.
-- **AMENDED 2026-12-23 (#1360), System from its card.** `/system` shall be drawn as the WorkSystem card draws it, live, in the
-  one shell and the card's order: the state in a sentence (`p-ws-state`: running, paused or which part is, a pause window over
+    drawn), `egress-view.test.mjs`, the goldens `network-*`, and the WorkNetworkCalm card's ledger.
+- **AMENDED 2026-12-23 (#1360), System from its card.** `/system` shall be drawn as its card draws it, live, in the
+  one shell (since #1714 WorkSystemCalm, whose order and panels the amendment above has): the state in a sentence (running, paused or which part is, a pause window over
   everything with its end and what it holds, the problems counted, the jobs that run and wait, the day's spend; never Running
-  while such a window is on or where the windows were not read); Needs a look (`p-ws-problems`: the problems Home's health line counts,
-  from one list, each with what it stops and its way out, and by name what was not read); the machines (`p-ws-machines`: each
+  while such a window is on or where the windows were not read); Needs a look (the problems Home's health line counts,
+  from one list, each with what it stops and its way out, and by name what was not read); the machines (each
   one's slots and what is wrong with its row, and folded its beat, doctor result, own queue and that queue's Pause or Resume);
-  In line (`p-ws-line`: a fold a reason with its count and first five jobs, each with why it waits and its one action; Scheduled
+  In line (a fold a reason with its count and first five jobs, each with why it waits and its one action; Scheduled
   next: every pause that is on with its end, a pause of everything first and never the one left to a fold, the pause that starts
   next within a week also while one is on, the next three schedules and how many are overdue, each absence said only of what was
   looked for; and what each queue holds); Limits
-  (`p-ws-limits`: every cap the console reads with what is used of it, the soft hold's line on the deployment's job counts and
-  how many it refused today, the plans); the pages under this one (`p-ws-deeper`); and the kill switch (`p-ws-pause`). Every
+  (every cap the console reads with what is used of it, the soft hold's line on the deployment's job counts and
+  how many it refused today, the plans); the pages under this one; and the kill switch. Every
   action the holding page had (the fleet's and a host's pause and resume, Start now, Clear cooldown, Cancel) shall stand
   there with the preview it had, and the kill switch where nothing could be read too (#1035). A count is whole, an empty
   sentence or a green state is drawn, and the pill is Live, only over reads made whole: the page's own additions to that are
@@ -3417,7 +3436,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   says so. An open fold shall not hold its panel's updates back, and shall stay open through them. A link to one of the
   five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
   `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
-  `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the WorkSystem ledger.
+  `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the ledger.
 - **AMENDED 2026-12-28 (#1709, part of #1675), a project's Settings, its council and a council's run, one question a page.** `/projects/<id>/settings` shall
   be drawn as the WorkProjectSettingsCalm card: what pi may do here and what it may spend, a line for everything else with how it stands, and first, only where
   something does, what needs a look (`p-wpsc-look`): a size its runs suggest or runs killed for memory, a health target that could not be measured,
@@ -4004,7 +4023,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-12 (#1356), the System holding page**: the overview's machinery, In line (`p-waiting`), Running
   (`p-active`), the caps (`p-caps`), Waitlists (`p-waitlists`) and the hosts with the kill switch (`p-hosts`), shall
   be drawn on a live page of its own, `/system`, viewer-readable, with the same renderers, ids, actions and banners it
-  had on the overview, and shown during the first run's checklist too, until #1360 rebuilds it as the WorkSystem card
+  had on the overview, and shown during the first run's checklist too, until #1360 rebuilds it from its card
   (built 2026-12-23: this requirement's first bullet).
   The sidebar's System heading opens it, and on a phone the System tab. The overview keeps Needs you, Spend today,
   Residents, Pinned, each project's Now, the timeline and the agent's writes until Home replaces it. Tests:
@@ -5446,14 +5465,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
     - Every view draws explicit empty, unreadable and invalid-input states, labels unknown money with the unknown
       word and icon, and uses escaped hidden chart tooltip/node lists without inline script/style. The six card
       ledgers, page/panel goldens, real browser CSP/width checks and interaction tests hold the design and behavior.
-  - (f) **Fleet** (`/fleet`, #748; AMENDED 2026-12-24, #1361 and #1416: five views at their own addresses, the WorkFleet, WorkJobs,
-    WorkLocks, WorkNetwork and WorkVenues cards). A link to a panel of the one page Fleet was opens the view that has its part now.
+  - (f) **Fleet** (`/fleet`, #748; AMENDED 2026-12-24, #1361 and #1416: five views at their own addresses; 2026-12-28, #1714: from
+    the WorkFleetCalm, WorkJobsCalm, WorkLocksCalm, WorkNetworkCalm and WorkVenuesCalm cards). A link to a panel of the one page Fleet was opens the view that has its part now.
     - **Machines** (`/fleet`): viewer-readable and live. One card a machine, and on it one leading problem with its one action,
       the others named under it: a consumer that stopped, a late beat, its disk guard's hold, a failing doctor check, an older
       release, older settings, its own queue's pause, a slot a cancelled job holds, no name of its own, a doctor result that is
       old, unreadable or missing. A disk guard's hold is never called a pause: it says the room left, the room it waits for (to
       an operator) and that it starts again by itself. A row that was not read is drawn as last seen, with no state judged of it.
-      The cards are narrowed by label, venue, state and version, kept in the address. Under them what is in line, each with the
+      The cards draw each slot with the job in it. With four to six machines two are cards, what is wrong first, and the others a line each; from seven
+      on all are lines. A free slot of a machine that takes no job now is not called room, nor counted by has room. They are narrowed by needs a fix,
+      older release and has room, and by label, venue, state and version, kept in the address. Under them what is in line, each with the
       reason its worker recorded, and each automation that asks for labels no machine that was read has, over a registry read
       whole whose machines all publish theirs.
     - **Jobs** (`/fleet/jobs`): viewer-readable and live. Queues, active jobs (including orphaned holds), held conditions, failed
@@ -8829,8 +8850,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   it was queued with, since it carries them. `pi-dispatch triggers check` lists each lock with the triggers that name it
   and refuses an empty, malformed or repeated name, more than four, a near miss such as `run.lock`, and `run.locks`
   beside `run.replicas`.
-- **Where a person sees and sets them** (the console, on today's pages; the one layout's WorkLocks card follows with its
-  shell): Fleet's Locks tab lists each lock with the triggers naming it, its state (free, held, its holder's host
+- **Where a person sees and sets them** (the console, on today's pages; the one layout's WorkLocksCalm card since #1714): Fleet's Locks tab lists each lock with the triggers naming it, its state (free, held, its holder's host
   stopped, kept by a container not confirmed gone, a claim no worker wrote, not known), the run holding it with its host
   and the claim's time left, and who waits oldest first with when each gives up; a waiting run says its lock wherever a
   wait is said; a trigger's page sets its locks in One at a time with, a person's change alone, where taking a lock away
@@ -18303,6 +18323,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Models is a calm page, a shared pool has a page of its own, and an automation says where its model comes from. |
 | 2026-12-28 (#1706, the phone's tab bar) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "the one shell": a phone's bar is Home, Goals, Tasks, Ask pi and Menu, and Menu has the sections without a tab. |
 | 2026-12-28 (#1706, a preview asks one question) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a preview asks one question": a question, at most four lines, a button that says it again with the most it may pay, always whether there is an Undo, and the rest under Every detail, for every action. |
+| 2026-12-28 (#1714, System and Fleet's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: System, Fleet, Jobs, Locks, Venues and Network from their calm cards, the old parts behind lines of the same page; a slot is drawn free only where every job of its machine is known. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home, Tasks, Needs you and a task's page REWRITTEN from the WorkHomeCalm, WorkTasksCalm and WorkTaskCalm cards, with the limits every calm page keeps to; a filter by goal, a search that narrows as one types, One press beside Your attention, time worked and waited, what pi read, and passing a request to someone. A goal's decisions are answered in Needs you and on the goal's page (`REQ-GOAL-DECISIONS`). |
 | 2026-12-28 (#1706, where a draft's words are read) | **`REQ-CONSOLE-SECURITY` AMENDED** and the answer rule's "Where it shows" with it: an operator reads a drafted answer on the question's task and in the request that is open in Needs you too. Every other role, the fleet chat and every line of a list hold none of it, as before. |
 | 2026-12-28 (#1706, where a goal's decision is answered, and passing a request on) | **`REQ-GOAL-DECISIONS` AMENDED**: in Needs you, on a goal's page and on the Roadmap. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `request-pass`. |

@@ -130,13 +130,13 @@ test("a read-only console reads the same facts and offers nothing; a viewer has 
 });
 
 test("a job whose sandbox waits holds no slot on System, and is not called one that works", async () => {
-  const { systemMachines } = await import("../src/console/panels/system.mjs");
+  const { systemHealth, systemMachines } = await import("../src/console/panels/system.mjs");
   const jobs = [{ id: "gh-1", p: "web", m: 1024, c: 100, at: NOW }, { id: "gh-2", p: "web", m: 1024, c: 100, at: NOW, w: true }];
   const s = { queue: { workers: 1, fleetDegraded: null }, active: [], queueCounts: [{ queue: "pi-jobs@mini1", paused: false, counts: { waiting: 0, active: 2 } }], hostBudgets: [hostRow("mini1", jobs)], doctor: { hosts: [] } };
-  const draw = (role) => String(systemMachines({ role, now: NOW, query: {}, env: {}, data: { snapshot: s } }));
+  const draw = (role, render = systemHealth) => String(render({ role, now: NOW, query: {}, env: {}, data: { snapshot: s } }));
   const said = cardText(draw("operator")).replace(/\s+/g, " ");
-  assert.match(said, /1 of 3 slots busy/);
-  assert.match(said, /2 free 1 sandbox waits for an answer and holds no slot/);
+  assert.equal(cardText(draw("operator", systemMachines)).replace(/\s+/g, " ").trim(), "Machines 1 of 3 slots busy Fleet mini1 2 free");
+  assert.match(said, /1 sandbox waits for an answer and holds no slot/);
   assert.match(said, /2 running, the ones that wait for an answer included/);
   assert.match(draw("operator"), /href="\/runs\/sandboxes#p-wsb-paused"/);
   assert.doesNotMatch(draw("viewer"), /\/runs\/sandboxes/, "that page is an operator's");
@@ -154,8 +154,8 @@ test("nor on Fleet and a host's own page, where it is no running job", async () 
   const rows = String(hostJobs(v)).split("<tr").filter((r) => /gh-[12]\b/.test(r)).map((r) => cardText(`<tr${r}`));
   assert.deepEqual(rows.map((r) => [/gh-2/.test(r), /Waits for your answer/.test(r), /\bWorking\b/.test(r)]), [[false, false, true], [true, true, false]]);
   const fleet = String(fleetMachines(v)), alone = String(fleetMachines({ ...v, data: { ...v.data, snapshot: { ...s, hostBudgets: [{ ...host, jobs: [jobs[0]] }] } } }));
-  const dots = (markup) => /<div class="mc__s">[\s\S]*?<\/div>/.exec(markup)?.[0];
+  const dots = (markup) => /<ul class="mslots?[^"]*"[^>]*>[\s\S]*?<\/ul>/.exec(markup)?.[0];
   assert.ok(dots(fleet), "the slots are drawn");
   assert.equal(dots(fleet), dots(alone), "as where that job is not there");
-  assert.match(cardText(fleet).replace(/\s+/g, " "), /1 of 3 slots busy/);
+  assert.deepEqual(["run", "free"].map((kind) => fleet.split(`mslot__s--${kind}`).length - 1), [1, 2]);
 });

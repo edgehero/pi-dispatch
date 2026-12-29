@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "954de5c910f76a6209ed70f671ca257277b0fae1940b5c95fdd80e42d2977c2b";
+export const PULSE_CSS_SHA256 = "aace28ceb4cc7eacca43fab5995482875cf7575a410588a3bc840a7f0cfcb17b";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -894,8 +894,6 @@ a.chip { text-decoration: none; }
 .wf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-row__m { display: grid; gap: 5px; min-width: 0; }
 .wf-row__t { font-size: 15px; line-height: 21px; }
-.wf-row__why { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12.5px; }
-.wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wf-act li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
 .wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; }
@@ -915,7 +913,6 @@ a.chip { text-decoration: none; }
 @media (max-width: 760px) {
   .fl__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wf-row { grid-template-columns: minmax(0, 1fr); }
-  .wf-row__a { justify-content: flex-start; justify-items: start; }
   .wf-compose__row .btn { margin-left: 0; }
 }
 
@@ -1781,22 +1778,11 @@ input.cst-n { width: 76px; }
 @media (max-width: 760px) { .wq-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 /* Fleet's machines, what is in line, the jobs and the venues (issue #1361). Names here are a person's: a machine's description,
    a label and a task's title wrap in their card, whole words first. */
-.mcs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.mcs:has(> .mc:only-child) { grid-template-columns: minmax(0, 560px); }
 .mc { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); overflow-wrap: anywhere; }
-.mc__h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 17px; }
-.mc__h > b { min-width: 0; }
-.mc__h .wf-health { white-space: normal; }
-.mc__d, .mc__v { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
+.mc__v { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .mc__w { font-size: 13.5px; line-height: 19px; }
-.mc__s { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
-.mc__l { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
 .mc .tk__acts { margin-top: 2px; }
 .lbl { padding: 2px 8px; border-radius: 6px; background: var(--surface-2); font: 600 11.5px var(--font-mono); overflow-wrap: anywhere; }
-.wf-slots { display: flex; gap: 4px; flex-wrap: wrap; }
-.wf-slot { width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-strong); }
-.wf-slot--busy { background: var(--running); box-shadow: none; }
-.wf-slot--held { box-shadow: inset 0 0 0 2px var(--attention); }
 .mc-fs { align-items: end; gap: 12px; }
 .mc-f { display: grid; gap: 4px; min-width: 0; color: var(--ink-muted); font-size: 12px; font-weight: 650; }
 .mc-f > .select, .mc-f > .input { width: auto; min-width: 132px; max-width: 220px; }
@@ -1824,9 +1810,7 @@ input.cst-n { width: 76px; }
 .vn-p small { display: block; margin-top: 2px; color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .vn-p small.tinted { color: var(--tone-ink); }
 .vn-seg { justify-self: start; max-width: 100%; overflow-x: auto; }
-@media (max-width: 1180px) { .mcs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
-  .mcs { grid-template-columns: minmax(0, 1fr); }
   .mc-fs { flex-wrap: wrap; overflow: visible; }
   .mc-f { flex: 1 1 140px; }
   .mc-f > .select, .mc-f > .input { width: 100%; max-width: none; }
@@ -1854,13 +1838,7 @@ input.cst-n { width: 76px; }
   .tc__s:not(:last-child)::before { top: 38px; bottom: 6px; left: 15px; right: auto; width: 2px; height: auto; }
 }
 
-/* System (WorkSystem, #1360): the state in a sentence, its problems, and what the machines, the line and the limits hold */
-.wf-sysbig { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-lg); background: var(--tone-tint); color: var(--ink); font-size: 16px; line-height: 23px; }
-.wf-sysbig .dot { width: 11px; height: 11px; margin-top: 6px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 25%, transparent); }
-.wf-sysbig > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.wf-row--prob { background: var(--surface); box-shadow: inset 3px 0 0 var(--attention), 0 0 0 1px var(--line); }
-.wf-row--prob .wf-row__m { overflow-wrap: anywhere; }
-.wf-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: start; }
+/* System in full (WorkSystemCalm, #1360): what the machines and the line hold */
 .wf-machs { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .wf-mach { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; line-height: 17px; }
 .wf-mach > :not(.wf-mach__n, .sls) { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
@@ -1881,9 +1859,6 @@ input.cst-n { width: 76px; }
 .wf-line .code, .wf-mach .code { white-space: normal; overflow-wrap: anywhere; }
 .wf-mach .btn, .wf-line .btn { height: auto; min-height: 30px; padding-block: 5px; white-space: normal; text-align: left; }  /* a machine's name may be 64 letters: its button wraps in its card */
 .wf-props dt .code { letter-spacing: 0; text-transform: none; white-space: normal; overflow-wrap: anywhere; }  /* a queue's name is an identifier: as it is written */
-.wf-tpls--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1180px) { .wf-grid3 { grid-template-columns: minmax(0, 1fr); } .wf-tpls--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .wf-tpls--4 { grid-template-columns: minmax(0, 1fr); } }
 
 /* Zero touch (WorkZeroTouch, #1360): the window, the numbers with their goal, projects that open, and what needed a person */
 .wzt-bar { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }

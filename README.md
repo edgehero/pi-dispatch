@@ -340,8 +340,8 @@ fails with a reason you can read, and nothing is spent on it in the meantime.
 ([several machines](docs/multi-host.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-fleet.png?v=2026-12-25" alt="The Fleet page: three machines, each with its slots, memory and release, the one problem that needs a look and its button, then the jobs in line with what would start each, and the switch that pauses everything">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-fleet-dark.png?v=2026-12-29">
+  <img src="docs/images/console/console-fleet.png?v=2026-12-29" alt="The Fleet page: each machine with its slots drawn and the job in each, room for one more where a slot is free, its memory and processor, the one problem that needs a fix with its button, and the switch that pauses everything">
 </picture>
 
 **Residents:** an agent that keeps running instead of starting for each job, such as one that sorts new issues all day.
