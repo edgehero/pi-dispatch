@@ -470,6 +470,12 @@ class Element extends Node {
     return this.hasAttribute("checked");
   }
 
+  /** As a browser: the attribute alone, so a box that was pressed keeps what the person chose. */
+  set defaultChecked(v) {
+    if (v) this.setAttribute("checked", "");
+    else this.removeAttribute("checked");
+  }
+
   /** A form's reset as a browser runs it: the event, then (not prevented) each control back as the server drew it. */
   reset() {
     const go = this.dispatchEvent(new Event("reset", { bubbles: true }));

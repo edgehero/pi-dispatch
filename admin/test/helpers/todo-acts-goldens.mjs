@@ -79,7 +79,7 @@ export const SHOP_STEPS = Object.freeze([
 ]);
 export const SHOP = (steps = SHOP_STEPS, over = {}) => todoRecord({
   version: 6, repo: "acme/web", target: { type: "issue", number: 552 }, flow: "fix", askedRunId: "gh-7e52", askedAt: ago(38 * MIN), openedAt: ago(38 * MIN), runs: ["gh-7e52"],
-  text: "The night test signs in with a name and a password, and GitHub has neither yet. They are in your 1Password, and I may not read them. Can you put them there?",
+  text: "The night test signs in with a name and a password, and GitHub has neither yet. They are in your 1Password, and I am not allowed to see them. Can you put them there?",
   todo: { steps, effects: { done: "pi looks if both names are there, never the values, and starts the test", cannot: "pi leaves the night test switched off" } }, ...over,
 });
 /** Where a command of an earlier release held a key, and steps that send a person elsewhere. */

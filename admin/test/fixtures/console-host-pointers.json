@@ -116,6 +116,7 @@
         "panels/task-set-read-only",
         "panels/task-settled-read-only",
         "panels/task-todo-read-only",
+        "panels/task-todo-steps-read-only",
         "panels/tasks-read-only",
         "panels/trigger-gets-read-only",
         "panels/updates-readonly",
