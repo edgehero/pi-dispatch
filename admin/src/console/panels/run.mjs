@@ -131,7 +131,7 @@ export function runReview(view) {
   if (went?.word === "back") state(ui.mark("fix"), REVIEW_WORDS.backTitle, operator ? `Its ${findingsCount(n)} ${REVIEW_WORDS.backToPi}: round ${went.try} of ${went.of}.` : `Rejected, ${findingsCount(n)}, round ${went.try} of ${went.of}.`);
   else if (went?.word === "twice") {
     // Issue #1568: how the task ends is asked on its own page, once, with everything that is left.
-    const acts = operator && canAct(view) && followUpAsksEnd(r.followUps) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("task", { item: r.item })}#p-wt-ask`, kind: ["sm"], icon: "chev-r", label: END_WORDS.choose })}</div>` : null;
+    const acts = operator && canAct(view) && followUpAsksEnd(r.followUps) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("task", { item: r.item })}#p-wkc-ask`, kind: ["sm"], icon: "chev-r", label: END_WORDS.choose })}</div>` : null;
     state(ui.mark("fix"), operator ? REVIEW_WORDS.twiceTitle : REVIEW_WORDS.twiceTitleViewer, operator ? REVIEW_WORDS.twice : REVIEW_WORDS.twiceViewer, acts);
   }
   // Issue #1573: a rejection that goes nowhere says why, and a test only a person can do says whether that person was asked.

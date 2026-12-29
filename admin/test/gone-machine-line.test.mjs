@@ -19,7 +19,6 @@ import { GONE_SNAPSHOT, drawFleetPage, fleetSnapshot } from "./helpers/fleet-gol
 import { row, viewOf, snapshot as homeSnapshot, waitingOf } from "./helpers/overview-snapshot.mjs";
 import { LIVE_ID, inLine, livePanels } from "./helpers/run-live-goldens.mjs";
 import { drawTasks, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
-import { homeNext } from "../src/console/panels/home.mjs";
 
 const SAID = "It is in pi-jobs@mini4, whose machine is not in the registry";
 const WAY_ON = `<a class="link" href="${hrefOf("host", { name: "mini4" })}">Open mini4, where Retire moves its jobs</a>`;
@@ -74,10 +73,9 @@ test("Fleet, its Jobs and the machine's own page say it to each reader, with the
   assert.ok(!jobs.includes("not in the registry") && jobs.includes("2 jobs in line. Its counts were not read."), "a registry nobody read calls no machine gone");
 });
 
-test("Home, the board, a run's own page, System, the timeline and what an agent reads say it too", async () => {
+test("The board, a run's own page, System, the timeline and what an agent reads say it too", async () => {
   const left = row({ ...LEFT, queuedAt: 1 });
   const snap = homeSnapshot({ waiting: waitingOf([left], { byQueue: [{ queue: "pi-jobs@mini4", inLine: 1, goneHost: "mini4" }] }) });
-  assert.match(wordsOf(homeNext(viewOf(snap))), /gh-left in line: for a machine that is gone/);
   assert.ok(wordsOf(systemLine(viewOf(snap))).includes(SAID));
   const run = Object.values(await livePanels(inLine({ ...LEFT, jobId: LIVE_ID }))).join("");
   assert.match(wordsOf(run), /In line for a machine that is gone in line Why it waits: It is in pi-jobs@mini4, whose machine is not in the registry\. Open mini4, where Retire moves its jobs/);

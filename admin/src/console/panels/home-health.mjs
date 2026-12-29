@@ -1,5 +1,5 @@
 /**
- * The health targets that are off, as one line under Home's line of health (issue #1316, the WorkHome card's `p-wh-flow`): each with its
+ * The health targets that are off, as one line under Home's line of health (issue #1316, the WorkHomeCalm card's `p-whc-work`): each with its
  * project and for how long. A read that failed is said. A target that is not known for a moment says nothing here, and one that has not
  * been known for a day does, since nobody would hear of it otherwise. Nothing is ever called healthy: no line is only that none is off.
  */

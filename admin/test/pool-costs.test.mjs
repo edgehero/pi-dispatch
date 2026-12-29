@@ -161,7 +161,7 @@ test("issue #1457: Spend and Home never add paid dollars and plan list prices in
   for (const text of [home7d, homeToday]) {
     assert.ok(!text.includes("$41.25"), `Home never sums paid + list price: ${text}`);
     assert.match(text, /\$1\.25/);
-    assert.match(text, /On plans:.*Claude: 5h: 42% used, 7d: 18% used.*\$40\.00 at list price, not billed/);
+    assert.ok(!text.includes("$40.00"), "what ran on a plan is on Spend, not in what Home says was paid");
   }
 });
 

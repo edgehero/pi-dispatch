@@ -11,15 +11,20 @@ import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
 import { decisionsCount, decisionsSentence, decisionsWait } from "../src/console/panels/goal-decisions.mjs";
 import { overviewGoal } from "../src/console/panels/project-overview.mjs";
 import { decisionsShown, makeRoadmapService } from "../src/roadmap-view.mjs";
+import { needKeyOf } from "../src/console/panels/needs.mjs";
 import { ASKED, decidedRecord, decisionWorld, drawDecisions, laterRecord, mixedRecord, recordOf, settledOf } from "./helpers/decision-goldens.mjs";
 import { NEEDS_NOW, needsFleet } from "./helpers/needs-goldens.mjs";
 import { tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 
-// Issue #1573: the decisions a goal waits for, on Home and on the project's Roadmap: which stands first, who reads what, and that no
+// Issues #1573 and #1706: the decisions a goal waits for, in Needs you and on the project's Roadmap: which stands first, who reads what, and that no
 // word of them, nor a way to answer, reaches anyone but a person.
 
 const HOUR = 3_600_000;
+/** The address of Needs you with billing's decisions open. */
+const OPEN = `pick=${needKeyOf({ kind: "goal-decisions", ref: "billing", project: "billing" })}`;
+/** The words of an element as markup with nothing folded away for the reader (its ? is a definition). */
+const quiet = (html) => html.replace(/<details class="wf-tip"[^]*?<\/details>/g, "");
 const textOf = (node) => (node?.nodeType === 3 ? node.data ?? node.textContent : [...(node?.childNodes ?? [])].map(textOf).join(" "));
 const text = (html, id) => { const el = parseDocument(html).getElementById(id); return el === null || el === undefined ? null : textOf(el).replace(/\s+/g, " ").trim(); };
 const panel = (html, id) => new RegExp(`<section id="${id}" data-panel>([^]*?)</section>`).exec(html)?.[1] ?? null;
@@ -27,15 +32,16 @@ const panel = (html, id) => new RegExp(`<section id="${id}" data-panel>([^]*?)</
 const WORDS = [...ASKED.flatMap((d) => [d.question, d.why, ...d.choices.flatMap((c) => [c.label, c.effect])]), "The 12 in the pilot", "Ops until March"].filter((w) => typeof w === "string" && w.length > 9 && w !== "15 January");
 const leaked = (value) => { const s = typeof value === "string" ? value.replace(/&#39;/g, "'") : JSON.stringify(value); return WORDS.filter((w) => s.includes(w)); };
 
-test("Home draws a goal's decisions above Needs you, the one that holds up the most first, four in sight, and counts them apart", async () => {
-  const { html, data } = await drawDecisions();
-  assert.ok(html.indexOf('id="p-wh-goal"') > 0 && html.indexOf('id="p-wh-goal"') < html.indexOf('id="p-wh-you"'));
-  const card = panel(html, "p-wh-goal");
+test("Needs you has a line for each goal that waits, beside its own number, which opens its decisions: the one that holds up the most first, four in sight", async () => {
+  const list = quiet((await drawDecisions({ page: "parked" })).html);
+  assert.match(text(list, "p-wtc-you"), /Needs you 9 .*A goal waits .*billing's goal waits for 6 decisions/, "Needs you's own number holds none of them");
+  assert.ok(list.includes(`href="/parked?${OPEN}#need"`));
+  const { html, data } = await drawDecisions({ page: "parked", query: OPEN });
+  const card = /<article class="rq[^]*?<\/article>/.exec(panel(html, "p-wtc-you"))[0];
   assert.deepEqual([...card.matchAll(/class="wq-key wdc-id" title="(D\d)"/g)].map((m) => m[1]), ["D1", "D3", "D2", "D4", "D5", "D6"], "by what each unblocks, then as the roadmap asks them");
   const folded = /<details class="wdc-more">([^]*?)<\/details>/.exec(card)[1];
   assert.deepEqual([...folded.matchAll(/title="(D\d)"/g)].map((m) => m[1]), ["D5", "D6"]);
-  assert.match(text(html, "p-headline"), /^billing's goal waits for 6 decisions\. Also needs you: /);
-  assert.match(text(html, "p-wh-you"), /9 requests/, "and Needs you's own number holds none of them");
+  assert.match(text((await drawDecisions()).html, "p-headline"), /^billing's goal waits for 6 decisions\. Also needs you: /);
   assert.equal(data.snapshot.goalDecisions.rows[0].open, 6);
   // One suggestion stands picked, and counts only once a person presses Decide: each is a form of its own, for one act.
   const forms = [...card.matchAll(/<form class="act wq-why" data-action="([a-z-]+)"[^]*?<\/form>/g)];
@@ -44,23 +50,22 @@ test("Home draws a goal's decisions above Needs you, the one that holds up the m
   assert.ok(forms.every((m) => m[0].includes("Starts no run and spends nothing.")));
 });
 
-test("Home's words for one goal, several, none, and a read that failed: never all clear over a decision, never none for not read", async () => {
+test("the words for one goal, several, none, and a read that failed: never that nothing waits over a decision, never none for not read", async () => {
   // One finished run, so Home is the usual page and not the first run's (#1365).
   const clear = { ...(await tasksSnapshot({ list: [], running: [], waiting: [], parked: [] })), runs: [{ jobId: "gh-1", kind: "github", target: "acme/web#12", project: "web", host: "build3", outcome: "completed", reason: null, startedAt: new Date(NEEDS_NOW - 2 * HOUR).toISOString(), endedAt: new Date(NEEDS_NOW - HOUR).toISOString() }] };
-  const on = async (opts) => { const w = await decisionWorld({ snapshot: clear, ...opts }); const { html } = await drawDecisions({ world: w }); return { head: text(html, "p-headline"), goal: panel(html, "p-wh-goal"), you: text(html, "p-wh-you"), list: text((await drawDecisions({ page: "parked", world: w })).html, "p-wrq-needs") }; };
+  const on = async (opts) => { const w = await decisionWorld({ snapshot: clear, ...opts }); const html = quiet((await drawDecisions({ world: w })).html); return { head: text(html, "p-headline"), you: text(html, "p-whc-you"), list: text(quiet((await drawDecisions({ page: "parked", world: w })).html), "p-wtc-you") }; };
   const none = await on({ records: { billing: recordOf([]) } });
   assert.match(none.head, /^All clear\./);
-  assert.equal(none.goal, "", "no card");
+  assert.deepEqual([none.you, none.list], ["Nothing needs you", "Nothing needs you"]);
   const one = await on({ records: { billing: recordOf(ASKED.slice(0, 1)) } });
   assert.match(one.head, /^billing's goal waits for 1 decision\. Nothing else needs you/);
-  assert.match(one.you, /Nothing else needs you/);
-  assert.ok(!/All clear/.test(`${one.head} ${one.you} ${one.list}`), "nowhere");
-  assert.match(one.list, /billing's goal waits for 1 decision\. It stands on Home ?, not in this count\./);
+  assert.match(one.you, /billing's goal waits for 1 decision .*All on Tasks$/, "the first thing on Home, by its words");
+  assert.match(one.list, /A goal waits billing's goal waits for 1 decision/);
   const lost = await on({ unreadable: "timeout" });
-  assert.match(lost.goal, /could not be read/);
-  assert.ok(!/All clear/.test(lost.head));
   const newer = await on({ records: { billing: null } });
-  assert.match(newer.goal, /A newer release of pi-dispatch wrote these decisions/);
+  for (const [got, says] of [[lost, /could not be read/], [newer, /A newer release of pi-dispatch wrote these decisions/]]) for (const where of ["you", "list"]) assert.match(got[where], says, where);
+  assert.ok(!/All clear/.test(lost.head));
+  for (const got of [one, lost, newer]) for (const where of ["you", "list"]) assert.ok(!/All clear|Nothing needs you/.test(got[where]), got[where]);
   const count = (rows, over = {}) => decisionsCount({ goalDecisions: { rows, ...over } });
   assert.equal(decisionsSentence(count([{ project: "a", open: 2 }, { project: "b", open: 3 }])), "2 goals wait for 5 decisions");
   assert.equal(decisionsSentence(count([{ project: "a", open: 2 }, { project: "b", unread: true }])), "a's goal waits for at least 2 decisions");
@@ -94,7 +99,7 @@ test("the project's Roadmap lists what is open and what was decided, says what a
 test("a viewer, an agent, a read-only console, the fleet chat and /api/state: how many, and never what they ask or a way to answer", async () => {
   const records = { billing: decidedRecord() };
   for (const role of ["viewer", "agent"]) {
-    for (const [page, query, id] of [["overview", "", "p-wh-goal"], ["project-roadmap", "id=billing", "p-wrm-decisions"], ["parked", "", "p-wrq-needs"]]) {
+    for (const [page, query, id] of [["overview", "", "p-headline"], ["project-roadmap", "id=billing", "p-wrm-decisions"], ["parked", OPEN, "p-wtc-you"]]) {
       const w = await decisionWorld({ records });
       const { html, data } = await drawDecisions({ page, query, role, world: w });
       assert.match(text(html, id), /(?:goal waits for 4 decisions)/, `${role}: ${page}`);
@@ -102,7 +107,7 @@ test("a viewer, an agent, a read-only console, the fleet chat and /api/state: ho
       assert.ok(!/decision-answer|decision-undo/.test(html), `${role}: ${page} has nothing to press`);
     }
     // A live load reads the words for an operator's tab; another role's stream draws none of them.
-    const live = await drawDecisions({ role, live: true, world: await decisionWorld({ records }) });
+    const live = await drawDecisions({ page: "parked", query: OPEN, role, live: true, world: await decisionWorld({ records }) });
     assert.ok(leaked(live.data).length > 0, "the load holds them");
     assert.deepEqual(leaked(live.html), [], `${role}: the live page does not`);
   }
@@ -112,10 +117,11 @@ test("a viewer, an agent, a read-only console, the fleet chat and /api/state: ho
   assert.deepEqual([leaked(copy), copy.decisionTitles], [[], undefined]);
   assert.deepEqual(copy.goalDecisions, { rows: [{ project: "billing", open: 4 }] });
   // A console that takes no change: what each asks, and no choice.
-  const shut = await drawDecisions({ readOnly: true, records });
-  assert.match(text(shut.html, "p-wh-goal"), /Who answers customers in the first week\?/);
-  assert.ok(!/Us, by mail|decision-answer|type="submit"/.test(panel(shut.html, "p-wh-goal")));
-  assert.ok(!/Yours to decide|Suggested:/.test(text(shut.html, "p-wh-goal")), "and it does not say that nothing is suggested");
+  const shut = await drawDecisions({ page: "parked", query: OPEN, readOnly: true, records });
+  const article = /<article class="rq[^]*?<\/article>/.exec(panel(shut.html, "p-wtc-you"))[0];
+  assert.match(article, /Who answers customers in the first week\?/);
+  assert.ok(!/Us, by mail|decision-answer|type="submit"/.test(article));
+  assert.ok(!/Yours to decide|Suggested:/.test(article), "and it does not say that nothing is suggested");
   assert.ok(shut.data.goalDecisions.rows[0].open.every((d) => !("choices" in d) && !("suggested" in d)), "nor does the load hold them");
   // The fleet chat's read for a person who is an operator holds no word either: its answer goes to a model.
   const w = await decisionWorld({ records });
@@ -136,7 +142,7 @@ test("a viewer, an agent, a read-only console, the fleet chat and /api/state: ho
 
 test("the flow's words are text: markup, a link and a line break of an update draw nothing of their own", async () => {
   const evil = [{ id: "D1", question: '<img src=x onerror="a()"> [x](https://evil.test)', why: "</section><script>1</script>", choices: [{ label: '"><b>one</b>' }, { label: "two", effect: "<a href=//evil.test>go</a>" }], suggested: '"><b>one</b>', changed: undefined, unblocks: [] }];
-  for (const [page, query, id] of [["overview", "", "p-wh-goal"], ["project-roadmap", "id=billing", "p-wrm-decisions"]]) {
+  for (const [page, query, id] of [["parked", OPEN, "p-wtc-you"], ["project-roadmap", "id=billing", "p-wrm-decisions"]]) {
     const { html } = await drawDecisions({ page, query, records: { billing: recordOf(evil.map(({ changed: _c, ...d }) => d)) } });
     const card = panel(html, id);
     assert.ok(!/<img|<script>|<b>one|<a href=\/\/|href="[^"]*evil/.test(card), page);
@@ -180,14 +186,14 @@ test("a decided one stands while the roadmap asks it in the same words, and come
   assert.ok(decisionsOf(decisionsText(decidedNow(recordOf(), recordOf().list[1], { answer: "Free until March", way: "choice", at: NEEDS_NOW, by: "ops" }))).decided.length > 0);
 });
 
-test("an open question under the id of a decided one is open on Home, on the Roadmap and in the count, with what was decided beside it", async () => {
+test("an open question under the id of a decided one is open in Needs you, on the Roadmap and in the count, with what was decided beside it", async () => {
   // The next update leaves the decided D1 out and numbers the open D3 as D1, a brand new question as D2 and a reworded D4.
   const next = askedNow(decidedRecord(), [{ ...ASKED[2], id: "D1" }, { ...ASKED[4], id: "D0", question: "Who signs the contract?" }, { ...ASKED[3], question: "Refunds at first: who does them?" }], { at: NEEDS_NOW - HOUR });
   const world = await decisionWorld({ records: { billing: next } });
   assert.deepEqual(world.snapshot.goalDecisions.rows.map((r) => r.open), [3], "the count every role reads");
   const home = (await drawDecisions({ world })).html;
   assert.match(text(home, "p-headline"), /billing's goal waits for 3 decisions/);
-  for (const [html, id] of [[home, "p-wh-goal"], [(await drawDecisions({ page: "project-roadmap", query: "id=billing", world })).html, "p-wrm-decisions"]]) {
+  for (const [html, id] of [[(await drawDecisions({ page: "parked", query: OPEN, world })).html, "p-wtc-you"], [(await drawDecisions({ page: "project-roadmap", query: "id=billing", world })).html, "p-wrm-decisions"]]) {
     const card = text(html, id);
     assert.equal(panel(html, id).split('data-action="decision-answer"').length - 1, 3, id);
     assert.match(card, /Who answers customers in the first week\?.*It was decided: Free until March, by ops, 4m ago ?\. It was asked then: Charge for exports at launch, or later\?/, id);

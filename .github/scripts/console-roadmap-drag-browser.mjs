@@ -44,7 +44,7 @@ import { ROADMAP_KEPT_LANES, keptContext } from "../../admin/test/helpers/roadma
 import { LISTS_BOARD_LANES, listsContext } from "../../admin/test/helpers/list-goldens.mjs";
 import { PLACED, byGoalContext } from "../../admin/test/helpers/roadmap-by-goal-goldens.mjs";
 import { SAMPLE } from "../../admin/test/helpers/goals-goldens.mjs";
-import { previewBarHtml } from "../../admin/src/console/confirm-view.mjs";
+import { barLike } from "../../admin/test/helpers/preview-bar.mjs";
 import { emptyRoadmap } from "../../worker/src/roadmap-plan.mjs";
 import { planPersonMove } from "../../worker/src/roadmap-person.mjs";
 
@@ -87,7 +87,7 @@ async function listen() {
 				if (req.method === "POST" && url.pathname === "/api/act/goal-place/preview") {
 					const ticket = `t-${++tickets}`;
 					pending.set(ticket, { place: entry.body });
-					return json(200, { ticket, goals: true, overNow: false, summary: [`Take ${entry.body.ref} from its goal`], html: String(previewBarHtml({ title: `Take ${entry.body.ref} from its goal`, lines: ["Exports are stable: 3 days of slack now, 5 then"], confirmLabel: "Move it and change its goal", expiresAt: 300_000, now: 0 })) });
+					return json(200, { ticket, goals: true, overNow: false, summary: [`Take ${entry.body.ref} from its goal`], html: String(barLike({ title: `Take ${entry.body.ref} from its goal`, lines: ["Exports are stable: 3 days of slack now, 5 then"], confirmLabel: "Move it and change its goal", expiresAt: 300_000, now: 0 })) });
 				}
 				if (req.method === "POST" && url.pathname === "/api/act/goal-place/confirm") {
 					const held = pending.get(entry.body?.ticket)?.place;

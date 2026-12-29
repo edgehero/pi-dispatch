@@ -72,7 +72,7 @@ async function drawn(ctx, project, entry, { words = [], kept = false } = {}) {
   // What a person agrees to is the page itself: one that could not be drawn is not asked about. A view of the console's own parts is said in its lines.
   if (html === null && isCustomView(entry.spec)) throw new Refused("the page could not be drawn for you to look at, because this project's numbers did not come in time; nothing was changed; try again");
   if (isCustomView(entry.spec) && !kept && !/<iframe /.test(String(html))) throw new Refused("the page could not be drawn for you to look at, because whose it is could not be read now; nothing was changed; try again");
-  return html === null ? {} : { diff: html };
+  return html === null ? {} : { look: html };
 }
 
 /**
@@ -97,7 +97,7 @@ async function pageOf(ctx, project, spec) {
   };
 }
 /** The page's deciding words as a line, where the preview has no drawing to say them over (a tool's answer, or one not made in time). */
-const wordsLine = (page, drawing) => (page === null || page.words.length === 0 || drawing.diff !== undefined ? [] : [`It says ${page.words.join(", ")}, as the console's own buttons do: check that it is not made to be mistaken for the console`]);
+const wordsLine = (page, drawing) => (page === null || page.words.length === 0 || drawing.look !== undefined ? [] : [`It says ${page.words.join(", ")}, as the console's own buttons do: check that it is not made to be mistaken for the console`]);
 /** The same page at the Confirm, or why the change is not made: what was previewed is what is kept. */
 async function pageAgain(p, ctx) {
   if (p.page === undefined) return {};

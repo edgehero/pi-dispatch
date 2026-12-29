@@ -1,7 +1,7 @@
 {
   "card": "WorkKeptPage",
   "pr": 1360,
-  "words": "8bbf98f330e80ff350def1b347690ac590b14af06315f5f7518ef6fddc5a187c",
+  "words": "5d7570a577d4e90fd49df0cc13b51195029f696cb3a4b3435ab0f6e244e91847",
   "elements": [
     {"el":"p-wkp-page","kind":"panel","status":"new","source":"admin/src/console/panels/artifact.mjs#artifactPanel","golden":["artifact.operator","artifact.viewer","panels/artifact-ask-viewer.viewer"]},
     {"el":"p-wkp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/artifact.mjs#artifactAsk","golden":["artifact.operator","artifact.viewer"],"shows":"When the page asks"},

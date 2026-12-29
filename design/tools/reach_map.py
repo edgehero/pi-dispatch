@@ -9,27 +9,6 @@ AUTOS = r"triage new api issues|fix (api|billing|frontend) issues(, merging)?|an
 CHOICES = ["Show 2 more", "Bill it", "Charge from day one", "Free until March", "In the app", "Ops does each one", "Start clean", "The partner's desk", "Type your own", "Us, by mail", "No date yet", "Charge for exports at launch, or later?", "Do we bill for work done before the launch?", "How do refunds go at first?", "Who answers customers in the first week?"]
 
 REACH = {
-    "WorkHome": {"to": ["WorkHomeCalm"],
-        "named": {"Describe a task in a sentence. pi drafts the issue, you confirm it.": "What should pi do next?", "All on Tasks": "All 10 on Tasks", "More from pi": "Details", "Kept pages": "All kept pages", "Open the board": "Tasks", "On the board": "Working"},
-        "behind": {"What should pi do next?": ["Fix a bug", "Add tests", "Update dependencies", "Review a pull request", "Write docs"], "What pi did": ["All activity", "Open this host's agent audit history"],
-                   "All 10 on Tasks": ["Decide ¦ p-wh-you", "Do 5", "Approve a change", "Answer", "Needs you: what it means"], "Raise a limit to $8.00?": ["Approve $8.00", "Decline"], "inbox-desk's page": ["Open its page"], "exports-dec.csv": ["Download exports-dec.csv", "Open", "Unpin"],
-                   "Let web's roadmap start its next items": ["Turn it on"], "Draw OpenRouter less for Fix frontend issues": ["Compare"], "Billing launch": ["Roadmap", "Its roadmap", "Decide ¦ p-wh-goal"] + CHOICES, "The week": ["7 days", "Today"], "Timeline": ["14 days", "30 days"]},
-        "data": [AGENTS, "the flaky test list", "api#", "acme/api#"]},
-    "WorkBoard": {"to": ["WorkTasksCalm"],
-        "named": {"All": "All projects", "Filter": "All projects", "Merge on GitHub": "Merge", "Search tasks": "Search tasks, by number or title"},
-        "behind": {"4 more": ["Show 6"], "Raise a limit to $8.00?": ["Approve $8.00", "Decline"], "Buy new UPS batteries": ["Done", "Remind me"], "Which site hosts the changelog?": ["Answer"], "Needs you": ["Start the proxy", "Open build3", "Open its page"], "Empty state when an export is empty": ["The reviewer rejected it", "What it found, twice", "Choose how it ends", "The reviewer approved it"]},
-        "data": ["the flaky test list", "battery, .*", "acme/api#"]},
-    "WorkRequests": {"to": ["WorkTasksCalm"],
-        "behind": {"Raise a limit to $8.00?": ["Approve $8.00", "Decline"], "Buy new UPS batteries": ["Done"], "Which site hosts the changelog?": ["Answer"], "Needs you": ["Decide 5", "Do 5", "Approve a change", "Decide", "Resume", "Retry", "Start the proxy", "Open Connections", "Open the trigger", "Its page", "Two more waits that only a person can clear", "Decide now", "Round 1: 2 of 3 voted, 40s of 5m",
-                                 "Its settings", "Its votes", "its run", "Needs you: what it means", "Always yours: what it means", "In shadow: what it means", "3 members, 2 rounds, 2m 40s, $0.05 of its $0.30 cap", "Write decision notes"]},
-        "data": [AGENTS, r"claude-(max|team)", "api's roadmap", r"(web|billing)'s council", "trigger", r"(api|web|docs|billing)#"]},
-    "WorkTask": {"to": ["WorkTaskCalm"],
-        "named": {"Open on GitHub": "acme/api#131, on GitHub", "Send answer": "Send", "Post and resume": "Send", "Under the hood": "Cost, model and machine", "Or answer from your own pi": "Answer from your own pi", "Ask a question back": "Message pi", "Keep it as a standing answer, so the next draft can cite it": "Keep this answer for next time", "Answer on GitHub": "acme/api#131, on GitHub", "Checked by pi-dispatch": "What was checked"},
-        "behind": {"Answers pi may draft": ["Add a rule", "Add one", "All 14", "Change the rule", "Classify only", "Draft for me", "Send without me", "The rule as its file holds it", "Don't draft these", "Each part", "What pi may send", "Where each part goes", "What Jev decided"],
-                   "Runs of this task": ["Open gh-2f9b", "Open the draft run"], "Everything that happened": ["The end of its transcript", "Other reasons it says this"], "Stop this task": ["Cancel the attempt", "Close this task", "Withdraw"]},
-        "state": {"Something to do": ["Done…", "Another day", "It came early", "Show it now"], "pi drafted an answer": ["Open the draft", "Answer myself", "Drop the draft", "Preview the answer"], "The council still has it": ["Decide now"], "Its rounds are used up": ["Choose how it ends"],
-                  "An approval": ["Approve $8.00", "Approve and resume for up to $8.00", "Decline", "Decide", "Which tests are left", "Why should pi change course?", "What do you want to know?", "What an approval cannot do"], "After you send it": ["Take it back", "Send it again"]},
-        "shown": {"the council voted 2 to 1": ["Council", "Their reasons"], "how it works today": ["How the limit is counted today"], "lee asks it on 30 Nov": ["What the issue says"], "Also a migration": ["What each choice takes"]}, "data": ["your answer on api#"]},
     "WorkProjects": {"to": ["WorkProjectsCalm"], "named": {"Cards": "Projects"}, "behind": {"New project": ["Id", "Name", "Repositories and folders", "Preview the project"], "api": ["Now"]}, "shown": {"needs you": ["Needs you"]}},
     "WorkProject": {"to": ["WorkProjectCalm"],
         "named": {"All of api's runs": "Runs", "Open the board": "Board"},
@@ -74,7 +53,7 @@ REACH = {
         "state": {"While pi drafts": ["Stop the draft", "Use pi's draft"], "A folder with no forge": ["Copy its uncommitted work in too: 3 changed files", "hours its sandbox waits for your answer", "What goes along"],
                   "When a folder's task is done": ["Apply to the folder", "See the change", "Drop it", "Run it again", "Copy the folder's uncommitted work in too", "Go on from what the last run changed", "What you say to pi for this run", "Put them back"],
                   "The forge refused it": ["Edit it and try again", "Open Connections"], "The model needs a larger cap": ["Open Settings"], "That machine's job image is too old": ["Open Fleet"], "No automation takes it": ["New automation"]},
-        # the dialog stood over the board, whose own controls are WorkBoard's
+        # the dialog stood over the board, whose own controls are the board's
         "data": [r"acme/api#", r"battery, 12 v 7 ah, f2, 2 pieces", r"the flaky test list", r"all|answer|approve \$8\.|board|decline|done|everyone|list|merge on github|open build|people|per account|per api key|pi|remind me|search tasks|show|start now|start the proxy|timeline"]},
     "WorkHost": {"to": ["WorkHostCalm"],
         "behind": {"Health probes": ["Add a probe", "Change ¦ p-who-probes", "Remove ¦ p-who-probes"], "Open the list": ["Remove ¦ p-who-jobs"], "Restart": ["Restart ¦ p-who-now", "Restart ¦ p-who-restart"], "Where jobs run here": ["podman", "local", "openshell", "OpenShell here", "Compare all venues"], "Kept sandboxes": ["Every sandbox", "Open", "Pin"], "How it is set": ["How the budget is set", "Every sandbox that waits"],
@@ -83,7 +62,7 @@ REACH = {
     "WorkGoal": {"to": ["WorkGoalTasksCalm"],
         "named": {"Close": "Cancel", "Draft its tasks with the Assistant": "Draft its tasks again"},
         "panel": {"Read all 4 texts": ["p-wg-plan"], "Create 4 issues": ["p-wg-confirm", "p-wg-making"], "Keeps moving": ["p-wg-record"], "Draft its tasks again": ["p-wg-chat"], "Who works on each": ["p-wg-refused"]},
-        # the board stood behind the dialog, and its controls are WorkBoard's
+        # the board stood behind the dialog, and its controls are the board's
         "data": [r"acme/api#", r"battery, 12 v 7 ah, f2, 2 pieces", r"all|answer|approve \$8\.|board|decline|done|everyone|list|merge on github|open build|people|per account|per api key|pi|remind me|show|start now|needs you|raise it|the flaky test list|search tasks|start the proxy|timeline"]},
     "WorkResident": {"to": ["WorkResidentCalm", "WorkResidentMessagesCalm", "WorkResidentHistoryCalm"],
         "named": {"Send answer": "Send", "Segments": "History"},
@@ -187,12 +166,11 @@ REACH = {
     "WorkFirstRun": {"to": ["WorkFirstRunCalm"], "named": {"Describe a task in a sentence. pi drafts the issue, you confirm it.": "Describe a task in a sentence", "Triage new issues": "Sort new issues"}},
     "WorkRunTimeline": {"to": ["WorkRunTimelineCalm"], "named": {"All": "One project alone", "Expand": "Each run on its own line"}, "behind": {"A time of your own": ["Show", "Window", "Zoom in", "Zoom out"], "Open run": ["Close"]}, "state": {"Could not read a source": ["Retry"]}, "data": [r"web#"]},
     "WorkDisk": {"to": ["WorkDiskCalm"], "behind": {"mini1": ["Run the doctor"]}, "panel": {"Free space now": ["p-wdk-preview"]}, "state": {"Nothing left to remove": ["Check again"]}},
-    "WorkKeptPages": {"to": ["WorkKeptPagesCalm"], "named": {"Open": "decisions.html"}, "data": [AGENTS]},
+    "WorkKeptPages": {"to": ["WorkKeptPagesCalm"], "named": {"Open": "decisions.html"}, "behind": {"Pinned on Home": ["Unpin"]}, "data": [AGENTS]},
     "WorkKeptPage": {"to": ["WorkKeptPageCalm"], "named": {"The frame, and who sees what": "Who sees what", "What a button may send": "What its buttons may ask"}, "behind": {"What its buttons may ask": ["Confirm"], "Unpin from Home": ["Unpin it"]}},
     "WorkSecurity": {"to": ["WorkSecretsCalm", "WorkAccessCalm", "WorkUpdatesCalm", "WorkAuditLogCalm"], "behind": {"Settings": ["General", "Notifications", "Integrations", "Connections", "Secrets", "Access", "Updates", "Audit log", "Backup"]}, "panel": {"Folders it may work in": ["p-wse-agents"]}},
     "WorkAuditLog": {"to": ["WorkAuditLogCalm"], "named": {"All in the audit log": "Everything", "sent ops-desk a message": "ops-desk a message", "Audit log: what it means": "Which line is which"}, "behind": {"Settings": ["General", "Notifications", "Integrations", "Connections", "Secrets", "Access", "What jobs hold", "Updates", "Audit log", "Backup"]}, "panel": {"A message, from start to end": ["p-wal-message"]}},
     "WorkSettingsEdit": {"to": ["WorkDefaultsCalm"], "behind": {"Settings": ["General", "Notifications", "Integrations", "Connections", "Secrets", "Access", "What jobs hold", "Updates", "Audit log", "Backup"], "Turns": ["Apply to every machine", "Confirm", "Unset", "Undo: back to 30"], "Tokens": ["Set"], "Model": ["Change ¦ p-wse2-settings"], "Change": ["Change ¦ p-wse2-windows", "Change ¦ p-wse2-limits", "Delete"]}},
-    "WorkConfirm": {"to": ["WorkConfirmCalm"], "named": {"Retry for up to $2.00": "Try again, up to $2.00"}, "behind": {"Fleet": ["Machines", "Locks", "Network", "Venues"], "Jobs": ["Retry 3 for up to $2.00"]}, "panel": {"Every detail": ["p-wcf-states"]}},
     # what came as a part of a page, and has no page of its own
     "WorkWeek": {"to": ["WorkOutcomesCalm"], "named": {"Open Fix api issues": "Look at Fix api issues"}, "behind": {"The week": ["Earlier", "Last week", "This week", "Decide"], "Kinds of work": ["api's settings"], "Preview the change": ["Not now"]}},
     "WorkPlanCredit": {"to": ["WorkSpendCalm", "WorkLoginsCalm", "WorkAutomationEditCalm"], "named": {"Use the included credit when the plan is full": "A plan's extra credit"}, "behind": {"The credit a plan includes": ["Add a credit", "Change"]}, "panel": {"The credit a plan includes": ["p-wpc-set"]}, "state": {"The included credit, in every state": ["Add it", "Change the amount", "Set the count", "Store another key", "Upgrade mini4"]}},

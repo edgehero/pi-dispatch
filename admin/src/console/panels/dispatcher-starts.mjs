@@ -184,13 +184,24 @@ export function dispatcherStarted(view) {
 export const suggestionHref = (p) => fillHrefOf("trigger-add", { trigger: { kind: "cron", pattern: p.pattern, task: p.task, ...(Number.isSafeInteger(p.maxTurns) ? { maxTurns: p.maxTurns } : {}) } });
 
 /** One suggestion as an operator reads it: its title, its schedule and limit, why in the agent's words, who asked, and its two buttons. */
-export function suggestionItem(view, id, p) {
+/** What both draw of it. */
+function suggestionParts(view, id, p) {
   const when = cronWords(p.pattern) ?? `On the schedule ${p.pattern}`;
   const limit = Number.isSafeInteger(p.maxTurns) ? `, at most ${num(p.maxTurns)} turns a run` : "";
   const from = p.wf === null || p.wf === undefined ? html`from <a class="link" href="${hrefOf("dispatchers", { id })}">${id}</a>` : html`from ${id}, <a class="link" href="${flowHref(id, p.wf)}">${shortWorkflowId(p.wf)}</a>${Number.isSafeInteger(p.step) ? `, step ${num(p.step)}` : null}`;
   const acts = mayChange(view) ? html`<div class="tk__acts">${ui.btn({ href: suggestionHref(p), kind: ["sm"], label: "Look at it" })}${ui.actForm({ action: "dispatcher-proposal-dismiss", hidden: [["id", id], ["proposal", p.id]], label: "Not now", kind: ["sm", "ghost"] })}</div>` : null;
-  return html`<li class="sg">${ui.icon("clock", { size: "sm" })}<div class="sg__m"><b>${p.title}</b><p>${when}${limit}. ${byAgent(p.why)}</p><small>${from}</small>${acts}</div></li>`;
+  return { say: html`${when}${limit}. ${byAgent(p.why)}`, from, acts };
 }
+export function suggestionItem(view, id, p) {
+  const { say: said, from, acts } = suggestionParts(view, id, p);
+  return html`<li class="sg">${ui.icon("clock", { size: "sm" })}<div class="sg__m"><b>${p.title}</b><p>${said}</p><small>${from}</small>${acts}</div></li>`;
+}
+/** The same as the first thing pi suggests on Home. */
+export function suggestionLead(view, id, p) {
+  const { say: said, from, acts } = suggestionParts(view, id, p);
+  return html`<p class="ask1__s">${p.title}</p><p class="ask1__t">${said} <span>${capFrom(from)}</span></p>${acts}`;
+}
+const capFrom = (from) => html`It comes ${from}.`;
 
 export const suggestsTitle = () => html`<span class="wf-pi wf-pi--sm" aria-hidden="true">pi</span> ${START_WORDS.suggests}`;
 

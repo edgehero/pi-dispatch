@@ -107,7 +107,8 @@ function world({ hours = 1, plan = () => {}, over = {}, shared = null, container
 		sharedKept: () => (w.shared === null ? null : { name: w.shared, waiting: 2 }),
 		leave: async () => step("leave"),
 	};
-	w.run = () => runWithPauses({ start, ask, holds, store, board, hours, memMiB: 1024, jobId: "job", queue: "q", runId: "run-1", host: "h", signal: w.signal.signal, now: () => w.at, sleep: async (ms) => void (w.at += ms), ...over });
+	w.waits = [];
+	w.run = () => runWithPauses({ waited: (ms) => w.waits.push(ms), start, ask, holds, store, board, hours, memMiB: 1024, jobId: "job", queue: "q", runId: "run-1", host: "h", signal: w.signal.signal, now: () => w.at, sleep: async (ms) => void (w.at += ms), ...over });
 	return Object.assign(w, { redis, store, board });
 }
 const count = (w, name) => w.did.filter((step) => step === name).length;
@@ -122,7 +123,9 @@ test("issue #1567: a run that never asks is started once and answers as its cont
 
 test("issue #1567: an answer is met in order, and nothing runs before all of it is back: the automation, the holds, the money, the claim, the answer and the clocks", async () => {
 	const w = world({ plan: (at) => at.looks === 5 && at.answer() });
+	const from = w.at;
 	const result = await w.run();
+	assert.deepEqual([w.waits.length, w.waits[0] > 0, w.waits[0] <= w.at - from], [1, true, true], "what it waited is told once, for the time it worked");
 	assert.deepEqual(w.did, ["start", "clocks:hold", "freeze", "begin", "give-back", "may", "take", "reserve", "claim", "goes", "clocks:release", "thaw:go left"], "and its clocks run from the moment it is told to go on");
 	assert.deepEqual([result.turns, result.pauseClosed], [5, undefined], "the run that went on is the job's result, with its container's own counts");
 	assert.deepEqual([w.view().state, w.view().moved, w.board.size], ["woken", 4, 0]);

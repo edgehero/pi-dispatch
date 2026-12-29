@@ -174,7 +174,7 @@ export function roadmapChangedToday(view) {
 export function roadmapRest(view) {
   const m = roadmapModel(view);
   if (m.project === null || m.unreadable) return null;
-  const row = (icon, title, text, href) => html`<li><a href="${href}">${ui.icon(icon)}<span><b>${title}</b>${text === null ? null : html`<small>${text}</small>`}</span></a></li>`;
+  const row = (icon, title, text, href) => ({ icon, title, small: text, href });
   const mode = ROADMAP_KEEP_MODES.find(([value]) => value === (m.settings?.mode ?? "off"));
   const updated = typeof m.last?.at === "string" ? m.last.at : m.log.find((l) => l?.writer?.kind === "roadmap-job")?.at ?? m.stored?.at ?? null;
   const goals = goalsOfProject(view.data.goals ?? null, m.id);
@@ -186,7 +186,7 @@ export function roadmapRest(view) {
   const done = m.done.length + m.closed.length;
   const left = LANES.reduce((a, lane) => a + m.lanes[lane].filter((i) => !i.closed).length, 0);
   const planned = roadmapPlans(view, m) !== null;
-  return card({ title: W.rest, body: html`<ul class="ways">${row("shield", "How this roadmap is kept", mode === undefined ? null : W.kept[mode[0]] ?? mode[1], "#p-wrm-keep")}${updated === null ? null : row("rerun", "Last update", clockHtml(Date.parse(updated)), hrefOf("project-roadmap-update", { id: m.id }))}${row("flag", "Edit goals", goals.length === 0 ? "none yet" : plural(goals.length, "goal"), hrefOf("goals", { project: m.id }))}${row("comment", `What waits for ${m.you}`, waits === 0 ? "nothing the flow asks" : plural(waits, "change"), "#p-wrm-waiting")}${flagged === 0 ? null : row("fleet", "What the council flagged", plural(flagged, "item"), "#p-wrm-waiting")}${roadmapDecisions(view) === null ? null : row("done", "Decisions", open > 0 ? `${open} open` : "none open", "#p-wrm-decisions")}${planned ? row("flows", "Plans", plural(plans.length, "plan"), "#p-wrm-plan") : null}${row("issue", m.act ? "Add an item" : "Not planned", m.act ? `${m.notOn.length} on no lane, ${m.lanes.notPlanned.length} not planned` : plural(m.lanes.notPlanned.length, "item"), "#p-wrc-more")}${row("clock", "Timeline", done + left === 0 ? null : `${done} of ${done + left} closed`, at(m, { view: "timeline" }))}</ul>` });
+  return card({ title: W.rest, body: ui.ways([row("shield", "How this roadmap is kept", mode === undefined ? null : W.kept[mode[0]] ?? mode[1], "#p-wrm-keep"), updated === null ? null : row("rerun", "Last update", clockHtml(Date.parse(updated)), hrefOf("project-roadmap-update", { id: m.id })), row("flag", "Edit goals", goals.length === 0 ? "none yet" : plural(goals.length, "goal"), hrefOf("goals", { project: m.id })), row("comment", `What waits for ${m.you}`, waits === 0 ? "nothing the flow asks" : plural(waits, "change"), "#p-wrm-waiting"), flagged === 0 ? null : row("fleet", "What the council flagged", plural(flagged, "item"), "#p-wrm-waiting"), roadmapDecisions(view) === null ? null : row("done", "Decisions", open > 0 ? `${open} open` : "none open", "#p-wrm-decisions"), planned ? row("flows", "Plans", plural(plans.length, "plan"), "#p-wrm-plan") : null, row("issue", m.act ? "Add an item" : "Not planned", m.act ? `${m.notOn.length} on no lane, ${m.lanes.notPlanned.length} not planned` : plural(m.lanes.notPlanned.length, "item"), "#p-wrc-more"), row("clock", "Timeline", done + left === 0 ? null : `${done} of ${done + left} closed`, at(m, { view: "timeline" }))]) });
 }
 
 /** `p-wrc-more`: what stands on no lane: Not planned, and for an operator adding, what was asked of the host, what is on no lane, and a new item. */

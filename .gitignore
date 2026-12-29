@@ -132,6 +132,8 @@ desktop.ini
 
 # The design tools' screenshots and harness pages (design/tools/shoot.py). Rebuilt on every run.
 design/.shots/
+# The cards another card took over (design/tools/paths.py, TAKEN_OVER), drawn for the parts it took from them.
+design/.parts/
 
 # Planning notes and review evidence belong in pull requests.
 .plan-artifacts/

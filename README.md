@@ -247,11 +247,11 @@ practice, and your job changes: you stop watching an agent and start looking aft
   gone out.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-overview.png?v=2026-12-25" alt="The console's home page: where the work is, in six steps from waiting to done, one question, one roadmap to decide and two things to fix that need you, each with why and what to do, what pi is working on, what it did today, and 15 dollars spent of a 25 dollar daily limit">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-overview.png?v=2026-12-28" alt="The console's home page: one question with what pi suggests and the answers to press, two more requests under it, three goals with their days to spare, how many tasks are in each step from in line to done, and what ran today per project">
 </picture>
 
-<sub>Home: where the work is, what needs you and what pi is doing. What is waiting and why is one click away.</sub>
+<sub>Home: what needs you, how the goals stand and where the work is. What is waiting and why is one click away.</sub>
 
 **It looks after the swarm, and does not direct it.** pi-dispatch adds no agent of its own, does not plan the work, and does not
 have agents talk to each other: each job works alone, in its own box. They work together in the ways you set up: a second job
@@ -377,16 +377,16 @@ A **pool** is a mix of models under one name: each run draws one, and a change r
 ([approval gates](docs/approval-gates.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-approval.png?v=2026-12-24" alt="A task that asks to raise its limit from 5 to 8 dollars: why, what it suggests and what it blocks, then four ways to answer (approve, decline with a reason, ship what works, ask a question back), each with what it does">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-approval-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-approval.png?v=2026-12-28" alt="A task that asks to raise its limit from 5 to 8 dollars: what is left and what it holds up on the left, and on the right four ways to answer (approve, decline, ship what works, ask a question back), each with what it does, and why pi suggests the first">
 </picture>
 
 **Drafted answers:** a rule you write can have the agent draft an answer to a question from sources it read. You read it, and only
 you send it ([answer rules](docs/answer-rules.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-draft.png?v=2026-12-24" alt="A question on its task with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft, write your own answer or drop it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-draft.png?v=2026-12-28" alt="A question on its task with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft, write your own answer or drop it">
 </picture>
 
 **Picking up where it stopped:** if a machine restarts or a job's box dies, a job that opted in continues from its last checkpoint
@@ -437,8 +437,8 @@ unless you set it up otherwise, so reaching it from a phone takes a private tunn
 ([from another machine](docs/console.md#from-another-machine)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-14">
-  <img src="docs/images/console/console-overview-phone.png?v=2026-12-14" alt="The home page on a phone, one column, with where the work is at the top and what needs you under it" width="320">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-overview-phone-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-overview-phone.png?v=2026-12-28" alt="The home page on a phone, one column, with what needs you at the top and the goals under it" width="320">
 </picture>
 
 ## Bring your own pi setup
@@ -511,14 +511,14 @@ in a trigger's jobs, also turn off the tools that do those things: `bash` and `p
 Every running machine must run a release that can read these settings. The [upgrade notes](docs/upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out)
 say which release, and what to do until then.
 
-**You see it in words first, and confirm once.** **Preview the change** says each change in a sentence, and says so when it gives
-jobs more than they had. It says when the change takes effect and which jobs already in line would be refused, warns about what would stop these jobs on the
-machine the console runs on, and says how to undo it. One
-**Confirm** saves it, the console records who did, and **Undo** puts it back, or says what to edit by hand where it cannot.
+**You see it in words first, and press once more.** **Preview the change** says in at most four lines when the change counts, whether it gives
+jobs more than they had, and how to undo it. **Every detail** opens the rest: each change in a sentence, which jobs already in line would be
+refused, and what would stop these jobs on the machine the console runs on. **Change** saves it, the console records who did, and **Undo** puts it
+back, or says what to edit by hand where it cannot.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-change-dark.png?v=2026-12-21">
-  <img src="docs/images/console/console-trigger-change.png?v=2026-12-21" alt="The preview of that change, in words: linear on and where its jobs would now connect, bash off, when the change takes effect, a waiting job that would now be refused, that a job on a machine without linear is refused and which machines have it, who it is recorded under, the lines of the file as they would change, the way to undo it, and one Confirm button">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-change-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-trigger-change.png?v=2026-12-28" alt="The preview of that change: when it counts, that a machine with its own copy needs it too, that its jobs may do more than now, that Undo puts the old values back, one Change button, and Every detail for the rest">
 </picture>
 
 **Some changes that would only fail later are refused before they cost you anything.** A job cap can only lower the limit you set for all jobs. If a trigger's model is too
@@ -899,11 +899,11 @@ reads as idle ([`docs/sizing.md`](docs/sizing.md), [`docs/insights.md`](docs/ins
 </picture>
 
 The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.md), an [audit log](docs/console.md#the-audit-log)
-of every write, and Settings. Each write is a preview and a confirm, and paid and destructive ones look different.
+of every write, and Settings. Each write shows a short preview first, and its button says what it does and the most it may cost.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-24" alt="The two step preview of a steer: what will be sent, what it costs, how to undo it, and Confirm">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-steer-confirm-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-steer-confirm.png?v=2026-12-28" alt="The preview of a message to a run: pi reads it before its next step, the run's own limit pays, Withdraw takes it back until pi has read it, and one Send button">
 </picture>
 
 <picture>

@@ -10,11 +10,11 @@ import { partsDraftTile } from "../src/console/panels/parts-draft.mjs";
 import { makePartsDraftService, partsDraftShown } from "../src/parts-draft-view.mjs";
 import { partsNowCounts, progressCounts, progressShown } from "../src/progress-view.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps, PROJECTS } from "./helpers/project-page-goldens.mjs";
-import { BROKEN, DONE, drawHomeParts, drawProgress, draftOf, PROPOSED } from "./helpers/project-progress-goldens.mjs";
+import { BROKEN, DONE, drawProgress, draftOf, PROPOSED } from "./helpers/project-progress-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
 import { PROGRESS_OF, progressWorld } from "./helpers/progress-world.mjs";
 
-/** A project's Progress tab, and the same parts in short on Overview, Projects and Home (issue #1668, `REQ-PROJECT-PROGRESS`), each over the console's own load. */
+/** A project's Progress tab, and the same parts in short on Overview and Projects (issue #1668, `REQ-PROJECT-PROGRESS`), each over the console's own load. */
 const panel = (html, id) => { const from = html.indexOf(`id="${id}" data-panel`); assert.ok(from > 0, id); const to = html.indexOf('data-panel', from + 40); return html.slice(from, to === -1 ? undefined : html.lastIndexOf("<", to)); };
 const drawn = (html, id) => !new RegExp(`id="${id}" data-panel></`).test(html);
 const textOf = (html) => html.replace(/^[^>]*>/, "").replace(/<svg\b[^]*?<\/svg>/g, " ").replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
@@ -22,7 +22,7 @@ const said = async (id, opts = {}) => textOf(panel((await drawProgress(opts)).ht
 const WEB = PROGRESS_OF.web.parts;
 const PRESSES = /data-action="(?:part-save|part-remove|part-mark|parts-add|parts-draft|parts-draft-stop|project-repair)"|data-week-photo=/;
 
-test("the count of parts that work is one count: the same on Progress, the project's Overview, Projects and Home, for every reader and every state", async () => {
+test("the count of parts that work is one count: the same on Progress, the project's Overview and Projects, for every reader and every state", async () => {
   const lines = (web) => ({ lines: { web, api: { keys: "4444444444", orders: "3444444444", webhooks: "1223444444", "rate-limits": "0000112223", exports: "0012222222" }, billing: { plans: "4444444444", payments: "3444444444", invoices: "0011222222", exports: "0000000111" } } });
   const all = { "sign-in": "4444444444", orders: "3333333333", search: "0000000000", checkout: "4444444444", exports: "1111111111", invoices: "2222222222" };
   for (const [parts, count] of [[{}, "4 of 6 parts work"], [{ lines: { ...lines(null).lines, ...BROKEN } }, "3 of 6 parts work"], [lines(all), "3 of 6 parts work"], [lines({ ...all, "sign-in": "000000000x", checkout: "0000000000" }), "1 of 6 parts work"]]) {
@@ -30,8 +30,7 @@ test("the count of parts that work is one count: the same on Progress, the proje
       const progress = textOf((await drawProgress({ role, parts })).html);
       const overview = textOf(panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wp-progress"));
       const list = textOf(panel((await drawProjectPage("projects", { role, parts })).html, "p-wps-grid"));
-      const home = textOf(panel(await drawHomeParts({ role, parts }), "p-wh-progress"));
-      for (const [where, words] of Object.entries({ progress, overview, home, list })) assert.ok(words.includes(count), `${role}, ${where}: ${count}`);
+      for (const [where, words] of Object.entries({ progress, overview, list })) assert.ok(words.includes(count), `${role}, ${where}: ${count}`);
     }
   }
 });
@@ -50,7 +49,7 @@ test("a viewer and an agent read how many parts are in each state, and no name, 
       assert.doesNotMatch(html, PRESSES);
       for (const id of ["p-wpg-week", "p-wpg-parts", "p-wpg-pic"]) assert.ok(!drawn(html, id), `${role}, ${where}: ${id}`);
     }
-    const short = [["Overview", await drawProjectPage("project-home", { query: "id=web", role, parts: marked }), "p-wp-progress"], ["Projects", await drawProjectPage("projects", { role, parts: marked }), "p-wps-grid"], ["Home", { html: await drawHomeParts({ role, parts: marked }), data: {} }, "p-wh-progress"]];
+    const short = [["Overview", await drawProjectPage("project-home", { query: "id=web", role, parts: marked }), "p-wp-progress"], ["Projects", await drawProjectPage("projects", { role, parts: marked }), "p-wps-grid"]];
     for (const [where, { html, data }, id] of short) {
       const held = JSON.stringify([data.partWeeks, data.partsNow]);
       for (const word of secrets.filter((w) => !["screen.png"].includes(w))) assert.ok(!panel(html, id).includes(word) && !held.includes(word), `${role}, ${where}: ${word}`);
@@ -98,35 +97,25 @@ test("weeks before the parts were named are not known, and neither they nor a ga
   for (const [query, words] of [["&week=2026-08-10", W.weekNone.before], ["&week=2026-09-14", W.weekNone.unknown], ["&week=2026-09-28", W.weekNone.unread]]) assert.ok((await said("p-wpg-week", { query, parts: { lines, gone: [6], newer: [8] } })).includes(words), query);
 });
 
-test("a Valkey that does not answer says not known on all four pages, never none and never a number", async () => {
+test("a Valkey that does not answer says not known on all three pages, never none and never a number", async () => {
   const parts = { down: true };
   for (const role of ["operator", "viewer"]) {
     const { html } = await drawProgress({ role, parts });
     assert.match(textOf(html), /what works is not known/);
     assert.ok(textOf(panel(html, "p-wpg-now")).includes(W.unread));
-    for (const page of [panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wp-progress"), panel((await drawProjectPage("projects", { role, parts })).html, "p-wps-grid"), panel(await drawHomeParts({ role, parts }), "p-wh-progress")]) {
+    for (const page of [panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wp-progress"), panel((await drawProjectPage("projects", { role, parts })).html, "p-wps-grid")]) {
       assert.match(textOf(page), /not known|could not be read/);
       assert.doesNotMatch(textOf(page), /\d of \d+ parts?/);
     }
   }
 });
 
-test("a project without parts offers to name them, to who may, and Home has no line for it", async () => {
+test("a project without parts offers to name them, to who may", async () => {
   const none = await drawProgress({ id: "docs" });
   assert.match(textOf(panel(none.html, "p-wpg-now")), /No parts yet\. Name 5 to 10 parts of this project, and see them move week by week\. Name the parts/);
   assert.match(none.html, /href="\/projects\/docs\/progress\?open=add#p-wpg-parts"/);
   assert.ok(textOf(panel((await drawProgress({ id: "docs", role: "viewer" })).html, "p-wpg-now")).includes(W.noneReader));
   assert.doesNotMatch((await drawProgress({ id: "docs", role: "viewer" })).html, /open=add/);
-  const home = panel(await drawHomeParts(), "p-wh-progress");
-  assert.match(home, /projects\/web\/progress/);
-  assert.doesNotMatch(home, /projects\/(?:docs|ops)\/progress/);
-  assert.ok(!drawn(await drawHomeParts({ projects: PROJECTS.map(({ progress: _progress, ...p }) => p) }), "p-wh-progress"), "no project has any: no card at all");
-});
-
-test("Home names the project with a broken part first", async () => {
-  const order = (html) => [...panel(html, "p-wh-progress").matchAll(/\/projects\/([a-z]+)\/progress/g)].map((m) => m[1]);
-  const lines = { api: { keys: "4444444444", orders: "3444444444", webhooks: "1223444444", "rate-limits": "0000112223", exports: "0012222222" }, billing: { plans: "444444444x", payments: "3444444444", invoices: "0011222222", exports: "0000000111" }, web: { "sign-in": "2344444444", orders: "1223444444", search: "0012344444", checkout: "0122344444", exports: "0001122222", invoices: "0000011122" } };
-  assert.equal(order(await drawHomeParts({ parts: { lines } }))[0], "billing");
 });
 
 test("why no part moves by itself is said: nothing tests main, or its job image is from before parts; and with files alone, what that means", async () => {
@@ -167,7 +156,7 @@ test("a week's picture is an image of this console's own address, and one whose 
   assert.deepEqual(picturesShown(weeks).map((w) => [w.week, w.picture !== null]), [["w2", true], ["w5", true], ["w8", false], ["w9", false]]);
 });
 
-test("a part that broke and works again in one week works now, on all four pages and for every reader, and its week says that it broke", async () => {
+test("a part that broke and works again in one week works now, on all three pages and for every reader, and its week says that it broke", async () => {
   const back = [{ k: "failed", at: PAGES_NOW - 3_600_000, run: "m1", line: "pay" }, { k: "passed", at: PAGES_NOW - 60_000, run: "m2" }];
   const parts = { more: { "sign-in": back }, lines: { web: { "sign-in": "4444444444", checkout: "4444444444", exports: "1111111111", search: "0000000000", orders: "3333333333", invoices: "2222222222" } } };
   for (const role of ["operator", "viewer"]) {

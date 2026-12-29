@@ -471,6 +471,15 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Upgrade the consoles together.** One of 5.9.0 still shows the goals of `projects.json` alone, and its form still writes that file.
 - **Going back to 5.9.0**: `projects.json` is as it was, so the goals it holds are back. The goals you made here and the tasks you gave them stay in Valkey, unread, until you upgrade again.
 
+### Home, Tasks and a task are calmer, and every preview asks one question (#1706)
+
+- **Home** has a line to say what pi should do, the first thing that needs you, your goals, the lanes as numbers and today. What stood there before has [its own place](console.md#home), and old links lead there.
+- **Needs you is on Tasks**, over the board, with the first request open beside the list. `/parked` is its tab. The tabs Decide, Do and Approve a change are gone: what one button settles stands apart under **One press**.
+- **A preview** asks a question, says at most four things, and its button says it again with the most it may pay. All the rest is behind **Every detail**.
+- **On a phone** the bar is Home, Goals, Tasks, Ask pi and Menu. Menu has the other sections.
+- **Unpin** moved from Home to [every kept page and file](console.md#every-kept-page-and-file), and the agents' writes from Home to [the audit log](console.md#the-audit-log).
+- **Upgrade the job image and the workers** and a question can say what pi read and found there. Until then a task shows the paths alone. No job is refused for it.
+
 ### A project of more than 200 open items, and what its goals say (#1688)
 
 - **A roadmap now reads 400 open items of a project**, it was 200. In a project with more than 200 the next update sees the rest for the first time and may move and forecast them, so its snapshot is larger and that run costs more.
@@ -2339,6 +2348,18 @@ Release numbers come from the git tags.
 | `roadmap:<p>` in Valkey | NEW, only after a person moved an item that has a forecast: `shifts`, the forecasts of the newest 10 moves, for their Undo. An earlier release ignores it and keeps the roadmap as it reads it; the flow's next update writes one without it. |
 | `/outbox/roadmap.json` and the roadmap's log | NEW `forGoal` in an update, and `goal` beside a change of the log. A worker of an earlier release refuses an update that holds `forGoal` whole, so a flow writes it only where the snapshot has `goalList`. An earlier console ignores the log's. |
 
+
+### 5.10.0
+
+#### The calm Home, Tasks and a task (#1706)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `needs:passed` in Valkey | NEW, only after somebody passes a request on: who has it and who gave it, for 90 days after the last pass. An earlier console ignores it. |
+| A question's record | NEW, optional: `read`, the files pi says it rests on. An earlier worker offers it to no job, and an earlier console does not show it. |
+| Audit log | NEW rows `request-pass`. |
+| Job data, triggers file, `projects.json`, settings | Nothing. |
+| Rolling back | Nothing to do. Bookmarks of `/parked?pick=` and `/tasks?goal=` open the page without the request or the filter. |
 
 ### 5.10.0
 

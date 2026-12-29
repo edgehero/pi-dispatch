@@ -386,8 +386,8 @@ export { SHELL_LAYOUT };
 const PHONE = `(max-width: ${SHELL_LAYOUT.phoneMax}px)`;
 const VISUALLY_HIDDEN = "position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap";
 
-/** A selector of bundle.css's phone blocks that is the frame's (a page's outside the shell, or the shell's own), not a page's part. */
-const FRAME_SELECTOR_RE = /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|wf-tab-new)(?:__\w+)?(?:--\w+)?(?![\w-])/;
+/** A selector of bundle.css's phone blocks that is the frame's (a page's outside the shell, or the shell's own, and the search a list has only while the shell's is hidden), not a page's part. */
+const FRAME_SELECTOR_RE = /^\.(?:page|top|brandpill|roundbtn|titlebar|wf|wf-side|wf-brand|wf-new|wf-main|wf-top|wf-head|wf-tabbar|flt-s)(?:__\w+)?(?:--\w+)?(?![\w-])/;
 
 /** The kit's sizes, which combine with an act; every other `kit.mjs` `BTN_KINDS` entry is an act. */
 const BTN_SIZES = Object.freeze(["sm", "lg", "round"]);
@@ -409,7 +409,6 @@ main:focus{outline:none}
 .wf-me b,.wf-me small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wf-menu:not([open])>.wf-menu__b{display:none}
 .wf-menu [data-theme-toggle][hidden]{display:none}
-.wf-menu__nav{display:none}
 .wf{min-height:100vh}
 .wf-panel>section[data-panel]{display:contents}
 .wf-search:focus-within{outline:2px solid var(--focus);outline-offset:2px}
@@ -469,7 +468,7 @@ section[data-panel]>.held{margin:0 0 var(--space-3)}
 .rowpill>form.act .btn:not(.btn--round){height:24px;padding:0 10px;font-size:12px}
 .wf-sub:has(>[data-panel]:empty){display:none}
 @keyframes live-phone{50%{box-shadow:0 0 0 4px var(--ok-tint)}}
-@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.wf-head__end>.drawn{flex-basis:100%}.wf-head__end>.drawn+.btn--ghost{margin-left:-10px}.wf-top{display:flex;justify-content:flex-end;min-height:16px}.wf-top>:not(.live){display:none}.wf-top:not(:has(>.live)){display:none}.wf{grid-template-rows:auto 1fr auto}.wf-side{align-items:flex-start}.wf-side .wf-foot{display:flex;align-items:flex-start;margin:0 0 0 auto;padding:0;border:0;position:relative}.wf-side .wf-menu__b{position:absolute;right:0;top:100%;z-index:40;width:max-content;min-width:220px;max-width:calc(100vw - 32px);border:1px solid var(--line)}.wf-head__end{margin-left:0}.wf-side .wf-ask{display:none}.wf-me>span:last-child{${VISUALLY_HIDDEN}}.wf-menu__nav{display:grid;gap:2px;padding-bottom:6px;margin-bottom:4px;border-bottom:1px solid var(--line)}.wf-tabbar{position:sticky;bottom:0;z-index:20}.wf-views a:focus-visible{outline-offset:-2px}.wf-top .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.wf-top .live>.ic{width:16px;height:16px}.wf-top .live--retry>.dot,.wf-top .live--off>.dot{display:none}.wf-top .live--retry>.live__retry,.wf-top .live--off:not(.live--out)>.live__off{display:block}.wf-top .live [data-live-word]{${VISUALLY_HIDDEN}}.wf-top .live>.dot{animation-name:live-phone}}
+@media ${PHONE}{.sandbox-opener{display:none!important}main{gap:12px}.wf-head__end>.drawn{flex-basis:100%}.wf-head__end>.drawn+.btn--ghost{margin-left:-10px}.wf-top{display:flex;justify-content:flex-end;min-height:16px}.wf-top>:not(.live){display:none}.wf-top:not(:has(>.live)){display:none}.wf{grid-template-rows:auto 1fr auto}.wf-side{align-items:flex-start}.wf-side .wf-foot{display:flex;align-items:flex-start;margin:0 0 0 auto;padding:0;border:0;position:relative}.wf-side .wf-menu__b{position:absolute;right:0;top:100%;z-index:40;width:max-content;min-width:220px;max-width:calc(100vw - 32px);border:1px solid var(--line)}.wf-head__end{margin-left:0}.wf-side .wf-ask{display:none}.wf-me>span:last-child{${VISUALLY_HIDDEN}}.wf-tabbar{position:sticky;bottom:0;z-index:20}.wf-views a:focus-visible{outline-offset:-2px}.wf-top .live{display:inline-flex;position:relative;justify-content:center;width:16px;height:16px;padding:0;gap:0;background:transparent}.wf-top .live>.ic{width:16px;height:16px}.wf-top .live--retry>.dot,.wf-top .live--off>.dot{display:none}.wf-top .live--retry>.live__retry,.wf-top .live--off:not(.live--out)>.live__off{display:block}.wf-top .live [data-live-word]{${VISUALLY_HIDDEN}}.wf-top .live>.dot{animation-name:live-phone}}
 `.trim();
 
 /**
@@ -728,21 +727,10 @@ export const OVERVIEW_LAYOUT = Object.freeze({ stackMax: 1199 });
  *   scrolled to its end, where now and what is in line are (its scroll box right to left, the timeline inside it left
  *   to right): a phone shows about half of the 720 px, and at its start that was the oldest hours and the row heads
  *   alone. A person scrolls back for the heads and the past; the row's accessible name says its name either way.
- * Home (issue #1356) adds its own (`HOME_CSS`); its residents are the WorkHome card's chips, from bundle.css.
+ * Home (issue #1356) adds its own (`HOME_CSS`).
  */
-/**
- * Home (issue #1356, the WorkHome card): the console's own for what the card draws as a placeholder. A pin's frame holds
- * the sealed page itself, and its image the file, each inside the card's frame (`.pin__f`, 150 px for a page and 64 px
- * for an image) and its 1.5 px outline, which stays drawn around them; the sealed page on white, as the kept page's own
- * frame draws it (`artifact-css.mjs`), since a page written for a browser assumes a white page under it. Unpin's form
- * sits in the row's actions as the card's button does. The health line's words break inside a long name, since a host's
- * name may be 64 characters with no space in it (the long names' golden), which the card's line never draws.
- */
+/** Home's line of health breaks inside a long name: a host's may be 64 characters with no space in it. */
 const HOME_CSS = `
-.pin__f{overflow:hidden}
-.pin__if{display:block;width:calc(100% - 3px);height:calc(100% - 3px);margin:1.5px;border:0;border-radius:6.5px;background:#fff}
-.pin--image .pin__f>img{display:block;width:calc(100% - 3px);height:calc(100% - 3px);margin:1.5px;border-radius:6.5px;object-fit:contain}
-.pin .tk__acts .act{display:inline-flex}
 .fl__h>span{min-width:0;overflow-wrap:anywhere}
 `;
 

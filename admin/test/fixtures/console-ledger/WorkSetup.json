@@ -1,7 +1,7 @@
 {
   "card": "WorkSetup",
   "pr": 1365,
-  "words": "85359d10d85ec9e5f41056e6c3161a4c55052cb79a44b7b7a4a4526aa7ef7216",
+  "words": "562b0c3bc413160f26ce3ef7b382f377814d21a2703c7a64d95c0673b7418f90",
   "elements": [
     {"el":"p-wsu-list","kind":"panel","status":"new","source":"admin/src/console/panels/setup.mjs#setupList","golden":["panels/setup-starting.operator","panels/setup-starting.viewer"],"shows":"Getting ready"},
     {"el":"p-wsu-services","kind":"panel","status":"new","source":"admin/src/console/panels/setup.mjs#setupServices","golden":["panels/setup-starting.operator","panels/setup-starting.viewer"],"shows":"Services on build3"},

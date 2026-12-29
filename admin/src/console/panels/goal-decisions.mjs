@@ -1,6 +1,6 @@
 /**
- * The decisions a project's goal waits for (issue #1573, `REQ-GOAL-DECISIONS`): on Home above Needs you, the WorkHome card's `p-wh-goal`,
- * and on the project's Roadmap with what was decided, the WorkRoadmapCalm card's `p-wrm-decisions`. One module, so both say one thing.
+ * The decisions a project's goal waits for (issue #1573, `REQ-GOAL-DECISIONS`): in Needs you, a line for each goal that opens them all
+ * (issue #1706), and on the project's Roadmap with what was decided, the WorkRoadmapCalm card's `p-wrm-decisions`. One module, so both say one thing.
  *
  * ONE STANDS OPEN, the one that holds up the most, and the others beside it to pick: its question, why it is asked, its choices, what the
  * roadmap suggests and what it unblocks. Four show and the rest unfold. Which stands open is the browser's to change, with no script
@@ -20,9 +20,8 @@ import * as ui from "../kit.mjs";
 import { shortRef } from "../../words.mjs";
 import { canAct, count, plural, timeHtml } from "./common.mjs";
 
-/** How many stand beside the open one before the rest unfold (the card's four), and how many goals Home draws whole. */
+/** How many stand beside the open one before the rest unfold (the card's four). */
 export const DECISIONS_SHOWN = 4;
-export const DECISION_GOALS_SHOWN = 3;
 
 /** The panels' words, for the ledger and the tests. */
 export const DECISION_WORDS = Object.freeze({
@@ -94,14 +93,6 @@ export function decisionsSentence(got) {
 /** Whether a goal waits for a decision, or nobody knows: then a list with nothing in it says "nothing else", never "nothing". */
 export const decisionsWait = (snapshot) => { const got = decisionsCount(snapshot); return got !== null && (got.open > 0 || got.atLeast); };
 
-/** Needs you's own page, on what it does not count: the decisions the goals wait for, which stand on Home; null where none does. */
-export function decisionsNote(view) {
-  const got = decisionsCount(view?.data?.snapshot);
-  const says = decisionsSentence(got);
-  if (says === null) return got?.atLeast === true ? line("Whether a goal waits for a decision could not be read.") : null;
-  return line(html`${says}. ${got.open === 1 ? "It stands" : "They stand"} on <a class="link" href="${hrefOf("overview")}#p-wh-goal">Home</a>, not in this count.`);
-}
-
 /** Whether what one project's goal waits for could not be read: the decisions themselves, or that project's. */
 export function decisionsUnreadOf(view, project) {
   const got = view?.data?.snapshot?.goalDecisions ?? null;
@@ -153,28 +144,45 @@ function pairHtml(row, view, at) {
   return html`<div class="wq-pair wdc"><form class="wdc-list" data-live-hold>${opts(picks.slice(0, DECISIONS_SHOWN))}${rest <= 0 ? null : html`<details class="wdc-more"><summary class="link">Show ${count(rest)} more</summary>${opts(picks.slice(DECISIONS_SHOWN))}</details>`}</form><div class="wdc-whys">${list.map((d, i) => openHtml(d, row, view, `${id}-${i + 1}`))}</div></div>`;
 }
 
-const waitsTitle = (row, view) => `${row.project}'s goal waits for ${operatorOf(view) ? "you" : "a person"}`;
 const roadmapLink = (row) => html`<a class="link" href="${roadmapHref(row.project)}">${DECISION_WORDS.roadmap}</a>`;
 
-/** `p-wh-goal`: what each goal waits for, above Needs you; not drawn while nothing is open. What could not be read is said, never as none. */
-export function homeDecisions(view) {
+/**
+ * The goals that wait for a decision, for the Needs you list (issue #1706): `{ rows, unread, later }`, the one whose decision holds up the most
+ * first, as its decisions do; a count alone has the most decisions first. `unread` where none of it could be read, `later` the projects whose
+ * own could not. Null where no project keeps a roadmap. They are beside the list's number, never in it.
+ */
+export function goalsWaiting(view) {
   const got = goalDecisionsOf(view);
-  if (got === null) return html``;
-  if (got.unread) return cardHtml({ title: DECISION_WORDS.title, body: line(DECISION_WORDS.unread) });
-  const unread = got.rows.filter((r) => r.unread === true);
-  // The goal whose decision holds up the most stands first, as its decisions do; a count alone has the most decisions first.
+  if (got === null) return null;
   const weight = (r) => (Array.isArray(r.open) ? r.open[0]?.unblocks?.length ?? 0 : 0);
   const rows = got.rows.filter((r) => howMany(r) > 0).map((r, i) => ({ r, i })).sort((a, b) => weight(b.r) - weight(a.r) || howMany(b.r) - howMany(a.r) || a.i - b.i).map(({ r }) => r);
-  if (rows.length === 0 && unread.length === 0) return html``;
-  const cards = rows.slice(0, DECISION_GOALS_SHOWN).map((row) => {
-    if (!Array.isArray(row.open)) return cardHtml({ title: waitsTitle(row, view), sub: plural(row.open, "decision"), end: roadmapLink(row), body: line(html`${row.project}'s goal waits for ${plural(row.open, "decision")}${Number.isFinite(row.since) ? html`, the oldest asked ${timeHtml(row.since, view.now)}` : null}. ${operatorOf(view) ? "What they ask could not be read just now." : DECISION_WORDS.viewer}`) });
-    return cardHtml({ title: waitsTitle(row, view), sub: `${plural(row.open.length, "decision")}${row.open.length > 1 ? `, ${DECISION_WORDS.sub}` : ""}`, end: roadmapLink(row), body: pairHtml(row, view, "goal") });
-  });
-  const past = rows.slice(DECISION_GOALS_SHOWN);
-  const more = past.length === 0 ? null : line(html`${plural(past.length, "more goal")} ${past.length === 1 ? "waits" : "wait"}: ${past.map((r, i) => html`${i > 0 ? ", " : null}<a class="link" href="${roadmapHref(r.project)}">${r.project}</a> (${count(howMany(r))})`)}.`);
-  const later = unread.length === 0 ? null : line(html`${unread.map((r) => r.project).join(", ")}: ${DECISION_WORDS.later}`);
-  return html`<div class="wf-stack">${cards}${more === null && later === null ? null : cardHtml({ title: DECISION_WORDS.title, body: html`${more}${later}` })}</div>`;
+  return { rows, unread: got.unread, later: got.rows.filter((r) => r.unread === true).map((r) => r.project) };
 }
+/** "web's goal waits for 2 decisions", for its line and its title. */
+export const goalWaitsText = (row) => `${row.project}'s goal waits for ${plural(howMany(row), "decision")}`;
+/** One goal's decisions in full, for the reader: each to answer, or how many there are for one who reads no words. */
+export function decisionsInFull(row, view, at) {
+  if (Array.isArray(row.open)) return pairHtml(row, view, at);
+  return line(html`${Number.isFinite(row.since) ? html`The oldest was asked ${timeHtml(row.since, view.now)}. ` : null}${operatorOf(view) ? "What they ask could not be read just now." : DECISION_WORDS.viewer}`);
+}
+/**
+ * What one goal waits for, on its own page (issue #1706): the open decisions of its projects that hold up a task it needs, by `refs`. One that
+ * holds up no task is a goal's that helps no other. The count alone, where no words were read, names no goal, so such a goal has it too.
+ * `[{ row, d }]`, `d` null for a count.
+ */
+export function decisionsOfGoal(view, g, refs) {
+  const needs = new Set(refs.map((ref) => String(ref).toLowerCase()));
+  const top = g.helps.length === 0;
+  return (goalDecisionsOf(view)?.rows ?? []).filter((row) => g.projects.includes(row.project) && howMany(row) > 0).flatMap((row) => (Array.isArray(row.open)
+    ? openOf(row).filter((d) => (d.unblocks.length === 0 ? top : d.unblocks.some((ref) => needs.has(ref.toLowerCase())))).map((d) => ({ row, d }))
+    : top ? [{ row, d: null }] : []));
+}
+/** Those, a line each that opens it with its answers. */
+export const decisionLines = (list, view, at) => ui.ways(list.map(({ row, d }, i) => (d === null
+  ? { icon: "flag", title: goalWaitsText(row), small: null, href: roadmapHref(row.project) }
+  : { icon: "flag", title: d.question, small: suggestedOf(d) === null ? null : `Suggested: ${d.suggested}`, id: `${at}-${row.project}-${i + 1}`, body: openHtml(d, row, view, `${at}-${row.project}-${i + 1}-f`) })));
+/** Where a project's decisions stand beside what was decided. */
+export const decisionsRoadmap = (row) => roadmapLink(row);
 
 /** What a person decided for one goal, newest first: who, when, and Undo. */
 function decidedHtml(row, view) {

@@ -90,10 +90,6 @@ export const NEED_KINDS = Object.freeze({
 
 /** Which of the three an item is (`NEED_GROUPS`), by its kind and what its request is: the one rule, for a tab, a count and a card. */
 export const needGroupOf = (item) => (isTodo(item?.request?.question) ? "do" : isProtectedChange(item?.request) ? "change" : NEED_KINDS[item?.kind]?.of ?? "do");
-/** Each tab's words: after how many of its own are shown, and in place of a list that has none. */
-export const NEED_GROUP_WORDS = Object.freeze({ decide: Object.freeze({ tail: "to decide", none: "Nothing to decide." }), do: Object.freeze({ tail: "to do", none: "Nothing to do." }), change: Object.freeze({ tail: "to approve", none: "No change to approve." }) });
-/** The tab a page shows: the one asked for, else the first that has something, by their counts. */
-export const needTab = (kinds, asked) => (Object.hasOwn(NEED_GROUPS, asked ?? "") ? asked : Object.keys(NEED_GROUPS).find((g) => kinds[g] > 0) ?? "decide");
 /** The kind a parked row is, before anything is read of it. */
 export const requestKindOf = (p) => (typeof p?.resident === "string" ? "resident-question" : p?.reason === "awaiting-approval" ? "approval" : "question");
 
@@ -193,6 +189,8 @@ export const NEED_MORE_SOURCE = "From the agent: plain text, scrubbed for secret
  * that a tall one is not whole here, since a person must not decide on the half of a picture that fits.
  */
 export const needImagesSource = (run) => `Images are files ${run ?? "the run"} kept, shown from the console's own address and not scrubbed. Each opens full size; a tall one shows only its top here.`;
+/** The same on a request in full, where a picture is never cut (issue #1706). */
+export const needImagesWhole = (run) => `The pictures are files ${run ?? "the run"} kept, shown as they are: no secret was taken out of them. Each opens in full size.`;
 
 /** Issue #1405: what an operator reads in place of an image held back, by the worker's word for why (`REQUEST_IMAGE_HELD`). */
 export const NEED_IMAGE_HELD = Object.freeze({
@@ -221,11 +219,11 @@ export const NEED_IMAGE_GONE = Object.freeze({
 /** What Needs you means, behind its ? on Home and on Tasks' own list (issue #1325): the kinds, their order, and what is never in it. */
 export const NEEDS_YOU_HELP = Object.freeze({
   what: "Needs you",
-  body: "What goes no further without a person. Decide: a question, an approval, a merge left to a person. Do: a To do, and what has to be fixed before work goes on. Approve a change: a change to a protected file. Blocking first, then High, then what has waited longest. A request its project's council still has, a To do held until a day and a test pi runs itself are not here.",
+  body: "What goes no further without a person. Your attention: what you read and decide or do, such as a question, an approval, a To do or a change to a protected file. A goal waits: what a goal needs decided. One press: what one button settles. What holds up the most goals comes first, then Blocking, then High, then what has waited longest. A project's council may settle a question before you see it; a change to a protected file and a To do are always yours. A To do held until a day is not here.",
   docs: "docs/console.md#needs-you",
 });
 
-/** Under a request's links (the WorkTask card): where they open, and why the host stands beside each. */
+/** Under a request's links (the WorkTaskCalm card): where they open, and why the host stands beside each. */
 export const NEED_LINKS_NOTE = "Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.";
 
 /** Whether an answer or a report of a question that waits on its record is in line (issue #1470, the snapshot's `answering`): nobody is asked again before a worker takes it. */
@@ -370,7 +368,7 @@ export const markOfItem = (item) => (item.flagged === true ? "fix" : item.onHold
 export const itemMark = (item, { viewer = false } = {}) => (item.flagged === true ? ui.mark("fix", { beside: true }) : ui.mark(markOfItem(item), { you: !viewer }));
 
 /** Priority as a glyph and a word on a neutral ground; only Blocking and High show. */
-function prioHtml(prio) {
+export function prioHtml(prio) {
   if (prio !== "blocking" && prio !== "high") return null;
   return html`<span class="ny__prio" title="Priority: ${prio}">${ui.icon("flag", { size: "sm" })}${prio === "blocking" ? "Blocking" : "High"}</span>`;
 }
@@ -384,7 +382,6 @@ function refOf(item) {
     return ui.needRef({ ref, title: item.refTitle ?? null });
   }
 }
-
 
 /** The item's top line: mark, project, reference, kind (not in a narrow card), priority, waited. */
 function topHtml(item, now, { kind = true, group = false, viewer = false } = {}) {
@@ -448,6 +445,14 @@ const heldIn = (d) => (Array.isArray(d?.images) ? d.images.filter((i) => i.href 
 /** Who wrote a detail, with its images: "the agent · 1 image, 1 held back", "the agent, 2 held back". */
 const detailSub = (d, by = "the agent") => `${by}${imagesIn(d) > 0 ? ` · ${imagesText(imagesIn(d))}` : ""}${heldIn(d) > 0 ? `, ${heldIn(d)} held back` : ""}`;
 
+/** The numbers alone, for a load that may not hold a detail's images (the Assistant's): "1 image, 1 held back"; null where the images themselves are here, or there are none. */
+export function imagesCounted(d) {
+  if (Array.isArray(d?.images) || imagesIn(d) + heldIn(d) === 0) return null;
+  return [imagesIn(d) > 0 ? imagesText(imagesIn(d)) : null, heldIn(d) > 0 ? `${imagesIn(d) > 0 ? heldIn(d) : imagesText(heldIn(d))} held back` : null].filter((x) => x !== null).join(", ");
+}
+/** The images held back that no detail lists, since their names are what could not be said; null for none. */
+export const heldUnnamedText = (n) => (n > 0 ? `${imagesText(n)} held back, and not named here: ${n === 1 ? "its name holds" : "their names hold"} a secret.` : null);
+
 /**
  * A detail's images (issue #1405, the card's figures): each in a frame of 320 by 240 at most, opening full size in a new
  * tab, with its caption, its name, its size and the run that kept it; or, where it is not drawn, the caption, the name and
@@ -493,7 +498,7 @@ function moreParts(more, checked = null, folds = null, by = "the agent") {
 }
 
 /** A link the agent gave, opened in a new tab and never fetched; its label alone where the kit will not draw its address. */
-const linkOf = (l) => {
+export const linkOf = (l) => {
   try {
     return ui.outLink({ href: l.url, label: l.label });
   } catch {
@@ -514,7 +519,7 @@ export function firstEvidence(item) {
 }
 
 export const linkedTask = (item) => item.linkedRef ? html`Linked task ${item.linkedHref ? html`<a class="link" href="${item.linkedHref}">${item.linkedRef}</a>` : item.linkedRef}` : null;
-const hostOf = (url) => {
+export const hostOf = (url) => {
   try {
     return new URL(url).host;
   } catch {
@@ -553,7 +558,7 @@ export function wholeWithin(items) {
  */
 export const onItsTask = (it) => (it?.kind === "resident-question" && !it.linkedRef && typeof it.asker === "string" ? { ...it, ref: it.asker, refTitle: null, refHref: it.pageHref ?? null, refOut: false } : it);
 
-/** How many choices a card in a lane draws (the WorkBoard card: "at most two choices"); the rest are on its task. */
+/** How many choices a card in a lane draws (the WorkTasksCalm card: "at most two choices"); the rest are on its task. */
 export const NEED_CARD_CHOICES = 2;
 
 /**

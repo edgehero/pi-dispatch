@@ -64,7 +64,7 @@ import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
 import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
 import { SECTIONS, SIDEBAR, sectionOf } from "./sections.mjs";
-import { SEARCH_MAX, SEARCH_PATH } from "./search.mjs";
+import { SEARCH_MAX, SEARCH_PATH, TASK_SEARCH, TASK_SEARCH_VIEWER } from "./search.mjs";
 
 /**
  * The sidebar's sections (issue #1356, the WorkShell card), in its order: Work (Home, Tasks, Projects, Automations), then
@@ -430,19 +430,7 @@ function personMenuHtml({ session, role, theme, now = null }) {
   const label = themeLabel(theme);
   const themeItem = html`<button class="wf-menu__i" type="button" data-theme-toggle hidden aria-label="${label}" title="${label}">${ui.icon("theme")}<span>Theme<small data-theme-word>${label.replace(/^Theme: /, "")}</small></span></button>`;
   const signOut = html`<button id="logout" class="wf-menu__i" type="button">${ui.icon("logout")}<span>Sign out<small>${remembered ? SIGN_OUT_REMEMBERED_WORDS : SIGN_OUT_WORDS}</small></span></button>`;
-  return html`<details class="wf-menu"><summary class="${remembered ? "wf-me wf-me--remembered" : "wf-me"}"${data} title="${role === null ? name : `${name}, ${roleShown}`}"><span class="wf-av" aria-hidden="true">${initialsOf(s.name)}</span><span><b>${name}</b><small>${roleShown}</small></span></summary><div class="wf-menu__b">${signedInHtml(s.since, now)}${phoneSectionsHtml(role)}${themeItem}${signOut}</div></details>`;
-}
-
-/**
- * Every section, in the person menu on a phone (the stylesheet hides it above one). The card's phone shows the mark,
- * the tab bar and no other way in, which leaves Projects, Automations, Fleet, Spend and Settings reachable on a phone only
- * through links inside pages until the System page (#1360) and Home (#1356) carry them; so, until then, the menu the
- * avatar opens lists them all. A group of plain links: no `aria-current` (the tab bar says where you are) and no
- * badge (the panel's id is the sidebar's, once on a page).
- */
-function phoneSectionsHtml(role) {
-  const links = [...SIDEBAR.work, ...SIDEBAR.system].filter(([id]) => mayOpen(sectionOf(id).page, role)).map(([id, label, glyph]) => html`<a class="wf-menu__i" href="${PAGES[sectionOf(id).page].path}">${ui.icon(glyph)}<span>${label}</span></a>`);
-  return html`<div class="wf-menu__nav" role="group" aria-label="Every section">${links}</div>`;
+  return html`<details class="wf-menu"><summary class="${remembered ? "wf-me wf-me--remembered" : "wf-me"}"${data} title="${role === null ? name : `${name}, ${roleShown}`}"><span class="wf-av" aria-hidden="true">${initialsOf(s.name)}</span><span><b>${name}</b><small>${roleShown}</small></span></summary><div class="wf-menu__b">${signedInHtml(s.since, now)}${themeItem}${signOut}</div></details>`;
 }
 
 /** What Sign out says it ends (the WorkShell card's person menu): this browser's session, and a remembered browser's memory too. */
@@ -475,7 +463,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   const parts = [];
   if (SIDEBAR.system.some(([id]) => id === here)) parts.push(html`<span>System</span>`);
   // A section's first page whose view has a name of its own (the board, `crumb`) keeps the section's link before it, as the
-  // WorkBoard card draws it: "Tasks / Board".
+  // WorkTasksCalm card draws it: "Tasks / Board".
   const crumb = Object.hasOwn(PAGES, name) && typeof PAGES[name].crumb === "string" ? PAGES[name].crumb : null;
   if (section !== null && entry !== null && (section.page !== name || crumb !== null)) parts.push(html`<a href="${PAGES[section.page].path}">${entry[1]}</a>`);
   // A section's view is named by its view's label (Spend's Budget split, Settings' Audit log), where its title is the
@@ -523,20 +511,30 @@ const crumbLine = (parts) => html`${parts.map((p, i) => (i === 0 ? p : html` <sp
  * The top line (the WorkShell card): the crumbs, the one search over tasks, projects and runs (issue #1449, `search.mjs`: a GET form
  * whose address opens the page its words lead to, so it works without a script), the live pill on a live page, the read-only chip on a read-only console, and Ask pi.
  */
-function toplineHtml({ crumbs, live, readOnly, ask }) {
-  const search = html`<form class="wf-search" action="${SEARCH_PATH}" method="get" role="search">${ui.icon("search", { size: "sm" })}<input type="search" name="q" placeholder="Search tasks, projects, runs" aria-label="Search tasks, projects and runs" maxlength="${SEARCH_MAX}"></form>`;
+function toplineHtml({ crumbs, live, readOnly, ask, narrows = null }) {
+  // On Tasks the same form narrows the page under it as a person types (issue #1706); Enter looks everywhere, there too.
+  const search = ui.searchForm({ action: SEARCH_PATH, max: SEARCH_MAX, ...(narrows ?? { placeholder: "Search tasks, projects, runs", label: "Search tasks, projects and runs" }) });
   return html`<div class="wf-top">${crumbs}${search}${live}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${ask}</div>`;
 }
 
 /**
- * The phone's tab bar (the WorkShell card, under 760 px, where the sidebar shows its mark alone): Home, Tasks, Ask pi
- * where there is one, and System, which opens the System page.
+ * The phone's tab bar (issue #1706, under 760 px, where the sidebar shows its mark alone): Home, Goals, Tasks, Ask pi where there is one, and
+ * Menu. New task stands in the row above the page. Menu is a `<details>`, as the person menu is, so it opens with no script: it holds every
+ * section the bar has no tab for, and is the current one on their pages.
  */
-function tabbarHtml({ here, role, chat, add = false }) {
+function tabbarHtml({ here, role, chat }) {
   const tab = (href, glyph, label, current) => html`<a href="${href}"${current ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`;
-  const system = here === "system" || SIDEBAR.system.some(([id]) => id === here);
-  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tab(PAGES.overview.path, "home", "Home", here === "home")}${mayOpen("tasks", role) ? tab(PAGES.tasks.path, "issue", "Tasks", here === "tasks" && add !== "here") : null}${add === false ? null : html`<a class="wf-tab-new" href="${PAGES["task-new"].path}"${add === "here" ? html` aria-current="page"` : null}>${ui.icon("plus")}<span>New</span></a>`}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${tab(PAGES.system.path, "fleet", "System", system)}</nav>`;
+  const tabs = SIDEBAR.work.filter(([id]) => TAB_SECTIONS.includes(id) && mayOpen(sectionOf(id).page, role)).map(([id, label, glyph]) => tab(PAGES[sectionOf(id).page].path, glyph, label, here === id));
+  const rest = [...SIDEBAR.work.filter(([id]) => !TAB_SECTIONS.includes(id)), ["system", "System", "doctor"], ...SIDEBAR.system].filter(([id]) => mayOpen(sectionOf(id).page, role));
+  const links = rest.map(([id, label, glyph]) => html`<a class="wf-menu__i" href="${PAGES[sectionOf(id).page].path}"${here === id ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`);
+  const menu = html`<details class="wf-menu wf-tabmenu"><summary${rest.some(([id]) => id === here) ? html` aria-current="page"` : null}>${ui.icon("more")}<span>Menu</span></summary><div class="wf-menu__b" role="group" aria-label="More of the console">${links}</div></details>`;
+  return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tabs}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${menu}</nav>`;
 }
+/** The sections with a tab of their own; the menu has the others. */
+/** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked"]);
+
+const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 
 /** The person menu's word for a remembered browser, after the role (issue #849). */
 export const REMEMBERED_WORD = "remembered";
@@ -580,7 +578,7 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  *
  * `beside` (issue #882) is a fragment on the title's own line, after the `<h1>` and outside it, so the heading stays the
  * title alone: the run page's short link (`run-path.mjs`). Drawn once, with the page: a run's target never changes.
- * `aside` (issue #1357) is a side panel beside `<main>`, in the shell's third column (the WorkBoard card's `wf-panel`):
+ * `aside` (issue #1357) is a side panel beside `<main>`, in the shell's third column (the WorkTasksCalm card's `wf-panel`):
  * `{ label, section }`, its name and its one panel section, which the stream swaps like any other.
  * `greeting` (issue #1356) is the heading's words in place of the title, Home's greeting, while the crumbs and the
  * document's title keep the page's name. Null, the default, draws the `<h1>` as every other page has it.
@@ -641,13 +639,13 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
 ${SPRITE}
 <div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
 ${sidebarHtml({ here, role, nav: navParts(ctx?.data, role, meta.live), person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
-<main id="main" class="wf-main" tabindex="-1">
-${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop })}
+<main id="main" class="wf-main${CALM_PAGES.has(name) ? " calm" : ""}" tabindex="-1">
+${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop, narrows: mayOpen(name, role) && ["tasks", "parked"].includes(name) ? { ...(role === "operator" ? TASK_SEARCH : TASK_SEARCH_VIEWER), value: ctx?.query?.q ?? null } : null })}
 ${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}</div>` : html`<div class="wf-head"><div class="wf-head__lead">${back}${titled ?? html`<h1>${greeting ?? heading}</h1>`}${sub}</div>${drawn}</div>`}
 ${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${notes}`) : html`${ro}${restart}${flash}${offer}${notes}${inner}`}${writes}${held}
 </main>
 ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label}">${aside.section}</aside>
-`}${dock}${tabbarHtml({ here, role, chat: chatOn, add: role !== "operator" || readOnly ? false : name === "task-new" ? "here" : true })}</div>`;
+`}${dock}${tabbarHtml({ here, role, chat: chatOn })}</div>`;
 }
 
 /**
@@ -682,7 +680,7 @@ ${toplineHtml({ crumbs: crumbsHtml(name, current, title), live: null, readOnly: 
 ${head}
 ${readOnly ? readOnlyBannerHtml() : null}${notice}${inner}
 </main>
-${tabbarHtml({ here: current, role, chat: false, add: role === "operator" && !readOnly })}</div>`;
+${tabbarHtml({ here: current, role, chat: false })}</div>`;
     return page({ title: `pi-dispatch console: ${title}`, name, body, theme });
   }
   const subLine = typeof sub === "string" && sub !== "" ? html`<p class="wf-sub">${sub}</p>` : null;

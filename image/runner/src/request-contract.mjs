@@ -42,6 +42,9 @@
  * PI_REQUEST_EGRESS. They are asked for and nothing more: no answer opens one, whoever gives it. A person opens them from the request,
  * at the console, by a change of the automation's own list. `requestHostProblem` is `egress-names.mjs`'s rule for an allow, restated
  * because this file imports nothing (a test holds the two to one verdict).
+ *
+ * WHAT PI READ (issue #1706) is `read`: up to eight files a question rests on, each with what the run found there in a few words, sent
+ * only under PI_REQUEST_READ. Model text like the rest: an operator reads it beside the question, and no record or log has any of it.
  */
 
 /** The fields this contract adds, in the order a refusal names them. */
@@ -150,6 +153,12 @@ export const REQUEST_UNDO_MAX = 140;
 
 /** How many hosts one question asks to reach (issue #1416). */
 export const REQUEST_EGRESS_HOSTS_MAX = 4;
+
+/** What a question rests on (issue #1706): the files the run read, each with what it found there. */
+export const REQUEST_READ_MAX = 8;
+export const REQUEST_READ_KEYS = Object.freeze(["path", "found"]);
+export const REQUEST_READ_PATH_MAX = 200;
+export const REQUEST_READ_FOUND_MAX = 80;
 const HOST_LABEL = "[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?";
 const HOST_RE = new RegExp(`^\\.?${HOST_LABEL}(?:\\.${HOST_LABEL})+$`);
 /** The machine itself, as a container names it: no list opens it. */
@@ -491,6 +500,22 @@ export function requestFieldProblems(args, ctx = {}) {
 		}
 	}
 
+	// Issue #1706: the files it rests on, on a question or a set of them. A To do is an act and rests on none.
+	if (args.read !== undefined) {
+		if (approval || options === "todo") out.push("read comes with a question, and only with one.");
+		else if (!Array.isArray(args.read)) out.push("read is a list.");
+		else {
+			if (args.read.length > REQUEST_READ_MAX) out.push(`read holds at most ${REQUEST_READ_MAX}.`);
+			args.read.slice(0, REQUEST_READ_MAX).forEach((file, i) => {
+				if (!isObject(file) || unknownKeys(file, REQUEST_READ_KEYS)) return void out.push(`read[${i}] is ${shape(REQUEST_READ_KEYS)}.`);
+				for (const [field, max] of [["path", REQUEST_READ_PATH_MAX], ["found", REQUEST_READ_FOUND_MAX]]) {
+					const why = textProblem(`read[${i}].${field}`, file[field], { max });
+					if (why) out.push(why);
+				}
+			});
+		}
+	}
+
 	// Issue #1566: a set, on a free-text question alone. Its details stand with the question each explains.
 	if (args.questions !== undefined) {
 		if (approval || options !== "free-text") out.push("questions comes with options free-text, and only with it.");
@@ -649,6 +674,7 @@ export function pickRequestFields(args, { kind } = {}) {
 	const todo = kind === "approval" ? null : pickTodo(args.todo);
 	if (todo !== null) out.todo = todo;
 	if (kind !== "approval" && Array.isArray(args.egressHosts) && args.egressHosts.length > 0) out.egressHosts = args.egressHosts.map((host) => host.toLowerCase());
+	if (kind !== "approval" && Array.isArray(args.read) && args.read.length > 0) out.read = args.read.map((file) => ({ path: file.path.trim(), found: file.found.trim() }));
 	if (args.priority !== undefined) out.priority = args.priority;
 	if (Array.isArray(args.blocks) && args.blocks.length > 0) out.blocks = args.blocks.map((b) => ({ ref: b.ref, why: b.why }));
 	if (Array.isArray(args.choices) && args.choices.length > 0) {
@@ -669,8 +695,8 @@ export function pickRequestFields(args, { kind } = {}) {
 // since a worker of an earlier release refuses a wire form with a key it does not know. Issue #1470: and `todo`, on the same
 // terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS. Issue #1568:
 // and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED. Issue #1416: and `egressHosts`, only under PI_REQUEST_EGRESS.
-// Issue #1475: and a photo in a To do's report, only under PI_REQUEST_PHOTO.
-const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "egressHosts", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
+// Issue #1475: and a photo in a To do's report, only under PI_REQUEST_PHOTO. Issue #1706: and `read`, only under PI_REQUEST_READ.
+const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "egressHosts", "read", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
  * Every bound a wire form read back from a file breaks (the worker's check of what a runner handed over), as
@@ -684,7 +710,7 @@ export function requestWireProblems(request, ctx = {}) {
 	if (unknownKeys(request, WIRE_KEYS[kind])) return [`request is ${shape(WIRE_KEYS[kind])}.`];
 	// The wire form leaves an empty list out (`pickRequestFields`), so one read back is not one a runner of this contract
 	// wrote; the stores' scripts would re-encode it as an object, too.
-	const empty = ["egressHosts", "blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
+	const empty = ["egressHosts", "read", "blocks", "choices", "details", "links"].filter((field) => Array.isArray(request[field]) && request[field].length === 0);
 	if (Array.isArray(request.details)) request.details.forEach((detail, i) => { if (Array.isArray(detail?.images) && detail.images.length === 0) empty.push(`details[${i}].images`); });
 	if (Array.isArray(request.questions)) request.questions.forEach((q, i) => { for (const field of ["details", "choices"]) if (Array.isArray(q?.[field]) && q[field].length === 0) empty.push(`questions[${i}].${field}`); });
 	if (isObject(request.todo)) {

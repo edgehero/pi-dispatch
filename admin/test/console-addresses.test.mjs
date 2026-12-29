@@ -231,7 +231,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -308,6 +308,11 @@ test("every panel Spend's pages had before their cards is still reached by its a
   assert.deepEqual(Object.keys(OLD_SPEND_ANCHORS).filter((id) => Object.hasOwn(OLD_PANEL_ANCHORS, id)), []);
 });
 
+/** Home, Tasks, Needs you and a task's page before #1706, whose anchors the walk over release 5.8.1 opens, and three that came after it. */
+const OLD_PANELS_1706 = Object.freeze([
+  ...["flow", "runs", "new", "goal", "you", "work", "next", "suggest", "activity", "pins", "week"].map((id) => `p-wh-${id}`), "p-wb-board", "p-wb-panel",
+  ...["needs", "council", "settled", "checked", "how", "states"].map((id) => `p-wrq-${id}`), "p-wtc-chain", ...["ask", "states", "set", "done", "settled", "story", "props", "parts", "journey"].map((id) => `p-wt-${id}`),
+]);
 /** The panels System, Runs, Runs > Zero touch and a kept page drew before issue #1360, each the id a link named it by, and the one that took its part. */
 const OLD_PANELS_1360 = Object.freeze({
   system: { "p-waiting": "p-ws-line", "p-active": "p-ws-machines", "p-caps": "p-ws-limits", "p-waitlists": "p-ws-line", "p-hosts": "p-ws-machines" },
@@ -524,7 +529,7 @@ const STORED = (() => {
 })();
 
 /** A page that draws every panel its stored pages draw, for the script that swaps an old anchor. */
-const drawnWhole = (name) => `<!doctype html><html><body data-page="${name}">${[...STORED.panels.get(name)].map((id) => `<section id="${id}" data-panel><p>x</p></section>`).join("")}</body></html>`;
+const drawnWhole = (name, also = []) => `<!doctype html><html><body data-page="${name}">${[...new Set([...STORED.panels.get(name), ...also])].map((id) => `<section id="${id}" data-panel><p>x</p></section>`).join("")}</body></html>`;
 
 // Issue #1361: one walk over every address and anchor a person may still hold. The list is what release 5.8.1's own stored pages
 // drew, with where each part stands now written beside it, so that a later change of a table cannot send one astray unnoticed.
@@ -540,11 +545,11 @@ test("every address and every panel's anchor of release 5.8.1 opens what took it
     const [address, id] = from.split("#");
     const land = landOf(address);
     assert.ok(land.hops <= 1, `${address}: ${land.hops} redirects`);
-    if (!pages.has(land.name)) pages.set(land.name, drawnWhole(land.name));
+    if (!pages.has(land.name)) pages.set(land.name, drawnWhole(land.name, all.map(([, to]) => to.split("#")).filter(([at, id]) => id !== undefined && landOf(at).name === land.name && STORED.ids.get(land.name)?.has(id)).map(([, id]) => id)));
     const w = runConsoleScript(CONSOLE_SCRIPT, pages.get(land.name), { url: `${land.at}#${id}` });
     assert.equal(w.location.replaced[0] ?? w.history.states.at(-1) ?? `${land.at}#${id}`, want, from);
     const [to, part] = want.split("#");
-    if (!old.top.includes(from)) assert.ok(STORED.panels.get(landOf(to).name).has(part), `${want}: the page draws it`);
+    if (!old.top.includes(from)) assert.ok(STORED.ids.get(landOf(to).name).has(part), `${want}: the page draws it, a panel or a line of one`);
   }
   // The addresses older still, each with the subject its page needs.
   for (const [address, name] of Object.entries(OLD_ADDRESSES)) {

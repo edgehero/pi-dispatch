@@ -1,25 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CHAIN_WORDS, chainCard, chainInput } from "../src/console/panels/task-chain.mjs";
+import { CHAIN_WORDS, chainInput, chainParts } from "../src/console/panels/task-chain.mjs";
 import { CHAIN_DRAW, CHAIN_ITEM, FOUND, chainTask } from "./helpers/chain-goldens.mjs";
 import { drawTodo, todoRecord, todoRow } from "./helpers/todo-acts-goldens.mjs";
 import { ASK, TASK_DRAW, drawTask, gh, only } from "./helpers/task-page-goldens.mjs";
 import { TASKS_NOW, tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 // Issue #1568 (the WorkChain card): where a task is, first on its page. The steps themselves are judged in task-chain.test.mjs.
 
 const text = (markup) => String(markup).replace(/<svg.*?<\/svg>/gs, " ").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
-const panel = (page, id) => { const from = page.indexOf(`id="${id}"`); const to = page.indexOf('id="p-w', from + 8); return from < 0 ? "" : page.slice(from, to < 0 ? undefined : to); };
-const chain = (page) => panel(page, "p-wtc-chain");
+const panel = panelOf;
+const chain = (page) => panel(page, "p-wkc-done");
 const stepsOf = (page) => [...chain(page).matchAll(/<li class="tc__s tc__s--(\w+)[^>]*>.*?<b>(\w+)<\/b>.*?<small>(.*?)<\/small>/gs)].map(([, state, name, said]) => `${name} ${state}: ${text(said)}`);
 
-test("the chain stands first on a task's page, in place of the line about its lane, and says the lane once", async () => {
+test("the chain stands on a task's page over what happened, in place of a line about its lane, and says the lane once", async () => {
   const page = await CHAIN_DRAW["task-chain.operator"]();
-  assert.ok(page.indexOf('id="p-wtc-chain"') < page.indexOf('id="p-wt-states"') && page.indexOf('id="p-wt-states"') < page.indexOf('id="p-wt-ask"'));
+  const at = ["states", "ask", "done", "way", "rest"].map((part) => page.indexOf(`id="p-wkc-${part}"`));
+  assert.deepEqual(at, [...at].sort((a, b) => a - b), "what waits for a person before it, the story after it");
   assert.deepEqual(stepsOf(page), ["Build done: twice", "Test done: 9 of 9 passed", "Review now: reads the change, 3m", "You skip: nothing to decide", "Merge later: yours, on GitHub"]);
   assert.equal((chain(page).match(/aria-current="step"/g) ?? []).length, 1);
-  assert.doesNotMatch(panel(page, "p-wt-ask"), /wf-card/, "no second card for the same lane");
-  assert.match(text(chain(page)), /It came back once\. The reviewer found 3 things, and pi went back for them in round 1 of 3\. \$1\.02 so far\. Why it came back 1 round/);
+  assert.doesNotMatch(panel(page, "p-wkc-ask"), /wf-card/, "no second card for the same lane");
+  assert.match(text(chain(page)), /It came back once\. The reviewer found 3 things, and pi went back for them in round 1 of 3\. Why it came back 1 round .* Rounds 1 of 3 Cost, at list price \$1\.02$/);
 });
 
 test("an operator reads in the fold what each review found; a viewer and an agent read the steps, the counts and the cost, and no finding", async () => {
@@ -34,7 +36,7 @@ test("an operator reads in the fold what each review found; a viewer and an agen
   for (const role of ["viewer", "operator"]) await CHAIN_DRAW["task-chain.operator"]({ role, findings: async (items) => (asked.push([role, ...items]), { byItem: {} }) });
   assert.deepEqual(asked, [["operator", CHAIN_ITEM]]);
   const record = { type: "issue", runs: [{ runId: "gh-1" }], rounds: [{ cause: "review", n: 1, at: 2, micros: 5 }], spentMicros: 5 };
-  const card = (role) => String(chainCard({ s: {}, item: CHAIN_ITEM, card: null, record, requests: [] }, { role, now: TASKS_NOW, data: { boardFindings: { byItem: { [CHAIN_ITEM]: [{ at: 1, findings: [{ key: "k", line: "said by a second agent" }] }] } } } }, (_, __, body) => body));
+  const card = (role) => String(chainParts({ s: {}, item: CHAIN_ITEM, card: null, record, requests: [] }, { role, now: TASKS_NOW, data: { boardFindings: { byItem: { [CHAIN_ITEM]: [{ at: 1, findings: [{ key: "k", line: "said by a second agent" }] }] } } } }).body);
   assert.ok(card("operator").includes("said by a second agent") && !card("viewer").includes("said by a second agent"));
 });
 

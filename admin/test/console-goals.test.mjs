@@ -8,7 +8,7 @@ import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pa
 import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
 import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
-import { dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, ID, LOOK, lookOf, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
+import { DECIDE, dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, ID, LOOK, lookOf, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
 import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
 
 // Issue #1674 (REQ-GOALS): the page Goals and the page of one goal. How a goal stands is the worker's to say and is tested there (`goals.test.mjs`, `goal-turn.test.mjs`); here is
@@ -331,4 +331,22 @@ test("what pi may do is a switch for each kind and none for reached and ended, a
     assert.match(said(no), words);
     assert.doesNotMatch(no, /data-action="goals-organise"/);
   }
+});
+
+test("a goal's page has the decisions it waits for, to answer there: those that hold up a task it needs, and on a goal that helps no other those that hold up none (#1706)", async () => {
+  const on = async (id, opts = {}) => /<section id="p-wgp-ask" data-panel>([^]*?)<\/section>\s*(?:<\/div>|<section)/.exec((await drawGoals("goal", { query: `id=${id}`, decide: DECIDE, ...opts })).html)?.[1] ?? "";
+  const asked = (html) => [...html.matchAll(/name="decision" value="(D\d)"/g)].map((m) => m[1]);
+  const launch = await on(ID.launch);
+  assert.deepEqual(asked(launch), ["D1", "D3"], "D2 holds up a task that no goal needs");
+  assert.deepEqual([...launch.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["decision-answer", "decision-answer"]);
+  assert.match(launch, /Suggested: Free until March/);
+  assert.deepEqual(asked(await on(ID.invoices)), ["D1"], "a goal that helps another has the ones that hold up its own tasks");
+  assert.deepEqual(asked(await on(ID.answers)), [], "a goal of another project has none");
+  // A viewer reads how many, and a console that takes no change says what is asked and offers no answer.
+  const viewer = await on(ID.launch, { role: "viewer" });
+  assert.deepEqual(asked(viewer), []);
+  assert.match(viewer, /billing&#39;s goal waits for 3 decisions|billing's goal waits for 3 decisions/);
+  for (const d of DECIDE) assert.ok(!viewer.includes(d.question.slice(0, 20)), d.id);
+  const readOnly = await on(ID.launch, { readOnly: true });
+  assert.ok(readOnly.includes("Charge for exports at launch") && !readOnly.includes("data-action="));
 });

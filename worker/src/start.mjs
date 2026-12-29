@@ -2665,7 +2665,7 @@ export async function startWorker(
 	let noteDriveStart = null;
 	// Issue #1316: the same for a person's start on a health target's issue (health-repair.mjs), built beside it.
 	let healthRepair = null;
-	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null }) => {
+	const recordRun = ({ job, result, error, startedAt, endedAt, project, size = null, capacity = null, earlier = null, maxTurns = null, limits = null, startedNow = null, pausedMs = 0 }) => {
 		// The project (issue #499) was resolved at the pickup gate and rides here as `project` (an id or null), so a live
 		// edit of projects.json mid-run cannot make the record disagree with what the job was counted against. A record
 		// path that ends BEFORE the pickup gate (the wait gate's refusals) passes none, and resolves from the live ref
@@ -2685,10 +2685,10 @@ export async function startWorker(
 		}
 		// Issue #1422: Docker is asked as an infrastructure failure happens, since the queue's word of it may come much later.
 		if (!result && error && error.hostWait === undefined) void diskKeeping?.outage.note(job, error).catch(() => {});
-		afterRecord({ job, record, result, error, endedAt, projectId });
+		afterRecord({ job, record, result, error, endedAt, projectId, pausedMs });
 	};
 	// What a record sets off beside itself: at once, and once more for a job that waited for its machine and does not run again.
-	const afterRecord = ({ job, record, result, error, endedAt, projectId }) => {
+	const afterRecord = ({ job, record, result, error, endedAt, projectId, pausedMs = 0 }) => {
 		// Issue #1580: a fault stopped it, and it goes back in line.
 		const back = Boolean(result?.faultWait ?? error?.faultWait);
 		// Issue #1241: and so does a person who cancels one while it runs.
@@ -2747,7 +2747,7 @@ export async function startWorker(
 		// Issue #1309: the run on its item's work record, after the file and not awaited, as the mirror is. Every record
 		// adds its attempt's spend (a recovered attempt's tokens were paid too); only a final one ends the run, and the
 		// final rule is the inbox's own (`isFinalOutcome`), which also leaves out a recovery the run continues elsewhere.
-		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job), project: projectId });
+		void noteWorkRun({ job, record, final: isFinalOutcome({ job, result, error }), runId: runIdOf(job), project: projectId, pausedMs });
 		// Issue #1358: and on the task pi-dispatch keeps itself, which says that its run is over and how.
 		void folderTasks?.ended({ job, record, final: isFinalOutcome({ job, result, error }) });
 		// Issue #834: a completed run of a trigger that holds a merge grant queues its gate, once its outcome is final (never

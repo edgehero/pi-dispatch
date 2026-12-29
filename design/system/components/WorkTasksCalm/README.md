@@ -1,6 +1,6 @@
 Tasks, calm: what needs you, with the first request in full, and the board under it.
 
-**Planned (#1675).** Not built. It takes the place of WorkBoard and WorkRequests once it is, on the same address, and that card goes.
+**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It took the place of WorkBoard and WorkRequests. As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first.
 
 **How a person uses it.**
 - **The more it needs you, the more it says.** Needs you leads, in purple: the list at the left, and the one you picked in full beside it. The first is open.
@@ -25,6 +25,6 @@ Tasks, calm: what needs you, with the first request in full, and the board under
 
 **What left the page**: what the council settled is a line in the tab Needs you that opens the council's page. How a request reaches you is behind the ?.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

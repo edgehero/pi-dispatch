@@ -195,11 +195,6 @@ export function makeCouncilReads({ redis, now = Date.now }) {
       const record = id === null ? null : await store.read(id);
       return record === null || record.newer ? null : record;
     },
-    /** What the councils of `entries` settled by themselves since `since`, newest first (#1241): `[{ project, id, item, at, no }]`, `no` whether a person said no to it. Throws what its reads throw. */
-    async settledSince(entries, since) {
-      const read = await Promise.all(entries.map((entry) => listOf(entry.id)));
-      return read.flatMap(({ records }) => records.filter((r) => r.settled && r.settled.at >= since)).sort((a, b) => b.settled.at - a.settled.at).map((r) => ({ project: r.project, id: r.id, item: r.request.item, at: r.settled.at, no: r.person !== null }));
-    },
     /** The councils that settled a request on `item`, `kind:owner/name#number`, in the last 35 days, newest first (#1241). */
     async settledOn(item) {
       const ids = await store.settledOn(item);

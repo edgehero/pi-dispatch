@@ -1,7 +1,7 @@
 /**
  * New task (issue #1358, the WorkNewTask card): the dialog over the board where a person writes a task, picks its project and
  * the automation that takes it up, and creates it; then, in the same dialog, what became of it. And Home's composer (the
- * WorkHome card's), which opens the dialog with the sentence already in it.
+ * WorkHomeCalm card's), which opens the dialog with the sentence already in it.
  *
  * THE FORM IS DRAWN ONCE AND NEVER SWAPPED. It is no panel of the live stream: nothing a machine does replaces a field under
  * the person typing in it. What moves is `p-wn-next`, what happens when the task is created, which holds no field: before,
@@ -374,10 +374,21 @@ function projectLabel(project, triggers) {
 }
 
 /**
- * `p-wh-new`, What should pi do next? (the WorkHome card's composer): the sentence and its project, taken to New task, where
+ * `p-whc-next`, What should pi do next? on Home (issue #1706, the WorkHomeCalm card): one line to type in, taken to New task, where the rest is
+ * written, its project among it, and nothing is made before its Confirm. While a person is in it, it offers what to start from. An operator's,
+ * on a console that takes changes.
+ */
+export function homeLine(view) {
+  if (!canAct(view)) return html``;
+  const go = "/tasks/new";
+  return html`<form class="nxt-w" data-new-task-from action="${go}" method="get" data-live-hold><div class="nxt"><span class="wf-pi" aria-hidden="true">pi</span><input type="text" data-nt-said maxlength="4000" autocomplete="off" placeholder="${NEW_TASK_WORDS.composer}" aria-label="${NEW_TASK_WORDS.composer}">${ui.btn({ type: "submit", kind: ["sm"], icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="nxt-c" aria-label="Start from">${STARTS.map(([, words, text]) => html`<a class="chip" href="${go}" data-new-task-words="${text}">${words}</a>`)}</div></form>`;
+}
+
+/**
+ * What should pi do next? on a first run (the WorkFirstRun card's composer): the sentence and its project, taken to New task, where
  * the rest is written and nothing is made before its Confirm. An operator's, on a console that takes changes.
  */
-export function homeComposer(view, { id = "p-wh-new-t", big = true } = {}) {
+export function homeComposer(view, { id, big = true } = {}) {
   if (!canAct(view)) return html``;
   const s = view.data?.snapshot ?? null;
   const projects = (Array.isArray(s?.projects?.projects) ? s.projects.projects : []).filter((p) => typeof p?.id === "string");
@@ -388,5 +399,5 @@ export function homeComposer(view, { id = "p-wh-new-t", big = true } = {}) {
   const labels = projects.map((p) => [p.id, projectLabel(p, s?.triggers?.triggers)]);
   const same = new Set(labels.map(([, label]) => label)).size === 1;
   const hint = labels.map(([id, label], i) => (label === null ? null : html`<span class="wf-compose__hint" data-nt-of="${id}"${same && i === 0 ? null : html` hidden`}>or add the label <code>${label}</code> on the forge, as before</span>`));
-  return html`<form class="wf-compose${big ? " wf-compose--big" : ""}" data-new-task-from action="${go}" method="get" data-live-hold><label class="wf-compose__l" for="${id}"><span class="wf-pi" aria-label="pi">pi</span><span>${NEW_TASK_WORDS.composer}</span></label><textarea class="wf-compose__t" id="${id}" rows="2" maxlength="4000" placeholder="${NEW_TASK_WORDS.composerFor}"></textarea><div class="wf-compose__row">${project}${hint}${ui.btn({ type: "submit", kind: "primary", icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
+  return html`<form class="wf-compose${big ? " wf-compose--big" : ""}" data-new-task-from action="${go}" method="get" data-live-hold><label class="wf-compose__l" for="${id}"><span class="wf-pi" aria-label="pi">pi</span><span>${NEW_TASK_WORDS.composer}</span></label><textarea class="wf-compose__t" id="${id}" data-nt-said rows="2" maxlength="4000" placeholder="${NEW_TASK_WORDS.composerFor}"></textarea><div class="wf-compose__row">${project}${hint}${ui.btn({ type: "submit", kind: "primary", icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
 }

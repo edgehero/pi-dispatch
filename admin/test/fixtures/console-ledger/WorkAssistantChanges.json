@@ -1,7 +1,7 @@
 {
   "card": "WorkAssistantChanges",
   "pr": 1364,
-  "words": "02b143a485cdc8edbebdd9eebc02701cf7c4714cddaf817e34d9e3c0a25a47f8",
+  "words": "82083001eef637986423bb210a72937ef387f64c6650eb56dd76119c92045d37",
   "elements": [
     {"el":"p-wac-marks","kind":"panel","status":"new","source":"admin/src/console/panels/chat.mjs#chatMarks","golden":["panels/chat.operator","panels/chat.viewer"]},
     {"el":"p-wac-steps","kind":"panel","status":"illustrative","reason":"The card, the console's own preview and the audit row side by side; on the page the preview opens after the card (panels/chat-ask-preview.operator)."},

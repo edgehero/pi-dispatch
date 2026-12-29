@@ -1,7 +1,7 @@
 {
   "card": "WorkRoadmapItem",
   "pr": 1363,
-  "words":"a602602b0152058dbcf35645251e71dcab5d29a3c797c9076b519a369534d731",
+  "words":"6299964a7f0fc0025b84139dc2eb9217f627a5bef151053614795bdb789cbd53",
   "elements": [
     {"el":"p-wri-item","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemOn","golden":["project-roadmap-item.operator","project-roadmap-item.viewer","panels/roadmap-item.operator"],"shows":"On the roadmap","reason":"Who put it in its lane comes from the roadmap's log, with what holds it, when it starts and a request on it that waits; Move is the tab's Move menu folded under Pin here, and a move or a pin is previewed and confirmed in the slot, with its Undo. The pin's note says what a pin does, where the card says a person's move is kept: a move alone is not kept from the flow, which may move an unpinned item between Next and Later alone; no update moves a pinned one."},
     {"el":"p-wri-parts","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemParts","golden":["project-roadmap-item.operator","panels/roadmap-item.operator"],"shows":"Its parent and parts"},

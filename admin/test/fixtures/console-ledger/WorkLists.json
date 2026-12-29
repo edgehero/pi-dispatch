@@ -1,7 +1,7 @@
 {
   "card": "WorkLists",
   "pr": 1363,
-  "words":"027466450b044f638cb0f6267be7f4be770e35b09a7e5091ffd16bbc0a33abea",
+  "words":"2b474ccb7cf55a15a5d45fc4759c36505780830f1f123130140faedefc838dc8",
   "elements": [
     {"el":"p-wl-board","kind":"panel","status":"new","source":"admin/src/console/panels/lists.mjs#listsBoard","golden":["projects-lists.operator","projects-lists.viewer","panels/lists-board.operator","panels/lists-board.viewer","panels/lists-long.operator"],"shows":["class=\"rms rms--4 rm-lanes\"","Not planned</h3>"],"reason":"The lanes stand four in a row where each has 160 px, else as many as fit, since the board is a column beside the side cards; a line under them says a list's Now starts nothing. Not on the list and About this list fold under the lanes, from the old RoadmapLists card. The lanes, their lists, items and Move folds also carry the hook classes rm-lanes, rm-lane, rm-items, rm-item and rm-move, as a project's Roadmap tab does (#1363 row C): the board's drag, its script and its browser checks find them by those, and they carry no rule of their own beyond the drag's in bundle.css."},
     {"el":"p-wl-lists","kind":"panel","status":"new","source":"admin/src/console/panels/lists.mjs#listsIndex","golden":["projects-lists.operator","projects-lists.viewer","panels/lists-board.operator","panels/lists-none.operator","panels/lists-none.viewer"],"shows":"<h2>Lists</h2>","reason":"A failed read and No list yet are said here, where the card draws neither; Add a list's form folds under the table."},

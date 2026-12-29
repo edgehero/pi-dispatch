@@ -1,5 +1,5 @@
 /**
- * What the Tasks board draws (issue #1357, the WorkBoard card), worked out once for the page's load and its panels: which
+ * What the Tasks board draws (issue #1357, the WorkTasksCalm card), worked out once for the page's load and its panels: which
  * cards stand in each lane under the page's filters, in which order, and how many of them are drawn. The load reads a
  * title, a limit, a running job's progress and a request's words for exactly the cards this names, so a page of many tasks
  * asks Valkey for what it shows and no more.
@@ -64,6 +64,20 @@ export const withCouncilText = (own, held) => (held === 0 ? null : own === 0 ? `
  * its tasks the filters keep, and its tasks have none of their own. A lane's number stays the number of tasks that stand in it, as Home, the sidebar
  * and Needs you count them, so a lane whose tasks are on such a card in another lane names it (`apart`: `[{ lane, n }]`).
  */
+/** The open goals a task is for or that wait for `hold`, by id (issue #1674): `goals` as a page's load read them (`goalsShown`). */
+export function goalsOfTask(goals, item, hold = null) {
+  if (!Array.isArray(goals?.goals)) return [];
+  const held = hold === null ? [] : goals.held?.[hold]?.goals ?? [];
+  const ref = typeof item === "string" ? item.toLowerCase() : null;
+  return goals.goals.filter((g) => g.ended === undefined && (held.includes(g.id) || (ref !== null && g.tasks.some((t) => t.ref.toLowerCase() === ref)))).map((g) => g.id);
+}
+/** Whether a goal filter leaves what stands for the goals `ids`: one goal's, or what is for no goal (`none`). */
+export const goalKeeps = (asked, ids) => asked === undefined || asked === null || (asked === "none" ? ids.length === 0 : ids.includes(asked));
+/** How many tasks a lane of the calm board shows (issue #1706): those of the goal that ends first on top. */
+export const CALM_LANE_SHOWN = 4;
+/** The first day a goal of a task ends, as text that sorts; the tasks of no dated goal after all others. */
+const firstDayOf = (goals, item) => { const ids = goalsOfTask(goals, item); return goals?.goals?.filter((g) => ids.includes(g.id) && typeof g.day === "string").map((g) => g.day).sort()[0] ?? "9999"; };
+
 export function boardOf(snapshot, query = {}) {
   const block = snapshot?.work ?? null;
   if (block === null || typeof block !== "object" || block.cards === null || typeof block.cards !== "object") return null;
@@ -72,7 +86,8 @@ export function boardOf(snapshot, query = {}) {
   // Issue #1359: an automation's Tasks tab keeps the cards it can tie to that automation (`automationCards`), a predicate a
   // page's load builds and never a query a person types. Issue #1449: the board's own search builds one too (`taskMatcher`).
   const mine = typeof query?.keep === "function" ? query.keep : null;
-  const keeps = (card) => (project === null || card.project === project) && (who === null || (who === "people") === workIsPeoples(card)) && (mine === null || mine(card) === true);
+  const goals = query?.goals ?? null;
+  const keeps = (card) => (project === null || card.project === project) && (query?.goal === undefined || query.goal === null || goalKeeps(query.goal, goalsOfTask(goals, card.item))) && (who === null || (who === "people") === workIsPeoples(card)) && (mine === null || mine(card) === true);
   const prio = new Map((Array.isArray(snapshot.parked) ? snapshot.parked : []).filter((p) => typeof p?.jobId === "string").map((p) => [p.jobId, PRIO_RANK[todoPriority(p.question, p.request?.priority, query?.now)] ?? 2]));
   const rankOf = (card) => Math.min(2, ...(card.asks ?? []).map((id) => prio.get(id) ?? 2));
   const held = waitsForCouncil(snapshot, query?.now);
@@ -90,7 +105,10 @@ export function boardOf(snapshot, query = {}) {
     const kept = all.filter(keeps);
     if (lane === "you") kept.sort((a, b) => held(a) - held(b) || weigh(holds(a), holds(b)) || rankOf(a) - rankOf(b) || (a.since ?? Infinity) - (b.since ?? Infinity));
     if (lane === "done") kept.reverse();
-    const shown = query?.all === lane ? TASK_LANE_ALL : lane === "done" && typeof query?.q !== "string" ? 0 : TASK_LANE_SHOWN;
+    // Issue #1706: the calm board draws Needs you as a list of its own, and in each other lane the first of the goal that ends first.
+    const calm = query?.calm === true;
+    if (calm && lane !== "done" && lane !== "you" && goals !== null) { const day = new Map(kept.map((card) => [card, firstDayOf(goals, card.item)])); kept.sort((a, b) => (day.get(a) < day.get(b) ? -1 : day.get(a) > day.get(b) ? 1 : 0)); }
+    const shown = calm && lane === "you" ? 0 : query?.all === lane ? TASK_LANE_ALL : calm && typeof query?.q !== "string" ? CALM_LANE_SHOWN : lane === "done" && typeof query?.q !== "string" ? 0 : TASK_LANE_SHOWN;
     // Issue #1358: `own`, how many have no forge, drawn or not, for what the lane says of itself.
     const own = kept.filter((card) => card.folder).length;
     const alone = kept.filter((card) => !setLane.has(card.item));

@@ -158,5 +158,5 @@ CARDS10 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS10:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS10)
-        readme(name, README10[name])
+        readme(name, README10.get(name))
     print("work first, network, written")

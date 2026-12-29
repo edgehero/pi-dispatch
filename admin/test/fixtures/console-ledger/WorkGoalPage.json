@@ -1,7 +1,7 @@
 {
   "card": "WorkGoalPage",
   "pr": 1674,
-  "words": "9b7b966591a10987fae67bf205a2b59ab808f74181dd84e3181cff6318231070",
+  "words": "a277a39165c834fac742ba60a0fea59ef204295a7967f862f36532547de105ac",
   "elements": [
     {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests"},
     {"el":"p-wgp-helps","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["It helps","2 goals"]},
@@ -10,6 +10,7 @@
     {"el":"p-wgp-works","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalParts","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"Its parts"},
     {"el":"p-wgp-more","kind":"panel","status":"new","as":"p-wgp-form","source":"admin/src/console/panels/goal-page.mjs#goalFormPanel","golden":["panels/goal-change.operator","panels/goal-help.operator","panels/goal-task.operator","panels/goal-end.operator"],"shows":"Close","reason":"the lines of The rest of it open one form at a time, instead of one fold with all of them"},
     {"el":"p-wgp-parent","kind":"panel","status":"new","as":"p-wgp-needs","source":"admin/src/console/panels/goal-page.mjs#goalNeeds","golden":["panels/goal-top.operator"],"shows":["4 subgoals","Invoices are right"],"reason":"the same panel: a goal with subgoals has those first, then the tasks under them"},
+    {"el":"p-wgp-decide","kind":"panel","status":"new","as":"p-wgp-ask","source":"admin/src/console/panels/goal-decisions.mjs#decisionLines","golden":["panels/goal-decide.operator"],"shows":["2 requests, 2 decisions","Charge for exports at launch, or later?","roadmap suggests","Decide"],"reason":"the same panel, for a goal that waits for a decision of its project (#1706)"},
     {"el":"p-wgp-states","kind":"panel","status":"illustrative","reason":"the card's list of states; each is held below on the panel it belongs to"},
     {"el":"p-wgp-rest","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["The rest of it","each task once"]},
     {"el":"p-wgp-lead","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalLead","golden":["panels/goal.operator"],"shows":"Every export finishes or says why","reason":"the sentence under the card's heading, a panel of its own so a live page redraws it; an operator's alone"},
@@ -30,6 +31,7 @@
     {"el":"As a viewer","kind":"state","status":"new","panel":"p-wgp-helps","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.viewer"],"shows":"A goal"},
     {"el":"p-goal-track","kind":"panel","status":"illustrative","reason":"#1723 builds it: the goal from its start to its proof, with the day of each step"},
     {"el":"p-wgp-just","kind":"panel","status":"illustrative","reason":"#1723 and #1724 build it: how the page of a new goal opens, with Plan its tasks"},
-    {"el":"Plan its tasks and Give it a task as lines in sight, and Say it is completed","kind":"readme","status":"illustrative","reason":"#1723 and #1724 build them; as built Give it a task and Say it is reached are lines, and Plan its tasks is not there"}
+    {"el":"Plan its tasks and Give it a task as lines in sight, and Say it is completed","kind":"readme","status":"illustrative","reason":"#1723 and #1724 build them; as built Give it a task and Say it is reached are lines, and Plan its tasks is not there"},
+    {"el":"With a decision to make, as a viewer: how many, and no word of them","kind":"state","status":"new","panel":"p-wgp-ask","source":"admin/src/console/panels/goal-decisions.mjs#decisionLines","golden":["panels/goal-decide.viewer"],"shows":"3 decisions"}
   ]
 }

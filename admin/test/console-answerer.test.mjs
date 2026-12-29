@@ -7,9 +7,9 @@ import { requestForm } from "../src/console/kit.mjs";
 import { requestFull } from "../src/console/panels/request.mjs";
 import { answerRules, standingAnswers } from "../src/console/panels/rules.mjs";
 import { answererNotes, offeredAnswerDraft } from "../src/console/panels/answerer.mjs";
-import { needsList } from "../src/console/panels/needs.mjs";
+import { needsPanel } from "../src/console/panels/needs.mjs";
+import { taskAsk, taskRest, taskStates } from "../src/console/panels/task.mjs";
 import { ANSWERER_CSS, ANSWERER_CSS_SHA256 } from "../src/console/answerer-css.mjs";
-import { AGENT_POLICY_CSS } from "../src/console/agent-policy-css.mjs";
 import { parseAuditQuery, auditQueryString, readAuditView } from "../src/console/audit-view.mjs";
 import { answererFixture, answererParkedRows, renderAnswererState } from "./helpers/answerer-goldens.mjs";
 import { drawnRules } from "./helpers/drawn-css.mjs";
@@ -21,37 +21,38 @@ const AT = Date.parse("2026-10-31T12:00:00Z");
 /** The open task of the fixture's question `jobId`, over `answerer`, and the Needs you list that names it (issue #1357). */
 const rowsOf = (id) => answererParkedRows(AT).filter((p) => p.jobId === id);
 const openTask = (id, answerer, opts = {}) => openRequest(rowsOf(id), { now: AT, ...opts, data: { parkedChecks: { [id]: { ok: true } }, answerer } });
-const listOf = (answerer, role = "operator", readOnly = false) => String(needsList({ page: "parked", role, readOnly, query: {}, env: {}, now: AT, pages: PAGES, data: { answerer, snapshot: { parked: answererParkedRows(AT) }, parkedChecks: Object.fromEntries(answererParkedRows(AT).map((p) => [p.jobId, { ok: true }])) } }));
+const listOf = (answerer, role = "operator", readOnly = false) => String(needsPanel({ page: "parked", role, readOnly, query: {}, env: {}, now: AT, pages: PAGES, data: { answerer, snapshot: { parked: answererParkedRows(AT) }, parkedChecks: Object.fromEntries(answererParkedRows(AT).map((p) => [p.jobId, { ok: true }])) } }));
 
-test("a drafted question says so on its row, and its open task draws the named evidence and probabilities, never question or draft bytes", () => {
+/** The same on the task's own page, whose folded lines have how it was decided. */
+const taskOf = (id, answerer) => { const view = { page: "task", pages: PAGES, role: "operator", readOnly: false, now: AT, env: {}, query: { item: `github:${rowsOf(id)[0].target}` }, data: { now: AT, env: {}, snapshot: { parked: rowsOf(id) }, parkedChecks: { [id]: { ok: true } }, answerer } }; return `${taskStates(view)}${taskAsk(view)}${taskRest(view)}`; };
+
+test("a drafted question has its draft over its answer: the words quoted, the evidence they cite, and the ways on, to an operator", () => {
   const fixture = answererFixture(AT);
   const id = fixture.rows.find((r) => r.draftExists).runId;
-  const list = listOf(fixture);
-  assert.match(list, /<small>Drafted for you<\/small>/);
+  const task = openTask(id, fixture);
+  assert.match(task, /Drafted for you/);
   // It opens on the task's own page, where the draft fills the answer.
   const opens = `/tasks/${encodeURIComponent(`github:${rowsOf(id)[0].target}`)}?draft=open`;
-  assert.ok(list.includes(`href="${opens}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"></use></svg>Open the draft</a>`), list);
-  const task = openTask(id, fixture);
-  for (const page of [list, task]) for (const words of [fixture.privateDraft.question, fixture.privateDraft.draft]) assert.ok(!page.includes(words));
+  assert.ok(task.includes(`href="${opens}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"></use></svg>Open the draft</a>`), task);
   assert.match(task, /docs\/CONTRIBUTING\.md/);
   assert.match(task, /convention, 0\.86, and answerable from its sources, 0\.91: both reach the rule&#39;s 0\.80/);
-  assert.ok(task.includes(`href="${opens}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"></use></svg>Open the draft</a>`), task);
   assert.match(task, /href="\/parked\/rules#narrow-known-conventions-convention">Don&#39;t draft these<\/a>/);
+  assert.ok(!task.includes('data-action="parked-answer"'), "no answer is asked for before the draft is opened or left aside");
 });
 
 test("the classes a draft job weighed are drawn whole or not at all: a missing or malformed distribution is never made up", () => {
   const fixture = answererFixture(AT), id = fixture.rows[0].runId, meta = fixture.rows[0];
-  const complete = openTask(id, fixture);
-  assert.match(complete, /<b>What was decided<\/b><span>convention 0\.86<\/span>/);
+  const complete = taskOf(id, fixture);
+  assert.match(complete, /How its draft was decided/);
   for (const [name, p] of Object.entries(meta.probabilities)) assert.match(complete, new RegExp(`<td>(?:<b>)?${name}(?:</b>)?</td><td class="num">${p.toFixed(2).replace(".", "\\.")}</td>`));
   for (const probabilities of [undefined, { convention: 0.86 }, { ...meta.probabilities, convention: 0.4 }, { ...meta.probabilities, surprise: 0 }]) {
-    const old = openTask(id, { ...fixture, rows: [{ ...meta, probabilities }, ...fixture.rows.slice(1)] });
-    assert.ok(!old.includes("What was decided") && old.includes("convention, 0.86"), "the recorded confidence still stands, and no distribution");
+    const old = taskOf(id, { ...fixture, rows: [{ ...meta, probabilities }, ...fixture.rows.slice(1)] });
+    assert.ok(!old.includes("How its draft was decided") && old.includes("convention, 0.86"), "the recorded confidence still stands, and no distribution");
   }
   // A rule narrowed since the draft was made is not called reached.
-  const stricter = openTask(id, { ...fixture, rules: fixture.rules.map((r) => ({ ...r, confidence: 0.9 })) });
+  const stricter = taskOf(id, { ...fixture, rules: fixture.rules.map((r) => ({ ...r, confidence: 0.9 })) });
   assert.match(stricter, /; the rule asks 0\.90 of both now/);
-  assert.ok(!stricter.includes("both reach"));
+  assert.ok(stricter.includes("Its draft is no longer offered") && !stricter.includes("both reach") && !stricter.includes("draft=open"), "and it is not offered");
 });
 
 test("a viewer's and an agent's page say a draft is ready and no more: no class, source, standing text, rule or action, even from a private shared load", () => {
@@ -59,7 +60,6 @@ test("a viewer's and an agent's page say a draft is ready and no more: no class,
   const id = fixture.rows.find((r) => r.draftExists).runId;
   for (const role of ["viewer", "agent"]) {
     const list = listOf(fixture, role), task = openTask(id, fixture, { role });
-    assert.match(list, /<small>A draft is ready<\/small>/);
     assert.match(list, /was answered from a draft today, by ops\./);
     assert.match(task, /A draft is ready\. An operator reads and sends it\./);
     for (const canary of [fixture.privateDraft.question, fixture.privateDraft.draft, "CONTRIBUTING", "convention", "category-disallowed", "0.86", "standing-answer-add", "data-action", "textarea", "example/drafter", "/parked/rules"]) for (const page of [list, task]) assert.ok(!page.includes(canary), `${role}: ${canary}`);
@@ -199,16 +199,14 @@ test("the answer rules' page is the card's: what each rule drafts, how its draft
 
 test("a draft run's way is words on its question's open task, never an id in code type", () => {
   const passed = answererFixture(AT).rows.find((r) => r.passReason && r.draftRunId);
-  assert.match(openTask(passed.runId, answererFixture(AT)), new RegExp(`<a class="link" href="/run\\?id=${passed.draftRunId}">Open draft run</a>`));
+  assert.match(openTask(passed.runId, answererFixture(AT)), new RegExp(`<a class="link" href="/run\\?id=${passed.draftRunId}">Open the draft run</a>`));
 });
 
-test("the action capability CSS is the exact copy of its source generator, and every rule of the answerer's own is one a page still draws", () => {
+test("every rule of the answerer's own is one a page still draws", () => {
   // Issue #1357: the Parked cards are gone, with the rules nothing draws any more; what is left has no generator.
   const panels = ["answerer", "request", "rules", "run", "task"].map((name) => readFileSync(new URL(`../src/console/panels/${name}.mjs`, import.meta.url), "utf8")).join("\n");
   const drawn = new Set([...(panels.match(/\b(?:pa|wb|pap|pav)-[\w-]+/g) ?? []).map((c) => `.${c}`), "#p-answer-draft"]);
   assert.equal(ANSWERER_CSS, drawnRules(ANSWERER_CSS, /^(?:\.(?:pa|wb|pap|pav)-|#p-)/, drawn));
-  const actions = readFileSync(new URL("../../design/tools/gen_components.py", import.meta.url), "utf8");
-  assert.equal(AGENT_POLICY_CSS, actions.match(/^AGENT_POLICY_CSS = """([\s\S]*?)"""/m)[1]);
   assert.equal(createHash("sha256").update(ANSWERER_CSS).digest("hex"), ANSWERER_CSS_SHA256);
 });
 

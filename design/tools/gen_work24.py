@@ -24,6 +24,9 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
         "As built it draws otherwise: a title only where pi-dispatch worked on the item (the roadmap keeps no issue text), else its reference; the first 8 goals and 6 items of a goal in a lane, with a link to the rest; "
         "what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; "
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
+BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
+BHMC = ("**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkHome. "
+        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstRun.")
 PCLM = f"**Planned ({CALM_NO}).** Not built. It takes the place of {{old}} once it is, on the same address, and that card goes."
 
 
@@ -227,6 +230,8 @@ def goal_page():
     rest = ways("p-wgp-rest", [("done", "Completed when", "Exports of api works"), ("tag", "What belongs to it", "the part Exports, or a label"), ("spend", "What it cost", "$11.40 paid"), ("layers", "Plan its tasks", "several at once"), ("issue", "Give it a task", "one that you have"), ("plus", "Help another goal", ""), ("flag", "Say it is completed", ""), ("cancel", "End it", "")])
     fold_ = wcard("The rest of it, opened", props([("Completed when", "its tasks are done and the part Exports of api works"), ("Proven when", "Exports then worked for 7 days, a test passed and nothing broke"), ("A task belongs to it by", f'the part Exports, or the label {code("goal:exports")}'), ("Cost", "$11.40 paid, counted once for both goals"), ("Made", "by ops, 5 Oct"), ("Changed", "its day, from 5 Jan, by sam")]) +
                   acts(btn("Change it", "", "edit"), btn("Change it in words", "", "comment"), btn("Help another goal", "", "plus"), btn("Say it is completed", "ghost", "done"), btn("End it", "ghost")) + note("Each opens a preview, and has an Undo."), id_="p-wgp-more")
+    decide = wcard("With a decision to make", '<p class="ask1__s">How long do we keep an export?</p><p class="ask1__t">After 30 days nobody opened one in the last year. Longer takes about 40 GB a month.</p>' + acts(btn("30 days", "answer"), btn("90 days", ""), btn("My own words", "ghost")) +
+                   note("What a goal waits for a person to decide stands on its own page and in Needs you, and is answered in either. Decide opens its preview, and it starts no run."), id_="p-wgp-decide", sub="a line of It waits for you, opened")
     parent = wcard("The page of a goal with subgoals", '<p class="pg-say">Billing launch</p>' + lines([(gmark(s[4]), s[1], s[5], "") for s in sorted(subs_of("launch"), key=lambda s: ("late", "you", "work", "no", "done", "proven").index(s[4]))] + [(mark("decide"), "Decisions", "6 open, the first holds up the most", "")]) +
                    note("Its subgoals stand where a subgoal has its tasks. What waits for you in one of them stands on top here too. A completed goal is WorkGoalDone."), id_="p-wgp-parent")
     just = wcard("Just made", '<p class="pg-say">Customers can pay by invoice</p><p class="ask1__t">It has no tasks yet, so nothing says when it is completed.</p>' + acts(btn("Plan its tasks", "primary", "layers"), btn("Give it a task", "", "issue"), btn("Undo", "ghost", "rerun")) +
@@ -239,7 +244,7 @@ def goal_page():
         state_tile("fix", "Later than a goal it helps", "Its day is 20 Jan and the billing launch is on 15 Jan.", btn("Change its day", "")),
         state_tile(None, "No day", "It takes the day of the first goal it helps, and says whose day that is.", ""),
         state_tile(None, "It helps nothing", "It stands on the right of the map, beside the other goals.", "")), id_="p-wgp-states")
-    return calm("Goals", "Exports are stable", f'{ptag("api")} By 8 Jan, 2 days of slack', track("5 Oct", "exports", "5 tasks to go") + cols2_(ask, helps) + need + story + looks + rest, crumbs=("Goals",), end=btn("Change it", "", "edit", sm=False), below=just + cols2_(fold_, parent) + states, lead=WHAT["exports"])
+    return calm("Goals", "Exports are stable", f'{ptag("api")} By 8 Jan, 2 days of slack', track("5 Oct", "exports", "5 tasks to go") + cols2_(ask, helps) + need + story + looks + rest, crumbs=("Goals",), end=btn("Change it", "", "edit", sm=False), below=cols2_(decide, just) + cols2_(fold_, parent) + states, lead=WHAT["exports"])
 
 
 # ---------------------------------------------------------------- Home, Projects, a project
@@ -352,53 +357,28 @@ def roadmap_calm():
 
 CSS24 = """
 /* a line that opens has an arrow (27 Dec): of the 83 lines on the first calm pages none showed that it opens */
-.cl a:not(.btn)::after, .ways a::after, .way li > a::after { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 3px 0 0; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
-.gl-row, .au a, .mr a, .pl a, .pu a, .mslot a { position: relative; } .gl-row, .au.au a, .mr.mr a, .mr.mr .mr__h, .pl.pl a, .pu.pu a, .pu.pu .pu__h { padding-right: 24px; }
-.gl-row::after, .au a::after, .mr a::after, .pl a::after, .pu a::after, .mslot a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); } .mslot a::after { top: 20px; right: 16px; margin: 0; }
-.cl a:hover b, .cl a:hover > span, .ways a:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.ways { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; margin: 0; padding: 0; list-style: none; } .ways li { border-top: 1px solid var(--line); } .ways li:nth-child(-n + 3) { border-top: 0; } .ways a { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; } .ways a > span:not(.mk) { flex: 1; min-width: 0; } .ways b { font-weight: 600; } .ways small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; } .ways a > .ic { flex: none; margin-top: 2px; } .ways .mk { flex: none; }
+.way li > a::after { content: ""; flex: none; align-self: center; width: 7px; height: 7px; margin: 0 3px 0 0; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+.au a, .mr a, .pl a, .pu a, .mslot a { position: relative; } .au.au a, .mr.mr a, .mr.mr .mr__h, .pl.pl a, .pu.pu a, .pu.pu .pu__h { padding-right: 24px; }
+.au a::after, .mr a::after, .pl a::after, .pu a::after, .mslot a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); } .mslot a::after { top: 20px; right: 16px; margin: 0; }
 .way li > a > span { flex: 1; min-width: 0; } .wf-nav > a.cs-in { color: var(--ink); } .wf-side .wf-nav > a { height: 36px; } .wf-projs > a[aria-current="page"] { background: var(--surface-2); color: var(--ink); font-weight: 750; }
 .pcl { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; } .pcl::after { content: ""; width: 7px; height: 7px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); } #p-whc-start .chip { border: 0; } .seg--sm button { padding: 3px 9px; font-size: 12px; } .cols-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; }
-@media (max-width: 760px) { .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; } .ways li:nth-child(3) { border-top: 1px solid var(--line); } .ways small { display: none; } .ways a { gap: 9px; padding: 7px 0; font-size: 14px; line-height: 19px; } }
-.calm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
-.calm .wf-head { margin-bottom: 4px; }
-.calm .wf-sub { font-size: 16px; line-height: 24px; } .calm .wf-sub .wf-ptag { vertical-align: 1px; margin-right: 6px; }
-.calm .wf-card { padding: 24px; }
-.calm .wf-cols { align-items: stretch; } .calm .wf-cols > .wf-stack { align-content: stretch; }
 .cs-p { margin-left: auto; font-size: 12px; }
 .offpage { display: grid; gap: 18px; margin-top: 34px; padding-top: 22px; border-top: 2px dashed var(--line); }
 .offpage__h { margin: 0; color: var(--ink-faint); font-size: 13px; line-height: 18px; font-weight: 650; }
-.ask1 { display: grid; gap: 12px; }
-.ask1 p { margin: 0; }
-.ask1__w { display: flex; align-items: center; gap: 8px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.ask1__t.ask1__t { max-width: 62ch; color: var(--ink-muted); font-size: 14.5px; line-height: 21px; } .ask1__t b { color: var(--ink); }
 .nxt { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border-radius: 999px; background: var(--surface); } .nxt input { flex: 1; min-width: 0; padding: 8px 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; } .nxt input::placeholder { color: var(--ink-muted); opacity: 1; } .nxt:focus-within { box-shadow: 0 0 0 2px var(--ink); } .nxt input:focus { outline: none; } .nxt .btn { flex: none; }
-.calm-lead { margin: -8px 0 0; max-width: 70ch; font-size: 15.5px; line-height: 23px; }
-.cl--say.cl--say a { align-items: flex-start; } .cl--say a > span small.cl-x, .cl--say a > span > small { display: block; margin-top: 2px; font-weight: 400; line-height: 18px; }
-.ask1 + .cl--say { margin-top: 14px; }
 .gm-g__w { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.ask1 .tk__acts { flex-wrap: wrap; } .cl-more.on-phone { display: none; }
-.ask1__q { font-size: 21px; line-height: 28px; font-weight: 750; text-wrap: balance; }
-.cl { display: grid; margin: 0; padding: 0; list-style: none; }
-.cl li { border-top: 1px solid var(--line); } .wf-card__h + .cl li:first-child, .pg-say + .cl li:first-child { border-top: 0; }
-.cl a { display: flex; align-items: center; gap: 12px; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
-.cl a > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; } .cl small { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 13px; }
-.cl .mk { flex: none; }
-.cl-more { color: var(--ink-muted); font-size: 13.5px; line-height: 20px; }
-.ask1__s { font-size: 16px; line-height: 22px; font-weight: 700; }
 .gh { margin: -6px 0 0; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; } .gh a { color: inherit; }
 .calm .fl { padding: 14px 16px 10px; } .calm .fl__s { padding: 10px 14px 24px; } .calm .fl__s b { font-size: 26px; line-height: 32px; }
 .calm .wk-chart { max-height: 150px; } .calm .wk__tot { margin: 0; }
 .pn { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; } .pn a { display: grid; gap: 8px; color: var(--ink); font-size: 13.5px; line-height: 18px; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
-.pn-ok { fill: var(--ok); } .pn-gone .pg-i0 { fill: none; stroke-dasharray: 4 4; } .pn-gone + span { color: var(--ink-muted); font-weight: 500; } .pn small { display: block; font-size: 12px; line-height: 16px; } .calm .wf-card__end { gap: 6px 16px; }
-.hb { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; } .hb li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 28px; gap: 12px; align-items: center; font-size: 14px; } .hb .wf-ptag { justify-self: start; } .hb svg { display: block; width: 100%; } .hb rect { fill: var(--ok); } .hb b { text-align: right; font-variant-numeric: tabular-nums; }
+.pn-ok { fill: var(--ok); } .pn-gone .pg-i0 { fill: none; stroke-dasharray: 4 4; } .pn-gone + span { color: var(--ink-muted); font-weight: 500; } .pn small { display: block; font-size: 12px; line-height: 16px; }
+.hb { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; } .hb li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 28px; gap: 12px; align-items: center; font-size: 14px; } .hb .wf-ptag { justify-self: start; } .hb svg { display: block; width: 100%; } .hb rect { fill: var(--ok); } .hb b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wkp { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: center; } .wkp .pg-say { margin: 0 0 14px; }
 .way { display: grid; margin: 0; padding: 0; list-style: none; } .way li { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: center; } .way li + li:not(:last-child) { border-top: 1px solid var(--line); }
 .way a { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-size: 14.5px; line-height: 20px; } .way a span { display: grid; } .way small { color: var(--ink-muted); font-size: 12.5px; line-height: 17px; }
 .way li > svg { display: block; width: 100%; overflow: visible; } .way text { font-size: 12px; fill: var(--ink-muted); } .way .way-t { font-weight: 700; fill: var(--ink); }
 .way-l b { color: var(--ink-muted); font-size: 12.5px; line-height: 22px; } .way .way-l + li { border-top: 0; }
 .way-b { fill: var(--running); } .way-b--line { fill: var(--idle); } .way-b--you { fill: var(--parked); } .way-day { stroke: var(--ok); stroke-width: 2; }
-.calm-off { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 18px; border-radius: 14px; background: var(--attention-tint); color: var(--attention-ink); font-size: 14px; line-height: 20px; } .calm-off span { flex: 1; }
 .wk { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; font-weight: 600; } .wk li { display: inline-flex; align-items: center; gap: 8px; }
 .wk .pg-s { width: 24px; height: 24px; border-radius: 8px; }
 .pct td { padding-block: 16px; vertical-align: middle; font-size: 14.5px; } .pct .pcx { display: block; margin-top: 4px; color: var(--attention-ink); font-size: 12.5px; line-height: 17px; }
@@ -406,10 +386,9 @@ CSS24 = """
 .gpp { display: grid; margin: 0; padding: 0; list-style: none; } .gpp li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; } .gpp li:first-child { border-top: 0; padding-top: 0; } .gpp li > span:last-child { display: grid; } .gpp small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .bx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--ink-faint); } .bx--on { background: var(--primary); color: var(--on-primary); box-shadow: none; }
 #p-wgl-may td { white-space: normal; }
-.gl-pick { display: flex; flex-wrap: wrap; gap: 8px; } .chip--on { background: var(--primary); color: var(--on-primary); }
 #p-wgl-when td { white-space: normal; } #p-wgl-when td:first-child { white-space: nowrap; } #p-wprc-more { max-width: 640px; }
 #p-wgl-when .gl-m { width: 20px; height: 20px; border-radius: 6px; margin-right: 6px; vertical-align: middle; }
-@media (max-width: 760px) { .calm, .calm .wf-cols, .calm .wf-stack { gap: 12px; } .calm .wf-card { padding: 20px 18px; } .nxt { padding: 6px 6px 6px 16px; } .nxt > :first-child { display: none; } .pn { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; } .pn li:nth-child(n + 4), #p-whc-tips .cl { display: none; } .cl-more.on-phone { display: inline-block; margin: 0 0 0 6px; align-self: center; } .pn a { font-size: 12px; line-height: 16px; } .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } .way li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; } .way li > svg { height: 26px; } .way .way-l { padding: 10px 0 0; } .way .way-l > svg { display: none; } .way .way-b { transform: translateY(-9px); } .way .way-w { display: none; } .calm .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } .calm .fl__s { padding-inline: 10px 6px; } .calm .fl__l { min-height: 36px; font-size: 12.5px; line-height: 17px; } .pct :is(th, td):nth-child(2) { display: none; } .calm { gap: 14px; } .calm .wf-card { padding: 18px; } .calm > .wf-top { display: none; } }
+@media (max-width: 760px) { .nxt { padding: 6px 6px 6px 16px; } .nxt > :first-child { display: none; } .pn { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 12px; } .pn li:nth-child(n + 4), #p-whc-tips .cl { display: none; } .pn a { font-size: 12px; line-height: 16px; } .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } .way li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; } .way li > svg { height: 26px; } .way .way-l { padding: 10px 0 0; } .way .way-l > svg { display: none; } .way .way-b { transform: translateY(-9px); } .way .way-w { display: none; } .calm .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; } .calm .fl__s { padding-inline: 10px 6px; } .calm .fl__l { min-height: 36px; font-size: 12.5px; line-height: 17px; } .pct :is(th, td):nth-child(2) { display: none; } }
 """
 
 CARDS24 = [
@@ -471,7 +450,7 @@ README24 = {
                        "- **Its other states** stand under the page on this card, never on it.",
                        ["p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week", "p-whc-states"],
                        "What Home has today. The order of Needs you by how many goals a request holds up (#1674).",
-                       "Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. The first drawing had three panels, and the owner found it too clean. So what came back is what a person reads at a glance: numbers, bars and pictures. #1675 names where each panel goes, so nothing is lost.\n\n" + BOUND, PCLM.format(old="WorkHome")),
+                       "Home had 12 panels and 1,650 words over five screens, and said six times what needs a person. The first drawing had three panels, and the owner found it too clean. So what came back is what a person reads at a glance: numbers, bars and pictures. #1675 names where each panel goes, so nothing is lost.\n\n" + BUILT_BOUND, BHMC),
     "WorkProjectsCalm": rd("Projects, calm: one line for each project.",
                            "- **A line**: the project, the goals it works toward, a mark for each part, and how many things need you.\n"
                            "- **What is off** is one line under its name, the worst only. A project where all is fine has none.\n"

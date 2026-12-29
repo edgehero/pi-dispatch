@@ -468,7 +468,7 @@ const models = page("See the models", "models-all", null, "p-wm2-pools");
 /** Issue #1337: where a person clears a model's cooldown. */
 const cooldowns = page("Clear a cooldown", "models-all", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
-const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Start it now", "run", { id: row.jobId })] : []);
+const startNowPage = (row) => (typeof row.jobId === "string" && row.jobId !== "" ? [page("Open its run", "run", { id: row.jobId })] : []);
 const subscriptions = page("See the subscription", "connections", null, "p-wce-subs");
 
 /**

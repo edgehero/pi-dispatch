@@ -88,7 +88,7 @@ export const lockKept = (rules, name) => rules?.[name] !== "give-back";
  *     shared and `sharedKept()` what, `{ name, waiting }` or null, `gone()` whether every container of the job that ended is known to be gone,
  *     `leave()` when the job ends here, and `frozen()` and `running()` around a wait, for the clocks and for who ends the container.
  */
-export async function runWithPauses({ start, ask, holds, store, board, hours, memMiB, project = null, jobId, queue, runId, host = null, startedAt = null, touch = () => {}, signal, now = () => Date.now(), sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), log = () => {} }) {
+export async function runWithPauses({ start, ask, holds, store, board, hours, memMiB, project = null, jobId, queue, runId, host = null, startedAt = null, touch = () => {}, waited = () => {}, signal, now = () => Date.now(), sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), log = () => {} }) {
 	const aborted = new Promise((resolve) => (signal?.aborted ? resolve() : signal?.addEventListener?.("abort", () => resolve(), { once: true })));
 	const rest = (ms) => (signal?.aborted ? Promise.resolve() : Promise.race([sleep(ms), aborted]));
 	const second = () => new Promise((resolve) => setTimeout(resolve, PAUSE_POLL_MS));
@@ -416,7 +416,9 @@ export async function runWithPauses({ start, ask, holds, store, board, hours, me
 			if (unread !== null) answered(unread.wait);
 			// It asks again, so the container that went on after a sleep is a run like any other from here.
 			slept = null;
-			const outcome = await waitFor(said, box, running.then((end) => { if (end.error !== undefined) throw end.error; return end.result; }));
+			const from = now();
+			// Issue #1706: every wait of the run, however it ended, is time a person took and not pi.
+			const outcome = await waitFor(said, box, running.then((end) => { if (end.error !== undefined) throw end.error; return end.result; })).finally(() => waited(Math.max(0, now() - from)));
 			if (outcome.closed) return { ...outcome.closed, ...(used !== null ? addRunCounts(used, outcome.closed) : {}), pauseClosed: true };
 			if (outcome.slept) next = outcome;
 		}

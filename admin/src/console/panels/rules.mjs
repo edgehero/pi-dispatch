@@ -1,5 +1,5 @@
 /**
- * The answer rules and the standing answers (issue #1357, the WorkTask card's `p-wt-rule` and `p-wt-standing`), at
+ * The answer rules and the standing answers (issue #1357, `p-wt-rule` and `p-wt-standing`), at
  * `/parked/rules`, which a drafted answer and Don't draft these lead to: what each rule drafts and from what, how its drafts
  * did, how much it may do, and the answers a person adopted for it to cite.
  *

@@ -47,7 +47,7 @@ def chain_page():
                  fold("Why it came back", ROUNDS, sub="1 round"), id_="p-wtc-chain", sub="PR #529", help_=CHAIN_HELP)
     yours = wcard("When a step is yours", chain([("done", "once"), ("done", "9 of 9 passed"), ("done", "found nothing"), ("you", "a protected file"), ("later", "by its merge grant")]) +
                   '<p class="tc-why"><b>It waits for you.</b> A change to a protected file needs a person. It uses no round.</p>' +
-                  note("The request stands right under this, as on every task that needs you (WorkTask, WorkApproveChange)."), id_="p-wtc-yours", sub="the same line, with the request under it")
+                  note("The request stands right under this, as on every task that needs you (WorkTaskCalm, WorkApproveChange)."), id_="p-wtc-yours", sub="the same line, with the request under it")
     L, M = ("later", ""), ("later", "yours, on GitHub")
     rows = "".join(chain_row(*r) for r in [
         ("pi builds it", "The first run.", [("now", "step 3 of 5"), L, L, L, M]),
@@ -221,7 +221,7 @@ README16 = {
                     ["p-wtc-chain", "p-wtc-yours", "p-wtc-states", "p-wtc-words", "p-wtc-secret", "p-wtc-gone"],
                     "The work record of the item: its runs, the checks and the review of the newest commit, its rounds, the merge gate's word and what waits for a person (#1568). Whether a job's automation is still the one that queued it (#1542).",
                     "A task that came back said so in four places: its lane, its story, its runs and its request. One line says where it is and one sentence why.\n\n"
-                    "**It adds no part to the page.** It replaces the lane's line of WorkTask, and #1568 built it there. A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.", PCHAIN),
+                    "**It adds no part to the page.** #1568 built it on the task's page of then, and since #1706 WorkTaskCalm draws the same steps in When is it done? A viewer reads the same steps and counts, and no finding. On a phone the steps stand under each other.", PCHAIN),
     "WorkDisk": rd("A machine's disk: what fills it, what pi-dispatch may remove, and what it does by itself before the disk is full.",
                    "- **How much is free** leads, with one bar to scale: other files, what pi-dispatch keeps, what it may remove, and free.\n"
                    "- **A table** says for each kind what it uses, what may go, and why the rest stays.\n"

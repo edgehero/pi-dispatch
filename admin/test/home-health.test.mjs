@@ -1,10 +1,9 @@
-/** Home's line of the health targets that are off (issue #1316, the WorkHome card's `p-wh-flow`). */
+/** Home's line of the health targets that are off (issue #1316, the WorkHomeCalm card's `p-whc-work`). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { healthFacts } from "../src/project-facts.mjs";
 import { HOME_HEALTH_UNKNOWN_MS, homeHealthLine } from "../src/console/panels/home-health.mjs";
-import { HOME_WORDS } from "../src/console/panels/home.mjs";
 import { HOME_HEALTH, drawHomeHealth } from "./helpers/home-health-goldens.mjs";
 import { OVERVIEW_CALM, overviewSnapshot } from "./helpers/panel-goldens.mjs";
 
@@ -48,17 +47,14 @@ test("an operator, a viewer and an agent's token read the same line: ids, closed
   assert.equal(kept.healthByProject.projects.api.targets[0].state, "off");
 });
 
-test("nothing is green or 'No problems.' above a line that says a target is off, not known or not read", async () => {
+test("a target that is off, not known or not read is a line that is not green; with nothing to say of a target Home says nothing of it", async () => {
   const calm = overviewSnapshot(OVERVIEW_CALM);
   const lines = async (health) => [...(await drawHomeHealth({ snapshot: calm, health })).matchAll(/<p class="fl__h tone-([a-z]+)">.*?<\/p>/gs)].map((m) => [m[1], m[0].replace(/<[^>]+>/g, " ")]);
-  const fine = await lines(async () => ({ ...HOME_HEALTH, sources: [] }));
-  assert.deepEqual([fine.length, fine[0][0], fine[0][1].includes(HOME_WORDS.noProblems)], [1, "ok", true], "with nothing to say of a target the line is what it was");
+  assert.deepEqual(await lines(async () => ({ ...HOME_HEALTH, sources: [] })), []);
   for (const [health, said] of [[async () => HOME_HEALTH, /is off/], [async () => { throw new Error("down"); }, /not read this time/]]) {
     const got = await lines(health);
-    assert.equal(got.length, 2);
-    assert.match(got[1][1], said);
+    assert.equal(got.length, 1);
+    assert.match(got[0][1], said);
     assert.ok(got.every(([tone]) => tone !== "ok"), JSON.stringify(got));
-    assert.ok(!got.some(([, words]) => words.includes(HOME_WORDS.noProblems)));
-    assert.ok(got[0][1].includes(HOME_WORDS.noOtherProblems));
   }
 });

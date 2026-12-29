@@ -17,8 +17,8 @@ const SEC = 1000;
 const MIN = 60 * SEC;
 
 const LIGHT_PICKS = Object.freeze([
-	{ name: "console-overview", golden: "overview.operator", height: 1500 },
-	{ name: "console-overview-phone", golden: "overview.operator", width: 375, height: 1500, scale: 2 },
+	{ name: "console-overview", golden: "panels/overview-full.operator", height: 1135 },
+	{ name: "console-overview-phone", golden: "panels/overview-full.operator", width: 375, height: 1500, scale: 2 },
 	{ name: "console-run-live", golden: "panels/run-live-armed.operator", height: 1500, transcript: "gh-b3d7" },
 	{ name: "console-run-loaded", golden: "panels/run-loaded-no-flow.operator", selector: "#p-wr-props .wf-fold[open]" },
 	{ name: "console-steer-confirm", golden: "panels/run-steer-confirm.operator", selector: "#confirm-slot" },
@@ -39,8 +39,8 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-audit", golden: "audit.operator", height: 800 },
 	{ name: "console-config", golden: "config.operator", height: 1000 },
 	{ name: "console-subscription", golden: "panels/models-edit-populated.operator", selector: "#p-wme-quota" },
-	{ name: "console-approval", golden: "panels/task-approval.operator", height: 1050 },
-	{ name: "console-draft", golden: "panels/task-draft.operator", height: 900 },
+	{ name: "console-approval", golden: "panels/task-approval.operator", height: 960 },
+	{ name: "console-draft", golden: "panels/task-draft.operator", height: 940 },
 	{ name: "console-recovery", golden: "panels/run-recovering.operator", selector: "#p-recovery" },
 	{ name: "console-sandboxes", golden: "panels/sandbox-loaded-run.operator", height: 1250 },
 	{ name: "console-updates", golden: "panels/updates-newer-available.operator", height: 920 },

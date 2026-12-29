@@ -320,13 +320,17 @@ test("/api/state and /api/run say how many images a request shows, to every role
   }
 });
 
-test("Home: the image and its caption are in an operator's Needs you alone, in a request's load and in the live stream's", async () => {
+test("Home shows no image and no caption of a request to anybody: its Details leads to Needs you, where an operator alone has them", async () => {
   const c = await served();
   const op = await c.get("/", "operator");
   assert.equal(op.status, 200);
-  assert.ok(op.text.includes(`src="/api/artifact?id=${RUN}&amp;name=request-shot.png`), "drawn from the console's own route");
-  assert.ok(op.text.includes("CAPTION-OF-THE-REQUEST: 11 passed"));
-  assert.ok(!op.text.includes('src="/api/artifact?id=gh-2f6a&amp;name=request-flow.svg'), "an SVG is held back, never drawn");
+  holdsNothing(op.text, "home operator");
+  const at = op.text.match(/href="(\/tasks\?pick=[0-9a-f]{12})#need"/)?.[1];
+  assert.ok(at, "the first request's Details");
+  const open = await c.get(at, "operator");
+  assert.ok(open.text.includes(`src="/api/artifact?id=${RUN}&amp;name=request-shot.png`), "drawn from the console's own route");
+  assert.ok(open.text.includes("CAPTION-OF-THE-REQUEST: 11 passed"));
+  assert.ok(!open.text.includes('src="/api/artifact?id=gh-2f6a&amp;name=request-flow.svg'), "an SVG is held back, never drawn");
   for (const role of ["viewer", "agent"]) {
     const page = await c.get("/", role);
     assert.equal(page.status, 200, role);
@@ -337,18 +341,17 @@ test("Home: the image and its caption are in an operator's Needs you alone, in a
   for (const role of ["viewer", "agent"]) holdsNothing(String((await renderPage("overview", { query, session: { name: "x", role }, data, readOnly: false })).html), `live home ${role}`);
 });
 
-test("Tasks: the image is in the panel of the open task for an operator alone, its card counts it, and no other role, live tab or chat holds any of it", async () => {
+test("Tasks: the image is in the panel of the open task for an operator alone, and no other role, live tab or chat holds any of it", async () => {
   const c = await served();
   const path = `/tasks?open=${encodeURIComponent("github:acme/api#131")}`;
   const op = await c.get(path, "operator");
   assert.equal(op.status, 200);
   assert.equal(op.text.split(`src="/api/artifact?id=${RUN}&amp;name=request-shot.png`).length, 2, "drawn once, in the panel and not on the card");
   assert.ok(op.text.includes("CAPTION-OF-THE-REQUEST: 11 passed"));
-  assert.match(op.text, /More on its task: 1 detail, 1 image, 1 image held back/);
   for (const role of ["viewer", "agent"]) {
     const page = await c.get(path, role);
     assert.equal(page.status, 200, role);
-    assert.ok(page.text.includes("acme/api#131"), `${role}: the task is there`);
+    assert.ok(page.text.includes("api#131"), `${role}: the task is there`);
     holdsNothing(page.text, `tasks ${role}`);
   }
   const query = pages.parsePageQuery("tasks", new URLSearchParams(path.split("?")[1])).query;
@@ -379,11 +382,10 @@ test("the Assistant reads a page as its person, an operator too, and no name or 
     holdsNothing(keptPage, `chat ${role} kept page`, { but: ["request-shot.png"] });
     assert.ok(!keptPage.includes("/api/artifact"), `${role}: no address of its bytes`);
   }
-  const home = await pageForChat({ path: "/" }, d, { role: "operator", person: "ops" });
-  assert.match(home.text, /1 detail, 1 image, 1 image held back/, "an operator's chat reads how many, where the words it may read are");
-  assert.match(home.text, /the agent · 1 image, 1 held back/);
-  assert.match(home.text, /1 image: 1 is an SVG/, "and why one was held back, a closed word's count");
-  assert.match(home.text, /The 14 left all time out/);
+  const open = await pageForChat({ path: "/parked" }, d, { role: "operator", person: "ops" });
+  assert.match(open.text, /The 14 left all time out\.\s+1 image, 1 held back/, "an operator's chat reads how many, where the words it may read are");
+  const task = await pageForChat({ path: `/tasks/${encodeURIComponent("github:acme/api#131")}` }, d, { role: "operator", person: "ops" });
+  assert.match(task.text, /1 image: 1 is an SVG/, "and why one was held back, a closed word's count, on its task");
   assert.match((await pageForChat({ path: `/run?id=${RUN}` }, d, { role: "operator", person: "ops" })).text, /2 more files are part of this run's request/);
 });
 

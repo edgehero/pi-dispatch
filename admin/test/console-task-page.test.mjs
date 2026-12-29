@@ -8,7 +8,7 @@ import { hrefOf } from "../src/console/addresses.mjs";
 import { stateOf } from "../src/console/live.mjs";
 import { requestForm } from "../src/console/kit.mjs";
 import * as pages from "../src/console/pages.mjs";
-import { ANSWER_JOURNEY, ITEM_CLOSED, REQUEST_FIELDS, REQUEST_GOES, REQUEST_PARTS } from "../src/console/panels/task.mjs";
+import { ITEM_CLOSED } from "../src/console/panels/task.mjs";
 import { answeringJobOf, requestCountsText, requestOfRun } from "../src/console/panels/request.mjs";
 import { closedWhileWorking } from "../src/console/panels/tasks.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
@@ -21,14 +21,16 @@ import { APPROVAL_JOB_GONE } from "../src/job-actions.mjs";
 import { requestsOf } from "../src/console/task-board.mjs";
 import { TASKS_NOW, drawTasks, tasksSnapshot, waitRow } from "./helpers/task-goldens.mjs";
 import { ANSWER_JOB, APPROVED, ASK, ASK_TEXT, DRAFT, DRAFTED, FRESH, GATE, GIVEN_IN_CHAT, MOVED_CHECK, PLAN, STUCK, TEXTS, answerer, draftRow, drawTask, gh, inLine, only, recordOf, run, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
+import { docsTable } from "./helpers/docs-tables.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
-// A task's own page (issue #1357, the WorkTask card), where a person answers pi: what it reads and for whom, every way to
+// A task's own page (issue #1357, the WorkTaskCalm card), where a person answers pi: what it reads and for whom, every way to
 // answer as the actions take it, what it says once an answer is given, the task's other states, and that nothing a
 // stranger or pi wrote reaches anyone but an operator, escaped.
 
 const API131 = gh("api", 131);
 const WEB415 = gh("web", 415);
-const section = (page, id) => { const at = page.indexOf(`id="${id}" data-panel>`); assert.ok(at >= 0, `the page has ${id}`); const next = page.slice(at).search(/<section id="p-wt-|<\/main>/); return page.slice(at, at + (next === -1 ? page.length : next)); };
+const section = (page, id) => { const cut = panelOf(page, id); assert.ok(cut !== "", `the page has ${id}`); return cut; };
 const plain = (v) => v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 /** The browser script's own `bodyOf`, cut out of the bundle, so a form is read exactly as the page will. */
@@ -58,7 +60,7 @@ function posted(form, { value = null, text = null } = {}) {
   const elements = form.elements.map((el) => ({ ...el, ...(el.type === "radio" && value !== null ? { checked: el.value === value } : {}), ...(el.type === "textarea" && text !== null ? { value: text } : {}) }));
   return bodyOf({ elements });
 }
-const answerFormOf = (page, action) => { const got = formsOf(section(page, "p-wt-ask")).filter((f) => f.action === action); assert.equal(got.length, 1, `one ${action} form`); return got[0]; };
+const answerFormOf = (page, action) => { const got = formsOf(section(page, "p-wkc-ask")).filter((f) => f.action === action); assert.equal(got.length, 1, `one ${action} form`); return got[0]; };
 
 // ---- its address and its reads -------------------------------------------------------------------------------------------------------
 
@@ -96,6 +98,13 @@ test("the page reads for its one task, the words and the choices for an operator
   }
 });
 
+test("a question asked again counts its wait from when it opened, not from its last ask", async () => {
+  const again = { ...ASK, waitingSince: TASKS_NOW - 9 * 3_600_000, parkedAt: TASKS_NOW - 3_600_000 };
+  const waited = async (row) => section(await drawTask(API131, { parked: [row] }), "p-wkc-way").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  assert.match(await waited(again), /It waited for you 9h/);
+  assert.match(await waited({ ...again, waitingSince: undefined }), /It waited for you 1h/, "and from its ask where a row has no other time");
+});
+
 test("a request is found by its item, so it stands while the lanes were not read and when they do not hold it yet", async () => {
   const s = await tasksSnapshot({ parked: [GATE, { ...ASK, parkedAt: TASKS_NOW - 1000 }] });
   assert.deepEqual(requestsOf(s, API131).map((p) => p.jobId), ["gh-2f6a"]);
@@ -104,11 +113,13 @@ test("a request is found by its item, so it stands while the lanes were not read
   assert.deepEqual(requestsOf({ ...s, parkedUnreachable: "timeout" }, API131), [], "an unread list is not none, and the page says so");
   const unread = { ...s, work: { read: "unreadable", lanes: null, items: [] } };
   const page = await drawTask(API131, { snapshot: unread });
-  assert.match(section(page, "p-wt-ask"), /Per API key, or per account\? The issue mentions both\./);
+  assert.match(page, /<h1[^>]*>Per API key, or per account\?<\/h1>/, "the question is the page's own title");
+  assert.match(section(page, "p-wkc-ask"), /The issue mentions both\./);
   assert.equal(answerFormOf(page, "parked-answer").elements.filter((el) => el.type === "radio").length, 3);
   // Two requests on one task: each whole, with its own form.
-  const two = section(await drawTask(API131, { parked: [ASK, { ...ASK, jobId: "gh-2f6b", parkedAt: ASK.parkedAt + 5 }] }), "p-wt-ask");
-  assert.match(two, /2 requests, the oldest first/);
+  const two = section(await drawTask(API131, { parked: [ASK, { ...ASK, jobId: "gh-2f6b", parkedAt: ASK.parkedAt + 5 }] }), "p-wkc-ask");
+  assert.match(two, /<h2>Needs you<\/h2><b>2<\/b>/);
+  assert.equal([...two.matchAll(/<h2 class="rq-q">(?:<a [^>]*>)?Per API key, or per account\?/g)].length, 2, "and each its own title, since the page has one of the task");
   assert.deepEqual(formsOf(two).filter((f) => f.action === "parked-answer").map((f) => posted(f).jobId), ["gh-2f6a", "gh-2f6b"]);
 });
 
@@ -120,11 +131,12 @@ test("a question with choices: each choice by its key, or your own words, and pi
   assert.deepEqual(posted(form), { jobId: "gh-2f6a", choice: "per-key" }, "what pi suggests, before anyone picks");
   assert.deepEqual(posted(form, { value: "per-account", text: "words nobody meant to send" }), { jobId: "gh-2f6a", choice: "per-account" }, "a box is sent with its own row alone");
   assert.deepEqual(posted(form, { value: "_words", text: "Per key, at 120 a minute." }), { jobId: "gh-2f6a", text: "Per key, at 120 a minute." });
-  const ask = section(page, "p-wt-ask");
+  const ask = section(page, "p-wkc-ask");
   for (const said of ["Each key gets its own limit; matches how keys are billed.", "All keys of an account share one limit", "Your words go to pi as the answer for this task."]) assert.ok(ask.includes(said), said);
   assert.equal((ask.match(/<em>pi suggests<\/em>/g) ?? []).length, 1);
-  assert.match(ask, /It would change its mind if one account&#39;s keys should share a quota\./);
-  assert.deepEqual(formsOf(ask).map((f) => f.action), ["parked-answer", "question-withdraw"]);
+  assert.match(ask, /pi would change its mind if one account&#39;s keys should share a quota\./);
+  assert.deepEqual(formsOf(ask).map((f) => f.action), ["parked-answer"]);
+  assert.deepEqual(formsOf(section(page, "p-wt-head")).map((f) => f.action), ["question-withdraw"], "Stop this task has the other");
 });
 
 test("an approval: approve with the limit it gives, decline with a reason, a question back, and its named choice; what each sends", async () => {
@@ -137,9 +149,10 @@ test("an approval: approve with the limit it gives, decline with a reason, a que
   const named = form.elements.filter((el) => el.type === "radio").map((el) => el.value);
   assert.deepEqual(named.slice(0, 2), ["approve", "decline"]);
   for (const value of named.slice(2).filter((v) => v !== "_words")) assert.deepEqual(posted(form, { value }), { jobId: "gh-7b21", choice: value });
-  const ask = section(page, "p-wt-ask");
+  const ask = section(page, "p-wkc-ask");
   assert.match(ask, /<b>Approve <span title="\$8\.00">\$8\.00<\/span><\/b>/);
-  for (const said of ["pi goes on with no raise, within ", "Nothing is approved.", "What an approval cannot do"]) assert.ok(ask.includes(said), said);
+  for (const said of ["pi goes on with no raise, within ", "Nothing is approved."]) assert.ok(ask.includes(said), said);
+  assert.ok(section(page, "p-wkc-rest").includes("What an approval cannot do"));
 });
 
 test("a choice pi keyed words, or the same key twice, is a choice like any other and never the row for your own words", async () => {
@@ -164,10 +177,11 @@ test("a question asked without a conversation is answered on its own record, by 
   const form = answerFormOf(page, "question-answer");
   assert.deepEqual(posted(form, { value: "approve" }), { questionId: FRESH.question.id, generation: 2, decision: "approve" });
   assert.deepEqual(posted(form, { value: "decline", text: "Not yet." }), { questionId: FRESH.question.id, generation: 2, decision: "decline", text: "Not yet." });
-  assert.deepEqual(posted(answerFormOf(page, "question-withdraw")), { questionId: FRESH.question.id, generation: 2 });
-  assert.match(section(page, "p-wt-ask"), /pi asked a person and ended; the answer starts a new run of the flow that asked/);
+  assert.deepEqual(posted(formsOf(section(page, "p-wt-head"))[0]), { questionId: FRESH.question.id, generation: 2 });
+  assert.match(section(page, "p-wkc-ask"), /A new run of its flow starts with your yes\./);
   // One in words, and one of named choices, which takes the person's own words too (#1566).
-  const words = answerFormOf(await drawTask(gh("api", 90), only(FRESH, { question: { ...FRESH.question, options: "free-text" } })), "question-answer");
+  const inWords = await drawTask(gh("api", 90), only(FRESH, { question: { ...FRESH.question, options: "free-text" } })), words = answerFormOf(inWords, "question-answer");
+  assert.match(section(inWords, "p-wkc-ask"), /Your answer starts a new run of the flow that asked\./, "where no choice says it");
   assert.deepEqual(posted(words, { text: "Yes." }), { questionId: FRESH.question.id, generation: 2, text: "Yes." });
   const fleet = (s) => taskFleet(s, { over: { questionChoices: async (ids) => ({ choices: Object.fromEntries(ids.map((id) => [id, [{ key: "fix", label: "Fix it" }, { key: "skip", label: "Leave it" }]])), words: {} }) } });
   const choice = answerFormOf(await drawTask(gh("api", 90), { ...only(FRESH, { question: { ...FRESH.question, options: "choice", choiceKeys: ["fix", "skip"] } }), fleet }), "question-answer");
@@ -178,9 +192,10 @@ test("a question asked without a conversation is answered on its own record, by 
 
 test("a drafted answer: offered with its sources and why, opened into the answer, left aside, dropped; and the rule behind it", async () => {
   const draws = (query) => drawTask(gh("api", 152), { ...only(DRAFTED), drafts: answerer([draftRow()], DRAFT), query });
-  const offered = section(await draws(""), "p-wt-ask");
-  for (const said of ["Run npm run test:export.", "docs/CONTRIBUTING.md", "convention, 0.86", "0.80", "What Jev decided"]) assert.ok(offered.includes(said), said);
-  assert.deepEqual(formsOf(offered).map((f) => f.action), ["answer-draft-drop", "question-withdraw"], "the form comes once it is opened or left aside");
+  const offered = section(await draws(""), "p-wkc-ask");
+  for (const said of ["Run npm run test:export.", "docs/CONTRIBUTING.md", "convention, 0.86", "0.80"]) assert.ok(offered.includes(said), said);
+  assert.match(section(await draws(""), "p-wkc-rest"), /How its draft was decided/);
+  assert.deepEqual(formsOf(offered).map((f) => f.action), ["answer-draft-drop"], "the form comes once it is opened or left aside");
   assert.match(offered, /href="\/tasks\/github%3Aacme%2Fapi%23152\?draft=open"/);
   assert.match(offered, /href="\/parked\/rules#narrow-docs-convention"/);
   const opened = answerFormOf(await draws("draft=open"), "parked-answer");
@@ -188,19 +203,19 @@ test("a drafted answer: offered with its sources and why, opened into the answer
   assert.deepEqual(posted(answerFormOf(await draws("draft=own"), "parked-answer"), { text: "npm test" }), { jobId: "gh-6f0d", text: "npm test" }, "an answer of one's own names no draft");
   // Why none was made, at the top, and the form is there at once.
   const passed = await drawTask(gh("api", 152), { ...only(DRAFTED), drafts: answerer([draftRow({ status: "passed", draftExists: false, passReason: "product-decision", category: "product", confidence: 0.88 })]) });
-  assert.match(section(passed, "p-wt-states"), /Not answered for you: a product decision\. Yours to answer\. It was classed product, 0\.88\./);
+  assert.match(section(passed, "p-wkc-states"), /Not answered for you: a product decision\. Yours to answer\. It was classed product, 0\.88\./);
   assert.equal(answerFormOf(passed, "parked-answer").action, "parked-answer");
 });
 
 test("a question that cannot be answered here says why and where, its transcript's end, and offers no form that would be refused; a check not read keeps the form", async () => {
   const refusal = "gh-5e02 parked on a pull request; answer on the forge";
-  const stuck = section(await drawTask(gh("api", 118), { ...only(STUCK), fleet: (s) => taskFleet(s, { checks: { "gh-5e02": { refusal } }, over: { transcriptTail: async () => ({ entries: [{ kind: "assistant", text: "I <b>cannot</b> tell which." }], length: 4 }) } }) }), "p-wt-ask");
+  const stuckPage = await drawTask(gh("api", 118), { ...only(STUCK), fleet: (s) => taskFleet(s, { checks: { "gh-5e02": { refusal } }, over: { transcriptTail: async () => ({ entries: [{ kind: "assistant", text: "I <b>cannot</b> tell which." }], length: 4 }) } }) }), stuck = section(stuckPage, "p-wkc-ask");
   assert.match(stuck, /This question cannot be answered here/);
   assert.ok(stuck.includes(refusal));
   assert.ok(stuck.includes("I &lt;b&gt;cannot&lt;/b&gt; tell which."));
-  assert.deepEqual(formsOf(stuck).map((f) => f.action), ["question-withdraw"], "withdrawing the question is still a person's");
+  assert.deepEqual([formsOf(stuck), formsOf(section(stuckPage, "p-wt-head")).map((f) => f.action)], [[], ["question-withdraw"]], "withdrawing the question is still a person's");
   const unread = await drawTask(API131, { fleet: (s) => taskFleet(s, { checks: { "gh-2f6a": { unreachable: true } } }) });
-  assert.match(section(unread, "p-wt-ask"), /could not be read; the preview checks again/);
+  assert.match(section(unread, "p-wkc-ask"), /could not be read; the preview checks again/);
   assert.equal(answerFormOf(unread, "parked-answer").action, "parked-answer");
 });
 
@@ -208,58 +223,60 @@ test("a read-only console and a viewer get no control at all, and the read-only 
   for (const [item, opts] of [[API131, {}], [WEB415, {}], [gh("api", 90), only(FRESH)], [gh("api", 152), { ...only(DRAFTED), drafts: answerer([draftRow()], DRAFT) }], [API131, await inLine({ plan: PLAN })]]) {
     for (const who of [{ readOnly: true }, { role: "viewer" }, { role: "agent" }]) {
       const page = await drawTask(item, { ...opts, ...who });
-      for (const id of ["p-wt-states", "p-wt-ask", "p-wt-props", "p-wt-head"]) assert.ok(!/<form|<button/.test(section(page, id)), `${item} ${JSON.stringify(who)} ${id}`);
+      for (const id of ["p-wkc-states", "p-wkc-ask", "p-wkc-rest", "p-wt-head"]) assert.ok(!/<form|<button/.test(section(page, id)), `${item} ${JSON.stringify(who)} ${id}`);
     }
   }
-  const readOnly = section(await drawTask(API131, { readOnly: true }), "p-wt-ask");
+  const readOnly = section(await drawTask(API131, { readOnly: true }), "p-wkc-ask");
   assert.match(readOnly, /Per API key, or per account/);
   assert.match(readOnly, /This console is read-only: the choices are made on one that takes changes\./);
   for (const word of ["pi suggests", "Each key gets its own limit"]) assert.ok(!readOnly.includes(word), word);
   // What was drafted is still an operator's to read there, its sources too.
   const drafted = { ...only(DRAFTED), drafts: answerer([draftRow()], DRAFT) };
-  assert.match(section(await drawTask(gh("api", 152), { ...drafted, readOnly: true }), "p-wt-ask"), /Run npm run test:export\.[^]*docs\/CONTRIBUTING\.md/);
+  assert.match(section(await drawTask(gh("api", 152), { ...drafted, readOnly: true }), "p-wkc-ask"), /Run npm run test:export\.[^]*docs\/CONTRIBUTING\.md/);
   assert.ok(!(await drawTask(gh("api", 152), { ...drafted, role: "viewer" })).includes("npm run test:export"));
 });
 
 // ---- once it is answered --------------------------------------------------------------------------------------------------------------------
 
 test("an answer in line offers Withdraw for its own job; once a worker has it there is no undo and the page says why; one from the forge is no one's to take back", async () => {
-  const waiting = section(await drawTask(API131, await inLine({ plan: PLAN })), "p-wt-ask");
+  const waiting = section(await drawTask(API131, await inLine({ plan: PLAN })), "p-wkc-ask");
   assert.deepEqual(formsOf(waiting).map((f) => [f.action, posted(f)]), [["answer-withdraw", { jobId: ANSWER_JOB, queue: "pi-jobs@mini1" }]]);
   assert.ok(!waiting.includes("<textarea"), "the request is answered: no form stands beside it");
   // Violet says that a person is waited for: the mark stands while it asks, and goes with the answer, for a viewer too.
-  assert.match(section(await drawTask(API131), "p-wt-ask"), /class="mk mk--ask"/);
-  for (const html of [waiting, section(await drawTask(API131, { ...(await inLine({ plan: PLAN })), role: "viewer" }), "p-wt-ask")]) assert.doesNotMatch(html, /class="mk /);
+  assert.match(section(await drawTask(API131), "p-wkc-ask"), /class="mk mk--ask"/);
+  for (const html of [waiting, section(await drawTask(API131, { ...(await inLine({ plan: PLAN })), role: "viewer" }), "p-wkc-ask")]) assert.doesNotMatch(html, /class="mk /);
   const s = await tasksSnapshot({ parked: [{ ...ASK, answering: ANSWER_JOB }], running: [{ jobId: ANSWER_JOB, queue: "pi-jobs@mini1", startedAt: TASKS_NOW - 60_000, host: "mini1", project: "api", kind: "github", target: "acme/api#131" }], waiting: [] });
-  const taken = section(await drawTask(API131, { snapshot: s, fleet: (x) => taskFleet(x, { over: { answerBackCheck: async () => ({ refusal: "taken", why: "taken", answer: { ...PLAN }, auditSeq: 45 }) } }) }), "p-wt-ask");
+  const taken = section(await drawTask(API131, { snapshot: s, fleet: (x) => taskFleet(x, { over: { answerBackCheck: async () => ({ refusal: "taken", why: "taken", answer: { ...PLAN }, auditSeq: 45 }) } }) }), "p-wkc-ask");
   assert.ok(taken.includes("No undo: pi has your answer and goes on with it."), taken);
   assert.ok(!taken.includes("data-action"));
   // The two reads are a moment apart: once the snapshot has the run working, a check that still says it waits offers nothing.
-  const between = section(await drawTask(API131, { snapshot: s, fleet: (x) => taskFleet(x, { over: { answerBackCheck: async () => ({ plan: PLAN }) } }) }), "p-wt-ask");
+  const between = section(await drawTask(API131, { snapshot: s, fleet: (x) => taskFleet(x, { over: { answerBackCheck: async () => ({ plan: PLAN }) } }) }), "p-wkc-ask");
   assert.ok(!between.includes("answer-withdraw"), between);
-  const forge = section(await drawTask(API131, await inLine({ forge: true, refusal: "x" })), "p-wt-ask");
+  const forge = section(await drawTask(API131, await inLine({ forge: true, refusal: "x" })), "p-wkc-ask");
   assert.match(forge, /Being answered/);
   assert.ok(!forge.includes("No undo") && !forge.includes("data-action"));
   // Through the fleet chat: who confirmed it, for an operator alone.
   const chat = { ...(await inLine({ plan: PLAN })), fleetChat: GIVEN_IN_CHAT };
-  assert.match(section(await drawTask(API131, chat), "p-wt-ask"), /ops confirmed it on the Assistant's card/);
+  assert.match(section(await drawTask(API131, chat), "p-wkc-ask"), /ops confirmed it on the Assistant's card/);
   assert.ok(!(await drawTask(API131, { ...chat, role: "viewer" })).includes("confirmed it on the Assistant"));
 });
 
 test("an answered request says what was asked, what was answered, who sent it, its audit row and where it is; the story says it too", async () => {
   const drawn = async (got, over = {}) => drawTask(API131, { ...(await inLine(got)), ...over });
   const page = await drawn({ plan: PLAN, auditSeq: 45 });
-  const ask = section(page, "p-wt-ask");
-  assert.match(ask, /<h2>Its answer<\/h2>/);
-  assert.ok(ask.includes("“Per API key, or per account? The issue mentions both.”"), "the question stays to be read");
+  const ask = section(page, "p-wkc-ask");
+  assert.match(ask, /<div class="tln__h tone-idle"><h2>Its answer<\/h2><\/div>/);
+  assert.match(page, /<h1[^>]*>Per API key, or per account\?<\/h1>/, "the question stays to be read");
+  assert.ok(ask.includes("The issue mentions both."));
+  assert.deepEqual(formsOf(section(page, "p-wt-head")), [], "its question has its answer: nothing to withdraw but that");
   assert.match(ask, /<p class="banner__t">Answered api#131: Per API key<\/p>/);
   assert.match(ask, /Sent by ops\. <a class="link code" href="\/run\?id=gh-console-0123456789abcdef">gh-console-0123456789abcdef<\/a> is in line\. <a class="link" href="\/settings\/audit\?seq=45#seq-45">Audit row 45<\/a>\. Until it starts, Withdraw takes the answer back and the request waits again\./);
   for (const gone of ["Why you", "pi suggests", "Checked by pi-dispatch", "Withdraw the question", "Send answer"]) assert.ok(!ask.includes(gone), gone);
-  assert.match(section(page, "p-wt-story"), /15:38 UTC<\/time><\/span>(?:(?!<\/li>).)*ops answered; back in line/);
-  assert.ok(!section(page, "p-wt-story").includes("Put in line"), "one line for one thing");
+  assert.match(section(page, "p-wkc-way"), /15:38 UTC<\/time>(?:(?!<\/li>).)*ops answered; back in line/);
+  assert.ok(!section(page, "p-wkc-way").includes("Put in line"), "one line for one thing");
   // A console that did not confirm it, or that was started since, knows no row; an answer no record waits on is said.
-  assert.match(section(await drawn({ plan: { ...PLAN, waits: false } }), "p-wt-ask"), /The audit log holds its row<\/a>\. Until it starts, Withdraw takes the answer back; no open question of it is on record, so it may not ask again\./);
-  const titled = async (said, what = "answer", more = {}) => /<p class="banner__t">([^<]*)<\/p>/.exec(section(await drawTask(WEB415, await inLine({ plan: { ...APPROVED, what, said }, ...more }, { ...GATE, answering: ANSWER_JOB })), "p-wt-ask"))[1];
+  assert.match(section(await drawn({ plan: { ...PLAN, waits: false } }), "p-wkc-ask"), /The audit log holds its row<\/a>\. Until it starts, Withdraw takes the answer back; no open question of it is on record, so it may not ask again\./);
+  const titled = async (said, what = "answer", more = {}) => /<p class="banner__t">([^<]*)<\/p>/.exec(section(await drawTask(WEB415, await inLine({ plan: { ...APPROVED, what, said }, ...more }, { ...GATE, answering: ANSWER_JOB })), "p-wkc-ask"))[1];
   for (const [said, title, more] of [
     [APPROVED.said, "Approved web#415&#39;s raise to $8.00", { raiseMicros: 8_000_000 }],
     [APPROVED.said, "Approved web#415&#39;s raise", {}],
@@ -272,56 +289,56 @@ test("an answered request says what was asked, what was answered, who sent it, i
   // A viewer reads that it is being answered, and neither a word nor a name of it.
   const viewer = await drawn({ plan: PLAN, auditSeq: 45 }, { role: "viewer" });
   for (const word of ["Per API key", "Audit row", "Withdraw"]) assert.ok(!viewer.includes(word), word);
-  assert.ok(!/\bops\b/.test(section(viewer, "p-wt-ask") + section(viewer, "p-wt-story")));
+  assert.ok(!/\bops\b/.test(section(viewer, "p-wkc-ask") + section(viewer, "p-wkc-way")));
 });
 
 test("an answer a worker took and put back in line says what it waits for; one that decides nothing says why and whose it is, never that pi has it", async () => {
   const got = { refusal: "x", answer: { ...PLAN, at: TASKS_NOW - 240_000, what: "approval", target: "acme/web#415", said: APPROVED.said }, raiseMicros: 8_000_000, auditSeq: 45 };
   const held = { snapshot: await tasksSnapshot({ parked: [{ ...GATE, answering: ANSWER_JOB }], waiting: [waitRow({ jobId: ANSWER_JOB, item: WEB415, project: "web", bucket: "check", why: "subscription-quota", known: true })] }) };
   const draw = async (why) => drawTask(WEB415, { ...held, fleet: (x) => taskFleet(x, { over: { answerBackCheck: async () => ({ ...got, why }) } }) });
-  const waits = section(await draw("taken"), "p-wt-ask");
+  const waits = section(await draw("taken"), "p-wkc-ask");
   assert.match(waits, /A worker took it, and <a [^>]*>gh-console-0123456789abcdef<\/a> waits again: on a used-up subscription\./);
   assert.ok(waits.includes("No undo: pi has your answer and goes on with it.") && !waits.includes("data-action"));
   for (const [why, said] of [["late", /The request&#39;s deadline passed while it waited, so the request counts as declined\./], ["first", /Another answer was taken first\./], ["closed", /What it answers closed while it waited\./]]) {
     const page = await draw(why);
-    const ask = section(page, "p-wt-ask");
+    const ask = section(page, "p-wkc-ask");
     assert.match(ask, said, why);
     assert.match(ask, /ops&#39;s answer decides nothing<\/p>[^]*It said: Approved web#415&#39;s raise to \$8\.00\./);
     assert.ok(!/pi has your answer|data-action|took it/.test(ask), `${why}: ${ask}`);
-    assert.ok(!section(page, "p-wt-story").includes("ops answered"), "and the story says no answer was given");
+    assert.ok(!section(page, "p-wkc-way").includes("ops answered"), "and the story says no answer was given");
   }
-  assert.match(section(await draw("unread"), "p-wt-ask"), /Whether a worker has taken it could not be read\./);
+  assert.match(section(await draw("unread"), "p-wkc-ask"), /Whether a worker has taken it could not be read\./);
 });
 
 test("every time under a request and in the story is a <time> the script says in the reader's own zone, so no words beside one name a zone", async () => {
   const s = await tasksSnapshot({ parked: [{ ...ASK, answering: ANSWER_JOB }], running: [{ jobId: ANSWER_JOB, queue: "pi-jobs@mini1", startedAt: TASKS_NOW - 60_000, host: "mini1", project: "api", kind: "github", target: "acme/api#131" }], waiting: [] });
   const page = await drawTask(API131, { snapshot: s, fleet: (x) => taskFleet(x, { over: { answerBackCheck: async () => ({ refusal: "x", why: "taken", answer: PLAN }) } }) });
-  const times = section(page, "p-wt-ask").match(/<time [^>]*>/g) ?? [];
+  const times = section(page, "p-wkc-ask").match(/<time [^>]*>/g) ?? [];
   assert.ok(times.length >= 2 && times.every((t) => t.includes(' title="') || t.includes('data-time="exact"')), `its instant in UTC on hover, where the words are not that instant whole already: ${times}`);
-  assert.match(section(page, "p-wt-ask"), /started at <time [^>]*>2026-10-08 15:38 UTC<\/time>/);
-  assert.match(section(page, "p-wt-story"), /<h2>Story<\/h2><span class="wf-card__sub">what happened, in order<\/span>/);
-  assert.match(section(page, "p-wt-story"), /ops answered<\/span>[^]*pi started/, "the answer, then its run");
+  assert.match(section(page, "p-wkc-ask"), /started at <time [^>]*>2026-10-08 15:38 UTC<\/time>/);
+  assert.match(section(page, "p-wkc-way"), /<h2>What happened<\/h2>/);
+  assert.match(section(page, "p-wkc-way"), /ops answered[^]*pi started/, "the answer, then its run");
 });
 
 test("who answered from a draft and when is everyone's to read, with none of its words; who opened the task is an operator's alone", async () => {
   const sent = answerer([draftRow({ status: "sent", draftExists: false, sentBy: "ops", sentAt: TASKS_NOW - 120_000 })]);
   const inline = await inLine({ plan: { ...PLAN, drafted: { draftRunId: "gh-a41c" } } }, { ...DRAFTED, answering: ANSWER_JOB });
   const viewer = await drawTask(gh("api", 152), { ...inline, role: "viewer", drafts: sent });
-  assert.match(section(viewer, "p-wt-ask"), /<b>Answered by ops, from a draft<\/b><p><time [^>]*>15:37 UTC<\/time>\./);
-  assert.match(section(viewer, "p-wt-story"), /ops answered, from a draft/);
+  assert.match(section(viewer, "p-wkc-ask"), /<b>Answered by ops, from a draft<\/b><p><time [^>]*>15:37 UTC<\/time>\./);
+  assert.match(section(viewer, "p-wkc-way"), /ops answered, from a draft/);
   assert.ok(!viewer.includes("npm run test:export"));
-  assert.equal((section(await drawTask(gh("api", 152), { ...inline, drafts: sent }), "p-wt-story").match(/ops answered/g) ?? []).length, 1, "an operator's page has it once");
+  assert.equal((section(await drawTask(gh("api", 152), { ...inline, drafts: sent }), "p-wkc-way").match(/ops answered/g) ?? []).length, 1, "an operator's page has it once");
   // Once its run has ended the question is no one's to answer, and the story still says who did.
   const after = await drawTask(gh("api", 152), { parked: [], role: "viewer", drafts: sent });
-  assert.match(section(after, "p-wt-story"), /ops answered, from a draft/);
+  assert.match(section(after, "p-wkc-way"), /ops answered, from a draft/);
   assert.ok(!(await drawTask(gh("api", 152), { parked: [], role: "viewer", drafts: answerer([draftRow()], DRAFT) })).includes("from a draft"));
   const others = answerer([draftRow({ runId: "gh-other", status: "sent", draftExists: false, sentBy: "sam", sentAt: TASKS_NOW - 120_000 })]);
   assert.ok(!(await drawTask(gh("api", 152), { ...inline, role: "viewer", drafts: others })).includes("sam"), "another task's answer is not this one's");
   // Who opened it: beside its title, read with it, and not of a viewer, an agent or a task whose forge gave none.
-  assert.match(await drawTask(API131), /api#131<\/span> \u00b7 opened by lee \u00b7 pi has been on it 37m/);
-  for (const role of ["viewer", "agent"]) for (const live of [undefined, true]) assert.ok(!(await drawTask(API131, { role, live })).includes("opened by"), `${role}, ${live === true ? "a shared load" : "its own"}`);
-  assert.ok(!(await drawTask(gh("api", 90), only(FRESH))).includes("opened by"));
-  assert.match(await drawTask(API131, { fleet: (x) => taskFleet(x, { openers: { [API131]: "<img src=x>" } }) }), /opened by &lt;img src=x&gt;/);
+  assert.match(await drawTask(API131), /<dt>Opened by<\/dt><dd>lee<\/dd>/);
+  for (const role of ["viewer", "agent"]) for (const live of [undefined, true]) assert.ok(!/opened by/i.test(await drawTask(API131, { role, live })), `${role}, ${live === true ? "a shared load" : "its own"}`);
+  assert.ok(!/opened by/i.test(await drawTask(gh("api", 90), only(FRESH))));
+  assert.match(await drawTask(API131, { fleet: (x) => taskFleet(x, { openers: { [API131]: "<img src=x>" } }) }), /<dt>Opened by<\/dt><dd>&lt;img src=x&gt;<\/dd>/);
 });
 
 test("the words of an answer and the name of who opened a task are in an operator's load alone, and in no agent's copy, chat read or state of it", async () => {
@@ -343,40 +360,13 @@ test("a viewer's page is the same drawn from its own load and from one its opera
   const scenes = { asks: [API131, {}], approval: [WEB415, {}], answered: [API131, await inLine({ plan: PLAN, auditSeq: 45 })], fresh: [gh("api", 90), only(FRESH)], drafted: [gh("api", 152), { ...only(DRAFTED), drafts: answerer([draftRow()], DRAFT) }], sent: [gh("api", 152), { ...(await inLine({ plan: PLAN }, { ...DRAFTED, answering: ANSWER_JOB })), drafts: answerer([draftRow({ status: "sent", draftExists: false, sentBy: "ops", sentAt: TASKS_NOW - 120_000 })]) }], working: [gh("web", 520), {}], ready: [gh("web", 516), {}] };
   for (const [what, [item, opts]] of Object.entries(scenes)) {
     const [own, shared] = [await drawTask(item, { ...opts, role: "viewer" }), await drawTask(item, { ...opts, role: "viewer", live: true })];
-    assert.equal(section(shared, "p-wt-props"), section(own, "p-wt-props"), `${what}: the facts beside it, a run's limit among them`);
-    for (const id of ["p-wt-ask", "p-wt-states", "p-wt-story", "p-wt-head"]) assert.equal(section(shared, id), section(own, id), `${what}: ${id}`);
+    assert.equal(section(shared, "p-wkc-rest"), section(own, "p-wkc-rest"), `${what}: the facts beside it, a run's limit among them`);
+    for (const id of ["p-wkc-ask", "p-wkc-states", "p-wkc-way", "p-wt-head"]) assert.equal(section(shared, id), section(own, id), `${what}: ${id}`);
   }
 });
 
-test("how an answer travels is told of this request: an approval's, a question's without a conversation, and nothing where it cannot be answered here", async () => {
-  const steps = (page) => section(page, "p-wt-journey");
-  assert.match(steps(await drawTask(API131)), /A choice, your own words, or the draft\.[^]*In the same session, from where it stopped\./);
-  const gate = steps(await drawTask(WEB415));
-  assert.match(gate, /No rule drafts a decision\.[^]*Approve, decline, one of pi&#39;s choices, or a question back\.[^]*applies your decision when it picks the run up, and not before\./);
-  assert.ok(!gate.includes("posted on the issue"), "an answer to a pull request's approval is posted nowhere");
-  const fresh = steps(await drawTask(gh("api", 90), only(FRESH)));
-  assert.match(fresh, /keeps no conversation\.[^]*<b>A new run starts<\/b>/);
-  assert.ok(!/same session|or the draft/.test(fresh), fresh);
-  const viewer = steps(await drawTask(gh("api", 90), { ...only(FRESH), role: "viewer" }));
-  assert.match(viewer, /<b>A person answers<\/b>/);
-  assert.ok(!/\byour?\b/i.test(viewer.slice(0, viewer.indexOf("</ol>")).replace("Needs you", "")), viewer);
-  const refused = { fleet: (x) => taskFleet(x, { checks: { "gh-5e02": { refusal: "the queue no longer holds gh-5e02's data" } } }) };
-  assert.equal(steps(await drawTask(gh("api", 118), { ...only(STUCK), ...refused })).includes("How an answer travels"), false);
-});
-
-test("each part pi wrote ends with who wrote it, in full alone; what pi-dispatch says has no such mark", async () => {
-  const BY = ' <span class="ny__who">\u00b7 the agent</span>';
-  const ask = section(await drawTask(API131), "p-wt-ask");
-  assert.ok(ask.includes(`you mean.${BY}</p>`) && ask.includes(`share a quota.${BY}</dd>`) && ask.includes(`counts what the limit does${BY}</dd>`));
-  assert.equal(ask.split(BY).length - 1, 5, "In short, pi suggests, Blocks and the effect of each choice");
-  assert.ok(ask.includes("<small>Your words go to pi as the answer for this task.</small>"));
-  const gate = section(await drawTask(WEB415), "p-wt-ask");
-  assert.match(gate, /pi goes on in a new run, with a limit of <span title="[^"]*">\$8\.00<\/span> for it\.<\/small>/, "the gate's own rows are pi-dispatch's words");
-  assert.ok(gate.includes(`files the rest.${BY} \u00b7 Nothing is approved.</small>`));
-});
-
 test("the box for a person's own words stands in the form and shows while its row is picked", async () => {
-  const form = section(await drawTask(WEB415), "p-wt-ask");
+  const form = section(await drawTask(WEB415), "p-wkc-ask");
   assert.match(form, /<\/div><div class="field" data-with="decline">[^]*<\/div><div class="field" data-with="_words">/, "right after the rows, where the rule finds them");
   // The stylesheet's own rule: a browser that does not know :has drops it whole and shows both.
   assert.match(CONSOLE_CSS, /\.ny__opts:not\(:has\(\[value="decline"\]:checked\)\) ~ \.field\[data-with="decline"\], \.ny__opts:not\(:has\(\[value="_words"\]:checked\)\) ~ \.field\[data-with="_words"\] \{ display: none; \}/);
@@ -384,9 +374,8 @@ test("the box for a person's own words stands in the form and shows while its ro
 
 test("a question without a conversation that has its answer in line reads as answered everywhere on the page, not as waiting for you", async () => {
   const page = await drawTask(gh("api", 90), await inLine({ plan: { ...PLAN, target: "acme/api#90", questionId: FRESH.question.id, generation: 2 } }, { ...FRESH, answering: ANSWER_JOB }));
-  assert.deepEqual(formsOf(section(page, "p-wt-ask")).map((f) => f.action), ["answer-withdraw"]);
-  assert.match(section(page, "p-wt-props"), /<dt>Status<\/dt><dd><span class="badge[^"]*">(?:(?!<\/span>).)*In line<\/span>/);
-  assert.ok(!page.includes("How an answer travels"), "nothing is asked of a person now");
+  assert.deepEqual(formsOf(section(page, "p-wkc-ask")).map((f) => f.action), ["answer-withdraw"]);
+  assert.match(section(page, "p-wkc-done"), /Build<\/b><span class="sr">now:<\/span>[^]*?in line, 1m/);
   // Another question's answer in line on the item is not this one's: the reader matches the question's id (console-todo.test.mjs), so its row says none.
   const other = await drawTask(gh("api", 90), await inLine({ plan: { ...PLAN, questionId: "1".repeat(64) } }, FRESH));
   assert.equal(answerFormOf(other, "question-answer").action, "question-answer");
@@ -417,8 +406,8 @@ test("the banner after Confirm drops its Withdraw once the worker has the answer
 test("Step 3 of 5 by the skill's own name, with the list and where it came from, for a viewer too; a phase's name is pi's word and an operator's alone", async () => {
   for (const role of ["operator", "viewer"]) {
     const page = await drawTask(gh("web", 520), { role });
-    assert.match(section(page, "p-wtc-chain"), /<b>Step 3 of 5: Change the code\.<\/b>/, role);
-    const ask = section(page, "p-wt-ask");
+    assert.match(section(page, "p-wkc-done"), /<b>Step 3 of 5: Change the code\.<\/b>/, role);
+    const ask = section(page, "p-wkc-ask");
     assert.match(ask, /declares in its SKILL\.md, at 9c1e2f4\./, role);
     for (const name of ["Read the issue and the code", "Reproduce it in a browser", "Run the browser tests", "Open the pull request"]) assert.ok(ask.includes(name), `${role}: ${name}`);
     assert.equal((ask.match(/, not reached/g) ?? []).length, 2);
@@ -434,16 +423,16 @@ test("its issue closed while pi works: said with Cancel the attempt, on the page
   const s = await tasksSnapshot({ parked: [] });
   const closed = { ...s, work: { ...s.work, cards: { ...s.work.cards, work: s.work.cards.work.map((c) => (c.item === gh("web", 520) ? { ...c, type: "issue", itemState: "closed" } : c)) } } };
   const page = await drawTask(gh("web", 520), { snapshot: closed });
-  const states = section(page, "p-wt-states");
+  const states = section(page, "p-wkc-states");
   assert.match(states, /Its issue closed while pi works/);
   assert.match(states, /The attempt keeps running unless a person cancels it\./);
   assert.deepEqual(formsOf(states).map((f) => [f.action, posted(f)]), [["cancel-active", { jobId: "gh-8d14" }]], "the run that works on it, and no other");
-  assert.equal((page.match(/data-action="cancel-active"/g) ?? []).length, 1, "one Cancel, beside the words");
-  assert.ok(!section(await drawTask(gh("web", 520), { snapshot: closed, role: "viewer" }), "p-wt-states").includes("data-action"));
+  assert.deepEqual(formsOf(section(page, "p-wt-head")).map((f) => f.action), ["cancel-active"], "and Stop this task has it, as on every task pi works on");
+  assert.ok(!section(await drawTask(gh("web", 520), { snapshot: closed, role: "viewer" }), "p-wkc-states").includes("data-action"));
   assert.equal(closedWhileWorking({ lane: "work", itemState: "open" }), null);
   assert.equal(closedWhileWorking({ lane: "you", itemState: "closed" }), null, "only while pi works");
   const dropped = await drawTask(gh("api", 77), { records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7700", { outcome: "policy", reason: "item-closed", settledMicros: 0 })], itemState: "closed" }) } });
-  assert.match(section(dropped, "p-wt-states"), /Its issue closed before it started/);
+  assert.match(section(dropped, "p-wkc-states"), /Its issue closed before it started/);
 });
 
 test("a job asked for after its item closed (a deploy test after the merge) is not said to work on a closed item; a console answer's continuation, a recovery with no base run's time, a job asked before the close and one whose times are unknown are, on the board's card and the task's page (#1514)", async () => {
@@ -476,7 +465,7 @@ test("a job asked for after its item closed (a deploy test after the merge) is n
   assert.equal(closedWhileWorking({ ...issue(asked(closedAt - 60_000)), itemState: "open" }), null, "an open item is never said");
 
   // Through the real reader: the running row's queue time and closed word become the card's `runAsked`, which the board's
-  // card (`sayOf`) and the task's page (`p-wt-states`) both read.
+  // card (`sayOf`) and the task's page (`p-wkc-states`) both read.
   const base = await tasksSnapshot({ parked: [] });
   const row520 = base.active.find((r) => r.jobId === "gh-8d14");
   assert.ok(row520, "the fixture's running job on web#520");
@@ -486,21 +475,21 @@ test("a job asked for after its item closed (a deploy test after the merge) is n
     const card = closed.work.cards.work.find((c) => c.item === gh("web", 520));
     const board = await drawTasks({ snapshot: closed });
     const page = await drawTask(gh("web", 520), { snapshot: closed });
-    return { runAsked: card.runAsked, board: board.includes("Its issue closed while pi works"), page: section(page, "p-wt-states").includes("Its issue closed while pi works"), cancels: (page.match(/data-action="cancel-active"/g) ?? []).length };
+    return { runAsked: card.runAsked, board: board.includes("Its issue closed while pi works"), page: section(page, "p-wkc-states").includes("Its issue closed while pi works"), cancels: ["p-wt-head", "p-wkc-states"].map((id) => (panelOf(page, id).match(/data-action="cancel-active"/g) ?? []).length) };
   };
   const fresh = await drawn({ askedAt: after, startedAt: after + 1000 });
-  assert.deepEqual(fresh, { runAsked: { at: after, resumed: false, forClose: false }, board: false, page: false, cancels: 1 }, "#1514: neither says it, and Cancel stays where a running card keeps it, once");
+  assert.deepEqual(fresh, { runAsked: { at: after, resumed: false, forClose: false }, board: false, page: false, cancels: [1, 0] }, "#1514: neither says it, and Cancel stays where a running task keeps it");
   for (const [row, why] of [[{ askedAt: closedAt - 20 * 60_000, startedAt: after }, "asked before the close, its attempt begun after it"], [{ askedAt: after, closeExempt: "started", startedAt: after }, "a recovery with no base run's time"], [{ askedAt: after, closeExempt: "answer", startedAt: after }, "an answer's continuation"], [{ startedAt: after }, "a row with no ask time"]]) {
     const got = await drawn(row);
     assert.equal(got.board, true, `the board says it: ${why}`);
     assert.equal(got.page, true, `the page says it: ${why}`);
-    assert.equal(got.cancels, 1, `one Cancel, beside the words: ${why}`);
+    assert.deepEqual(got.cancels, [1, 1], `and a Cancel beside the words: ${why}`);
   }
   assert.equal((await drawn({ askedAt: null, closeExempt: "close", startedAt: after })).board, false, "a close trigger's job");
 });
 
 test("a task nobody knows, one whose record could not be read and one that left the board are three things", async () => {
-  const now = async (item, opts) => section(await drawTask(item, opts), "p-wt-ask");
+  const now = async (item, opts) => section(await drawTask(item, opts), "p-wkc-ask");
   const unknown = await now(gh("web", 1), {});
   assert.match(unknown, /No task by this reference/);
   const unread = await now(gh("web", 1), { records: "unread" });
@@ -511,26 +500,26 @@ test("a task nobody knows, one whose record could not be read and one that left 
 });
 
 test("an approval whose automation changed or moved since pi asked has End this request in place of every answer, in Needs you's own words, and names no reason beside it", async () => {
-  const moved = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": MOVED_CHECK } }) }), "p-wt-ask");
+  const moved = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": MOVED_CHECK } }) }), "p-wkc-ask");
   assert.ok(moved.includes(APPROVAL_MOVED_TITLE) && moved.includes(APPROVAL_MOVED_SAYS), moved);
   assert.deepEqual(formsOf(moved).map((f) => [f.action, posted(f)]), [["approval-end", { requestId: MOVED_CHECK.ends }]]);
   for (const other of ["Other reasons it says this", "Open its run", "Answer on GitHub", "Approve <span", "Approving holds"]) assert.ok(!moved.includes(other), other);
-  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!section(await drawTask(WEB415, { ...opts, fleet: (s) => taskFleet(s, { checks: { "gh-7b21": MOVED_CHECK } }) }), "p-wt-ask").includes("approval-end"), JSON.stringify(opts));
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.ok(!section(await drawTask(WEB415, { ...opts, fleet: (s) => taskFleet(s, { checks: { "gh-7b21": MOVED_CHECK } }) }), "p-wkc-ask").includes("approval-end"), JSON.stringify(opts));
   // The same way on, for another reason: the job that took its answer is gone.
-  const lost = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: APPROVAL_JOB_GONE, ends: MOVED_CHECK.ends, lost: true } } }) }), "p-wt-ask");
+  const lost = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: APPROVAL_JOB_GONE, ends: MOVED_CHECK.ends, lost: true } } }) }), "p-wkc-ask");
   assert.ok(lost.includes(APPROVAL_LOST_TITLE) && lost.includes(APPROVAL_LOST_SAYS) && !lost.includes("automation changed"), lost);
   assert.deepEqual(formsOf(lost).map((f) => [f.action, posted(f)]), [["approval-end", { requestId: MOVED_CHECK.ends }]]);
   // Another reason names no file, and no other reason it gives is one of the other kind of request's.
-  const gone = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: "the queue no longer holds gh-7b21's data (forge jobs are kept 31 days), so the reply cannot be built; answer on the forge instead" } } }) }), "p-wt-ask");
+  const gone = section(await drawTask(WEB415, { fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: "the queue no longer holds gh-7b21's data (forge jobs are kept 31 days), so the reply cannot be built; answer on the forge instead" } } }) }), "p-wkc-ask");
   for (const other of ["It asked on a pull request.", "No comment automation.", "triggers.json", "triggers file"]) assert.ok(!gone.includes(other), other);
   assert.match(gone, /Its automation changed or moved\.<\/b> Its gates, limits or deadline are not the ones pi asked under: put it back to decide, or end the request, and the task can run again\./);
-  const question = section(await drawTask(gh("api", 118), { ...only(STUCK), fleet: (s) => taskFleet(s, { checks: { "gh-5e02": { refusal: "the triggers file has no github comment trigger, so the receiver would not route a reply either" } } }) }), "p-wt-ask");
+  const question = section(await drawTask(gh("api", 118), { ...only(STUCK), fleet: (s) => taskFleet(s, { checks: { "gh-5e02": { refusal: "the triggers file has no github comment trigger, so the receiver would not route a reply either" } } }) }), "p-wkc-ask");
   assert.ok(!question.includes("Answer on GitHub") && !question.includes("Its automation changed or moved."), question);
   assert.match(question, /Open its run/);
 });
 
 test("when a request ends is its own record's: an approval's deadline, that it has none, a question's day; and nothing where that was not read", async () => {
-  const until = async (item, over, opts = {}) => /<dt>Open until<\/dt><dd>(.*?)<\/dd>/.exec(section(await drawTask(item, { ...opts, fleet: (s) => taskFleet(s, { texts: { ...TEXTS, ...over } }) }), "p-wt-ask"))?.[1].replace(/<[^>]*>/g, "") ?? null;
+  const until = async (item, over, opts = {}) => /<dt>Open until<\/dt><dd>(.*?)<\/dd>/.exec(section(await drawTask(item, { ...opts, fleet: (s) => taskFleet(s, { texts: { ...TEXTS, ...over } }) }), "p-wkc-rest"))?.[1].replace(/<[^>]*>/g, "") ?? null;
   const id = GATE.approval.requestId;
   const at = Date.UTC(2026, 9, 11, 9, 30);
   assert.equal(await until(WEB415, { [id]: { ...TEXTS[id], expiresAt: at } }), "11 Oct 09:30 UTC; then it counts as declined");
@@ -543,22 +532,22 @@ test("when a request ends is its own record's: an approval's deadline, that it h
 test("what was not read is said as not known, never as nothing, none or not there", async () => {
   const s = await tasksSnapshot({ parked: [ASK, GATE] });
   const partial = { ...s, work: { ...s.work, read: "partial" } };
-  const behind = (page) => /<dt>Waiting behind it<\/dt><dd>([^<]*)/.exec(section(page, "p-wt-ask"))?.[1];
+  const behind = (page) => /<dt>Waiting behind it<\/dt><dd>([^<]*)/.exec(section(page, "p-wkc-rest"))?.[1];
   assert.equal(behind(await drawTask(API131)), "nothing");
   assert.equal(behind(await drawTask(API131, { snapshot: partial })), "not known: the jobs in line were not read whole");
   const records = { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7700", { reason: null })] }) };
   for (const [what, snapshot] of [["the lanes", partial], ["the parks", { ...s, parkedUnreachable: "timeout" }]]) {
     for (const item of [gh("api", 77), gh("web", 1)]) {
       const page = await drawTask(item, { snapshot, records });
-      const now = section(page, "p-wt-ask");
+      const now = section(page, "p-wkc-ask");
       assert.ok(!/Nothing runs, waits or asks|No task by this reference/.test(now), `${what}, ${item}: ${now}`);
       assert.match(now, /could not be read/);
     }
   }
-  assert.match(section(await drawTask(gh("api", 77), { snapshot: partial, records }), "p-wt-props"), /<dt>Status<\/dt><dd>Not known: the board was not read whole<\/dd>/);
+  assert.match(section(await drawTask(gh("api", 77), { snapshot: partial, records }), "p-wkc-done"), /You<\/b><span class="sr">later:<\/span>(?:<[^>]*>)*\s*not known/);
   // Whether a draft stands.
   const unavailable = { read: async () => ({ state: "unavailable", partial: true, rows: [], rules: [] }) };
-  for (const role of ["operator", "viewer"]) assert.match(section(await drawTask(gh("api", 152), { ...only(DRAFTED), drafts: unavailable, role }), "p-wt-states"), /Not known whether a draft stands/, role);
+  for (const role of ["operator", "viewer"]) assert.match(section(await drawTask(gh("api", 152), { ...only(DRAFTED), drafts: unavailable, role }), "p-wkc-states"), /Not known whether a draft stands/, role);
   assert.ok(!(await drawTask(gh("api", 152), { ...only(DRAFTED), drafts: answerer([]) })).includes("whether a draft stands"));
   // The run page of the run that asked names the same jobs, off the same read; one not read says so, and one nobody asked for nothing.
   const { renderPage } = pages;
@@ -607,10 +596,10 @@ test("the page of a run that waits on a person reads what its task's does: the w
 test("an agent's copy says what it holds: a request being answered is not waiting for a person, and a record it does not carry is not a task that is not there", async () => {
   const answered = await inLine({ plan: PLAN });
   for (const live of [true, undefined]) {
-    const ask = section(await drawTask(API131, { ...answered, role: "agent", live }), "p-wt-ask");
+    const ask = section(await drawTask(API131, { ...answered, role: "agent", live }), "p-wkc-ask");
     assert.match(ask, /Being answered/);
     assert.ok(!ask.includes("A person decides this."), ask);
-    const gone = section(await drawTask(gh("api", 77), { role: "agent", live, records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7700")] }) } }), "p-wt-ask");
+    const gone = section(await drawTask(gh("api", 77), { role: "agent", live, records: { [gh("api", 77)]: recordOf(gh("api", 77), "api", { runs: [run("gh-7700")] }) } }), "p-wkc-ask");
     assert.ok(!gone.includes("No task by this reference"), gone);
     assert.match(gone, /Whether pi worked on it before is not in this copy of the page\./);
   }
@@ -619,8 +608,8 @@ test("an agent's copy says what it holds: a request being answered is not waitin
 test("its issue is one press away on its forge, for every role, in every lane", async () => {
   for (const [item, href] of [[API131, "https://github.com/acme/api/issues/131"], [gh("web", 520), "https://github.com/acme/web/issues/520"], [gh("web", 1), "https://github.com/acme/web/issues/1"]]) {
     for (const role of ["operator", "viewer"]) {
-      const head = section(await drawTask(item, { role }), "p-wt-head");
-      assert.ok(head.includes(`href="${href}" rel="noreferrer noopener" target="_blank"`) && head.includes("Open on GitHub"), `${role}: ${head.slice(0, 400)}`);
+      const page = await drawTask(item, { role }), rest = section(page, item === gh("web", 1) ? "p-wkc-ask" : "p-wkc-rest");
+      assert.ok(rest.includes(`href="${href}" rel="noreferrer noopener" target="_blank"`) && rest.includes("Open on GitHub"), `${role}: ${rest.slice(0, 400)}`);
     }
   }
 });
@@ -629,7 +618,7 @@ test("every form that holds a person's words is armed by the script alone, so wi
   const draft = (query) => drawTask(gh("api", 152), { ...only(DRAFTED), drafts: answerer([draftRow()], DRAFT), query });
   const drawn = [["a question", await drawTask(API131)], ["an approval", await drawTask(WEB415)], ["a question with no conversation", await drawTask(gh("api", 90), only(FRESH))], ["its draft", await draft("")], ["its draft, opened", await draft("draft=open")]];
   for (const [what, page] of drawn) {
-    const forms = section(page, "p-wt-ask").match(/<form class="act[^]*?<\/form>/g) ?? [];
+    const forms = section(page, "p-wkc-ask").match(/<form class="act[^]*?<\/form>/g) ?? [];
     const words = forms.filter((f) => /name="text"|answer-draft-drop/.test(f));
     assert.ok(words.length > 0, `${what}: ${forms.length} forms`);
     for (const f of words) assert.match(f, /<button [^>]*type="submit"[^>]* data-answerer-control disabled>|<fieldset data-answerer-control disabled>/, `${what}: ${f.slice(0, 120)}`);
@@ -674,19 +663,21 @@ test("a viewer reads a request's counts, its images among them, and never a word
   assert.equal(requestCountsText({ details: 1, images: 2, links: 1 }), "1 detail, 2 images, 1 link");
   assert.equal(requestCountsText(null), null);
   const page = await drawTask(API131, { role: "viewer", parked: [{ ...ASK, request: { ...ASK.request, images: 2 } }] });
-  assert.match(section(page, "p-wt-ask"), /2 blocks, 2 choices, 3 details, 2 images, 3 links/);
+  assert.match(section(page, "p-wkc-ask"), /2 blocks, 2 choices, 3 details, 2 images, 3 links/);
   assert.match(page, /<h1[^>]*>(?:<[^>]+>)*api#131/, "its heading is its reference");
 });
 
 test("a detail keeps the line breaks pi wrote, as text", async () => {
-  const ask = section(await drawTask(API131), "p-wt-ask");
+  const ask = section(await drawTask(API131), "p-wkc-ask");
   assert.match(ask, /Should the limit be per key or per account\?\n\nlee wrote this on 30 Nov\./);
   assert.match(ask, /in this run\.\nPer account: about 40 lines/);
 });
 
 // ---- how a request is written ------------------------------------------------------------------------------------------------------------------
 
-test("What pi may send says the contract's own bounds and refusals", () => {
+test("What pi may send, in the documentation, says the contract's own bounds and refusals", () => {
+  const table = (title) => docsTable("questions.md", title);
+  const [REQUEST_PARTS, REQUEST_FIELDS, REQUEST_GOES] = ["Each part of a request", "What pi may send", "Where each part goes"].map(table);
   const ctx = { kind: "approval", forge: { kind: "github", host: "github.com" } };
   const good = { priority: "high", summary: "x" };
   const says = Object.fromEntries(REQUEST_FIELDS.map(([field, , refusal]) => [field, refusal]));
@@ -710,17 +701,9 @@ test("What pi may send says the contract's own bounds and refusals", () => {
   assert.ok(changed.includes(says.changed), `${says.changed} in ${JSON.stringify(changed)}`);
   assert.deepEqual([REQUEST_PARTS, REQUEST_GOES].map((rows) => rows.some(([part]) => part === "What changed")), [true, true]);
   // Issue #1470: a To do is a part of its own in all three, and what a person reports of it.
-  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-2).map(([part]) => part)], [16, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
+  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-3, -1).map(([part]) => part)], [16, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
   for (const row of REQUEST_GOES) assert.equal(row.length, 5);
-  assert.equal(ANSWER_JOURNEY.length, 6);
-});
-
-test("the steps of an answer speak to the person who answers, and to a viewer of them", async () => {
-  const operator = section(await drawTask(API131), "p-wt-journey");
-  for (const said of ["It reaches you", "You answer", "You confirm it"]) assert.ok(operator.includes(said), said);
-  const viewer = section(await drawTask(API131, { role: "viewer" }), "p-wt-journey");
-  for (const said of ["It reaches a person", "A person answers", "An operator confirms it", "pi goes on"]) assert.ok(viewer.includes(said), said);
-  for (const told of ["reaches you", "You answer", "You open it", "You preview it", "You confirm it", "your own words", "Your Confirm"]) assert.ok(!viewer.includes(told), told);
+  assert.equal(table("How an answer travels").length, 6);
 });
 
 // ---- the run page draws the same --------------------------------------------------------------------------------------------------------------------
@@ -739,4 +722,18 @@ test("the request a run waits on, from its own page's data: its record, the ques
   assert.equal(requestOfRun(asked).question.mode, "fresh", "a question asked without a conversation waits on its record");
   assert.equal(requestOfRun({ ...asked, question: { question: { ...fresh.question, askedRunId: "gh-later" } } }), null, "a later run asks it now");
   assert.equal(requestOfRun({ ...asked, question: { question: { ...fresh.question, state: "claimed" } } }), null);
+});
+
+test("what pi read and found is an operator's page's alone: no viewer sees it from a shared load, and no chat is given it", async () => {
+  const texts = { ...TEXTS, [ASK.question.id]: { ...TEXTS[ASK.question.id], request: { ...TEXTS[ASK.question.id].request, read: [{ path: "src/READ-PATH.ts", found: "READ-FOUND" }] } } };
+  const opts = { fleet: (s) => taskFleet(s, { texts }) };
+  const page = await drawTask(API131, opts);
+  assert.ok(page.includes("src/READ-PATH.ts") && page.includes("READ-FOUND"));
+  const live = await taskData(API131, { ...opts, live: true });
+  assert.match(JSON.stringify(live.data), /READ-FOUND/, "the shared load holds it for its operators");
+  for (const role of ["viewer", "agent"]) assert.doesNotMatch(JSON.stringify(await pages.pagePanels("task", { query: live.query, session: { name: "x", role }, data: live.data, readOnly: false })), /READ-/, role);
+  const s = await tasksSnapshot({ parked: [ASK] });
+  const chat = await pageForChat({ path: hrefOf("task", { item: API131 }) }, { pages, pageDeps: { fleet: opts.fleet(s), now: () => TASKS_NOW } }, { role: "operator", person: "ops" });
+  assert.equal(chat.page, "task");
+  assert.doesNotMatch(JSON.stringify(chat), /READ-/);
 });

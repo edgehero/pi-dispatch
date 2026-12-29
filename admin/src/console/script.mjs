@@ -869,11 +869,11 @@ export const CONSOLE_SCRIPT = `"use strict";
       try { localTimes(document); } catch (e) { /* they change with the next look */ }
     });
   }
-  // The person menu (issue #1356, the WorkShell card): a <details> at the sidebar's foot that opens in the page's flow,
-  // so it needs no placing. Escape closes it and gives the keyboard back to its summary; a click elsewhere, or Tab past
-  // its last item, closes it, so an open menu the reader has left never stays open with nothing to say so.
-  var menu = typeof document.querySelector === "function" ? document.querySelector("details.wf-menu") : null;
-  if (menu && typeof menu.contains === "function") {
+  // The person menu (issue #1356, the WorkShell card), a <details> at the sidebar's foot that opens in the page's flow, and the
+  // phone bar's Menu (issue #1706). Escape closes the open one and gives the keyboard back to its summary; a click elsewhere, or Tab
+  // past its last item, closes it, so an open menu the reader has left never stays open with nothing to say so.
+  [].slice.call(typeof document.querySelectorAll === "function" ? document.querySelectorAll("details.wf-menu") : []).forEach(function (menu) {
+    if (typeof menu.contains !== "function") return;
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape" || !menu.open) return;
       var inside = menu.contains(document.activeElement);
@@ -889,7 +889,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (typeof menu.addEventListener === "function") menu.addEventListener("focusout", function (e) {
       if (menu.open && e && e.relatedTarget && !menu.contains(e.relatedTarget)) menu.open = false;
     });
-  }
+  });
   // The ? of a card's head (issue #1325, kit.mjs tip): a <details> that opens without this script. Escape closes the open one
   // and gives the keyboard back to its ?; a press elsewhere, or Tab past its link, closes it. A press on its own words moves the
   // focus to the nearest thing around it that takes one (<main>), and in WebKit so does a press on its link, before the click
@@ -1521,7 +1521,7 @@ ${FIT_JS}
   // page's top. The skeleton's title, else a bar's heading, else the results banner's; a heading is no control, so it
   // is made focusable by script alone (tabindex -1) and never enters the tab order. The scroll is slotInView's.
   function focusTitle() {
-    var t = inSlot("[data-slot-title]") || inSlot(".confirm__h") || inSlot(".banner__t");
+    var t = inSlot("[data-slot-title]") || inSlot(".pv > h2") || inSlot(".confirm__h") || inSlot(".banner__t");
     if (!t || typeof t.focus !== "function") return;
     if (typeof t.hasAttribute === "function" && typeof t.setAttribute === "function" && !t.hasAttribute("tabindex")) t.setAttribute("tabindex", "-1");
     try { t.focus({ preventScroll: true }); } catch (e) { /* focus stays where it was */ }
@@ -1543,7 +1543,7 @@ ${FIT_JS}
   // that fits shows whole, and one taller than the window (or than the chat's log) shows its foot: what a person presses
   // is in view whatever is said above it, in any font, and the rest is a scroll up.
   function slotInView() {
-    var parts = [slot, inSlot(".confirm__act")];
+    var parts = [slot, inSlot(".pv-b, .confirm__act")];
     for (var i = 0; i < parts.length; i++) if (parts[i] && typeof parts[i].scrollIntoView === "function") {
       try { parts[i].scrollIntoView({ block: "nearest" }); } catch (e) { /* the page stays where it is */ }
     }
@@ -1674,7 +1674,7 @@ ${FIT_JS}
     var anchor = at || slotAnchor(form);
     if (above && typeof above.before === "function") above.before(slot);
     else if (typeof anchor.after === "function") anchor.after(slot);
-    askedBy(above ? closestOf(form, "[data-slot-here]") : null);
+    askedBy(above ? closestOf(form, "[data-slot-here]") || closestOf(form, "li") : null);
     slotQuiet = quiet === true;
     slot.hidden = slotQuiet;
     pageReset(false);
@@ -1730,7 +1730,7 @@ ${FIT_JS}
   }
   // The bar's line for such a press, over its buttons.
   function unsaidBy() {
-    var act = inSlot(".confirm__act");
+    var act = inSlot(".pv-b, .confirm__act");
     if (!act || typeof act.before !== "function") return;
     var line = document.createElement("p");
     line.className = "confirm__note";
@@ -2174,6 +2174,7 @@ ${FIT_JS}
     var keep = focusIn(el);
     var places = placesIn(el);
     var folds = foldsIn(el);
+    var boxes = boxesIn(el);
     // Issue #1360: an ended run's page that turns into one at work again. Its transcript was a closed fold under What pi did, and
     // is now the page's Live part, whose summary is hidden while it is open: opened once, as this swap empties What pi did.
     var again = el.id === "p-wr-did" && !!el.firstChild && !markup ? document.getElementById("transcript") : null;
@@ -2182,6 +2183,7 @@ ${FIT_JS}
       el.innerHTML = markup;
       // First of all, so whatever below looks at where a thing is finds it where the reader had it.
       keepFolds(el, folds);
+      keepBoxes(el, boxes);
       try { fillRunLog(el); } catch (e) { /* the raw log's box stays empty until it is asked for again */ }
       keepPlaces(el, places);
       // This panel's fresh server state is authoritative (including expiry/not-kept reasons). A previous entry's
@@ -2196,7 +2198,6 @@ ${FIT_JS}
       try { loadFrames(el); allViewNumbers(); } catch (e) { /* the swapped panel's frames stay empty */ }
       if (el.id === "p-wn-next") { newTaskEnded(); newTaskReadings(); }
       if (el.id === "p-wn-pi") newTaskDrafted(true);
-      if (el.id === "p-wh-new") homeHint();
       tickMarks(el);
     });
     if (keep) keepFocus(el, keep);
@@ -2226,15 +2227,17 @@ ${FIT_JS}
     return null;
   }
   // And in the side panel, whose update a minute's passing is enough for, the folds as the reader left them: More about a
-  // question, Under the hood. So too in a task's own page (p-wt-) and wherever a request stands whole (.ny__acc: the run
-  // page draws the same one). There alone: elsewhere a fold's state can be the server's to say.
+  // question, Under the hood. So too in a task's own page (p-wkc-), on Tasks (p-wtc-) and wherever a request stands whole (.rq, and
+  // .ny__acc on the run page). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    if (typeof el.closest !== "function" || !(el.closest(".wf-panel") || String(el.id).indexOf("p-wt-") === 0 || el.querySelector(".ny__acc") || el.querySelector("[data-live-fold]"))) return out;
-    var folds = el.querySelectorAll("details.wf-fold");
+    // A line that opens (.ways__d) and a head's own menu (.hm, issue #1706) are always the reader's, on any page.
+    var lines = el.querySelectorAll("details.ways__d, details.hm");
+    var scoped = typeof el.closest === "function" && (el.closest(".wf-panel") || /^p-(?:wt|wkc|wtc)-/.test(String(el.id)) || el.querySelector(".ny__acc, .rq") || el.querySelector("[data-live-fold]"));
+    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm") : lines;
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
-      var title = folds[i].querySelector("summary b");
+      var title = folds[i].querySelector("summary b") || folds[i].querySelector("summary");
       var name = title ? String(title.textContent) : "";
       seen[name] = (seen[name] || 0) + 1;
       out.push({ fold: folds[i], name: name, nth: seen[name], open: folds[i].hasAttribute("open") });
@@ -2248,6 +2251,17 @@ ${FIT_JS}
       if (before[j].open) now[i].fold.setAttribute("open", "");
       else now[i].fold.removeAttribute("open");
     }
+  }
+  // And a lane folded or opened on a phone (issue #1706), whose box is a press and nothing half made: as the reader left it.
+  function boxesIn(el) {
+    var out = Object.create(null);
+    var boxes = el.querySelectorAll("input[data-fold]");
+    for (var i = 0; i < boxes.length; i++) out[boxes[i].getAttribute("data-fold")] = boxes[i].checked;
+    return out;
+  }
+  function keepBoxes(el, before) {
+    var boxes = el.querySelectorAll("input[data-fold]");
+    for (var i = 0; i < boxes.length; i++) if (typeof before[boxes[i].getAttribute("data-fold")] === "boolean") boxes[i].checked = before[boxes[i].getAttribute("data-fold")];
   }
   function keepPlaces(el, places) {
     for (var i = 0; i < places.length; i++) {
@@ -4368,7 +4382,7 @@ ${FIT_JS}
     var from = ev.target;
     if (!from || !from.matches || !from.matches("form[data-new-task-from]")) return;
     ev.preventDefault();
-    var words = from.querySelector("textarea");
+    var words = from.querySelector("[data-nt-said]");
     var of = from.querySelector('select[name="project"]');
     if (words && words.value.trim() !== "" && !newTaskKeep({ body: words.value.trim() })) {
       words.setCustomValidity("This browser keeps nothing for this tab, so the sentence cannot go along. Open New task and write it there.");
@@ -4407,7 +4421,7 @@ ${FIT_JS}
       return;
     }
     var chip = t.closest("[data-new-task-words]");
-    var home = document.querySelector("form[data-new-task-from] textarea");
+    var home = document.querySelector("form[data-new-task-from] [data-nt-said]");
     if (!chip || !home || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
     ev.preventDefault();
     home.value = chip.getAttribute("data-new-task-words") + home.value.trim();
@@ -4577,7 +4591,7 @@ ${FIT_JS}
   function pageAgain(ready) { if (pageCareful && (pageWaiting || ready === true) && pageOpenBar(slotGen)) pageWait(); }
   function pageNote(text) {
     var line = inSlot("[data-page-said]");
-    var act = inSlot(".confirm__act");
+    var act = inSlot(".pv-b, .confirm__act");
     if (!line && act && typeof act.before === "function") {
       line = document.createElement("p");
       line.className = "confirm__note";
@@ -5293,7 +5307,7 @@ ${FIT_JS}
     if (mainEl && mainEl.classList) mainEl.classList.remove("stale");
     unnote("stale");
   }
-  if (live && typeof EventSource === "function") {
+  function openStream() {
     var query = document.body.getAttribute("data-query") || "";
     es = new EventSource("/api/events?page=" + encodeURIComponent(live) + (query ? "&" + query : "") + personQuery);
     es.addEventListener("open", function () {
@@ -5364,6 +5378,46 @@ ${FIT_JS}
     });
     es.addEventListener("end", streamEnded);
   }
+  if (live && typeof EventSource === "function") openStream();
+  // ---- a search that narrows the page as it is typed (issue #1706) ----
+  // The same address the words' own link has, asked for a moment after the last key: its panels replace the ones here by the rule a live
+  // update has (one with an answer half written in it is held, and says so), and the page's own stream goes on under that address. Enter
+  // is the form's own: the same words looked for everywhere.
+  var narrowTimer = null;
+  var narrowTurn = 0;
+  function narrowTo(words) {
+    var to = new URL(window.location.href);
+    ["q", "pick", "part", "all", "kind", "do"].forEach(function (name) { to.searchParams.delete(name); });
+    if (words !== "") to.searchParams.set("q", words);
+    var path = to.pathname + to.search;
+    var turn = ++narrowTurn;
+    fetch(path, { cache: "no-store", credentials: "same-origin", headers: { accept: "text/html" } }).then(function (res) {
+      return res.ok && !res.redirected ? res.text() : null;
+    }).then(function (text) {
+      if (text === null || turn !== narrowTurn) return;
+      var next = new DOMParser().parseFromString(text, "text/html");
+      if (next.body.getAttribute("data-live") !== live) return;
+      var panels = document.querySelectorAll("section[data-panel]");
+      for (var i = 0; i < panels.length; i++) {
+        var from = next.getElementById(panels[i].id);
+        if (!from) continue;
+        if (inUse(panels[i])) hold(panels[i], from.innerHTML);
+        else swapPanel(panels[i], from.innerHTML);
+      }
+      var row = document.querySelector("[data-narrow]");
+      var rowNow = next.querySelector("[data-narrow]");
+      if (row && rowNow) row.innerHTML = rowNow.innerHTML;
+      document.body.setAttribute("data-query", next.body.getAttribute("data-query") || "");
+      window.history.replaceState(null, "", path);
+      if (es) { es.close(); openStream(); }
+    }).catch(function () { /* the page stays as it is, and Enter still looks */ });
+  }
+  if (live && typeof fetch === "function" && typeof DOMParser === "function") document.addEventListener("input", function (ev) {
+    var box = ev.target;
+    if (!box || !box.form || !box.form.hasAttribute("data-narrow-by")) return;
+    if (narrowTimer !== null) clearTimeout(narrowTimer);
+    narrowTimer = setTimeout(function () { narrowTimer = null; narrowTo(String(box.value).trim()); }, 300);
+  });
   // ---- a run's raw log (issue #1360): asked for on a click, once, and never kept by the browser ----
   // The answer is text of a stranger's making: it is written as text, never as markup. An update of the panel draws an empty
   // box again, so what was read is written back into it.

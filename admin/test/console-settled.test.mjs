@@ -9,24 +9,28 @@ import { TASK_PAGE_WORDS } from "../src/console/panels/task.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM, drawProject } from "./helpers/settled-goldens.mjs";
 import { QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
 import { ASK, drawTask, gh, only, taskData, taskFleet } from "./helpers/task-page-goldens.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 
 // What is settled on a task (issue #1568, REQ-SETTLED-ANSWERS, the WorkQuestions card): who reads which part of it on the task's
 // page, what its button posts, and what a person reads of a question that is asked again.
 
-const part = (page, id) => { const at = page.indexOf(`<section id="${id}"`); assert.ok(at >= 0, `the page has ${id}`); return page.slice(at, page.indexOf("</section>", at)); };
+const part = (page, id) => { const cut = panelOf(page, id); assert.ok(cut !== "", `the page has ${id}`); return cut; };
 const text = (html) => html.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
-const settledOf = async (state) => part(await SETTLED_DRAW[state](), "p-wt-settled");
+// What is settled is a line of The rest of it: from its own fold to the next.
+const foldOf = (html) => { const at = html.indexOf('id="task-settled"'); assert.ok(at >= 0, "the page has the line"); const from = html.lastIndexOf("<li", at); const to = html.indexOf('id="task-facts"', at); return html.slice(from, to < 0 ? undefined : html.lastIndexOf("<li", to)); };
+const listOf = (html) => html.slice(html.indexOf('<ul class="wq-check">'));
+const settledOf = async (state) => foldOf(part(await SETTLED_DRAW[state](), "p-wkc-rest"));
 const withSettled = (got) => (s) => taskFleet(s, { over: { settledAnswers: { read: async (item) => { assert.equal(item, SETTLED_ITEM); return got; } } } });
 
 test("an operator reads each question with its answer and when it was given, the newest first and a set's in its own order, with a button for each", async () => {
   const html = await settledOf("task-settled.operator");
   assert.match(text(html), /^What is settled 4 answers Later runs and reviews of this task work by these answers\./);
-  const rows = [...html.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
+  const rows = [...listOf(html).matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
   assert.deepEqual(rows.map((r) => /<b>([^]*?)<\/b>/.exec(r)[1]), ["Per API key (per-key)", "Refuse and say when (refuse)", "On 1 Feb, with a mail to customers first", "Replace it. An empty table says nothing."]);
   assert.deepEqual(rows.map((r) => [/data-action="([^"]+)"/.exec(r)[1], /name="item" value="([^"]+)"/.exec(r)[1], /name="id" value="([^"]+)"/.exec(r)[1]]), [SETTLED[1], SETTLED[2], SETTLED[3], SETTLED[0]].map((e) => ["settled-drop", SETTLED_ITEM, e.id]));
   const many = await settledOf("task-settled-long.operator");
   assert.match(text(many), /11 answers/);
-  assert.equal((many.split("<details")[0].match(/<li>/g) ?? []).length, 1, "the newest is long, and its whole answer is folded under it");
+  assert.equal((listOf(many).split("<details")[0].match(/<li>/g) ?? []).length, 1, "the newest is long, and its whole answer is folded under it");
   assert.match(many, new RegExp(`W{279}…</b>[^]*The whole answer[^]*W{900}`));
   assert.match(many, /Earlier answers<\/b><span>3<\/span>/);
 });
@@ -59,31 +63,31 @@ test("a person's words and pi's are escaped wherever they stand", async () => {
 });
 
 test("a question asked again says what changed since, first of its facts and beside the question of a set, and a viewer reads neither", async () => {
-  const again = part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wt-ask");
-  assert.match(again, /<dl class="ny__f"><div><dt>What changed<\/dt><dd>sam wrote on the issue[^<]*<span class="ny__who">· the agent<\/span>/);
-  assert.match(part(await SETTLED_DRAW["task-set-changed.operator"](), "p-wt-ask"), /What does the export limit count\?<\/h3>[^]*<b>What changed<\/b> sam wrote on the issue[^]*data-set-q="start"/);
+  const again = part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wkc-ask");
+  assert.match(again, /<b>What changed:?<\/b>:? sam wrote on the issue/);
+  assert.match(part(await SETTLED_DRAW["task-set-changed.operator"](), "p-wkc-ask"), /What does the export limit count\?<\/h3>[^]*<b>What changed<\/b> sam wrote on the issue[^]*data-set-q="start"/);
   assert.doesNotMatch(await SETTLED_DRAW["task-asked-again.viewer"](), /sam wrote on the issue/);
 });
 
 test("Submit says that the answers stay settled, and a set of one question has no such step", async () => {
-  assert.match(text(part(await QUESTION_SET_DRAW["task-set.operator"](), "p-wt-ask")), /Check your answers .*What stays settled Later runs and reviews of this task get these answers and can't ask them again\. .*Send 3 answers/);
+  assert.match(text(part(await QUESTION_SET_DRAW["task-set.operator"](), "p-wkc-ask")), /Check your answers .*What stays settled Later runs and reviews of this task get these answers and can't ask them again\. .*Send 3 answers/);
   assert.doesNotMatch(await QUESTION_SET_DRAW["task-set-one.operator"](), /What stays settled/);
 });
 
 test("the box that keeps the answers for the whole project is on Submit and on a single question, never ticked, names its project, and is not drawn for a task in none, for a decision, for a viewer or on a read-only console", async () => {
   const box = (words) => new RegExp(`<label class="wq-keep"><input type="checkbox" name="keep" data-sends="api"> ${words}</label>`);
-  const ask = async (state) => part(await QUESTION_SET_DRAW[state](), "p-wt-ask");
+  const ask = async (state) => part(await QUESTION_SET_DRAW[state](), "p-wkc-ask");
   assert.match(await ask("task-set.operator"), new RegExp(`What stays settled[^]*${box("Use them for other api tasks too").source}`));
   assert.match(await ask("task-set-one.operator"), box("Use it for other api tasks too"));
-  assert.match(part(await drawTask(gh("api", 131)), "p-wt-ask"), box("Use it for other api tasks too"));
-  assert.match(part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wt-ask"), box("Use it for other api tasks too"));
+  assert.match(part(await drawTask(gh("api", 131)), "p-wkc-ask"), box("Use it for other api tasks too"));
+  assert.match(part(await SETTLED_DRAW["task-asked-again.operator"](), "p-wkc-ask"), box("Use it for other api tasks too"));
   for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(await drawTask(gh("api", 131), opts), /name="keep"/, JSON.stringify(opts));
   assert.doesNotMatch(await drawTask(gh("web", 415)), /name="keep"/, "an approval is about one thing");
   const yes = await drawTask(gh("api", 131), only(ASK, { question: { ...ASK.question, options: "approve-decline", choiceKeys: undefined } }));
-  assert.match(part(yes, "p-wt-ask"), /Your answer/);
+  assert.match(part(yes, "p-wkc-ask"), /Your answer/);
   assert.doesNotMatch(yes, /name="keep"/, "and so is an approve or a decline");
   const main = await drawTask(gh("api", 131), only(ASK, { question: { ...ASK.question, main: "works" } }));
-  assert.match(part(main, "p-wt-ask"), /Your answer/);
+  assert.match(part(main, "p-wkc-ask"), /Your answer/);
   assert.doesNotMatch(main, /name="keep"/, "and what to do about main, which holds for this one time (#1581)");
   assert.doesNotMatch(await drawTask(gh("api", 131), only(ASK, { project: null })), /name="keep"/);
 });
@@ -102,8 +106,8 @@ test("a project's Settings list what is kept for all its tasks, with the task ea
   assert.doesNotMatch(await drawProject({ settled: [{ ...PROJECT_SETTLED[0], question: hostile, answer: hostile }] }), /<img src=x/);
   assert.equal(agentReadProjection({ projectSettled: { count: 3, answers: PROJECT_SETTLED } }).projectSettled, undefined);
   // On a task: how many more hold there, for a viewer too, leading to that list.
-  assert.match(part(await SETTLED_DRAW["task-settled-project.operator"](), "p-wt-settled"), /3 answers for <a class="link" href="\/projects\/web\/settings"|3 answers for <a class="link" href="[^"]*web[^"]*">the whole project web<\/a> hold here too\./);
-  assert.equal(text(part(await SETTLED_DRAW["task-settled-project-only.viewer"](), "p-wt-settled")), "What is settled 1 answer for the whole project web holds here too.");
+  assert.match(part(await SETTLED_DRAW["task-settled-project.operator"](), "p-wkc-rest"), /3 answers for <a class="link" href="\/projects\/web\/settings"|3 answers for <a class="link" href="[^"]*web[^"]*">the whole project web<\/a> hold here too\./);
+  assert.equal(text(await settledOf("task-settled-project-only.viewer")), "What is settled 1 answer of its project 1 answer for the whole project web holds here too.");
   assert.deepEqual([projectOfItem("github:acme/api#1", [{ id: "api", members: ["github:Acme/API"] }]), projectOfItem("gitlab:a/b!2", [{ id: "x", members: ["gitlab:a/b"] }]), projectOfItem("local:ops#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("local:gone#1", [{ id: "ops", members: ["/srv/ops"] }]), projectOfItem("github:acme/ap#1", undefined)], ["api", "x", "ops", null, null]);
 });
 

@@ -3,8 +3,9 @@ import { workAliasKey, workDueKey, workDueMember, workFactsKey } from "@edgehero
 import { agentReadProjection } from "../../src/agent-read.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { readWorkLanes } from "../../src/work-view.mjs";
+import { goalsDeps } from "./goal-reads.mjs";
 
-// Tasks (issue #1357, the WorkBoard card) in the states no seeded deployment holds at once: the card's own board with
+// Tasks (issue #1357, the WorkTasksCalm card) in the states no seeded deployment holds at once: the card's own board with
 // web#520 open, as an operator and a viewer read it; the list; nothing in flight; a filter that leaves none; a lane of many
 // tasks with the longest names and titles; every way a pull request needs a person; a task in line opened; a task that
 // left the board; a read in part, none at all and no titles; a console that takes no changes. Each is drawn by the page's
@@ -181,26 +182,26 @@ export function tasksFleet(snapshot, { titles = TITLES, openers = {}, texts = TE
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
 
 /** The page's data, as a load for `role` reads it. */
-export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, answerer = null, findings = null, loginText = null, roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }) }, beside = {} } = {}) {
-  const parsed = parsePageQuery("tasks", new URLSearchParams(query));
+export async function tasksData({ snapshot = null, role = "operator", readOnly = false, query = "", fleet = null, record = RECORD, live = undefined, answerer = null, findings = null, loginText = null, goals = null, page = "tasks", roadmap = { placeOf: async (_project, item) => ({ lane: item === gh("web", 520) ? "now" : null }), waiting: async () => ({ rows: [] }) }, beside = {} } = {}) {
+  const parsed = parsePageQuery(page, new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot());
   const deps = {
     fleet: fleet ?? tasksFleet(s), now: () => TASKS_NOW, deployment: { folder: "pi-dispatch" },
     work: { ofItem: async (item) => (record === "unread" ? { unread: true } : record !== null && record.item === item ? { record } : { none: true, item }), ...(findings !== null && { findingsMany: async () => findings }) },
-    roadmap, ...(answerer === null ? {} : { answerer }), ...beside, ...(loginText === null ? {} : { loginText }),
+    roadmap, ...(answerer === null ? {} : { answerer }), ...beside, ...(loginText === null ? {} : { loginText }), ...(goals === null ? {} : { goals }),
   };
-  return { query: parsed.query, data: await loadPageData("tasks", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
+  return { query: parsed.query, data: await loadPageData(page, parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
 }
 
 /** The whole page for `role`, each panel it streams checked to be the page's own. */
 export async function drawTasks(opts = {}) {
-  const { role = "operator", readOnly = false } = opts;
+  const { role = "operator", readOnly = false, page: name = "tasks" } = opts;
   const { query, data } = await tasksData(opts);
   const ctx = { query, session: SESSIONS[role], data: role === "agent" && opts.live === true ? agentReadProjection(data) : data, readOnly, theme: null, flash: null, maxStreams: 4 };
-  const page = await renderPage("tasks", ctx);
+  const page = await renderPage(name, ctx);
   assert.equal(page.status, 200);
-  for (const { id, html } of await pagePanels("tasks", ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${html}</`), `tasks: panel ${id}`);
+  for (const { id, html } of await pagePanels(name, ctx)) assert.ok(String(page.html).includes(`id="${id}" data-panel>${html}</`), `${name}: panel ${id}`);
   return String(page.html);
 }
 
@@ -253,7 +254,7 @@ export const followedSnapshot = () => tasksSnapshot({ list: FOLLOWED, running: [
 const followedTitles = Object.freeze(Object.fromEntries(FOLLOWED.map((f, i) => [f.item, `Red change ${i + 1}`])));
 
 /**
- * Issue #1310: a second agent's review on the cards (the WorkBoard card's p-wb-review), by the label automation's own review: its review
+ * Issue #1310: a second agent's review on the cards (the WorkTasksCalm card's p-wb-review), by the label automation's own review: its review
  * next once its checks passed, its findings sent back as round 1 of 3, the same findings twice to a person, an approval with
  * findings, and an older job image's word alone. What it found is the board's read, an operator's alone.
  */
@@ -320,11 +321,33 @@ const drawNoStep = async (over) => {
   const s = await tasksSnapshot({ running: CARD_ACTIVE.map((r) => (r.jobId === "gh-91c3" ? r : { ...r, startedAt: ago(171 * MIN) })) });
   return drawTasks({ snapshot: s, fleet: noStepFleet(s), record: { ...RECORD, runs: RECORD.runs.map((r) => ({ ...r, endedAt: ago(200 * MIN) })) }, ...over });
 };
+/** Goals over the card's board (issue #1706): two that end on a day and one that does not, with the question and the approval among what holds them up. */
+const goalId = (n) => `g${String(n).padStart(12, "0")}`;
+export const goalDay = (n) => new Date(TASKS_NOW + n * 86_400_000).toISOString().slice(0, 10);
+const goalRow = (n, name, day, more = {}) => ({ v: 1, id: goalId(n), name, ...(day !== null && { day: goalDay(day) }), helps: [], projects: [], parts: [], made: { at: ago(20 * 24 * 60 * MIN), by: "sam", role: "person" }, ...more });
+export const TASK_GOALS = Object.freeze({
+  now: TASKS_NOW, projects: PROJECTS.map((id) => ({ id, members: [`github:acme/${id}`], roadmap: { mode: "keep" } })),
+  roadmaps: Object.fromEntries([["api", [131, 163, 165, 168]], ["web", [415, 516, 520, 521]], ["billing", [261]]].map(([repo, now]) => [repo, {
+    current: { roadmap: { version: 1, project: repo, lanes: { now: now.map((n) => gh(repo, n)), next: [], later: [], notPlanned: [] }, why: {}, forecast: {}, waits: {}, dependsOn: {} } },
+    facts: { at: new Date(TASKS_NOW).toISOString(), cut: false, repos: [{ member: `github:acme/${repo}`, state: "read", done: "read" }], done: [], items: now.map((n) => ({ ref: gh(repo, n), member: `github:acme/${repo}`, kind: "issue", draft: false, updatedAt: ago(60 * MIN), blockedBy: [] })) },
+  }])),
+  goals: [goalRow(1, "Exports are stable", 16, { helps: [goalId(3)] }), goalRow(2, "Invoices are right", 30, { helps: [goalId(3)] }), goalRow(3, "Billing launch", null)],
+  set: Object.fromEntries([[gh("api", 131), 1], [gh("api", 163), 1], [gh("web", 520), 1], [gh("api", 165), 1], [gh("api", 168), 1], [gh("billing", 261), 2], [gh("web", 415), 2], [gh("web", 516), 2], [gh("web", 521), 3]].map(([item, n]) => [item, { goal: goalId(n), by: "sam", role: "person", at: ago(60 * MIN) }])),
+  holds: [{ id: QUESTION_ID, kind: "question", item: gh("api", 131), at: ago(26 * MIN), line: "Per API key, or per account?" }, { id: APPROVAL_ID, kind: "approval", item: gh("web", 415), at: ago(12 * MIN), line: "Raise the limit?" }],
+});
+
 export const TASKS_DRAW = Object.freeze({
   "tasks-no-step.operator": () => drawNoStep({ query: open520 }),
   "tasks-no-step.viewer": () => drawNoStep({ role: "viewer", query: "view=list" }),
   "tasks-open.operator": () => drawTasks({ query: open520 }),
   "tasks-open.viewer": () => drawTasks({ role: "viewer", query: open520 }),
+  // Issue #1706: with goals: a card names the one that ends first, the filter and the bars name them all, and one of them alone.
+  "overview-goals.operator": () => drawTasks({ page: "overview", goals: goalsDeps(TASK_GOALS) }), "overview-goals.viewer": () => drawTasks({ page: "overview", role: "viewer", goals: goalsDeps(TASK_GOALS) }),
+  "overview-goals-late.operator": () => drawTasks({ page: "overview", goals: goalsDeps({ ...TASK_GOALS, goals: TASK_GOALS.goals.map((g, i) => (i === 0 ? { ...g, day: goalDay(-3) } : g)) }) }),
+  "overview-goals-read-only.operator": () => drawTasks({ page: "overview", readOnly: true, goals: goalsDeps(TASK_GOALS) }),
+  "tasks-goals.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS) }), "tasks-goals.viewer": () => drawTasks({ role: "viewer", goals: goalsDeps(TASK_GOALS) }),
+  "tasks-goal.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: `goal=${TASK_GOALS.goals[0].id}` }), "tasks-goal-none.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: "goal=none" }),
+  "tasks-goals-search.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: "q=export" }), "tasks-project.operator": () => drawTasks({ query: "project=web" }),
   "tasks-list.operator": () => drawTasks({ query: "view=list" }),
   "tasks-list.viewer": () => drawTasks({ role: "viewer", query: "view=list" }),
   "tasks-done.operator": () => drawTasks({ query: "all=done" }),

@@ -27,7 +27,7 @@ import { goalDays, goalOnGantt, goalsOfProject } from "../goal-part.mjs";
 import { councilHref, councilViewerText, councilWhy } from "../council-part.mjs";
 import { councilFlagged, councilStands } from "../../council-view.mjs";
 import { NEED_FLAGGED, itemMark } from "../needs-you.mjs";
-import { HOME_LANES } from "./home.mjs";
+import { HOME_LANES } from "./frame.mjs";
 import { fromPlanTag, roadmapPlans } from "./goal.mjs";
 import { decisionsOpenOf, goalDecisionsOf } from "./goal-decisions.mjs";
 import { NOT_YET, forPersons, itsCouncilLink, withItsCouncil } from "./project-list-parts.mjs";

@@ -128,7 +128,7 @@ export function goalsPiTips(view) {
   if (view.query?.form === "proposed") { /* nothing twice */ } else if (open !== null && open.fits) {
     const [head, ...more] = suggestions(view, open, words);
     parts.push(html`<div class="ask1"><p class="ask1__s">${head.head}</p>${(head.tags ?? []).length === 0 ? null : html`<p class="ask1__w">${head.tags.map(([id, n]) => html`${projectTag(id, view.data.snapshot)} ${count(n)} `)}</p>`}<div class="tk__acts">${ui.btn({ href: at(view, "proposed"), kind: ["sm"], label: W.look })}${act("goals-leave", W.leave, { hidden: [["draft", open.id]], kind: ["sm", "ghost"], atOnce: true })}</div></div>`);
-    if (more.length > 0) parts.push(html`<ul class="cl">${more.slice(0, 3).map((row) => html`<li><a href="${at(view, "proposed")}">${ui.icon(row.mark, { size: "sm" })}<span>${row.head}</span></a></li>`)}</ul>${more.length > 3 ? html`<a class="cl-more" href="${at(view, "proposed")}">${count(more.length - 3)} more</a>` : null}`);
+    if (more.length > 0) parts.push(html`${ui.lineList(more.slice(0, 3).map((row) => ({ mark: row.mark, title: row.head, href: at(view, "proposed") })))}${more.length > 3 ? html`<a class="cl-more" href="${at(view, "proposed")}">${count(more.length - 3)} more</a>` : null}`);
   } else if (open !== null && !inHand) parts.push(tile(W.old, W.oldSay, { acts: act("goals-organise", W.again) }));
   parts.push(...didLines(view, facts, words));
   const shown = parts.filter((p) => p !== null);

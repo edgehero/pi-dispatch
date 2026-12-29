@@ -38,7 +38,7 @@ export {
   NO_WORKER_TEXT, STALE_BEATS_TEXT, REGISTRY_UNREAD_TEXT, COUNT_WINDOWS_UTC_TEXT, OVERVIEW_UNREAD_TEXT,
   NEEDS_EMPTY, WAITING_EMPTY, RUNNING_EMPTY, SPEND_EMPTY, HOSTS_EMPTY, WAITLISTS_CALM,
   FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NO_DOCTOR_TEXT, SPEND_HOURS_TEXT, OVERVIEW_LINKS,
-  NEEDS_ROWS_MAX, hostSkewText, waitingSentence, overviewHeadline, TIMELINE_HEADLINE,
+  hostSkewText, waitingSentence, overviewHeadline, TIMELINE_HEADLINE,
   spendTodayFacts, needsNotes,
   overviewTimeline
 } from "./panels/overview.mjs";
@@ -50,8 +50,7 @@ export {
 } from "./panels/run.mjs";
 export { chatSaidByState, requestLeads, runActs, runAttempt, runCouldRead, runHeadline, runJourney, runLiveFacts, runLiveProgress, runLiveTitle, runMergeGate, runRecovery, runRefused, runState, runStateOf, runTranscriptState, runViewer, runWorkspace, runWorkspaceState } from "./panels/run-live.mjs";
 export {
-  PARKED_QUESTION_WHERE, PARKED_ELSEWHERE_TITLE, PARKED_ANSWER_HINT, PARKED_ANSWERING,
-  PARKED_CHECK_UNREAD, PARKED_CHECK_SKIPPED, PARKED_CHECKS_MAX, parkedCheckRows, parkedChoiceIds, parkedApprovalIds, parkedResidentIds
+  PARKED_CHECKS_MAX, parkedCheckRows, parkedChoiceIds, parkedApprovalIds, parkedResidentIds
 } from "./panels/parked.mjs";
 export {
   INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, WHATIF_FLOW_RE

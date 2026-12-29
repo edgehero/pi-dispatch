@@ -125,7 +125,7 @@ test("a proposal shows no frame before that, and Adopt says the page's deciding 
   const said = (out) => out.summary.filter((l) => l.startsWith("It says Merge")).length;
   let asked = null;
   const with_ = await adopt(async (_project, _entry, how) => { asked = how; return html`<iframe class="vwc__if"></iframe>`; });
-  assert.deepEqual([String(with_.diff), said(with_), asked], ['<iframe class="vwc__if"></iframe>', 0, { words: ["Merge"], kept: false }]);
+  assert.deepEqual([String(with_.look), said(with_), asked], ['<iframe class="vwc__if"></iframe>', 0, { words: ["Merge"], kept: false }]);
   assert.equal(said(await adopt(null)), 1, "a tool's answer has no drawing");
   // What a person agrees to is the page: one that could not be drawn for them is not asked about, and a view of the console's own parts is.
   for (const none of [async () => null, async () => html`<p>The machines could not be read, so its page is not shown now.</p>`, async () => { throw new Error("late"); }]) assert.match((await adopt(none)).refusal, /the page could not be drawn for you to look at.*nothing was changed; try again/);

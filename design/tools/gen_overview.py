@@ -1,6 +1,6 @@
 """The old overview's parts on the Pulse kit: its cards (the four numbers, the residents' chips, the timeline, the caps,
 the waitlists and the hosts), which other old cards still draw with, and the console's timeline styles (HISTORY_CSS).
-Issue #1356: Home (WorkHome) replaced the overview's own three cards, which this module drew."""
+Issue #1356: Home (WorkHomeCalm) replaced the overview's own three cards, which this module drew."""
 import datetime
 import json
 from pulse import *
@@ -282,6 +282,6 @@ CAPS = [("Jobs", "today", 25/40), ("Jobs", "week", 99/200), ("Jobs", "month", 16
 OVERVIEW_LOCAL_CSS += RESIDENTS_CSS
 
 if __name__ == "__main__":
-    # Issue #1356: Home (WorkHome) replaced the overview's three cards, which this module drew. Its parts stay for the
+    # Issue #1356: Home (WorkHomeCalm) replaced the overview's three cards, which this module drew. Its parts stay for the
     # Components cards and the Timeline that draw with them, and its HISTORY_CSS for the console's timeline.
     print("overview parts: no card of their own")

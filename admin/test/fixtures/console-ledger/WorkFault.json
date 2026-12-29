@@ -1,7 +1,7 @@
 {
   "card": "WorkFault",
   "pr": 1580,
-  "words": "6cf00009bf2013301dff2a944ecfb55d906bd7354e1aedfa9fc1126419af9e30",
+  "words": "89d28123de768c984326d910093098f43ba9f37295f2af1f7ef1fea79e40937b",
   "elements": [
     {"el":"p-wfl-ask","kind":"panel","status":"new","source":"admin/src/console/panels/fault.mjs#faultAsk","golden":["panels/fault-night.operator"],"shows":["One fault, one request","Every job on mini1 stops for the same fault","What they share","What it cost","Let jobs go on"]},
     {"el":"p-wfl-night","kind":"panel","status":"new","source":"admin/src/console/panels/fault.mjs#faultNight","golden":["panels/fault-night.operator","panels/fault-night.viewer"],"shows":["what pi-dispatch did by itself","3 in a row: one fault."],"reason":"Titled What happened, since a fault may be of any hour. That a task went to another machine is not recorded, so no row says it."},
@@ -23,7 +23,7 @@
     {"el":"A plan is used up","kind":"state","status":"new","panel":"p-wfl-states","source":"admin/src/console/panels/fault.mjs#faultStates","golden":["panels/fault-night.operator"],"shows":["Not a request. Jobs wait until it resets, or a pool draws another model."]},
     {"el":"Nothing changed before it","kind":"state","status":"new","panel":"p-wfl-ask","source":"admin/src/console/panels/fault.mjs#faultAsk","golden":["panels/fault-quiet.operator"],"shows":["Nothing changed through pi-dispatch before it."]},
     {"el":"A secret can't be read","kind":"state","status":"new","panel":"p-wfl-ask","source":"admin/src/console/panels/fault.mjs#faultAsk","golden":["panels/fault-secret.operator"],"shows":["The doctor found it: The secrets profile vault does not answer","Open Secrets"]},
-    {"el":"Two faults at once","kind":"state","status":"new","panel":"p-wrq-needs","source":"admin/src/console/panels/fault.mjs#faultNeedItem","golden":["panels/parked-faults.operator","panels/parked-faults.viewer"],"shows":["One fault"],"reason":"A job that needs both waits for one and then for the other, so its line names one at a time."},
+    {"el":"Two faults at once","kind":"state","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/fault.mjs#faultNeedItem","golden":["panels/parked-faults.operator"],"shows":["mini1","tasks wait for one fault"],"reason":"A job that needs both waits for one and then for the other, so its line names one at a time."},
     {"el":"It is being tried","kind":"state","status":"new","panel":"p-wfl-night","source":"admin/src/console/panels/fault.mjs#faultNight","golden":["panels/fault-trying.operator"],"shows":["One job is trying it.","The others wait for how it ends."]},
     {"el":"It came back","kind":"state","status":"new","panel":"p-wfl-ask","source":"admin/src/console/panels/fault.mjs#faultAsk","golden":["panels/fault-back.operator"],"shows":["It came back: this request opened again 2 times within a day of being over."]},
     {"el":"A read-only console","kind":"state","status":"new","panel":"p-wfl-ask","source":"admin/src/console/panels/fault.mjs#faultAsk","golden":["panels/fault-night-readonly.operator"],"shows":["What it cost"]},

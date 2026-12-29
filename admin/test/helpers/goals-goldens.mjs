@@ -3,6 +3,8 @@
  * stands, what each needs and what is counted is what the worker's own rules make of them (`goal-reads.mjs`). What happened is written here as the store holds it.
  */
 import { GOAL_SWITCHES, aboutNow } from "@edgehero/pi-dispatch/goals-draft";
+import { askedNow, decisionsOf } from "@edgehero/pi-dispatch/roadmap-decisions";
+import { decisionsShown } from "../../src/roadmap-view.mjs";
 import { makeGoalsDraftService } from "../../src/goals-draft-view.mjs";
 import { goalRead, goalsDeps } from "./goal-reads.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps } from "./project-page-goldens.mjs";
@@ -88,14 +90,22 @@ export function piDeps(sample, { looks = [], on = {}, terms = {} } = {}) {
   const service = makeGoalsDraftService({ goals: { over: async (fn) => fn(read) }, now: () => PAGES_NOW, drafts: { all: async () => stood }, pi: { switches: async () => ({ ...GOAL_SWITCHES, ...on }) } });
   return { page: service.page, terms: () => ({ provider: "anthropic", model: "claude-x", capMicros: 400_000, needsMicros: 90_000, setting: "PI_GOALS_LOOK_COST_USD", noun: "look", ...terms }) };
 }
-/** The console over the sample: `more` in place of what the sample has, `told` other things that happened. */
-export async function goalDepsOf(more = {}, told = {}) {
+/** What billing's roadmap asks a person (issue #1706): one that holds up a task the launch needs, one of a task no goal needs, and one that holds up none. */
+export const DECIDE = Object.freeze([
+  { id: "D1", question: "Charge for exports at launch, or later?", why: "Charging at once needs a price page and a notice first.", choices: [{ label: "Free until March", effect: "The launch goes out without a price page" }, { label: "Charge from day one" }], suggested: "Free until March", unblocks: [gh("billing", 270)] },
+  { id: "D2", question: "Do we keep the old importer's files?", why: "They take 40 GB.", choices: [{ label: "Yes" }, { label: "No" }], unblocks: [gh("billing", 300)] },
+  { id: "D3", question: "Which date do we name in the mail?", why: "The mail goes out ten days before.", choices: [{ label: "15 January" }, { label: "No date yet" }], unblocks: [] },
+]);
+/** The console over the sample: `more` in place of what the sample has, `told` other things that happened, `decide` what billing's roadmap asks. */
+export async function goalDepsOf(more = {}, told = {}, decide = null) {
   const sample = { ...SAMPLE, ...more };
-  const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES });
+  const record = decide === null ? null : askedNow(decisionsOf(null), decide, { at: ago(0, 7), jobId: "repeat:roadmap-billing:1" });
+  const deps = await projectDeps({ projects: sample.projects, roadmaps: sample.roadmaps, titles: TITLES, ...(record !== null && { decisions: { rows: [{ project: "billing", open: decide.length, since: ago(0, 7) }] } }) });
+  if (record !== null) deps.roadmap = { ...deps.roadmap, decisions: async (ids) => ({ rows: ids.map((project) => ({ project, ...decisionsShown(record, { items: [] }) })) }) };
   const { pi = {}, ...said } = told;
   return { ...deps, goals: goalsDeps(sample, { events: EVENTS, slack: SLACK, ...said }), goalsDrafts: piDeps(sample, pi) };
 }
-export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, told)), ...rest }); }
+export async function drawGoals(name = "goals", { query = "", sample = {}, told = {}, decide = null, deps = null, ...rest } = {}) { return drawProjectPage(name, { query, deps: deps ?? (await goalDepsOf(sample, told, decide)), ...rest }); }
 const draw = (name, opts) => async () => { const got = await drawGoals(name, opts); if (got.status !== (opts?.status ?? 200)) throw new Error(`HTTP ${got.status}`); return got.html; };
 const both = (state, name, opts) => ({ [`${state}.operator`]: draw(name, opts), [`${state}.viewer`]: draw(name, { ...opts, role: "viewer" }) });
 const EMPTY = { goals: [], kept: {}, done: {}, set: {} };
@@ -114,6 +124,7 @@ export const GOALS_DRAW = Object.freeze({
   "goals-pi-failed.operator": draw("goals", { told: { pi: { looks: [lookOf({ state: "failed", why: "model", costMicros: 0 })] } } }), "goals-pi-short.operator": draw("goals", { query: "form=pi", told: { pi: { terms: { needsMicros: 900_000 } } } }),
   "goals-unread.operator": async () => (await drawGoals("goals", { deps: await down() })).html, "goals-newer.operator": draw("goals", { sample: { unread: ["g0000000000ff"] }, told: { events: [] } }), "goals-read-only.operator": draw("goals", { readOnly: true }),
   ...both("goal", "goal", { query: `id=${ID.exports}` }), "goal-top.operator": draw("goal", { query: `id=${ID.launch}` }), "goal-reached.operator": draw("goal", { query: `id=${ID.checkout}` }), "goal-late.operator": draw("goal", { query: `id=${ID.fast}` }),
+  ...both("goal-decide", "goal", { query: `id=${ID.launch}`, decide: DECIDE }),
   "goal-ended.operator": draw("goal", { query: `id=${ID.old}&form=end` }), "goal-no-day.operator": draw("goal", { query: `id=${ID.answers}&form=reached` }),
   ...Object.fromEntries(["change", "help", "task", "end"].map((form) => [`goal-${form}.operator`, draw("goal", { query: `id=${ID.exports}&form=${form}` })])),
   "goal-gone.operator": draw("goal", { query: "id=g00000000beef", status: 404 }),

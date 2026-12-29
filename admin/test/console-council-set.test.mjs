@@ -4,12 +4,13 @@ import { countCouncilRecord } from "../src/council-settings-view.mjs";
 import { councilAdvice, councilBeside, councilWhy, labelsOf, sayNoText, setAnswerText } from "../src/console/council-part.mjs";
 import { agentCouncil, councilKindOf } from "../src/council-view.mjs";
 import { CONVENTION, COUNCIL_NOW, drawCouncil, PRODUCT } from "./helpers/council-goldens.mjs";
+import { panelInner } from "./helpers/panel-of.mjs";
 import { answeredSet, COUNCIL_SET, COUNCIL_SET_DRAW, setRecord, SET_SETTLED, SET_SPLIT, SET_WORDS_ONE, SET_WOULD } from "./helpers/council-set-goldens.mjs";
 
 // A council of a set of questions (issues #1241 and #1566): what its page, its list and the form that answers the set say of each question, and to whom.
 
 const text = (html) => String(html).replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").replace(/ ([:;,.])/g, "$1");
-const said = (html, id) => text(new RegExp(`<section id="${id}" data-panel>(.*?)</section>`, "s").exec(html)?.[1] ?? "");
+const said = (html, id) => text(panelInner(html, id));
 const AGREE = [["per-key", "refuse", "launch"], ["per-key", "refuse", "launch"], ["per-key", "refuse", "launch"]];
 
 test("a set's page says each member's vote on each question, the reasons under its question, and which question the set fell short on", async () => {
@@ -43,12 +44,12 @@ test("anyone else reads a set's votes by their keys and its questions by their p
 
 test("what the council said stands beside each question as words, picks nothing and changes no suggestion; a set a member flagged shows none of it", async () => {
   const html = await COUNCIL_SET_DRAW["task-set-council.operator"]();
-  const ask = said(html, "p-wt-ask");
+  const ask = said(html, "p-wkc-ask");
   for (const words of ["The council 3 of 3 chose Per API key", "The council 2 of 3 chose Refuse and say when; the maintainer chose Queue the export", "The council 3 of 3 chose With the billing launch"]) assert.ok(ask.includes(words), words);
   // Nothing is suggested for the third question: the council's three votes leave its choice open and count for no answer.
   assert.ok(ask.includes("Start Yours to decide") && ask.includes("0 of 3 answered"));
   assert.ok(!/value="launch"[^>]* checked/.test(html), "a council's vote is not picked for a person");
-  assert.ok(said(await COUNCIL_SET_DRAW["task-set-council-words.operator"](), "p-wt-ask").includes("The council no vote: it has no named choices"));
+  assert.ok(said(await COUNCIL_SET_DRAW["task-set-council-words.operator"](), "p-wkc-ask").includes("The council no vote: it has no named choices"));
   const viewer = text(await COUNCIL_SET_DRAW["task-set-council.viewer"]());
   for (const word of ["The council 3 of 3", "per-key", "Per API key"]) assert.ok(!viewer.includes(word), word);
   const flagged = setRecord({ flagged: true });

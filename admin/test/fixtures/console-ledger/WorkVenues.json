@@ -1,7 +1,7 @@
 {
   "card": "WorkVenues",
   "pr": 1361,
-  "words": "ca4053f8e5b13c9400aa24c947c7a986cc532360d96b36b096e92daf224c387d",
+  "words": "0ccc672608c08cd8e8087ec2cbd83181fb41de78e793383d6af149acf8cbf5b6",
   "elements": [
     {"el":"p-wvn-list","kind":"panel","status":"new","source":"admin/src/console/panels/venues.mjs#venuesList","golden":["panels/venues.operator"],"shows":["Allowed on","The default on","Credentials are held by"]},
     {"el":"p-wvn-compare","kind":"panel","status":"new","source":"admin/src/console/panels/venues.mjs#venuesCompare","golden":["panels/venues.operator"],"shows":["14 promises, and 4 things it can do"]},

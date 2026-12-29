@@ -231,7 +231,7 @@ test("Home's composer takes the sentence and its project to New task, and its ch
   const tab = fakeStorage();
   const world = open(home, "/", { sessionStorage: tab });
   const form = world.document.querySelector("form[data-new-task-from]");
-  const box = form.querySelector("textarea");
+  const box = form.querySelector("[data-nt-said]");
   world.document.querySelector("[data-new-task-words]").dispatchEvent(new Event("click", { bubbles: true }));
   assert.equal(box.value, "Fix a bug: ");
   box.value = "Fix a bug: the button";
@@ -379,7 +379,7 @@ test("Home's hint names the label of the project chosen, and is not there for on
   const projects = [{ id: "web", members: ["github:acme/web"] }, { id: "site", members: ["/srv/site"] }, { id: "ui", members: ["gitlab:acme/ui"] }];
   const triggers = [{ type: "label", flow: null, any: ["pi:command"], forge: "github" }, { type: "label", flow: "ui", any: ["pi:ui"], forge: "gitlab" }, { type: "label", flow: "fix", any: ["pi:fix"], forge: "github" }];
   const composer = String(homeComposer({ role: "operator", readOnly: false, data: { snapshot: { projects: { projects }, triggers: { triggers } } } }));
-  const page = home.replace(/<form class="wf-compose[^]*?<\/form>/, composer);
+  const page = home.replace(/<form class="(?:wf-compose|nxt-w)[^]*?<\/form>/, composer);
   assert.ok(composer.includes("data-nt-of") && page.includes(composer));
   const world = open(page, "/");
   const said = () => world.document.querySelectorAll("[data-nt-of]").filter((el) => el.hidden !== true).map((el) => el.textContent);

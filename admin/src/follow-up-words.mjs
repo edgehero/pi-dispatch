@@ -1,5 +1,5 @@
 /**
- * What the console says of a follow-up (issue #1309 part 3, `REQ-FOLLOW-UPS`) in the WorkBoard card's words (issue #1357): a
+ * What the console says of a follow-up (issue #1309 part 3, `REQ-FOLLOW-UPS`) in the WorkTasksCalm card's words (issue #1357): a
  * job's own pull request went red, and the work goes back to the job, a few times at most, and then to a person. From closed
  * words and numbers alone, a running job's own (`activeFollowUpOf`) or the lane facts' (`followUp`), so every role reads them
  * and no check is ever named. Pure text: who draws it escapes it.

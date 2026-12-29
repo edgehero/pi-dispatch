@@ -1,7 +1,7 @@
 {
   "card": "WorkAuditLog",
   "pr": 1382,
-  "words": "27a0965354aaf99cbca4cc763f7010681eeaa5c6ab0064fee898c79f4eb4a244",
+  "words": "7d3487b5ece5ff10e1764bff6e4724ea8704b61808c7d7a053d548aae7846618",
   "elements": [
     {"el":"p-wal-log","kind":"panel","status":"new","source":"admin/src/console/panels/audit.mjs#auditLog","golden":["panels/audit-machines.operator"],"shows":["from this console and every machine","Read api#171's text through its worker","the chain, row 6","mini2"],"as":"p-audit","reason":"the page keeps the chain's banner, the filters and About as panels of their own (the AuditScreen card), so a broken chain says so first"},
     {"el":"p-wal-message","kind":"panel","status":"new","source":"admin/src/console/panels/audit.mjs#auditMessage","golden":["panels/audit-message.operator"],"shows":["A message, from start to end","triage sent ops-desk a message.","ops-desk answered triage.","Kept by mini1."],"as":"p-audit-message","reason":"drawn where a message is opened from the list, since a page of many messages has no one of them to show"},

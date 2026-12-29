@@ -221,7 +221,7 @@ export function estimateReserve(jobData, { modelPools = {}, project = null, pool
 	if (pooled.refused) return { unknown: true };
 	const r = estimateReserveOf(pooled.data, options);
 	// Issue #1456: a job whose automation says No limit for dollars holds the deployment's cap, or nothing where none is set, and
-	// a Confirm says so in its own words (the WorkConfirm card's No limit), so the estimate carries that it is lifted.
+	// a Confirm says so in its own words (the WorkConfirmCalm card's No limit), so the estimate carries that it is lifted.
 	return isNoLimit(jobData?.maxCostUsd) && r && !r.invalid ? { ...r, noLimit: true } : r;
 }
 

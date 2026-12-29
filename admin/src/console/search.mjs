@@ -20,6 +20,11 @@ import { RUN_ID_RE } from "./panels/common.mjs";
 export const SEARCH_PATH = "/search";
 /** The most characters a search takes, counted as a field's `maxlength` counts them; both search fields say the same. */
 export const SEARCH_MAX = 200;
+/** The search of Tasks and of Needs you, which narrows them as it is typed (issue #1706). */
+const taskSearch = (words) => Object.freeze({ placeholder: words, label: words, narrows: true });
+export const TASK_SEARCH = taskSearch("Search tasks, by number or title");
+/** And to a viewer, whose search reads no title (issue #1449). */
+export const TASK_SEARCH_VIEWER = taskSearch("Search tasks, by number");
 /** What is no part of a word anyone types: control characters, line and paragraph ends, and the marks that turn a line's direction. */
 const NO_WORD_RE = /[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/u;
 

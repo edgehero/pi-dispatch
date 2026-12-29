@@ -9859,7 +9859,7 @@ What became of a run's work is read from the forge in a few looks that a worker 
   finds it: the snapshot already lists the waiting jobs for Home and System with each one's reason, and those rows now name
   their item. The count on Home and in `/api/state` follows, since one rule says where a task is (REJECTED: the board
   counting what Home does not). Where the waiting list was cut or not read, the lanes say they were read in part.
-- **A run that could not start for the setup is a person's (NEW 2026-12-13, #1357).** The WorkMap and WorkBoard cards put it
+- **A run that could not start for the setup is a person's (NEW 2026-12-13, #1357).** The WorkMap card puts it
   in Needs you, and until now it was on no lane: refused, never retried, with no pull request to look at. `laneOf` reads it
   from the facts' own `last`, after everything that runs, waits or asks and where no pull request is open, whose checks and
   review say more, and none ended since the refusal, which is the work done with its issue open or not; but before a red one (failed checks, a conflict) is judged, whatever the refused run was for. A
@@ -20971,6 +20971,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **Two chips a row (2026-12-15, #1325).** `kit.mjs` `chips`: what matters most first, the rest after them in words, so nothing is
     lost and nothing is behind a "+3". Each caller orders its own: a roadmap's and a list's item what blocks it, a trigger that it
     may land its change and what makes a run cost more, before the venue and the image an operator set (`trigger-list.mjs`). Two tables where each chip is a column's own word are listed in the same test.
+  - **A calm page's shared parts (2026-12-28, #1706).** The classes every page of #1675 is built from (`calm`, `cl`, `ways`, `ask1`, `rq`, `op`,
+    `st`, `sp`, `nt`, `gl-row`, `pv`) are bundle.css's own section "a calm page", moved there from the cards, so a card and its page read one rule
+    and no page's sheet repeats it. `kit.mjs` draws them: `lineList` a line that opens, with a value or a sentence, `ways` The rest of it
+    (`REST_TITLE`), each with its value now, and `story` what happened, in order; `goals-draw.mjs` `goalRow` is a goal as a line. A line or a
+    way that opens nothing for its reader has no arrow, and says why. The section's phone layout starts at 988 px where the rest of bundle.css
+    has 760: that width is a page's (`shellMedia`'s), and up to there the sidebar leaves a page no more room than a phone has.
   - **The one shell (AMENDED 2026-12-11, #1356, part of #1352).** Every page is drawn in the WorkShell card's frame
     (`shell.mjs` `shellHtml`; the two bullets above describe the pill bar as it was): a sidebar (`sections.mjs`
     `SIDEBAR`: Work, then System, each item a section of #1259 lighting where the page stands, Tasks carrying the Parked
@@ -20984,9 +20990,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     sits in a top line whose parts never wrap above a phone, the theme button is in the menu, the count inside its
     item; the width check holds it (`REQ-OPERATOR-CONSOLE-SCREENS` (o)). On a phone bundle.css hides the sidebar's foot,
     which would have left Sign out and the theme nowhere, so the console keeps the foot at the row's end with the avatar
-    alone, the name and role kept for a screen reader, and the menu it opens lists every section first (`shell.mjs`
-    `phoneSectionsHtml`), since the tab bar holds Home, Tasks and System and nothing else reached Projects, Automations,
-    Fleet, Spend or Settings there until the System page and Home carry them; the tab bar stays at the window's foot as
+    alone, the name and role kept for a screen reader, and the menu it opens listed every section until the tab bar's own
+    Menu did (AMENDED 2026-12-28, #1706: `shell.mjs` `tabbarHtml`, Home, Goals, Tasks, Ask pi and Menu, a `<details>` that opens with no script and
+    holds the sections without a tab; New task stands in the row above the page, so the bar has it no more); the tab bar stays at the window's foot as
     the page scrolls, and the dock's phone rules are the window's (`chat-css.mjs` `CHAT_DOCK_PHONE_CSS`), its rail
     above the tab bar. The search is a GET form, which works without the script (to `/runs` until #1449, below). The
     shut menu's body takes no box (a shut `<details>` still gave its items boxes, 40 px past a phone's window). Some of
@@ -21204,33 +21210,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     their own, and a rule that looked for "could not be read" in them left the pill Live over a target called "not set". A
     fixture answers through the real reader for the same reason. REJECTED: publishing the task with the inventory, which would put a forge's reference on a key every client of
     Valkey reads, for a word the record holds.
-  - **Home (AMENDED 2026-12-12, #1356).** `/` is the WorkHome card (`panels/home.mjs`), in the card's frames and its two
-    columns (`wf-cols`, the card's 380 px side, one column below 1,180 px), and the overview's own cards go. Each panel
-    draws from the reads the overview made, through the same helpers, so Home and the System page cannot say two things
-    of one fact: Needs you's items, notes and All clear rule (`needsOf`, `needsItemsOf`, `needsNotes`), the residents'
-    chips (`overviewResidentsView`), the pins, the day's spend (`spendTodayParts`) and the agent writes. New reads are
-    few and bounded: the lanes block (`DES-WORK-LANES`), each running job's hold for its limit (the run page's own read,
-    for the 6 jobs listed), and the week's spend through Spend's cached 7-day read. Home's panels are drawn on a first
-    run too, under the steps, as the card's First run state says; the System page's six still wait. A part whose source
-    is not built yet is the card's tile naming its issue, with no button: never a form that does nothing. The heading
-    greets by the console's clock, UTC on every page. REJECTED: greeting in the reader's zone (a page is drawn on the
-    server; a script rewriting the heading would flash, and the goldens hold the server's words); keeping the overview's
-    two numbers above the items (the card draws none, and the line under the heading counts both); a title read now (no
-    page needed one until #1357's board, which alone reads them; Home draws references); drawing merged pull requests from run records
-    (the outcome records are their source since 2026-12-24, #1308, and a second reckoning would drift from it); a composer or suggestions
-    with buttons that do nothing (#1358 built the composer; #1314 and #1268 the suggestions). Residuals, said: the week's read assembles Spend's 7-day
-    view, at most once per 30 seconds and role (Spend's own cache), to draw 7 numbers; a recovered run's limit is not
-    shown, since its hold is kept under the run it recovers, which the running row does not name; and the greeting is
-    the page's at its load (the stream redraws panels, not the heading). **AMENDED 2026-12-16 (#1476)**: What ran, and
-    what is next (`p-wh-runs`) draws the Timeline page's own model (`timelineModel`) over the same reads, so Home and the
-    Timeline never disagree on a run, with its window as Home's own parameter `window` (1h, 3h by default, 24h). REJECTED:
-    the timeline's `zoom`, which Home answers 308 with the Timeline page since #1356, so a saved Timeline view keeps
-    opening there; and a reading of its own, which would be a second answer to what ran. The window only chooses how the
-    snapshot is drawn, so it is left out of Home's data query (`dataQueryOf`) and streams on any window read once a tick.
-    A job in line sits at when it is due as a short mark with no label, and a park from before the window carries its
-    words on its tail, as on the Timeline. What is next names jobs, an operator's words as a bar's title is; anyone else
-    reads the counts. Residual, said: what is next looks at the jobs in line the rows drew (the model's lanes and row
-    cap), so one in a row past the cap is not named there.
+  - **Home (REWRITTEN 2026-12-28, #1706, the WorkHomeCalm card).** `/` (`panels/home.mjs`) draws from the reads the pages behind it make, through the same functions, so Home cannot say another thing of a fact than they do: the list of
+    Needs you is `queueOf` and its first request `requestParts`; the goals are `goalsNow`; the lanes the board's own block (`DES-WORK-LANES`); Today the Timeline page's model (`timelineModel`), with Home's own parameter `window`, since `zoom` opens
+    the Timeline page; the week Spend's cached 7-day read. The words of a request are read for the three it draws, and an always-on automation's by the same rule (`homeResidentIds`). The heading greets by the console's clock, UTC on every page.
+    **Why less**: Home had 12 panels and 1,650 words, and everything on it was true and somewhere else. A panel stays where it says what a person should do now or whether a promise holds; the others are a press away, on the page that owns them, and
+    `OLD_PANEL_ANCHORS` (addresses.mjs) leads every old address there. **The sentence** (`homeHeadline`) says one thing: a machine that is gone, since nothing else on the page can be trusted then; else the dated goal that is worst off; else what
+    needs a person. REJECTED: a score or a colour for the whole fleet (it says that something is wrong and never what); greeting in the reader's zone (a script rewriting the
+    heading would flash, and the goldens hold the server's words); a title read for the lanes (numbers need none); and what fits on the page by the reader's own choice, which would make every page a setting.
   - **A project's Skills, and a trigger's steps (AMENDED 2026-12-13, #1355).** `/projects/<id>/skills` is the WorkSkills
     card (`panels/skills.mjs`, `DES-SKILLS-PAGE`), a fifth tab of a project's pages, each tab with its mark as the card
     draws the row. A live page, read every 3 seconds: it waits on workers, and a read that came is drawn without a reload.
@@ -21238,34 +21224,34 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     other words. The trigger's page gains "What <skill> does", the WorkAutomation card's Inside Build without
     the word Build, which no page has until #1359 builds that one; the page is drawn once, so a read under way says to reload. REJECTED: the card's Board, Timeline and
     Knowledge tabs, whose pages are not built (#1357).
-  - **Tasks (NEW 2026-12-13, #1357).** `/tasks` is the WorkBoard card: `task-board.mjs` says which cards stand in each
+  - **Tasks (AMENDED 2026-12-28, #1706, the WorkTasksCalm card).** `task-board.mjs` says which cards stand in each
     lane under the page's filters and how many are drawn, once for the load and the panels, so the load reads for exactly
-    what is drawn; `panels/tasks.mjs` draws the board, the list and the side panel with the parts the card uses, and the
-    Needs you lane with `needItemHtml` at card size. Every choice (view, filters, a lane opened whole, the task beside the
-    board) is in the address and a link, so the page works with no script and a live tick redraws what the address says.
-    The side panel is a panel of its own (`p-wb-panel`), placed by the shell in the card's third column, under the board
-    on a narrow window and while the chat dock is open. A task that needs a person carries what it needs there, the Needs you
-    item in full or its merge, since at 1,280 px the panel stands over the lane its card is in. A live swap keeps where each
+    what is drawn; `panels/tasks-calm.mjs` draws the lanes, the goals' bars and the task beside them, and `panels/needs.mjs` the list over them. Every choice (view, filters, a lane opened whole, the task beside the
+    board, the request that is open) is in the address and a link, so the page works with no script and a live tick redraws what the address says.
+    The lane Needs you is not drawn as one: its tasks are rows of the list, with what else needs a person, so nothing is on the page twice and the number of the list is the one number. **The search** asks for the same address with the words in it and
+    swaps the panels that answer (`script.mjs`, the form's `data-narrow`): one rule for what a word finds, the server's. An answer to words the reader has changed since is dropped by its turn. REJECTED: hiding rows in the browser, which knows only the
+    rows that were drawn, and a live tick would undo it. A card's stage and its goal are read off what the load has already; a goal's bar counts the lanes' own items (`goalsOfTask`), an operator's, since a goal's name is a person's words. `panels/tasks.mjs`
+    keeps the list and the board under New task (until its own page, #1707).
+    The task beside the board is a panel of its own (`p-wtc-one`), placed by the shell in a third column, under the board
+    on a narrow window and while the chat dock is open. A task that needs a person has none: it opens in the list, whole. A live swap keeps where each
     named region of a panel was scrolled and a focus on one (`script.mjs` `placesIn`, `regionOf`), in the side panel each
     fold as the reader left it (`foldsIn`), and a page opened on a
     task brings its lane into view sideways: both need layout, so `.github/scripts/console-tasks-browser.mjs` holds them in
     a real browser, in the width check's step. A person's acts are the existing ones through their previews: Start
     now, a request's choices, Cancel; Message pi is a link to the run's chat, and Merge one to the forge
     (`CONST-MERGE-NEVER-AUTOMATIC`). What is not built draws no control: a change in two repositories
-    (#1319). Needs you, the section's other view, is the bullet below. REJECTED: a filter the
-    script applies (the live tick would undo it); drag between lanes (a lane is worked out, never set); pi's phase names as
+    (#1319). Needs you, the section's other view, is the bullet below. REJECTED: drag between lanes (a lane is worked out, never set); pi's phase names as
     if a skill had declared them (they are said as phases, and a declared step as a step); a board drawn empty over lanes
     read in part; and a second lane rule for the page.
-  - **Needs you (NEW 2026-12-13, #1357).** `/parked` is the WorkRequests card: one table of every Needs you item. The panel
+  - **Needs you (NEW 2026-12-13, #1357; REDRAWN 2026-12-28, #1706).** One list and one request open beside it, over the board and on its tab at `/parked`. The table had a button in every row, so a person decided in a row that could not
+    hold what they decided by; now a row opens the request and the request has everything. What one button settles keeps it in its row (`PRESS_KINDS`), apart from what takes thought, since a list by time alone put a failed job between two questions. A row's address is a
+    digest of its kind and its record's id (`needKeyOf`), so it outlives a new order and says nothing. The panel
     (`panels/needs.mjs`) builds no need of its own: `needsItemsOf`'s items are Home's, and `tasks.mjs` `raisedNeedsOf` hands it
     what the board's Needs you lane holds that nobody asked, so a kind added to either is on the page the same day and none is
-    worded twice. Which page a row is on is worked out once (`needsPageOf`) for the load and the panels, from what every role
-    reads, so the load asks the store for the words and the planner for the checks of 20 rows, and a viewer's page and an
-    operator's hold the same ones. Answering moved to the task: a question needs its whole text, its choices' effects and a
-    box, which is more than a row can hold, and the board's side panel already draws one request in full (`requestsHtml`), now
-    with every other way to answer it (`parked.mjs` `requestWays`) and each request open on the item. It finds them by the item
-    (`task-board.mjs` `requestsOf`), so an answer is possible where the lanes were not read. What a press answers (Approve,
-    Decline, Retry) stays in the row. An approval's amount is the planner's (`answerLimitsOf`, beside its check): the caps are
+    worded twice. Which rows a page has is worked out once (`queueOf`) for the load and the panels, from what every role
+    reads, so the load asks the store for the words and the planner for the checks of the rows it draws, and a viewer's page and an
+    operator's hold the same ones. A task's requests are found by the item
+    (`task-board.mjs` `requestsOf`), so an answer is possible where the lanes were not read. An approval's amount is the planner's (`answerLimitsOf`, beside its check): the caps are
     the retained job's under the deployment's, and none is named where they cannot be read. The check first asks the worker's
     own question, whether the live trigger still has the policy the request was asked under (`approvalConfigDigest`), so a
     raise asked at $8 is never offered at today's $20 and then refused at pickup. Nothing else ends a request left behind that
@@ -21282,16 +21268,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     When an approval ends is read off its
     request (`approvalEnds`, one key, a time alone, for every role); off the trigger it moved with each edit of the file and
     with each trigger added above. A preview says first which request it is for (`answeredItem`): seven rows can read the same.
-    The two columns fold by what fits, with no breakpoint of their own (`.wf-cols--list`): the list keeps 736 px, the room its
-    longest button needs with any font, or the side cards go under it.
     The roadmaps that wait are in the snapshot (`roadmapsWaiting`, counts and a time, from a read kept 10 seconds that a
     person's decision drops), because the sidebar's badge is on every page and had to agree with the list; what one asks in
     words is a second read, an operator's. A projects file that cannot be read makes them unread, never none. A task that asks
-    while the kept lanes still raise something else of it is its request's row alone. REJECTED: a cell that cuts its buttons,
-    or a narrower button, to keep two columns on a laptop; the trigger's deadline beside a request's own; answer boxes in the rows (a table cell is too narrow for a preview, and
-    twenty open boxes hide what is urgent); reading every request's words (a fleet's 200 questions on every tick); a page of
-    its own for one request (#1357 gives the task a page, which takes these parts); an order of its own for the page (Home
-    draws its five in the same one); counting what pi-dispatch raises itself in the badge now (one rule for the number is the
+    while the kept lanes still raise something else of it is its request's row alone. REJECTED: the trigger's deadline beside a request's own; answer boxes in the rows (twenty open boxes hide what is urgent); reading every request's words
+    (a fleet's 200 questions on every tick); a page of
+    its own for one request (its task has one, which draws the same parts); an order of its own for the page (Home
+    draws its three in the same one); counting what pi-dispatch raises itself in the badge now (one rule for the number is the
     attention budget's, #1325, and the list says what it counts); and a council panel with invented rows before #1240.
   - **A council on the console (NEW 2026-12-14, #1240).** One reader (`admin/src/council-view.mjs`) for a council's page, its project's
     list, the requests that wait, what was settled lately, `/api/state` and an agent's copy, and one leaf of words over it
@@ -21314,17 +21297,20 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     timeline do it, and the tab says how many were flagged: a read that failed must not bring back what a flag took away.
     A record nobody can read is said there (`readMany`'s `damaged`), since silence would read as no council at all. The project's Settings count the records
     through the same reader (`settingsOf`), so a page of councils and the shadow record beside the settings cannot differ.
-  - **A task's page (NEW 2026-12-13, #1357, #1239).** `/tasks/<item>` is the WorkTask card, and the one place every way to
-    answer stands. The request is one function, `panels/request.mjs` `requestFull`, over the Needs you item in full: the
-    task's page draws it for each request `requestsOf(snapshot, item)` finds, and the run page for the request its own data
-    says it waits on (`requestOfRun`), so the two cannot drift. The load asks for one task (`boardQuery` `only`, the board's
+  - **A task's page (NEW 2026-12-13, #1357, #1239; REDRAWN 2026-12-28, #1706, the WorkTaskCalm card).** `/tasks/<item>` has what the task asks, when it is done, what happened, and one line for everything else. The request is one function's parts,
+    `panels/request.mjs` `requestParts`, drawn by `needs-calm.mjs` `needCalmHtml` on the task's page and in the list on Tasks alike; the run page keeps the older size (`requestFull`) over the same parts for the request its own data
+    says it waits on (`requestOfRun`), so none can drift. **Nothing of a request is folded**: what a person decides by stood behind More from pi, one press out of sight. What nobody decides by (the checks, the facts, the runs, the
+    terminal route) is under The rest of it. **Time worked and waited** (`workedAndWaited`) is added up from the runs and answers the work record keeps, so it needs no store of its own and says less than all where runs are past their days, never more: a run that waits in its own sandbox (#1567) is one run, so its waits are told by the job (`runWithPauses` `waited`) and kept apart (`pausedMs`), and a run at work now that waited so before adds nothing until it ends. What is still open counts from when it was first asked, so of the runs before it only what came earlier is added. A question that starts its flow over once it is answered (`run.awaitInput` without `run.resume`) ends its run with no reason of its own, so its wait is said while it is open and not after.
+    **What pi read** has two sources and says so by what it draws: the files the request names, with what pi found there, and the paths its transcript has. A path and a short finding are pi's words, so they are an operator's. REJECTED: the finding out of the transcript by a
+    model (a paid job for a page), and a list of everything read in the run record (every role reads that). **Pass it to someone** is a name and no more: no right, no message, no lock, so a wrong name holds nothing up. REJECTED: assigning the forge's
+    issue (an issue's assignee can start an automation), and a claim that keeps others from answering (a person who is away would hold the task). The load asks for one task (`boardQuery` `only`, the board's
     own reads held to its item) and then, for an operator, what its requests need, side by side (`taskRequestsRead`): the
     draft, the runs that asked, the answer in line and, where it cannot be answered here, its transcript's last entries.
     The answer is one form whose rows are radios (`kit.mjs` `requestForm`): a row names the key its value is posted under
     (`data-key`) and a box the row it belongs to (`data-with`), read by `bodyOf`, so the actions and their bodies are the
     ones every other surface posts. Nothing is picked where pi suggests nothing, so a press alone never approves. The
-    title bar carries a panel of its own (`p-wt-head`), since Message pi comes and goes with the run. The answer rules' page
-    is the card's other page (`panels/rules.mjs`). REJECTED: one form per choice, as the lane card has, whose boxes for a
+    title bar carries a panel of its own (`p-wt-head`), since Message pi and Stop this task come and go with the run. The answer rules' page
+    is `panels/rules.mjs`. REJECTED: one form per choice, as the lane card has, whose boxes for a
     reason and a question back would stand apart from the choice they belong to; the request drawn again by the run page in
     its own words; the answer's job found from the snapshot alone (a fresh-mode question's waits on no key of the item's
     question, so the operator's read asks the item's own waiting jobs); a page keyed by the request, which would end with
@@ -21335,8 +21321,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`answerSaid`, `planAnswerWithdraw`), for an operator's load; its audit row is the one this console process wrote
     (`answerRecorded`). REJECTED: a search of the audit log on every live tick; the answer's words in the snapshot, which
     every role's load shares.
-  - **The Needs you item (AMENDED 2026-12-11, #1356).** One renderer, `needs-you.mjs` `needItemHtml`, draws an item in
-    its three sizes (a row on Home, a lane card on the board, in full on its task), so they cannot drift; the panel that
+  - **The Needs you item (AMENDED 2026-12-11, #1356; 2026-12-28, #1706).** `needs-you.mjs` `needItemHtml` draws an item in
+    three sizes for the pages that are not calm yet (an automation's, an always-on automation's, a run's, a dispatcher's, Tasks as a list), and `needs-calm.mjs` `needCalmHtml` in full for Tasks and a task, out of the same facts, so they cannot drift; the panel that
     lists items builds their facts where the snapshot's helpers are (`panels/overview.mjs` `needsItemsOf`), which keeps
     the renderer free of an import back into the overview. A request's words come from one operator-only read,
     `requestTexts`, made for the 5 most urgent of each kind (the Tasks board, AMENDED 2026-12-13, #1357: the ones its cards
@@ -21359,7 +21345,18 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     questions that failed jobs or a machine push past the five; `requestTexts` for them (a resident's question has no
     request, and its words already have their read); and a title of the automation's own in place of the row's (the board
     says "triage asks" on its card, which is narrow; a row keeps the console's title and quotes the words under it).
-  - **The bar and the live states as WorkConfirm and WorkLive draw them (AMENDED 2026-12-11, #1356).** The preview bar's
+  - **A preview's words are one table (AMENDED 2026-12-28, #1706, the WorkConfirmCalm card).** `PREVIEW_ASKS`
+    (admin/src/console/preview-asks.mjs) has an entry for each action: its question, its button, its lines and its Undo line,
+    each a string or a function of the planner's answer. `askOf` (preview-ask.mjs) puts them together and adds by itself what
+    no entry may forget: the money, out of the action's own button and reserve, that it widens, and the Undo line, which says
+    "No Undo" only where the action has none and promises a way back only where it has one, whatever the entry says; that an older machine
+    cannot read the file it writes; and the jobs in line it refuses. These have their places first, and the entry's own lines fill what is left of
+    the four. `previewBarHtml` draws them, with the planner's whole answer under Every detail. The task a preview is about is
+    looked up for an operator (`subjectOf`), within 0.8 s and never as a reason to fail. An entry says only what is true of
+    every preview of its action, or asks the preview. REJECTED: the words in each planner, whose lines are also an agent's
+    tool result, the Assistant's card and the terminal's dialog, which need the whole; a shorter `summary` for all of those;
+    and the rest of the lines left out, since a person who doubts has to be able to read all of it before they press.
+  - **The bar and the live states as their cards draw them (AMENDED 2026-12-11, #1356; the bar's words since 2026-12-28 are the bullet above's).** Every detail's
     last line names the audit log's word for the write (`auditedAsText`), unless the action's own lines already do. A
     roadmap or list action also says where else it is logged, and its lines are what an agent's tool result and the fleet
     chat's card show; the bar line is the person's alone, so it stands in for them only where they say nothing. The kept-still note is the card's say line
@@ -25007,7 +25004,9 @@ file is the last problem, after every one the card orders. No golden draws it: t
     seconds, and what makes "drafted from what was already decided" true rather than claimed.
   - **The question and the draft stay on the run pages.** Both are private bounded text. A question's row in Needs
     you says the verdict, its open task shows the sources by name, and both link the runs (the Parked page until 2026-12-13,
-    #1357).
+    #1357). AMENDED 2026-12-28 (#1706): an operator reads the draft where the question is answered, on its task's page and in the
+    one request that is open beside the list, which is drawn for one role and read for that one request; its line says only that
+    a draft is there.
 - **Why**: Many parked questions were already answered somewhere. A draft turns each of them into a quick check
   without adding a sender, a credential or a channel. And everything the draft job does is something a job already
   does under rules already written.
@@ -30092,3 +30091,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-27 (#1668, pi proposes a project's parts) | **`DES-PROJECT-PROGRESS` AMENDED**: why a proposal is a draft's job, and why what is not there is dropped. |
 | 2026-12-27 (#1668, what works in a project) | **NEW `DES-PROJECT-PROGRESS`**: facts and one fold, the week's own record, pictures on disk, and counts made before the page. |
 | 2026-12-28 (#1683, #1687, shared model pools) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "Shared pools": one place where a name becomes models, what a change does to a job by its stage, the draw id of a review, and the console's one planner. |
+| 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px; the phone's tab bar has Goals and a Menu. |
+| 2026-12-28 (#1706, a preview's words) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A preview's words are one table": an entry an action, what the composer adds by itself, and the rest under Every detail. |
+| 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`DES-OPERATOR-CONSOLE` AMENDED**: Home REWRITTEN, Tasks, Needs you, A task's page and The Needs you item AMENDED: what stays on Home and why, one list instead of a lane and a table, a request with nothing folded, a search the server answers, and where time worked, what pi read and a passed request come from. |
+| 2026-12-28 (#1706, where a draft's words are read) | **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` AMENDED**: an operator reads a drafted answer on the question's task and in the open request of Needs you, and no list holds it. |

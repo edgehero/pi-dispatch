@@ -146,7 +146,7 @@ test("#1308 an automation on a folder is asked nothing of the forge, and its car
 });
 
 test("#1308 Home's week draws what was merged on each day, no bar for none, and never a zero for a day nobody followed", async () => {
-  const week = async (name) => panel(await drawPanelState(name), "p-wh-week");
+  const week = async (name) => panel(await drawPanelState(name), "p-whc-week");
   const whole = await week("overview-week-merged.operator");
   const bars = [...whole.matchAll(/<rect class="b"[^>]*>/g)].length;
   assert.equal(bars, [...whole.matchAll(/<text class="v"[^>]*>[1-9]\d*<\/text>/g)].length, "a bar for each day with one, and its number");
@@ -156,7 +156,7 @@ test("#1308 Home's week draws what was merged on each day, no bar for none, and 
   assert.match(text(whole), /Whether 1 more was merged is not known/, "and why the count is at least");
   const part = await week("overview-week-merged-part.viewer"), titles = [...part.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
   assert.equal(titles.length, 7);
-  assert.ok(titles.some((t) => /merges not known/.test(t)) || titles.some((t) => /≥\d+ merged/.test(t)), titles.join(" | "));
+  assert.ok(titles.some((t) => /: at least \d+ merged/.test(t)), titles.join(" | "));
   assert.match(text(part), /at least \d+ merged/);
   assert.match(text(part), /was not followed, so more may have been merged/);
   assert.match(text(part), /This console's own machine does not follow its runs/);
@@ -238,7 +238,7 @@ test("#1308 a run whose own record is gone is said beside the merges it may be o
 });
 
 test("#1308 the cards that named the issue draw its numbers in the places their addresses named", async () => {
-  for (const [doc, ids] of [[await drawPanelState("runs-full.operator"), ["p-wrs-delivered"]], [await AUTOMATION_DRAW["automation.operator"](), ["p-wa1-delivered"]], [await drawPanelState("overview-week-merged.operator"), ["p-wh-week"]], [await HISTORY_DRAW["automation-history.operator"](), []]]) {
+  for (const [doc, ids] of [[await drawPanelState("runs-full.operator"), ["p-wrs-delivered"]], [await AUTOMATION_DRAW["automation.operator"](), ["p-wa1-delivered"]], [await drawPanelState("overview-week-merged.operator"), ["p-whc-week"]], [await HISTORY_DRAW["automation-history.operator"](), []]]) {
     for (const id of ids) assert.ok(panel(doc, id), `#${id} still stands`);
     assert.doesNotMatch(String(doc), /[Ww]aits for #1308/);
   }

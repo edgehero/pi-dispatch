@@ -4,15 +4,16 @@
  *
  * PURE, over `data.goals` (`goalsShown`), `data.goalDetail` (`goalDetail`), `data.goalStory`, `data.goalTitles` and, for its parts, `data.goalParts` (each part's weeks, as the Progress tab has them).
  *
- * WHO SEES WHAT. As on Goals: names, sentences, titles, lines and who did it are an operator's; a viewer gets days, states, references and counts. Every change is a person's, with a
+ * WHO SEES WHAT. As on Goals: names, sentences, titles, lines, decisions and who did it are an operator's; a viewer gets days, states, references and counts. Every change is a person's, with a
  * preview and an Undo (goals-actions.mjs).
  */
 import { hrefOf } from "../addresses.mjs";
-import { DAY_MS, STORY_SHOWN, dayLine, goalMark, isLate, nameOf, slackSvg, stateOf, storyList } from "../goals-draw.mjs";
+import { DAY_MS, STORY_SHOWN, dayLine, goalMark, goalRow, isLate, nameOf, slackSvg, stateOf, storyList } from "../goals-draw.mjs";
 import { dayWords, missingWords } from "../goal-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
+import { decisionLines, decisionsOfGoal } from "./goal-decisions.mjs";
 import { GOALS_WORDS, byId, goalForm, goalQuery, goalsOf, holdHref, holdWords, storyCtx } from "./goals-page.mjs";
 import { PART_LOOKS, partLines, weeksHead } from "./progress-parts.mjs";
 import { card, line, operatorOf, projectTag } from "./project-list-parts.mjs";
@@ -23,7 +24,7 @@ export const GOAL_WORDS = Object.freeze({
   gone: "There is no such goal", goneSay: "It was taken out again, or its address is wrong.",
   ask: "It waits for you", askReader: "It waits for a person", helps: "It helps", needs: "What it still needs", needsNone: "Nothing is open for it.", subgoals: "Its subgoals",
   story: "What happened", storyNone: "Nothing yet. A worker looks every 10 minutes and writes down what changed.", storyUnread: "What happened to it could not be read just now.",
-  slack: "Days of slack", works: "Its parts", rest: "The rest of it", change: "Change it", close: "Close",
+  slack: "Days of slack", works: "Its parts", rest: ui.REST_TITLE, change: "Change it", close: "Close",
   circle: "It helps a goal that helps it, so its state is not known. Change what it helps.",
 });
 const W = GOAL_WORDS;
@@ -65,32 +66,31 @@ export function goalLead(view) {
   return html`${g.why === undefined ? null : html`<p class="calm-lead">${g.why}</p>`}${said.map((w) => html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>${w}</span></p>`)}`;
 }
 
+/** What waits for a person: the request whose answer frees the most, the others a line each, and the decisions it waits for, to answer here. */
 export function goalAsk(view) {
   const g = goalOf(view);
-  if (g === null || g.holds.length === 0 || stateOf(g) === "ended") return null;
+  if (g === null || stateOf(g) === "ended") return null;
+  const needs = view.data.goalDetail?.needs ?? [];
+  const open = decisionsOfGoal(view, g, needs.map((t) => t.ref));
+  const decided = open.reduce((n, { row, d }) => n + (d === null ? row.open : 1), 0);
+  if (g.holds.length === 0 && open.length === 0) return null;
+  const decide = open.length === 0 ? null : html`<div data-ask>${decisionLines(open, view, "wgp-d")}</div>`;
+  const words = operatorOf(view) ? W.ask : W.askReader;
+  if (g.holds.length === 0) return card({ title: words, sub: plural(decided, "decision"), body: decide });
   const ctx = storyCtx(view, true);
   const [first, ...rest] = [...g.holds].sort((a, b) => b.next - a.next || a.at - b.at);
-  const behind = (view.data.goalDetail?.needs ?? []).filter((t) => t.after.includes(first.ref)).length;
+  const behind = needs.filter((t) => t.after.includes(first.ref)).length;
   const about = holdWords(first, ctx);
   const button = ctx.operator && view.readOnly !== true ? "Answer it" : "Open its task";
-  return card({ title: ctx.operator ? W.ask : W.askReader, sub: rest.length === 0 ? null : plural(g.holds.length, "request"), body: html`<div class="ask1" data-ask><p class="ask1__q">${about}</p><p class="ask1__w">${projectTag(first.ref === undefined ? null : (view.data.goalDetail?.needs ?? []).find((t) => t.ref === first.ref)?.project ?? g.projects[0], view.data.snapshot ?? null)} ${ctx.titles[first.ref] ?? ctx.short(first.ref)}, since ${dayText(first.at, view.data.now)}${behind === 0 ? "" : `, ${plural(behind, "task")} ${behind === 1 ? "waits" : "wait"} behind it`}</p><div class="tk__acts">${ui.btn({ href: holdHref(first), kind: ["answer", "sm"], label: button })}</div></div>${rest.length === 0 ? null : html`<ul class="cl">${rest.slice(0, 5).map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span></a></li>`)}</ul>${rest.length > 5 ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rest.length - 5)} more in Needs you</a>` : null}`}` });
+  return card({ title: words, sub: rest.length === 0 && open.length === 0 ? null : [plural(g.holds.length, "request"), decided === 0 ? null : plural(decided, "decision")].filter((w) => w !== null).join(", "), body: html`<div class="ask1" data-ask><p class="ask1__q">${about}</p><p class="ask1__w">${projectTag(first.ref === undefined ? null : needs.find((t) => t.ref === first.ref)?.project ?? g.projects[0], view.data.snapshot ?? null)} ${ctx.titles[first.ref] ?? ctx.short(first.ref)}, since ${dayText(first.at, view.data.now)}${behind === 0 ? "" : `, ${plural(behind, "task")} ${behind === 1 ? "waits" : "wait"} behind it`}</p><div class="tk__acts">${ui.btn({ href: holdHref(first), kind: ["answer", "sm"], label: button })}</div></div>${rest.length === 0 ? null : html`<ul class="cl">${rest.slice(0, 5).map((h) => html`<li><a href="${holdHref(h)}">${goalMark("waits", ctx.operator)}<span>${holdWords(h, ctx)}</span></a></li>`)}</ul>${rest.length > 5 ? html`<a class="cl-more" href="${hrefOf("parked")}">${count(rest.length - 5)} more in Needs you</a>` : null}`}${decide}` });
 }
 
-const STATE_FIRST = ["late", "waits", "work", "none", "reached"];
-/** A goal as a row with its subgoals' marks, the ones it helps. */
-function goalRow(view, x) {
-  const by = byId(goalsOf(view));
-  const operator = operatorOf(view);
-  const { today } = view.data.goals;
-  const subs = x.subgoals.map((id) => by.get(id)).filter((y) => y !== undefined).sort((a, b) => STATE_FIRST.indexOf(a.state) - STATE_FIRST.indexOf(b.state));
-  return html`<li><a class="gl-row" href="${hrefOf("goal", { id: x.id })}"><span class="gl-row__n"><b>${operator && x.name !== null ? x.name : "A goal"}</b></span><span class="gl-ms">${subs.map((y) => goalMark(stateOf(y), operator))}</span><span class="gl-row__s"><span class="gl-ps">${x.projects.map((id) => projectTag(id, view.data.snapshot ?? null))}</span>${dayLine(x, today)}</span></a></li>`;
-}
 export function goalHelps(view) {
   const g = goalOf(view);
   if (g === null || g.helps.length === 0) return null;
   const by = byId(goalsOf(view));
   const rows = g.helps.map((id) => by.get(id)).filter((x) => x !== undefined);
-  return rows.length === 0 ? null : card({ title: W.helps, sub: plural(rows.length, "goal"), body: html`<ul class="gl-rows">${rows.map((x) => goalRow(view, x))}</ul>` });
+  return rows.length === 0 ? null : card({ title: W.helps, sub: plural(rows.length, "goal"), body: html`<ul class="gl-rows">${rows.map((x) => goalRow(x, { by, operator: operatorOf(view), today: view.data.goals.today, tag: (id) => projectTag(id, view.data.snapshot ?? null) }))}</ul>` });
 }
 
 const LANES = Object.freeze([["now", "Now"], ["next", "Next"], ["later", "Later"], [null, "Not on the roadmap"]]);
@@ -103,7 +103,7 @@ export function goalNeeds(view) {
   const { today } = view.data.goals;
   const by = byId(goalsOf(view));
   const subs = g.subgoals.map((id) => by.get(id)).filter((x) => x !== undefined && x.ended === undefined);
-  const subList = subs.length === 0 ? null : html`<ul class="cl">${subs.map((x) => html`<li><a href="${hrefOf("goal", { id: x.id })}">${goalMark(stateOf(x), operator)}<span>${operator && x.name !== null ? x.name : "A goal"}</span><small>${dayLine(x, today, { by: "by" })}</small></a></li>`)}</ul>`;
+  const subList = ui.lineList(subs.map((x) => ({ mark: goalMark(stateOf(x), operator), title: operator && x.name !== null ? x.name : "A goal", small: dayLine(x, today, { by: "by" }), href: hrefOf("goal", { id: x.id }) })));
   if (got === null || got.unreadable) return card({ title: W.needs, body: html`${subList}${line(GOALS_WORDS.unread)}` });
   const { titles, short } = storyCtx(view);
   const rows = [...got.needs, ...g.later.filter((ref) => !got.needs.some((t) => t.ref === ref)).map((ref) => ({ ref, project: g.projects[0], lane: "later", start: null, end: null, after: [], mine: true, state: "line" }))];
@@ -154,7 +154,7 @@ export function goalParts(view) {
       const weeks = got.weeks.map((w) => ({ ...w, parts: (w.parts ?? []).filter((p) => mine.some((m) => m.part === p.id)) }));
       if (weeks.at(-1).parts.length > 0) return html`<div>${ids.length > 1 ? head : null}${weeksHead(id, weeks, { small: true, now: got.now })}${partLines(weeks, { small: true, now: got.now, zone: got.zone, hrefFor: () => hrefOf("project-progress", { id }) })}</div>`;
     }
-    return html`<div>${ids.length > 1 ? head : null}<ul class="cl">${mine.map((p) => html`<li><a href="${hrefOf("project-progress", { id })}"><i class="gl-m tone-${PART_LOOKS[p.state]?.[2] ?? "idle"}" aria-hidden="true">${ui.icon("layers", { size: "sm" })}</i><span>${p.name ?? "A part"}</span><small>${p.state === null ? "not known" : partWord(p.state)}${p.since === null || p.since === undefined ? "" : ` since ${dayText(p.since, view.data.now)}`}</small></a></li>`)}</ul></div>`;
+    return html`<div>${ids.length > 1 ? head : null}${ui.lineList(mine.map((p) => ({ mark: html`<i class="gl-m tone-${PART_LOOKS[p.state]?.[2] ?? "idle"}" aria-hidden="true">${ui.icon("layers", { size: "sm" })}</i>`, title: p.name ?? "A part", small: `${p.state === null ? "not known" : partWord(p.state)}${p.since === null || p.since === undefined ? "" : ` since ${dayText(p.since, view.data.now)}`}`, href: hrefOf("project-progress", { id }) })))}</div>`;
   });
   return card({ title: W.works, end: link(hrefOf("project-progress", { id: ids[0] }), "Progress"), body: html`${blocks}` });
 }
@@ -175,8 +175,8 @@ export function goalRest(view) {
   const by = g.made?.by === undefined ? null : g.made.by;
   const when = leaf ? g.parts.length > 0 ? `${g.parts.length === 1 ? "its part is" : `its ${g.parts.length} parts are`} proven, or ${operatorOf(view) ? "you say so" : "a person says so"}` : `${operatorOf(view) ? "you say" : "a person says"} so` : `its ${plural(g.subgoals.length, "subgoal")} ${g.subgoals.length === 1 ? "is" : "are"} reached`;
   const micros = view.data.goalDetail?.micros;
-  const row = (icon, title, text, href = null) => { const inner = html`${ui.icon(icon)}<span><b>${title}</b>${text === null ? null : html`<small>${text}</small>`}</span>`; return html`<li>${href === null ? html`<div>${inner}</div>` : html`<a href="${href}">${inner}</a>`}</li>`; };
-  return card({ title: W.rest, body: html`<ul class="ways">${row("flag", "Reached when", when)}${row("tag", "What belongs to it", own.length === 0 ? "only the tasks somebody gave it" : `${own.slice(0, 3).join(", ")}${own.length > 3 ? ` and ${count(own.length - 3)} more` : ""}`, act && live ? formHref(view, "change") : null)}${row("spend", "What it cost", micros === undefined ? "not known" : `${usd2(micros)}, each task once`)}${row("info", "Made", g.made === null ? "from projects.json" : `${by === null ? "" : `by ${by}, `}${dayText(g.made.at, view.data.now)}`)}${!act ? null : live ? html`${row("chain", "Help another goal", g.helps.length === 0 ? "it helps none now" : `it helps ${count(g.helps.length)} now`, formHref(view, "help"))}${row("plus", "Give it a task", "or say that a task is for none", formHref(view, "task"))}${leaf ? row("done", g.said === undefined ? "Say it is reached" : "Take back that it is reached", null, formHref(view, "reached")) : null}${row("cancel", "End it", null, formHref(view, "end"))}` : row("rerun", "Go on with it", null, formHref(view, "end"))}</ul>` });
+  const row = (icon, title, text, href = null) => ({ icon, title, small: text, href });
+  return card({ title: W.rest, body: ui.ways([row("flag", "Reached when", when), row("tag", "What belongs to it", own.length === 0 ? "only the tasks somebody gave it" : `${own.slice(0, 3).join(", ")}${own.length > 3 ? ` and ${count(own.length - 3)} more` : ""}`, act && live ? formHref(view, "change") : null), row("spend", "What it cost", micros === undefined ? "not known" : `${usd2(micros)}, each task once`), row("info", "Made", g.made === null ? "from projects.json" : `${by === null ? "" : `by ${by}, `}${dayText(g.made.at, view.data.now)}`), ...(!act ? [] : live ? [row("chain", "Help another goal", g.helps.length === 0 ? "it helps none now" : `it helps ${count(g.helps.length)} now`, formHref(view, "help")), row("plus", "Give it a task", "or say that a task is for none", formHref(view, "task")), leaf ? row("done", g.said === undefined ? "Say it is reached" : "Take back that it is reached", null, formHref(view, "reached")) : null, row("cancel", "End it", null, formHref(view, "end"))] : [row("rerun", "Go on with it", null, formHref(view, "end"))])]) });
 }
 
 /** The one form that is open, under The rest of it. */
