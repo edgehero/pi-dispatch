@@ -410,8 +410,8 @@ own terminal or your browser. The page says what pi can load there, which is onl
 updates by itself ([updates](docs/console.md#updates)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-updates-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-updates.png?v=2026-12-25" alt="The Updates page: what jobs run now, what is newer, a button to run a canary, and which version each host holds">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-updates-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-updates.png?v=2026-12-28" alt="The Updates page: what is newer, a line each with the button for its next step, and how an update gets in, in four steps">
 </picture>
 
 **Projects:** group your repositories into a project, with its own limits, share of the budget and history, and see
@@ -912,13 +912,13 @@ of every write, and Settings. Each write shows a short preview first, and its bu
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-audit-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-audit.png?v=2026-12-25" alt="The audit log: every write, who made it and how far its hash chain is verified">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-audit-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-audit.png?v=2026-12-28" alt="The audit log: a sentence for each thing people and agents did, and that nothing was changed after the fact">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-config-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-config.png?v=2026-12-12.3" alt="The Configuration page: triggers, settings, pause windows, scoped limits and projects, each edited through a preview">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-config-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-config.png?v=2026-12-28" alt="Defaults for every job: what a job gets, what all jobs share, when nothing starts and who has a limit of its own">
 </picture>
 
 ## Reuse your existing pi setup

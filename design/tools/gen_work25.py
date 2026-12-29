@@ -383,6 +383,8 @@ BTSC = ("**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It
 BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, but for this. **Planned (#1724)**: Start it, Tell me when it is done, and the next request after Send. **Planned (#1699)**: the time it takes from here. **Planned (#1734)**: the page of a task that waits for something that is not you. It took the place of WorkTask. "
         "As built, How should this end? and a protected change stand in the place of the request, each with its own buttons, and the answer rule has its own page at `/parked/rules`.")
 PCD = lambda old: PCLM.format(old=old)
+# a calm card whose page is built: the issue that built it, and what the page does otherwise than the card draws
+BCD = lambda old, issue, note="": f"**Built (#{issue}, part of {CALM_NO}).** It took the place of {old}, on the same address.{' ' + note if note else ''}"
 README25 = {
     "WorkTasksCalm": rd("Tasks, calm: what needs you, with the first request in full, and the board under it.",
                         "- **The more it needs you, the more it says.** Needs you leads, in purple: the list at the left, and the one you picked in full beside it. The first is open.\n"

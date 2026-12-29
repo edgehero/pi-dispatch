@@ -1,5 +1,5 @@
 /**
- * The audit log of every machine (issue #1382, the WorkAuditLog card): the console's own hash-chained rows
+ * The audit log of every machine (issue #1382, the WorkAuditLogCalm card): the console's own hash-chained rows
  * (`audit-view.mjs` `readAuditView`) and the copy each worker keeps in Valkey of what its always-on automations did
  * (`INT-RESIDENT-AUDIT-COPY`), as one list, newest first.
  *
@@ -17,6 +17,7 @@
  * console row down.
  */
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
+import { machineDidWords } from "./audit-words.mjs";
 import { AUDIT_WHO_RE, auditFiltered, isAuditRow, readAuditView } from "./audit-view.mjs";
 
 const PAST_RE = /^([1-9]\d{0,14})(?:@(\d{4}-\d{2}:\d{12})@([A-Za-z0-9][A-Za-z0-9._-]{0,63}))?$/;
@@ -49,7 +50,8 @@ export function machineRowMatches(row, q) {
   if (q.who && row.name !== q.who && row.by !== q.who) return false;
   if (!q.q) return true;
   const needle = q.q.toLowerCase();
-  return [row.name, row.event, row.peer, row.item, row.reason, row.message, row.by].some((v) => typeof v === "string" && v.toLowerCase().includes(needle));
+  const did = machineDidWords(row);
+  return [row.name, row.event, row.peer, row.item, row.reason, row.message, row.by, `${row.name} ${did.before}${did.about ?? ""}${did.after}`].some((v) => typeof v === "string" && v.toLowerCase().includes(needle));
 }
 
 /** Where a machine's rows start on this page (`readResidentAuditCopy`'s `before`): "~" is past every place, "" before all. */
@@ -161,7 +163,7 @@ export async function readAuditAll({ read, verify = null, hosts = null, rows = n
 }
 
 /**
- * One message from sent to answered (`p-audit-message`): every machine's rows about it, its answer or what it answers, oldest
+ * One message from sent to answered (`p-walc-xmessage`): every machine's rows about it, its answer or what it answers, oldest
  * first, and the console's own row where a person sent it. `{ id, steps: [{ machine, row } | { entry, state }], unreadable, unsearched, behind }`,
  * `unreadable` what could not be read, `unsearched` true where the console's log goes on past the last search with rows a message may
  * be in, and `behind` the machines whose rows may not all be here: silent, retired, of an older release, or past the most one page reads. Its words are in no row.

@@ -3111,6 +3111,32 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 ## REQ-OPERATOR-CONSOLE-SCREENS
 
+- **AMENDED 2026-12-28 (#1722, part of #1675), five pages of Settings, calm.** `/settings/secrets`, `/settings/access`, `/settings/updates` and
+  `/settings/audit` shall be drawn as the WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm and WorkAuditLogCalm cards draw them, at the addresses
+  they had, and NEW `/settings/defaults` (page `settings-defaults`, viewer, not live) as the WorkDefaultsCalm card. What items (g5), (g8), (g9), (h) and the ConfigScreen item
+  below ask of these pages holds; what this one changes is where it stands and in which panel:
+  - A page leads with what needs a person, one line a thing with at most one button for its next step. What a line stands for in full is on the same page, shown
+    while the address names it, so it needs no script. No function, refusal or sentence for a failed read goes with the old form.
+  - **Secrets**: Needs a look (`p-wscc-look`, only while something is wrong, unread or unused), Your secrets (`p-wscc-all`), Where a value is
+    (`p-wscc-how`) and The rest of it (`p-wscc-rest`). `p-secret-profiles` is `p-wscc-xall`. A model key's line says which jobs hold it and gives no time,
+    since no record holds when a relay read it.
+  - **Access**: Who can get in (`p-wacs-who`), What each may do (`p-wacs-may`), Limits for agents (`p-wacs-agents`). **When each was last here and how much an
+    agent changed today are read from this console's own audit log, for an operator's page alone**, over its newest 500 rows: a name not among them reads "not seen
+    lately", with a log that cannot be read it is not known, a day whose rows are more than that is "so many or more", and a worker that applies what a person approved is
+    not that person being here. A viewer reads no name.
+  - **Updates**: `p-wupc-list` has a line for each version that is newer, what is ready to adopt first and what fails this project's own checks last; `p-wupc-way` and
+    `p-wupc-rest`. What could not be read stays on top (`p-up-problems`), what the last look could not read is named, and "Everything is up to date" is said only where all
+    of it was read. An update that a machine did not take within a day names that machine.
+  - **The audit log**: each row is a sentence (`p-walc-log`), from ONE table of words that holds every kind of write (`FAULT_CHANGE_KINDS`) and every event and stop a
+    machine keeps; a kind it does not know is said by its own word, never as another. A write is one line, by the row that says how it ended: that it landed, with what there was to say of it, or failed or was refused;
+    on a part of the log that does not hold that row the line says so, and a cancelled preview is no change. The search finds who did it and the words of a line too. A line stands
+    under its day in the reader's own zone. A chain that is broken leads (`p-walc-damage`), and every line after the break is marked. Issues are named by their repository.
+  - **Defaults for every job**: the choice of a machine and a search over every setting (`p-wdfc-pick`), A job, All jobs together, When nothing starts and Limits of
+    their own (`p-wdfc-job`, `p-wdfc-day`, `p-wdfc-quiet`, `p-wdfc-own`). A value set here is drawn apart from a default; one that could not be read is not known, and a
+    machine that was not asked shows none of this machine's. Every setting, the windows, the limits and what is not set are `p-wdfc-xall`, `p-wdfc-xwin`, `p-wdfc-xlim` and
+    `p-wdfc-xunset`, and the one open form is `p-wdfc-xchange`, where a window and a limit are deleted as well. General (`/settings`) keeps `p-wse-general`. `/settings` with `change`, `window`, `limit` or `host` answers 308 to
+    the new page with its query kept, also as the address a sign-in returns to.
+  - Tests: `admin/test/settings-calm.test.mjs`, `admin/test/settings-pages.test.mjs`, `admin/test/console-addresses.test.mjs`.
 - **AMENDED 2026-12-28 (#1674), Goals and One goal from their cards.** `/goals` shall be drawn as the WorkGoals card and `/goals/<id>` as the WorkGoalPage card draws it, each in the one shell and read anew when it is opened (not live), and Goals stands in the sidebar. Goals has a row for each goal over time (`p-wgl-time`: what it was from day to day, its day, its slack; its subgoals under it, and under every
   goal they help) or the map of which helps which (`p-wgl-map`), what happened (`p-wgl-news`), what holds them up (`p-wgl-holds`, the request that holds up most goals first, then the one whose goal has the least slack) and when a goal moves (`p-wgl-when`). What waits for a person or is late stands first, and past 8 goals that help no other the page says how many more. One goal has
   what waits for a person (`p-wgp-ask`), what it helps, what it still needs by lane, its story with its slack, its parts, and the rest of it with its forms. Every goal and every subgoal is a link to its page, and every event to what did it. Which words a reader sees is `REQ-CONSOLE-SECURITY`'s.
@@ -5502,8 +5528,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     (mode, credential providers, placeholders), its rule hosts and a run's secrets profile name. The names-only rule of
     this item is UNCHANGED, checked. Tests: `admin/test/secret-profiles-view.test.mjs`. The pi panel, console and `/dispatch secrets list` name an opted-out trigger by the same
     1-based row number a person reads; form and tool indexes remain zero-based (#750).
-    **AMENDED 2026-12-26 (#1362)**: General is drawn from the WorkSettings and WorkSettingsEdit cards (above), and holds settings, pause windows
-    and scoped limits alone.
+    **AMENDED 2026-12-26 (#1362)**: General is drawn from the WorkSettings card (above). **AMENDED 2026-12-28 (#1722)**: settings, pause windows
+    and scoped limits stand on Defaults for every job (above).
     **AMENDED 2026-10-30 (#750)**: The ConfigScreen kit shows settings, triggers, pause windows, scoped
     limits and projects with section counts, anchors, collapsed empty sections and Edit/Delete row controls.
     Packages, secret profiles, secret bundles and MCP servers retain usable kit panels until #751 moves them.
@@ -5679,10 +5705,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     Loading, invalid input, unreadable configuration, session/network failure and no match have actionable
     states; an old response cannot replace a newer event's answer. No-JavaScript checker controls are disabled
     with an explanation, so comment text cannot fall through into a native URL submission.
-  - (g5) **Secrets** (`/settings/secrets`, page `secrets`, viewer, not live; #751, from the WorkSecurity card since #1362, with `p-wse-try`). It draws
-    profiles, bundles, one resolver declaration form and What a run gets (`p-secret-profiles`,
-    `p-secret-bundles`, `p-secret-add`, `p-secret-help`, with `p-secret-problems` before them). The subtitle starts "Names and states only."
-    and counts the named problems. The leading banner chooses, in order: malformed env declarations; a name in
+  - (g5) **Secrets** (`/settings/secrets`, page `secrets`, viewer, not live; #751, from the WorkSecretsCalm card since #1722 (above), with `p-wse-try`). Behind its lines it draws
+    profiles, bundles, one resolver declaration form and What a run gets (`p-wscc-xall`,
+    `p-secret-bundles`, `p-secret-add`, `p-secret-help`, with `p-secret-problems` before them). The leading banner chooses, in order: malformed env declarations; a name in
     both sources; set-but-empty resolver roots; a missing/outside resolver refusing its own jobs; no live host.
     Every refusing row is tinted whole and says why, in sentence case. Profile rows retain source, roots judgement,
     linked one-based triggers, projects, last resolve/run and serving hosts; refused cron rows give next fire.
@@ -5804,8 +5829,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     absence. Every unset dollar cap uses the actual DOLLAR_ENV_NAMES catalogue and stays unknown.
     Viewers read fixes as sentences, without commands to copy.
     PAGE_READS keeps forge/env/file/lease reads off overview and /api/state; this page changes no configuration.
-  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; #796, from the WorkSecurity card since #1362, its backups on `/settings/backup`). It draws `p-up-problems`, `p-up-jobs`,
-    `p-up-hosts`, `p-up-how` and `p-up-recent`, following `REQ-PACKAGE-UPDATES`. A viewer sees versions and results; Run a canary and Adopt are
+  - (g8) **Updates** (`/settings/updates`, page `updates`, viewer, not live; #796, from the WorkUpdatesCalm card since #1722 (above), its backups on `/settings/backup`). It draws `p-up-problems` and, behind its lines, `p-wupc-xall`,
+    `p-wupc-xhosts`, `p-wupc-xhow` and `p-wupc-xrecent`, following `REQ-PACKAGE-UPDATES`. A viewer sees versions and results; Run a canary and Adopt are
     operator only. A row never reads "passed": a canary that ended well reads "completed, read the run". A failed read reads "unknown", a look
     that is off reads "not looking", a record past two intervals reads as stale, and none of them is ever drawn as healthy. A row prices a canary only where a
     trigger can run that package's (`canaryTriggersFor`), and the page's own "A canary runs as" says a trigger is no choice for a package it leaves out. An agent's copy says that a trigger leaves something out and never what, so there a row says what holds without knowing: one job of a cron trigger that loads this package.
@@ -5824,8 +5849,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     profile, each held to a catalog token and a page's own panel), only for a run refused on
     this console's own host (`data.selfHost`), beside the catalog's What to do, which stays word for word
     (`INT-REASON-CATALOG`). Tests: `admin/test/console-fewer-commands.test.mjs`.
-  - (g9) **Remembered browsers** (`/settings/access`, page `devices`, viewer, not live; #849, from the WorkSignIn card since #1362, under who may sign in, `p-wse-access`, and what agent tokens may do, `p-wse-agents`). It draws `p-dev-this` (whether this browser is
-    remembered, and how to change that), `p-dev-list` (every live remembered browser by a 12-character id, its browser label from a closed list, whose it
+  - (g9) **Remembered browsers** (`/settings/access`, page `devices`, viewer, not live; #849, from the WorkSignIn card since #1362, behind the lines of WorkAccessCalm since #1722, beside who may sign in, `p-wacs-xwho`, and what agent tokens may do, `p-wacs-xag`). It draws `p-dev-this` (whether this browser is
+    remembered, and how to change that), `p-wacs-xbr` (every live remembered browser by a 12-character id, its browser label from a closed list, whose it
     is, when it was remembered and last used; a viewer sees their own) and `p-dev-all` (sign everyone out). Removing a browser (`device-remove`) and
     signing everyone out (`sessions-end-all`) are operator actions with a preview and a ticket, both `danger`, both `person` in the agent policy; an
     `agent` token is refused the page. Signing everyone out ends every session in this process with the word `all` (or the truer word the tokens file already
@@ -5891,7 +5916,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `admin/test/console-pages.test.mjs`, `admin/test/console-server.test.mjs`. **AMENDED 2026-10-24 (#737 PR 2): the
     page says what the chain vouches for, and searches.** Four panels in the Pulse markup (the page left
     `LEGACY_PAGES`): the chain banner (`p-audit-chain`), the filters (`p-audit-filter`), the log (`p-audit`) and About
-    (`p-audit-about`). Given an intact chain, the banner says "Chain verified through row N" (from row M where the
+    (`p-audit-about`); since #1722 `p-walc-xown`, `p-walc-xfilter`, `p-walc-xtable` and `p-walc-xstates`, behind the sentences. Given an intact chain, the banner says "Chain verified through row N" (from row M where the
     oldest surviving row is not the first, with the sentence that rows reaped by retention and rows removed look
     alike); given a broken one, "Chain verified through row N. Line L of <file> is damaged.", the damaged place named
     by the line the check names (the one `audit verify` prints), the same in the banner's title, its sentence and
@@ -17313,6 +17338,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1722, five pages of Settings, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Secrets, Access, Updates and the audit log from their calm cards, NEW page `/settings/defaults`, and where the panels of items (g5), (g8), (g9), (h) and the ConfigScreen item stand now. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: who was last here is an operator's to read, as the log it comes from is. |
 | 2026-12-28 (#1688, days left of a part of the work) | **`REQ-GOALS` AMENDED**, NEW bullet: a read that left open items out makes the slack not known. |
 | 2026-12-28 (#1674, pi organises the goals) | **`REQ-GOALS` AMENDED**, NEW bullets: what pi may change and what never, when it looks and what that costs, a proposal kept in part and taken back whole, and the goal of a new task. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: six actions of pi's look, one of them a chat card. **`REQ-FLEET-CHAT` AMENDED**: `dispatch_goals_organise`. **`REQ-NEW-TASK` AMENDED**: a task may name its goal. **`CONST-BUDGET-BEFORE-TOKENS`, `CONST-ISSUE-TEXT-IS-DATA`, `CONST-RETRY-INFRA-ONLY` and `CONST-TRIGGER-AUTHOR-GATE` UNCHANGED, checked**: a look's cap is held before it starts, a title is data and what comes back can only name what was sent, a look has one attempt, and nothing of it starts a run. |
 | 2026-12-28 (#1674, the Roadmap by goal) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: a project's Roadmap as the WorkRoadmapCalm card, its timeline a tab, and Needs you by goals first. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a move's preview names the goals it changes, and NEW `goal-place`. **`REQ-GOALS` AMENDED**: what a move does. **`REQ-ROADMAPS` AMENDED**: the tab as one page is superseded in part, and an update may name a move's goal. |

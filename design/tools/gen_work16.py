@@ -232,16 +232,6 @@ README16 = {
                    "Each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).",
                    "A full disk stopped a machine for two hours, and most of what filled it was old job images and build cache that nothing used. A person should hear of it only when pi-dispatch has nothing left to remove.\n\n"
                    "**It is one part of a machine's page**, not a page of its own: `p-wdk-now` stands in WorkHost beside its room, and `p-wdk-alone` in WorkHostSettings, since its numbers are set there.", PDISK),
-    "WorkAuditLog": rd("Settings > Audit log: what people did and what the always-on automations did, on every machine, in one list.",
-                       "- **One list, newest first**: when, who, what, and who kept the row. Everything, People (agent tokens among them), or Always-on.\n"
-                       "- **Kept by** says it on each row: the console's chain with the row's number, or the machine. The chain vouches for its own rows alone, and one sentence above the list says so.\n"
-                       "- **A message, from start to end**: sent, delivered, answered, each with its machine. The words are never in the log.\n"
-                       "- **On the automation's own page** the same rows show in any console, not only on its machine.\n"
-                       "- **Every state**: a machine is silent, a machine is older, the chain is broken, older than 35 days, nothing matches, Export, as a viewer.",
-                       ["p-wal-log", "p-wal-message", "p-wal-own", "p-wal-states"],
-                       "The console's own hash-chained log, and a copy of each worker's resident audit rows with their machine, for 35 days (#1382). Ids, names, times and digests, never a text.",
-                       "Who told this automation what was in two files on two machines, and this page answered half of it. One list answers it, and does not claim more for a row than its chain can.\n\n"
-                       "**35 days** is the time a message is kept, or the machine's own shorter `PI_LOG_RETENTION_DAYS`, and at most its newest 5,000 rows.", PAUD),
 }
 
 CARDS16 = [
@@ -253,5 +243,5 @@ CARDS16 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS16:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16)
-        readme(name, README16[name])
+        readme(name, README16.get(name))
     print("work first, a task's steps, a machine's disk and the audit log, written")

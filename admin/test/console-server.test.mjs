@@ -2020,10 +2020,10 @@ test("a failed sign-in is listed by /audit?role=none, the role of a row written 
   const op = await c.login();
   const none = await c.send({ path: "/settings/audit?role=none", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(none.status, 200);
-  const log = panelText(none.text, "p-audit");
+  const log = panelText(none.text, "p-walc-xtable");
   assert.deepEqual([...log.matchAll(/<tr id="seq-(\d+)"/g)].map((m) => m[1]), ["1"], "the failed sign-in alone, not the operator's sign-in after it");
   assert.ok(log.includes('<span class="au-who">anonymous<small>none</small></span></td><td class="wide" data-l="What"><span class="wal-what"><b>Failed sign-in</b><span class="code">login-failed</span>'), log);
-  assert.ok(panelText(none.text, "p-audit-filter").includes('<option value="none" selected>Role: none (no session)</option>'));
+  assert.ok(panelText(none.text, "p-walc-xfilter").includes('<option value="none" selected>Role: none (no session)</option>'));
   const anonymous = await c.send({ path: "/settings/audit?role=anonymous", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(anonymous.status, 400);
   assert.match(panelText(anonymous.text, "p-error"), /<span class="code">role<\/span> must be one of agent, operator, viewer, panel, shell, none/);
@@ -2437,6 +2437,12 @@ test("an old address answers 308 to the page it moved to before any sign-in, its
   const movedMessage = await c.send({ path: `/automation/residents/triage?message=${message}`, headers: { cookie } });
   assert.equal(movedMessage.status, 308);
   assert.equal(movedMessage.headers.location, `/automation/residents/triage/messages?message=${message}`);
+  // Issue #1722: a setting's form, a window's, a limit's and another machine's settings are on Defaults for every job, signed in or not.
+  for (const qs of ["change=maxTurns", "window=add", "limit=1", "host=build3"]) {
+    const movedSetting = await c.send({ path: `/settings?${qs}`, headers: { cookie } });
+    assert.deepEqual([movedSetting.status, movedSetting.headers.location], [308, `/settings/defaults?${qs}`]);
+  }
+  assert.equal((await c.send({ path: "/settings", headers: { cookie } })).status, 200, "General itself stays where it is");
   // Issue #1328: one of a project's views, opened on its Overview, is on its Views page.
   const movedView = await c.send({ path: "/projects/billing?view=lag", headers: { cookie } });
   assert.deepEqual([movedView.status, movedView.headers.location], [308, "/projects/billing/views?view=lag"]);

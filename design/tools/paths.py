@@ -15,6 +15,9 @@ PARTS = DESIGN / ".parts"                  # the cards of TAKEN_OVER, for what i
 # is not published. Its generator still draws it, into PARTS, since the new card takes the parts behind its lines from there (needs_full.part).
 TAKEN_OVER = {
     "WorkHome": "WorkHomeCalm", "WorkBoard": "WorkTasksCalm", "WorkRequests": "WorkTasksCalm", "WorkTask": "WorkTaskCalm", "WorkConfirm": "WorkConfirmCalm",  # 1706
+    "WorkSecurity": "WorkSecretsCalm",         # and WorkAccessCalm, WorkUpdatesCalm and WorkAuditLogCalm, a section each
+    "WorkAuditLog": "WorkAuditLogCalm",
+    "WorkSettingsEdit": "WorkDefaultsCalm",
 }
 
 

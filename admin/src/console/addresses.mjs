@@ -131,6 +131,8 @@ export const PAGE_PATHS = Object.freeze({
   "settings-integrations": "/settings/integrations",
   "settings-credentials": "/settings/credentials",
   "settings-backup": "/settings/backup",
+  // Issue #1722: what every job gets, when nothing starts, and who has a limit of its own (the WorkDefaultsCalm card).
+  "settings-defaults": "/settings/defaults",
   chat: "/chat",
 });
 
@@ -140,7 +142,7 @@ export const PAGE_PATHS = Object.freeze({
  * written into it (`BECAUSE_RUN_PATH_SOURCE`) rather than a prefix: since issue #1259 they live under Settings,
  * Automation and Projects.
  */
-export const BECAUSE_RUN_PAGES = Object.freeze(["config", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-add", "secrets", "connections", "updates", "project"]);
+export const BECAUSE_RUN_PAGES = Object.freeze(["config", "settings-defaults", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-add", "secrets", "connections", "updates", "project"]);
 
 /** What a page's path parameter shows beyond its value: a trigger's row number is its index plus one. */
 const PATH_OFFSETS = Object.freeze({ trigger: 1, "trigger-tasks": 1, "trigger-edit": 1, "trigger-merging": 1, "trigger-history": 1 });
@@ -453,6 +455,9 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-chain": ["p-wr-props", "p-wrl-facts"],
 });
 
+/** A part of Defaults for every job (issue #1722), by the end of its panel's id. */
+const DEFAULTS_AT = (part) => `${PAGE_PATHS["settings-defaults"]}#p-wdfc-${part}`;
+
 /**
  * Issue #1361: the panels that stood on Fleet's one page, on a venue's own and on others drawn anew since, by the address a link to one opens now: where that
  * address draws no panel of the old id, the page's script goes to what took its part (`script.mjs`). A value of its own page is
@@ -506,26 +511,47 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
   }),
   // Issue #1362: Settings in one frame. What General held as sections are cards of their own, and two cards of Connections moved.
   [PAGE_PATHS.config]: Object.freeze({
-    "cf-settings": "#p-wse2-settings",
-    "cf-pause-windows": "#p-wse2-windows",
-    "cf-scoped-limits": "#p-wse2-limits",
-    "cf-unset": "#p-wse2-unset",
+    // Issue #1722: every setting, the pause windows and the scoped limits have a page of their own.
+    "p-wse2-settings": DEFAULTS_AT("xall"),
+    "p-wse2-windows": DEFAULTS_AT("xwin"),
+    "p-wse2-limits": DEFAULTS_AT("xlim"),
+    "p-wse2-change": DEFAULTS_AT("xchange"),
+    "p-wse2-unset": DEFAULTS_AT("xunset"),
+    "cf-settings": DEFAULTS_AT("xall"),
+    "cf-pause-windows": DEFAULTS_AT("xwin"),
+    "cf-scoped-limits": DEFAULTS_AT("xlim"),
+    "cf-unset": DEFAULTS_AT("xunset"),
     "cf-navigation": "#p-wse-general",
-    "cf-files": "#p-wse2-settings",
+    "cf-files": DEFAULTS_AT("xall"),
     "cf-triggers": `${PAGE_PATHS.automation}#p-wau-list`,
     "cf-projects": `${PAGE_PATHS.projects}#p-wps-grid`,
     "cf-mcp-servers": `${PAGE_PATHS.connections}#p-mcp`,
     "cf-packages": `${PAGE_PATHS.connections}#p-packages`,
-    "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-secret-profiles`,
+    "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-wscc-xall`,
     "cf-secret-bundles": `${PAGE_PATHS.secrets}#p-secret-bundles`,
   }),
+  // The same on the page itself: General with a machine or a setting in its query answers with this page, and a browser keeps the fragment.
+  [PAGE_PATHS["settings-defaults"]]: Object.freeze({
+    "p-wse2-settings": "#p-wdfc-xall", "p-wse2-windows": "#p-wdfc-xwin", "p-wse2-limits": "#p-wdfc-xlim", "p-wse2-change": "#p-wdfc-xchange", "p-wse2-unset": "#p-wdfc-xunset",
+    "cf-settings": "#p-wdfc-xall", "cf-files": "#p-wdfc-xall", "cf-pause-windows": "#p-wdfc-xwin", "cf-scoped-limits": "#p-wdfc-xlim", "cf-unset": "#p-wdfc-xunset",
+  }),
   [PAGE_PATHS.connections]: Object.freeze({
-    "p-env": `${PAGE_PATHS.config}#p-wse2-settings`,
+    "p-env": DEFAULTS_AT("xall"),
     // Issue #1630: the subscriptions card is drawn from the card of this page.
     "p-subscription-auth": "#p-wce-subs",
     "p-notify": `${PAGE_PATHS["settings-notifications"]}#p-wse-notify`,
   }),
-  [PAGE_PATHS.updates]: Object.freeze({ "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wse-backup` }),
+  [PAGE_PATHS.updates]: Object.freeze({
+    "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wse-backup`,
+    // Issue #1722: the tables stand behind the lines of the WorkUpdatesCalm card.
+    "p-up-jobs": "#p-wupc-xall",
+    "p-up-hosts": "#p-wupc-xhosts",
+    "p-up-how": "#p-wupc-xhow",
+    "p-up-recent": "#p-wupc-xrecent",
+  }),
+  [PAGE_PATHS.secrets]: Object.freeze({ "p-secret-profiles": "#p-wscc-xall" }),
+  [PAGE_PATHS.devices]: Object.freeze({ "p-wse-access": "#p-wacs-who", "p-wse-agents": "#p-wacs-xag", "p-dev-list": "#p-wacs-xbr" }),
+  [PAGE_PATHS.audit]: Object.freeze({ "p-audit-chain": "#p-walc-whole", "p-audit-filter": "#p-walc-xfilter", "p-audit-message": "#p-walc-xmessage", "p-audit": "#p-walc-xtable", "p-audit-about": "#p-walc-xstates" }),
   // The Assistant's page before #1364 drew it from its card. A run's page has a `p-chat` of its own, so these stand here.
   [PAGE_PATHS.chat]: Object.freeze({
     "p-chat": "#p-wap-chat",
@@ -587,6 +613,15 @@ export const TIMELINE_QUERY_KEYS = Object.freeze(["rows", "zoom", "project", "an
 export function timelineAddressOf(searchParams = new URLSearchParams()) {
   const params = new URLSearchParams(searchParams);
   return TIMELINE_QUERY_KEYS.some((key) => params.has(key)) ? hrefOf("timeline", params) : null;
+}
+
+/**
+ * Issue #1722: a setting's form, a pause window's, a scoped limit's and the machine whose settings are shown stood on `/settings`,
+ * behind `change`, `window`, `limit` and `host`, until they got a page of their own. General with any of them answers 308 there, its query kept.
+ */
+export function defaultsAddressOf(searchParams = new URLSearchParams()) {
+  const params = new URLSearchParams(searchParams);
+  return ["change", "window", "limit", "host"].some((key) => params.has(key)) ? hrefOf("settings-defaults", params) : null;
 }
 
 /**

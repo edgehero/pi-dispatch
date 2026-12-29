@@ -272,6 +272,7 @@ export const OVERVIEW_LINKS = Object.freeze({
   fleet: Object.freeze({ path: "/fleet" }),
   jobs: Object.freeze({ path: "/fleet/jobs" }),
   config: Object.freeze({ path: hrefOf("config") }),
+  "settings-defaults": Object.freeze({ path: hrefOf("settings-defaults") }),
 });
 
 /** A page's link: `name` in the caller's page table, else `fallback`'s (see the header); null for neither. */

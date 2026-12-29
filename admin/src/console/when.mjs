@@ -55,6 +55,7 @@ export function timeWords(form, ms, now, utc) {
   const dayOf = (t) => Date.UTC(part(t, "FullYear"), part(t, "Month"), part(t, "Date")) / DAY;
   const days = dayOf(now) - dayOf(ms);
   const dated = part(ms, "Date") + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][part(ms, "Month")] + (part(ms, "FullYear") === part(now, "FullYear") ? "" : " " + part(ms, "FullYear")) + " " + clock + zone;
+  if (form === "hour") return clock + zone;
   if (form === "clock") return days === 0 ? clock + zone : dated;
   if (!(age >= -MIN)) return null;
   if (age < MIN) return "now";
@@ -106,6 +107,9 @@ export const exactTimeHtml = (ms, { since = null } = {}) => timeOf("exact", ms, 
 
 /** An instant whole where there is little room for it (see the header). */
 export const clockHtml = (ms, now = null) => timeOf("clock", ms, now, null, null);
+
+/** An instant's time alone, on a line that stands under its day. */
+export const hourHtml = (ms, now = null) => timeOf("hour", ms, now, null, null);
 
 /** How long something has waited, as a duration (see the header); `since` says what it has waited since. */
 export const waitHtml = (ms, now, { since = null } = {}) => timeOf("wait", ms, now, since, null);

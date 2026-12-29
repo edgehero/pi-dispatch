@@ -1,12 +1,12 @@
 /**
- * The audit screen's panels (issue #737, the WorkSecurity card), split out of `../panels.mjs` (issue #737), which
+ * The audit screen's panels (issue #737, the WorkAuditLogCalm card), split out of `../panels.mjs` (issue #737), which
  * re-exports what this module exports. The rules every panel keeps (one pure, deterministic renderer per region, every
  * value through `html`, the role and run-text rule) are stated once, in `../panels.mjs`'s header.
  *
- * Five panels, in page order: the chain's state first (`p-audit-chain`, a banner that says how far the hash chain is
- * verified and, when a row is damaged, what to do), the filters (`p-audit-filter`, a plain GET form), one message from sent to
- * answered where the page was opened at one (`p-audit-message`), the log itself (`p-audit`), and what the log is
- * (`p-audit-about`). Each reads `view.data.audit`, the view `audit-view.mjs`
+ * What the lines of the page open, each only while the address names it: the chain's state (`p-walc-xown`, a banner that says how far the hash chain is
+ * verified and, when a row is damaged, what to do), the filters (`p-walc-xfilter`, a plain GET form), one message from sent to
+ * answered where the page was opened at one (`p-walc-xmessage`), the log itself (`p-walc-xtable`), and what the log is
+ * (`p-walc-xstates`). Each reads `view.data.audit`, the view `audit-view.mjs`
  * `readAuditView` builds, and `view.query`, its `parseAuditQuery` result. Drawn in the Pulse kit's markup: the screen
  * left the legacy layer with this module.
  *
@@ -28,12 +28,14 @@
  */
 import { CONSOLE_AUDIT_ACTION_RE, CONSOLE_AUDIT_ACTIONS, CONSOLE_AUDIT_OUTCOME_RE, CONSOLE_AUDIT_OUTCOMES } from "@edgehero/pi-dispatch/console-audit";
 import { AUDIT_MACHINES_MAX, auditNarrowed, wantsChain, wantsMachines } from "../audit-all.mjs";
+import { auditDidWords, auditDoubt, auditWho, machineDidWords } from "../audit-words.mjs";
 import { auditDetail, auditDid } from "../resident-audit-words.mjs";
 import { AUDIT_ACTOR_ROLES, AUDIT_EXAMINE_MAX, AUDIT_OUTCOME_WORDS, AUDIT_Q_MAX, auditDriver, auditFiltered, auditQueryString, isAuditRow } from "../audit-view.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { ageText, msOf, exactTimeHtml, plural, usdText } from "./common.mjs";
+import { note } from "./fleet-parts.mjs";
+import { ageText, hourHtml, msOf, exactTimeHtml, plural, usdText } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /** What a role that is not an operator reads in the log's panel (the belt; see the header). */
@@ -183,10 +185,10 @@ export const AUDIT_ACTION_WORDS = Object.freeze({
 
 const MESSAGE_TARGET_RE = /^([a-z][a-z0-9-]{0,22}[a-z0-9]):([0-9a-f]{32})$/;
 
-/** The page opened at one message (`p-audit-message`), the filters kept. */
-const messageHref = (query, id) => `${auditHref(query, { message: id, seq: null })}#p-audit-message`;
+/** The page opened at one message (`p-walc-xmessage`), the filters kept. */
+const messageHref = (query, id) => `${auditHref(query, { message: id, seq: null })}#p-walc-xmessage`;
 
-/** Who kept a row: the chain, by the row's number, or the machine (the WorkAuditLog card). */
+/** Who kept a row: the chain, by the row's number, or the machine (the WorkAuditLogCalm card). */
 /** Kept by the chain, in its colour only where the check vouches for the row. */
 const keptByChain = (words, vouched = false) => html`<span class="wal-by${vouched ? " wal-by--chain" : ""}">${ui.icon("chain", { size: "sm" })}${words}</span>`;
 const keptByMachine = (machine) => html`<span class="wal-by">${ui.icon("fleet", { size: "sm" })}${machine}</span>`;
@@ -227,16 +229,16 @@ function rowOf({ entry, pos, state, outcome = null }, chain, used, query) {
   // aside).
   const count = Number.isSafeInteger(entry.count) ? (said === "" ? countText(entry.kind, entry.count, true) : ` (${countText(entry.kind, entry.count, false)})`) : "";
   // The faint dash stands for a cell with nothing in it: a row whose state note fills the cell has no dash before it.
-  const note = outcome === "unknown" && state === "ok" ? html`<span class="reason">${AUDIT_OUTCOME_UNKNOWN_TEXT}</span>` : stateNote(entry, state, chain);
+  const noted = outcome === "unknown" && state === "ok" ? html`<span class="reason">${AUDIT_OUTCOME_UNKNOWN_TEXT}</span>` : stateNote(entry, state, chain);
   const unknownNote = unknownWordsNote(entry, state);
   const reasonText = said === "" && count === "" ? null : html`${said}${count}`;
   const reason = state === "damaged"
     ? html`<span class="au-dmg"><b>The chain check says:</b> ${chain?.broken?.reason ?? "this row's link to the one before it does not hold"}.</span>`
-    : html`${reasonText}${note}${unknownNote}`;
+    : html`${reasonText}${noted}${unknownNote}`;
   return {
     id,
     mark: state === "damaged" ? "failed" : null,
-    cells: [whenCell(entry.at), who, whatCell(html`${action}${target}${badge}`, reasonText === null && note === null && unknownNote === null && state !== "damaged" ? null : reason), keptByChain(`the chain, row ${GROUPED.format(entry.seq)}`, state === "ok")],
+    cells: [whenCell(entry.at), who, whatCell(html`${action}${target}${badge}`, reasonText === null && noted === null && unknownNote === null && state !== "damaged" ? null : reason), keptByChain(`the chain, row ${GROUPED.format(entry.seq)}`, state === "ok")],
   };
 }
 
@@ -389,7 +391,7 @@ function exportQuery(q) {
 
 const listed = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-/** Above the list: whose word a row is, and each machine whose rows are not all here (the WorkAuditLog card's states). */
+/** Above the list: whose word a row is, and each machine whose rows are not all here (the WorkAuditLogCalm card's states). */
 function machineLines(view, a, q) {
   const say = (tone, text) => html`<p class="${tone === null ? "wf-say" : `wf-say tone-${tone}`}"><span>${text}</span></p>`;
   if (!wantsMachines(q)) return Number.isSafeInteger(q.seq) || !(q.role || q.action || q.outcome) ? null : html`<div class="wal-says">${say(null, "Role, action and outcome are of this console's own rows, so what the always-on automations did is not in this list.")}</div>`;
@@ -447,7 +449,7 @@ export function auditMessage(view) {
 }
 
 /**
- * The chain's state, first on the page (the WorkSecurity card): how far the chain is verified, and when a row is damaged
+ * The chain's state, first on the page (the WorkAuditLogCalm card): how far the chain is verified, and when a row is damaged
  * what that means, what to do, and a link to the page that opens at it (`?before=` the place under it, so the damaged
  * row leads that page, and its row id as the fragment). When the line at the break shows no prev that matches the row
  * before it, that row is named too: only such a prev vouches for a row (audit-view.mjs header), so the verified range
@@ -489,7 +491,7 @@ export function auditChain(view) {
 const ROLE_WORDS = new Map([["none", "none (no session)"]]);
 
 /**
- * The filters (the WorkSecurity card): a search over targets and reasons and a closed list each for who, role, action
+ * The filters (the WorkAuditLogCalm card): a search over who did it, the words of its line, targets and reasons, and a closed list each for who, role, action
  * and outcome, as a plain GET form to the page itself, so a filtered view is a link like any other and needs no script.
  * Who lists the names the rows read so far hold (and the one chosen); role the roles a row's actor is written with
  * (`AUDIT_ACTOR_ROLES`, `none` the role of a row written without a session); action and outcome the worker's closed
@@ -516,7 +518,7 @@ function agentWritesText(got) {
   return html`<a class="link" href="${hrefOf("audit", { role: "agent", action: "write-applied" })}">${got.partial ? "At least " : ""}${plural(got.count, "confirmed write")}</a>, UTC today${got.partial ? ". Not every row was read" : ""}`;
 }
 
-/** What the log is (the WorkSecurity card's side card): the verified range, the damage, the last check, who sees it. */
+/** What the log is (the WorkAuditLogCalm card's side card): the verified range, the damage, the last check, who sees it. */
 export function auditAbout(view) {
   if (view.role !== "operator") return html``;
   const a = view.data?.audit;
@@ -543,4 +545,143 @@ export function auditAbout(view) {
     ["Not in it", html`what a project's council settles by itself: each worker keeps that in <span class="code">councils/</span> in its logs, and <a class="link" href="${hrefOf("parked")}#p-wtc-all">Needs you</a> shows it for 7 days`],
   ];
   return wfCard({ title: "About this log", body: ui.facts(pairs, { cols: 1 }) });
+}
+
+// ---- the page itself (issue #1722, the WorkAuditLogCalm card) -------------------------------------------------------------
+
+const CALM_LINES = 14;
+/** The page's own words, for the ledger and the tests. */
+export const AUDIT_CALM_WORDS = Object.freeze({
+  find: "Who, what or where",
+  seal: "Each line holds a seal of the one before it. What an always-on automation did is kept by its machine, and stands outside that chain.",
+  whole: "Nothing was changed after the fact",
+  broken: "A line was changed after the fact",
+  unread: "Whether a line was changed is not known",
+  short: "What always-on automations did could not all be read, so this list is not whole.",
+});
+const initialsOf = (name) => name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toLowerCase() || "?";
+const dayKey = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+// A row written since the last check of the chain is read like a checked one: only where a line is changed can its pair not be told.
+const writeOf = (r) => (r.machine === undefined && isAuditRow(r.entry) && ["ok", "unchecked"].includes(r.state) && r.entry.ticket && ["write", "write-applied", "login-code"].includes(r.entry.action) ? `${r.entry.ticket} ${r.entry.kind ?? ""} ${r.entry.target ?? ""}` : null);
+/**
+ * The rows a page draws as one line each (`audited-write.mjs` writes up to three for one change). Its first says only that it was asked, so it
+ * goes where a row that says how it ended is on this page: that it failed, that it landed, or what there was to say of it. The one that says it
+ * landed goes where there was something to say. A sign-in link that could not be made has two rows of the same kind. On a part of the log, a page back or a search, `part`, one whose end is not here is marked `elsewhere`, and one that no
+ * check reached yet `unknown`. `failures` false where a filter leaves out the rows that say something failed.
+ */
+export function auditCalmRows(rows, { part = false, failures = true } = {}) {
+  const noted = (e) => e.action === "write" && e.outcome === "ok" && typeof e.reason === "string" && e.reason !== "";
+  const ended = new Set(), said = new Set();
+  for (const r of rows) {
+    const key = writeOf(r);
+    if (key === null) continue;
+    if (r.entry.action === "write-applied" || r.entry.outcome !== "ok" || noted(r.entry)) ended.add(key);
+    if (noted(r.entry)) said.add(key);
+  }
+  return rows.flatMap((r) => {
+    const key = writeOf(r);
+    if (key === null) return [r];
+    if (r.entry.action === "write-applied") return said.has(key) && r.entry.outcome === "ok" ? [] : [r];
+    if (r.entry.action === "login-code") return r.entry.outcome !== "ok" ? [r] : ended.has(key) ? [] : [failures ? r : { ...r, outcome: "elsewhere" }];
+    if (r.entry.action !== "write" || r.entry.outcome !== "ok" || noted(r.entry)) return [r];
+    return ended.has(key) ? [] : [r.outcome ? r : part ? { ...r, outcome: "elsewhere" } : r.state === "unchecked" ? { ...r, outcome: "unknown" } : r];
+  });
+}
+
+function calmLine(r, a, query, now) {
+  const line = (at, glyph, words, bad) => html`<li${bad ? html` class="au9-bad"` : null}>${Number.isFinite(at) ? hourHtml(at, now) : html`<time></time>`}<span class="ac-i" aria-hidden="true">${glyph}</span><span>${words}</span></li>`;
+  const bolt = ui.icon("bolt", { size: "sm" });
+  if (r.machine !== undefined) {
+    const did = machineDidWords(r.row);
+    const about = did.about === null ? null : typeof r.row.message === "string" ? html`<a class="link" href="${messageHref(query, r.row.message)}">${did.about}</a>` : did.about;
+    return line(msOf(r.row.at), bolt, html`<b>${r.row.name}</b> ${did.before}${about}${did.after}`, did.bad);
+  }
+  if (!isAuditRow(r.entry)) return line(Number.NaN, ui.icon("failed", { size: "sm" }), html`<b>A line here is no line of the log.</b> It was changed, or written by something else.`, true);
+  const e = r.entry;
+  const name = e.actor?.name ?? null;
+  const anonymous = name === null || e.actor?.role === "none";
+  const { words, bad } = auditDidWords(e, r.outcome ?? null);
+  const who = auditWho(e);
+  const message = MESSAGE_TARGET_RE.exec(e.target ?? "");
+  const said = message && r.state !== "damaged" && e.kind === "resident-message" && e.outcome === "ok" ? auditDoubt(html`sent <a class="link" href="${messageHref(query, message[2])}">${message[1]} a message</a>`, r.outcome ?? null) : words;
+  const doubt = r.state === "ok" ? null : r.state === "unchecked" ? null : html`. <span class="tone-failed tinted">This line can't be trusted.</span>`;
+  const glyph = e.action === "serve-started" ? ui.icon("rerun", { size: "sm" }) : e.actor?.role === "agent" ? bolt : anonymous ? ui.icon("shield", { size: "sm" }) : initialsOf(name);
+  return line(msOf(e.at), glyph, html`<b>${who}</b> ${said}${doubt}`, bad || doubt !== null);
+}
+
+/** The filters as one line: whose rows, a search, and the other filters one press away. */
+function calmFilter(view, a) {
+  const q = view.query ?? {};
+  const whose = q.machine ? "always-on" : q.whose ?? null;
+  const to = (value) => auditHref(q, { whose: value, before: null, past: null, seq: null, machine: null, message: null, ...(value === "always-on" ? { role: null, action: null, outcome: null } : {}) });
+  const tabs = a?.machines === undefined && !q.whose && !q.machine ? null : ui.seg([[null, "Everything"], ["people", "People"], ["always-on", "Always-on"]].map(([value, label]) => ({ label, href: to(value), on: whose === value })), { label: "Whose rows" });
+  const kept = ["whose", "machine", "who", "role", "action", "outcome"].filter((k) => typeof q[k] === "string" && q[k] !== "");
+  const more = ["who", "role", "action", "outcome", "machine"].filter((k) => typeof q[k] === "string" && q[k] !== "").length;
+  const narrowed = auditNarrowed(q) || Boolean(q.before) || Boolean(q.past) || Number.isSafeInteger(q.seq);
+  return html`<div class="flt flt--in">${tabs}<form method="get" action="${hrefOf("audit")}" role="search" aria-label="Find in the audit log">${kept.map((k) => html`<input type="hidden" name="${k}" value="${q[k]}">`)}${ui.searchPill({ name: "q", value: q.q ?? null, max: AUDIT_Q_MAX, label: "Find", placeholder: AUDIT_CALM_WORDS.find })}</form></div><div class="au9-f">${ui.btn({ href: `${auditHref(q)}#p-walc-xfilter`, label: more === 0 ? "More filters" : `More filters, ${more} on`, icon: "chev", kind: ["sm", "ghost"] })}${narrowed ? ui.btn({ href: hrefOf("audit"), label: "Clear", kind: ["sm", "ghost"] }) : null}</div>`;
+}
+
+/** `p-walc-log`: a sentence a line, by day, the newest first. What cannot be trusted, a refusal and a crash are red. */
+export function auditDays(view) {
+  if (view.role !== "operator") return html`<p class="muted">${AUDIT_OPERATORS_ONLY}</p>`;
+  const a = view.data?.audit;
+  const q = view.query ?? {};
+  const now = view.data?.now ?? view.now ?? Date.now();
+  if (!a || typeof a.unreadable === "string") return wfCard({ title: "What was done", body: note(a ? `${lead(a.unreadable)}. The next load tries again.` : "The audit log could not be read. The next load tries again.") });
+  const end = html`<a class="btn btn--sm" href="/api/audit/export${exportQuery(q)}" download>Export</a>`;
+  const paged = Boolean(q.before) || Boolean(q.past) || Number.isSafeInteger(q.seq);
+  const all = auditCalmRows(a.rows, { part: paged || auditNarrowed(q), failures: q.outcome === undefined || q.outcome === null || q.outcome === "failed" });
+  const at = (r) => (r.machine === undefined ? (isAuditRow(r.entry) ? msOf(r.entry.at) : Number.NaN) : msOf(r.row.at));
+  // A page holds more rows than its lines, so what is past them stays one press away, in the table of this same page.
+  const shown = all.slice(0, CALM_LINES);
+  const groups = [];
+  for (const r of shown) {
+    const key = Number.isFinite(at(r)) ? dayKey(at(r)) : groups.at(-1)?.key ?? "";
+    if (groups.at(-1)?.key !== key) groups.push({ key, rows: [] });
+    groups.at(-1).rows.push(r);
+  }
+  const today = dayKey(now), yesterday = dayKey(now - 86_400_000);
+  const dayTitle = (key) => (key === today ? "Today" : key === yesterday ? "Yesterday" : key === "" ? "Not known when" : new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${key}T00:00:00Z`)));
+  // By UTC's days here, and by the reader's own once the script runs (`data-days`, script.mjs), as the times beside them.
+  const lists = html`<div data-days="${String(now)}">${groups.map((g, i) => html`${i === 0 ? null : html`<h3 class="wf-h3">${dayTitle(g.key)}</h3>`}<ol class="au9">${g.rows.map((r) => calmLine(r, a, q, now))}</ol>`)}</div>`;
+  const short = a.machines && wantsMachines(q) && (a.machines.unreadable !== null || a.machines.list.some((x) => x.unreadable && (!q.machine || x.machine === q.machine)));
+  const missing = short ? html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>${AUDIT_CALM_WORDS.short} <a class="link" href="#p-walc-xtable">Which</a></span></p>` : null;
+  const older = typeof a.next === "string" || typeof a.past === "string" ? auditHref(q, { before: a.next ?? null, past: a.past ?? null, seq: null }) : null;
+  const rest = all.length - shown.length;
+  const foot = html`<div class="tk__acts">${rest > 0 ? html`<a class="btn btn--sm" href="${`${auditHref(q)}#p-walc-xtable`}">${rest} more of this page</a> ` : null}${older === null ? null : html`<a class="btn btn--sm" href="${older}">Older</a> `}${paged ? html`<a class="btn btn--sm btn--ghost" href="${auditHref(q, { before: null, past: null, seq: null })}">Newest</a>` : null}</div>`;
+  return wfCard({ title: groups.length === 0 ? "What was done" : dayTitle(groups[0].key), end, body: html`${calmFilter(view, a)}${missing}${groups.length === 0 ? html`<div class="au-empty">${emptyOf(a, q)}</div>` : lists}${foot}` });
+}
+
+/** `p-walc-damage`: a line that was changed after the fact, on top with the way to it. Nothing while there is none. */
+export function auditDamage(view) {
+  return view.role === "operator" && view.data?.audit?.chain?.state === "broken" ? auditChain(view) : html``;
+}
+
+/** `p-walc-whole`: what the chain proves, in words, and what stands outside it. */
+export function auditWhole(view) {
+  if (view.role !== "operator") return html``;
+  const c = view.data?.audit?.chain ?? null;
+  const open = html`<a class="link" href="#p-walc-xown">How far it was checked</a>`;
+  if (c === null || c.state === "unreadable") return wfCard({ title: AUDIT_CALM_WORDS.unread, body: html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>The check could not run. ${VERIFY_CMD} does the same on this console's machine.</span></p>` });
+  if (c.state === "broken") return wfCard({ title: AUDIT_CALM_WORDS.broken, body: html`<p class="wf-say tone-failed">${ui.mark("fix")}<span>${c.through === null ? "No line could be checked before it." : `The ${GROUPED.format(c.through - (c.from ?? 1) + 1)} before it are unbroken.`} ${open}</span></p>` });
+  const lines = c.from !== null && c.through !== null ? c.through - c.from + 1 : c.through;
+  return wfCard({ title: AUDIT_CALM_WORDS.whole, body: html`<p class="pg-say"><i class="gl-m gl-m--reached tone-ok" role="img" aria-label="Checked" title="Checked">${ui.icon("done", { size: "sm" })}</i><span>${lines === null || lines === undefined ? "No line was checked yet" : `${GROUPED.format(lines)} ${lines === 1 ? "line" : "lines"}, unbroken`}</span></p><p class="wf-sys__l">${AUDIT_CALM_WORDS.seal} ${open}</p>` });
+}
+
+/** `p-walc-rest`: the ways on. */
+export function auditRest(view) {
+  if (view.role !== "operator") return html``;
+  const a = view.data?.audit;
+  const q = view.query ?? {};
+  const newest = (a?.rows ?? []).find((r) => r.machine !== undefined && typeof r.row.message === "string");
+  const m = a?.machines ?? null;
+  const silent = m === null || m.unreadable !== null ? null : m.list.filter((x) => (x.silent && !x.gone) || x.unreadable).length;
+  return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+    newest ? { icon: "comment", title: "A message, from start to end", small: newest.row.peer ? `${newest.row.name} and ${newest.row.peer}` : newest.row.name, href: messageHref(q, newest.row.message) } : null,
+    { icon: "chain", title: "Which line is which", small: "row numbers, and who kept it", href: "#p-walc-xtable" },
+    { icon: "shield", title: "What a council settled", small: "7 days, in Needs you", href: `${hrefOf("parked")}#p-wtc-all` },
+    { icon: "info", title: "About this log", small: "what a line keeps, and who sees it", href: "#p-walc-xstates" },
+    { icon: "fleet", title: "Machines that are silent", small: silent === null ? "not known" : silent === 0 ? "none" : String(silent), href: "#p-walc-xtable" },
+  ]) });
 }

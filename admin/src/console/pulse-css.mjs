@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "8ff1676303b452759d71911408a095b7abc4731adaf1ff93f328bf442b11d78d";
+export const PULSE_CSS_SHA256 = "5897892e4f30edde56f8eec8a963e2c8d5f73918110687cc4e20b2b76c18d4b7";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3037,4 +3037,16 @@ a.pn__n:hover { text-decoration: underline; }
 .pv-d > summary { display: inline-block; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; list-style: none; }
 .pv-d > summary::-webkit-details-marker { display: none; }
 .pv-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+/* An automation's settings as lines: its name, its value, an arrow. Bold is set here, grey comes from elsewhere. */
+.sets { margin: 0; padding: 0; list-style: none; }
+.sets li + li { border-top: 1px solid var(--line); }
+.sets a, .sets div { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
+.sets a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+.sets a > span, .sets div > span { flex: none; max-width: 60%; }
+.sets b { font-weight: 650; text-align: right; }
+.sets small { color: var(--ink-muted); font-size: 13.5px; text-align: right; }
+.sets a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 760px) {
+  .sets a, .sets div { padding-block: 6px; }
+}
 `;

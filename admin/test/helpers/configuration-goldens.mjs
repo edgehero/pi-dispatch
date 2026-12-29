@@ -160,13 +160,13 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "connections-mcp-sign-in.operator": () => mcpSignIn(),
   "connections-mcp-sign-in.viewer": () => mcpSignIn("viewer"),
   "connections-mcp-sign-in-readonly.operator": () => mcpSignIn("operator", true),
-  // Issue #844: /config over a Valkey that does not answer. The file-backed cards and their tab counts come from the
+  // Issue #844: /settings/defaults over a Valkey that does not answer. The file-backed cards and their tab counts come from the
   // files; the secret cards, whose facts are Valkey's too, say they could not be read.
-  "config-no-snapshot.operator": () => draw("config", { fleet: noSnapshotFleet() }),
-  "config-no-snapshot.viewer": () => draw("config", { role: "viewer", fleet: noSnapshotFleet() }),
-  // Issue #1073: /config where the console's own code failed reading the deployment (an engine error, not Valkey): the
+  "defaults-no-snapshot.operator": () => draw("settings-defaults", { fleet: noSnapshotFleet() }),
+  "defaults-no-snapshot.viewer": () => draw("settings-defaults", { role: "viewer", fleet: noSnapshotFleet() }),
+  // Issue #1073: /settings/defaults where the console's own code failed reading the deployment (an engine error, not Valkey): the
   // cards say so, and that the console's log names the error, where they said Valkey could not be read.
-  "config-console-fault.operator": () => draw("config", { fleet: noSnapshotFleet({ snapshot: async () => { const row = null; return row.name; } }) }),
+  "defaults-console-fault.operator": () => draw("settings-defaults", { fleet: noSnapshotFleet({ snapshot: async () => { const row = null; return row.name; } }) }),
   // Issue #962: /config/secrets over a Valkey that does not answer. The declarations come from the files and the .env,
   // read-only; what a run last received and which hosts serve a profile are not known.
   "secrets-no-snapshot.operator": () => draw("secrets", { fleet: noSnapshotFleet({ fileViews: secretFilesFixture }), secretsFromFiles: true }),
