@@ -229,6 +229,7 @@ test("the form's script: Add a task shows the next row, Up and Down swap two wit
   assert.deepEqual([1, 2].map((n) => field(w, `title${n}`).value), ["Three", "One"]);
   assert.equal(field(w, "needs2-1").checked, false);
   assert.deepEqual([tell.hidden, tell.textContent], [false, "Task 1 does not wait for task 2 any more: a task can only need one above it."]);
+  assert.equal(tell.closest("li[data-goal-task]")?.getAttribute("data-goal-task"), "1", "in its own row, in sight however many there are");
   // Take out the first: the rest move up, what Four needs follows Two to task 2, and the last row is hidden and left out again.
   press(w, 1, "out");
   assert.deepEqual([1, 2, 3].map((n) => field(w, `title${n}`).value), ["One", "Two", "Four"]);

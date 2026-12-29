@@ -3061,6 +3061,7 @@ a.pn__n:hover { text-decoration: underline; }
 .gtk-d[open] > summary { background: var(--surface-3); }
 .gtk-e { display: grid; gap: 14px; padding: 4px 0 18px 42px; }
 .gtk-e .nt-r { margin: 6px 0 0; }
+.gtk > li > .wf-sys__l { margin: 0 0 12px 42px; }
 .nt-along { display: grid; gap: 10px; margin-top: 14px; }
 .nt .wf-card > .stt { margin: 0 0 14px; }
 .calm > [data-panel]:not(:has(> :not(template))) { display: none; }  /* a live panel with nothing to say takes no room */
@@ -3069,7 +3070,6 @@ a.pn__n:hover { text-decoration: underline; }
   .nt button.link, .nt .sets-b .link { display: inline-flex; align-items: center; min-height: 36px; }
   .gtk-b > *, .gtk-d > summary { width: 40px; height: 40px; }
   .gtk-b { padding-right: 44px; }
-  .gtk-d > summary { top: 12px; }
   .gtk-e .btn--sm { min-height: 38px; }
   .gtk-e .field__check { min-width: 44px; min-height: 36px; }
 }

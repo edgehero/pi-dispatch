@@ -71,7 +71,7 @@ const STATE_TONES = Object.freeze({ asked: "idle", making: "running", open: "run
 
 const short = (ref) => /([^/:#!]+[#!][0-9]+)$/.exec(String(ref ?? ""))?.[1] ?? String(ref ?? "");
 const dayWords = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const dayTime = (ms) => `${dayWords(ms)}, ${new Date(ms).toISOString().slice(11, 16)}`;
+const dayTime = (ms) => `${dayWords(ms)}, ${new Date(ms).toISOString().slice(11, 16)} UTC`;
 const issuesHref = (view, member, n = null) => {
   const m = memberRepo(member);
   const href = m === null ? null : forgeLinkOf({ kind: m.kind, target: `${m.repo}#${n ?? 1}` }, view.data?.env ?? {});

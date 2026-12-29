@@ -4395,10 +4395,14 @@ ${FIT_JS}
       if (list) say(line, "[data-set-now]", list.options[list.selectedIndex].textContent);
     }
   }
-  // What a press did beside what was asked of it, under the tasks.
-  function goalTell(words) {
+  // What a press did beside what was asked of it: in the row of the task it is about, since eight tasks reach past the page's foot.
+  function goalTell(words, li) {
     var at = goalForm.querySelector("[data-goal-tell]");
-    if (at) { at.textContent = words; at.hidden = words === ""; }
+    if (!at) return;
+    var under = li ? li.querySelector(".gtk-r") : null;
+    if (under) under.parentNode.insertBefore(at, under.nextSibling);
+    at.textContent = words;
+    at.hidden = words === "";
   }
   function goalKeep(tasks) {
     if (!goalForm) return;
@@ -4483,7 +4487,7 @@ ${FIT_JS}
         // The focus goes along with the task, so pressing again moves the same one again.
         var to = rows[(kind === "up" ? n - 1 : n + 1) - 1].querySelector('[data-goal-op="' + kind + '"]');
         goalSay();
-        if (freed) goalTell("Task " + a + " does not wait for task " + b + " any more: a task can only need one above it.");
+        if (freed) goalTell("Task " + a + " does not wait for task " + b + " any more: a task can only need one above it.", rows[a - 1]);
         if (to) (to.disabled ? to.parentNode.querySelector('[data-goal-op="' + (kind === "up" ? "down" : "up") + '"]') : to).focus();
       }
       if (kind === "out" && shown > 1) {

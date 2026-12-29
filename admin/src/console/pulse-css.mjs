@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "c804c01adea38310539fcc15ba65d8a14a73cfb3100a6b2c96a432179201f825";
+export const PULSE_CSS_SHA256 = "94046dc27d18641fb45e2bcbcd36125a585acd96416fd1d6f9e1df95c3d72ee4";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3077,6 +3077,7 @@ a.pn__n:hover { text-decoration: underline; }
 .gtk-d[open] > summary { background: var(--surface-3); }
 .gtk-e { display: grid; gap: 14px; padding: 4px 0 18px 42px; }
 .gtk-e .nt-r { margin: 6px 0 0; }
+.gtk > li > .wf-sys__l { margin: 0 0 12px 42px; }
 .nt-along { display: grid; gap: 10px; margin-top: 14px; }
 .nt .wf-card > .stt { margin: 0 0 14px; }
 .calm > [data-panel]:not(:has(> :not(template))) { display: none; }  /* a live panel with nothing to say takes no room */
@@ -3085,7 +3086,6 @@ a.pn__n:hover { text-decoration: underline; }
   .nt button.link, .nt .sets-b .link { display: inline-flex; align-items: center; min-height: 36px; }
   .gtk-b > *, .gtk-d > summary { width: 40px; height: 40px; }
   .gtk-b { padding-right: 44px; }
-  .gtk-d > summary { top: 12px; }
   .gtk-e .btn--sm { min-height: 38px; }
   .gtk-e .field__check { min-width: 44px; min-height: 36px; }
 }
