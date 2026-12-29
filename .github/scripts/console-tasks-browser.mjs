@@ -235,7 +235,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			}
 			throw new Error(`timed out waiting for ${what}; the page: ${await readAgain(evaluate, "JSON.stringify({ at: location.href, csp: window.__csp, focus: document.activeElement?.outerHTML.slice(0, 200) ?? null, slot: document.getElementById('confirm-slot')?.outerHTML.slice(0, 300) ?? null })")}; the server: ${JSON.stringify(server.requests)}`);
 		};
-		const open = async (path, ready = "document.querySelector('.lns, .nq, .wf-dlg, #p-whc-next form, #p-wkc-ask') !== null", { live = true } = {}) => {
+		const open = async (path, ready = "document.querySelector('.lns, .nq, #p-wntc-foot, #p-whc-next form, #p-wkc-ask') !== null", { live = true } = {}) => {
 			const loaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", `the load of ${path}`, 20_000);
 			await tab.send("Page.navigate", { url: server.origin + path });
 			await loaded;
@@ -577,26 +577,26 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			return at;
 		};
 
-		// New task: its preview opens in the dialog, under the form, wherever the page is scrolled; the board behind is only looked at.
+		// New task: its preview opens under the form, wherever the page is scrolled, and its buttons stay in sight.
 		server.serving.preview = PREVIEWS.task;
 		const typed = (name, value) => evaluate(`(() => { const e = document.querySelector('form[data-new-task] [name="${name}"]'); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 		for (const [width, height] of SIZES) {
 			await size(width, height);
 			await open("/tasks/new?project=web");
 			await typed("title", "Export button: show it is busy");
-			const behind = await evaluate("(() => { const a = document.querySelector('.wf-under a, .wf-under button'); a.focus(); const r = document.querySelector('.wf-under h1').getBoundingClientRect(); return { focused: document.activeElement === a, hit: document.elementFromPoint(r.x + 2, r.y + 2)?.closest('.wf-under') !== null && document.elementFromPoint(r.x + 2, r.y + 2) !== null }; })()");
-			assert.deepEqual(behind, { focused: false, hit: false }, `at ${width}x${height} the board behind the dialog is out of reach`);
+			const foot = await evaluate("(() => { const r = document.getElementById('p-wntc-foot').getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); return { bottom: Math.round(r.bottom), foot: Math.round(tabs.height > 0 ? tabs.top : innerHeight), sideways: document.documentElement.scrollWidth - innerWidth }; })()");
+			assert.ok((width <= 760 || foot.bottom <= foot.foot) && foot.sideways <= 0, `at ${width}x${height} its buttons are in the window before anything is scrolled: ${JSON.stringify(foot)}`);
 			await click(await evaluate("(() => { const b = [...document.querySelectorAll('form[data-new-task] button')].find((x) => x.textContent.includes('Create task')); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
 			await previewed("New task's preview");
 			const bar = await evaluate(BAR);
 			const said = `New task at ${width}x${height}: ${JSON.stringify(bar)}`;
-			assert.ok(bar.after === "wf-dlg__form" && await evaluate("document.getElementById('confirm-slot').closest('.wf-dlg') !== null"), `in the dialog, under its form: ${said}`);
+			assert.ok(await evaluate("(() => { const s = document.getElementById('confirm-slot'), f = document.querySelector('form[data-new-task]'); return f.contains(s) || s.previousElementSibling === f; })()"), `by its form: ${said}`);
 			inView(bar, said);
 			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
 			previews.push(["New task", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
 			// Confirmed, the browser goes to what became of it, and lands there as a page read again does.
 			await click(await evaluate("(() => { const b = document.querySelector('#confirm-slot [data-confirm]'); b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
-			await readDone(`New task at ${width}x${height}`, "confirmed in its dialog");
+			await readDone(`New task at ${width}x${height}`, "confirmed under its form");
 			assert.equal(await evaluate("location.pathname + location.search"), "/tasks/new?ask=0123456789abcdef");
 		}
 		await size(1280, 800);
@@ -614,50 +614,44 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 
 		// What the form says follows its box, and each text box shows that it has the focus.
 		const drawn = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((e) => e.getClientRects().length > 0).map((e) => e.textContent.replace(/\\s+/g, ' ').trim()).join(' ')`;
-		const steps = () => evaluate(drawn("#p-wntc-steps .wf-flow, .wf-dlg__f .muted"));
-		assert.match(await steps(), /Your Create task starts frontend-fix \(Trigger 2\).*holds up to \$2\.00/);
+		const steps = () => evaluate(drawn("#p-wntc-steps .nt-s, [data-nt-sets] > li"));
+		assert.match(await steps(), /frontend-fix \(Trigger 2\) starts.*holds up to \$2\.00/);
 		const pressed = (selector) => evaluate(`(() => { const b = document.querySelector(${JSON.stringify(selector)}); b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
 		await click(await pressed("form[data-new-task] [name=start]"));
 		const off = await steps();
-		assert.ok(/Nothing starts/.test(off) && !/Your Create task|holds up to/.test(off), `with the box off nothing is said to start, and no cost: ${off}`);
-		server.push("p-wntc-steps", (await evaluate("document.getElementById('p-wntc-steps').innerHTML")).replace("A machine is free", "A machine is now free").replace('data-nt-when="start" hidden=""', 'data-nt-when="start"').replace('data-nt-when="open"', 'data-nt-when="open" hidden=""'));
-		await until("document.getElementById('p-wntc-steps').textContent.includes('is now free')", "the steps' update");
+		assert.ok(/Nothing starts/.test(off) && !/\(Trigger 2\) starts|holds up to/.test(off), `with the box off nothing is said to start, and no cost: ${off}`);
+		server.push("p-wntc-steps", (await evaluate("document.getElementById('p-wntc-steps').innerHTML")).replace("in about a minute", "in a minute from now").replace('data-nt-when="start" hidden=""', 'data-nt-when="start"').replace('data-nt-when="open"', 'data-nt-when="open" hidden=""'));
+		await until("document.getElementById('p-wntc-steps').textContent.includes('in a minute from now')", "the steps' update");
 		assert.equal(await steps(), off, "and the next update of the steps does not say so again");
 		await click(await pressed("form[data-new-task] [name=start]"));
 		const ring = (selector) => evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); const s = getComputedStyle(e); return [document.activeElement === e, s.outlineStyle, s.outlineWidth]; })()`);
 		for (const name of ["body", "doneWhen", "title"]) assert.deepEqual(await ring(`form[data-new-task] [name=${name}]`), [true, "solid", "2px"], `${name} shows its focus`);
 
 		// A pill is its list wherever it is pressed, and a list is as high as the boxes beside it. Each in both places it is drawn.
-		const pill = () => evaluate("(() => { const p = document.querySelector('.wf-pick'); p.scrollIntoView({ block: 'center' }); const r = p.getBoundingClientRect(); const at = (x) => document.elementFromPoint(r.x + x, r.y + r.height / 2)?.tagName; return [at(8), at(r.width * 0.3), at(r.width * 0.6), at(r.width - 8), Math.round(r.height)]; })()");
+		const pill = () => evaluate("(() => { const p = document.querySelector('.nt-p'); p.scrollIntoView({ block: 'center' }); const r = p.getBoundingClientRect(); const at = (x) => document.elementFromPoint(r.x + x, r.y + r.height / 2)?.tagName; return [at(8), at(r.width * 0.3), at(r.width * 0.6), at(r.width - 8), Math.round(r.height)]; })()");
 		const PILL = ["SELECT", "SELECT", "SELECT", "SELECT"];
-		assert.deepEqual((await pill()).slice(0, 4), PILL, "the dialog's project pill");
+		assert.deepEqual((await pill()).slice(0, 4), PILL, "the project's pill");
 		await size(1440, 900);
 		await open("/tasks/new?project=billing&automation=4");
-		const fields = await evaluate("Object.fromEntries([...document.querySelectorAll('.wf-dlg__draft :is(input:not([type=checkbox]), select, .wf-title)')].map((e) => [e.getAttribute('aria-label'), [Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().width)]]))");
-		assert.deepEqual(new Set(Object.values(fields).map(([high]) => high)), new Set([42]), `the fields of the task are one height: ${JSON.stringify(fields)}`);
-		assert.equal(Object.keys(fields).length, 7, "the title, the repository, the automation and the four options");
-		// Issue #1456: Turns at most has No limit beside it, a box of its own and no field of the task's height.
-		assert.equal(await evaluate("document.querySelectorAll('.wf-dlg__draft input[type=checkbox][data-sends=none]').length"), 1, "No limit beside the turns");
-		for (const name of ["Model, as provider/model", "Image"]) assert.ok(fields[name][1] > fields["Turns at most"][1] * 2, `${name} has the row to itself: ${JSON.stringify(fields)}`);
-		assert.equal(await evaluate("getComputedStyle(document.querySelector('.wf-dlg__draft select')).textOverflow"), "ellipsis", "a name longer than its list is cut with a mark");
+		// Each line of what is set opens under itself; closed or open, what it holds is sent, and no field in it goes past its card.
+		const sets = await evaluate(`(() => { const all = [...document.querySelectorAll("[data-nt-sets] details")]; for (const d of all) d.open = true; const card = document.getElementById("p-wntc-next").getBoundingClientRect(); return all.map((d) => { const e = d.querySelector("input:not([type=checkbox]), select"); const r = e?.getBoundingClientRect(); return [e?.name ?? "", e === null || r.width > 120 && r.right <= card.right]; }); })()`);
+		assert.deepEqual(sets.filter(([, fits]) => !fits), [], `every field fits its card: ${JSON.stringify(sets)}`);
+		assert.deepEqual(["model", "maxTurns", "flow", "image"].filter((name) => !sets.some(([has]) => has === name)), [], "the four options of a task");
+		// Issue #1456: Turns at most has No limit beside it, a box of its own.
+		assert.equal(await evaluate("document.querySelectorAll('[data-nt-sets] input[type=checkbox][data-sends=none]').length"), 1, "No limit beside the turns");
 		await open("/");
 		assert.deepEqual([(await ring("#p-whc-next [data-nt-said]"))[0], /0px 0px 0px 2px/.test(await evaluate("getComputedStyle(document.querySelector('#p-whc-next .nxt')).boxShadow"))], [true, true], "Home's line shows its focus, all round it");
 		assert.equal(await evaluate("(() => { const k = document.querySelector('.wf-new kbd'); return getComputedStyle(k).color === getComputedStyle(k.parentElement).color; })()"), true, "the key on New task is in the button's own ink");
 		await size(1280, 800);
 		await open("/tasks/new?project=web");
-		await click(await pressed("form[data-new-task] .btn--primary"));
+		await click(await pressed("#p-wntc-foot .btn--primary"));
 		await previewed("New task's preview again");
-		const escaped = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.frameRequestedNavigation", "Escape leaves New task", 20_000);
-		// The page Escape opens is loaded before the check goes on. Its navigation is only requested when `escaped` settles, and one
-		// still under way can win over the check's next: on a slow runner the check then stood on /tasks, a 404 here, waiting for New task.
-		const escapedPage = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the page Escape opens", 20_000);
-		// Heard here, so a failure between here and their awaits is the one the log names.
-		escaped.catch(() => {});
-		escapedPage.catch(() => {});
-		await click(await evaluate("(() => { const r = document.querySelector('#confirm-slot [data-cancel]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()"));
-		await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-		assert.equal(new URL((await escaped).params.url).pathname, "/tasks", "with no preview open, Escape is the dialog's");
-		await escapedPage;
+		await click(await pressed("#confirm-slot [data-cancel]"));
+		await until("document.getElementById('confirm-slot').hidden", "the preview to be cancelled");
+		await key("Escape", 27);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.equal(await evaluate("location.pathname"), "/tasks/new", "with no preview open, Escape takes nobody off the page they write on");
+		assert.equal(await evaluate("new URL(document.querySelector('[data-new-task-drop]').href).pathname"), "/tasks", "Cancel does");
 		await open("/tasks/new?project=web");
 		assert.equal(await evaluate("document.querySelector('form[data-new-task] [name=\"title\"]').value"), "Export button: show it is busy", "the words are kept in this tab");
 		// Home's sentence goes to New task as it was written, in this tab and never in the address.
@@ -692,7 +686,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			assert.deepEqual(asked, { project: "web", repository: "github:acme/web", words: `${WORDS} At ${width}.` }, "the words as they stand, and nothing else of the form");
 			const bar = await evaluate(BAR);
 			const said = `pi's draft at ${width}x${height}: ${JSON.stringify(bar)}`;
-			assert.ok(bar.before === "wf-dlg__form" && await evaluate("document.getElementById('confirm-slot').closest('.wf-dlg') !== null"), `in the dialog, above the words: ${said}`);
+			assert.ok(await evaluate("(() => { const s = document.getElementById('confirm-slot'), w = document.getElementById('p-wntc-words'); return s.getBoundingClientRect().top < w.getBoundingClientRect().bottom + innerHeight && !w.contains(document.querySelector('form form')); })()"), `by the words: ${said}`);
 			inView(bar, said);
 			assert.ok(bar.cut <= 0 && bar.sideways <= 0, `nothing of it is cut off: ${said}`);
 			previews.push(["pi's draft", `${width}x${height}`, bar.wide, bar.high, ...bar.confirm].join(" "));
@@ -767,7 +761,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await size(390, 844);
 		await evaluate("sessionStorage.clear()");
 		await open(DRAFT_PAGE);
-		const seen = await evaluate("(() => { const t = document.querySelector('.wf-title'), r = t.getBoundingClientRect(); return [r.top > 0 && r.bottom < innerHeight, t.scrollHeight <= t.clientHeight]; })()");
+		const seen = await evaluate("(() => { const t = document.querySelector('form[data-new-task] [name=\"title\"]'), r = t.getBoundingClientRect(); return [r.top > 0 && r.bottom < innerHeight, t.scrollHeight <= t.clientHeight]; })()");
 		assert.deepEqual(seen, [true, true], "the draft's title is in the first screen, and all of it");
 		const high = () => evaluate("document.querySelector('form[data-new-task] [name=\"body\"]').getBoundingClientRect().height");
 		const short = await high();
@@ -787,7 +781,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await typed("body", "Every image of the home page,\nnot the logo.");
 			await typed("flow", "tidy");
 			await click(await pressed("form[data-new-task] [name=uncommitted]"));
-			await click(await pressed("form[data-new-task] .btn--primary"));
+			await click(await pressed("#p-wntc-foot .btn--primary"));
 			await previewed("the preview of a task on a folder");
 			const body = askedOf("folder-task-create");
 			assert.deepEqual([body.project, body.folder, body.title, body.body, body.flow, body.uncommitted], ["ops", 0, "Shrink the images", "Every image of the home page,\nnot the logo.", "tidy", true], "what the form sends");
@@ -831,7 +825,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		await evaluate("sessionStorage.clear()");
 		await open("/tasks/new?project=ops&folder=0");
 		await typed("title", "Shrink the images");
-		await click(await pressed("form[data-new-task] .btn--primary"));
+		await click(await pressed("#p-wntc-foot .btn--primary"));
 		await previewed("the preview of a task on a folder, once more");
 		const made = left2("the folder task's own page");
 		await click(await pressed("#confirm-slot [data-confirm]"));

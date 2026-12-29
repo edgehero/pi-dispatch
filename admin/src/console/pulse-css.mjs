@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "004ab5633fff7e4fe22bc0eb4966fb4d4fbf8f47cf346cc2ec7dd9d77d1d84d6";
+export const PULSE_CSS_SHA256 = "37e0319dce10f6662d878f8bdb806e147de01f19864360fa67690db460790c6a";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3012,6 +3012,10 @@ a.pn__n:hover { text-decoration: underline; }
 .nt-p--t > input { width: auto; height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
 .nt-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; padding: 14px 18px 14px 24px; border-radius: 22px; background: var(--surface); }
 .nt-foot > span { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 761px) and (min-height: 600px) {  /* its buttons stay in sight, and what has the focus is never under them; a phone has them at the page's end */
+  .nt-foot { position: sticky; bottom: 12px; z-index: 2; box-shadow: 0 0 0 1px var(--line), 0 -10px 24px -12px var(--line-strong); }
+  html:has(.nt-foot) { scroll-padding-bottom: 96px; }
+}
 .nt-foot .field__check { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; }
 .nt-f { color: var(--ink-muted); font-size: 14px; }
 .sets { margin: 0; padding: 0; list-style: none; }
