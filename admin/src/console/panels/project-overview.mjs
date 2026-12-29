@@ -18,7 +18,7 @@ import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
 import { usd2 } from "../../panel.mjs";
 import { creditOf } from "./spend-parts.mjs";
 import { projectStartsOf } from "../../skills-view.mjs";
-import { shortRef } from "../../words.mjs";
+import { listed, shortRef } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { councilHref, councilModeText } from "../council-part.mjs";
 import { councilKindNamed } from "../../council-words.mjs";
@@ -56,15 +56,12 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   goalChange: "Change the goal",
   goalNone: "Say what this works toward.",
   goalNoneViewer: "No goal has been set.",
+  goalWaits: "Its tasks come with the first update of the roadmap.",
   goalIdle: "No task of its roadmap is for it yet.",
-  nowEmpty: "Nothing is in Now.",
   roadmapNone: "No roadmap yet. It keeps what is next, and the way to the goal.",
   roadmapStart: "Start its roadmap",
   roadmapUnread: `Its roadmap could not be read. ${NEXT_TRY}`,
   roadmapFirst: "Its roadmap has had no update yet.",
-  worksNone: "No parts are named yet.",
-  worksName: "Name the parts",
-  worksUnread: `Its parts could not be read. ${NEXT_TRY}`,
   nextTitle: "Next",
   nextNone: "Nothing is planned after what is in Now.",
   noGoal: "no goal",
@@ -90,9 +87,6 @@ export const PROJECT_OVERVIEW_WORDS = Object.freeze({
   healthStart: "Set a target",
   healthUnread: `Its health could not be read, so nothing here says it is well. ${NEXT_TRY}`,
   repairNever: "Repairs are recorded and none is started.",
-  knowledgeUnread: `What it knows could not be read. ${NEXT_TRY}`,
-  knowledgeNone: "No standing answer yet. An answer you keep is read by every later job here, so pi does not ask it again.",
-  knowledgeStart: "Keep an answer",
   councilNone: "No council. A few models can look at what pi asks here first, and you still decide.",
   councilNoneViewer: "No council. A few models can look at what pi asks here first, and a person still decides.",
   councilStart: "Set up a council",
@@ -135,12 +129,12 @@ export function overviewOff(view) {
     const [r] = failing;
     const branch = mainBranchOf(r);
     const where = failing.length === 1 ? null : ` and ${count(failing.length - 1)} more`;
-    return say(`${branch === "main" ? "Main" : branch}${rows.length > 1 && typeof r.repo === "string" ? ` of ${r.repo}` : ""} is red${r.since === null ? "" : ` for ${longAge(view.now - r.since)}`}.`, `${firstUp(mainWho(r, !operatorOf(view)))}${where === null ? "" : `, ${where.trim()}`}.`, r.index === null ? null : `${hrefOf("trigger", { index: r.index })}#p-wam-main`);
+    return say(`${branch === "main" ? "Main" : branch}${rows.length > 1 && typeof r.repo === "string" ? ` of ${r.repo}` : ""} is red${r.since === null ? "" : ` for ${longAge(view.now - r.since)}`}.`, `${mainWho(r, !operatorOf(view)).replace(/^(?!pi )./, (c) => c.toUpperCase())}${where === null ? "" : `, ${where.trim()}`}.`, r.index === null ? null : `${hrefOf("trigger", { index: r.index })}#p-wam-main`);
   }
+  const unread = (facts !== null && facts.state !== "read") || rows.some((r) => r.word === "unread");
   const off = targetsOf(view).filter((t) => t.state === "off");
-  if (off.length > 0) return say(`${off.length === 1 ? "A health target is" : `${count(off.length)} health targets are`} off.`, `${firstUp(healthTitle(off[0]))}. Its target is ${healthBound(off[0])}.`, `#${HEALTH_ID}`);
-  if ((facts !== null && facts.state !== "read") || rows.some((r) => r.word === "unread")) return say(W.mainUnread, NEXT_TRY);
-  return null;
+  if (off.length > 0) return say(`${off.length === 1 ? "A health target is" : `${count(off.length)} health targets are`} off.`, `${firstUp(healthTitle(off[0]))}. Its target is ${healthBound(off[0])}.${unread ? ` ${W.mainUnread}` : ""}`, `#${HEALTH_ID}`);
+  return unread ? say(W.mainUnread, NEXT_TRY) : null;
 }
 
 // ---- what waits -----------------------------------------------------------------------------------------------------------------
@@ -214,7 +208,7 @@ export function overviewGoal(view) {
   const rest = [hidden > 0 ? `${count(hidden)} more` : null, others > 0 ? `${hidden > 0 ? "" : "And "}${plural(others, "other goal")}` : null].filter((w) => w !== null);
   return card({
     title: html`<a href="${hrefOf("goal", { id: g.id })}">${nameFor(view, g)}</a>`, sub: dayLine(g, today, { by: "by" }), end: changesOffered(view) ? link(`${hrefOf("goal", { id: g.id, form: "change" })}#p-wgp-form`, W.goalChange) : null,
-    body: html`${typeof g.why === "string" ? html`<p class="ask1__t">${g.why}</p>` : null}${helps}${lines ?? line(trouble ?? W.goalIdle)}${rest.length === 0 ? null : more(others > 0 ? hrefOf("goals", { project: id }) : hrefOf("goal", { id: g.id }), rest.join(", and "))}`,
+    body: html`${operatorOf(view) && typeof g.why === "string" ? html`<p class="ask1__t">${g.why}</p>` : null}${helps}${lines ?? line(trouble === W.roadmapFirst ? W.goalWaits : trouble ?? W.goalIdle)}${rest.length === 0 ? null : more(others > 0 ? hrefOf("goals", { project: id }) : hrefOf("goal", { id: g.id }), rest.join(", and "))}`,
   });
 }
 
@@ -293,16 +287,18 @@ function chainsWay(view) {
   const starts = startsOf(view);
   const keeper = (list ?? []).find((t) => t.index === starts?.roadmap) ?? null;
   const mine = (list ?? []).filter((t) => t !== keeper && starts?.here.includes(t.index));
+  const council = p?.council && councilOn(p.council);
+  const road = m.settings !== null && m.settings.mode !== "off" && keeper !== null;
   const rows = mine.slice(0, CHAINS_SHOWN).map((t) => {
     const { boxes, steps } = chainOf(view, t);
     return chainRow(html`<a class="link" href="${hrefOf("trigger", { index: t.index })}">${triggerNameAt(view, t.index, `trigger ${t.index + 1}`)}</a>${t.off === true ? ", off" : null}`, startsHtml(t, zoneOf(t)), boxes, steps);
   });
-  if (p?.council && councilOn(p.council)) rows.push(chainRow(link(councilHref(id), `${id} council`), "a question pi parks", [`${p.council.members?.length ?? p.council.memberCount ?? "its"} models vote`, p.council.mode === "decide" ? "it settles what it may" : `${youOf(view)}, whatever they say`]));
-  if (m.settings !== null && m.settings.mode !== "off" && keeper !== null) rows.push(chainRow(html`${link(hrefOf("project-roadmap", { id }), `${id} roadmap`)}${keeper.off === true ? ", off" : null}`, startsHtml(keeper, zoneOf(keeper)), [m.settings.mode === "advise" ? "proposes Now and Next" : "updates Now and Next", ...(m.settings.mode === "drive" ? ["starts the next item"] : [])]));
+  if (council) rows.push(chainRow(link(councilHref(id), `${id} council`), "a question pi parks", [`${p.council.members?.length ?? p.council.memberCount ?? "its"} models vote`, p.council.mode === "decide" ? "it settles what it may" : `${youOf(view)}, whatever they say`]));
+  if (road) rows.push(chainRow(html`${link(hrefOf("project-roadmap", { id }), `${id} roadmap`)}${keeper.off === true ? ", off" : null}`, startsHtml(keeper, zoneOf(keeper)), [m.settings.mode === "advise" ? "proposes Now and Next" : "updates Now and Next", ...(m.settings.mode === "drive" ? ["starts the next item"] : [])]));
   const unread = starts === null ? line(list === null ? W.chainsUnread : W.unread) : null;
   const over = mine.length > CHAINS_SHOWN ? line(html`And ${mine.length - CHAINS_SHOWN} more, on ${link(hrefOf("automation"), "Automations")}.`) : null;
   if (rows.length === 0) return way(unread !== null ? "could not be read" : "nothing starts work yet", unread !== null ? unread : html`${line(W.chainsNone)}${changesOffered(view) ? start(hrefOf("trigger-add"), W.chainsStart, "plus") : null}`);
-  return way(unread !== null ? "could not be read" : plural(mine.length, "automation"), html`${unread}<ul class="cr">${rows}</ul>${over}${mine.some((t) => starts.anywhere?.includes(t.index)) ? line(W.chainsAny) : null}${line(W.chainsFoot)}`);
+  return way(unread !== null ? "could not be read" : listed([mine.length > 0 ? plural(mine.length, "automation") : null, council ? "a council" : null, road ? "a roadmap" : null].filter((w) => w !== null)), html`${unread}<ul class="cr">${rows}</ul>${over}${mine.some((t) => starts.anywhere?.includes(t.index)) ? line(W.chainsAny) : null}${line(W.chainsFoot)}`);
 }
 
 // ---- what was delivered -------------------------------------------------------------------------------------------------------
@@ -312,7 +308,7 @@ function paidHtml(view) {
   const s = own(view)?.spend ?? null;
   if (s === null) return line(W.unread);
   const words = spendWords(s);
-  return html`${spendRow({ label: `Paid ${windowWords(s.window).toLowerCase()}`, spend: s, brief: true })}${[words.why === null ? null : `${words.held ?? "What is held for its runs is not known."} ${words.why}`, words.plans, words.credit].filter((w) => w !== null).map(line)}`;
+  return html`${spendRow({ label: `Paid ${windowWords(s.window).toLowerCase()}`, spend: s, brief: true })}${[words.why === null ? words.held : `${words.held ?? "What is held for its runs is not known."} ${words.why}`, words.plans, words.credit].filter((w) => w !== null).map(line)}${s.shareMicros === null || s.shareMicros === undefined ? null : line(link(hrefOf("insights-budget-split"), "Budget split"))}`;
 }
 
 /** What became of its pull requests in 30 days, what it paid, and the goals it reached last. */
@@ -427,11 +423,11 @@ function knowsWay(view) {
   const op = operatorOf(view);
   const act = changesOffered(view);
   const stand = k.answers === null ? "how many answers stand is not known" : k.answers === 0 ? "nothing kept yet" : plural(k.answers, "answer");
-  const again = k.reconfirm === null ? null : k.reconfirm > 0 ? `${count(k.reconfirm)} to look at again` : null;
+  const again = k.reconfirm === null ? "whether one is to look at again is not known" : k.reconfirm > 0 ? `${count(k.reconfirm)} to look at again` : null;
   const first = op && Array.isArray(k.proposals) ? k.proposals[0] ?? null : null;
-  if (first === null) return { icon: "info", title, small: k.notes === null ? "whether a note waits is not known" : k.notes > 0 ? `${plural(k.notes, "note")} ${k.notes === 1 ? "waits" : "wait"} for ${youOf(view)}` : again ?? stand, href: rules };
+  if (first === null) return { icon: "info", title, small: k.notes === null ? "whether a note waits is not known" : k.notes > 0 ? `${plural(k.notes, "note")} ${k.notes === 1 ? "waits" : "wait"} for ${youOf(view)}` : again === null || k.answers === 0 ? stand : k.reconfirm === null ? `${stand}, ${again}` : again, href: rules };
   const others = k.notes > 1 ? `${plural(k.notes - 1, "more note")} ${k.notes === 2 ? "waits" : "wait"}. ` : "";
-  return { icon: ui.mark("decide", { you: op }), title, small: "pi proposes a note", id: "what-it-knows", body: html`${noteHtml(view, first, act)}${line(html`${others}${stand === "nothing kept yet" ? null : `${firstUp(stand)}${again === null ? "" : `, ${again}`}. `}${link(rules, "All it knows")}`)}` };
+  return { icon: ui.mark("decide", { you: op }), title, small: k.notes > 1 ? `pi proposes ${count(k.notes)} notes` : "pi proposes a note", id: "what-it-knows", body: html`${noteHtml(view, first, act)}${line(html`${others}${stand === "nothing kept yet" ? null : `${firstUp(stand)}${again === null ? "" : `, ${again}`}. `}${link(rules, "All it knows")}`)}` };
 }
 
 /** A note a model proposed, whole, with the press that makes it an answer; its words are a model's, so an operator's alone. */
@@ -477,7 +473,7 @@ function councilWay(view) {
 /** What the project's own page has besides, a line each with its value now. */
 export function overviewRest(view) {
   const id = idOf(view);
-  const week = { icon: "pie", title: W.weekTitle, small: `${W.weekSay}: ${lastWeekText(view.data?.lastWeek)}`, href: `${hrefOf("outcomes", { of: id })}#p-wo-week` };
+  const week = { icon: "pie", title: W.weekTitle, small: `${W.weekSay}; ${lastWeekText(view.data?.lastWeek)}`, href: `${hrefOf("outcomes", { of: id })}#p-wo-week` };
   return card({ title: `The rest of ${id}`, body: html`${ui.ways([chainsWay(view), healthWay(view), councilWay(view), knowsWay(view), week, ...viewWays(view)])}${projectViewsSaid(view.data?.projectViews ?? null)}${(view.data?.projectKnowledge?.unreadable ?? 0) > 0 ? line(PROJECT_KNOWLEDGE_WORDS.unreadable(view.data.projectKnowledge.unreadable)) : null}` });
 }
 

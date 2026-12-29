@@ -17,6 +17,7 @@ import { chosenSkill } from "../../skills-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { foldHtml } from "../needs-you.mjs";
 import { NEXT_REFRESH_TEXT, REGISTRY_PART_TEXT, RELOAD_TEXT, plural, registryPartText, snapshotMissingText, timeHtml } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { preText } from "../transcript.mjs";
@@ -95,6 +96,9 @@ function placeText(row) {
   if (place.kind === "trigger") return `the skills folder ${place.label}${on}`;
   return `package ${place.package}${place.version ? ` ${place.version}` : ""}${hosts.length === place.hosts.length && hosts.length > 1 ? "" : on}`;
 }
+
+/** Whose own skill of this name a job there loads in its place, or null. */
+const behindText = (row) => ((row.behind ?? []).length === 0 ? null : `after ${list(row.behind.map((label) => `${label}'s`))} own`);
 
 /** A file as it is asked for: its path in the repository or folder, or under the place that holds it. */
 const pathText = (row) => (row.skill.file === "?" ? "a file whose path is not shown" : row.place.kind === "repository" || row.place.kind === "folder" ? `.pi/skills/${row.skill.file}` : row.skill.file);
@@ -197,7 +201,7 @@ const noteLine = ({ text, fix }) => (fix ? html`<p class="wf-say">${ui.mark("fix
 function folded(rows, shown, wrap, open = false) {
   const more = rows.length - shown;
   if (more <= 0) return wrap(rows);
-  return html`${wrap(rows.slice(0, shown))}<details class="wf-fold"${open ? html` open` : null}><summary>${more} more</summary><div class="wf-fold__b">${wrap(rows.slice(shown))}</div></details>`;
+  return html`${wrap(rows.slice(0, shown))}${foldHtml(`${more} more`, wrap(rows.slice(shown)), { open })}`;
 }
 
 /** `p-wskc-list`: each skill pi can run in the project, with what it does. */
@@ -212,7 +216,7 @@ export function skillsList(view) {
   const twice = new Set(v.rows.map((r) => r.skill.name).filter((name, i, all) => all.indexOf(name) !== i));
   const rows = v.rows.map((row) => {
     // Two of one name are told apart by where they live, which stands on the line for them alone.
-    const where = twice.has(row.skill.name) ? `in ${placeText(row)}` : null;
+    const where = twice.has(row.skill.name) ? [`in ${placeText(row)}`, behindText(row)].filter((x) => x !== null).join(", ") : null;
     const what = [view.role === "operator" ? row.skill.what ?? null : null, where].filter((x) => x !== null).join(", ");
     return html`<li><a class="skl${row === chosen ? " skl--on" : ""}" href="${rowHref(view, row, v.rows)}"${row === chosen ? html` aria-current="true"` : null}><span><b>${row.skill.name}</b>${what === "" ? null : html`<small>${what}</small>`}</span>${stepsCell(row.skill)}<span class="skl-b">${startersText(view, row)}</span></a></li>`;
   });
@@ -255,12 +259,13 @@ export function skillsToFix(view) {
 /** The places a project's skills come from, each with when it was read and which it holds. */
 function placesHtml(view, v) {
   const at = (place, row) => {
-    const names = v.rows.filter((r) => r.place === place).map((r) => r.skill.name);
+    const names = v.rows.filter((r) => r.place === place).map((r) => (behindText(r) === null ? r.skill.name : `${r.skill.name} (${behindText(r)})`));
     const when = Date.parse(place.at ?? "");
     const read = `${place.branch ? `${place.branch} ` : ""}${place.commit ? `at ${place.commit.slice(0, 7)}` : ""}`.trim();
-    return names.length === 0 ? null : html`<div><dt>${placeText({ place, hosts: row.hosts })}</dt><dd>${list(names)}${read === "" && !Number.isFinite(when) ? null : html`<small>${read}${read !== "" && Number.isFinite(when) ? ", " : ""}${Number.isFinite(when) ? html`read ${timeHtml(when, view.now)}` : null}</small>`}</dd></div>`;
+    return html`<div><dt>${placeText({ place, hosts: row?.hosts ?? [] })}</dt><dd>${names.length === 0 ? "no skill" : list(names)}${read === "" && !Number.isFinite(when) ? null : html`<small>${read}${read !== "" && Number.isFinite(when) ? ", " : ""}${Number.isFinite(when) ? html`read ${timeHtml(when, view.now)}` : null}</small>`}</dd></div>`;
   };
-  const places = [...new Set(v.rows.map((r) => r.place))].map((place) => at(place, v.rows.find((r) => r.place === place)));
+  // A repository or folder that was read and holds none is named too: it is no gap.
+  const places = [...new Set([...v.rows.map((r) => r.place), ...v.places.filter((p) => p.state === "read" && !p.list?.unknown && !v.rows.some((r) => r.place === p))])].map((place) => at(place, v.rows.find((r) => r.place === place)));
   return html`${places.length === 0 ? null : html`<dl class="wf-props">${places}</dl>`}${line(SKILLS_WORDS.order)}`;
 }
 /** The kinds of place there are, in few words. */
@@ -353,6 +358,7 @@ export function skillOpened(view) {
   const ai = aiText(row);
   return card({ title: skill.name, end: html`<a class="link" href="#${FILE_LINE}">Its file</a>`, body: html`${stepsHtml(skill)}${ui.setLines([
     { name: "Started by", value: startersText(view, row), strong: row.startedBy.length > 0, body: starters.length === 0 ? null : html`${starters}${row.startedBy.length > starters.length ? html`<div>and ${row.startedBy.length - starters.length} more</div>` : null}` },
+    behindText(row) === null ? null : { name: "Where a job loads another", value: list(row.behind), body: line("The repository has its own skill of this name, and a job there loads that one.") },
     row.calls.length === 0 ? null : { name: "Uses", value: list(row.calls.slice(0, 2)) + (row.calls.length > 2 ? ` and ${row.calls.length - 2} more` : ""), body: html`${row.calls.map((name) => { const called = v.rows.find((r) => r.skill.name === name); return html`<div>${called === undefined ? name : html`<a class="link" href="${rowHref(view, called, v.rows)}">${name}</a>`}</div>`; })}` },
     { name: "pi may start it itself", value: ai.said, body: line(ai.why) },
     committed && changed.length > 0 ? { name: "Changed", value: changed.length === 2 ? html`${changed[0]}, ${changed[1]}` : changed[0], body: line(html`The newest commit that was read: ${commit}.`) } : null,

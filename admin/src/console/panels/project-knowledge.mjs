@@ -69,7 +69,8 @@ export const PROJECT_KNOWLEDGE_WORDS = Object.freeze({
   reconfirm: "Is this still true?",
   held: "Held back from every job, draft and council until you agree again.",
   proposed: (n) => `pi proposes ${n === 1 ? "1 note" : `${n} notes`}`,
-  proposedSub: "nothing reads them until you adopt one",
+  heldRead: "Held back from every job, draft and council until a person agrees again.",
+  proposedSub: "nothing reads them until you adopt one", proposedRead: "nothing reads them until a person adopts one",
   proposedLost: "What pi proposes",
   proposedUnread: "Whether a note waits is not known: Valkey did not answer.",
   unreadable: (n) => `${n === 1 ? "1 proposed note is" : `${n} proposed notes are`} in a form this release does not know, as a newer one may write ${n === 1 ? "it" : "them"}. ${n === 1 ? "It counts" : "They count"} towards the ${NOTES_LIMITS.open} a project keeps, and ${n === 1 ? "ends" : "end"} after ${KEEP_DAYS} days.`,
@@ -101,7 +102,7 @@ function cutWords(text, title = "The whole answer") {
 /** One line of a text, for a list: its start where it is long. */
 const short = (text) => { const flat = String(text).replace(/\s+/g, " ").trim(); return flat.length <= LINE_SHOWN ? flat.replace(/\.$/, "") : `${flat.slice(0, LINE_SHOWN - 1).trimEnd()}…`; };
 /** The first `shown` of `rows` through `wrap`, and the rest of them folded with how many. */
-const foldRows = (rows, shown, wrap, what = "more") => html`${wrap(rows.slice(0, shown))}${rows.length <= shown ? null : foldHtml(`${count(rows.length - shown)} ${what}`, wrap(rows.slice(shown)))}`;
+const foldRows = (rows, shown, wrap, what = "more") => html`${wrap(rows.slice(0, shown))}${rows.length <= shown ? null : foldHtml(what === "more" ? `${count(rows.length - shown)} more` : plural(rows.length - shown, what), wrap(rows.slice(shown)))}`;
 
 // ---- the head ---------------------------------------------------------------------------------------------------------------
 
@@ -173,7 +174,7 @@ export function knowledgeKnow(view) {
   if (k.answers.length === 0) return card({ title: W.know, end, body: line(W.none) });
   const why = k.looks === "unread" ? W.looksUnread : k.projects === "unread" ? W.projectsUnread : null;
   const rows = [...k.answers].sort((a, b) => (b.used ?? -1) - (a.used ?? -1));
-  return card({ title: W.know, sub: W.knowSub, end, body: html`${why === null ? null : line(why)}${foldRows(rows, ROWS_SHOWN, (some) => usedBars(some, idOf(view), changesOffered(view)), "more answers")}` });
+  return card({ title: W.know, sub: W.knowSub, end, body: html`${why === null ? null : line(why)}${foldRows(rows, ROWS_SHOWN, (some) => usedBars(some, idOf(view), changesOffered(view)), "more answer")}` });
 }
 
 /** Every answer with its files: a table under The rest of it, the ones held back never behind its fold. */
@@ -182,7 +183,7 @@ function everyAnswer(view, k) {
   const held = k.answers.filter((a) => a.stale === true).length;
   const shown = Math.max(ANSWERS_SHOWN, held);
   const rows = [...k.answers].sort((a, b) => Number(b.stale === true) - Number(a.stale === true)).map((a) => answerRow(a, view, act));
-  return html`${foldRows(rows, shown, (some) => answersTable(some, W.all), "more answers")}${line(W.used)}${line(W.sources)}`;
+  return html`${foldRows(rows, shown, (some) => answersTable(some, W.all), "more answer")}${line(W.used)}${line(W.sources)}`;
 }
 
 // ---- kept for the whole project, and the council's notes --------------------------------------------------------------------
@@ -202,8 +203,8 @@ export function knowledgeKept(view) {
   const row = (e) => {
     const stands = standing.some((a) => a.text === e.answer && a.title === e.question);
     return {
-      mark: "done", title: e.question, href: act && !stands ? knowledgeFormHref(id, "kept", e.id) : null,
-      small: joined([short(e.answer), clockHtml(e.at, view.now), stands ? "a standing answer too" : null]),
+      mark: "done", title: e.question, href: act && !stands ? knowledgeFormHref(id, "kept", e.id) : typeof e.item === "string" ? hrefOf("task", { item: e.item }) : null,
+      small: joined([short(e.answer), typeof e.by === "string" ? html`${clockHtml(e.at, view.now)} by ${e.by}` : clockHtml(e.at, view.now), stands ? "a standing answer too" : null]),
     };
   };
   return card({ title, sub: W.keptSub, body: html`${foldRows([...got.answers].reverse().map(row), ROWS_SHOWN, (some) => ui.lineList(some, { say: true }))}${act ? html`<p class="wf-sys__l">Open one to make it a standing answer. ${link(`${hrefOf("project", { id })}#p-wps-settled`, "Let pi ask one again")}</p>` : null}` });
@@ -282,7 +283,8 @@ export function knowledgeForm(view) {
     if (e === null) return gone(W.formKept, Array.isArray(got?.answers) ? W.keptGone : W.keptUnread);
     const repo = typeof e.item === "string" ? /^([a-z]+:.+)[#!]\d+$/.exec(e.item)?.[1]?.toLowerCase() ?? null : null;
     const about = members.find((m) => m.toLowerCase() === repo) ?? (members.length === 1 ? members[0] : "");
-    return card({ title: W.formKept, body: add({ kept: e.id, title: e.question.replace(/\s+/g, " ").trim(), text: e.answer, about }) });
+    const where = html`Answered ${clockHtml(e.at, view.now)}${typeof e.by === "string" ? ` by ${e.by}` : null}${typeof e.item === "string" ? html` on ${link(hrefOf("task", { item: e.item }), shortRef(e.item))}` : null}.`;
+    return card({ title: W.formKept, body: html`${line(where)}${add({ kept: e.id, title: e.question.replace(/\s+/g, " ").trim(), text: e.answer, about })}` });
   }
   return card({ title: W.form, body: add() });
 }
@@ -316,7 +318,7 @@ export function knowledgeAgain(view) {
     const button = !act ? null : a.why.includes("hidden") ? ui.btn({ href: change, label: "Change it" }) : ui.actForm({ action: "knowledge-reconfirm", hidden: [["id", a.id], ["seen", a.seen]], label: "Agree again", kind: [], icon: "done", slotTo: "p-wkn-again" });
     return { mark: a.why.length === 1 && a.why[0] === "review" ? "clock" : "attention", title: a.title, small: html`${heldWords(a, view.now)}.`, href: change, button };
   };
-  return card({ title: W.reconfirm, body: html`${foldRows(held.map(row), ROWS_SHOWN, (some) => ui.lineList(some, { say: true }))}${line(W.held)}` });
+  return card({ title: W.reconfirm, body: html`${foldRows(held.map(row), ROWS_SHOWN, (some) => ui.lineList(some, { say: true }))}${line(act ? W.held : W.heldRead)}` });
 }
 
 /** One note a model proposed: its words as the data they are, where from, what it rests on, when it ends, and what a person can do with it. */
@@ -339,7 +341,7 @@ export function knowledgeProposed(view) {
   if (k.proposals.length === 0) return lost > 0 ? card({ title: W.proposedLost, body: line(W.unreadable(lost)) }) : null;
   const act = changesOffered(view);
   const rows = k.proposals.map((n, i) => proposalHtml(n, view, act, i === 0));
-  return card({ title: W.proposed(rows.length), sub: W.proposedSub, body: html`${foldRows(rows, NOTES_SHOWN, (some) => html`<ul class="knw" data-ask>${some}</ul>`, "more notes")}${lost > 0 ? line(W.unreadable(lost)) : null}${line(W.proposedFoot)}` });
+  return card({ title: W.proposed(rows.length), sub: act ? W.proposedSub : W.proposedRead, body: html`${foldRows(rows, NOTES_SHOWN, (some) => html`<ul class="knw" data-ask>${some}</ul>`, "more note")}${lost > 0 ? line(W.unreadable(lost)) : null}${line(W.proposedFoot)}` });
 }
 
 /** While a form is open the page is that form: the rest comes back with Close. */

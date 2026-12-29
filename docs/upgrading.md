@@ -2380,6 +2380,14 @@ Release numbers come from the git tags.
 
 ### 5.10.0
 
+#### Calmer project pages (#1708)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `skills:*` in Valkey | NEW, optional: `what` beside a skill, the first sentence of its description. An earlier console ignores it, and beside an earlier worker the page shows the name alone. Kept 30 minutes. |
+| `projects.json` | Nothing in the file. `new` is a page of the console now, so the Overview of a project with that id is at `/projects/new/overview`. No new project can take the id. |
+| Rolling back | Nothing to do. |
+
 #### 400 open items a project (#1688)
 
 | Stored state | What changes and how to move it |

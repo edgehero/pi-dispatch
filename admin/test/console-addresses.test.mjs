@@ -285,6 +285,11 @@ test("every address and panel link the project pages had before #1363 lands on i
   }
 });
 
+test("every old anchor of a project's pages names a part one of those pages draws (#1708)", () => {
+  const pages = ["./fixtures/console/", "./fixtures/console/panels/"].map((at) => new URL(at, import.meta.url)).flatMap((dir) => readdirSync(dir).filter((f) => /^project.*\.html$/.test(f)).map((f) => readFileSync(new URL(f, dir), "utf8"))).join("\n");
+  for (const old of OLD_PANELS_1708) for (const to of OLD_PANEL_ANCHORS[old].split(" ")) assert.ok(pages.includes(` id="${to}"`), `${old} leads to ${to}`);
+});
+
 // Issue #1361: the panels Spend's four pages had before their cards, by the page that drew each.
 const OLD_SPEND_PANELS = Object.freeze({
   insights: ["p-week", "p-today", "p-tokens", "p-avg", "p-over", "p-byflow", "p-bymodel", "p-byproject", "p-sizes", "p-caps", "p-whatif", "p-plan", "p-split"],

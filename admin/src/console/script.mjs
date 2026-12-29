@@ -982,7 +982,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   // what took its part (addresses.mjs OLD_PANEL_ANCHORS). A fragment never reaches the server, so the page swaps it in place
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
-  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...OLD_PANEL_ANCHORS, ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
+  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...Object.fromEntries(Object.entries(OLD_PANEL_ANCHORS).map(([id, to]) => [id, to.includes(" ") ? to.split(" ") : to])), ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
   // Issue #1361: and one of Fleet's old page, whose cards are pages of their own now: to the page that has it.
   var OLD_PAGE_ANCHORS = ${JSON.stringify(OLD_PAGE_ANCHORS)};
   // Issue #1360: the run page keeps every state's panels in place, those of another state empty: an empty one is gone to a reader.
@@ -6174,7 +6174,7 @@ ${FIT_JS}
   function itemAsksWatch() {
     if (typeof document.querySelector !== "function" || !document.querySelector("[data-roadmap-asks-pending],[data-parts-draft-pending],[data-goals-draft-pending]")) return;
     later(function () {
-      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpgc-parts input, #p-wpgc-parts textarea, #p-wpgc-parts select, #p-wpg-pic input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
+      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpgc-parts input, #p-wpgc-parts textarea, #p-wpgc-parts select, #p-wpgc-rest input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
       var written = false;
       for (var i = 0; i < boxes.length; i++) if (asksBoxMoved(boxes[i])) written = true;
       if (written || slotForm !== null || slotTicket !== null) { itemAsksWatch(); return; }

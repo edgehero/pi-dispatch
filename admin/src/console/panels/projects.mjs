@@ -186,7 +186,7 @@ function unreadLines(view, across) {
   ].filter((said) => said !== null).map((said) => line(said));
 }
 
-/** `p-wpc-list`: a line for each project. More than a page of them stand with what needs a person first, then what is late, then by name. */
+/** `p-wpc-list`: a line for each project. More than a page of them stand with what needs a person first, then where something is off, then by name; what of those is behind the link is said there. */
 export function projectsList(view) {
   const trouble = listTrouble(view);
   if (trouble) return card({ title: W.title, body: line(view?.data?.snapshot ? `${trouble} ${W.whichUnknown}` : trouble) });
@@ -195,13 +195,14 @@ export function projectsList(view) {
   if (list.length === 0) return card({ title: W.noneTitle, body: html`<p class="wf-say">${W.none}${changesOffered(view) ? null : ` ${W.noneViewer}`}</p>${changesOffered(view) ? html`<div class="tk__acts">${newButton()}</div>` : null}` });
   const across = needsAcross(view);
   const many = list.length > PROJECTS_SHOWN;
-  const rank = (p) => (across.by.get(p.id) ?? []).length > 0 ? 0 : towardOf(view, p.id).some(isLate) ? 1 : 2;
+  const rank = (p) => (across.by.get(p.id) ?? []).length > 0 ? 0 : offOf(view, p).some((off) => off.tone !== null) ? 1 : 2;
   const ordered = many ? list.map((p) => [rank(p), p]).sort(([a, x], [b, y]) => a - b || x.id.localeCompare(y.id, "en", { numeric: true })).map(([, p]) => p) : list;
   const shown = many && view.query?.all !== true ? ordered.slice(0, PROJECTS_SHOWN) : ordered;
+  const behind = ordered.slice(shown.length).filter((p) => rank(p) < 2).length;
   const act = changesOffered(view);
   const row = (p) => html`<tr><td data-label="${W.heads[0]}">${projectTag(p.id, s, hrefOf("project-home", { id: p.id }), "pcl")}${typeof p.name === "string" && p.name !== "" && p.name !== p.id ? html`<small class="pcw">${p.name}</small>` : null}${offHtml(offOf(view, p))}</td><td data-label="${W.heads[1]}">${towardHtml(view, p)}</td><td data-label="${W.heads[2]}">${projectPartsCell(view, p.id, { act, words: W })}</td><td class="num" data-label="${W.heads[3]}">${needHtml(view, p.id, across)}</td></tr>`;
   const head = html`<thead><tr>${W.heads.map((words, i) => html`<th scope="col"${i === 3 ? html` class="num"` : null}>${i === 3 && !operatorOf(view) ? "Needs a person" : words}</th>`)}</tr></thead>`;
-  const more = shown.length === ordered.length ? null : html`<a class="cl-more" href="${`${hrefOf("projects", { all: "1" })}#p-wpc-list`}">All ${count(ordered.length)} projects</a>`;
+  const more = shown.length === ordered.length ? null : html`<a class="cl-more" href="${`${hrefOf("projects", { all: "1" })}#p-wpc-list`}">All ${count(ordered.length)} projects${behind > 0 ? `, ${count(behind)} more with something for you or off` : null}</a>`;
   return html`<div class="wf-card"><table class="wt pct" aria-label="${W.title}">${head}<tbody>${shown.map(row)}</tbody></table>${more}${unreadLines(view, across)}</div>`;
 }
 
@@ -258,7 +259,7 @@ function loneRows(view) {
   const lone = [jobs > 0 ? `${c.waitingFloor ? "at least " : ""}${plural(jobs, "job")} in line` : null, things.length > 0 ? plural(things.length, "request") : null].filter((part) => part !== null);
   const { whose, work } = loneOf(things);
   const homeless = work + jobs;
-  const why = [whose.length === 0 ? null : `${andList(whose)} ${whose.length === 1 ? "is" : "are"} no project's`, homeless === 0 ? null : `${homeless === 1 ? "the repository or folder of one is" : `the repositories or folders of ${count(homeless)} are`} in none of them`].filter((w) => w !== null).join("; ");
+  const why = [whose.length === 0 ? null : `${andList(whose)} ${whose.length === 1 ? "is" : "are"} in no project`, homeless === 0 ? null : `${homeless === 1 ? "the repository or folder of one is" : `the repositories or folders of ${count(homeless)} are`} in none of them`].filter((w) => w !== null).join("; ");
   return [
     lone.length === 0 ? null : { icon: "info", title: `${firstUp(andList(lone))} of no project`, small: why, href: hrefOf(things.length > 0 ? "parked" : "tasks") },
     across.unlisted === 0 ? null : { icon: "parked", title: `${plural(across.unlisted, "more request")} past the ones read`, small: "whose project they are of is not known", href: hrefOf("parked") },

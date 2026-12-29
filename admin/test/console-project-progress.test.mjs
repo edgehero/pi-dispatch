@@ -96,6 +96,9 @@ test("the story over the weeks is what broke, was fixed, works or is proven sinc
   assert.match(text, /Checkout works again With web#503, in the second round\./);
   assert.match(story, /href="\/projects\/web\/progress\?week=2026-09-14#p-wpgc-week">The week of 14 Sep/);
   assert.doesNotMatch(text, /being built|planned/i, "a part that only went on is on its line, and no story");
+  // Weeks nobody knows are never weeks in which nothing happened.
+  const quiet = { web: Object.fromEntries(["sign-in", "orders", "search", "checkout", "exports", "invoices"].map((id) => [id, "0000000000"])) };
+  for (const [gone, words] of [[[], W.storyNone], [[6], W.storyPart], [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], W.storyUnknown]]) assert.ok((await said("p-wpgc-story", { parts: { lines: quiet, gone } })).endsWith(words), words);
 });
 
 test("weeks before the parts were named are not known, and neither they nor a gap is ever drawn as Not started or a zero", async () => {
@@ -352,4 +355,9 @@ test("while pi is at it the page looks again by itself, and never takes what a p
   name.value = "";
   w.tick(5_000);
   assert.equal(w.location.reloads, 1);
+  // A photo that is chosen for this week, whose box is under The rest of it.
+  const photo = await open({});
+  photo.document.querySelector("#p-wpgc-rest input[type=file]").value = "C:\\fakepath\\shelf.jpg";
+  photo.tick(5_000);
+  assert.equal(photo.location.reloads, 0, "nor a chosen photo");
 });

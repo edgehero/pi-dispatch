@@ -357,8 +357,8 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
   // Issue #1708: the pages of a project of before.
   "p-wps-grid": "p-wpc-list", "p-wps-across": "p-wpc-soon", "p-wps-new": "p-wpc-list",
-  "p-wpg-now": "p-wpgc-now", "p-wpg-weeks": "p-wpgc-weeks", "p-wpg-week": "p-wpgc-week", "p-wpg-parts": "the-parts", "p-wpg-pic": "week-picture", "p-wpg-when": "when-it-moves",
-  "p-wk-answers": "every-answer", "p-wk-kept": "p-wkn-kept", "p-wk-council": "council-notes", "p-wk-form": "p-wkn-form", "p-wk-reconfirm": "p-wkn-again", "p-wk-proposed": "p-wkn-prop",
+  "p-wpg-now": "p-wpgc-now", "p-wpg-weeks": "p-wpgc-weeks", "p-wpg-week": "p-wpgc-week", "p-wpg-parts": "the-parts p-wpgc-parts", "p-wpg-pic": "week-picture", "p-wpg-when": "when-it-moves",
+  "p-wk-answers": "every-answer p-wkn-know", "p-wk-kept": "p-wkn-kept", "p-wk-council": "council-notes", "p-wk-form": "p-wkn-form", "p-wk-reconfirm": "p-wkn-again", "p-wk-proposed": "p-wkn-prop",
   "p-wp-goal": "p-wprc-goal", "p-wp-board": "p-wprc-goal", "p-wp-progress": "p-wprc-works", "p-wp-chains": "how-work-runs", "p-wp-delivered": "p-wprc-done", "p-wp-spend": "p-wprc-done",
   "p-wp-you": "p-wprc-you", "p-wp-health": "its-health", "p-wp-council": "its-council", "p-wp-numbers": "p-wprc-numbers",
   "p-wp-views": "p-wprc-rest", "p-wp-knowledge": "p-wprc-rest", "p-wp-runs": "p-wprc-rest", "p-wp-settings": "p-wprc-rest", "p-wam-main": "p-wprc-off",

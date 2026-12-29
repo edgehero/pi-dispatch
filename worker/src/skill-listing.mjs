@@ -47,10 +47,10 @@ const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
 /** What a description says a skill does: its first sentence on one line, cut to its bound with what does not show written out, or null. */
 function whatOf(description) {
 	if (typeof description !== "string") return null;
-	// By code points and before it is written out, as a line of the frontmatter is; the bound is four times over, so a sentence that is long is seen to be.
+	// By code points and before it is written out, as a line of the frontmatter is; the bound is eight times over, so a sentence that is long is seen to be.
 	const flat = description.slice(0, SKILL_LIST_LIMITS.whatChars * 8).toWellFormed().replace(/\s+/g, " ").trim();
 	// A full stop ends a sentence where another one, or nothing, comes after it: not in "Node 22.19", "e.g. a flag" or "SKILL.md".
-	const end = /[.!?](?= \p{Lu}|$)/u.exec(flat);
+	const end = /(?<!\b(?:e\.g|i\.e|vs))[.!?](?= \p{Lu}|$)/u.exec(flat);
 	const said = [...escapeControls(end === null ? flat : flat.slice(0, end.index))];
 	return said.length === 0 ? null : said.length > SKILL_LIST_LIMITS.whatChars ? `${said.slice(0, SKILL_LIST_LIMITS.whatChars - 1).join("").trimEnd()}…` : said.join("");
 }

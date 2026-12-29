@@ -6125,15 +6125,15 @@ from the design.
 `/projects` answers which project to open, on one line a project, in the projects file's order (issue #1708). The page updates itself.
 A project's name opens its Overview.
 
-- **Works toward**: the goals nobody named another goal over, the first two by name with their day, and the number of the others. A viewer
-  reads "a goal" and the day; the name is an operator's. A project with none offers an operator **Set one**.
+- **Works toward**: the goals nobody named another goal over, the first two by name, and the number of the others. A viewer
+  reads "a goal" and its day; the name is an operator's. A project with none offers an operator **Set one**.
 - **What works**: a mark for each [part](progress.md) a person named, which opens Progress; the mark says how many of them work.
 - **Needs you**: how many requests of this project wait for a person. No number is none, and "not known" is a list that could not be read.
 - **Under its name**, only where something is off, the worst first: main fails, a health target is off, its share of the budget is used up,
   or a goal is late. More than one says "and 1 more".
 
 What fits on a line stays there: tasks by lane, money, council and roadmap are on the project's own pages. With more than 12 projects the ones that
-need a person stand first, then those that are late, and **All 30 projects** opens the rest. A read that failed is one sentence under the lines.
+need a person stand first, then those where something is off, and **All 30 projects** opens the rest and says how many of them are such. A read that failed is one sentence under the lines.
 
 **Coming up** has the next goals with a day, of every project, and the way to the Timeline. **Merged** has how many pull requests each
 project had merged in 30 days, from the same report as [Outcomes](#outcomes). **The rest of it** stands there only when there is any:
@@ -6164,7 +6164,7 @@ and none of them shows a zero, an empty list or good health for something that w
   stands. **Change the goal** opens the form on that goal's own page.
 - **What works**: this week in one sentence, each [part](progress.md) with its mark and the newest picture. Progress has the weeks. A viewer reads the counts alone.
 - **Next**: the first items after Now on its roadmap, each with the goal it is for.
-- **Delivered**, over 30 days: how many pull requests were merged, how many as first pushed, how many were reverted, and what the last goals were that it
+- **Delivered**, over 30 days: how many pull requests were merged, what each one cost, how many were reverted, and what the last goals were that it
   reached. These are the numbers of [Outcomes](#outcomes) for the same project and days, which **Outcomes** opens. Under it what the
   project paid in the budget's window, against its share where a split is set, with what is only held for its runs that are going.
   A count that may miss a run says "at least", and one nobody can tell is "not known".
@@ -6314,7 +6314,7 @@ and the staged packages. **Needs a look** stands first, only where a file is bro
 
 - **What it does**: the first sentence of its description. A worker of an earlier release does not send it, and the name stands alone. A viewer
   and an agent do not read it, since it is a repository's own words.
-- **Steps**: a dot for each one the skill [declares](workflows.md#say-what-a-skills-steps-are), "no steps", or "steps are wrong". "skipped by pi" is a `SKILL.md` pi does not load, for frontmatter that is not valid YAML or has no description;
+- **Steps**: a dot for each one the skill [declares](workflows.md#say-what-a-skills-steps-are), "no steps", or "steps are wrong". "pi skips it" is a `SKILL.md` pi does not load, for frontmatter that is not valid YAML or has no description;
   "name taken" one whose name another file in the same place has first; "no skill's name" one whose own name no automation
   can start; "not opened" one that did not open or is larger than is read here; "too busy to read" one the machine had no
   time for, which is read again after a minute.

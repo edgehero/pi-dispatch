@@ -200,6 +200,18 @@ test("every name, step and line of a file is a repository's: it is text on the p
   assert.ok(!/href="https:\/\/github\.com\/acme\/web\/blob/.test(page));
 });
 
+test("an overlay's skill behind the repository's own says so in the list, where each one lives and on its own", async () => {
+  const kept = keptOf({ repositories: { [REPO]: answer(REPO, listOf({ ...WEB_FILES, "lint-fix/SKILL.md": skillMd("lint-fix", "The repository's.") })) } });
+  const html = await drawSkills({ kept });
+  assert.match(textOf(panel(html, "p-wskc-list")), /in the overlay on mini1 and mini2, after acme\/web(?:'|&#39;)s own/);
+  assert.match(textOf(panel(html, "p-wskc-rest")), /lint-fix \(after acme\/web(?:'|&#39;)s own\)/);
+  const overlay = [...html.matchAll(/href="([^"]*skill=lint-fix[^"]*)"/g)].map((m) => m[1].replaceAll("&amp;", "&"));
+  const opened = await Promise.all(overlay.map(async (href) => textOf(panel(await drawSkills({ kept, query: `&${href.split("?")[1].split("#")[0]}` }), "p-wskc-one"))));
+  assert.equal(opened.filter((text) => /Where a job loads another acme\/web The repository has its own/.test(text)).length, 1, opened.join("\n"));
+  // One that was read and holds none is named, and is no gap.
+  assert.match(textOf(panel(await drawSkills({ kept: keptOf({ repositories: { [REPO]: answer(REPO, listOf({})) } }) }), "p-wskc-rest")), /acme\/web no skill/);
+});
+
 test("a viewer reads the names and the steps, an operator the file too; a read-only console shows an operator the same", async () => {
   const [operator, viewer, readOnly] = await Promise.all([drawSkills({}), drawSkills({ role: "viewer" }), drawSkills({ readOnly: true })]);
   const open = (page) => panel(page, "p-wskc-one");

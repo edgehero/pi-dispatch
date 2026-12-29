@@ -4,7 +4,7 @@ import { councilShadowTally } from "@edgehero/pi-dispatch/council-count";
 import { PROJECT_VIEW_DEFAULT_ID } from "@edgehero/pi-dispatch/project-view";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { hrefOf } from "../src/console/addresses.mjs";
-import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
+import { loadPageData, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { CHAINS_SHOWN, PROJECT_HOME_PANELS, PROJECT_OVERVIEW_WORDS } from "../src/console/panels/project-overview.mjs";
 import { HEALTH_REASON_WORDS } from "../src/console/panels/project-health.mjs";
@@ -118,6 +118,7 @@ test("under a budget the Overview says what was paid, and what of what is held i
   const holding = (h) => [{ name: "mini1", jobs: JSON.stringify([{ id: "gh-91c3", p: "api", at: PAGES_NOW - 60_000, h, ha: PAGES_NOW - 60_000 }]), jobsMore: "0" }];
   assert.equal(await spendAt({ split, over: { hostBudgets: holding(5_000_000) } }), "$7.40");
   assert.equal(await spendAt({ split, over: { hostBudgets: holding(0) } }), "$12.40");
+  assert.match(await said("p-wprc-done", { split, over: { hostBudgets: holding(5_000_000) } }), /\$5\.00 more is held for its runs that are going\./);
   // A machine whose list was not read: the count still has what it holds in it, and says so.
   const old = await said("p-wprc-done", { split, over: { hostBudgets: [{ name: "old" }] } });
   assert.match(old, /\$12\.40 .*What of it is only held for its runs is not known\./);
@@ -196,6 +197,11 @@ test("of thirty projects twelve stand on the page, those that need a person firs
   assert.deepEqual(needs, [...needs].sort((a, b) => b - a), "those that need a person stand first");
   assert.match(textOf(panel(first, "p-wpc-list")), /All 30 projects/);
   assert.equal(rowsOf((await drawProjectPage("projects", { ...many, query: "all=1" })).html).length, 30);
+  // One where main fails comes before the rest, and what the link still hides of such is counted on it.
+  const red = (n) => ({ ...many, data: (d) => ({ ...d, mainChecks: { state: "read", rows: MANY_PROJECTS.slice(-n).map((p, index) => ({ id: "deploy", index, repo: p.members[0].slice(7), key: p.members[0], forge: "github", branch: "main", off: false, word: "fails", since: PAGES_NOW - 6 * 3_600_000, fixes: false, fix: null })) } }) });
+  const one = (await drawProjectPage("projects", red(1))).html;
+  assert.ok(rowsOf(one).some(([name]) => name.startsWith(MANY_PROJECTS.at(-1).id) && /Main is red/.test(name)), "in sight though its name is the last");
+  assert.match(textOf(panel((await drawProjectPage("projects", red(20))).html, "p-wpc-list")), /All 30 projects, \d+ more with something for you or off/);
   const none = (await drawProjectPage("projects", { projects: [], triggers: [], tasks: { list: [], running: [], waiting: [], parked: [] } })).html;
   assert.match(textOf(panel(none, "p-wpc-list")), /No project yet A project groups repositories and folders/);
   assert.match(panel(none, "p-wpc-list"), /href="\/projects\/new"/);
@@ -268,9 +274,10 @@ test("the first request of the project is answered on its Overview, and one of a
 test("main that fails is the line on top, before a health target that is off, with who has it", async () => {
   const at = (over) => ({ state: "read", rows: [{ id: "deploy", index: 1, repo: "acme/api", key: "github:acme/api", forge: "github", branch: "main", off: false, word: "fails", since: PAGES_NOW - 6 * 3_600_000, fixes: true, fix: null, ...over }] });
   const drawn = async (mainChecks) => said("p-wprc-off", { data: (d) => ({ ...d, mainChecks }) });
-  assert.match(await drawn(at({})), /Main is red for 6 hours\. Pi fixes it\. Open/);
+  assert.match(await drawn(at({})), /Main is red for 6 hours\. pi fixes it\. Open/);
   assert.match(await drawn(at({ fix: { word: "asks" } })), /It waits for you\./);
   assert.match(await drawn(at({ word: "works" })), /A health target is off\. CI of acme\/api is red for 6h\. Its target is at most 4h\./);
+  assert.match(await drawn(at({ word: "unread" })), /Whether main works could not be read\./);
 });
 
 test("health says each target against its bound, off ones first; one not known says why, since when and what it last was, and a repair is only recorded", async () => {
@@ -282,13 +289,29 @@ test("health says each target against its bound, off ones first; one not known s
   assert.equal(health.match(/It would not have started the same/g).length, 1);
 });
 
+test("a live page's load is one for every reader: a viewer's panels hold no word an operator's load brought", async () => {
+  const deps = await projectDeps({ decisions: { rows: [{ project: "api", open: 2 }] }, asks: API_ASKS });
+  const shown = deps.goals.shown;
+  deps.goals = { ...deps.goals, shown: async (opts) => { const got = await shown(opts); return opts.operator && Array.isArray(got.goals) ? { ...got, goals: got.goals.map((g) => ({ ...g, why: "Customers pay for this one" })) } : got; } };
+  for (const [name, search] of [["projects", ""], ["project-home", "id=api"], ["project-skills", "id=api"], ["project-progress", "id=api"], ["project-knowledge", "id=api"]]) {
+    const { query } = parsePageQuery(name, new URLSearchParams(search));
+    const draw = async (who, role) => Object.fromEntries((await pagePanels(name, { query, session: { name: "w", role }, data: await loadPageData(name, query, deps, who), readOnly: false })).map((p) => [p.id, textOf(p.html)]));
+    const [own, live] = [await draw({ role: "viewer", readOnly: false }, "viewer"), await draw({ live: true, readOnly: false }, "viewer")];
+    assert.deepEqual(live, own, name);
+    assert.doesNotMatch(JSON.stringify(live), /Stable exports|Billing launch|Customers pay/, name);
+    if (name === "project-home") assert.match((await draw({ live: true, readOnly: false }, "operator"))["p-wprc-goal"], /Stable exports.*Customers pay for this one/, "an operator's has them");
+  }
+});
+
 test("what it knows is a number to a viewer, and a note's words with its presses to an operator who may act", async () => {
   const op = wayOf((await drawProjectPage("project-home", { query: "id=api" })).html, "what-it-knows");
-  assert.match(textOf(op), /What api knows pi proposes a note pi Export tests run on a fake exporter .*1 more note waits\. 14 answers, 2 to look at again\. All it knows/);
+  assert.match(textOf(op), /What api knows pi proposes 2 notes pi Export tests run on a fake exporter .*1 more note waits\. 14 answers, 2 to look at again\. All it knows/);
   assert.deepEqual([...op.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["knowledge-adopt", "knowledge-dismiss"]);
   const viewer = panel((await drawProjectPage("project-home", { query: "id=api", role: "viewer" })).html, "p-wprc-rest");
   assert.match(textOf(viewer), /What api knows 2 notes wait for a person/);
   assert.doesNotMatch(viewer, /against the fake exporter|Export tests|data-action/);
+  const unread = panel((await drawProjectPage("project-home", { query: "id=api", data: (d) => ({ ...d, projectKnowledge: { ...d.projectKnowledge, notes: 0, proposals: [], reconfirm: null } }) })).html, "p-wprc-rest");
+  assert.match(textOf(unread), /What api knows 14 answers, whether one is to look at again is not known/);
   const readOnly = wayOf((await drawProjectPage("project-home", { query: "id=api", readOnly: true })).html, "what-it-knows");
   assert.ok(readOnly.includes("against the fake exporter") && !readOnly.includes("data-action"));
 });

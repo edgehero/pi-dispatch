@@ -58,6 +58,7 @@ test("issue #1708: what a skill does is the first sentence of the description pi
 	const what = async (...lines) => (await listOf({ "x/SKILL.md": md(["name: x", ...lines]) })).skills[0].what;
 	assert.equal(await what("description: Fix a frontend bug and open a pull request. Use it for issues with the label ui."), "Fix a frontend bug and open a pull request");
 	assert.equal(await what("description: Runs Node 22.19 and reads SKILL.md, e.g. for a flag"), "Runs Node 22.19 and reads SKILL.md, e.g. for a flag");
+	assert.equal(await what("description: Checks a service, e.g. Orders. Then reports"), "Checks a service, e.g. Orders");
 	assert.equal(await what("description: >-", "  Write the", "  release notes.", ""), "Write the release notes", "as pi reads it, not as the lines stand");
 	assert.equal(await what("description: \"\\u202Eevil\\u0007 <b>x</b>\""), "\\u{202E}evil\\u{0007} <b>x</b>", "markup stays text, which the page escapes");
 	const long = await what(`description: ${"\u{1F600}".repeat(5000)}`);

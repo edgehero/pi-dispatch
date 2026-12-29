@@ -3141,7 +3141,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     **AMENDED 2026-12-25 (#1363), one task and two numbers**: a request of a run on a task's pull request is the task's, by the board's
     own cards where the page read them, so a person's request there shall never be hidden by a council the task's other request is
     with. A request whose answer a run works on (`answering`) asks nobody on these pages either: the item is being worked.
-  - **The list** (`p-wpc-list`, REWRITTEN 2026-12-29, #1708): a line a project in the file's order: the goals it works toward that no other goal of it stands over, two by name with their day; a mark for each part a person
+  - **The list** (`p-wpc-list`, REWRITTEN 2026-12-29, #1708): a line a project in the file's order: the goals it works toward that no other goal of it stands over, two by name, for a viewer as a goal with its day; a mark for each part a person
     named; how many requests of it wait for a person; and under its name the one thing that is off, the worst first (main fails, a health target is off, its share of the budget is used up, a goal is late), with how many more. What is fine says nothing.
     Past 12 projects those that need a person stand first, then those that are late, and `?all=1` shows all. What could not be read shall be one sentence under the lines, and its cell "not known". Then what comes up (`p-wpc-soon`), the merged work
     of 30 days (`p-wpc-merged`), and only where there is any what is of no project, for a machine that is gone, past the rows that were read, over several repositories, or of an id the console keeps (`p-wpc-rest`). **The one number**: the lines' own, those of no project and those past the rows

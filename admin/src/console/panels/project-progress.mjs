@@ -35,7 +35,7 @@ const STORY_SHOWN = 4;
 const WEEKS_SHOWN = 10;
 /** The page's own words, for the ledger, the docs and the tests. */
 export const PROJECT_PROGRESS_WORDS = Object.freeze({
-  now: "Where it stands", weeks: "What works, week by week", looked: "How it looked", works: "What works", story: "What happened", storyNone: "Nothing broke, was fixed or was decided in these weeks.",
+  now: "Where it stands", weeks: "What works, week by week", looked: "How it looked", works: "What works", story: "What happened", storyNone: "Nothing broke, was fixed or was decided in these weeks.", storyPart: "Nothing broke, was fixed or was decided in the weeks that are known. The others are not known.", storyUnknown: "What happened in these weeks is not known.",
   went: "Where the work went", wentSub: "finished tasks a week", asked: "How often it asked you", askedSub: "times a week",
   none: "No parts yet. Name 5 to 10 parts of this project, and see them move week by week.",
   noneReader: "No parts are named yet, so there is nothing to show of this project's progress.",
@@ -94,6 +94,11 @@ function testLine(view) {
 /** The machines that answer now, or null where the registry was not read. */
 /** A week in one sentence: with what was done where that is known, else what moved. */
 const sayOf = (w) => w.says ?? (typeof w.moved === "string" ? `${w.moved}.` : W.quiet);
+/** The parts that are broken since a week before this one, which the week's own sentence does not say. */
+function brokenYet(w) {
+  const names = w.parts.filter((p) => p.state === "broke" && p.broke === undefined).map((p) => p.name);
+  return names.length === 0 ? "" : names.length > 3 ? `${count(names.length)} parts are still broken. ` : `${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`} ${names.length === 1 ? "is" : "are"} still broken. `;
+}
 const liveOf = (view) => { const s = view.data?.snapshot; return Array.isArray(s?.hostBudgets) && !s.queue?.fleetDegraded ? new Set(s.hostBudgets.map((h) => h?.name)) : null; };
 /** `p-wpgc-now`: how it stands in one sentence, with the newest picture. */
 export function progressNow(view) {
@@ -116,7 +121,7 @@ export function progressNow(view) {
   const picture = shown === null ? null : weekPicture(shown, { project: got.project, live: liveOf(view), brief: true, caption: shown.week === got.now ? "This week" : `The week of ${mondayText(shown.week, got.now)}` });
   const tasks = before?.went === undefined ? null : html`<span><b>${count(before.went.all)}</b> ${before.went.all === 1 ? "task" : "tasks"} last week</span>`;
   const asked = before?.asked === undefined ? null : html`<span><b>${before.asked === null ? "?" : count(before.asked)}</b> ${before.asked === 1 ? "question" : "questions"} to you</span>`;
-  const say = html`<div><h2 class="rq-q">${sayOf(last)}</h2><p class="sp-n">${works}${tasks}${asked}</p>${testLine(view)}</div>`;
+  const say = html`<div><h2 class="rq-q">${brokenYet(last)}${sayOf(last)}</h2><p class="sp-n">${works}${tasks}${asked}</p>${testLine(view)}</div>`;
   // Where a proposal of parts by pi stands: its form has the page once it is open, and here it stands under how the parts are.
   return card({ body: html`${picture === null ? say : html`<div class="pgl-top">${picture}${say}</div>`}${partsDraftTile(view, p)}` });
 }
@@ -223,7 +228,7 @@ export function progressStory(view) {
   const got = wholeWeeks(view);
   if (got === null) return null;
   const all = storyOf(got);
-  if (all.length === 0) return card({ title: W.story, body: line(W.storyNone) });
+  if (all.length === 0) return card({ title: W.story, body: line(got.weeks.every((w) => w.state === "ready") ? W.storyNone : got.weeks.some((w) => w.state === "ready") ? W.storyPart : W.storyUnknown) });
   const draw = (some) => ui.story(some.map((e) => ({ at: html`<time>${at(got, e.ms)}</time>`, kind: e.kind, title: e.title, text: e.text })));
   const shown = all.slice(0, STORY_SHOWN);
   const week = (shown.find((e) => e.kind === "failed") ?? shown[0]).week;

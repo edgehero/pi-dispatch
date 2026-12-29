@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "ae829f493b5f33e71cd5840fe12869eee93d401125aad90ca38bc45a9ac34940";
+export const PULSE_CSS_SHA256 = "b7a8c46105e8acebc78e64c11f660f9dd3dcfb8e93324f367cf7db8ccdd7bb84";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2823,18 +2823,20 @@ button.link { padding: 0; background: none; font-size: inherit; }
 .pct .pcx, .pct .pcw { display: block; margin-top: 4px; font-size: 12.5px; line-height: 17px; }
 .pct .pcx { color: var(--tone-ink); }
 .pct .pcx--idle, .pct .pcw { color: var(--ink-muted); }
-.pct .pcw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pcg { color: var(--ink); text-decoration: none; }
 .pcg:hover { text-decoration: underline; }
 .pcm { display: inline-flex; }
 .pcn { color: var(--ink-muted); }
 .pcy { margin-left: 0; text-decoration: none; }
 .pcd { color: var(--tone-ink); }
-#p-wpc-soon .wf-ptag { max-width: 150px; overflow: hidden; }
-@media (max-width: 760px) {
+#p-wpc-soon .wf-ptag { max-width: 150px; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.wf-card:has(> .pct) { container: projects / inline-size; }
+@container projects (max-width: 640px) { .pct td, .pct th { padding-inline: 6px; } .pct td:first-child { min-width: 136px; } }
+@container projects (max-width: 460px) {
   .pct :is(th, td):nth-child(2) { display: none; }
-  .pct td:first-child { max-width: 42vw; }
-  .pct td, .pct th { padding-inline: 6px; }
+  .pct td:first-child { max-width: 42cqw; }
+}
+@media (max-width: 760px) {
   #p-wpc-soon .wf-ptag { max-width: 96px; }
   #p-wpc-soon .cl small { display: grid; justify-items: end; gap: 3px; }
 }
@@ -2861,7 +2863,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
   .bz a:not(.btn) { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 34px; gap: 12px; }
   .knw { grid-template-columns: minmax(0, 1fr); }
 }
-.skls { margin: 0; padding: 0; list-style: none; }
+.skls { container: skills / inline-size; margin: 0; padding: 0; list-style: none; }
 .skl { display: grid; grid-template-columns: minmax(0, 1fr) 100px minmax(0, 156px); gap: 18px; align-items: center; margin: 0 -14px; padding: 12px 14px; border-radius: 14px; color: var(--ink); font-size: 14px; line-height: 19px; text-decoration: none; }
 .skl:hover { background: var(--surface-2); }
 .skl--on.skl--on { background: var(--running-tint); }
@@ -2871,10 +2873,12 @@ button.link { padding: 0; background: none; font-size: inherit; }
 .skl-b { color: var(--ink-muted); text-align: right; overflow-wrap: anywhere; }
 .skt { display: flex; flex-wrap: wrap; gap: 4px; }
 .skt i { width: 9px; height: 9px; border-radius: 50%; background: var(--running); }
-@media (max-width: 760px) {
-  .skl { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+@container skills (max-width: 600px) { .skl { grid-template-columns: minmax(0, 1fr) auto minmax(0, 116px); gap: 4px 12px; } }
+@container skills (max-width: 460px) {
+  .skl { grid-template-columns: minmax(0, 1fr) auto; }
   .skl-b { display: none; }
 }
+.calm .wf-props dd { overflow-wrap: anywhere; }  /* a list of skills has no space to break at but its commas */
 .sp-n { display: flex; flex-wrap: wrap; gap: 4px 34px; margin: 0 0 18px; color: var(--ink-muted); font-size: 14.5px; line-height: 30px; }
 .sp-n b { color: var(--ink); font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 @media (max-width: 988px) {
