@@ -1,5 +1,5 @@
 /**
- * A goal as several tasks, as the console reads and plans it (issue #1310, the WorkGoal card, `REQ-NEW-TASK` "A goal"): which
+ * A goal as several tasks, as the console reads and plans it (issue #1310, the WorkGoalTasksCalm card, `REQ-NEW-TASK` "A goal"): which
  * projects take one, the automation that would work on its issues, the form's fields and what a confirm asks of the host that
  * keeps the project's roadmap. Everything here is config the operator wrote (projects.json, the triggers file, the env), the
  * roadmap's own read and the plan records: no forge is reached from the console, and nothing is written but the plan, which is

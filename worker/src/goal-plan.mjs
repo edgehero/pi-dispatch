@@ -1,5 +1,5 @@
 /**
- * A goal as several tasks (issue #1310, the WorkGoal card, `REQ-NEW-TASK` "A goal", `INT-ROADMAP-STATE` "Plans"): what a person
+ * A goal as several tasks (issue #1310, the WorkGoalTasksCalm card, `REQ-NEW-TASK` "A goal", `INT-ROADMAP-STATE` "Plans"): what a person
  * may ask for, the plan record as it is stored, where each task goes on the roadmap and the text each issue opens with. A leaf
  * the console bundles: no forge client here. The host's side, which opens the issues, links and places them and keeps the goal
  * moving, is goal-plan-taker.mjs.

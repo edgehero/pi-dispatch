@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dataQueryOf, pagePanels, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
+import { dataQueryOf, pagePanels, pageQueryString, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { NEW_TASK_WORDS } from "../src/console/panels/new-task.mjs";
+import { dataUnread } from "../src/console/panels/common.mjs";
 import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { ASK, NEW_TASK_DRAW, NEW_TASK_GOALS, NEW_TASK_MANY, NEW_TASK_MERGES, drawNewTask, newTaskData } from "./helpers/new-task-goldens.mjs";
@@ -89,6 +90,18 @@ test("the stream draws the same panel as the page: its load names no role, and a
     // A read may write that an ask is over, so a read-only console makes none.
     assert.equal((await panel({ role: "operator", readOnly: true })).data.newTask.asked, undefined);
   }
+});
+
+test("a read that failed is said where it is missed, and the page is not live over it; the board it no longer draws is no part of that", async () => {
+  const { query, data } = await newTaskData({ query: "project=web", goals: NEW_TASK_GOALS });
+  assert.equal(dataUnread(data, "task-new", "operator"), false);
+  const none = { ...data, goals: { unreadable: "timeout" } };
+  assert.equal(dataUnread(none, "task-new", "operator"), true);
+  const page = String((await renderPage("task-new", { query, session: { name: "ops", role: "operator" }, data: none, readOnly: false, theme: null, flash: null, maxStreams: 4 })).html);
+  assert.ok(page.includes(NEW_TASK_WORDS.goalsUnread) && !page.includes('name="goal"'), "the line says so and offers nothing to pick");
+  for (const over of [{ goal: { unread: true } }, { goal: { planUnread: true } }, { goal: { drafted: { unreadable: "timeout" } } }, { newTask: null }]) assert.equal(dataUnread({ ...data, ...over }, "task-new", "operator"), true, JSON.stringify(over));
+  assert.equal(dataUnread({ ...data, needsUnread: true, snapshot: { ...data.snapshot, work: { read: "part" } } }, "task-new", "operator"), false);
+  assert.equal(dataUnread({ ...none, newTask: null }, "task-new", "viewer"), false, "a viewer's page has none of it");
 });
 
 test("the words are kept in the tab while they are written, drawn back on the next page, and gone once the issue is there", async () => {

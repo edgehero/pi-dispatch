@@ -1,0 +1,573 @@
+{
+ "card": "WorkNewTaskCalm",
+ "pr": 1707,
+ "words": "b82dc41e479181a44e50a1c8cd987e3c5fcee5b26410e7b62529dd2f34d07d5a",
+ "elements": [
+  {
+   "el": "p-wntc-words",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#wordsCard",
+   "golden": [
+    "panels/task-new.operator",
+    "panels/task-draft-done.operator"
+   ],
+   "shows": [
+    "id=\"p-wntc-words\"",
+    "name=\"body\""
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it"
+  },
+  {
+   "el": "p-wntc-draft",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#taskCard",
+   "golden": [
+    "panels/task-new.operator",
+    "panels/task-draft-done.operator"
+   ],
+   "shows": [
+    "id=\"p-wntc-draft\"",
+    "name=\"title\"",
+    "name=\"doneWhen\""
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it; with no draft of pi's it is the task written by hand, headed The task"
+  },
+  {
+   "el": "p-wntc-next",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskPage",
+   "golden": [
+    "panels/task-new.operator",
+    "panels/task-new-choices.operator"
+   ],
+   "shows": [
+    "id=\"p-wntc-next\"",
+    "What happens"
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it"
+  },
+  {
+   "el": "p-wntc-steps",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskNext",
+   "golden": [
+    "panels/task-new.operator",
+    "panels/task-new-started.operator",
+    "panels/task-new-unknown.operator"
+   ],
+   "reason": "the steps inside What happens as a live panel, the same before and after: before, what will happen; after, what a worker said became of it"
+  },
+  {
+   "el": "p-wntc-foot",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#footBar",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "id=\"p-wntc-foot\"",
+    "Only open the issue",
+    "Create task"
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it"
+  },
+  {
+   "el": "p-wntc-opens",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#wordsCard",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "Start from",
+    "Fix a bug",
+    "Write docs"
+   ],
+   "reason": "the page as it opens is the page: the starters stand under the first field, and go once there are words"
+  },
+  {
+   "el": "p-wntc-drafts",
+   "kind": "panel",
+   "status": "new",
+   "source": "admin/src/console/panels/task-draft.mjs#taskDraftPanel",
+   "golden": [
+    "panels/task-draft-running.operator",
+    "panels/task-draft-done.operator",
+    "panels/task-draft-marked.operator"
+   ],
+   "reason": "a live panel above the form, which holds no field; that a draft is ready waits in a template, for a form that does not show it yet"
+  },
+  {
+   "el": "p-wntc-only",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskPage",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "name=\"model\"",
+    "name=\"maxTurns\"",
+    "name=\"flow\"",
+    "name=\"image\""
+   ],
+   "reason": "the lines under the steps, each closed until it is pressed; a closed line still sends its value"
+  },
+  {
+   "el": "p-wntc-where",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#projectPick",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "an issue on GitHub or GitLab",
+    "kept here, run on a copy of its folder"
+   ],
+   "reason": "a pill on the first field with the browser's own list in it"
+  },
+  {
+   "el": "p-wntc-folder",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/folder-task.mjs#folderForm",
+   "golden": [
+    "panels/task-new-folder.operator",
+    "panels/task-new-folder-beside.operator"
+   ],
+   "shows": [
+    "data-action=\"folder-task-create\"",
+    "name=\"uncommitted\"",
+    "Copy its uncommitted work in too"
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it; the number is given as the task is made, so the form says the next one"
+  },
+  {
+   "el": "p-wntc-after",
+   "kind": "panel",
+   "as": "p-wkc-ask",
+   "status": "new",
+   "source": "admin/src/console/panels/folder-task.mjs#folderAsk",
+   "golden": [
+    "panels/task-folder-change.operator",
+    "panels/task-folder-undone.operator"
+   ],
+   "shows": [
+    "Apply to the folder",
+    "See the change",
+    "Drop it"
+   ],
+   "reason": "on the task's own page, where its request or its run stands otherwise"
+  },
+  {
+   "el": "Put them back, of a folder's files that were kept",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/folder-task.mjs#folderAsk",
+   "golden": [
+    "panels/task-folder-kept.operator",
+    "panels/task-folder-kept-large.operator"
+   ],
+   "shows": [
+    "were kept",
+    "data-action=\"folder-task-put-back\""
+   ],
+   "reason": "on the task's own page once its change is applied; the first 12 files by name and until when they are kept"
+  },
+  {
+   "el": "p-wntc-same",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "#1698: a task that looks like one you have"
+  },
+  {
+   "el": "p-wntc-back",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "#1698: It came back, on one that was fixed"
+  },
+  {
+   "el": "p-wntc-pics",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "#1697: pictures with a new task"
+  },
+  {
+   "el": "p-wntc-states",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "the card's list of states; each is held below, or belongs to the issue it names"
+  },
+  {
+   "el": "What should pi do? One field, in your own words, with the project beside it",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#wordsCard",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "name=\"body\"",
+    "data-new-task-go=\"project\"",
+    "Write it yourself, free"
+   ],
+   "reason": "Write it yourself takes a person to the fields under it, which are open from the start"
+  },
+  {
+   "el": "Draft it lets pi write the task, with a cap of its own, after a preview that names the model; words with a key are refused",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/task-draft-actions.mjs#TASK_DRAFT_ACTIONS",
+   "holds": "task-draft",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "form=\"wn-ask\"",
+    "Draft it, up to $0.05",
+    "claude-sonnet-5-5"
+   ],
+   "reason": "the cap is the deployment's (PI_TASK_DRAFT_COST_USD), the model its default one, and a draft's button stands in New task's form while it sends its own"
+  },
+  {
+   "el": "While pi drafts the form stays as it was; the draft can be stopped, and opens by itself only where nothing was written",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/task-draft.mjs#taskDraftPanel",
+   "golden": [
+    "panels/task-draft-running.operator",
+    "panels/task-draft-pending.operator"
+   ],
+   "shows": "You can write it yourself",
+   "reason": "the browser script tells whether anything was written, since the words stand in the tab alone"
+  },
+  {
+   "el": "pi's draft: a title, a text and when it is done in fields to change, an automation picked, its cost, and what its text would close or whom it names",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/task-draft.mjs#draftPlaced",
+   "holds": "pi suggested this automation",
+   "golden": [
+    "panels/task-draft-done.operator",
+    "panels/task-draft-marked.operator",
+    "panels/task-draft-stale.operator",
+    "panels/task-draft-none-fits.operator",
+    "panels/task-draft-options-for.operator"
+   ],
+   "shows": [
+    "data-nt-draft=\"",
+    "Draft again, up to $0.05"
+   ],
+   "reason": "the automation is the one whose entry pi was shown, by its digest; where pi found none that fits, or that entry is another by now, none is picked and the form starts nothing; options set on one nobody picked keep it, in those words, and what looked like a key and was kept from pi is said beside the cost"
+  },
+  {
+   "el": "A goal, as several tasks is the second tab",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#NEW_TASK_WORDS",
+   "holds": "A goal, as several tasks",
+   "golden": [
+    "panels/task-new-goal.operator"
+   ],
+   "shows": [
+    "A goal, as several tasks"
+   ],
+   "reason": "WorkGoalTasksCalm's ledger holds the tab"
+  },
+  {
+   "el": "Where the task is kept follows the project; Azure DevOps is marked as not tested yet",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#NEW_TASK_WORDS",
+   "holds": "not tested yet",
+   "golden": [
+    "panels/task-new-azure.operator"
+   ],
+   "shows": [
+    "A work item in",
+    "Azure DevOps, not tested yet"
+   ]
+  },
+  {
+   "el": "Written by hand: a field for the title and for Done when, an empty one for each option, and with Let pi start right away off no start and no cost",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskPage",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "name=\"title\"",
+    "name=\"doneWhen\"",
+    "data-nt-when=\"open\" hidden"
+   ],
+   "reason": "both readings are drawn and the script shows the one that holds; with no script the other is said beside it"
+  },
+  {
+   "el": "Who merges: the last step says what the automation allows, and an option of its own leaves it to a person",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/new-task-view.mjs#TASK_MERGE_WORDS",
+   "holds": "Merging stays yours",
+   "golden": [
+    "panels/task-new-merge.operator",
+    "panels/task-new-merge-started.operator"
+   ],
+   "shows": "pi-dispatch may merge it",
+   "reason": "the same words on the form, in the preview and in the result"
+  },
+  {
+   "el": "Which automation does it, its label and its limit",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/new-task-view.mjs#taskPlaces",
+   "golden": [
+    "panels/task-new.operator",
+    "panels/task-new-choices.operator"
+   ],
+   "shows": [
+    "Done by",
+    "Costs at most",
+    "Open this automation"
+   ],
+   "reason": "a line under the steps; where several start on a label of the repository a person picks, and one that cannot take a task's words is named with why"
+  },
+  {
+   "el": "Options for this one task: the model, the turns at most, the skill and the image",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskPage",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "name=\"model\"",
+    "name=\"maxTurns\"",
+    "name=\"flow\"",
+    "name=\"image\""
+   ],
+   "reason": "the model is one box, as provider/model; a task with one of its own leaves its pull request to a person, with no follow-ups, and says so"
+  },
+  {
+   "el": "The goal it is for, which pi fills in where one fits (#1674)",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#goalLine",
+   "golden": [
+    "panels/task-new-for-goal.operator"
+   ],
+   "reason": "kept with the task: on a forge the goal's label goes on the issue, on a folder's task its record names it"
+  },
+  {
+   "el": "What happens in four steps: the issue, who starts on it and when, the pull request, and who merges",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskNext",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "What happens",
+    "starts in about a minute",
+    "You merge it"
+   ]
+  },
+  {
+   "el": "Create task opens the issue and starts pi on it; Only open the issue opens it without the label",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/new-task-actions.mjs#NEW_TASK_ACTIONS",
+   "holds": "task-create",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": [
+    "Create task",
+    "Only open the issue",
+    "Let pi start right away"
+   ],
+   "reason": "each with a preview and a Confirm, and a worker makes it; the label goes on last, so it never starts a second run"
+  },
+  {
+   "el": "The bar at the foot stays in sight, and Create task is as wide as the page on a phone",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#footBar",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": "class=\"nt-foot\"",
+   "reason": "the width is checked by the browser width check at 390 px"
+  },
+  {
+   "el": "In quiet hours the task waits until they end (#1693)",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "#1693, not in #1707"
+  },
+  {
+   "el": "Pictures (#1697)",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "#1697, not in #1707"
+  },
+  {
+   "el": "Looks like one you have (#1698)",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "#1698, not in #1707"
+  },
+  {
+   "el": "No automation takes it, and the issue can be opened alone",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#NEW_TASK_WORDS",
+   "holds": "No automation takes it",
+   "golden": [
+    "panels/task-new-none.operator"
+   ],
+   "shows": "No automation takes it"
+  },
+  {
+   "el": "The forge refused it: nothing started, and the words are kept",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#newTaskNext",
+   "golden": [
+    "panels/task-new-refused.operator"
+   ],
+   "shows": [
+    "The forge refused it",
+    "Edit it and try again",
+    "Open Connections",
+    "Your words are kept in this tab"
+   ],
+   "reason": "the account is named by the machine that asked, not by a token's"
+  },
+  {
+   "el": "A viewer, or a read-only console: New task is not drawn",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#NEW_TASK_WORDS",
+   "holds": "No task is added here",
+   "golden": [
+    "panels/task-new-read-only.operator"
+   ],
+   "shows": "No task is added here",
+   "reason": "its address says so on a read-only console, and a viewer is refused the page"
+  },
+  {
+   "el": "The draft stopped at its cap, its model needs a larger one, its machine could not read the repository or has an old image, or nobody knows how it ended",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/console/panels/task-draft.mjs#taskDraftPanel",
+   "golden": [
+    "panels/task-draft-failed-cap.operator",
+    "panels/task-draft-failed-repository.operator",
+    "panels/task-draft-failed-image.operator",
+    "panels/task-draft-lost.operator"
+   ],
+   "shows": "Draft again, up to $0.05",
+   "reason": "and every other end in its own words: no machine, no room, the model, a call billed past its bound, a key, no draft, stopped, no longer kept; that the model needs a larger cap is said under the words, where the button would be (`draftOffer`, the golden `task-draft-short`)"
+  },
+  {
+   "el": "Its automation has No limit: the deployment's cap for one run still applies wherever it is set",
+   "kind": "state",
+   "status": "illustrative",
+   "reason": "#1456"
+  },
+  {
+   "el": "Not a git folder",
+   "kind": "state",
+   "status": "new",
+   "source": "admin/src/folder-task-view.mjs#folderLookRefusal",
+   "golden": [
+    "panels/task-new-folder-no-repo.operator"
+   ],
+   "shows": "Not a git folder",
+   "reason": "and every other reason no run would start there, each in its own words, with no button that could not work (`task-new-folder-no-commit`, `-roots`, `-no-skill`)"
+  },
+  {
+   "el": "If pi asks: how long the sandbox of a folder's task waits (#1474)",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/folder-task.mjs#FOLDER_TASK_WORDS",
+   "golden": [
+    "panels/task-new-folder.operator"
+   ],
+   "shows": [
+    "If pi asks"
+   ]
+  },
+  {
+   "el": "The projects and their repositories",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/new-task-view.mjs#taskPlaces"
+  },
+  {
+   "el": "pi's draft, from a small job with the words and the code and no token of a forge",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/task-draft-runtime.mjs#makeTaskDraftRuntime"
+  },
+  {
+   "el": "The label triggers of each repository and their limits",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/new-task.mjs#taskAutomationsOf"
+  },
+  {
+   "el": "Today's room under the limits",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#costsLine",
+   "golden": [
+    "panels/task-new.operator"
+   ],
+   "shows": "left today"
+  },
+  {
+   "el": "#1294's issue creation on each forge",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/new-task-forges.mjs#ITEM_MAKERS",
+   "reason": "Azure DevOps too now, from its documented API, which nothing here has met"
+  },
+  {
+   "el": "#1309's work records for a project with no forge",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/folder-tasks.mjs#makeFolderTasks",
+   "reason": "the task itself is kept apart (`tasks:folder`), and its runs and what they cost on the work record, as every task has them"
+  },
+  {
+   "el": "The titles, times and amounts, web#530 and ops-15",
+   "kind": "sample",
+   "status": "illustrative",
+   "reason": "sample data of the December story"
+  },
+  {
+   "el": "Creating it is free; its run draws its model from the automation's pool when it starts",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "#1457: the console says what the run holds in dollars"
+  }
+ ]
+}

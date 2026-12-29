@@ -8,7 +8,7 @@ import { taskAutomationsOf } from "@edgehero/pi-dispatch/new-task";
 import { TASK_DRAFT_WHY } from "@edgehero/pi-dispatch/task-draft";
 import { TASKS_NOW, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 
-// New task (issue #1358, the WorkNewTask card) in each of its states: the form on the card's own project; one with every
+// New task (issue #1358, the WorkNewTaskCalm card) in each of its states: the form on the card's own project; one with every
 // choice a form can have; each thing that stands in its place; and every end an ask has. Each is drawn by the page's own load
 // over the Tasks board's canned fleet, its choices by the real planner over a triggers file and projects, so what the page
 // offers here is what its preview takes.

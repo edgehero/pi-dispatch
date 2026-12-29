@@ -1,5 +1,5 @@
 /**
- * pi's draft of a task (issue #1358 part 2, the WorkNewTask card): `task-draft`, which buys one, and `task-draft-stop`, entries of
+ * pi's draft of a task (issue #1358 part 2, the WorkNewTaskCalm card): `task-draft`, which buys one, and `task-draft-stop`, entries of
  * the console's one action table.
  *
  * IT SPENDS MONEY ON A PRESS, so it is previewed and confirmed as every paid action is, and the preview says what no later step can

@@ -68,10 +68,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1571: a change to a protected file, on its task's page and in Needs you.
   WorkApproveChange: 1571,
   WorkAuditLog: 1382,
-  // Issue #1358: New task, written by hand.
-  WorkNewTask: 1358,
-  // Issue #1310: a goal as several tasks, its plan's page and the plan on the Roadmap.
-  WorkGoal: 1310,
+  // Issue #1707: New task, and a goal as several tasks with its plan's page, which took the place of the cards of #1358 and #1310.
+  WorkNewTaskCalm: 1707, WorkGoalTasksCalm: 1707,
   // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
   WorkAutomations: 1359,
   // Issue #1360: an ended run's page, the WorkRun card, which took the RunEnded and RunSandboxed cards.

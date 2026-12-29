@@ -302,7 +302,7 @@ export const PAGES = Object.freeze({
   tasks: Object.freeze({ path: PAGE_PATHS["tasks"], auth: "viewer", live: true, title: "Tasks", nav: "Tasks", icon: "issue", section: "tasks", crumb: "Board" }),
   // Issue #1357: one task's own page, the WorkTaskCalm card; its title is the task's, an operator's, else its reference.
   task: Object.freeze({ path: PAGE_PATHS["task"], auth: "viewer", live: true, title: "Task", nav: null, icon: "issue", section: "tasks" }),
-  // Issue #1358: New task, the WorkNewTask card's dialog over the board: an operator's.
+  // Issue #1358: New task, the WorkNewTaskCalm card: an operator's.
   "task-new": Object.freeze({ path: PAGE_PATHS["task-new"], auth: "operator", live: true, title: "New task", nav: null, icon: "plus", section: "tasks" }),
   parked: Object.freeze({ path: PAGE_PATHS["parked"], auth: "viewer", live: true, title: "Needs you", nav: null, icon: "parked", section: "tasks", crumb: "Needs you" }),
   // Issue #1580: one fault behind several stopped runs, the WorkFault card; its title is the fault's.
@@ -1880,8 +1880,8 @@ export const PAGE_READS = Object.freeze({
   tasks: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "roadmapWaiting", "goalDecisions", "needTask", "taskRequests"],
   // Its own page: the same, for that task alone, and what its request needs beside it (`taskRequestsRead`).
   task: ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "taskRequests"],
-  // Issue #1358: the board behind the dialog, and what the dialog offers (`newTaskRead`).
-  "task-new": ["snapshot", "goals", "waiting", "workCards", "activeHolds", "workTitles", "taskProgress", "task", "parkedChecks", "questionChoices", "requestTexts", "newTask"],
+  // Issue #1358: what the page offers (`newTaskRead`), the goals a task may be for (#1707) and what is left of today's limits.
+  "task-new": ["snapshot", "goals", "parkedCount", "newTask"],
   // Issue #1357: every item Home lists and the lanes' own, then for the rows of one page alone each request's words and
   // whether it can be answered here, and what each waiting roadmap asks.
   parked: ["snapshot", "goals", "waiting", "workCards", "workTitles", "parkedChecks", "questionChoices", "approvalChoices", "requestTexts", "roadmapWaiting", "goalDecisions", "councilsSettled", "needTask", "taskRequests"],
@@ -2303,9 +2303,8 @@ const ASSISTANT_STATE = new WeakMap();
 export async function loadPageData(name, query, deps = {}, who = {}) {
   if (!Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const now = typeof deps.now === "function" ? deps.now() : Number.isFinite(deps.now) ? deps.now : Date.now();
-  // Issue #1358: New task stands over the board, so its board's reads are the board's with no filter and no task open; what
-  // its own address asks is `newTaskRead`'s.
-  const onBoard = name === "tasks" || name === "task-new";
+  // Issue #1358: New task's address names what its form is for, which no other read takes for a filter: `newTaskRead` reads it.
+  const onBoard = name === "tasks";
   const q = name === "task-new" ? {} : query ?? {};
   // Issue #737: the deployment the console serves, by its folder's last part (`cli.mjs`'s `pageDeps.deployment`), for
   // the first run's checklist; null where the caller passes none.
@@ -4068,7 +4067,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // host's queue is none of its page's. The query's own name, which `parsePageQuery` holds to a worker's name.
     if ((MACHINE_PAGES.includes(name) || name === "host-add") && typeof q.name === "string") data.hostName = q.name;
     // Issue #1583: whether the board's Needs you lane says a read failed, for the same rule: the query says whether it is drawn at all.
-    if ((name === "task-new" || name === "tasks" && q.view !== "list") && needsReadFailed(data.snapshot)) data.needsUnread = true;
+    if (name === "tasks" && q.view !== "list" && needsReadFailed(data.snapshot)) data.needsUnread = true;
     // Issue #1359: Check an event's Never takes effect, the deployment's, over the snapshot the page read; it asks Valkey nothing.
     if (name === "trigger-check") data.never = neverOfPage(deps, data.snapshot ?? null, who);
     // Issue #1449: which tasks a search leaves stands on their titles, and every read below asks for the tasks it leaves.

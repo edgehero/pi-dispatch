@@ -1,5 +1,5 @@
 /**
- * A task with no forge (issue #1358, the WorkNewTask card): `folder-task-create`, `folder-task-again`, `folder-task-apply`,
+ * A task with no forge (issue #1358, the WorkNewTaskCalm card): `folder-task-create`, `folder-task-again`, `folder-task-apply`,
  * `folder-task-put-back` and `folder-task-drop`, entries of the console's one action table, previewed and confirmed through its one pipeline (`actions.mjs`).
  *
  * WHO STARTS AND WHO APPLIES. A signed-in operator who read the preview, and nobody else: policy `person`, no agent token, no tool and no

@@ -361,9 +361,9 @@ const LONG_SUBS = [
   [/ is measured every \d+ minutes?(?:,| and ).* A target that is off keeps one issue open where a rule reads it, /, "the WorkProjectSettings card's words under the targets: how often each source is measured, that no model is, and what an off target does"],
   [/^The host registry was read in part: this size is judged against the hosts whose rows answered, /, "a read that is short says so beside the size it was judged for, with the hosts that did not answer"],
   [/^Valkey could not be read, so this page offers no change\. What a change to the projects file would meet is not known: /, "a failed read's sentence where the forms would be: why none is offered"],
-  // Issue #1310: the WorkGoal card's own lines, each beside what it is about.
-  [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoal card's words while a plan's issues are made: why a second press makes nothing twice"],
-  [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoal card's words beside Close plan: what it does not undo"],
+  // Issue #1310: the WorkGoalTasksCalm card's own lines, each beside what it is about.
+  [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoalTasksCalm card's words while a plan's issues are made: why a second press makes nothing twice"],
+  [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoalTasksCalm card's words beside Close plan: what it does not undo"],
   // Issue #1363: the WorkTimeline card's own line under its legend.
   [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimeline card's words under its legend: what an amber arrow and a list's band are"],
   // Issue #1310: the WorkRun card's own line under The review.

@@ -1,8 +1,8 @@
 /**
- * A task with no forge on the pages (issue #1358, the WorkNewTaskCalm card's `p-wntc-folder` and `p-wntc-applied`): New task on a folder, and on the
+ * A task with no forge on the pages (issue #1358, the WorkNewTaskCalm card's `p-wntc-folder` and `p-wntc-after`): New task on a folder, and on the
  * task's own page what its run changed, with every way on from there.
  *
- * NEW TASK ON A FOLDER is the same dialog with the folder's own rows: no automation starts it, so a person picks one of the skills the folder's
+ * NEW TASK ON A FOLDER is the same page with the folder's own rows: no automation starts it, so a person picks one of the skills the folder's
  * last commit has and that may be started from here, and may have the work there that is not committed copied in. What the folder is comes from
  * the machine that has it, read as the page is opened (`look`); where no machine answered, the skill is written by its name and the
  * machine that takes the task judges it.
@@ -11,17 +11,16 @@
  * the task's number, its project, where it stands and since when, and nothing else of it.
  */
 import { FOLDER_KEPT_MS, FOLDER_TASK_ASK_MS, changeSetAside, folderAskedEnd, folderRunEnd, folderTaskAsks } from "@edgehero/pi-dispatch/folder-tasks";
-import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { AS_COMMITTED, BLOCKED_WORDS, MISFIT_WORDS, WORK_LEFT_WORDS, changeUnseen, folderLookRefusal, folderTaskState, keptPlace, keptUntil, leftWhat, misfitWay, sizeSaid, workLeft } from "../../folder-task-view.mjs";
 import { html, linesOf } from "../html.mjs";
 import { NEED_WHY } from "../needs-you.mjs";
 import * as ui from "../kit.mjs";
 import { turnsText } from "../../no-limit-words.mjs";
-import { canAct, moneyHtml, plural } from "./common.mjs";
+import { canAct, plural } from "./common.mjs";
 import { hrefTo } from "./overview.mjs";
-import { TASK_DRAFT_WORDS, draftFields, draftNotes, draftOffer, draftShown, tile } from "./task-draft.mjs";
-import { NEW_TASK_WORDS, box, code, costsLine, footBar, goalLine, limitOf, props, taskCard, wcard, whenHtml, wordsCard } from "./new-task.mjs";
+import { draftShown, tile } from "./task-draft.mjs";
+import { NEW_TASK_WORDS, box, code, costsLine, footBar, goalLine, limitOf, taskCard, wcard, whenHtml, wordsCard } from "./new-task.mjs";
 
 /** The pages' words for a task with no forge, the card's, for the ledger and the tests. */
 export const FOLDER_TASK_WORDS = Object.freeze({

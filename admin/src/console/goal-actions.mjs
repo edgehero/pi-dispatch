@@ -1,5 +1,5 @@
 /**
- * A goal as several tasks (issue #1310, the WorkGoal card, `REQ-NEW-TASK` "A goal"): `plan-create`, `plan-close` and
+ * A goal as several tasks (issue #1310, the WorkGoalTasksCalm card, `REQ-NEW-TASK` "A goal"): `plan-create`, `plan-close` and
  * `plan-task-again`, entries of the console's one action table, previewed and confirmed through its one pipeline
  * (`actions.mjs`), each confirm audited before anything is kept.
  *

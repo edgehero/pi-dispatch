@@ -1,5 +1,5 @@
 /**
- * New task as the console reads and plans it (issue #1358, the WorkNewTask card, `DES-NEW-TASK`): where a task may go, which
+ * New task as the console reads and plans it (issue #1358, the WorkNewTaskCalm card, `DES-NEW-TASK`): where a task may go, which
  * automation may pick it up, and what a person's form asks for. The page, the preview and the confirm read one planner, so
  * what a page offers is what its preview takes.
  *

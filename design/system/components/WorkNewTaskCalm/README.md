@@ -1,6 +1,6 @@
 New task, calm: your words, pi's draft in fields, and what happens, on one screen.
 
-**Planned (#1675).** Not built. It takes the place of WorkNewTask once it is, on the same address, and that card goes.
+**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Planned (#1693)**: quiet hours, and Start it now. **Planned (#1697)**: pictures. **Planned (#1698)**: a task that looks like one you have. It took the place of WorkNewTask. As built, the task's fields stand open from the start, so a person who writes it by hand presses nothing first, and what pi noticed about its draft stands in a line under the fields.
 
 **How a person uses it.**
 - **What should pi do?** One field, in your own words, with the project beside it. **Draft it** lets pi write the task, **Write it yourself** opens the same fields empty. A draft costs up to $0.05, and the button says so.
@@ -14,16 +14,16 @@ New task, calm: your words, pi's draft in fields, and what happens, on one scree
 - **While pi drafts** the form stays as it is. What pi notices stands beside its draft: no automation that fits, a phrase that would close an issue, an account it names.
 - **In quiet hours** the task waits until they end, and says so. **Start it now** lets this one through (#1693, decided on 28 Dec).
 - **A folder with no forge** has the same page: a skill in place of an automation, a copy of the folder, how long pi may wait for an answer, and what goes along of the work that is not committed.
-- **A goal, as several tasks** is the second tab (WorkGoal).
+- **A goal, as several tasks** is the second tab (WorkGoalTasksCalm).
 - **On a phone** the order is: words, draft, what happens, the bar. Create task is as wide as the page.
 - **Its other states** stand under the page on this card, never on it.
 
 **Panels.** `p-wntc-words`, `p-wntc-same`, `p-wntc-draft`, `p-wntc-next`, `p-wntc-foot`, `p-wntc-back`, `p-wntc-pics`, `p-wntc-opens`, `p-wntc-drafts`, `p-wntc-only`, `p-wntc-where`, `p-wntc-folder`, `p-wntc-after`, `p-wntc-states`.
 
-**The server provides.** What New task has today (WorkNewTask). New are the goal that fits (#1674), the quiet hours of the project and the automation (#1693), the pictures (#1697), and the tasks that look the same, from the titles pi-dispatch keeps and the forge's own search (#1698).
+**The server provides.** What New task had on 28 December 2026. New are the goal that fits (#1674), the quiet hours of the project and the automation (#1693), the pictures (#1697), and the tasks that look the same, from the titles pi-dispatch keeps and the forge's own search (#1698).
 
 **Why it works this way.** A person comes with one sentence and wants to be rid of it. The dialog showed 374 words before its button, most of them on how pi-dispatch works. It stood over the board, so on a phone it was a page in a page: it is a page now, at the address it has.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

@@ -66,6 +66,7 @@ export const NEW_TASK_WORDS = Object.freeze({
   noProjectTitle: "No project yet",
   noProjectText: "A task belongs to a project, and this deployment has none. Add one with its repositories first.",
   projectsUnread: "The projects file could not be read, so where a task may go is not known. Reload to try again.",
+  goalsUnread: "The goals could not be read, so none can be picked. The task can be made without one.",
   triggersUnread: "The triggers file could not be read, so which automation would take this task is not known. You can open the issue alone.",
   azureTitle: "Azure DevOps, not tested yet",
   azureText: "If it answers otherwise than its documents say, nothing starts and this page says what it answered (#1253). A label the project does not have yet needs the Create tag definition permission.",
@@ -188,6 +189,7 @@ function doneBy(nt, view) {
 
 /** Issue #1674: the goal it is for: the one that fits is chosen, and a person picks another. Null where there is none to pick. */
 export function goalLine(view, { project, labels = [] }) {
+  if (changesOffered(view) && view.data?.goals?.unreadable !== undefined) return { name: "For the goal", value: "not known now", body: html`<p>${NEW_TASK_WORDS.goalsUnread}</p>` };
   const its = changesOffered(view) && Array.isArray(view.data?.goals?.goals) ? goalsForNew(view.data.goals.goals, { project, labels }) : null;
   if (its === null || its.goals.length === 0) return null;
   const fit = its.goals.find((g) => g.id === its.fit) ?? null;

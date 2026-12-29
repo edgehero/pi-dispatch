@@ -38,7 +38,7 @@ export const PAGE_PATHS = Object.freeze({
   tasks: "/tasks",
   // Issue #1357: one task's own page, its item as one segment (`github:acme/web#12`, percent-encoded).
   task: "/tasks/:item",
-  // Issue #1358: New task, the WorkNewTask card's dialog over the board.
+  // Issue #1358: New task, the WorkNewTaskCalm card.
   "task-new": "/tasks/new",
   parked: "/parked",
   "answer-rules": "/parked/rules",
@@ -90,7 +90,7 @@ export const PAGE_PATHS = Object.freeze({
   "resident-edit": "/automation/residents/:name/edit",
   starters: "/automation/starters",
   starter: "/automation/starters/:name",
-  // Issue #1674: every goal over time, and one goal (the WorkGoals and WorkGoal cards).
+  // Issue #1674: every goal over time, and one goal (the WorkGoals and WorkGoalPage cards).
   goals: "/goals",
   goal: "/goals/:id",
   projects: "/projects",

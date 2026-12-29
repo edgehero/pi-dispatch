@@ -18,7 +18,7 @@ import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
 
-// A goal as several tasks (issue #1310, REQ-NEW-TASK "A goal", the WorkGoal card): its address, what its preview says and refuses,
+// A goal as several tasks (issue #1310, REQ-NEW-TASK "A goal", the WorkGoalTasksCalm card): its address, what its preview says and refuses,
 // what a confirm keeps for the host, Close plan and Try this one again, who may do which, the fleet chat's card bound to its body,
 // and the form's part of the browser script. What the host does with a plan is worker/test/goal-plan.test.mjs's.
 

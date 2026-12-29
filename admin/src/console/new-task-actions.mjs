@@ -1,5 +1,5 @@
 /**
- * Create a task (issue #1358, the WorkNewTask card): `task-create`, an entry of the console's one action table, previewed and
+ * Create a task (issue #1358, the WorkNewTaskCalm card): `task-create`, an entry of the console's one action table, previewed and
  * confirmed through its one pipeline (`actions.mjs`), each confirm audited before the ask is kept for a worker.
  *
  * A THIRD KIND OF OPERATOR START (`CONST-TRIGGER-AUTHOR-GATE`, "AN OPERATOR START"). It names a project, one of its

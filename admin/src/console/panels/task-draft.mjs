@@ -1,5 +1,5 @@
 /**
- * pi's draft of a task on New task's page (issue #1358 part 2, `DES-TASK-DRAFT`, the WorkNewTask card): the offer under the
+ * pi's draft of a task on New task's page (issue #1358 part 2, `DES-TASK-DRAFT`, the WorkNewTaskCalm card): the offer under the
  * person's words, with what it may cost and which model the words go to; `p-wntc-drafts`, where one that was asked for stands; and
  * what the form is filled with once it is there.
  *
