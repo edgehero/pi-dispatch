@@ -4,7 +4,7 @@ Models answers one question: which models should do my work? It is drawn by the 
 work: each pool and role with its models, what each draws now, what it delivered there and what it cost. All that is known of one model
 stands together once it is opened, where today it stands in six tables."""
 from gen_work26 import *
-from poolrows import *
+from planuse import *
 
 POOL1 = [  # state, model, plan or key, share set, share now, runs in 7 days, merged %, of, paid each, under it
     ("fix", "claude-sonnet-5-5", "Claude Max", 43, 0, 48, 81, "58 of 72", "$0.00", "$1.10 list price"), ("", "gpt-6.2-sol", "ChatGPT Pro", 29, 50, 31, 76, "29 of 38", "$0.00", "$0.96 list price"),
@@ -21,8 +21,7 @@ def models_calm():
     two = wcard("Pool of Answer @pi", mix(MIX_TALK, "Pool of Answer @pi in comments", ("$10.00", "$1.00")) + pool_short(POOL2), id_="p-wmdc-talk", end=btn("Change its weights", "", "edit"))
     roles = wcard("Who does what", says([(sm("edit"), "Editor", "claude-opus-5-5, then claude-sonnet-5-5", "Fix frontend issues"), (sm("edit"), "Editor in docs", "claude-sonnet-5-5", "Docs nightly"), (sm("eye"), "Review", "claude-opus-5-5", "3 automations")]),
                   id_="p-wmdc-roles", end='<a class="link" href="#">Change</a>')
-    plans = wcard("Used of each plan and key", meterrow("Claude Max, 7 days", "resets Mon", .61, "61%", "100%") + meterrow("Claude Max, 5 hours", "resets 17:10", .38, "38%", "100%") + meterrow("Google AI Ultra", "resets 1 Jan", .44, "44%", "100%") +
-                  meterrow("OpenRouter key", "resets 1 Jan", .368, "$18.40", "$50.00"), id_="p-wmdc-plans", end='<a class="link" href="#">Connections</a>')
+    plans = wcard("How full each plan is", plans_(wide=True), id_="p-wmdc-plans", end='<a class="link" href="#">Connections</a>')
     # under the line
     model = wcard("A model, opened", '<p class="pg-say">claude-sonnet-5-5</p>' + props([("Runs on", "Claude Max, claude-team"), ("Can it run", "not now: sign in again"), ("In pools", "Fix api issues, 43%"), ("In roles", "editor in docs, and after claude-opus-5-5 as editor"), ("Merged", "58 of 72 in Fix api issues, 33 of 42 as editor"), ("Its own limit", "none")]) +
                   acts(btn("Sign in"), btn("Compare it", "ghost"), btn("Try it first", "ghost", "play")), id_="p-wmdc-one")
@@ -35,7 +34,7 @@ def models_calm():
     weights = wcard("Open the weights opens this", mix_change([("A", "claude-sonnet-5-5", "plan", 43, 60), ("B", "gpt-6.2-sol", "plan", 29, 20), ("C", "gemini-4-neon", "plan", 14, 10), ("D", "qwen3-coder", "paid", 14, 10)], "Pool of Fix api issues") + '<ul class="setl">' + w("claude-sonnet-5-5", 6, 3, "43% now, 60% after") + w("gpt-6.2-sol", 2, 2, "29% now, 20% after") + w("gemini-4-neon", 1, 1, "14% now, 10% after") + w("qwen3-coder", 1, 1, "14% now, 10% after") + "</ul>" +
                     acts(btn("Preview the weights", "primary", "eye"), btn("Add or take out a model", "", "plus"), btn("Copy as text", "ghost")) + note("Only a person changes a weight or a role. Runs that started keep their model. The models of a pool and its limits are set on its automation, and this opens that."), id_="p-wmdc-weights")
     help_ = wcard("Behind the ?", says([(sm("rerun"), "How a run gets its model", "It draws one by chance when it starts, by these shares, among those that can run then.", ""), (sm("runs"), "What the runs are", "How often the pool drew it in 7 days. What it merged is of 30 days.", ""), (sm("spend"), "What the two bars are", "Set is the share you gave each model. Now is who draws: while one is left out, the rest take its share.", ""),
-                                         (sm("pr"), "Whose pull request it is", "The model that opened it, with every later run on it in the cost.", ""), (sm("info"), "Why ChatGPT Pro has no bar", "It does not report its use. A limit shows when one is met.", ""), (sm("info"), "When pi suggests something", "Both models have at least 20 pull requests on the same work, and one is clearly better or cheaper.", "")]), id_="p-wmdc-help")
+                                         (sm("pr"), "Whose pull request it is", "The model that opened it, with every later run on it in the cost.", ""), (sm("info"), "Why ChatGPT Pro has no bar", "OpenAI gives apps no number. Its own page has it.", ""), (sm("info"), "When pi suggests something", "Both models have at least 20 pull requests on the same work, and one is clearly better or cheaper.", "")]), id_="p-wmdc-help")
     more = wcard("The rest of it, opened", says([(sm("plus"), "New pool", "on an automation: 2 models or more, on plans, on OpenRouter or both", ""), (sm("layers"), "Every model", "where it is used, its limit, and whether it can run", "10"), (sm("pie"), "Compare in full", "first pass, sent back, what stood, turns and time", ""), (sm("play"), "Try a model first", "it replays runs you kept, without a forge", ""), (sm("clock"), "Models that retire", "asks the providers, and warns 90 days before", "on")]), id_="p-wmdc-more")
     states = wcard("In every state", tile_row(
         state_tile("ready", "Nothing needs a look", "The first panel is gone, and pi suggests takes the row.", ""),
@@ -47,8 +46,8 @@ def models_calm():
         state_tile("fix", "It could not be read", "The page says what is not known. A bar is never drawn from an old number.", btn("Reload", "")),
         state_tile(None, "No pool and no role yet", "Each automation names its own model. One line offers to make a pool.", btn("Make a pool", "", "plus")),
         state_tile(None, "As a viewer", "Every number and model. No button, and no suggestion to open.", "")), id_="p-wmdc-states")
-    return calm("System", "Models", "", cols2_(look, tips) + one + two + cols2_(roles, plans) + ways("p-wmdc-rest", [("plus", "New pool", "2 models or more"), ("layers", "Every model", "10"), ("pie", "Compare in full", "first pass, sent back, time"), ("play", "Try a model first", "it replays runs you kept"), ("clock", "Models that retire", "warns 90 days before"), ("info", "When pi suggests something", "")]), crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
-                below=cols2_(model + weights, more + help_) + comp + states)
+    return calm("System", "Models", "", cols2_(look, tips) + one + two + roles + ways("p-wmdc-rest", [("plug", "Connections", "how full each plan is"), ("plus", "New pool", "2 models or more"), ("layers", "Every model", "10"), ("pie", "Compare in full", "first pass, sent back, time"), ("play", "Try a model first", "it replays runs you kept"), ("clock", "Models that retire", "warns 90 days before"), ("info", "When pi suggests something", "")]), crumbs=("System", "Spend"), tabs=views([t if isinstance(t, str) else t[0] for t in SYSTEM_TABS["Spend"]], "Models", "Spend views"),
+                below=plans + cols2_(model + weights, more + help_) + comp + states)
 
 
 def mix_page():
@@ -109,7 +108,7 @@ CARDS27 = [("WorkPoolMix", 1250, 1200, "The mix of a model pool: the share you g
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS27:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + POOL_CSS + CSS27)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + pg.PROGRESS_CSS + GOALS_CSS + CSS24 + CSS25 + CSS26 + POOL_CSS + CSS27 + (PLU_CSS if name == "WorkModelsCalm" else ""))
         if name in README27:
             readme(name, README27[name])
     print("work first, Models, calm, written")

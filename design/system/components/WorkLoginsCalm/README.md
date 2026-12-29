@@ -4,6 +4,7 @@ Settings > Connections > Subscriptions, calm: which login has room, and which wo
 
 **How a person uses it.**
 - **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it, and who uses it. The line on a bar is the reserve: from there only work you marked for it starts.
+- **How full it is (#1746)** is the number its provider gave, with the time it was read. A Claude plan can have a limit for one family of models beside its two, and it stands there by its name. ChatGPT has no number and so no has room: it says when it was last full, what ran on it from here, and opens ChatGPT's own page.
 - **Each in full** opens a login with everything on it: Edit, paid extra usage, another machine, Read usage, Sign out and Remove, as today.
 - **Which work uses which** is drawn from the widest to the narrowest. The lowest line that fits wins. Choose a login opens the form of a project or an automation.
 - **When one is full**: what waits and what goes on, and the switch Go on with the next login. It is off until a person turns it on.
