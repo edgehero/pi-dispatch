@@ -67,6 +67,9 @@ test("each counterexample fails by its own sentence: a cut reference, chip or co
 	m.lanes[2].outer = 1000;
 	m.lanes[3].outer = 1232;
 	assert.deepEqual(roadmapProblems(m, { width: 1280 }), ["the lanes leave 232 px of their row empty beside them"]);
+	// Issue #1723: the column When beside the lanes fills the row with them, and one that stops short does not.
+	assert.deepEqual(roadmapProblems({ ...m, when: 1232 }, { width: 1280 }), []);
+	assert.deepEqual(roadmapProblems({ ...m, when: 1100 }, { width: 1280 }), ["the lanes leave 132 px of their row empty beside them"]);
 });
 
 test("a roadmap golden that is missing fails by name, and the width check runs this check on its first lane", async () => {
