@@ -13,7 +13,11 @@
  * person reads (a page of text, a script) and a file no person opens count alike: the page names it with its lines, and a person looks.
  *
  * Three answers, and no answer is one of them: a commit that could not be read says nothing about where a command came from, and a page
- * that then said pi wrote it would be wrong half the time.
+ * that then said pi wrote it would be wrong half the time. The same where more files hold its longest line than this looks into, or one of
+ * them is past the bound.
+ *
+ * A FOLDER'S OBJECTS ARE HELD TO THEIR IDS (`makeCommitGit`). A run in a person's own folder can write in its git folder, and an object put
+ * there under another's id would have this say that a project's file holds a line it never held.
  */
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +25,7 @@ import { join } from "node:path";
 import { plainFilesOf } from "./commit-files.mjs";
 import { askFolder } from "./folder-git.mjs";
 import { createAskpassHelper, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
+import { makeCommitGit } from "./git-hardening.mjs";
 import { boundedGit, fetchFault, READ_FLAGS, removeScratch, REPOSITORY_SKILLS_LIMITS, SCRATCH, sweepScratch } from "./repository-skills.mjs";
 
 const COMMIT_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -49,11 +54,16 @@ export function linesIn(text, command) {
 /** The longest line of a command, by which git finds the files that could hold it. */
 const tellingLine = (command) => command.split("\n").map((line) => line.trim()).reduce((longest, line) => (line.length > longest.length ? line : longest), "");
 
-/** Each command's file in `commit`, over `ask(args)`, a Map from the command to `{ path, from, to }` or null. */
-async function sourcesAt(ask, commit, commands) {
+/** A file past its bound, however the git that read it says so. */
+const pastBound = (error) => error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
+
+/**
+ * Each command's file in `commit`: a Map from the command to `{ path, from, to }`, null where no file has it, and nothing at all where that was
+ * not looked at to the end. `ask(args)` lists by what a line holds; `read(args, options)` says what the commit holds there.
+ */
+async function sourcesAt(ask, read, commit, commands) {
 	const out = new Map();
 	for (const command of commands) {
-		out.set(command, null);
 		// No file has it is an answer of git's own: it ends with 1 and says nothing.
 		const listed = await ask(["grep", "-l", "-z", "-I", "-F", "--full-name", "-e", tellingLine(command), commit, "--"]).catch((error) => {
 			if (error?.code === 1 && error.killed !== true) return "";
@@ -63,16 +73,20 @@ async function sourcesAt(ask, commit, commands) {
 		// A page of text first: it is the one a person can read around the command.
 		paths.sort((a, b) => Number(/\.(?:md|mdx|txt|rst|adoc)$/i.test(b)) - Number(/\.(?:md|mdx|txt|rst|adoc)$/i.test(a)) || a.localeCompare(b, "en"));
 		const some = paths.slice(0, COMMAND_FILES_MAX);
-		if (some.length === 0) continue;
-		const files = plainFilesOf(await ask(["ls-tree", "-z", commit, "--", ...some]));
+		let whole = paths.length === some.length;
+		const files = some.length === 0 ? new Map() : plainFilesOf(await read(["ls-tree", "-z", commit, "--", ...some]));
+		let found = null;
 		for (const path of some) {
 			const oid = files.get(path);
-			if (oid === undefined || Number(await ask(["cat-file", "-s", oid])) > COMMAND_FILE_BYTES) continue;
-			const at = linesIn(await ask(["cat-file", "blob", oid]), command);
+			if (oid === undefined) continue;
+			const text = await read(["cat-file", "blob", oid], { maxBuffer: COMMAND_FILE_BYTES }).catch((error) => { if (pastBound(error)) return null; throw error; });
+			if (text === null) { whole = false; continue; }
+			const at = linesIn(text, command);
 			if (at === null) continue;
-			out.set(command, { path, ...at });
+			found = { path, ...at };
 			break;
 		}
+		if (found !== null || whole) out.set(command, found);
 	}
 	return out;
 }
@@ -103,7 +117,8 @@ export async function readRepositoryCommands({ remoteUrl, token = null, commit, 
 		await run(gitDir, ["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", `--filter=blob:limit=${COMMAND_FILE_BYTES}`, "--depth=1", "origin", commit], { env: token === null ? clean : { ...clean, GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token }, fileBytes: limits.treeBytes });
 		// A file past the filter is one this host has not: asked for, git would fetch it by itself with the token's helper gone.
 		for (const key of ["promisor", "partialclonefilter"]) await run(gitDir, ["config", "--unset-all", `remote.origin.${key}`]).catch(() => {});
-		return await sourcesAt((args) => run(gitDir, args), commit, commands);
+		const ask = (args, over) => run(gitDir, args, over);
+		return await sourcesAt(ask, ask, commit, commands);
 	} catch (error) {
 		log("command_source_unread", { why: ended.aborted ? "timeout" : fetchFault(error) });
 		return null;
@@ -113,10 +128,10 @@ export async function readRepositoryCommands({ remoteUrl, token = null, commit, 
 }
 
 /** The same of a folder on this host, at the commit its run began with. Never throws. */
-export async function readFolderCommands({ folder, commit, commands, ask = askFolder, log = () => {} }) {
+export async function readFolderCommands({ folder, commit, commands, ask = askFolder, git = makeCommitGit(), log = () => {} }) {
 	if (typeof folder !== "string" || !COMMIT_RE.test(commit ?? "")) return null;
 	try {
-		return await sourcesAt((args) => ask(folder, args), commit, commands);
+		return await sourcesAt((args) => ask(folder, args), (args, options) => git(folder, args, options), commit, commands);
 	} catch (error) {
 		log("command_source_unread", { why: error?.killed === true ? "timeout" : "failed" });
 		return null;
@@ -128,7 +143,7 @@ export const commandsOf = (request) => [...new Set((Array.isArray(request?.todo?
 
 /**
  * `request` with what was found of each command: `source` `{ path, from, to, commit }` for the same lines in a file of `commit`, `source: "pi"`
- * where the commit was read and holds them nowhere, and none where it could not be read (`found` null).
+ * where the commit was read and holds them nowhere, and none where it could not be read (`found` null) or not to the end.
  */
 export function withCommandSources(request, found, commit = null) {
 	if (found === null || commandsOf(request).length === 0) return request;
