@@ -1,5 +1,5 @@
 /**
- * The setup of a test of main after a merge (issue #1581, the WorkAfterMerge card's `p-wam-set`), as `p-wae-main`: on New automation at
+ * The setup of a test of main after a merge (issue #1581, the WorkAfterMergeCalm card's `p-wamc-set`), as `p-wae-main`: on New automation at
  * `?starts=merge`, and on the Edit tab of one that is there. One form, one preview (`main-set`).
  *
  * On the Edit tab of one a skill proves, its model, limits, locks and what its jobs get have their own parts below, as any automation's, so this form

@@ -1,5 +1,5 @@
 /**
- * An answer kept for the whole project (issue #1568, `REQ-SETTLED-ANSWERS`, the WorkQuestions card's Submit): the box beside an answer,
+ * An answer kept for the whole project (issue #1568, `REQ-SETTLED-ANSWERS`, the WorkQuestionsCalm card's Check and send): the box beside an answer,
  * off as it is drawn, that a person ticks to give what they answer to every later run and review of the project's automations.
  *
  * A PERSON'S OWN ACT. The console writes the list itself, at the Confirm, once the answer is in line. No worker writes there, so no

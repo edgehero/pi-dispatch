@@ -2,7 +2,7 @@ import { TASKS_NOW } from "./task-goldens.mjs";
 import { SET, drawSet } from "./question-set-goldens.mjs";
 import { ASK, drawTask, gh, taskFleet } from "./task-page-goldens.mjs";
 
-// The line under a question (issue #1567, the WorkQuestions card's `p-wq-pause`): the card's three questions on its own task, with the
+// The line under a question (issue #1567, the WorkQuestionsCalm card's `p-wqc-place`): the card's three questions on its own task, with the
 // sandbox that asked in every state the card draws and in the ones it leaves out, and the run that went on, on a task pi works on.
 
 const MIN = 60_000;

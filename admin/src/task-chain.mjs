@@ -1,6 +1,6 @@
 /**
  * Where a task is, as five steps (issue #1568, the WorkChain card): Build, Test, Review, You, Merge; and a sixth, On main, where main is tested
- * after a merge (issue #1581, the WorkAfterMerge card). One pure function over what the work
+ * after a merge (issue #1581, the WorkAfterMergeCalm card). One pure function over what the work
  * record, the checks, the review, the merge gate and the lane say, so the page has one answer and a test has every case in one table.
  *
  * ONE STEP IS WHERE IT STANDS, by the lane the board has it in (`laneOf`): the chain never says another thing than the board. The others say
@@ -56,7 +56,7 @@ function here(t) {
   const { ask, lane } = t;
   if (lane === null || lane === "done") return null;
   if (ask !== null && lane === "you") {
-    if (ask.kind === "approval") return { at: "you", ...step("you", ask.n === 1 ? "an approval" : `${ask.n} approvals`) };
+    if (ask.kind === "approval") return { at: "you", ...step("you", ask.guarded === true && ask.n === 1 ? LEFT.floor : ask.n === 1 ? "an approval" : `${ask.n} approvals`) };
     if (ask.kind === "review") return { at: "review", ...step("you", "a test for a person") };
     return { at: "build", ...step("you", ask.kind === "todo" ? "a To do" : count(ask.n, "question")) };
   }

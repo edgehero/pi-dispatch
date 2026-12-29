@@ -10,7 +10,7 @@ import { drawTask, gh, taskData, taskFleet } from "./helpers/task-page-goldens.m
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
 import { panelOf } from "./helpers/panel-of.mjs";
 
-// When a task is done (issue #1568, REQ-FINISH-LINE, the WorkQuestions card's Done means): who reads which part of it on the task's
+// When a task is done (issue #1568, REQ-FINISH-LINE, the WorkQuestionsCalm card's Done means): who reads which part of it on the task's
 // page, what each line and each finding beside them says, and what its box posts.
 
 // Done means stands under the five steps: from its own title.

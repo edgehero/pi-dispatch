@@ -35,6 +35,7 @@ import { scrubDeep } from "./chat-scrub.mjs";
 import { goalsOfProject } from "./console/goal-part.mjs";
 import { holdIdOf, needGroupOf, needsYouOrder, requestPriority } from "./console/needs-you.mjs";
 import { agentFaults, faultWaits, faultsUnread, openFaultsOf } from "./faults-view.mjs";
+import { waitingMarksFloor } from "./waiting-marks.mjs";
 import { needsCountOf, needsOf } from "./console/panels/overview.mjs";
 import { councilHas, councilStateOf } from "./council-view.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS, pageDeadline } from "./console/page-deadline.mjs";
@@ -95,6 +96,12 @@ const FORGES = new Set(["github", "gitlab", "forgejo", "azure", "local"]);
 const id = (x) => (typeof x === "string" && ID_RE.test(x) ? x : null);
 const project = (x) => (typeof x === "string" && PROJECT_RE.test(x) ? x : null);
 const count = (x) => (Number.isSafeInteger(x) && x >= 0 ? x : null);
+/** How many tasks wait for a fault: `waits`, null where that is not known, and `waitsAtLeast` where some waiting jobs were not read. */
+function waitsFor(fault, waiting) {
+  const rows = Array.isArray(waiting?.rows) ? waiting.rows : null, known = faultWaits(fault, rows).count;
+  if (rows !== null && !waitingMarksFloor(waiting)) return { waits: known };
+  return known > 0 ? { waits: known, waitsAtLeast: true } : { waits: null };
+}
 const ms = (x) => (Number.isFinite(x) && x >= 0 ? Math.round(x) : null);
 const word = (list, x) => (list.includes(x) ? x : null);
 // Redacted before it is cut: a token across the cut would lose the tail the redactor knows it by (`ghp_` and 36 more).
@@ -382,7 +389,7 @@ export async function parkedForChat(_input, d, who) {
     workflows: agentWorkflowsStopped(s.workflowsStopped)?.rows ?? [],
     ...(s.workflowsStopped?.unreadable ? { workflowsUnread: true } : {}),
     // Issue #1580: the faults that hold jobs, for every role alike: what kind, since when and how many wait. Its buttons are a person's.
-    faults: openFaultsOf({ faults: agentFaults(s.faults) }).map((fault) => ({ id: fault.id, cause: fault.cause, since: fault.since, waits: faultWaits(fault, s.waiting?.rows ?? null).count, nextTryAt: fault.nextTryAt, page: `/parked/fault?id=${fault.id}` })),
+    faults: openFaultsOf({ faults: agentFaults(s.faults) }).map((fault) => ({ id: fault.id, cause: fault.cause, since: fault.since, ...waitsFor(fault, s.waiting), nextTryAt: fault.nextTryAt, page: `/parked/fault?id=${fault.id}` })),
     ...(faultsUnread(s) ? { faultsUnread: true } : {}),
     roadmaps: waiting === undefined ? [] : Array.isArray(waiting?.rows) ? waiting.rows.map((r) => ({ project: project(r.project), requests: count(r.requests) ?? 0, proposal: r.proposal === true, goals: r.goals === true, ...(count(r.flagged) > 0 ? { flagged: count(r.flagged) } : {}), page: `/projects/${encodeURIComponent(r.project)}/roadmap` })) : null,
     ...(roadmaps.unread ? { holdsUpUnread: roadmaps.unread } : {}),

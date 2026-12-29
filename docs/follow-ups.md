@@ -281,7 +281,7 @@ merges or it closes, and nothing goes back to pi by itself any more, whatever fa
 |---|---|
 | One last round | One paid follow-up for what is left and for nothing else. Where that is a review's findings, the review after it judges [those alone](#the-last-review) |
 | Make it smaller | One paid follow-up that takes what is left out of the change, so that the rest can merge. pi shows first what stays and what goes: it asks you where the automation lets it [ask](questions.md), and else writes it as a comment on the pull request |
-| Type your own | Your lines become what the task [is done by](work.md#when-a-task-is-done), and one paid follow-up works to them |
+| Something else | Your lines become what the task [is done by](work.md#when-a-task-is-done), and one paid follow-up works to them |
 | Merge it now | No run. Each thing the last review found becomes an issue of its own, and so does each test only a person can do that nobody did yet, and the task is ready for you to merge on the forge. A finding about security becomes none: anyone who reads the repository could read it, so it stays on the task's page |
 | Close this task | No run. At the next look pi-dispatch closes the pull request and its issue, without merging, with one comment that says so. The branch stays |
 

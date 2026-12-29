@@ -1,5 +1,5 @@
 /**
- * The line under a question (issue #1567, `DES-QUESTION-PAUSE`, the WorkQuestions card's `p-wq-pause`): where the sandbox that asked is
+ * The line under a question (issue #1567, `DES-QUESTION-PAUSE`, the WorkQuestionsCalm card's `p-wqc-place`): where the sandbox that asked is
  * while its question waits, for how long pi keeps its place, and what an answer does. The worker that holds the sandbox says it
  * (`question-pause-store.mjs`), in closed words and times, so every role reads the same line; Keep a day longer and Free it now are an
  * operator's. A question no worker says anything of has none: its run ended, as every run did before.
@@ -100,17 +100,20 @@ export const pauseFreeable = (pause, { answered = false, held = false, ended = f
 /** Free it now, or Keep it, for the sandbox that waits for question `id`. */
 export const pauseAct = (pause, id, action, label, kind = ["sm"]) => ui.actForm({ action, hidden: [["questionId", id], ["generation", pause.generation, "int"]], label, kind });
 
-const line = (tag, tone, title, text, act = null) => html`<ul class="wq-lines"><li><span class="wq-pill tone-${tone}">${tag}</span><span><b>${title}</b><small>${text}</small></span>${act}</li></ul>`;
+/** The same as one bar on its request (issue #1719), where the page's own words say already how it stands. */
+const barLine = (tag, tone, title, text, act = null) => html`<div class="pk">${ui.icon("pause", { size: "sm" })}<span><b>${title}.</b> ${text}</span>${act}</div>`;
+const rowLine = (tag, tone, title, text, act = null) => html`<ul class="wq-lines"><li><span class="wq-pill tone-${tone}">${tag}</span><span><b>${title}</b><small>${text}</small></span>${act}</li></ul>`;
 
 /**
  * The line for `pause` (`pauseViewOf`'s) of question `id`: null for none, and for one that says nothing new. `several` whether more than
  * one question was asked, `you` whether the reader may answer (else it speaks of whoever does), `acts` whether its buttons are drawn,
  * `working` that the run that waited is running, the one place where what became of an answered wait is said, `answered` that an
  * answer is in line for it already, and `held` that pi-dispatch is paused, so that no worker takes that answer before it is resumed.
- * `alone` where nothing else says that an answer was sent: the line then does. `ended` that the question was closed with no answer (`askEnded`).
+ * `bar` draws it as a bar of its own under a set of questions. `alone` where nothing else says that an answer was sent: the line then does. `ended` that the question was closed with no answer (`askEnded`).
  */
-export function pauseLineHtml(pause, { id = null, now, several = false, you = true, acts = false, working = false, answered = false, held = false, alone = false, ended = false } = {}) {
+export function pauseLineHtml(pause, { id = null, now, several = false, you = true, acts = false, working = false, answered = false, held = false, alone = false, ended = false, bar = false } = {}) {
   if (pause === null || pause === undefined) return null;
+  const line = bar ? barLine : rowLine;
   const s = several ? "s" : "";
   const answer = you ? "Your answer" : "An answer";
   const place = `pi keeps its place for ${Number.isSafeInteger(pause.until) ? leftText(pause.until - now) : "a while"}`;

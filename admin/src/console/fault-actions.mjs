@@ -1,5 +1,5 @@
 /**
- * What a person asks of one fault behind several stopped runs (issue #1580, the WorkFault card), beside running the doctor (`host-doctor`):
+ * What a person asks of one fault behind several stopped runs (issue #1580, the WorkFaultCalm card), beside running the doctor (`host-doctor`):
  * two acts of the console's one table, a person's alone (`action-policy.mjs`).
  *
  *   fault-try     Try one job now: its next try is due, and the first job in line that would hit it runs, under its own limits.

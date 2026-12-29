@@ -47,7 +47,7 @@ def chain_page():
                  fold("Why it came back", ROUNDS, sub="1 round"), id_="p-wtc-chain", sub="PR #529", help_=CHAIN_HELP)
     yours = wcard("When a step is yours", chain([("done", "once"), ("done", "9 of 9 passed"), ("done", "found nothing"), ("you", "a protected file"), ("later", "by its merge grant")]) +
                   '<p class="tc-why"><b>It waits for you.</b> A change to a protected file needs a person. It uses no round.</p>' +
-                  note("The request stands right under this, as on every task that needs you (WorkTaskCalm, WorkApproveChange)."), id_="p-wtc-yours", sub="the same line, with the request under it")
+                  note("The request stands right under this, as on every task that needs you (WorkTaskCalm, WorkApproveChangeCalm)."), id_="p-wtc-yours", sub="the same line, with the request under it")
     L, M = ("later", ""), ("later", "yours, on GitHub")
     rows = "".join(chain_row(*r) for r in [
         ("pi builds it", "The first run.", [("now", "step 3 of 5"), L, L, L, M]),
@@ -57,7 +57,7 @@ def chain_page():
         ("A test for a person", "A To do under the line asks for it.", [("done", "once"), ("done", "9 of 9 passed"), ("you", "a test for a person"), ("skip", "nothing to decide"), M]),
         ("Approved, with that test open", "Its merge grant left it to you.", [("done", "once"), ("done", "9 of 9 passed"), ("done", "a test for a person"), ("you", "a test for a person"), ("later", "by its merge grant")]),
         ("It waits in line", "It says what for, and since when.", [("now", "in line, 6m"), ("back", "2 of 9 failed"), L, L, M]),
-        ("The rounds are used", "You are asked once how it should end (WorkQuestions).", [("done", "4 times"), ("done", "9 of 9 passed"), ("back", "3 things"), ("you", "how should it end?"), M]),
+        ("The rounds are used", "You are asked once how it should end (WorkQuestionsCalm).", [("done", "4 times"), ("done", "9 of 9 passed"), ("back", "3 things"), ("you", "how should it end?"), M]),
         ("No tests and no review", "A step the repository or the automation does not have is dashed.", [("done", "once"), ("skip", "no checks here"), ("skip", "not switched on"), ("skip", "nothing to decide"), ("you", "yours, on GitHub")]),
         ("Merged", "", [("done", "twice"), ("done", "9 of 9 passed"), ("done", "approved"), ("skip", "nothing to decide"), ("done", "merged, 16:20")]),
         ("Closed without a merge", "", [("done", "4 times"), ("done", "9 of 9 passed"), ("back", "3 things"), ("done", "close it"), ("skip", "not merged")])])

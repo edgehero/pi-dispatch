@@ -1,6 +1,7 @@
-/** Whether main works after a merge, on the console (issue #1581, the WorkAfterMerge card): the read, its two buttons, and the words. */
+/** Whether main works after a merge, on the console (issue #1581, the WorkAfterMergeCalm card): the read, its two buttons, and the words. */
 import { planQuestionAnswer } from "../src/job-actions.mjs";
 import assert from "node:assert/strict";
+import { askOf } from "../src/console/preview-ask.mjs";
 import { test } from "node:test";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
@@ -11,7 +12,8 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { MAIN_HELD_LOST_MS, mainFacts, mainRowsFor, mainStepOf, mainTriggersOf, makeMainCheckService } from "../src/main-check-view.mjs";
 import { ACTIONS, PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { estimateReserve, readSettingsView } from "../src/read-model.mjs";
-import { homeMainLine, mainCard } from "../src/console/panels/main-check.mjs";
+import { html } from "../src/console/html.mjs";
+import { homeMainLine, mainAutomationCard, mainWay } from "../src/console/panels/main-check.mjs";
 import { drawMain } from "./helpers/main-check-goldens.mjs";
 import { makeStates } from "./helpers/main-check-states.mjs";
 import { PAGES_NOW } from "./helpers/project-page-goldens.mjs";
@@ -36,7 +38,9 @@ const FIX = { ask: "a1", number: 77, branch: "pi/issue-77", jobId: "job-77", rou
 const facts = (state, { held = [], main, words = true, trigger } = {}) => mainFacts({ state: "read", rows: [{ trigger: trigger ?? rowOf(main), state, held }] }, { words, now: NOW });
 const text = (html) => (html === null ? null : String(html).replace(/<svg.*?<\/svg>/gs, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").replace(/ ([,;.:)])/g, "$1").trim());
 const viewOf = (mainChecks, { role = "operator", snap = snapshot(), readOnly = false } = {}) => ({ now: NOW, role, readOnly, actions: { canAct: role === "operator" && !readOnly }, query: { id: "shop" }, data: { snapshot: snap, mainChecks } });
-const cardText = (f, opts) => text(mainCard(viewOf(f, opts), ["github:acme/web"]));
+/** Everything about one repository, as its automation's own page says it. */
+const whole = (view) => mainAutomationCard(view, "works");
+const cardText = (f, opts) => text(whole(viewOf(f, opts)));
 
 test("the console waits as long for a merge that looks no more as the worker does", () => assert.equal(MAIN_HELD_LOST_MS, HELD_LOST_MS));
 
@@ -76,14 +80,14 @@ test("the card: works with its commit and time, and each merge with what its tes
   assert.match(cardText(facts(s), { snap: snapshot({ waiting: { rows: [{ jobId: "main-works-5" }] } }) }), /Its test waits in line\./, "one that a fault or a pause holds after it began");
   const waits = facts({ ...s, run: null, want: { sha: sha(5), at: NOW }, tries: 1, notBefore: NOW + 20 * MIN });
   assert.match(cardText(waits), /Its last test gave no answer\. It is tested again at /);
-  assert.match(String(mainCard(viewOf(waits), ["github:acme/web"])), /data-action="main-test"/);
+  assert.match(String(whole(viewOf(waits))), /data-action="main-test"/);
   const asked = facts({ ...s, run: null, want: { sha: sha(5), at: NOW }, notBefore: null });
-  assert.doesNotMatch(String(mainCard(viewOf(asked), ["github:acme/web"])), /data-action="main-test"/);
+  assert.doesNotMatch(String(whole(viewOf(asked))), /data-action="main-test"/);
   // One that landed since it began is not in it.
   const later = merged(s, 6, [merge(6)]);
   assert.match(cardText(facts(later)), /Not tested yet #6 .* Testing #5/);
-  assert.match(String(mainCard(viewOf(facts(s)), ["github:acme/web"])), /data-action="main-test"/);
-  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(String(mainCard(viewOf(facts(s), opts), ["github:acme/web"])), /data-action/);
+  assert.match(String(whole(viewOf(facts(s)))), /data-action="main-test"/);
+  for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(String(whole(viewOf(facts(s), opts))), /data-action/);
   const viewer = cardText(facts(s, { words: false }), { role: "viewer" });
   assert.match(viewer, /Works with 0000000/);
   assert.doesNotMatch(viewer, /Change|sam/);
@@ -99,8 +103,8 @@ test("never tested, no answer, not looked at, off: none of them says that main w
   const quiet = (tries) => cardText(facts({ ...merged(tested(merged(seen(), 3, [merge(3)]), null), 4, [merge(4)]), want: null, tries }));
   assert.match(quiet(1), /Works with 0000000.*The test of a later commit gave no answer, and it is tried again\./);
   assert.match(quiet(3), /Works with 0000000.*later commit gave no answer and is not tried again, so whether that one works is not known\. .*Not known #4/);
-  assert.equal(mainCard(viewOf(facts(FAILS())), ["github:acme/api"]), null, "a project without one has no card");
-  assert.equal(mainCard(viewOf(undefined), ["github:acme/web"]), null);
+  assert.equal(mainWay(viewOf(facts(FAILS())), ["github:acme/api"], "shop"), null, "a project without one has no line");
+  assert.equal(mainWay(viewOf(undefined), ["github:acme/web"], "shop"), null);
 });
 
 test("while main fails: since when, what it came in with, who fixes it, what waits and what goes on", () => {
@@ -117,7 +121,7 @@ test("while main fails: since when, what it came in with, who fixes it, what wai
   assert.match(t, /Waits 2 merges: #23 and #31 .*They go on in this order once main works\. Let them go on/);
   assert.match(t, /Goes on Everything else/);
   assert.match(t, /Nothing here needs you\. You are asked only if its rounds do not fix it\./);
-  assert.match(String(mainCard(viewOf(f, { snap: running }), ["github:acme/web"])), /href="\/tasks\/[^"]*77[^"]*"/);
+  assert.match(String(whole(viewOf(f, { snap: running }))), /href="\/tasks\/[^"]*77[^"]*"/);
   const viewer = cardText(facts({ ...FAILS(), fix: FIX }, { held, words: false }), { role: "viewer" });
   assert.match(viewer, /main fails since .* 2 things do not work\. It came in with/);
   assert.match(viewer, /Nothing here needs a person/);
@@ -133,6 +137,8 @@ test("each place its fix can be in has its own words, and only a run at work say
     [{ ...FIX, left: "closed" }, /Nobody fixes it Its task was closed by a person/, false], [{ ...FIX, takeOut: { number: 3, pullRequest: 90 } }, /#90 takes #3 out again Merge it to undo that change/, false],
     [{ ...FIX, retest: "stopped" }, /Tested again web#77 A person asked for one more test/, true], [{ ...FIX, fault: { n: 1, reason: "job-image-missing" } }, /A fault stopped its last run \(job-image-missing\), which used no round/, true],
     [{ ...FIX, round: 4, more: 1, pullRequest: 88 }, /Round 4 of 4, #88 is its pull request/, true],
+    // What an earlier round made is judged, and is no part of the round after it.
+    [{ ...FIX, round: 2, pullRequest: 88, judged: 88 }, /Round 2 of 3\. /, true], [{ ...FIX, round: 2, pullRequest: 89, judged: 88 }, /Round 2 of 3, #89 is its pull request/, true],
   ];
   for (const [fix, words, quiet] of cases) { const t = at(fix); assert.match(t, words); assert.equal(/Nothing here needs you/.test(t), quiet, t); }
   assert.match(at(null, { main: { fix: null } }), /names nothing that fixes main, so a person does/);
@@ -141,15 +147,45 @@ test("each place its fix can be in has its own words, and only a run at work say
   assert.match(at({ ...FIX, statusLacks: 403 }, { main: { status: true }, state: { statusLacks: 403 } }), /lacks the right to write a commit status/);
 });
 
-test("two repositories: one block each, and a broken one says which it is", () => {
+test("the Overview has one line, which says how main stands and in how many repositories, and opens its page", () => {
   const api = { trigger: { ...rowOf(), index: 3, id: "api-works", repo: "acme/api" }, state: tested(merged({ ...seen(), repo: "acme/api" }, 3, [merge(3)]), null), held: [] };
   const f = mainFacts({ state: "read", rows: [api, { trigger: rowOf(), state: FAILS(), held: [] }] }, { now: NOW });
-  const t = text(mainCard(viewOf(f), ["github:acme/web", "github:acme/api"]));
-  assert.match(t, /^main in 2 repositories main of acme\/web main fails since .* main of acme\/api Works with/);
+  const said = (got, members, over = {}) => { const w = mainWay(viewOf(got, over), members, "shop"); assert.equal(w.href, "/projects/shop/main"); return `${w.title}: ${text(html`${w.small}`)}`; };
+  assert.equal(said(f, ["github:acme/web", "github:acme/api"]), "main: fails in 1 of 2 repositories");
+  assert.match(said(f, ["github:acme/web"]), /^main: fails since /);
+  assert.match(said(f, ["github:acme/api"]), /^main: works, tested at /);
+  // Beside one that nothing tests, the line names what it speaks of.
+  assert.match(said(f, ["github:acme/api", "github:acme/docs"]), /^main of acme\/api: works, tested at /);
+  const asks = mainFacts({ state: "read", rows: [{ trigger: rowOf(), state: { ...FAILS(), fix: { ...FIX, asked: "rounds" } }, held: [] }] }, { now: NOW });
+  assert.match(said(asks, ["github:acme/web"]), /, waits for you$/);
+  assert.match(said(asks, ["github:acme/web"], { role: "viewer" }), /, waits for a person$/);
+  const two = (state) => mainFacts({ state: "read", rows: [api, { trigger: rowOf(), held: [], ...state }] }, { now: NOW });
+  assert.equal(said(two({ state: tested(merged(seen(), 3, [merge(3)]), null) }), ["github:acme/web", "github:acme/api"]), "main: works in all 2 repositories");
+  // Not read, not tested and no answer are never drawn as working, and what nothing tests is not among "all".
+  assert.equal(said(two({ state: tested(merged(seen(), 3, [merge(3)]), null) }), ["github:acme/web", "github:acme/api", "github:acme/docs"]), "main: works in the 2 repositories that are tested");
+  assert.equal(said(two({ state: { ...merged(seen(), 3, [merge(3)]), want: null, tries: 3 } }), ["github:acme/web", "github:acme/api"]), "main: works in 1 of 2 repositories, not known for the other");
+  const none = mainFacts({ state: "read", rows: [{ ...api, state: { ...seen(), repo: "acme/api" } }, { trigger: rowOf(), state: seen(), held: [] }] }, { now: NOW });
+  assert.equal(said(none, ["github:acme/web", "github:acme/api"]), "main: not known for any of 2 repositories");
+  const mixed = mainFacts({ state: "read", rows: [{ ...api, state: { unread: true } }, { trigger: rowOf(), state: FAILS(), held: [] }] }, { now: NOW });
+  assert.equal(said(mixed, ["github:acme/web", "github:acme/api"]), "main: fails in 1 of 2 repositories, not known for 1");
+  assert.equal(said(two({ state: { unread: true } }), ["github:acme/web", "github:acme/api"]), "main: not known for 1 of 2 repositories");
+  assert.equal(said(two({ state: seen() }), ["github:acme/web", "github:acme/api"]), "main: works in 1 of 2 repositories, not known for the other");
+  // One number for all that neither works nor fails, whatever the reason: a repository left out of the words would read as working.
+  const NONE = { unread: { state: { unread: true } }, "no answer": { state: { ...merged(seen(), 3, [merge(3)]), want: null, tries: 3 } }, "never tested": { state: seen() }, off: { trigger: { ...rowOf(), off: true }, state: FAILS() } };
+  const several = (...rows) => said(mainFacts({ state: "read", rows: rows.map((r, i) => ({ held: [], state: { ...r.state, repo: `acme/r${i}` }, trigger: { ...(r.trigger ?? rowOf()), index: i + 1, id: `t${i}`, repo: `acme/r${i}` } })) }, { now: NOW }), rows.map((_, i) => `github:acme/r${i}`));
+  const WORKS = { state: tested(merged(seen(), 3, [merge(3)]), null) }, RED = { state: FAILS() };
+  for (const [name, dark] of Object.entries(NONE)) {
+    assert.equal(several(RED, dark), "main: fails in 1 of 2 repositories, not known for 1", name);
+    assert.equal(several(RED, dark, WORKS), "main: fails in 1 of 3 repositories, not known for 1", name);
+    assert.equal(several(RED, dark, NONE.unread), "main: fails in 1 of 3 repositories, not known for 2", name);
+    assert.equal(several(dark, NONE.unread), "main: not known for any of 2 repositories", name);
+    assert.equal(several(dark, NONE.unread, WORKS), "main: not known for 2 of 3 repositories", name);
+  }
+  assert.equal(said({ state: "unread", rows: [] }, ["github:acme/web"]), "main: could not be read");
   assert.deepEqual(mainRowsFor(f, ["github:ACME/api"]).map((r) => r.id), ["api-works"]);
   // One that is off beside one that is on, for the same repository: the one that is on speaks.
   const both = mainFacts({ state: "read", rows: [{ trigger: { ...rowOf(), index: 1, id: "old", off: true }, state: null, held: [] }, { trigger: rowOf(), state: FAILS(), held: [] }] }, { now: NOW });
-  assert.match(text(mainCard(viewOf(both), ["github:acme/web"])), /^main .*main fails since/);
+  assert.match(said(both, ["github:acme/web"]), /^main: fails since /);
   assert.equal(mainStepOf(both, { repo: "github:acme/web", pr: { number: 3, state: "merged", closedAt: NOW } })?.state, "back");
   assert.deepEqual(mainRowsFor({ ...both, rows: both.rows.slice(0, 1) }, ["github:acme/web"]).map((r) => r.id), ["old"]);
 });
@@ -170,7 +206,7 @@ test("Home has one line while main fails, and none while it works", () => {
   assert.equal(line(undefined), null);
   assert.match(line({ state: "unread", rows: [] }), /not read this time/);
   assert.match(line(facts({ unread: true })), /not known for 1 repository/);
-  assert.match(String(homeMainLine(facts(FAILS()), { now: NOW, projectOf: () => "shop" })), /href="\/projects\/shop#p-wprc-off"/);
+  assert.match(String(homeMainLine(facts(FAILS()), { now: NOW, projectOf: () => "shop" })), /href="\/projects\/shop\/main\?of=works"/);
 });
 
 test("the sixth step of a task: what main says of its own merge, and none where nothing tests main", () => {
@@ -371,12 +407,15 @@ test("the preview of an answer about main says what that choice does: a merge ta
     const ctx = { session: { name: "rob", role: "operator" }, now: () => NOW, env: {}, fs: nodeFs, a: { env: {}, paths: { triggersPath: automation.ctx.a.paths.triggersPath, settingsFile: join(tempDir("main-answer-"), "settings.json") }, rm: { estimateReserve, readSettingsView, planQuestionAnswer: async (input) => { plans.push(await planQuestionAnswer({ ...input, url: "redis://unused", triggersPath: null, redisFn, random: () => Buffer.alloc(8, 1), now: () => NOW })); return plans.at(-1); } } } };
     const out = await actionNamed("question-answer").preview({ questionId: QID, generation: 1, choice }, ctx);
     assert.equal(out.refusal, undefined, out.refusal);
-    return { out, said: out.summary.join("\n"), label: actionNamed("question-answer").confirmLabel(out) };
+    return { out, said: out.summary.join("\n"), label: actionNamed("question-answer").confirmLabel(out), lines: askOf("question-answer", { out, body: { choice } }).lines.map((l) => l.words) };
   };
   const take = await preview("take-30");
   assert.equal(plans.at(-1).settles, null, "it holds this one time, so it is kept for no other task");
   assert.match(take.said, /^Answer web#31: Take #30 out\nThe worker opens a pull request that puts the lines of #30 back as they were, and you merge it\. Where it cannot be sure of them it opens none, says so on the task and asks again\. No run starts, so nothing is paid\.\n/);
   assert.deepEqual([take.out.free, take.out.reserve, take.label], [true, null, "Send the answer"]);
+  assert.deepEqual(take.lines.slice(0, 2), ["A pull request opens that takes #30 out", "Your answer also goes on the task, with your name"], "what its headline says is what the worker does");
+  assert.equal((await preview("let-go")).lines[0], "Merges of the same files go on");
+  assert.equal((await preview("test-again")).lines[0], "main is tested once more");
   assert.match((await preview("let-go")).said, /Merges of the same files go on, until a test of main passes\. No run starts/);
   const again = await preview("test-again");
   assert.match(again.said, /main is tested once more, by its After a merge automation\. Up to \$1\.50 a test\. No other run starts\./);
@@ -385,17 +424,19 @@ test("the preview of an answer about main says what that choice does: a merge ta
   assert.match((await preview("test-again")).said, /own checks on main are read again\. No run starts, so nothing is paid/);
   for (const none of [null, { ...ENTRY, off: true }]) {
     automation.put(none);
+    for (const choice of ["test-again", "take-30", "let-go"]) assert.equal((await preview(choice)).lines[0], "It ends the question, and nothing more", choice);
     for (const choice of ["test-again", "take-30", "let-go"]) assert.match((await preview(choice)).said, /Nothing tests main: its After a merge automation is off, or gone\. This ends the question and nothing more\./, choice);
   }
   for (const paid of [await preview("one-more"), await preview("take-30", { flow: "fix" })]) {
     assert.match(paid.said, /that run is the one that costs money/);
     assert.notEqual(paid.out.reserve, null);
+    assert.match(paid.lines[0], /^pi goes on/);
   }
 });
 
 test("a pull request that takes a merge out is said where the project lists what waits for a person", async () => {
   const at = makeStates({ now: PAGES_NOW, repo: "acme/api", id: "api-works" });
-  const page = async (fix, over) => (await drawMain({ "api-works": at.failsWith(at.fixAt(fix)) }, over));
+  const page = async (fix, over) => (await drawMain({ "api-works": at.failsWith(at.fixAt(fix)) }, { page: "project-home", ...over }));
   const takes = { round: 3, takeOut: { number: 519, pullRequest: 90 } };
   for (const role of ["operator", "viewer"]) {
     const html = await page(takes, { role });

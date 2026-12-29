@@ -243,7 +243,7 @@ export function makeMainChecks({ entriesNow, store, forges, forge, write, queue,
 		const settled = pr !== null && pr.number === fix.judged && !(pr.mergedAt > fix.at);
 		if (pr !== null && !settled) {
 			if (pr.state === "merged") {
-				if (inTested(state, pr.number, pr.mergedAt)) return taking ? asksPerson(tookOut(fix), "taken") : roundUsed(fix, { at, number: pr.number });
+				if (inTested(state, pr.number, pr.mergedAt)) return taking ? asksPerson(tookOut(fix), "taken") : roundUsed(fix, { at, number: pr.number, tested: state.tested });
 				// Its test is in line, at work or owed; or this look has not seen the merge yet.
 				if (state.want !== null || state.run !== null || at - pr.mergedAt < MAIN_SETTLE_MS) return null;
 				if (state.tries >= MAIN_TRIES_MAX || fix.testFor === pr.number) return asksPerson(fix, "no-word");

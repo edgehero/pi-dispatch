@@ -80,7 +80,7 @@ const NAMED = Object.freeze({
 /** What leads: the words a person must not miss. */
 const FIRST = Object.freeze(["permission", "permission-default", "secret", "secret-more", "secrets-all", "secret-unknown", "review-rule", "reads-this", "removed"]);
 const NOT_CHECKED = "Not checked. Read the lines yourself";
-const NOTHING_NEW = "No new secret, no new permission";
+export const NOTHING_NEW = "No new secret, no new permission";
 
 /** What one file's lines can reach that the file did not: `{ path, says: [<what leads>], also: [<the rest>] }`. A word this console does not know is said as not checked. */
 export function reachSays({ path, reach }, { project = null } = {}) {

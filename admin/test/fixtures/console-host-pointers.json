@@ -46,6 +46,8 @@
         "panels/kept-pages-readonly",
         "panels/lists-read-only",
         "panels/machine-disk-read-only",
+        "panels/main-asks-read-only",
+        "panels/main-fails-read-only",
         "panels/models-edit-readonly",
         "panels/models-readonly",
         "panels/needs-change-read-only",

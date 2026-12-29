@@ -968,7 +968,8 @@ opens the page it pointed at.
 | `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` for the file of that host and no other; without it, this console's host is looked at first. Text and HTML pages are drawn in a sealed frame, over a line that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
 | `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, each with a small picture of itself, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, what holds up the most [goals](goals.md) first, then the most urgent, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
-| `/parked/fault?id=<id>` | One fault behind several stopped runs: what they share, what waits for it, what was tried, and what changed just before ([One fault, one request](#one-fault-one-request)). Without an id, the fault that is open longest. |
+| `/projects/<id>/main` | The default branch of a project, tested after a merge ([main of a project](#main-of-a-project)), live: whether it works, what was merged, what pi tries, and the question once pi has tried enough. `?of=<id>` names the automation, where a project tests more than one repository. |
+| `/parked/fault?id=<id>` | One fault behind several stopped runs, live: what the last run got, what changed just before, what waits, and one answer ([One fault, one request](#one-fault-one-request)). Without an id, the fault that is open longest. |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
 | `/spend?range=30d` | Spend's four linked views: Spend, Budget split (`/spend/budget-split`), Capacity (`/spend/capacity`) and Breakdown (`/spend/breakdown`); its Flows map is Automations > Map (`/automation/map`), where `/spend/flows` answers. All are viewer-readable, drawn once per load, with the range (24 hours, 7, 30 or 90 days, or the month to date), the project and the path choices kept where a view has them. Its buttons are an operator's: the budget split, [the portfolio manager](portfolio-manager.md), plans, a dollar counter Valkey lost, and the [metrics file](metrics.md). Plan reasons are operator-only. See [Spend views](insights.md). |
 | `/fleet` | Fleet's Machines ([Machines](#machines)): a card for each machine with what it may run, its slots, memory and labels, its release and doctor's counts, how many jobs wait for it, and the one thing that keeps it from work with its action; four filters (label, venue, state, version); and what is in line with what would start each. Above them, whether anything is paused, with Pause everything and Resume everything in the page's head. |
@@ -2040,18 +2041,25 @@ When several runs in a row stop for the same thing, such as a machine's network 
 too and tries by itself ([how](reasons.md#what-happens-when-several-runs-stop-for-one-fault), #1580). The console then shows **one** request, however many
 tasks wait. It is of the kind Do, it is blocking, and Home counts it as one problem.
 
-Its page says what the stopped runs share, the last words of the machine or the provider, which tasks wait and in which order, what was
-tried, what it cost, and **what changed just before**: the changes in this console's [audit log](#the-audit-log) between the last run that got
-through and the first that stopped. A change made by hand in a file is in no log, and the page says so.
+Its page is that one request. It has a picture, one line for each machine or provider: green is a run that completed, red one that stopped for this fault, and a ring
+is a try. Under it stand **what changed just before**, which is the changes in this console's [audit log](#the-audit-log) between the last run that got
+through and the first that stopped, the words the last run got, and what happened since, with each try. A change made by hand in a file is in no log, and the
+page says so. The picture is drawn from the runs the worker remembers for its faults, so a long fault can miss its oldest.
 
-| Button | What it does |
+Pick one answer and press **Preview it**:
+
+| Answer | What it does |
 |---|---|
 | Try one job now | The first job in line runs now, for real and under its own limits. The others wait for how it ends |
 | Run the doctor | Runs `pi-dispatch doctor` on that machine. What it finds leads the request, with the button that mends it where there is one |
-| Let jobs go on | Everything that waits for the fault goes on, the oldest first. If the fault is still there, the next stopped runs in a row hold them again |
+| Let all of them go on | Everything that waits for the fault goes on, the oldest first. If the fault is still there, the next stopped runs in a row hold them again |
+
+**If you do nothing** says when pi-dispatch tries again by itself and what the stopped runs and the tries cost. Under the request are the tasks that wait, in
+their order, what happens when a job gets through, and the three numbers of [when it steps in](reasons.md#what-happens-when-several-runs-stop-for-one-fault). **The rest of it** says
+which fault stops what, where else it shows, and has the form that changes those numbers.
 
 You need none of them once it is mended: the next try gets through, every task goes on, and the request closes. Home then says for a day that it
-works again.
+works again, and the request's page lists the tasks it had stopped, each the way to its own page.
 
 A viewer reads that tasks wait and for what kind of fault, not which machine or key it is, what was said, or what changed. An agent token
 and the Assistant read the kind, the times and the counts, and have none of the buttons.
@@ -2194,12 +2202,12 @@ was drafted, and the page says the choices are made on a console that takes chan
 ### A change to a protected file on its task
 
 Where pi proposes a change to a file it may not push ([changes to protected files](merge-grant.md#changes-to-protected-files)), its task's page asks
-**Approve a change**. Under pi's question stand three facts the worker worked out itself: what changes, what it can reach, and how it
-is undone. Below them every line, as it will be on the branch. A change of more than 12 lines opens with **Show all lines**, and
-**Approve and apply** comes after them, so nobody approves a line that was not drawn.
+you to approve it. The lines stand open in the request, as they will be on the branch, since they are what you approve. Beside your answer stands **What it can
+reach**, which the worker works out from the lines, never pi, and how you take it back. A change of more than 12 lines opens with **Show all lines**, and
+**Approve and apply** comes after them, so nobody approves a line that was not drawn. pi suggests nothing here.
 
 - **Approve and apply** previews one commit, its files and the commit it goes on, and takes your Confirm.
-- **Ask for something else** sends your words back to pi. Nothing is applied.
+- **Ask for something else** sends your words back to pi, and it shows you new lines. Nothing is applied.
 - **Decline** takes a reason if you want to give one.
 
 Where the merge App lacks the permission **Workflows**, or is not on the repository, the page says so above the lines and holds the patch to copy
@@ -2211,7 +2219,7 @@ If the branch moved in the meantime, nothing was applied and the page says so ab
 it, the page gives you the patch. If the forge stopped answering, the page says whether the change is on the branch or that nobody can say yet
 ([what happens then](merge-grant.md#changes-to-protected-files)). Afterwards the page says **Applied to #N** with the commit, who approved it, and **Take it back** until the pull request is merged.
 
-Needs you has it with its lines, and Home sends you there. **How it travels**, under The rest of it, says who moves each step on. A viewer and an agent see that a change waits
+Needs you has it with its lines, and Home sends you there. Under **The rest of it**, **What it can reach** says how each kind of line is read, and **How it travels** who moves each step on. A viewer and an agent see that a change waits
 and for how long, and neither its files nor its lines. A read-only console shows an operator the lines and no buttons.
 
 ### Where a task is
@@ -2239,28 +2247,28 @@ What it needs from you stands right under this card. The board keeps its lanes. 
 
 ### A set of questions on its task
 
-A run that asked several questions in one call ([a set](questions.md#a-set-of-questions), issue #1566, the WorkQuestions card)
+A run that asked several questions in one call ([a set](questions.md#a-set-of-questions), issue #1566, the WorkQuestionsCalm card)
 is one item that needs you, called "3 questions" wherever it stands. Home and Needs you quote the first and name the others. Its
 **Answer**, and **Answer 3 questions** beside the board, open its task's page. There, in place of the one form:
 
-- **The questions stand across the top**, each with its name and what it was answered with, and **Submit** last with how many
-  have an answer. Press one to go to it, in any order.
-- **One question shows at a time**: what it asks, what you need to know, its images, and its details folded.
-- **Its choices are on the left**, each with one line that tells it from the others and pi's own marked "pi suggests". What the
-  picked one means is beside them: why, what pi does next, and what to do if it turns out wrong. Under them on a phone.
-- **Type your own** answers in your own words. Tick **This is a question for pi** to ask something first: pi answers it and asks
+- **The questions are steps across the top**, each with its name and your answer, or what pi suggests, or **yours to decide**. The last step is **Check and
+  send**, with how many have an answer. Press one to go to it, in any order.
+- **One question shows at a time**: what it asks, what you need to know, its picture where pi sent one, and what pi checked.
+- **Its choices** each have one line that tells it from the others, and pi's own is marked "pi suggests". Under them stands why pi suggests it, what pi does
+  next, and what to do if it turns out wrong; each other choice opens the same.
+- **Something else** answers in your own words. Tick **This is a question for pi** to ask something first: pi answers it and asks
   again what is still open, and what you answered already stands. That starts one more run, which the preview says.
-- **Use this answer** keeps the answer and goes to the next open question; Enter on a choice does the same. **Take pi's
+- **Use this answer** keeps the answer and goes to the next open question; Enter on a choice does the same. **Take pi's 2
   suggestions** answers every question you have not answered with the choice pi suggests, and shows them all to check.
-- **Submit** lists every answer with **Change** beside it. **Send 3 answers** opens the preview with the whole text under the
-  form. One Confirm sends them as one answer, in one audit row, and starts one run.
+- **Check and send** lists every answer with **Change** beside it. **Send 3 answers** opens the preview with the whole text under the
+  form. One Confirm sends them as one answer, in one audit row, and starts one run. Nothing is sent before it.
 
 Where the project has a [council](council.md#a-set-of-questions), what its members chose stands under each question ("The council: 3 of 3 chose Per API key"), or why it has no
 vote. It picks nothing and counts as no answer. A flagged set shows none of it.
 
-A question without a suggestion says **Yours to decide** and has nothing picked. A suggestion is picked as the page opens and
+A question without a suggestion has nothing picked. A suggestion is picked as the page opens and
 counts only once you use it, so nothing is sent that you did not press. An update of the page waits while a set is half
-answered; reloading it drops the answers you had given. A set of one question has no tabs: its choices, and **Send answer**.
+answered; reloading it drops the answers you had given. A set of one question has no steps: its choices, and **Send answer**.
 
 A set asked again says "Sets asked: 2 so far" under what pi-dispatch checked, and a run's page which set of the task's it asked: a
 task that asks in rounds shows there. A viewer
@@ -2352,7 +2360,7 @@ you pick it, but sends nothing, as every change the console makes: `pi-dispatch 
 
 When pi went back as often as it may, a round found nothing new or the next would pass what the task may cost, its
 [follow-ups](follow-ups.md#when-a-person-takes-over) stop, and pi-dispatch asks one question on the task's page: **How should this task
-end?** (issue #1568, the WorkQuestions card). Its card on the board and its row in Needs you and on Home say what stopped it ("Stopped: PR
+end?** (issue #1568, the WorkQuestionsCalm card). Its card on the board and its row in Needs you and on Home say what stopped it ("Stopped: PR
 #538 is still red after 3 rounds."), why it is yours and what it cost, and lead there with **Choose how it ends**.
 
 The page shows each round, oldest first, with what it went back for and what it cost, then what is left now, and for an operator what
@@ -2362,7 +2370,7 @@ the review found. Below that the ways it can end stand as in any set of question
 - **Make it smaller**: one paid follow-up that takes what is left out of the change.
 - **Merge it now**: what the review left becomes issues, and so does a test only a person can do that nobody did yet, and you merge on the forge. It says so where pi-dispatch advises against it:
   checks that fail, or a finding about security or safety.
-- **Type your own**: a box with what the task [is done by](#when-a-task-is-done), to change. Your lines replace it, and pi gets one last round to
+- **Something else**: a box with what the task [is done by](#when-a-task-is-done), to change. Your lines replace it, and pi gets one last round to
   make them true.
 - **Close this task**, beside **Send answer**: its pull request and its issue are closed without merging.
 
@@ -4686,12 +4694,12 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, New task, System, Timeline, Projects, project, runs, Sandboxes, run, Needs you, one fault, fleet, jobs, host, a machine's disk, Retire, Add a machine, Upgrade, Always on, resident,
+The setup, Home, Tasks, task, New task, System, Timeline, Projects, project, runs, Sandboxes, run, Needs you, one fault, main of a project, fleet, jobs, host, a machine's disk, Retire, Add a machine, Upgrade, Always on, resident,
 resident's Messages, resident's History, skills, views and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
 some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page,
 its Messages, its History, a project's council, the Add a machine page and the Upgrade page about every 2 seconds, a project's Skills about every 3 seconds, and
-Sandboxes, runs, Projects, a project's Overview, a project's Views, Needs you, a fault's page and the Retire page about every 5 seconds (a project's page that draws a custom view at every check; sooner after a read that did not answer, a part left unread, a new
+Sandboxes, runs, Projects, a project's Overview, a project's Views, main of a project, Needs you, a fault's page and the Retire page about every 5 seconds (a project's page that draws a custom view at every check; sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
 ([Run progress](#run-progress)), and its live transcript shares the page stream
 ([The live transcript](#the-live-transcript)). Insights, configuration and the audit log are drawn once per load:
@@ -6354,6 +6362,7 @@ and none of them shows a zero, an empty list or good health for something that w
 - **How work runs in api**: each automation with what starts it and the steps its skill declares, then the council and the roadmap. An
   automation without a repository in its rule starts work in every project of its forge, so it stands on each, and a line
   says why. An Azure DevOps rule names a repository by its last part, and stands on the project that has it.
+- **main**, where an [After a merge](triggers.md#after-a-merge) automation tests one of its repositories: whether it works, which opens [its page](#main-of-a-project).
 - **Health**: each target against its bound, the ones that are off first, and what a repair would have started. Repairs are
   recorded and none is started.
 - **Council**: its mode, its record, what it may decide and what it came to today.
@@ -6362,13 +6371,34 @@ and none of them shows a zero, an empty list or good health for something that w
 - **Views**: which one it opens with, one that waits to be adopted, and **New view** ([a project's own views](project-views.md)).
 
 Its members, limits, secrets and what its runs load are on its **Settings** tab, its runs on **Runs**, and its board on [Tasks](#tasks).
-Main has its card on the page of the automation that tests it ([After a merge](triggers.md#after-a-merge)).
 
 A viewer sees the same panels with references, numbers and times, and no words a person or a model wrote. A read-only console
 draws no button.
 
 A link to a panel of an older Overview or Projects list by its anchor lands on what took its part: `#p-wp-you` is
 `#p-wprc-you`, `#p-wp-goal` is `#p-wprc-goal`, `#p-wps-grid` is `#p-wpc-list`, and so on.
+
+### main of a project
+
+`/projects/<id>/main` is one page about the default branch, where an [After a merge](triggers.md#after-a-merge) automation tests it. The page's name is the
+branch's own, so "main of api". Home's line about a main that fails opens it, and so do the line on top of the project's Overview while main fails and the one under The rest of it.
+
+- **When main still fails after the last round**, the page leads with the question and your answer: what each round came to, what does not work, which merges wait for
+  you, and the choices with what each one does. It is the same request as on its task, so one answer closes both. For a merge that is taken out you get the pull request to merge.
+- **Before that, nothing is asked of you.** The page says how main stands: works, fails with the round pi is in and the merges that wait, or not tested yet. "Not tested" and "not known" are never drawn as working.
+- **What was merged today**, oldest first: one mark for a group of merges that got one test, red where main fails since, and the merges that wait at the end. With none today it is the last ones. Today is the UTC day, as everywhere in the console.
+  The merge that broke main stands there as long as pi-dispatch keeps it (its newest 40), also one of an earlier day. How many others have no room is said under it, and **Every merge** lists the newest.
+- **How pi checks main**: what asks for a test, the skill or the checks that prove it, where it runs and what one run may cost. **Change** opens the automation's form.
+- **While main fails**: three switches, to hold merges of those files, to let pi fix it first, and to say it on open pull requests. Each opens a preview, and changes the automation
+  (`main-set`). Where no automation fixes main, **Choose who** leads to the form.
+- **The rest of it**: every merge with what its test said, the two ways to prove that main works, what waits and what does not, the step on a task's page, the automation, and the task that fixes it.
+
+An operator has **Test main now** (`main-test`, a paid preview that names what it may cost; with the
+repository's own checks as proof it is **Read its checks again**, and free; it is there too while a test that gave no answer waits half an hour
+for its next try) and, while main fails, **Let them go on** (`main-let-go`, for this failure and no later one): a choice of the question where one is asked and a button elsewhere, on this page's request as **Let merges go on**. Its way
+back is **Hold them again**. A project that tests several repositories has a line for each, and the page opens the one that needs you most. A viewer reads the state, commits,
+numbers and times, and never what failed, a title or who opened a merge.
+The automation's own Overview says the same of main in short. A round that an older worker counted has no line of its own, and the page then says only what it knows.
 
 ## One project
 

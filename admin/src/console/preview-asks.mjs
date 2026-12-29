@@ -103,6 +103,17 @@ const within = (lines, room = 3) => (lines.length <= room ? lines : [...lines.sl
 const interrupt = (a) => (a.has(/interrupt/i) ? ["attention", "A run at work may be cut off", ""] : null);
 const waitsThere = (a) => (a.has(/sandbox(es)? waits? there/) ? ["comment", "A question waits there for an answer", ""] : null);
 
+const answerSays = ({ out, has }) => [has(/sandbox (is gone|closes)|starts a new run/i) ? ["play", "pi goes on in a new run", ""] : ["play", "pi goes on with your answer", ""], out.payload?.plan?.resident || out.free ? null : ["comment", "It also goes on the task, with your name", keptFor(has)]];
+/** What an answer about main does (issue #1581), where the worker does it itself and no run of the fix starts; null for any other answer. */
+const mainSays = ({ plan, has }) => {
+  const key = plan.aboutMain === undefined ? "" : plan.choice?.key ?? "", takes = /^take-(\d+)$/.exec(key)?.[1];
+  const does = has(/ends the question and nothing more/) ? ["done", "It ends the question, and nothing more", "nothing tests main any more"]
+    : takes !== undefined ? ["merge", `A pull request opens that takes #${takes} out`, "you merge it, and main is tested again"]
+    : key === "let-go" ? ["play", "Merges of the same files go on", "main stays broken until someone fixes it"]
+    : key === "test-again" ? ["play", "main is tested once more", ""] : null;
+  return does === null ? null : [does, ["comment", "Your answer also goes on the task, with your name", ""]];
+};
+
 export const PREVIEW_ASKS = Object.freeze({
   // ---- jobs and runs
   "cancel-active": ask(({ on }) => (on ? `Cancel the run of ${on}` : "Cancel this run"), "Cancel the run", ({ p }) => [["cancel", "Its machine stops it within 10 seconds", ""], ["spend", "What it spent stays spent", ""], p.no ? ["comment", "It counts as your no to its council", ""] : null], ["No Undo", "run it again from its own page"]),
@@ -123,7 +134,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "steer-withdraw": ask("Take this message to the run back", "Take it back", [["comment", "pi has not read it, and never will", ""]], ["No Undo", "send it again if you still mean it"]),
 
   // ---- questions, approvals, To dos
-  "question-answer": ask(null, answerVerb, ({ out, has }) => [has(/sandbox (is gone|closes)|starts a new run/i) ? ["play", "pi goes on in a new run", ""] : ["play", "pi goes on with your answer", ""], out.payload?.plan?.resident || out.free ? null : ["comment", "It also goes on the task, with your name", keptFor(has)]], ["Withdraw takes it back", "until pi goes on"]),
+  "question-answer": ask(null, answerVerb, (a) => mainSays(a) ?? answerSays(a), ["Withdraw takes it back", "until pi goes on"]),
   "egress-answer": ask(({ t }) => (/list already$/.test(t) ? "Answer that it may reach them already" : t), ({ t }) => (/list already$/.test(t) ? "Answer" : "Allow"), ({ t }) => [/list already$/.test(t) ? ["globe", "They are on its list already", ""] : ["globe", "Its jobs may reach them from now on", "no other automation's jobs do"], ["play", "pi goes on with that answer", "it goes on the task too, with your name"]], ["Withdraw takes the answer back", "the addresses stay on its list until a person takes them off"], { wide: true }),
   "question-withdraw": ask(({ t }) => t.replace(/ \(.*/, ""), null, [["comment", "It no longer waits for you", "and no answer can start a run"], ["runs", "What pi did stays", ""]], ["No Undo", "pi asks again if it still needs to know"]),
   "question-free": ask("Free the machine's place for this question now", "Free it now", [["layers", "Its place is free for the next job", ""], ["comment", "The question stays open", "an answer starts a new run on the same branch"], NOTHING_RUNS], ["No Undo", ""]),

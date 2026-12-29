@@ -1,9 +1,9 @@
 """Work first (#1352): one request for one fault, and main after a merge, 23 Dec.
 
 Cards:
-- WorkFault (#1580): several runs stop for the same cause. pi-dispatch starts no more jobs there, asks once, tries one job by
+- WorkFault: taken over by WorkFaultCalm (#1719), which draws what its lines open from it. (#1580): several runs stop for the same cause. pi-dispatch starts no more jobs there, asks once, tries one job by
   itself, and starts the tasks again after the fix. One request on Needs you, at an address of its own.
-- WorkAfterMerge (#1581): what proves that main still works after a merge, what waits while it does not, and who fixes it. A
+- WorkAfterMerge: taken over by WorkAfterMergeCalm (#1719) in the same way. (#1581): what proves that main still works after a merge, what waits while it does not, and who fixes it. A
   part of a project's page, a sixth step on a task's line (WorkChain), and an automation with the start After a merge."""
 from gen_work16 import *
 from gen_work12 import swrow
@@ -51,7 +51,7 @@ def fault_page():
         ("03:28", "One job tries.", "The doctor finds nothing, so the first task in line runs. The same fault."),
         ("07:28", "The fifth try.", "One an hour, and never more than one job.")], now=4), id_="p-wfl-night", sub="what pi-dispatch did by itself")
     well = wcard("When it works again", banner("ok", "done", "mini1 works again", f"07:46, after ops refreshed its rules once more. One job got through, and the other {WAIT - 1} tasks go on.") +
-                 note("The request closes by itself, and you get one message. Nobody adds a label, presses Retry or answers for a single task.") +
+                 note("The request closes by itself, and Home says that it works again. Nobody adds a label, presses Retry or answers for a single task.") +
                  '<h3 class="wf-h3">Let jobs go on opens this</h3>' + confirm("paid", f"Start jobs on mini1 again, {WAIT} wait", [
                      "They start in their old order, each under its own limits", "Three in a row with the same fault stop it again"], "Stop starting jobs on mini1", "Let jobs go on"), id_="p-wfl-well")
     tasks = wcard("What waits", wt([("", False), ("Task", False), ("What happened", False), ("What its page says", False)], [
@@ -141,7 +141,7 @@ def after_page():
     states = wcard("In every state", tile_row(
         state_tile(None, "Not set up", "No card on the project&#39;s page, and five steps on a task. Nothing changes.", ""),
         state_tile(None, "Not tested yet", "It says so until the first merge. It never says that main works.", btn("Test main now", "", "play")),
-        state_tile("fix", "The run stopped for a fault", "That says nothing about main. It is tried again, and several in a row are one fault (WorkFault).", ""),
+        state_tile("fix", "The run stopped for a fault", "That says nothing about main. It is tried again, and several in a row are one fault (WorkFaultCalm).", ""),
         state_tile("run", "The test waits", "staging-stack is held by another deploy. Merges go on meanwhile: only a failed test holds them.", ""),
         state_tile("fix", "It fails again after the fix", "The same task gets its next round. There is never a second one.", ""),
         state_tile("ready", "It works again", "2 merges go on, in their old order. Each is tested like any other.", ""),

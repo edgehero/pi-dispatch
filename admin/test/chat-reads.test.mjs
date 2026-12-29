@@ -13,6 +13,7 @@ import { keyedRedis } from "./helpers/fleet-reader-fakes.mjs";
 import { nextHealthState } from "@edgehero/pi-dispatch/health-state";
 import { makeHealthReads } from "../src/health-view.mjs";
 import { goalsDeps } from "./helpers/goal-reads.mjs";
+import { faultOf, faultSnapshot } from "./helpers/fault-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { ageText } from "../src/console/panels/common.mjs";
 import { CHAT_OUTSIDE_NOTE, CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, holdsOutsideText, makeChatService } from "../src/chat-service.mjs";
@@ -174,6 +175,21 @@ test("dispatch_parked: what its project's council made of a request and whether 
   d.fleet.snapshot = async () => ({ ...(await read()), councilsUnreachable: true });
   assert.equal((await parkedForChat({}, d, { role: "viewer" })).councilsUnread, true);
   assert.equal(Object.hasOwn((await parkedForChat({}, fixture(), { role: "viewer" })).items[0], "council"), false, "and nothing where a project has no council");
+});
+
+test("dispatch_parked: how many tasks wait for a fault is a count only where the waiting jobs were read whole", async () => {
+  const held = faultSnapshot({ faults: [faultOf({ runs: [], tries: [] })], waiting: [] });
+  const waits = async (waiting) => {
+    const d = fixture(), read = d.fleet.snapshot;
+    d.fleet.snapshot = async () => ({ ...(await read()), faults: held.faults, waiting });
+    const [{ waits, waitsAtLeast }] = (await parkedForChat({}, d, { role: "viewer" })).faults;
+    return [waits, waitsAtLeast];
+  };
+  assert.deepEqual(await waits({ rows: [], truncated: false }), [0, undefined]);
+  for (const waiting of [{ unreachable: true }, { rows: [], truncated: true }, { rows: [], queuesShort: true }]) assert.deepEqual(await waits(waiting), [null, undefined], JSON.stringify(waiting));
+  const some = faultSnapshot().waiting;
+  assert.equal((await waits({ ...some, truncated: true }))[1], true);
+  assert.ok((await waits({ ...some, truncated: true }))[0] > 0);
 });
 
 test("dispatch_parked: a question a flow asked again waits since it opened, before an approval that parked after that; its parkedAt stays its run's", async () => {

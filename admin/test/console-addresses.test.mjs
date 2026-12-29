@@ -27,7 +27,7 @@ test("every page takes its path from the address table, and no two pages share o
   const paths = Object.values(PAGE_PATHS);
   assert.equal(new Set(paths).size, paths.length);
   // The pages that carry their subject in the path, and nothing else.
-  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "goal", "project", "project-answers", "project-council", "project-health", "project-home", "project-kinds", "project-knowledge", "project-money", "project-progress", "project-repositories", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-secrets", "project-skills", "project-views", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
+  assert.deepEqual(Object.keys(PAGES).filter((name) => pathParamOf(name) !== null).sort(), ["council", "goal", "project", "project-answers", "project-council", "project-health", "project-home", "project-kinds", "project-knowledge", "project-main", "project-money", "project-progress", "project-repositories", "project-roadmap", "project-roadmap-item", "project-roadmap-update", "project-runs", "project-secrets", "project-skills", "project-views", "resident", "resident-edit", "resident-history", "resident-messages", "starter", "task", "trigger", "trigger-edit", "trigger-history", "trigger-merging", "trigger-tasks"]);
 });
 
 test("issue #1359: an always-on automation's four views, each its own address, its name the one segment, and the old address still its Overview", () => {
@@ -236,7 +236,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...new Set([...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), ...Object.values(OLD_PANELS_1713).flatMap(Object.keys), ...Object.values(OLD_PANELS_1712).flatMap(Object.keys), "p-question", "zt-counting", "p-wco-list", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...OLD_PANELS_1721, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))])].sort(), "and those of #1360, of #1712, of #1713, of #1714 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...new Set([...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), ...Object.values(OLD_PANELS_1713).flatMap(Object.keys), ...Object.values(OLD_PANELS_1712).flatMap(Object.keys), "p-question", "zt-counting", "p-wco-list", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...OLD_PANELS_1721, ...OLD_PANELS_1719, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))])].sort(), "and those of #1360, of #1712, of #1713, of #1714 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -327,6 +327,9 @@ const OLD_PANELS_1707 = Object.freeze(["p-wn-next", "p-wn-pi", "p-wn-draft"]);
 const OLD_PANELS_1708 = ["p-wam-main", ...["goal", "progress", "board", "chains", "delivered", "views", "numbers", "you", "health", "knowledge", "council", "runs", "spend", "settings"].map((id) => `p-wp-${id}`), "p-wps-grid", "p-wps-across", "p-wps-new", ...["now", "weeks", "week", "parts", "pic", "when"].map((id) => `p-wpg-${id}`), ...["answers", "kept", "council", "form", "reconfirm", "proposed"].map((id) => `p-wk-${id}`), ...["list", "bad", "where", "skill"].map((id) => `p-wsk-${id}`)];
 /** Set up, Home's first run and the Timeline page before #1721. */
 const OLD_PANELS_1721 = Object.freeze([...["list", "services", "model", "first", "viewer", "github", "ask"].map((id) => `p-wsu-${id}`), ...["steps", "new", "lanes", "ask"].map((id) => `p-wfr-${id}`), "p-wrt-chart", "su-github"]);
+
+/** The page of one fault before #1719. */
+const OLD_PANELS_1719 = Object.freeze(["ask", "night", "well", "tasks", "share", "set", "where", "states"].map((id) => `p-wfl-${id}`));
 
 /** Home, Tasks, Needs you and a task's page before #1706, whose anchors the walk over release 5.8.1 opens, and three that came after it. */
 const OLD_PANELS_1706 = Object.freeze([
@@ -450,6 +453,23 @@ test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep thei
 
 // Issue #1363, its last part: a link or a bookmark to an old roadmap panel by its anchor lands on what took its part, swapped in
 // place by the page's script (a fragment never reaches the server), and only where the page draws it and nothing of the old id.
+test("issue #1719: an old anchor of a fault's page, and of a task's story, lands on something that is drawn in each state it can be in", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const lands = (state, at, id) => {
+    const html = readFileSync(new URL(`./fixtures/console/panels/${state}.html`, import.meta.url), "utf8");
+    const w = runConsoleScript(CONSOLE_SCRIPT, html, { url: `${at}#${id}` }), to = w.location.hash.slice(1), el = w.document.getElementById(to);
+    assert.notEqual(to, id, `${state}: #${id} moves`);
+    assert.ok(el && el.firstChild, `${state}: #${id} opens #${to}, which is empty`);
+    return to;
+  };
+  for (const state of ["fault-night.operator", "fault-night.viewer", "fault-over.operator", "fault-let-go.viewer", "fault-none.operator"]) {
+    for (const id of Object.keys(OLD_PANEL_ANCHORS).filter((one) => one.startsWith("p-wfl-"))) lands(state, "/tasks/fault", id);
+  }
+  assert.equal(lands("fault-over.operator", "/tasks/fault", "p-wfl-tasks"), "p-wflc-waits");
+  for (const state of ["task-set.operator", "task-change.operator", "task-set.viewer"]) lands(state, "/tasks/github%3Aacme%2Fapi%23131", "p-wt-story");
+});
+
 test("an old roadmap panel's anchor is swapped by the page's script for what took its part, and brought into view", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");

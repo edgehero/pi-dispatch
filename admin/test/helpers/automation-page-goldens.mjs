@@ -249,7 +249,7 @@ export const CHAIN_PLANS = Object.freeze({ project: "web", plans: [{ id: "0f1e2d
 const spentOn = (over = {}) => ({ paid: { trigger: [{ key: "rule:1", index: 1, type: "label", label: "Fix frontend issues", runs: 41, paidMicros: 24_800_000, paidFloor: false, paidEstimated: false, paidUnpriced: 0, planRuns: 9, planListMicros: 9_400_000, planListUnknown: 0, ...over }] }, records: { fromMs: NOW - 60 * 24 * HOUR, partial: false, others: true, short: false } });
 const SPENT = Object.freeze(spentOn());
 
-export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, models = null, editorSays = {}, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [], beside = {} } = {}) {
+export async function drawAutomation({ page = "trigger", index = 1, role = "operator", readOnly = false, live = false, query = "", file = {}, state = {}, merging = {}, fire = null, zone = null, hostLoads = null, logins = null, models = null, editorSays = {}, skew = null, asks = null, network = {}, chain = CHAIN, chainPlans = null, followUps = FOLLOW_UP_TOTALS, newer = false, outcomes = outcomesOver(outcomeWorld({ now: NOW })), spent = SPENT, unchanged = [], beside = {} } = {}) {
   const path = newer ? newerDeployment() : await deployment(JSON.stringify(file), file);
   const parsed = parsePageQuery(page, new URLSearchParams(`index=${index}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
@@ -283,7 +283,7 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
     triggerEditor: () => (logins === null ? EDITOR : { ...EDITOR, defaults: { ...EDITOR.defaults, provider: "anthropic", model: "claude-sonnet-5-5" }, ...editorSays }),
     ...beside,
   };
-  const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
+  const data = await loadPageData(page, parsed.query, deps, live ? { live: true, readOnly } : { role, readOnly });
   // An agent's load is already its copy (`agentReadProjection`), as the console hands it.
   const ctx = { query: parsed.query, session: SESSIONS[role], data, readOnly, theme: null, flash: null, maxStreams: 4 };
   const drawn = await renderPage(page, ctx);

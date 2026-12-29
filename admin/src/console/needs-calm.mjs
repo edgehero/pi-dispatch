@@ -47,6 +47,9 @@ export function askedIn(text) {
   return { title: null, rest: whole };
 }
 
+/** The requests of a page on their purple ground, one under the other: each a sheet of its own. `n` how many wait for a person. */
+export const needsGround = (title, parts, { tone = null, n = null } = {}) => html`<div class="nq nq--own"><div class="tln__h tone-${tone ?? "idle"}"><h2>${title}</h2>${n === null ? null : html`<b>${String(n)}</b>`}</div>${parts}</div>`;
+
 const words = (text) => html`<p class="ny__body">${linesOf(text)}</p>`;
 const part = (n, title, body) => html`<section class="rq-${String(n)}">${title === null ? null : html`<h3>${title}</h3>`}${body}</section>`;
 
@@ -58,11 +61,11 @@ function allText(kept, href) {
 }
 
 /** Who asks and about what, in one line: its mark, its project, who, where on its forge, and how long it waits. */
-function headHtml(item, { now, viewer, who, out }) {
+function headHtml(item, { now, viewer, who, out, asks }) {
   const by = who ?? (NEED_KINDS[item.kind]?.request === true ? (typeof item.asker === "string" ? item.asker : "pi") : "pi-dispatch");
   const verb = viewer || NEED_KINDS[item.kind]?.request !== true ? null : item.request?.request?.questions > 0 ? `asks ${item.request.request.questions === 1 ? "a question" : `${item.request.request.questions} questions`}` : "asks";
   const at = Number.isFinite(item.at) ? timeHtml(item.at, now, { since: item.since ?? NEED_KINDS[item.kind]?.since ?? "Since", cls: "rq-w" }) : null;
-  return html`<header class="rq-h">${item.answered === true ? null : itemMark(item, { viewer })}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}<span>${verb === null ? itemWordOf(item, viewer) : html`${by} ${verb}`}</span>${out ?? ui.needRef({ ref: typeof item.ref === "string" && item.ref !== "" ? item.ref : "-", title: item.refTitle ?? null, href: typeof item.refHref === "string" ? item.refHref : null, out: item.refOut === true })}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${item.todoOf && !viewer ? todoForOne(item.todoOf.words) : null}${at}</header>`;
+  return html`<header class="rq-h">${item.answered === true ? null : itemMark(item, { viewer })}${item.project ? html`<span class="wf-ptag${Number.isSafeInteger(item.slot) ? ` wf-ptag--${item.slot}` : ""}">${item.project}</span>` : null}<span>${asks !== null ? asks : verb === null ? itemWordOf(item, viewer) : html`${by} ${verb}`}</span>${out ?? ui.needRef({ ref: typeof item.ref === "string" && item.ref !== "" ? item.ref : "-", title: item.refTitle ?? null, href: typeof item.refHref === "string" ? item.refHref : null, out: item.refOut === true })}${item.flagged === true && !viewer && item.answered !== true ? html`<span class="ny__prio">${ui.icon("attention", { size: "sm" })}${NEED_FLAGGED}</span>` : null}${prioHtml(item.prio)}${item.todoOf && !viewer ? todoForOne(item.todoOf.words) : null}${at}</header>`;
 }
 
 /** The links pi gave, each with its host beside it, so a label can't hide where it goes. */
@@ -72,18 +75,31 @@ const linksHtml = (links) => (!Array.isArray(links) || links.length === 0 ? null
 const votesHtml = (v) => html`<ul class="vt">${v.rows.map((r) => html`<li>${r.on ? html`<i class="gl-m gl-m--you tone-parked">${ui.icon("done", { size: "sm" })}</i>` : html`<i class="gl-m gl-m--no tone-idle">${ui.icon("minus", { size: "sm" })}</i>`}<span><b>${r.n === null ? null : `Question ${r.n}, `}${r.role}: ${r.choice}</b><small>${r.flagged ? "Flagged it. " : r.unsure ? "Unsure. " : null}${r.why}</small></span></li>`)}</ul>${v.note === null ? null : html`<p class="ny__s">${v.note}</p>`}`;
 
 /**
+ * Several questions asked at once (issue #1719, the WorkQuestionsCalm card). Each is a title of its own, with what it is about and its
+ * answers in the set's form (`question-set-part.mjs`), so the set's own words come first in short, and what holds for all of them,
+ * its links, its picture and what waits, comes after.
+ */
+function setFrame({ item, id, head, more, label, form, under, told, reasons, waits, opening, found, kept }) {
+  const left = found.length === 0 && told === null ? null : html`<div class="rq-l">${found.length === 0 ? null : part(3, null, found)}${told}</div>`;
+  const right = reasons === null && waits === null ? null : html`<div class="rq-r">${reasons}${waits}</div>`;
+  return html`<article class="rq rq--set"${id === null ? null : html` id="${id}" tabindex="-1"`} data-ask data-full data-slot-here aria-label="${label}">${head}${opening.length === 0 ? null : html`<div class="rq-s">${opening}</div>`}${item.readOnly ? html`<p class="ny__s">${NEED_READ_ONLY_TEXT}</p>` : null}${form}${under}${left === null && right === null ? null : html`<div class="rq-b${left === null || right === null ? " wq-b" : ""}">${left}${right}</div>`}${more === null ? null : html`<a class="rq-all" href="${more}">${allText(kept, more)}${ui.icon("chev-r", { size: "sm" })}</a>`}</article>`;
+}
+
+/**
  * Item `item` in full. `heading` false leaves its title to the page (a task's own, whose title it is). `parts` is what a
  * request's page adds (`requestParts`): `ways` every way to answer it, already drawn, `votes` (`councilVotes`), `found` more
- * of what pi found (a change's lines) and `gate`. `who` names who asks, `out` draws where it stands on its forge,
+ * of what pi found (a change's lines), `gate`, and `instead` `[title, body]` where something else than a reason stands under the
+ * answer (what a change can reach, which pi-dispatch worked out). `who` names who asks, `out` draws where it stands on its forge,
  * `titleHref` its task, `holds` lines of what waits for it and `goals` the goals it holds up, already drawn, `story` what
  * happened (`kit.story`), `under` a line under the answer (where pi keeps its place), and `more` a phone's way to what the
- * list leaves out there. `holdsLeft` puts what waits for it under what pi found, as its own page does.
+ * list leaves out there. `asks` is who asks in words and `named` the heading over the answer ("" for none), for what pi-dispatch asks itself (one
+ * fault). `holdsLeft` puts what waits for it under what pi found, as its own page does.
  */
-export function needCalmHtml(item, { now = null, viewer = false, heading = true, who = null, out = null, titleHref = null, parts = {}, holds = null, holdsLeft = false, goals = null, story = null, under = null, more = null, id = null, task = null } = {}) {
+export function needCalmHtml(item, { now = null, viewer = false, heading = true, who = null, out = null, titleHref = null, parts = {}, holds = null, holdsLeft = false, goals = null, story = null, under = null, more = null, id = null, task = null, asks = null, named: heads = null } = {}) {
   const request = NEED_KINDS[item.kind]?.request === true;
   // Several questions in one ask are answered step by step, so their form has the whole width under what they are about.
   const set = !viewer && item.request?.request?.questions > 0;
-  const head = headHtml(item, { now, viewer, who, out });
+  const head = headHtml(item, { now, viewer, who, out, asks });
   const frame = (title, left, right, label, kept = [], does = false) => html`<article class="rq${right === null || left === null || set ? " rq--one" : ""}${does ? " rq--do" : ""}"${id === null ? null : html` id="${id}" tabindex="-1"`} data-ask data-full data-slot-here aria-label="${label}">${head}${!heading || title === null ? null : html`<h2 class="rq-q">${titleHref === null ? title : html`<a href="${titleHref}">${title}</a>`}</h2>`}<div class="rq-b">${left === null ? null : html`<div class="rq-l">${left}</div>`}${right === null ? null : html`<div class="rq-r">${right}</div>`}</div>${more === null ? null : html`<a class="rq-all" href="${more}">${allText(kept, more)}${ui.icon("chev-r", { size: "sm" })}</a>`}</article>`;
   const told = story === null ? null : part(6, CALM_WORDS.happened, story);
   const beside = item.beside ? html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${item.beside}</span></p>` : null;
@@ -93,7 +109,8 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   }
   const todo = item.todoOf ?? null;
   const own = parts.lead === undefined ? item.leadWhole ?? item.lead : parts.lead;
-  const asked = item.quote === true ? askedIn(own) : { title: null, rest: typeof own === "string" && own !== "" ? own : null };
+  // A set quoted whole is a list: its last question is no title, and would be gone from the list.
+  const asked = item.quote === true && !set ? askedIn(own) : { title: null, rest: typeof own === "string" && own !== "" ? own : null };
   // A To do and what pi-dispatch raises have a title of their own; a question is its own title, as is what an approval asks for.
   const summary = typeof item.more?.summary === "string" && item.more.summary !== "" ? item.more.summary : null;
   const lone = set && asked.title === null && summary !== null && summary.length <= TITLE_MAX && !summary.includes("\n") ? summary : null;
@@ -110,9 +127,10 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   const drawn = details.findIndex((d) => Array.isArray(d?.images) && d.images.some((i) => i.href !== undefined));
   const lead = drawn < 0 ? null : details[drawn].images.find((i) => i.href !== undefined);
   const imagesOf = (d) => (lead === null || !Array.isArray(d?.images) ? d?.images : d.images.filter((i) => i !== lead));
+  const picture = lead === null ? null : figuresHtml([lead], bits.run);
   const about = [
     came === null ? null : html`<p>${came}</p>${cameBack === null ? todoHoldNoteHtml(todo.words) : null}`,
-    rest === null ? null : words(rest),
+    rest === null ? null : typeof rest === "string" ? words(rest) : html`<p class="ny__body">${rest}</p>`,
     item.unread ? html`<p class="ny__s">${item.unread}</p>` : null,
     item.leadCut === true && typeof item.wholeHref === "string" && typeof item.leadWhole !== "string" ? html`<p class="ny__s"><a class="link" href="${item.wholeHref}">${RESIDENT_WORDS_WHOLE}</a></p>` : null,
     summary === null || lone !== null ? null : words(summary),
@@ -124,7 +142,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
     item.kind === "failed" && item.saysMore ? html`<p>${item.saysMore}</p>` : null,
     item.linkedRef ? html`<p>Its task is ${item.linkedHref ? html`<a class="link" href="${item.linkedHref}">${item.linkedRef}</a>` : item.linkedRef}.</p>` : null,
     beside, item.fold ?? null,
-    lead === null ? null : figuresHtml([lead], bits.run),
+    picture,
   ].filter((x) => x !== null);
   const todos = todo === null || item.answered === true ? [] : todoFacts(todo.question, todo.words, { now, act: todo.act, full: true, project: item.project, author: typeof todo.resident === "string" ? todo.resident : null });
   const small = (said) => (said === null ? null : [html`<p class="ny__s">${said}</p>`]);
@@ -153,7 +171,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
     answer = answer === null && acts === null && !item.after ? null : html`<div class="ny__acts">${answer}${acts}</div>${item.after ? html`<p class="ny__s">${item.after}</p>` : null}`;
   }
   const readOnly = item.readOnly && request ? html`<p class="ny__s">${NEED_READ_ONLY_TEXT}</p>` : null;
-  const named = item.answered === true ? (todo !== null || isTodo(item.request?.question) ? CALM_WORDS.reported : CALM_WORDS.answered) : !request ? CALM_WORDS.act : isTodo(item.request?.question) ? CALM_WORDS.report : item.kind === "approval" ? CALM_WORDS.decide : CALM_WORDS.answer;
+  const named = heads === "" ? null : heads !== null ? heads : item.answered === true ? (todo !== null || isTodo(item.request?.question) ? CALM_WORDS.reported : CALM_WORDS.answered) : !request ? CALM_WORDS.act : isTodo(item.request?.question) ? CALM_WORDS.report : item.kind === "approval" ? CALM_WORDS.decide : CALM_WORDS.answer;
   const answered = answer === null && readOnly === null && under === null ? null : part(2, named, html`${readOnly}${answer}${under}`);
 
   const rec = item.asked ?? {};
@@ -164,13 +182,15 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   const pis = item.answered === true || typeof rec.why !== "string" ? null : html`<p>${votes === null || !rec.pi ? null : html`<b>pi suggests ${rec.pi}.</b> `}${sentence(rec.why)}${sure}${change}</p>`;
   // That a run waits for an answer is what the page says already: only a reason of its own is told.
   const why = item.answered === true || (request && !item.council && !item.todo && todo === null) ? null : item.why ? html`<p>${sentence(item.why)}</p>` : null;
-  const reasons = votes !== null ? part(4, votes.title, html`${pis}${votesHtml(votes)}${item.flagged === true || pis === null || votes.told === false ? why : null}`)
+  const reasons = parts.instead ? part(4, parts.instead[0], parts.instead[1]) : votes !== null ? part(4, votes.title, html`${pis}${votesHtml(votes)}${item.flagged === true || pis === null || votes.told === false ? why : null}`)
     : pis !== null ? part(4, CALM_WORDS.suggests(rec.pi ?? "this"), html`${pis}${item.council ? why : null}`)
       : why !== null ? part(4, item.unsuggested ? CALM_WORDS.unsure : todo !== null ? CALM_WORDS.matters : viewer ? CALM_WORDS.whyViewer : CALM_WORDS.why, html`${why}${item.todo ? html`<p class="rq-do">${typeof item.todo === "string" ? sentence(item.todo) : item.todo}</p>` : null}`)
         : item.todo && item.answered !== true ? part(4, CALM_WORDS.matters, html`<p class="rq-do">${typeof item.todo === "string" ? sentence(item.todo) : item.todo}</p>`) : null;
   // What to do, and the lines of a change, are what the answer is about: a phone shows them too, before it.
   const does = todos.length > 0 || Boolean(parts.found);
   const right = answered === null && reasons === null && (waits === null || holdsLeft) ? null : html`${answered}${reasons}${holdsLeft ? null : waits}`;
+  if (parts.set === true) return setFrame({ item, id, head, more, label: typeof title === "string" ? title : itemWordOf(item, viewer), form: parts.ways, under, told, reasons, waits,
+    opening: [...(lone === null ? [] : [words(lone)]), ...about.filter((x) => x !== picture)], found: [picture, ...found].filter((x) => x !== null), kept: [found.length === 0 && picture === null ? null : CALM_WORDS.today, waits === null ? null : CALM_WORDS.up, told === null ? null : CALM_WORDS.past] });
   return frame(title, left, right, typeof title === "string" ? title : itemWordOf(item, viewer), [found.length === 0 || does ? null : CALM_WORDS.today, waits === null ? null : CALM_WORDS.up, told === null ? null : CALM_WORDS.past], does);
 }
 

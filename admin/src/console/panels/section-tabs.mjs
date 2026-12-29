@@ -38,7 +38,8 @@ export function projectTabs(view) {
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return null;
   // Issue #1363: a roadmap item's page stands under the Roadmap tab, which stays marked there.
-  const at = view.page === "project-roadmap-item" ? "project-roadmap" : view.page;
+  // Issue #1719: and its main under Overview, whose line leads there.
+  const at = view.page === "project-roadmap-item" ? "project-roadmap" : view.page === "project-main" ? "project-home" : view.page;
   // Issue #1328: a project's Views page with no view named draws the one the project opens with, so that one's tab is marked.
   const plain = at === "project-views" && view.query.view === undefined && view.query.proposal === undefined && view.query.form === undefined;
   const asked = plain ? projectViewEntry(view.data?.projectViews ?? null).id : view.query.view ?? null;

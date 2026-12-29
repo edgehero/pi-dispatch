@@ -51,6 +51,34 @@ function partsOf(fault, entries, logins) {
   };
 }
 
+/** What a fault's picture has a line for: the provider or the forge where the fault is of one, else the machine. An automation's own has none. */
+const LANE_OF = Object.freeze({ provider: "provider", forge: "forge", setup: null });
+/** The most lines and runs of a line a picture holds, the newest. */
+const NIGHT_LANES = 4, NIGHT_RUNS = 60;
+/** How long before the first run stopped the picture starts. */
+const NIGHT_BEFORE_MS = 2 * 3600_000;
+/**
+ * Issue #1719: the runs around a fault, `[{ name, runs: [{ at, end }] }]`, the fault's own line first: one that completed, one it stopped or a try. A run that
+ * ended for something else stands in none. Of the ends the worker keeps (`FAULT_LIMITS.ends`), so a long fault's oldest may be gone.
+ */
+function nightOf(state, fault) {
+  const dim = Object.hasOwn(LANE_OF, fault.cause) ? LANE_OF[fault.cause] : "machine";
+  if (dim === null) return [];
+  const lanes = new Map();
+  for (const end of state.ends) {
+    const name = text(end.facts?.[dim]);
+    if (name === null || end.at < fault.since - NIGHT_BEFORE_MS || (fault.closedAt !== null && end.at > fault.closedAt)) continue;
+    const mine = !end.good && end.fault?.group === fault.group && Object.entries(fault.shared).every(([key, value]) => end.facts[key] === value);
+    if (!end.good && !mine) continue;
+    const tried = fault.tries.some((one) => one.run === end.run && end.at >= one.at);
+    if (!lanes.has(name)) lanes.set(name, { name, own: false, runs: [] });
+    const lane = lanes.get(name);
+    lane.own ||= mine;
+    lane.runs.push({ at: end.at, end: end.good ? "good" : tried ? "try" : "stopped" });
+  }
+  return [...lanes.values()].sort((a, b) => Number(b.own) - Number(a.own) || b.runs.length - a.runs.length).slice(0, NIGHT_LANES).map(({ name, runs }) => ({ name, runs: runs.slice(-NIGHT_RUNS) }));
+}
+
 /** The rows of a stored value: the open faults, the oldest first, then the ones that are over, the newest first. */
 export function faultRows(state, { entries = null, logins = null } = {}) {
   const rows = state.faults.map((fault) => {
@@ -58,7 +86,7 @@ export function faultRows(state, { entries = null, logins = null } = {}) {
     return {
       id: fault.id, cause: fault.cause, reason: fault.runs.at(-1)?.reason ?? null, parts: partsOf(fault, entries, logins), since: fault.since, openedAt: fault.openedAt, goodAt: fault.goodAt, again: fault.again,
       said: fault.said, runs: fault.runs, firsts: fault.firsts ?? [], tries: fault.tries, trying: fault.trying, nextTryAt: fault.nextTryAt, doctor: fault.doctor, closedAt: fault.closedAt, closedBy: fault.closedBy,
-      costMicros: n(fault.spent?.micros) ?? 0, attempts: n(fault.spent?.runs) ?? 0, elsewhere: elsewhere.length,
+      costMicros: n(fault.spent?.micros) ?? 0, attempts: n(fault.spent?.runs) ?? 0, elsewhere: elsewhere.length, night: nightOf(state, fault),
     };
   });
   const open = rows.filter((row) => row.closedAt === null).sort((a, b) => a.openedAt - b.openedAt);
@@ -103,12 +131,12 @@ export function faultPlace(fault, { viewer = false } = {}) {
   if (fault.cause === "setup" && p.automation?.name) return p.automation.name;
   return p.host ?? p.provider ?? (p.forge === null ? p.automation?.name ?? GENERIC[fault.cause] : forgeLabel(p.forge));
 }
-/** Which jobs wait, as an operator reads it: "of Fix bugs for GitHub on mini1". */
-export function faultJobs(fault) {
+/** Which jobs wait, as an operator reads it: "of Fix bugs for GitHub on mini1". `short` names an image by its last part, for a title. */
+export function faultJobs(fault, { short = false } = {}) {
   const p = fault.parts;
   return [
     ...(p.automation === null ? [] : [p.automation.name === null ? "of one automation" : `of ${p.automation.name}`]), ...(p.forge === null ? [] : [`for ${forgeLabel(p.forge)}`]),
-    ...(p.provider === null ? (p.key ? ["with one of its keys"] : []) : [`with ${p.provider}${loginWords(p.login)}`]), ...(p.image === null ? [] : [`with the image ${p.image}`]), ...(p.secrets === null ? [] : [`with the secrets profile ${p.secrets}`]),
+    ...(p.provider === null ? (p.key ? ["with one of its keys"] : []) : [`with ${p.provider}${loginWords(p.login)}`]), ...(p.image === null ? [] : [`with the image ${short ? p.image.slice(p.image.lastIndexOf("/") + 1) : p.image}`]), ...(p.secrets === null ? [] : [`with the secrets profile ${p.secrets}`]),
     ...(p.host === null ? [] : [`${p.venue !== null && p.image === null && p.whole !== true ? `in ${p.venue} ` : ""}on ${p.host}`]),
   ].join(" ");
 }

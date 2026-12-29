@@ -1543,23 +1543,13 @@ input.cst-n { width: 76px; }
 .wf-card__end > .wl-open[open] { flex-basis: 100%; justify-items: end; }
 @media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } .wl-move > summary { width: 44px; height: 44px; } }  /* a phone's press, as the bundle's round buttons there */
 
-/* ============ a set of questions (WorkQuestions, #1566): asked at once, answered together ============ */
+/* ============ a set of questions (WorkQuestionsCalm, #1566): asked at once, answered together ============ */
 /* Moved from the card's page style as its page was built. The questions stand across the top with Submit last; a question has its
    choices on the left, numbered, and the picked one explained on the right; Submit lists the answers. */
-.wq-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; margin: 12px 0 16px; padding: 6px; border-radius: 20px; background: var(--surface-2); }
-.wq-step { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 52px; padding: 8px 12px; border-radius: var(--radius-md); color: var(--ink); text-decoration: none; }
-.wq-step[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--parked); }
-.wq-step > span:last-child { display: grid; min-width: 0; font-size: 14px; line-height: 20px; }
-.wq-step small { display: -webkit-box; overflow: hidden; color: var(--ink-muted); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }  /* two lines of what it was answered with; the whole answer stands under Submit */
 .wq-key { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--surface-3); color: var(--ink); font-size: 13px; font-weight: 700; }
-.wq-step .wq-key { border-radius: 50%; }
-.wq-step--done .wq-key { background: var(--parked-tint); color: var(--parked-ink); }
-.wq-ask { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; margin: 12px 0 16px; }
-.wq-ask > div { display: grid; flex: 1 1 340px; gap: 8px; min-width: 0; font-size: 16px; line-height: 24px; }
-.wq-q { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; }
 .wq-pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: stretch; }
 .wq-opts { display: grid; flex: 1 1 280px; gap: 8px; align-content: start; min-width: 0; }
-.wq-opt { position: relative; display: flex; gap: 12px; align-items: flex-start; min-height: 60px; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
+.wq-opt { position: relative; display: flex; gap: 12px; align-items: flex-start; min-height: 44px; padding: 12px 14px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--line-strong); cursor: pointer; }
 .wq-opt > span:last-child { min-width: 0; font-size: 14px; line-height: 20px; }
 .wq-opt em { display: inline-block; margin-left: 8px; padding: 0 8px; border-radius: var(--radius-pill); background: var(--parked-tint); color: var(--parked-ink); font-size: 12px; line-height: 18px; font-style: normal; font-weight: 700; }
 .wq-opt small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
@@ -1592,8 +1582,6 @@ input.cst-n { width: 76px; }
 .wq-done li > span:last-child { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
 .wq-done .ic { display: block; margin-top: 3px; color: var(--ink-muted); }
 .wq-done small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }  /* a line the last review found not true yet */
-.wq-step .wq-key > span + .ic, .wq-step--done .wq-key > span { display: none; }  /* a question's number, and a tick in its place once it counts */
-.wq-step--done .wq-key > span + .ic { display: block; }
 .wq-why--wide { margin: 0 0 4px; gap: 8px; }
 .wq-why ul { display: grid; gap: 8px; min-width: 0; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }  /* what reviews found beside a task's finish line */
 .wq-why li { min-width: 0; }
@@ -1613,11 +1601,41 @@ input.cst-n { width: 76px; }
 .wq-rounds__now { border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--attention-tint); }
 /* What the picked choice means stands beside the choices: the one at the same place in both lists. Without :has a browser shows
    each of them, one under another. A question with nothing picked says what to do there. */
-.wq-whys { display: grid; flex: 1.35 1 320px; min-width: 0; }
-.wq-pair:not(:has(.wq-opt:nth-child(1) :checked)) .wq-whys > .wq-why:nth-child(1), .wq-pair:not(:has(.wq-opt:nth-child(2) :checked)) .wq-whys > .wq-why:nth-child(2), .wq-pair:not(:has(.wq-opt:nth-child(3) :checked)) .wq-whys > .wq-why:nth-child(3), .wq-pair:not(:has(.wq-opt:nth-child(4) :checked)) .wq-whys > .wq-why:nth-child(4), .wq-pair:not(:has(.wq-opt:nth-child(5) :checked)) .wq-whys > .wq-why:nth-child(5) { display: none; }
-.wq-none { align-self: start; padding: 18px 20px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--ink-muted); font-size: 14px; line-height: 20px; }
-.wq-opts:has(:checked) + .wq-whys > .wq-none { display: none; }
-.wq:not(.wq--steps) .wq-one + .wq-one { margin-top: 24px; }  /* without a script every question stands under the one before it */
+.wq-one:not(:has(.wq-opt:nth-child(1) :checked)) .wq-whys > .wq-why:nth-child(1), .wq-one:not(:has(.wq-opt:nth-child(2) :checked)) .wq-whys > .wq-why:nth-child(2), .wq-one:not(:has(.wq-opt:nth-child(3) :checked)) .wq-whys > .wq-why:nth-child(3), .wq-one:not(:has(.wq-opt:nth-child(4) :checked)) .wq-whys > .wq-why:nth-child(4), .wq-one:not(:has(.wq-opt:nth-child(5) :checked)) .wq-whys > .wq-why:nth-child(5) { display: none; }  /* the picked answer alone is explained */
+.wq-one:has(.wq-opts :checked) .wq-none { display: none; }
+.wq-one:not(:has([value="_words"]:checked, [value="own"]:checked)) .wq-own { display: none; }  /* the box for words, while its answer is picked */
+.wq-own { display: grid; gap: 4px; margin-top: 8px; }
+.wq-one { display: grid; gap: 14px; min-width: 0; margin-top: 18px; }
+.wq-one.rq-2 { gap: 22px; margin-top: 0; }
+.wq-one.rq-2 .ny__acts + .ny__s, .rq .wq-rounds + .ny__s { margin-top: 12px; }
+.wq-r .wq-why { gap: 8px; padding: 0; background: none; font-size: 14.5px; }
+.rq .wq-r .wq-why p, .rq .wq-r .wq-none p, .rq .wq-r .wq-why h3 { margin: 0; }
+.wq-r .wq-opt > span { display: block; }
+.rq-2 .wq-opt.wq-opt em { display: inline-block; margin-left: 8px; }  /* here the answer that pi suggests says so itself: why stands under it, and goes as another is picked */
+.wq-by { margin-top: 12px; }
+.wq-b.wq-b { grid-template-columns: minmax(0, 720px); }
+.rq-s { display: grid; gap: 6px; font-size: 14.5px; line-height: 22px; }
+.rq-s p { margin: 0; }
+.qs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 6px; border-radius: 18px; background: var(--surface-2); list-style: none; }
+.qs a { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: center; height: 100%; padding: 9px 12px; border-radius: 13px; color: var(--ink); font-size: 14px; line-height: 19px; text-decoration: none; }
+.qs i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line-strong); font-size: 13px; font-style: normal; font-weight: 700; }
+.qs a > span { min-width: 0; }
+.qs b { display: block; }
+.qs small { display: -webkit-box; overflow: hidden; color: var(--ink-muted); font-size: 13px; line-height: 17px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }  /* two lines of an answer; the last step has it whole */
+.qs--on a, .qs a[aria-current] { background: var(--surface); box-shadow: inset 0 0 0 2px var(--parked); }
+.qs--on i, .qs a[aria-current] i { background: var(--parked); color: var(--on-parked); box-shadow: none; }
+.qs--ok i, .qs .wq-step--done i { background: var(--ok); color: var(--surface); box-shadow: none; }
+.wq-step i > span + .ic, .wq-step--done i > span { display: none; }  /* a question's number, and a tick in its place once it counts */
+.wq-step--done i > span + .ic { display: block; }
+.pk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 18px; border-radius: 18px; background: var(--surface-2); font-size: 14.5px; line-height: 21px; }
+.pk > span { flex: 1; min-width: 220px; }
+.pk > [data-slot-here] { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.qck { margin: 0; padding: 0; list-style: none; }
+.qck li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.qck li > span { min-width: 0; overflow-wrap: anywhere; }
+.qck b { display: block; color: var(--ink); font-size: 15px; white-space: pre-line; }
+.qck .btn { flex: none; }
+.wq:not(.wq--steps) .wq-one + .wq-one { margin-top: 32px; }  /* without a script every question stands under the one before it */
 .wq .ny__acts { margin-top: 16px; }
 /* Spend's views (issue #1361): what was paid by day, the split's bars, the machines' hours. A chart is an svg as wide as its card, its
    heights in pixels, so no page writes a style of its own. */
@@ -1699,9 +1717,11 @@ input.cst-n { width: 76px; }
 .wdc:not(:has(.wdc-list [value="1"]:checked)) .wdc-whys > .wq-why:nth-child(1), .wdc:not(:has(.wdc-list [value="2"]:checked)) .wdc-whys > .wq-why:nth-child(2), .wdc:not(:has(.wdc-list [value="3"]:checked)) .wdc-whys > .wq-why:nth-child(3), .wdc:not(:has(.wdc-list [value="4"]:checked)) .wdc-whys > .wq-why:nth-child(4), .wdc:not(:has(.wdc-list [value="5"]:checked)) .wdc-whys > .wq-why:nth-child(5), .wdc:not(:has(.wdc-list [value="6"]:checked)) .wdc-whys > .wq-why:nth-child(6), .wdc:not(:has(.wdc-list [value="7"]:checked)) .wdc-whys > .wq-why:nth-child(7), .wdc:not(:has(.wdc-list [value="8"]:checked)) .wdc-whys > .wq-why:nth-child(8), .wdc:not(:has(.wdc-list [value="9"]:checked)) .wdc-whys > .wq-why:nth-child(9), .wdc:not(:has(.wdc-list [value="10"]:checked)) .wdc-whys > .wq-why:nth-child(10), .wdc:not(:has(.wdc-list [value="11"]:checked)) .wdc-whys > .wq-why:nth-child(11), .wdc:not(:has(.wdc-list [value="12"]:checked)) .wdc-whys > .wq-why:nth-child(12), .wdc:not(:has(.wdc-list [value="13"]:checked)) .wdc-whys > .wq-why:nth-child(13), .wdc:not(:has(.wdc-list [value="14"]:checked)) .wdc-whys > .wq-why:nth-child(14), .wdc:not(:has(.wdc-list [value="15"]:checked)) .wdc-whys > .wq-why:nth-child(15), .wdc:not(:has(.wdc-list [value="16"]:checked)) .wdc-whys > .wq-why:nth-child(16), .wdc:not(:has(.wdc-list [value="17"]:checked)) .wdc-whys > .wq-why:nth-child(17), .wdc:not(:has(.wdc-list [value="18"]:checked)) .wdc-whys > .wq-why:nth-child(18), .wdc:not(:has(.wdc-list [value="19"]:checked)) .wdc-whys > .wq-why:nth-child(19), .wdc:not(:has(.wdc-list [value="20"]:checked)) .wdc-whys > .wq-why:nth-child(20) { display: none; }
 /* end of a goal's decisions */
 .wq-steps { scroll-margin-block: 12px; }
+.wq-q { font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -0.01em; }  /* a goal's decision and This week say theirs with it too */
+.wq .wq-q { margin: 0; font-size: 26px; line-height: 32px; font-weight: 800; letter-spacing: -.01em; text-wrap: balance; }
 .wq-q { scroll-margin-block: 12px 220px; }  /* a step that opens brings the questions across the top and its heading into the window, its first choice in sight and clear of a phone's tab bar */
 .wq-q:focus { outline: none; }  /* a question's heading takes the focus as its step opens, for a screen reader; it is no control */
-@media (max-width: 760px) { .wq-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+@media (max-width: 760px) { .qs { grid-auto-flow: row; gap: 2px; } .qs a { padding: 7px 10px; } .wq-why dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }
 /* Fleet's machines, what is in line, the jobs and the venues (issue #1361). Names here are a person's: a machine's description,
    a label and a task's title wrap in their card, whole words first. */
 .mc { display: grid; gap: 10px; align-content: start; min-width: 0; padding: 18px; border-radius: var(--radius-lg); background: var(--surface); overflow-wrap: anywhere; }
@@ -2701,7 +2721,8 @@ button.link { padding: 0; background: none; font-size: inherit; }
   .rq-6 { order: 6; }
   .rq { display: flex; flex-direction: column; gap: 18px; }
   .rq-h, .rq-q { order: 0; }
-  .rq-q { font-size: 22px; line-height: 27px; }
+  .rq-q, .wq .wq-q { font-size: 22px; line-height: 27px; }
+  .rq--set .wq-one .rq-3 { display: block; }
   .rq-all { display: flex; align-items: center; justify-content: space-between; gap: 12px; order: 7; padding-top: 14px; border-top: 1px solid var(--line); color: var(--ink); font-size: 14.5px; line-height: 20px; font-weight: 600; text-decoration: none; }
   .nq .rq-3, .nq .rq-5, .nq .rq-6 { display: none; }
   .rq--do .rq-3 { order: 1; }
@@ -3469,4 +3490,39 @@ a.pn__n:hover { text-decoration: underline; }
   .hrl-p { display: inline; }
   .hrl-t { font-size: 12px; }
   .hrl-x text:nth-child(even) { display: none; }
+}
+/* what a list keeps behind its last line (#1719) */
+.cl-d > summary { cursor: pointer; padding-top: 10px; list-style: none; text-decoration: underline; text-underline-offset: 3px; }
+.cl-d > summary::-webkit-details-marker { display: none; }
+.cl-d > .cl { margin-top: 8px; border-top: 1px solid var(--line); }
+.rq-2 > h3:not(:first-child) { margin-top: 20px; }  /* what happens without an answer, under it (#1719) */
+.rq-2 .banner + form { margin-top: 12px; }
+.rq-3 .diff + .diff { margin-top: 10px; }  /* a change to several files (#1719) */
+.cl a > .wf-ptag:has(> .rsum__name) { max-width: 42%; }
+
+/* ============ main of a project (WorkAfterMergeCalm, #1719): its merges as a line in time, and a small table in a request ============ */
+.mln { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 6px 0 0; padding: 0; list-style: none; }
+.mln li { position: relative; display: grid; align-content: start; gap: 2px; min-width: 0; padding-right: 18px; font-size: 14px; line-height: 19px; overflow-wrap: anywhere; }
+.mln li > i { position: relative; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 8px; border-radius: 50%; background: var(--surface-3); color: var(--ink-muted); }
+.mln li:not(:last-child)::before { content: ""; position: absolute; top: 16px; left: 34px; right: 0; border-top: 2px solid var(--line-strong); }
+.mln a { color: var(--ink); text-decoration: none; }
+.mln a[href]:hover b { text-decoration: underline; }
+.mln b { display: block; font-weight: 700; }
+.mln a > span { display: block; }
+.mln small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.mln .mln--no > i { background: var(--surface-3); }
+.mln .mln--ok > i { background: var(--ok); color: var(--surface); }
+.mln .mln--bad > i { background: var(--failed); color: var(--surface); }
+.mln--bad small { color: var(--failed); font-weight: 600; }
+.mln .mln--to > i { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.mln .mln--bad:not(:last-child)::before, .mln .mln--bad ~ li:not(:last-child)::before { border-top-style: dashed; }
+.rqt { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.rqt th { padding: 0 12px 6px 0; color: var(--ink-muted); font-size: 13px; font-weight: 500; text-align: left; overflow-wrap: normal; }  /* a heading is our own word, so its column is as wide as it */
+.rqt td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .mln { grid-auto-flow: row; }
+  .mln li { grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; padding: 0 0 14px; }
+  .mln li > i { grid-row: 1 / 3; margin: 0; }
+  .mln li:not(:last-child)::before { top: 34px; bottom: 0; left: 16px; right: auto; border-top: 0; border-left: 2px solid var(--line-strong); }
+  .mln .mln--bad:not(:last-child)::before, .mln .mln--bad ~ li:not(:last-child)::before { border-left-style: dashed; }
 }

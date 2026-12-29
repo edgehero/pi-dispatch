@@ -2,7 +2,7 @@ import { FINISH, finishGot } from "./finish-goldens.mjs";
 import { REVIEWED, REVIEWED_FINDINGS, TASKS_NOW, tasksSnapshot } from "./task-goldens.mjs";
 import { drawTask, followedTask, gh, recordOf, run, taskFleet } from "./task-page-goldens.mjs";
 
-// How a task ends (issue #1568, the WorkQuestions card's `p-wq-end`): the card's own story, a review that found the same three things
+// How a task ends (issue #1568, the WorkQuestionsCalm card's `p-wqc-end`): the card's own story, a review that found the same three things
 // again; three rounds for failed checks; what is offered at the task's limit, on a conflict and beside a security finding; and what each
 // answer leaves: asked for, under way, over with something left, ready to merge as it is, closing, and refused by the forge.
 
