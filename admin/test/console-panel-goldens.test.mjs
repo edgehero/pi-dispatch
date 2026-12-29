@@ -182,7 +182,7 @@ test("the confirm states: the slot open right after the wrapper of the card that
     "confirm-preview-cancel-queued": ["p-wjc-qall", "build3 has no free job slot"],
     "confirm-refused-started": ["p-wjc-qall", "started since the preview; nothing was changed"],
     // Issue #1293 (PR 5): a generated webhook secret, shown once with Copy, as the script draws it.
-    "confirm-secret-shown": ["p-connection-problems", '<div data-secret-shown="" role="status"><div class="cmd"><code>'],
+    "confirm-secret-shown": ["p-wcc-look", '<div data-secret-shown="" role="status"><div class="cmd"><code>'],
   };
   for (const [state, [panel, shows]] of Object.entries(want)) {
     const page = pages[`${state}.operator`];

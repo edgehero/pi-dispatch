@@ -2192,18 +2192,20 @@ MAP_PAGES = [
     ("Models in full", "/spend/models/all", [], "System &gt; Spend &gt; Models &gt; Every model", "WorkModels"),
     ("A model pool", "/spend/models/pool", [], "System &gt; Spend &gt; Models &gt; a pool", "WorkPool"),
     ("Change models", "/spend/models/edit", [], "System &gt; Spend &gt; Models &gt; Change", "WorkModelsEditCalm"),
-    ("Settings", "/settings", ["/config"], "System &gt; Settings &gt; General", "WorkSettings"),
+    ("Settings", "/settings", ["/config"], "System &gt; Settings", "WorkSettingsCalm"),
     ("Defaults for every job", "/settings/defaults", [], "System &gt; Settings &gt; Defaults for every job", "WorkDefaultsCalm"),
     ("Secrets", "/settings/secrets", ["/config/secrets"], "System &gt; Settings &gt; Secrets", "WorkSecretsCalm"),
-    ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsEdit"),
-    ("Notifications", "/settings/notifications", [], "System &gt; Settings &gt; Notifications", "WorkSettings"),
-    ("Integrations", "/settings/integrations", [], "System &gt; Settings &gt; Integrations", "WorkSettings, WorkIntegrations"),
-    ("What jobs hold", "/settings/credentials", [], "System &gt; Settings &gt; What jobs hold", "WorkCredentials"),
+    ("Connections", "/settings/connections", ["/config/connections"], "System &gt; Settings &gt; Connections", "WorkConnectionsCalm"),
+    ("Subscriptions", "/settings/connections/subscriptions", [], "System &gt; Settings &gt; Connections &gt; Subscriptions", "WorkLoginsCalm"),
+    ("MCP servers", "/settings/connections/mcp", [], "System &gt; Settings &gt; Connections &gt; MCP servers", "WorkMcpSignInCalm"),
+    ("Notifications", "/settings/notifications", [], "System &gt; Settings &gt; Notifications", "WorkSettingsCalm"),
+    ("Integrations", "/settings/integrations", [], "System &gt; Settings &gt; Integrations", "WorkIntegrations"),
+    ("What jobs hold", "/settings/credentials", [], "System &gt; Settings &gt; What jobs hold", "WorkCredentialsCalm"),
     ("Access", "/settings/access", ["/config/devices"], "System &gt; Settings &gt; Access", "WorkAccessCalm, WorkSignIn"),
     ("Audit log", "/settings/audit", ["/audit"], "System &gt; Settings &gt; Audit log", "WorkAuditLogCalm"),
     ("Updates", "/settings/updates", ["/config/updates"], "System &gt; Settings &gt; Updates", "WorkUpdatesCalm"),
-    ("Backup", "/settings/backup", [], "System &gt; Settings &gt; Backup", "WorkSettings"),
-    ("Assistant", "/chat", [], "Ask pi", "WorkAssistantPage"),
+    ("Backup", "/settings/backup", [], "System &gt; Settings &gt; Backup", "WorkSettingsCalm"),
+    ("Ask pi", "/chat", [], "Ask pi", "WorkAssistantCalm"),
 ]
 # `/parked/rules` is drawn on WorkTaskCalm (its Answer rule). `/system` has its card, but the page is built from it in #1360,
 # and holds the overview's machinery as it was until then (#1356).
@@ -2244,7 +2246,7 @@ def map_page():
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomationsCalm, WorkAutomationCalm, WorkAutomationNewCalm"),
            ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleetCalm, WorkJobsCalm, WorkHostCalm"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpendCalm, WorkModels"),
-           ("Settings", "System > Settings", "general, defaults, secrets, access, what jobs hold, integrations: WorkSettings, WorkDefaultsCalm, WorkSecretsCalm, WorkAccessCalm, WorkCredentials, WorkIntegrations"),
+           ("Settings", "System > Settings", "general, defaults, secrets, access, what jobs hold, integrations: WorkSettingsCalm, WorkDefaultsCalm, WorkSecretsCalm, WorkAccessCalm, WorkCredentialsCalm, WorkIntegrations"),
            ("Sign in, errors", "Sign in", "sign-in and its one-time link stay outside the shell; a 404 keeps the sidebar: WorkSignIn"),
            ("Fleet chat", "Ask pi (Assistant)", "same powers; most changes wait for Confirm: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
@@ -2533,7 +2535,7 @@ README = {
 **How a person uses it.**
 - **What is going on?** pi answers in two sentences, lists the tasks that need the person, and offers the next action.
 - **Under an answer** stands one line: what it read, its cost and its time. It opens to the tool calls and the thought. **words from outside** marks text a run or an issue brought in.
-- **Sidebar, Overlay, Page** switch how it stands: WorkAssistantPage draws the other two. **About** names the page it was asked on, and can be taken off.
+- **Sidebar, Overlay, Page** switch how it stands. WorkAssistantCalm is its own page. **About** names the page it was asked on, and can be taken off.
 - **Every Monday, update the dependencies in billing.** pi drafts an automation: when, where, what pi does, its limit, its first run and what it writes. The button fills New automation, where the person saves it. Every other kind of card is on WorkAssistantChanges.
 - **What a council may decide** (#1242): "let the council decide roadmap moves on api" widens its mandate, so a card shows what it adds and waits for **Confirm**; "stop it deciding raises on web" narrows it, so it applies at once, with **Undo**. No tool adds security, or money over a cap. "Write down for api that I decide anything customers pay for" drafts the person's decision notes on the same card, with the text in full; they are theirs once confirmed.
 - **Try** suggests questions. The foot says most changes wait for Confirm, and that what an agent may do alone it does at once (the owner, 24 Dec: each action keeps its mark).

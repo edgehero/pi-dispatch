@@ -83,18 +83,13 @@ export function dockWaitingHtml(n) {
 }
 
 /**
- * The Assistant's head (the WorkAssistant card), over the dock and its own page alike: its name and state (`stateLineTree`: the word,
- * and today's money against its day hold; empty and hidden for a state not read, never a guess), how it is shown, New, and Close where
- * it can be closed. On its own page Sidebar and Overlay lead back to the page the person came from, with the Assistant so (`script.mjs`).
+ * The dock's head (the WorkAssistant card): its name and state (`stateLineTree`: the word, and today's money against its day hold; empty
+ * and hidden for a state not read, never a guess), how it is shown, New, and Close. Its own page has none (issue #1717): there the state,
+ * the money and how it is shown stand in the card beside the talk.
  */
-export function chatDockHeadHtml({ state = null, mode = null, page = false, modes = true } = {}) {
-  const pressed = (on) => html` aria-pressed="${on ? "true" : "false"}"`;
-  const way = (m, label) => (page ? html`<button type="button" data-chat-go="${m}"${pressed(false)}>${label}</button>` : html`<button type="button" data-chat-mode="${m}"${pressed(mode === m)}>${label}</button>`);
-  const here = page ? html`<button type="button"${pressed(true)}>Page</button>` : html`<a href="/chat" data-chat-page-link>Page</a>`;
-  const fresh = page
-    ? html`<a class="btn btn--sm btn--ghost" href="/chat" aria-label="New conversation">${ui.icon("plus", { size: "sm" })}New</a>`
-    : html`<button type="button" class="btn btn--sm btn--ghost" data-chat-new aria-label="New conversation">${ui.icon("plus", { size: "sm" })}New</button>`;
-  return html`<div class="as-h"><span class="wf-pi" aria-hidden="true">pi</span><div><h2 class="as-name">Assistant</h2>${treeHtml(stateLineTree(state))}</div>${page ? null : html`<button type="button" class="roundbtn wf-x" data-chat-mode="closed" aria-label="Close the Assistant" title="Close">${ui.icon("failed", { size: "sm" })}</button>`}</div><div class="as-bar">${modes ? html`<span class="seg as-modes" role="group" aria-label="Show the Assistant as">${way("open", "Sidebar")}${way("overlay", "Overlay")}${here}</span>` : null}${fresh}</div>`;
+export function chatDockHeadHtml({ state = null, mode = null } = {}) {
+  const way = (m, label) => html`<button type="button" data-chat-mode="${m}" aria-pressed="${mode === m ? "true" : "false"}">${label}</button>`;
+  return html`<div class="as-h"><span class="wf-pi" aria-hidden="true">pi</span><div><h2 class="as-name">Assistant</h2>${treeHtml(stateLineTree(state))}</div><button type="button" class="roundbtn wf-x" data-chat-mode="closed" aria-label="Close the Assistant" title="Close">${ui.icon("failed", { size: "sm" })}</button></div><div class="as-bar"><span class="seg as-modes" role="group" aria-label="Show the Assistant as">${way("open", "Sidebar")}${way("overlay", "Overlay")}<a href="/chat" data-chat-page-link>Page</a></span><button type="button" class="btn btn--sm btn--ghost" data-chat-new aria-label="New conversation">${ui.icon("plus", { size: "sm" })}New</button></div>`;
 }
 
 /** The dock's frame, in its mode; the bundle fills `[data-chat-dock-body]`. `about` is the page it is docked on. */

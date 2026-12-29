@@ -265,6 +265,7 @@ import { effectiveCostCapMicros, optionalUsdMicros } from "./money.mjs";
 import { turnsAsNumber } from "./no-limit.mjs";
 import { makeOnFailure } from "./on-failure.mjs";
 import { makeNeedsPerson, makeOnNeedsPerson } from "./needs-person.mjs";
+import { NOTIFY_SWITCH_VERSION, heldToSwitch } from "./notify-switch.mjs";
 import { askedEventOf, openedNeedOf } from "./needs-person-events.mjs";
 import { makeHookRunsPublisher } from "./hook-runs.mjs";
 import { makeWaitChecker } from "./wait-check.mjs";
@@ -4032,6 +4033,8 @@ export async function startWorker(
 		// windows file, the triggers file and a queued job's data, integers, on `limitsVersion`'s model: only doctor reads
 		// them, to name a peer that would defer (or, from before these fields, misread) what this host's files now need.
 		settingsVersion: SETTINGS_VERSION,
+		// Issue #1717: that its scripts hear the two switches for the whole deployment, so the console can name a machine whose do not.
+		notifySwitch: NOTIFY_SWITCH_VERSION,
 		pauseWindowsVersion: PAUSE_WINDOWS_VERSION,
 		triggersVersion: TRIGGERS_FILE_VERSION,
 		jobDataVersion: JOB_DATA_VERSION,
@@ -4769,8 +4772,9 @@ export async function startWorker(
 	// path and divergent only under an injected one, which is exactly where the difference would hide.
 	const hookRuns = config.onFailure ? makeHookRunsPublisher({ redis, name: config.workerName, now, log }) : null;
 	if (hookRuns) extraClosers.push(hookRuns);
+	// Issue #1717: each held to its switch for the whole deployment, read where the script would run.
 	const onFailure = config.onFailure
-		? makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish, realExecutablePath: scriptGate(realExecutable) })
+		? heldToSwitch({ redis, kind: "failure", log, fire: makeOnFailure({ command: config.onFailure, timeoutMs: config.onFailureTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: hookRuns.publish, realExecutablePath: scriptGate(realExecutable) }) })
 		: null;
 	// Issue #1326 (INT-ON-NEEDS-PERSON-HOOK-CONTRACT): its twin for what waits for a person, built only where it is set, with a history of
 	// its own. A request that a council may still answer is held until the council left it to its person.
@@ -4779,7 +4783,7 @@ export async function startWorker(
 	const needsCouncils = needsRuns ? makeCouncilStore({ redis, now }) : null;
 	const needsPerson = needsRuns ? makeNeedsPerson({
 		redis, now, log,
-		fire: makeOnNeedsPerson({ command: config.onNeedsPerson, timeoutMs: config.onNeedsPersonTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: needsRuns.publish, realExecutablePath: scriptGate(realExecutable) }),
+		fire: heldToSwitch({ redis, kind: "needs", log, fire: makeOnNeedsPerson({ command: config.onNeedsPerson, timeoutMs: config.onNeedsPersonTimeoutMs, host: config.workerName ?? "", hostEnv: env, log, publish: needsRuns.publish, realExecutablePath: scriptGate(realExecutable) }) }),
 		council: async (id) => (await needsCouncils.stored(id)) ?? null,
 		open: async ({ kind, id, generation }) => {
 			const got = await (kind === "approval" ? approvalStore : questionStore).read(id);

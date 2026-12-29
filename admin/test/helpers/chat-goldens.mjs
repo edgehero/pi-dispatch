@@ -1,6 +1,6 @@
 /**
  * Issue #1191: the fleet chat's page (`/chat`), drawn by the production page table over a canned chat service: the
- * WorkAssistantPage card's conversation (a question about the fixture's parked run gh-2f6a, the run's question read and labelled
+ * WorkAssistantCalm card's conversation (a question about the fixture's parked run gh-2f6a, the run's question read and labelled
  * as text from outside, and a resume of labeler waiting for the person's confirm), a conversation in which the fleet
  * chat paused a resident alone, a new one, and the states the page says instead of a running fleet chat.
  */
@@ -358,7 +358,7 @@ export const CHAT_DRAW = Object.freeze({
   "chat-council-read-only.operator": () => draw(`conv=${CHAT_COUNCIL_CONV.id}`, { readOnly: true }),
   // A new conversation, the first.
   "chat-new.operator": () => draw("", { chat: chatService({ conversations: [] }) }),
-  // The WorkAssistantPage card's states: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
+  // The WorkAssistantCalm card's states: the fleet switch stopped it, its day hold is spent, none is declared, no Valkey client.
   "chat-fleet-paused.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: chatService({ state: { running: false, state: "fleet-paused", name: "fleet-chat", sentence: "everything is paused, and the Assistant with it: resume everything from Fleet", entry: ENTRY } }) }),
   "chat-spent.operator": () => draw("", { chat: chatService({ state: { running: false, state: "spent", name: "fleet-chat", sentence: "the Assistant's day hold is spent: it answers again after 00:00 UTC", entry: ENTRY } }) }),
   "chat-none.operator": () => draw("", { declared: false, chat: chatService({ state: { running: false, state: "none", sentence: "this deployment has no Assistant yet: switch it on from its page" }, conversations: [] }) }),
@@ -369,7 +369,7 @@ export const CHAT_DRAW = Object.freeze({
   "chat-unread.operator": () => draw(`conv=${CHAT_CONV.id}`, { chat: { ...chatService(), conversation: async () => { throw new Error("valkey did not answer"); } } }),
   "chat-missing.operator": () => draw("conv=c00000000000notyours"),
   "chat-read-only.operator": () => draw(`conv=${CHAT_CONV.id}`, { readOnly: true }),
-  // The dock (WorkAssistant, WorkAssistantPage's rail and overlay) beside an ordinary page, over it, closed to its rail, and on a
+  // The dock (WorkAssistant, WorkAssistantCalm's rail and overlay) beside an ordinary page, over it, closed to its rail, and on a
   // console that takes no changes (its cards say so).
   "dock-open.operator": () => dock("open"),
   "dock-overlay.operator": () => dock("overlay"),

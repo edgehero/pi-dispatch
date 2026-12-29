@@ -194,6 +194,8 @@ model-checks-save: changed what the doctor asks about models
 model-pool-check: checked a pool of models
 model-pool-edit: changed a pool of models
 model-role-edit: changed the models of a role
+notify-off: switched off what is told %|switched off a message
+notify-on: switched on what is told %|switched on a message
 package-adopt: adopted %|adopted an update
 package-canary: tried % in one job|tried an update in one job
 package-undo: went back on %|went back on an update
@@ -367,6 +369,8 @@ const PREVIEW_CANCELLED = "cancelled a preview";
 
 const RUN_TARGET_RE = /^[A-Za-z0-9._:-]{8,200}$/;
 const NAME_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9@._ -]{0,63}$/;
+/** The two messages of the deployment (issue #1717), by the word their switch is kept under. */
+const TOLD = Object.freeze({ needs: "when something needs you", failure: "when a job fails" });
 const RUN_KINDS = new Set(["cancel-active", "run-fork", "run-rerun", "steer", "steer-withdraw", "parked-answer"]);
 
 /** The base form of each verb the tables start with, for a row that was refused or failed: "tried to restart the worker, and was refused". */
@@ -380,6 +384,7 @@ export function auditTried(phrase) {
 export function auditTargetWords(kind, target) {
   if (typeof target !== "string" || target === "") return null;
   if (RUN_KINDS.has(kind)) return RUN_TARGET_RE.test(target) ? html`<a class="link" href="${hrefOf("run", { id: target })}">a run</a>${kind === "run-rerun" ? " again" : null}` : null;
+  if (kind === "notify-off" || kind === "notify-on") return Object.hasOwn(TOLD, target) ? TOLD[target] : null;
   const item = /^(?:github|gitlab|forgejo|azure):(?:[^#!]*\/)?([^/#!]+)([#!])\d+$/.exec(target);
   if (item) return `${item[2] === "!" ? "a change" : "an issue"} of ${item[1]}`;
   const prefixed = /^(?:roadmap|roadmap-list|project-view):([A-Za-z0-9._-]{1,64})$/.exec(target);

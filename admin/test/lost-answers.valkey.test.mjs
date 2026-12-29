@@ -18,6 +18,8 @@ import { FOLLOW_UP_ASK_ACTIONS } from "../src/console/follow-up-ask-actions.mjs"
 import { PAUSE_ACTIONS } from "../src/console/pause-actions.mjs";
 import { SETTLED_ACTIONS } from "../src/console/settled-actions.mjs";
 import { FAULT_ACTIONS } from "../src/console/fault-actions.mjs";
+import { NOTIFY_ACTIONS } from "../src/console/notify-actions.mjs";
+import { NOTIFY_OFF_KEY } from "@edgehero/pi-dispatch/notify-switch";
 import { TASK_DRAFT_ACTIONS } from "../src/console/task-draft-actions.mjs";
 import { FAULTS_KEY, makeFaultStore } from "@edgehero/pi-dispatch/fault-store";
 import { createFleetReader } from "../src/read-model.mjs";
@@ -33,7 +35,7 @@ const NOW = Date.now();
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const stoppedAt = (frozen) => Promise.race([frozen.then(() => "stopped"), sleep(1500).then(() => "never sent")]);
 const NOTHING = { unreachable: true };
-const ACTIONS = new Map([...DECISION_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...PAUSE_ACTIONS, ...SETTLED_ACTIONS, ...TASK_DRAFT_ACTIONS].map((action) => [action.name, action]));
+const ACTIONS = new Map([...DECISION_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...NOTIFY_ACTIONS, ...PAUSE_ACTIONS, ...SETTLED_ACTIONS, ...TASK_DRAFT_ACTIONS].map((action) => [action.name, action]));
 const maybe = (what, done, asked, next) => `${what} may or may not have been ${done}: ${asked} was asked for and Valkey did not answer. ${next}`;
 
 /** A command whose key holds `part`, and a store's script over it: the write as it leaves. */
@@ -120,6 +122,10 @@ const CASES = [
       assert.equal(kept.settled?.length, 1, JSON.stringify(kept));
       return { payload: { project: s.tag, id: kept.settled[0].id }, key, write: evalOn(key), read: commandOn("get", key), stands: async () => (await s.redis.get(key)) === null };
     },
+  },
+  {
+    name: "notify-off", noRead: true, said: maybe("The switch", "turned off", "it", "Read the page again before you press it once more."),
+    make: async (s) => ({ payload: { kind: "failure" }, key: NOTIFY_OFF_KEY, write: commandOn("hset", NOTIFY_OFF_KEY), stands: async () => (await s.redis.hexists(NOTIFY_OFF_KEY, "failure")) === 1 }),
   },
   pauseCase("question-keep", "keep", "asked to wait longer"),
   pauseCase("question-free", "free", "asked to close"),

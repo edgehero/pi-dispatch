@@ -1,5 +1,5 @@
 /**
- * Four logins of three providers on two machines, as their workers publish them (issues #1605 and #1606): the WorkLogins card's own, with
+ * Four logins of three providers on two machines, as their workers publish them (issues #1605 and #1606): the WorkLoginsCalm card's own, with
  * an included credit each where the plan has one. `change` alters the published status before it is read, as a test needs it. Every
  * number is made up; nothing here is an account.
  */

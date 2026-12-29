@@ -15,7 +15,7 @@ import "./chat-zod.mjs";
 import { AbstractChat, DefaultChatTransport } from "ai";
 import { CHAT_LEFT_NOTE, CHAT_VIEWS_DRAWN, answerAskedBy, answerNoteText, askStates, confirmedKeys, messageView, proposalLine, settledCards, waitingWords, cardKey } from "./chat-parts.mjs";
 import { h, treeNode } from "./chat-tree.mjs";
-import { conversationTree, convTree, messageTree, stateLineTree } from "./chat-view.mjs";
+import { conversationTree, convsTree, messageTree, stateLineTree, todayTree } from "./chat-view.mjs";
 
 /** The SDK's chat state, kept as plain arrays, which tells the page to draw again on every change. */
 class PageState {
@@ -127,7 +127,8 @@ export function setDockWaiting(n, doc = typeof document === "undefined" ? null :
 /** The state under the Assistant's name (issue #1292), drawn again from a state the bundle read; hidden for one it could not read, never the last one kept. */
 export function setDockState(state, doc = typeof document === "undefined" ? null : document) {
   const target = doc?.querySelector("[data-chat-state]");
-  target?.replaceWith(treeNode(stateLineTree(state), doc));
+  target?.replaceWith(treeNode(stateLineTree(state, { money: target.getAttribute("data-chat-state") !== "word" }), doc));
+  doc?.querySelector("[data-chat-today]")?.replaceWith(treeNode(todayTree(state), doc));
 }
 
 /**
@@ -604,9 +605,10 @@ async function refreshList(list, convOf, request) {
   const conversations = got.body?.conversations;
   if (!got.ok || !Array.isArray(conversations)) return;
   const current = convOf();
-  const items = conversations.map((c) => {
-    return treeNode(convTree(c, { here: current, now: Date.now() }), document);
-  });
+  const items = convsTree(conversations, { here: current, now: Date.now() }).map((n) => treeNode(n, document));
+  // A person who opened the rest keeps it open.
+  const more = items.find((n) => n.localName === "details");
+  if (more && target.querySelector("details")?.open) more.open = true;
   target.replaceChildren(...items);
   // The "no conversations yet" line goes once there is one.
   if (items.length > 0) for (const note of list.querySelectorAll("[data-chat-convs-empty]")) note.remove();

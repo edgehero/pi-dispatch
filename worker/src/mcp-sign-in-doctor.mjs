@@ -3,7 +3,7 @@
 
 import { MCP_AUTH_WORDS } from "./mcp-sign-in-view.mjs";
 
-const login = (server) => `sign in on the console's Connections page, or run \`pi-dispatch mcp login ${server}\` on this host: docs/mcp.md`;
+const login = (server) => `sign in on the console's MCP servers page, or run \`pi-dispatch mcp login ${server}\` on this host: docs/mcp.md`;
 
 /**
  * One line per server of mcp.json with a `signIn`, and one per sign-in this host still keeps for a server it no longer signs in

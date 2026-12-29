@@ -1,6 +1,6 @@
 /**
- * Settings > Integrations (issue #1323 on #1362's page, the WorkSettings and WorkIntegrations cards): the outside tools this release
- * knows, each added in one Confirm, and the MCP server of one's own that Connections takes (the WorkConnectionsEdit card).
+ * Settings > Integrations (issue #1323 on #1362's page, the WorkSettingsCalm and WorkIntegrations cards): the outside tools this release
+ * knows, each added in one Confirm, and the MCP server of one's own that Connections takes (the WorkConnectionsCalm card).
  *
  * WHAT IS THERE is read from this console's own machine (`readOverlayMcpView`): each machine keeps its own list, and an add writes them
  * all. So a tool says "added here", never "on every machine", and its change says machine by machine what it finds.
@@ -13,7 +13,7 @@ import { integrationCatalogue } from "../integration-actions.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { canAct, deploymentUnread, settingHosts, triggerNameAt } from "./common.mjs";
-import { acts, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
+import { acts, filesRead, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { fold, says } from "./machine-parts.mjs";
 
 export const INTEGRATIONS_WORDS = Object.freeze({
@@ -31,12 +31,21 @@ const serversOf = (view) => { const mcp = view.data?.connections?.mcp ?? null; r
 const hostName = (server) => { try { return new URL(`https://${server.where}`).hostname; } catch { return null; } };
 const sample = "https://example.com/mcp";
 
-/** The automations that name one of a tool's two names, as links; null where the triggers were not read. */
-export function usersOf(view, names) {
-  const read = view.data?.snapshot?.triggers;
-  if (!read || read.unreadable || !Array.isArray(read.triggers)) return null;
-  return read.triggers.map((t, i) => ({ i: Number.isSafeInteger(t?.index) ? t.index : i, mcp: list(t?.mcp) })).filter(({ mcp }) => names.some((n) => mcp.includes(n))).map(({ i }) => html`<a class="link" href="${hrefOf("trigger", { index: i })}">${triggerNameAt(view, i, `trigger ${i + 1}`)}</a>`);
+/** The positions of the automations that name one of a tool's two names; null where the triggers were not read, and for an agent, whose copy leaves an automation's servers out. */
+export function usersAt(view, names) {
+  const read = filesRead(view)?.triggers;
+  // A file that is not there names no server, and that is its answer.
+  if (view.role !== "agent" && (read?.missing || read?.unset)) return [];
+  if (view.role === "agent" || !read || read.unreadable || !Array.isArray(read.triggers)) return null;
+  return read.triggers.map((t, i) => ({ i: Number.isSafeInteger(t?.index) ? t.index : i, mcp: list(t?.mcp) })).filter(({ mcp }) => names.some((n) => mcp.includes(n))).map(({ i }) => i);
 }
+/** The positions of the automations that name any server at all, or null as above: what is said of them hangs on no list of servers. */
+export function namesServer(view) {
+  const known = usersAt(view, []);
+  return known === null ? null : list(filesRead(view)?.triggers?.triggers).flatMap((t, i) => (list(t?.mcp).length > 0 ? [Number.isSafeInteger(t?.index) ? t.index : i] : []));
+}
+/** The same as links. */
+export const usersOf = (view, names) => usersAt(view, names)?.map((i) => html`<a class="link" href="${hrefOf("trigger", { index: i })}">${triggerNameAt(view, i, `trigger ${i + 1}`)}</a>`) ?? null;
 const joined = (parts) => html`${parts.map((p, i) => html`${i === 0 ? null : ", "}${p}`)}`;
 const usedBy = (view, name) => { const users = usersOf(view, [name, writeNameOf(name)]); return users === null ? "Which automations use it is not known." : users.length === 0 ? "No automation uses it yet." : html`Used by ${joined(users)}.`; };
 
@@ -58,7 +67,7 @@ export function integrationsList(view) {
   });
   return wfCard({
     title: "Integrations",
-    body: html`<p class="wf-say">${INTEGRATIONS_WORDS.sub}</p>${unread ? says("attention", ui.mark("fix"), INTEGRATIONS_WORDS.unread) : null}<ul class="setl">${rows}</ul>${note(html`${INTEGRATIONS_WORDS.own.replace(" add it under Connections.", " ")}<a class="link" href="${hrefOf("connections")}#p-wce-mcp">add it under Connections</a>.`)}`,
+    body: html`<p class="wf-say">${INTEGRATIONS_WORDS.sub}</p>${unread ? says("attention", ui.mark("fix"), INTEGRATIONS_WORDS.unread) : null}<ul class="setl">${rows}</ul>${note(html`${INTEGRATIONS_WORDS.own.replace(" add it under Connections.", " ")}<a class="link" href="${hrefOf("connections-mcp")}#p-wmcc-add">add it under Connections</a>.`)}`,
   });
 }
 

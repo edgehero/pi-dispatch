@@ -1,5 +1,5 @@
 /**
- * Whose plan pays for a project's jobs, on its Settings (issue #1605, the WorkLogins card's `p-wlg-set`): the login its work runs on for
+ * Whose plan pays for a project's jobs, on its Settings (issue #1605, the WorkLoginsCalm card's `p-wlg-set`): the login its work runs on for
  * each provider, with the words and the choice an automation's Edit tab has (automation-login.mjs). Each choice is a person's own form with
  * its own preview (`login-choose`, level `project`), which names the automations that change, those that keep a login of their own, the jobs
  * in line and the machine they go to.
@@ -28,7 +28,7 @@ export const PROJECT_LOGIN_WORDS = Object.freeze({
   lost: (id) => `No machine has ${id}: its jobs wait, and are refused after ten minutes.`,
 });
 const W = PROJECT_LOGIN_WORDS;
-const connections = (anchor, words) => html`<a class="link" href="${hrefOf("connections")}#${anchor}">${words}</a>`;
+const connections = (anchor, words) => html`<a class="link" href="${hrefOf("connections-subscriptions")}#${anchor}">${words}</a>`;
 
 /** The logins its jobs of a provider run on where no automation says otherwise: the one it chose, on each machine that keeps it, else the defaults. */
 const inUse = (m, provider, id) => (id === "" ? m.providers.find((p) => p.provider === provider)?.defaults ?? [] : loginsNamed(m, provider, id));
@@ -54,7 +54,7 @@ export function projectLogin(view) {
   // A projects file nobody could read is said once, at the top of the page.
   if (row === null) return null;
   const m = loginsOf(view), chosen = Object.entries(row.logins ?? {});
-  const frame = (body) => card({ title: W.title, sub: W.sub, end: connections("p-wce-subs", "Every login"), body });
+  const frame = (body) => card({ title: W.title, sub: W.sub, end: connections("p-wlgc-each", "Every login"), body });
   if (m.unread) return chosen.length === 0 ? null : frame(html`${props(chosen.map(([provider, id]) => [planProviderName(provider), html`<span class="code">${id}</span>`]))}${note(AUTOMATION_LOGIN_WORDS.unread)}`);
   const providers = providersOf(m, row);
   if (providers.length === 0) return null;
@@ -67,6 +67,6 @@ export function projectLogin(view) {
   };
   const own = ownChoices(view, m, p.id), unread = m.unreadFiles.filter((file) => file !== "projects");
   const keeps = own.length === 0 ? null : note(html`${own.map((c, i) => html`${i === 0 ? null : i === own.length - 1 ? " and " : ", "}${choiceLink(c, { first: i === 0 })}`)} ${own.length === 1 ? "has a choice of its own and keeps it" : "have choices of their own and keep them"}.`);
-  const credit = m.logins.some((l) => l.credit !== null) ? note(html`Who may use an included credit is set on ${connections("p-wpc-each", "Connections")} and on an automation, not here.`) : null;
+  const credit = m.logins.some((l) => l.credit !== null) ? note(html`Who may use an included credit is set on ${connections("p-wlgc-credit", "Subscriptions")} and on an automation, not here.`) : null;
   return frame(html`<div class="lgn-f">${providers.map(pick)}</div>${note(W.wins)}${keeps}${unread.length === 0 ? null : note(`The ${listed(unread)} could not be read, so which of them chose a login of their own is not known.`)}${credit}`);
 }

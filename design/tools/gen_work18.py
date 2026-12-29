@@ -92,19 +92,6 @@ CSS18 = """
 """
 
 README18 = {
-    "WorkMcpSignIn": rd("Sign in to an MCP server that takes only OAuth: once, by a person. The machine keeps it, and a job gets one short-lived token.",
-                        "- **MCP servers** lists each server of mcp.json with one state, one sentence, who gets a token for it, and Sign in or Sign out.\n"
-                        "- **The preview names the site** a person signs in at, and that is the only site the page then links to.\n"
-                        "- **Paste the address** when the browser is on another machine. On the machine itself the page finishes alone.\n"
-                        "- **An app of your own**, for a vendor that registers nobody: its id, then its secret, each sealed to the machine's key.\n"
-                        "- **Sign out** says what a job that runs now keeps, and afterwards whether the vendor took the access back or what is left to do there.\n"
-                        "- **What its jobs get** names the server a token is for, on the automation's page.\n"
-                        "- **Every state**: signed in, renewal not confirmed, sign in again, changed, left over, under way, a private address, an older machine, a machine that is away, read-only, a viewer, the Assistant.",
-                        ["p-msi-servers", "p-msi-in", "p-msi-own", "p-msi-gets", "p-msi-out", "p-msi-stops", "p-msi-states"],
-                        "Each machine's `mcpSignIns` on its registry row (server, state, when it was signed in and renewed, when the token ends, whether the vendor can take it back), the overlay's mcp.json, the triggers' `run.mcp`, and the sign-in session's record.",
-                        "Many vendors offer their MCP server with a browser sign-in and nothing else, and a job has no browser. "
-                        "A person can do that once; what a job then needs is only the right to use one server for a while.\n\n"
-                        "**It adds no page.** It is one card on Connections. No agent signs in or out, the Assistant included.", PMSI),
 }
 
 CARDS18 = [("WorkMcpSignIn", 2600, 1440, "Sign in to an MCP server once: the machine keeps it, and a job gets a short-lived token", "Connections, MCP servers", mcp_sign_in_page)]
@@ -112,5 +99,5 @@ CARDS18 = [("WorkMcpSignIn", 2600, 1440, "Sign in to an MCP server once: the mac
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS18:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18)
-        readme(name, README18[name])
+        readme(name, README18.get(name))
     print("work first, sign in to an MCP server, written")

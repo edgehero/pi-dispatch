@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "a6df86912300cc29102c7c890d1e59ade858e4ebf18d7b70822e752bdd3d1e76";
+export const PULSE_CSS_SHA256 = "63e9829fd8c26e550c820b44b375be5cbb977289c60b680f3bd433f84fa811aa";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2017,7 +2017,6 @@ input.cst-n { width: 76px; }
 .as-about { grid-column: 1 / -1; justify-self: start; display: inline-flex; gap: 4px; align-items: center; padding: 2px 4px 2px 10px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 12px; }
 .as-about button { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink-muted); cursor: pointer; }
 .as-h2 { margin: 12px 0 0; font-size: 20px; line-height: 28px; }
-.as-full { display: grid; grid-template-columns: 240px minmax(0, 1fr) 270px; gap: 18px; align-items: start; }
 .as-page { display: grid; gap: 16px; }
 .as-page .as-me p { max-width: 70%; }
 .as-page .as-card, .as-page .as-did { max-width: 620px; }
@@ -2038,7 +2037,6 @@ input.cst-n { width: 76px; }
 .as-layers { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; padding: 0; list-style: none; }
 .as-layers li { display: grid; gap: 8px; align-content: start; padding: 14px; border-radius: 14px; background: var(--surface-2); }
 .as-layers p { margin: 4px 0 0; color: var(--ink-muted); font-size: 13px; line-height: 19px; }
-.as-side .wf-props { grid-template-columns: minmax(0, 1fr); }
 .as-done { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); font-size: 14px; line-height: 20px; }
 .as-done > .ic { flex: none; margin-top: 3px; color: var(--ok-ink); }
 .as-done p { flex: 1; margin: 0; }
@@ -2099,7 +2097,7 @@ input.cst-n { width: 76px; }
 .as-chat { display: grid; gap: 14px; min-width: 0; }
 .as-page .as-msgs { max-height: calc(100vh - 420px); min-height: 220px; overflow-y: auto; }
 .as-tg li .badge { flex: none; }
-@media (max-width: 1180px) { .as-full, .as-layers { grid-template-columns: minmax(0, 1fr); } .as-full > #p-wap-chat { order: -1; } .as-page .as-msgs { max-height: none; } .as-tgs { columns: 1; } }
+@media (max-width: 1180px) { .as-layers { grid-template-columns: minmax(0, 1fr); } .as-page .as-msgs { max-height: none; } .as-tgs { columns: 1; } }
 @media (max-width: 760px) { .as-page .as-me p { max-width: 88%; } .as-card .wf-props { grid-template-columns: minmax(0, 1fr); } }
 .as-page .as-msgs:empty { min-height: 0; }
 .as-convs a { overflow-wrap: anywhere; }
@@ -2110,7 +2108,6 @@ input.cst-n { width: 76px; }
 .wt td > .act > .wf-box--sm { width: 96px; min-width: 0; }  /* a new value beside its Preview, on one line */
 @media (max-width: 1180px) { .wf-cols--even { grid-template-columns: minmax(0, 1fr); } }
 .as-plan small { white-space: pre-wrap; }
-.as-full:not(:has(.wf-card)), #p-wap-on:empty { display: none; }  /* a viewer's page is its rules alone */
 .as-in textarea::placeholder { color: var(--ink-muted); opacity: 1; }  /* the box has no other words */
 /* A project's own view (issue #1328): lanes of any field's values, a matrix's worst state under its count, the proposals, and the
    frame that says an always-on automation's words and numbers are its own. */
@@ -2383,8 +2380,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .lgn .wf-fold, .lgn .banner .tile { background: var(--surface); }
 .lgn .tk__acts { align-items: flex-start; }
 .lgn .tk__acts > .wl-open[open] { flex-basis: 100%; }
-:is(.lgn, #p-wlg-next) .act { min-width: 0; max-width: 100%; }
-:is(.lgn, #p-wlg-next) .act > .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; text-align: left; }  /* a login's id and a machine's name may be 64 letters: the button wraps */
+:is(.lgn, #p-wlgc-next) .act { min-width: 0; max-width: 100%; }
+:is(.lgn, #p-wlgc-next) .act > .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; text-align: left; }  /* a login's id and a machine's name may be 64 letters: the button wraps */
 .lgn-f { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; align-items: start; margin-bottom: 16px; }
 .lgn-f > .act { display: grid; gap: 10px; justify-items: start; min-width: 0; }
 .lgn-f > .act > .field { width: 100%; }

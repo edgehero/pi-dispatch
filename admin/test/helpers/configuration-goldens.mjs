@@ -126,6 +126,8 @@ async function draw(page, { role = "operator", readOnly = false, secrets = null,
 }
 const secret = (options, role = "operator", readOnly = false) => draw("secrets", { secrets: consoleSecretsFixture(NOW, options), role, readOnly });
 const connection = async (options, role = "operator", readOnly = false, query = "") => draw("connections", { connections: await consoleConnectionsFixture(NOW, options), role, readOnly, query });
+// Issue #1717: the logins are a page of their own, under Connections.
+const subscribed = async (options, role = "operator", readOnly = false) => draw("connections-subscriptions", { connections: await consoleConnectionsFixture(NOW, options), role, readOnly, query: "" });
 const project = (change = () => {}, role = "operator", readOnly = false, page = "project") => { const value = consoleProjectFixture(NOW); change(value); return draw(page, { project: value, role, readOnly }); };
 const historyUnread = (p) => {
   p.historyIncomplete = true;
@@ -142,7 +144,7 @@ const section = (page) => (change, role = "operator", readOnly = false) => proje
 const [money, secrets_, repositories] = ["money", "secrets", "repositories"].map(section);
 // Issue #1397: a Google AI Ultra connection whose owner host published `facts` (none from a worker older than the card).
 const GOOGLE_FACTS = Object.freeze({ googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true, estimatedGrantEndAt: NOW + 2 * 86_400_000 });
-const google = (facts, role = "operator") => connection({ change: s => {
+const google = (facts, role = "operator") => subscribed({ change: s => {
   s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => {
     v.connections = [{ id: "ultra-main", provider: "google-ai-ultra", adapter: "google-ai-ultra", ownerHost: "host-a",
       active: true, compatibility: "verified", state: "connected", ...facts,
@@ -151,7 +153,7 @@ const google = (facts, role = "operator") => connection({ change: s => {
 } }, role);
 
 /**
- * Issue #1264, the WorkMcpSignIn card: one server signed in, one the vendor ended, one nobody signed in to on another host,
+ * Issue #1264, the WorkMcpSignInCalm card: one server signed in, one the vendor ended, one nobody signed in to on another host,
  * one on a host from before the feature, and a sign-in left over for a server mcp.json no longer names.
  */
 const HOUR = 3_600_000;
@@ -167,9 +169,39 @@ export const mcpSignInSnapshot = (s) => {
     { name: "build3", hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.8.1", mcpSignIns: null },
   ];
 };
-const mcpSignIn = (role = "operator", readOnly = false) => connection({ change: mcpSignInSnapshot }, role, readOnly);
+/** The MCP servers page, its connections and its snapshot read of one deployment. */
+export const mcpPage = async (change, role = "operator", readOnly = false) => {
+  let seen = null;
+  const connections = await consoleConnectionsFixture(NOW, { change: (s) => { change(s); seen = s; } });
+  return draw("connections-mcp", { connections, role, readOnly, fleet: { snapshot: async () => ({ parked: [], doctorSelf: "mini1", ...seen }), parkedCount: async () => 0, healthProbes: async () => ({ host: "mini1", state: "read", probes: [] }) } });
+};
+const mcpServer = (name, where, host, more = {}) => ({ name, transport: "http", where, exposure: "codemode", enabled: true, refs: [], ...(host === null ? {} : { signIn: { host, scopes: null } }), ...more });
+const mcpNever = { issuer: null, signedInAt: null, lastRefreshAt: null, expiresAt: null, lifetimeMs: null, renewable: null, revocable: null };
+/** The WorkMcpSignInCalm card's four servers: one works, one stopped, one nobody signed in to, and one with a token of its own. */
+export const mcpCalmSnapshot = (s) => {
+  s.overlayMcp = { servers: [mcpServer("notion", "mcp.notion.com", "mini1"), mcpServer("hubspot", "mcp.hubspot.com", "mini1"), mcpServer("linear", "mcp.linear.app", "mini2"), mcpServer("docs", "docs.example.com", null, { refs: ["DOCS_TOKEN"] })], refused: [], problems: [] };
+  s.triggers = { triggers: [{ index: 0, type: "cron", name: "Weekly report", mcp: ["notion"] }, { index: 1, type: "label", name: "Triage", mcp: ["notion", "docs"] }, { index: 2, type: "cron", name: "Sales digest", mcp: ["hubspot"] }] };
+  s.hostBudgets = [
+    { name: "mini1", hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.9.0", mcpSignIns: [mcpHeld("notion", "connected"), mcpHeld("hubspot", "reauth-required", mcpNever)] },
+    { name: "mini2", hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.9.0", mcpSignIns: [mcpHeld("linear", "disconnected", { ownerHost: "mini2", where: "mcp.linear.app", ...mcpNever })] },
+  ];
+};
+/** Twelve servers with long names, ten automations each, on machines with long names: what the page cuts and what it keeps. */
+const mcpManySnapshot = (s) => {
+  const names = Array.from({ length: 12 }, (_, i) => `${"customer-relations-server-"}${i}`), long = "build-machine-in-the-second-server-room-1";
+  s.overlayMcp = { servers: names.map((n, i) => mcpServer(n, `mcp.${n}.internal.example.com`, i < 8 ? long : null)), refused: ["dispatch-notes"], problems: [{ name: "dispatch-notes", problem: "a name holding dispatch is reserved for the dispatch tools" }] };
+  s.triggers = { triggers: Array.from({ length: 10 }, (_, index) => ({ index, type: "cron", name: `Prepare the weekly numbers of region ${index}`, mcp: names })) };
+  s.hostBudgets = [{ name: long, hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.9.0", mcpSignIns: names.slice(0, 8).map((n, i) => mcpHeld(n, ["reauth-required", "changed", "connected", "refresh-uncertain", "unavailable", "disconnected", "reauth-required", "connected"][i], { ownerHost: long })) }];
+};
+const mcpSignIn = (role = "operator", readOnly = false) => mcpPage(mcpSignInSnapshot, role, readOnly);
 
 export const CONFIGURATION_DRAW = Object.freeze({
+  "connections-mcp-calm.operator": () => mcpPage(mcpCalmSnapshot),
+  "connections-mcp-calm.viewer": () => mcpPage(mcpCalmSnapshot, "viewer"),
+  "connections-mcp-many.operator": () => mcpPage(mcpManySnapshot),
+  "connections-mcp-none.operator": () => mcpPage((s) => { s.overlayMcp = { servers: [], refused: [], problems: [] }; }),
+  "connections-mcp-unread.operator": () => mcpPage((s) => { s.overlayMcp = { unreadable: true }; s.triggers = { unreadable: true, triggers: [] }; }),
+  "connections-mcp-hosts-unread.operator": () => mcpPage((s) => { mcpCalmSnapshot(s); s.hostBudgets = []; s.queue = { fleetDegraded: "registry" }; }),
   "connections-mcp-sign-in.operator": () => mcpSignIn(),
   "connections-mcp-sign-in.viewer": () => mcpSignIn("viewer"),
   "connections-mcp-sign-in-readonly.operator": () => mcpSignIn("operator", true),
@@ -205,17 +237,17 @@ export const CONFIGURATION_DRAW = Object.freeze({
   "secrets-missing-bundle.operator": () => secret({ change: (s, e) => { delete s.settings.overlay.secretBundles.shop; e.PI_SECRET_BUNDLES = ""; } }),
   "secrets-unserved.operator": () => secret({ change: (s) => { s.hosts = []; } }),
   "secrets-empty.viewer": () => secret({ change: (s, e) => { s.settings.overlay = {}; s.triggers = { triggers: [], secretBundles: [] }; s.runs = []; e.PI_SECRET_PROFILES = ""; e.PI_SECRET_BUNDLES = ""; } }, "viewer"),
-  "connections-subscription.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
-  "connections-subscription.viewer": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }, "viewer"),
+  "connections-subscription.operator": () => subscribed({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }),
+  "connections-subscription.viewer": () => subscribed({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW); } }, "viewer"),
   "connections-subscription-google.operator": () => google(GOOGLE_FACTS),
   "connections-subscription-google.viewer": () => google(GOOGLE_FACTS, "viewer"),
   // The week's estimate has passed: marked for attention, and the card stays Connected (only Google's refusal ends it).
   "connections-subscription-google-ended.operator": () => google({ ...GOOGLE_FACTS, estimatedGrantEndAt: NOW - 3_600_000 }),
   // A worker older than the card publishes none of the three facts: each reads not published, and no date is guessed.
   "connections-subscription-google-unpublished.operator": () => google({}),
-  "connections-subscription-reauth.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "reauth-required"; v.connections[0].expiresAt = NOW - 1; }); } }),
-  "connections-subscription-conflict.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "adapter-unavailable"; v.connections[0].compatibility = "conflicting"; }); } }),
-  "connections-subscription-long.operator": () => connection({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].id = "a".repeat(64); v.connections[0].ownerHost = "h".repeat(64); v.connections[0].adapter = "@gotgenes/pi-anthropic-auth@3.4.3"; }); } }),
+  "connections-subscription-reauth.operator": () => subscribed({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "reauth-required"; v.connections[0].expiresAt = NOW - 1; }); } }),
+  "connections-subscription-conflict.operator": () => subscribed({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].state = "adapter-unavailable"; v.connections[0].compatibility = "conflicting"; }); } }),
+  "connections-subscription-long.operator": () => subscribed({ change: s => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, v => { v.connections[0].id = "a".repeat(64); v.connections[0].ownerHost = "h".repeat(64); v.connections[0].adapter = "@gotgenes/pi-anthropic-auth@3.4.3"; }); } }),
   "connections-receiver-none.operator": () => connection({ change: (_, r) => { r.receivers = async () => ({ hosts: [], complete: true, more: 0 }); } }),
   "connections-receiver-unauthorized.viewer": () => connection({ change: (_, r) => { r.receivers = async () => ({ hosts: [receiverFixture(NOW, { onlyUnauthorized: true })], complete: true, more: 0 }); } }, "viewer"),
   "connections-receiver-unknown.viewer": () => connection({ change: (_, r) => { r.receivers = async () => ({ hosts: [], complete: false, more: 0 }); } }, "viewer"),
@@ -242,7 +274,7 @@ export const CONFIGURATION_DRAW = Object.freeze({
     { name: "build3", at: null, ageMs: null, state: "not-reported", endpointsMore: null, endpoints: null },
   ] }); } }, "viewer"),
   "connections-endpoints.operator": () => connection({ problem: "endpoints" }),
-  "connections-mcp-compact.viewer": () => connection({ change: (s) => { s.overlayMcp.servers.push({ name: "docs", transport: "stdio", where: "npx docs-mcp", exposure: "deferred", enabled: false, refs: ["DOCS_KEY"] }, { name: "search", transport: "http", where: "search.example.com", exposure: "direct", enabled: true, refs: ["SEARCH_KEY"] }); } }, "viewer"),
+  "connections-mcp-compact.viewer": () => mcpPage((s) => { s.overlayMcp.servers.push({ name: "docs", transport: "stdio", where: "npx docs-mcp", exposure: "deferred", enabled: false, refs: ["DOCS_KEY"] }, { name: "search", transport: "http", where: "search.example.com", exposure: "direct", enabled: true, refs: ["SEARCH_KEY"] }); }, "viewer"),
   "connections-many-triggers.operator": () => connection({ change: (s) => { s.triggers.triggers.push(...Array.from({ length: 12 }, (_, n) => ({ index: n + 4, forge: "github", type: "comment" }))); } }),
   "connections-populated.viewer": () => connection({}, "viewer"),
   "connections-provider-multiple.operator": () => connection({ change: (_, reads) => { const original = reads.environment; reads.environment = options => { const got = original(options); return { ...got, env: { ...got.env, OPENAI_API_KEY: "fixture-only", GEMINI_API_KEY: "fixture-only" } }; }; } }),

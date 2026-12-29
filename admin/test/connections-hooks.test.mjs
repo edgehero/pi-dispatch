@@ -59,7 +59,10 @@ test("both human roles get each machine's last script and its result in words, n
   const well = String(notifications(view("viewer", { triggers: [], history: history([run()]) })));
   assert.match(well, /failed job, exit 0/);
   assert.doesNotMatch(well, /did not end well|healthy|delivered/, "an exit says how the script ended, never that a message arrived");
-  const none = String(notifications(view("viewer", { triggers: [], history: { partial: false, more: 0, hosts: [{ name: "mini1", runs: [], absent: true }] } })));
+  const quiet = { partial: false, more: 0, hosts: [{ name: "mini1", runs: [], absent: true }] };
+  const none = String(notifications(view("viewer", { triggers: [], history: quiet, needsHistory: quiet })));
+  const half = String(notifications(view("viewer", { triggers: [], history: quiet, needsHistory: { partial: true, more: 0, hosts: [] } })));
+  assert.match(half, /could not be read<\/td>/, "one script's runs were not read, so nobody knows that nothing ran"); assert.doesNotMatch(half, /none in 7 days/);
   assert.match(none, /none in 7 days/);
   assert.doesNotMatch(none, /healthy|delivered|tone-ok/);
   const unread = String(notifications(view("viewer", { triggers: [], history: { partial: true, more: 0, hosts: [] } })));

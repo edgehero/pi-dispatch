@@ -248,7 +248,7 @@ function drawsRead(t) {
 /** The servers of its machines, each a switch, with what is wrong with one said beside it. */
 function serversBody(gets) {
   const m = gets.mcp, warn = (words) => html`<span class="badge tone-attention">${ui.icon("attention", { size: "sm" })}${words}</span>`;
-  const tag = (entry) => (entry.needsSignIn || (entry.tag && entry.lacks) ? html`${entry.needsSignIn ? html`<a class="badge tone-attention" href="${`${hrefOf("connections")}#p-mcp`}">${ui.icon("attention", { size: "sm" })}${EDIT_WORDS.needsSignIn}</a>` : null}${entry.tag && entry.lacks ? warn(EDIT_WORDS.notEvery) : null}` : null);
+  const tag = (entry) => (entry.needsSignIn || (entry.tag && entry.lacks) ? html`${entry.needsSignIn ? html`<a class="badge tone-attention" href="${hrefOf("connections-mcp")}">${ui.icon("attention", { size: "sm" })}${EDIT_WORDS.needsSignIn}</a>` : null}${entry.tag && entry.lacks ? warn(EDIT_WORDS.notEvery) : null}` : null);
   return html`${m.none ? note(m.noneWord) : switches(m.items.map((entry) => setRow(entry.name, entry.tag ? `${entry.lacks ? entry.tag : `on ${entry.tag}`} · ${entry.sub}` : entry.sub, switchBox(html` data-gets-list="mcp" data-gets-value="${entry.name}" data-gets-on="${entry.name} on" data-gets-off="${entry.name} off"`, entry.name, entry.on), tag(entry))))}${note(wordsHtml(gets.hostsNote))}`;
 }
 /**
@@ -274,7 +274,7 @@ function toolsBody(gets) {
 /** The switches whose `false` says something: each is on where nothing is set, or takes the deployment's. */
 const FALSE_SAYS = Object.freeze(["progress", "statusComment", "steer", "recover", "retainSandbox", "packages", "council", "secretBundle", "followUp"]);
 /** Whether a field of the row is set here. The row says what is not set as `false`, none, one try or no host, which is no setting. */
-function holds(key, value) {
+export function holds(key, value) {
   if (value === undefined || value === null || value === false) return value === false && FALSE_SAYS.includes(key);
   if (key === "secrets" || key === "secretFiles") return (Array.isArray(value) ? value.length : value) !== 0;
   if (key === "replicas") return value > 1;

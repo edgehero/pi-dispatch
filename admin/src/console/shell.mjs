@@ -65,7 +65,7 @@ import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
 import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
 import { SECTIONS, SIDEBAR, sectionOf } from "./sections.mjs";
-import { SEARCH_MAX, SEARCH_PATH, TASK_SEARCH, TASK_SEARCH_VIEWER } from "./search.mjs";
+import { SEARCH_MAX, SEARCH_PATH, SETTINGS_SEARCH, TASK_SEARCH, TASK_SEARCH_VIEWER } from "./search.mjs";
 
 /**
  * The sidebar's sections (issue #1356, the WorkShell card), in its order: Work (Home, Tasks, Projects, Automations), then
@@ -500,6 +500,9 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   } else if (name === "models-all" || name === "model-pool") {
     // Issue #1683: a pool, and every number of the models, stand under Models, as the WorkPool card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">${name === "models-all" ? "In full" : crumb ?? heading}</span>`);
+  } else if (name === "connections-mcp" || name === "connections-subscriptions") {
+    // Issue #1717: what Connections has a page of its own for stands under it, as the calm cards' crumbs say it.
+    parts.push(html`<a href="${PAGES.connections.path}">${PAGES.connections.title}</a>`, html`<span aria-current="page">${heading}</span>`);
   } else if (name === "models-edit") {
     // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEditCalm card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);
@@ -515,13 +518,20 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
 
 const crumbLine = (parts) => html`${parts.map((p, i) => (i === 0 ? p : html` <span aria-hidden="true">/</span> ${p}`))}`;
 
+/** The search a page has of its own, with the words its address holds: over its tasks (issue #1706) or the settings (issue #1717). Null for any other page. */
+function ownSearch(name, role, value) {
+  if (["tasks", "parked"].includes(name)) return { ...(role === "operator" ? TASK_SEARCH : TASK_SEARCH_VIEWER), value };
+  return name === "config" ? { ...SETTINGS_SEARCH, action: PAGES.config.path, value } : null;
+}
+
 /**
  * The top line (the WorkShell card): the crumbs, the one search over tasks, projects and runs (issue #1449, `search.mjs`: a GET form
  * whose address opens the page its words lead to, so it works without a script), the live pill on a live page, the read-only chip on a read-only console, and Ask pi.
  */
-function toplineHtml({ crumbs, live, readOnly, ask, narrows = null }) {
-  // On Tasks the same form narrows the page under it as a person types (issue #1706); Enter looks everywhere, there too.
-  const search = ui.searchForm({ action: SEARCH_PATH, max: SEARCH_MAX, ...(narrows ?? { placeholder: "Search tasks, projects, runs", label: "Search tasks, projects and runs" }) });
+function toplineHtml({ crumbs, live, readOnly, ask, own = null }) {
+  // On Tasks the same form narrows the page under it as a person types (issue #1706); Enter looks everywhere, there too. On Settings it
+  // looks for a setting (issue #1717); its page then names the way to the search everywhere.
+  const search = ui.searchForm({ action: SEARCH_PATH, max: SEARCH_MAX, ...(own ?? { placeholder: "Search tasks, projects, runs", label: "Search tasks, projects and runs" }) });
   return html`<div class="wf-top">${crumbs}${search}${live}${readOnly ? ui.chip("Read-only console", { status: "attention", icon: "shield" }) : null}${ask}</div>`;
 }
 
@@ -646,7 +656,7 @@ ${SPRITE}
 <div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
 ${sidebarHtml({ here, role, nav: navParts(ctx?.data, role, meta.live), person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main${CALM_PAGES.has(name) ? " calm" : ""}" tabindex="-1">
-${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop, narrows: mayOpen(name, role) && ["tasks", "parked"].includes(name) ? { ...(role === "operator" ? TASK_SEARCH : TASK_SEARCH_VIEWER), value: ctx?.query?.q ?? null } : null })}
+${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop, own: mayOpen(name, role) ? ownSearch(name, role, ctx?.query?.q ?? null) : null })}
 <div class="wf-head"><div class="wf-head__lead">${back}${titled ?? html`<h1>${greeting ?? heading}</h1>`}${sub}</div>${drawn}</div>
 ${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${notes}`) : html`${ro}${restart}${flash}${offer}${notes}${inner}`}${writes}${held}
 </main>

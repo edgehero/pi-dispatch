@@ -888,9 +888,10 @@ export const CONSOLE_SCRIPT = `"use strict";
     });
   }
   // Settings > General's Times (issue #1362): Relative or Exact, a choice of this browser alone. Without this script the row stays hidden.
-  var timesRow = typeof document.querySelector === "function" ? document.querySelector("[data-times-choice]") : null;
-  if (timesRow && typeof timesRow.querySelectorAll === "function" && "cookie" in document) {
-    var timesBtns = timesRow.querySelectorAll("[data-times]");
+  // Settings draws the choice twice, on its card and behind "All of them" (issue #1717), so each row answers and both say the same.
+  var timesRows = typeof document.querySelectorAll === "function" && "cookie" in document ? [].slice.call(document.querySelectorAll("[data-times-choice]")) : [];
+  var timesBtns = timesRows.length > 0 ? document.querySelectorAll("[data-times-choice] [data-times]") : [];
+  timesRows.forEach(function (timesRow) {
     var timesSay = function () { for (var i = 0; i < timesBtns.length; i++) timesBtns[i].setAttribute("aria-pressed", String((timesBtns[i].getAttribute("data-times") === "exact") === timesExact)); };
     timesSay();
     timesRow.hidden = false;
@@ -902,7 +903,7 @@ export const CONSOLE_SCRIPT = `"use strict";
       timesSay();
       try { localTimes(document); } catch (e) { /* they change with the next look */ }
     });
-  }
+  });
   // The person menu (issue #1356, the WorkShell card), a <details> at the sidebar's foot that opens in the page's flow, and the
   // phone bar's Menu (issue #1706). Escape closes the open one and gives the keyboard back to its summary; a click elsewhere, or Tab
   // past its last item, closes it, so an open menu the reader has left never stays open with nothing to say so.
@@ -1043,10 +1044,14 @@ export const CONSOLE_SCRIPT = `"use strict";
   // address names something else. Without the script the stylesheet alone opens it. One the server opened, by the page's query, is open
   // while the address names no other part, so that Back leads to it again.
   var partOfAddress = document.querySelector("[data-part-open]");
+  function partOf(el) {
+    while (el && !(el.parentNode && / rg-part /.test(" " + String(el.parentNode.className) + " "))) el = el.parentNode;
+    return el || null;
+  }
   function openNamedPart() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
     var part = id ? document.getElementById(id) : null;
-    while (part && !(part.parentNode && / rg-part /.test(" " + String(part.parentNode.className) + " "))) part = part.parentNode;
+    part = partOf(part);
     part = part || partOfAddress;
     var open = document.querySelectorAll("[data-part-open]");
     for (var i = 0; i < open.length; i++) if (open[i] !== part) open[i].removeAttribute("data-part-open");
@@ -1173,8 +1178,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     var refusal = "";
     var follow = false;
     function el(tag, text, cls) { var e = document.createElement(tag); if (text !== undefined && text !== null) e.textContent = text; if (cls) e.className = cls; return e; }
-    // Issue #1605: a login's box stands in its card's fold, which opens for it.
-    function reveal() { var fold = closestOf(box, "details"); if (fold) fold.open = true; live.hidden = false; }
+    // Issue #1605: a login's box stands in its card's fold, which opens for it; since #1717 in a part of the page too.
+    function reveal() { var fold = closestOf(box, "details"); if (fold) fold.open = true; var part = partOf(box); if (part) part.setAttribute("data-part-open", ""); live.hidden = false; }
     function say(text) { reveal(); live.textContent = text; }
     function show(state) {
       var key = JSON.stringify([state, refusal]);
@@ -2505,6 +2510,11 @@ ${FIT_JS}
     mode.value = button.getAttribute("data-provider-mode") === "replace" ? "replace" : "add";
     syncProviderKeyForm(form, true);
     var key = form.querySelector('input[name="value"]');
+    // Issue #1717: on Connections the form stands behind a line, so the address goes there first. It is moved by hand: the browser
+    // would do it after this and take the focus off the field again.
+    var to = button.getAttribute("href"), part = partOf(form);
+    if (to && to.charAt(0) === "#") { if (typeof ev.preventDefault === "function") ev.preventDefault(); location.hash = to; }
+    if (part) part.setAttribute("data-part-open", "");
     if (key) key.focus();
   });
   var fixSource = document.body.getAttribute("data-because-run");
@@ -6401,11 +6411,11 @@ ${FIT_JS}
       try { from = document.referrer ? new URL(document.referrer) : null; } catch (x) { from = null; }
       location.assign(from && from.origin === location.origin && from.pathname !== "/chat" && from.pathname !== "/login" ? from.pathname + from.search : "/");
     });
-    var chatPanel = document.querySelector("#p-wap-chat [data-chat-seed]");
+    var chatPanel = document.querySelector("#p-wapc-chat [data-chat-seed]");
     // Its own page has the box already: the keys go there.
     document.addEventListener("keydown", function (e) {
       if (!e || e.defaultPrevented || e.isComposing || e.repeat || e.altKey || e.shiftKey || !(e.metaKey || e.ctrlKey) || (e.metaKey && e.ctrlKey) || String(e.key).toLowerCase() !== "k" || document.querySelector("dialog[open]")) return;
-      var box = document.querySelector("#p-wap-chat textarea:not([disabled])");
+      var box = document.querySelector("#p-wapc-chat textarea:not([disabled])");
       if (!box) return;
       e.preventDefault();
       box.focus();
@@ -6413,7 +6423,7 @@ ${FIT_JS}
     if (chatPanel) {
       var chatJs = document.createElement("script"); chatJs.src = "/static/chat.js";
       chatJs.onload = function () {
-        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-wap-list"), who: pageName, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
+        try { window.piDispatchChat({ panel: chatPanel, list: document.getElementById("p-wapc-list"), who: pageName, person: pagePerson, personHeader: PERSON_HEADER, onAuth: function () { probe(); } }); }
         catch (e) { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat could not start in this browser; reload the page."; said.hidden = false; } }
       };
       chatJs.onerror = function () { var said = chatPanel.querySelector("[data-chat-status]"); if (said) { said.textContent = "The chat's script could not load; reload the page."; said.hidden = false; } };

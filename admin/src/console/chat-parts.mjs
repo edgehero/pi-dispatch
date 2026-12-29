@@ -1,5 +1,5 @@
 /**
- * What the fleet chat's page shows of a conversation's messages (issue #1191; the WorkAssistantPage and
+ * What the fleet chat's page shows of a conversation's messages (issue #1191; the WorkAssistantCalm and
  * WorkAssistantChanges cards since #1364), as plain values: no markup, no DOM. The console draws them twice, from the same values: the page's own HTML
  * for a conversation as it was kept (`panels/chat.mjs`), and the browser bundle for the answer as it streams
  * (`chat-client.mjs`), so a message reads the same whichever drew it.
@@ -582,6 +582,13 @@ export function chatMoneyText(todayMicros, holdMicros, heldMicros = 0) {
   if (!counted(holdMicros)) return null;
   if (counted(todayMicros) && counted(heldMicros) && heldMicros > 0) return todayMicros > heldMicros ? `at least ${usd(todayMicros - heldMicros)} of its ${usd(holdMicros)} today` : `up to ${usd(holdMicros)} today`;
   return counted(todayMicros) ? `${usd(todayMicros)} of its ${usd(holdMicros)} today` : `at most ${usd(holdMicros)} a day, today's spend not known`;
+}
+
+/** What was spent today and the day's hold, in micro dollars, off a state; `spent` null where `chatMoneyText` names no amount spent. */
+export function chatMoneyOf(state) {
+  const { todayMicros, holdMicros, heldMicros = 0 } = isObject(state) && isObject(state.spend) ? state.spend : {};
+  const known = counted(holdMicros) && holdMicros > 0 && counted(todayMicros) && !(counted(heldMicros) && heldMicros > 0 && todayMicros <= heldMicros);
+  return { hold: counted(holdMicros) ? holdMicros : null, spent: known ? todayMicros - (counted(heldMicros) ? heldMicros : 0) : null };
 }
 
 /**

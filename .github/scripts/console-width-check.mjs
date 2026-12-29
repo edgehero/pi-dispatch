@@ -191,7 +191,7 @@ export const VIEWPORT = Object.freeze({ width: 375, height: 812, scale: 2 });
 /** The window the shell sweep's desktop widths are drawn in: its height and scale (its width is the sweep's). */
 export const DESKTOP = Object.freeze({ height: 900, scale: 1 });
 /** Full configuration-detail pages and exceptional states, rather than the empty-data shell alone (#751). */
-export const CONFIG_DETAIL_PAGES = Object.freeze(["secrets", "connections", "updates", "project", "project-council", "project-money", "models"]);
+export const CONFIG_DETAIL_PAGES = Object.freeze(["secrets", "connections", "connections-subscriptions", "connections-mcp", "updates", "project", "project-council", "project-money", "models"]);
 export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761, 768, 800, 899, 900, 901, 987, 988, 989, 999, 1000, 1001, 1024, 1099, 1100, 1101, 1280, 1440]);
 /**
  * What a calm page may be (issue #1675), as `design/tools/check.py` holds its card to: at most this many words, cards and pixels to its end.
@@ -214,6 +214,11 @@ export const CALM_MORE = Object.freeze({
 	"panels.automation-steady.operator": Object.freeze({ phone: 3100 }),
 	// Edit has its settings in seven groups, under the chips that choose among them.
 	"panels.automation-edit.operator": Object.freeze({ panels: 8 }), "panels.automation-edit.viewer": Object.freeze({ panels: 8 }),
+	// A conversation is as long as what was said in it, here with one card of each kind pi can show (#1717).
+	"panels.chat-cards.operator": Object.freeze({ phone: 3250 }),
+	"panels.chat-council.operator": Object.freeze({ words: 360, phone: 2950 }), "panels.chat-council-read-only.operator": Object.freeze({ words: 360, phone: 2950 }),
+	// Every MCP server of a deployment that has many, a line each (#1717).
+	"panels.connections-mcp-many.operator": Object.freeze({ phone: 3000 }),
 });
 /**
  * The pages whose calm part stands inside `<main>` (issues #1709, #1710 and #1711): a project's settings, a council and its run, the automations
@@ -1729,7 +1734,7 @@ export function measureSource(width, slack) {
 	if (W <= ${PHONE_MAX}) {
 		const canvas = document.createElement("canvas");
 		const context = canvas.getContext("2d");
-		for (const cell of document.querySelectorAll('[data-page="connections"] .tbl--stack td[data-l]')) {
+		for (const cell of document.querySelectorAll('[data-page^="connections"] .tbl--stack td[data-l]')) {
 			const rect = cell.getBoundingClientRect();
 			const style = getComputedStyle(cell);
 			const prefix = getComputedStyle(cell, "::before");

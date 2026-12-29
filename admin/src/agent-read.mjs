@@ -640,6 +640,12 @@ export function agentReadProjection(value, key = "", depth = 0) {
     // Issue #1363: a reason that is none of the catalog's (a newer worker's token, an older one's free text) stays held back, and its copy
     // says that there is one: with null alone a page told an agent that the record names no reason, which is false.
     if (field === "reason" && projected === null && typeof v === "string" && v !== "") out.reasonHeld = true;
+    // Issue #1717: which providers a machine has a key for, and whose GitHub login it uses, stay held back too. The copy says that they are:
+    // with an empty list alone a page told an agent that no machine has a model key, and that a new worker is too old to say.
+    if (field === "modelRelay" && projected !== null && typeof projected === "object") projected.keysHeld = true;
+    if (field === "githubLogin" && (projected ?? null) === null && typeof v === "string") out.githubLoginHeld = true;
   }
+  // An automation's forge and its secrets are left out as well. Every automation says so, with secrets or without, so the mark itself tells nothing.
+  if (["trigger", "triggers"].includes(key) && typeof value.type === "string") out.credentialsHeld = true;
   return out;
 }

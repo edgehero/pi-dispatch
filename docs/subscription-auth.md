@@ -128,7 +128,7 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
 
 ### Changing the logins of a machine
 
-On the console's Connections page each login has its own card: **Add a login** in the head of Subscriptions, and on a card **Make it the
+On the console's Subscriptions page (Settings, Connections) each login has its own card: **Add a login** in the page's head, and on a card **Make it the
 default**, **Edit** for its name and plan, **Set paid extra usage**, **Use it on another machine too**, **Sign in**, **Sign out** and **Remove**. The machine that keeps the login makes each change, after
 a preview. A machine of an earlier release is not offered, and the page says so with its upgrade. A viewer and an agent token read a login's id, never
 the name or the plan you gave it.
@@ -179,7 +179,7 @@ When a login is at its plan's limit, its jobs wait. You can let new jobs go on w
 > refused, and no subscription on this host works ([`auth-policy-next-terms`](reasons.md#auth-policy-next-terms)).
 
 `next` stands beside `bindings` and needs `"version": 2`. It is off when you leave it out. No tool, chat or agent can set it.
-On Connections, **Go on with the next login** has the list of each machine: tick the logins, put them in order with Move up, and tick that you read
+On Subscriptions, **Go on with the next login** has the list of each machine: tick the logins, put them in order with Move up, and tick that you read
 the terms. **Take the list away** ends it.
 
 - **Which jobs.** New work, when it is picked up. A later attempt, a recovery and a run that goes on after an answer stay on their login.
@@ -193,7 +193,7 @@ the terms. **Take the list away** ends it.
 - **No paid extra usage.** The job runs inside the next login's plan. A used-up plan counts as full there, also where
   `extraUsageCreditMicros` lets that login's own work spend past it. A plan that fills up during the run can still bill extra, up to
   the job's own cost cap.
-- **On another machine.** This machine's file has to name the login too. On Connections, **Add** beside it does that, or `pi-dispatch auth link` here. Then
+- **On another machine.** This machine's file has to name the login too. On Subscriptions, **Add** beside it does that, or `pi-dispatch auth link` here. Then
   tick it on the list. The job goes to that machine. Where the login is full or signed out by then, the job is put back on its own.
 - The run's record says the login, and that it was the next one.
 
@@ -208,7 +208,7 @@ with it when the plan is full. pi-dispatch spends it up to the amount you write 
 > nobody how much is left. Take a key of the organization the credit arrives in, with no bought credits, auto-reload off and nothing else
 > that uses it. `confirmsNoPaidCredits` says that you checked this.
 
-On Connections, **Add a credit** asks for the login, the dollars, when they renew, the next billing day and who may use it. Then store the key
+On Subscriptions, **Add a credit** asks for the login, the dollars, when they renew, the next billing day and who may use it. Then store the key
 under the login there: it is sealed to the login's machine, and no page shows it again. Each credit has its line, with what is left by our own count,
 **Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under **A plan's extra credit**. That line names
 each credit its jobs can spend: of the login it chose, else its project's, else the default, and of the logins on a list of next logins. A credit for
@@ -401,7 +401,7 @@ deferral handles quota or owner state that changed during selected preparation.
 
 ## Signing in from the browser
 
-Each login on Connections has its own card under **Subscriptions**, with its own buttons, run by the worker of the host that
+Each login has its own card on **Subscriptions** (Settings, Connections), with its own buttons, run by the worker of the host that
 owns it (its `ownerHost`, where its credentials are kept), whichever host the console runs on (#1293). Each is a preview
 and a Confirm, a person's alone (never an agent token, a viewer, the Assistant or a page a job wrote), audited under its
 own name with the host and the connection:
@@ -972,7 +972,7 @@ positive safe-integer `extraUsageCreditMicros` on that connection and set a per-
 it. For example, `250000` is a conservative model-cost ceiling of 0.25 USD per job, not 250000 provider credits.
 Deployment and scoped dollar windows still apply. Authorization never silently changes the bound account.
 
-On Connections, **Set paid extra usage** on the login's card takes the dollars a job may cost and your word that this can be on your bill. On its
+On Subscriptions, **Set paid extra usage** on the login's card takes the dollars a job may cost and your word that this can be on your bill. On its
 machine that is `pi-dispatch auth extra CONNECTION --usd <amount> --on-my-bill`, and `auth extra-stop` turns it off. A Google login has none. The preview says:
 
 - every call on the login then counts for a job's dollar limit and for the deployment's, also the calls inside the plan;

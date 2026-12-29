@@ -559,19 +559,19 @@ ISSUES = [
     (1241, "Council decide mode after a proven shadow", "WorkProjectCouncilCalm (It may decide), WorkCouncilCalm (Settled)"),
     (1242, "Council settings per project, with decision notes", "WorkProjectCouncilCalm, WorkAssistant (its mandate), WorkAutomationEditCalm (When it asks)"),
     (1263, "A starter's desk reads issue text, read only", "WorkResidentMessagesCalm (What it read)"),
-    (1264, "OAuth-only MCP servers through a broker on the host", "WorkSettings (Integrations: HubSpot)"),
-    (1265, "Create the GitHub App from the browser", "WorkFirstHome, WorkSettings (Connections)"),
+    (1264, "OAuth-only MCP servers through a broker on the host", "WorkMcpSignInCalm"),
+    (1265, "Create the GitHub App from the browser", "WorkFirstHome, WorkConnectionsCalm"),
     (1266, "Talk to a resident from the console", "WorkResidentMessagesCalm, WorkAutomationsCalm (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstHome: setup becomes three steps on Home"),
     (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchCalm (What it may start, What it started, pi suggests, Wakes only for), WorkAutomationEditCalm (its list), WorkHomeCalm (pi suggests)"),
     (1271, "Runs: a Kept pages tab", "WorkKeptPagesCalm"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
-    (1293, "Manage everything in the browser", "WorkSettings, WorkDefaultsCalm (switches, not variables), WorkFleetCalm (Upgrade)"),
+    (1293, "Manage everything in the browser", "WorkSettingsCalm, WorkDefaultsCalm (switches, not variables), WorkFleetCalm (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
     (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomesCalm, WorkRunCalm (Outcome), WorkRunsCalm, WorkSpendCalm, WorkProjectCalm"),
     (1309, "Work items: a board of work in flight, follow-ups", "WorkTasksCalm, WorkHomeCalm, WorkTaskCalm, WorkShell (lanes), WorkAutomationCalm and WorkAutomationEditCalm (Follow-ups)"),
     (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoalTasksCalm, WorkRoadmapCalm (from a plan), WorkRunCalm and WorkTasksCalm (what a second agent found), WorkAutomationCalm and WorkAutomationEditCalm (The chain)"),
-    (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRunCalm (What the agent could read), WorkAutomationCalm"),
+    (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentialsCalm, WorkRunCalm (What the agent could read), WorkAutomationCalm"),
     (1312, "Metrics for outside dashboards", "WorkSpendCalm (For your dashboards)"),
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
     (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouchCalm, WorkRunsCalm (Questions runs keep asking)"),
@@ -582,11 +582,11 @@ ISSUES = [
     (1319, "A change that spans repositories, as one piece of work", "WorkTasksCalm (2 parts), WorkProjectsCalm"),
     (1320, "Agents other than pi: a guarantee table", "WorkAutomationCalm (What its jobs hold) keeps its place"),
     (1321, "Fleet: route by venue and host labels", "WorkFleetCalm (labels); WorkAutomationEditCalm (Machine labels) keeps its place"),
-    (1322, "Backup and restore as checked commands", "WorkSettings (Backup now and Restore, the command folded)"),
-    (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettings (Integrations)"),
+    (1322, "Backup and restore as checked commands", "WorkSettingsCalm (Kept safe)"),
+    (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettingsCalm (Tools pi can use)"),
     (1324, "Starters: upgrade and roll back", "WorkAutomationsCalm (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomationCalm (What applies to its jobs), WorkEventCheckCalm (Every check), WorkAutomationsCalm (Never takes effect); one layout, so no Simple or Full"),
-    (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
+    (1326, "Notifications to a phone", "WorkSettingsCalm (When it tells you)"),
     (1327, "Delivered work, the loop", "WorkOutcomesCalm (What it learned), WorkSpendCalm, WorkProjectCalm"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProjectCalm (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProjectCalm (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
@@ -602,14 +602,14 @@ ISSUES = [
     (1359, "Build 4: Automations", "WorkAutomationsCalm, WorkEventCheckCalm, WorkAutomationCalm, WorkAutomationHistoryCalm, WorkAutomationEditCalm, WorkAutomationNewCalm, WorkResidentCalm, WorkResidentEditCalm, WorkWatchCalm, WorkFlowsMapCalm"),
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRunsCalm, WorkRunCalm, WorkRunLiveCalm, WorkRunLiveCalm, WorkKeptPagesCalm, WorkKeptPageCalm, WorkSandboxesCalm"),
     (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHostCalm, WorkHostSettingsCalm, WorkHostAdd, WorkHostRetireCalm, WorkUpgradeCalm, WorkSpendCalm, WorkSpendSplitCalm, WorkModels, WorkModelsEditCalm"),
-    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkDefaultsCalm, WorkConnectionsEdit, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
+    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettingsCalm, WorkDefaultsCalm, WorkConnectionsCalm, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjectsCalm, WorkProjectCalm, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
-    (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
+    (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantCalm, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstHome, WorkSetupSteps"),
     (1366, "Build 11: remove the old layout", "the old cards, their tools, tests and code"),
     (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocksCalm, WorkJobsCalm (Held and delayed), WorkRunLiveCalm (Waiting for a lock), WorkAutomationEditCalm (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTaskCalm (Details)"),
-    (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetworkCalm, WorkAutomationEditCalm (May reach), WorkProjectSettingsCalm (Network), WorkConnectionsEdit"),
+    (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetworkCalm, WorkAutomationEditCalm (May reach), WorkProjectSettingsCalm (Network), WorkConnectionsCalm"),
     (1382, "The audit log shows what always-on automations did, from every machine", "WorkAuditLogCalm"),
     (1422, "Disk: keep free space by itself, and stop before it is full", "WorkDiskCalm"),
     (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEditCalm (Limits, and No limit in the Confirm), WorkConfirmCalm (No limit), WorkNewTaskCalm, WorkRunCalm (With No limit), WorkDefaultsCalm (Turns)"),
@@ -627,7 +627,7 @@ ISSUES = [
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHomeCalm (What a goal waits for, Needs you), WorkTasksCalm, WorkNeedsYou (What a person does with it), WorkRoadmapCalm (Decisions), WorkProjectCalm (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
-    (1605, "Several logins of one subscription provider, chosen per project or automation", "WorkLogins"),
+    (1605, "Several logins of one subscription provider, chosen per project or automation", "WorkLoginsCalm"),
     (1606, "Use the API credit a plan includes when the plan is full, and never more", "WorkPlanCredit"),
     (1668, "Progress: what works in a project week by week, how it looked, and what it took", "WorkProgressCalm, WorkProjectCalm, WorkProjectsCalm, WorkHomeCalm"),
     (1674, "Goals: a goal can have subgoals, and a subgoal can help several goals", "WorkGoals, WorkGoalPage, WorkRoadmapCalm"),
@@ -762,24 +762,6 @@ README2 = {
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328), the skills of its places (#1355), the budget's split (#1318).
 
 **Why it works this way.** A project's page answers "is it on track, and what does it need from me", then where its details are.
-
-{FIX}
-""",
-"WorkSettings": f"""System > Settings: every setting as a control, with notifications, integrations, connections and backup.
-
-**Built by #1362**, part of #1352: `/settings`, its sections each at an address of its own. As built, Notifications runs a machine's script for a failed job alone, until #1326 adds when a person is needed, and Backup is a page of its own. What jobs hold is a section of its own (#1311).
-
-**How a person uses it.**
-- **Sections** on the left: General, Notifications, Integrations, Connections, Access, Secrets, Updates, Backup, Audit log.
-- **General** (#1325, #1293): the default view, relative times, live transcripts and update looks as switches, never variables.
-- **Notifications** (#1326): the hook script each host runs on a failure or when a person is needed, and its last results. pi-dispatch ships no transport.
-- **Integrations** (#1323, #1264): known tools added in one Confirm; OAuth tools through the host's broker.
-- **Connections** (#1265): the GitHub App made in the browser, GitLab through a token, Forgejo and Azure DevOps to connect, and folders with no forge, whose tasks pi-dispatch keeps itself.
-- **Backup** (#1322): Back up now and Restore as buttons that run the checked commands on the host. The preview of a backup says what stops, the running jobs (wait or interrupt), whether the sessions are in it, which entries are secret, and whether it is the full set or this machine's own files. The preview of a restore says what comes back, what fires again and what under-counts, and refuses a backup of a newer release.
-
-**Panels.** `p-wse-general`, `p-wse-notify`, `p-wse-integrations`, `p-wse-connections`, `p-wse-backup`.
-
-**The server provides.** The settings the console writes with its usual preview, Confirm, audit row and undo.
 
 {FIX}
 """,

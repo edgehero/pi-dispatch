@@ -50,6 +50,11 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await until("document.readyState==='complete'");
       await readAgain(evaluate, "document.fonts.ready.then(()=>true)");
     };
+    // Every provider's key and its form stand behind a line of Connections, drawn while the address names them (issue #1717).
+    const openPart = async (path, part) => {
+      await navigate(path); await evaluate(`location.hash=${JSON.stringify(part)}`);
+      await until(`document.getElementById(${JSON.stringify(part)}).getClientRects().length>0`);
+    };
     const click = selector => clickOn({ tab, evaluate, selector });
     const type = async (selector, text) => { await evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.focus();el.select();})()`); await tab.send("Input.insertText", { text }); };
     const press = async (key, code, windowsVirtualKeyCode) => {
@@ -108,7 +113,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
         }
         paints.push({ role, theme, width, ...painted });
         if ([375, 1024, 1440].includes(width)) await capture(`setup-${role}-${theme}-${width}`);
-        await navigate("/settings/connections");
+        await openPart("/settings/connections", "p-wcc-keyall");
         const keysPaint = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,css:[...document.styleSheets].some(sheet=>sheet.href?.endsWith('/static/console.css')&&sheet.cssRules.length>100),forms:document.querySelectorAll('form[data-provider-key-form]').length,csp:window.__setupCsp};})()`);
         assert.equal(keysPaint.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(keysPaint.fonts, "loaded"); assert.equal(keysPaint.css, true); assert.deepEqual(keysPaint.csp, []);
         assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true, `${stage}: Connections sections fit`);
@@ -151,7 +156,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await until("document.querySelector('[data-setup-step=worker]').dataset.state==='ready'");
     stage = "private key channel";
     const key = "sk-browser-private-canary-774";
-    await navigate("/settings/connections");
+    await openPart("/settings/connections", "p-wcc-keyall");
     await type('[data-action="setup-provider-key"] input[name=value]', key);
     await click('[data-action="setup-provider-key"] button[type=submit]');
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
@@ -165,7 +170,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     stage = "multiple providers and separate Replace";
     const firstEnv = fixture.keyFile();
     for (const provider of ["openrouter", "deepseek"]) {
-      await navigate("/settings/connections");
+      await openPart("/settings/connections", "p-wcc-keyall");
       await choose('[data-provider-key-form] select[name=provider]', provider);
       await type('[data-provider-key-form] input[name=value]', `private-${provider}-canary-774`);
       await click('[data-provider-key-form] button[type=submit]');
@@ -176,7 +181,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       assert.ok(fixture.keyFile().includes(`private-${provider}-canary-774`));
       assert.ok(fixture.keyFile().includes(firstEnv.trim()), "adding another provider preserves existing credentials and the default");
     }
-    await navigate("/settings/connections");
+    await openPart("/settings/connections", "p-wcc-keyall");
     const original = fixture.keyFile();
     await click('[data-provider-pick="openrouter"][data-provider-mode="replace"]');
     assert.equal(await evaluate("document.activeElement?.name"), "value", "row shortcut focuses the new-key input");
@@ -192,7 +197,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
     assert.equal(fixture.keyFile(), original.replace("private-openrouter-canary-774", "replacement-openrouter-private-774"), "Replace changes only the selected key bytes");
     stage = "provider and mode changes cancel pending private input";
-    await navigate("/settings/connections");
+    await openPart("/settings/connections", "p-wcc-keyall");
     await choose('[data-provider-key-form] select[name=provider]', "openai");
     await type('[data-provider-key-form] input[name=value]', "unsubmitted-private-openai-774");
     await choose('[data-provider-key-form] select[name=provider]', "deepseek");
@@ -238,13 +243,13 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     assert.equal(fixture.keyFile(), beforeStale, "stale confirmation preserves all current bytes");
     assert.ok(!JSON.stringify(fixture.logs).includes("private-openai"));
     stage = "navigation aborts in-flight private input";
-    await navigate("/settings/connections");
+    await openPart("/settings/connections", "p-wcc-keyall");
     await choose('[data-provider-key-form] select[name=provider]', "openai");
     const leaving = fixture.delayNextKeyPreview();
     await type('[data-provider-key-form] input[name=value]', "navigation-private-openai-774");
     await click('[data-provider-key-form] button[type=submit]');
     const plannerSignal = await leaving.started;
-    await navigate("/settings/connections");
+    await openPart("/settings/connections", "p-wcc-keyall");
     await expectAborted(plannerSignal, "navigation's actual HTTP disconnect cancels the pending private planner");
     leaving.release();
     await choose('[data-provider-key-form] select[name=provider]', "openai");
@@ -257,16 +262,18 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     for (const theme of ["light", "dark"]) for (const width of [375, 1024, 1440]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-      await navigate("/settings/connections");
+      await openPart("/settings/connections", "p-wcc-keyall");
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
-      await capture(`provider-keys-configured-${theme}-${width}`, "#p-provider-keys");
+      await capture(`provider-keys-configured-${theme}-${width}`, "#p-wcc-keyall");
       await capture(`connections-configured-${theme}-${width}`);
       await click('[data-provider-help="deepseek"] summary');
-      await capture(`provider-keys-guide-${theme}-${width}`, "#p-provider-keys");
+      await capture(`provider-keys-guide-${theme}-${width}`, "#p-wcc-keyall");
+      await openPart("/settings/connections/subscriptions", "p-wlgc-all");
       for (const provider of ["openai", "anthropic"]) await click(`[data-subscription-help="${provider}"] summary`);
-      await capture(`provider-subscription-guides-${theme}-${width}`, "#p-wce-subs");
+      await capture(`provider-subscription-guides-${theme}-${width}`, "#p-wlgc-all");
+      await openPart("/settings/connections", "p-wcc-keyall");
       stage = `special authentication guidance ${theme} ${width}`;
-      await click('#p-provider-keys .pk-guide:not([data-provider-help]) > summary');
+      await click('#p-wcc-keyall .pk-guide:not([data-provider-help]) > summary');
       for (const provider of ["amazon-bedrock", "google-ai-ultra", "google-vertex", "openai-codex"]) {
         await click(`[data-provider-help="${provider}"] summary`);
         const special = await evaluate(`(()=>{const guide=document.querySelector('[data-provider-help="${provider}"]'),option=document.querySelector('[data-provider-key-form] option[value="${provider}"]');return{open:guide.open,visible:!!guide.querySelector('.pk-notice').getClientRects().length,disabled:option.disabled,notice:guide.querySelector('.pk-notice').textContent}})()`);
@@ -275,7 +282,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
         await capture(`provider-special-${provider}-${theme}-${width}`, `[data-provider-help="${provider}"]`);
       }
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
-      await capture(`provider-special-guides-${theme}-${width}`, "#p-provider-keys");
+      await capture(`provider-special-guides-${theme}-${width}`, "#p-wcc-keyall");
     }
     stage = "trigger recipe navigation and edit";
     await navigate("/setup"); await click("#su-first > summary"); await click('#su-first a[href="/automation/triggers/new?recipe=comment-answer"]');
@@ -347,8 +354,8 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await capture("setup-no-javascript");
     for (const width of [375, 1440]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
-      await navigate("/settings/connections");
-      assert.equal(await evaluate("(()=>{const form=document.querySelector('#p-provider-keys form[data-provider-key-form]'),fields=[...document.querySelectorAll('#p-provider-keys fieldset')];return !!form&&fields.length>0&&fields.every(fieldset=>fieldset.disabled)})()"), true);
+      await openPart("/settings/connections", "p-wcc-keyall");
+      assert.equal(await evaluate("(()=>{const form=document.querySelector('#p-wcc-keyall form[data-provider-key-form]'),fields=[...document.querySelectorAll('#p-wcc-keyall fieldset')];return !!form&&fields.length>0&&fields.every(fieldset=>fieldset.disabled)})()"), true);
       await click('[data-provider-help="deepseek"] summary');
       assert.equal(await evaluate("document.querySelector('[data-provider-help=deepseek]').open"), true);
       assert.equal(await evaluate("document.querySelector('[data-provider-help=deepseek] a').href"), "https://platform.deepseek.com/api_keys");
@@ -374,7 +381,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
       paints.push({ role: "read-only", theme, width });
       await capture(`setup-readonly-${theme}-${width}`);
-      await navigate("/settings/connections");
+      await openPart("/settings/connections", "p-wcc-keyall");
       assert.equal(await evaluate("document.querySelectorAll('form[data-provider-key-form], [data-provider-pick]').length"), 0);
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
       paints.push({ role: "read-only", theme, width, page: "connections" });

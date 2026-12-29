@@ -457,7 +457,7 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 ### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
 
 - **The settings of a job moved to a page of their own**, [Defaults for every job](console.md#defaults-for-every-job) (`/settings/defaults`): every setting, the `.env` file, the pause windows and
-  the scoped limits. General keeps this browser's times and the three switches. Old links and bookmarks open the new page, with the form they opened.
+  the scoped limits. This browser's times and three switches stay on Settings. Old links and bookmarks open the new page, with the form they opened.
 - **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
 - **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
 
@@ -499,6 +499,15 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **A roadmap now reads 400 open items of a project**, it was 200. In a project with more than 200 the next update sees the rest for the first time and may move and forecast them, so its snapshot is larger and that run costs more.
 - **The days left of a goal are "not known" where open items of one of its projects were not read**: a repository that did not answer, one this worker has no credentials for, or more than 400 open items. Before, the days came from the part that was read, and nothing said so. The goal's page names the project.
 - **Right after the upgrade a goal may say "not known" for about half an hour**, until the worker that keeps the roadmap has looked at the forge again. Where the roadmap's automation is switched off nobody looks, and it stays so until it is on. That is where a read from before the upgrade was cut, on GitLab and Forgejo also where only links were not read. That look costs nothing.
+
+### Settings, Connections and Ask pi say one line a thing (#1717)
+
+Settings, Connections and Ask pi are drawn anew, and subscriptions and MCP servers have pages of their own (`/settings/connections/subscriptions`,
+`/settings/connections/mcp`). Every address and link still works, and one to a part of the old pages opens what took its place.
+
+- **Two switches turn a kind of message off for every machine** ([the switches](notifications.md#the-two-switches)): Valkey key `notify:off`, new. Both are on after the upgrade, so nothing changes until you press one.
+- **Upgrade every worker before you count on a switch.** A worker of 5.9.0 runs its scripts whatever it says. Each upgraded worker says in its heartbeat that it listens (`notifySwitch`), and Settings names one that does not.
+- **Going back to 5.9.0**: its scripts run again whatever the switch said. The key stays, unread, until you upgrade again.
 
 ### Spend and Change models say one line a thing (#1716)
 
@@ -2648,7 +2657,7 @@ Nothing to do. Work that names no login runs on the default, where it did before
 | Audit log | New action names: `host-auth-add`, `host-auth-edit`, `host-auth-default`, `host-auth-next`, `host-auth-remove`, `host-auth-extra`, `host-auth-extra-stop`, `host-auth-link`, `host-auth-unlink` and `login-choose`. |
 | The console's pages | New where a provider has a second login, or work names one: **Choose a login** on a project's Settings and on an automation's Edit tab, and which login on Tasks, Jobs, Runs, Spend and Models. With one login each, and no credit, these pages stay as they were, but for Connections. |
 | Renaming or retiring a machine | Refused while a login is there, as with one login before. The refusal and the page now name each login, what uses it and what its credit has left ([what to do](multi-host.md#a-machine-that-keeps-a-login)). |
-| The console's Connections page | Its Subscription authentication card is now **Subscriptions** (`#p-wce-subs`), one card for each login: its limits, credit, reserve, paid extra usage, when its sign-in ends, and its buttons. The rest of its facts and the commands are in a fold on it. A link to `#p-subscription-auth` still opens it. |
+| The console's Connections page | Its Subscription authentication card is now **Subscriptions**, one card for each login: its limits, credit, reserve, paid extra usage, when its sign-in ends, and its buttons. The rest of its facts and the commands are in a fold on it. A link to `#p-subscription-auth` still opens it. |
 | Valkey `dispatch:model-cooldown:logins:<hash>` | New: a model's cooldown on a login is kept by that login's id. An API key's keeps its key. An older worker writes and reads the plain key alone, so in a mixed fleet each release can meet a refusal once that the other already met. |
 | Valkey `host:h:<name>`, `caps` | Each machine says which logins it keeps, by id. An older worker says none, so no job is sent to it for a login. |
 | A login that is signed out | **You will see this with one login too.** A job whose login is signed out, or whose renewal was cut short, waits until a person signs in again, for up to seven days, and then starts by itself. After seven days it ends as [`login-sign-in-expired`](reasons.md#login-sign-in-expired); sign in and run it again. Until now it ended as `auth-reauth-required` or `auth-refresh-uncertain`. A sign-in that ends while the job runs still ends it. Cancel a waiting job you do not want any more. |

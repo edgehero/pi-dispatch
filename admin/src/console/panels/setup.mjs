@@ -260,7 +260,7 @@ function services(view) {
     ["Valkey, the queue", queue.state === "ready" ? "answers" : "does not answer", ""],
     ["This console", own === null ? "running" : `running${own.version === null ? "" : ` ${own.version}`}, ${own.managed ? "as a service" : "in a terminal"}`, restart],
     // Issue #1311: no install or upgrade sets it up, so its state is said here and its command folds below.
-    ["Model relay", html`${hostRow === null ? "not known until the worker runs" : relayStateText(hostRow.modelRelay)}. <a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`, ""],
+    ["Model relay", html`${hostRow === null ? (host === null && view.role === "agent" ? "not in an agent's read" : "not known until the worker runs") : relayStateText(hostRow.modelRelay, hostRow)}. <a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`, ""],
     ["Network keeper", keeper === null ? "only for rootless Podman; doctor names none here" : keeper === "ok" ? "running" : "doctor has something to say about it", ""],
     ["GitHub poller", beats(intake?.pollers) ?? "none runs: only for GitHub without a webhook", ""],
     ["Watch collector", "says nothing of itself; its sources are under Automations, Watch", ""],
@@ -303,8 +303,8 @@ export function setupModel(view) {
   const held = raw ? heldModelsView({ inventory: raw }).held : null;
   const inventory = providerInventoryView(raw);
   const has = held === null ? "not known: the keys could not be read" : held.length === 0 ? "none yet" : [...new Set(held.map((m) => m.provider))].join(", ");
-  const signIn = `${hrefOf("connections")}#p-wce-subs`;
-  const links = html`<a class="btn btn--sm btn--ghost" href="${hrefOf("connections")}#p-provider-keys">Every key</a><a class="btn btn--sm btn--ghost" href="${hrefOf("models-edit")}">Strong and cheap model</a>`;
+  const signIn = hrefOf("connections-subscriptions");
+  const links = html`<a class="btn btn--sm btn--ghost" href="${hrefOf("connections")}#p-wcc-keyall">Every key</a><a class="btn btn--sm btn--ghost" href="${hrefOf("models-edit")}">Strong and cheap model</a>`;
   // The third button opens here: a fold that looks like the two beside it, and stays as the reader left it (`foldsIn`).
   const key = html`<details class="ways__d su-k" id="su-key"><summary class="btn btn--sm">${ui.icon("key", { size: "sm" })}<b>An API key</b></summary><div class="ways__b">${props([["Set up now", has], ["Used by default", inventory.defaultProvider ?? "not published"]])}${providerKeyEditor(view, inventory)}<div class="tk__acts">${links}</div>${note(SETUP_WORDS.noKey)}</div></details>`;
   return wfCard({

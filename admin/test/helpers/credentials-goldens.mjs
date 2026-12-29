@@ -1,5 +1,5 @@
 /**
- * Settings > What jobs hold (issue #1311, the WorkCredentials card): four machines, one with a relay that keeps to the cap, one that
+ * Settings > What jobs hold (issue #1311, the WorkCredentialsCalm card): four machines, one with a relay that keeps to the cap, one that
  * counts, one whose relay is down and one of an earlier release, with the newest runs' tokens and what three automations' jobs would hold.
  */
 import { NOW } from "../../../launch/fixture-deployment.mjs";
@@ -31,11 +31,12 @@ const RUNS = Object.freeze([
 export const credentialsSnapshot = (over = {}) => ({
   parked: [], doctorSelf: "mini1", hostBudgets: relayHosts(), settings: { overlay: {} }, runs: RUNS, recordDetails: new Map(RUNS.map((r) => [r.jobId, r])), recordsWhole: true, runMirror: "ok",
   active: [{ jobId: "gh-8d14", kind: "github", target: "acme/web#517", host: "mini1", startedAt: NOW - 6 * MIN }],
-  projects: { projects: [{ id: "web", members: ["github:acme/web"] }, { id: "ops", members: ["/srv/ops"], optOut: ["model-relay"] }] },
+  projects: { projects: [{ id: "api", members: ["github:acme/api"] }, { id: "web", members: ["github:acme/web"] }, { id: "ops", members: ["/srv/ops"], optOut: ["model-relay"] }] },
   triggers: { triggers: [
-    { index: 0, type: "label", name: "Fix frontend issues", flow: "frontend-fix", secrets: 2, secretsProfile: "web-e2e", worker: "mini1" },
-    { index: 1, type: "issue", name: "Triage new api issues", flow: "triage", off: true },
+    { index: 0, type: "label", name: "Fix frontend issues", flow: "frontend-fix", secrets: 2, secretsProfile: "web-e2e", worker: "mini1", project: "web" },
+    { index: 1, type: "issue", name: "Triage new api issues", flow: "triage", project: "api" },
     { index: 2, type: "cron", name: "Nightly tidy", id: "nightly-tidy", folder: "/srv/ops", project: "ops", worker: "mini1", runKind: "local" },
+    { index: 3, type: "label", name: "Try the new linter", flow: "lint", off: true },
   ] },
   ...over,
 });

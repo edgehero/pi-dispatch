@@ -3146,7 +3146,7 @@ test("unticking the box before trying again sends the next attempt without remem
 stateTest("a sign-in on its owner host: the confirm's session followed in the connection's box, its link opened in a new tab, its answer posted once and cleared, its cancel posted", async () => {
   const SESSION = "5e".repeat(16);
   const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
-  const w = await boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
+  const w = await boot(markup, { url: "/settings/connections/subscriptions", timers: fakeTimers(NOW) });
   // On load the box asks whether this person already runs a sign-in of the connection (a reload picks it up again).
   await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { none: true });
   w.submit(formOf(w, "host-auth-login"));
@@ -3189,15 +3189,18 @@ stateTest("a sign-in on its owner host: the confirm's session followed in the co
 stateTest("issue #1264: a sign-in to an MCP server in its own box: the site in the link, the vendor's app asked for, its secret hidden and cleared, and a failure in words", async () => {
   const SESSION = "7a".repeat(16);
   const markup = readFileSync(new URL("./fixtures/console/panels/connections-mcp-sign-in.operator.html", import.meta.url), "utf8");
-  const w = await boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
+  const w = await boot(markup, { url: "/settings/connections/mcp", timers: fakeTimers(NOW) });
   await w.fetch.open("/api/host/login?host=mini1&connection=notion&op=mcp-login").answer(200, { none: true });
-  w.submit(formOf(w, "host-mcp-login"));
+  // The servers that wait for a person have their button on top, and this one, signed in, has its own behind a line (issue #1717).
+  const again = w.document.querySelectorAll('form[data-action="host-mcp-login"]').find((f) => f.querySelector('input[name="server"]').value === "notion");
+  w.submit(again);
   assert.deepEqual(w.fetch.open("/api/act/host-mcp-login/preview").body, { host: "mini1", server: "notion" });
   await w.fetch.open("/api/act/host-mcp-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-mcp-login", html: bar({ title: "Sign in to notion on mini1" }) });
   slotOf(w).querySelector("[data-confirm]").click();
   await w.fetch.open("/api/act/host-mcp-login/confirm").answer(200, { ok: true, action: "host-mcp-login", host: "mini1", connection: "notion", loginOp: "mcp-login", loginSession: SESSION, change: { summary: "Started" } });
   const live = w.document.querySelector('[data-mcp-server="notion"] [data-host-login-live]');
   assert.equal(live.hidden, false, "followed in its own server's box");
+  assert.ok(w.document.getElementById("p-wmcc-each").hasAttribute("data-part-open"), "and the part it stands in opens");
   const at = `/api/host/login?host=mini1&session=${SESSION}`;
   const running = (more) => ({ session: SESSION, host: "mini1", connection: "notion", state: "running", frames: [], ask: null, outcome: null, ...more });
   await w.fetch.open(at).answer(200, running({ frames: [{ t: "notice", id: "mcp-own-client" }], ask: { n: 1, t: "ask", kind: "text", hint: "client-id" } }));
@@ -3250,7 +3253,7 @@ stateTest("issue #1397: Google's notice in a sign-in box is the worker's fixed w
   const { LOGIN_NOTICES } = await import("@edgehero/pi-dispatch/auth-login-frames");
   const SESSION = "6f".repeat(16);
   const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
-  const w = await boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
+  const w = await boot(markup, { url: "/settings/connections/subscriptions", timers: fakeTimers(NOW) });
   await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { none: true });
   w.submit(formOf(w, "host-auth-login"));
   await w.fetch.open("/api/act/host-auth-login/preview").answer(200, { ok: true, ticket: "login-ticket", action: "host-auth-login", html: bar({ title: "Sign in claude-work on mini1" }) });
@@ -3273,7 +3276,7 @@ stateTest("issue #1397: Google's notice in a sign-in box is the worker's fixed w
 stateTest("a sign-in under way is picked up again after a reload, and leaving the page clears an answer typed and not sent", async () => {
   const SESSION = "6f".repeat(16);
   const markup = readFileSync(new URL("./fixtures/console/panels/connections-subscription.operator.html", import.meta.url), "utf8");
-  const w = await boot(markup, { url: "/settings/connections", timers: fakeTimers(NOW) });
+  const w = await boot(markup, { url: "/settings/connections/subscriptions", timers: fakeTimers(NOW) });
   await w.fetch.open("/api/host/login?host=mini1&connection=claude-work").answer(200, { session: SESSION, state: "running", frames: [], ask: { n: 2, t: "ask", kind: "text", hint: "code" }, outcome: null });
   const live = w.document.querySelector("[data-host-login-live]");
   assert.match(text(live), /Paste the code the provider shows/);

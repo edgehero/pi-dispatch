@@ -228,6 +228,9 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "fault-try": rule("person", "Whether a paid job tries a fault now is a person's to say, on its request."),
   "fault-go-on": rule("person", "Letting the jobs behind a fault go on starts paid runs; only a person says so."),
   "request-pass": rule("person", "Who takes a request is for the people of the console to say."),
+  // Issue #1717: whether the machines tell a person of a failure, or of what waits for them.
+  "notify-off": rule("person", "Whether a person is told of a failure or of what waits is theirs to say, on Settings."),
+  "notify-on": rule("person", "Whether a person is told of a failure or of what waits is theirs to say, on Settings."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
   // Issue #1674: the goals: what pi's work is measured against, so nothing that does the work sets one or says that it is reached.
   "goal-make": rule("person", "What everything works toward is a person's to say, on Goals."),
