@@ -48,6 +48,9 @@ Before it spends anything, the worker compares what a job needs with what its ag
 refuses the job as [`agent-guarantee-missing`](reasons.md#agent-guarantee-missing) and names it, on the item and on the run's page. No other
 agent takes the job over by itself, since that one would draw from another limit.
 
+Tools a job is only offered are no need: an agent that can't use pi-dispatch's own tools goes on without the ones that move a
+roadmap's items.
+
 ## Choosing one
 
 `run.agent` in a trigger names its agent. This release takes only `"pi"`, which is also what leaving it out means, so there is

@@ -112,8 +112,8 @@ export const RUN_NEEDS = Object.freeze({
 });
 
 /**
- * And the fields only a job has, which no trigger writes: what the worker put on it, or what a person asked of one run. What a job is only
- * offered, such as the tools that move a roadmap's items, is no need: it can finish without. A test of main carries
+ * And the fields only a job has, which no trigger writes: what the worker put on it, or what a person asked of one run. A person set up
+ * the model roles, so they are a need. The tools that move a roadmap's items are not: the worker offers them after the clone, and a job goes on without. A test of main carries
  * `mainCheck` where its trigger has `main`.
  */
 export const JOB_NEEDS = Object.freeze({
