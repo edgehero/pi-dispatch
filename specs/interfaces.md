@@ -15472,7 +15472,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   JSON, `worker/src/goal-plan.mjs` (`planOf`, the issue's `plan:<project>:<id>`, kept as one field of one hash a project so a
   Roadmap reads every plan of it in one read): `{ v: 1, id, project, goal, by, who: { by, via }, at, until, state, tasks,
   moved, digest?, aim?, helps?, host?, takenAt?, endedAt?, closedBy? }`. `goal` the person's words (at most 600 characters, an operator's alone);
-  `by` a date or null; `aim` or `helps`, where given, a goal's id (ADDED 2026-12-29, #1707, `INT-GOALS`): with `aim` the plan's tasks are that goal's and the plan is no goal of its own,
+  `by` a date or null; `aim` or `helps`, where given, a goal's id (ADDED 2026-12-29, #1707, `INT-GOALS`): with `aim` the plan's tasks are that goal's, also once the plan's record is gone (a look keeps each in `goals:items`), and the plan is no goal of its own,
   with `helps` it is one that helps that goal, and a release from before either says nothing of them; `who.by` the console token that confirmed it and `via` `new-task` or `chat`; `until` 30 days after
   `at` (`PLAN_MOVING_MS`). `state`: `asked` (the console's confirm wrote it), `making` (a host claimed it, `host`, `takenAt`),
   `open`, then `done` (every issue it made closed), `closed` (`closedBy` a token, or null where its 30 days ran out) or

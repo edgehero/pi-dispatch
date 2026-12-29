@@ -26,6 +26,7 @@ test("the order follows from what needs what, and its end from the days pi guess
   assert.deepEqual([end("2026-11-06").say, end("2026-11-06").late], ["1 day ago", true]);
   const unknown = FOUR.map((t, i) => (i === 1 ? { ...t, days: undefined } : t));
   assert.deepEqual([end("2026-11-20", unknown).say, end("2026-11-08", unknown).late], ["13 days from now", false], "a sum with a hole says nothing");
+  assert.deepEqual([end("2020-01-01").day, end("2026-11-20").day, end("2027-01-15").day, end("2028-01-15").day], ["1 Jan 2020", "20 Nov", "15 Jan", "15 Jan 2028"], "with its year where the day alone would mislead");
   assert.equal(goalSaid(S, FOUR, "").order.end, null);
   for (const few of [[T("One")], [T("One"), T(" ")]]) assert.equal(goalSaid(S, few, "2026-11-20").order, null, "nothing to draw with fewer than two titles");
 });
@@ -96,6 +97,25 @@ test("tasks a person wrote before pi's came are put by and come back whole with 
   typed(w, "title1", "Mine, changed");
   assert.equal(titles(open(done, AT, { sessionStorage: tab }))[0], "Mine, changed");
   assert.deepEqual(titles(open(await draw("goal=1&project=api"), "/tasks/new?goal=1&project=api", { sessionStorage: fakeStorage() })), [""]);
+});
+
+test("a goal's words are the person's who wrote them: gone after a sign-out, and never shown to another who signs in on the tab", async () => {
+  const page = await draw("goal=1&project=api"), at = "/tasks/new?goal=1&project=api";
+  const tab = fakeStorage();
+  const w = open(page, at, { sessionStorage: tab });
+  typed(w, "goal", "My goal");
+  typed(w, "title1", "Mine");
+  const kept = tab.getItem("pd-goal");
+  assert.deepEqual([JSON.parse(kept).person, titles(open(page, at, { sessionStorage: tab }))], ["ops.operator", ["Mine"]]);
+  w.document.getElementById("logout").click();
+  assert.ok(tab.getItem("pd-goal"), "not before the console says so");
+  await w.fetch.open("/logout").answer(200, { ok: true });
+  assert.equal(tab.getItem("pd-goal"), null);
+  for (const person of ["someone.operator", undefined]) {
+    tab.setItem("pd-goal", JSON.stringify({ ...JSON.parse(kept), person }));
+    const other = open(page, at, { sessionStorage: tab });
+    assert.deepEqual([field(other, "goal").value, titles(other), tab.getItem("pd-goal")], ["", [""], null], String(person));
+  }
 });
 
 test("a draft that arrives opens by itself only where nothing was written meanwhile; else it waits for a press, and the words stay", async () => {

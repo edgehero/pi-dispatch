@@ -311,7 +311,7 @@ may be started from here. Only the machine that has the folder takes it, where a
 
 **Draft its tasks** on New task's second tab lets pi write the tasks that lead to a goal (issue #1707). It is a small paid job like
 [a draft of one task](#a-draft-by-pi), and only a person's press starts it. It opens no issue and starts nothing: its tasks fill the form, you change what you
-like, and **Create the issues** is yours.
+like, and **Create 4 issues**, or as many as there are, is yours.
 
 **What pi gets.** The goal in your words, its day, today, and of the first 5 of the project's repositories the names of the folders and the start of the README, at the newest commit.
 No other file, no issue, no history and no token of a forge. It has no tool. What a README says is data to it. What has the shape of a key is taken out first, and a goal that

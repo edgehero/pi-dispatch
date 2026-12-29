@@ -395,8 +395,9 @@ child job.
 
 **A goal (the plan stage).** In New task, A goal, as several tasks: the goal in your words, one project with a roadmap,
 and 1 to 8 tasks in order, each with a title, one of the project's repositories, which earlier tasks it needs first and
-its text, which you read before anything is made. Write them by hand, or press Draft its tasks with the Assistant, whose
-card says the same and has a Confirm of its own; there is no paid draft. Confirm keeps the plan for the machine that keeps
+its text, which you read before anything is made. Write them by hand, or let pi draft them, a small paid job whose
+button names the most it may cost. The Assistant can do it too: its card says the same and has a Confirm of its own.
+Confirm keeps the plan for the machine that keeps
 the project's roadmap, which:
 
 - opens the issues with pi-dispatch's own forge account, one after the other, each claimed before its forge is asked, so

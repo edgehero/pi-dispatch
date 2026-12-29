@@ -230,7 +230,7 @@ test("New task on a folder: its name and never its path, what its machine says, 
   for (const bad of ["0", "x", "/srv/site", "1&folder=2"]) assert.ok(parsePageQuery("task-new", new URLSearchParams(`folder=${bad}`)).refusal, bad);
   const page = await NEW_TASK_DRAW["task-new-folder.operator"]();
   assert.match(page, /data-action="folder-task-create"/);
-  assert.match(texts(page), /ops kept here [^]*What happens A task kept here [^]*on a copy of the folder on mini1, in about a minute [^]*Kept as the next number of ops Done by the skill tidy tidy fix 1 skill of it does not let itself be started from here\. Runs on a copy, from its last commit/);
+  assert.match(texts(page), /ops kept here [^]*What happens A task kept here [^]*on a copy of the folder site on mini1, in about a minute [^]*Kept as the next number of ops Done by the skill tidy tidy fix 1 skill of it does not let itself be started from here\. Runs on a copy, from its last commit/);
   assert.match(texts(page), /Copy its uncommitted work in too: 3 changed files/);
   assert.match(page, /name="folder" value="0" data-type="int"/);
   assert.ok(!page.includes("/srv/site") && !/Only open the issue|Let pi start right away/.test(page) && /Draft it, up to/.test(page), "no path, no issue, and a draft where one is wanted");

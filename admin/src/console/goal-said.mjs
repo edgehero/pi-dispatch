@@ -33,7 +33,7 @@ export function goalSaid(s, tasks, by) {
     var ends = [];
     var known = tasks.every(function (t, i) { ends.push((t.days || 0) + t.needs.reduce(function (d, k) { return Math.max(d, ends[k - 1] || 0); }, 0)); return t.days > 0; });
     var over = left - Math.max.apply(null, ends.concat(0));
-    end = { day: new Date(by).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }), late: left < 0 || (known && over < 0), say: left < 0 ? days(-left) + " ago" : !known ? (left === 0 ? "today" : days(left) + " from now") : over < 0 ? days(-over) + " late" : over === 0 ? "just in time" : days(over) + " left over" };
+    end = { day: new Date(by).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: by.slice(0, 4) === s.today.slice(0, 4) || left >= 0 && left < 300 ? undefined : "numeric", timeZone: "UTC" }), late: left < 0 || (known && over < 0), say: left < 0 ? days(-left) + " ago" : !known ? (left === 0 ? "today" : days(left) + " from now") : over < 0 ? days(-over) + " late" : over === 0 ? "just in time" : days(over) + " left over" };
   }
   var by_ = {}, where = [];
   tasks.forEach(function (t) { if (!by_[t.repo]) { by_[t.repo] = 0; where.push(t.repo); } by_[t.repo] += 1; });

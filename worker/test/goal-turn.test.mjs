@@ -465,6 +465,42 @@ test("a plan's word on its task stands again once a person's is taken back, also
 	assert.deepEqual(back.after.tasks.get(ref(20)), { goal: plan, by: "plan" }, "over two words");
 });
 
+test("the tasks of a plan made for a goal there is stay that goal's once the plan is gone, and once its name in projects.json is another", () => {
+	const tasks = { 20: {} };
+	const goneFrom = (first, more = {}) => readOf({ goals: [...first.read.goals.values()].filter((g) => g.from === "store"), tasks, kept: first.read.kept, set: first.read.set, sorted: first.read.sorted, at: NOW + 61 * DAY_MS, ...more });
+	const plan = { ...PLAN, aim: id(1) };
+	const first = turnOf(readOf({ goals: [goal(1)], tasks, plans: [plan] }));
+	assert.deepEqual([first.write.set.get(ref(20)), first.write.goals], [{ goal: id(1), by: "ops", role: "plan", at: Date.parse(PLAN.at) }, []]);
+	const gone = turnOf(goneFrom(first));
+	assert.deepEqual([gone.after.tasks.get(ref(20)), gone.after.goals.get(id(1)).own.map((t) => t.ref)], [{ goal: id(1), by: "plan" }, [ref(20)]]);
+	assert.equal(turnSays(turnOf(readOf({ goals: [goal(1)], tasks, plans: [plan], kept: first.read.kept, set: first.read.set, sorted: first.read.sorted })), first.read), false, "said once");
+	// An older release took the plan for a goal of its own, and kept that.
+	const older = new Map([[ref(20), { goal: planGoalId(PLAN.id), by: "ops", role: "plan", at: 1 }]]);
+	assert.equal(turnOf(readOf({ goals: [goal(1)], tasks, plans: [plan], set: older })).after.tasks.get(ref(20)).goal, id(1));
+	const person = new Map([[ref(20), { goal: id(2), ...OPS }]]);
+	assert.equal(turnOf(readOf({ goals: [goal(1), goal(2)], tasks, plans: [plan], set: person })).after.tasks.get(ref(20)).goal, id(2), "a person's word stands");
+
+	// A goal of the file gets its record with the first plan that points at it, whether for its tasks or as the goal it helps.
+	const named = (name) => [{ ...PROJECTS[0], goal: { name, date: day(20) } }];
+	const fid = fileGoalId("Pay by card");
+	const over = (points) => { const at = turnOf(readOf({ tasks, plans: [{ ...PLAN, ...points }], projects: named("Pay by card") })); return [at.write.goals.map((g) => g.id).sort(), turnOf(goneFrom(at, { projects: named("Pay with a card") }))]; };
+	const [aimed, afterAim] = over({ aim: fid });
+	assert.deepEqual([aimed, afterAim.after.tasks.get(ref(20)).goal], [[fid], fid]);
+	const [helped, afterHelp] = over({ helps: fid });
+	assert.deepEqual([helped, afterHelp.after.goals.get(fid).subgoals], [[fid, planGoalId(PLAN.id)].sort(), [planGoalId(PLAN.id)]]);
+	assert.deepEqual(turnOf(readOf({ plans: [{ ...PLAN, aim: fid, tasks: [{ n: 1, state: "taken" }] }], projects: named("Pay by card") })).write.goals, [], "a plan with no task yet points at nothing");
+});
+
+test("a folder's open task keeps its goal however long ago it was given, and without a goal it is its project's", () => {
+	const item = "local:api#7";
+	const folders = [{ ref: item, project: "api" }];
+	const said = (more) => new Map([[item, { goal: id(1), by: "sam", role: "person", at: NOW - 401 * DAY_MS, ...more }]]);
+	const look = (open, set = said()) => turnOf({ ...readOf({ goals: [goal(1)], set }), folders: open });
+	assert.deepEqual([look(folders).write.set.has(item), look([]).write.set.get(item)], [false, null]);
+	const ended = standing({ ...readOf({ goals: [goal(1, { ended: OPS })], set: said() }), folders });
+	assert.deepEqual(tasksWithoutGoal(ended), [{ ref: item, project: "api" }]);
+});
+
 test("a goal that ended or is gone makes no look write, and an old word on a closed task goes", () => {
 	const kept = turnOf(readOf({ goals: [goal(1), goal(2)] })).read.kept;
 	const goals = [goal(1), goal(2, { ended: OPS })];

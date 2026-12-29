@@ -18,6 +18,7 @@ import { PLAN_ENDED, PLAN_SAME_MS, askedPlan, endedPlan, isPlanId, planDigest, p
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { GOAL_FIELDS, GOAL_REFUSALS, clock, dateWords, forgeMembersOf, moneyWords, numbersWords, planCardOf, planGoal } from "../goal-view.mjs";
 import { FORGE_WORDS } from "../new-task-view.mjs";
+import { plural } from "../words.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { html } from "./html.mjs";
 import { byOf, roleOf } from "./roadmap-actions.mjs";
@@ -49,7 +50,7 @@ export const GOAL_ACTIONS = [
       if (planned.refusal) return planned;
       const { project, goal, lines, note, drive } = planned;
       const n = goal.tasks.length;
-      const head = drive ? `Create ${n} issues in ${project.id}, and let drive start them` : `Create ${n} issues in ${project.id}, and place them`;
+      const head = drive ? `Create ${plural(n, "issue")} in ${project.id}, and let drive start ${n === 1 ? "it" : "them"}` : `Create ${plural(n, "issue")} in ${project.id}, and place ${n === 1 ? "it" : "them"}`;
       return {
         target: `roadmap:${project.id}:plans`,
         // Through which surface it was confirmed, for the plan's record and its audit row: the fleet chat's card, or New task.
@@ -164,8 +165,8 @@ export const GOAL_WRITE_RULES = {
     danger: false,
     undo: () => "The issues stay open on their forge, since nothing is deleted there. Close plan stops what would still move by itself, and each issue can be taken off the roadmap.",
     inverse: () => null,
-    confirmLabel: (out) => (out.free ? `Create ${out.payload.n} issues` : out.payload.most === null ? `Create ${out.payload.n} issues and let drive start them` : `Create ${out.payload.n} issues, for up to $${moneyWords(out.payload.most)}`),
-    done: (out) => `Asked the machine that keeps ${out.payload.project}'s roadmap to open ${out.payload.n} issues and place them`,
+    confirmLabel: (out) => (out.free ? `Create ${plural(out.payload.n, "issue")}` : out.payload.most === null ? `Create ${plural(out.payload.n, "issue")} and let drive start ${out.payload.n === 1 ? "it" : "them"}` : `Create ${plural(out.payload.n, "issue")}, for up to $${moneyWords(out.payload.most)}`),
+    done: (out) => `Asked the machine that keeps ${out.payload.project}'s roadmap to open ${plural(out.payload.n, "issue")} and place ${out.payload.n === 1 ? "it" : "them"}`,
   },
   "plan-close": {
     fields: ["project", "plan"],

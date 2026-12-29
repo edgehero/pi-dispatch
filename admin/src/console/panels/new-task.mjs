@@ -220,7 +220,7 @@ function setsHtml(nt, view) {
   const image = run.image ?? "the deployment's";
   return ui.setLines([doneBy(nt, view), goal, costsLine(limitOf(a, view), { when: "start" }), modelLine(a),
     // Issue #1456: No limit beside the number, a word and never 0, for this one task.
-    { name: "Turns", value: turns, when: "start", of: "maxTurns", body: html`${box({ name: "maxTurns", label: "Turns at most", placeholder: turns, type: "turns", says: "Turns at most" })}<label class="field__check"><input type="checkbox" name="maxTurns" data-sends="none"> ${NO_LIMIT_WORDS.label}</label><p>${NO_LIMIT_WORDS.task}</p>` },
+    { name: "Turns", value: turns, when: "start", of: "maxTurns", body: html`${box({ name: "maxTurns", label: "Turns at most", placeholder: turns, type: "turns", says: "Turns at most" })}<label class="field__check"><input type="checkbox" name="maxTurns" data-sends="none"> ${NO_LIMIT_WORDS.label}</label><p>${NO_LIMIT_WORDS.task} ${NEW_TASK_WORDS.ownNote}</p>` },
     { name: "Skill", value: a.flow, when: "start", of: "flow", body: html`${box({ name: "flow", label: "Skill", placeholder: a.flow })}<p>${NEW_TASK_WORDS.ownNote}</p>` },
     { name: "Image", value: image, when: "start", of: "image", body: html`${box({ name: "image", label: "Image", placeholder: image, mono: true })}<p>${NEW_TASK_WORDS.imageNote} ${NEW_TASK_WORDS.ownNote}</p>` },
   ], { attrs: html` data-nt-sets` });
