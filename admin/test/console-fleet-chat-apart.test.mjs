@@ -57,7 +57,7 @@ test("the drawn pages: the Residents tab and its summary, Automation's All leave
   const text = (s) => s.replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
   const tab = await RESIDENTS_DRAW["residents-fleet-chat.operator"]();
   assert.doesNotMatch(tab, /id="rs-fleet-chat"|href="\/automation\/residents\/fleet-chat"/, "no card, no link");
-  // Issue #1359: the Always on list's numbers (the WorkResidentEdit card), the Assistant's share of what build3 reserves said.
+  // Issue #1359: the Always on list's numbers (the WorkResidentEditCalm card), the Assistant's share of what build3 reserves said.
   assert.match(text(tab), /Always on 2 on build3 Running 2 none held Settled today \$3\.89 of \$4\.00 in day holds Reserved on build3 2\.5 GiB 1\.25 cores, outside the job slots, the Assistant's share included/);
   assert.match(text(await RESIDENTS_DRAW["residents-only-chat.operator"]()), /No residents but the Assistant, the console's own helper: its state is in the chat's header and under Settings\./);
   const overview = await RESIDENTS_DRAW["overview-residents-fleet-chat.operator"]();
@@ -68,7 +68,7 @@ test("the drawn pages: the Residents tab and its summary, Automation's All leave
   assert.match(text(await RESIDENTS_DRAW["host-fleet-chat.operator"]()), /3 residents reserve 2\.5 GiB and 1\.25 cores[^]* fleet-chat on this machine is the Assistant, the console's own helper: counted among them while it runs, and in no resident list\./);
   const page = await RESIDENTS_DRAW["resident-fleet-chat.operator"]();
   assert.match(page, /<h1>fleet-chat<\/h1>/, "its own page keeps working");
-  assert.match(text(page), /The Assistant: the console's own helper, opened with the chat button on an operator's pages, so no resident list draws it\./);
+  assert.match(text(page), /The Assistant: the console's own helper, opened with the chat button on an operator's pages, so no list of always-on automations draws it\./);
   for (const role of ["operator", "viewer"]) {
     const settings = await RESIDENTS_DRAW[`config-fleet-chat.${role}`]();
     assert.match(settings, /<li class="setr"><span><b>Assistant<\/b><small><span class="dot tone-[a-z]+"[^>]*><\/span> [^<]*\$0\.42 of its \$3\.00 today\. It stands in no list of always-on automations: <a class="link" href="\/automation\/residents\/fleet-chat">its settings<\/a>\.<\/small><\/span><a [^>]*href="\/chat">/, role);

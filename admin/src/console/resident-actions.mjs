@@ -222,7 +222,7 @@ export const RESIDENT_ACTIONS = [
           "Resume needs Confirm, and starts it again from its entry as the triggers file reads then",
           "Audited as resident-pause",
         ],
-        // Issue #1359 (the WorkResident card): a pause only stops it and spends nothing, so a press applies it at once, with
+        // Issue #1359: a pause only stops it and spends nothing, so a press applies it at once, with
         // its Undo (Resume, which waits for a Confirm), as an automation's switch off does.
         extra: { atOnce: true },
       };

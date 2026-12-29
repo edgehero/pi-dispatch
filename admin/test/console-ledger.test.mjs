@@ -112,10 +112,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkEventCheckCalm: 1711,
   // Issue #1359: Automations > Map, which took Spend's Flows map and its TopologyScreen card.
   WorkFlowsMapCalm: 1711,
-  // Issue #1359: an always-on automation's own page, the WorkResident card, its To do with #1462.
-  WorkResident: 1359,
-  // Issue #1359: an always-on automation's forms, New always-on automation and the Always on list, the WorkResidentEdit card.
-  WorkResidentEdit: 1359,
+  // Issue #1712: an always-on automation's Overview, Messages and History, calm, which took the card of #1359.
+  WorkResidentCalm: 1712, WorkResidentMessagesCalm: 1712, WorkResidentHistoryCalm: 1712,
+  // Issue #1712: an always-on automation's Edit, calm, which took the card of #1359 with New always-on automation and the Always on list.
+  WorkResidentEditCalm: 1712,
   // Issue #1361: Spend and its views.
   WorkSpend: 1361, WorkSpendViews: 1361, WorkSpendDetail: 1361, WorkSpendSplit: 1361, WorkModels: 1361, WorkModelsEdit: 1361, WorkSpendCapacity: 1361, WorkSpendBreakdown: 1361,
   // Issue #1683: Models with shared pools, the page of one, a pool on an automation, and the drawing they share.

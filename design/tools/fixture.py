@@ -150,7 +150,7 @@ OTHER_RUNS = {
 # labeler writes receipts that triage reads. triage is the model side (a decision model and a chat model, with a $3.00 day
 # of which $0.84 is settled; ops restarted it at 14:52); labeler is the writer (the operator's own GitHub App, renewed
 # through the credential drop), and runs; the one in a crash loop is ops-desk, on mini1 (gen_work ALWAYS). Times are UTC,
-# today. WorkResident and WorkResidentEdit read every value here; Home's rows say the same numbers.
+# today. WorkResidentCalm and WorkResidentEditCalm read every value here; Home's rows say the same numbers.
 RESIDENTS = {
     "triage": dict(
         purpose="Sort new api and web issues into the labels they need next, for labeler to apply.",

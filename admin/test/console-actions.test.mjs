@@ -3371,7 +3371,7 @@ test("trigger add, trigger edit and a resident's entry say a model this host's C
   assert.doesNotMatch(offered.json().summary.join("\n"), /not offered/);
   const desk = await c.act("resident-add", { name: "sorter", purpose: "sorts", command: "/triage --since 1h", models: ["openai/gpt-5.4-mini"], dayHoldUsd: "0.30", heartbeat: false });
   assert.equal(desk.status, 200, desk.text);
-  // Issue #1359 (the WorkResidentEdit card): an always-on automation's preview names it, the refusal its start would give and that
+  // Issue #1359 (the WorkResidentEditCalm card): an always-on automation's preview names it, the refusal its start would give and that
   // Confirm still works.
   assert.match(desk.json().summary.join("\n"), /sorter would be refused as auth-model-not-offered on this console's host: openai\/gpt-5\.4-mini is not offered by the ChatGPT sign-in openai is bound to there \(its Codex catalog\)\. It offers openai\/gpt-.*\. The preview says this, and Confirm still works: another machine may use a key for it\./);
   await c.both("trigger-add", { trigger: { kind: "label", labels: ["x"], flow: "f", provider: "openai", model: "gpt-5.6-luna" } });
@@ -13554,7 +13554,7 @@ test("artifact-unpin over its route: the pin goes and the file stays; a person's
   assert.equal(pins.removed.at(-1)[1], null);
 });
 
-// Issue #1359 (the owner's decision of 20 Dec, fix 6 of the review): an add and a change are paid confirms, as the WorkResidentEdit card
+// Issue #1359 (the owner's decision of 20 Dec, fix 6 of the review): an add and a change are paid confirms, as the WorkResidentEditCalm card
 // draws them and as Resume and Restart are, since its worker starts it in a new segment that may spend; one whose entry names
 // no model spends nothing and its Confirm is the plain one (`mayBeFree`). Its lines in the file are folded under its words.
 test("issue #1359: a resident's add and change are paid confirms named for it, free where its entry names no model, its lines in the file folded", async (t) => {

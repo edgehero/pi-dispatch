@@ -10,10 +10,12 @@ import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { createResidentEntryActions, residentEntryDigestOf, residentPartnersOf } from "../src/resident-plans.mjs";
 import { lastFolderOf, readResidentLocal, readResidentsView, residentEntryText, residentNamedBy, residentThreadCounts } from "../src/residents-view.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { RESIDENT_AGENT_TEXT, RESIDENT_PAGE_REFUSAL_WORDS, residentDelete, residentStatusLine, residentViews } from "../src/console/panels/resident-page.mjs";
+import { dataUnread } from "../src/console/panels/common.mjs";
+import { residentRole, residentWeekCard } from "../src/console/panels/resident-calm.mjs";
+import { RESIDENT_AGENT_TEXT, RESIDENT_PAGE_REFUSAL_WORDS, residentDelete, residentViews } from "../src/console/panels/resident-page.mjs";
 import { RESIDENT_PAGE_REFUSALS } from "@edgehero/pi-dispatch/resident-view";
 
-// Issue #1359: an always-on automation's own page, the WorkResident card: Delete of a pair, its log on this machine, its
+// Issue #1359: an always-on automation's own page: Delete of a pair, its log on this machine, its
 // entry with a path by its last folder, an agent token's counts, and its views.
 
 const OP = { surface: "console", role: "operator" };
@@ -277,7 +279,7 @@ test("What its worker read for it folds the text of each item as it got it, an o
   assert.equal(local.items, undefined, "an entry with no forge read reads none");
   const tick = await loadPageData("resident-messages", forge.query, forge.deps, { live: true });
   tick.residentLocal = { ...tick.residentLocal, forgeRead: true, items: { items: [{ id: "q-171", item: { repo: "github:acme/api", type: "issue", number: 171 }, at: new Date(NOW).toISOString(), cut: false, title: "Export fails on pages over 2 MB", body: "", comments: [], commentsLeftOut: 0 }] } };
-  const panelOf = async (role) => (await pagePanels("resident-messages", { query: forge.query, session: { name: role, role }, data: tick, readOnly: false })).find((p) => p.id === "p-wrs2-reads")?.html ?? "";
+  const panelOf = async (role) => (await pagePanels("resident-messages", { query: forge.query, session: { name: role, role }, data: tick, readOnly: false })).find((p) => p.id === "p-wrmc-texts")?.html ?? "";
   assert.ok((await panelOf("operator")).includes("Export fails on pages over 2 MB"), "an operator's panel from the tick draws it");
   assert.ok(!(await panelOf("viewer")).includes("Export fails on pages over 2 MB"), "a viewer's panel from the same tick does not");
   // Issue #1317: an entry that may propose notes says so, and one that may not has no such row.
@@ -335,26 +337,26 @@ test("History's log held still: a live tick of ?log=hold reads no log and sends 
   assert.equal(tick.residentLogHeld, true);
   assert.equal(logs, 0, "no log read on a held tick");
   const panels = await pagePanels("resident-history", { query: hold, session: { name: "ops", role: "operator" }, data: tick, readOnly: false });
-  assert.ok(!panels.some((p) => p.id === "p-wrs2-log"), "the held panel stays as drawn");
-  assert.ok(panels.some((p) => p.id === "p-wrs2-segments"));
+  assert.deepEqual(panels.filter((p) => ["p-wrhc-log", "p-wrhc-logs"].includes(p.id)), [], "the held panels stay as drawn");
+  assert.ok(panels.some((p) => p.id === "p-wrhc-segs"));
   // The first load of a held page reads it, so it is drawn; a following one reads it on every tick.
   await loadPageData("resident-history", hold, deps, { role: "operator" });
   assert.equal(logs, 1);
   const follow = parsePageQuery("resident-history", "name=triage").query;
   const live = await loadPageData("resident-history", follow, deps, { live: true });
   assert.equal(logs, 2);
-  assert.ok((await pagePanels("resident-history", { query: follow, session: { name: "ops", role: "operator" }, data: live, readOnly: false })).some((p) => p.id === "p-wrs2-log"));
+  assert.ok((await pagePanels("resident-history", { query: follow, session: { name: "ops", role: "operator" }, data: live, readOnly: false })).some((p) => p.id === "p-wrhc-log"));
   assert.match(parsePageQuery("resident-history", "name=triage&log=pause").refusal, /log must be follow or hold/);
   assert.match(parsePageQuery("resident-history", "name=triage&segment=0").refusal, /segment must be a segment's number/);
 });
 
-test("its views: Overview, Messages, Edit and History, Edit an operator's; an agent's status line says what it reads and may do, with no button", async () => {
+test("its views: Overview, Messages, Edit and History, Edit an operator's; an agent's page says what it reads and may do behind a line, with no button", async () => {
   const view = (role, page) => String(residentViews({ role, query: { name: "triage" } }, page));
   assert.deepEqual([...view("operator", "resident-history").matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), ["/automation/residents/triage", "/automation/residents/triage/messages", "/automation/residents/triage/edit", "/automation/residents/triage/history"]);
   assert.match(view("operator", "resident-history"), /<a href="\/automation\/residents\/triage\/history" aria-current="page">History<\/a>/);
   assert.doesNotMatch(view("viewer", "resident"), /\/edit/, "a viewer's views leave Edit out");
   const residents = await readResidentsView({ triggersPath: pairWorld().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
-  const agent = String(residentStatusLine({ role: "agent", now: NOW, query: { name: "triage" }, data: { snapshot: { residents } } }));
+  const agent = String(residentRole({ role: "agent", now: NOW, query: { name: "triage" }, data: { snapshot: { residents } } }));
   assert.ok(agent.includes(RESIDENT_AGENT_TEXT.replace(/'/g, "&#39;")));
   const page = await renderPage("resident", { query: { name: "triage" }, session: { name: "bot", role: "agent" }, data: { now: NOW, env: {}, snapshot: { residents } }, readOnly: false });
   assert.doesNotMatch(String(page.html), /data-action="resident-/, "an agent's page holds no button");
@@ -367,23 +369,17 @@ test("its views: Overview, Messages, Edit and History, Edit an operator's; an ag
   assert.match(String(await RESIDENTS_DRAW["resident-history-alone.operator"]()), /<form class="act" data-action="resident-delete" autocomplete="off"><input type="hidden" name="name" value="archivist"><button class="btn btn--sm btn--danger" type="submit">Delete<\/button>/);
 });
 
-test("Spend's week is a floor where its store kept only its newest segments and they all started after Monday: 20 three-hour segments since Wednesday", async () => {
-  const { residentSpend } = await import("../src/console/panels/resident-page.mjs");
+test("its week's money is a floor where its store kept only its newest starts and they do not reach back a week: 20 three-hour starts since Tuesday", async () => {
   const { RESIDENT_SEGMENTS_MAX } = await import("@edgehero/pi-dispatch/resident-view");
   assert.equal(RESIDENT_SEGMENTS_MAX, 20);
   const residents = await readResidentsView({ triggersPath: pairWorld().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
   const triage = residents.rows.find((r) => r.name === "triage");
   const today = Date.UTC(new Date(NOW).getUTCFullYear(), new Date(NOW).getUTCMonth(), new Date(NOW).getUTCDate());
-  // Newest first, each three hours, all of them before today and after this week's Monday (NOW is a Thursday).
+  // Newest first, each three hours, all of them before today and inside the week.
   const segment = (i) => ({ segment: 100 - i, startedAt: new Date(today - (i + 1) * 3 * 3600_000).toISOString(), endedAt: new Date(today - i * 3 * 3600_000).toISOString(), reason: "segment-end", reservedMicros: 1_000_000, settledMicros: 500_000 });
-  const drawn = (count) => String(residentSpend({ role: "viewer", now: NOW, query: { name: "triage" }, data: { snapshot: { residents: { ...residents, rows: residents.rows.map((r) => (r.name === "triage" ? { ...triage, segments: Array.from({ length: count }, (_, i) => segment(i)) } : r)) } } } }));
-  assert.equal(new Date(NOW).getUTCDay(), 4, "the fixture's day is a Thursday");
-  const full = drawn(RESIDENT_SEGMENTS_MAX);
-  assert.match(full, /<b>at least \$/, "a full list after Monday is a floor");
-  assert.match(full, /its newest 20 segments, since/);
-  const short = drawn(RESIDENT_SEGMENTS_MAX - 1);
-  assert.doesNotMatch(short, /at least/, "a list with room in it holds the whole week");
-  assert.match(short, /since Mon /);
+  const drawn = (count) => String(residentWeekCard({ role: "viewer", now: NOW, query: { name: "triage" }, data: { snapshot: { residents: { ...residents, rows: residents.rows.map((r) => (r.name === "triage" ? { ...triage, segments: Array.from({ length: count }, (_, i) => segment(i)) } : r)) } } } }));
+  assert.match(drawn(RESIDENT_SEGMENTS_MAX), /at least \$[\d.]+ in \d days?/, "a full list that starts inside the week is a floor");
+  assert.match(drawn(RESIDENT_SEGMENTS_MAX - 1), /wf-card__sub">\$[\d.]+ in \d days?</, "a list with room in it holds the whole week");
 });
 
 test("an agent token's view of each tab, tests in place of goldens (a golden's role is the width check's three): ids, times, counts and closed words, no button, no word, no file", async () => {
@@ -405,8 +401,8 @@ test("an agent token's view of each tab, tests in place of goldens (a golden's r
     assert.ok(!page_.includes("15:38:57 page written") && !page_.includes("Reads new issues and decides"), `${page}: no line of its log and not its purpose`);
     assert.ok(!page_.includes("Export fails on pages over 2 MB"), `${page}: no item's text`);
   }
-  assert.match(drawn["resident-messages"].html, /\d+ messages?<\/b><small>/, "its Messages as counts by state");
-  assert.match(drawn["resident-history"].html, /An agent token reads no log\./);
+  assert.match(drawn["resident-messages"].html, /\d+ messages?: \d+ queued/, "its Messages as counts by state");
+  assert.doesNotMatch(drawn["resident-history"].html, /Its log|The log of each start|Every line about it|Its entry|The runs it hears of/, "no way to a file it may not read");
 });
 
 test("an agent's Messages tab for an entry that declares no messages says so, never 0 messages, from its row's closed fact", async () => {
@@ -451,6 +447,9 @@ test("its audit rows on a console of another machine are the copy its worker sen
 		const got = await load(opts);
 		assert.deepEqual([got.data.residentAudit, got.asked], [undefined, []], JSON.stringify(opts));
 	}
+	// Issue #1712: a copy Valkey did not answer is a read that failed: the page is Not live for who would have read it, and for nobody else.
+	for (const [role, marked] of [["operator", true], ["viewer", false]]) for (const page of ["resident", "resident-messages", "resident-history"]) assert.equal(dataUnread({ residentAudit: { rows: null } }, page, role), marked, `${page} as ${role}`);
+	assert.equal(dataUnread({ residentAudit: { rows: [] } }, "resident", "operator"), false, "a copy that holds nothing was read");
 	// On its own machine the file is read, which goes back further, and the copy is not asked for.
 	const own = await load({ role: "operator" }, { here: true, selfHost: "build3", audit: { rows: [] } });
 	assert.deepEqual([own.data.residentAudit, own.asked], [undefined, []]);

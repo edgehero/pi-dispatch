@@ -132,11 +132,11 @@ export const SHOTS = Object.freeze([
   // Issue #1136: the Residents tab of Fleet and a resident's page, over the fixture's two residents.
   ["residents", "residents", ""],
   ["resident", "resident", "name=triage"],
-  // Issue #1359: its other tabs, the WorkResident card's Messages and History, and its Edit.
+  // Issue #1359: its other tabs, Messages and History, and its Edit.
   ["resident-messages", "resident-messages", "name=triage"],
   ["resident-history", "resident-history", "name=triage"],
   ["resident-edit", "resident-edit", "name=triage"],
-  // Issue #1359: New always-on automation, the WorkResidentEdit card's way to add one from nothing.
+  // Issue #1359: New always-on automation, the WorkResidentEditCalm card's way to add one from nothing.
   ["resident-new", "resident-new", ""],
   // Issue #1192: a run's kept HTML report inside the console, its scripts on (the fixture keeps no file, so the shot's
   // manifest is canned: `ARTIFACT_SHOT`).
@@ -1013,7 +1013,8 @@ export function assertStructure(key, html) {
   assert.equal(tags.filter((t) => t.name === "h1").length, 1, `${key}: one h1`);
   assert.equal(tags.filter((t) => t.attrs.some(([a, v]) => a === "class" && v !== null && v.split(/\s+/).includes("sprite"))).length, 1, `${key}: one sprite`);
   for (const { tag, attrs } of tags.filter((t) => t.attrs.some(([a]) => a === "data-panel"))) {
-    assert.deepEqual(attrs.map(([a]) => a).sort(), ["data-panel", "id"], `${key}: a panel carries only its id and data-panel (${tag})`);
+    // And that it stands open, where the page's address asks for the part behind a line (issue #1712).
+    assert.deepEqual(attrs.map(([a]) => a).filter((a) => a !== "data-part-open").sort(), ["data-panel", "id"], `${key}: a panel carries only its id and data-panel (${tag})`);
   }
 }
 

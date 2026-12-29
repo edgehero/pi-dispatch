@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { html } from "../src/console/html.mjs";
 import { SETTING_FORM, settingBar, settingEdits, settingField, settingSaid } from "../src/console/panels/setting-edit.mjs";
@@ -163,4 +164,13 @@ test("a form's bar counts its fields where they stand on the page, and never tho
 test("each class of the editor has a rule, and its rules are plain", () => {
   for (const name of ["ew-u", "ew-bar", "set-b", "set-bar", "field__label"]) assert.match(SETTING_EDIT_CSS, new RegExp(`\\.${name}[ >]`), name);
   assert.doesNotMatch(SETTING_EDIT_CSS, /url\(|@import|</);
+});
+
+test("no two functions of the page's script share a name: the later one would take the earlier one's place, unsaid (#1712)", () => {
+  // At the depth of the script's own body, where a second one of the name replaces the first for every caller. Read from its source, since
+  // the scripts it takes in from other files have a scope of their own.
+  const source = readFileSync(new URL("../src/console/script.mjs", import.meta.url), "utf8");
+  const names = [...source.slice(source.indexOf("export const CONSOLE_SCRIPT")).matchAll(/^  function ([A-Za-z0-9_$]+)\(/gm)].map(([, name]) => name);
+  assert.ok(names.length > 100, `${names.length} functions`);
+  assert.deepEqual(names.filter((name, i) => names.indexOf(name) !== i), []);
 });

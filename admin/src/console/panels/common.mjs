@@ -803,9 +803,10 @@ const PAGE_UNREAD = Object.freeze({
   residents: (d) => residentsUnread(d.snapshot),
   // Issue #1359: its Overview what it did stands on its audit rows; its Messages its thread, where Valkey did not answer it
   // (its Messages card says Not known), and this hour's count of what its worker read; its History its files and its logs.
-  resident: (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true,
-  "resident-messages": (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentThread?.state === "unknown" || Boolean(d.residentForgeReads?.unreadable),
-  "resident-history": (d) => residentsUnread(d.snapshot) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || Boolean(d.residentLocal?.logs?.unreadable),
+  // Issue #1712: what an operator's page counts of its day on a console elsewhere stands on the copy of its audit.
+  resident: (d, operator) => residentsUnread(d.snapshot) || (operator && residentAuditUnread(d.residentAudit)) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || d.residentLiving?.unreadable === true || d.residentLiving?.questionsUnread === true,
+  "resident-messages": (d, operator) => residentsUnread(d.snapshot) || (operator && residentAuditUnread(d.residentAudit)) || d.residentLocal?.block === "unreadable" || d.residentThread?.state === "unknown" || Boolean(d.residentForgeReads?.unreadable),
+  "resident-history": (d, operator) => residentsUnread(d.snapshot) || (operator && residentAuditUnread(d.residentAudit)) || d.residentLocal?.block === "unreadable" || d.residentLocal?.feed?.lines === null || d.residentLocal?.audit?.rows === null || Boolean(d.residentLocal?.logs?.unreadable),
   parked: (d, operator) => {
     // Issue #1357: what the list of everything that waits for a person stands on (Home's reads of it, the lanes, the
     // roadmaps and, #1359, the workflows that stopped for a person), each said under the list where it was not read, and an operator's read of the requests' words.
@@ -920,6 +921,9 @@ const PAGE_UNREAD = Object.freeze({
  * The navigation's Parked count is on every live page and is no mark: it is drawn only where it is known and above
  * zero, here as on the pages that read no snapshot, where it comes from a read with no mark of its own.
  */
+/** Whether an always-on automation's audit rows, copied from every machine, were not read whole: the copy, the list of machines, or one of them (issue #1712). */
+export const residentAuditUnread = (audit) => audit !== null && audit !== undefined && (audit.rows === null || Boolean(audit.machines?.unreadable) || (Array.isArray(audit.machines?.list) && audit.machines.list.some((m) => m.unreadable)));
+
 /**
  * Whether a snapshot's residents were not read whole: Valkey did not answer every read, or the triggers file could not
  * be read or does not load (which residents it declares is then not known). Overview's Needs you says the same.

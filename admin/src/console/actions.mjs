@@ -4185,7 +4185,7 @@ const WRITE_RULES = {
     done: out => `Changed resident ${out.plan.name}; its worker restarts it`,
   },
   "resident-delete": {
-    // Issue #1359: a delete previews in red, as every automation's does (the WorkResident card), a pair's and one alone.
+    // Issue #1359: a delete previews in red, as every automation's does, a pair's and one alone.
     fields: RESIDENT_ENTRY_FIELDS, danger: true,
     // Issue #1359: a delete of a pair puts every entry it changed back at once.
     undo: out => (out.plan.partners?.length > 0 ? `Add ${out.plan.name} back, and put it back in ${out.plan.partners.join(" and ")}; refused where one changed since` : `Add resident ${out.plan.name} back as it was`),
@@ -4614,13 +4614,13 @@ async function residentQuestionsWaiting(ctx, name) {
 }
 
 /**
- * Issue #1359 (the owner's decision of 20 Dec): an add and a change are paid confirms, as the WorkResidentEdit card draws them and
+ * Issue #1359 (the owner's decision of 20 Dec): an add and a change are paid confirms, as the WorkResidentEditCalm card draws them and
  * as Resume and Restart are: its worker starts it, or restarts it in a new segment, which may spend from its day hold. One whose
  * entry lists no model spends nothing, and says so (`mayBeFree`, as a message to a writer does). A delete stays destructive.
  */
 const RESIDENT_PAID_ACTIONS = Object.freeze(["resident-add", "resident-edit"]);
 
-/** Its lines in the file, folded under the change's words, with how many go out and come in (the WorkResidentEdit card's change). */
+/** Its lines in the file, folded under the change's words, with how many go out and come in (the WorkResidentEditCalm card's change). */
 function foldedDiffHtml(beforeText, afterText, { file }) {
   const ops = lineDiff(displayLines(beforeText), displayLines(afterText));
   const out = ops.filter((o) => o.t === "-").length;
@@ -4636,7 +4636,7 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), loginNotes: (written) => residentLoginLines(written, ctx), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
     if (!out.plan) return out;
-    // Its lines in the file, folded under its words (the WorkResidentEdit card's change); free where nothing it runs spends.
+    // Its lines in the file, folded under its words (the WorkResidentEditCalm card's change); free where nothing it runs spends.
     const free = RESIDENT_PAID_ACTIONS.includes(name) && spendsNothing(out.payload?.entry);
     return { ...out, diff: foldedDiffHtml(out.beforeText, out.afterText, { file: "triggers.json (residents)" }), ...(free ? { free: true } : {}) };
   },

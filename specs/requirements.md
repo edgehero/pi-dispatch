@@ -3886,7 +3886,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 
 - **AMENDED 2026-12-10 (#1266), a resident's Messages** (`REQ-RESIDENT-MESSAGES`): a resident's page
   (`/automation/residents/<name>`) shall draw Messages (`p-lp-messages`) under Its page, in the content and order of
-  WorkResident's `p-wrs2-messages`, on today's page until #1359 moves the page into the Work layout: the compose box with
+  its Messages (since #1712 WorkResidentMessagesCalm's `p-wrmc-talk`, whole in `p-wrmc-all`): the compose box with
   its Preview (`resident-message`), drawn for an operator on a console that takes changes where the entry says
   `messages.people` and its worker's status says it delivers them (`messages`); where a message goes, as data and never
   an instruction, and who pays for its answer (a model side's own day hold, no new reserve; any other side nothing); the
@@ -3911,22 +3911,22 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `resident-messages-file-unread.operator`,
   drawn from threads the store's own writes made (`admin/test/fixtures/resident-messages-seed.json`), and the
   ResidentPage ledger.
-- **AMENDED 2026-12-20 (#1359), an always-on automation's own page** (`REQ-RESIDENT-SERVICES`, the WorkResident card):
+- **AMENDED 2026-12-20 (#1359), an always-on automation's own page** (`REQ-RESIDENT-SERVICES`, the WorkResident card, since #1712 the three calm cards, whose order the bullet below has):
   a resident's page shall have four views, each a link with its own address: Overview (`/automation/residents/<name>`,
   live), Messages (`.../messages`, live), Edit (`.../edit`, operators, drawn once) and History (`.../history`, live). The
-  Overview draws its status line (`p-wrs2-status`: its state, how long, its machine, its beat and the day's money, then
-  the sentence its state needs, a spent day once and a grant that does not hold), Needs you (`p-wrs2-you`), Its page
-  (`p-wrs2-page`, its questions no longer among its blocks), What it did, Spend (today against its day hold, this week
+  Overview draws its status (since #1712 `p-wrsc-ask` and `p-wrsc-getsall`: its state, how long, its machine, its beat and the day's money, then
+  the sentence its state needs, a spent day once and a grant that does not hold), Needs you (`p-wrsc-ask`), Its page
+  (`p-wrsc-whole`, its questions no longer among its blocks), what it did (since #1712 a drawing of today and its week), its money (today against its day hold, this week
   since Monday UTC, what its running segment holds), Pages it keeps and What it gets (folded, with its beat's window and
-  its restarts under Where it runs). Needs you shall be drawn only while one of its questions waits or one was answered
-  today, and each question shall be the item Home, the board and a task draw for it (`needItemHtml` over
+  its restarts under Where it runs). Needs you shall be drawn only while one of its questions waits (what was answered
+  today stands behind a line since #1712), and each question shall be the item Home, the board and a task draw for it (`needItemHtml` over
   `needsItemsOf`, its words read with `questionChoices` for its own questions alone), so one record is answered on any
-  of them (#1462); a question in words is answered in its own form there. Messages (`p-wrs2-messages`, the #1266 panel
+  of them (#1462); a question in words is answered in its own form there. Messages (`p-wrmc-all`, the #1266 panel
   above in the card's look) moves to its own tab beside What its worker read for it (an operator's items from its
   machine's audit) and Who is told; a `?message=` on the Overview answers 308 to Messages; an agent token's page draws
   Messages with its counts by state and how many wait, never a word, a name or a box (the owner's decision of 15 Dec;
   `residentThreadCounts`), its load reading the thread for that alone. History draws its segments, its log on this
-  machine for an operator (`p-wrs2-log`: the current segment's last `RESIDENT_LOG_LINES_SHOWN` lines as they come, or
+  machine for an operator (`p-wrhc-log` and `p-wrhc-logs`: the current segment's last `RESIDENT_LOG_LINES_SHOWN` lines as they come, or
   held still with `?log=hold`, where a live tick neither reads it again nor sends the panel; each segment's log with its
   size and Open, `?segment=<n>`; read with the worker's own `listResidentLogs` and `readResidentLogTail`, never past a
   link; another machine's named, with a link), More (its feed copy, its machine's audit and its entry with a path by its
@@ -3942,29 +3942,46 @@ writes retain their existing interactive confirmation. This adds no unattended p
   started after Monday. An agent token's Messages for an entry that declares none says so. Acceptance:
   `admin/test/console-residents.test.mjs`,
   `console-resident-messages.test.mjs`, `console-resident-page.test.mjs`, the panel goldens `resident-*` and the
-  WorkResident ledger.
+  ledgers of the three calm cards.
+- **AMENDED 2026-12-28 (#1712, part of #1675), an always-on automation's pages, calm** (`REQ-RESIDENT-SERVICES`; the WorkResidentCalm,
+  WorkResidentMessagesCalm, WorkResidentEditCalm and WorkResidentHistoryCalm cards). Overview, Messages and History shall be drawn from their cards, the parts named
+  above whole behind lines of the same page, each old panel's anchor landing on what took its part. **Overview**: how it stands and what it asks (`p-wrsc-ask`),
+  and nothing there while it runs and asks nothing; what it hears and what it sets in motion today (`p-wrsc-flow`), an operator's, counted by
+  UTC from its worker's audit, its feed and its questions (`residentToday`); its page's sentence, numbers and newest rows (`p-wrsc-page`); the newest message with the
+  box (`p-wrsc-msg`), the box only where people may message it; what it gets, a line each (`p-wrsc-gets`); its week (`p-wrsc-week`); the rest (`p-wrsc-rest`). **Its week**
+  (`residentWeek`) shall draw the last `RESIDENT_WEEK_DAYS` days by UTC from its kept segments and its questions: when it ran, when it ran without its models
+  because its day was spent, when it stood still, a question that waits or was answered, a crash, and what each day settled. **Messages**: with people (`p-wrmc-talk`),
+  with other automations (`p-wrmc-other`), not delivered (`p-wrmc-not`) and what it read (`p-wrmc-read`). **History**: its week, each start (`p-wrhc-segs`), its log
+  (`p-wrhc-log`) and the rest. **Edit** (`p-wrec-form`): every field of the entry a line with its value in five groups, whose fields open where the
+  line stands (`panels/setting-edit.mjs`, every page of settings' own), and one bar that says each change by its line's name with what it was and what
+  it is, and that it restarts; the preview opens under it. It amends the form of the bullet below and none of its rules of what is sent, refused or
+  confirmed. A COUNT THAT WAS NOT READ IS NOT KNOWN: it shall be drawn as a question mark with its reason and never as 0, one cut at a
+  bound (`RESIDENT_PAGE_ROWS`, `RESIDENT_SEGMENTS_MAX`) as at least. A viewer's week shall hold no crash and no reason, since why a segment ended is an
+  operator's; an agent token reads no more than it did. Acceptance: `admin/test/resident-week.test.mjs`,
+  `console-resident-calm.test.mjs`, `console-residents.test.mjs`, `console-resident-messages.test.mjs`, `console-resident-page.test.mjs`,
+  `console-resident-edit.test.mjs`, `setting-edit.test.mjs`.
 - **AMENDED 2026-12-20 (#1359, #1462), an always-on automation's forms and its To do** (`REQ-RESIDENT-SERVICES`, the
-  WorkResidentEdit card): its Edit tab (`p-wre-form`) shall draw every field of its entry in eight groups (what it is,
+  WorkResidentEdit card, since #1712 WorkResidentEditCalm, its form as the bullet above has it): its Edit tab (`p-wrec-form`) shall draw every field of its entry in eight groups (what it is,
   models and money or a writer's forge, where it runs, size and restarts, what it may reach, what it reads and hears, its
   exchange, its page), each closed on a line that says what it holds, a shield on a group only a person sets, its secrets by
   their names alone (written again whole to change them), a bar counting what is changed and not written yet, Preview and
-  Discard; the change (`p-wre-change`) beside it, its preview there: each change in words (`residentChanges`), each widening
+  Discard; the change (`p-wrec-change`) beside it, its preview there: each change in words (`residentChanges`), each widening
   on its own line, its lines in the file, folded, and its Undo, a model its host's sign-in does not offer said with its
   refusal and Confirm still working; a planner's refusal said under the field it names. A change's Confirm and an add's are
   paid, as Resume and Restart are (its worker starts it in a new segment that may spend), and free where the entry names no
   model (`mayBeFree`). Only moved fields are sent, each whole, an emptied one or a whole group emptied unset (a page
   switched off on New left out), with the digest of the entry the page drew. A To do held until a day that has not come
-  asks nobody: Needs a look and Home's Always on leave it out, as Needs you does, and say a To do as one. `/automation/residents/new` (operators, `p-wre-add`) adds one
+  asks nobody: Needs a look and Home's Always on leave it out, as Needs you does, and say a To do as one. `/automation/residents/new` (operators, `p-wrec-add`) adds one
   from nothing (six things a person says, six filled in, each changeable), refusing the name `new`, its address. Residents
-  (`/automation/residents`) shall draw the numbers (`p-wre-summary`), each one with what it does now, its machine, its day and
-  its one action, a pair together and what needs a look first (`p-wre-list`), and Needs a look (`p-wre-look`) with Resume and
+  (`/automation/residents`) shall draw the numbers (`p-wrec-sum`), each one with what it does now, its machine, its day and
+  its one action, a pair together and what needs a look first (`p-wrec-list`), and Needs a look (`p-wrec-look`) with Resume and
   Open; a viewer the same with no button. A refused start names each of its models no sign-in's catalog offers. A resident's
   To do (#1462, a page of version 2) shall be drawn in its Needs you as a task's (its steps ticked at once, a day held, a report
   with what it asked to have back), its report free (`todo-report` `mayBeFree`) and written on its record alone, starting no
   run, reaching its `/inbox`; Home and the board lead to its form on its page. Acceptance:
   `admin/test/console-resident-edit.test.mjs`, the panel goldens `resident-edit*`, `resident-new*`, `resident-add-*`,
   `resident-model-not-offered`, `residents-resume-preview`, `resident-restart-preview` and `resident-page-todo*`, and the
-  WorkResidentEdit and WorkResident ledgers.
+  calm cards' ledgers.
 - **AMENDED 2026-12-20 (#1359, #1462), Learning: the dispatchers' pages** (`REQ-DISPATCHERS`, the WorkWatchLearn card; since #1711 every dispatcher is drawn on Watch, the WorkWatchCalm card, and `p-wwl-count`,
   `p-wwl-today`, `p-wwl-each` and `p-wwl-meet` are parts of it):
   `/automation/dispatchers` with no dispatcher named shall draw every dispatcher, where it drew the first: their numbers
@@ -18400,6 +18417,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Models is a calm page, a shared pool has a page of its own, and an automation says where its model comes from. |
 | 2026-12-28 (#1706, the phone's tab bar) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "the one shell": a phone's bar is Home, Goals, Tasks, Ask pi and Menu, and Menu has the sections without a tab. |
 | 2026-12-28 (#1706, a preview asks one question) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a preview asks one question": a question, at most four lines, a button that says it again with the most it may pay, always whether there is an Undo, and the rest under Every detail, for every action. |
+| 2026-12-28 (#1712, an always-on automation's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: its Overview, Messages, Edit and History from their calm cards, the old parts behind lines of the same page; Edit a line for each setting, its fields opening there, and one bar for what changed; what it hears and sets in motion today, and its week, a count that was not read never drawn as 0. No rule of `REQ-RESIDENT-SERVICES` changed. |
 | 2026-12-28 (#1713, the run pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Runs, a run, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes from their calm cards, the old parts behind lines of the same page; three numbers by week, and the lines a run at work changed. **`REQ-ZERO-TOUCH-RATE` and `REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**: their panels' names; no rule of theirs changed. |
 | 2026-12-28 (#1714, System and Fleet's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: System, Fleet, Jobs, Locks, Venues and Network from their calm cards, the old parts behind lines of the same page; a slot is drawn free only where every job of its machine is known. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home, Tasks, Needs you and a task's page REWRITTEN from the WorkHomeCalm, WorkTasksCalm and WorkTaskCalm cards, with the limits every calm page keeps to; a filter by goal, a search that narrows as one types, One press beside Your attention, time worked and waited, what pi read, and passing a request to someone. A goal's decisions are answered in Needs you and on the goal's page (`REQ-GOAL-DECISIONS`). |

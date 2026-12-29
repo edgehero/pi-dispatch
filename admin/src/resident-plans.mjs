@@ -269,7 +269,7 @@ export function residentWidenings(before = {}, after = {}) {
   return lines;
 }
 
-/** Issue #1359: each field of an entry as a preview names it (the WorkResidentEdit card's groups' words). */
+/** Issue #1359: each field of an entry as a preview names it (the WorkResidentEditCalm card's groups' words). */
 const FIELD_WORDS = Object.freeze({
   purpose: "What it does", command: "Command", project: "Project", models: "Models", logins: "Whose plan pays", dayHoldUsd: "A day at most", image: "Image", worker: "Machine",
   venue: "Venue", folder: "Folder", memory: "Memory", cpus: "CPUs", heartbeat: "Heartbeat", restart: "Restarts", egress: "Hosts it may reach",
@@ -294,7 +294,7 @@ function valueWords(key, value) {
 }
 
 /**
- * Issue #1359 (the WorkResidentEdit card): each change of an edit in words, one line a field, in the card's order of its groups, before
+ * Issue #1359 (the WorkResidentEditCalm card): each change of an edit in words, one line a field, in the card's order of its groups, before
  * the widenings, which say on their own line what it may now do that it could not. A secret's reference never stands in it.
  */
 export function residentChanges(before = {}, after = {}) {
@@ -449,23 +449,23 @@ export function createResidentEntryActions({ paths, fs = nodeFs, now = Date.now,
     // Issue #1359 (S1): what a delete withdraws, asked of Valkey where the console can (`ctx.questionsWaiting`).
     const waiting = op === "resident-delete" && typeof ctx.questionsWaiting === "function" ? await Promise.resolve().then(() => ctx.questionsWaiting(name)).catch(() => null) : undefined;
     const summary = [
-      // Issue #1359: an add and a change are headed by its name alone, as the WorkResidentEdit card heads them.
+      // Issue #1359: an add and a change are headed by its name alone, as the WorkResidentEditCalm card heads them.
       op === "fleet-chat-declare" ? "Switch on the Assistant" : partners.length > 0 ? `${word} ${name}, and ${op === "resident-delete" ? `take it out of ${others}` : `put it back in ${others}`}` : op === "resident-delete" ? `${word} resident ${name}` : `${word} ${name}`,
       op === "resident-delete" ? `Its worker stops it on its next tick; its folder ${block[name]?.folder ?? ""} and its pages stay.` : op === "resident-edit" ? (Array.isArray(entry?.models) && entry.models.length > 0 ? "Its worker restarts it in a new segment, which may spend from its day hold." : "Its worker restarts it in a new segment; it calls no model, so it spends nothing.") : `Its worker, ${entry.worker}, starts it on its next tick${entry.dayHoldUsd ? `, holding up to $${entry.dayHoldUsd} of the day` : ""}.`,
       ...(op === "resident-delete" && partners.length > 0 ? [`${losesText(partners, name)}. ${partners.length === 1 ? "It stays" : "Each stays"}, and no longer names ${name}.`, restartsText(partners)] : []),
       ...(op === "resident-delete" ? withdrawnText(waiting) : []),
-      // Issue #1359 (the WorkResidentEdit card): what one added from nothing reaches and reads, and that its folder is made now.
+      // Issue #1359 (the WorkResidentEditCalm card): what one added from nothing reaches and reads, and that its folder is made now.
       ...(op === "resident-add" && partners.length === 0 ? addedLines(entry) : []),
       ...(op === "resident-add" && partners.length > 0 ? [`${gainsText(partners, name)}, as before the delete. Nothing else of ${partners.length === 1 ? "it" : "them"} changes.`, restartsText(partners), ...partners.filter((p) => p.lost.exchange).map((p) => exchangeBackText(p.name, name, p.entry.exchange))] : []),
       ...(entry?.image && op !== "resident-edit" ? [`Image ${entry.image.replace(/@sha256:([0-9a-f]{12})[0-9a-f]+$/, "@sha256:$1…")}`] : []),
-      // Issue #1359: each change in words (the WorkResidentEdit card); issue #1293 (PR 7): then what the change lets it reach or
+      // Issue #1359: each change in words (the WorkResidentEditCalm card); issue #1293 (PR 7): then what the change lets it reach or
       // run that it could not, each on its own line.
       ...(op === "resident-edit" ? [...residentChanges(block[name], entry), ...residentWidenings(block[name], entry)] : []),
       // Issue #1605: whether the login it names is on the one machine it runs on, before a person confirms whose plan pays.
       ...(op === "resident-delete" || typeof ctx.loginNotes !== "function" || sameLogins(op === "resident-edit" ? block[name] : {}, entry) ? [] : await ctx.loginNotes(entry)),
       ...(chat ? ["Asked by the Assistant, in your conversation: read every field before you confirm."] : []),
       // Issue #1252: a model this host's ChatGPT sign-in does not offer is said here, before the resident starts and fails.
-      // Issue #1359: in the words of an always-on automation's preview (the WorkResidentEdit card), naming it.
+      // Issue #1359: in the words of an always-on automation's preview (the WorkResidentEditCalm card), naming it.
       ...(op === "resident-delete" || typeof ctx.catalogNotes !== "function" ? [] : ctx.catalogNotes((Array.isArray(entry?.models) ? entry.models : []).map((m) => (typeof m === "string" ? m : m?.ref)), name)),
     ];
     const created = op === "resident-add" || op === "fleet-chat-declare" ? entry.folder : null;

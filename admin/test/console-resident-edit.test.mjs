@@ -9,7 +9,7 @@ import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
 import { notOfferedRefs } from "../src/held-models.mjs";
 import { answerResidentQuestion, changeTodo, planQuestionAnswer, planTodoChange, planTodoReport, RESIDENT_TODO_NO_ANSWER } from "../src/job-actions.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
-import { RESIDENT_CHANGE_AT, RESIDENT_EDIT_GROUPS, residentEditForm } from "../src/console/panels/resident-edit.mjs";
+import { RESIDENT_CHANGE_AT, RESIDENT_EDIT_GROUPS, RESIDENT_EDIT_WORDS, residentEditForm } from "../src/console/panels/resident-edit.mjs";
 import { residentNeeds, stateSentence } from "../src/console/panels/residents.mjs";
 import { questionViewOf } from "../src/read-model.mjs";
 import { residentAsks, residentAsksText } from "../src/residents-view.mjs";
@@ -20,7 +20,7 @@ import { Event, parseDocument, runConsoleScript } from "./helpers/script-dom.mjs
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 /**
- * Issue #1359, the WorkResidentEdit card: an always-on automation's Edit tab in eight groups, New always-on automation and the Always
+ * Issue #1359, the WorkResidentEditCalm card since #1712: an always-on automation's Edit tab as lines, New always-on automation and the Always
  * on list with Needs a look, each drawn by the production page table over the fixture (`residents-goldens.mjs`) and driven by the
  * console's own script; and #1462: an always-on automation's To do, ticked, held and reported on its page, its report on its record
  * alone, with no job.
@@ -31,33 +31,44 @@ const textOf = (el) => runs(el).join(" ").replace(/\s+/g, " ").trim();
 
 // ---- its Edit tab ----------------------------------------------------------------------------------------------------------
 
-test("its Edit tab draws every field of its entry in the card's eight groups, each closed, a shield on what only a person sets, and the digest of the entry it drew", async () => {
+test("its Edit tab draws every field of its entry as a line with its value in the card's five groups, each closed, who changes it said, and the digest of the entry it drew", async () => {
   const doc = parseDocument(String(await RESIDENTS_DRAW["resident-edit.operator"]()));
   const form = doc.querySelector('form[data-structured="resident-entry"]');
   assert.equal(form.getAttribute("data-action"), "resident-edit");
-  assert.equal(form.getAttribute("data-slot-to"), RESIDENT_CHANGE_AT, "its preview opens beside it");
-  assert.ok(doc.getElementById(RESIDENT_CHANGE_AT), "in The change, its right column");
-  const parts = form.querySelectorAll("details.ae-part");
-  assert.deepEqual(parts.map((p) => textOf(p.querySelector("summary b"))), ["What it is", "Models, money", "Where it runs", "Size, restarts", "May reach", "Reads, hears", "Exchange", "Its page"]);
-  assert.ok(parts.every((p) => !p.hasAttribute("open")), "only the group a person opens is open");
-  assert.deepEqual(parts.filter((p) => textOf(p.querySelector("summary")).includes("a person only")).map((p) => p.getAttribute("data-entry-part")), ["where", "reach", "reads", "exchange"]);
-  // Every field a person's form changes has a control, but the name (fixed), its logins (issue #1605, their own page), a writer's, and what other pages set.
+  assert.equal(form.getAttribute("data-slot-to"), RESIDENT_CHANGE_AT, "its preview opens under the bar");
+  assert.ok(doc.getElementById(RESIDENT_CHANGE_AT));
+  assert.deepEqual(form.querySelectorAll("section").map((s) => [s.getAttribute("id"), textOf(s.querySelector("h2"))]), [["p-wrec-what", "What it does"], ["p-wrec-money", "Models and money"], ["p-wrec-where", "Where it runs"], ["p-wrec-reach", "What it may reach"], ["p-wrec-hears", "What it hears"]]);
+  const lines = form.querySelectorAll("details[data-setting]");
+  assert.ok(lines.every((l) => !l.hasAttribute("open")), "only what a person opens is open");
+  const said = Object.fromEntries(form.querySelectorAll(".sets > li").map((li) => [textOf(li.querySelector("span")), textOf(li.querySelector("[data-setting-value]"))]));
+  assert.deepEqual(said, {
+    Name: "triage", "Is for": "Reads new issues and decides which job to queue next", Runs: "/triage", For: "web", "Keeps a page": "yes, and may ask you", "May propose notes": "no",
+    Models: "drex-max-v2, gpt-5.5", "A day at most": "$4.00", "Once it is spent": "it goes on without its keys until 00:00 UTC",
+    Machine: "build3, local", Image: "by its digest", Size: "1 GiB, 0.5 cores", "No beat for": "2 minutes is missed", "Stops after": "5 restarts in 10m",
+    Hosts: "none", Keys: "2, by name", "Private endpoints": "none", "Writes to a forge": "no",
+    Repositories: "web, api", Folders: "none", "Rules it follows": "nightly-tidy", "Text of an issue": "not read", "Messages from": "people, labeler", "May message": "labeler", "Shares files with": "labeler",
+  });
+  for (const id of ["p-wrec-reach", "p-wrec-hears"]) assert.match(textOf(doc.getElementById(id)), /only a person changes this/);
+  for (const id of ["p-wrec-machine", "p-wrec-image"]) assert.ok(textOf(doc.getElementById(id)).includes(RESIDENT_EDIT_WORDS.person), id);
+  // Every field a person's form changes has a control, but the name (fixed), its logins (issue #1605, drawn where there is a choice), a writer's, and what other pages set.
   const drawn = new Set(form.querySelectorAll("[data-entry]").map((el) => el.getAttribute("data-entry").split(".")[0]));
   const offered = RESIDENT_ENTRY_FIELDS.filter((f) => !["name", "logins", "starter", "console", "forge", "secretFiles", "expectedDigest", "unset", "unpair", "partners"].includes(f));
   assert.deepEqual(offered.filter((f) => !drawn.has(f)), [], "a model side's every field");
   assert.ok(RESIDENT_EDIT_GROUPS.flatMap((g) => g.fields).every((f) => RESIDENT_ENTRY_FIELDS.includes(f)), "the groups hold the planner's own fields");
+  for (const f of new Set([...drawn].filter((x) => x !== "venue"))) assert.ok(form.querySelector(`[data-field-error="${f}"]`), `${f}: a refusal is said on its line`);
   assert.match(form.querySelector('input[name="expectedDigest"]').getAttribute("value"), /^[0-9a-f]{64}$/);
   // A secret's reference is never drawn back: its names are.
   const page = String(await RESIDENTS_DRAW["resident-edit.operator"]());
   assert.ok(!page.includes("op://vault"), "no reference");
   assert.match(page, /OPENROUTER_API_KEY, OPENAI_API_KEY/);
-  // A writer's second group is its forge, in place of models and money.
+  // A writer has a forge in place of models.
   const writer = parseDocument(String(await RESIDENTS_DRAW["resident-edit-writer.operator"]()));
-  const titles = writer.querySelectorAll("details.ae-part summary b").map(textOf);
-  assert.ok(titles.includes("Writes to a forge") && !titles.includes("Models, money"), titles.join(", "));
-  // A read-only console draws the groups and no form.
+  assert.match(textOf(writer.getElementById("p-wrec-models")), /none, it writes to a forge .*A token and a model key never stand in one entry/);
+  assert.ok(writer.querySelector('[data-entry="forge.profile"]') && writer.querySelector('[data-entry="secretFiles"]') && !writer.querySelector('[data-entry="models"]') && !writer.querySelector('[data-entry="secrets"]'));
+  // A read-only console opens each line to read, and has no form and no bar.
   const ro = String(await RESIDENTS_DRAW["resident-edit-read-only.operator"]());
-  assert.ok(!ro.includes('data-action="resident-edit"') && ro.includes("This console is read-only."));
+  assert.ok(!ro.includes('data-action="resident-edit"') && !ro.includes("data-setting-bar") && ro.includes("This console is read-only"));
+  assert.match(ro, /<fieldset class="set-ro" disabled>/);
 });
 
 /** The Edit tab with the console's script running over it, and its form. */
@@ -71,29 +82,36 @@ async function editPage(state = "resident-edit.operator") {
     else el.value = value;
     el.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  return { w, form, box, move, bar: () => form.querySelector("[data-entry-bar]") };
+  return { w, form, box, move, bar: () => form.querySelector("[data-setting-bar]") };
 }
 
-test("the bar counts what is changed and not written yet, in each control's own words, and marks each group it is in; Discard takes it all back", async () => {
-  const { form, move, bar } = await editPage();
+test("the bar says what is changed and not written yet, each line by its own name and values, and that it restarts; Discard takes it all back", async () => {
+  const { w, form, move, bar } = await editPage();
+  const words = () => textOf(bar().querySelector("[data-setting-words]"));
   assert.equal(bar().hidden, true, "nothing changed, no bar");
   move("dayHoldUsd", "5.00");
-  move("egress", "openrouter.ai api.openai.com api.github.com");
+  move("egress", "openrouter.ai api.github.com");
   assert.equal(bar().hidden, false);
-  assert.equal(textOf(bar().querySelector("[data-entry-count]")), "2 changes, not written yet:");
-  assert.equal(textOf(bar().querySelector("[data-entry-words]")), "a day at most, a host it may reach.");
-  const marked = form.querySelectorAll("details.ae-part").filter((p) => !p.querySelector("[data-entry-changed]").hidden).map((p) => p.getAttribute("data-entry-part"));
-  assert.deepEqual(marked, ["models", "reach"]);
-  // A group's parts are one field: its word is said once however many of them moved.
+  assert.equal(textOf(bar().querySelector("[data-setting-count]")), "2 changes.");
+  assert.equal(words(), "A day at most: $4.00 to $5.00. Hosts: openrouter.ai, api.github.com added.");
+  assert.equal(textOf(bar().querySelector("[data-setting-then]")), "It restarts.");
+  assert.deepEqual(form.querySelectorAll("[data-setting-moved]").map((l) => l.getAttribute("id")), ["p-wrec-hold", "p-wrec-hosts"]);
+  // A line's fields are one change, however many of them moved.
   move("exchange.with", "other");
   move("exchange.out", "/srv/exchange/elsewhere");
-  assert.equal(textOf(bar().querySelector("[data-entry-count]")), "3 changes, not written yet:");
-  assert.equal(textOf(bar().querySelector("[data-entry-words]")), "a day at most, a host it may reach, its exchange.");
+  assert.equal(textOf(bar().querySelector("[data-setting-count]")), "3 changes.");
+  assert.match(words(), /Shares files with: With labeler to other, It writes in \/srv\/exchange\/triage to \/srv\/exchange\/elsewhere\.$/);
+  // A secret is never said back.
+  move("secrets", '{"KEY":{"ref":"op://vault/item"}}');
+  assert.match(words(), /Keys: Written again, as JSON changed\./);
+  assert.ok(!textOf(bar()).includes("op://"));
   form.reset();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  w.timers.tick(1);
+  assert.equal(bar().hidden, true);
+  assert.equal(form.querySelectorAll("[data-setting-moved]").length, 0);
 });
 
-test("Preview sends each moved field whole, an emptied one unset and a group's parts together, with the name and the digest the page drew; its preview opens in The change", async () => {
+test("Preview sends each moved field whole, an emptied one unset and a group's parts together, with the name and the digest the page drew; its preview opens under the bar", async () => {
   const { w, form, move } = await editPage();
   move("dayHoldUsd", "5.00");
   move("restart.withinMinutes", "30");
@@ -109,7 +127,7 @@ test("Preview sends each moved field whole, an emptied one unset and a group's p
   assert.deepEqual(call.body.unset, ["folder"]);
   const slot = w.document.getElementById("confirm-slot");
   const anchor = w.document.getElementById(RESIDENT_CHANGE_AT);
-  assert.equal(slot.parentNode, anchor.parentNode, "the slot stands in The change");
+  assert.equal(slot.parentNode, anchor.parentNode, "the slot stands in the change's own panel");
   assert.equal(anchor.parentNode.childNodes.indexOf(slot), anchor.parentNode.childNodes.indexOf(anchor) + 1, "right after its place");
   // Its page switched off is the field unset; a heartbeat of none is false; a list is its words.
   const second = await editPage();
@@ -186,7 +204,9 @@ test("a page switched off on New is left out, and a group emptied whole on its E
   assert.equal(added2.refusal, undefined, added2.refusal);
   assert.equal((await plans.apply(added2, ctx)).ok, true);
   const entry = added2.payload.entry;
-  const html = String(await RESIDENTS_DRAW["resident-edit.operator"]()).replace('data-entry="restart.maxRestarts" data-entry-type="int" data-entry-word="its restarts" placeholder="5" value=""', 'data-entry="restart.maxRestarts" data-entry-type="int" data-entry-word="its restarts" placeholder="5" value="3"');
+  const plain = String(await RESIDENTS_DRAW["resident-edit.operator"]());
+  const html = plain.replace(/(data-entry="restart\.maxRestarts"[^>]* value=")"/, '$13"');
+  assert.notEqual(html, plain, "an entry that holds its restarts");
   const e = runConsoleScript(CONSOLE_SCRIPT, html, { url: "/automation/residents/triage/edit" });
   const ef = e.document.querySelector('form[data-structured="resident-entry"]');
   const move = (field, value) => {
@@ -216,8 +236,8 @@ test("hosts left empty are said as no host: in the group's line, its box and the
   const doc = parseDocument(`<!doctype html><html><body>${residentEditForm(view)}</body></html>`);
   const box = doc.querySelectorAll("[data-entry]").find((el) => el.getAttribute("data-entry") === "egress");
   assert.match(box.getAttribute("placeholder"), /^none: it reaches no host/);
-  const reach = doc.querySelectorAll("details.ae-part").find((p) => p.getAttribute("data-entry-part") === "reach");
-  assert.match(textOf(reach.querySelector("summary")), /^May reach no host/);
+  assert.equal(textOf(doc.querySelector("#p-wrec-hosts [data-setting-value]")), "none");
+  assert.equal(textOf(doc.querySelector("#p-wrec-hosts [data-setting-name]")), "Hosts");
 });
 
 test("the change in words: one line a changed field, a secret by its names alone, before the widenings", () => {
@@ -235,13 +255,13 @@ test("the change in words: one line a changed field, a secret by its names alone
 
 test("the Always on list: what needs a look first and a pair together, each with its machine, its day and its one action; Needs a look with Resume and Open; a viewer's without a button", async () => {
   const doc = parseDocument(String(await RESIDENTS_DRAW["residents-needs.operator"]()));
-  const rows = doc.getElementById("p-wre-list").querySelectorAll("tbody tr");
+  const rows = doc.getElementById("p-wrec-list").querySelectorAll("tbody tr");
   assert.deepEqual(rows.map((r) => textOf(r.querySelector("a.link"))), ["triage", "labeler"]);
   assert.match(textOf(rows[0]), /in a crash loop .*Crash loop build3 \$2\.04 of \$4\.00 Resume/);
-  const look = doc.getElementById("p-wre-look");
+  const look = doc.getElementById("p-wrec-look");
   assert.deepEqual(look.querySelectorAll("form").map((f) => f.getAttribute("data-action")), ["resident-resume"]);
   assert.match(textOf(look), /triage: crash loop, at .* labeler: refused image-capability .*Resume triage Open labeler/);
-  const stats = textOf(doc.getElementById("p-wre-summary"));
+  const stats = textOf(doc.getElementById("p-wrec-sum"));
   assert.match(stats, /^Always on 2 on build3 Running 0 1 in a crash loop Settled today \$2\.04 of \$4\.00 in day holds Reserved on build3 1\.5 GiB 0\.75 cores, outside the job slots$/);
   const viewer = String(await RESIDENTS_DRAW["residents.viewer"]());
   assert.ok(!viewer.includes('data-action="resident-') && !viewer.includes("New always-on automation"), "a viewer reads it without a button");
@@ -282,26 +302,25 @@ test("a refused start names each of its models no sign-in's catalog offers", () 
 
 test("issue #1462: a To do on its page is drawn as a task's, its steps to tick and its form, and its report reaches its inbox with no run", async () => {
   const doc = parseDocument(String(await RESIDENTS_DRAW["resident-page-todo.operator"]()));
-  const you = doc.getElementById("p-wrs2-you");
+  const you = doc.getElementById("p-wrsc-ask");
   assert.match(textOf(you), /triage has something for you/);
   const form = you.querySelector(`#todo-${RESIDENT_TODO_ID.slice(0, 12)}`) ?? you.querySelectorAll("form").find((f) => f.getAttribute("data-action") === "todo-report");
   assert.ok(form, "its report's form is on its page, its home");
   assert.equal(you.querySelectorAll('form[data-action="todo-tick"]').length, 2, "a box a step");
-  assert.match(textOf(you), /Your report reaches triage's inbox: it starts no run and spends nothing\./);
+  assert.match(textOf(you), /Your report reaches its inbox: no run starts\./);
   // Fix 4 of the review: its report is told to triage, by name, and its own words are credited to it, never to "the agent" or pi.
-  assert.match(textOf(you), /Tell triage opens a preview first\./);
   assert.equal(you.querySelectorAll("[data-way-said]")[0]?.getAttribute("data-tell"), "Tell triage");
   assert.deepEqual([...new Set(you.querySelectorAll(".ny__who").map((el) => textOf(el).replace(/^.*· /, "")))], ["triage"]);
   assert.match(textOf(you), /Ordered, not in yet/, "it may wait for a day");
   assert.doesNotMatch(textOf(you), /One more run|pi-dispatch chat/, "no run goes on with it");
   // Done pressed on a row: the form with Done picked, the parts it wants back as their own fields.
   const ticked = parseDocument(String(await RESIDENTS_DRAW["resident-page-todo-ticked.operator"]()));
-  const done = ticked.getElementById("p-wrs2-you").querySelectorAll('input[type="radio"]').find((r) => r.hasAttribute("checked"));
+  const done = ticked.getElementById("p-wrsc-ask").querySelectorAll('input[type="radio"]').find((r) => r.hasAttribute("checked"));
   assert.equal(done?.getAttribute("data-posts"), "done");
-  assert.match(textOf(ticked.getElementById("p-wrs2-you")), /1 of 2 done/);
+  assert.match(textOf(ticked.getElementById("p-wrsc-ask")), /1 of 2 done/);
   assert.deepEqual(parsePageQuery("resident", new URLSearchParams(`name=triage&question=${RESIDENT_TODO_ID}&do=done`)).query, { name: "triage", question: RESIDENT_TODO_ID, do: "done" });
   assert.match(parsePageQuery("resident", new URLSearchParams("name=triage&do=buy")).refusal, /do must be one of/);
-  const reported = textOf(parseDocument(String(await RESIDENTS_DRAW["resident-page-todo-reported.operator"]())).getElementById("p-wrs2-you"));
+  const reported = textOf(parseDocument(String(await RESIDENTS_DRAW["resident-page-todo-reported.operator"]())).getElementById("p-wrsc-answered"));
   assert.match(reported, /reported done, acme-labeler: added it for web only, by ops/);
 });
 
@@ -364,4 +383,27 @@ test("issue #1462: Home's row and the board's card of a resident's To do lead to
   assert.equal(item.todoOf.href("done"), `/automation/residents/triage?question=${id}&do=done#todo-${id.slice(0, 12)}`);
   assert.equal(item.result, "Your report goes to triage. No run starts.");
   assert.equal(item.answerHref ?? null, null, "a To do is reported, not answered");
+});
+
+test("a refusal that names a part of a field is said on the line that holds that part, and opens it (#1712)", async () => {
+  const cases = [
+    ["resident \"triage\": reads.folders must be a list of absolute paths", "p-wrec-folders"], ["resident \"triage\": reads.triggers must be a trigger id", "p-wrec-rules"], ["resident \"triage\": reads.repos must be a list", "p-wrec-repos"], ["reads names nothing; leave it out for an empty feed", "p-wrec-repos"],
+    ["resident \"triage\": messages.to names \"ops\", whose messages.from does not name \"triage\"", "p-wrec-to"], ["resident \"triage\": messages.from names \"ops\", whose messages.to does not name \"triage\"", "p-wrec-from"], ["resident \"triage\": exchange.with must name another resident of this block", "p-wrec-shares"],
+  ];
+  for (const [error, line] of cases) for (const field of [undefined, /\b(reads|messages|exchange)\b/.exec(error)[1]]) {
+    const { w, form, move } = await editPage();
+    move("dayHoldUsd", "5.00");
+    w.submit(form);
+    await w.fetch.open("/api/act/resident-edit/preview").answer(400, { error, ...(field === undefined ? {} : { field }) });
+    const said = form.querySelectorAll("[data-field-error]").filter((el) => !el.hidden);
+    assert.deepEqual(said.map((el) => el.closest("details")?.getAttribute("id")), [line], `${error} (${field})`);
+    assert.equal(w.document.getElementById(line).open, true, `${line} is open`);
+  }
+});
+
+test("a day's money that is emptied is never said as no limit: with a model it needs one (#1712)", async () => {
+  const { form, move, bar } = await editPage();
+  move("dayHoldUsd", "");
+  assert.match(textOf(bar()), /A day at most: \$4\.00 to nothing filled in\./);
+  assert.doesNotMatch(textOf(form), /no limit/);
 });

@@ -30,6 +30,8 @@ TAKEN_OVER = {
     "WorkKeptPages": "WorkKeptPagesCalm",
     "WorkKeptPage": "WorkKeptPageCalm",
     "WorkSandboxes": "WorkSandboxesCalm",
+    "WorkResident": "WorkResidentCalm",
+    "WorkResidentEdit": "WorkResidentEditCalm",
     "WorkHome": "WorkHomeCalm", "WorkBoard": "WorkTasksCalm", "WorkRequests": "WorkTasksCalm", "WorkTask": "WorkTaskCalm", "WorkConfirm": "WorkConfirmCalm",  # 1706
     "WorkNewTask": "WorkNewTaskCalm", "WorkGoal": "WorkGoalTasksCalm",  # 1707
     "WorkCouncil": "WorkCouncilCalm",

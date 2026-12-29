@@ -1060,10 +1060,11 @@ def build(cards, readmes):
     """Each card is drawn from bundle.css alone, beside its dashed lines (CSS12), so what it shows the console can paste."""
     for name, h, w, subtitle, title, page in cards:
         body = page()
-        drawn, named = re.findall(r'id="(p-[a-z0-9-]+)" data-panel', body), re.findall(r"`(p-[a-z0-9-]+)`", readmes[name].split("**Panels.**")[1].split("\n")[0])
-        assert sorted(drawn) == sorted(named), f"{name}: its README and its preview differ on {set(drawn) ^ set(named)}"
+        if name in readmes:  # a card another one took over has no README left
+            drawn, named = re.findall(r'id="(p-[a-z0-9-]+)" data-panel', body), re.findall(r"`(p-[a-z0-9-]+)`", readmes[name].split("**Panels.**")[1].split("\n")[0])
+            assert sorted(drawn) == sorted(named), f"{name}: its README and its preview differ on {set(drawn) ^ set(named)}"
         write(name, card_marker(GROUP, h, w, subtitle), title, body, CSS12)
-        readme(name, readmes[name])
+        readme(name, readmes.get(name))
 
 
 if __name__ == "__main__":
