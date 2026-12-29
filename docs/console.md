@@ -957,9 +957,9 @@ opens the page it pointed at.
 | `/tasks` | Tasks ([Tasks](#tasks)), live: every task pi works on, by where it stands, in six lanes (In line, Working, Needs you, In review, Ready to merge, Done) or as a list, with one task open beside it. `?view=list` is the list, `?project=<id>` and `?who=pi` or `?who=people` leave tasks out, `?q=<words>` [searches them](#the-search), `?all=<lane>` draws a lane past its first ten, and `?open=<item>` (`github:acme/web#131`) opens a task, `?do=` with it a [To do's](#a-to-do-on-its-task) form with one choice picked. Operators read the titles and act; a viewer reads references, facts and numbers. |
 | `/tasks/<item>` | One task's own page ([A task's page](#a-tasks-page)), live: `github:acme/web#131`, encoded as one part of the address. What it needs, whole, with every way to answer; its story, facts, work and steps; how a request is written and how an answer travels. `?draft=open` fills the answer with the [answer rule's](answer-rules.md) draft, `?draft=own` leaves it aside. `?do=` opens a [To do's](#a-to-do-on-its-task) form with a choice picked (`ordered`, `done`, `cannot`), or asks for a day (`remind`, `day`). A viewer reads its references, counts, steps and times. |
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its goal, its automation and its options, with a preview and a Confirm; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, of a task or of a goal's tasks, and `?goal=1` is the tab of [a goal, as several tasks](#a-goal-as-several-tasks). |
-| `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
+| `/timeline` | Home > Timeline ([The run timeline](#the-run-timeline)), live: what ran, what runs and what is next, a bar for each run with its task's title on it, by project or machine; the bar you picked; why the next ones wait; and behind one line the browser of every run that is kept. `?rows=`, `?zoom=` (`1h`, `3h`, `24h`, `7d`), `?project=`, `?anchor=`, `?every=1` and `?run=` choose what it draws. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
-| `/setup` | Set up pi-dispatch: what is ready and what is not, each with its button, the services, a model, a first automation, a viewer and the GitHub App ([First run](#first-run)). |
+| `/setup` | Set up pi-dispatch: the one step to do next, what is left after it, a model, what is ready, and letting someone look along; the services, a first automation, the GitHub App and the terminal's commands are each behind one line ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first. The last 24 hours stand first as one bar, each part a link to those runs, with what they paid. Then a line a run: [its mark](#marks-and-the-help-button), its project and task, how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), how long it took, what it cost and when; the runs at work stand on top. All, Ask you, Failed, Refused and the projects narrow it. **More filters** opens the search and every other filter ([Finding runs](#finding-runs)), and the last line opens **Every attempt**, a table grouped by the day the runs ended (UTC), with paging. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). The rest of it leads to what the runs of the last 7 days delivered ([Outcomes](#outcomes)) and what runs keep asking, for operators ([Zero touch](#zero-touch)). On a phone each run is a block of its own. |
 | `/runs/outcomes` | What became of the work of the last 7, 30 or 90 days: its pull requests as one drawing, whether it held, what to change, three numbers by week, and where it goes well, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn, `?week=` a week by its Monday (or `now`) and `?of=` whose; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
@@ -2596,16 +2596,32 @@ folds it (see Live updates).
 
 ### The run timeline
 
-The Timeline page, `/timeline` (the overview's until issue #1356; its old addresses, `/` with the timeline's query, answer
-308 there, the query kept; signed out, the sign-in returns there), says under its title "What ran, what runs and what waits, on one
-timeline.", is titled with its window in UTC ("Runs, 13:15 to 16:45 UTC") and uses an interactive timeline across the
-page's width. Drag horizontally or scroll sideways
+Home > Timeline, `/timeline`, is what ran, what runs, and what is next, on one chart. An old address of Home with the timeline's query answers
+308 there, the query kept; signed out, the sign-in returns there.
+
+Each run is a bar with its task's title on it, and a mark that says how it stands: done, at work, needs you, failed, in line, or
+refused with nothing spent. Left of **now** is what ran, right of it what is in line. An operator reads titles; a viewer reads each
+task's number. **Project** and **Machine** choose the rows; **1h**, **3h**, **24h** and **7 days** the length; **Earlier**, **Later** and
+**Now** move it. A row draws a few lines and says how many more it has; that number opens the project with a line for each run.
+The chart draws at most eight rows. All of this works without the page's script, and the address has every choice, so a link opens the same chart.
+
+Press a bar, and the page opens it under the chart: its project, how long it took or has been at work, its steps, and **Open the task**
+and **Open run**. Beside it, **Why the next ones wait** gives up to four jobs in line their reason, in the worker's own words, and
+**All 9 in line** opens the others. A part that could not be read is said there, and is never drawn as nothing.
+
+**The rest of it** has three lines: **One project alone**, **A time of your own**, and **Each run on its own line**. **Runs as a list** in the page's head
+opens the Runs page.
+
+#### A time of your own
+
+This line opens the browser of every run that is kept, an interactive timeline across the page's width; its library loads when the
+line is opened first. Drag horizontally or scroll sideways
 with a trackpad to explore retained history. Ordinary vertical scrolling moves through the project rows and page.
 Use **1h**, **3h**, **24h**, **Zoom in**, **Zoom out**, Ctrl + wheel, or the **Window** selector to zoom; **Earlier**
 and **Later** step the window. **Now** returns to live following;
 **Expand** gives the timeline more room. The fixed left column keeps project tags visible. **Project / Machine** chooses
-the grouping. **Runs as a list**, the link in the card's head, opens the Runs page, by the project chosen. Without
-the page's script the same window is drawn with **Earlier**, **Later** and **Now**. Runs use the console's original solid rounded pills, with quiet separators, a bottom time ruler and a
+the grouping. Without the page's script the line says that it needs it, and the same window is drawn with **Earlier**, **Later** and **Now**.
+Runs are solid rounded pills, with quiet separators, a bottom time ruler and a
 shaded future area. Short pills show an outcome symbol; the run id appears when it fits and remains in the preview
 and accessible name at every zoom level.
 
@@ -2762,9 +2778,9 @@ Until the first task ran, **Home** is three steps to a first finished task (#136
    Each says what one run may cost. Give the project and the repository, and one preview shows every file before you confirm. A
    starter needs [a strong and a cheap model](model-roles.md) first; the step links to where you choose them. For Azure DevOps, start from
    scratch: that form asks for its project too.
-3. **Give pi its first task**, in a sentence. The same field stands beside the steps.
+3. **Give pi its first task**, in a sentence, in the field under the steps.
 
-Beside them are the six lanes a task moves through, and the Assistant, which can do the setup with you: it asks one thing at a time and
+Beside them is what happens to a task, from In line to Done. The Assistant can do the setup with you (**Ask pi**): it asks one thing at a time and
 drafts, and nothing starts before you confirm. A viewer reads the steps without buttons. Home shows this while Valkey
 answers and until the first run is recorded. A deployment that keeps an [always-on automation](residents.md), or where a question, a goal's
 decision or a task further than its first steps waits, is in use already, so its Home is the usual one. Anything else that needs you, such as a failed job, stands beside the steps. A temporary outage never turns an
@@ -2774,20 +2790,24 @@ steps again, until the next run ends or a worker starts and finds a run's record
 
 **Setup** (`/setup`) stays available after that:
 
-- **Getting ready** lists eight steps with what each one waits for, and its button. When a step is about another machine, the button
-  asks that machine, or the step says that it is done there.
-- **Services** has a row for the worker, the receiver, the egress proxy, Valkey, this console, the [model relay](model-relay.md), the network
-  keeper, the GitHub poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
-  The preview of an install or an uninstall shows the service file. What it cannot do says why, with the command folded below.
-- **Sign in to a model** saves a provider key, or leads to the ChatGPT and Claude sign-in. Saving makes no paid call.
-- **A first automation** opens a filled-in form. Once automations are on, **What happens next** gives each schedule's next start, and **Start it now**.
-- **Add a viewer** makes a private link that works once, for 60 seconds.
-- **GitHub App** makes the App from this page ([from the console](github.md#from-the-console)).
+- **Do this next** has one step, the first of eight that is not done, with what it waits for and its button. **Then these** has the ones after
+  it. When a step is about another machine, the button asks that machine, or the step says that it is done there.
+- **Add a model** saves a provider key, or leads to the ChatGPT and Claude sign-in. Saving makes no paid call.
+- **Ready** lists what is done. The worker, a model and a first automation say what was found, and signing in what you may do.
+- **Let someone look along** makes a private link that works once, for 60 seconds. They see where work is, and no titles or text.
+- **The rest of it** has a line for each of these, and opens it in place:
+  - **Services**: the worker, the receiver, the egress proxy, Valkey, this console, the [model relay](model-relay.md), the network
+    keeper, the GitHub poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
+    The preview of an install or an uninstall shows the service file. What it cannot do says why.
+  - **Run doctor**, which checks all of this again.
+  - **A first automation** opens a filled-in form. Once automations are on, it gives each schedule's next start, and **Start it now**.
+  - **A GitHub App** is made from this page ([from the console](github.md#from-the-console)).
+  - **Or in a terminal** has the command of every step.
 
 Uninstall stops the service and removes its file. Your settings, keys, runs and queue stay. It takes away only the worker's and the
 receiver's own service; `pi-dispatch service uninstall` in a terminal also removes the proxy's and the keeper's.
 
-Every command a step names folds below its button, under "Or on the host" (#1293). Where the browser cannot do a step, a line says
+The command of every step stands under "Or in a terminal" (#1293). Where the browser cannot do a step, a line says
 why: no grant (`--host-setup`), a read-only console, or another host's step. A command with a placeholder says
 what to put there under it. Every host's Doctor card on its own page has Run doctor, and so has its card on Fleet where the result is old or missing, and so does each
 first-run step that names doctor (see [Host operations](#host-operations)).

@@ -44,7 +44,7 @@ const card = (got, id) => { const at = got.whole.indexOf(`id="${id}"`); const en
 test("the pill holds the three parts of a snapshot page by page: a part no card of a page draws does not mark it", () => {
   const registry = { queue: { fleetDegraded: "Command timed out" }, hostsReadAt: null };
   const marks = { registry, active: { activeUnreachable: true }, parked: { parkedUnreachable: "the run mirror could not be read" } };
-  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], timeline: ["active"], fleet: ["registry"], jobs: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["registry", "parked"], runs: [], sandboxes: [], run: [] };
+  const drawnBy = { overview: ["registry", "active", "parked"], system: ["registry", "active"], timeline: ["active", "parked"], fleet: ["registry"], jobs: ["registry", "active"], host: ["registry", "active"], setup: ["registry"], parked: ["registry", "parked"], runs: [], sandboxes: [], run: [] };
   for (const [name, parts] of Object.entries(drawnBy)) {
     // Needs you lists what the lanes raise too (issue #1357), so the lanes are read here: what is asked is one part at a time.
     for (const [part, snapshot] of Object.entries(marks)) assert.equal(dataUnread({ page: name, snapshot: name === "parked" ? { ...snapshot, work: { read: "whole" } } : snapshot }, name), parts.includes(part), `/${name}: the ${part}`);
@@ -144,10 +144,10 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   for (const id of ["p-wsc-line", "p-wsc-queues"]) assert.equal(card(system, id).split(`${WAITING_QUEUES_SHORT_TEXT} The counts are a floor.`).length - 1, 1);
   // Issue #1356: the timeline is its own page.
   const timeline = await page("timeline", "", QUEUES_SHORT());
-  assert.ok(!system.words.includes(WAITLISTS_CALM) && !timeline.words.includes("No run in this window, and nothing in line."));
-  assert.ok(card(timeline, "p-wrt-chart").includes(WAITING_QUEUES_SHORT_TEXT));
+  assert.ok(!system.words.includes(WAITLISTS_CALM) && !timeline.words.includes("Nothing ran in these hours, and nothing is in line."));
+  assert.ok(card(timeline, "p-wrtc-chart").includes(WAITING_QUEUES_SHORT_TEXT));
   // With no run in the window either, the timeline does not say that nothing is in line; over a read made whole it does.
-  const NOTHING = "No run in this window, and nothing in line.";
+  const NOTHING = "Nothing ran in these hours, and nothing is in line.";
   assert.ok(!(await page("timeline", "", QUEUES_SHORT({ records: [] }))).words.includes(NOTHING));
   assert.ok((await page("timeline", "", { redis: healthy(ROUTED), records: [] })).words.includes(NOTHING), "the sentence of a read that showed none (vacuous otherwise)");
   // Held and delayed on Fleet's Jobs, a host's Jobs card, for every role.

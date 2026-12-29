@@ -76,7 +76,7 @@ export const NEW_TASK_WORDS = Object.freeze({
   noneTitle: "No automation takes it",
   triggersUnreadTitle: "Not known which automation takes it",
   composer: "What should pi do next?",
-  composerFor: "Describe a task in a sentence. pi drafts the issue from it, or you write it. You confirm it.",
+  composerFor: "Describe a task in a sentence",
   composerGo: "Write the task",
 });
 
@@ -440,11 +440,11 @@ export function homeLine(view) {
 }
 
 /**
- * What should pi do next? on a first run (the WorkFirstRun card's composer): the sentence and its project, taken to New task, where
- * the rest is written and nothing is made before its Confirm. An operator's, on a console that takes changes.
+ * Your first task, on a first run (the WorkFirstHome card): the sentence and its project, taken to New task, where the rest is written and
+ * nothing is made before its Confirm. An operator's, on a console that takes changes; null for anyone else.
  */
-export function homeComposer(view, { id, big = true } = {}) {
-  if (!canAct(view)) return html``;
+export function firstTaskForm(view, { id }) {
+  if (!canAct(view)) return null;
   const s = view.data?.snapshot ?? null;
   const projects = (Array.isArray(s?.projects?.projects) ? s.projects.projects : []).filter((p) => typeof p?.id === "string");
   const go = "/tasks/new";
@@ -453,6 +453,6 @@ export function homeComposer(view, { id, big = true } = {}) {
   // with no such automation, and none at all without a script where the projects' labels differ, since it could not follow.
   const labels = projects.map((p) => [p.id, projectLabel(p, s?.triggers?.triggers)]);
   const same = new Set(labels.map(([, label]) => label)).size === 1;
-  const hint = labels.map(([id, label], i) => (label === null ? null : html`<span class="wf-compose__hint" data-nt-of="${id}"${same && i === 0 ? null : html` hidden`}>or add the label <code>${label}</code> on the forge, as before</span>`));
-  return html`<form class="wf-compose${big ? " wf-compose--big" : ""}" data-new-task-from action="${go}" method="get" data-live-hold><label class="wf-compose__l" for="${id}"><span class="wf-pi" aria-label="pi">pi</span><span>${NEW_TASK_WORDS.composer}</span></label><textarea class="wf-compose__t" id="${id}" data-nt-said rows="2" maxlength="4000" placeholder="${NEW_TASK_WORDS.composerFor}"></textarea><div class="wf-compose__row">${project}${hint}${ui.btn({ type: "submit", kind: "primary", icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
+  const hint = labels.map(([id, label], i) => (label === null ? null : html`<span class="wf-compose__hint" data-nt-of="${id}"${same && i === 0 ? null : html` hidden`}>or add the label <code>${label}</code> on the forge</span>`));
+  return html`<form class="sayit" data-new-task-from action="${go}" method="get" data-live-hold><input type="text" id="${id}" data-nt-said maxlength="4000" autocomplete="off" placeholder="${NEW_TASK_WORDS.composerFor}" aria-label="${NEW_TASK_WORDS.composer}">${project}${hint}${ui.btn({ type: "submit", icon: "edit", label: NEW_TASK_WORDS.composerGo })}<div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
 }

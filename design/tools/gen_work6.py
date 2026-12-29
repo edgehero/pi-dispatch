@@ -7,14 +7,14 @@ Cards:
   done with Undo (ConfirmStates, actions.mjs, confirm-view.mjs).
 - WorkLive: the top line's live states, a panel kept still, reads that fail, transcript states, stream limits, and the
   person menu (LiveStates, live.mjs, shell.mjs).
-- WorkRunTimeline: Home's run timeline expanded: runs by project or machine, what waits, zoom, history, a run on hover
+- WorkRunTimeline: taken over by WorkRunTimelineCalm (#1721), which draws what its lines open from it. Home's run timeline expanded: runs by project or machine, what waits, zoom, history, a run on hover
   (the old overview's timeline, timeline-client.mjs).
 - WorkRunActions: a run's Steer and Follow up, its inbox, its question, Run again and Fork (RunChatStates, ForkRun,
   run.mjs).
 - WorkSettingsEdit: every setting as a control, a change with its diff, pause windows and scoped limits as rows to add,
   change and delete (ConfigScreen, config.mjs).
 - WorkResidentEdit moved to gen_work13.py on 15 Dec, with the page it edits.
-- WorkSetup: setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
+- WorkSetup: taken over by WorkSetupSteps (#1721) in the same way. Setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
   (SetupScreen, SetupLogin, setup.mjs)."""
 from gen_work5 import *
 import gen_overview as ov
@@ -257,7 +257,7 @@ def setup_page():
     return wshell("Home", ["Home", "Setup"], inner, needs=0, first_run=True)
 
 
-# The setup checklist (.su-list, .su-s) is bundle.css's since #1365 builds WorkSetup.
+# The setup checklist (.su-list, .su-s) is bundle.css's since #1365 built WorkSetup.
 CSS6 = """
 .rta-box { min-height: 64px; padding: 10px 12px; }
 """
@@ -273,16 +273,6 @@ README6 = {
                    ["p-wlv-pill", "p-wlv-reads", "p-wlv-transcript", "p-wlv-still", "p-wlv-limits", "p-wlv-menu"],
                    "The live stream and its limits (`live.mjs`), each panel's last good read, the session.",
                    "It keeps LiveStates whole, in the shell.", B6),
-    "WorkRunTimeline": rd("Home's run timeline, expanded: runs by project or machine left of now, what waits right of now, zoom and history, and a run on hover.",
-                          "- **The chart**: completed, running, waiting for you, failed, refused, a slot held; in line with arrows and delay gaps.\n- **Controls**: rows by project or machine, 1h, 3h, 24h, earlier, later, zoom, Now, Expand; project chips with counts; a project by name with Show, and a window from 1 hour to 4 weeks.\n- **Around the timeline**: back in time, a dense project, a source that could not be read with Retry, an empty window.\n- **A run on hover or focus**: its id, project and machine, target, outcome, start and end, and its duration once it has ended; its spend is shown when it ends. Open run, or Runs as a list.\n- **What a viewer sees**: every bar, reference, project, machine, outcome and time; no titles.",
-                          ["p-wrt-chart", "p-wrt-states", "p-wrt-hover"],
-                          "Runs and jobs in a window (`timeline-client.mjs`), their states, waits and dependencies.",
-                          "It keeps the Overview's run timeline whole, opened from Home.", "**Built (#1356)**, at `/timeline`, opened from Home."),
-    "WorkSetup": rd("Setup as a live checklist with a button on every step, the services, model sign-in, a first automation and a viewer's link.",
-                    "- **Getting ready**: eight steps judged live from heartbeat and doctor, each with its button.\n- **Services**: worker, receiver, egress proxy: install, start, stop, restart and uninstall, each previewed with the service file; Run doctor.\n- **Sign in to a model**: a write-only key with a check under a cent, ChatGPT, a Claude subscription.\n- **A first automation** from a recipe, with its diff.\n- **Add a viewer**: a private link for 60 seconds.",
-                    ["p-wsu-list", "p-wsu-services", "p-wsu-model", "p-wsu-first", "p-wsu-viewer"],
-                    "Each host's heartbeat and doctor, service units (`setup-actions.mjs`), provider keys, recipes, viewer links.",
-                    "It keeps the old setup pages whole; every step is a button, the terminal way folded.", "**Built by #1365, part of #1352**, at `/setup`. As built: a provider key is saved without a paid check, and doctor and the first run say whether it works; the services table names every part of the deployment, with Uninstall for the two services this page installs; the GitHub App (#1265) and the Assistant stand on the page as cards of their own; What happens next leads the first automation once one is on; and a step another machine's doctor judged is asked of that machine, or said to be done there."),
 }
 
 CARDS6 = [

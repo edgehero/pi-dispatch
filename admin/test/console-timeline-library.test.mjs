@@ -56,10 +56,10 @@ test("the structured projection preserves elapsed time and unknown timestamps ac
   assert.deepEqual(seed.map(r=>r.kind),["run","wait"]);assert.ok(seed.every(r=>r.endedAt===null));
 });
 
-test("issue #1356: the run's preview and the title say what the WorkRunTimeline card says, in the bytes the page loads", async () => {
+test("issue #1356: the run's preview and the title say what the WorkRunTimelineCalm card says, in the bytes the page loads", async () => {
   const { TIMELINE_SCRIPT } = await import("../src/console/timeline-assets.generated.mjs");
   // The words, and code only the new rules hold (the minified bytes keep string literals as they are written): one run
   // or several, "web, on mini1", a duration's hours and days, the title's window, and the card's head link to Runs.
-  for (const words of ["shown when the run ends", "machine not recorded", "All machines", "Machines ", "Due, or its next check", 'run":" runs', 'on "+', '"h "+', '"d "+', '"Runs, "+', '"/runs"']) assert.ok(TIMELINE_SCRIPT.includes(words), words);
+  for (const words of ["shown when the run ends", "machine not recorded", "All machines", "Machines ", "Due, or its next check", 'run":" runs', 'on "+', '"h "+', '"d "+']) assert.ok(TIMELINE_SCRIPT.includes(words), words);
   assert.ok(!TIMELINE_SCRIPT.includes("Runs by host") && !TIMELINE_SCRIPT.includes("Host not recorded") && !TIMELINE_SCRIPT.includes('"Hosts "') && !TIMELINE_SCRIPT.includes('" seconds"'), "the old words are gone");
 });

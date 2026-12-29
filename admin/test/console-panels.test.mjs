@@ -148,16 +148,16 @@ test("the configuration shows names and basenames, never a parser message or a r
 
 test("panels state degraded reads instead of drawing nothing: no snapshot, a floor, a partly paused fleet", async () => {
   // The shell's Parked count (`p-nav-parked`) is a panel too; with no snapshot it is drawn empty, never "could not be read".
-  // Issue #737: the overview's panels say so; the first run's three draw nothing (no snapshot is never a first run).
+  // Issue #737: the overview's panels say so; the first run's five draw nothing (no snapshot is never a first run).
   // Issue #1356: Home's nine beside them, and issue #1476's run summary, ten. Issue #1573: and what a goal waits for, which draws nothing then: the headline says what was not read. Issue #1668: and What works now.
   const none = (await pagePanels("overview", ctxOf("viewer", { snapshot: null }))).filter((p) => !SHELL_PANEL_IDS.includes(p.id)).map((p) => p.html);
-  assert.equal(none.length, 12);
-  // Issue #1714: and the System page's own that a snapshot draws, and the Timeline page's chart, each says so too. The rest of it
+  assert.equal(none.length, 13);
+  // Issue #1714: and the System page's own that a snapshot draws, and the Timeline page's chart, each says so too (the three cards beside the chart draw nothing then, issue #1721). The rest of it
   // reads nothing, and what is wrong and what a viewer may not press draw nothing: the headline says the page was not read.
-  const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id) && !["p-wsc-rest", "p-wsc-look", "p-wsc-now", "p-wsc-head"].includes(p.id)).map((p) => p.html);
+  const sysNone = [...(await pagePanels("system", ctxOf("viewer", { snapshot: null }))), ...(await pagePanels("timeline", ctxOf("viewer", { snapshot: null })))].filter((p) => !SHELL_PANEL_IDS.includes(p.id) && !["p-wsc-rest", "p-wsc-look", "p-wsc-now", "p-wsc-head", "p-wrtc-one", "p-wrtc-wait", "p-wrtc-rest"].includes(p.id)).map((p) => p.html);
   assert.equal(sysNone.length, 8);
   for (const h of sysNone) assert.match(h, /could not be read/);
-  assert.equal(none.filter((h) => h === "").length, 8, "the first run's four panels (#1365), the goals, the line to type in and pi suggests (an operator's), and the pins (issue #1192: none read here)");
+  assert.equal(none.filter((h) => h === "").length, 9, "the first run's five panels (#1721), the goals, the line to type in and pi suggests (an operator's), and the pins (issue #1192: none read here)");
   for (const h of none.filter((x) => x !== "")) assert.match(h, /could not be read/);
   const some = [...(await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))), ...(await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() })))].map((p) => p.html).join("");
   assert.match(some, /Part paused: /);
@@ -1539,11 +1539,11 @@ test("the chain's children carry their reason through loadPageData, so a waiting
 // timeline the overview drew until then.
 const overviewOf = async (snap, role = "viewer") => [...(await pagePanels("overview", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("system", ctxOf(role, { snapshot: snap }))), ...(await pagePanels("timeline", ctxOf(role, { snapshot: snap })))].map((p) => [p.id, p.html]);
 
-test("Home: the first run's four, then the WorkHomeCalm card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
+test("Home: the first run's five, then the WorkHomeCalm card's panels in its order; the timeline and the machinery on their own pages (#710, #737, #1168, #1356, #1476)", async () => {
   const ids = (await pagePanels("overview", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);
-  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wfr-steps", "p-wfr-new", "p-wfr-lanes", "p-wfr-ask", "p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week"]);
+  assert.deepEqual(ids.filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wfrc-way", "p-wfrc-pick", "p-wfrc-moves", "p-wfrc-task", "p-wfrc-talk", "p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-pins", "p-whc-tips", "p-whc-week"]);
   // Issue #1356: the timeline, on a page of its own.
-  assert.deepEqual((await pagePanels("timeline", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id).filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wrt-chart"]);
+  assert.deepEqual((await pagePanels("timeline", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id).filter((id) => !SHELL_PANEL_IDS.includes(id)), ["p-wrtc-chart", "p-wrtc-one", "p-wrtc-wait", "p-wrtc-rest"]);
   assert.deepEqual(ids.filter((id) => SHELL_PANEL_IDS.includes(id)).sort(), [...SHELL_PANEL_IDS].sort(), "and the shell's Parked count and headline");
   // Issue #1714: the machinery, on the System page, the WorkSystemCalm card's panels in its order, then what its lines open.
   const system = (await pagePanels("system", ctxOf("viewer", { snapshot: snapshot() }))).map((p) => p.id);

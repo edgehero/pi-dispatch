@@ -133,8 +133,8 @@ function settlingPage({ live = false, page = "fleet", pill = false, timeline = f
 	const document = {
 		body: { hasAttribute: (name) => name === "data-live" && live, getAttribute: (name) => (name === "data-page" ? page : null) },
 		fonts: { ready: fonts.promise },
-		getElementById: (id) => ((id === "live-status" && pill) || (id === "p-wrt-chart" && timeline) ? {} : null),
-		querySelector: (selector) => (gateway && selector === "[data-sandbox-gateway-mode]" ? {} : null),
+		getElementById: (id) => (id === "live-status" && pill ? {} : null),
+		querySelector: (selector) => ((gateway && selector === "[data-sandbox-gateway-mode]") || (timeline && selector === "#hr-own[open]") ? {} : null),
 	};
 	const setTimeout = (fn, ms) => { const timer = { fn, ms, cleared: false, fired: false }; timers.push(timer); return timer; };
 	const clearTimeout = (timer) => { timer.cleared = true; };
@@ -197,7 +197,7 @@ test("a live page is settled one frame after its script first writes the pill, a
 	assert.equal(open.state, true);
 });
 
-test("a live page that also needs the fixed wait gets it after its pill, never instead: the overview's timeline", async () => {
+test("a live page that also needs the fixed wait gets it after its pill, never instead: the Timeline's own library", async () => {
 	for (const page of [{ timeline: true }, { page: "login" }, { gateway: true }]) {
 		const p = settlingPage({ live: true, pill: true, ...page });
 		await p.drawn();

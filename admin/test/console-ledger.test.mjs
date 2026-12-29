@@ -58,7 +58,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1360: a run's old cards went with their page; WorkRunCalm's ledger accounts for the ended ones and WorkRunLiveCalm's for the rest.
   Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
-  WorkShell: 1356, WorkMap: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356,
+  WorkShell: 1356, WorkMap: 1356, WorkLive: 1356, WorkNeedsYou: 1356,
   // Issue #1706: Home, Tasks with Needs you, a task's own page and the preview before every change, which took the place of five
   // cards of #1356 and #1357.
   WorkHomeCalm: 1706, WorkTasksCalm: 1706, WorkTaskCalm: 1706, WorkConfirmCalm: 1706,
@@ -131,8 +131,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   Actions: 2,
   CardsAndBanners: 2,
   FieldsDiffCommand: 2,
-  // Issue #1365: Setup and Home before the first task, which took the old Setup cards.
-  WorkSetup: 1365, WorkFirstRun: 1365,
+  // Issue #1721: Set up, Home before the first task and Home > Timeline, drawn calm; they took the cards of #1365 and #1356.
+  WorkSetupSteps: 1721, WorkFirstHome: 1721, WorkRunTimelineCalm: 1721,
   TimelineAndWaitlists: 3,
   DataTable: 4,
 });

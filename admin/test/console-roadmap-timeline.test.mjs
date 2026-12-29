@@ -71,7 +71,10 @@ test("the timeline on its tab: the open pull request beside its item, the reposi
 test("no roadmap page loads the timeline library: a project's own timeline and every project's are the server's (#1363)", () => {
   // The library is the run timeline's alone now: the one place the script loads it is that page's.
   assert.equal(CONSOLE_SCRIPT.split('"/static/timeline.js"').length - 1, 1, "loaded in one place");
-  assert.match(CONSOLE_SCRIPT, /if \(page === "timeline"\) \{[\s\S]{0,600}timelineJs\.src = "\/static\/timeline\.js"/, "the run timeline's");
+  // Issue #1721: in one function, which nothing but that page's own block calls, once its line is open.
+  assert.equal(CONSOLE_SCRIPT.split("mountRunTimeline()").length - 1, 3, "the function and its two calls");
+  assert.match(CONSOLE_SCRIPT, /function mountRunTimeline\(\) \{[\s\S]{0,1600}timelineJs\.src = "\/static\/timeline\.js"/);
+  assert.match(CONSOLE_SCRIPT, /\n  if \(page === "timeline" && [^\n]*\{\n(?:[^\n]*\n){0,3}[^\n]*mountRunTimeline\(\);[^\n]*\n(?:[^\n]*\n){0,3}[^\n]*mountRunTimeline\(\);\n  \}/, "the run timeline's");
   assert.doesNotMatch(CONSOLE_SCRIPT, /piDispatchRoadmapTimeline|data-roadmap-seed|data-roadmap-move/, "no roadmap chart is mounted");
   // The board's line still speaks for a project's timeline drawn with draggable rows.
   assert.match(CONSOLE_SCRIPT, /document\.querySelector\("\[data-board-menu\]"\) \|\| document\.querySelector\("svg\[data-roadmap-rows\]"\)\)\) boardLine\(\);/);

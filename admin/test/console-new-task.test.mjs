@@ -389,11 +389,11 @@ test("Home's hint names the label of the project chosen, and is not there for on
   const states = await renderPanelStates();
   const [, home] = Object.entries(states).find(([k, page]) => k.endsWith(".operator") && page.includes("data-new-task-from"));
   // One project that a label starts, one that none does, and one of another forge, put in the composer's place.
-  const { homeComposer } = await import("../src/console/panels/new-task.mjs");
+  const { firstTaskForm } = await import("../src/console/panels/new-task.mjs");
   const projects = [{ id: "web", members: ["github:acme/web"] }, { id: "site", members: ["/srv/site"] }, { id: "ui", members: ["gitlab:acme/ui"] }];
   const triggers = [{ type: "label", flow: null, any: ["pi:command"], forge: "github" }, { type: "label", flow: "ui", any: ["pi:ui"], forge: "gitlab" }, { type: "label", flow: "fix", any: ["pi:fix"], forge: "github" }];
-  const composer = String(homeComposer({ role: "operator", readOnly: false, data: { snapshot: { projects: { projects }, triggers: { triggers } } } }));
-  const page = home.replace(/<form class="(?:wf-compose|nxt-w)[^]*?<\/form>/, composer);
+  const composer = String(firstTaskForm({ role: "operator", readOnly: false, data: { snapshot: { projects: { projects }, triggers: { triggers } } } }, { id: "t" }));
+  const page = home.replace(/<form class="[^"]*" data-new-task-from[^]*?<\/form>/, composer);
   assert.ok(composer.includes("data-nt-of") && page.includes(composer));
   const world = open(page, "/");
   const said = () => world.document.querySelectorAll("[data-nt-of]").filter((el) => el.hidden !== true).map((el) => el.textContent);
@@ -403,8 +403,8 @@ test("Home's hint names the label of the project chosen, and is not there for on
     list.dispatchEvent(new Event("change", { bubbles: true }));
     return said();
   };
-  assert.deepEqual(said(), ["or add the label pi:fix on the forge, as before"]);
-  assert.deepEqual(choose("ui"), ["or add the label pi:ui on the forge, as before"]);
+  assert.deepEqual(said(), ["or add the label pi:fix on the forge"]);
+  assert.deepEqual(choose("ui"), ["or add the label pi:ui on the forge"]);
   assert.deepEqual(choose("site"), []);
   assert.ok(!/<span class="wf-compose__hint" data-nt-of="[^"]*">/.test(composer), "with no script it could not follow the list, so none is shown");
 });

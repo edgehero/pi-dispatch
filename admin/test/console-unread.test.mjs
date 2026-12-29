@@ -179,12 +179,12 @@ test("/fleet/venues with no snapshot, and with a registry never read, says not k
 
 test("/setup with no snapshot: the worker, egress, provider and forge steps are not known, the trigger step is the file's", async () => {
   const words = wordsOf(await SETUP_DRAW["setup-no-snapshot.operator"]());
-  assert.match(words, /Getting ready 3 of 8 ready, 4 not known/);
-  assert.match(words, /The doctor results could not be read\. /);
+  assert.match(words, /3 of 8 ready, 4 not known/);
+  assert.match(words, /Start the network proxy Not known: The doctor results could not be read/);
   assert.match(words, /A first automation The triggers file holds 2 triggers\./);
-  assert.match(words, /Start a worker Not known: Valkey could not be read, so nothing here says whether a worker runs\./);
-  assert.match(words, /GitHub, or another forge Not known: The doctor results could not be read/);
-  assert.match(words, /Queue Not yet: Valkey does not answer/);
+  assert.match(words, /Start the worker Not known: Valkey could not be read, so nothing here says whether a worker runs\./);
+  assert.match(words, /Connect GitHub Not known: The doctor results could not be read/);
+  assert.match(words, /Do this next .*Start the queue .*Not yet: Valkey does not answer/);
   assert.match(words, /How many hosts it lets jobs reach is not known/);
   for (const said of ["No host is registered", "Add a first trigger", "No doctor result yet", "waiting for a published doctor result", "The allowlist count is not published", "To do"]) assert.ok(!words.includes(said), said);
   // A read snapshot draws no "not known" part at all.
@@ -299,14 +299,14 @@ test("/runs/sandboxes with no report: every card that reads it says so, and a re
   assert.ok(empty.includes(SANDBOX_WORDS.noShells) && empty.includes(SANDBOX_WORDS.noShellsWhy) && empty.includes("0 open") && empty.includes("Review settings") && empty.includes("No host is enrolled in this console"), "the control");
 });
 
-test("/setup over a read snapshot whose doctor results alone were not read says so under the title, and counts those steps", async () => {
+test("/setup over a read snapshot whose doctor results alone were not read says so at each step it judges, and counts those steps", async () => {
   const draw = async (doctor) => {
     const snapshot = { ...setupFixture(), doctor };
     const data = await loadPageData("setup", {}, { now: () => SETUP_AT, deployment: { folder: "pi-dispatch" }, fleet: { snapshot: async () => snapshot }, setup: () => setupAvailable() }, { role: "viewer" });
     return besideTheSidebar((await renderPage("setup", { data, query: {}, session: { name: "watcher", role: "viewer" } })).html);
   };
   const unread = await draw({ unreachable: "timeout" });
-  assert.match(unread, /The doctor results could not be read\. /);
+  for (const step of ["Start the network proxy", "Add a model"]) assert.ok(unread.includes(`${step} Not known: The doctor results could not be read, so nothing here says whether`), step);
   assert.match(unread, /of 8 ready, 2 not known/);
   assert.ok(!unread.includes("waiting for a published doctor result"));
   const none = await draw({ hosts: [], more: 0 });
@@ -377,8 +377,8 @@ test("/setup over a read snapshot: an unreadable triggers file makes the trigger
   assert.match(unread, /of 8 ready, 2 not known/);
   for (const said of ["Not yet: The triggers file", "Only label, comment, issue and pull request triggers need them"]) assert.ok(!unread.includes(said), said);
   const none = await draw({ triggers: [] });
-  assert.match(none, /To do: An automation starts work by itself/);
-  assert.match(none, /Optional: Only automations that answer a label, a comment, an issue or a pull request need them/);
+  assert.match(none, /Then these .*Choose a first automation fix issues, tidy a folder, or answer @pi/);
+  assert.match(none, /Connect GitHub only for work on a forge/);
   assert.ok(!/ready, \d+ not known/.test(none) && !none.includes("Not known:"), "the control: a file that was read and holds none");
 });
 

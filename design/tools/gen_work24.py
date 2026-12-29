@@ -26,7 +26,7 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
 BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
 BHMC = ("**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkHome. "
-        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstRun.")
+        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstHome.")
 BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProjects. "
         "As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.")
 BPJC = ("**Built (#1708), by the rules of #1675**, at `/projects/<id>`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProject. "
@@ -291,7 +291,7 @@ def home_calm():
         state_tile(None, "Nothing is pinned", "The panel is not there. A kept page has the button that pins it.", ""),
         state_tile(None, "Nothing ran today", "Today is one line: nothing ran, and what is next.", ""),
         state_tile(None, "As a viewer", "Counts and states, with no question, no answer and no goal&#39;s name. The line to type in is not there.", ""),
-        state_tile(None, "Before the first task", "The first run stands here (WorkFirstRun).", "")), id_="p-whc-states")
+        state_tile(None, "Before the first task", "The first run stands here (WorkFirstHome).", "")), id_="p-whc-states")
     return calm("Home", "Good afternoon, ops", "The billing launch is on time. One answer from you keeps it that way.", next_line() + cols2_(you, goals_card("p-whc-goals")) + strip("p-whc-work") + today + pins_calm("p-whc-pins") + cols2_(tips, week), below=morning + cols2_(first_words, menu) + states)
 
 

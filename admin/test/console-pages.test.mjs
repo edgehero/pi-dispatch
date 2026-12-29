@@ -423,7 +423,7 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
   assert.equal(pageQueryString("timeline", q("timeline", "").query), "", "the default timeline carries no query");
   assert.ok(Object.isFrozen(q("timeline", "").query));
   for (const rows of ["project", "host"]) assert.deepEqual(q("timeline", `rows=${rows}`).query, ov({ rows }));
-  for (const zoom of ["1h", "3h", "24h"]) assert.deepEqual(q("timeline", `zoom=${zoom}`).query, ov({ zoom }));
+  for (const zoom of ["1h", "3h", "24h", "7d"]) assert.deepEqual(q("timeline", `zoom=${zoom}`).query, ov({ zoom }));
   const grouped = q("timeline", "rows=host&zoom=24h&project=web");
   assert.deepEqual(grouped.query, ov({ rows: "host", zoom: "24h", project: "web" }));
   assert.equal(pageQueryString("timeline", grouped.query), "rows=host&zoom=24h&project=web");
@@ -433,11 +433,11 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
     [`rows=${encodeURIComponent(hostile)}`, /^rows must be one of project, host$/],
     ["rows=Host", /^rows must be one of project, host$/],
     ["rows=queue", /^rows must be one of project, host$/],
-    [`zoom=${encodeURIComponent(hostile)}`, /^zoom must be one of 1h, 3h, 24h$/],
-    ["zoom=2h", /^zoom must be one of 1h, 3h, 24h$/],
-    ["zoom=24H", /^zoom must be one of 1h, 3h, 24h$/],
+    [`zoom=${encodeURIComponent(hostile)}`, /^zoom must be one of 1h, 3h, 24h, 7d$/],
+    ["zoom=2h", /^zoom must be one of 1h, 3h, 24h, 7d$/],
+    ["zoom=24H", /^zoom must be one of 1h, 3h, 24h, 7d$/],
     // A name every object answers to is no zoom: the windows are the table's own keys, never what it inherits.
-    ...["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf"].map((z) => [`zoom=${z}`, /^zoom must be one of 1h, 3h, 24h$/]),
+    ...["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf"].map((z) => [`zoom=${z}`, /^zoom must be one of 1h, 3h, 24h, 7d$/]),
     [`project=${encodeURIComponent(hostile)}`, /^project must be a project id/],
     ["project=Web", /^project must be a project id/],
     [`project=${"a".repeat(33)}`, /^project must be a project id/],
@@ -611,6 +611,14 @@ test("the timeline's query draws, never reads: every Timeline query has one data
     assert.deepEqual(await loadPageData("timeline", q, deps), first, `${JSON.stringify(q)}: the same data, whatever the query`);
   }
   assert.deepEqual(reads, Array(queries.length + 1).fill("snapshot"), "each load reads the snapshot once, and nothing else");
+  // Issue #1721: three things on the page need a read of their own, so they alone are in the key: 7 days, a time gone back to, and a picked bar.
+  // How the hours are drawn (rows, a project, a line each) still shares the read of a page that asks the same.
+  const keyOf = (qs) => dataQueryOf("timeline", parsePageQuery("timeline", qs).query);
+  const at = Date.UTC(2026, 9, 11, 12, 0, 0);
+  assert.deepEqual(keyOf("zoom=7d&rows=host&project=web&every=1"), { zoom: "7d" });
+  assert.deepEqual(keyOf(`anchor=${at}&rows=host`), { zoom: keyOf(`anchor=${at}`).zoom, anchor: at });
+  assert.deepEqual(keyOf("run=gh-1&project=web"), { run: "gh-1" });
+  assert.deepEqual(keyOf("zoom=1h&run=gh-1"), { run: "gh-1" });
   // Every other screen reads what its query names: its data query is its query, the same object.
   for (const [name, qs] of [["runs", "project=web"], ["run", "id=gh-1"], ["insights", "range=7d"], ["audit", "who=ops"], ["fleet", ""]]) {
     const q = parsePageQuery(name, qs).query;

@@ -11,6 +11,7 @@ import { jobsPause } from "../src/console/panels/jobs.mjs";
 import { connectionsPackages } from "../src/console/panels/connections.mjs";
 import { REASON_FIXES } from "../src/console/panels/run.mjs";
 import { runSaid } from "./helpers/run-said.mjs";
+import { parseDocument } from "./helpers/script-dom.mjs";
 import { updatesHosts } from "../src/console/panels/updates.mjs";
 import { modelsEditCanary } from "../src/console/panels/models-edit.mjs";
 import { firstRunState } from "../src/doctor-view.mjs";
@@ -19,25 +20,25 @@ import { firstRun } from "./helpers/panel-goldens.mjs";
 // Issue #849, part 6: where the console can do a step itself, a person is shown where, and the terminal command stays for whoever prefers it.
 
 const SETUP_FACTS = { enabled: true, actions: [...SETUP_ACTIONS], progress: [], services: { worker: { state: "not-installed" }, receiver: { state: "not-installed" } } };
-/** Setup's list over a first run (issue #1365: the steps, their buttons and their commands stand there), and each step's markup by its id. */
+/** Set up over a first run (since issue #1721 the next step, what is left and what is ready), each step's markup by its id, and the terminal's line. */
 async function setupSteps({ role = "operator", granted = true, readOnly = false, snapshot = { ...firstRun(), doctorSelf: "mini1" } } = {}) {
   const data = await loadPageData("setup", {}, { fleet: { snapshot: async () => snapshot }, now: () => NOW, deployment: { folder: "pi-dispatch" }, setup: () => (granted ? SETUP_FACTS : { ...SETUP_FACTS, enabled: false, actions: [] }) }, { role, readOnly });
   const html = String((await renderPage("setup", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, flash: null, maxStreams: 4 })).html);
-  const list = html.slice(html.indexOf('<ol class="su-list">'), html.indexOf("</ol>", html.indexOf('<ol class="su-list">')));
-  return { html, step: Object.fromEntries(list.split('data-setup-step="').slice(1).map((chunk) => [chunk.slice(0, chunk.indexOf('"')), chunk])) };
+  const steps = [...parseDocument(html).querySelectorAll("[data-setup-step]")].map((el) => [el.getAttribute("data-setup-step"), el.innerHTML]);
+  return { html, step: Object.fromEntries(steps), terminal: parseDocument(html).querySelector("#su-terminal")?.innerHTML ?? "" };
 }
 
-test("with the host-setup grant, each step this console can do has its button, and its command stays folded below", async () => {
-  const { step } = await setupSteps();
+test("with the host-setup grant, each step this console can do has its button, and every command stays folded under Or in a terminal", async () => {
+  const { step, terminal } = await setupSteps();
   assert.match(step.worker, /data-action="setup-worker-install"/);
   assert.match(step.egress, /data-action="setup-egress-start"/);
-  assert.match(step.provider, /href="#p-wsu-model"/);
-  assert.match(step.forge, /href="#p-wsu-github"/);
-  assert.match(step.trigger, /href="#p-wsu-first"/);
-  for (const id of ["worker", "forge", "token"]) {
-    assert.match(step[id], /<details class="fallback"><summary>[^]*?Or on the host<\/summary>/, `${id}: its command folded`);
-    assert.ok(!step[id].replace(/<details class="fallback">[^]*?<\/details>/g, "").includes('class="cmd"'), `${id}: no copy line outside a fold`);
-  }
+  assert.match(step.provider, /href="#p-wsuc-model"/);
+  assert.match(step.forge, /href="#su-github"/);
+  assert.match(step.trigger, /href="#su-first"/);
+  for (const said of ["Start the worker", "Connect GitHub", "The services"]) assert.ok(terminal.includes(`<b>${said}</b>`), said);
+  assert.ok((terminal.match(/<details class="fallback"/g) ?? []).length >= 3);
+  assert.ok(!terminal.replace(/<details class="fallback"[^>]*>[^]*?<\/details>/g, "").includes('class="cmd"'), "no copy line outside a fold");
+  assert.ok(!Object.values(step).join("").includes('class="cmd"'), "and none beside a button");
 });
 
 test("without the grant, read-only or as a viewer no step starts anything; the commands stay an operator's", async () => {
@@ -95,11 +96,11 @@ test("a step another machine's doctor judged is never done on this console's: it
   assert.doesNotMatch(step.egress, /setup-egress-start/);
   assert.match(step.egress, /data-action="egress-start" autocomplete="off"><input type="hidden" name="host" value="build3">/);
   assert.match(step.provider, /That is build3, not this console's machine, so this step is done there\./);
-  assert.doesNotMatch(step.provider, /p-wsu-model/);
+  assert.doesNotMatch(step.provider, /p-wsuc-model/);
   // The same results from this console's own machine have this page's buttons.
   const own = await setupSteps({ snapshot: { ...snapshot, doctorSelf: "build3" } });
   assert.match(own.step.egress, /setup-egress-start/);
-  assert.match(own.step.provider, /p-wsu-model/);
+  assert.match(own.step.provider, /p-wsuc-model/);
 });
 
 // The spec audit's round 1 (issue #849, part 6).

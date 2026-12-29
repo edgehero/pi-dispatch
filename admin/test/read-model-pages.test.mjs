@@ -424,6 +424,15 @@ function fakeMirror(records, { failFrom = Infinity } = {}) {
 }
 const ids = (page) => page.runs.map((r) => r.jobId);
 
+test("the mirror's page of a span says what it stands in for: its runs of another machine in that span, and nothing of its runs of other days (#1721)", async () => {
+  const redis = { ...fakeMirror([rec("gone1", AT - 40 * 24 * 60 * MIN, { host: "gone" }), rec("gone2", AT - 60 * MIN, { host: "gone" }), rec("here1", AT - 50 * MIN, { host: "here" })]), on() {}, disconnect() {} };
+  const reader = createFleetReader({ valkeyUrl: "redis://unused", logsDir: tempDir("pd-1721-mirror-") }, { makeQueueFn: quietQueue(), parseConnectionFn: () => ({}), redisFn: () => redis, nowFn: () => AT, readOnly: true });
+  const page = async (from, to, excludeHosts) => { const got = await reader.historyPage({ query: { start: AT - from * MIN, end: AT - to * MIN, project: null }, host: "@mirror", excludeHosts }); return [ids(got), got.partial]; };
+  assert.deepEqual(await page(120, 0, ["here"]), [["gone2"], true]);
+  assert.deepEqual(await page(30, 0, ["here"]), [[], false], "a machine that is gone ran nothing in this half hour");
+  assert.deepEqual(await page(120, 0, ["here", "gone"]), [[], false]);
+});
+
 test("readRunsPage: stopped by the examination cap, it resumes AT the floor, so a match exactly there is shown once, on the next page", async () => {
   const logsDir = tempDir("pd-641-floor-");
   // 250 local runs a minute apart; the only match is the 200th newest, which is where the first batch ends.

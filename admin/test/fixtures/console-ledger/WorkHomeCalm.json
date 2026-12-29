@@ -1,9 +1,9 @@
 {
   "card": "WorkHomeCalm",
   "pr": 1706,
-  "words": "3dc921f86ffa3b73740b2cb3b27d20e776f56176753127aec890cbd3940fe2cc",
+  "words": "0e9d70841f3c8137be83027150ef0a62a359632262bab0ca6c62ef4b11ae963c",
   "elements": [
-    {"el":"p-whc-start","kind":"panel","status":"new","as":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeComposer","golden":["overview.operator"],"shows":["Write the task","Fix a bug"]},
+    {"el":"p-whc-start","kind":"panel","status":"new","as":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Fix a bug"]},
     {"el":"p-whc-you","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"shows":["All 4 on Tasks"]},
     {"el":"p-whc-goals","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals.operator"],"shows":["Goals","0 of 2 reached"]},
     {"el":"p-whc-work","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["overview.operator","overview.viewer"],"shows":["In line","Ready to merge","Done"]},
@@ -15,7 +15,7 @@
     {"el":"p-whc-morning","kind":"panel","status":"illustrative","reason":"#1724: in the morning Today opens on the night"},
     {"el":"p-whc-menu","kind":"panel","status":"illustrative","reason":"the menu of a phone, open; WorkShell's ledger holds the menu as built"},
     {"el":"One sentence under the greeting: the goal that ends first, and what it needs from you","kind":"readme","status":"new","panel":"p-headline","source":"admin/src/console/panels/home.mjs#homeHeadline","golden":["overview.operator"],"shows":"4 requests need you."},
-    {"el":"What should pi do next? is one line that takes the sentence to New task","kind":"readme","status":"new","panel":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeComposer","golden":["overview.operator"],"shows":["Write the task","Review a pull request"]},
+    {"el":"What should pi do next? is one line that takes the sentence to New task","kind":"readme","status":"new","panel":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Review a pull request"]},
     {"el":"Needs you: the first request, to answer here, with what it is about, what pi suggests and why, the choices and your own words","kind":"readme","status":"new","panel":"p-whc-you","source":"admin/src/console/panels/home.mjs#homeYou","golden":["panels/overview-council.operator"],"shows":["Holds up 2 tasks","Per API key, or per account?","The issue mentions both.","pi suggests Per API key.","Something else","Details"]},
     {"el":"Two more are lines that say what they are about, the rest a number","kind":"readme","status":"new","panel":"p-whc-you","source":"admin/src/console/panels/needs.mjs#HOME_ROWS","golden":["panels/overview-council.operator"],"shows":["Holds up 1 task","api&#39;s roadmap waits with 1 request.","All 9 on Tasks"]},
     {"el":"Goals: each with its day, its projects, its slack, its subgoals and how many are proven","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals.operator"],"shows":["Billing launch","0 of 2 reached","24 Oct"],"reason":"as built a goal has one end, Reached; #1723 parts it into completed and proven"},
