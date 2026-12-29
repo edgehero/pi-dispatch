@@ -204,7 +204,7 @@ import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
-import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_PROJECT_ANCHORS, PAGE_PATHS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../text-fit.mjs";
 import { MIX_CHAR, MIX_LABEL, MIX_STEP, MIX_WIDEST } from "./pool-mix.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
@@ -985,11 +985,15 @@ export const CONSOLE_SCRIPT = `"use strict";
   var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...OLD_PANEL_ANCHORS, ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
   // Issue #1361: and one of Fleet's old page, whose cards are pages of their own now: to the page that has it.
   var OLD_PAGE_ANCHORS = ${JSON.stringify(OLD_PAGE_ANCHORS)};
+  // Issue #1709: and one of a project's Settings before each group of them had an address: under the project this page is of.
+  var OLD_PROJECT_ANCHORS = ${JSON.stringify(Object.fromEntries(Object.entries(OLD_PROJECT_ANCHORS).map(([id, [name, panel]]) => [id, `${PAGE_PATHS[name].replace("/projects/:id", "")}#${panel}`])))};
   // Issue #1360: the run page keeps every state's panels in place, those of another state empty: an empty one is gone to a reader.
   function emptyOrGone(id) { var el = document.getElementById(id); return !el || (el.hasAttribute("data-panel") && !el.firstChild); }
   function moveOldAnchor() {
     var id = location.hash.length > 1 ? location.hash.slice(1) : "";
     if (!id || !emptyOrGone(id)) return;
+    var project = /^(\\/projects\\/[^/]+)\\/settings$/.exec(location.pathname);
+    if (project && own(OLD_PROJECT_ANCHORS, id)) { location.replace(project[1] + OLD_PROJECT_ANCHORS[id]); return; }
     var here = own(OLD_PAGE_ANCHORS, location.pathname) ? OLD_PAGE_ANCHORS[location.pathname] : null;
     var to = here && own(here, id) ? here[id] : own(OLD_PANEL_ANCHORS, id) ? OLD_PANEL_ANCHORS[id] : null;
     // A list names the places it may be at, by the page's state: the first the page draws.
@@ -1726,9 +1730,19 @@ ${FIT_JS}
     var forms = typeof document.querySelectorAll === "function" ? document.querySelectorAll("form") : [];
     for (var i = 0; i < forms.length; i++) {
       if (forms[i] === form || typeof forms[i].querySelectorAll !== "function" || (typeof slot.contains === "function" && slot.contains(forms[i]))) continue;
-      if (changedIn(forms[i].querySelectorAll("input:not([type=hidden]), textarea"), forms[i].querySelectorAll("select")) !== null) return true;
+      if (changedForm(forms[i])) return true;
     }
     return false;
+  }
+  // Whether a form holds a field changed from what the server drew, wherever its fields stand: a council's are spread over the panels of
+  // its page and name their form (\`form="..."\`, issue #1709), which the form's own list of fields knows and a search inside it does not.
+  function changedForm(form) {
+    var fields = [], lists = [], all = form.elements || [];
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].tagName === "SELECT") lists.push(all[i]);
+      else if (all[i].tagName === "TEXTAREA" || (all[i].tagName === "INPUT" && all[i].type !== "hidden")) fields.push(all[i]);
+    }
+    return changedIn(fields, lists) !== null;
   }
   // The bar's line for such a press, over its buttons.
   function unsaidBy() {
@@ -1866,7 +1880,9 @@ ${FIT_JS}
     try { viewHeights(); } catch (e) { /* a page keeps the height it had */ }
     askedBy(null);
     slotOwner = null;
+    var sent = slotForm;
     slotForm = null;
+    whenChanged(sent);  // its fields may be back as they were, and then nothing waits to be saved
     slotOpener = null;
     slotCardEl = null;
     slotFind = null;
@@ -1996,8 +2012,8 @@ ${FIT_JS}
   // the person sees it, and the form is previewed again. Nothing is written but by that preview's Confirm.
   function putInForm(button) {
     var name = button.getAttribute("data-put");
-    var field = slotForm && !slotAsk && /^[A-Za-z]{1,40}$/.test(String(name)) && typeof slotForm.querySelector === "function" ? slotForm.querySelector('input[name="' + name + '"]') : null;
-    if (!field) return;
+    var field = slotForm && !slotAsk && /^[A-Za-z]{1,40}$/.test(String(name)) && slotForm.elements ? slotForm.elements[name] : null;
+    if (!field || field.tagName !== "INPUT") return;
     field.value = button.getAttribute("data-put-value") || "";
     preview(slotForm, slotAction, slotLabel, slotOpener, true);
   }
@@ -2932,6 +2948,26 @@ ${FIT_JS}
   function getsFormOf(el) {
     return el && typeof el.closest === "function" ? el.closest(GETS_FORM) : null;
   }
+  // ---- a form whose one press stands there once something is not saved (data-when-changed, issue #1709) ----
+  // Its fields stand all over the page, so the press at the foot says that something changed. What a browser put back into the
+  // fields after a reload counts too, so it is read once as the page opens. A form whose preview is open stays where it is.
+  function whenChanged(form) {
+    if (form && typeof form.hasAttribute === "function" && form.hasAttribute("data-when-changed") && form !== slotForm) form.hidden = !changedForm(form);
+  }
+  function whenChangedMoved(ev) { if (ev.target && ev.target.form) whenChanged(ev.target.form); }
+  document.addEventListener("input", whenChangedMoved);
+  document.addEventListener("change", whenChangedMoved);
+  // Enter in one of its fields sends a form whose press is not shown: with nothing changed there is nothing to preview.
+  document.addEventListener("submit", function (ev) {
+    var form = ev.target;
+    if (!form || typeof form.hasAttribute !== "function" || !form.hasAttribute("data-when-changed") || !form.hidden) return;
+    ev.preventDefault();
+    if (typeof ev.stopImmediatePropagation === "function") ev.stopImmediatePropagation();
+  }, true);
+  try {
+    var waiting = typeof document.querySelectorAll === "function" ? document.querySelectorAll("form[data-when-changed]") : [];
+    for (var w = 0; w < waiting.length; w++) whenChanged(waiting[w]);
+  } catch (e) { /* the press shows with the next change */ }
   function getsMoved(ev) {
     var form = getsFormOf(ev.target);
     if (!form) return;

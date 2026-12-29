@@ -420,8 +420,8 @@ it works toward and by which day, what it merged and what that cost, whether its
 ([goals](docs/goals.md), [health targets](docs/watch.md#health-targets), [what a project knows](docs/knowledge.md), [views](docs/project-views.md), [progress week by week](docs/progress.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-project.png?v=2026-12-25" alt="One project's Settings: whether a council looks at its requests first, how much memory each run used beside the size it is given and the size suggested, what its runs loaded on each machine and where they differ, which web addresses it may reach, and its members">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-project-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-project.png?v=2026-12-28" alt="One project's Settings: three things that need a look (jobs that hold twice the memory they need, a target that could not be measured, a machine that loads something else), what pi may do here as five switches, what it may spend, what pi does not ask again, and the other settings with how each stands">
 </picture>
 
 **A trigger:** what starts it, what it has cost and [what its jobs get](#what-a-job-gets) on each machine, which you can change right there.

@@ -12,7 +12,7 @@ import { triggerSizeShown, flowSizesShown } from "../src/trigger-size-shown.mjs"
 import { readSizeSuggestions, waitingSizeOf } from "../src/read-model.mjs";
 import { planTriggerAdd, planTriggerEdit } from "../src/write-plans.mjs";
 import { budgetShortText } from "../src/console/wait-words.mjs";
-import { projectSizing } from "../src/console/panels/project-size.mjs";
+import { sizeInFull } from "../src/console/panels/project-size.mjs";
 import { projectViewForAgent } from "../src/project-view.mjs";
 import { projectSizing as readSizing } from "../src/insights-assembly.mjs";
 import { jobSizeShown } from "../src/trigger-list.mjs";
@@ -139,7 +139,7 @@ test("a project's suggestions come per flow: a trigger's size leaves the project
   assert.deepEqual([broken.projects.shop.flows, broken.projects.shop.flowsUnread], [[], true]);
 
   // The page that draws it.
-  const draw = (sizing, role = "operator") => String(projectSizing({ role, readOnly: false, writable: true, data: { projectView: { state: "ready", id: "shop", now: NOW, size: { memMiB: 10240, cpuCenti: 400 }, sizing } } }));
+  const draw = (sizing, role = "operator") => String(sizeInFull({ role, readOnly: false, writable: true, data: {} }, { state: "ready", id: "shop", now: NOW, size: { memMiB: 10240, cpuCenti: 400 }, sizing }));
   const card = draw(shop);
   assert.match(card, /<b>Flow review:<\/b> 10 GiB and 4 CPUs a job, set on its automation\. Its runs suggest [\d.]+ GiB of memory/);
   assert.doesNotMatch(card, /<b>Flow build:/, "a flow with no size of its own that suggests nothing is not named");

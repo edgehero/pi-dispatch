@@ -8,7 +8,7 @@ import { makeCouncilReads } from "../../src/council-view.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { fakeCouncilRedis } from "../../../worker/test/helpers/council-redis.mjs";
 
-// Issue #1240: a project's council page (the WorkCouncil card) in its card's story and in every state a council can be in. Each
+// Issue #1240: a project's council page (the WorkCouncilCalm card) in its card's story and in every state a council can be in. Each
 // record goes through the worker's own store and is counted by the worker's own rules (`councilEnded`), so a golden draws what a
 // council of those votes would have left, and each page is drawn by the console's own load.
 

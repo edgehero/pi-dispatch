@@ -196,7 +196,7 @@ export function knowledgeKept(view) {
   const rows = [...got.answers].reverse().map(row);
   return card({
     title: W.kept, sub: count(rows.length),
-    body: html`<ul class="wf-next">${rows.slice(0, ROWS_SHOWN)}</ul>${rows.length <= ROWS_SHOWN ? null : foldHtml(`${count(rows.length - ROWS_SHOWN)} more`, html`<ul class="wf-next">${rows.slice(ROWS_SHOWN)}</ul>`)}<p class="wf-sys__l">pi asks these no more in this project. Adopt one and it is a standing answer too, with files that say when to look again.</p><p class="wf-sys__l">It stays on this list until you let pi ask again, under ${link(`${hrefOf("project", { id })}#p-wps-council`, "Settings")}.</p>`,
+    body: html`<ul class="wf-next">${rows.slice(0, ROWS_SHOWN)}</ul>${rows.length <= ROWS_SHOWN ? null : foldHtml(`${count(rows.length - ROWS_SHOWN)} more`, html`<ul class="wf-next">${rows.slice(ROWS_SHOWN)}</ul>`)}<p class="wf-sys__l">pi asks these no more in this project. Adopt one and it is a standing answer too, with files that say when to look again.</p><p class="wf-sys__l">It stays on this list until you let pi ask again, under ${link(`${hrefOf("project-answers", { id })}#p-wpsc-kept-open`, "Settings")}.</p>`,
   });
 }
 
@@ -205,7 +205,7 @@ export function knowledgeCouncil(view) {
   const p = declaredOf(view);
   if (p === null) return null;
   const c = p.council ?? null;
-  const at = `${hrefOf("project", { id: idOf(view) })}#p-wps-council`;
+  const at = hrefOf("project-council", { id: idOf(view) });
   if (c === null) return card({ title: W.council, body: line(W.councilNone) });
   const notes = typeof c.notes === "string" && c.notes !== "" ? c.notes : null;
   const has = notes !== null || c.hasNotes === true;

@@ -351,16 +351,12 @@ const LONG_SUBS = [
   [/^Put them back makes the folder what it was before the Apply, /, "what a press does to a person's own files, beside that press"],
   [/^Without the first, pi starts from the folder's last commit\./, "what each of two boxes does to a person's own files, beside them"],
   [/^The steps s{40,} declares, read from /, "a skill's name as long as one may be, which the golden spells with one letter, and its file"],
-  [/^Members read these as how you decide, so they go to each member's provider/, "a warning beside its box: where what a person writes there goes, and that no key goes in it"],
-  [/^(?:Turning the council off applies at once|On for every project unless it opts out here)/, "what applies at once and what asks first, beside the press"],
-  [/^Past any cap, the request comes to you/, "what happens past the caps, under the boxes that set them: one form with no head of its own for a ?; #1363 redraws the page"],
   [/^Put the public URL of this deployment's pi-dispatch-receiver, /, "what a person has to type; #1365 redraws the page"],
   [/^Preparing, pinning, ending a shell and saving terminal targets require JavaScript /, "what does not work here and what does; #1360 redraws the page"],
-  // Issue #1363: a project's Settings, the WorkProjectSettings card's own lines, and what it says where a read failed.
-  [/^From the records of its runs in the last 7 days\. A host’s pi, packages and overlay are from its newest run /, "the WorkProjectSettings card's words under what its runs load: which runs say it, and why hosts can differ"],
-  [/ is measured every \d+ minutes?(?:,| and ).* A target that is off keeps one issue open where a rule reads it, /, "the WorkProjectSettings card's words under the targets: how often each source is measured, that no model is, and what an off target does"],
+  // Issue #1363: a project's Settings, the WorkProjectSettingsCalm card's own lines, and what it says where a read failed.
+  [/^From the records of its runs in the last 7 days\. A host’s pi, packages and overlay are from its newest run /, "the WorkProjectSettingsCalm card's words under what its runs load: which runs say it, and why hosts can differ"],
+  [/ is measured every \d+ minutes?(?:,| and ).* A target that is off keeps one issue open where a rule reads it, /, "the WorkProjectSettingsCalm card's words under the targets: how often each source is measured, that no model is, and what an off target does"],
   [/^The host registry was read in part: this size is judged against the hosts whose rows answered, /, "a read that is short says so beside the size it was judged for, with the hosts that did not answer"],
-  [/^Valkey could not be read, so this page offers no change\. What a change to the projects file would meet is not known: /, "a failed read's sentence where the forms would be: why none is offered"],
   // Issue #1310: the WorkGoalTasksCalm card's own lines, each beside what it is about.
   [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoalTasksCalm card's words while a plan's issues are made: why a second press makes nothing twice"],
   [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoalTasksCalm card's words beside Close plan: what it does not undo"],

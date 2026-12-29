@@ -1,5 +1,5 @@
 /**
- * A project's Health targets, the WorkProjectSettings card's `p-wps-health` (issue #1316): each target with its limit and what it is
+ * A project's Health targets, a section of its Settings (issue #1316, the WorkProjectSettingsCalm card): each target with its limit and what it is
  * now, and Change targets, which opens a form a target.
  *
  * UNKNOWN IS NEVER MET. The states, the numbers and the reasons are the worker's own (`readHealth`); a target nobody could measure says
@@ -23,7 +23,7 @@ import { foldHtml } from "../needs-you.mjs";
 import { changesOffered, clockHtml, plural, triggerNameAt } from "./common.mjs";
 import { acts, card, cell, code, note, opens, PROJECT_ROWS_SHOWN, projectOf, say, shortTable } from "./project-parts.mjs";
 
-const PANEL = "p-wps-health";
+const PANEL = "p-wpsc-health";
 
 export const PROJECT_HEALTH_WORDS = Object.freeze({
   title: "Health targets",
@@ -65,6 +65,10 @@ const amount = (n, measure) => {
 };
 const labelOf = (t) => (t.label ? `the label ${t.label}` : "its label");
 const nameOf = (t) => (t.measure === "ci-red-hours" ? "CI red on the default branch" : t.measure === "open-items" ? `Open with ${labelOf(t)}` : t.measure === "oldest-open-days" ? `Oldest open with ${labelOf(t)}` : `Probe ${t.probe}`);
+/** A target in words, its number now and its limit, for the Settings page's line of one nobody could measure (issue #1709). */
+export const targetName = (t) => nameOf(t);
+export const targetAmount = (t) => amount(t.value, t.measure);
+export const targetLimit = (t) => (t.max === null ? `at least ${amount(t.min, t.measure)}` : `at most ${amount(t.max, t.measure)}`);
 const repoText = (repo) => String(repo).replace(/^[a-z]+:/, "");
 /** An off target first, then one nobody could measure, then those that are met. */
 const ORDER = Object.freeze({ off: 0, unknown: 1, met: 2 });
@@ -91,7 +95,7 @@ function targetsTable(sources, now, operator) {
   const where = ({ s, t }) => [...(t.repo === null ? [] : [repoText(t.repo)]), sources.length > 1 ? `${s.source} ${t.id}` : t.id, ...(operator && t.probePath ? [t.probePath] : [])].join(" · ");
   // One that is off, or that nobody could measure, is never folded away.
   const first = Math.max(PROJECT_ROWS_SHOWN, rows.filter((row) => row.t.state !== "met").length);
-  return shortTable("Health targets", [["Target"], ["Limit"], ["Now"]], rows.map((row) => [cell(nameOf(row.t), where(row)), cell(row.t.max === null ? `at least ${amount(row.t.min, row.t.measure)}` : `at most ${amount(row.t.max, row.t.measure)}`), nowCell(row.t, now)]), "targets", first);
+  return shortTable("Health targets", [["Target"], ["Limit"], ["Now"]], rows.map((row) => [cell(nameOf(row.t), where(row)), cell(targetLimit(row.t)), nowCell(row.t, now)]), "targets", first);
 }
 
 // ---- the forms --------------------------------------------------------------------------------------------------------------
@@ -178,7 +182,7 @@ function repairLine(v, health, id) {
 }
 const listedLinks = (v, indexes) => html`${indexes.map((index, i) => html`${i === 0 ? null : i === indexes.length - 1 ? " and " : ", "}<a class="link" href="${hrefOf("trigger", { index })}">${triggerNameAt(v, index, `trigger ${index + 1}`)}</a>`)}`;
 
-/** `p-wps-health`. */
+/** `p-wpsc-health`. */
 export function projectHealth(v) {
   const p = projectOf(v);
   const got = v.data?.projectHealth ?? null;

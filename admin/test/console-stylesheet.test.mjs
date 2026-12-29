@@ -1,3 +1,4 @@
+import { PROJECT_SETTINGS_PAGES } from "../src/console/addresses.mjs";
 import { PROVIDER_KEYS_CSS } from "../src/console/provider-keys-css.mjs";
 import { ANSWERER_CSS } from "../src/console/answerer-css.mjs";
 import assert from "node:assert/strict";
@@ -10,7 +11,6 @@ import { SECRETS_CSS } from "../src/console/secrets-css.mjs";
 import { CONNECTIONS_CSS } from "../src/console/connections-css.mjs";
 import { UPDATES_CSS } from "../src/console/updates-css.mjs";
 import { DEVICES_CSS } from "../src/console/devices-css.mjs";
-import { PROJECT_CSS } from "../src/console/project-css.mjs";
 import { CONFIG_CSS } from "../src/console/config-css.mjs";
 import { AUDIT_LAYOUT, OVERVIEW_LAYOUT, PAGE_CSS, SECONDARY_BTN, SHELL_CSS, SHELL_LAYOUT, cssBlocks, pageCss, pagePhoneRules, scopeCss, selectorsOf, splitSelectors, stackRules } from "../src/console/page-css.mjs";
 import { FRAME_SIDES, SHELL_SIZES, contentWidth, shellMedia, windowWas } from "../src/console/shell-geometry.mjs";
@@ -41,7 +41,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "94046dc27d18641fb45e2bcbcd36125a585acd96416fd1d6f9e1df95c3d72ee4", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "f30c5bea70598da90bcac4e46d65ccd173084810e63e3fe1d6593462d8f1dc64", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -63,14 +63,14 @@ test("every class a recorded page draws has a rule in the stylesheet, so a join 
 });
 
 test("the stylesheet is the tokens, then bundle.css, the shell and pages (their breakpoints moved for the sidebar), and it fetches nothing", () => {
-  assert.deepEqual(PAGE_STYLESHEETS, [FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, PROVIDER_KEYS_CSS]);
+  assert.deepEqual(PAGE_STYLESHEETS, [FLEET_CHAT_CSS, pageCss(), CONFIG_CSS, TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROVIDER_KEYS_CSS]);
   assert.equal(CONSOLE_CSS, [tokenCss(), PULSE_CSS, SHELL_CSS, ...PAGE_STYLESHEETS.map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n"));
   // The dock's phone rules are the window's (it is fixed to the window), so they stand last and as written.
   assert.match(CHAT_DOCK_PHONE_CSS, /^\n@media \(max-width: 760px\) \{/);
   assert.equal(shellMedia(CHAT_DOCK_PHONE_CSS) === CHAT_DOCK_PHONE_CSS, false, "a page stylesheet's would have moved");
   assert.ok(CONSOLE_CSS.startsWith(tokenCss()), "the tokens come first, so every later rule reads them");
   assert.ok(CONSOLE_CSS.indexOf(PULSE_CSS) > tokenCss().length - 1, "bundle.css after the tokens");
-  assert.ok(CONSOLE_CSS.endsWith([...[TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROJECT_CSS, PROVIDER_KEYS_CSS].map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
+  assert.ok(CONSOLE_CSS.endsWith([...[TRIGGERS_CSS, SECRETS_CSS, CONNECTIONS_CSS, UPDATES_CSS, DEVICES_CSS, PROVIDER_KEYS_CSS].map(shellMedia), CHAT_DOCK_PHONE_CSS].join("\n")), "the page rules follow the configuration, bundle and shell in their declared order");
   assert.doesNotMatch(CONSOLE_CSS, /--pd-|\.legacy/);
   // Plain rules: no element a page could be broken out by, nothing loaded, no remote font or image.
   for (const needle of ["<", "@import", "url(", "expression(", "@font-face", "javascript:"]) assert.ok(!CONSOLE_CSS.includes(needle), `no ${needle}`);
@@ -108,13 +108,14 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories", "council"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
   for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"]) assert.equal(Object.hasOwn(PAGE_CSS, page), false, `${page} (issue #1361) is drawn with the bundle's rules alone`);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
-  assert.equal(Object.hasOwn(PAGE_CSS, "project"), false, "a project's Settings (issue #1363, the WorkProjectSettings card) is drawn with the bundle's rules alone");
+  // Issue #1709: a project's Settings, each section of it and a council's run share one set of rules.
+  for (const page of PROJECT_SETTINGS_PAGES) assert.equal(PAGE_CSS[page], PAGE_CSS.project, `${page} is drawn with the rules of Settings`);
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkLists card) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "zero-touch"), false, "Runs > Zero touch (issue #1360, the WorkZeroTouch card) too");
@@ -126,7 +127,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:models|model-pool|task-new|trigger|outcomes|project|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:models|model-pool|task-new|trigger|outcomes|project|project-(?:council|answers|health|money|kinds|secrets|repositories)|council|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });

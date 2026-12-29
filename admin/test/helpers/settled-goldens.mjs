@@ -31,7 +31,7 @@ export const PROJECT_SETTLED = Object.freeze([
   ...projectEntries(SETTLED.slice(1, 3), { source: "answer", item: "github:acme/billing#131" }),
 ]);
 /** The project's Settings with `got` on its list. */
-export const drawProject = (got, opts = {}) => councilSettingsPage({ settledAnswers: { project: async () => got }, ...opts });
+export const drawProject = (got, opts = {}) => councilSettingsPage({ page: "project-answers", settledAnswers: { project: async () => got }, ...opts });
 /** The one question of the task page's card, asked again: the limit was settled per key, and pi says what is new since. */
 const CHANGED = "sam wrote on the issue that their team shares its keys, which nobody knew when it was answered.";
 const again = (opts = {}) => drawTask(gh("api", 131), { fleet: (s) => taskFleet(s, { texts: { ...TEXTS, [Q]: { ...ASK_TEXT, request: { ...ASK_TEXT.request, changed: CHANGED } } }, over: over([SETTLED[1]]) }), ...opts });

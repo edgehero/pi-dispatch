@@ -107,7 +107,7 @@ OTHER_RUNS = {
     "gh-a41c": (None, "acme/api#152", "draft-answer", "mini2", "local", "completed"),   # planned: WorkTaskCalm, the draft job
     "gh-5e02": (None, "acme/api#118", "triage", None, None, "awaiting"),         # planned: WorkTaskCalm, a question that cannot be answered here
     "gh-03b7": (None, "acme/api#126", "triage", None, None, "completed"),        # planned: WorkTaskCalm, answered from an edited draft
-    "gh-c41e": (None, "acme/api#131", "council", "mini1", "local", "completed"),  # planned: WorkCouncil, api#131's council
+    "gh-c41e": (None, "acme/api#131", "council", "mini1", "local", "completed"),  # WorkCouncilCalm, api#131's council
     "gh-c52a": (None, "acme/web#415", "council", None, None, "completed"),       # planned: WorkTaskCalm, web#415's council, in shadow
     "gh-5e7a": ("running", "acme/api#165", "fix", "mini2", "local", "running"),  # planned: WorkRunActions, WorkJobs, WorkRuns
     "gh-91c3": ("11:10", "acme/api#157", "fix", "mini1", "local", "completed"),  # planned: WorkRuns, WorkSandboxes

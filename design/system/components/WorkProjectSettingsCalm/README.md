@@ -1,6 +1,6 @@
 A project's Settings, calm: what needs a look, what pi may do here, what it may spend, and what it does not ask again.
 
-**Planned (#1675).** Not built. It takes the place of WorkProjectSettings once it is, on the same address, and that card goes.
+**Built (#1709), by the rules of #1675**, at `/projects/<id>/settings`, with a page for each section: `/council`, `/answers`, `/health`, `/money`, `/kinds`, `/secrets` and `/repositories` under it. It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: a size is suggested for memory and for CPUs, so its button names both; an answer keeps the choice's key behind its words, as pi is given it; the form of a section stands under its own button, and every preview opens under what asked; the logins of a project (WorkLogins) stand on Money and size.
 
 **How a person uses it.**
 - **Needs a look** leads: what a setting could do better or what went wrong, each with its reason and one button. It is not there when all is well.
@@ -9,12 +9,13 @@ A project's Settings, calm: what needs a look, what pi may do here, what it may 
 - **What pi does not ask again**: the answers kept for the whole project (#1568), each with its question.
 - **The other settings**: Council, Health targets, Kinds of work, Secrets and network, Repositories. Each line says what it is for and how it stands, and opens its section.
 - **A section** has an address of its own under `/projects/<id>/settings/` and the list of sections beside it. This card draws each one opened, under the line; the council has a card of its own (WorkProjectCouncilCalm).
+- **What its runs load**, and its runs and triggers of a day, stand on the project's tab Runs. They are drawn last on this card, with the states of the first.
 - **On a phone** the page is the list, and a section has one link back.
 - **Its other states** stand under the page on this card, never on it.
 
-**Panels.** `p-wpsc-look`, `p-wpsc-may`, `p-wpsc-spend`, `p-wpsc-kept`, `p-wpsc-rest`, `p-wpsc-kept-open`, `p-wpsc-health`, `p-wpsc-kinds`, `p-wpsc-money`, `p-wpsc-secret`, `p-wpsc-repos`, `p-wpsc-states`.
+**Panels.** `p-wpsc-look`, `p-wpsc-may`, `p-wpsc-spend`, `p-wpsc-kept`, `p-wpsc-rest`, `p-wpsc-kept-open`, `p-wpsc-health`, `p-wpsc-kinds`, `p-wpsc-money`, `p-wpsc-secret`, `p-wpsc-repos`, `p-wpsc-states`, `p-wps-loads`, `p-wps-runs`, `p-wps-loads-incomplete`, `p-wps-loads-same`, `p-wps-loads-none`.
 
-**The server provides.** What a project's Settings has today.
+**The server provides.** projects.json, the scoped limits, the allocation plan, the secret bundle, the answers kept for the project, the health targets and their measurements, the requests refused by the egress log, each run's peak memory, and what each run's record says it loaded.
 
 **Why it works this way.** Settings was one page of 14 panels over six screens, and the council took the first two and a half. A person opens it to change one thing, and had to scroll past the rest to find it.
 

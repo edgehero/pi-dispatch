@@ -16,6 +16,7 @@ PARTS = DESIGN / ".parts"                  # the cards of TAKEN_OVER, for what i
 TAKEN_OVER = {
     "WorkHome": "WorkHomeCalm", "WorkBoard": "WorkTasksCalm", "WorkRequests": "WorkTasksCalm", "WorkTask": "WorkTaskCalm", "WorkConfirm": "WorkConfirmCalm",  # 1706
     "WorkNewTask": "WorkNewTaskCalm", "WorkGoal": "WorkGoalTasksCalm",  # 1707
+    "WorkCouncil": "WorkCouncilCalm",
 }
 
 

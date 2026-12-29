@@ -1,6 +1,6 @@
 A council's run, calm: what did they choose, and why did it come to me?
 
-**Planned (#1675).** Not built. It takes the place of WorkCouncil once it is, on the same address, and that card goes.
+**Built (#1709), by the rules of #1675**, at `/projects/<id>/council?run=<run>`; with no council named, the same address has the project's latest councils. It took the place of the card of #1240. Where the console differs: In full, Every check, All of it and the rest open in place, in the panel they stand in; the state it is in leads the page in the place of the outcome while it votes; a viewer reads each choice by its key, and no reason, name or note.
 
 **How a person uses it.**
 - **The question and what came of it** lead, with Answer.
@@ -11,7 +11,7 @@ A council's run, calm: what did they choose, and why did it come to me?
 
 **Panels.** `p-wcoc-out`, `p-wcoc-votes`, `p-wcoc-why`, `p-wcoc-knew`, `p-wcoc-rest`, `p-wcoc-request`, `p-wcoc-vall`, `p-wcoc-set`, `p-wcoc-count`, `p-wcoc-kall`, `p-wcoc-records`, `p-wcoc-job`, `p-wcoc-list`, `p-wcoc-viewer`, `p-wcoc-states`.
 
-**The server provides.** What WorkCouncil has today.
+**The server provides.** The council run, its members' votes and the count (#1232, #1240, #1242); the request's fields (#1238); the project's standing answers, earlier decisions and decision notes.
 
 **Why it works this way.** It began with the request as pi wrote it, and the outcome stood in the third part.
 

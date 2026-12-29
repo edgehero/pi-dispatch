@@ -60,6 +60,7 @@ import { PAGES, pageQueryString } from "./pages.mjs";
 import { count, dataUnread, clockHtml, timeHtml, utcText } from "./panels/common.mjs";
 import { RESTART_TITLE, restartBody } from "./restart-notice.mjs";
 import { ICON_NAMES, SPRITE } from "./pulse-icons.mjs";
+import { PROJECT_SETTINGS_PAGES } from "./addresses.mjs";
 import { linkContent, signInContent } from "./signin.mjs";
 import { themeLabel } from "./theme.mjs";
 import { chatButtonHtml, chatDockHtml } from "./chat-dock.mjs";
@@ -471,8 +472,10 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   const view = section !== null && section.page !== name && Object.hasOwn(PAGES, name) && heading === PAGES[name].title ? section.tabs.find(([tab]) => tab.split("#")[0] === name)?.[1] : null;
   // Issue #1355: a project's skills are a page of the project, which its title names; issue #1363: and its roadmap.
   if (["project-skills", "project-roadmap", "project-knowledge", "project-progress"].includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${heading}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
-  // Issue #1363: and so are its settings, whose heading is its name (the WorkProjectSettings card's "Projects / api / Settings").
+  // Issue #1363: and so are its settings, whose heading is its name (the WorkProjectSettingsCalm card's "Projects / api / Settings").
   else if (name === "project") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">Settings</span>`);
+  // Issue #1709: a section of them is a page under Settings, by its own name (the WorkProjectCouncilCalm card's crumbs).
+  else if (PROJECT_SETTINGS_PAGES.includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project", { id: query?.id }) ?? PAGES.projects.path}">Settings</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViews card's crumbs).
   else if (name === "project-views") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1363: one roadmap item is a page under its project's Roadmap tab, by the item (the WorkRoadmapItem card's crumbs).
@@ -627,7 +630,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const dockMode = chatOn ? ctx.fleetChat.dock ?? "open" : null;
   const askTop = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat" }) : null;
   const askSide = chatOn ? chatButtonHtml({ mode: dockMode, here: name === "chat", side: true }) : null;
-  const aboutRef = name === "run" ? ctx?.query?.id : ["host", "host-settings", "host-retire", "resident", "artifact", "project"].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
+  const aboutRef = name === "run" ? ctx?.query?.id : ["host", "host-settings", "host-retire", "resident", "artifact", ...PROJECT_SETTINGS_PAGES].includes(name) ? ctx?.query?.name ?? ctx?.query?.id : null;
   const aboutTitle = typeof aboutRef === "string" && aboutRef !== "" ? `${meta.title} ${aboutRef}` : meta.title;
   const dock = chatOn && name !== "chat" ? chatDockHtml({ mode: dockMode, about: { title: aboutTitle, path: reload ?? PAGES[name].path }, canConfirm: !readOnly, waiting: ctx.fleetChat.waiting ?? null, state: ctx.fleetChat.state ?? null }) : null;
   const sub = headline === null ? (description === null ? null : html`<p class="wf-sub">${description}</p>`) : name === "run" ? html`<div class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></div>` : html`<p class="wf-sub"><span id="${HEADLINE_ID}" data-panel>${headline}</span></p>`;

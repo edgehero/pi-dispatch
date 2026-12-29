@@ -10,7 +10,7 @@ import * as nodeFs from "node:fs";
 import { storedCouncil } from "@edgehero/pi-dispatch/council-settings";
 import { ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
-import { projectCouncil } from "../src/console/panels/council-settings.mjs";
+import { councilRecord as recordPanel, COUNCIL_SETTINGS_PANELS } from "../src/console/panels/council-settings.mjs";
 import { triggerCouncil, triggerCouncilPart } from "../src/console/panels/trigger-council.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { councilModelChoices, councilSettingsView, standingAnswersOf } from "../src/council-settings-view.mjs";
@@ -21,10 +21,11 @@ import * as WP from "../src/write-plans.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { COUNCIL_FIXTURE, COUNCIL_RECORDS, COUNCIL_SETTINGS_DRAW, MET, councilOf, councilRecord, councilSettingsPage, councilStoreOf, councilWho, countsOf, switchOf } from "./helpers/council-settings-goldens.mjs";
-import { parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
+import { Event, parseDocument, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
-const panelOf = (page) => /<section id="p-wps-council"[^>]*>([^]*?)<\/section>/.exec(page)?.[1] ?? "";
+/** The council's own panels on its page (issue #1709): the form stands in the last, and its fields in the others name it. */
+const panelOf = (page) => [...page.matchAll(/<section id="p-wpcc-[a-z]+"[^>]*>([^]*?)<\/section>/g)].map((m) => m[1]).join("");
 const textOf = (markup) => markup.replace(/<svg[^]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 /** The browser script's own `bodyOf`, over the form as the page holds it. */
 const bodyOf = (() => {
@@ -33,7 +34,7 @@ const bodyOf = (() => {
 })();
 function formIn(markup) {
   const doc = parseDocument(`<html><body>${markup}</body></html>`);
-  const form = doc.querySelector("form");
+  const form = doc.querySelector("form#cst") ?? doc.querySelector("form");
   if (!form.elements) Object.defineProperty(form, "elements", { value: [...form.querySelectorAll("input"), ...form.querySelectorAll("select"), ...form.querySelectorAll("textarea"), ...form.querySelectorAll("button")] });
   return form;
 }
@@ -60,7 +61,7 @@ test("the form holds every setting and sends back what it shows: an untouched on
   // Every field the form names is one the script reads, and every field the action takes by place or box has its control.
   const names = new Set([...panel.matchAll(/\sname="([^"]+)"/g)].map((m) => m[1]));
   for (const { word } of COUNCIL_KINDS) assert.ok(names.has(`may-${word}`), word);
-  assert.ok([1, 2, 3, 4].every((n) => ["role", "model", "looks", "leave"].every((key) => names.has(`${key}-${n}`))), "the three members, and one place to add a fourth");
+  assert.ok([1, 2, 3, 4].every((n) => ["role", "model", "looks"].every((key) => names.has(`${key}-${n}`)) && names.has(`leave-${n}`) === (n < 4)), "the three members, each with the box that takes it out, and one place to add a fourth");
 });
 
 test("each role reads its part: no note and nothing a member looks for reaches a viewer, and no console without changes draws a control", async () => {
@@ -72,28 +73,32 @@ test("each role reads its part: no note and nothing a member looks for reaches a
   const given = councilSettingsView({ project: "billing", council: councilOf(), role: "viewer", acts: false });
   assert.ok(given.members.length === 3 && given.members.every((m) => !("looksFor" in m)) && given.notes === undefined && given.hasNotes === true, "nor is any handed to its page");
   const said = textOf(panelOf(viewer));
-  for (const words of ["Mode Shadow", "risk on anthropic/claude-opus-5-5", "$0.80", "$3.00", "5 minutes", "never security, or money over a cap", "set; an operator reads them", "9 requests it would have settled, 8 agreed", "The miss: billing#122 ."]) assert.ok(said.includes(words), `${words} in ${said}`);
+  for (const words of ["Risk on anthropic claude-opus-5-5", "$0.80", "$3.00", "5 minutes", "Security, and money over a cap a person's", "Its decision notes are set. An operator reads them.", "It chose as the person did 8 of 9 times", "Not as a person chose billing#122"]) assert.ok(said.includes(words), `${words} in ${said}`);
   const readOnly = panelOf(await councilSettingsPage({ readOnly: true }));
   assert.ok(textOf(readOnly).includes(COUNCIL_FIXTURE.notes), "an operator reads the notes where nothing can be changed");
-  assert.ok(textOf(readOnly).includes(`, for ${COUNCIL_FIXTURE.members[0].looksFor}`) && !said.includes(", for "), "and what each member looks for, which a viewer is not given");
+  assert.ok(textOf(readOnly).includes(COUNCIL_FIXTURE.members[0].looksFor), "and what each member looks for, which a viewer is not given");
   for (const [name, markup] of [["viewer", panelOf(viewer)], ["read-only", readOnly]]) assert.doesNotMatch(markup, /<form|<input|<button|<textarea|type="checkbox"/, name);
   // A miss opens the council it is of, for each role that may read that page.
-  for (const html of [operator, viewer]) assert.ok(panelOf(html).includes(`<a class="link" href="/projects/billing/council?run=${COUNCIL_RECORDS[8].id}">billing#122</a>`));
-  // An agent's copy of a project has no council in it, so its page draws no card, and the copy itself holds none of the words.
-  assert.equal(projectCouncil({ role: "agent", data: { projectView: { id: "billing", state: "ready", council: councilOf() } } }), null);
+  for (const html of [operator, viewer]) assert.ok(panelOf(html).includes(`href="/projects/billing/council?run=${COUNCIL_RECORDS[8].id}"`));
+  // An agent's copy of a project has no council in it, so its page says that alone, and the copy itself holds none of the words.
+  for (const [id, draw] of COUNCIL_SETTINGS_PANELS) {
+    const drawn = draw({ role: "agent", data: { projectView: { id: "billing", state: "ready", council: councilOf() } } });
+    if (id === "p-wpcc-mode") assert.match(textOf(String(drawn)), /^Not in an agent's copy This page is a person's, so it shows an agent token nothing\.$/);
+    else assert.equal(drawn, null, id);
+  }
   const copy = JSON.stringify(agentReadProjection({ projectView: { id: "billing", state: "ready", council: councilOf() }, councilRecord: { tally: { misses: [{ would: "Keep the v1 client" }] } } }));
   for (const words of secretWords) assert.ok(!copy.includes(words), words);
 });
 
 test("a project without a council is offered three roles, no model and nothing it may decide; while Valkey does not answer the settings still are the file's", async () => {
-  const none = panelOf(await councilSettingsPage({ council: null, store: councilStoreOf([], { decisions: 0 }) }));
+  const none = panelOf(await councilSettingsPage({ council: null, give: "1", store: councilStoreOf([], { decisions: 0 }) }));
   const body = bodyOf(formIn(none));
-  assert.deepEqual([body.drawn, body.mode, body["role-1"], body["role-2"], body["role-3"], body["model-1"]], ["none", "off", "risk", "maintainer", "cost", undefined]);
+  assert.deepEqual([body.drawn, body.mode, body["role-1"], body["role-2"], body["role-3"], body["model-1"]], ["none", "shadow", "risk", "maintainer", "cost", undefined]);
   assert.ok(!COUNCIL_KINDS.some(({ word }) => body[`may-${word}`] !== undefined));
-  assert.doesNotMatch(none, /Shadow record/, "nothing it never did is counted");
+  assert.doesNotMatch(none, /It chose as|has not been compared/, "nothing it never did is counted");
   const unread = textOf(panelOf(await councilSettingsPage({ store: null })));
-  assert.match(unread, /Shadow record not known/);
-  assert.match(unread, /could not be read \(is Valkey reachable\?\)\. The settings above are the file's and hold\./);
+  assert.match(unread, /How it did is not known/);
+  assert.match(unread, /could not be read \(is Valkey reachable\?\), so nothing is settled\. The settings here are the file's, and hold\./);
   assert.match(unread, /earlier decisions, which could not be counted/);
   assert.doesNotMatch(unread, /\b0 of 0|it would have settled, 0 agreed/);
 });
@@ -105,7 +110,8 @@ test("the counts are counts of records: thirty days of councils and their cost, 
   assert.deepEqual(got.why, ["outside-mandate", "split", "thin-context"]);
   assert.deepEqual([got.bar, got.running], [{ requests: 9, agreed: 8, met: false }, 0]);
   assert.equal(got.costMicros, COUNCIL_RECORDS.reduce((sum, r) => sum + (r.costMicros ?? 0), 0));
-  assert.deepEqual(got.tally.misses, [{ id: COUNCIL_RECORDS[8].id, kind: "question", item: "github:acme/billing#122", runId: COUNCIL_RECORDS[8].request.runId, would: "Keep the v1 client", chose: "Drop it", ended: null }]);
+  assert.deepEqual(got.tally.misses, [{ id: COUNCIL_RECORDS[8].id, kind: "question", item: "github:acme/billing#122", runId: COUNCIL_RECORDS[8].request.runId, ask: "Keep the v1 client?", would: "Keep the v1 client", chose: "Drop it", ended: null }]);
+  assert.deepEqual(got.newest, [true, true, false, true, true, true, true, true, true], "each of the newest, as its mark stands");
   // Past thirty days a council is no part of the counts; another council's is counted as a council and never as agreement.
   const old = councilRecord(40, { outcome: "would-settle", agreed: true, hours: 31 * 24 });
   const other = councilRecord(41, { outcome: "would-settle", agreed: true, hours: 5, setup: councilWho(councilOf({ rounds: 1 })).setup });
@@ -129,76 +135,76 @@ test("a council that decides says since when, by whom, how much of what it may i
   const flat = (html) => textOf(html).replace(/ ([.,:;])/g, "$1");
   const draw = async (name) => { const html = panelOf(await COUNCIL_SETTINGS_DRAW[name]()); return { html, said: flat(html) }; };
   const on = await draw("project-council-deciding.operator");
-  assert.match(on.said, /Deciding Since 4 Oct 11:39 UTC, by ops\. It settled 4 requests in the last 24 hours, of the 10 it may, and sent you 3 this week\. 9 of its newest 10 agreed; at 8 it is back in shadow by itself\. Back to shadow Back to shadow needs no Confirm, and holds for every request it has not settled yet\./);
+  assert.match(on.said, /It chose as you did 9 of 10 times It decides since 4 Oct 11:39 UTC, by ops\. It settled 4 requests in the last 24 hours, of the 10 it may, and sent you 3 this week\. At 8 of 10 it is back in shadow by itself\. Back to shadow/);
   assert.match(on.html, /<form class="act" data-action="council-decide-off" data-at-once autocomplete="off"><input type="hidden" name="project" value="billing">/);
-  assert.ok(!on.html.includes('data-action="council-decide-on"') && on.html.includes('value="decide" checked disabled'), "the mode shows it, and no radio goes there");
+  assert.ok(!on.html.includes('data-action="council-decide-on"') && /value="decide" form="cst" checked>/.test(on.html), "the mode shows it");
   const viewer = await draw("project-council-deciding.viewer");
-  assert.ok(viewer.said.includes("Since 4 Oct 11:39 UTC. It settled 4 requests") && !viewer.said.includes("ops") && !viewer.html.includes("council-decide"), viewer.said);
+  assert.ok(viewer.said.includes("since 4 Oct 11:39 UTC. It settled 4 requests") && !viewer.said.includes("by ops") && !viewer.html.includes("council-decide"), viewer.said);
   const back = await draw("project-council-back.operator");
-  assert.match(back.said, /Back in shadow by itself 7 Oct 19:39 UTC: 8 of its newest 10 agreed, and 9 have to\. Every request comes to you again, and you let it decide again once it meets the bar\./);
+  assert.match(back.said, /It may decide at 9 of 10: 8 of its newest 10 agreed, and 9 have to\. Back in shadow by itself\. 7 Oct 19:39 UTC: 8 of its newest 10 agreed, and 9 have to\. Every request comes to you again\./);
   const page = async (over) => flat(panelOf(await councilSettingsPage({ council: councilOf({ mode: "decide" }), store: councilStoreOf([]), ...over })));
   assert.match(await page({ held: switchOf({ ended: "changed" }) }), /it became another council: its members, their models, the rounds, the notes, the project's repositories or the release's rules changed, or it may decide more/);
   assert.match(await page({ held: switchOf({ ended: "restored" }) }), /Valkey's data was put back, which does not know what you said since/);
   // Nobody's switch: never opened, or a person's own way back. Neither is the council's own doing.
-  for (const [held, words] of [[null, "Decide in the file, without your switch projects.json says decide, and you have not let it decide here, so it works as shadow."], [switchOf({ ended: "person" }), "Its switch is off 4 Oct 11:39 UTC: projects.json says decide, and its switch was turned off, so it works as shadow."]]) { const said = await page({ held }); assert.ok(said.includes(words) && !said.includes("by itself"), said.slice(-900)); }
+  for (const [held, words] of [[null, "Decide in the file, without your switch. projects.json says decide, and you have not let it decide here, so it works as shadow."], [switchOf({ ended: "person" }), "Its switch is off. 4 Oct 11:39 UTC: projects.json says decide, and its switch was turned off, so it works as shadow."]]) { const said = await page({ held }); assert.ok(said.includes(words) && !said.includes("by itself"), said.slice(-900)); }
   assert.ok((await page({ held: null, role: "viewer" })).includes("projects.json says decide, and nobody has let it decide here"));
   // The switch still on, and nothing that a worker looked at yet: changed by hand, below its bar, or an older copy. A person did let it decide, so nobody says they did not.
   const changed = await draw("project-council-changed.operator");
-  assert.match(changed.said, /Another council by now It changed since you let it decide, so it is another council now: its members, their models, the rounds, .* are others, or it may decide more\. Every request comes to you again, and you let it decide again once it meets the bar\./);
-  assert.ok(!changed.said.includes("not let it decide") && !changed.said.includes("Deciding"), changed.said);
-  assert.match(await page({ held: switchOf({ agreed: 8 }) }), /Back in shadow by itself 8 of its newest 10 agreed, and 9 have to\./);
-  assert.match(await page({ held: { ...switchOf(), older: true } }), /Back in shadow by itself Valkey's data was put back, which does not know what you said since\./);
+  assert.match(changed.said, /Another council by now\. It changed since you let it decide, so it is another council now: its members, their models, the rounds, .* are others, or it may decide more\. Every request comes to you again\./);
+  assert.ok(!changed.said.includes("not let it decide") && !changed.said.includes("It decides"), changed.said);
+  assert.match(await page({ held: switchOf({ agreed: 8 }) }), /Back in shadow by itself\. 8 of its newest 10 agreed, and 9 have to\./);
+  assert.match(await page({ held: { ...switchOf(), older: true } }), /Back in shadow by itself\. Valkey's data was put back, which does not know what you said since\./);
   // A request it settled itself and a person said no to: what it had chosen, and how they said it, in the same list as the others.
-  assert.match(back.said, /The 2 misses: billing#261\. It settled it as "Keep the v1 client"; you stopped its run; billing#262\. It settled it as "Keep the v1 client"; you answered otherwise on the issue\./);
-  assert.match(await page({ store: councilStoreOf([{ ...councilRecord(70, { outcome: "settled", hours: 2 }), mode: "decide", would: "keep", settled: { at: NOW, runId: "gh-x" }, person: { choice: null, by: "person", at: NOW, ended: "steered", agreed: false } }]), role: "viewer" }), /The miss: billing#270\. It settled it; a person steered its run\./);
+  assert.match(back.said, /It settled it as "Keep the v1 client", and you stopped its run\. billing#261 .*It settled it as "Keep the v1 client", and you answered otherwise on the issue\. billing#262/);
+  assert.match(await page({ store: councilStoreOf([{ ...councilRecord(70, { outcome: "settled", hours: 2 }), mode: "decide", would: "keep", settled: { at: NOW, runId: "gh-x" }, person: { choice: null, by: "person", at: NOW, ended: "steered", agreed: false } }]), role: "viewer" }), /It settled this one itself It settled it, and a person steered its run\. billing#270/);
   // A switch beside another council, or with a later release's word in it, opens nothing and decides nothing.
-  assert.doesNotMatch(await page({ held: { ...switchOf(), setup: "0".repeat(64) } }), /Deciding/);
+  assert.doesNotMatch(await page({ held: { ...switchOf(), setup: "0".repeat(64) } }), /It decides since/);
   assert.match(await page({ held: { newer: true } }), /A later pi-dispatch wrote its switch, so this console does not change it/);
   const way = await draw("project-council-in-the-way.operator");
-  assert.match(way.said, /Closed: build3 runs 5\.7\.0, which would take the run that goes on for one a person answered\. Upgrade every machine to this release first\. Upgrade/);
+  assert.match(way.said, /It chose as you did 9 of 10 times Something has to change first\. A machine runs an older release build3 runs 5\.7\.0, which would take the run that goes on for one a person answered\. Upgrade every machine to this release first\. Upgrade/);
   assert.match(way.html, /href="\/[a-z\/]+">Upgrade<\/a>/, "and the way to it");
-  assert.match(way.said, /fix asks questions a council could answer, and its runs have no dollar cap at all\. Give it one, or the deployment, or leave the council out of it\. Open fix/);
-  assert.match(way.html, /<button class="btn btn--sm" type="button" disabled>Let the council decide<\/button>/);
+  assert.ok(!way.said.includes("It may decide:"), "nothing is offered while something is in the way");
+  assert.match(way.said, /An automation has no dollar cap fix asks questions a council could answer, and its runs have no dollar cap at all\. Give it one, or the deployment, or leave the council out of it\. Open fix/);
+  assert.ok(!way.html.includes("Let the council decide"), "and no press until then");
 });
 
 test("how far the record is from its bar is said over the newest ten, whether the next one may differ with it, and the press opens there alone", async () => {
   const page = async (records, over = {}) => textOf(panelOf(await councilSettingsPage({ store: councilStoreOf(records), ...over })));
   const runs = (...of) => of.flatMap(([agreed, n]) => Array.from({ length: n }, () => agreed)).map((agreed, n) => councilRecord(60 + n, { outcome: "would-settle", agreed, hours: 1 + n }));
   for (const [records, small, closed] of [
-    [COUNCIL_RECORDS, "9 of 10 requests, 8 agreed", "Closed: 1 more request to go. The next one has to agree."],
-    [runs([true, 9]), "9 of 10 requests, 9 agreed", "Closed: 1 more request to go. It opens"],
-    [runs([true, 4], [false, 1]), "5 of 10 requests, 4 agreed", "Closed: 5 more requests to go. All of them have to agree."],
-    [runs([true, 4], [false, 2]), "6 of 10 requests, 4 agreed", "Closed: 4 more requests to go. Too many differed, so it takes newer ones."],
-    [runs([true, 9], [false, 1]), "its newest 10 requests, 9 agreed", "Open: its record meets the bar."],
-    [runs([true, 8], [false, 2]), "its newest 10 requests, 8 agreed", "Closed: 8 of its newest 10 agreed, and 9 have to."],
+    [COUNCIL_RECORDS, "It chose as you did 8 of 9 times", "It may decide at 9 of 10: 1 more request to go. The next one has to agree."],
+    [runs([true, 9]), "It chose as you did 9 of 9 times", "It may decide at 9 of 10: 1 more request to go."],
+    [runs([true, 4], [false, 1]), "It chose as you did 4 of 5 times", "It may decide at 9 of 10: 5 more requests to go. All of them have to agree."],
+    [runs([true, 4], [false, 2]), "It chose as you did 4 of 6 times", "It may decide at 9 of 10: 4 more requests to go. Too many differed, so it takes newer ones."],
+    [runs([true, 9], [false, 1]), "It chose as you did 9 of 10 times", "It may decide: "],
+    [runs([true, 8], [false, 2]), "It chose as you did 8 of 10 times", "It may decide at 9 of 10: 8 of its newest 10 agreed, and 9 have to."],
     // Eleven wrong since nine right is no record that meets a bar, however many are counted; and a bad start is left behind.
-    [runs([false, 11], [true, 9]), "its newest 10 requests, 0 agreed", "Closed: 0 of its newest 10 agreed, and 9 have to."],
-    [runs([true, 10], [false, 11]), "its newest 10 requests, 10 agreed", "Open: its record meets the bar."],
+    [runs([false, 11], [true, 9]), "It chose as you did 0 of 10 times", "It may decide at 9 of 10: 0 of its newest 10 agreed, and 9 have to."],
+    [runs([true, 10], [false, 11]), "It chose as you did 10 of 10 times", "It may decide: "],
   ]) {
     const said = await page(records);
-    assert.ok(said.includes(small) && said.includes(closed), `${small} / ${closed} in ${said.slice(said.indexOf("Let the council decide"), said.indexOf("What it knows"))}`);
+    assert.ok(said.includes(small) && said.includes(closed), `${small} / ${closed} in ${said.slice(said.indexOf("It chose as"), said.indexOf("Its members"))}`);
     assert.doesNotMatch(said, /\b(?:1[1-9]|[2-9]\d) of 10\b/);
-    if (closed.startsWith("Closed")) assert.match(said, /It opens once 9 of the newest 10 requests it would have settled are what you chose\. The same question asked again counts once\./);
-    else assert.match(said, /(?:9|10) of the newest 10 requests it would have settled are what you chose\. Let the council decide/);
+    assert.equal(said.includes("Let the council decide"), !closed.includes(" at "), "the press stands where it may");
   }
-  // The press is there where nothing is in the way, for an operator whose console takes changes, and greyed for every reason else.
-  const press = async (over) => { const html = panelOf(await councilSettingsPage({ store: councilStoreOf(MET), ...over })); return [html.includes('data-action="council-decide-on"'), /<button[^>]* disabled>Let the council decide<\/button>/.test(html)]; };
-  assert.deepEqual(await press({}), [true, false]);
+  // The press is there where nothing is in the way, for an operator whose console takes changes, and not there for every reason else.
+  const press = async (over) => { const html = panelOf(await councilSettingsPage({ store: councilStoreOf(MET), ...over })); return [html.includes('data-action="council-decide-on"'), />Let the council decide</.test(html.replace(/<svg.*?<\/svg>/gs, ""))]; };
+  assert.deepEqual(await press({}), [true, true]);
   for (const [what, over] of [["a viewer", { role: "viewer" }], ["a read-only console", { readOnly: true }]]) assert.deepEqual(await press(over), [false, false], what);
-  for (const [what, over] of [["an older worker", { hosts: [{ name: "old", jobDataVersion: "21" }] }], ["hosts unread", { hosts: null }], ["no automations read", { triggersPath: "/nowhere.json" }], ["below the bar", { store: councilStoreOf(COUNCIL_RECORDS) }]]) assert.deepEqual(await press(over), [false, true], what);
-  assert.match(await page(MET, { store: null }), /How its councils did could not be read \(is Valkey reachable\?\), so nothing is settled, and this cannot be changed now\./);
+  for (const [what, over] of [["an older worker", { hosts: [{ name: "old", jobDataVersion: "21" }] }], ["hosts unread", { hosts: null }], ["no automations read", { triggersPath: "/nowhere.json" }], ["below the bar", { store: councilStoreOf(COUNCIL_RECORDS) }]]) assert.deepEqual(await press(over), [false, false], what);
+  assert.match(await page(MET, { store: null }), /Its record could not be read \(is Valkey reachable\?\), so nothing is settled\./);
   const all = await page(runs([false, 11], [true, 9]));
-  assert.match(all, /20 requests it would have settled, 9 agreed; \$[\d.]+ in 30 days/, "the fold's own line has all of them, and what they cost");
-  assert.match(all, /Agreed counts this council's settings only; the others count 30 days\./);
-  assert.match(await page(COUNCIL_RECORDS, { council: councilOf({ mode: "advise" }) }), /Only a council in shadow records what it would have settled\./);
+  assert.match(all, /Those are its newest 10\. Of all 20 it would have settled, 9 were what you chose\..*\$[\d.]+ in 30 days/, "all of them, and what they cost");
+  assert.match(await page(COUNCIL_RECORDS, { council: councilOf({ mode: "advise" }) }), /Only a council in shadow notes what it would have settled\./);
 });
 
 // ---- the form in the browser ------------------------------------------------------------------------------------------------
 
 const COUNCIL_URL = "/api/act/council-settings";
 /** The page in the script's stand-in, its form sent, and the previews asked so far. */
-async function sendForm(change = () => {}) {
-  const w = runConsoleScript(CONSOLE_SCRIPT, await councilSettingsPage(), { url: "/projects/billing/settings" });
+const typed = (w, field, value) => { w.type(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); };
+async function sendForm(change = (page, f) => typed(page, f.elements["looks-2"], "what was decided")) {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await councilSettingsPage(), { url: "/projects/billing/settings/council" });
   const form = w.document.querySelector('form[data-action="council-settings"]');
   change(w, form);
   w.submit(form);
@@ -208,12 +214,12 @@ async function sendForm(change = () => {}) {
 const enough = (value) => html`$${value} holds every vote <button class="btn btn--sm" type="button" data-put="maxCostUsd" data-put-value="${value}">Put $${value} in the form</button>`;
 
 test("one press puts the cap that holds every vote in the form and asks its preview again, where it waits for a Confirm; what else is typed stays", async () => {
-  const { w, form, asked, confirms, answer } = await sendForm((page, f) => page.type(f.querySelector('input[name="looks-1"]'), "what breaks"));
+  const { w, form, asked, confirms, answer } = await sendForm((page, f) => typed(page, f.elements["looks-1"], "what breaks"));
   const slot = w.document.getElementById("confirm-slot");
   await answer([enough("0.91")]);
   assert.deepEqual([asked().length, asked()[0].maxCostUsd, asked()[0]["looks-1"]], [1, "0.80", "what breaks"]);
   slot.querySelector("[data-put]").click();
-  assert.equal(form.querySelector('input[name="maxCostUsd"]').value, "0.91", "in the field, where the person sees it");
+  assert.equal(form.elements.maxCostUsd.value, "0.91", "in the field, where the person sees it");
   assert.deepEqual([asked().length, asked()[1].maxCostUsd, asked()[1]["looks-1"], confirms()], [2, "0.91", "what breaks", 0], "previewed as any change is, and nothing written");
   // Even an answer that calls it one to apply at once waits: the person has not read this preview yet.
   await answer(["x"], { atOnce: true });
@@ -232,6 +238,14 @@ test("the form goes the one way for a press that applies at once: confirmed by t
   const loud = await sendForm();
   await loud.answer(["Its shadow record starts again"], { atOnce: false });
   assert.deepEqual([loud.confirms(), loud.w.document.getElementById("confirm-slot").hidden], [0, false]);
+});
+
+test("issue #1709: a council with every switch off says that each request still comes to its reader, and one that may decide something does not say it", async () => {
+  const said = (who) => new RegExp(`With every switch off, each request still comes to ${who}\\.`);
+  const none = { council: councilOf({ mandate: { classes: [], gates: [] } }) };
+  assert.match(panelOf(await councilSettingsPage(none)), said("you"));
+  assert.match(panelOf(await councilSettingsPage({ ...none, role: "viewer" })), said("a person"));
+  assert.doesNotMatch(panelOf(await councilSettingsPage()), said("(?:you|a person)"));
 });
 
 test("that no council starts on these settings stands on the card as long as it is true, with what is short, in words for who reads it", async () => {
@@ -261,10 +275,10 @@ test("the automations that leave it out are named, and what cannot be read is sa
   const path = join(dir, "triggers.json");
   const trigger = (council, flow) => ({ on: { type: "label", any: [flow] }, run: { kind: "github", flow, ...(council === undefined ? {} : { council }) } });
   const page = async (doc) => { writeFileSync(path, typeof doc === "string" ? doc : JSON.stringify(doc)); return textOf(panelOf(await councilSettingsPage({ triggersPath: path }))); };
-  assert.match(await page({ triggers: [trigger(undefined, "fix"), trigger(true, "docs")] }), /Used by every automation of billing Decision/i);
-  assert.match(await page({ triggers: [trigger(false, "fix")] }), /every automation of billing; fix turns it off/);
-  assert.match(await page({ triggers: [trigger(false, "fix"), { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv", flow: "docs", task: "x", council: false } }] }), /every automation of billing; fix and nightly turn it off/);
-  assert.match(await page("{"), /Used by not known: the automations could not be read/);
+  assert.match(await page({ triggers: [trigger(undefined, "fix"), trigger(true, "docs")] }), /Who uses it: every automation of billing\. docs/);
+  assert.match(await page({ triggers: [trigger(false, "fix")] }), /every automation of billing\. fix turns it off\./);
+  assert.match(await page({ triggers: [trigger(false, "fix"), { on: { type: "cron", id: "nightly", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv", flow: "docs", task: "x", council: false } }] }), /every automation of billing\. fix and nightly turn it off/);
+  assert.match(await page("{"), /Who uses it: not known: the automations could not be read/);
   const answer = { id: "style", title: "Style", text: "Tabs.", projects: ["billing"], repo: "github:acme/billing" };
   assert.equal(await standingAnswersOf("billing", { triggersPath: null, fs: nodeFs }), null);
   writeFileSync(path, "{");
@@ -284,11 +298,11 @@ test("the automations that leave it out are named, and what cannot be read is sa
     const knowledge = { read: async (ask) => { asked.push([ask.role, ask.project]); return { state: "ok", counts: row === null ? [] : [{ project: "billing", ...row }] }; } };
     return [textOf(panelOf(await councilSettingsPage({ triggersPath: path, role, knowledge }))), asked];
   };
-  assert.match((await says([answer], null))[0], /at each run's base, 1 standing answer, and/);
+  assert.match((await says([answer], null))[0], /of billing, 1 standing answer, 23/);
   const [two, asked] = await says([answer, rests], { answers: 3, reconfirm: 1 });
-  assert.match(two, /2 standing answers \(1 more is held back until you agree again\), and/);
+  assert.match(two, /2 standing answers \(1 more held back until you agree again\), /);
   assert.deepEqual(asked, [["viewer", "billing"]], "the counts alone, of this project");
-  assert.match((await says([rests], { answers: 3, reconfirm: 3 }, "viewer"))[0], /0 standing answers \(3 more are held back until a person agrees again\), and/);
+  assert.match((await says([rests], { answers: 3, reconfirm: 3 }, "viewer"))[0], /0 standing answers \(3 more held back until a person agrees again\), /);
   assert.match((await says([rests], null))[0], /its standing answers, which could not be counted/);
   // The models offered are those of the providers the deployment already uses, the council's own included.
   assert.deepEqual(councilModelChoices({ council: councilOf(), triggers: [{ provider: "google", model: "g" }], priced: ["anthropic/a", "google/g", "mistral/m", "openai/o"] }), ["anthropic/a", "google/g", "openai/o"]);
@@ -389,4 +403,38 @@ test("the switch off applies at once while a council of any project waits or vot
   writeFileSync(projectsFile, "{");
   assert.deepEqual(await ask({}), [true, [`A council that waits or votes now ends ${where}`]], "a projects file nobody can read says nothing of its councils");
   assert.deepEqual(await ask(undefined, { triggersPath, projectsFile: join(dir, "none.json") }), [true, []], "no projects file, no council");
+});
+
+test("the press at the foot stands there once something is not saved, and goes when all is as it was; Enter before that sends nothing (#1709)", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await councilSettingsPage(), { url: "/projects/billing/settings/council" });
+  const form = w.document.querySelector('form[data-action="council-settings"]');
+  const asked = () => w.fetch.calls.filter((c) => c.url === `${COUNCIL_URL}/preview`).length;
+  assert.equal(form.hidden, true);
+  w.submit(form);
+  assert.equal(asked(), 0, "nothing changed, so there is nothing to preview");
+  const was = form.elements.notes.value;
+  typed(w, form.elements.notes, "Ask me about prices.");
+  assert.equal(form.hidden, false);
+  w.submit(form);
+  assert.equal(asked(), 1);
+  // Put back while the preview is open: the form stays under it, and goes with it.
+  await w.fetch.open(`${COUNCIL_URL}/preview`).answer(200, { ticket: "tk-1", action: "council-settings", bar: String(barLike({ title: "Change billing's council", lines: ["x"], confirmLabel: "Change the council", expiresAt: NOW + 300_000, now: NOW })) });
+  typed(w, form.elements.notes, was);
+  assert.equal(form.hidden, false, "its preview is open");
+  w.document.getElementById("confirm-slot").querySelector("[data-cancel]").click();
+  assert.equal(form.hidden, true, "and nothing waits to be saved");
+});
+
+test("a miss is named by the start of what was asked, and a council that decides keeps its way back while its record cannot be read (#1709)", async () => {
+  const long = await COUNCIL_SETTINGS_DRAW["project-council-long.operator"]();
+  const record = textOf(panelOf(long));
+  assert.match(record, /Keep the v1 client of the export, or drop it\? .{40,80}…/);
+  assert.ok(record.length < 6000, `${record.length}: not the whole request`);
+  const one = { page: "project-council", role: "operator", readOnly: false, now: NOW, data: { projectView: { id: "billing", state: "ready", editRefusal: null, council: councilOf({ mode: "decide" }) }, councilRecord: { unread: true }, councilStands: { mode: "decide" }, councilChoices: { models: [] } } };
+  const back = String(recordPanel(one));
+  assert.match(textOf(back), /how often it chose otherwise is not known\. It decides, by its switch\./);
+  assert.match(back, /data-action="council-decide-off"/);
+  const shadow = String(recordPanel({ ...one, data: { ...one.data, councilStands: null } }));
+  assert.match(textOf(shadow), /so nothing is settled\./);
+  assert.doesNotMatch(shadow, /council-decide-off/);
 });

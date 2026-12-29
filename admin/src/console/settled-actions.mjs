@@ -1,6 +1,6 @@
 /**
  * What a person does about an answer that stands on a task, or for a whole project (issue #1568, `REQ-SETTLED-ANSWERS`, the
- * WorkQuestions card's What is settled and the WorkProjectSettings card's Settled for the whole project): lets pi ask it again. Acts of
+ * WorkQuestions card's What is settled and the WorkProjectSettingsCalm card's What pi does not ask again): lets pi ask it again. Acts of
  * the console's one table, a person's alone (`action-policy.mjs`), each of which takes the one answer off its list and writes nothing else.
  *
  *   settled-drop           Let pi ask again: later runs and reviews no longer get the answer, and a run may ask the question again.

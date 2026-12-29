@@ -159,7 +159,7 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
     }
   }
   // A project's in-line count, a trigger's queued list and its skew, and the Models page's list.
-  const project = await page("project", "id=web", QUEUES_SHORT());
+  const project = await page("project-runs", "id=web", QUEUES_SHORT());
   assert.match(project.words, new RegExp(`In line at least 0 ${WAITING_QUEUES_SHORT_TEXT.replace(/[.]/g, "\\.")}`));
   const trigger = await page("trigger-history", "index=1", QUEUES_SHORT({ triggers: TRIGGERS }));
   // Issue #1359 row 4: History's In line (the WorkAutomationHistory card's `p-wah-line`) says the floor, never that nothing waits.
@@ -177,7 +177,7 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
   assert.match((await page("trigger-history", "index=1", whole)).words, /In line 0 Nothing of it waits in line\./);
   assert.match((await page("models-all", "", { redis: healthy(ROUTED), records: [RUN] }, "viewer")).words, /No job waits on a model\./);
-  assert.match((await page("project", "id=web", whole)).words, /In line 0 (?!Not every queue)/);
+  assert.match((await page("project-runs", "id=web", whole)).words, /In line 0 (?!Not every queue)/);
 });
 
 test("the Models tool gives waiting as null where the waiting jobs were not read, and says a floor with its cause (#1037)", async () => {

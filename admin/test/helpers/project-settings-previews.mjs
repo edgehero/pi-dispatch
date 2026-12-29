@@ -17,32 +17,32 @@ function healthBody(path, target, over) {
   return { ...healthFormValues({ sourceId: "billing-health", source, target, rule }), sourceDigest: fileFormValueDigest(source), ruleDigest: fileFormValueDigest(rule), ...over };
 }
 
-const editable = () => projectSettingsPage({ change: (p) => { p.editRefusal = null; } });
+const editable = (page) => projectSettingsPage({ page, change: (p) => { p.editRefusal = null; } });
 /** Each state, given the goldens' own world and slot (panel-goldens.mjs). */
 const DRAW = Object.freeze({
   "project-settings-health-preview.operator": async ({ actionWorld, answerHtml, openSlotAfter }) => {
     const path = triggersWith();
     const answer = await actionWorld({ fileForms: createFileFormActions({ paths: { triggersPath: path } }) }).preview("health-set", healthBody(path, "open-bugs", { limit: "5", every: "15" }));
-    return openSlotAfter(await editable(), "p-wps-health", { inner: answerHtml(answer, 200, "a target's limit") });
+    return openSlotAfter(await editable("project-health"), "p-wpsc-health", { inner: answerHtml(answer, 200, "a target's limit") });
   },
   "project-settings-health-remove-preview.operator": async ({ actionWorld, answerHtml, openSlotAfter }) => {
     const path = triggersWith();
     const answer = await actionWorld({ fileForms: createFileFormActions({ paths: { triggersPath: path } }) }).preview("health-set", healthBody(path, "triage", { remove: "yes" }));
-    return openSlotAfter(await editable(), "p-wps-health", { inner: answerHtml(answer, 200, "a target taken away") });
+    return openSlotAfter(await editable("project-health"), "p-wpsc-health", { inner: answerHtml(answer, 200, "a target taken away") });
   },
   // The last target of its source, whose rule goes with it: an automation that repairs its issue is left with nothing to repair.
   "project-settings-health-last-preview.operator": async ({ actionWorld, answerHtml, openSlotAfter }) => {
     const path = triggersWith({ "billing-health": HEALTH_TARGETS.slice(0, 1) });
     const answer = await actionWorld({ fileForms: createFileFormActions({ paths: { triggersPath: path } }) }).preview("health-set", healthBody(path, "main-green", { remove: "yes" }));
-    return openSlotAfter(await editable(), "p-wps-health", { inner: answerHtml(answer, 200, "the last target taken away") });
+    return openSlotAfter(await editable("project-health"), "p-wpsc-health", { inner: answerHtml(answer, 200, "the last target taken away") });
   },
   "project-settings-members-preview.operator": async ({ followUpWorld, entry, answerHtml, openSlotAfter }) => {
     const answer = await followUpWorld(entry, [{ id: "billing", name: "billing", members: ["github:acme/billing"] }]).preview("project-edit", { id: "billing", members: "github:acme/billing\ngithub:acme/billing-docs" });
-    return openSlotAfter(await editable(), "p-wps-members", { inner: answerHtml(answer, 200, "a member added") });
+    return openSlotAfter(await editable("project-repositories"), "p-wpsc-repos", { inner: answerHtml(answer, 200, "a member added") });
   },
   "project-settings-name-preview.operator": async ({ followUpWorld, entry, answerHtml, openSlotAfter }) => {
     const answer = await followUpWorld(entry, [{ id: "billing", name: "billing", members: ["github:acme/billing"] }]).preview("project-edit", { id: "billing", name: "Billing and invoices" });
-    return openSlotAfter(await editable(), "p-wps-members", { inner: answerHtml(answer, 200, "the name people read") });
+    return openSlotAfter(await editable("project-repositories"), "p-wpsc-repos", { inner: answerHtml(answer, 200, "the name people read") });
   },
 });
 export const PROJECT_SETTINGS_CONFIRM_STATES = Object.freeze(Object.keys(DRAW));
