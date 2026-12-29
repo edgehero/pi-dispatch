@@ -781,7 +781,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     outTimer = later(unconfirmed, SIGN_OUT_TIMEOUT_MS);
     post("/logout", {}).then(function (r) {
       // Any press's 200 is the sign-out, whichever press it answers.
-      if (r.status === 200) { newTaskForget(); tickDrop(); }
+      if (r.status === 200) { newTaskForget(); goalForget(); tickDrop(); }
       if (r.status === 200) location.assign(r.body && r.body.device === "unerased" ? "/login?ended=device-kept" : "/login");
       else unconfirmed();
     }, unconfirmed);
@@ -4395,9 +4395,14 @@ ${FIT_JS}
       if (list) say(line, "[data-set-now]", list.options[list.selectedIndex].textContent);
     }
   }
+  // What a press did beside what was asked of it, under the tasks.
+  function goalTell(words) {
+    var at = goalForm.querySelector("[data-goal-tell]");
+    if (at) { at.textContent = words; at.hidden = words === ""; }
+  }
   function goalKeep(tasks) {
     if (!goalForm) return;
-    var kept = { goal: goalNamed(goalForm, "goal").value, by: goalNamed(goalForm, "by").value, tasks: tasks || goalAll() };
+    var kept = { person: pagePerson, goal: goalNamed(goalForm, "goal").value, by: goalNamed(goalForm, "by").value, tasks: tasks || goalAll() };
     for (var name of GOAL_PICKS) { var el = goalNamed(goalForm, name); if (el) kept[name] = el.value; }
     if (goalDraftId !== null && !tasks) { kept.of = goalDraftId; kept.mine = goalMine; }
     try { sessionStorage.setItem(GOAL_KEY, JSON.stringify(kept)); } catch (e) { /* the words stay in this page */ }
@@ -4418,6 +4423,8 @@ ${FIT_JS}
     for (var o = 0; o < ops.length; o++) ops[o].hidden = false;
     try {
       var kept = JSON.parse(sessionStorage.getItem(GOAL_KEY) || "null");
+      // What another person typed in this tab is nobody's here.
+      if (kept && kept.person !== pagePerson) { goalForget(); kept = null; }
       if (kept && typeof kept === "object") {
         var tasks = goalKeptTasks(kept.tasks);
         var edited = goalDraftId !== null && kept.of === goalDraftId;
@@ -4452,6 +4459,7 @@ ${FIT_JS}
       var li = op.closest("li[data-goal-task]");
       var n = li ? Number(li.getAttribute("data-goal-task")) : 0;
       var kind = op.getAttribute("data-goal-op");
+      goalTell("");
       var fold = function (row, open) { var d = row.querySelector("details.gtk-d"); if (d) d.open = open; return d; };
       var write = function (k) { fold(rows[k - 1], true); goalNamed(rows[k - 1], "title" + k).focus(); };
       if (kind === "add" && shown < rows.length) { goalShow(rows[shown], true); goalWrite(shown + 1, goalBlank()); write(shown + 1); }
@@ -4465,6 +4473,8 @@ ${FIT_JS}
         var swap = function (k) { return k === a ? b : k === b ? a : k; };
         var moved = all.map(function (v) { v.needs = v.needs.map(swap); return v; });
         var x = moved[a - 1]; moved[a - 1] = moved[b - 1]; moved[b - 1] = x;
+        // A task needs only ones above it, so the one that now stands above what it needed does not need it any more: said, not only done.
+        var freed = moved[a - 1].needs.indexOf(b) >= 0;
         moved.forEach(function (v, i) { v.needs = v.needs.filter(function (k) { return k < i + 1; }); });
         var folds = [a, b].map(function (k) { return rows[k - 1].querySelector("details.gtk-d").open; });
         goalFill(moved);
@@ -4473,6 +4483,7 @@ ${FIT_JS}
         // The focus goes along with the task, so pressing again moves the same one again.
         var to = rows[(kind === "up" ? n - 1 : n + 1) - 1].querySelector('[data-goal-op="' + kind + '"]');
         goalSay();
+        if (freed) goalTell("Task " + a + " does not wait for task " + b + " any more: a task can only need one above it.");
         if (to) (to.disabled ? to.parentNode.querySelector('[data-goal-op="' + (kind === "up" ? "down" : "up") + '"]') : to).focus();
       }
       if (kind === "out" && shown > 1) {

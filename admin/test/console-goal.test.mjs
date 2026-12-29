@@ -132,7 +132,7 @@ test("refused before anything is kept: no roadmap, no machine that keeps it, a m
   await refused({}, body({ project: "docs", tasks: [{ title: "T", member: "github:acme/docs", needs: [] }] }), /On docs that automation is off, so no machine can/);
   await refused({ triggers: GOAL_TRIGGERS.filter((t) => t.run.roadmap?.project !== "api") }, body(), /no automation keeps api's roadmap/);
   const grant = GOAL_TRIGGERS.map((t, i) => (i === 1 ? { ...t, run: { ...t.run, mergeGrant: { mode: "shadow", from: ["label"], paths: ["src/**"], maxFiles: 5, maxLines: 200 } } } : t));
-  await refused({ triggers: grant, env: { GITHUB_AUTH_SOURCE: "app" } }, body(), /holds a merge grant.*author-not-writer\. Nothing was made\. With a token's account that may write, nothing is refused/);
+  await refused({ triggers: grant, env: { GITHUB_AUTH_SOURCE: "app" } }, body(), /holds a merge grant.*so it would leave each of them to you\. Nothing was made\. With a token's account that may write, nothing is refused/);
   assert.equal((await action("plan-create").preview(body(), world({ triggers: grant, env: { GITHUB_AUTH_SOURCE: "pat" } }).ctx)).refusal, undefined, "a token's account may write: nothing is refused");
   await refused({}, { ...body(), text2: "deploy with ghp_" + "a".repeat(36) }, /Task 2's text holds what looks like a key, so nothing was made/);
   const nine = goalFlatOf({ project: "api", goal: "G", tasks: Array.from({ length: 8 }, (_, i) => ({ title: `T${i}`, member: "github:acme/api", needs: [] })) });
@@ -221,14 +221,18 @@ test("the form's script: Add a task shows the next row, Up and Down swap two wit
   press(w, 3, "up");
   assert.deepEqual([1, 2, 3, 4].map((n) => field(w, `title${n}`).value), ["One", "Three", "Two", "Four"]);
   assert.equal(field(w, "needs2-1").checked, true);
+  const tell = w.document.querySelector("[data-goal-tell]");
+  assert.deepEqual([tell.hidden, tell.getAttribute("role")], [true, "status"], "nothing was lost");
   assert.deepEqual([field(w, "needs4-2").checked, field(w, "needs4-3").checked], [false, true]);
   // Up again, past One, which it needed: no task needs one after it.
   press(w, 2, "up");
   assert.deepEqual([1, 2].map((n) => field(w, `title${n}`).value), ["Three", "One"]);
   assert.equal(field(w, "needs2-1").checked, false);
+  assert.deepEqual([tell.hidden, tell.textContent], [false, "Task 1 does not wait for task 2 any more: a task can only need one above it."]);
   // Take out the first: the rest move up, what Four needs follows Two to task 2, and the last row is hidden and left out again.
   press(w, 1, "out");
   assert.deepEqual([1, 2, 3].map((n) => field(w, `title${n}`).value), ["One", "Two", "Four"]);
+  assert.equal(tell.hidden, true, "said until the next press");
   assert.deepEqual([field(w, "needs3-1").checked, field(w, "needs3-2").checked], [false, true]);
   assert.equal(shown(), 3);
   // Now holds 3 of its 5: two go into Now, the rest into Next, as the tags and the lines say.

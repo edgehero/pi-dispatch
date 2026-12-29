@@ -58,8 +58,8 @@ export const FOLDER_TASK_WORDS = Object.freeze({
 const LOOK_TITLES = Object.freeze({ "no-repo": FOLDER_TASK_WORDS.noRepo, "no-commit": "No commit yet", "run-roots": "No run starts in that folder", allowance: "No run starts from here" });
 /** Why no task can be made on the folder, as its tile, or null. */
 function lookTile(look, name) {
-  const why = folderLookRefusal(look, { name });
-  return why === null ? null : tile(LOOK_TITLES[look.git === "ok" ? look.starts : look.git] ?? "No skill may be started there", `${why.charAt(0).toUpperCase()}${why.slice(1)}.`, { fix: true });
+  const why = folderLookRefusal(look, { name: name.replaceAll("`", "'") });
+  return why === null ? null : tile(LOOK_TITLES[look.git === "ok" ? look.starts : look.git] ?? "No skill may be started there", ui.withCode(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`), { fix: true });
 }
 
 /**
@@ -136,7 +136,7 @@ export function folderBefore(nt, view) {
   if (lookTile(nt.look, nt.folder.name) !== null) return html``;
   return ui.stepList([
     { kind: "folder", title: "A task kept here", small: "no forge is asked anything" },
-    { kind: "bolt", title: "pi starts on a copy of the folder", small: `on ${nt.look?.host ?? "its machine"}, ${whenHtml(view)}` },
+    { kind: "bolt", title: `pi starts on a copy of the folder ${nt.folder.name}`, small: `on ${nt.look?.host ?? "its machine"}, ${whenHtml(view)}` },
     { kind: "pr", title: "A change to look at", small: "in Tasks, under Review" },
     { kind: "you", title: "You apply it to the folder", small: "or drop it" },
   ]);

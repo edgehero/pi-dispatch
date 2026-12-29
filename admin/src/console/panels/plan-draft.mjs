@@ -59,7 +59,7 @@ export function planDraftHint(g, view) {
   if (short !== null) return tile(TASK_DRAFT_WORDS.short, `${short.join(" ")} You can write the tasks yourself, which is free.`, { fix: true, acts: ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open Settings", href: hrefTo(view, "settings") ?? "/settings" }) });
   if (planDraftShown(g) !== null) return null;
   const read = planDraftMembers({ members: g.members }).map((m) => memberRepo(m).repo);
-  return html`<p class="wf-sys__l">pi reads this goal, and the folders and README of ${read.length > 2 ? `${read.length} repositories` : listed(read)}, with ${g.drafter.provider}/${g.drafter.model}. A goal that holds a key is refused.</p>`;
+  return html`<p class="wf-sys__l">pi reads this goal, and the folders and README of ${read.length > 2 ? `${read.length} repositories` : listed(read)}, with ${g.drafter.provider}/${g.drafter.model}. pi takes no goal that holds a key.</p>`;
 }
 
 /** What is said under the tasks pi gave: what a text could do by itself once it is on a forge, what the draft cost, and the person's own tasks where they had some. */

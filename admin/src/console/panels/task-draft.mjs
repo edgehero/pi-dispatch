@@ -98,7 +98,7 @@ export function draftHint(nt, view) {
   const short = shortOf(nt, view);
   if (short !== null) return tile(TASK_DRAFT_WORDS.short, `${short.join(" ")} You can write the task yourself, which is free.`, { fix: true, acts: ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open Settings", href: hrefTo(view, "settings") ?? "/settings" }) });
   if (draftShown(nt) !== null) return null;
-  return html`<p class="wf-sys__l">pi reads only these words and ${nt.repository ? html`the code of ${on}` : `the last commit of ${on}`}, with ${nt.drafter.provider}/${nt.drafter.model}. Words that hold a key are refused.</p>`;
+  return html`<p class="wf-sys__l">pi reads only these words and ${nt.repository ? html`the code of ${on}` : `the last commit of ${on}`}, with ${nt.drafter.provider}/${nt.drafter.model}. pi takes no words that hold a key.</p>`;
 }
 
 /** Behind the ? of pi's draft: what it was made from, and what it cost. */

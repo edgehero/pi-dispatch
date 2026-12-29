@@ -228,7 +228,7 @@ export const GOAL_REFUSALS = Object.freeze({
   none: (p) => `no automation keeps ${p}'s roadmap (a schedule with run.roadmap for it), and the machine that runs one opens a goal's issues, so no machine can. Add one first. Nothing was made`,
   "switched-off": (p) => `the machine that runs a project's roadmap automation opens its issues. On ${p} that automation is off, so no machine can. Turn it on first. Nothing was made`,
   unread: (p) => `the triggers file could not be read, so which machine keeps ${p}'s roadmap is not known. Nothing was made`,
-  grant: (a) => `${a} holds a merge grant, which merges only where the person who opened the issue may write to the repository. pi-dispatch opens these issues as a GitHub App, which may not, so each would be left as author-not-writer. Nothing was made. With a token's account that may write, nothing is refused`,
+  grant: (a) => `${a} holds a merge grant, which merges only where the person who opened the issue may write to the repository. pi-dispatch opens these issues as a GitHub App, which may not, so it would leave each of them to you. Nothing was made. With a token's account that may write, nothing is refused`,
 });
 
 const projectsOf = (ctx) => {

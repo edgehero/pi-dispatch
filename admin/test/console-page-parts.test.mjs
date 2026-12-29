@@ -334,7 +334,7 @@ const CHIP_TABLES = new Map([]);
  * and not behind a ?. A sentence of a refusal or of a failed read stays where the refusal is (the owner's decision of 9 Dec).
  */
 const LONG_SUBS = [
-  [/^pi reads only these words and the code of \S{60,}, with \S+\. Words that hold a key are refused\.$/, "the name of a person's own repository"],
+  [/^pi reads only these words and the code of \S{60,}, with \S+\. pi takes no words that hold a key\.$/, "the name of a person's own repository"],
   [/^The last setup(?:, of \S+ \(id \d+\),)? ended: /, "why the last GitHub App setup ended, and what to do: a refusal's sentence"],
   [/^\S+'s worker publishes no seal key, so no secret is sent to it from here: /, "a refusal's sentence: why the App's key is not sent to that machine, and what to do there"],
   // Issue #1359: where what its jobs get is switched, on an automation's Edit tab, each machine's last doctor run by name and time.
