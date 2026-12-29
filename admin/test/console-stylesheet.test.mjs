@@ -60,7 +60,7 @@ test("no class sets again what one of its kinds before it set: the kind would lo
 });
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "80ce097f360b7c304c314379fbee32af91cae805d6ca770d1f1bd311fd402269", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "6de126737b5c6fafb44c3f65073894e23c86606cd61d37dce3acd75417e46ce0", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");

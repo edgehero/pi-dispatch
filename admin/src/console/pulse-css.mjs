@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "80ce097f360b7c304c314379fbee32af91cae805d6ca770d1f1bd311fd402269";
+export const PULSE_CSS_SHA256 = "6de126737b5c6fafb44c3f65073894e23c86606cd61d37dce3acd75417e46ce0";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2505,7 +2505,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 /* ============ a calm page (WorkHomeCalm, WorkTasksCalm, WorkTaskCalm and every page by the rules of #1675) ============ */
 /* One question a page. Its phone layout starts at 988 px, not 760: up to there the sidebar leaves a page no more room than a phone has. */
 .gl-m { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; color: var(--tone-ink); background: var(--tone-tint); }
-.gl-m--line { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
+.gl-m--line { box-shadow: inset 0 0 0 1px var(--line); }
 .gl-m--work { background: var(--tone-tint); }
 .gl-m--reached, .gl-m--you { background: var(--tone); color: var(--on-tone); }
 .gl-m--no { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
