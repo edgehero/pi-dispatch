@@ -1,6 +1,6 @@
 ---
 name: compliance-check
-description: Check a sales draft before it is kept: no promise of price, date or feature that facts.md does not hold, and an opt out line.
+description: "Check a sales draft before it is kept: no promise of price, date or feature that facts.md does not hold, and an opt out line."
 ---
 
 # Check before it goes to a person

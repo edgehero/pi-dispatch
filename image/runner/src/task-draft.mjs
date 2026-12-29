@@ -191,7 +191,7 @@ export function repositoryView(reader, input, containsSecret) {
 	const readme = paths.filter((path) => /^readme(?:\.[a-z]+)?$/i.test(path)).sort()[0];
 	const skills = input.automations.map(({ flow }) => {
 		const text = safe(() => reader.read(`.pi/skills/${flow}/SKILL.md`));
-		const said = /^---\n[\s\S]*?^description:[ \t]*(.+)$[\s\S]*?^---$/m.exec(text)?.[1]?.trim();
+		const said = /^---\n[\s\S]*?^description:[ \t]*(.+)$[\s\S]*?^---$/m.exec(text)?.[1]?.trim().replace(/^(["'])(.*)\1$/, "$2");
 		return said ? `${flow}: ${said.slice(0, 240)}` : null;
 	});
 	return { paths: ranked, partial, readme: readme === undefined ? "" : safe(() => reader.read(readme)), skills: [...new Set(skills.filter((line) => line !== null))].join("\n") };
