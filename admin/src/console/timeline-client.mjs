@@ -6,15 +6,6 @@ const TILE_LIMIT = 5000, TILE_COUNT = 8, GROUP_COUNT = 50, DETAIL_COUNT = 200;
 const symbols = { ok: "✓", failed: "×", refused: "⊘", parked: "?", run: "▶", wait: "◷", held: "!" };
 const dateFormat = new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "shortOffset" });
 const local = (ms) => ms == null ? "Not recorded" : dateFormat.format(ms);
-// Issue #1356: the window in UTC as the WorkRunTimeline card titles it ("13:15 to 16:45 UTC"), each end's day where they
-// differ; the server's `utcWindowText` writes the same words, so a page drawn once and a page the script moved agree.
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const utcWindow = (start, end) => {
-  const pad = (n) => String(n).padStart(2, "0");
-  const at = (ms) => { const d = new Date(ms); return { day: d.getUTCDate() + " " + MONTHS[d.getUTCMonth()], key: d.toISOString().slice(0, 10), time: pad(d.getUTCHours()) + ":" + pad(d.getUTCMinutes()) }; };
-  const a = at(start), b = at(end);
-  return a.key === b.key ? a.time + " to " + b.time + " UTC" : a.day + " " + a.time + " to " + b.day + " " + b.time + " UTC";
-};
 const intersects = (r, start, end) => r.start < end && (r.end ?? r.start) >= start;
 
 /** Plain DOM text is the only sink for record strings; neither vis templates nor tooltips receive HTML from data. */
@@ -108,10 +99,6 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
     savedValue = value; savedAt = performance.now();
   }
   function orientation() {
-    panel.querySelector(".card__head h2").textContent = "Runs, " + utcWindow(start, end);
-    // Issue #1356: the card's Runs as a list follows the project chosen here, as the server first drew it.
-    const list = panel.querySelector(".card__head .end a.link");
-    if (list) list.setAttribute("href", "/runs" + (project ? "?project=" + encodeURIComponent(project) : ""));
     $("[data-rt-action=all-groups]").textContent = rows === "host" ? "All machines" : "All projects";
     $("[data-rt-range]").textContent = local(start) + " – " + local(end);
     $("[data-rt-mode]").textContent = following ? "Live" : "Browsing history";
@@ -262,7 +249,7 @@ export function mountTimeline({ panel, person, personHeader, onAuth }) {
     // Issue #1356: a duration as the console's ageText words one: 45s, 12m, 1h 20m, 1d 2h.
     const took=(ms)=>{const s=Math.max(0,Math.round(ms/1000));if(s<60)return s+"s";const m=Math.floor(s/60),h=Math.floor(m/60),d=Math.floor(h/24);return d>0?d+"d "+(h%24)+"h":h>0?h+"h "+(m%60)+"m":m+"m";};
     if(r.startedAt!=null&&r.endedAt!=null) fields.push(["Duration",took(r.endedAt-r.startedAt)]);
-    // Issue #1356, the WorkRunTimeline card: a run under way has no spend yet; its record says it once it ends.
+    // Issue #1356, the WorkRunTimelineCalm card: a run under way has no spend yet; its record says it once it ends.
     if(r.kind==="run") fields.push(["Spent","shown when the run ends"]);
     for(const [k,v] of fields) dl.append(element("dt",k),element("dd",v));box.append(dl);
     const open=element("a","Open run","btn");open.href=r.href;open.addEventListener("click",()=>remember(true));

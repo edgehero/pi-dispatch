@@ -750,23 +750,14 @@ main>.cards-4>section>.card{height:100%}
 .tl-wrap .tl{min-width:720px}
 .tl__h>.ptag,.tl__h>.code{display:block;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis}
 .tl__h>.tl__repo{max-width:calc(100% - 8px);overflow-wrap:anywhere}
-#p-wrt-chart .projseg{max-width:100%;height:auto;min-height:var(--control-h);padding-top:5px;padding-bottom:5px;flex-wrap:wrap;border-radius:var(--radius-lg);background:var(--surface-2)}
-#p-wrt-chart .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
-#p-wrt-chart .projseg::-webkit-scrollbar{display:none}
+#p-wrtc-rest .projseg{max-width:100%;height:auto;min-height:var(--control-h);padding-top:5px;padding-bottom:5px;flex-wrap:wrap;border-radius:var(--radius-lg);background:var(--surface-2)}
+#p-wrtc-rest .projseg>.muted{flex:none;white-space:nowrap;padding:0 12px}
+#p-wrtc-rest .projseg::-webkit-scrollbar{display:none}
 @media (max-width: ${OVERVIEW_LAYOUT.stackMax}px){main>.cols{grid-template-columns:minmax(0,1fr)}main>.cards-4{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}#p-wrt-chart .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
+@media ${PHONE}{main>.cards-4{grid-template-columns:minmax(0,1fr)}main>.cards-4,main>.cols,main>.cols>.stack{gap:12px}#p-wrtc-rest .projseg{flex-wrap:nowrap}.tl-wrap{direction:rtl}.tl-wrap>.tl{direction:ltr}}
 `;
 
 /** Of Fleet's old rules, what a machine's page still draws: doctor's line. */
-/**
- * Issue #1356: the Timeline page's own rule. The history styles (the design's `gen_overview.py` bytes) hide the card
- * head's end once the script's timeline runs, since it held a second set of the rows and zoom controls; on the Timeline
- * page those stand in the fallback, and the head's end holds the WorkRunTimeline card's Runs as a list, which stays.
- */
-const TIMELINE_PAGE_CSS = `
-#p-wrt-chart.timeline-enhanced>.card>.card__head .end{display:flex}
-`;
-
 /** Issue #1581: a task whose merge is tested on main has a sixth step, which the design's five columns have no room for. */
 const TASK_CSS = `
 .tc--6{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -796,7 +787,7 @@ const AUTOMATION_CSS = `
   #p-wa1c-models .wf-card__h .btn .ic { display: none; }
 }
 `;
-export const PAGE_CSS = Object.freeze({ insights: SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "models-edit": `${POOL_CSS}${SPEND_CSS}`, models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${SETTINGS_CALM_CSS}${ERROR_CSS}`, secrets: SETTINGS_CALM_CSS, devices: SETTINGS_CALM_CSS, updates: SETTINGS_CALM_CSS, "settings-defaults": SETTINGS_CALM_CSS, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: `${OVERVIEW_CSS}${FLEET_CSS}`, fleet: FLEET_CSS, jobs: FLEET_CSS, locks: FLEET_CSS, venues: FLEET_CSS, network: FLEET_CSS, host: `${FLEET_CSS}${HOST_CSS}`, "host-disk": `${FLEET_CSS}${HOST_CSS}`, "host-settings": `${FLEET_CSS}${HOST_CSS}`, "host-retire": `${FLEET_CSS}${HOST_CSS}`, upgrade: `${FLEET_CSS}${HOST_CSS}`, runs: RUNS_CSS, "kept-pages": RUNS_CSS, artifact: RUNS_CSS, sandboxes: RUNS_CSS, "zero-touch": RUNS_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}${RUNS_CSS}`, "trigger-history": `${LOADED_CSS}${LINES_CSS}`, trigger: `${POOL_CSS}${LINES_CSS}${AUTOMATION_CSS}`, "trigger-edit": `${LOADED_CSS}${POOL_CSS}${LINES_CSS}${SETTING_EDIT_CSS}`, "answer-rules": ANSWERER_CSS, resident: `${PINNED_CSS}${RESIDENTS_CSS}`, "resident-messages": RESIDENTS_CSS, "resident-history": RESIDENTS_CSS, "resident-edit": `${RESIDENTS_CSS}${SETTING_EDIT_CSS}`, task: TASK_CSS, outcomes: `${WEEK_CSS}${RUNS_CSS}`, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, automation: `${POOL_CSS}${LINES_CSS}`, "automation-map": LINES_CSS, "trigger-add": `${LINES_CSS}${SETTING_EDIT_CSS}`, "trigger-check": LINES_CSS, watch: LINES_CSS, "trigger-merging": LINES_CSS, "watch-board": LINES_CSS, dispatchers: LINES_CSS, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${LINES_CSS}${PROJECT_CSS}`])) });
+export const PAGE_CSS = Object.freeze({ insights: SPEND_CSS, "insights-breakdown": SPEND_CSS, "insights-budget-split": SPEND_CSS, "insights-capacity": SPEND_CSS, "models-edit": `${POOL_CSS}${SPEND_CSS}`, models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${SETTINGS_CALM_CSS}${ERROR_CSS}`, secrets: SETTINGS_CALM_CSS, devices: SETTINGS_CALM_CSS, updates: SETTINGS_CALM_CSS, "settings-defaults": SETTINGS_CALM_CSS, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: `${OVERVIEW_CSS}${FLEET_CSS}`, fleet: FLEET_CSS, jobs: FLEET_CSS, locks: FLEET_CSS, venues: FLEET_CSS, network: FLEET_CSS, host: `${FLEET_CSS}${HOST_CSS}`, "host-disk": `${FLEET_CSS}${HOST_CSS}`, "host-settings": `${FLEET_CSS}${HOST_CSS}`, "host-retire": `${FLEET_CSS}${HOST_CSS}`, upgrade: `${FLEET_CSS}${HOST_CSS}`, runs: RUNS_CSS, "kept-pages": RUNS_CSS, artifact: RUNS_CSS, sandboxes: RUNS_CSS, "zero-touch": RUNS_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}${RUNS_CSS}`, "trigger-history": `${LOADED_CSS}${LINES_CSS}`, trigger: `${POOL_CSS}${LINES_CSS}${AUTOMATION_CSS}`, "trigger-edit": `${LOADED_CSS}${POOL_CSS}${LINES_CSS}${SETTING_EDIT_CSS}`, "answer-rules": ANSWERER_CSS, resident: `${PINNED_CSS}${RESIDENTS_CSS}`, "resident-messages": RESIDENTS_CSS, "resident-history": RESIDENTS_CSS, "resident-edit": `${RESIDENTS_CSS}${SETTING_EDIT_CSS}`, task: TASK_CSS, outcomes: `${WEEK_CSS}${RUNS_CSS}`, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, automation: `${POOL_CSS}${LINES_CSS}`, "automation-map": LINES_CSS, "trigger-add": `${LINES_CSS}${SETTING_EDIT_CSS}`, "trigger-check": LINES_CSS, watch: LINES_CSS, "trigger-merging": LINES_CSS, "watch-board": LINES_CSS, dispatchers: LINES_CSS, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${LINES_CSS}${PROJECT_CSS}`])) });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. Pages with the same rules share one copy, confined

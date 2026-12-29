@@ -24,16 +24,18 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
       if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);return r.result.value;
     };
     const until=async expression=>{for(let i=0;i<150;i++){if(await evaluate(expression))return;await new Promise(resolve=>setTimeout(resolve,100));}throw new Error("Timed out: "+expression+"; state="+await evaluate("JSON.stringify({state:history.state,range:document.querySelector('[data-rt-range]')?.textContent,density:document.querySelector('[data-rt-density]')?.textContent})"));};
-    const go=async path=>{await loadPage({browser,tab,server:fixture.server,url:fixture.origin+path,what:"timeline"});await until("document.readyState==='complete'&&location.pathname==="+JSON.stringify(path.split("?")[0]));};
     const point=async selector=>evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};})()`);
     const click=selector=>clickOn({tab,evaluate,selector});
+    // Issue #1721: the browser of every run stands behind A time of your own, whose first opening loads the library.
+    const openOwn=async()=>{if(!await evaluate("document.querySelector('#hr-own').open"))await click("#hr-own > summary");};
+    const go=async path=>{await loadPage({browser,tab,server:fixture.server,url:fixture.origin+path,what:"timeline"});await until("document.readyState==='complete'&&location.pathname==="+JSON.stringify(path.split("?")[0]));if(path.startsWith("/timeline"))await openOwn();};
     const press=async(key,code,n)=>{await tab.send("Input.dispatchKeyEvent",{type:"keyDown",key,code,windowsVirtualKeyCode:n});await tab.send("Input.dispatchKeyEvent",{type:"keyUp",key,code,windowsVirtualKeyCode:n});};
     const ready=async()=>{await until("!!document.querySelector('.vis-timeline')&&getComputedStyle(document.querySelector('.vis-timeline')).visibility==='visible'&&document.querySelector('[data-rt-status]').textContent.includes('Range read')");await evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>setTimeout(resolve,100))))");};
     const range=()=>evaluate("document.querySelector('[data-rt-range]').textContent");
     const capture=async name=>{
       if(!shots)return;mkdirSync(shots,{recursive:true});
-      await evaluate("document.querySelector('#p-wrt-chart').scrollIntoView({block:'start'})");
-      const clip=await evaluate("(()=>{const r=document.querySelector('#p-wrt-chart').getBoundingClientRect();return{x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()");
+      await evaluate("document.querySelector('#p-wrtc-rest').scrollIntoView({block:'start'})");
+      const clip=await evaluate("(()=>{const r=document.querySelector('#p-wrtc-rest').getBoundingClientRect();return{x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1};})()");
       const got=await tab.send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,clip});writeFileSync(join(shots,name+".png"),Buffer.from(got.data,"base64"));
     };
     await go("/login");await evaluate(`document.querySelector('#login-form').closest('details').open=true;document.querySelector('#token').value=${JSON.stringify(TIMELINE_BROWSER_TOKENS.viewer)}`);await click("#login-form button");await until("location.pathname==='/'");await go("/timeline");await ready();
@@ -73,7 +75,7 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
       })()`);
       assert.ok(Object.values(styling).every(Boolean),JSON.stringify({width,theme,styling}));
       await capture("overview-"+width+"-"+theme);
-      await click('[data-rt-rows="host"]');assert.match(await evaluate("document.querySelector('#p-wrt-chart h2').textContent"),/^Runs, .+ UTC$/);assert.equal(await evaluate("document.querySelector('[data-rt-rows=host]').getAttribute('aria-pressed')"),"true");
+      await click('[data-rt-rows="host"]');assert.equal(await evaluate("document.querySelector('[data-rt-rows=host]').getAttribute('aria-pressed')"),"true");
       await click('[data-rt-rows="project"]');
       await click('[data-rt-filter="billing"]');await ready();assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-group]')].map(b=>b.dataset.group)"),["billing"]);
       await click('[data-rt-filter=""]');await ready();
@@ -121,7 +123,7 @@ export async function checkTimelineBrowser({ chrome, shots=null, count=10000, pr
     stage="winter and summer time";
     for(const [name,at,offsets] of [["autumn","2026-10-25T01:00:00Z",["GMT+2","GMT+1"]],["spring","2026-03-29T01:00:00Z",["GMT+1","GMT+2"]],["winter","2026-01-15T12:00:00Z",["GMT+1"]],["summer","2026-07-15T12:00:00Z",["GMT+2"]]]){
       // Issue #1356: an old address with the timeline's query answers 308 to the Timeline page, the query kept.
-      await evaluate(`location.assign(${JSON.stringify("/?project=clock&zoom=1h&anchor="+Date.parse(at))})`);await until("document.readyState==='complete'&&location.pathname==='/timeline'&&location.search.includes('project=clock')");await ready();
+      await evaluate(`location.assign(${JSON.stringify("/?project=clock&zoom=1h&anchor="+Date.parse(at))})`);await until("document.readyState==='complete'&&location.pathname==='/timeline'&&location.search.includes('project=clock')");await openOwn();await ready();
       await evaluate("document.querySelector('[data-rt-chart]').focus()");await press("ArrowRight","ArrowRight",39);
       const words=await evaluate("document.querySelector('[data-rt-preview]').textContent");for(const offset of offsets)assert.ok(words.includes(offset),words);
       if(name==="autumn"||name==="spring")assert.match(words,/1h 0m/);

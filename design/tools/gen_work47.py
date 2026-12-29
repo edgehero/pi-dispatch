@@ -152,8 +152,8 @@ GUIDES47 = lambda: {
                         "- **The machine gets ready by itself**: its queue, the network proxy, the worker, and the box that jobs run in. The one yes in the terminal is for these four. The page has one small line for it.\n"
                         "- **When one of them does not start**, that is the only other thing on the page: what to do in a sentence, and Try again.\n"
                         "- **Do it by hand** opens the list, with every step and its button. Once pi-dispatch is set up, this address shows that list.",
-                        panels_of("WorkSetupCalm"), "What WorkSetup has today (#1365), and the sign-in from the console (#1293). New is that the console starts the four parts by itself after the one yes of `up --console`.",
-                        "The owner on 29 Dec: extremely calm, just a page to add a subscription or more, and then a chat. It had 8 steps in 6 panels, and asked a new person to start a network proxy.\n\n" + BOUND, STA("WorkSetup")),
+                        panels_of("WorkSetupCalm"), "What WorkSetupSteps has today (#1365, #1721), and the sign-in from the console (#1293). New is that the console starts the four parts by itself after the one yes of `up --console`.",
+                        "The owner on 29 Dec: extremely calm, just a page to add a subscription or more, and then a chat. It had 8 steps in 6 panels, and asked a new person to start a network proxy.\n\n" + BOUND, STA("WorkSetupSteps")),
     "WorkFirstRunCalm": rd("Set up, the talk: what would you like pi-dispatch to do for you?",
                            "- **One question at a time**, five in all: your name, what pi may do, where the work lives, one look, and a first task. The open one is the title of the page. What you said before stands small above it.\n"
                            "- **Every question can be answered with a button**, and also in your own words. The buttons need no model, so they wait for nothing.\n"
@@ -164,7 +164,7 @@ GUIDES47 = lambda: {
                            "- **Go on later** keeps what was said. Home then has one line to go on with.\n"
                            "- **It never asks** which model does what, which folder, or which limits. It chooses, says what it chose, and Change something opens it.",
                            panels_of("WorkFirstRunCalm"), "The starters, the Assistant's setup questions (`dispatch_ask_choice`, `dispatch_starter_apply`), the GitHub App from the console, and the first finished task (#1365, #1734). New are the name a person is called by, and the talk before a model answers.",
-                           "The owner on 29 Dec: a chat that walks you through the most basic steps, of your name and what kind of jobs you want, and adds the starters and projects for it and connects git. It was a page of five panels that a person had to put in order.\n\n" + BOUND, STA("WorkFirstRun", " Home itself is WorkHomeCalm from the first task on.")),
+                           "The owner on 29 Dec: a chat that walks you through the most basic steps, of your name and what kind of jobs you want, and adds the starters and projects for it and connects git. It was a page of five panels that a person had to put in order.\n\n" + BOUND, STA("WorkFirstHome", " Home itself is WorkHomeCalm from the first task on.")),
     "WorkHostAddCalm": rd("System > Fleet > Add a machine: what do I run there?",
                           "- **One line to copy**, and that is the page. It has the address of this machine and a code that works once, for an hour.\n"
                           "- **The script** looks if Docker or Podman is there, installs the release that this console runs, gets the settings, and starts pi-dispatch as a service. It asks nothing and needs no root. Read the script first is beside Copy.\n"

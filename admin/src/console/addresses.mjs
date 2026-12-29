@@ -370,6 +370,22 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
  * anchor of its own, so its old anchor lands on the board, and so does what held the old page, which stands at its top.
  */
 export const OLD_PANEL_ANCHORS = Object.freeze({
+  // Issue #1721: Set up's, the first Home's and the run timeline's own cards, drawn calm. What was a card of its own and is a line under The
+  // rest of it now is named by that line, which the script opens.
+  "p-wsu-list": "p-wsuc-next",
+  "p-wsu-services": "su-services",
+  "p-wsu-model": "p-wsuc-model",
+  "p-wsu-first": "su-first",
+  "p-wsu-viewer": "p-wsuc-look",
+  "p-wsu-github": ["su-github", "p-wsuc-app"],
+  // The line that makes a GitHub App gives its place to the panel of one under way.
+  "su-github": "p-wsuc-app",
+  "p-wsu-ask": "su-ask",
+  "p-wfr-steps": "p-wfrc-way",
+  "p-wfr-new": "p-wfrc-task",
+  "p-wfr-lanes": "p-wfrc-moves",
+  "p-wfr-ask": "p-wfrc-talk",
+  "p-wrt-chart": "p-wrtc-chart",
   // Issue #1706: Home, Tasks, Needs you and a task's page of before.
   "p-wh-flow": "p-whc-next", "p-wh-runs": "p-whc-today", "p-wh-new": "p-whc-next", "p-wh-goal": "p-whc-goals", "p-wh-you": "p-whc-you", "p-wh-work": "p-whc-work",
   "p-wh-next": "p-whc-goals", "p-wh-suggest": "p-whc-tips", "p-wh-activity": "p-whc-today", "p-wh-pins": "p-whc-pins", "p-wh-week": "p-whc-week",
@@ -637,8 +653,8 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
   // The rest of it is the one panel that a dispatcher in shadow and one in steps both draw.
   [PAGE_PATHS.dispatchers]: Object.freeze({ "p-wwl-viewer": "#p-wwl-rest", "p-wwl-suggests": "#p-wwl-rest" }),
   // Issue #1365: Setup and Home's first run, drawn from their own cards.
-  [PAGE_PATHS.setup]: Object.freeze({ "p-setup-way": "#p-wsu-ask", "p-setup": "#p-wsu-list", "p-setup-ready": "#p-wsu-list", "p-setup-github": "#p-wsu-github", "p-setup-start": "#p-wsu-first" }),
-  [PAGE_PATHS.overview]: Object.freeze({ "p-setup": "#p-wfr-steps", "p-setup-pi": "#p-wfr-ask", "p-setup-empty": "#p-wfr-lanes" }),
+  [PAGE_PATHS.setup]: Object.freeze({ "p-setup-way": "#su-ask", "p-setup": "#p-wsuc-next", "p-setup-ready": "#p-wsuc-next", "p-setup-github": ["#su-github", "#p-wsuc-app"], "p-setup-start": "#su-first" }),
+  [PAGE_PATHS.overview]: Object.freeze({ "p-setup": "#p-wfrc-way", "p-setup-pi": "#p-wfrc-talk", "p-setup-empty": "#p-wfrc-moves" }),
   [PAGE_PATHS.fleet]: Object.freeze({
     "p-fleetbar": `${PAGE_PATHS.jobs}#p-wjc-pause`,
     "p-queues": `${PAGE_PATHS.jobs}#p-wjc-qall`,

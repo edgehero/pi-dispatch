@@ -60,7 +60,7 @@ test("no class sets again what one of its kinds before it set: the kind would lo
 });
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "fdb9330777c89c8ee11e07dd3af188d2e7276a74fddef0e70bc12189be9796fa", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "6684e7c966250ad5f5696b12a76aba5cff24745c1a96127f455a2746c7082fef", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -678,13 +678,13 @@ test("the overview's page rules: the running label at full ink, the chip row, th
   const chipH = Number(/^(\d+)px$/.exec(bundleRule(".projseg button").height)[1]);
   assert.equal(bundleRule(".projseg").height, "var(--control-h)");
   assert.equal(bundleRule(".projseg").display, "inline-flex");
-  assert.deepEqual(O.top["#p-wrt-chart .projseg"], { "max-width": "100%", height: "auto", "min-height": "var(--control-h)", "padding-top": `${(controlH - chipH) / 2}px`, "padding-bottom": `${(controlH - chipH) / 2}px`, "flex-wrap": "wrap", "border-radius": "var(--radius-lg)", background: "var(--surface-2)" });
+  assert.deepEqual(O.top["#p-wrtc-rest .projseg"], { "max-width": "100%", height: "auto", "min-height": "var(--control-h)", "padding-top": `${(controlH - chipH) / 2}px`, "padding-bottom": `${(controlH - chipH) / 2}px`, "flex-wrap": "wrap", "border-radius": "var(--radius-lg)", background: "var(--surface-2)" });
   assert.ok(Number(/(?:^|;)--radius-lg:(\d+)px/.exec(tokenCss())[1]) >= controlH / 2, "one line's corners are a pill's");
   assert.deepEqual(bundleRule(".projseg", { phone: true }), { "max-width": "100%", "overflow-x": "auto", "scrollbar-width": "none", flex: "none" });
-  assert.deepEqual(O.media[PHONE]["#p-wrt-chart .projseg"], { "flex-wrap": "nowrap" });
-  assert.deepEqual(O.top["#p-wrt-chart .projseg::-webkit-scrollbar"], { display: "none" });
+  assert.deepEqual(O.media[PHONE]["#p-wrtc-rest .projseg"], { "flex-wrap": "nowrap" });
+  assert.deepEqual(O.top["#p-wrtc-rest .projseg::-webkit-scrollbar"], { display: "none" });
   // The "+N more" after the chips is one word that never wraps ("+10" over "more" at 375 px), a chip's padding clear.
-  assert.deepEqual(O.top["#p-wrt-chart .projseg>.muted"], { flex: "none", "white-space": "nowrap", padding: `0 ${/^0 (\d+px)$/.exec(bundleRule(".projseg button").padding)[1]}` });
+  assert.deepEqual(O.top["#p-wrtc-rest .projseg>.muted"], { flex: "none", "white-space": "nowrap", padding: `0 ${/^0 (\d+px)$/.exec(bundleRule(".projseg button").padding)[1]}` });
   // The focus ring (bundle.css's 2 px outline 2 px out) of a chip at the row's end or edge stays inside the scroll box
   // on a phone: the row is control-h high around its 38 px chips and padded 5 px at its right.
   const ring = /\n:focus-visible \{ outline: (\d+)px solid var\(--focus\); outline-offset: (\d+)px; \}/.exec(PULSE_CSS).slice(1).map(Number);

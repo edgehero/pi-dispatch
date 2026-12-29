@@ -7,14 +7,15 @@ import {
   NO_DOCTOR_TEXT, NO_WORKER_TEXT, OVERVIEW_LINKS, OVERVIEW_UNREAD_TEXT,
   REGISTRY_UNREAD_TEXT, RUNNING_EMPTY, SPEND_EMPTY,
   STALE_BEATS_TEXT, WAITING_EMPTY, WAITING_UNKNOWN_PROJECT_TEXT, WAITLISTS_CALM, hostSkewText, overviewHeadline,
-  supersededText, overviewTimeline, JOBS_UNREAD_TEXT,
+  supersededText, JOBS_UNREAD_TEXT,
   JOBS_UNREAD_WORDS, NOT_BEATING_WORDS, WAITING_CUT_TEXT, waitingSentence, CAPS_EMPTY_TEXT,
   LAST_SEEN_WORDS, needsItemsOf, needsNotes, needsOf, OLDER_MACHINE_TEXT,
 } from "../src/console/panels/overview.mjs";
 import { BEAT_FRESH_MS, WAIT_BUCKET_WORDS } from "../src/console/panels/common.mjs";
 import { homeFlow, homeRuns, homeWeek, homeYou } from "../src/console/panels/home.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsPanel } from "../src/console/panels/needs.mjs";
-import { FIRST_RUN_CHOICES, FIRST_RUN_WORDS, afterFirstRun, firstRunAsk, firstRunLanes, firstRunNew, firstRunPanel, workUnderWay } from "../src/console/panels/first-run.mjs";
+import { FIRST_RUN_CHOICES, FIRST_RUN_WORDS, afterFirstRun, firstRunMoves, firstRunPick, firstRunTalk, firstRunTask, firstRunWay, workUnderWay } from "../src/console/panels/first-run.mjs";
+import { hoursChart } from "../src/console/panels/timeline-hours.mjs";
 import { FIRST_RUN_SUB } from "../src/console/first-run-words.mjs";
 import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
 import { schedulerRunOf } from "../src/console/kit.mjs";
@@ -41,7 +42,7 @@ const listed = (snap, opts) => draw((view) => needsPanel({ ...view, page: "parke
 const W = NEEDS_WORDS_OF_PAGE;
 /** Whether a card says that nothing waits, in either role's words. */
 const saysClear = (card) => card.includes(W.emptyTitle) || card.includes(W.emptyViewer) || /all clear/i.test(card);
-const SETUP = [firstRunPanel, firstRunNew, firstRunLanes];
+const SETUP = [firstRunWay, firstRunTask, firstRunMoves];
 
 // ---- the frame of the rules -------------------------------------------------------------------------------------------
 
@@ -55,17 +56,17 @@ test("every sentence is plain: no em dash, no emoji, no control byte", () => {
 });
 
 test("no snapshot: the timeline and Home's panels say the one fixed sentence, the setup draws nothing, and the headline says Valkey was not read", () => {
-  for (const render of [overviewTimeline, ...HOME]) assert.ok(draw(render, null).includes(esc(OVERVIEW_UNREAD_TEXT)), render.name);
+  for (const render of [hoursChart, ...HOME]) assert.ok(draw(render, null).includes(esc(OVERVIEW_UNREAD_TEXT)), render.name);
   for (const render of SETUP) assert.equal(draw(render, null), "");
   assert.match(String(overviewHeadline(viewOf(null))), /^Valkey could not be read/);
 });
 
 test("no panel carries inline style, script or a handler, and every one is a card, never a section: the page draws each panel's section", () => {
   for (const role of ["operator", "viewer"]) {
-    for (const render of [overviewTimeline, ...HOME]) {
+    for (const render of [hoursChart, ...HOME]) {
       const out = draw(render, snapshot({ work: CALM.work }), { role });
       assert.doesNotMatch(out, /<script|<style|\sstyle=|\son[a-z]+=|javascript:/i, render.name);
-      assert.match(out, HOME.includes(render) ? /^<div class="wf-card[ "]/ : /^<div class="card">/, render.name);
+      assert.match(out, /^<div class="wf-card[ "]/, render.name);
       assert.doesNotMatch(out, /<section/, render.name);
     }
   }
@@ -100,7 +101,7 @@ test("the headline counts what needs the person, or says All clear, or on a firs
   // A job to fix and no question: the headline names what is to fix.
   assert.equal(String(overviewHeadline(viewOf({ ...calm, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } }))), "Needs you: 1 to fix. 4 jobs running.");
   const fresh = snapshot({ hostBudgets: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, doctor: { hosts: [], more: 0 }, queue: { counts: {}, workers: 0 } });
-  assert.equal(String(overviewHeadline(viewOf(fresh))), FIRST_RUN_SUB, "the WorkFirstRun card's own line (issue #1365)");
+  assert.equal(String(overviewHeadline(viewOf(fresh))), FIRST_RUN_SUB, "the WorkFirstHome card's own line (issue #1721)");
 });
 
 test("the headline says All clear never over the day's failures, refusals, a floor or an unread day; the card says of the requests alone that none waits", () => {
@@ -307,100 +308,6 @@ test("Needs you says that nothing waits only when it is true; a read that failed
   assert.match(lost, /The doctor results could not be read/);
 });
 
-// ---- the timeline ----------------------------------------------------------------------------------------------------
-
-test("the timeline card (the Timeline page's since #1356): rows and zoom as links that keep the rest of the query, the project chips with counts", () => {
-  const out = draw(overviewTimeline, snapshot());
-  // The WorkRunTimeline card's head: the window in UTC, and the runs as a list on the Runs page.
-  assert.match(out, /<h2>Runs, 7 Oct 15:39 to 9 Oct 03:39 UTC<\/h2><span class="end"><a class="link" href="\/runs">Runs as a list<\/a><\/span>/);
-  assert.match(out, /<div class="seg" role="group" aria-label="Rows"><a href="\/timeline" aria-current="page">Project<\/a><a href="\/timeline\?rows=host">Machine<\/a><\/div>/);
-  // 24h is the default (issue #896): its button is the bare page, and the others carry their zoom.
-  assert.match(out, /<div class="seg" role="group" aria-label="Zoom"><a href="\/timeline\?zoom=1h">1h<\/a><a href="\/timeline\?zoom=3h">3h<\/a><a href="\/timeline" aria-current="page">24h<\/a><\/div>/);
-  assert.match(out, /<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project<\/span><a href="\/timeline" aria-current="page">All<b>\d+<\/b><\/a>/);
-  assert.match(out, /<a href="\/timeline\?project=web"><span class="ptag">web<\/span><b>\d+<\/b><\/a>/);
-  assert.match(out, /class="tl-wrap"/);
-  assert.match(out, /class="keyrow"/);
-  const host = draw(overviewTimeline, snapshot(), { query: { rows: "host", zoom: "3h", project: "web" } });
-  // The window in its title, the grouping in its Rows control, and Runs as a list by the chosen project.
-  assert.match(host, /<h2>Runs, [^<]+ UTC<\/h2><span class="end"><a class="link" href="\/runs\?project=web">Runs as a list<\/a>/);
-  assert.match(host, /<a href="\/timeline\?zoom=3h&amp;project=web">Project<\/a><a href="\/timeline\?rows=host&amp;zoom=3h&amp;project=web" aria-current="page">Machine<\/a>/);
-  assert.match(host, /<a href="\/timeline\?rows=host&amp;zoom=3h"( aria-current="page")?>All<b>/);
-  // The default asked for by name is drawn the same and its links leave it out, so one window has one address.
-  const named = draw(overviewTimeline, snapshot(), { query: { rows: "host", zoom: "24h", project: "web" } });
-  assert.match(named, /<a href="\/timeline\?project=web">Project<\/a><a href="\/timeline\?rows=host&amp;project=web" aria-current="page">Machine<\/a>/);
-  assert.match(named, /<a href="\/timeline\?rows=host&amp;project=web" aria-current="page">24h<\/a>/);
-  // A value the page parser would refuse never reaches the timeline (it draws the defaults).
-  const refused = draw(overviewTimeline, snapshot(), { query: { rows: "<x>", zoom: "9y", project: "NOT A PROJECT" } });
-  assert.match(refused, /<h2>Runs, 7 Oct 15:39 to 9 Oct 03:39 UTC<\/h2>/);
-  assert.match(refused, /<a href="\/timeline" aria-current="page">Project<\/a>/);
-});
-
-test("the timeline card (the Timeline page's since #1356): past the chips it draws, All still counts every project, and the rest are said as more", () => {
-  const runs = Array.from({ length: 30 }, (_, i) => ({ ...RUNS[0], jobId: `gh-p${i}`, project: `p${String(i).padStart(2, "0")}` }));
-  const out = draw(overviewTimeline, snapshot({ runsDay: { runs, floor: false, partial: false }, runs: [], active: [], hostBudgets: [], waiting: waitingOf([]), parked: [] }));
-  const chips = out.match(/<a href="\/timeline\?project=p\d\d"><span class="ptag">/g) ?? [];
-  assert.ok(chips.length > 0 && chips.length < 30, `${chips.length} chips drawn`);
-  assert.match(out, /aria-current="page">All<b>30<\/b><\/a>/, "All counts the projects not drawn");
-  assert.match(out, new RegExp(`<button[^>]+data-history-reveal>\\+${30 - chips.length} more</button></div>`), "the omitted projects can be revealed");
-});
-
-test("the timeline card: a day read only to its newest runs says older ones may be missing; a park takes its project from its record", () => {
-  assert.ok(draw(overviewTimeline, snapshot({ runsDay: { runs: RUNS, floor: true, partial: false } })).includes("Only the newest runs are read, so older runs in this window may be missing."));
-  assert.ok(!draw(overviewTimeline, snapshot()).includes("Only the newest runs are read"));
-  // A park older than the day: its record is among the newest runs alone, and its row is that record's project.
-  const old = snapshot({ runsDay: { runs: [], floor: false, partial: false }, runs: [{ jobId: "gh-old", project: "legacy", outcome: "completed", reason: "awaiting-input", endedAt: new Date(NOW - 30 * H).toISOString() }], parked: [{ target: "acme/api#1", kind: "github", jobId: "gh-old", parkedAt: NOW - 30 * H, answered: false, answering: false }], active: [], hostBudgets: [], waiting: waitingOf([]) });
-  assert.match(draw(overviewTimeline, old), /<span class="ptag">legacy<\/span>/);
-});
-
-test("the timeline with each read behind it failed or cut: says which, and its empty sentence only over both reads made whole", () => {
-  const EMPTY_SENTENCE = "No run in this window, and nothing in line.";
-  // Runs on record, none in the window (the first run's checklist would stand in for the overview otherwise).
-  const whole = { active: [], hostBudgets: [], parked: [], runsDay: { runs: [], floor: false, partial: false }, waiting: waitingOf([]) };
-  assert.ok(draw(overviewTimeline, snapshot(whole)).includes(EMPTY_SENTENCE), "both read whole, and nothing in either");
-  const cases = [
-    [{ runsDay: null }, "The run history could not be read, so only what runs and waits is drawn."],
-    [{ runsDay: { runs: [], floor: false, partial: true } }, "Some run records could not be read, so runs in this window may be missing."],
-    [{ waiting: { unreachable: true } }, "The waiting jobs could not be read."],
-    [{ waiting: undefined }, "The waiting jobs could not be read."],
-    [{ waiting: waitingOf([], { truncated: true, queuesCut: 3 }) }, "Not every waiting job was read, so jobs in line may be missing here."],
-  ];
-  for (const [over, said] of cases) {
-    for (const role of ["operator", "viewer"]) {
-      const out = draw(overviewTimeline, snapshot({ ...whole, ...over }), { role });
-      assert.ok(!out.includes(EMPTY_SENTENCE) && out.includes(said), `${JSON.stringify(over)}, ${role}`);
-    }
-  }
-  // A read not made whole is said beside what was drawn, too.
-  assert.ok(draw(overviewTimeline, snapshot({ runsDay: { runs: RUNS, floor: false, partial: true } })).includes("Some run records could not be read"));
-  // One cut sentence, `WAITING_CUT_TEXT`, for any cut read (at the queue bound, or a queue read in part), in the same
-  // words in the timeline and on the System page (console-system.test.mjs).
-  assert.equal(WAITING_CUT_TEXT, "Not every waiting job was read, so jobs in line may be missing here.");
-  for (const extra of [{ truncated: true, queuesCut: 3 }, { truncated: true, queuesCut: 0, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: true }] }]) {
-    for (const rows of [[], [WAITING[3]]]) {
-      const snap = snapshot({ ...whole, waiting: waitingOf(rows, extra) });
-      assert.equal(draw(overviewTimeline, snap).split(`<p class="card__sub">${WAITING_CUT_TEXT}</p>`).length, 2, `once, ${JSON.stringify(extra)}, ${rows.length} found`);
-    }
-  }
-});
-
-test("the timeline reads no hold's label or answers, so a viewer's carries none of a wait check's profiles", () => {
-  const held = row({ jobId: "gh-h1", bucket: "check", why: "wait-after", known: true, project: "web", trigger: 2, untilAt: NOW + H, dueAt: NOW + H, held: { since: NOW - M, label: "after x + secret-profile-label", checks: 2, after: null, answers: [{ profile: "secret-profile-name", answer: "hold", at: NOW - M }] } });
-  for (const role of ["viewer", "operator"]) {
-    const out = draw(overviewTimeline, snapshot({ waiting: waitingOf([held]) }), { role });
-    assert.ok(out.includes("gh-h1"), `${role}: the held job is drawn`);
-    assert.ok(!out.includes("secret-profile"), `${role}: no profile name or hold label on the timeline`);
-  }
-});
-
-test("the timeline shows every role a reason this console has no words for as recorded, never as no reason", () => {
-  for (const role of ["operator", "viewer"]) {
-    // The job alone in line, so the lanes draw it whatever else waits.
-    const out = draw(overviewTimeline, snapshot({ waiting: waitingOf([WAITING.find((r) => r.jobId === "gh-ee05")]) }), { role });
-    assert.ok(out.includes("gh-ee05: brand-new-why, no explanation yet"), `${role}: the pill's title names the reason recorded`);
-    assert.ok(!/gh-ee05: no reason was recorded/.test(out), role);
-  }
-});
-
 test("a scheduler's run is named by its trigger and its run time wherever a row draws its id, the raw id in its title", () => {
   const id = `repeat:hourly-sync:${at(15, 0)}`;
   assert.deepEqual(schedulerRunOf(id), { scheduler: "hourly-sync", at: at(15, 0) });
@@ -469,7 +376,7 @@ test("hostSkewText: a host's clock against this console's, both ways, only past 
 const fresh = (over = {}) => snapshot({ hostBudgets: [], active: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 0, queues: 1, fleetDegraded: null }, doctor: { hosts: [{ name: "build3", at: NOW - 2 * M, ageMs: 2 * M, counts: { ok: 2, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)" }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 }, ...over });
 
 test("first run (#1365): its panels stand for Home's, and give way as soon as a run is on record", () => {
-  assert.equal(draw(overviewTimeline, fresh()), "");
+  assert.match(String(hoursChart({ ...viewOf(fresh()), page: "timeline" })), /<h2>What ran, what runs, and what is next<\/h2>/, "the Timeline page is a page of its own, and stands there from the start");
   for (const render of HOME) assert.equal(draw(afterFirstRun(render), fresh()), "", render.name);
   for (const render of SETUP) assert.notEqual(draw(render, fresh()), "", render.name);
   const ran = fresh({ work: CALM.work, runs: [{ jobId: "gh-1", outcome: "completed", endedAt: new Date(NOW - 5 * 86_400_000).toISOString() }] });
@@ -478,28 +385,29 @@ test("first run (#1365): its panels stand for Home's, and give way as soon as a 
   // The first task shows in the lanes while it runs or waits, before any run is on record.
   const going = fresh({ work: CALM.work, active: [snapshot().active[0]] });
   assert.notEqual(draw(afterFirstRun(homeFlow, workUnderWay), going), "");
-  assert.match(draw(firstRunPanel, going), /Your first task is under way/);
+  assert.match(draw(firstRunWay, going), /Your first task is under way/);
   assert.equal(draw(afterFirstRun(homeFlow, workUnderWay), fresh({ waiting: waitingOf([]), parked: [] })), "");
 });
 
 test("first run: what is left of the first step in doctor's own words, one primary, and Setup where each has its button", () => {
-  const out = draw(firstRunPanel, fresh());
-  assert.match(out, /<h2>Three steps to your first finished task<\/h2><span class="wf-card__sub">0 of 3 done<\/span>/);
-  assert.match(out, /<li class="wf-setup__s wf-setup__s--now" aria-current="step"><span class="wf-setup__n">1<\/span><div><b>Connect where the work lives<\/b>/);
-  for (const title of ["Start a worker", "Start the egress proxy", "A model"]) assert.ok(out.includes(`<b>${title}</b>`), title);
+  const out = draw(firstRunWay, fresh());
+  assert.match(out, /<h2>Three steps to your first finished task<\/h2>/);
+  assert.match(out, /Connect your work/);
+  assert.equal(draw(firstRunPick, fresh()), "", "nothing to choose before a worker could run it");
+  for (const title of ["Start a worker", "Start the egress proxy", "A model"]) assert.ok(out.includes(title), title);
   assert.ok(!out.includes("GitHub, or another forge"), "a forge no automation needs yet is not what stands in the way");
   assert.match(out, /<a class="btn btn--primary" href="\/setup">/);
   assert.equal((out.match(/btn--primary/g) ?? []).length, 1, "one primary");
-  assert.ok(!out.includes("data-action="), "nothing to choose before a worker could run it");
+  assert.ok(!out.includes("data-action="));
   assert.ok(!out.includes("redis://") && !out.includes("6379"), "no address");
 });
 
 test("first run: a viewer reads the steps with no button, form or command; a read-only operator is told why", () => {
-  const viewer = draw(firstRunPanel, fresh(), { role: "viewer" });
+  const viewer = draw(firstRunWay, fresh(), { role: "viewer" });
   for (const absent of ['class="btn', "data-action=", 'class="cmd"', "<a "]) assert.ok(!viewer.includes(absent), absent);
   assert.ok(viewer.includes(FIRST_RUN_WORDS.watch));
-  assert.equal(draw(firstRunNew, fresh(), { role: "viewer" }), "");
-  const ro = draw(firstRunPanel, fresh(), { readOnly: true });
+  for (const render of [firstRunTask, firstRunPick, firstRunTalk]) assert.equal(draw(render, fresh(), { role: "viewer" }), "", render.name);
+  const ro = draw(firstRunWay, fresh(), { readOnly: true });
   assert.ok(ro.includes(FIRST_RUN_WORDS.readOnly) && !ro.includes("data-action=") && !ro.includes("btn"));
 });
 
@@ -511,12 +419,12 @@ test("first run: each choice is one part of a starter this release ships, and ev
     const required = [...doc.parts.filter((p) => !p.optional).map((p) => p.key), ...Object.entries(doc.residents ?? {}).filter(([, r]) => !r.optional).map(([k]) => k)];
     assert.deepEqual([...c.leaveOut].sort(), required.filter((k) => k !== c.part).sort(), c.starter);
     const cap = Number(doc.parts.find((p) => p.key === c.part).trigger.run.maxCostUsd);
-    assert.ok(c.text.some((t) => typeof t === "string" && t.includes(`At most $${cap.toFixed(2)} a run`)), `${c.starter}: its cost a run is the starter's own`);
+    assert.equal(c.usd, cap, `${c.starter}: its cost a run is the starter's own`);
   }
 });
 
 test("first run: the Assistant is asked where it is on, switched on where a model is there, and told what it needs where none is", () => {
-  const ask = (fleetChat, providerKeys = null, options = {}) => { const v = viewOf(fresh(), options); return String(firstRunAsk({ ...v, data: { ...v.data, fleetChat, setup: { providerKeys } } })); };
+  const ask = (fleetChat, providerKeys = null, options = {}) => { const v = viewOf(fresh(), options); return String(firstRunTalk({ ...v, data: { ...v.data, fleetChat, setup: { providerKeys } } })); };
   assert.match(ask({ state: { state: "running" } }), /data-chat-say-field="wfr-say"/);
   assert.match(ask({ state: { state: "none" } }), /The Assistant needs a model first/);
   assert.match(ask({ state: { state: "none" } }, { rows: [{ provider: "anthropic", status: "configured", present: true }] }), /data-action="fleet-chat-declare"/);

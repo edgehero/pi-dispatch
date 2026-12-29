@@ -686,8 +686,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (!isFinite(ms) || now === null) return;
     now += clockAhead;
     var form = el.getAttribute("data-time") || "ago";
-    // Issue #1362: this browser may ask for exact times everywhere.
-    if (timesExact) form = "exact";
+    // Issue #1362: this browser may ask for exact times everywhere. How long something waits stays a length.
+    if (timesExact && form !== "wait") form = "exact";
     var text = timeWords(form, ms, now, false);
     // An instant to come is no age: it is written whole.
     if (text === null) text = timeWords("exact", ms, now, false);
@@ -1056,7 +1056,7 @@ export const CONSOLE_SCRIPT = `"use strict";
     var here = own(OLD_PAGE_ANCHORS, location.pathname) ? OLD_PAGE_ANCHORS[location.pathname] : null;
     var to = here && own(here, id) ? here[id] : own(OLD_PANEL_ANCHORS, id) ? OLD_PANEL_ANCHORS[id] : null;
     // A list names the places it may be at, by the page's state: the first the page draws.
-    if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at); })[0] || null;
+    if (Array.isArray(to)) to = to.filter(function (at) { return !emptyOrGone(at.replace(/^#/, "")); })[0] || null;
     if (to && to.charAt(0) === "/") { location.replace(to.replace("?#", (location.search || "?") + "#")); return; }
     if (to && to.charAt(0) === "#") to = to.slice(1);
     var target = to ? document.getElementById(to) : null;
@@ -1085,6 +1085,11 @@ export const CONSOLE_SCRIPT = `"use strict";
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () {
     try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
     try { openNamedPart(); } catch (e) { /* the stylesheet opens it, until an update */ }
+  });
+  // Issue #1721: the same link pressed again changes no address, so nothing above hears it: a line the reader closed opens again.
+  document.addEventListener("click", function (ev) {
+    var link = ev.target && typeof ev.target.closest === "function" ? ev.target.closest("a") : null;
+    if (link && location.hash.length > 1 && link.getAttribute("href") === location.hash) { try { openNamedFold(); } catch (e) { /* the fold stays closed */ } }
   });
   // ---- issue #1193: a subscription's sign-in from the browser ----
   // Each [data-login-box] starts its connection's login on the console's host, then reads its frames every 2 s: the
@@ -2137,7 +2142,7 @@ ${FIT_JS}
   // Explicit data-live-hold opts native GET pickers into the same rule without giving them filterbar styling.
   var HELD_FORMS = "form[data-action], form.filterbar, form[data-live-hold]";
   function inUse(panel) {
-    if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
+    if (panel.id === "p-wrtc-rest" && historyUi && historyUi.held()) return true;
     if (slot && (!slot.hidden || slotQuiet) && slotOwner === panel) return true;
     // A fold marked data-live-fold holds buttons and nothing a person types (issue #1360, the System page's): the swap keeps
     // it open (foldsIn), so an open one holds nothing back. Nor does what a To do's step holds (issue #1743), which stands open as it is
@@ -2207,7 +2212,7 @@ ${FIT_JS}
       // connection status must not overwrite it when question/tail slots are refilled after another panel swap.
       if (el.id === "p-transcript") tstate = null;
       try { enableAnswererControls(el); enableConfigControls(el); } catch (e) { /* actions remain disabled if they cannot be armed */ }
-      if (el.id === "p-wrt-chart" && historyUi) historyUi.init();
+      if (el.id === "p-wrtc-rest" && historyUi) historyUi.init();
       try { setInit(el); } catch (e) { /* the set's questions stand one after another */ }
       try { localTimes(el); } catch (e) { /* the swapped panel's times stay UTC */ }
       try { copyButtons(el); } catch (e) { /* the swapped panel's Copy buttons stay hidden */ }
@@ -5898,7 +5903,7 @@ ${FIT_JS}
       if (!el || !el.hasAttribute("data-panel")) return;
       connected();
       unnote("retry");
-      if (msg.id === "p-wrt-chart" && historyUi && historyUi.updateMarkup) { historyUi.updateMarkup(msg.html); return; }
+      if (msg.id === "p-wrtc-rest" && historyUi && historyUi.updateMarkup) { historyUi.updateMarkup(msg.html); return; }
       // Waits without the held note: inserting it would move the very thing being pressed.
       if (pressed && typeof el.contains === "function" && el.contains(pressed)) pending[el.id] = msg.html;
       else if (inUse(el)) hold(el, msg.html);
@@ -6369,7 +6374,7 @@ ${FIT_JS}
     filterTranscript();
   }
   var historyUi = null;
-  function legacyHistory() { return (${historyBrowser.toString()})({ document: document, location: location, history: history, fetch: typeof fetch === "function" ? fetch : null, render: function (markup) { swapPanel(document.getElementById("p-wrt-chart"), markup); }, zooms: ${JSON.stringify(TIMELINE_ZOOMS)}, time: (${timelineLocalTime.toString()}), localTimes: localTimes, personHeader: PERSON_HEADER, person: pagePerson, onAuth: function () { probe(); } }); }
+  function legacyHistory() { return (${historyBrowser.toString()})({ document: document, location: location, history: history, fetch: typeof fetch === "function" ? fetch : null, render: function (markup) { swapPanel(document.getElementById("p-wrtc-rest"), markup); }, zooms: ${JSON.stringify(TIMELINE_ZOOMS)}, time: (${timelineLocalTime.toString()}), localTimes: localTimes, personHeader: PERSON_HEADER, person: pagePerson, onAuth: function () { probe(); } }); }
   // Issue #1191: the fleet chat docked on every page (chat-dock.mjs): its mode on the page's class and the dock, kept in
   // a cookie that names this person (read by the server as it draws the next page), and its script loaded once the dock
   // is open. Escape over the page returns an overlay to the sidebar; the top bar's button opens and closes it.
@@ -6585,9 +6590,11 @@ ${FIT_JS}
       document.head.appendChild(chatJs);
     }
   }
-  // Issue #1356: the run timeline is the Timeline page's (the overview's until then).
-  if (page === "timeline") {
-    var timelinePanel = document.getElementById("p-wrt-chart");
+  // Issue #1721: the browser of every run that is kept stands behind A time of your own on the Timeline page, and loads the first time that is
+  // opened: its library is large, and most who open the page read the chart above it. One a person had open is open again after a reload.
+  function mountRunTimeline() {
+    if (historyUi) return;
+    var timelinePanel = document.getElementById("p-wrtc-rest");
     if (timelinePanel && timelinePanel.querySelector("[data-timeline-seed]") && typeof ResizeObserver === "function") {
       var latestTimeline = null;
       historyUi = { held: function () { return true; }, init: function () {}, updateMarkup: function (markup) { latestTimeline = markup; } };
@@ -6604,6 +6611,13 @@ ${FIT_JS}
       };
       document.head.appendChild(timelineCss);
     } else historyUi = legacyHistory();
+  }
+  if (page === "timeline" && typeof document.addEventListener === "function") {
+    // A fold's toggle does not bubble, and a swap of the panel draws the fold anew, so it is heard on its way down.
+    document.addEventListener("toggle", function (ev) { if (ev.target && ev.target.id === "hr-own" && ev.target.hasAttribute("open")) mountRunTimeline(); }, true);
+    var ownFold = document.querySelector('details[id="hr-own"]');
+    if (ownFold && history.state && history.state.runTimeline) ownFold.open = true;
+    if (ownFold && ownFold.hasAttribute("open")) mountRunTimeline();
   }
   // Issue #1355: on a phone a page's views are one row that scrolls, so the open one is brought into it: a project has five,
   // and its last two stood past the edge with nothing to say where the reader is. The row alone moves, never the page.

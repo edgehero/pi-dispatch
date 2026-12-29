@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { FIRST_RUN_CAP_USD, FIRST_RUN_CHOICES, FIRST_RUN_WORDS, firstRunPanel, firstRunSteps, isFirstRun, needsWaiting } from "../src/console/panels/first-run.mjs";
+import { FIRST_RUN_CAP_USD, FIRST_RUN_CHOICES, FIRST_RUN_WORDS, firstRunMoves, firstRunPick, firstRunSteps, firstRunWay, isFirstRun, needsWaiting } from "../src/console/panels/first-run.mjs";
 import { OLD_PAGE_ANCHORS } from "../src/console/addresses.mjs";
 import { PAGES, loadPageData, pagePanels, panelIds } from "../src/console/pages.mjs";
 import { createStarterActions } from "../src/starter-apply.mjs";
@@ -16,6 +16,9 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 /** Home's first run (issue #1365): what its one form asks, taken from the page through the real script to the real starter planner. */
 
 const PERSON = { surface: "console", role: "operator", name: "ops" };
+
+/** The steps and what pi may do on its own, as they stand on the page. */
+const firstRunPanel = (view) => `${firstRunWay(view)}${firstRunPick(view)}`;
 
 /** The body the page posts with these boxes ticked. */
 const asked = (picks, fields = {}) => trapGlobalFetch(async () => {
@@ -73,14 +76,14 @@ test("the choice the page ticks itself is one, and what it says each may cost is
   assert.equal((out.match(/type="checkbox"[^>]* checked/g) ?? []).length, 1);
   assert.ok(out.indexOf(FIRST_RUN_WORDS.limit) > 0);
   for (const c of FIRST_RUN_CHOICES) assert.ok(out.includes(c.title), c.title);
-  assert.ok(out.includes('href="/spend/models/edit">choose both</a>'), "a starter is refused until a strong and a cheap model are chosen, so the way there stands beside it");
+  assert.ok(out.includes('href="/spend/models/edit">strong and cheap</a>'), "a starter is refused until a strong and a cheap model are chosen, so the way there stands beside it");
 });
 
 test("the choices are an operator's on a console that takes changes: anyone else reads the step alone", () => {
   assert.match(draw(firstRunPanel, firstRunConnected()), /data-action="starter-apply"/);
   for (const who of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) {
     const out = draw(firstRunPanel, firstRunConnected(), who);
-    assert.ok(out.includes("Choose what pi may do on its own"), JSON.stringify(who));
+    assert.ok(out.includes("Choose what pi may do"), JSON.stringify(who));
     assert.ok(!/<form|<input|<button/.test(out), JSON.stringify(who));
   }
 });
@@ -89,18 +92,20 @@ test("the three steps move on by what stands in the deployment, never by a visit
   const at = (over) => firstRunSteps(viewOf({ ...firstRunConnected(), ...over }));
   assert.deepEqual([at({}).done, at({}).now], [[true, false, false], 1], "connected: choose is next");
   assert.deepEqual([at({ hostBudgets: [], queue: { workers: 0 } }).done, at({ hostBudgets: [], queue: { workers: 0 } }).now], [[false, false, false], 0], "no worker: connect is next");
-  assert.match(draw(firstRunPanel, firstRunConnected()), /1 of 3 done/);
+  const steps = (snap) => [...draw(firstRunWay, snap).matchAll(/class="sp__s(?: sp__s--(\w+))?"/g)].map((m) => m[1] ?? "done");
+  assert.deepEqual(steps(firstRunConnected()), ["done", "now", "to"]);
   // Nothing says where the work lives yet: the step stays open with both ways, and the choices stand open too, since a folder's or a
   // forge's automation answers it.
   assert.deepEqual([at({ hostBudgets: firstRunUnplaced().hostBudgets }).done, at({ hostBudgets: firstRunUnplaced().hostBudgets }).now], [[false, false, false], 0]);
   const open = draw(firstRunPanel, firstRunUnplaced());
-  for (const said of [FIRST_RUN_WORDS.connectFolder, 'href="/setup#p-wsu-github"', "Use a folder", 'data-action="starter-apply"', "0 of 3 done"]) assert.ok(open.includes(said), said);
+  for (const said of [FIRST_RUN_WORDS.connectFolder, 'href="/setup#su-github"', "Use a folder", 'data-action="starter-apply"']) assert.ok(open.includes(said), said);
   const folder = { index: 0, type: "cron", id: "tidy", name: "Tidy" };
   assert.deepEqual(at({ hostBudgets: firstRunUnplaced().hostBudgets, triggers: { triggers: [folder] } }).done, [true, true, false], "a folder's automation is a place too");
   // Chosen, and nothing ran yet: the first task is next, and Home stays the first run's until a run is on record.
   const chosen = firstRunSteps(viewOf(firstRunChosen()));
   assert.deepEqual([chosen.done, chosen.now], [[true, true, false], 2]);
-  assert.match(draw(firstRunPanel, firstRunChosen()), /2 of 3 done/);
+  assert.deepEqual(steps(firstRunChosen()), ["done", "done", "now"]);
+  assert.equal(draw(firstRunPick, firstRunChosen()), "", "what stands is not asked again");
   assert.equal(isFirstRun(viewOf({ ...firstRunChosen(), runs: [{ jobId: "gh-1" }] })), false);
 });
 
@@ -145,11 +150,12 @@ test("the live hub's load, which is no one person's, keeps the Assistant on Home
   const deps = { fleet: { snapshot: async () => firstRunConnected() }, now: () => at, deployment: { folder: "acme" }, fleetChat: { state: async () => { asked += 1; return { running: false, state: "none" }; }, conversations: async () => [] }, setup: async () => { read += 1; return { enabled: true, actions: [], providerKeys: inventory }; } };
   const panel = async (name, who) => {
     const data = await loadPageData(name, {}, deps, who);
-    return (await pagePanels(name, { query: {}, session: { name: "rob", role: "operator" }, data, readOnly: false })).find((p) => p.id === (name === "setup" ? "p-wsu-ask" : "p-wfr-ask")).html;
+    return (await pagePanels(name, { query: {}, session: { name: "rob", role: "operator" }, data, readOnly: false })).find((p) => p.id === (name === "setup" ? "p-wsuc-rest" : "p-wfrc-talk")).html;
   };
+  const ASKED = { overview: /Or tell pi what you work on/, setup: /id="su-ask"/ };
   for (const name of ["overview", "setup"]) {
     const drawn = await panel(name, { role: "operator", person: "rob" });
-    assert.match(drawn, /Rather talk it through\?/, name);
+    assert.match(drawn, ASKED[name], name);
     assert.equal(await panel(name, { live: true }), drawn, `${name}: a live update draws what the page held`);
   }
   [asked, read] = [0, 0];
@@ -161,22 +167,25 @@ test("the live hub's load, which is no one person's, keeps the Assistant on Home
   assert.equal(await panel("overview", { live: true }), before);
   assert.ok((await loadPageData("overview", {}, deps, { live: true })).setup, "the models it knew a moment ago");
   deps.fleetChat.state = async () => { throw new Error("no"); };
-  for (const name of ["overview", "setup"]) assert.match(await panel(name, { live: true }), /Rather talk it through\?/, name);
+  for (const name of ["overview", "setup"]) assert.match(await panel(name, { live: true }), ASKED[name], name);
   deps.fleetChat.state = async () => ({ running: false, state: "unknown" }); // what it answers where the triggers file cannot be read
-  for (const name of ["overview", "setup"]) assert.match(await panel(name, { live: true }), /Rather talk it through\?/, name);
+  for (const name of ["overview", "setup"]) assert.match(await panel(name, { live: true }), ASKED[name], name);
   assert.equal(await panel("overview", { role: "operator", person: "rob" }), "");
   Object.assign(deps, { setup }); deps.fleetChat.state = state; asked = 2;
   assert.equal((await loadPageData("overview", {}, deps, { role: "viewer", live: true })).fleetChat, undefined);
   assert.equal((await loadPageData("setup", {}, deps, { role: "viewer", live: true })).fleetChat?.state ?? null, null);
   assert.equal(asked, 2, "a load only viewers see asks for no state");
 });
+/** The lines under The rest of it on Set up, which open by their id. */
+const FOLDS = new Set(["su-services", "su-first", "su-github", "su-ask"]);
 test("an old link into Setup or Home's first run lands on a panel that stands there", () => {
   for (const page of ["setup", "overview"]) {
     const moved = OLD_PAGE_ANCHORS[PAGES[page].path];
     assert.ok(Object.keys(moved).length > 0, page);
     for (const [old, now] of Object.entries(moved)) {
       assert.ok(!panelIds(page).includes(old), `${page}: ${old} is gone`);
-      assert.ok(panelIds(page).includes(now.slice(1)), `${page}: ${old} lands on ${now}`);
+      // A list names the places by the page's state (#1721): each of them stands there in one.
+      for (const at of [now].flat()) assert.ok(panelIds(page).includes(at.slice(1)) || FOLDS.has(at.slice(1)), `${page}: ${old} lands on ${at}`);
     }
   }
 });

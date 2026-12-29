@@ -4479,8 +4479,8 @@ passes are bounded (the bullet above); the session and fork-source turns are as 
   Viewers see states; agents receive the existing safe machine projection. A read-only operator sees commands
   without mutations. Shared panels name the deployment's last folder and the session's role, never Valkey's
   address or one person's name. A private action preview may name the local account whose service it changes.
-- **Two pages, one judgement (AMENDED 2026-12-26, #1365)**: `panels/setup.mjs` draws Setup (`p-wsu-*`) and `panels/first-run.mjs` Home before the
-  first task (`p-wfr-*`), both from `firstRunState` and `setupState`, so a step cannot read done on one and open on the other. Home keeps every
+- **Two pages, one judgement (AMENDED 2026-12-26, #1365)**: `panels/setup.mjs` draws Setup (`p-wsuc-*` since 2026-12-28, #1721) and `panels/first-run.mjs` Home before the
+  first task (`p-wfrc-*`), both from `firstRunState` and `setupState`, so a step cannot read done on one and open on the other. Home keeps every
   panel of both states in the page and leaves those of the other state empty, so the live stream turns a first run into Home without a reload.
   Since 2026-12-27 (#1651) a first run ends for good with the first run that ends (`everRan`), not only while its record is kept.
   Several starters are one plan of the starters' planner, not one after another: a second preview would be judged against files the first one changed.
@@ -20077,7 +20077,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     an age (`timeHtml`), an instant whole (`exactTimeHtml`: schedules, deadlines, logs, audit rows, a window's ends), the
     clock with its day where that is not today (`clockHtml`: after "at" and "since", a story, a lane's card, a run's own three
     times, which as ages all read "4h ago"), the clock alone on a line that stands under its day (`hourHtml`: the audit
-    log's lines, #1722); a wait as a duration went with the last page that drew one (#1708); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
+    log's lines, #1722) and a wait as a duration (`waitHtml`, drawn by Home > Timeline since #1721); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
     read before it is understood, and whoever scans a list asks how long ago (the owner's decision of 9 Dec).
     WHY A WEEKDAY AND A CLOCK within the last 7 days, where the sample cards once drew "3 days ago": ten runs of one day
     would all have read the same. WHY HOURS UP TO TWELVE past midnight: at 00:50 a run of 23:50 was an hour ago.
@@ -21095,6 +21095,15 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     keeping the timeline on the overview beside a link (Home's card shows a week, not the timeline); a 404 for the old
     query (it would break every saved view); marking the card Built before its chart's marks are (the timeline library
     draws its own bars and glyphs, which the card replaces).
+  - **Home > Timeline is hours a server draws (AMENDED 2026-12-28, #1721).** `../hours.mjs` turns the snapshot's parts and an
+    instant into rows, lines and positions, and `panels/timeline-hours.mjs` draws the four parts of the WorkRunTimelineCalm card. Everything that is chosen is in the address,
+    so the chart needs no script and a link opens the same one. The interactive library stays, behind A time of your own (`#hr-own`),
+    and loads at the first opening: `mountRunTimeline` in the page's script hears the line's `toggle` on its way down, since that event does not bubble and a live
+    update draws the line anew. Coming back from a run finds the browser's state in the history entry and opens the line again.
+    The titles are read by `workTitles` for operators alone, never for the fleet chat. ONE LIST OF WHAT WAS NOT READ: the page's
+    sentences and the live pill (`PAGE_UNREAD.timeline`) ask the same facts, and hours that ended before now ask nothing of what runs or waits now.
+    REJECTED: dropping the library (its history back to the oldest record, its keys and its touch panning have no other place); drawing the calm
+    chart with it (a large script before the first bar, and nothing without it); a bar a person can drag.
   - **The System holding page (AMENDED 2026-12-12, #1356).** The owner decided on 11 Dec that the overview's machinery
     moves as it is to `/system` until #1360 builds System from its card, so Home can lead with work. The page reuses the
     overview's renderers and page stylesheet, and `overviewPanel` skips its first-run blank there, since the machinery is
@@ -30209,3 +30218,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1743, a To do's step holds the thing itself) | **`DES-TASK-DRAFT` AMENDED**: the steps of an open To do are a draft on the same ways, why it reads so little, and why they go into the request itself. |
 | 2026-12-29 (#1708, Projects and a project's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "Projects and a project's Overview". **`DES-SKILLS-PAGE` AMENDED**: what a skill does, in the words of its own description. |
 | 2026-12-29 (#1768, the width check in two halves) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that CI makes its runs in two parts on two runners, since one run took 42 of its 44 minutes. **UNCHANGED, checked**: every page, width, theme and sign-in it measures, both controls in every lane, its deadline and its four lanes. |
+| 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |

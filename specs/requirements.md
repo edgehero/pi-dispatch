@@ -4141,7 +4141,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   item with no record, draws nothing. Tests: `admin/test/work-view.test.mjs`, the panel goldens `run-work.operator`,
   `run-work-unmeasured.viewer` and `run-work-unread.operator`, `admin/test/console-ledger.test.mjs` (WorkRunCalm).
 - **AMENDED 2026-12-12 (#1356), the run timeline's own page**: the overview's run timeline shall be a live,
-  viewer-readable page of its own, `/timeline`, in Home's section, in the WorkRunTimeline card's words: the card's line
+  viewer-readable page of its own, `/timeline`, in Home's section, in the words of the card it then had (WorkRunTimeline, taken over by #1721's bullet below): the card's line
   under its title, titled with its window in UTC, rows by project or machine, 1h, 3h and 24h, Earlier, Later, Zoom in,
   Zoom out, Now and Expand, project chips, a project by name, a window from 1 hour to 4 weeks, Runs as a list, and a
   run's preview on hover or focus whose spend, for a run under way, is shown when the run ends. The card's chart marks
@@ -4150,6 +4150,15 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`rows`, `zoom`, `project`, `anchor`) shall answer 308 to it with the query kept; the overview takes no query, and its
   Spend today card links to the page. Tests: `admin/test/console-pages.test.mjs`, `admin/test/console-server.test.mjs` (the
   308, signed in and out).
+- **AMENDED 2026-12-28 (#1721), Home > Timeline from its calm card**: `/timeline` shall be the WorkRunTimelineCalm card: the hours with a bar
+  for each run and its task's title on it, a row a project or a machine (`p-wrtc-chart`); the bar a person picked, with its steps and
+  the ways to its task and its run (`p-wrtc-one`); why the next ones wait (`p-wrtc-wait`); and The rest of it (`p-wrtc-rest`), with one project alone, the browser of
+  every run that is kept behind A time of your own, and each run on its own line. The lengths are 1h, 3h, 24h and 7 days (`?zoom=7d`). The chart is the
+  server's, works without the script, and is chosen by the address alone. A title is an operator's: a viewer and an agent read a task's number.
+  A row draws a few lines and counts the rest, at most eight rows are drawn, the most pressing ones, and the others counted, and a read that failed or was cut (the day's runs, the
+  older ones, what runs, waits or is held, the titles) shall be said on the page and mark its live pill, never drawn as an empty
+  hour. The browser's library loads when its line is first opened. Tests: `admin/test/console-hours.test.mjs`,
+  `admin/test/console-timeline-library.test.mjs`, `admin/test/console-ledger.test.mjs`, `.github/scripts/console-timeline-browser.mjs`.
 - **AMENDED 2026-12-12 (#1356), the System holding page**: the overview's machinery, In line (`p-waiting`), Running
   (`p-active`), the caps (`p-caps`), Waitlists (`p-waitlists`) and the hosts with the kill switch (`p-hosts`), shall
   be drawn on a live page of its own, `/system`, viewer-readable, with the same renderers, ids, actions and banners it
@@ -14508,10 +14517,12 @@ What a person answered on a task stays settled for its later runs and reviews (i
   sample, a successful process spawn or an audit intent. The page shall explain unsupported or unsafe steps.
 - **Traces to**: `DES-BROWSER-FIRST-RUN-SETUP`, `INT-CONSOLE-SETUP-HOST`, `REQ-DEPLOYMENT-BOOTSTRAP`,
   `REQ-CONSOLE-SECURITY`, `REQ-OPERATOR-CONSOLE-SCREENS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `OQ-054`.
-- **The two pages in the one layout (AMENDED 2026-12-26, #1365)**: `/setup` shall be the WorkSetup card (`p-wsu-list`, `p-wsu-services`,
-  `p-wsu-model`, `p-wsu-first`, `p-wsu-viewer`, `p-wsu-github`, `p-wsu-ask`) and Home before the first task the WorkFirstRun card
-  (`p-wfr-steps`, `p-wfr-new`, `p-wfr-lanes`, `p-wfr-ask`). Where an acceptance below names the SetupScreen or JourneySetup card, these two and their
+- **The two pages in the one layout (AMENDED 2026-12-26, #1365)**: `/setup` shall be the WorkSetupSteps card (`p-wsuc-*`) and Home before the first task the WorkFirstHome card
+  (`p-wfrc-*`), which took the first two cards' place (AMENDED 2026-12-28, #1721). Where an acceptance below names the SetupScreen or JourneySetup card, these two and their
   ledgers stand in its place.
+  - Setup shall lead with one step, the first that is not done, and give that one alone the filled button; the others that are not done stand
+    after it, and what is done after those. The services, doctor, a first automation, the GitHub App and the terminal's commands shall
+    each be behind one line, and stay reachable by every address and anchor they had (#1721).
   - Home's three steps shall be judged from the same eight steps as Setup's list, and never from a click, and stand until a run is
     on record. It shall also end for a deployment with a machine and an automation where a question, a goal's decision or a task past In progress waits or could not be read, or that keeps an
     always-on automation other than the Assistant, and Home's Needs you shall stand beside the steps whenever anything else waits for a person or could not be
@@ -18481,3 +18492,5 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-29 (#1743, a To do's step holds the thing itself) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: each step of a To do is done from where it is read, and Ask pi for the steps. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: a To do's steps from the WorkTodo card. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `over`, a reminder at a time, `steps-draft` and `steps-draft-stop`. |
 | 2026-12-29 (#1708, Projects and a project's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the bullets "The list" and "The Overview" REWRITTEN from the WorkProjectsCalm and WorkProjectCalm cards, with `/projects/new`; "Knowledge", "a project's Progress" and "a project's Skills" AMENDED from theirs. `REQ-PROJECT-PROGRESS`, `REQ-PROJECT-KNOWLEDGE` and `REQ-CONSOLE-SECURITY` are UNCHANGED, checked: each reader gets what it got, and what a skill does is an operator's as the rest of its file. |
 | 2026-12-29 (#1768, the width check in two halves) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the width check has a job of its own, in two parts, and the required check passes only where the suite, the browsers and both parts did. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: that job, and what a part measures. Nothing is measured less. |
+| 2026-12-28 (#1721, Home > Timeline from its calm card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: `/timeline` is the WorkRunTimelineCalm card, a bar a run with its task's title, a length of 7 days, the picked bar, why the next ones wait, and the browser of every run behind A time of your own. |
+| 2026-12-28 (#1721, a calmer Set up and first Home) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: the two pages are the WorkSetupSteps and WorkFirstHome cards; Setup leads with one next step, and the services, doctor, a first automation, the GitHub App and the terminal's commands are each behind one line. |

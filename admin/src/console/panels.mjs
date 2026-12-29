@@ -38,9 +38,8 @@ export {
   NO_WORKER_TEXT, STALE_BEATS_TEXT, REGISTRY_UNREAD_TEXT, COUNT_WINDOWS_UTC_TEXT, OVERVIEW_UNREAD_TEXT,
   NEEDS_EMPTY, WAITING_EMPTY, RUNNING_EMPTY, SPEND_EMPTY, HOSTS_EMPTY, WAITLISTS_CALM,
   FREE_SLOT_TEXT, HOST_NO_EXPIRY_TEXT, NO_DOCTOR_TEXT, SPEND_HOURS_TEXT, OVERVIEW_LINKS,
-  hostSkewText, waitingSentence, overviewHeadline, TIMELINE_HEADLINE,
-  spendTodayFacts, needsNotes,
-  overviewTimeline
+  hostSkewText, waitingSentence, overviewHeadline,
+  spendTodayFacts, needsNotes
 } from "./panels/overview.mjs";
 export { SYSTEM_WORDS, WAITLIST_ROWS_MAX, systemAll, systemHead, systemHeadline, systemHealth, systemLimits, systemLine, systemLook, systemMachines, systemNext, systemNow, systemQueues, systemRest } from "./panels/system.mjs";
 export { runsAll, runsAsks, runsDay, runsDelivered, runsFind, runsItems, runsList, runsRest, runsTable, RUNS_UNREADABLE, RUNS_HOST_UNREADABLE, RUNS_MIRROR_OFF, RUNS_MIRROR_DEGRADED, RUNS_EMPTY, RUNS_WINDOW_TEXT, runsTruncatedText, runsSourceText } from "./panels/runs.mjs";

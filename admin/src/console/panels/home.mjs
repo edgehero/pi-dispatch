@@ -410,7 +410,7 @@ export const homeRuns = homePanel(HOME_WORDS.runsTitle, (s, view) => {
   const projects = projectsByJob(s);
   const parked = (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ ...p, project: typeof p?.project === "string" ? p.project : projects.get(p?.jobId) ?? null }));
   const model = timelineModel({ now: view.now, zoom, rows: "project", runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked });
-  // The Timeline page's read rule (`overviewTimeline`): each read that was not whole says so, and the quiet line only over a
+  // The Timeline page's read rule (`hours.mjs`): each read that was not whole says so, and the quiet line only over a
   // run history, a waiting read and the running jobs all read whole.
   const runsRead = s.runsDay !== null && typeof s.runsDay === "object" && Array.isArray(s.runsDay.runs);
   const runsWhole = runsRead && s.runsDay.partial !== true;

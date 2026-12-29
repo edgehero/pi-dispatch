@@ -8,6 +8,7 @@ import { setupState, setupFacts, SETUP_ACTIONS, SETUP_REASON_TEXT } from "../src
 import { TRIGGER_RECIPES } from "../src/trigger-recipes.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { runConsoleScript, parseDocument, trapGlobalFetch } from "./helpers/script-dom.mjs";
+import { nextStepOf } from "../src/console/panels/setup.mjs";
 import { planTriggerAdd } from "../src/write-plans.mjs";
 import { writeTriggers } from "../src/read-model.mjs";
 
@@ -27,16 +28,16 @@ test("setup GET reads only safe facts once, remains a direct destination and ren
   assert.equal(returnPathOf("/setup"), "/setup");
   assert.ok(parsePageQuery("setup", "command=whoami").refusal);
   const { ctx, page } = await draw({ snapshot: { ...setupSnapshot(), runs: [{ jobId: "gh-existing" }] } });
-  assert.match(page, /Getting ready/);
+  assert.match(page, /Do this next/);
   for (const panel of await pagePanels("setup", ctx)) assert.ok(page.includes(panel.html), `initial/live ${panel.id} use identical markup`);
   assert.ok(data.setup.actions.includes("setup-worker-start"));
 });
 
 test("the forge step's button goes where that forge is set up: GitHub's App only where an automation is on GitHub, or none is yet", async () => {
   const row = async (...forges) => { const s = setupSnapshot(); s.triggers = { triggers: forges.map((forge, index) => ({ index, type: "label", forge, name: "Fix" })) }; return parseDocument((await draw({ snapshot: s })).page).querySelector('[data-setup-step="forge"]').innerHTML; };
-  for (const forges of [[], ["github"], ["forgejo", "github"]]) assert.match(await row(...forges), /href="#p-wsu-github"/, forges.join());
+  for (const forges of [[], ["github"], ["forgejo", "github"]]) assert.match(await row(...forges), /href="#su-github"/, forges.join());
   const own = await row("forgejo");
-  assert.match(own, /href="\/settings\/connections"/); assert.doesNotMatch(own, /p-wsu-github/);
+  assert.match(own, /href="\/settings\/connections"/); assert.doesNotMatch(own, /su-github/);
 });
 
 test("setup role/read-only projections withhold mutation fields, names and endpoint addresses", async () => {
@@ -142,4 +143,42 @@ test("doctor failures and uncertain effects remain visible even beside already-r
   assert.match(got.page, /<b>Doctor<\/b> <small role="status">Outcome unknown/);
   assert.match(got.page, /data-setup-step="worker"[^]*?<small role="status">Partly applied/);
   assert.match(got.page, /Inspect the host before retrying|Inspect its effects before retrying/);
+});
+
+test("the next step is one the console could read, before one it could not (#1721)", () => {
+  const unread = { id: "worker", state: "todo", unread: true }, read = { id: "provider", state: "todo" };
+  assert.equal(nextStepOf([unread, read]), read);
+  assert.equal(nextStepOf([unread, { id: "token", state: "ready" }]), unread, "and that one where nothing else is left");
+  assert.equal(nextStepOf([{ id: "token", state: "ready" }]), null);
+});
+
+test("Services and doctor stay live while they are open; the line a person types an App's name in does not (#1721)", async () => {
+  const doc = parseDocument((await draw()).page), live = (id) => doc.getElementById(id).hasAttribute("data-live-fold");
+  assert.deepEqual(["su-services", "su-doctor", "su-github"].map(live), [true, true, false]);
+  for (const id of ["su-services", "su-doctor"]) assert.equal(doc.getElementById(id).querySelectorAll("input[type=text], textarea, select").length, 0, `${id} has nothing a person types`);
+});
+
+test("who looks along reads when doctor last ran, and no way to run it (#1721)", async () => {
+  const { page } = await draw({ role: "viewer" });
+  assert.match(page.replace(/<[^>]+>/g, ""), /DoctorIt last ran on build3/);
+  assert.ok(!page.includes("su-doctor"));
+});
+
+test("a step's button opens its line again after a person closed it, though the address is the same (#1721)", async () => {
+  const { page } = await draw(), dom = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/setup#su-first" });
+  const fold = dom.document.getElementById("su-first"), link = dom.document.querySelectorAll("a").find((a) => a.getAttribute("href") === "#su-first");
+  assert.ok(fold && link);
+  dom.hash("#su-first");
+  assert.equal(Boolean(fold.open), true);
+  fold.open = false;
+  link.click();
+  assert.equal(Boolean(fold.open), true);
+});
+
+test("a link to where an App is made leads to the App under way, where that line has given it its place (#1721)", () => {
+  const html = readFileSync(new URL("./fixtures/console/panels/setup-github-written.operator.html", import.meta.url), "utf8");
+  for (const id of ["su-github", "p-wsu-github", "p-setup-github"]) {
+    const dom = runConsoleScript(CONSOLE_SCRIPT, html, { url: `/setup#${id}` });
+    assert.equal(dom.location.hash, "#p-wsuc-app", id);
+  }
 });

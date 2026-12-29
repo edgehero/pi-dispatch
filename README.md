@@ -99,8 +99,8 @@ network rules, your provider key and a first trigger. Your key goes in here, nev
 it gets a label, tidy every night, or answer a comment.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-setup-dark.png?v=2026-12-12.3">
-  <img src="docs/images/console/console-setup.png?v=2026-12-12.3" alt="The setup page: each step of a new deployment marked ready, starting, not yet or to do, with a button for the next action and recipes for a first trigger">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-setup-dark.png?v=2026-12-29">
+  <img src="docs/images/console/console-setup.png?v=2026-12-29" alt="The setup page: how far the setup is, the one step to do next with its button, the steps that are left under it, and what is ready beside them">
 </picture>
 
 <details>

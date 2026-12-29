@@ -63,7 +63,7 @@ function gridPage() {
   const cancel = actForm("cancel-queued", { hidden: [["jobId", "gh-2"], ["queue", "jobs"]], label: "Cancel" });
   const hostPause = actForm("queue-pause", { hidden: [["queue", "pi-jobs@build3"]], label: "Pause build3" });
   const row = html`<div class="cards-4" data-slot-after>${card("p-needs", retry)}${card("p-waiting", cancel)}${card("p-active", "")}${card("p-spend", "")}</div>`;
-  const columns = html`<div class="cols"><div class="stack">${card("p-wrt-chart", "")}</div><div class="stack">${card("p-hosts", hostPause)}</div></div>`;
+  const columns = html`<div class="cols"><div class="stack">${card("p-wrtc-chart", "")}</div><div class="stack">${card("p-hosts", hostPause)}</div></div>`;
   const nested = html`<div class="cols" data-slot-after><div class="cards-4" data-slot-after>${card("p-inner", actForm("fleet-pause", { label: "Pause everything" }))}</div></div>`;
   const ctx = { session: OPERATOR, readOnly: false, data: { parkedCount: 0, now: NOW }, query: {}, theme: null, maxStreams: 4 };
   return String(page({ title: "pi-dispatch console: Overview", name: "overview", body: shellHtml("overview", ctx, html`${row}${columns}${nested}`), live: "overview", query: "" }));
@@ -2640,15 +2640,15 @@ async function setupPreview(w, action) {
 
 stateTest("setup live refresh arms the replaced controls so a real preview can reach Confirm", async () => {
   const w = await bootSetup();
-  const original = w.document.getElementById("p-wsu-services").innerHTML;
-  w.streams[0].emit("panel", { id: "p-wsu-services", html: original });
+  const original = w.document.getElementById("p-wsuc-rest").innerHTML;
+  w.streams[0].emit("panel", { id: "p-wsuc-rest", html: original });
   const form = formOf(w, "setup-worker-install");
   assert.ok(form);
   assert.equal(form.querySelector("button").disabled, false);
   // A form to fill in is drawn disabled for a browser without the script, and armed again in every panel the stream replaces.
-  const filled = w.document.getElementById("p-wsu-viewer");
-  w.streams[0].emit("panel", { id: "p-wsu-viewer", html: filled.innerHTML.replace("<fieldset data-config-controls>", "<fieldset data-config-controls disabled>") });
-  const fields = w.document.getElementById("p-wsu-viewer").querySelectorAll("[data-config-controls]");
+  const filled = w.document.getElementById("p-wsuc-look");
+  w.streams[0].emit("panel", { id: "p-wsuc-look", html: filled.innerHTML.replace("<fieldset data-config-controls>", "<fieldset data-config-controls disabled>") });
+  const fields = w.document.getElementById("p-wsuc-look").querySelectorAll("[data-config-controls]");
   assert.ok(fields.length > 0);
   for (const set of fields) assert.equal(set.disabled, false);
   await setupPreview(w, "setup-worker-install");

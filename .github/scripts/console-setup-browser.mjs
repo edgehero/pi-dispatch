@@ -93,7 +93,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
         await navigate("/setup");
-        const painted = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(sheet=>sheet.href?.endsWith('/static/console.css')&&sheet.cssRules.length>100),segments:document.querySelectorAll('#p-wsu-list .su-s').length,forms:document.querySelectorAll('[data-action^="setup-"]').length,labels:[...document.querySelectorAll('#p-wsu-list .su-s b')].map(el=>el.innerText),csp:window.__setupCsp};})()`);
+        const painted = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(sheet=>sheet.href?.endsWith('/static/console.css')&&sheet.cssRules.length>100),segments:document.querySelectorAll('[data-setup-step]').length,forms:document.querySelectorAll('[data-action^="setup-"]').length,labels:[...document.querySelectorAll('[data-setup-step] h3, [data-setup-step] b')].map(el=>el.innerText),csp:window.__setupCsp};})()`);
         assert.equal(painted.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(painted.fonts, "loaded"); assert.match(painted.font, /system-ui|Arial|Segoe UI/); assert.equal(painted.css, true); assert.equal(painted.segments, 8); assert.deepEqual(painted.csp, []);
         const fits = widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width);
         assert.equal(fits.ok, true, `${stage}: complete page content must fit: ${JSON.stringify(fits)}`);
@@ -101,10 +101,10 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
         else {
           assert.ok(painted.forms > 0); assert.ok(painted.labels.some(label => label.includes("worker")));
           // Issue #1265: the GitHub App's card, its two forms (the jobs' App and the merge identity's) and setup github folded.
-          assert.equal(await evaluate("document.querySelectorAll('#p-wsu-github form[data-action=\"github-app-create\"]').length"), 2);
-          assert.equal(await evaluate("[...document.querySelectorAll('#p-wsu-github details.fallback code')].some(code=>code.textContent.startsWith('pi-dispatch setup github'))"), true);
+          assert.equal(await evaluate("document.querySelectorAll('#su-github form[data-action=\"github-app-create\"]').length"), 2);
+          assert.equal(await evaluate("[...document.querySelectorAll('#su-github details.fallback code')].some(code=>code.textContent.startsWith('pi-dispatch setup github'))"), true);
           // Issue #1365: a viewer's invitation is made here too, by Access's own form.
-          assert.equal(await evaluate("document.querySelectorAll('#p-wsu-viewer [data-action=\"setup-viewer-add\"]').length"), 1);
+          assert.equal(await evaluate("document.querySelectorAll('#p-wsuc-look [data-action=\"setup-viewer-add\"]').length"), 1);
         }
         paints.push({ role, theme, width, ...painted });
         if ([375, 1024, 1440].includes(width)) await capture(`setup-${role}-${theme}-${width}`);
@@ -125,8 +125,8 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     assert.equal(await evaluate("window.__setupInjected"), false);
     await navigate("/setup");
     stage = "worker preview/confirm and evidence";
-    await until("document.querySelector('#p-wsu-list [data-action=setup-worker-start] button')&&!document.querySelector('#p-wsu-list [data-action=setup-worker-start] button').disabled");
-    await click('#p-wsu-list [data-action="setup-worker-start"] button[type=submit]');
+    await until("document.querySelector('[data-setup-step=worker] [data-action=setup-worker-start] button')&&!document.querySelector('[data-setup-step=worker] [data-action=setup-worker-start] button').disabled");
+    await click('[data-setup-step=worker] [data-action="setup-worker-start"] button[type=submit]');
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(fixture.effects.length, 0, "preview never starts a worker");
     assert.match(await whole(), /manual|queued|reserve/i);
@@ -134,21 +134,21 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
     assert.deepEqual(fixture.effects, ["setup-worker-start"]);
     await navigate("/setup");
-    await until("document.querySelector('#p-wsu-list [data-setup-step=worker]')?.dataset.state==='starting'");
+    await until("document.querySelector('[data-setup-step=worker]')?.dataset.state==='starting'");
     for (const theme of ["light", "dark"]) for (const width of [375, 1024, 1440]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate("/setup");
-      await until("document.querySelector('#p-wsu-list [data-setup-step=worker]')?.dataset.state==='starting'");
-      assert.equal(await evaluate("document.querySelectorAll('#p-wsu-list [data-state=starting]').length"), 1, "one step is starting");
-      assert.match(await evaluate("document.querySelector('#p-wsu-list .wf-card__sub').innerText"), /of 8 ready, 1 starting/);
+      await until("document.querySelector('[data-setup-step=worker]')?.dataset.state==='starting'");
+      assert.equal(await evaluate("document.querySelectorAll('[data-setup-step][data-state=starting]').length"), 1, "one step is starting");
+      assert.match(await evaluate("document.querySelector('#p-wsuc-next .wf-card__sub').innerText"), /of 8 ready, 1 starting/);
       assert.equal(await evaluate("document.querySelectorAll('[data-action=setup-worker-start]').length"), 0, "Starting renders the progress state, not the idle start controls");
-      assert.match(await evaluate("document.querySelector('#p-wsu-list [data-setup-step=worker]').innerText"), /Starting: Waiting for a fresh heartbeat/);
+      assert.match(await evaluate("document.querySelector('[data-setup-step=worker]').innerText"), /Starting: Waiting for a fresh heartbeat/);
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
       await capture(`setup-starting-${theme}-${width}`);
     }
     fixture.readyWorker(); await fixture.refresh();
-    await until("document.querySelector('#p-wsu-list [data-setup-step=worker]').dataset.state==='ready'");
+    await until("document.querySelector('[data-setup-step=worker]').dataset.state==='ready'");
     stage = "private key channel";
     const key = "sk-browser-private-canary-774";
     await navigate("/settings/connections");
@@ -278,7 +278,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await capture(`provider-special-guides-${theme}-${width}`, "#p-provider-keys");
     }
     stage = "trigger recipe navigation and edit";
-    await navigate("/setup"); await click('a[href="/automation/triggers/new?recipe=comment-answer"]');
+    await navigate("/setup"); await click("#su-first > summary"); await click('#su-first a[href="/automation/triggers/new?recipe=comment-answer"]');
     await until("location.search==='?recipe=comment-answer'");
     assert.equal(await evaluate("document.querySelector('form[data-structured=trigger] [name=kind]').value"), "comment");
     assert.equal(await evaluate("document.querySelector('[data-trigger-kind=comment] [name=phrase]').value"), "@pi");
@@ -337,12 +337,12 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await login("operator"); await tab.send("Emulation.setScriptExecutionDisabled", { value: true }); await navigate("/setup");
     assert.equal(await evaluate("(()=>{const fields=[...document.querySelectorAll('form[data-action] fieldset')];return fields.length>0&&fields.every(fieldset=>fieldset.disabled)})()"), true);
     const effectsBefore = fixture.effects.length;
-    await click("#p-wsu-list details.fallback summary");
-    assert.equal(await evaluate("document.querySelector('#p-wsu-list details.fallback').open"), true, "terminal disclosure works without script");
-    await evaluate("document.querySelector('#p-wsu-list details.fallback summary').focus()");
+    await click("#su-terminal > summary");
+    assert.equal(await evaluate("document.querySelector('#su-terminal').open"), true, "terminal disclosure works without script");
+    await evaluate("document.querySelector('#su-terminal > summary').focus()");
     await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r", unmodifiedText: "\r" });
     await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
-    await until("!document.querySelector('#p-wsu-list details.fallback').open");
+    await until("!document.querySelector('#su-terminal').open");
     assert.equal(fixture.effects.length, effectsBefore);
     await capture("setup-no-javascript");
     for (const width of [375, 1440]) {
@@ -369,8 +369,8 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate("/setup");
       assert.equal(await evaluate("document.querySelectorAll('[data-action^=setup-], [data-action^=github-app-]').length"), 0);
-      assert.match(await evaluate("document.querySelector('#p-wsu-list').innerText"), /read-only/);
-      assert.match(await evaluate("document.querySelector('#p-wsu-github').innerText"), /read-only, so it creates no GitHub App/);
+      assert.match(await evaluate("document.querySelector('#p-wsuc-next').innerText"), /read-only/);
+      assert.match(await evaluate("document.querySelector('#su-github').textContent"), /read-only, so it creates no GitHub App/);
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
       paints.push({ role: "read-only", theme, width });
       await capture(`setup-readonly-${theme}-${width}`);

@@ -12,7 +12,7 @@ Cards:
 - WorkNewTask: New task: a sentence, pi's draft, and what happens when you create it.
 - WorkAssistant: the assistant beside the board: what is going on, and an automation from a sentence.
 - WorkSystem: System: is the factory healthy, and what it is doing, for when you want the machinery.
-- WorkFirstRun: Home before the first task: three steps.
+- WorkFirstRun: taken over by WorkFirstHome (#1721), which draws what its lines open from it. Home before the first task: three steps.
 
 The sample is the December story the roadmap cards draw: the billing launch on 15 Jan, exports across api, web and
 billing. The shell is drawn here (wshell): pulse's bar stays the built console's until #1352 is decided."""
@@ -1299,7 +1299,7 @@ def home_page():
         state_tile(None, "Decisions on a read-only console", "The question, why it is asked and what it unblocks. No choice and no button."),
         state_tile(None, "On a read-only console", "No Retry, Resume, Answer, choices, Start the proxy, Unpin, Write the task, pi suggests&#39; buttons or Not now; every Open stays."),
         state_tile("fix", "Not read", "Valkey did not answer: the greeting, the strip, the badge and Needs you say what they could not read, never 0; Always on says Not known; agent writes could not be verified from this console host&#39;s audit log, which is not a zero."),
-        state_tile(None, "First run", "Until a job has run, Home leads with setting up (WorkFirstRun), its panels under it."),
+        state_tile(None, "First run", "Until a job has run, Home leads with setting up (WorkFirstHome), its panels under it."),
         state_tile(None, "No always-on automation", "Always on is not drawn at all."),
         state_tile(None, "Today", "Last 7 days&#39; Today: what was paid by UTC hour, $15.04 of $25.00 on OpenRouter, 60% of the cap. Plan use is not dollars and is not in it.", today_svg()),
         state_tile("ready", "A council settled something", "Councils settled 2 requests in the last 24 hours, with nobody asked: api#118, api#120. One line under Needs you, which leads to Settled there; it is drawn only where a council decides."),
@@ -2115,8 +2115,8 @@ MAP_PAGES = [
     ("Home", "/", [], "Home", "WorkHomeCalm"),
     ("Goals", "/goals", [], "Goals", "WorkGoals"),
     ("Goal", "/goals/:id", [], "Goals &gt; one goal", "WorkGoalPage"),
-    ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetup"),
-    ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimeline"),
+    ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetupSteps"),
+    ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimelineCalm"),
     ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkTasksCalm"),
     ("New task", "/tasks/new", [], "Tasks &gt; New task", "WorkNewTaskCalm, WorkGoalTasksCalm"),
     ("Task", "/tasks/:item", [], "Tasks &gt; a task", "WorkTaskCalm"),
@@ -2547,23 +2547,6 @@ README = {
 **Added for #1242.** The mandate changed from the chat, from the carry-over list.
 
 {FIX} Trigger 13 is sample data.
-""",
-"WorkFirstRun": f"""Home before the first task: three steps to a first finished task, how a task moves, and the assistant to do it with.
-
-**Built by #1365, part of #1352**, on Home until the first task ran. As built: more than one choice may be ticked, and all of them stand in one preview with every file; the form asks the forge and the repository, since a starter needs both; and no starter sorts new issues yet, so *Triage new issues* stands as *Answer questions with a label*. A viewer reads the steps with no button. A deployment that already keeps an automation always on has chosen, so its Home is Home.
-
-**How a person uses it.**
-- **Three steps**: connect where the work lives (done: GitHub, with the App made in the browser, #1265; GitLab, Forgejo, Azure DevOps or a plain folder work too), choose what pi may do on its own (one starter or more), give pi its first task. These steps replace the four setup pages (#1267).
-- **How a task moves**: the six lanes, one line each.
-- **Rather talk it through?** The assistant suggests what pi should do from how the person works.
-
-**Panels.** `p-wfr-steps`, `p-wfr-new`, `p-wfr-lanes`, `p-wfr-ask`.
-
-**The server provides.** Setup's state (#1193): the queue, the workers and doctor's results; the starters this release ships; whether the Assistant is on.
-
-**Why it works this way.** A new person sees the three things to do, in order, and what will happen after.
-
-{FIX}
 """,
 }
 

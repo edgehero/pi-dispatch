@@ -1,0 +1,24 @@
+{
+  "card": "WorkRunTimelineCalm",
+  "pr": 1721,
+  "words": "00f46422d058f44c1074beab210706580951ecbe6996e9bce38c5e60956603a4",
+  "elements": [
+    {"el":"p-wrtc-chart","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursChart","golden":["panels/hours-titles.operator","panels/hours-titles.viewer","panels/hours-many.operator","panels/hours-week.operator"],"shows":"What ran, what runs, and what is next"},
+    {"el":"p-wrtc-one","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursOne","golden":["panels/hours-titles.operator","panels/hours-titles.viewer"],"shows":"the bar you picked"},
+    {"el":"p-wrtc-wait","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursWait","golden":["panels/hours-titles.operator","panels/hours-titles.viewer"],"shows":"Why the next ones wait"},
+    {"el":"p-wrtc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/timeline-hours.mjs#hoursRest","golden":["panels/hours-titles.operator","panels/hours-titles.viewer"],"shows":"The rest of it"},
+    {"el":"p-wrtc-xall","kind":"panel","status":"new","as":"p-wrtc-rest","source":"admin/src/console/panels/timeline-hours.mjs#hoursRest","golden":["panels/hours-titles.operator"],"shows":["id=\"hr-own\"","data-rt-action=\"retry\"","Zoom in"],"reason":"Every control of the old timeline, behind A time of your own."},
+    {"el":"p-wrtc-xhover","kind":"panel","status":"illustrative","reason":"The run's preview the page's script draws on hover in a time of your own (timeline-client.mjs preview); no server render draws it."},
+    {"el":"p-wrtc-xstates","kind":"panel","status":"illustrative","reason":"The card's demo of the states around the chart; the console says each where it applies in p-wrtc-chart (below)."},
+    {"el":"The chart has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line","kind":"readme","status":"new","panel":"p-wrtc-chart","source":"admin/src/console/hours.mjs#hoursHtml","golden":["panels/hours-titles.operator"],"shows":["Date format for exports","Cache the export list",">Project<",">Machine<"],"reason":"A title is an operator's: everyone else reads the task's number."},
+    {"el":"The bar you picked opens under it, with its steps","kind":"readme","status":"new","panel":"p-wrtc-one","source":"admin/src/console/panels/timeline-hours.mjs#hoursOne","golden":["panels/hours-titles.operator"],"shows":["Reproduce","Open the task","Open run"]},
+    {"el":"Why the next ones wait: one line each","kind":"readme","status":"new","panel":"p-wrtc-wait","source":"admin/src/console/panels/timeline-hours.mjs#hoursWait","golden":["panels/hours-titles.operator"],"shows":["Chained after Export limit","build3 has no free job slot","Attempt 2 of 3 at","Held until"]},
+    {"el":"Earlier, Later and Now move it. A person who wants a list has Runs as a list","kind":"readme","status":"new","panel":"p-wrtc-chart","source":"admin/src/console/panels/timeline-hours.mjs#hoursChart","golden":["panels/hours-titles.operator"],"shows":[">Earlier<",">Now<",">7 days<","href=\"/runs\"","Runs as a list"]},
+    {"el":"Carried over: one project alone, a time of your own, and each run on its own line","kind":"readme","status":"new","panel":"p-wrtc-rest","source":"admin/src/console/panels/timeline-hours.mjs#hoursRest","golden":["panels/hours-titles.operator"],"shows":["One project alone","web has 7 of the 15 runs","A time of your own","Each run on its own line","Browse retained history"]},
+    {"el":"Carried over: a source that could not be read, and an empty window","kind":"readme","status":"new","panel":"p-wrtc-chart","source":"admin/src/console/panels/timeline-hours.mjs#HOURS_WORDS","golden":["panels/hours-past.operator"],"shows":"runs may be missing here"},
+    {"el":"Carried over: what a viewer sees: every bar, reference, project, machine, outcome and time; no titles","kind":"readme","status":"new","panel":"p-wrtc-chart","source":"admin/src/console/panels/timeline-hours.mjs#hoursChart","golden":["panels/hours-titles.viewer"],"shows":["web#412","needs a person"]},
+    {"el":"The day's runs, what runs, waits and asks","kind":"provides","status":"real","source":"admin/src/console/hours.mjs#hoursModel"},
+    {"el":"Older runs from each machine's history for a day or 7","kind":"provides","status":"new","source":"admin/src/console/timeline-window.mjs#makeWindowReader"},
+    {"el":"The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan","kind":"sample","status":"illustrative","reason":"Sample data of the design; the goldens draw a deployment of their own."}
+  ]
+}

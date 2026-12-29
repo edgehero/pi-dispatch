@@ -265,7 +265,7 @@ const SANS_WIDE_PX = 12;
 /** `SANS_CLASSES` as a table of the printable ASCII characters, by code. */
 const SANS_ASCII = Object.freeze(Array.from({ length: 0x7f }, (_, code) => SANS_CLASSES.find(([re]) => re.test(String.fromCharCode(code)))?.[1] ?? SANS_WIDE_PX));
 /** A sans sub line's estimated width, px (`SANS_CLASSES`). */
-function sansPx(s) {
+export function sansPx(s) {
   let w = 0;
   for (let k = 0; k < s.length; k += 1) w += SANS_ASCII[s.charCodeAt(k)] ?? SANS_WIDE_PX;
   return w;
@@ -663,12 +663,12 @@ function chipsOf(items, filter) {
 }
 
 /**
- * The rows of a grouping, by key in name order, the keyless row last: at most `TIMELINE_ROWS_MAX`, the rest counted in
- * `rowsMore`. Only the rows drawn gather their items, labels and repositories.
+ * The rows of a grouping, by key in name order, the keyless row last: at most `max`, the most pressing ones, the rest
+ * counted in `rowsMore`. Only the rows drawn gather their items, labels and repositories.
  */
-function groupRows(items, by) {
+export function groupRows(items, by, max = TIMELINE_ROWS_MAX) {
   const keyOf = (i) => (by === "project" ? i.project : i.host);
-  const { kept, cut } = keptKeys(statsBy(items, keyOf), TIMELINE_ROWS_MAX);
+  const { kept, cut } = keptKeys(statsBy(items, keyOf), max);
   const gathered = new Map(kept.map((key) => [key, []]));
   for (const i of items) gathered.get(keyOf(i))?.push(i);
   const rowsMore = { rows: cut.keys, items: cut.n };

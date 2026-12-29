@@ -43,6 +43,7 @@ import { MARKS_DRAW } from "./marks-goldens.mjs";
 import { ROADMAP_DRAW } from "./roadmap-goldens.mjs";
 import { ROADMAP_UPDATE_DRAW } from "./roadmap-update-goldens.mjs";
 import { TIMELINE_DRAW } from "./timeline-goldens.mjs";
+import { HOURS_DRAW } from "./hours-goldens.mjs";
 import { SKILLS_DRAW } from "./skills-goldens.mjs";
 import { WATCH_DRAW, drawWatch } from "./watch-goldens.mjs";
 import { watchStoreFixture } from "./watch-fixture.mjs";
@@ -1011,7 +1012,7 @@ const CALM = Object.freeze({
 });
 
 /**
- * A deployment before its first job (WorkSetup and WorkFirstRun): read, with no run on record and no trigger. `doctor` is the
+ * A deployment before its first job (WorkSetupSteps and WorkFirstHome): read, with no run on record and no trigger. `doctor` is the
  * hosts' published doctor runs (none: nothing has run doctor yet).
  */
 /** The overview's snapshot and its calm day, for a test that draws the overview's panels over a changed read. */
@@ -2088,6 +2089,7 @@ const DRAW = {
   ...ROADMAP_UPDATE_DRAW,
   // Issue #1363: Projects > Timeline, the WorkTimeline card, in its states.
   ...TIMELINE_DRAW,
+  ...HOURS_DRAW,
   ...SKILLS_DRAW,
   // Issue #1359: Watch and a rule's board in their other states (the WorkWatchCalm card).
   ...WATCH_DRAW,
@@ -2571,7 +2573,7 @@ const DRAW = {
   "setup-nothing-ready.operator": async () => overviewLive(firstRun()),
   "setup-partial.operator": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR)),
   "setup-partial.viewer": async () => overviewLive(firstRun(SETUP_PARTIAL_DOCTOR), { session: VIEWER }),
-  // Issue #1365, the WorkFirstRun card's own moment: a worker, a model and the proxy are there, and no automation yet.
+  // Issue #1365, the WorkFirstHome card's own moment: a worker, a model and the proxy are there, and no automation yet.
   "setup-connected.operator": async () => overviewLive(firstRunConnected(), { fleetChat: { state: async () => ({ state: "running" }) } }),
   "setup-unplaced.operator": async () => overviewLive(firstRunUnplaced()),
   "setup-chosen.operator": async () => overviewLive(firstRunChosen()),
