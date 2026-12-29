@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
+import { watchStoreFixture } from "./watch-fixture.mjs";
 import { dispatchersDocument, dispatchersFixture, RELEASE_FINDING, startsDocument, startsFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
 
-// Issue #1359: Learning, the WorkWatchLearn card's dispatchers, in the states the card names beside the three pages the page harness
+// Issue #1359: Learning, the WorkWatchCalm card's dispatchers, in the states the card names beside the three pages the page harness
 // draws: each through the page's own loader and the console's own read (`makeDispatchersService`) over the card's day, so a golden
 // says what the read would answer.
 
@@ -14,12 +15,13 @@ const MIN = 60_000;
 const H = 60 * MIN;
 const at = (hh, mm) => Date.UTC(new Date(NOW).getUTCFullYear(), new Date(NOW).getUTCMonth(), new Date(NOW).getUTCDate(), hh, mm);
 
-/** The dispatchers page at `qs` over `fixture` (a `dispatchersFixture` answer), for `role`, on a console that takes changes unless `readOnly`. */
+/** Watch, which lists every dispatcher (`qs` empty), or one dispatcher's page at `qs`, over `fixture` (a `dispatchersFixture` answer), for `role`, on a console that takes changes unless `readOnly`. */
 export async function drawDispatchers(qs, fixture = dispatchersFixture(NOW), { role = "operator", readOnly = false } = {}) {
-  const parsed = parsePageQuery("dispatchers", new URLSearchParams(qs));
+  const name = qs === "" ? "watch" : "dispatchers";
+  const parsed = parsePageQuery(name, new URLSearchParams(qs));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData("dispatchers", parsed.query, { dispatchers: fixture.service, now: () => NOW }, { role, ...(readOnly ? { readOnly } : {}) });
-  const result = await renderPage("dispatchers", { query: parsed.query, session: role === "operator" ? OPERATOR : role === "agent" ? AGENT : VIEWER, data, readOnly });
+  const data = await loadPageData(name, parsed.query, { dispatchers: fixture.service, ...(name === "watch" ? { watch: watchStoreFixture(NOW) } : {}), now: () => NOW }, { role, ...(readOnly ? { readOnly } : {}) });
+  const result = await renderPage(name, { query: parsed.query, session: role === "operator" ? OPERATOR : role === "agent" ? AGENT : VIEWER, data, readOnly });
   assert.equal(result.status, 200);
   return String(result.html);
 }

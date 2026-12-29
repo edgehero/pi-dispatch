@@ -46,11 +46,11 @@ export const AUTOMATION_ADDRESSES_BEFORE_1534 = Object.freeze([
   [`/automation/watch/board?rule=shop-5xx&finding=${FINDING}`, "watch-board"],
   ["/watch/board?rule=shop-5xx", "watch-board"],
   [`/watch/board?rule=shop-5xx&finding=${FINDING}`, "watch-board"],
-  // Every dispatcher, one in shadow, and one workflow of a dispatcher in steps.
-  ["/automation/dispatchers", "dispatchers"],
+  // Every dispatcher (a part of Watch since #1711), one in shadow, and one workflow of a dispatcher in steps.
+  ["/automation/dispatchers", "watch"],
   ["/automation/dispatchers?id=infra-dispatch", "dispatchers"],
   [`/automation/dispatchers?id=release-steps&wf=${WORKFLOW}`, "dispatchers"],
-  ["/dispatchers", "dispatchers"],
+  ["/dispatchers", "watch"],
   ["/dispatchers?id=infra-dispatch", "dispatchers"],
   [`/dispatchers?id=release-steps&wf=${WORKFLOW}`, "dispatchers"],
   // The residents, and one with a question drawn whole or a message drawn whole (its Messages tab since #1359).
@@ -73,3 +73,14 @@ export const AUTOMATION_ADDRESSES_BEFORE_1534 = Object.freeze([
   ["/insights/flows", "automation-map"],
   ["/insights/flows?range=7d&view=map&select=0", "automation-map"],
 ]);
+
+/**
+ * Issue #1711: the panels Automations > Map, Check an event and Watch drew before their calm cards, by the page that drew each, and
+ * what took its part there. A viewer's panel of Watch, a rule's board and a dispatcher had one id on three pages, so each page moves its
+ * own (`OLD_PAGE_ANCHORS`).
+ */
+export const OLD_AUTOMATION_PANELS = Object.freeze({
+  "automation-map": Object.freeze({ "p-wfm-find": "p-wfmc-look", "p-wfm-not": "p-wfmc-look", "p-wfm-key": "p-wfmc-map", "p-wfm-list": "p-wfmc-map", "p-wfm-map": "p-wfmc-map", "p-wfm-selected": "p-wfmc-map", "p-wfm-viewer": "p-wfmc-map" }),
+  "trigger-check": Object.freeze({ "p-wec-form": "p-wecc-form", "p-wec-viewer": "p-wecc-form", "p-wec-result": "p-wecc-then", "p-wec-meet": "p-wecc-then", "p-wec-others": "p-wecc-others", "p-wec-never": "p-wecc-never", "p-wec-checks": "p-wecc-rest", "p-wec-file": "p-wecc-rest" }),
+  "watch": Object.freeze({ "p-wwl-findings": "p-wwc-found", "p-wwl-rules": "p-wwc-rules", "p-wwl-sources": "p-wwc-rules", "p-wwl-count": "p-wwc-disp", "p-wwl-each": "p-wwc-disp", "p-wwl-today": "p-wwc-rest", "p-wwl-meet": "p-wwc-rest" }),
+});

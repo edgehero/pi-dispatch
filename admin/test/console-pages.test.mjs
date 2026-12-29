@@ -282,11 +282,12 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.match(first["insights.viewer"].html, /<summary>[^]{0,200}Each day in numbers/, "and every day is written out for a keyboard and a phone");
   // Each view is assembled independently; the graph and flow estimate moved off Spend.
   assert.doesNotMatch(first["insights.viewer"].html, /id="graph-nodes"/);
-  // Issue #1359: the map is Automations > Map, drawn in the design system's marks with no hidden list of chips.
-  assert.match(first["automation-map.viewer"].html, /class="fmap__svg"/);
+  // Issue #1711: the map is Automations > Map, a line a rule by its folder, and the drawing opens from its link.
+  assert.match(first["automation-map.viewer"].html, /class="fm-g"/);
+  assert.doesNotMatch(first["automation-map.viewer"].html, /class="fmap__svg"/);
   assert.doesNotMatch(first["automation-map.viewer"].html, /id="graph-nodes"/);
   assert.doesNotMatch(first["automation-map-list.viewer"].html, /class="fmap__svg"/);
-  assert.match(first["automation-map-selected.viewer"].html, /<span class="wf-card__sub">rule 1, selected<\/span>/);
+  assert.match(first["automation-map-selected.viewer"].html, /id="p-wfmc-one"><h4 class="wf-h4">Rule 1<small>/, "the rule asked for stands open under its line");
   assert.match(first["insights.viewer"].html, /id="p-whatif"/);
   assert.match(first["insights-whatif.viewer"].html, /id="p-whatif-flow"/);
   assert.match(first["insights-whatif.viewer"].html, /acme\/model-1/);

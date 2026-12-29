@@ -153,10 +153,11 @@ test("a triggers file that does not exist is an empty document on Needs you, the
   }
 
   // Watch: the sources are the file's, and a file that is not there names none.
-  // Issue #1359: the WorkWatchLearn card's words for each case.
   const WATCH_UNREAD = WATCH_WORDS.storeTitle;
+  // The dispatchers' own read (issue #1711: Watch lists them) answers of the same file, as `dispatchers-view.mjs` does.
+  const learning = (read) => ({ overview: async () => read, proposed: async () => ({ rows: [] }) });
   for (const files of [{}, { triggers: "absent" }]) {
-    const deps = on(files);
+    const deps = Object.assign(on(files), { dispatchers: learning({ rows: [], now: NOW }) });
     assert.deepEqual(await deps.watch.listSources(), [], JSON.stringify(files));
     assert.deepEqual(await deps.watch.listRules(), [], JSON.stringify(files));
     const got = await drawn("watch", "", deps, "operator");
@@ -165,7 +166,7 @@ test("a triggers file that does not exist is an empty document on Needs you, the
   // Neither is a store that could not be read: the file is named, with the word of its case.
   const WATCH_FILE = { unreadable: WATCH_WORDS.fileUnreadTitle, invalid: WATCH_WORDS.fileTitle };
   for (const state of ["unreadable", "invalid"]) {
-    const deps = on({ triggers: state });
+    const deps = Object.assign(on({ triggers: state }), { dispatchers: learning({ [state]: true, rows: [], now: NOW }) });
     const thrown = state === "unreadable" ? /watch configuration unreadable/ : /watch configuration does not load/;
     await assert.rejects(deps.watch.listSources(), thrown, state);
     await assert.rejects(deps.watch.listRules(), thrown, state);

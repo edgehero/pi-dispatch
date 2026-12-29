@@ -73,7 +73,7 @@ export const PAGE_PATHS = Object.freeze({
   "trigger-history": "/automation/triggers/:index/history",
   "trigger-add": "/automation/triggers/new",
   "trigger-check": "/automation/check",
-  // Issue #1359: Automations > Map, which starts which skill and what calls what (the WorkFlowsMap card). It was Spend's
+  // Issue #1359: Automations > Map, which starts which skill and what calls what (the WorkFlowsMapCalm card). It was Spend's
   // Flows map until then, and `/spend/flows` answers with this page.
   "automation-map": "/automation/map",
   watch: "/automation/watch",
@@ -346,6 +346,11 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
     const messages = residentMessagesAddressOf(params);
     if (messages !== null) return messages;
   }
+  // Issue #1711: every dispatcher is a part of Watch now, and an old address goes straight there too.
+  if (name === "dispatchers") {
+    const all = dispatchersAddressOf(params);
+    if (all !== null) return all;
+  }
   // Issue #1359: the map keeps its view, its selected rule, full paths and the project it was narrowed to. Its window is the
   // last 30 days now, so Spend's range is not carried: the map takes none, and a saved link with one would land on a refusal.
   if (name === "automation-map") params = new URLSearchParams([...params].filter(([key]) => MAP_KEPT_KEYS.includes(key)));
@@ -369,6 +374,10 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
   "p-wt-settled": "task-settled", "p-wt-props": "task-facts", "p-wt-parts": "p-wkc-ask", "p-wt-journey": "p-wkc-ask",
+  // Issue #1711: Watch's and the dispatchers' panels of before, the map's and Check an event's: what took each one's part.
+  "p-wwl-sources": "p-wwc-rules", "p-wwl-rules": "p-wwc-rules", "p-wwl-findings": "p-wwc-found", "p-wwl-count": "p-wwc-disp", "p-wwl-today": "p-wwc-rest", "p-wwl-each": "p-wwc-disp", "p-wwl-meet": "p-wwc-rest",
+  "p-wfm-map": "p-wfmc-map", "p-wfm-key": "p-wfmc-map", "p-wfm-selected": "p-wfmc-map", "p-wfm-list": "p-wfmc-map", "p-wfm-find": "p-wfmc-look", "p-wfm-not": "p-wfmc-look", "p-wfm-viewer": "p-wfmc-map",
+  "p-wec-form": "p-wecc-form", "p-wec-result": "p-wecc-then", "p-wec-meet": "p-wecc-then", "p-wec-others": "p-wecc-others", "p-wec-never": "p-wecc-never", "p-wec-checks": "p-wecc-rest", "p-wec-file": "p-wecc-rest", "p-wec-viewer": "p-wecc-form",
   // Issue #1709: a council's run leads with what came of it, and what stood in panels of their own stands behind the link of one of these.
   "p-wco-states": "p-wcoc-out", "p-wco-request": "p-wcoc-out", "p-wco-head": "p-wcoc-out", "p-wco-votes": "p-wcoc-votes", "p-wco-count": "p-wcoc-why", "p-wco-knew": "p-wcoc-knew", "p-wco-records": "p-wcoc-rest", "p-wco-run": "p-wcoc-rest", "p-wco-list": "p-wcoc-list",
   "p-roadmap-state": "p-wrc-road",
@@ -500,6 +509,11 @@ const DEFAULTS_AT = (part) => `${PAGE_PATHS["settings-defaults"]}#p-wdfc-${part}
  * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
  */
 export const OLD_PAGE_ANCHORS = Object.freeze({
+  // Issue #1711: what a viewer may not read is said at its place, so its panel of before leads to what each page begins with.
+  [PAGE_PATHS.watch]: Object.freeze({ "p-wwl-viewer": "#p-wwc-today" }),
+  [PAGE_PATHS["watch-board"]]: Object.freeze({ "p-wwl-viewer": "#p-wwl-board" }),
+  // The rest of it is the one panel that a dispatcher in shadow and one in steps both draw.
+  [PAGE_PATHS.dispatchers]: Object.freeze({ "p-wwl-viewer": "#p-wwl-rest", "p-wwl-suggests": "#p-wwl-rest" }),
   // Issue #1365: Setup and Home's first run, drawn from their own cards.
   [PAGE_PATHS.setup]: Object.freeze({ "p-setup-way": "#p-wsu-ask", "p-setup": "#p-wsu-list", "p-setup-ready": "#p-wsu-list", "p-setup-github": "#p-wsu-github", "p-setup-start": "#p-wsu-first" }),
   [PAGE_PATHS.overview]: Object.freeze({ "p-setup": "#p-wfr-steps", "p-setup-pi": "#p-wfr-ask", "p-setup-empty": "#p-wfr-lanes" }),
@@ -676,6 +690,12 @@ export function defaultsAddressOf(searchParams = new URLSearchParams()) {
   const params = new URLSearchParams(searchParams);
   return ["change", "window", "limit", "host"].some((key) => params.has(key)) ? hrefOf("settings-defaults", params) : null;
 }
+
+/**
+ * Issue #1711: every dispatcher was `/automation/dispatchers` with none named, and is a part of Watch now. That address answers 308 to
+ * that part; null for one that names a dispatcher, whose page is where it was.
+ */
+export const dispatchersAddressOf = (searchParams = new URLSearchParams()) => ((new URLSearchParams(searchParams).get("id") ?? "") !== "" ? null : `${hrefOf("watch")}#p-wwc-disp`);
 
 /**
  * Issue #1328: one of a project's views, or a proposed one, was `?view=` and `?proposal=` on its Overview until the views got a page of

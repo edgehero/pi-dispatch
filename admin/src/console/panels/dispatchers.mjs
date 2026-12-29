@@ -1,10 +1,9 @@
 /**
- * Learning (issue #1359, the WorkWatchLearn card's dispatchers): `/automation/dispatchers` draws every dispatcher, with none
- * chosen: their numbers, a lane each for today, one card each with Pause and a Resume that previews what it may spend, how to
- * add one, and where they meet. `?id=` draws one: a dispatcher in shadow its journal, how it decides, its day and what it may
- * do; one in steps its workflows, what it may start, what it started and what it suggests (#1268, `dispatcher-starts.mjs`), and with
- * `&wf=` one workflow's steps and waits, how it runs, its totals against its limits, its checkpoint (where it came from, never
- * its words) and Pause, Resume and Cancel. These pages are not live: Reload reads them again.
+ * One dispatcher (issue #1359, the WorkWatchCalm card's dispatchers; since #1711 Watch lists them all, `watch-calm.mjs`, and draws
+ * their day with this module's lanes, `dayParts`). `/automation/dispatchers?id=`: a dispatcher in shadow, its numbers, its journal
+ * and its day; one in steps its workflows, what it may start, what it started and what it suggests (#1268, `dispatcher-starts.mjs`),
+ * and with `&wf=` one workflow's steps and waits, and its totals against its limits. How it decides or runs, its checkpoint (where
+ * it came from, never its words) and what a workflow can be open in place. These pages are not live: Reload reads them again.
  *
  * Everything drawn comes from `dispatchers-view.mjs`, which hands a viewer no event field, no response id and nothing that waits
  * for a step, and an agent token ids, numbers and closed words alone (`agentDispatchers`).
@@ -21,33 +20,21 @@ import { hrefOf } from "../addresses.mjs";
 import { DISPATCHER_JOURNAL_ROWS, DISPATCHER_WORKFLOW_ROWS, dayStartOf } from "../../dispatchers-view.mjs";
 import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { shortWorkflowId } from "../dispatcher-actions.mjs";
-import { startedLine } from "./dispatcher-starts.mjs";
+import { opensLine } from "./project-parts.mjs";
+import { proposalsOf, startedLine, startedParts } from "./dispatcher-starts.mjs";
 import { NEED_WHY, needItemHtml } from "../needs-you.mjs";
 
 /** The words of the card the pages draw, in one place: the ledger cites them, and a test holds the pages to them. */
 export const DISPATCHER_WORDS = Object.freeze({
-  count: "Dispatchers",
-  now: "Now",
-  decided: "Decided today",
-  steps: "Steps today",
-  all: "All of it",
-  proposals: "Proposals",
-  proposalsNone: "none of them may suggest one",
-  today: "Today",
   keyNext: "would have started something",
   keyTick: "did nothing",
   keyStep: "a step at work",
   keyQuiet: "a wait, or a pause",
-  each: "Each one",
-  // Issue #1359 row 6: Add one opens New automation's learning form (WorkAutomationEdit, `p-wae-learn`).
-  addTitle: "Add one",
-  add: "It opens New automation with Learning chosen: what it reads, its model, its questions, what it would do, and its limits.",
-  addButton: "Add a learning automation",
   meet: "Where they meet",
   reads: "What each reads",
   journal: "Its journal",
   proofHelp: "is the id the provider gave the call: with one, the call was answered; without one nothing proves it was not made or billed",
-  proof: "Answered has the provider's id as its proof. Uncertain has none, so its hold stays spent for the day and no second call is made.",
+  proof: "Uncertain has no proof, so its hold stays spent for the day and no second call is made.",
   engine: "How it decides",
   asks: "one question, act, with the options a person wrote",
   limits: "Its day",
@@ -75,10 +62,6 @@ export const DISPATCHER_WORDS = Object.freeze({
   fileTitle: "The triggers file does not load",
   file: "Its watch rules, sources and dispatchers are not shown. This is not an empty list.",
   fileUnreadTitle: "The triggers file could not be read",
-  viewer: "You read what each dispatcher decided and what its workflows did. The words of its file, of an event and of a job are an operator's.",
-  stays: "every count; the journal's rule, the option it answered, its proof and cost; a workflow's steps, waits and totals; what one may start, and what became of each start",
-  held: "its purpose and its file's words for each option, what the decision model saw, an event's fields, response ids, who paused it, what waits for a step, who judged a start, the words of a suggestion, and every button",
-  agent: "An agent token reads ids and counts only: each dispatcher's id, its rules, models, numbers and phases. Its purpose, what it would do in its file's words and who paused it are held back. Pause, Resume and Cancel are a person's.",
 });
 
 /** A workflow's eight states, the card's words: its badge, and what it means. */
@@ -118,7 +101,7 @@ const tableOf = (label, heads, body, { slot = false } = {}) => html`<div class="
 const utcClock = (ms) => new Date(ms).toISOString().slice(11, 16);
 
 const dataOf = (view) => view?.data?.dispatchers ?? null;
-const listOf = (view) => dataOf(view)?.list ?? null;
+export const listOf = (view) => dataOf(view)?.list ?? null;
 const oneOf = (view) => dataOf(view)?.one ?? null;
 const rowOf = (view) => oneOf(view)?.row ?? null;
 const shadowRowOf = (view) => { const row = rowOf(view); return row && row.mode !== "workflow" ? row : null; };
@@ -136,24 +119,28 @@ export const workflowName = shortWorkflowId;
 const modelText = (ref) => { if (typeof ref !== "string") return "not known"; const [provider, ...rest] = ref.split("/"); return rest.length ? `${rest.at(-1)}, on ${providerPlanOrKey(provider) ?? provider}` : ref; };
 const modelName = (ref) => (typeof ref === "string" ? ref.split("/").at(-1) : "not known");
 
-/** Why the page has nothing to draw, as the card's tile, or null. `which` is the page: the overview, or one dispatcher. */
-function emptyTile(view, which = "list") {
+/** Why there is no dispatcher to draw, or null: `{ title, words, failed }`, `failed` where the file or Valkey did not answer. */
+export function emptyWords(view, which = "list") {
   const data = dataOf(view);
   const list = data?.list ?? null;
-  if (!data || data.unavailable) return tile("fix", DISPATCHER_WORDS.storeTitle, DISPATCHER_WORDS.store);
+  if (!data || data.unavailable) return { title: DISPATCHER_WORDS.storeTitle, words: DISPATCHER_WORDS.store, failed: true };
   const read = which === "one" ? (oneOf(view) ?? list) : list;
-  if (read?.unreadable) return tile("fix", DISPATCHER_WORDS.fileUnreadTitle, DISPATCHER_WORDS.file);
-  if (read?.invalid) return tile("fix", DISPATCHER_WORDS.fileTitle, read.newer ? `${DISPATCHER_WORDS.file} A newer pi-dispatch wrote it.` : DISPATCHER_WORDS.file);
-  // Issue #1359 row 6: a person adds the first on New automation's learning form; any other reader is told where one is declared.
-  if (which === "list" && !rows(list?.rows).length) return tile(null, DISPATCHER_WORDS.noneTitle, DISPATCHER_WORDS.none, html`<div class="tk__acts">${mayChange(view) ? ui.btn({ href: learnHref(), kind: "sm", icon: "plus", label: DISPATCHER_WORDS.addButton }) : ui.outLink({ href: DOCS_ADD, label: "How to add one" })}</div>`);
-  if (which === "one" && oneOf(view)?.refusal) return tile("fix", "No such page", `${typeof oneOf(view).refusal === "string" ? oneOf(view).refusal : "the address names no dispatcher"}.`);
-  if (which === "one" && oneOf(view)?.missing) return tile(null, "No such dispatcher", html`The triggers file declares no dispatcher of that id. <a class="link" href="${hrefOf("dispatchers")}">The dispatchers</a> are listed there.`);
+  if (read?.unreadable) return { title: DISPATCHER_WORDS.fileUnreadTitle, words: DISPATCHER_WORDS.file, failed: true };
+  if (read?.invalid) return { title: DISPATCHER_WORDS.fileTitle, words: read.newer ? `${DISPATCHER_WORDS.file} A newer pi-dispatch wrote it.` : DISPATCHER_WORDS.file, failed: true };
+  if (which === "list" && !rows(list?.rows).length) return { title: DISPATCHER_WORDS.noneTitle, words: DISPATCHER_WORDS.none, failed: false };
   return null;
 }
-/** Where docs/dispatchers.md says how one is declared, for a reader who may not add one here. */
-const DOCS_ADD = "https://github.com/edgehero/pi-dispatch/blob/main/docs/dispatchers.md#declaring-one";
+/** The same as a tile, for the page of one: also where the address names none. */
+function emptyTile(view) {
+  const why = emptyWords(view, "one");
+  if (why !== null) return tile("fix", why.title, why.words);
+  const one = oneOf(view);
+  if (one?.refusal) return tile("fix", "No such page", `${typeof one.refusal === "string" ? one.refusal : "the address names no dispatcher"}.`);
+  if (one?.missing) return tile(null, "No such dispatcher", html`The triggers file declares no dispatcher of that id. <a class="link" href="${hrefOf("watch")}#p-wwc-disp">Watch</a> lists those there are.`);
+  return null;
+}
 /** Issue #1359 row 6: the learning form, a dispatcher filled in where one is named; a person's, on a console that takes changes. */
-const learnHref = (id = null) => hrefOf("trigger-add", { starts: "learning", ...(id === null ? {} : { dispatcher: id }) });
+export const learnHref = (id = null) => hrefOf("trigger-add", { starts: "learning", ...(id === null ? {} : { dispatcher: id }) });
 const mayChange = (view) => canAct(view) && changesOffered(view);
 const changeLink = (view, id) => (mayChange(view) ? html`<a class="link" href="${learnHref(id)}#p-wae-learn">Change</a>` : null);
 
@@ -164,7 +151,7 @@ const changeLink = (view, id) => (mayChange(view) ? html`<a class="link" href="$
 const acts = (row, option) => typeof option === "string" && (typeof row?.would?.[option] === "string" || rows(row?.acting).includes(option));
 
 /** What a dispatcher is doing now, for its badge and the overview's Now: paused, at work, waiting, reading its rules, or not known. */
-function stateOf(row) {
+export function dispatcherStateOf(row) {
   if (!row || row.unavailable) return { key: "unknown", badge: ui.badge("attention", "not known", { icon: "attention" }) };
   if (row.paused) return { key: "paused", badge: ui.badge("attention", "Paused", { icon: "pause" }) };
   if (row.mode === "workflow") {
@@ -179,7 +166,7 @@ function stateOf(row) {
 }
 
 /** What a dispatcher spent today: a shadow one's day hash (held and settled), a workflow one's steps of today and what a step holds. */
-function spentToday(row, since) {
+export function spentTodayOf(row, since) {
   if (row.mode !== "workflow") return row.today ? n(row.today.heldMicros) + n(row.today.settledMicros) : null;
   if (!Array.isArray(row.workflows)) return null;
   let micros = 0;
@@ -193,12 +180,10 @@ function spentToday(row, since) {
  * Whether a workflow dispatcher's numbers of today are a floor (issue #1359): its page reads its last `DISPATCHER_WORKFLOW_ROWS`
  * workflows, so where that many were read and the oldest of them changed today, an older one may have run a step today too.
  */
-const todayCut = (row, since) => row?.mode === "workflow" && Array.isArray(row.workflows) && row.workflows.length >= DISPATCHER_WORKFLOW_ROWS && n(row.workflows.at(-1)?.updatedAt) >= since;
-const atLeast = (cut, words) => (cut ? `at least ${words}` : words);
-const stepsToday = (row, since) => rows(row.workflows).reduce((sum, w) => sum + rows(w.steps).filter((s) => n(s.endedAt) >= since).length + (w.phase === "running" ? 1 : 0), 0);
+export const todayCutOf = (row, since) => row?.mode === "workflow" && Array.isArray(row.workflows) && row.workflows.length >= DISPATCHER_WORKFLOW_ROWS && n(row.workflows.at(-1)?.updatedAt) >= since;
 
 /** The Pause or Resume form of one dispatcher, an operator's on a console that takes changes, or null. */
-function pauseForm(view, row, { kind = ["sm", "ghost"], named = false } = {}) {
+export function pauseForm(view, row, { kind = ["sm", "ghost"], named = false } = {}) {
   if (!canAct(view) || !row?.id || row.unavailable) return null;
   return row.paused
     ? ui.actForm({ action: "dispatcher-resume", hidden: [["id", row.id]], label: named ? `Resume ${row.id}` : "Resume", kind: ["sm"], icon: "play" })
@@ -209,71 +194,15 @@ function pauseForm(view, row, { kind = ["sm", "ghost"], named = false } = {}) {
  * The pause as its role reads it: who and when for an operator, when alone for the rest. `whole` for a banner, a region read aloud
  * once (`role="status"`), which holds a whole instant and never a clock that would go stale (#1325).
  */
-function pausedWords(view, row, { whole = false } = {}) {
+export function pausedWords(view, row, { whole = false, short = false } = {}) {
   const at = Number.isSafeInteger(row.paused?.at) ? row.paused.at : null;
   const who = typeof row.paused?.by === "string" && row.paused.by !== "" ? row.paused.by : null;
+  if (short) return html`paused${who ? ` by ${who}` : ""}${at ? html` at ${clockHtml(at, view.now)}` : null}: nothing is called until a person resumes it`;
   if (row.paused?.unreadable === true) return html`Paused, by a pause whose record this console cannot read. ${DISPATCHER_WORDS.pausedWords}`;
   return html`Paused${who ? ` by ${who}` : ""}${at ? html` at ${whole ? exactTimeHtml(at) : clockHtml(at, view.now)}` : null}. ${DISPATCHER_WORDS.pausedWords}`;
 }
 
-// ---- /automation/dispatchers ---------------------------------------------------------------------------------------------
-
-/** What waits for a person of what they suggested (issue #1268): the number, and whose. */
-function proposalsSaid(flows) {
-  if (flows.some((r) => r.startsUnavailable)) return ["not known", "they could not be read"];
-  const waits = flows.map((r) => ({ id: r.id, count: Array.isArray(r.proposals) ? r.proposals.length : n(r.proposals) })).filter((r) => r.count > 0);
-  const total = waits.reduce((sum, r) => sum + r.count, 0);
-  if (total === 0) return ["none", flows.some((r) => r.workflow?.proposes === true) ? null : DISPATCHER_WORDS.proposalsNone];
-  return [total === 1 ? "1 waits" : `${num(total)} wait`, `${total === 1 ? "an automation" : "automations"} ${andList(waits.map((r) => r.id))} ${waits.length === 1 ? "suggests" : "suggest"}`];
-}
-
-/** `p-wwl-count`: the dispatchers in numbers: by engine; now; decided and steps today; all of it against the deployment's day; proposals. */
-export function dispatchersCount(view) {
-  if (rowOf(view) !== null || oneOf(view)) return null;
-  const why = emptyTile(view);
-  if (why !== null) return cardHtml({ title: DISPATCHER_WORDS.count, body: tiles(why) });
-  const list = listOf(view);
-  const all = rows(list.rows);
-  // Valkey did not answer for any of them: the file's dispatchers stand below, each saying it is not known, and no number does.
-  if (all.every((r) => r.unavailable)) return cardHtml({ title: DISPATCHER_WORDS.count, body: tiles(tile("fix", DISPATCHER_WORDS.storeTitle, DISPATCHER_WORDS.store)) });
-  const now = Number.isFinite(list.now) ? list.now : view.now;
-  const since = dayStartOf(now);
-  const shadow = all.filter((r) => r.mode !== "workflow");
-  const flows = all.filter((r) => r.mode === "workflow");
-  const engines = [shadow.length ? `${num(shadow.length)} ${shadow.length === 1 ? "decides" : "decide"} in shadow` : null, flows.length ? `${num(flows.length)} ${flows.length === 1 ? "follows" : "follow"} in steps` : null].filter(Boolean).join(", ");
-  const states = all.map(stateOf);
-  const count = (key) => states.filter((s) => s.key === key).length;
-  const parts = [count("work") ? `${num(count("work"))} at work` : null, count("person") ? `${num(count("person"))} ${count("person") === 1 ? "waits" : "wait"} for a person` : null, count("waits") ? `${num(count("waits"))} ${count("waits") === 1 ? "waits" : "wait"}` : null, count("reads") ? `${num(count("reads"))} ${count("reads") === 1 ? "reads its rules" : "read their rules"}` : null, count("unknown") ? `${num(count("unknown"))} not known` : null].filter(Boolean);
-  const paused = count("paused");
-  const nowBig = paused > 0 ? `${num(paused)} paused` : parts[0] ?? "none";
-  const nowSmall = [...(paused > 0 ? parts : parts.slice(1)), paused > 0 ? null : "none paused"].filter(Boolean).join(", ");
-  const spends = all.map((r) => spentToday(r, since));
-  const known = spends.every((s) => s !== null) && !all.some((r) => todayCut(r, since));
-  const sum = spends.reduce((a, s) => a + (s ?? 0), 0);
-  const whose = (group, micros, cut = false) => `${group.length === 1 ? group[0].id : `${plural(group.length, "dispatcher")}`}, for ${atLeast(cut, usdText(micros))}`;
-  const decided = shadow.length === 0 ? null : (() => {
-    const read = shadow.filter((r) => r.today);
-    if (read.length < shadow.length) return [DISPATCHER_WORDS.decided, "not known", "its counts could not be read"];
-    const d = read.reduce((a, r) => a + n(r.today.decisions), 0);
-    const of = read.reduce((a, r) => a + n(r.limits?.decisionsPerDay), 0);
-    return [DISPATCHER_WORDS.decided, `${num(d)} of ${num(of)}`, whose(shadow, read.reduce((a, r) => a + spentToday(r, since), 0))];
-  })();
-  const steps = flows.length === 0 ? null : (() => {
-    if (flows.some((r) => !Array.isArray(r.workflows))) return [DISPATCHER_WORDS.steps, "not known", "its workflows could not be read"];
-    const cut = flows.some((r) => todayCut(r, since));
-    return [DISPATCHER_WORDS.steps, atLeast(cut, num(flows.reduce((a, r) => a + stepsToday(r, since), 0))), whose(flows, flows.reduce((a, r) => a + spentToday(r, since), 0), cut)];
-  })();
-  const cap = list.dayCap ?? { unread: true };
-  const against = Number.isSafeInteger(cap.capMicros) ? `of the deployment's ${usdText(cap.capMicros)} today` : cap.unset ? "today; the deployment sets no day cap" : cap.invalid ? "today; the deployment's day cap does not load" : "today; the deployment's day cap is not known here";
-  return stats([
-    [DISPATCHER_WORDS.count, num(all.length), engines],
-    [DISPATCHER_WORDS.now, nowBig, nowSmall || null],
-    decided,
-    steps,
-    [DISPATCHER_WORDS.all, known ? usdText(sum) : `at least ${usdText(sum)}`, against],
-    [DISPATCHER_WORDS.proposals, ...proposalsSaid(flows)],
-  ]);
-}
+// ---- its day, as Watch opens it ------------------------------------------------------------------------------------------
 
 /** The window the lanes draw: from the third hour before the first thing of today (never before 00:00) to the third hour after now. */
 function laneWindow(marks, now) {
@@ -296,7 +225,7 @@ function laneOf(row, now, view) {
     for (const e of rows(row.journal)) {
       if (!Number.isSafeInteger(e.at) || e.at < since) continue;
       const words = typeof row.would?.[e.would] === "string" ? row.would[e.would] : null;
-      if (e.phase === "answered" && acts(row, e.would)) out.next.push({ at: e.at, words: `${utcClock(e.at)} ${e.ruleId ?? "an event"}: would have ${words ?? `acted on ${e.would}`}` });
+      if (e.phase === "answered" && acts(row, e.would)) out.next.push({ at: e.at, words: `${utcClock(e.at)} ${e.ruleId ?? "an event"}: ${words === null ? `would have acted on ${e.would}` : `would ${words}`}` });
       else out.tick.push({ at: e.at, words: `${utcClock(e.at)} ${tickWords(e)}` });
     }
     return out;
@@ -330,9 +259,11 @@ function tickWords(e) {
   return "not decided";
 }
 
-/** `p-wwl-today`: a lane a dispatcher for today: what it would have started, what it did nothing for, its steps, waits and pause. */
-export function dispatchersToday(view) {
-  if (rowOf(view) !== null || oneOf(view) || emptyTile(view) !== null) return null;
+/**
+ * Every dispatcher's day, for Watch: a lane each, what it would have started, what it did nothing for, its steps, waits and pause,
+ * then what a decision holds and the events several of them took. `small` is its line: the decisions used of the limits a day.
+ */
+export function dayParts(view) {
   const list = listOf(view);
   const all = rows(list.rows);
   const now = Number.isFinite(list.now) ? list.now : view.now;
@@ -361,54 +292,16 @@ export function dispatchersToday(view) {
   const labels = html`<ul class="aw-l">${lanes.map(({ row }) => html`<li>${ui.icon("flows", { size: "sm" })}<b>${row.id}</b><small>${row.paused ? "paused" : row.mode === "workflow" ? "in steps" : "in shadow"}</small></li>`)}</ul>`;
   const key = html`<p class="aw-key"><span><i class="aw-k aw-k--next"></i>${DISPATCHER_WORDS.keyNext}</span><span><i class="aw-k aw-k--tick"></i>${DISPATCHER_WORDS.keyTick}</span><span><i class="aw-k aw-k--step"></i>${DISPATCHER_WORDS.keyStep}</span><span><i class="aw-k aw-k--quiet"></i>${DISPATCHER_WORDS.keyQuiet}</span></p>`;
   const cut = all.filter((r) => r.journalCut).map((r) => r.id);
-  const flowCut = all.filter((r) => todayCut(r, dayStartOf(now))).map((r) => r.id);
+  const flowCut = all.filter((r) => todayCutOf(r, dayStartOf(now))).map((r) => r.id);
   const unread = all.filter((r) => r.todayUnread || r.unavailable).map((r) => r.id);
   const notes = [cut.length ? note(`${andList(cut)} ${cut.length === 1 ? "draws" : "draw"} its newest events of today; its counts above are the whole day's.`) : null, flowCut.length ? note(`${andList(flowCut)} ${flowCut.length === 1 ? "draws" : "draw"} its last ${DISPATCHER_WORKFLOW_ROWS} workflows, all changed today: an older one may have run a step today too.`) : null, unread.length ? note(`What ${andList(unread)} did today could not be read: ${unread.length === 1 ? "its lane is" : "their lanes are"} empty for that reason, not for having done nothing.`) : null];
-  return cardHtml({ title: DISPATCHER_WORDS.today, sub: `a lane each, ${utcClock(start)} to ${utcClock(end)} UTC`, body: html`<div class="aw">${labels}${svg}</div>${key}${notes}` });
+  const shadow = all.filter((r) => r.mode !== "workflow");
+  const small = shadow.length === 0 ? "a lane each" : shadow.some((r) => !r.today) ? "not known" : `${num(shadow.reduce((a, r) => a + n(r.today.decisions), 0))} of ${num(shadow.reduce((a, r) => a + n(r.limits?.decisionsPerDay), 0))} used`;
+  return { small, body: html`<p class="wf-sys__l">${`A lane each, ${utcClock(start)} to ${utcClock(end)} UTC`}</p><div class="aw">${labels}${svg}</div>${key}${notes}${shadow.length === 0 ? null : note(DISPATCHER_WORDS.hold)}${meetHtml(view)}` };
 }
 
-/** `p-wwl-each`: one card a dispatcher, with Open and Pause (or a Resume that previews what it may spend), and how to add one. */
-export function dispatchersEach(view) {
-  if (rowOf(view) !== null || oneOf(view) || emptyTile(view) !== null) return null;
-  const list = listOf(view);
-  const all = rows(list.rows);
-  const now = Number.isFinite(list.now) ? list.now : view.now;
-  const since = dayStartOf(now);
-  const cards = all.map((row) => {
-    const s = stateOf(row);
-    const pairs = row.mode === "workflow"
-      ? [["Reads", andList(rows(row.inputs))], ["Model", `${modelName(row.model)}, at most $${row.maxCostUsd} a step`], ["Workflows", row.unavailable ? "not known" : `${num(n(row.open))} open, at most ${num(n(row.workflow?.limits?.maxActive))}`], ["Paid today", spentToday(row, since) === null ? "not known" : atLeast(todayCut(row, since), usdText(spentToday(row, since)))]]
-      : [["Reads", andList(rows(row.inputs))], ["Model", `${modelName(row.model)}, a fresh container a decision`], ["Decisions today", row.today ? `${num(n(row.today.decisions))} of ${num(n(row.limits?.decisionsPerDay))}` : "not known"], ["Paid today", row.today ? `${usdText(spentToday(row, since))} of $${row.limits?.maxUsdPerDay}` : "not known"]];
-    const last = lastWords(row, view);
-    const open = ui.btn({ href: pageHref(row.id), kind: "sm", label: "Open" });
-    return html`<article class="wf-tpl"><p class="wf-tpl__t"><a href="${pageHref(row.id)}">${row.id}</a>${s.badge}</p>${typeof row.purpose === "string" ? html`<small>${row.purpose}</small>` : null}${props(pairs)}${last === null ? null : html`<span class="wf-tpl__c">${last}</span>`}<div class="tk__acts">${open}${pauseForm(view, row)}</div></article>`;
-  });
-  const add = mayChange(view) ? html`<article class="wf-tpl"><p class="wf-tpl__t"><a href="${learnHref()}">${ui.icon("plus", { size: "sm" })} ${DISPATCHER_WORDS.addTitle}</a></p><small>${DISPATCHER_WORDS.add}</small><div class="tk__acts">${ui.btn({ href: learnHref(), kind: "sm", icon: "plus", label: DISPATCHER_WORDS.addButton })}</div></article>` : null;
-  // The card names each dispatcher in this line; past two names and with long ones it outgrew a line a person reads, so it names the modes.
-  const modes = [all.some((r) => r.mode !== "workflow") ? "One in shadow has a day limit of its own" : null, all.some((r) => r.mode === "workflow") ? `${all.some((r) => r.mode !== "workflow") ? "one" : "One"} in steps has a limit for each workflow` : null].filter(Boolean);
-  return cardHtml({ title: DISPATCHER_WORDS.each, sub: num(all.length), body: html`<div class="wf-tpls wf-tpls--3">${cards}${add}</div>${note(`${modes.join("; ")}. ${all.length === 1 ? "It counts" : all.length === 2 ? "Both count" : "Each counts"} against the deployment's day.`)}` });
-}
-
-/** The newest thing a dispatcher did, in a line: its newest event, or its newest step. */
-function lastWords(row, view) {
-  if (row.paused) return pausedWords(view, row);
-  if (row.mode !== "workflow") {
-    const e = rows(row.journal)[0];
-    if (!e || !Number.isSafeInteger(e.at)) return null;
-    const what = e.phase === "capped" ? "an event was over its day limit, so no call was made" : e.phase === "paused" ? "an event came while it was paused, so no call was made" : e.phase === "answered" && row.would?.[e.would] ? `an event of ${e.ruleId}: it would have ${row.would[e.would]}` : e.phase === "answered" ? `an event of ${e.ruleId}: it chose ${e.would ?? "nothing"}` : e.phase === "uncertain" ? "a decision with no proof it was answered, its hold kept" : `an event of ${e.ruleId}: ${tickWords(e)}`;
-    return html`${clockHtml(e.at, view.now)}: ${what}`;
-  }
-  let newest = null;
-  for (const w of rows(row.workflows)) for (const s of rows(w.steps)) if (Number.isSafeInteger(s.endedAt) && (newest === null || s.endedAt > newest.s.endedAt)) newest = { w, s };
-  if (newest === null) return null;
-  const { w, s } = newest;
-  const chose = s.next === "wait" ? `chose to wait${Number.isSafeInteger(s.minutes) ? ` ${plural(s.minutes, "minute")}` : ""}` : s.next === "finish" ? "finished its workflow" : "stopped for a person";
-  return html`${clockHtml(s.endedAt, view.now)}: ${workflowName(w.wfId)}'s step ${s.n} ${chose}`;
-}
-
-/** `p-wwl-meet`: what each reads, and the events several of them acted on today. */
-export function dispatchersMeet(view) {
-  if (rowOf(view) !== null || oneOf(view) || emptyTile(view) !== null) return null;
+/** What each reads, and the events several of them acted on today. */
+function meetHtml(view) {
   const list = listOf(view);
   const all = rows(list.rows);
   const inputs = [...new Set(all.flatMap((r) => rows(r.inputs)))];
@@ -445,7 +338,8 @@ export function dispatchersMeet(view) {
       : unnamed > 0 && met.length === 0
         ? html`<h4 class="wf-h4">Events ${several} acted on today</h4>${say("Not known yet.")}${older}`
     : html`<h4 class="wf-h4">Events ${several} acted on today: ${num(met.length)}</h4>${met.length ? html`<ol class="wf-act">${items}</ol>${met.length > 8 ? note(`The newest 8 of ${num(met.length)}.`) : null}` : say("None yet today.")}${older}${note("An event that only woke a workflow is not counted: a workflow keeps what woke it until its next step.")}`;
-  return cardHtml({ title: DISPATCHER_WORDS.meet, body: html`<div class="wf-two"><div><h4 class="wf-h4">${DISPATCHER_WORDS.reads}</h4>${table}</div><div>${right}</div></div>` });
+  return html`<h3 class="wf-h4">${DISPATCHER_WORDS.meet}</h3><div class="wf-two"><div><h4 class="wf-h4">${DISPATCHER_WORDS.reads}</h4>${table}</div><div>${right}</div></div>`;
+
 }
 
 // ---- /automation/dispatchers?id=, one in shadow ---------------------------------------------------------------------------
@@ -479,14 +373,19 @@ function wouldOf(event, row) {
   return "nothing";
 }
 
+/** The other dispatchers a journal links by name. */
+const OTHERS_NAMED = 2;
+/** The events of a journal that stand open, before the rest behind their count. */
+const JOURNAL_FIRST = 5;
 /** `p-wwl-journal`: the newest events, each with its input, what was asked and answered, what it would have done, its proof and cost. */
 export function dispatcherJournal(view) {
   const one = oneOf(view);
-  if (one && !one.row) return cardHtml({ title: DISPATCHER_WORDS.journal, body: tiles(emptyTile(view, "one") ?? tile("fix", DISPATCHER_WORDS.storeTitle, DISPATCHER_WORDS.store)) });
+  if (one && !one.row) return cardHtml({ title: DISPATCHER_WORDS.journal, body: tiles(emptyTile(view) ?? tile("fix", DISPATCHER_WORDS.storeTitle, DISPATCHER_WORDS.store)) });
   const row = shadowRowOf(view);
   if (!row) return null;
   const others = rows(listOf(view)?.rows).filter((r) => r.id !== row.id).map((r) => html`<a class="link" href="${pageHref(r.id)}">${r.id} instead</a>`);
-  const end = others.length ? html`${others.map((a, i) => html`${i ? " " : null}${a}`)}` : null;
+  // Many of them are a list of their own, on Watch, and never a row of links wider than a phone.
+  const end = others.length > OTHERS_NAMED ? html`<a class="link" href="${hrefOf("watch")}#p-wwc-disp">${num(others.length)} others</a>` : others.length ? html`${others.map((a, i) => html`${i ? " " : null}${a}`)}` : null;
   const proof = help("the proof", DISPATCHER_WORDS.proofHelp, "docs/dispatchers.md#what-happens-to-an-event");
   if (one.journalUnavailable) return cardHtml({ title: DISPATCHER_WORDS.journal, help: proof, end, body: tiles(tile("fix", "Its journal could not be read", "Valkey did not answer. This is not an empty journal.")) });
   const operator = operatorOf(view);
@@ -502,12 +401,16 @@ export function dispatcherJournal(view) {
     const cost = Number.isSafeInteger(e.chargeMicros) && e.chargeMicros > 0 ? `${usdText(e.chargeMicros)}${e.phase === "uncertain" ? " held" : ""}` : "nothing";
     return html`<tr><td>${Number.isSafeInteger(e.at) ? clockHtml(e.at, view.now) : "not known"}</td><td><span class="wt__t"><b>${e.ruleId ?? "an event"}</b>${small ? html`<small>${small}</small>` : null}</span></td><td>${askedOf(e)}</td><td>${wouldOf(e, row)}</td><td>${proofOf(e)}</td><td class="num">${cost}</td></tr>`;
   });
-  const table = journal.length ? tableOf("Its journal", [["At"], ["Event"], ["Asked, and the answer"], ["Would have"], ["Proof"], ["Cost", "num"]], body) : say("No event yet: its watch rules have admitted none since it was declared.");
-  return cardHtml({ title: DISPATCHER_WORDS.journal, help: proof, sub, end, body: html`${table}${note(DISPATCHER_WORDS.proof)}` });
+  const heads = [["At"], ["Event"], ["Asked, and the answer"], ["Would have"], ["Proof"], ["Cost", "num"]];
+  const older = body.slice(JOURNAL_FIRST);
+  const table = journal.length ? html`${tableOf("Its journal", heads, body.slice(0, JOURNAL_FIRST))}${older.length === 0 ? null : html`<details class="cl-f"><summary class="cl-more">${num(older.length)} more</summary>${tableOf("Its older events", heads, older)}</details>`}` : say("No event yet: its watch rules have admitted none since it was declared.");
+  return cardHtml({ title: DISPATCHER_WORDS.journal, help: proof, sub, end, body: html`${table}${journal.some((e) => e.phase === "uncertain") ? note(DISPATCHER_WORDS.proof) : null}` });
 }
 
-/** `p-wwl-engine`: how it decides: its model, each decision's container and cap, what it sees, what it asks, and each option's threshold. */
-export function dispatcherEngine(view) {
+/** What a person wrote that it is for, an operator's to read. */
+const purposeRow = (row) => (typeof row.purpose === "string" && row.purpose !== "" ? [["What it is for", row.purpose]] : []);
+/** How it decides: its model, each decision's container and cap, what it sees, what it asks, and each option's threshold. */
+function engineParts(view) {
   const row = shadowRowOf(view);
   if (!row) return null;
   const sees = [...rows(row.sees), "count", "severity"];
@@ -516,13 +419,14 @@ export function dispatcherEngine(view) {
     const does = typeof row.would?.[option] === "string" ? `would ${row.would[option]}` : acts(row, option) ? "acts as its file says" : "does nothing";
     return [option, Number.isFinite(at) ? `${does}, from ${at.toFixed(2)}` : `${does}; never acted on: it has no threshold`];
   });
-  return cardHtml({ title: DISPATCHER_WORDS.engine, end: changeLink(view, row.id), body: props([
+  return { title: DISPATCHER_WORDS.engine, end: changeLink(view, row.id), body: props([
+    ...purposeRow(row),
     ["Model", modelText(row.model)],
     ["Each decision", `a fresh container, at most $${row.maxCostUsd}`],
     ["It sees", `${andList([...new Set(sees)])}; never a sample or a message`],
     ["Asks", DISPATCHER_WORDS.asks],
     ...options,
-  ]) });
+  ]) };
 }
 
 /** `p-wwl-limits`: its day: decisions and dollars against its own limits, and the events held before any call. */
@@ -580,7 +484,7 @@ export function workflowPhaseBadge(wf) {
 /** `p-wwl-workflows`: its workflows, the newest first, each a link to its own steps, and the dispatcher's own Pause. */
 export function dispatcherWorkflows(view) {
   const one = oneOf(view);
-  if (one && !one.row) return cardHtml({ title: "Its workflows", body: tiles(emptyTile(view, "one") ?? tile("fix", DISPATCHER_WORDS.storeTitle, DISPATCHER_WORDS.store)) });
+  if (one && !one.row) return cardHtml({ title: "Its workflows", body: tiles(emptyTile(view) ?? tile("fix", DISPATCHER_WORDS.storeTitle, DISPATCHER_WORDS.store)) });
   const row = workflowRowOf(view);
   if (!row) return null;
   const helpHtml = help("a workflow", DISPATCHER_WORDS.workflowHelp, "docs/dispatchers.md#workflow-mode");
@@ -589,14 +493,14 @@ export function dispatcherWorkflows(view) {
   if (one.workflowsUnavailable) return cardHtml({ title, help: helpHtml, end, body: tiles(tile("fix", "Its workflows could not be read", "Valkey did not answer. This is not an empty list.")) });
   const list = rows(row.workflows);
   const paused = row.paused ? ui.banner({ status: "attention", icon: "pause", title: "Paused", body: html`${pausedWords(view, row, { whole: true })} While it is paused a new event starts no workflow, and a step in line waits.`, sm: true }) : null;
-  if (!list.length) return cardHtml({ title, help: helpHtml, end, body: html`${paused}${say("No workflow yet: the next event its watch rules admit starts one.")}${note(DISPATCHER_WORDS.workflows)}` });
+  if (!list.length) return cardHtml({ title, help: helpHtml, end, body: html`${paused}${say("No workflow yet: the next event its watch rules admit starts one.")}` });
   const selected = row.selected?.wfId ?? null;
   const body = list.map((wf) => {
     const name = workflowName(wf.wfId);
     const next = wf.phase === "waiting" && Number.isSafeInteger(wf.wakeAt) ? html`${clockHtml(wf.wakeAt, view.now)}${wf.wakeEvents.length ? `, or ${andList(wf.wakeEvents)}` : ""}` : "none";
     return html`<tr><td>${ui.mark(wf.phase === "review" ? "decide" : null, { you: operatorOf(view) })}</td><td>${wf.wfId === selected ? html`<b><span class="code">${name}</span></b>` : html`<a class="link code" href="${pageHref(row.id, wf.wfId)}">${name}</a>`}</td><td>${workflowPhaseBadge(wf)}</td><td class="num">${num(n(wf.step))}</td><td>${next}</td><td class="num">${usdText(n(wf.spentMicros))}</td><td>${Number.isSafeInteger(wf.updatedAt) ? clockHtml(wf.updatedAt, view.now) : "not known"}</td></tr>`;
   });
-  return cardHtml({ title, help: helpHtml, sub: `the last ${num(list.length)}, newest first`, end, body: html`${paused}${tableOf(title, [["Workflow"], ["Phase"], ["Steps", "num"], ["Next wake"], ["Spent", "num"], ["Updated"]], body, { slot: true })}${note(DISPATCHER_WORDS.workflows)}` });
+  return cardHtml({ title, help: helpHtml, sub: `the last ${num(list.length)}, newest first`, end, body: html`${paused}${tableOf(title, [["Workflow"], ["Phase"], ["Steps", "num"], ["Next wake"], ["Spent", "num"], ["Updated"]], body, { slot: true })}` });
 }
 
 /** One step, in the card's list: its time, its run, what it cost and what it chose. */
@@ -621,12 +525,12 @@ export function dispatcherSteps(view) {
     items.push(stepItem(view, wf, s));
     const woke = rows(wf.wakes).find((t) => t >= n(s.endedAt) && (i === steps.length - 1 || t <= n(steps[i + 1].startedAt ?? steps[i + 1].endedAt)));
     // A wake is drawn as let in once its step runs or has run: while it is still in line, no gate has been passed yet.
-    if (Number.isSafeInteger(woke) && (i < steps.length - 1 || wf.phase === "running")) items.push(html`<li class="wf-step wf-step--done">${ui.icon("clock", { size: "sm" })}<span><b>Woke at ${clockHtml(woke, view.now)}</b><span class="wf-stepnote">It was let in again through every gate: the same step, its limits, no pause</span></span></li>`);
+    if (Number.isSafeInteger(woke) && (i < steps.length - 1 || wf.phase === "running")) items.push(html`<li class="wf-step wf-step--done">${ui.icon("clock", { size: "sm" })}<span><b>Woke at ${clockHtml(woke, view.now)}</b><span class="wf-stepnote">Let in again through every gate</span></span></li>`);
   });
   const next = n(wf.step) + (wf.phase === "running" ? 0 : 1);
   const L = row.workflow?.limits ?? {};
   if (wf.phase === "running") items.push(html`<li class="wf-step wf-step--now">${ui.icon("running", { size: "sm" })}<span><b>Step ${num(n(wf.step))} at work${Number.isSafeInteger(wf.stepStartedAt) ? html` since ${clockHtml(wf.stepStartedAt, view.now)}` : null}</b><span class="wf-stepnote">A fresh read-only job, at most $${row.maxCostUsd}; ${usdText(n(wf.heldMicros))} held for it</span></span></li>`);
-  else if (wf.phase === "waiting") items.push(html`<li class="wf-step wf-step--now">${ui.icon("hourglass", { size: "sm" })}<span><b>Waiting${steps.length ? html` since ${clockHtml(steps.at(-1).endedAt, view.now)}` : null}</b><span class="wf-stepnote">${Number.isSafeInteger(wf.wakeAt) ? html`Until ${clockHtml(wf.wakeAt, view.now)}` : "Until its time"}${wf.wakeEvents.length ? `, or an event of ${andList(wf.wakeEvents)}, whichever comes first` : ""}. No container, no slot, no credential; no model runs</span></span></li>`);
+  else if (wf.phase === "waiting") items.push(html`<li class="wf-step wf-step--now">${ui.icon("hourglass", { size: "sm" })}<span><b>Waiting${steps.length ? html` since ${clockHtml(steps.at(-1).endedAt, view.now)}` : null}</b><span class="wf-stepnote">${Number.isSafeInteger(wf.wakeAt) ? html`Until ${clockHtml(wf.wakeAt, view.now)}` : "Until its time"}${wf.wakeEvents.length ? `, or an event of ${andList(wf.wakeEvents)}` : ""}. Nothing runs meanwhile</span></span></li>`);
   else if (wf.phase === "paused") items.push(html`<li class="wf-step wf-step--now">${ui.icon("pause", { size: "sm" })}<span><b>Paused</b><span class="wf-stepnote">No time and no event wakes it until a person resumes it, and a step in line is refused before it holds anything.${startsNothing(wf, view?.role === "operator")}</span></span></li>`);
   else if (wf.phase === "starting" || wf.phase === "woken") items.push(html`<li class="wf-step wf-step--now">${ui.icon("running", { size: "sm" })}<span><b>Step ${num(next)} in line</b><span class="wf-stepnote">${wf.phase === "woken" ? (wf.wokenBy === "event" ? "An event woke it. " : "Its time came. ") : ""}It is let in again through every gate before it holds anything</span></span></li>`);
   if (["waiting", "paused"].includes(wf.phase)) items.push(html`<li class="wf-step wf-step--next">${ui.icon("minus", { size: "sm" })}<span><b>Step ${num(next)}${Number.isSafeInteger(L.maxSteps) ? ` of at most ${num(L.maxSteps)}` : ""}</b><span class="wf-stepnote">A fresh job, let in again when it wakes</span></span></li>`);
@@ -705,8 +609,8 @@ const startsNothing = (wf, you = true) => (Array.isArray(wf.wakeEvents) && wf.wa
 
 const controlForm = (row, wf, action, label, kind, icon) => ui.actForm({ action, hidden: [["id", row.id], ["wf", wf.wfId]], label, kind, icon });
 
-/** `p-wwl-checkpoint`: where its checkpoint came from and how big it is, never its words. */
-export function dispatcherCheckpoint(view) {
+/** Where its checkpoint came from and how big it is, never its words. */
+function checkpointParts(view) {
   const row = workflowRowOf(view);
   const wf = row?.selected;
   if (!wf) return null;
@@ -714,18 +618,19 @@ export function dispatcherCheckpoint(view) {
   const max = n(row.workflow?.checkpointMaxBytes);
   const writer = rows(wf.steps).find((s) => s.n === wf.checkpointStep) ?? null;
   const written = has && wf.checkpointStep ? html`by step ${num(wf.checkpointStep)}${writer && Number.isSafeInteger(writer.endedAt) ? html`, at ${clockHtml(writer.endedAt, view.now)}` : null}` : ENDED.includes(wf.phase) && wf.phase !== "finished" ? "deleted when the workflow ended" : "none yet";
-  return cardHtml({ title: DISPATCHER_WORDS.checkpoint, body: html`${props([["Written", written], ["Size", has ? `${bytes(wf.checkpointBytes)} of ${bytes(max)}` : `none of ${bytes(max)}`], ["Holds", DISPATCHER_WORDS.checkpointHolds], ["Its words", "not shown"]])}${note(DISPATCHER_WORDS.checkpointNote)}` });
+  return { small: has ? `${bytes(wf.checkpointBytes)} of ${bytes(max)}` : "none", title: DISPATCHER_WORDS.checkpoint, body: html`${props([["Written", written], ["Size", has ? `${bytes(wf.checkpointBytes)} of ${bytes(max)}` : `none of ${bytes(max)}`], ["Holds", DISPATCHER_WORDS.checkpointHolds], ["Its words", "not shown"]])}${note(DISPATCHER_WORDS.checkpointNote)}` };
 }
 const bytes = (b) => (b >= 1024 ? `${Math.round((b / 1024) * 10) / 10} KB` : `${num(b)} bytes`);
 
-/** `p-wwl-how`: how its steps run: the model and a step's bounds, its waits, what wakes it, its checkpoint and its bounds. */
-export function dispatcherHow(view) {
+/** How its steps run: the model and a step's bounds, its waits, what wakes it, its checkpoint and its bounds. */
+function howParts(view) {
   const row = workflowRowOf(view);
   if (!row) return null;
   const w = row.workflow ?? {};
   const L = w.limits ?? {};
   const events = rows(w.wake?.events);
-  return cardHtml({ title: DISPATCHER_WORDS.how, sub: row.id, end: changeLink(view, row.id), body: html`${props([
+  return { title: DISPATCHER_WORDS.how, sub: row.id, end: changeLink(view, row.id), body: html`${props([
+    ...purposeRow(row),
     ["Each step", `${modelName(row.model)}, at most $${row.maxCostUsd}, ${num(n(w.maxTurns))} turns and ${num(n(w.maxMinutes))} minutes, read-only, in a fresh container`],
     ["Waits", `${num(n(w.wake?.minMinutes))} to ${num(n(w.wake?.maxMinutes))} minutes${events.length ? ", or until an event" : ""}`],
     ["Wakes on", events.length ? andList(events) : "its time alone"],
@@ -734,7 +639,7 @@ export function dispatcherHow(view) {
     ["Bounds", `at most ${num(n(L.maxActive))} open at once; each at most ${plural(n(L.maxSteps), "step")}, $${L.maxUsdPerWorkflow}, ${num(n(L.maxAgeHours))} hours and ${plural(n(L.maxWakesPerHour), "wake")} an hour`],
     ...(events.length ? [["Wakes only for", rows(w.wake?.sameFields).length ? `the same ${andList(rows(w.wake.sameFields))}: an event of another one starts a workflow of its own` : `any event of ${andList(events)}: it wakes every workflow that waits for it`]] : []),
     ["Jobs it started", startedLine(view, row)],
-  ])}` });
+  ])}${note(DISPATCHER_WORDS.workflows)}${note(DISPATCHER_WORDS.totalsNote)}` };
 }
 
 /** `p-wwl-totals`: one workflow's steps, age, spend, wakes and checkpoint against its limits, and its Pause, Resume and Cancel. */
@@ -747,9 +652,9 @@ export function dispatcherTotals(view) {
   const ageMs = Number.isSafeInteger(wf.startedAt) ? Math.max(0, (ENDED.includes(wf.phase) && Number.isSafeInteger(wf.updatedAt) ? wf.updatedAt : now) - wf.startedAt) : null;
   const ageText = (ms) => (ms < 3_600_000 ? `${Math.floor(ms / 60_000)}m` : `${Math.floor(ms / 3_600_000)}h ${Math.floor((ms % 3_600_000) / 60_000)}m`);
   const wakesHour = rows(wf.wakes).filter((t) => now - t < 3_600_000).length;
-  const meterRow = (label, small, value, max, shown, cap) => html`<div class="meterrow"><span class="meterrow__l">${label}<small>${small}</small></span>${ui.meter({ value, max, label: `${label}: ${shown} of ${cap}` })}<span class="meterrow__v">${shown} <span>/ ${cap}</span></span></div>`;
+  const meterRow = (label, small, value, max, shown, cap) => html`<div class="meterrow"><span class="meterrow__l">${label}${small === null ? null : html`<small>${small}</small>`}</span>${ui.meter({ value, max, label: `${label}: ${shown} of ${cap}` })}<span class="meterrow__v">${shown} <span>/ ${cap}</span></span></div>`;
   const ends = Number.isSafeInteger(wf.startedAt) && Number.isSafeInteger(L.maxAgeHours) ? html`ends ${clockHtml(wf.startedAt + L.maxAgeHours * 3_600_000, view.now)} at the latest` : "its end not known";
-  const meters = html`<div class="wf-meters">${meterRow("Steps", "of its limit", n(wf.step), n(L.maxSteps), num(n(wf.step)), num(n(L.maxSteps)))}${ageMs === null ? null : meterRow("Age", ENDED.includes(wf.phase) ? "when it ended" : ends, ageMs, n(L.maxAgeHours) * 3_600_000, ageText(ageMs), `${num(n(L.maxAgeHours))}h`)}${meterRow("Spent", n(wf.heldMicros) > 0 ? `${usdText(n(wf.heldMicros))} held for the step at work` : "no step at work, nothing held", n(wf.spentMicros) + n(wf.heldMicros), n(L.maxUsdPerWorkflowMicros), usdText(n(wf.spentMicros)), `$${L.maxUsdPerWorkflow}`)}${meterRow("Wakes this hour", "of its limit", wakesHour, n(L.maxWakesPerHour), num(wakesHour), num(n(L.maxWakesPerHour)))}${meterRow("Checkpoint", wf.checkpointStep ? `by step ${num(wf.checkpointStep)}` : "none yet", n(wf.checkpointBytes), n(row.workflow?.checkpointMaxBytes), bytes(n(wf.checkpointBytes)), bytes(n(row.workflow?.checkpointMaxBytes)))}</div>`;
+  const meters = html`<div class="wf-meters">${meterRow("Steps", null, n(wf.step), n(L.maxSteps), num(n(wf.step)), num(n(L.maxSteps)))}${ageMs === null ? null : meterRow("Age", ENDED.includes(wf.phase) ? "when it ended" : ends, ageMs, n(L.maxAgeHours) * 3_600_000, ageText(ageMs), `${num(n(L.maxAgeHours))}h`)}${meterRow("Spent", n(wf.heldMicros) > 0 ? `${usdText(n(wf.heldMicros))} held for the step at work` : "no step at work, nothing held", n(wf.spentMicros) + n(wf.heldMicros), n(L.maxUsdPerWorkflowMicros), usdText(n(wf.spentMicros)), `$${L.maxUsdPerWorkflow}`)}${meterRow("Wakes this hour", null, wakesHour, n(L.maxWakesPerHour), num(wakesHour), num(n(L.maxWakesPerHour)))}</div>`;
   const forms = [];
   // A workflow stopped for a person has its Resume and Cancel where it says why, in its steps (the card's "in place of Waiting").
   if (canAct(view) && wf.phase !== "review") {
@@ -758,25 +663,34 @@ export function dispatcherTotals(view) {
     if (wf.phase === "paused") forms.push(controlForm(row, wf, "workflow-resume", `Resume ${name}`, ["sm"], "play"));
     if (!ENDED.includes(wf.phase)) forms.push(controlForm(row, wf, "workflow-cancel", `Cancel ${name}`, ["sm", "danger"], "cancel"));
   }
-  return cardHtml({ title: DISPATCHER_WORDS.totals, body: html`${meters}${forms.length ? html`<div class="tk__acts">${forms}</div>` : null}${note(DISPATCHER_WORDS.totalsNote)}` });
+  return cardHtml({ title: DISPATCHER_WORDS.totals, body: html`${meters}${forms.length ? html`<div class="tk__acts">${forms}</div>` : null}` });
 }
 
-/** `p-wwl-phases`: what a workflow can be, its eight states, on a workflow dispatcher's page. */
-export function dispatcherPhases(view) {
+/** What a workflow can be: its states, and what each means. */
+function phasesParts(view) {
   if (!workflowRowOf(view)) return null;
-  return cardHtml({ title: DISPATCHER_WORDS.phases, sub: `${WORKFLOW_STATES.length} states`, body: tableOf(DISPATCHER_WORDS.phases, [["State"], ["What it means"]], WORKFLOW_STATES.map((s) => html`<tr><td>${ui.badge(s.tone, s.word, { icon: s.icon })}</td><td>${s.means}</td></tr>`)) });
+  return { title: DISPATCHER_WORDS.phases, sub: `${WORKFLOW_STATES.length} states`, body: tableOf(DISPATCHER_WORDS.phases, [["State"], ["What it means"]], WORKFLOW_STATES.map((s) => html`<tr><td>${ui.badge(s.tone, s.word, { icon: s.icon })}</td><td>${s.means}</td></tr>`)) };
 }
 
-/** `p-wwl-viewer`: on a viewer's or an agent token's page, what is theirs to read and what is an operator's. */
-export function dispatchersViewer(view) {
-  if (operatorOf(view)) return null;
-  if (view.role === "agent") return cardHtml({ title: "As an agent token", body: say(html`${ui.icon("eye", { size: "sm" })} <b>Agent token.</b> ${DISPATCHER_WORDS.agent}`) });
-  return cardHtml({ title: "As a viewer", body: html`${say(html`${ui.icon("eye", { size: "sm" })} <b>Viewer.</b> ${DISPATCHER_WORDS.viewer}`)}${nexts([["done", "Stays", DISPATCHER_WORDS.stays], ["slot-held", "Held back", DISPATCHER_WORDS.held]])}` });
+/** `p-wwl-rest`: how it decides or runs, its checkpoint and what a workflow can be, each opened in place by the id its panel had. */
+export function dispatcherRest(view) {
+  const row = rowOf(view);
+  if (!row) return null;
+  const line = (id, icon, parts, small = null) => (parts === null ? null : opensLine({ mark: ui.icon(icon, { size: "sm" }), title: parts.title, small }, html`${parts.body}${parts.end ?? null}`, { id }));
+  const shadow = shadowRowOf(view) !== null;
+  const checkpoint = shadow ? null : checkpointParts(view);
+  const started = shadow ? null : startedParts(view);
+  return cardHtml({ title: ui.REST_TITLE, body: html`<ul class="ways ways--in">${shadow
+    ? html`${line("p-wwl-engine", "info", engineParts(view), modelName(row.model))}<li><a href="${hrefOf("watch")}#wwc-day">${ui.icon("clock", { size: "sm" })}<span><b>${DISPATCHER_WORDS.meet}</b><small>every dispatcher's day, side by side</small></span></a></li>`
+    : html`${line("p-wwl-started", "play", started, started?.small ?? null)}${proposalsOf(row) === 0 ? null : html`<li><a href="${hrefOf("watch")}#p-wwc-sug">${ui.icon("clock", { size: "sm" })}<span><b>What it suggests</b><small>${proposalsOf(row) === 1 ? "1 waits" : `${num(proposalsOf(row))} wait`}</small></span></a></li>`}${line("p-wwl-how", "info", howParts(view), modelName(row.model))}${line("p-wwl-checkpoint", "folder", checkpoint, checkpoint?.small ?? null)}${line("p-wwl-phases", "flows", phasesParts(view), plural(WORKFLOW_STATES.length, "state"))}`}</ul>` });
 }
 
-/** Which of the three layouts a dispatchers page draws: every dispatcher, one in shadow, or one in steps. */
+/** The page's head: a page under Watch, by its dispatcher. */
+export const dispatcherHead = (view) => { const id = typeof view?.query?.id === "string" ? view.query.id : "A dispatcher"; return { title: id }; };
+
+/** Which of the two layouts a dispatcher's page draws: one in shadow, or one in steps. */
 export const dispatchersPageKind = (view) => {
   const row = rowOf(view);
   if (row) return row.mode === "workflow" ? "workflow" : "shadow";
-  return oneOf(view) ? "shadow" : "all";
+  return "shadow";
 };

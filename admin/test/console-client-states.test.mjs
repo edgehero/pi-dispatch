@@ -2407,9 +2407,8 @@ test("the script's closed lists are written in from their one source each, never
     // Issue #1358: New task's, each to its own page with a choice of the page's own lists or an ask's checked id, and the two
     // links the server drew (Close's, and the sidebar's that N follows).
     'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(link.getAttribute("href"));',
-    // Issue #1359: the map's two, each to the map itself: Escape to its own address with no rule selected, and a chip's link,
-    // the map's address the server drew, each with the view kept in the fragment.
-    'location.assign(url.pathname + url.search + (box && svg ? "#" + state() : ""));', 'location.assign(href.split("#")[0] + "#" + state());',
+    // Issue #1711: the map's one, to itself: Escape, to its own address with no rule selected.
+    'location.assign(url.pathname + url.search);',
     // Issue #1310: a goal's project pick, to the goal's own page with a project of the page's own list.
     'location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value) + (at === null ? "" : "&draft=" + encodeURIComponent(at)));'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
   // `to` is the own page of a change that has one, an ask's checked id in it (`reloadDone`, issue #1358), or the address the server

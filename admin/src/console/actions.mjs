@@ -4907,7 +4907,7 @@ const deviceActions = [{
 
 /**
  * Board writes use the same ticket and audit-before-write path as every other console change. Issue #1359: each says what it does
- * to the board in the WorkWatchLearn card's words, draws the blocks it puts there (an adoption's, a version's), and goes back the
+ * to the board in the WorkWatchCalm card's words, draws the blocks it puts there (an adoption's, a version's), and goes back the
  * way the board can: a change from version v is undone by going back to version v where the board still keeps it, and a freeze
  * by an unfreeze. The board kept no version 0, so the first change has no way back but Clear.
  */

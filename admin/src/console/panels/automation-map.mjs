@@ -1,22 +1,25 @@
 /**
- * Automations > Map (issue #1359, the WorkFlowsMap card): which automation starts which skill, what each skill calls or
- * chained to, and what nothing reaches, as a map and as a list. It was Spend's Flows map (`/spend/flows`, which answers with
- * this page now) and draws the same graph model (`buildGraphModel`, normalised by `normalizeModel`) in the design system's own
- * marks (`.fmap` in bundle.css): a group a forge, a folder or a set of a starter's or the deployment's own skills, a pill a
- * rule, a box a skill whose outline is its state, and a line a kind of fact.
+ * Automations > Map (issue #1711, the WorkFlowsMapCalm card): what starts what, and is anything missing? What the map found leads,
+ * each with its button; under it a line a rule, from what starts it to its skill and what that one chains to, with its runs and
+ * what they paid. It draws the graph model (`buildGraphModel`, normalised by `normalizeModel`) that Spend's Flows map drew, whose
+ * addresses answer with this page.
  *
- * READ-ONLY. It acts on nothing: a chip is a link to the same page with that rule selected, the list is the same in words
- * and needs no script, and the script adds only zoom, drag and Escape. A viewer and an agent token read what they read on
- * the Flows map before: whole folder paths are an operator's, on the address's say (`paths=full`), and no task text is in
+ * THREE VIEWS OF ONE READ. The lines, the List, the same in words with every rule's warnings, and the whole map drawn, with every
+ * skill a folder has, whose outline is its state and whose lines are each a kind of fact (`.fmap` in bundle.css). Each needs no
+ * script: a line is a link to the same page with that rule opened under it.
+ *
+ * READ-ONLY. It acts on nothing. Whole folder paths are an operator's, on the address's say (`paths=full`), and no task text is in
  * the model.
  *
  * ONE WINDOW. Runs and money are both the last 30 days of run records (`GRAPH_LIMITS.windowDays`), the window the chains are
- * read from: the Flows map drew Spend's range beside them, two windows on one chip.
+ * read from.
  *
- * WHERE THE GEOMETRY COMES FROM. The card's own: a 716 wide map, rows of 48 with chips of 38, four columns (what starts,
- * the skill it starts, what that one calls or chained to, and what that one calls), groups stacked with 12 between them.
- * Every size is an attribute of the SVG, so the map keeps its size and scrolls inside its card on a phone; the stylesheet
- * gives its colours and strokes.
+ * NOT THERE IS NOT NOT FOUND. A skill is "not there" where every place it can be was read. Where one could not be read it is "not
+ * found here", and the line says no more than that.
+ *
+ * THE DRAWING'S GEOMETRY: a 716 wide map, rows of 48 with chips of 38, four columns (what starts, the skill it starts, what that
+ * one calls or chained to, and what that one calls), groups stacked with 12 between them. Every size is an attribute of the SVG, so
+ * the map keeps its size and scrolls inside its card on a phone; the stylesheet gives its colours and strokes.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { html } from "../html.mjs";
@@ -29,29 +32,28 @@ import { FORGE_LABELS, OUTCOME_WORD_OF } from "../../words.mjs";
 import { dayText, timeWords } from "../when.mjs";
 import { exactTimeHtml, RUN_ID_RE, shownPath, timeHtml } from "./common.mjs";
 import { cronWords } from "./automation.mjs";
+import { wfCard as card } from "./frame.mjs";
+import { opensAtEnd } from "./project-parts.mjs";
 
 /** The page's words, in one place: the ledger and the docs name them. */
 export const MAP_WORDS = Object.freeze({
-  title: "Automations",
-  crumb: "Map",
-  sub: "Which rule starts which skill, what each skill calls, and what nothing reaches.",
+  title: "Map",
+  look: "The map found",
+  lookNone: "Every skill a rule starts was found, and something starts every skill.",
+  lookPart: "Nothing is wrong in what was read here.",
   map: "What starts what",
-  fullPaths: "Show full paths",
-  folderNames: "Show folder names",
-  view: "View",
+  drawn: "The whole map",
+  drawnSub: "every skill a folder has",
+  toDrawn: "The whole map, with every skill a folder has",
+  fullPaths: "Full paths",
+  folderNames: "Folder names",
+  view: "Show as",
   mapAria: "The map. It scrolls inside its card",
   svgAria: "What starts which skill, and what each skill calls. The List view says the same in words.",
   key: "Key",
-  nothingSelected: "Nothing selected",
-  selectSays: "Select a chip to see its schedule, its skill, its runs and what it chained to. Until then no line is blue.",
-  selectListSays: "Select a rule to see its schedule, its skill, its runs and what it chained to.",
-  selected: "selected",
-  find: "What the map finds",
-  findNone: "Nothing to warn of: every rule's skill was found, and every skill is reached.",
   not: "Not on the map",
   notResidents: "Always on, and learning",
   notResidentsSays: "they run no skill of a repository",
-  listNote: "The same in words, with no script.",
   missing: "No triggers file found",
   missingSays: "The map has nothing to draw. Settings says where the file should be.",
   invalid: "The triggers file does not load",
@@ -60,16 +62,12 @@ export const MAP_WORDS = Object.freeze({
   empty: "No rule to draw",
   emptySays: "The triggers file holds no rule yet, so nothing starts a skill.",
   partsUnread: "Part of what the map reads could not be read",
-  partsUnreadSays: "runs, money or a next start may be missing here. Reload to try again.",
+  partsUnreadSays: "Runs, money or a next start may be missing here. Reload to try again.",
   recordsUnread: "The run records could not be read",
-  recordsUnreadSays: "so no rule's runs, last outcome or money is known here, never none. Reload to try again.",
-  viewer: "As a viewer",
-  viewerSays: "The map is the same for you.",
-  stays: "the whole map and its list, with run counts, what was paid, and the chip you select",
-  held: "full folder paths; the button to the automation opens its page without Edit",
-  agentSays: "The map is drawn from what an agent token may read.",
-  agentStays: "each rule's number, its runs and what it paid, the skills with their states and warnings, the lines between them, and a name of one plain word",
-  agentHeld: "each rule's labels, phrase and actions, a name with a space or another sign in it, and every folder's path, as on Spend's Flows map before",
+  recordsUnreadSays: "No rule's runs, last outcome or money is known here, which is not none. Reload to try again.",
+  viewer: "What you read here",
+  viewerSays: "all of it; whole folder paths are an operator's",
+  agentSays: "each rule by its number, with its runs, what it paid, its skills and their warnings; its labels, its name and its folder are not in what an agent token reads",
   open: "Open the automation",
   runs: "Its runs",
   spentRun: "Run that spent this one-shot",
@@ -99,7 +97,6 @@ const TIER_KINDS = Object.freeze(["injected", "overlay", "staged"]);
 const CALL_KINDS = Object.freeze(["observed", "declared", "potential"]);
 const WIRE_CLASS = Object.freeze({ config: "config", declared: "uses", observed: "seen", potential: "maybe" });
 
-const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const nowOf = (v) => (Number.isFinite(v?.data?.insights?.nowMs) ? v.data.insights.nowMs : Number.isFinite(v?.now) ? v.now : 0);
 const msOf = (value) => (Number.isFinite(value) ? value : typeof value === "string" && Number.isFinite(Date.parse(value)) ? Date.parse(value) : null);
@@ -108,21 +105,28 @@ const isOperator = (v) => v?.role === "operator";
 const daysOf = (norm) => (Number.isSafeInteger(norm?.caps?.windowDays) && norm.caps.windowDays > 0 ? norm.caps.windowDays : null);
 /** "in 30 days", from the model's own window. */
 const inWindow = (days) => (days === null ? "in the run records read" : `in ${days} days`);
-/** The window in words, beside the map and the list, with the project the address narrows it to. */
+/** The window in words, beside the title, with the project the address narrows it to. */
 export function windowWords(days, project = null) {
-  const said = days === null ? "Runs and money of the run records read" : `Runs and money of the last ${days} days`;
-  return project === null ? said : `${said}, of the project ${project}`;
+  const said = days === null ? "the run records read" : `${days} days`;
+  return project === null ? said : `${said}, project ${project}`;
 }
 const projectOf = (v) => (typeof v?.query?.project === "string" && v.query.project !== "" ? v.query.project : null);
 const recordsUnreadOf = (v) => v?.data?.insights?.recordsUnread === true;
 /** Whole folder paths: an operator's, while the address says so. */
 export const mapFullPaths = (v) => isOperator(v) && v?.query?.paths === "full";
 
+/** The page's views: the lines, the same in words, and the whole map drawn. */
+const viewIs = (v) => (["list", "drawn"].includes(v?.query?.view) ? v.query.view : "map");
+/** The part of a rule that is opened, by the id its line's address goes to. */
+export const MAP_ONE_ID = "p-wfmc-one";
 /** The map's address with `over` on the page's own query: its view, its selection and full paths, each only where given. */
 function mapHref(v, over = {}) {
-  const q = { view: v?.query?.view === "list" ? "list" : null, select: v?.query?.select ?? null, paths: v?.query?.paths === "full" ? "full" : null, project: projectOf(v), ...over };
+  const view = viewIs(v);
+  const q = { view: view === "map" ? null : view, select: v?.query?.select ?? null, paths: v?.query?.paths === "full" ? "full" : null, project: projectOf(v), ...over };
   return hrefOf("automation-map", q);
 }
+/** A rule's part, opened under its line in this view. */
+const oneHref = (v, index) => `${mapHref(v, { select: index })}#${MAP_ONE_ID}`;
 
 /** A name cut to fit `cols` drawn columns, with the ellipsis inside them. */
 const fit = (text, cols) => (drawnColumns(text) <= cols ? text : clipColumns(text, Math.max(1, cols - 1)));
@@ -587,7 +591,7 @@ export function mapSceneOf(norm, v) {
       chips.push(chipSvg({ ...p, ...c, text: c.name ?? n.name, kind: selectedSkill === id && c.kind === "s" ? "s-on" : c.kind }));
     }
   }
-  const svg = html`<svg class="fmap__svg" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="${MAP_WORDS.svgAria}" data-fmap-w="${W}" data-fmap-h="${height}">${parts}${wires}${chips}</svg>`;
+  const svg = html`<svg class="fmap__svg" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="${MAP_WORDS.svgAria}">${parts}${wires}${chips}</svg>`;
   return { svg, width: W, height };
 }
 
@@ -619,43 +623,173 @@ function selectedRule(norm, v) {
   return norm.nodes.find((n) => n.kind === "trigger" && String(n.index) === String(index)) ?? null;
 }
 
-/** The head's end: Show full paths for an operator, and back to folder names while they are shown. */
-function pathsLink(v) {
-  if (!isOperator(v)) return null;
-  return mapFullPaths(v) ? html`<a class="link" href="${mapHref(v, { paths: null })}">${MAP_WORDS.folderNames}</a>` : html`<a class="link" href="${mapHref(v, { paths: "full" })}">${MAP_WORDS.fullPaths}</a>`;
+/** The head's end: Map or List, and for an operator whole folder paths, or folder names while they are shown. */
+function headEnd(v) {
+  const view = viewIs(v);
+  const seg = ui.seg([{ label: "Map", href: mapHref(v, { view: null }), on: view === "map" }, { label: "List", href: mapHref(v, { view: "list" }), on: view === "list" }], { label: MAP_WORDS.view });
+  const paths = !isOperator(v) ? null : mapFullPaths(v) ? ui.btn({ kind: ["sm", "ghost"], label: MAP_WORDS.folderNames, href: mapHref(v, { paths: null }) }) : ui.btn({ kind: ["sm", "ghost"], label: MAP_WORDS.fullPaths, href: mapHref(v, { paths: "full" }) });
+  return html`${seg}${paths}`;
 }
-
-/** Map and List, zoom, and the window in words. */
-function toolsHtml(v, list) {
-  const seg = ui.seg([{ label: "Map", href: mapHref(v, { view: null }), on: !list }, { label: "List", href: mapHref(v, { view: "list" }), on: list }], { label: MAP_WORDS.view });
-  const zoom = list ? null : html`<span class="fmap-zoom"><button class="roundbtn" type="button" aria-label="Zoom out" data-fmap-zoom="out" disabled>${ui.icon("minus", { size: "sm" })}</button><button class="roundbtn" type="button" aria-label="Zoom in" data-fmap-zoom="in" disabled>${ui.icon("plus", { size: "sm" })}</button><button class="roundbtn" type="button" aria-label="Fit the map" data-fmap-zoom="fit" disabled>${ui.icon("fit", { size: "sm" })}</button></span>`;
+/** The window beside the title, and the way back from one project to every one. */
+function headSub(v, norm) {
   const project = projectOf(v);
-  const every = project === null ? null : html` <a class="link" href="${mapHref(v, { project: null })}">Every project</a>`;
-  return html`<div class="fmap-tools">${seg}${zoom}<span class="muted">${windowWords(daysOf(normOf(v)), project)}${every}</span></div>`;
+  return html`${windowWords(daysOf(norm), project)}${project === null ? null : html` <a class="link" href="${mapHref(v, { project: null })}">Every project</a>`}`;
 }
 
-const listView = (v) => v?.query?.view === "list";
+// ---- the lines -------------------------------------------------------------------------------------------------------------
 
-// ---- the panels ------------------------------------------------------------------------------------------------------------
+const ruleName = (t) => automationName(t, t.index, () => `Rule ${t.index + 1}`);
+/** What a skill's chip says of where it is, and how it is drawn: nothing where it was read, and in a forge's group nothing either, whose skills no map reads. */
+function placeOf(n, f) {
+  if (n.kind === "call-unfound") return ["bad", "not found here"];
+  if (n.kind === "skill-missing") return f.startedBy(n.id).some((t) => f.flags(t.id).includes("charset-invalid")) ? ["bad", "a name no skill can have"] : ["bad", "not there"];
+  if (n.kind === "skill-not-at-head") return ["bad", "not found here"];
+  if (n.kind === "overlay") return ["k", "a shared skill"];
+  if (n.kind === "staged") return ["k", `from ${tierOf(n).what}`];
+  if (n.kind === "injected") return ["k", "its rule's own"];
+  return ["k", f.flags(n.id).includes("unread") ? "could not be read" : null];
+}
+/** How a skill is reached from the one before it, on its own chip. */
+const reachedBy = (e) => (e.kind === "observed" ? `chained ${e.count === 1 ? "once" : `${e.count ?? 0} times`}` : e.kind === "declared" ? `${e.label ?? "a step"} uses it` : null);
+/** The skills one leads to, what is not found first, then what a run chained to, then what a step names. What its text only names is a guess, and stands in the rule's part. */
+function leadsTo(id, f) {
+  const node = f.byId.get(id);
+  const unfound = (node?.calls ?? []).filter((c) => !c.found).map((c) => ({ kind: "unfound", to: null, node: { id: `call:${id}:${c.name}`, kind: "call-unfound", name: c.name } }));
+  const rank = ["observed", "declared"];
+  const edges = [...f.out(id), ...f.subsOf(id).flatMap((sub) => f.out(sub))].filter((e) => rank.includes(e.kind)).sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind));
+  const seen = new Set([id]);
+  const found = [];
+  for (const e of edges) {
+    const to = f.drawnId(e.to);
+    if (seen.has(to) || !f.byId.has(to)) continue;
+    seen.add(to);
+    found.push({ ...e, to, node: f.byId.get(to) });
+  }
+  return [...unfound, ...found];
+}
+/** The chips after a rule's own: its skill, and at most two of what that one leads to, one after the other. */
+function pathOf(t, f) {
+  const target = configTarget(t, f);
+  const off = t.off === true || t.disarmed !== null;
+  if (target === null) return t.command !== null && t.command !== undefined ? [["k", t.command, "a command"]] : t.onType === "watch" ? [["k", "an issue", "no skill, no model"]] : t.flow !== null && t.flow !== undefined ? [["bad", t.flow, "not there"]] : [["k", "no skill", null]];
+  const chips = [];
+  const seen = new Set();
+  let at = { node: f.byId.get(target), how: null };
+  while (at !== null && chips.length < 3) {
+    seen.add(at.node.id);
+    const next = at.node.kind === "call-unfound" ? [] : leadsTo(at.node.id, f).filter((e) => !seen.has(e.node.id));
+    const [kind, place] = placeOf(at.node, f);
+    const small = [at.how, place, next.length > 1 || (chips.length === 2 && next.length > 0) ? `leads to ${next.length}` : null].filter(Boolean).join(", ");
+    chips.push([kind === "bad" ? "bad" : off ? "off" : kind, at.node.name, small === "" ? null : small]);
+    at = next.length === 0 ? null : { node: next[0].node, how: reachedBy(next[0]) };
+  }
+  return chips;
+}
+/** What starts a rule, on its first chip: its event, and what a person would not guess of it. */
+function startOf(t) {
+  // An agent token reads no label, phrase or schedule: its rule is said by its number.
+  const said = t.onType === "watch" && t.match?.id ? t.match.id : startsOn(t);
+  const words = said === "a rule" ? `rule ${t.index + 1}` : said;
+  const small = [t.onType === "watch" ? "a finding" : null, timesWord(t), t.disarmed !== null ? "was for one time" : t.once ? "for one time" : null, t.off === true ? "switched off" : null].filter(Boolean).join(", ");
+  return [t.off === true || t.disarmed !== null ? "off" : "s", words, small === "" ? null : small];
+}
+const chip = ([kind, name, small]) => html`<span class="fm-n${kind === "s" ? "" : ` fm-n--${kind}`}"><b>${name}</b>${small === null ? null : html`<small>${small}</small>`}</span>`;
+/** A rule's runs as a bar beside the rule that ran most, and in words with what they paid. */
+function runsHtml(t, most, unread) {
+  if (unread) return html`<span class="fm-r"><small>runs not read</small></span>`;
+  const share = most > 0 && t.runs > 0 ? Math.max(1, Math.round((t.runs / most) * 100)) : 0;
+  const bar = html`<svg height="8" width="100%" aria-hidden="true"><rect class="bz-t" width="100%" height="8" rx="4"/>${share === 0 ? null : html`<rect class="bz-f" width="${share}%" height="8" rx="4"/>`}</svg>`;
+  const paid = paidText(t);
+  const said = t.runs === 0 ? "no run" : `${plural(t.runs, "run")}, ${t.lastOutcome === "policy" && paid === "nothing paid" ? "the last refused" : paid}`;
+  return html`<span class="fm-r">${bar}<small>${said}</small></span>`;
+}
 
-/** `p-wfm-map`: the map, its view switch, zoom and the window; the banner instead where the file does not load. */
+const LINE_NAMES_SHOWN = 4;
+/**
+ * Names as a group's title says them, no more than four, and how many more there are. A forge's repositories come from the run
+ * records, cut to five before the page sees them (`GRAPH_LIMITS.maxReposListed`), so past four it says that there are more, never how many.
+ */
+const namesOf = (names, { cut = false } = {}) => (names.length <= LINE_NAMES_SHOWN ? names.join(", ") : `${names.slice(0, LINE_NAMES_SHOWN).join(", ")} and ${cut ? "" : `${names.length - LINE_NAMES_SHOWN} `}more`);
+/** Repositories by their last part where one owner has them all, and whole where two do, whose names may be the same. */
+function repoNames(repos) {
+  const owners = new Set(repos.map((r) => r.split("/").slice(0, -1).join("/")));
+  return owners.size === 1 ? repos.map((r) => r.split("/").pop()) : repos;
+}
+/** The groups the lines stand in, by what starts a rule: each forge, what is watched, the folders, and what this read holds no place for. */
+function lineGroupsOf(norm, f, v) {
+  const groups = new Map();
+  const of = (key, title) => groups.get(key) ?? groups.set(key, { key, title, folders: new Set(), rules: [] }).get(key);
+  const folderOf = new Map(norm.folders.map((x) => [x.key, x]));
+  const rules = norm.nodes.filter((n) => n.kind === "trigger").sort((a, b) => (a.disarmed !== null) - (b.disarmed !== null) || a.index - b.index);
+  for (const t of rules) {
+    const folder = folderOf.get(t.folderKey) ?? null;
+    const g = folder?.kind === "forge" ? of(`1:${folder.key}`, FORGE_LABELS[folder.label] ?? folder.label) : t.onType === "watch" ? of("2", "What is watched") : t.onType === "cron" ? of("3", "Folders") : folder === null ? of("4", "Where is not said") : of("3", "Folders");
+    if (folder !== null) g.folders.add(folder);
+    g.rules.push(t);
+  }
+  const full = mapFullPaths(v);
+  const subOf = (g) => {
+    const list = [...g.folders];
+    if (g.key.startsWith("1:")) return namesOf(repoNames(list.flatMap((x) => x.repos ?? [])), { cut: true });
+    const named = list.filter((x) => x.unreachable !== "no-folder");
+    const words = namesOf(named.map((x) => `${full && typeof x.path === "string" ? x.path : x.label}${x.unreachable === null ? "" : ", not read here"}`));
+    return words;
+  };
+  return [...groups.values()].sort((a, b) => (a.key < b.key ? -1 : 1)).map((g) => ({ title: g.title, sub: subOf(g), rules: g.rules }));
+}
+
+/** The lines that stand open over every group, before the rest of each group is behind its count, and how many rules that takes: one or two are never hidden. */
+export const LINES_SHOWN = 12;
+const LINES_WHOLE = 14;
+/** How many lines each group shows: a line a group in turn until they are given out, so a long group never hides a short one. */
+function sharedLines(sizes) {
+  if (sizes.reduce((sum, n) => sum + n, 0) <= LINES_WHOLE) return sizes;
+  const out = sizes.map(() => 0);
+  let left = LINES_SHOWN;
+  while (left > 0 && out.some((n, i) => n < sizes[i])) for (let i = 0; i < sizes.length && left > 0; i += 1) if (out[i] < sizes[i]) { out[i] += 1; left -= 1; }
+  // A group past the twelfth still shows its first rule: a title over nothing but a count says nothing.
+  return out.map((n) => Math.max(1, n));
+}
+
+/** `p-wfmc-map`: a line a rule, by what starts it; the opened one has its part under it. In its other views the list, or the whole map. */
 export function mapPanel(v) {
-  if (listView(v)) return null;
   const norm = normOf(v);
   const blocked = blockedOf(v, norm);
   if (blocked !== null) return card({ title: MAP_WORDS.map, body: blocked });
+  const view = viewIs(v);
+  if (view === "list") return listCard(v, norm);
+  if (view === "drawn") return drawnCard(v, norm);
+  const f = factsOf(norm);
+  const groups = lineGroupsOf(norm, f, v);
+  const unread = recordsUnreadOf(v);
+  const selected = selectedRule(norm, v);
+  const shares = sharedLines(groups.map((g) => g.rules.length));
+  const most = Math.max(0, ...groups.flatMap((g) => g.rules.map((t) => t.runs ?? 0)));
+  const line = (t) => {
+    const on = selected !== null && selected.id === t.id;
+    return html`<li><a href="${on ? mapHref(v, { select: null }) : oneHref(v, t.index)}"${on ? html` aria-current="true"` : null}>${chip(startOf(t))}${pathOf(t, f).map(chip)}${runsHtml(t, most, unread)}</a>${on ? oneHtml(v, norm, t) : null}</li>`;
+  };
+  const body = groups.length === 0 ? ui.empty({ status: "idle", icon: "bolt", title: MAP_WORDS.empty, body: MAP_WORDS.emptySays }) : html`<ul class="fm">${groups.map((g, i) => {
+    const rest = g.rules.slice(shares[i]);
+    return html`<li class="fm-g"><h3>${g.title}${g.sub === "" ? null : html`<small>${g.sub}</small>`}</h3><ul>${g.rules.slice(0, shares[i]).map(line)}</ul>${rest.length === 0 ? null : html`<details class="cl-f"${rest.some((t) => t.id === selected?.id) ? html` open` : null} data-live-fold><summary class="cl-more">${rest.length} more</summary><ul>${rest.map(line)}</ul></details>`}</li>`;
+  })}</ul>`;
+  return card({ title: MAP_WORDS.map, sub: headSub(v, norm), end: headEnd(v), body });
+}
+
+/** The whole map, drawn, with what its outlines and lines say, and the opened rule under it. */
+function drawnCard(v, norm) {
   const scene = mapSceneOf(norm, v);
-  const body = scene === null ? ui.empty({ status: "idle", icon: "bolt", title: MAP_WORDS.empty, body: MAP_WORDS.emptySays }) : html`<div class="fmap" tabindex="0" role="group" aria-label="${MAP_WORDS.mapAria}" data-fmap>${scene.svg}</div>`;
-  return card({ title: MAP_WORDS.map, end: pathsLink(v), body: html`${toolsHtml(v, false)}${body}` });
+  const selected = selectedRule(norm, v);
+  const body = scene === null ? ui.empty({ status: "idle", icon: "bolt", title: MAP_WORDS.empty, body: MAP_WORDS.emptySays }) : html`<div class="fmap" tabindex="0" role="group" aria-label="${MAP_WORDS.mapAria}" data-fmap>${scene.svg}</div>${selected === null ? null : oneHtml(v, norm, selected)}<h3 class="wf-h4">${MAP_WORDS.key}</h3>${keyHtml()}`;
+  return card({ title: MAP_WORDS.drawn, sub: html`${MAP_WORDS.drawnSub}; ${headSub(v, norm)}`, end: headEnd(v), body });
 }
 
 const keyItem = (svg, word, small) => html`<li><svg width="44" height="24" aria-hidden="true">${svg}</svg><span><b>${word}</b><small>${small}</small></span></li>`;
 const keyBox = (k, extra = null) => html`<g class="fmap__n fmap__n--${k}">${extra}<rect x="2" y="3" width="38" height="16" rx="${k.startsWith("t") ? 8 : k === "own" ? 0 : 5}"/>${k === "own" ? html`<path class="fmap__sp" d="M8 3 v16"/>` : null}</g>`;
 const keyWire = (k) => html`<path class="fmap__w fmap__w--${k}" d="M2 11 H42"/>`;
 
-/** `p-wfm-key`: every outline, line and mark the map draws, in the card's words. */
-export function keyPanel(v) {
-  if (listView(v) || blockedOf(v, normOf(v)) !== null) return null;
+/** Every outline, line and mark the drawing has, in words. */
+function keyHtml() {
   const skills = [
     [keyBox("s"), "read", "in the folder's newest commit"], [keyBox("own"), "a starter's own", "only a rule starts it"], [keyBox("unv"), "not read here", "a forge's, or on another machine"],
     [keyBox("far"), "not found here", "and the shared skills could not be read"], [keyBox("bad"), "missing", "in no place it can be"], [keyBox("orphan"), "faint", "nothing reaches it, or its rule is spent or off"],
@@ -664,7 +798,7 @@ export function keyPanel(v) {
   const wires = [[keyWire("config"), "starts", "the rule names this skill"], [keyWire("uses"), "calls", "one of its steps says it uses it"], [keyWire("seen"), "chained", "a run asked for a run of it"], [keyWire("maybe"), "possible", "its text names it: a guess"], [keyWire("arm"), "and again", "a schedule starts itself again"]];
   const marks = [[html`<circle class="fmap__dot" cx="22" cy="11" r="5"/>`, "a warning", "its title says which"], [html`<circle class="fmap__ring" cx="22" cy="11" r="5"/>`, "may be chained to", "other runs may start it"], [html`<text class="l" x="22" y="15" text-anchor="middle">once</text>`, "one time", "it starts once, and is then spent"]];
   const col = (title, items) => html`<div><h3 class="wf-h3">${title}</h3><ul>${items.map(([svg, word, small]) => keyItem(svg, word, small))}</ul></div>`;
-  return card({ title: MAP_WORDS.key, body: html`<div class="fmap-key">${col("Skills", skills)}${col("Lines", wires)}${col("Marks", marks)}</div>` });
+  return html`<div class="fmap-key">${col("Skills", skills)}${col("Lines", wires)}${col("Marks", marks)}</div>`;
 }
 
 /** The skill rule `t` starts, in words with its state, and the group it is in. */
@@ -708,12 +842,8 @@ function marksWords(t, f) {
   return out.join("; ");
 }
 
-/** `p-wfm-list`: the same in words, a row a rule, and under it what nothing reaches. Needs no script. */
-export function listPanel(v) {
-  if (!listView(v)) return null;
-  const norm = normOf(v);
-  const blocked = blockedOf(v, norm);
-  if (blocked !== null) return card({ title: MAP_WORDS.map, body: blocked });
+/** The same in words, a row a rule with its warnings, and under it what nothing reaches. */
+function listCard(v, norm) {
   const f = factsOf(norm);
   const groups = groupsOf(norm, f);
   const rules = norm.nodes.filter((n) => n.kind === "trigger").sort((a, b) => a.index - b.index);
@@ -722,18 +852,14 @@ export function listPanel(v) {
     return g ? groupWords(g, v).title : "not known";
   };
   const selected = selectedRule(norm, v);
-  const rows = rules.map((t) => html`<tr${selected !== null && selected.id === t.id ? html` aria-current="true"` : null}><td class="num">${t.index + 1}</td><td><a class="link" href="${mapHref(v, { select: t.index })}">${startsOn(t)}</a></td><td>${skillWords(t, f, groups)}</td><td>${where(t)}</td><td>${recordsUnreadOf(v) ? "not read" : `${t.runs}${outcomeWord(t.lastOutcome) ? `, ${outcomeWord(t.lastOutcome)}` : ""}`}</td><td class="num">${paidText(t, recordsUnreadOf(v))}</td><td>${marksWords(t, f)}</td></tr>`);
+  const rows = rules.map((t) => html`<tr${selected !== null && selected.id === t.id ? html` aria-current="true"` : null}><td class="num">${t.index + 1}</td><td><a class="link" href="${oneHref(v, t.index)}">${startsOn(t)}</a></td><td>${skillWords(t, f, groups)}</td><td>${where(t)}</td><td>${recordsUnreadOf(v) ? "not read" : `${t.runs}${outcomeWord(t.lastOutcome) ? `, ${outcomeWord(t.lastOutcome)}` : ""}`}</td><td class="num">${paidText(t, recordsUnreadOf(v))}</td><td>${marksWords(t, f)}</td></tr>`);
   const none = norm.nodes.filter((n) => f.flags(n.id).includes("orphan")).map((n) => n.name).sort();
   const table = rules.length === 0 ? ui.empty({ status: "idle", icon: "bolt", title: MAP_WORDS.empty, body: MAP_WORDS.emptySays }) : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col" class="num">Rule</th><th scope="col">Starts on</th><th scope="col">Skill, and its state</th><th scope="col">Where</th><th scope="col">Runs, the last</th><th scope="col" class="num">Paid</th><th scope="col">Chains, calls and marks</th></tr></thead><tbody>${rows}</tbody></table></div>`;
-  return card({ title: MAP_WORDS.map, end: pathsLink(v), body: html`${toolsHtml(v, true)}${table}<p class="wf-sys__l">${MAP_WORDS.listNote} ${none.length > 0 ? `What nothing reaches: ${none.join(", ")}.` : "Every skill read here is reached by a rule, a step or a chain."}</p>` });
+  return card({ title: MAP_WORDS.map, sub: headSub(v, norm), end: headEnd(v), body: html`${selected === null ? null : oneHtml(v, norm, selected)}${table}<p class="wf-sys__l">${none.length > 0 ? `What nothing reaches: ${none.join(", ")}.` : "Every skill read here is reached by a rule, a step or a chain."} <a class="link" href="${mapHref(v, { view: "drawn", select: null })}">${MAP_WORDS.toDrawn}</a></p>` });
 }
 
-/** `p-wfm-selected`: the selected rule's side card, or what selecting one shows. */
-export function selectedPanel(v) {
-  const norm = normOf(v);
-  if (blockedOf(v, norm) !== null) return null;
-  const t = selectedRule(norm, v);
-  if (t === null) return card({ title: MAP_WORDS.nothingSelected, body: html`<p class="wf-sys__l">${listView(v) ? MAP_WORDS.selectListSays : MAP_WORDS.selectSays}</p>` });
+/** A rule's part, opened under its line: its schedule, its skill, its runs, what it chained to, and its buttons. */
+function oneHtml(v, norm, t) {
   const f = factsOf(norm);
   const groups = groupsOf(norm, f);
   const now = nowOf(v);
@@ -770,57 +896,102 @@ export function selectedPanel(v) {
   ];
   const runsKey = typeof t.cronId === "string" && t.cronId.length <= 128 ? t.cronId : String(t.index);
   const acts = html`<div class="tk__acts"><a class="btn btn--sm" href="${hrefOf("trigger", { index: t.index })}">${MAP_WORDS.open}</a><a class="btn btn--sm btn--ghost" href="${hrefOf("runs", { trigger: runsKey })}">${ui.icon("runs", { size: "sm" })}${MAP_WORDS.runs}</a></div>`;
-  return card({ title: automationName(t, t.index, () => `Rule ${t.index + 1}`), sub: `rule ${t.index + 1}, ${MAP_WORDS.selected}`, body: html`<dl class="wf-props">${props.map(([k, val]) => html`<div><dt>${k}</dt><dd>${val}</dd></div>`)}</dl>${acts}` });
+  return html`<div class="fm-o" id="${MAP_ONE_ID}"><h4 class="wf-h4">${ruleName(t)}<small>rule ${t.index + 1}</small></h4><dl class="wf-props">${props.map(([k, val]) => html`<div><dt>${k}</dt><dd>${val}</dd></div>`)}</dl>${acts}</div>`;
 }
 
 /**
- * What the map finds, in the card's order: a rule whose skill is not there, a call to a skill not found here, a rule that can
- * loop, a skill that could not be read, a setting that does nothing; then what nothing reaches and what is only a guess.
+ * What the map finds, what is wrong first: a rule whose skill is not there, a call to a skill not found here, a rule that can loop,
+ * a skill that could not be read, a setting that does nothing; then what nothing starts and what is only a guess. Each is
+ * `{ title, small, rule }`, `rule` the row of the one it is about, where it is about one.
  */
-export function findingsOf(norm, v) {
+export function findingsOf(norm) {
   const f = factsOf(norm);
   const kinds = { there: [], call: [], loop: [], unread: [], setting: [], none: [], guess: [] };
-  const name = (t) => automationName(t, t.index, () => `Rule ${t.index + 1}`);
   for (const t of norm.nodes.filter((n) => n.kind === "trigger").sort((a, b) => a.index - b.index)) {
     const flags = f.flags(t.id);
     const target = configTarget(t, f);
     const node = target === null ? null : f.byId.get(target);
-    if (flags.includes("charset-invalid")) kinds.there.push([`${name(t)} names a skill no skill can be called`, "no commit can ever make it work. Change the name"]);
-    else if (node?.kind === "skill-missing") kinds.there.push([`${name(t)} starts a skill that is missing`, `${node.name} is in no place it can be. Nothing it starts can run: add the skill, or turn the rule off`]);
-    else if (node?.kind === "skill-not-at-head") kinds.there.push([`${name(t)} starts a skill that is not there`, `${node.name} is not in the newest commit of ${norm.folders.find((x) => x.key === node.folderKey)?.label ?? "its folder"}. ${node.tiersUnknown.length > 0 ? `It may be in ${tiersWords(node.tiersUnknown)}, which could not be read from here` : "It may be in a place that could not be read from here"}`]);
-    if (flags.includes("pr-spend-loop-risk")) kinds.loop.push([`${name(t)} can loop`, "it starts on opened and updated: a skill that pushes can set off another bot, and back"]);
+    const refused = t.runs > 0 && t.lastOutcome === "policy" ? ", and its last run was refused" : t.off === true || t.disarmed !== null ? ", which is off or over" : "";
+    if (flags.includes("charset-invalid")) kinds.there.push({ title: `${ruleName(t)} names a skill no skill can be called`, small: "no commit can make it work. Change the name", rule: t.index });
+    else if (node?.kind === "skill-missing") kinds.there.push({ title: `${node.name} is not there`, small: `${ruleName(t)} starts it${refused}. It is in no place it can be`, rule: t.index });
+    else if (node?.kind === "skill-not-at-head") kinds.there.push({ title: `${node.name} is not found here`, small: `${ruleName(t)} starts it${refused}. It is not in the newest commit of ${norm.folders.find((x) => x.key === node.folderKey)?.label ?? "its folder"}, ${node.tiersUnknown.length > 0 ? `and ${tiersWords(node.tiersUnknown)} could not be read` : "and it may be in a place that could not be read"}`, rule: t.index });
+    if (flags.includes("pr-spend-loop-risk")) kinds.loop.push({ title: `${ruleName(t)} can loop`, small: "it starts on opened and updated: a skill that pushes can set off another bot, and back", rule: t.index });
   }
   const skills = norm.nodes.filter((n) => n.kind !== "trigger").sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
   for (const n of skills) {
-    for (const c of n.calls ?? []) if (!c.found) kinds.call.push([`${n.name} calls ${c.name}, which is not found here`, `its ${c.steps.length === 1 ? "step" : "steps"} ${c.steps.join(", ")} ${c.steps.length === 1 ? "names" : "name"} it, and no skill of that name was found here`]);
+    // The rule whose line it is drawn on, by what starts it or what chained to it, so its button opens that rule's page.
+    const rule = ruleOver(n.id, f);
+    for (const c of n.calls ?? []) if (!c.found) kinds.call.push({ title: `${c.name} is not found here`, small: `${n.name} calls it in ${c.steps.length === 1 ? "step" : "steps"} ${c.steps.join(", ")}`, rule });
     const flags = f.flags(n.id);
-    if (flags.includes("unread")) kinds.unread.push([`${n.name} could not be read`, "so nothing may chain to it, and nothing it calls is drawn"]);
-    if (flags.includes("injected-ai-trigger")) kinds.setting.push([`${n.name} has a setting that does nothing`, "its file lets other runs start it, but a starter's or a shared skill is started only by a rule"]);
-    if (flags.includes("orphan")) kinds.none.push([`${n.name} is reached by nothing`, "no rule starts it, no step uses it, and no run may chain to it"]);
+    if (flags.includes("unread")) kinds.unread.push({ title: `${n.name} could not be read`, small: "so nothing may chain to it, and nothing it calls is drawn", rule });
+    if (flags.includes("injected-ai-trigger")) kinds.setting.push({ title: `${n.name} has a setting that does nothing`, small: "its file lets other runs start it, but a starter's or a shared skill is started only by a rule", rule });
+    if (flags.includes("orphan")) kinds.none.push({ title: `Nothing starts ${n.name}`, small: "no rule and no step names it, and no run may chain to it", rule: null });
     const guesses = f.out(n.id).filter((e) => e.kind === "potential").map((e) => f.byId.get(e.to)?.name).filter(Boolean);
-    if (guesses.length > 0 && n.steps === null) kinds.guess.push([`${n.name} declares no steps`, `so ${guesses.join(" and ")} ${guesses.length === 1 ? "is" : "are"} only a possible call`]);
+    if (guesses.length > 0 && n.steps === null) kinds.guess.push({ title: `${n.name} declares no steps`, small: `so ${guesses.join(" and ")} ${guesses.length === 1 ? "is" : "are"} only a possible call`, rule });
   }
   return { warn: [...kinds.there, ...kinds.call, ...kinds.loop, ...kinds.unread, ...kinds.setting], info: [...kinds.none, ...kinds.guess] };
 }
-
-/** `p-wfm-find`: what the map finds. */
-export function findPanel(v) {
-  const norm = normOf(v);
-  if (blockedOf(v, norm) !== null) return null;
-  const { warn, info } = findingsOf(norm, v);
-  const li = (icon, [title, small]) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${small}</small></span></li>`;
-  const body = warn.length + info.length === 0 ? html`<p class="wf-sys__l">${MAP_WORDS.findNone}</p>` : html`<ul class="wf-next">${warn.map((x) => li("attention", x))}${info.map((x) => li("info", x))}</ul>`;
-  return card({ title: MAP_WORDS.find, body });
+/** The row of the first rule that starts a skill, or that starts one leading to it, or null. */
+function ruleOver(id, f) {
+  const seen = new Set();
+  let level = [f.drawnId(id)];
+  while (level.length > 0) {
+    const rules = level.flatMap((x) => f.startedBy(x)).map((t) => t.index);
+    if (rules.length > 0) return Math.min(...rules);
+    for (const x of level) seen.add(x);
+    level = [...new Set(level.flatMap((x) => [x, ...f.subsOf(x)].flatMap((y) => f.into(y))).filter((e) => CALL_KINDS.includes(e.kind)).map((e) => f.drawnId(e.from)))].filter((x) => !seen.has(x));
+  }
+  return null;
 }
 
-/** `p-wfm-not`: what the map does not draw, counted: runs with no rule, chains refused or left out, what it did not read. */
-export function notPanel(v) {
+/** The most of what the map found that the page shows before the rest is behind its link. */
+export const FOUND_SHOWN = 3;
+/** `p-wfmc-look`: what the map found, the first three with a button each, and behind the link the rest and what the map does not draw. */
+export function lookPanel(v) {
   const norm = normOf(v);
-  if (blockedOf(v, norm) !== null) return null;
+  if (blockedOf(v, norm) !== null || norm.nodes.length === 0) return null;
+  const { warn, info } = findingsOf(norm);
+  const line = (mark, kind) => ({ title, small, rule }) => ({
+    mark, title, small, href: rule === null ? null : oneHref(v, rule),
+    button: rule === null ? ui.btn({ kind: ["sm", "ghost"], label: "Look", href: mapHref(v, { view: "drawn", select: null }) }) : ui.btn({ kind, label: "Open it", href: hrefOf("trigger", { index: rule }) }),
+  });
+  // What could not be read stands on top, whatever else was found: a map with a hole in it is never drawn as a whole one.
+  const top = recordsUnreadOf(v) ? [MAP_WORDS.recordsUnread, MAP_WORDS.recordsUnreadSays] : v?.data?.insights?.partsUnread === true ? [MAP_WORDS.partsUnread, MAP_WORDS.partsUnreadSays] : null;
+  const holes = notReadOf(norm);
+  const lines = [...warn.map(line(ui.mark("fix"), ["sm"])), ...info.map(line("info", ["sm", "ghost"]))];
+  const rest = lines.slice(FOUND_SHOWN);
+  // "Every skill was found" only where every place was read and every chain counted: a forge's skills are read by no map.
+  const none = holes.length === 0 && top === null ? MAP_WORDS.lookNone : holes.length === 0 ? null : `${MAP_WORDS.lookPart} Not read: ${holes.join("; ")}.`;
+  // What failed is named over the findings too. A forge's skills are read by no map, so they are said only where nothing else is.
+  const lost = lines.length > 0 ? lostOf(norm) : [];
+  const first = html`${top === null ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")}<span><b>${top[0]}.</b> ${top[1]}</span></p>`}${lost.length === 0 ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")}<span><b>Not read:</b> ${lost.join("; ")}.</span></p>`}${lines.length > 0 ? ui.lineList(lines.slice(0, FOUND_SHOWN), { say: true }) : none === null ? null : html`<p class="wf-say"><span>${none}</span></p>`}`;
+  const label = rest.length > 0 ? `${rest.length} more` : MAP_WORDS.not;
+  return card({ title: MAP_WORDS.look, body: html`${first}${opensAtEnd("wfmc-more", label, html`${rest.length > 0 ? ui.lineList(rest, { say: true }) : null}<h3 class="wf-h4">${MAP_WORDS.not}</h3>${notHtml(v, norm)}<p class="wf-sys__l"><a class="link" href="${mapHref(v, { view: "drawn", select: null })}">${MAP_WORDS.toDrawn}</a></p>`)}` });
+}
+
+/** What the map's skills were not read from, each in words: a rule's skill on a forge or another machine, and `lostOf`. */
+export function notReadOf(norm) {
+  const f = factsOf(norm);
+  const elsewhere = norm.nodes.filter((n) => n.kind === "trigger" && n.flow !== null && f.byId.get(configTarget(n, f))?.kind === "skill-unverified").length;
+  return [...(elsewhere > 0 ? [`the ${elsewhere === 1 ? "skill" : "skills"} of ${plural(elsewhere, "rule")}, which a forge or another machine holds`] : []), ...lostOf(norm)];
+}
+/** Each place the map should have read and could not, or did not read to its end. */
+function lostOf(norm) {
+  const m = norm.meta;
+  const lost = norm.folders.filter((x) => x.kind !== "forge" && x.unreachable !== null && x.unreachable !== "no-folder").map((x) => x.label);
+  return [
+    lost.length > 0 ? `the folder${lost.length === 1 ? "" : "s"} ${namesOf(lost)}` : null,
+    m.truncated.folders || m.truncated.skills || m.truncated.edges ? "what is past its limits" : null,
+    m.overlayUnreachable ? "the shared skills" : null,
+    m.injectedUnreachable.length > 0 ? plural(m.injectedUnreachable.length, "skills folder") : null,
+    m.stagedUnenumerable.length > 0 ? plural(m.stagedUnenumerable.length, "package") : null,
+  ].filter((x) => x !== null);
+}
+
+/** What the map does not draw, counted: runs with no rule, chains refused or left out, what it did not read, and what is not this reader's. */
+function notHtml(v, norm) {
   const m = norm.meta;
   const rows = [];
-  if (recordsUnreadOf(v)) rows.push(["attention", MAP_WORDS.recordsUnread, MAP_WORDS.recordsUnreadSays]);
-  else if (v?.data?.insights?.partsUnread === true) rows.push(["attention", MAP_WORDS.partsUnread, MAP_WORDS.partsUnreadSays]);
   if (m.unattributedRuns > 0) rows.push(["info", `${plural(m.unattributedRuns, "run")} with no rule`, m.unattributedRuns === 1 ? "its record names one that is no longer there" : "their records name ones that are no longer there"]);
   const refused = m.chainRefusals.reduce((a, r) => a + r.count, 0);
   if (refused > 0) {
@@ -834,27 +1005,12 @@ export function notPanel(v) {
   if (m.injectedUnreachable.length > 0) rows.push(["attention", `${plural(m.injectedUnreachable.length, "skills folder")} of a rule could not be read`, m.injectedUnreachable.map((d) => (mapFullPaths(v) ? d : shownPath(d))).join(", ")]);
   if (m.stagedUnenumerable.length > 0) rows.push(["info", "Staged packages whose skills cannot be listed", m.stagedUnenumerable.join(", ")]);
   rows.push(["beat", MAP_WORDS.notResidents, MAP_WORDS.notResidentsSays]);
-  return card({ title: MAP_WORDS.not, body: html`<ul class="wf-next">${rows.map(([icon, title, small]) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${small}</small></span></li>`)}</ul>` });
-}
-
-/** `p-wfm-viewer`: what a reader who changes nothing reads here; an operator's page has none. */
-export function viewerPanel(v) {
-  if (isOperator(v)) return null;
-  const agent = v?.role === "agent";
-  return card({ title: MAP_WORDS.viewer, body: html`<p class="wf-say"><span>${ui.icon("eye", { size: "sm" })} <b>${agent ? "Agent." : "Viewer."}</b> ${agent ? MAP_WORDS.agentSays : MAP_WORDS.viewerSays}</span></p><ul class="wf-next"><li>${ui.icon("done", { size: "sm" })}<span><b>Stays</b><small>${agent ? MAP_WORDS.agentStays : MAP_WORDS.stays}</small></span></li><li>${ui.icon("slot-held", { size: "sm" })}<span><b>Held back</b><small>${agent ? MAP_WORDS.agentHeld : MAP_WORDS.held}</small></span></li></ul>` });
+  if (!isOperator(v)) rows.push(["eye", MAP_WORDS.viewer, v?.role === "agent" ? MAP_WORDS.agentSays : MAP_WORDS.viewerSays]);
+  return html`<ul class="wf-next">${rows.map(([icon, title, small]) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b><small>${small}</small></span></li>`)}</ul>`;
 }
 
 /** The page's panels, in page order. */
-export const MAP_PANELS = Object.freeze([["p-wfm-map", mapPanel], ["p-wfm-list", listPanel], ["p-wfm-key", keyPanel], ["p-wfm-selected", selectedPanel], ["p-wfm-find", findPanel], ["p-wfm-not", notPanel], ["p-wfm-viewer", viewerPanel]]);
+export const MAP_PANELS = Object.freeze([["p-wfmc-look", lookPanel], ["p-wfmc-map", mapPanel]]);
 
-/** The card's layout: the map and its key beside the selected rule, what the map finds and what it does not draw. */
-export const MAP_LAYOUT = Object.freeze([{ cls: "wf-cols wf-cols--task", items: [{ cls: "wf-stack", items: ["p-wfm-map", "p-wfm-key"] }, { cls: "wf-stack", items: ["p-wfm-selected", "p-wfm-find", "p-wfm-not"] }] }, "p-wfm-list", "p-wfm-viewer"]);
-
-/** The List view's: the list across the page, as the card draws it, and under it the selected rule beside what the map finds. */
-export const MAP_LIST_LAYOUT = Object.freeze(["p-wfm-list", { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wfm-selected"] }, { cls: "wf-stack", items: ["p-wfm-find", "p-wfm-not"] }] }, "p-wfm-map", "p-wfm-key", "p-wfm-viewer"]);
-
-/** The layout for view `v`. */
-export const mapLayoutOf = (v) => (listView(v) ? MAP_LIST_LAYOUT : MAP_LAYOUT);
-
-/** The head's words: the section's title, this view's crumb, and the card's sub line. */
-export const mapHead = () => ({ title: MAP_WORDS.title, crumb: MAP_WORDS.crumb, description: MAP_WORDS.sub });
+/** The head's words. */
+export const mapHead = () => ({ title: MAP_WORDS.title });

@@ -191,28 +191,31 @@ test("issue #1268: the learning form writes the list by its boxes, keeps what it
 // ---- what the page says, over the fixture's Valkey ----
 
 const text = (html, id) => (new RegExp(`<section id="${id}" data-panel>([^]*?)</section>`).exec(html)?.[1] ?? "").replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+/** The words of one part that opens in place, by its id. */
+const fold = (html, id) => { const i = html.indexOf(`id="${id}"`); return i < 0 ? "" : html.slice(html.indexOf(">", i) + 1, html.indexOf("</details></li>", i)).replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim(); };
 const NO_STARTS = ({ starts, proposes, ...rest }) => rest;
 
 test("issue #1268: an agent's page says of the starts what a viewer's says, and is no less sure or more sure than it", async () => {
   const qs = `id=release-watch&wf=${WORKFLOW_ID}`;
   const [viewer, agent] = await Promise.all(["viewer", "agent"].map((role) => drawDispatchers(qs, startsFixture(DAY), { role })));
-  for (const id of ["p-wwl-may", "p-wwl-started", "p-wwl-suggests"]) {
-    assert.ok(text(viewer, id).length > 40, id);
-    assert.equal(text(agent, id), text(viewer, id), id);
+  const watch = await Promise.all(["viewer", "agent"].map((role) => drawDispatchers("", startsFixture(DAY), { role })));
+  for (const [id, [theirs, its]] of Object.entries({ "p-wwl-may": [viewer, agent].map((p) => text(p, "p-wwl-may")), "p-wwl-started": [viewer, agent].map((p) => fold(p, "p-wwl-started")), "p-wwc-sug": watch.map((p) => text(p, "p-wwc-sug")) })) {
+    assert.ok(theirs.length > 40, id);
+    assert.equal(its, theirs, id);
   }
   // What was judged, what each is on, whose issue it is and what its waits match are all there, so equal is not equally empty.
-  assert.match(text(agent, "p-wwl-started"), /\b(right|wrong)\b/);
-  assert.match(text(agent, "p-wwl-started"), /#\d+/);
-  assert.match(text(agent, "p-wwl-may"), /the issue deploys keeps, and no other/);
+  assert.match(fold(agent, "p-wwl-started"), /\b(right|wrong)\b/);
+  assert.match(fold(agent, "p-wwl-started"), /#\d+/);
+  assert.match(text(agent, "p-wwl-may"), /the issue deploys keeps/);
   assert.match(agent.replace(/<[^>]*>/g, " "), /the same service/);
-  // Every one of them, read or not: an agent is told what is not known, and that one may suggest where none waits.
-  const all = async (fixture) => (await drawDispatchers("", fixture, { role: "agent" })).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  const none = await all(startsFixture(DAY, { starts: { none: true } }));
-  assert.match(none, /Proposals none/);
-  assert.doesNotMatch(none, /none of them may suggest one/);
+  // Every one of them, read or not: an agent is told what is not known, and nothing of a suggestion where none waits.
+  const all = (fixture) => drawDispatchers("", fixture, { role: "agent" });
+  assert.equal(text(await all(startsFixture(DAY, { starts: { none: true } })), "p-wwc-sug"), "");
   const down = startsFixture(DAY), read = down.redis.hgetall;
   down.redis.hgetall = async (k) => { if (k.startsWith("dispatcher:start:")) throw new Error("valkey did not answer"); return read(k); };
-  assert.match(await all(down), /Proposals not known they could not be read/);
+  const lost = await all(down);
+  assert.match(text(lost, "p-wwc-rest"), /What it may start not known/);
+  assert.match(text(lost, "p-wwc-sug"), /could not be read/);
 });
 
 test("issue #1268: an emptied list hides nothing of what was started before, and a list cut short says so", async () => {
@@ -221,7 +224,7 @@ test("issue #1268: an emptied list hides nothing of what was started before, and
   const emptied = startsFixture(DAY);
   const after = await drawDispatchers(qs, dispatchersFixture(DAY, { redis: emptied.redis, document: () => JSON.stringify(document) }), { role: "operator" });
   assert.match(text(after, "p-wwl-may"), /It may start nothing/);
-  assert.match(text(after, "p-wwl-started"), /What it started the last \d+/);
+  assert.match(fold(after, "p-wwl-started"), /What it started/);
   assert.match(after.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), /Jobs it started 1 this week, read-only/);
   assert.match(text(await drawDispatchers(qs, startsFixture(DAY, { document, starts: { none: true } }), { role: "viewer" }), "p-wwl-may"), /An operator can add an automation to it/);
   // The store keeps the last 200: a week that began before the oldest of them is counted from what is left of it.

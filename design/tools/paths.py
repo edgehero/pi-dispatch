@@ -26,6 +26,9 @@ TAKEN_OVER = {
     "WorkSecurity": "WorkSecretsCalm",         # and WorkAccessCalm, WorkUpdatesCalm and WorkAuditLogCalm, a section each
     "WorkAuditLog": "WorkAuditLogCalm",
     "WorkSettingsEdit": "WorkDefaultsCalm",
+    "WorkFlowsMap": "WorkFlowsMapCalm",
+    "WorkEventCheck": "WorkEventCheckCalm",
+    "WorkWatchLearn": "WorkWatchCalm",
 }
 
 

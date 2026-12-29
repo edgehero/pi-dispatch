@@ -894,8 +894,8 @@ reads as idle ([`docs/sizing.md`](docs/sizing.md), [`docs/insights.md`](docs/ins
 **Map.** Which rule starts which skill, what chained to what, and what each paid in 30 days ([`docs/graph.md`](docs/graph.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-flows-dark.png?v=2026-12-20">
-  <img src="docs/images/console/console-flows.png?v=2026-12-20" alt="The map: rules wired to the skills they start, grouped by forge and folder, with how often each ran and what it paid">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-flows-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-flows.png?v=2026-12-28" alt="The map: a line for each rule from what starts it to its skill and what that chains to, with its runs and what they paid in 30 days, grouped by forge and folder">
 </picture>
 
 The console also has [Models](docs/console.md#the-screens), [Watch](docs/watch.md), an [audit log](docs/console.md#the-audit-log)
@@ -907,8 +907,8 @@ of every write, and Settings. Each write shows a short preview first, and its bu
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-watch-dark.png?v=2026-12-21">
-  <img src="docs/images/console/console-watch.png?v=2026-12-21" alt="The Watch page: sources, rules and findings with their outcomes">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-watch-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-watch.png?v=2026-12-28" alt="The Watch page: what came in today, what was found, the rules, and who decides">
 </picture>
 
 <picture>
