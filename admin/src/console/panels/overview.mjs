@@ -988,7 +988,7 @@ export function needsItemsOf(need, view, projects) {
     // its kind beside it says already.
     // Issue #1462: an always-on automation's is reported on its own page, with the question named, as its words are answered there.
     const todoAt = resident ? (over) => hrefTo(view, "resident", { name: p.resident, question: p.question?.id, ...over }) : (over) => askHref(view, p, over);
-    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, resident: resident ? p.resident : null, ...(p.kind === "local" && { folder: true }), act: act && first === null && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace(todoAt, p.question.id, what) };
+    const todoOf = !todo || !operator ? null : { question: p.question, words: todoWords, env: view.env ?? {}, resident: resident ? p.resident : null, ...(p.kind === "local" && { folder: true }), act: act && first === null && p.question.state === "open" && /^[a-f0-9]{64}$/.test(p.question.id ?? "") && Number.isSafeInteger(p.question.generation), href: (what) => todoPlace(todoAt, p.question.id, what) };
     const todoTitle = todo && operator ? own(view.data?.workTitles?.titles ?? null, askItemOf(view, p)) : null;
     // Issue #1240: what the project's council made of it, in the request's own labels where this page may show them.
     const council = p.council ?? null;

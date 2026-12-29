@@ -4631,7 +4631,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (job.awaitInput === true && deps.questionRuntime) {
 					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					// Issue #1743: whether each command of a To do stands in a file of the commit this run began with, which this host looks up itself.
-					if (asksTodo && typeof deps.commandSources === "function" && commandsOf(handoff.ask.request).length > 0) handoff.ask.request = withCommandSources(handoff.ask.request, await deps.commandSources({ job, commit: prepared.sha ?? null, commands: commandsOf(handoff.ask.request) }).catch(() => null));
+					if (asksTodo && typeof deps.commandSources === "function" && commandsOf(handoff.ask.request).length > 0) handoff.ask.request = withCommandSources(handoff.ask.request, await deps.commandSources({ job, commit: prepared.sha ?? null, commands: commandsOf(handoff.ask.request) }).catch(() => null), prepared.sha ?? null);
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
 					askedQuestions = Array.isArray(handoff?.ask?.request?.questions);
 					// Issue #1416: a rule drafts no answer to a question that asks to reach a host either: only a person can open one.

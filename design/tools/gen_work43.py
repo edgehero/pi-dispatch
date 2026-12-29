@@ -43,7 +43,6 @@ def todo_page():
 CSS43 = """
 .td-3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px 36px; align-items: start; }
 .td-q { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .td-q li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; } .td-q i { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); font-size: 13px; font-style: normal; font-weight: 700; } .td-q b { font-size: 15px; line-height: 22px; } .td-q small { display: block; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.do .do-f--own { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); } .do-f--own .ic { flex: none; margin-top: 2px; } .do-c--off b { font-weight: 700; } .do-c--off { padding-bottom: 14px; }
 @media (max-width: 860px) { .td-3 { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 """
 CARDS43 = [("WorkTodo", 2200, 1200, "A To do you can do from where it stands: the command, the page and the place in each step", "The steps of a To do", todo_page)]

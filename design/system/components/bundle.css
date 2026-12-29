@@ -3382,3 +3382,67 @@ a.pn__n:hover { text-decoration: underline; }
   .hr-k { padding-left: 0; }
   .pw .hr-l { width: 22px; }
 }
+/* A To do's steps (#1743): what to do, where, and the thing itself. The order is the step's own; what it lacks is not there. */
+.do.do { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.do-s { display: grid; gap: 8px; min-width: 0; padding: 14px 0 16px 32px; border-top: 1px solid var(--line); }
+.do-s:first-child { padding-top: 2px; border-top: 0; }
+.do-s--no { padding-left: 0; }
+.do .do-t { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 0 -32px; font-size: 15.5px; line-height: 22px; }
+.do .do-s--no .do-t { margin-left: 0; }
+.do-t input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--ink); }
+.do-t b { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.do .do-w { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin: -4px 0 0; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
+.do .do-w .ic { flex: none; }
+.do-w > span { min-width: 0; overflow-wrap: anywhere; }
+.do-w .do-by { margin-left: auto; }
+.do-w .do-w__p { display: none; }  /* the same place in a phone's words */
+.do-c { display: grid; gap: 4px; min-width: 0; padding: 14px 16px 12px; border-radius: 14px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.do-c pre { min-width: 0; margin: 0; color: var(--ink); font: 13px/21px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.do-c pre span { display: block; padding-left: 4ch; text-indent: -4ch; }  /* a line that wraps goes on further in, so its second half is no line of its own */
+.do-c .btn { justify-self: end; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.do-c--1 { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; }
+.do-c--off { padding-bottom: 14px; }
+.do-c--off b, .do-m dd b, .do-m p b { font-weight: 700; }
+.do-c mark { padding: 1px 4px; border-radius: 5px; background: var(--parked-tint); color: var(--parked-ink); font-weight: 700; }
+.do .do-f, .do .do-n { margin: 0; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; overflow-wrap: anywhere; }
+.do code { font: 12.5px/18px var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
+.do .do-f--warn, .do .do-f--own { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); }
+.do .do-f--warn { font-weight: 600; }
+.do-f--warn .ic, .do-f--own .ic { flex: none; margin-top: 2px; }
+.do-f--warn .ic { color: var(--failed); }
+.do .tk__acts { margin: 2px 0 0; }
+.do .rq-ol { margin: 2px 0 0; }
+.do-s--done .do-t b { color: var(--ink-muted); font-weight: 600; }
+.do-s[aria-busy="true"] .do-t b { color: var(--ink-muted); }  /* a press on its way */
+.do-p { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
+.do-d > summary { color: var(--focus); font-size: 13.5px; line-height: 20px; font-weight: 600; cursor: pointer; list-style: none; }
+.do-d > summary::-webkit-details-marker { display: none; }
+.do-s:not(.do-s--done) .do-d[open] > summary { display: none; }  /* open it needs no words, but for one that is ticked, which can be closed again */
+.do-b { display: grid; gap: 8px; min-width: 0; }
+.do-s--done .do-b { margin-top: 8px; }
+.do-m { display: grid; gap: 10px; min-width: 0; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font-size: 14.5px; line-height: 21px; }
+.do-m dl { display: grid; gap: 2px; margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.do-m dl div { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 10px; }
+.do-m dt { color: var(--ink-muted); }
+.do-m dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.do .do-m p { margin: 0; font-size: 14.5px; line-height: 21px; overflow-wrap: anywhere; }
+.do-m .link { display: inline-flex; gap: 6px; align-items: center; font-size: 13.5px; overflow-wrap: anywhere; }
+.do-m .btn { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.do-v { max-width: 340px; }
+.do-rm { display: none; }
+.do-rm .ny__s { margin-top: 8px; }
+.rq h3.do-h { margin-top: 22px; }
+.do-tr { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; }
+.do-tr li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; }
+.do-tr .ic { margin-top: 2px; color: var(--ink-muted); }
+.do-tr b { font-weight: 600; }
+.do-tr small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.rq .rq-1 h3 { margin-top: 16px; }
+@media (max-width: 760px) {
+  .rq--do .rq-3.rq-3 { display: block; order: 2; }  /* the steps come first, and then what you say about them */
+  .rq--do .rq-2 { order: 3; }
+  .do-w .do-w__d { display: none; }
+  .do-w .do-w__p { display: inline; }
+  .do-rm { display: block; margin-top: 14px; }
+  .do-s--pc:not(.do-s--done):has(.do-d:not([open])) .do-t input { display: none; }  /* it waits for a computer, so there is nothing to tick here until its command is looked at */
+}

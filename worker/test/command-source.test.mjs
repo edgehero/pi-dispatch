@@ -79,6 +79,7 @@ test("what was found stands on its step: the file, that pi wrote it, or nothing 
 	const got = withCommandSources(request, new Map([["a", source], ["b", null]]));
 	assert.deepEqual(got.todo.steps.map((s) => s.source), [source, undefined, "pi", undefined, source]);
 	assert.deepEqual([got.priority, got.todo.for, got.todo.steps[1]], ["high", "Ada", "Swap them"]);
+	assert.deepEqual(withCommandSources(request, new Map([["a", source], ["b", null]]), "a".repeat(40)).todo.steps.map((s) => s.source), [{ ...source, commit: "a".repeat(40) }, undefined, "pi", undefined, { ...source, commit: "a".repeat(40) }], "with the commit it was read at, which its link names");
 	assert.equal(withCommandSources(request, null), request);
 	assert.deepEqual(commandsOf(null), []);
 });

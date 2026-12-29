@@ -1285,7 +1285,19 @@ export function questionReturnedOf(record) {
 const startOf = ({ base }) => (base === undefined ? {} : { start: { folder: base.on === "folder", earlier: base.of !== undefined, uncommitted: base.uncommitted } });
 
 /**
- * A To do's words as an operator reads them (issue #1470), or null for any other record: `{ steps: [{ text, done, by?, at?, skip? }],
+ * Where a To do stands, for the links of its steps (issue #1743): `{ forge, repo, run?, host? }`, or null for one of a folder and for an always-on
+ * automation's that names no item. `run` is the run that asked and `host` the machine that keeps its files.
+ */
+function todoStandsAt(record) {
+	const item = record.mode === QUESTION_PAGE_MODE ? /^([a-z]+):(.+)[#!][0-9]+$/.exec(record.item ?? "") : null;
+	const at = item !== null ? { forge: item[1], repo: item[2] } : record.kind === "local" || typeof record.repo !== "string" ? {} : { forge: record.kind, repo: record.repo };
+	const host = record.request?.imagesHost;
+	const out = { ...at, ...(record.mode !== QUESTION_PAGE_MODE && typeof record.askedRunId === "string" ? { run: record.askedRunId, ...(typeof host === "string" ? { host } : {}) } : {}) };
+	return Object.keys(out).length === 0 ? null : out;
+}
+
+/**
+ * A To do's words as an operator reads them (issue #1470), or null for any other record: `{ stands?, steps: [{ text, done, by?, at?, skip? }],
  * neededBy?, outsideCost?, report, for?, effects?, hold?, sessionUntil?, reported?, returned? }`, `report` what pi wants back
  * (`{ reference?, date?, note? }`, each true or what it is called), `reported` what a person said once they did, `{ outcome,
  * reference?, date?, note?, by, at }`, and `returned` the same of a report whose run did not start, with the run's `reason`, `at` when it came
@@ -1298,7 +1310,10 @@ export function questionTodoOf(record) {
 	const { steps = [], report = {}, ...asked } = isObject(record.todo) ? structuredClone(record.todo) : {};
 	const ticks = new Map((record.ticks ?? []).map((t) => [t.step, t]));
 	const a = record.answer;
+	const stands = todoStandsAt(record);
 	return {
+		// Issue #1743: what a step's links are built from. Not one a reader follows as it stands: each link is judged where it is drawn.
+		...(steps.length > 0 && stands !== null ? { stands } : {}),
 		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { ...todoStepOf(text), done: t !== undefined, ...(t ? { by: t.by, at: t.at, ...(t.skip !== undefined ? { skip: t.skip } : {}) } : {}) }; }),
 		// In one order whoever draws them: the script's codec keeps none.
 		...asked, report: Object.fromEntries(REQUEST_TODO_REPORT.filter((part) => report[part] !== undefined).map((part) => [part, report[part]])),

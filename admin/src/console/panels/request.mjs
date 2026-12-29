@@ -28,7 +28,7 @@ import { questionSetForm } from "../question-set-part.mjs";
 import { CHANGE_WORDS, changeWays } from "../protected-change-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { keepBox } from "../project-keep.mjs";
-import { TODO_WORDS, returnedHtml, todoDayText, todoReportFacts, todoReportedText, todoWays, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, returnedHtml, todoReportFacts, todoReportedText, todoUntilText, todoWays, todoWordsOf } from "../todo-part.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
@@ -420,7 +420,7 @@ export function answeredHtml(p, view) {
     if (got?.plan && active === null) {
       const { plan } = got;
       const act = canAct(view) ? ui.actForm({ action: "answer-withdraw", hidden: [["jobId", id], ["queue", plan.queue]], label: REQUEST_WORDS.withdraw, kind: ["sm", "ghost"] }) : null;
-      const back = todo ? `takes the report back, and the To do ${Number.isSafeInteger(plan.heldUntil) ? `goes on waiting for ${todoDayText(plan.heldUntil)}` : "asks again"}` : plan.waits === false ? "takes the answer back; no open question of it is on record, so it may not ask again" : "takes the answer back and the request waits again";
+      const back = todo ? `takes the report back, and the To do ${Number.isSafeInteger(plan.heldUntil) ? `goes on waiting for ${todoUntilText(plan.heldUntil)}` : "asks again"}` : plan.waits === false ? "takes the answer back; no open question of it is on record, so it may not ask again" : "takes the answer back and the request waits again";
       return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${back}.`, actions: act })}</div>${report}`;
     }
     if (Object.hasOwn(DECIDES_NOTHING, got?.why ?? "")) return ui.banner({ status: "attention", sm: true, title: `${answer.by}'s ${todo ? "report" : "answer"} decides nothing`, body: html`It said: ${title}. ${DECIDES_NOTHING[got.why]}${row}` });

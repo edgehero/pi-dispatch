@@ -40,7 +40,7 @@
  */
 import { ownWordsIn, parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
 import { requestCommandPlaces } from "./request-contract.mjs";
-import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf } from "./question-todo.mjs";
+import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf, todoWhereText } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
 export const ENTRY_MAX_BYTES = 64 * 1024;
@@ -694,7 +694,7 @@ function stepLines(step, i, steps) {
 	const mark = step.skip !== undefined ? "-" : step.done === true ? "x" : " ";
 	const said = step.skip === n ? ` (${step.by}: ${over})` : step.skip !== undefined ? ` (not needed since step ${step.skip})` : step.done === true ? ` (${step.by})` : "";
 	const out = [`${n}. [${mark}] ${step.text}${said}`];
-	if (step.where !== undefined) out.push(`   ${{ computer: "On your computer, in", page: "On the page of", message: "In", place: "At" }[step.where.kind] ?? "In"} ${step.where.name}`);
+	if (step.where !== undefined) out.push(`   ${todoWhereText(step.where)}`);
 	for (const [k, part] of (step.parts ?? []).entries()) out.push(`   ${n}.${k + 1} ${part}`);
 	if (typeof step.deletes === "string") out.push(`   Careful: ${step.deletes}`);
 	if (typeof step.command === "string") {

@@ -127,10 +127,10 @@ export async function readFolderCommands({ folder, commit, commands, ask = askFo
 export const commandsOf = (request) => [...new Set((Array.isArray(request?.todo?.steps) ? request.todo.steps : []).filter((step) => typeof step?.command === "string" && step.lost === undefined).map((step) => step.command))];
 
 /**
- * `request` with what was found of each command: `source` `{ path, from, to }` for the same lines in a file, `source: "pi"` where the commit
- * was read and holds them nowhere, and none where it could not be read (`found` null).
+ * `request` with what was found of each command: `source` `{ path, from, to, commit }` for the same lines in a file of `commit`, `source: "pi"`
+ * where the commit was read and holds them nowhere, and none where it could not be read (`found` null).
  */
-export function withCommandSources(request, found) {
+export function withCommandSources(request, found, commit = null) {
 	if (found === null || commandsOf(request).length === 0) return request;
-	return { ...request, todo: { ...request.todo, steps: request.todo.steps.map((step) => (typeof step?.command === "string" && step.lost === undefined && found.has(step.command) ? { ...step, source: found.get(step.command) ?? "pi" } : step)) } };
+	return { ...request, todo: { ...request.todo, steps: request.todo.steps.map((step) => (typeof step?.command === "string" && step.lost === undefined && found.has(step.command) ? { ...step, source: found.get(step.command) === null ? "pi" : { ...found.get(step.command), ...(COMMIT_RE.test(commit ?? "") ? { commit } : {}) } } : step)) } };
 }

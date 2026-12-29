@@ -3,7 +3,7 @@ import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { recordAnswered } from "../needs-you.mjs";
-import { returnedHtml, todoDayText, todoReportedHtml, todoStandsText } from "../todo-part.mjs";
+import { returnedHtml, todoReportedHtml, todoStandsText, todoUntilText } from "../todo-part.mjs";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { FORK_THINKING_LEVELS } from "../../run-fork.mjs";
 import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
@@ -320,7 +320,7 @@ const TODO_STATE_WORDS = Object.freeze({
 });
 
 /** An open one's words: while a person holds it, the day it waits for, since nobody is asked to do it before that. */
-const todoOpenWords = (question, now) => { const hold = todoHeld(question, now); return hold === null ? TODO_STATE_WORDS.open() : `waits until ${todoDayText(hold.until)}`; };
+const todoOpenWords = (question, now) => { const hold = todoHeld(question, now); return hold === null ? TODO_STATE_WORDS.open() : `waits until ${todoUntilText(hold.until)}`; };
 
 /** Beside Withdraw on an answered question: what stops its queued run, and that nobody is asked again after either act. */
 export const QUESTION_ANSWERED_STOP = "To stop the new run this answer queued, withdraw the question, or cancel that run: either ends the question, and nobody is asked again.";

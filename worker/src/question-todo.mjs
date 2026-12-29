@@ -108,6 +108,12 @@ export function todoStepOf(step) {
 	return { ...parts, text };
 }
 
+/** The words of a step's place (issue #1743), one rule for the console and the terminal: "On your computer, in Terminal", "On github.com", "From your own mail", "At the UPS". */
+export function todoWhereText(where) {
+	const name = where.name.replace(/^(?:on|at|in|from)\s+(?=\S)/i, "");
+	return `${{ computer: "On your computer, in", page: "On", message: "From" }[where.kind] ?? "At"} ${name}`;
+}
+
 /**
  * The report as the run reads it, in place of the comment an answered question has: what came of it, what was sent back, and
  * each step with whether a person ticked it, by what it says to do (issue #1743). `steps` are the To do's and `ticks` the record's (`[{ step }]`, from 1). `photo` (issue

@@ -33,7 +33,7 @@ import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutoma
 import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, recordAnswered, taskHoldId } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
-import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoUntilText, todoWordsOf } from "../todo-part.mjs";
 import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, withCouncilText } from "../task-board.mjs";
 import { taskMatcher } from "../search.mjs";
 import { explainWait, partsHtml, waitActionsOf, waitContextOf } from "../wait-words.mjs";
@@ -350,7 +350,7 @@ export function heldOf(card, view) {
   if (hold === null) return null;
   const question = (Array.isArray(view.data?.snapshot?.parked) ? view.data.snapshot.parked : []).find((p) => p?.jobId === hold.jobId)?.question ?? null;
   const by = operatorOf(view) ? todoWordsOf(view, question?.id)?.hold?.by ?? null : null;
-  return { hold, question, text: (question === null ? null : todoHoldText(question, view.now, by)) ?? `${hold.kind === "ordered" ? "Ordered: it asks" : "It asks"} again on ${todoDayText(hold.until)}` };
+  return { hold, question, text: (question === null ? null : todoHoldText(question, view.now, by)) ?? `${hold.kind === "ordered" ? "Ordered: it asks" : "It asks"} again on ${todoUntilText(hold.until)}` };
 }
 
 /** The To do whose report the first job in line of a task carries (issue #1470), or null. Withdraw takes that job back; a Cancel of it would end the To do. */
