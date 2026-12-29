@@ -563,10 +563,10 @@ ISSUES = [
     (1265, "Create the GitHub App from the browser", "WorkFirstRun, WorkSettings (Connections)"),
     (1266, "Talk to a resident from the console", "WorkResident (Messages), WorkAutomations (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
-    (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchLearn (What it may start, What it started, pi suggests, Wakes only for), WorkAutomationEdit (its list), WorkHomeCalm (pi suggests)"),
+    (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchCalm (What it may start, What it started, pi suggests, Wakes only for), WorkAutomationEdit (its list), WorkHomeCalm (pi suggests)"),
     (1271, "Runs: a Kept pages tab", "WorkKeptPages"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
-    (1293, "Manage everything in the browser", "WorkSettings, WorkSecurity (switches, not variables), WorkFleet (Upgrade)"),
+    (1293, "Manage everything in the browser", "WorkSettings, WorkDefaultsCalm (switches, not variables), WorkFleetCalm (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
     (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProject"),
     (1309, "Work items: a board of work in flight, follow-ups", "WorkTasksCalm, WorkHomeCalm, WorkTaskCalm, WorkShell (lanes), WorkAutomation and WorkAutomationEdit (Follow-ups)"),
@@ -581,40 +581,40 @@ ISSUES = [
     (1318, "Portfolio manager: delivered work and item cost", "WorkSpend (By project)"),
     (1319, "A change that spans repositories, as one piece of work", "WorkTasksCalm (2 parts), WorkProjects"),
     (1320, "Agents other than pi: a guarantee table", "WorkAutomation (What its jobs hold) keeps its place"),
-    (1321, "Fleet: route by venue and host labels", "WorkFleet (labels); WorkAutomationEdit (Machine labels) keeps its place"),
+    (1321, "Fleet: route by venue and host labels", "WorkFleetCalm (labels); WorkAutomationEdit (Machine labels) keeps its place"),
     (1322, "Backup and restore as checked commands", "WorkSettings (Backup now and Restore, the command folded)"),
     (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettings (Integrations)"),
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
-    (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomation (What applies to its jobs), WorkEventCheck (What it would meet now), WorkAutomations (Never takes effect); one layout, so no Simple or Full"),
+    (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomation (What applies to its jobs), WorkEventCheckCalm (Every check), WorkAutomations (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
     (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProject"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProject (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProject (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
-    (1336, "Start now for a dated or held job", "WorkTasksCalm (Tidy the site folder), WorkFleet"),
+    (1336, "Start now for a dated or held job", "WorkTasksCalm (Tidy the site folder), WorkFleetCalm"),
     (1337, "Clear a model's cooldown", "WorkModels (Cooling down)"),
-    (1338, "size-never-fits: the size and the limit", "WorkFleet (In line)"),
-    (1339, "newer-release: what is newer", "WorkFleet (mini2)"),
+    (1338, "size-never-fits: the size and the limit", "WorkFleetCalm (In line)"),
+    (1339, "newer-release: what is newer", "WorkFleetCalm (mini2)"),
     (1352, "Work first", "Every card"),
-    (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTaskCalm, WorkRun, WorkFlowsMap (possible calls), WorkProject"),
+    (1355, "Steps a skill declares in its SKILL.md", "WorkSkills, WorkAutomation (Inside Build), WorkTaskCalm, WorkRun, WorkFlowsMapCalm (possible calls), WorkProject"),
     (1356, "Build 1: the one shell and Home", "WorkShell, WorkConfirmCalm, WorkLive, WorkNeedsYou, WorkHomeCalm, WorkRunTimeline, WorkMap"),
     (1357, "Build 2: Tasks, the task page and the council", "WorkTasksCalm, WorkTaskCalm, WorkCouncilCalm"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTaskCalm"),
-    (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchLearn, WorkFlowsMap"),
-    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystem, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPages, WorkKeptPage, WorkSandboxes"),
-    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleet, WorkJobs, WorkVenues, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
-    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkSettingsEdit, WorkConnectionsEdit, WorkSecurity, WorkSignIn"),
+    (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheckCalm, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchCalm, WorkFlowsMapCalm"),
+    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPages, WorkKeptPage, WorkSandboxes"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
+    (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkDefaultsCalm, WorkConnectionsEdit, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjects, WorkProject, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "the old cards, their tools, tests and code"),
-    (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocks, WorkJobs (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
+    (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocksCalm, WorkJobsCalm (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTaskCalm (Details)"),
-    (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetwork, WorkAutomationEdit (May reach), WorkProjectSettingsCalm (Network), WorkConnectionsEdit"),
-    (1382, "The audit log shows what always-on automations did, from every machine", "WorkAuditLog"),
+    (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetworkCalm, WorkAutomationEdit (May reach), WorkProjectSettingsCalm (Network), WorkConnectionsEdit"),
+    (1382, "The audit log shows what always-on automations did, from every machine", "WorkAuditLogCalm"),
     (1422, "Disk: keep free space by itself, and stop before it is full", "WorkDisk"),
-    (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEdit (Limits, and No limit in the Confirm), WorkConfirmCalm (No limit), WorkNewTaskCalm, WorkRun (With No limit), WorkSettingsEdit (maxTurns)"),
+    (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEdit (Limits, and No limit in the Confirm), WorkConfirmCalm (No limit), WorkNewTaskCalm, WorkRun (With No limit), WorkDefaultsCalm (Turns)"),
     (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirmCalm, WorkRunActions, WorkHomeCalm, WorkTasksCalm, WorkTaskCalm, WorkRun"),
-    (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchLearn, WorkNeedsYou (Where it shows)"),
+    (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchCalm, WorkNeedsYou (Where it shows)"),
     (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkHomeCalm, WorkTasksCalm, WorkTaskCalm (its states), WorkResident"),
     (1476, "Home: the run timeline back on the page, what ran and what is next, per project", "WorkHomeCalm (What ran, and what is next), WorkRunTimeline"),
     (1542, "A job in line whose automation is gone or changed is refused", "WorkChain (Its automation went while it waited)"),
@@ -841,26 +841,6 @@ README2 = {
 **Added for #1456.** Turns on the side, and a run with No limit, in the words the owner decided on 15 Dec: No limit is never "no dollar cap at all" where the deployment sets one.
 
 {FIX} The run gh-4c2e is sample data.
-""",
-"WorkFleet": f"""System > Fleet: the machines with their health, slots, labels and version, and what waits in line with the one action that would start each.
-
-**Built (#1361, part of #1352).** Add a machine and Upgrade have their own pages (WorkHostAdd, WorkUpgrade).
-
-**How a person uses it.**
-- **Which machines**: four filters, by label, venue, state and version, kept in the address, so a filtered list can be sent to someone. They filter the machines, never what waits.
-- **Machines**: health in words, what it is and where it runs jobs, slots, memory and CPU, the labels an automation can ask for (#1321), its version, doctor's counts, and how many jobs wait for it.
-- **One problem, one action**: a machine names the one thing to put right first, in this order: no work taken, late, disk nearly full, a failed check, an older release, a paused queue, a slot held, no name, its model relay (#1311), a person's own GitHub login, a stale result, a warning. The rest is on its page.
-- **In line**: each waiting task says why in words, with its lever: Start now for a dated job (#1336), the task it waits for, the size it needs against the machine's slot (#1338), the newer release that queued it (#1339), a job no machine can run, and each model a pool tried with when it frees. Cancel takes one out of the line.
-- **Pause everything** stops new work on every machine, with its preview.
-- **Changes to the fleet** (`p-wf-changes`): an upgrade that is open, a machine that is being renamed or retired, and how a retirement of the last day ended, each with its page. The page draws it first, and only while there is one.
-
-**Panels.** `p-wf-filter`, `p-wf-machines`, `p-wf-line`, `p-wf-changes`, `p-wf-states`.
-
-**The server provides.** The host registry, slots, doctor results, labels, descriptions and versions, each machine's disk hold (#1422); each waiting job's reason and its fields (#1298, #1336, #1338, #1339).
-
-**Why it works this way.** A waiting task's reason and its fix sit on one row. A machine that holds new work because its disk is nearly full says so in those words, never that a person paused it. `p-wf-states` is the card's: the page draws each state in place, on the machine it holds for.
-
-**Added for #1361.** Cancel on every waiting row; doctor's counts and the late machine with its queue's Pause; the filters and each state a machine can be in; a machine with no name; a wait on models; the viewer.
 """,
 "WorkSpend": f"""System > Spend: what pi cost and what it delivered for it, by day and by project.
 

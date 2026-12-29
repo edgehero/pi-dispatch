@@ -94,7 +94,7 @@ test("everyone's lists are this folder's two files, and one that cannot be read 
   for (const dir of [null, "", undefined]) assert.deepEqual(everyoneListsOf({ dir }), { allow: null, block: null });
   const lists = listsOf({ everyone: { allow: [], block: [] }, projects: null, entries: [{ on: { type: "label" }, run: { flow: "fix", egress: { allow: ["a.example.com", 7] } } }] });
   assert.equal(lists.projects, null);
-  assert.deepEqual(lists.automations.map(({ pageDigest: _d, ...a }) => a), [{ index: 0, type: "label", flow: "fix", allow: ["a.example.com"] }]);
+  assert.deepEqual(lists.automations.map(({ pageDigest: _d, ...a }) => a), [{ index: 0, heldTo: null, type: "label", flow: "fix", allow: ["a.example.com"] }]);
 });
 
 test("beside a 0 stands whether the proxies record what they refuse, a closed word, from what each machine says of its own", () => {

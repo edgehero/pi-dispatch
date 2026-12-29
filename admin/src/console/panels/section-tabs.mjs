@@ -14,8 +14,8 @@ import { viewName } from "../project-view-draw.mjs";
 import { projectViewEntry } from "../project-view-page.mjs";
 import { AUTOMATION_TABS, PROJECT_TABS, sectionOf } from "../sections.mjs";
 
-/** The tab a page that draws a row counts as: a board as Watch, a starter as Starters; any other page as itself. */
-const COUNTS_AS = Object.freeze({ "watch-board": "watch", starter: "starters", "answer-rules": "parked", "host-add": "fleet", upgrade: "fleet" });
+/** The tab a page that draws a row counts as: a board and a dispatcher as Watch, a starter as Starters; any other page as itself. */
+const COUNTS_AS = Object.freeze({ "watch-board": "watch", dispatchers: "watch", starter: "starters", "answer-rules": "parked", "host-add": "fleet", upgrade: "fleet" });
 
 
 /** Section `id`'s tab row for `view`, with `current` (a tab's page, or null for none) the tab shown current. */

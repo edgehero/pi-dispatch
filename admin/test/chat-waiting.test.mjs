@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHAT_TOOLS, FLEET_CHAT_INSTRUCTIONS, STATUS_COUNT_WORDS } from "../src/chat-service.mjs";
-import { systemLine } from "../src/console/panels/system.mjs";
+import { systemQueues } from "../src/console/panels/system.mjs";
 
 // Issue #1297: the fleet chat said "0 waiting" and guessed "cron" beside an Overview that showed 8 jobs waiting to start,
 // all under Time or check. It now reads the Overview's own waiting read (`dispatch_waiting`), so its numbers are the
@@ -24,7 +24,7 @@ test("dispatch_waiting reads what System's In line reads: the same total, the sa
 	// The same counting as the card's: a paused-flag-unread row lands in the card's own bucket, never its raw one.
 	const mixed = await tool("dispatch_waiting").read({}, { paths: { valkeyUrl: "redis://unused" }, env: {}, fleet: { snapshot: async () => ({ waiting: { ...waiting, rows: [...held, unsure] }, queue: {} }) } });
 	assert.deepEqual(mixed.inLine.byBucket.map((b) => [b.bucket, b.count]), [["check", 8], ["slot-or-pause", 1]]);
-	const mixedCard = String(systemLine({ role: "operator", now: NOW, data: { snapshot: { waiting: { ...waiting, rows: [...held, unsure] } } } }));
+	const mixedCard = String(systemQueues({ role: "operator", now: NOW, data: { snapshot: { waiting: { ...waiting, rows: [...held, unsure] } } } }));
 	assert.match(mixedCard, /<span class="wf-card__sub">9 jobs<\/span>/);
 	assert.equal(read.scheduled, 8, "the eight cron schedules' next runs wait for their time and are not in line");
 	assert.equal(read.jobs.length, 8);
@@ -36,8 +36,8 @@ test("dispatch_waiting reads what System's In line reads: the same total, the sa
 		assert.equal(job.holds, null, "an agent reads no trigger id where a person would");
 	}
 	// The card draws the same total from the same rows.
-	const card = String(systemLine({ role: "operator", now: NOW, data: { snapshot: { waiting } } }));
-	assert.match(card, /<h2>In line<\/h2><span class="wf-card__sub">8 jobs<\/span>/);
+	const card = String(systemQueues({ role: "operator", now: NOW, data: { snapshot: { waiting } } }));
+	assert.match(card, /<h2>In line, by reason, and what each queue holds<\/h2><span class="wf-card__sub">8 jobs<\/span>/);
 	assert.match(card, /<b>Waiting on a time or a check<\/b><span>8<\/span>/);
 });
 

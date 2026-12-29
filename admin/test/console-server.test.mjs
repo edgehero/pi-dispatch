@@ -868,7 +868,7 @@ test("every page: signed out it redirects to /login; signed in it loads its data
     assert.equal(anon.headers.location, returnsTo === null || returnsTo === "/" ? "/login" : `/login?next=${encodeURIComponent(returnsTo)}`, spec.path);
     // `run` needs an id; every other page renders bare.
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { goal: { id: "g0123456789ab" }, project: { id: "billing" }, "project-council": { id: "billing" }, "project-answers": { id: "billing" }, "project-health": { id: "billing" }, "project-money": { id: "billing" }, "project-kinds": { id: "billing" }, "project-secrets": { id: "billing" }, "project-repositories": { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-progress": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { dispatchers: { id: "none" }, goal: { id: "g0123456789ab" }, project: { id: "billing" }, "project-council": { id: "billing" }, "project-answers": { id: "billing" }, "project-health": { id: "billing" }, "project-money": { id: "billing" }, "project-kinds": { id: "billing" }, "project-secrets": { id: "billing" }, "project-repositories": { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-progress": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 200)}`);
     assert.equal(c.loads.at(-1).name, name);
@@ -885,7 +885,7 @@ test("a viewer is refused an operator page 403, and gets every viewer page", asy
   const { cookie } = await c.login(VIEW_TOKEN);
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { goal: { id: "g0123456789ab" }, project: { id: "billing" }, "project-council": { id: "billing" }, "project-answers": { id: "billing" }, "project-health": { id: "billing" }, "project-money": { id: "billing" }, "project-kinds": { id: "billing" }, "project-secrets": { id: "billing" }, "project-repositories": { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-progress": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { dispatchers: { id: "none" }, goal: { id: "g0123456789ab" }, project: { id: "billing" }, "project-council": { id: "billing" }, "project-answers": { id: "billing" }, "project-health": { id: "billing" }, "project-money": { id: "billing" }, "project-kinds": { id: "billing" }, "project-secrets": { id: "billing" }, "project-repositories": { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-progress": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await c.send({ path, headers: { cookie } });
     assert.equal(res.status, spec.auth === "operator" ? 403 : 200, path);
   }
@@ -2020,10 +2020,10 @@ test("a failed sign-in is listed by /audit?role=none, the role of a row written 
   const op = await c.login();
   const none = await c.send({ path: "/settings/audit?role=none", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(none.status, 200);
-  const log = panelText(none.text, "p-audit");
+  const log = panelText(none.text, "p-walc-xtable");
   assert.deepEqual([...log.matchAll(/<tr id="seq-(\d+)"/g)].map((m) => m[1]), ["1"], "the failed sign-in alone, not the operator's sign-in after it");
   assert.ok(log.includes('<span class="au-who">anonymous<small>none</small></span></td><td class="wide" data-l="What"><span class="wal-what"><b>Failed sign-in</b><span class="code">login-failed</span>'), log);
-  assert.ok(panelText(none.text, "p-audit-filter").includes('<option value="none" selected>Role: none (no session)</option>'));
+  assert.ok(panelText(none.text, "p-walc-xfilter").includes('<option value="none" selected>Role: none (no session)</option>'));
   const anonymous = await c.send({ path: "/settings/audit?role=anonymous", headers: { cookie: op.cookie, accept: HTML_ACCEPT } });
   assert.equal(anonymous.status, 400);
   assert.match(panelText(anonymous.text, "p-error"), /<span class="code">role<\/span> must be one of agent, operator, viewer, panel, shell, none/);
@@ -2437,6 +2437,12 @@ test("an old address answers 308 to the page it moved to before any sign-in, its
   const movedMessage = await c.send({ path: `/automation/residents/triage?message=${message}`, headers: { cookie } });
   assert.equal(movedMessage.status, 308);
   assert.equal(movedMessage.headers.location, `/automation/residents/triage/messages?message=${message}`);
+  // Issue #1722: a setting's form, a window's, a limit's and another machine's settings are on Defaults for every job, signed in or not.
+  for (const qs of ["change=maxTurns", "window=add", "limit=1", "host=build3"]) {
+    const movedSetting = await c.send({ path: `/settings?${qs}`, headers: { cookie } });
+    assert.deepEqual([movedSetting.status, movedSetting.headers.location], [308, `/settings/defaults?${qs}`]);
+  }
+  assert.equal((await c.send({ path: "/settings", headers: { cookie } })).status, 200, "General itself stays where it is");
   // Issue #1328: one of a project's views, opened on its Overview, is on its Views page.
   const movedView = await c.send({ path: "/projects/billing?view=lag", headers: { cookie } });
   assert.deepEqual([movedView.status, movedView.headers.location], [308, "/projects/billing/views?view=lag"]);
@@ -2611,18 +2617,18 @@ test("a real viewer event check runs the shared receiver rules but returns no jo
 
 
 // Issue #1359: Check an event's answer stands in three panels; a whole triggers file is a read with the event check's guards.
-test("the event check answers Check an event's three panels from the same answer as the Triggers page's one", async () => {
+test("the event check answers Check an event's two panels from the same answer as the Triggers page's one", async () => {
   const c = await start({ pageDeps: { triggerCheck: () => ({ ...emptyTriggerCheck, rules: [{ index: 0, row: 1, name: "Fix billing issues", status: "not-matched", reason: "no-allowlisted-label", sentence: "s", why: "its label is pi:fix-billing" }] }) } });
   const { cookie } = await c.login(VIEW_TOKEN);
   const res = await c.post("/api/trigger-check", { forge: "github", event: "issue-labeled", repository: "acme/web", actor: "write" }, { cookie });
   assert.equal(res.status, 200);
   const { html, parts } = res.json();
   assert.equal(typeof html, "string");
-  assert.deepEqual(Object.keys(parts), ["result", "meet", "others", "othersSub", "open"]);
-  assert.match(parts.result, /No automation would start/);
+  assert.deepEqual(Object.keys(parts), ["result", "others"]);
+  assert.match(parts.result, /Nothing starts/);
+  assert.ok(!parts.result.includes("tk__acts"), "a viewer has no button here, and no empty row for one");
   assert.match(parts.others, /its label is pi:fix-billing/);
-  assert.equal(parts.othersSub, "1");
-  assert.equal(parts.open, "", "no rule to open where none would start");
+  assert.ok(!parts.result.includes("/automation/triggers/1"), "no rule to open where none would start");
   // The parts are the session's: a viewer is offered no automation to make, an operator is.
   assert.ok(!parts.result.includes("New automation for this event"));
   const operator = await c.login(OP_TOKEN);

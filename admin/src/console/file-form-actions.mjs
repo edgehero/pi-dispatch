@@ -107,7 +107,7 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
   async preview(body, ctx) {
     const out = await ctx.a.fileForms.preview(name, pick(name, body), who(ctx));
     if (out.afterText === undefined) return out;
-    // Issue #1359: a watch rule's or a source's Delete takes it away, so its preview is red, as the WorkWatchLearn card draws it;
+    // Issue #1359: a watch rule's or a source's Delete takes it away, so its preview is red, as the WorkWatchCalm card draws it;
     // the same action adding or changing one is not.
     return { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(watchDelete(name, body) ? { danger: true } : {}) };
   },
@@ -367,7 +367,7 @@ export const FILE_FORM_WRITE_RULES = {
     ...fileRule("main-set"),
     confirmLabel: (out) => `${out.plan.title}${out.plan.each === null || out.plan.each === undefined ? "" : `, ${out.plan.each.unread ? "at a cost not known" : out.plan.each.micros === null ? "with no dollar limit" : `up to $${formatMicros(out.plan.each.micros)} a test`}`}`,
   },
-  // Issue #1359: Delete's button names what it deletes, "Delete shop-5xx", as the WorkWatchLearn card's preview does.
+  // Issue #1359: Delete's button names what it deletes, "Delete shop-5xx", as the WorkWatchCalm card's preview does.
   ...Object.fromEntries(["watch-rule-set", "watch-source-set"].map((name) => [name, { ...fileRule(name), confirmLabel: (out) => (/^Delete watch (?:rule|source) /.test(out.plan.title) ? out.plan.title.replace(/^Delete watch (?:rule|source) /, "Delete ") : fileRule(name).confirmLabel(out)) }])),
   "trigger-follow-up": {
     ...fileRule("trigger-follow-up"),

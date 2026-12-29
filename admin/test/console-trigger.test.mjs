@@ -37,8 +37,8 @@ test("row editing preserves undisclosed absolute scope when another field change
  writeFileSync(paths.scopedLimitsPath,JSON.stringify({version:1,limits:[{scope,day:3}]}));
  const pause=planPauseWindowEdit({index:0,fields:{from:"23:00"},paths});assert.equal(pause.plan.entry.scope,scope);assert.equal(pause.plan.entry.from,"23:00");
  const limit=planLimitEdit({params:{index:0,day:4},paths,env:{}});assert.equal(limit.plan.entry.scope,scope);assert.equal(limit.plan.entry.day,4);
- const view={page:"config",query:{},role:"operator",data:{snapshot:{pauseWindows:{windows:[{scope,from:"22:00",to:"06:00",tz:"UTC"}]},scopedLimits:{limits:[{scope,day:3}]}}}};
- for(const [render,at] of [[pauseWindows,"window=1"],[scopedLimits,"limit=1"]]){const markup=String(render(view));assert.doesNotMatch(markup,/\/home\/private/);assert.match(markup,/name="index"\s+value="0"/);assert.ok(markup.includes(`/settings?${at}#p-wse2-change`));}
+ const view={page:"settings-defaults",query:{},role:"operator",data:{snapshot:{pauseWindows:{windows:[{scope,from:"22:00",to:"06:00",tz:"UTC"}]},scopedLimits:{limits:[{scope,day:3}]}}}};
+ for(const [render,at] of [[pauseWindows,"window=1"],[scopedLimits,"limit=1"]]){const markup=String(render(view));assert.doesNotMatch(markup,/\/home\/private/);assert.match(markup,/name="index"\s+value="0"/);assert.ok(markup.includes(`/settings/defaults?${at}#p-wdfc-xchange`));}
 });
 
 test("configuration page rules are pasted byte for byte from the published design source", async()=>{

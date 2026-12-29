@@ -224,9 +224,9 @@ console refuses such a file.
 
 ## In the console
 
-**Automations**, then **Dispatchers** ([the console](console.md#dispatchers)), draws every dispatcher: what they spent today
-against their own limits and the deployment's day, a lane each for today, a card each with Pause, and where they meet (which
-watch rules each reads, and the events two or more of them took today). Each card opens its page.
+**Automations**, then **Watch** ([the console](console.md#watch)), says under **Who decides** what each dispatcher did today, with
+Pause, and what they paid beside the deployment's day. **The rest of it** has their workflows, what they may start, a lane each for
+today, and where they meet (which watch rules each reads, and the events two or more of them took today). Each line opens its page.
 
 A shadow dispatcher's page shows its journal, newest first, how it decides, its day against its limits, and what it is and
 may do. Viewers see

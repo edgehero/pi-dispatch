@@ -2437,7 +2437,7 @@ test("integration: every real page renders through the server, and a real live s
 
   for (const [name, spec] of Object.entries(realPages.PAGES)) {
     // Issue #1259: each page at its address, a page whose path carries its subject with one.
-    const path = hrefOf(name, { goal: { id: "g0123456789ab" }, project: { id: "billing" }, "project-council": { id: "billing" }, "project-answers": { id: "billing" }, "project-health": { id: "billing" }, "project-money": { id: "billing" }, "project-kinds": { id: "billing" }, "project-secrets": { id: "billing" }, "project-repositories": { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-progress": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
+    const path = hrefOf(name, { dispatchers: { id: "none" }, goal: { id: "g0123456789ab" }, project: { id: "billing" }, "project-council": { id: "billing" }, "project-answers": { id: "billing" }, "project-health": { id: "billing" }, "project-money": { id: "billing" }, "project-kinds": { id: "billing" }, "project-secrets": { id: "billing" }, "project-repositories": { id: "billing" }, "project-home": { id: "billing" }, "project-runs": { id: "billing" }, "project-roadmap": { id: "billing" }, "project-roadmap-update": { id: "billing" }, "project-roadmap-item": { id: "billing", item: "github:acme/billing#44" }, "project-skills": { id: "billing" }, "project-knowledge": { id: "billing" }, "project-progress": { id: "billing" }, "project-views": { id: "billing" }, council: { id: "billing" }, task: { item: "github:acme/api#131" }, run: { id: "job-1" }, "watch-board": { rule: "shop" }, host: { name: "build3" }, "host-settings": { name: "build3" }, "host-retire": { name: "build3" }, venue: { name: "local" }, resident: { name: "triage" }, "resident-messages": { name: "triage" }, "resident-history": { name: "triage" }, "resident-edit": { name: "triage" }, trigger: { index: 0 }, "trigger-tasks": { index: 0 }, "trigger-edit": { index: 0 }, "trigger-merging": { index: 0 }, "trigger-history": { index: 0 }, artifact: { id: "job-1", name: "report.html" }, starter: { name: "dev-team" } }[name] ?? null);
     const res = await send({ path, headers: { cookie: op } });
     assert.equal(res.status, 200, `${path}: ${res.text.slice(0, 300)}`);
     assert.match(res.text, /<link rel="stylesheet" href="\/static\/console.css">|href="\/static\/console.css"/, `${path} links the stylesheet`);
@@ -2449,7 +2449,7 @@ test("integration: every real page renders through the server, and a real live s
       // The Zero touch page draws its numbers alone while its report is not ready, as it is on this console, which
       // wires no such read (issue #988).
       if (name === "zero-touch" && id.startsWith("p-wzt-") && id !== "p-wzt-numbers") continue;
-      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
+      assert.match(res.text, new RegExp(`<${SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section"} id="${id}" data-panel>`), `${path}: panel ${id} is a live region`);
     }
   }
   // This fleet reads no queue, transcript or progress, so an id no record holds cannot be told absent: the run page, 503.
@@ -2474,15 +2474,15 @@ test("integration: every real page renders through the server, and a real live s
   const viewStream = await open(viewer, "/api/events?page=jobs");
   assert.deepEqual([opStream.status, viewStream.status], [200, 200]);
   await hub.tick();
-  for (let i = 0; i < 100 && !(opStream.text.includes("p-wj-failed") && viewStream.text.includes("p-wj-failed")); i += 1) await new Promise((r) => setTimeout(r, 5));
+  for (let i = 0; i < 100 && !(opStream.text.includes("p-wjc-fall") && viewStream.text.includes("p-wjc-fall")); i += 1) await new Promise((r) => setTimeout(r, 5));
   const opPanels = panelsIn(opStream.text);
   const viewPanels = panelsIn(viewStream.text);
   assert.deepEqual(opPanels.map((p) => p.id).sort(), (await realPages.pagePanels("jobs", { query: {}, session: { role: "operator" }, data: { snapshot: SNAPSHOT, now: T0 }, readOnly: false })).map((p) => p.id).sort());
   // Each stream got its own role's render of the same data.
   const data = await realPages.loadPageData("jobs", {}, pageDeps);
-  const expect = async (role) => (await realPages.pagePanels("jobs", { query: {}, session: { role }, data, readOnly: false })).find((p) => p.id === "p-wj-failed").html;
-  assert.equal(opPanels.find((p) => p.id === "p-wj-failed").html, await expect("operator"));
-  assert.equal(viewPanels.find((p) => p.id === "p-wj-failed").html, await expect("viewer"));
+  const expect = async (role) => (await realPages.pagePanels("jobs", { query: {}, session: { role }, data, readOnly: false })).find((p) => p.id === "p-wjc-fall").html;
+  assert.equal(opPanels.find((p) => p.id === "p-wjc-fall").html, await expect("operator"));
+  assert.equal(viewPanels.find((p) => p.id === "p-wjc-fall").html, await expect("viewer"));
   assert.ok(!viewStream.text.includes("token for alice"), "the viewer's stream never carries BullMQ's free text");
   hub.close();
   await Promise.all([opStream.done, viewStream.done]);

@@ -114,7 +114,7 @@ test("what frees a held lock now is told to who has the button: a viewer reads t
 
 test("a lock whose job waits for an answer: which question, since when, until when, and Free it now with its preview; a lock given back is free", async () => {
   const of = async (role, words) => String(await drawAsks("locks", { role, words }));
-  const heldNow = (html) => /<section id="p-wlk-held"[^]*?<\/section>/.exec(html)[0];
+  const heldNow = (html) => /<section id="p-wlc-held"[^]*?<\/section>/.exec(html)[0];
   const operator = heldNow(await of("operator"));
   assert.match(text(operator), /Held now, while its job waits for you .*By gh-c41f .*On mini1 .*Waits for your answer Keep the old &lt;b&gt;webhook&lt;\/b&gt; while .*Asked .*6m ago .*Until .* at most, in 9m/);
   assert.match(operator, /href="\/tasks\/github%3Aacme%2Fweb%2312">Keep the old/, "the way to the question, on its task");

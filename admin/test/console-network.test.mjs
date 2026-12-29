@@ -1,4 +1,4 @@
-// Fleet > Network and the parts of it other pages draw (issue #1416, the WorkNetwork card): what each state says, that nothing is said that is
+// Fleet > Network and the parts of it other pages draw (issue #1416, the WorkNetworkCalm card): what each state says, that nothing is said that is
 // not known, and that a host is an operator's to read, on no address and in nobody else's page or document. `network-wired.test.mjs` runs it over a real store.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -37,7 +37,7 @@ test("a host is an operator's to read: no viewer's page or data, no agent's docu
 });
 
 test("each state says what is known and no more: not recorded, in part, not read and nothing are four sentences, and none is a zero", async () => {
-  const refused = async (state) => said(await NETWORK_DRAW[state](), "p-wnet-refused");
+  const refused = async (state) => said(await NETWORK_DRAW[state](), "p-wnc-all");
   assert.match(await refused("network-nothing.operator"), /Every proxy records what it refuses, and none has refused a request in 7 days/);
   assert.match(await refused("network-not-recorded.operator"), /Not recorded yet: no machine's proxy records/);
   assert.match(await refused("network-not-everywhere.operator"), /not every machine records what its proxy refuses, so there may be more/);
@@ -60,16 +60,16 @@ test("each state says what is known and no more: not recorded, in part, not read
 
 test("where a file with lists was not read, no automation is said to be gone and no host to be on no list", async () => {
   const page = await NETWORK_DRAW["network-lists-unread.operator"]();
-  assert.match(said(page, "p-wnet-refused"), /frontend-fix web/);
+  assert.match(said(page, "p-wnc-all"), /frontend-fix web/);
   assert.doesNotMatch(String(page), /no longer there/);
-  assert.match(said(page, "p-wnet-suggest"), /Not known: a file that holds lists could not be read/);
-  for (const gone of [{ everyone: { allow: null, block: [] } }, { everyone: { allow: [], block: null } }, { projects: null }, { entries: null }]) assert.match(said(await drawNetwork("", gone), "p-wnet-suggest"), /Not known/, JSON.stringify(gone));
-  assert.match(said(await NETWORK_DRAW["network-refused.operator"](), "p-wnet-refused"), /files\.example\.com on no list gone, which is no longer there/);
+  assert.match(said(page, "p-wnc-suggest"), /Not known: a file that holds lists could not be read/);
+  for (const gone of [{ everyone: { allow: null, block: [] } }, { everyone: { allow: [], block: null } }, { projects: null }, { entries: null }]) assert.match(said(await drawNetwork("", gone), "p-wnc-suggest"), /Not known/, JSON.stringify(gone));
+  assert.match(said(await NETWORK_DRAW["network-refused.operator"](), "p-wnc-all"), /files\.example\.com on no list gone, which is no longer there/);
 });
 
 test("Allow and Block are offered only where a list can do it, for whom it can, and say since when the host is refused", async () => {
   const page = String(await NETWORK_DRAW["network-refused.operator"]());
-  const doc = cardDocument(page), table = String(doc.within(doc.byId.get("p-wnet-refused")));
+  const doc = cardDocument(page), table = String(doc.within(doc.byId.get("p-wnc-all")));
   const row = (host) => table.split("<tr").find((r) => r.includes(`>${host}</span>`));
   const levels = (host, change) => [...row(host).matchAll(new RegExp(`data-action="egress-${change}"[^]*?name="level" value="(\\w+)"`, "g"))].map(([, level]) => level);
   assert.deepEqual([levels("registry.yarnpkg.com", "allow"), levels("registry.yarnpkg.com", "block")], [["automation", "project", "everyone"], ["project", "everyone"]]);
@@ -86,7 +86,7 @@ test("50 rows are drawn, the rest one press away and never more than the 500 a d
   const rows = (page) => (String(page).match(/wnet-acts/g) ?? []).length;
   const page = await NETWORK_DRAW["network-many.operator"]();
   assert.equal(rows(page), 50);
-  assert.match(said(page, "p-wnet-refused"), /70 more rows not drawn, the oldest\. Show all/);
+  assert.match(said(page, "p-wnc-all"), /70 more rows not drawn, the oldest\. Show all/);
   const all = await drawNetwork("rows=all", { refused: { rows: Array.from({ length: 501 }, (_, i) => ({ ...NETWORK_ROWS[0], id: String(i), host: `h${i}.example.com` })), more: 0, untied: 0, total: 501 } });
   assert.equal(rows(all), 500);
 });

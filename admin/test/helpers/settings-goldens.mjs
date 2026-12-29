@@ -31,8 +31,12 @@ export const settingsSnapshot = () => ({
   scopedLimits: { limits: [{ scope: "github:acme/web", concurrent: 2 }] },
 });
 
+/** What this console's own log holds of late: a change by a person and one by an agent token, both today. */
+const doing = (minutes, name, role, kind) => ({ v: 1, seq: 1, prev: "0".repeat(64), at: new Date(NOW - minutes * 60_000).toISOString(), actor: { name, role, session: null }, action: "write-applied", kind, target: "x", outcome: "ok", reason: null, ticket: `t${minutes}` });
+export const OWN_LOG = Object.freeze({ rows: [doing(6, "ops", "operator", "setting-set"), doing(41, "ci-agent", "agent", "trigger-edit"), doing(26 * 60, "le", "viewer", "x")], positions: ["2026-10:3", "2026-10:2", "2026-10:1"], next: null });
+
 /** One page of Settings as `role` reads it; `over` replaces what the page reads. */
-export async function drawSettings(name, query = "", { role = "operator", readOnly = false, answers = {}, ownSettings = OWN_SETTINGS, snapshot = settingsSnapshot(), connections = null, change = () => {}, people = undefined, globalFiles = null, selfHost = "mini1" } = {}) {
+export async function drawSettings(name, query = "", { role = "operator", readOnly = false, answers = {}, ownSettings = OWN_SETTINGS, snapshot = settingsSnapshot(), connections = null, audit = OWN_LOG, change = () => {}, people = undefined, globalFiles = null, selfHost = "mini1" } = {}) {
   const parsed = parsePageQuery(name, new URLSearchParams(query));
   assert.ok(parsed.query, `${name}?${query}: ${parsed.refusal}`);
   const kept = (op, host, bundle) => (op === "settings-read" && answers[host] ? { at: NOW - 120_000, by: "ops", shown: structuredClone(answers[host]) }
@@ -40,7 +44,7 @@ export async function drawSettings(name, query = "", { role = "operator", readOn
       : op === "bundle-try" && answers.bundles?.[`${host} ${bundle}`] ? { at: NOW - 60_000, by: "ops", shown: answers.bundles[`${host} ${bundle}`] } : null);
   const data = await loadPageData(name, parsed.query, {
     now: () => NOW, env: {}, fleet: { snapshot: async () => structuredClone(snapshot), parkedCount: async () => 0, healthProbes: async () => ({ host: "mini1", state: "read", probes: [] }) },
-    connections: async () => connections ?? consoleConnectionsFixture(NOW, { change }), secretsView: async () => consoleSecretsFixture(NOW), ownSettings: () => structuredClone(ownSettings), machineAnswer: kept, selfHost: () => selfHost,
+    connections: async () => connections ?? consoleConnectionsFixture(NOW, { change }), secretsView: async () => consoleSecretsFixture(NOW), ownSettings: () => structuredClone(ownSettings), machineAnswer: kept, audit: () => structuredClone(audit), selfHost: () => selfHost,
     setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }), setupGranted: () => true, devices: () => ({ devices: DEVICES_FIXTURE, unreadable: 0, unreadableIds: [] }),
     people: () => (people === undefined ? { people: [{ name: "ops", role: "operator", createdAt: "2026-10-01T09:00:00Z", known: true }, { name: "le", role: "viewer", createdAt: "2026-11-02T09:00:00Z", known: true }, { name: "ci-agent", role: "agent", createdAt: "2026-11-20T09:00:00Z", known: true }] } : people),
   }, { role, readOnly });
@@ -63,14 +67,18 @@ export const SETTINGS_DRAW = Object.freeze({
   "settings-general.operator": () => drawSettings("config"),
   "settings-general.viewer": () => drawSettings("config", "", viewer),
   "settings-general-readonly.operator": () => drawSettings("config", "", { readOnly: true }),
-  "settings-general-change.operator": () => drawSettings("config", "change=maxTurns"),
-  "settings-general-env.operator": () => drawSettings("config", "change=PI_DISPATCH_RUN_ROOTS"),
-  "settings-general-secret.operator": () => drawSettings("config", "change=WEBHOOK_SECRET"),
-  "settings-general-window.operator": () => drawSettings("config", "window=1"),
-  "settings-general-window-add.operator": () => drawSettings("config", "window=add"),
-  "settings-general-limit.operator": () => drawSettings("config", "limit=1"),
-  "settings-general-other.operator": () => drawSettings("config", "host=build3", { answers: { build3: BUILD3_SETTINGS } }),
-  "settings-general-other-unread.operator": () => drawSettings("config", "host=build3"),
+  "settings-defaults.operator": () => drawSettings("settings-defaults"),
+  "settings-defaults.viewer": () => drawSettings("settings-defaults", "", viewer),
+  "settings-defaults-readonly.operator": () => drawSettings("settings-defaults", "", { readOnly: true }),
+  "settings-defaults-find.operator": () => drawSettings("settings-defaults", "find=token"),
+  "settings-defaults-change.operator": () => drawSettings("settings-defaults", "change=maxTurns"),
+  "settings-defaults-env.operator": () => drawSettings("settings-defaults", "change=PI_DISPATCH_RUN_ROOTS"),
+  "settings-defaults-secret.operator": () => drawSettings("settings-defaults", "change=WEBHOOK_SECRET"),
+  "settings-defaults-window.operator": () => drawSettings("settings-defaults", "window=1"),
+  "settings-defaults-window-add.operator": () => drawSettings("settings-defaults", "window=add"),
+  "settings-defaults-limit.operator": () => drawSettings("settings-defaults", "limit=1"),
+  "settings-defaults-other.operator": () => drawSettings("settings-defaults", "host=build3", { answers: { build3: BUILD3_SETTINGS } }),
+  "settings-defaults-other-unread.operator": () => drawSettings("settings-defaults", "host=build3"),
   "settings-notifications.operator": () => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS } }),
   "settings-notifications.viewer": () => drawSettings("settings-notifications", "", viewer),
   "settings-notifications-change.operator": () => drawSettings("settings-notifications", "host=build3&change=PI_ON_FAILURE", { answers: { build3: BUILD3_SETTINGS } }),

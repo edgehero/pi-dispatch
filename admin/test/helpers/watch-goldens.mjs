@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { watchStoreFixture } from "./watch-fixture.mjs";
+import { dispatchersFixture } from "./dispatcher-fixture.mjs";
 
-// Issue #1359: Watch and a rule's board (the WorkWatchLearn card's watch half) in the states the card names beside the two pages the
+// Issue #1359: Watch and a rule's board (the WorkWatchCalm card's watch half) in the states the card names beside the two pages the
 // page harness draws: each through the page's own loader over the fixture's store, so the golden says what a store would answer.
 
 const OPERATOR = Object.freeze({ id: "s-watch-goldens-operator", name: "ops", role: "operator" });
@@ -13,7 +14,7 @@ const VIEWER = Object.freeze({ id: "s-watch-goldens-viewer", name: "watcher", ro
 export async function drawWatch(name, qs, store, { role = "operator", readOnly = false, data = {} } = {}) {
   const parsed = parsePageQuery(name, new URLSearchParams(qs));
   assert.ok(parsed.query, parsed.refusal);
-  const read = await loadPageData(name, parsed.query, { watch: store, now: () => NOW }, { role, ...(readOnly ? { readOnly } : {}) });
+  const read = await loadPageData(name, parsed.query, { watch: store, ...(name === "watch" ? { dispatchers: dispatchersFixture(NOW).service } : {}), now: () => NOW }, { role, ...(readOnly ? { readOnly } : {}) });
   const result = await renderPage(name, { query: parsed.query, session: role === "operator" ? OPERATOR : VIEWER, data: { ...read, ...data }, readOnly });
   assert.equal(result.status, 200);
   return String(result.html);
@@ -29,6 +30,9 @@ async function rulesWith(over) {
 }
 
 export const WATCH_DRAW = {
+  // The whole page with one rule opened, and as a viewer reads it.
+  "watch-rule.operator": () => drawWatch("watch", "rule=shop-5xx", fixture()),
+  "watch-all.viewer": () => drawWatch("watch", "", fixture(), { role: "viewer" }),
   // No source and no rule: the page says what a watch is for, and offers the first source's form.
   "watch-none.operator": () => drawWatch("watch", "", fixture({ listSources: async () => [], listRules: async () => [] }), { data: { fileForms: { watchRules: [], watchSources: [] } } }),
   // Its rules and sources, before the first finding.

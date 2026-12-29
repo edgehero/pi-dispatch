@@ -454,6 +454,13 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Upgrade the job image with the workers.** An older image is refused before it spends anything (`job-image-goals-draft-unsupported`), and an older worker leaves the job alone.
 - **Each look counts in your budgets**, with its whole cap held before it starts. Where a budget is full there is no look that day.
 
+### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
+
+- **The settings of a job moved to a page of their own**, [Defaults for every job](console.md#defaults-for-every-job) (`/settings/defaults`): every setting, the `.env` file, the pause windows and
+  the scoped limits. General keeps this browser's times and the three switches. Old links and bookmarks open the new page, with the form they opened.
+- **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
+- **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
+
 ### Goals have subgoals and a page of their own (#1674)
 
 [Goals](goals.md) is a new page in the sidebar, and each goal has one too: its subgoals, its tasks, its slack from day to day and what happened to it.
@@ -1575,9 +1582,9 @@ there. Spend's Flows map (`/spend/flows`, `/insights/flows`) keeps the map's vie
   through its one funnel, which puts the version a workflow dispatcher needs (17), and a worker older than that holds its jobs
   until it is upgraded, as for a dispatcher written by hand. Nothing stored changes shape.
 - **The dispatchers' pages.** `/automation/dispatchers` with no dispatcher named draws every dispatcher
-  ([Dispatchers](console.md#dispatchers)), where it drew the first one the triggers file declares: a bookmark of it opens the
-  overview, and each dispatcher's card opens its page, whose address (`?id=`, and `&wf=` for one workflow) is unchanged, as is
-  `/dispatchers`, which redirects there. Three fields join what a worker stores
+  ([Dispatchers](console.md#one-dispatcher)), where it drew the first one the triggers file declares. Since #1711 they are a
+  part of Watch: a bookmark of that address, and `/dispatchers`, open them there. Each opens its own page, whose address (`?id=`,
+  and `&wf=` for one workflow) is unchanged. Three fields join what a worker stores
   ([the rows](#the-dispatchers-pages-1359)). A dispatcher's Resume in the console now clears the pause it previewed and no
   other, by a script over the pause key it already wrote, and its Pause writes over no pause stored since its preview; the key
   keeps its format.

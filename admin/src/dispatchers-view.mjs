@@ -419,7 +419,7 @@ export function makeDispatchersService({ redis, triggersPath, now = Date.now, re
       return { rows, ...(store ? {} : { stateUnavailable: true }) };
     },
     /**
-     * Issue #1359, the dispatchers' overview (the WorkWatchLearn card's `/automation/dispatchers`): every dispatcher with its
+     * Issue #1359, the dispatchers' overview (the WorkWatchCalm card's `/automation/dispatchers`): every dispatcher with its
      * counts and what it did today (`todayOf`), each read on its own, so one that fails says so and the others stand
      * (`todayUnread`), the deployment's day cap, and the events several of them took (`meetingsOf`).
      */

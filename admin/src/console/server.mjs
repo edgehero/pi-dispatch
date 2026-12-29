@@ -117,7 +117,7 @@ import { getAuditExport } from "./audit-api.mjs";
 import { getRunLog } from "./run-log-api.mjs";
 import { RUN_LOG_PATH } from "./run-log-words.mjs";
 import * as realPages from "./pages.mjs";
-import { OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, projectViewsAddressOf, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
+import { defaultsAddressOf, dispatchersAddressOf, OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, projectViewsAddressOf, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
 import { loginCodePage, loginPage } from "./shell.mjs";
 import { themeOf, timesOf } from "./theme.mjs";
@@ -966,9 +966,19 @@ function pageHandler(name) {
       const moved = timelineAddressOf(searchParams);
       if (moved !== null) return redirect(ctx.res, moved, {}, 308);
     }
+    // Issue #1722: a setting's form, a window's and a limit's are on Defaults for every job; a link to one on Settings opens there.
+    if (name === "config") {
+      const moved = defaultsAddressOf(searchParams);
+      if (moved !== null) return redirect(ctx.res, moved, {}, 308);
+    }
     // Issue #1359: an always-on automation's messages are its Messages tab now; one drawn whole before that opens there.
     if (name === "resident") {
       const moved = residentMessagesAddressOf(searchParams);
+      if (moved !== null) return redirect(ctx.res, moved, {}, 308);
+    }
+    // Issue #1711: every dispatcher is a part of Watch; one that is named keeps its page.
+    if (name === "dispatchers") {
+      const moved = dispatchersAddressOf(searchParams);
       if (moved !== null) return redirect(ctx.res, moved, {}, 308);
     }
     // Issue #1328: a project's view is on its Views page now; one opened on its Overview before that opens there.

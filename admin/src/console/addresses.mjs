@@ -60,7 +60,7 @@ export const PAGE_PATHS = Object.freeze({
   "host-retire": "/fleet/host/retire",
   "host-add": "/fleet/add",
   upgrade: "/fleet/upgrade",
-  // Issue #1361: Fleet's other views, each a page of its own (the WorkJobs, WorkLocks and WorkVenues cards).
+  // Issue #1361: Fleet's other views, each a page of its own (the WorkJobsCalm, WorkLocksCalm and WorkVenuesCalm cards).
   jobs: "/fleet/jobs",
   locks: "/fleet/locks",
   network: "/fleet/network",
@@ -73,7 +73,7 @@ export const PAGE_PATHS = Object.freeze({
   "trigger-history": "/automation/triggers/:index/history",
   "trigger-add": "/automation/triggers/new",
   "trigger-check": "/automation/check",
-  // Issue #1359: Automations > Map, which starts which skill and what calls what (the WorkFlowsMap card). It was Spend's
+  // Issue #1359: Automations > Map, which starts which skill and what calls what (the WorkFlowsMapCalm card). It was Spend's
   // Flows map until then, and `/spend/flows` answers with this page.
   "automation-map": "/automation/map",
   watch: "/automation/watch",
@@ -139,6 +139,8 @@ export const PAGE_PATHS = Object.freeze({
   "settings-integrations": "/settings/integrations",
   "settings-credentials": "/settings/credentials",
   "settings-backup": "/settings/backup",
+  // Issue #1722: what every job gets, when nothing starts, and who has a limit of its own (the WorkDefaultsCalm card).
+  "settings-defaults": "/settings/defaults",
   chat: "/chat",
 });
 
@@ -148,7 +150,7 @@ export const PAGE_PATHS = Object.freeze({
  * written into it (`BECAUSE_RUN_PATH_SOURCE`) rather than a prefix: since issue #1259 they live under Settings,
  * Automation and Projects.
  */
-export const BECAUSE_RUN_PAGES = Object.freeze(["config", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-add", "secrets", "connections", "updates", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories"]);
+export const BECAUSE_RUN_PAGES = Object.freeze(["config", "settings-defaults", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-add", "secrets", "connections", "updates", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories"]);
 
 /** Issue #1709: the sections of a project's Settings, in the order its list and the Settings page draw them: `[page, label]`. */
 export const PROJECT_SECTIONS = Object.freeze([["project-council", "Council"], ["project-answers", "Answers"], ["project-health", "Health targets"], ["project-money", "Money and size"], ["project-kinds", "Kinds of work"], ["project-secrets", "Secrets and network"], ["project-repositories", "Repositories"]].map((row) => Object.freeze(row)));
@@ -344,6 +346,11 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
     const messages = residentMessagesAddressOf(params);
     if (messages !== null) return messages;
   }
+  // Issue #1711: every dispatcher is a part of Watch now, and an old address goes straight there too.
+  if (name === "dispatchers") {
+    const all = dispatchersAddressOf(params);
+    if (all !== null) return all;
+  }
   // Issue #1359: the map keeps its view, its selected rule, full paths and the project it was narrowed to. Its window is the
   // last 30 days now, so Spend's range is not carried: the map takes none, and a saved link with one would land on a refusal.
   if (name === "automation-map") params = new URLSearchParams([...params].filter(([key]) => MAP_KEPT_KEYS.includes(key)));
@@ -367,6 +374,10 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
   "p-wt-settled": "task-settled", "p-wt-props": "task-facts", "p-wt-parts": "p-wkc-ask", "p-wt-journey": "p-wkc-ask",
+  // Issue #1711: Watch's and the dispatchers' panels of before, the map's and Check an event's: what took each one's part.
+  "p-wwl-sources": "p-wwc-rules", "p-wwl-rules": "p-wwc-rules", "p-wwl-findings": "p-wwc-found", "p-wwl-count": "p-wwc-disp", "p-wwl-today": "p-wwc-rest", "p-wwl-each": "p-wwc-disp", "p-wwl-meet": "p-wwc-rest",
+  "p-wfm-map": "p-wfmc-map", "p-wfm-key": "p-wfmc-map", "p-wfm-selected": "p-wfmc-map", "p-wfm-list": "p-wfmc-map", "p-wfm-find": "p-wfmc-look", "p-wfm-not": "p-wfmc-look", "p-wfm-viewer": "p-wfmc-map",
+  "p-wec-form": "p-wecc-form", "p-wec-result": "p-wecc-then", "p-wec-meet": "p-wecc-then", "p-wec-others": "p-wecc-others", "p-wec-never": "p-wecc-never", "p-wec-checks": "p-wecc-rest", "p-wec-file": "p-wecc-rest", "p-wec-viewer": "p-wecc-form",
   // Issue #1709: a council's run leads with what came of it, and what stood in panels of their own stands behind the link of one of these.
   "p-wco-states": "p-wcoc-out", "p-wco-request": "p-wcoc-out", "p-wco-head": "p-wcoc-out", "p-wco-votes": "p-wcoc-votes", "p-wco-count": "p-wcoc-why", "p-wco-knew": "p-wcoc-knew", "p-wco-records": "p-wcoc-rest", "p-wco-run": "p-wcoc-rest", "p-wco-list": "p-wcoc-list",
   "p-roadmap-state": "p-wrc-road",
@@ -399,11 +410,48 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-list-about": "p-wl-board",
   "p-list-changes": "p-wl-changed",
   // Issue #1360: the System holding page's cards. Fleet draws a `p-active` of its own, where a link to it stays as it is.
-  "p-waiting": "p-ws-line",
-  "p-waitlists": "p-ws-line",
-  "p-active": "p-ws-machines",
-  "p-hosts": "p-ws-machines",
-  "p-caps": "p-ws-limits",
+  "p-waiting": "p-wsc-queues",
+  "p-waitlists": "p-wsc-queues",
+  "p-active": "p-wsc-machines",
+  "p-hosts": "p-wsc-health",
+  "p-caps": "p-wsc-all",
+  // Issue #1714: System, Fleet, Jobs, Locks, Venues and Network, drawn calm: what stood on the page whole is what one of its lines opens now.
+  "p-ws-state": "p-wsc-now",
+  "p-ws-problems": "p-wsc-look",
+  "p-ws-machines": "p-wsc-health",
+  "p-ws-line": "p-wsc-queues",
+  "p-ws-limits": "p-wsc-all",
+  "p-ws-deeper": "p-wsc-rest",
+  "p-ws-pause": "p-wsc-now",
+  "p-wf-state": "p-wfc-state",
+  "p-wf-filter": "p-wfc-filter",
+  "p-wf-machines": "p-wfc-machines",
+  "p-wf-line": "p-wfc-all",
+  "p-wj-state": "p-wjc-state",
+  "p-wj-active": "p-wjc-active",
+  "p-wj-queues": "p-wjc-qall",
+  "p-wj-held": "p-wjc-hall",
+  "p-wj-failed": "p-wjc-fall",
+  "p-wj-pause": "p-wjc-pause",
+  "p-wj-sched": "p-wjc-schedall",
+  "p-wlk-list": "p-wlc-all",
+  "p-wlk-line": "p-wlc-line",
+  "p-wlk-held": "p-wlc-held",
+  "p-wlk-how": "p-wlc-set",
+  "p-wlk-states": "p-wlc-states",
+  "p-wvn-list": "p-wvc-all",
+  "p-wvn-compare": "p-wvc-compare",
+  "p-wvn-one": "p-wvc-one",
+  "p-wvn-serves": "p-wvc-serves",
+  "p-wvn-floors": "p-wvc-fl",
+  "p-wvn-gateway": "p-wvc-gw",
+  "p-wnet-refused": "p-wnc-all",
+  "p-wnet-suggest": "p-wnc-suggest",
+  "p-wnet-lists": "p-wnc-listall",
+  "p-wnet-edit": "p-wnc-edit",
+  "p-wnet-reach": "p-wnc-rule",
+  "p-wnet-inbound": "p-wnc-inbound",
+  "p-wnet-states": "p-wnc-states",
   // Issue #1360: the runs page's cards of #737 and the kept page's of #1192. A project's Runs tab keeps `p-runs`.
   "p-filters": "p-wrs-find",
   "p-summary": "p-wrs-list",
@@ -452,26 +500,34 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-chain": ["p-wr-props", "p-wrl-facts"],
 });
 
+/** A part of Defaults for every job (issue #1722), by the end of its panel's id. */
+const DEFAULTS_AT = (part) => `${PAGE_PATHS["settings-defaults"]}#p-wdfc-${part}`;
+
 /**
  * Issue #1361: the panels that stood on Fleet's one page, on a venue's own and on others drawn anew since, by the address a link to one opens now: where that
  * address draws no panel of the old id, the page's script goes to what took its part (`script.mjs`). A value of its own page is
  * `#<panel>`; another page's is its whole address. `/fleet/venue` answers with `/fleet/venues`, and a browser keeps the fragment.
  */
 export const OLD_PAGE_ANCHORS = Object.freeze({
+  // Issue #1711: what a viewer may not read is said at its place, so its panel of before leads to what each page begins with.
+  [PAGE_PATHS.watch]: Object.freeze({ "p-wwl-viewer": "#p-wwc-today" }),
+  [PAGE_PATHS["watch-board"]]: Object.freeze({ "p-wwl-viewer": "#p-wwl-board" }),
+  // The rest of it is the one panel that a dispatcher in shadow and one in steps both draw.
+  [PAGE_PATHS.dispatchers]: Object.freeze({ "p-wwl-viewer": "#p-wwl-rest", "p-wwl-suggests": "#p-wwl-rest" }),
   // Issue #1365: Setup and Home's first run, drawn from their own cards.
   [PAGE_PATHS.setup]: Object.freeze({ "p-setup-way": "#p-wsu-ask", "p-setup": "#p-wsu-list", "p-setup-ready": "#p-wsu-list", "p-setup-github": "#p-wsu-github", "p-setup-start": "#p-wsu-first" }),
   [PAGE_PATHS.overview]: Object.freeze({ "p-setup": "#p-wfr-steps", "p-setup-pi": "#p-wfr-ask", "p-setup-empty": "#p-wfr-lanes" }),
   [PAGE_PATHS.fleet]: Object.freeze({
-    "p-fleetbar": `${PAGE_PATHS.jobs}#p-wj-pause`,
-    "p-queues": `${PAGE_PATHS.jobs}#p-wj-queues`,
-    "p-active": `${PAGE_PATHS.jobs}#p-wj-active`,
-    "p-held": `${PAGE_PATHS.jobs}#p-wj-held`,
-    "p-delayed": `${PAGE_PATHS.jobs}#p-wj-held`,
-    "p-failed": `${PAGE_PATHS.jobs}#p-wj-failed`,
-    "p-schedules": `${PAGE_PATHS.jobs}#p-wj-sched`,
-    "p-hosts": "#p-wf-machines",
-    "p-doctor": "#p-wf-machines",
-    "p-venues": `${PAGE_PATHS.venues}#p-wvn-list`,
+    "p-fleetbar": `${PAGE_PATHS.jobs}#p-wjc-pause`,
+    "p-queues": `${PAGE_PATHS.jobs}#p-wjc-qall`,
+    "p-active": `${PAGE_PATHS.jobs}#p-wjc-active`,
+    "p-held": `${PAGE_PATHS.jobs}#p-wjc-hall`,
+    "p-delayed": `${PAGE_PATHS.jobs}#p-wjc-hall`,
+    "p-failed": `${PAGE_PATHS.jobs}#p-wjc-fall`,
+    "p-schedules": `${PAGE_PATHS.jobs}#p-wjc-schedall`,
+    "p-hosts": "#p-wfc-machines",
+    "p-doctor": "#p-wfc-machines",
+    "p-venues": `${PAGE_PATHS.venues}#p-wvc-all`,
   }),
   // Its Settings keep the machine's name: `?#` carries this page's own query there.
   [PAGE_PATHS.host]: Object.freeze({
@@ -485,12 +541,12 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-hostops": `${PAGE_PATHS["host-settings"]}?#p-whs-services`,
   }),
   [PAGE_PATHS.venues]: Object.freeze({
-    "p-venue": "#p-wvn-list",
-    "p-venue-serves": "#p-wvn-serves",
-    "p-venue-hosts": "#p-wvn-gateway",
-    "p-venue-props": "#p-wvn-one",
-    "p-venue-fix": "#p-wvn-one",
-    "p-venue-compare": "#p-wvn-compare",
+    "p-venue": "#p-wvc-all",
+    "p-venue-serves": "#p-wvc-serves",
+    "p-venue-hosts": "#p-wvc-gw",
+    "p-venue-props": "#p-wvc-one",
+    "p-venue-fix": "#p-wvc-one",
+    "p-venue-compare": "#p-wvc-compare",
   }),
   // Models before it was drawn from its card: what changes something stands on Models > Change, and since #1683 every table on Models in full.
   [PAGE_PATHS.models]: Object.freeze({
@@ -505,26 +561,47 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
   }),
   // Issue #1362: Settings in one frame. What General held as sections are cards of their own, and two cards of Connections moved.
   [PAGE_PATHS.config]: Object.freeze({
-    "cf-settings": "#p-wse2-settings",
-    "cf-pause-windows": "#p-wse2-windows",
-    "cf-scoped-limits": "#p-wse2-limits",
-    "cf-unset": "#p-wse2-unset",
+    // Issue #1722: every setting, the pause windows and the scoped limits have a page of their own.
+    "p-wse2-settings": DEFAULTS_AT("xall"),
+    "p-wse2-windows": DEFAULTS_AT("xwin"),
+    "p-wse2-limits": DEFAULTS_AT("xlim"),
+    "p-wse2-change": DEFAULTS_AT("xchange"),
+    "p-wse2-unset": DEFAULTS_AT("xunset"),
+    "cf-settings": DEFAULTS_AT("xall"),
+    "cf-pause-windows": DEFAULTS_AT("xwin"),
+    "cf-scoped-limits": DEFAULTS_AT("xlim"),
+    "cf-unset": DEFAULTS_AT("xunset"),
     "cf-navigation": "#p-wse-general",
-    "cf-files": "#p-wse2-settings",
+    "cf-files": DEFAULTS_AT("xall"),
     "cf-triggers": `${PAGE_PATHS.automation}#p-wau-list`,
     "cf-projects": `${PAGE_PATHS.projects}#p-wps-grid`,
     "cf-mcp-servers": `${PAGE_PATHS.connections}#p-mcp`,
     "cf-packages": `${PAGE_PATHS.connections}#p-packages`,
-    "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-secret-profiles`,
+    "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-wscc-xall`,
     "cf-secret-bundles": `${PAGE_PATHS.secrets}#p-secret-bundles`,
   }),
+  // The same on the page itself: General with a machine or a setting in its query answers with this page, and a browser keeps the fragment.
+  [PAGE_PATHS["settings-defaults"]]: Object.freeze({
+    "p-wse2-settings": "#p-wdfc-xall", "p-wse2-windows": "#p-wdfc-xwin", "p-wse2-limits": "#p-wdfc-xlim", "p-wse2-change": "#p-wdfc-xchange", "p-wse2-unset": "#p-wdfc-xunset",
+    "cf-settings": "#p-wdfc-xall", "cf-files": "#p-wdfc-xall", "cf-pause-windows": "#p-wdfc-xwin", "cf-scoped-limits": "#p-wdfc-xlim", "cf-unset": "#p-wdfc-xunset",
+  }),
   [PAGE_PATHS.connections]: Object.freeze({
-    "p-env": `${PAGE_PATHS.config}#p-wse2-settings`,
+    "p-env": DEFAULTS_AT("xall"),
     // Issue #1630: the subscriptions card is drawn from the card of this page.
     "p-subscription-auth": "#p-wce-subs",
     "p-notify": `${PAGE_PATHS["settings-notifications"]}#p-wse-notify`,
   }),
-  [PAGE_PATHS.updates]: Object.freeze({ "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wse-backup` }),
+  [PAGE_PATHS.updates]: Object.freeze({
+    "p-up-backup": `${PAGE_PATHS["settings-backup"]}#p-wse-backup`,
+    // Issue #1722: the tables stand behind the lines of the WorkUpdatesCalm card.
+    "p-up-jobs": "#p-wupc-xall",
+    "p-up-hosts": "#p-wupc-xhosts",
+    "p-up-how": "#p-wupc-xhow",
+    "p-up-recent": "#p-wupc-xrecent",
+  }),
+  [PAGE_PATHS.secrets]: Object.freeze({ "p-secret-profiles": "#p-wscc-xall" }),
+  [PAGE_PATHS.devices]: Object.freeze({ "p-wse-access": "#p-wacs-who", "p-wse-agents": "#p-wacs-xag", "p-dev-list": "#p-wacs-xbr" }),
+  [PAGE_PATHS.audit]: Object.freeze({ "p-audit-chain": "#p-walc-whole", "p-audit-filter": "#p-walc-xfilter", "p-audit-message": "#p-walc-xmessage", "p-audit": "#p-walc-xtable", "p-audit-about": "#p-walc-xstates" }),
   // The Assistant's page before #1364 drew it from its card. A run's page has a `p-chat` of its own, so these stand here.
   [PAGE_PATHS.chat]: Object.freeze({
     "p-chat": "#p-wap-chat",
@@ -604,6 +681,21 @@ export function timelineAddressOf(searchParams = new URLSearchParams()) {
   const params = new URLSearchParams(searchParams);
   return TIMELINE_QUERY_KEYS.some((key) => params.has(key)) ? hrefOf("timeline", params) : null;
 }
+
+/**
+ * Issue #1722: a setting's form, a pause window's, a scoped limit's and the machine whose settings are shown stood on `/settings`,
+ * behind `change`, `window`, `limit` and `host`, until they got a page of their own. General with any of them answers 308 there, its query kept.
+ */
+export function defaultsAddressOf(searchParams = new URLSearchParams()) {
+  const params = new URLSearchParams(searchParams);
+  return ["change", "window", "limit", "host"].some((key) => params.has(key)) ? hrefOf("settings-defaults", params) : null;
+}
+
+/**
+ * Issue #1711: every dispatcher was `/automation/dispatchers` with none named, and is a part of Watch now. That address answers 308 to
+ * that part; null for one that names a dispatcher, whose page is where it was.
+ */
+export const dispatchersAddressOf = (searchParams = new URLSearchParams()) => ((new URLSearchParams(searchParams).get("id") ?? "") !== "" ? null : `${hrefOf("watch")}#p-wwc-disp`);
 
 /**
  * Issue #1328: one of a project's views, or a proposed one, was `?view=` and `?proposal=` on its Overview until the views got a page of

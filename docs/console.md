@@ -415,7 +415,7 @@ the reason on the sign-in page, also after a restart. Every other rule on this p
   the audit log; a token's box at the limit is not remembered, and the next page says to remove one.
 - **Seeing and undoing it.** The menu under your name says **remembered** beside your role, and puts a ring round your avatar,
   which is what a phone shows. **Remembered browsers**
-  (`/settings/access`, the Access tab of Settings) shows this browser, every remembered browser (a viewer sees their own)
+  (`/settings/access`, the Access tab of Settings: **Browsers that stay signed in**) shows this browser, every remembered browser (a viewer sees their own)
   and, for an operator, **Remove** on each and **Sign everyone out**, each with a preview. Sign everyone out ends every
   session, forgets every remembered browser and stops every sign-in link not opened yet, viewer invitations included;
   every token still works, so you sign in again with yours or with `./pi-dispatch console` on the host. A remembered
@@ -691,12 +691,18 @@ audited, since nothing reached a write.
 **One list for every machine (#1382).** The audit page shows two kinds of rows in one list, newest first: what people and
 agents did through the console and pi, and what the always-on automations of every machine did (what they sent, what they
 read, their starts and stops). **Everything**, **People** and **Always-on** choose between them, and a machine can be picked. Each
-row says who kept it:
+line is a sentence: when, who and what. A refusal, a failure and a crash are red. An issue is named by its repository, since the log holds no title.
+
+**Which line is which** opens the same rows as a table, with the outcome of each, its reason, its write and who kept it:
 
 - **The chain**, with the row's number. These are the rows the rest of this section is about.
 - **A machine**, by its name. Its worker keeps these rows in a file of its own, `PI_LOGS_DIR/residents/audit/YYYY-MM.jsonl`, and
   copies the newest 5,000 of the last 35 days to Valkey (fewer days where `PI_LOG_RETENTION_DAYS` is shorter). The chain does not
   vouch for them: it vouches for its own rows alone.
+
+**Nothing was changed after the fact** says how many lines are unbroken. Where a line can't be trusted the page says so on top, with
+**Show the damaged line**, and marks that line and those after it. **More filters** narrows by person, role, action and outcome, and a line of
+**The rest of it** opens a message from start to end.
 
 A machine that said nothing for five minutes, could not be read, or runs a worker from before this is named above the list, so a list
 without its rows never reads as "it did nothing". One that was retired is said to have left, with when it last sent
@@ -813,7 +819,7 @@ row, as they always could one with a word this console knows ([`SECURITY.md`](..
 that is not a word of that shape is still damage. A console from before this release calls such a row damaged; upgrade
 it.
 
-The filters are a search over targets, reasons and a watch's driver name (at most 64 characters) and four lists: who,
+The filters are a search over who did it, the words of its line, targets, reasons and a watch's driver name (at most 64 characters) and four lists: who,
 the role, the action and the outcome; the search matches in any case. The role list holds the roles a row is written
 with, `agent`, `operator`, `viewer`, `panel`, `shell` and `none`: a token's role is one of the first three (the
 extension's tools write `agent` too), `panel` is the `/dispatch` panel's, `shell` is `pi-dispatch-console`'s on the
@@ -982,24 +988,25 @@ opens the page it pointed at.
 | `/fleet/locks` | The named locks ([Locks](#locks)): each lock the triggers file names with the triggers naming it, its state and holder, who waits oldest first and when each gives up, how a lock is set, and every state a lock can be in. Read once, no change made here. |
 | `/fleet/venues` | Fleet's Venues: where a job's container may run, the machines that allow each and use it by default, the four compared in all fourteen promises and what each can do, and one venue in full (`?name=podman`; `/fleet/venue?name=podman` opens it too): who makes each promise true, what each machine asks of a venue and whether it meets that, and OpenShell on each machine. Read once, never by asking a machine now. |
 | `/automation` | Automations ([below](#the-automations-list)): everything that makes pi start on its own, each as one sentence, grouped by what starts it (on the forge, a group per forge; on a schedule; always on; watching; learning), with how many need a person and the most urgent one's mark, the week's schedules and pause windows, what can never take effect and three starters. `/automation/triggers`, the Triggers list it replaced, opens it. |
-| `/automation/check` | [Check an event](#check-an-event): which automation an event would start and why the others would not, what its task would meet now, what never takes effect, and a whole triggers file checked before it replaces the one in use. Read only, for every role and on a read-only console. |
-| `/automation/map` | [The map](#the-map): which automation starts which skill, what each skill calls or chained to, and what nothing reaches, as a map and as a list (`view=list`), a rule selected by `select=<index>`, runs and money of the last 30 days; `/spend/flows` and `/insights/flows` answer with it. Read only, for every role; whole folder paths an operator's (`paths=full`). |
+| `/automation/check` | [Check an event](#check-an-event): what would start, each thing the worker asks up to the first that says no, why not the others, what never runs, and a whole triggers file checked before it replaces the one in use. Read only, for every role and on a read-only console. |
+| `/automation/map` | [The map](#the-map): what is missing, then a line a rule from what starts it to its skill and what that chains to, with its runs and what they paid in the last 30 days; the same in words (`view=list`), the whole map with every skill (`view=drawn`), and one rule opened by `select=<index>`; `/spend/flows` and `/insights/flows` answer with it. Read only, for every role; whole folder paths an operator's (`paths=full`). |
 | `/automation/triggers/<row>` | One automation's Overview ([An automation's page](#an-automations-page)): what it does in a sentence with its On switch, what of it needs you, a schedule held or served nowhere, its chain, [what applies](#what-applies) to its jobs, its follow-ups and its merging in short. |
 | `/automation/triggers/<row>/tasks` | Its Tasks tab: the tasks its runs worked on, in lanes three by two with Needs you first or as a list (`?as=list`), open ones, all (`?show=all`) or those its follow-ups handed to a person (`?show=came`). |
 | `/automation/triggers/<row>/edit` | Its Edit tab ([its parts](#an-automations-edit-tab)): called, starts when, runs, limits, its chain and what its jobs get as one form with one preview, its follow-ups, its council and its image, skills folder and locks after it, then every field and who and what it trusts; a viewer reads it as Settings, with no form. |
 | `/automation/triggers/<row>/merging` | Its Merging tab ([Its Merging tab](#its-merging-tab)): its merge grant, the gate's decisions, Stop all merging and Resume, what merging stands on, the floor. |
 | `/automation/triggers/<row>/history` | Its History tab ([Its History tab](#its-history-tab)): its last 24 hours and its runs, what waits in line, how it starts (a schedule's hours and Fire now, with an optional **Run after** date), a one-shot or a command, what a change does to a job in line, what its jobs get on each machine, and Delete. |
 | `/automation/triggers/new` | Operators only: [New automation](#new-automation), a page for each kind (`?starts=`), from a sentence through the Assistant or by hand, or pasted lines. |
-| `/automation/watch?rule=<rule>` | Watch: the sources, the rules with their findings today and the cooldowns running, and one rule's findings with each decision, what it led to and its cooldown, read fresh with Reload ([Watch](watch.md)). |
+| `/automation/watch?rule=<rule>` | [Watch](#watch): what came in today, what was found, the rules and their sources, what pi suggests, who decides, and the rest of it, each behind a line; `rule` opens that rule and lists its findings. Read fresh with Reload. |
 | `/automation/watch/board?rule=<rule>&finding=<finding>` | A rule's board, the issue a finding keeps and its decision models, and with `finding` one finding's story, how sure its decision was and, for an operator, its evidence ([Watch decisions](watch-decisions.md)). |
-| `/automation/dispatchers` | Every dispatcher ([Dispatchers](#dispatchers)): their numbers today against their own limits and the deployment's day, a lane each for today, a card each with Pause (and a paid Resume), how to add one, and where they meet: what each reads and the events several took. |
+| `/automation/dispatchers` | Who decides on [Watch](#watch): with no dispatcher named it leads there. |
 | `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do; one in steps with what it may start, what it started and what it suggests (#1268); for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
 | `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: its last workflows, how its steps run and what a workflow can be; with `wf`, one workflow's steps as the jobs they were, its waits, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, a paid Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
-| `/settings` | [Settings](#settings), General: this browser's times, three switches, every setting with where its value comes from and Change, the whole `.env` file with what each key does, of this machine or another (`?host=`), and this machine's pause windows and scoped limits. `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form beside the list. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
+| `/settings` | [Settings](#settings), General: this browser's times and three switches. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
+| `/settings/defaults` | [Defaults for every job](#defaults-for-every-job): what a job gets, what all jobs share, when nothing starts and who has a limit of its own, on one machine at a time (`?host=`). `?find=` finds a setting by its name, `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form, and every setting, the whole `.env` file, the pause windows and the scoped limits stand below. |
 | `/settings/notifications` | The script each machine runs when a job fails for good and the one it runs when something waits for you, with their last results, and a form that changes either ([Notifications](notifications.md)). A viewer reads which machines have one. |
 | `/settings/integrations` | The outside tools this release knows, each added in one Confirm (`?add=<tool>` opens one), and what is added already ([MCP servers](mcp.md)). |
 | `/settings/credentials` | [What jobs hold](#what-jobs-hold): the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day. |
-| `/settings/secrets` | Secret profiles and bundles by name, never a value, with a try of each bundle on a machine ([Secrets](#secrets)). |
+| `/settings/secrets` | What can't be read and what that stops, each secret by name with who uses it and when it was last read, never a value, and a try of each bundle on a machine ([Secrets](#secrets)). |
 | `/settings/connections` | The forges and their receivers with a form that connects one, provider keys, model servers and what jobs reach, MCP servers of your own, the subscriptions, packages, a machine's folders and global files, and the import from its own pi ([Connections](#connections)). |
 | `/goals` | Every [goal](goals.md) of every project, as the WorkGoals card draws it (#1674): a row for each with what it was from day to day, its own day and its days of slack, its subgoals under it; what happened to them, and what holds them up. `?view=map` draws which goal helps which. `?show=`, `?project=`, `?news=` and `?all=1` narrow or widen it, `?open=` opens the goals it names, `?form=new` is the form for a new goal, `?form=pi` asks pi for a look and says what it may do alone, and `?form=proposed` opens what it proposes. |
 | `/goals/<id>` | One [goal](goals.md), as the WorkGoalPage card draws it (#1674): what waits for a person, the goals it helps, what it still needs by lane, what happened to it with its days of slack, its parts, and what can be done with it (`?form=`). A viewer reads its days, its state and its counts, never its name. |
@@ -1024,14 +1031,14 @@ opens the page it pointed at.
 | `/projects/<id>/settings/kinds` | The rules that say what its tasks were for: product, upkeep or the pipeline itself ([The week](outcomes.md#what-a-week-came-to)). |
 | `/projects/<id>/settings/secrets` | The names of what a job gets from its secret bundle, the hosts it may reach, and what it was refused in 7 days. |
 | `/projects/<id>/settings/repositories` | Its repositories and folders, the name people read, and Delete ([below](#a-projects-members-its-share-and-delete)). |
-| `/settings/updates` | Which pi, which extensions and which starters jobs run, what is newer, Look now, a canary and Adopt ([Updates](#updates)). |
+| `/settings/updates` | What is newer, a line each with its next step: a canary, Adopt, or Update pi on a machine. Every version, each machine's pi and Look now stand below ([Updates](#updates)). |
 | `/settings/backup` | Each machine's backups with their age and size, its last backup or restore, Back up now, Restore, and the folder they go to ([Backup and restore](backup.md)). |
-| `/settings/access` | Who may sign in and the commands that change it, an invitation for a viewer, what agent tokens may do, this browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
+| `/settings/access` | Who can get in, what each may do, the limits for agents, an invitation for a viewer, this browser, every remembered browser with Remove, and Sign everyone out ([Remembered browsers](#remembered-browsers)). |
 | `/spend/models` | [Models](#models): what needs a look, what pi suggests, every shared pool with who draws now and which automations use it, who does what, and what is used of each plan and key. Not live; Reload reads again. |
 | `/spend/models/pool` | [One shared pool](#one-shared-pool): its mix, what each of its models merged for each automation, and every change of it, each through a preview and a Confirm. `?name=` says which, with `scope=` for a project's own version; `?new=1` makes one. Anyone reads it, an operator changes it. |
 | `/spend/models/all` | [Every model and its numbers](#every-model-and-its-numbers): every pool with each candidate's share and state, what each model delivered on the same work, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. |
 | `/spend/models/edit` | Change models: a role and its fallbacks, a pool's weights, the checks doctor makes, and a canary, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
-| `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), newest first, with Export. Operator only, a tab of Settings. How far its hash chain is verified, which rows it does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
+| `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), a sentence each, newest first, with Export. Operator only, a tab of Settings. Whether a line was changed after the fact, which rows the hash chain does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
 | `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
 | `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its skill, its role and its cap per run, and the page it keeps), its files, and for an operator the form whose preview shows every write and every file in full. For one applied here, its own copy, its upgrade file by file and part by part, and Roll back, one step. |
@@ -1041,9 +1048,18 @@ opens the page it pointed at.
 Fleet has five views, each at its own address: Machines, Jobs, Locks, Network and Venues. A link to a panel of the one page Fleet was
 opens the view that has it now.
 
+Each view asks one question and answers it in lines and drawings. What a line stands for in full opens on the same page, at an
+address of its own: **In full**, **As a table**, **In numbers** and the lines of **The rest of it** open it.
+
 #### Machines
 
-Each machine is one card. Its first line says **Healthy**, or the most pressing thing that keeps it from work, with the one
+Each machine is one card, with its slots drawn: what runs in each, for which project and how long, **Room for one job** where one is
+free, and a job that ended and still holds one. Memory and CPU are bars where a budget is set. With four to six machines the first two
+are cards, what is wrong first, and the others a line each with its slots as squares; from seven on all are lines, eight at once and the
+others one press away. Three machines are cards too, or two of them while
+something stands above them or one has more than four slots. A machine whose jobs were not all listed says so, and draws no free slot in place of one. One that starts nothing
+now (its worker stopped taking jobs, its disk is nearly full, or its lines are paused) says **Takes no job now** in place of room.
+What is off for the whole fleet, and what is being changed, stands above the cards. The first line of a card says **Healthy**, or the most pressing thing that keeps it from work, with the one
 button for it; what else is wrong is named under it. In this order: its worker stopped taking jobs, its beat is late, it takes
 no new job because its disk is nearly full, doctor finds something failing, it runs an older release than this console, it runs
 with older settings than its `.env` says, its own queue is paused, a job that ended still holds a slot, doctor's result is old,
@@ -1057,18 +1073,21 @@ unreadable or missing.
 - **A machine whose row was not read** is drawn as it was last seen, its free slots are not known, and it is not taken for
   healthy or for late.
 
-**Label**, **Venue**, **State** and **Version** narrow the cards, and the address keeps them. The choices are what the machines
-that were read have.
+**Needs a fix**, **Older release** and **Has room** narrow the cards, each with how many there are. **More filters** opens **Label**,
+**Venue**, **State** and **Version**. The address keeps them, and the choices are what the machines that were read have.
 
-**In line, and what would start each** lists the first twelve waiting jobs with the reason their worker recorded and what a
-person can do; the rest are on Jobs. An automation that asks for labels no machine has is listed there too: each of its jobs
+**In line, and what would start it** has the first waiting jobs, each with the reason its worker recorded and what a person can do.
+**Everything in line** opens the first twelve; the rest are on Jobs. An automation that asks for labels no machine has is listed there too: each of its jobs
 ends before it starts ([`host-requirement-unmet`](triggers.md#which-machine-runs-it)), for nothing. Where a machine publishes no
 labels (an older worker), nothing is said, since it may have them.
 
 #### Jobs
 
-**Running** has every running job, and each slot that a job that ended still holds, because its container was not seen to stop,
-with **Free the slot**. **Queues** has the shared queue and each machine's own, with the pause of that one queue beside its state.
+**Running** has a line for each running job: what it does now, its machine, its time and **Cancel**. A slot that a job that ended still
+holds, because its container was not seen to stop, comes first, with **Free the slot**. **Held** has the jobs that wait on a time or a
+check, the longest first, and one line for all others that wait. **Failed** says why in a sentence, with **Retry**, or **Remove** where the
+work was done since. **Queues** has the shared queue and each machine's own, with the pause of that one queue. **Schedules** says when each
+runs next. Each opens in full below, which the rest of this section is about.
 
 A job whose [sandbox waits for an answer](questions.md#a-sandbox-that-waits) is not a running one and is not stuck: its queue
 still counts it as active, but it takes no slot. It stands apart under Running, as **Paused, waiting for your answer**, with what
@@ -1076,7 +1095,7 @@ it holds: its memory, and the lock it keeps with until when, or nothing once it 
 its task. Running, the queues' counts, the pause card and a machine's slots all leave it out and say how many there are. Where what the
 sandboxes say could not be read, the page says that some of the running jobs may be paused.
 
-Held and delayed lists all waiting jobs within the reader's bounds (200 per queue list and 64 queues), grouped by the worker's
+**Everything held** lists all waiting jobs within the reader's bounds (200 per queue list and 64 queues), grouped by the worker's
 recorded reason. A truncated read says that rows may be missing, and a read that left out a queue's list, or could not
 find every queue, says that instead. The System page's In line links to this list for the rest. A missing reason is named
 rather than guessed. A queue Valkey answered with an error has a row of its own in Queues ("Not read: Valkey answered WRONGTYPE."),
@@ -1214,9 +1233,13 @@ For an operator, from Fleet's head. **Start an upgrade** takes one exact release
 
 #### Venues
 
-Open a venue for the full declaration table. A declaration is the build's table; host observations were read when
-that worker started. A conditional enforced word becomes asserted where its observation does not hold, which can
-fail a floor even on a host that does not bless the venue. Capability words describe what the venue can serve and
+**Where a job can run** has a row for each venue: the machines that allow it, and five things you would notice, as marks. Yes is green, no is
+grey, and yellow needs a newer image. **What a machine asks for** says which venue cannot run there and why, and **OpenShell** whether its
+gateway answered when the worker started.
+
+**All 14 promises** opens the comparison, and a venue its own page part with the full declaration table. A declaration is the build's table;
+host observations were read when that worker started. A conditional enforced word becomes asserted where its observation does not hold,
+which can fail a floor even on a host that does not bless the venue. Capability words describe what the venue can serve and
 are not guarantees compared by floors. Commands and queue error details are operators' alone; viewers see sentence
 fixes, and read-only consoles offer no mutations.
 
@@ -1225,9 +1248,9 @@ fixes, and read-only consoles offer no mutations.
 Fleet's Network tab (`/fleet/network`) shows what jobs may reach and what they were refused ([allow and block a
 host](egress.md#allow-and-block-a-host)).
 
-**Refused in the last 7 days** has one row for each host, reason, project and automation: why, how often, in how many runs, on which
-machines, and when first and last. All, By project and By automation group it. A job that asks the same host again counts once a
-minute. **Allow** asks for whom (this automation, its project or everyone) and **Block** too (its project or everyone); each opens a preview
+**Refused in the last 7 days** has a line for each host: which automation asked, in how many runs, and how often, as a bar. A host opens
+the table, with one row for each host, reason, project and automation, on which machines, and when first and last. All, By project and
+By automation group it. A job that asks the same host again counts once a minute. **Allow** opens on the host's own line and asks for whom: this automation, its project or everyone. **Block it instead** stands under it (its project or everyone). Each opens a preview
 that says who it reaches and which machines cannot take it. There is no Allow for a host on a blocklist, for another port than 443
 or 80, or for a name part of which was taken out as a secret. A host a list has by now says so.
 
@@ -1241,7 +1264,10 @@ the run or the row is from before this was kept, there is no Allow for the autom
 
 **Worth a look** proposes a host no list has that three runs of one automation were refused at. It opens nothing by itself.
 
-**The lists** are everyone's, each project's and each automation's. **Change** opens one: take a host off, or add one or more. A project's list is on
+**What a job may reach** draws the sum: everyone's hosts, with its project's and its automation's, without what is blocked. A job's project is its
+repository's or folder's. For an automation that starts for whatever repository an event comes from, it says the most that a project adds
+(**at most**).
+**The lists** are everyone's, each project's and each automation's, with how many each allows and blocks. **Change** opens one: take a host off, or add one or more. A project's list is on
 its Settings too (**Network**), and an automation's on its Edit tab (**May reach**). Everyone's is drawn as this console's folder has it.
 
 A run that was refused a host lists them on its page under **Hosts it was refused**, and a question that asks for hosts has
@@ -1253,7 +1279,9 @@ it again. Nothing connects to a job from outside, so there is nothing inbound to
 
 ### Locks
 
-Fleet's Locks tab (`/fleet/locks`) shows the named locks ([named locks](locks.md)): every lock a trigger names in
+Fleet's Locks tab (`/fleet/locks`) shows the named locks ([named locks](locks.md)). **Who holds what** draws each as a line: the job that
+holds it, and behind it who waits, the oldest first. A lock whose job waits for your answer comes first of all, with its question.
+**As a table** opens the rest: every lock a trigger names in
 `run.locks`, the triggers naming it (each a link to its page), its state, the run holding it with its machine and the claim's
 time left, and how many wait. The state is free, held, its holder's machine stopped, kept by a container not confirmed gone, or a
 claim no worker wrote. What was not read is said as that: a claim or a line Valkey answers with an error is "not read", never
@@ -1799,54 +1827,50 @@ on a read-only console reads all of that, and gets no button either.
 
 ### System
 
-System, at `/system`, is how the factory runs, for when something is wrong or you want the machinery (issue #1360, the
-WorkSystem card). It took the place of the cards the overview drew before #1356. Its panels, in order:
+System, at `/system`, is how the factory runs, for when something is wrong or you want the machinery (issues #1360 and #1714, the
+WorkSystemCalm card). The line under its title says it: "Running, with 1 problem." It says Paused, or that nothing runs because no worker
+is online, and never Running while a pause for everything is on or the pause windows were not read. Then, in order:
 
-- **The state, in a sentence**: "Running, with 1 problem. 4 jobs are running, 8 are in line, and $15.04 of today's $25.00 is
-  spent or held." It says Paused, or which part is ("Part paused: 2 host queues"), "Nothing runs: no worker is online", and
-  what was not read as not known, never as 0. The day's spend is the deployment's day window, spent and held, against its
-  cap; with no day cap it is what was spent today. While a [pause window](pause-windows.md) for everything (`"*"`) is on, it
-  opens with that and its end, as Scheduled next below says it: "Paused now: everything until 2026-10-08 17:00 UTC". The window
-  holds new jobs on a repository or a folder, also one a person starts or starts again, and a dispatcher's decisions and steps.
-  It also holds councils, a merge grant's reviews, the grouping of questions and paid model checks. It stops no running job and no
-  always-on automation.
-  Where a person paused the queues, or no worker is online, the sentence opens with that and says the window after it. A window
-  for less than everything is under Scheduled next alone. Pause windows that could not be read, or whose file does not load,
-  are said here too, and then it says "No queue is paused", never "Running".
+- **Paused**, only while it is true: why nothing new starts, or which part is off ("Part paused: 2 host queues"), what still runs and what
+  waits, with **Resume everything** where a person paused it. A [pause window](pause-windows.md) for everything (`"*"`) says until when: it
+  holds new jobs on a repository or a folder, also one a person starts or starts again, and a dispatcher's decisions and steps. It also
+  holds councils, a merge grant's reviews, the grouping of questions and paid model checks. It stops no running job and no always-on
+  automation. What was not read is said here too, as not known, never as 0.
 - **Needs a look**: every problem, what it stops, and its way out: a host whose doctor fails, a sign-in to renew, a wait check
   that answers unreadably, an always-on automation that needs a person. They are the problems Home's health line counts, from
-  one list, so the two never differ. Under them, what was not read, by name: with a read missing it never says there is no
-  problem. It also says when the beats look stale while the queue still sees its workers connected (a clock that is out).
-- **Machines**: how many beat, how many slots are busy, then each host with its venues, its slots as dots (running, held,
-  free) and in words: how many are free, or how many a job that is gone still holds. A host's slots are not known, with no
-  dot drawn free, while the registry could not be read ("as last seen"), when it has not checked in within the last minute
-  ("not beating") or when its list of running jobs could not be read. A host whose clock is more than 30 seconds out gets a
-  line that says by how much, against how long ago Valkey last refreshed its row, which needs neither host's clock
-  ([multi-host.md](multi-host.md)); so does one whose registry row has no expiry, which doctor or a restart of its worker
-  clears. **Health, queues and pauses** opens each host's last beat, its last doctor result in one line (the first failing
-  check and how old the result is, how many warn, or how many pass), its own queue, and **Pause** or **Resume** of that
-  queue.
-- **In line**: every job that waits to start, by why ([In line](#in-line)), what is scheduled next and what each queue holds.
+  one list, so the two never differ. Under them, what was not read, by name. It also says when the beats look stale while the queue
+  still sees its workers connected (a clock that is out). With nothing wrong and nothing unread, it is not there.
+- **In line**: the first jobs that wait to start, each with why, and its one button. The line under them opens every reason
+  ([In line](#in-line)) and what each queue holds.
 - **Limits**: a bar for each cap ([below](#limits-on-the-system-page)).
-- **Go deeper**: Runs, Fleet, Spend and Settings.
-- **Pause everything**: the kill switch, as on Fleet: nothing new starts, on any machine or from any automation, and running
-  jobs keep running. Once everything is paused it is **Resume everything**; with part of it paused, or a queue's state not
-  read, both are offered. Each shows its preview first. When the page could not read the deployment at all, both still stand
-  there: the one change a page that read nothing offers.
+- **Machines**: each with its slots as squares (running, held, free), how many are free, and a mark where something is wrong with it. A
+  host's slots are not known, with none drawn free, while the registry could not be read ("as last seen"), when it has not checked in
+  within the last minute ("not beating"), when its list of running jobs could not be read, or when not every job on it is listed.
+- **Next**: the pauses that are on, the next pause window, the next schedules, and how many are overdue.
+- **The rest of it**: Health, queues and pauses; what each queue holds; Locks; Kept sandboxes; Network; Subscriptions.
+
+**Health, queues and pauses** has each host's venues, its last beat, its slots, its last doctor result in one line (the first failing
+check and how old the result is, how many warn, or how many pass), its own queue, and **Pause** or **Resume** of that queue. A host whose
+clock is more than 30 seconds out gets a line that says by how much, against how long ago Valkey last refreshed its row, which needs neither
+host's clock ([multi-host.md](multi-host.md)); so does one whose registry row has no expiry, which doctor or a restart of its worker clears.
+
+**Pause everything**, at the title, is the kill switch, as on Fleet: nothing new starts, on any machine or from any automation, and running
+jobs keep running. With part of it paused, or a queue's state not read, **Resume everything** stands there too. Each shows its preview
+first. When the page could not read the deployment at all, both still stand there: the one change a page that read nothing offers.
 
 A name wraps inside its card however long it is, so a 64-character host name, the longest a worker can have, fits a phone.
 A fold you opened stays open while the page updates itself. **A viewer** reads the same counts, reasons and limits, with no
 button; why a job waits is said in the worker's own words for both roles, while a wait check's profiles and last answers are an
 operator's. **On a read-only console** an operator sees no button and the page says so.
 
-A link to one of the old cards by its anchor lands on what took its part: `#p-active` and `#p-hosts` on Machines, `#p-waiting`
-and `#p-waitlists` on In line, `#p-caps` on Limits.
+A link to an old card by its anchor lands on what took its part: `#p-active` on Machines, `#p-hosts` on Health, queues and pauses, `#p-waiting` and
+`#p-waitlists` on everything in line, `#p-caps` on every limit.
 
 #### Limits on the System page
 
 A limit's bar says what is used and its cap, and stops short of full until the cap is reached. The deployment's dollars and
-jobs for today and this week stand first, with every limit that is full or past the soft hold; **Every other limit** folds the
-rest: the month, the tokens, each project's and model's dollars, and the job counts a repository, a folder or a project has of
+jobs for today and this week stand first, with every limit that is full or past the soft hold. The link
+beside the title, **All** with their number, has every one: the month, the tokens, each project's and model's dollars, and the job counts a repository, a folder or a project has of
 its own ([scoped limits](scoped-limits.md)). A folder is named by its last part. On the deployment's job counts a line marks
 the soft hold, the settings overlay's `softHoldPct`: from there the worker refuses new starts and nothing is spent, and the
 panel says how many it refused today, linked to those runs. None of them waits in line. Dollar and token caps, and a scope's
@@ -3007,7 +3031,7 @@ read-only console says why and folds the command. A host opts out in its own `.e
 A host's settings are forms, each a preview the host itself plans, a Confirm, an audit row and an Undo that writes the old
 value back. Where they are:
 
-- **Settings, General**: every key of the `.env` with what it does and its value on the machine you picked; Change (a control
+- **Settings, Defaults for every job, Every setting**: every key of the `.env` with what it does and its value on the machine you picked; Change (a control
   that takes only what the key takes, and when to restart: once its jobs finish, now, or later) and Unset. A key only this
   console's own host may change and one never changed from a browser each say why. A secret's form is
   write-only on any host: a password field, Add a value or Replace the value (Replace its own action behind a danger
@@ -4398,7 +4422,7 @@ viewer reads the run's state and never a form or a command. A read-only console 
 
 ### Updates
 
-**Updates** (`/settings/updates`, a tab of Settings) says which pi and which extensions your jobs run, what is newer, and what you can do about it. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
+**Updates** (`/settings/updates`, a tab of Settings) leads with what is newer: a line each, with one button for its next step. What is ready to adopt stands on top, and what fails our own checks at the end, since you can do nothing there. **Every version**, **pi on each machine** and **Adopted lately** under **The rest of it** open the tables. pi-dispatch pins every version a job runs, so nothing here updates by itself. Viewers see versions and results; the buttons are an operator's, and no agent can press them, whatever grant it holds.
 
 **The look is off until you turn it on.** Set `PI_UPDATES_LOOK=1` on a worker host, and it looks a minute after it starts and then once a day: the newest pi and the newest version of each staged extension from the npm registry, and this project's public checks on its bump pull request. It runs on the host and never in a job, changes nothing and spends nothing. It does send your staged package names to the registry, so set `PI_UPDATES_REGISTRY` to a private mirror if those names are private, and `PI_UPDATES_PROXY` to send its requests through a proxy with no direct fallback. A read that fails says **unknown**, never that all is well, and a look older than two days says so.
 
@@ -4972,25 +4996,22 @@ describes tested exact package compatibility, not vendor endorsement. No read st
 
 Automations (issue #1359, built from the nine cards of its section) is everything that starts work on its own, and each of
 its pages is built from its card, light and dark. Its views, under one head, are **All**, **Map**, **Check an event**,
-**Watch**, **Dispatchers**, **Always on** and **Starters**; an automation and an always-on automation each have a page of
+**Watch**, **Always on** and **Starters**; an automation and an always-on automation each have a page of
 their own with its tabs. Page by page:
 
 - **All** (`/automation`, the WorkAutomations card): every automation as one sentence, grouped by what starts it, with what
   waits on each, the week's schedules and pause windows, what never takes effect and three starters
   ([The Automations list](#the-automations-list)).
-- **Map** (`/automation/map`, WorkFlowsMap): which automation starts which skill and what each skill calls, as a map and as
-  a list ([The map](#the-map)).
-- **Check an event** (`/automation/check`, WorkEventCheck): which automation an event would start, what it would meet now,
-  and a whole triggers file checked before it replaces the one in use ([Check an event](#check-an-event)).
+- **Map** (`/automation/map`, WorkFlowsMapCalm): what starts what, and is anything missing ([The map](#the-map)).
+- **Check an event** (`/automation/check`, WorkEventCheckCalm): if this happens, what does pi do, and a whole triggers file
+  checked before it replaces the one in use ([Check an event](#check-an-event)).
 - **An automation** (`/automation/triggers/<row>`, WorkAutomation, WorkAutomationHistory and WorkAutomationEdit): its
   Overview, Tasks, Edit, Merging and History tabs ([An automation's page](#an-automations-page)).
 - **New automation** (`/automation/triggers/new`, WorkAutomationEdit): a page for each kind, from a sentence through the
   Assistant or by hand, an operator's ([New automation](#new-automation)).
-- **Watch** (`/automation/watch`, and a rule's board at `/automation/watch/board`, WorkWatchLearn): the sources, the rules,
-  their findings and a rule's board, each source and rule changed on New automation's watch form or its Edit tab
-  ([Watch and rule boards](#watch-and-rule-boards)).
-- **Dispatchers** (`/automation/dispatchers`, WorkWatchLearn): the learning automations, every one, one in shadow and one in
-  steps, each added and changed on New automation's learning form ([Dispatchers](#dispatchers)).
+- **Watch** (`/automation/watch`, WorkWatchCalm): what came in, and what did pi do with it. A rule's board
+  (`/automation/watch/board`) and one dispatcher (`/automation/dispatchers?id=`) have a page of their own, opened from it
+  ([Watch](#watch), [a rule's board](#a-rules-board), [one dispatcher](#one-dispatcher)).
 - **Always on** (`/automation/residents`, WorkResidentEdit): every always-on automation with what needs a look, and New
   always-on automation (`/automation/residents/new`); each one's own page (`/automation/residents/<name>`, WorkResident) has
   its Overview, Messages, Edit and History ([the screens](#the-screens), [residents](residents.md#in-the-console)).
@@ -5007,22 +5028,35 @@ Triggers list (`/automation/triggers` and `/triggers`, a `kind` filter as the li
 `/starters/starter?name=` and Spend's Flows map (`/spend/flows` and `/insights/flows`, which keep the map's view, rule, paths
 and project and leave Spend's range behind). The old layout's cards these pages replaced are gone from the design.
 
-## Watch and rule boards
+## Watch
 
-Watch (`/automation/watch`) is the WorkWatchLearn card's first page, under the Automations head: **Sources**, how each is signed
-or read, its last delivery, how many it takes a day and what it held back (in a cooldown, over a cap); whether its secret is set
-is not known there, since doctor checks it on the machine that receives. No count is kept yet of what a source refused (unsigned
-or malformed), and the page says so. **Watch rules**, what each starts, its findings today against its daily cap and the
-cooldowns running (the store's own counters, read and never written), and what it held back. A rule's name opens **its
-findings**, the newest 20, each with its decision and how sure it was, what it led to (its issue, its job, or nothing) and its
-cooldown. A finding is named by its fingerprint's fields for an operator; those are an event's words, so a viewer reads its
-fingerprint instead. Before the first finding, with no watch at all, with a store that could not be read and with a triggers
-file that does not load, the page says which, and none of them is an empty list.
+Watch (`/automation/watch`, issue #1711) answers one question: what came in, and what did pi do with it?
 
-A source's **Change**, **Add a source** and **Add a rule** open New automation's [Watch something](#new-automation) form
-(`?starts=watch`), and a rule's **Change** its own Edit tab; each is previewed, confirmed and audited there. **Delete**
-previews in red, keeps the rule's findings and renumbers the rows after it. Only a person makes these changes, and a
-read-only console draws no button.
+- **Today** is four numbers: the sources that send and when the last one did, what was held back (the same thing again, or
+  over a cap), the findings and how many rules let them in, and how many were looked into and what became of them.
+- **What was found** has the newest findings of one rule, the opened one or else the first in the file, each with its severity,
+  its events and what came of it: an issue, a job, or nothing. A finding opens its story on its rule's board. An operator reads a finding's name, its fingerprint's
+  fields; those are an event's words, so a viewer reads its fingerprint.
+- **The rules** says for each from which source it reads, what it starts and how much of its day is used. A rule opens under
+  its line (`?rule=<id>`): what it starts, its cooldowns running, what it held back, its row in the file, and for an operator
+  **Change** and **Delete**; What was found then has that rule's findings. **Sources** are folded at the foot: how each is signed or
+  read, its last delivery and what it takes a day. Whether a source's secret is set is not known there, since doctor checks it
+  on the machine that receives, and what a source refused is not counted yet; both are said.
+- **pi suggests** shows one automation, with when it would run, the most turns it may take and why, and **Look at it** and **Not now**;
+  any more stand behind how many.
+- **Who decides** is a line for each learning automation: its mode, what it did today, and for an operator **Pause** or
+  **Resume**; what they paid today stands under them beside the deployment's own day. **Add one that learns** opens
+  [New automation](#new-automation).
+- **The rest of it** opens in place, a line each with what is in it: the models that decide, the workflows, what they may start,
+  the issue a finding keeps, the day as a lane for each with where they meet, and how it decides.
+
+Before the first finding, with no watch at all, with a store that could not be read and with a triggers file that does not
+load, the page says which, and none of them is an empty list. **Add a source** and **Add a rule** open New automation's
+[Watch something](#new-automation) form (`?starts=watch`), a source's **Change** too, and a rule's **Change** its own Edit
+tab; each is previewed, confirmed and audited there. **Delete** previews in red, keeps the rule's findings and renumbers the
+rows after it. Only a person makes these changes, and a read-only console draws no button.
+
+### A rule's board
 
 A rule's board (`/automation/watch/board?rule=<id>`) holds **its board**, **the issue a finding keeps** and the **decision
 models**; with `finding=<id>`, **one finding**: its story from the trace (who sent it, what the rule checked, what the decision
@@ -5043,23 +5077,19 @@ versions a board keeps; samples, queries, an event's fields, the board's own val
 operator's. Agent-authored strings are escaped, and no agent HTML is served.
 See [Watch findings](watch.md) and [Watch decisions and boards](watch-decisions.md).
 
-## Dispatchers
+### One dispatcher
 
-Automations' **Dispatchers** tab opens `/automation/dispatchers`, the WorkWatchLearn card's Learning (issue #1359), under the
-same head as Watch: what watches, what it found, and what learns in shadow ([Dispatchers](dispatchers.md)). These pages are not
-live: Reload reads them again.
+One learning automation (`/automation/dispatchers?id=<id>`) opens from its line under **Who decides** on [Watch](#watch);
+the address with no dispatcher named leads there. What they are is in [Dispatchers](dispatchers.md). These pages are not live:
+Reload reads them again.
 
-**Every dispatcher**, with none chosen: their numbers (how many, by mode; what each does now: at work, waits, waits for a person,
-reads its rules, paused; decisions and steps today; what they all spent today against the deployment's own day cap where it
-sets one; how many automations they suggest; a floor, "at least", where a workflow dispatcher's last 50 workflows all changed
-today), then **Today**, a lane each from the first thing of the day to the hours after
-now in UTC (a decision that would have started something, one that started nothing, a step at work, a wait or the pause now),
-**Each one** (for an operator its purpose; what it reads, its model, its day or its workflows, its newest line, Open, and for an operator Pause
-or Resume) with **Add one**, which opens [New automation](#new-automation) with Learning chosen (an operator's, on a console
-that takes changes; a viewer and a read-only console draw none), and **Where they meet**: which watch rule each reads, the events two or more of them took today (each names the
-watch store's id of its event, so the event's own finding is linked; an event written down as paused or capped made no call
-and is not counted, and one a worker of an earlier release wrote names no finding, which is said as not known). An event that only woke a workflow is not counted: a workflow keeps what
-woke it until its next step.
+Across all of them, on Watch: what each does now (at work, waits, waits for a person, reads its rules, paused), its decisions,
+or its steps and what they paid, today, what they paid today against the deployment's own day cap where it sets one, a floor ("at least") where a
+workflow dispatcher's last 50 workflows all changed today, and under **Its day** a lane each and **Where they meet**: which watch
+rule each reads, and the events two or more of them took today (each names the watch store's id of its event, so the event's
+own finding is linked; an event written down as paused or capped made no call and is not counted, and one a worker of an
+earlier release wrote names no finding, which is said as not known). An event that only woke a workflow is not counted: a
+workflow keeps what woke it until its next step.
 
 **One in shadow** (`?id=`): **Its journal**, newest first, each event with its rule and matches, what was asked and the
 answer, what it would have done in the file's words, the proof (*answered* with the provider's response id, or *uncertain*,
@@ -5109,26 +5139,39 @@ Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: i
 
 ## Settings
 
-Settings is one page with its sections on the left: General, Notifications, Integrations, Connections, Secrets, Access,
-What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. An address or an anchor of the pages before
-opens the part that took its place.
+Settings is one page with its sections on the left: General, Defaults for every job, Notifications, Integrations, Connections, Secrets, Access,
+What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. Secrets, Access, Updates,
+the audit log and Defaults for every job have the page to themselves, with the way back to Settings above the title. An address or an anchor of
+the pages before opens the part that took its place.
 
 Every setting is a control. A change opens beside the list it belongs to, says what is there now, which machine it is for and what it
 applies to, then shows a preview with the difference and waits for your Confirm. It writes an audit row, and its answer has Undo where one
 is possible. A viewer reads the values, never a path, and gets no form. A read-only console draws no Change.
 
 - **General.** *Times* (relative or exact) is this browser's own choice. The switches turn live transcripts, run progress and the daily look
-  for updates on or off. *Every setting* lists each with its value and where it comes from: `settings` (the settings file), `.env` or
-  the built-in default. **On every machine** makes one change on each machine that runs, each from its own preview. *The .env file*
-  lists the other keys it can hold, in groups, with a sentence for each. A secret says only that it is set. A key that is never changed from a
-  browser, or only on its own machine, says so.
-- **Another machine** (the buttons above the list): its worker reads its file when you ask, and the page keeps the answer for a while and
-  says when it was read. A change is refused if what it was made from is no longer there.
-- **Pause windows** hold every paid start: jobs, councils, reviews before a merge, the grouping of questions and model checks
-  ([Pause windows](pause-windows.md)). **Scoped limits** cap jobs or dollars of one repository, folder or model.
-- **Not set, and where settings live** names what has no value and which file each kind of setting is in.
+  for updates on or off.
+- **[Defaults for every job](#defaults-for-every-job)** has what a job gets, and when nothing starts.
 
 Triggers have their own section, [Automations](#the-automations-list), and projects theirs.
+
+### Defaults for every job
+
+`/settings/defaults` says what a job gets that has nothing of its own (issue #1722). An automation can have its own.
+
+- **One machine at a time**, since each has its own: the buttons on top. Another machine's worker reads its file when you ask, and the page keeps
+  the answer for a while and says when it was read. A change is refused if what it was made from is no longer there.
+- **Find a setting** takes what it does, or its name in the file, such as `maxTurns` or `PI_JOB_MEMORY`. A secret says only that it is set.
+- **A job** and **All jobs together** have the settings most deployments change, a line each. Bold is set here, grey comes from pi-dispatch. A
+  value that could not be read is not known, never the default.
+- **When nothing starts** has the pause windows. They hold every paid start: jobs, councils, reviews before a merge, the grouping of questions and
+  model checks ([Pause windows](pause-windows.md)).
+- **Limits of their own** has the scoped limits, which cap jobs or dollars of one repository, folder, project or model.
+- **The rest of it** opens **Every setting**, each with its value and where it comes from: `settings` (the settings file), `.env` or the
+  built-in default. Under it stands the `.env` file: the other keys it can hold, in groups, with a sentence for each. A key that is never changed from
+  a browser, or only on its own machine, says so. **Where settings live** names which file each kind is in and what has no value, and
+  **Changes today** opens the audit log.
+
+**Change** opens the form right under the buttons. **On every machine** makes one change on each machine that runs, each from its own preview.
 
 ### What jobs hold
 
@@ -5847,29 +5890,28 @@ author, a submitted review's verdict and summary, the labels a GitLab or Azure D
 and **What other events ask for** names each. Press **Check**. Nothing is sent, queued, reserved or spent, and what you typed
 goes in the body of one request, never into an address or a log.
 
-The answer stands in three cards, as the WorkEventCheck card draws them:
+The answer:
 
-- **Which automation would start**: its rule number, its name and its skill, with **Open rule N** to its page, and in one line
-  whether it would get far now (what would stop it first, what it would wait for, or that nothing read here would). A comment
-  that names another rule's skill runs that skill with everything else its own rule's, and the answer says so. A comment the
-  receiver routes to a task at work or to a question is said with what happens if one is there: the check asks no queue. One
-  that is switched off and would have taken the event is said first. With no winner, the card says nothing would happen, and
-  an operator gets **New automation for this event**.
-- **What it would meet now**: the seven groups in the order the worker asks (when it may run, slots, models, room on a
-  machine, who must agree, where, money), each closed with what it comes to in a word, the one that would stop the task
-  open and marked, and what comes after it greyed: those are asked again once it is fixed. Each row says where it is set.
-  A row that could not be read says not known and why. Branch protection is asked of the forge when a run starts: this
-  console asks no forge, so the row says that. The live check may differ, since nothing is held for you here.
-- **The others, and why not**: every other automation by its row, its name (or its skill) and why it would not start, in a
-  few words of its own: its label, its phrase, the forge it listens to, that a schedule starts it, that it is off or spent,
-  or that an earlier rule takes the event first.
+- **Then this starts**: the automation and its skill, then what the worker asks before it starts the task, in its own order: may
+  it run now, is a slot free, can its model be used, has a machine room, who must agree, may it reach what it needs, is there
+  money. A mark says each is fine. The first that says no is marked, says why, and has the button to the page that changes it,
+  and what would come after it is not drawn. A comment that names another rule's skill runs that skill with everything else its
+  own rule's, and the answer says so. A comment the receiver routes to a task at work or to a question is said with what
+  happens if one is there: the check asks no queue. One that is switched off and would have taken the event is said first.
+  With no winner, it says nothing would happen, and an operator gets **New automation for this event**.
+- **Every check** opens under them: the seven groups with every row, what it comes to and where it is set. What comes after the
+  marked one is asked again once that is fixed. A row that could not be read says not known and why. Branch protection is
+  asked of the forge when a run starts: this console asks no forge, so the row says that. The live check may differ, since
+  nothing is held for you here.
+- **Why not the others**: the nearest ones with a reason in a few words (its label, its phrase, the forge it listens to, that a
+  schedule starts it, that it is off or spent, or that an earlier rule takes the event first), and how many more.
 
-**Never takes effect** beside them is this deployment's, drawn with the page: the rules the files prove can never start or
-run ([why](triggers.md#rules-that-never-take-effect)), each with a button to the page that changes it. **A real delivery must
-also pass** at the page's foot says what a described event is never checked for: its signature, who did it, its repository,
-and that it is not the same delivery twice.
+**This one never runs** is there only when one does not: an automation the files prove can never start or run
+([why](triggers.md#rules-that-never-take-effect)), with the button to the page that changes it. Under **The rest of it**, **What a
+real one must also pass** says what a described event is never checked for: its signature, who did it, its repository, and that
+it is not the same delivery twice; and **What other events ask for** names each field and when it shows.
 
-**Check a whole triggers file**, folded at the foot of the page, checks a file from git or an editor before it replaces the
+**Check a whole triggers file**, there too, checks a file from git or an editor before it replaces the
 one in use. Paste it or choose it (at most 1 MiB) and press **Check it**. It is judged exactly as
 [`pi-dispatch triggers check`](triggers.md#check-a-file-before-you-swap-it-in) judges it, by the rules the worker, the
 receiver, the poller and the watch collector load it by, against this deployment's settings as its services read them (the
@@ -5893,35 +5935,31 @@ disabled and says why, so nothing typed can reach the address bar.
 
 ### The map
 
-**Automations > Map** (`/automation/map`, the WorkFlowsMap card) draws which automation starts which skill, what each skill
-calls or chained to, and what nothing reaches, from the triggers file, the folders' skills at their newest commit and the
-last 30 days of run records. It was Spend's Flows map: `/spend/flows` and `/insights/flows` answer with a 308 to it, keeping
-`view`, `select`, `paths` and `project` and leaving Spend's `range`, which it does not take. With `project=<id>` it counts
-the runs and money of that project's records alone, says so beside the map, and links back to every project.
+**Automations > Map** (`/automation/map`, the WorkFlowsMapCalm card, issue #1711) answers what starts what, and is anything
+missing, from the triggers file, the folders' skills at their newest commit and the last 30 days of run records. It was Spend's
+Flows map: `/spend/flows` and `/insights/flows` answer with a 308 to it, keeping `view`, `select`, `paths` and `project` and
+leaving Spend's `range`, which it does not take. With `project=<id>` it counts the runs and money of that project's records
+alone, says so beside the map, and links back to every project.
 
-- **The groups**: one for each forge, and for each folder this machine cannot read, whose skills are drawn not read here; one
-  for each folder read here, with its newest commit and how many skills it has; and one for a starter's own skills (a rule's
-  `run.skillsDir`), the shared skills and each staged package, which only a rule starts. A group says a folder by its last
-  name; the machine a folder is on is not drawn.
-- **A rule** is a pill: what starts it ("label pi:fix", "every night 03:00", "#40 closes"), and under it its rule number, its
-  runs and what it paid in 30 days. A spent one-shot, or one that is off, is faint; an armed one-shot says once.
-- **A skill** is a box whose outline is its state, said in words under its name too: read, not read here, not in that
-  commit or not found here (a place it could be in could not be read), missing (every place was read), and faint where
-  nothing reaches it or every rule that starts it is spent or off. A skill that holds skills of its own has a second outline.
-- **The lines**: what a rule starts; a step's `uses` ([declared steps](workflows.md#say-what-a-skills-steps-are)); a chain
-  the run records hold, thicker, with how many times and the day of the last under its target; a possible call, dashed,
-  guessed from the text of a skill that declares no steps; and under each schedule that it starts itself again. A dot is a
-  warning, a ring says other runs may chain to it; each says itself in the chip's title, in the **Key** and in **What the
-  map finds**.
-- **Selecting a rule** (a click, or Tab and Enter) fills its chip and its skill and puts its lines in blue, and the side card
-  says its schedule, skill, folder, runs and last outcome in 30 days, its next start, what it paid, what it chained to,
-  calls and may call, whether it may be chained to, the loops in its skill's text and, for a spent one-shot, the run that
-  spent it, with **Open the automation** and **Its runs**. The selection is the address (`?select=<index>`), so it works
-  without the script, and Escape lets go of it.
-- **Map and List**: `view=list` says the same in words, a row a rule, with what nothing reaches under it, and needs no
-  script. The map keeps its size and scrolls inside its card on a phone; the zoom buttons (Fit puts the whole map's width in
-  its card), Ctrl or Cmd with the wheel and a drag move it, and the zoom, where it was scrolled and the focus on the chip
-  pressed are kept across a selection.
+- **The map found** leads: a skill that is not there, a call to nothing, a rule that can loop, a setting that does nothing, a
+  skill nothing starts. Three stand there, what is wrong first and each with its button, and the rest behind how many more.
+  *Not there* is said only where every place the skill can be was read; where one could not be read it is *not found here*.
+  With nothing missing it says so in one line, but only where every skill was read: a forge's skills are read by no map, and it says how
+  many rules start one. What could not be read, runs or a part of them, stands on top of whatever was found.
+- **What starts what** is a line for each rule: what starts it ("label pi:fix", "every night 03:00"), its skill, what that one
+  chained to, and its runs with what they paid in 30 days. Red is not there. An outline is switched off or over. The rules stand
+  in groups: one for each forge, one for the folders, and one for what is watched. The folders' group names each by its last name; the
+  machine a folder is on is not drawn. Past 14 rules the page shows twelve, some of every group, and each group says how many more.
+- **A line opens its rule** under it: its schedule, skill, folder, runs and last outcome in 30 days, its next start, what it paid,
+  what it chained to, calls and may call, whether it may be chained to, the loops in its skill's text and, for a spent
+  one-shot, the run that spent it, with **Open the automation** and **Its runs**. The opened rule is the address
+  (`?select=<index>`), so it works without the script, and the line or Escape closes it again.
+- **Map and List**: `view=list` says the same in words, a row a rule, with what nothing reaches under it.
+- **The whole map** (`view=drawn`, a link where The map found opens and under the List) draws every skill a folder has, each as a box whose outline is its
+  state, with its **Key**: what a rule starts; a step's `uses` ([declared steps](workflows.md#say-what-a-skills-steps-are)); a
+  chain the run records hold, thicker, with how many times; a possible call, dashed, guessed from the text of a skill that
+  declares no steps; and a schedule that starts itself again. A dot is a warning, a ring says other runs may chain to it. It
+  keeps its size and scrolls inside its card; it has no zoom.
 - **Not on the map** counts what it does not draw: runs whose rule is no longer there, chains refused by the gate or the
   limits, chains no one folder here holds, what it left out past its bounds (16 folders, 64 skills a folder), a shared or a
   rule's skills folder that could not be read, and the always-on and learning automations, which run no skill of a
@@ -5929,7 +5967,7 @@ the runs and money of that project's records alone, says so beside the map, and 
   run records could not be read, it says so, and each rule's runs and money read "not read", never none.
 
 It reads and changes nothing, so a viewer and a read-only console have the whole page. Whole folder paths are an operator's,
-with **Show full paths** (`paths=full`), for as long as the address says so; a viewer reads a folder's last name. An agent
+with **Full paths** (`paths=full`), for as long as the address says so; a viewer reads a folder's last name. An agent
 token's copy keeps each rule's number, runs and money, the skills with their states and warnings, the lines, and a name of
 one plain word; never a rule's labels, phrase or actions, a name with a space in it, or a folder's path: its rules stand in a
 group that says where is not said, and a file that does not load is said in one word.
@@ -5952,8 +5990,11 @@ The result links the new job and offers cancellation while it has not started.
 
 ## Secrets
 
-Open **Secrets** in Settings (`/settings/secrets`). **Names and states only** introduces the profile and bundle tables.
-The worst problem leads: invalid env declarations, a name declared in both sources, empty resolver roots,
+Open **Secrets** in Settings (`/settings/secrets`). **Needs a look** leads, only while there is something: what can't be read, with the work it
+stops, and a secret nothing uses. **Your secrets** has each by name, who uses it and when it was last read. **Where a value is** says why this
+page never shows one: it stays where you keep it, the machine reads it, and the job gets it.
+
+A line of **Your secrets** and the lines of **The rest of it** open what follows. The worst problem leads there: invalid env declarations, a name declared in both sources, empty resolver roots,
 a resolver whose jobs will be refused, then one no live host serves. Refusing rows are tinted and say why.
 Trigger links count rows from 1; a refused cron also names its next fire. A last resolve links its run.
 No declaration date is recorded, so an unused profile says **no run in view**.
@@ -6589,7 +6630,7 @@ write and edit tools for such a session; those tools are outside the dispatch ac
 
 #### What agents may do on a machine
 
-Three limits, each a person's to set, machine by machine: this console's own in Settings > Access, any machine's in the list of its `.env` file under Settings:
+Three limits, each a person's to set, machine by machine: this console's own in Settings > Access, any machine's in its `.env` file under Settings > Defaults for every job:
 
 | Limit | Setting | Unset |
 |---|---|---|

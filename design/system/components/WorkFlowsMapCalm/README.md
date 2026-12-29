@@ -1,6 +1,6 @@
 Automations > Map, calm: what starts what, and is anything missing?
 
-**Planned (#1675).** Not built. It takes the place of WorkFlowsMap once it is, on the same address, and that card goes.
+**Built (#1711), by the rules of #1675**, at `/automation/map`. It took the place of the card of #1359. Where the console differs: the whole map is at `/automation/map?view=drawn`, with no zoom; The map found shows three and says how many more; where every skill was read and found it says so in a line; past 14 rules it shows twelve, and each group says how many more.
 
 **How a person uses it.**
 - **The map found** leads: a skill that is not there, a call to nothing, a skill that nothing starts.
@@ -11,7 +11,7 @@ Automations > Map, calm: what starts what, and is anything missing?
 
 **Panels.** `p-wfmc-look`, `p-wfmc-map`, `p-wfmc-one`, `p-wfmc-drawn`, `p-wfmc-key`, `p-wfmc-find`, `p-wfmc-not`, `p-wfmc-list`, `p-wfmc-viewer`, `p-wfmc-states`.
 
-**The server provides.** What WorkFlowsMap has today, from the same records.
+**The server provides.** The triggers file, the skills of each folder at its newest commit, and the run records of 30 days (#1359).
 
 **Why it works this way.** A map with lines across the page needed a zoom and a key of 14 signs. Most rules start one skill, and that is a line.
 

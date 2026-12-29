@@ -18,16 +18,16 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 
-// Issue #1359: Check an event, the WorkEventCheck card. What these hold beside the goldens (`helpers/event-check-goldens.mjs`): the
+// Issue #1711: Check an event, the WorkEventCheckCalm card. What these hold beside the goldens (`helpers/event-check-goldens.mjs`): the
 // form's words against the check's own lists, the page's panels in the card's order for each role, the answer's parts, what a
 // role reads of a whole-file check, and the script that fills the panels and sends a file.
 
 const NOW = Date.UTC(2026, 11, 20, 12, 0, 0);
-const PANELS = ["p-wec-form", "p-wec-result", "p-wec-meet", "p-wec-others", "p-wec-never", "p-wec-checks", "p-wec-file", "p-wec-viewer"];
+const PANELS = ["p-wecc-form", "p-wecc-others", "p-wecc-then", "p-wecc-never", "p-wecc-rest"];
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
-async function pageFor(role, { readOnly = false, never = { notes: [], untold: [] } } = {}) {
-  const data = await loadPageData("trigger-check", {}, { now: () => NOW, fleet: { snapshot: async () => ({ readAt: NOW }), parkedCount: async () => 0 }, applies: { never: (snapshot, asked) => (never === "throws" ? (() => { throw new Error("unread"); })() : { ...never, asked }) } }, { role, readOnly });
+async function pageFor(role, { readOnly = false, never = { notes: [], untold: [] }, projects = null } = {}) {
+  const data = await loadPageData("trigger-check", {}, { now: () => NOW, fleet: { snapshot: async () => ({ readAt: NOW, ...(projects === null ? {} : { projects: { projects } }) }), parkedCount: async () => 0 }, applies: { never: (snapshot, asked) => (never === "throws" ? (() => { throw new Error("unread"); })() : { ...never, asked }) } }, { role, readOnly });
   const rendered = await renderPage("trigger-check", { query: {}, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly });
   assert.equal(rendered.status, 200);
   return { data, page: String(rendered.html) };
@@ -43,18 +43,18 @@ test("the form's words are the check's own lists, each word for one value and ev
   assert.deepEqual(Object.keys(CHECK_FORGE_WORDS), [...FORGE_KINDS]);
 });
 
-test("the page draws the card's panels in its order, a viewer's line for a viewer alone, and Never takes effect in the reader's role", async () => {
+test("the page draws the card's panels in its order, each control off until the script arms it, and what never runs in the reader's role", async () => {
   for (const role of ["operator", "viewer"]) {
     const { data, page } = await pageFor(role);
     const at = PANELS.map((id) => page.indexOf(`id="${id}" data-panel`));
     assert.ok(at.every((i) => i > 0), `${role}: every panel`);
     assert.deepEqual([...at].sort((a, b) => a - b), at, `${role}: in the card's order`);
     assert.equal(data.never.asked, role, "the never list is read for the page's role");
-    assert.equal(page.includes(EVENT_CHECK_WORDS.viewerSays), role === "viewer");
-    assert.ok(page.includes("<h1>Automations</h1>") && page.includes('<span aria-current="page">Check an event</span>'), "the section's title, the view in the crumbs");
+    assert.ok(page.includes("<h1>Check an event</h1>") && page.includes('<span aria-current="page">Check an event</span>'), "its own title, and the view in the crumbs");
     // The second view of Automations, after the list it checks.
     assert.match(page, /<a href="\/automation">All<\/a><a href="\/automation\/map">Map<\/a><a href="\/automation\/check" aria-current="page">Check an event<\/a>/);
-    assert.ok(page.includes(EVENT_CHECK_WORDS.neverNone));
+    assert.match(page, /<section id="p-wecc-never" data-panel><\/section>/, "nothing to say where every rule can run");
+    assert.match(page, /data-event-check-part="others" hidden>/, "no empty card before an answer");
   }
   // Every control is drawn disabled, so without the script nothing can be sent into the address bar.
   const { page } = await pageFor("operator");
@@ -67,37 +67,59 @@ test("the page draws the card's panels in its order, a viewer's line for a viewe
   assert.ok((await pageFor("viewer", { never: { untold: [] } })).page.includes(EVENT_CHECK_WORDS.neverUnread));
 });
 
-test("an agent's session opens the page: its copy of the data keeps no note's words, so Never takes effect says whose they are, and its card lists what it keeps", async () => {
+test("an agent's session opens the page: its copy of the data keeps no note's words, so what never runs says whose they are", async () => {
   const never = { notes: [{ reason: "earlier-rule", rows: [8], title: "An earlier rule always takes it", sentence: "Rule 8 never starts: rule 7 is earlier.", setIn: { label: "Rule 8", page: "trigger", query: { index: 7 } } }], untold: [] };
   const { data, page } = await pageFor("agent", { never });
   assert.ok(!Array.isArray(data.never?.notes), "an agent's copy holds no list of notes (agentReadProjection)");
   assert.ok(page.includes(EVENT_CHECK_WORDS.neverAgent.replace("'", "&#39;")) && !page.includes("Rule 8 never starts"));
-  const viewer = page.slice(page.indexOf('id="p-wec-viewer" data-panel'));
-  assert.match(viewer, new RegExp(`<b>Stays</b><small>${EVENT_CHECK_WORDS.agentStays}`));
-  assert.match(viewer, /<b>Held back<\/b><small>why a service refuses a file/);
-  assert.ok(viewer.includes("Agent."));
 });
 
-test("the answer's parts: the winner left out of The others and counted beside them, its rule to open, and a refusal that judges none", () => {
+test("the answer's two cards: what starts, every other automation and why not, a refusal that judges none, and the way on for each role", () => {
   const rules = [{ index: 0, row: 1, name: "Tidy", status: "not-applicable", reason: "different-source", sentence: "s", why: "a schedule starts it" }, { index: 1, row: 2, status: "matched", reason: "matched", sentence: "s", flow: "fix", why: "it would start" }, { index: 2, row: 3, flow: "fix", status: "shadowed", reason: "earlier-match", sentence: "s", why: "rule 2 takes it first" }];
   const parts = eventCheckParts({ matched: { index: 1, row: 2, route: "start", flow: "fix" }, rules }, { role: "viewer" });
-  assert.match(parts.result, /<b>Rule 2<\/b>, and it would run the skill <b>fix<\/b>/);
-  assert.equal(parts.othersSub, "2");
+  assert.deepEqual(Object.keys(parts), ["result", "others"]);
+  assert.match(parts.result, /<p class="pg-say">rule 2, with the skill fix<\/p>/i);
+  assert.match(parts.result, /href="\/automation\/triggers\/2"/);
+  assert.match(parts.result, new RegExp(EVENT_CHECK_WORDS.meetUnread));
   assert.ok(!parts.others.includes("it would start"), "the winner is no other");
-  assert.match(parts.others, /<span class="code">fix<\/span><\/td><td>rule 2 takes it first/);
-  assert.match(parts.open, /href="\/automation\/triggers\/2">Open rule 2</);
+  // What listens to the same event stands before what a schedule starts, whatever the file's order.
+  assert.deepEqual([...parts.others.matchAll(/<span>([^<]*)<small>([^<]*)</g)].map((m) => m.slice(1)), [["Rule 3, fix", "rule 2 takes it first"], ["Tidy", "a schedule starts it"]]);
   // A rule that runs a command says the command, never a skill.
-  assert.match(eventCheckParts({ matched: { index: 1, row: 2, route: "start", command: "reconcile" }, rules }).result, /it would run the command <b>reconcile<\/b>/);
-  assert.match(parts.meet, new RegExp(EVENT_CHECK_WORDS.meetUnread));
+  assert.match(eventCheckParts({ matched: { index: 1, row: 2, route: "start", command: "reconcile" }, rules }).result, /with the command reconcile/);
   // No winner: an operator is offered a new automation, a viewer is not.
-  assert.match(eventCheckParts({ matched: null, rules }, { role: "operator" }).result, /New automation for this event/);
-  assert.ok(!eventCheckParts({ matched: null, rules }, { role: "viewer" }).result.includes("New automation"));
-  // A refusal: its sentence, nothing judged, no rule to open.
+  assert.ok(eventCheckParts({ matched: null, rules }, { role: "operator" }).result.includes(EVENT_CHECK_WORDS.newOne));
+  assert.ok(!eventCheckParts({ matched: null, rules }, { role: "viewer" }).result.includes(EVENT_CHECK_WORDS.newOne));
+  // A switched off one would take it: that one is the way on, and an operator may still make another.
+  const off = (role) => eventCheckParts({ matched: null, off: { index: 1, row: 2, flow: "fix" }, rules }, { role }).result;
+  assert.ok(off("operator").includes('href="/automation/triggers/2"') && off("operator").includes(EVENT_CHECK_WORDS.newOne));
+  assert.ok(off("viewer").includes('href="/automation/triggers/2"') && !off("viewer").includes(EVENT_CHECK_WORDS.newOne));
+  // A refusal: its sentence, nothing judged, so no other card and no rule to open.
   const refused = eventCheckParts({ refusal: { code: "input-invalid", sentence: "repository must be a forge repository path of at most 200 characters." } });
-  assert.match(refused.result, /It could not be checked/);
-  assert.match(refused.others, /No rule was judged/);
-  assert.equal(refused.open, "");
+  assert.ok(refused.result.includes(EVENT_CHECK_WORDS.unchecked) && refused.result.includes("at most 200 characters"));
+  assert.doesNotMatch(refused.result, /\/automation\/triggers\//);
+  assert.equal(refused.others, "");
   assert.match(eventCheckParts({ refusal: { code: "triggers-unavailable", sentence: "x" } }).result, /The triggers file does not load.*href="#wec-file"/s);
+});
+
+test("the checks stand in order up to the first that says no, and nothing that is not known is drawn as fine", () => {
+  const group = (key, name, word = "x") => ({ key, name, word });
+  const groups = [group("when", "When"), group("slots", "Slots"), group("where", "Where"), group("money", "Money")];
+  const row = (g, key, state, says) => ({ group: g, key, name: key, state, says, bounds: [], setIn: { label: "System", page: "system" } });
+  const matched = { index: 1, row: 2, name: "Fix", route: "start", flow: "fix" };
+  const draw = (rows, over = {}) => eventCheckParts({ matched, rules: [], meets: { first: null, off: false, later: [], recent: null, groups, rows, ...over } }).result;
+  const stepsOf = (html) => [...html.slice(html.indexOf('<ol class="ck">'), html.indexOf("</ol>")).matchAll(/<li(?: class="ck--(no|to)")?>[\s\S]*?<b>([^<]*)<\/b>/g)].map((m) => [m[1] ?? "ok", m[2]]);
+  const clear = [row("when", "pause", "clear", "none"), row("slots", "locks", "clear", "no lock"), row("where", "egress", "clear", "it can"), row("money", "dollars-everyone", "clear", "$1.00 of $5.00")];
+  assert.deepEqual(stepsOf(draw(clear)), [["ok", "It may run now"], ["ok", "A slot is free"], ["ok", "It can start there"], ["ok", "The money is there"]]);
+  // One says no: what comes after it is not claimed either way.
+  const no = clear.map((r) => (r.key === "egress" ? { ...r, state: "refused", says: "build3's network proxy is down." } : r));
+  assert.deepEqual(stepsOf(draw(no, { first: "egress" })), [["ok", "It may run now"], ["ok", "A slot is free"], ["no", "It can&#39;t reach the network"]]);
+  // One that could not be read, or that depends, is neither.
+  for (const state of ["unknown", "depends"]) {
+    const steps = stepsOf(draw(clear.map((r) => (r.key === "locks" ? { ...r, state, says: "Valkey did not answer." } : r))));
+    assert.deepEqual(steps[1], ["to", "Slots"], state);
+  }
+  // What only its run can tell stands last, as not settled.
+  assert.deepEqual(stepsOf(draw(clear, { later: ["branch"] })).at(-1), ["to", "Asked only when its run starts"]);
 });
 
 test("a whole-file check's body is closed and bounded before anything reads it, and its refusals quote nothing of it", () => {
@@ -169,7 +191,7 @@ test("what a role reads of a whole-file check: a person each reason in the page'
   assert.ok(String(fileAnswerHtml(fileCheckAnswer({ ...judged, result: { ...judged.result, refusals: [], foldersUnjudged: true } }, { role: "viewer" }))).includes(EVENT_CHECK_WORDS.foldersOperator.replaceAll("'", "&#39;")));
 });
 
-test("the script arms the form, fills the three panels from one answer, and puts them back when the description changes", async () => {
+test("the script arms the form, fills the two cards from one answer, and puts them back when the description changes", async () => {
   const { page } = await pageFor("operator");
   const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/check" });
   const form = w.document.querySelector("form[data-trigger-check]");
@@ -184,21 +206,42 @@ test("the script arms the form, fills the three panels from one answer, and puts
   assert.equal(call.url, "/api/trigger-check");
   assert.deepEqual(call.body, { forge: "github", repository: "acme/billing", event: "issue-labeled", actor: "write", labels: ["pi:fix-billing"] });
   const part = (name) => w.document.querySelector(`[data-event-check-part="${name}"]`);
-  const first = { meet: part("meet").innerHTML, others: part("others").innerHTML };
-  call.answer(200, { html: "<p>old</p>", parts: { result: "<p>Rule 7 would start</p>", meet: "<p>Where: refused now</p>", others: "<p>2 others</p>", othersSub: "2", open: '<a class="link" href="/automation/triggers/7">Open rule 7</a>' } });
+  assert.equal(part("others").hidden, true, "nothing to say yet");
+  call.answer(200, { html: "<p>old</p>", parts: { result: '<h2>Then</h2><div data-check-say tabindex="-1"><p>Fix billing issues</p></div>', others: "<h2>Why not</h2>" } });
   await flush();
-  assert.match(part("result").textContent, /Rule 7 would start/);
-  assert.match(part("meet").textContent, /refused now/);
-  assert.equal(part("others-sub").textContent, "2");
-  assert.equal(part("open").querySelector("a").getAttribute("href"), "/automation/triggers/7");
-  assert.equal(w.document.activeElement, part("result"));
-  // Another description: the answer no longer holds, and each panel is as the page drew it.
+  assert.match(part("result").textContent, /Fix billing issues/);
+  assert.equal(part("others").hidden, false);
+  assert.equal(w.document.activeElement, part("result").querySelector("[data-check-say]"), "what starts is read out");
+  // Another description: the answer no longer holds, and each card is as the page drew it.
   w.type(field("repository"), "acme/web");
   form.dispatchEvent(new Event("input", { bubbles: true }));
-  assert.equal(part("meet").innerHTML, first.meet);
-  assert.equal(part("others").innerHTML, first.others);
-  assert.match(part("result").textContent, /Check this description/);
+  assert.equal(part("others").hidden, true);
+  assert.equal(part("others").textContent, "");
+  assert.doesNotMatch(part("result").textContent, /Fix billing issues/);
   assert.deepEqual(w.history.states, []);
+});
+
+test("Where is picked from the repositories of the projects here, which fills what is sent; another one is typed", async () => {
+  const projects = [{ id: "billing", members: ["github:acme/billing", "gitlab:acme/ui"] }, { id: "site", members: ["/srv/site", "github:acme/billing"] }];
+  const { page } = await pageFor("operator", { projects });
+  const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: "/automation/check" });
+  const form = w.document.querySelector("form[data-trigger-check]");
+  const where = form.querySelector("[data-check-where]");
+  // A folder is no repository, and one two projects share stands once.
+  assert.deepEqual([...where.options].map((o) => o.textContent.trim()), ["acme/billing, on GitHub", "acme/ui, on GitLab", EVENT_CHECK_WORDS.elsewhere]);
+  const typed = ["forge", "repository"].map((n) => form.querySelector(`[data-check-field="${n}"]`));
+  assert.ok(typed.every((f) => f.hidden));
+  const pick = (i) => { where.selectedIndex = i; where.dispatchEvent(new Event("change", { bubbles: true })); };
+  const sent = () => { w.submit(form); return w.fetch.calls.at(-1).body; };
+  assert.deepEqual([sent().forge, sent().repository], ["github", "acme/billing"]);
+  pick(1);
+  assert.equal(form.querySelector('[name="forge"]').value, "gitlab");
+  assert.equal(form.querySelector('[name="repository"]').value, "acme/ui");
+  pick(2);
+  assert.ok(typed.every((f) => !f.hidden), "another one is typed");
+  assert.equal(form.querySelector('[name="repository"]').value, "", "never the one picked before");
+  // It is no field of the check: a check takes the fields it knows and refuses any other.
+  assert.equal(where.getAttribute("name"), null);
 });
 
 test("the whole-file check sends the box's text in a POST body alone, refuses one too large before sending, and reads a chosen file", async () => {
@@ -272,7 +315,7 @@ test("an answer goes once the box is edited, and a file refused for its size can
 
 test("the Check a whole file link opens the fold it names: the fold carries the id the link points at", async () => {
   const { page } = await pageFor("operator");
-  assert.ok(page.includes(`<details class="wf-fold" id="${FILE_FOLD_ID}">`));
+  assert.ok(page.includes(`<details class="cl-o" id="${FILE_FOLD_ID}">`));
   const refused = eventCheckParts({ refusal: { code: "triggers-unavailable", sentence: "x" } });
   assert.ok(refused.result.includes(`href="#${FILE_FOLD_ID}"`));
   const w = runConsoleScript(CONSOLE_SCRIPT, page, { url: `/automation/check#${FILE_FOLD_ID}` });
@@ -353,4 +396,23 @@ test("the console's whole-file check tells no one but an operator whether a vari
   const viewerNever = (await check(dir, daily)(label, { role: "viewer" })).never.untold;
   assert.equal(viewerNever.length, 1);
   assert.doesNotMatch(viewerNever[0], /PI_|setting of this deployment|console's own environment|\.env/);
+});
+
+test("an answer that refuses the description judges no other automation, even where it names some, and every other one past the first is behind its count", () => {
+  const rules = Array.from({ length: 7 }, (_, i) => ({ index: i, row: i + 1, flow: "fix", status: "not-matched", reason: "label", sentence: "s", why: `its label is l${i}` }));
+  assert.equal(eventCheckParts({ refusal: { code: "input-invalid", sentence: "No." }, rules }).others, "");
+  const { others } = eventCheckParts({ matched: null, rules });
+  assert.match(others, /<summary class="cl-more">3 more</);
+  assert.ok(others.indexOf("its label is l3") < others.indexOf("cl-more") && others.indexOf("cl-more") < others.indexOf("its label is l4"));
+});
+
+// Review of #1711: the browser cannot point at a field in a closed part, so Check did nothing and said nothing.
+test("a number the browser refuses opens the part it stands in", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, nodeFs.readFileSync(new URL("./fixtures/console/trigger-check.operator.html", import.meta.url), "utf8"));
+  const field = w.document.querySelector("#wec-n");
+  const fold = field.closest("details");
+  assert.ok(fold && !fold.hasAttribute("open"));
+  const event = new Event("invalid", { bubbles: false });
+  field.dispatchEvent(event);
+  assert.ok(fold.open === true || fold.hasAttribute("open"));
 });

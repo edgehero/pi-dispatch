@@ -1,4 +1,4 @@
-/** Settings > Updates (the WorkSecurity card), from the facts `updates-view.mjs` read (issue #796, `REQ-OPERATOR-CONSOLE-SCREENS` (g8)). A viewer sees versions and results; every button is an operator's. */
+/** Settings > Updates (the WorkUpdatesCalm card, issue #1722), from the facts `updates-view.mjs` read (issue #796, `REQ-OPERATOR-CONSOLE-SCREENS` (g8)). A viewer sees versions and results; every button is an operator's. */
 import { CANNOT_ADOPT_REASONS } from "@edgehero/pi-dispatch/updates";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -41,7 +41,7 @@ if (Object.keys(CANNOT_ADOPT_WORDS).sort().join() !== [...CANNOT_ADOPT_REASONS].
 /** The line for a row a look cannot speak for. It says which kind of not knowing this is, because each has a different next step, and a stale look's next step is on the page's one banner. */
 const notKnownLine = (state, view) => {
 	// Issue #1293 (PR 4): the daily look is a switch per host under How it keeps up, never a line in a file.
-	if (state === "not-looking") return line("idle", "minus", "Not looking. No host looks for updates daily; turn it on for a host under How it keeps up.");
+	if (state === "not-looking") return line("idle", "minus", "Not looking. No machine looks for updates daily; turn it on under Look for updates daily.");
 	if (state === "stale") return line("attention", "attention", "Not known: the last look is too old to go by.");
 	if (data(view)?.state === "unknown") return line("attention", "attention", "Not known: Valkey did not answer.");
 	return line("attention", "attention", "Not known: the registry could not be read on the last look. It tries again on the next.");
@@ -58,7 +58,7 @@ function canaryCost(row, view) {
 	if (view.role === "agent" && triggers.some((trigger) => trigger.excludes)) return "one job of a cron trigger that loads this package";
 	if (triggers.length > 1) return "one paid job of the trigger you choose";
 	const [only] = triggers;
-	return `one job of ${only.name ?? `trigger ${only.index + 1}`}${only.capUsd !== null ? `, up to $${only.capUsd.toFixed(2)}` : `, ${NO_OWN_CAP}`}`;
+	return `one job of ${only.name ?? `automation ${only.index + 1}`}${only.capUsd !== null ? `, up to $${only.capUsd.toFixed(2)}` : `, ${NO_OWN_CAP}`}`;
 }
 
 function canaryForm(row, view, label = "Run a canary") {
@@ -67,7 +67,7 @@ function canaryForm(row, view, label = "Run a canary") {
 	const hidden = [["name", row.name], ["version", row.newest]];
 	const choose = triggers.length === 1
 		? null
-		: html`<label class="field">Run as<select class="select" name="index" data-type="int">${triggers.map((t) => html`<option value="${String(t.index)}">${t.name ?? `trigger ${t.index + 1}`}${t.id ? ` (${t.id})` : ""}</option>`)}</select></label>`;
+		: html`<label class="field">Run as<select class="select" name="index" data-type="int">${triggers.map((t) => html`<option value="${String(t.index)}">${t.name ?? `automation ${t.index + 1}`}${t.id ? ` (${t.id})` : ""}</option>`)}</select></label>`;
 	return actForm("package-canary", { hidden: triggers.length === 1 ? [...hidden, ["index", triggers[0].index, "int"]] : hidden, fields: choose, label, icon: "rerun" });
 }
 
@@ -154,14 +154,11 @@ export function updatesProblems(view) {
 	if (!v) return ui.banner({ status: "attention", title: "Update facts unavailable", body: "The console could not read this page's sources. Reload to try again." });
 	const shown = [];
 	if (v.state === "unknown") shown.push(ui.banner({ status: "attention", title: "What is newer is not known", body: "Valkey did not answer, so this page cannot say what the hosts last saw, and offers no canary. Reload to try again." }));
-	if (v.state === "stale") shown.push(ui.banner({ status: "attention", title: "The last look is too old to go by", body: `No host has looked in ${ageText(nowOf(view) - v.at)}, so what is newest may have moved, and this page offers no canary until one has. Check that the host that looks is running, or turn the daily look on for another host under How it keeps up.` }));
+	if (v.state === "stale") shown.push(ui.banner({ status: "attention", title: "The last look is too old to go by", body: `No host has looked in ${ageText(nowOf(view) - v.at)}, so what is newest may have moved, and this page offers no canary until one has. Check that the host that looks is running, or turn the daily look on for another machine with Look for updates daily.` }));
 	if (v.stagedUnreadable) shown.push(ui.banner({ status: "attention", title: "The staged extensions could not be read", body: "This host's list of staged extensions cannot be read, so they are not shown here. Run pi-dispatch doctor on this host to see why." }));
 	// Only beside a row it could be wrong about: a package with a canary on record, or nothing newer, is not in doubt.
 	if (v.recordsPartial && v.packages.some((p) => p.state === "newer")) shown.push(ui.banner({ status: "attention", title: "Some recent runs could not be read", body: "A canary that finished may read as not tried here, and cannot be adopted until its run can be read. Reload to try again, or run another canary." }));
 	if (v.desiredUnreadable && v.state !== "unknown") shown.push(ui.banner({ status: "attention", title: "What people asked for could not be read", body: "Valkey did not answer that read, so an Adopt in progress may not show here. Reload to try again." }));
-	if (v.pi.state === "checks-failing") shown.push(ui.banner({ status: "attention", title: `pi ${v.pi.newest} is out, and pi-dispatch's checks on it fail`, body: `Jobs stay on pi ${v.pi.pinned}. The bump pull request lists what broke; it ships in a pi-dispatch release once it is green.`, actions: ui.outLink({ href: BUMP_PULL_REQUESTS, label: "Open the bump pull request", btn: ["sm"] }) }));
-	const stuck = v.packages.filter((p) => p.state === "partial" || p.standings.some((s) => s.state === "overdue"));
-	for (const p of stuck) shown.push(ui.banner({ status: "attention", title: `${p.name} is not the same on every host`, body: stuckBody(p) }));
 	return html`${shown}`;
 }
 
@@ -248,7 +245,7 @@ export function updatesHow(view) {
 	const looks = v.state === "not-looking" ? "off: no host looks" : v.state === "unknown" ? "unknown" : v.state === "stale" ? html`late: the last was ${timeHtml(v.at, nowOf(view))}` : "daily";
 	const first = v.triggers[0];
 	// This row is of the page and not of a package, and a trigger that leaves a package out is no choice for that one (`canaryTriggersFor`), so it says that, and each package's row says which.
-	const runs = first ? `${first.name ?? `trigger ${first.index + 1}`}${first.id ? `, ${first.id}` : ""}${first.capUsd !== null ? `, up to its $${first.capUsd.toFixed(2)} cap` : `, ${NO_OWN_CAP}`}${v.triggers.length > 1 ? `, or ${v.triggers.length - 1} more` : ""}${v.triggers.some((trigger) => trigger.excludes) ? ", unless it leaves that package out" : ""}` : v.triggersTrouble ? CANARY_TRIGGERS_UNREAD[v.triggersTrouble] : "no cron trigger can";
+	const runs = first ? `${first.name ?? `automation ${first.index + 1}`}${first.id ? `, ${first.id}` : ""}${first.capUsd !== null ? `, up to its $${first.capUsd.toFixed(2)} cap` : `, ${NO_OWN_CAP}`}${v.triggers.length > 1 ? `, or ${v.triggers.length - 1} more` : ""}${v.triggers.some((trigger) => trigger.excludes) ? ", unless it leaves that package out" : ""}` : v.triggersTrouble ? CANARY_TRIGGERS_UNREAD[v.triggersTrouble] : "no cron trigger can";
 	// Issue #1293 (PR 4): which hosts look (those whose look this page read), and the switch that turns a host's look on or off.
 	const lookers = v.hosts.filter((h) => !h.stale).map((h) => h.name);
 	const which = lookers.length > 0 ? lookers.join(", ") : v.state === "unknown" ? "unknown" : "none";
@@ -358,4 +355,134 @@ function backupFolder(view, own) {
 	const form = hostSettingForm(view, { id: "up-backup-dir", key: "PI_BACKUP_DIR", host: own, label: "New folder for backups", restart: false, cls: "up-look" });
 	// Plain text, never a code span: a fact's value wraps anywhere, so a long path never widens the page.
 	return html`<div class="up-note">${ui.facts([[`Folder for backups on ${own}`, value], ["Other hosts", "each names its own, changed from the console on that host"]], { cols: 1 })}${form}</div>`;
+}
+
+// ---- the page itself (issue #1722, the WorkUpdatesCalm card) --------------------------------------------------------------
+
+/** The page's own words, for the ledger and the tests. */
+export const UPDATES_CALM_WORDS = Object.freeze({
+	none: "Everything is up to date",
+	unknown: "What is newer is not known",
+	off: "Nobody looks for updates",
+	offBody: "No machine looks for them daily, so what is newer is not known.",
+	never: "A job never updates anything by itself.",
+});
+
+/** The order of the lines: what is ready to take first, then what is on its way, what can be tried, and last what nobody can take yet. */
+const LINE_RANK = Object.freeze({ "canary-completed": 0, partial: 1, adopting: 2, undoing: 2, "canary-failed": 3, newer: 4 });
+
+/** `from` and `to` as two pills, `bad` for a version that fails our own checks. */
+const pills = (from, to, bad = false) => html`<span class="up-v"><i>${from}</i>${ui.icon("chev-r", { size: "sm" })}<i class="${bad ? "up-bad" : "up-to"}">${to}</i></span>`;
+
+/** An update that machines still take: how many have it, and by its name each that said nothing for a day or that could not be read. */
+function onItsWay(row, words, done) {
+	const of = (state) => row.standings.filter((s) => s.state === state).map((s) => s.host);
+	const named = (hosts) => (hosts.length > 2 ? `${hosts.slice(0, 2).join(", ")} and ${hosts.length - 2} more` : hosts.join(" and "));
+	const [late, unread] = [of("overdue"), of("unread")];
+	const said = [
+		`${words}: ${row.standings.filter((s) => done.includes(s.state)).length} of ${row.standings.length} machines have it`,
+		late.length > 0 ? `${named(late)} ${late.length === 1 ? "has" : "have"} not answered in a day, and ${late.length === 1 ? "takes" : "take"} it on coming back` : null,
+		unread.length > 0 ? `whether ${named(unread)} ${unread.length === 1 ? "has" : "have"} it is not known` : null,
+	].filter((s) => s !== null).join("; ");
+	return { words: said, ...(late.length > 0 && { mark: ui.mark("fix") }) };
+}
+
+/** A package's line, or null where it has nothing to do: `{ rank, mark, name, words, from, to, button }`. */
+function packageLine(row, view) {
+	if (!Object.hasOwn(LINE_RANK, row.state)) return null;
+	const may = operator(view);
+	const base = { rank: LINE_RANK[row.state], name: row.name, mark: ui.icon("clock", { size: "sm" }), from: row.version, to: row.newest, button: null };
+	const spent = money(row.canary?.costUsd);
+	const undo = may && row.desired?.op === "adopt" ? undoForm(row) : null;
+	const moved = (rest) => ({ ...base, from: row.desired.from ?? row.version, to: row.desired.version, ...rest });
+	const canary = (label) => {
+		if (!may || row.adapter || !row.newest) return null;
+		const triggers = canaryTriggersFor(data(view).triggers, row.name), many = triggers.length;
+		return many === 1 ? ui.actForm({ action: "package-canary", hidden: [["name", row.name], ["version", row.newest], ["index", triggers[0].index, "int"]], label, kind: ["sm"], icon: "play" }) : ui.btn({ href: "#p-wupc-xall", label: many === 0 ? "Open it" : label, kind: many === 0 ? ["sm", "ghost"] : ["sm"], icon: many === 0 ? null : "play" });
+	};
+	switch (row.state) {
+		case "canary-completed": return { ...base, mark: html`<i class="gl-m gl-m--reached tone-ok" role="img" aria-label="Went well" title="Went well">${ui.icon("done", { size: "sm" })}</i>`, words: `one job tried it${spent ? `, for ${spent}` : ""}, and it went well`, button: may && !row.adapter && row.newest ? ui.actForm({ action: "package-adopt", hidden: [["name", row.name], ["version", row.newest]], label: "Adopt", kind: ["sm", "primary"] }) : null };
+		case "canary-failed": return { ...base, mark: ui.mark("fix"), words: row.canary?.why === "did-not-load" ? "one job tried it, and it did not load" : "one job tried it, and did not finish", button: canary("Try it again") };
+		case "partial": return moved({ mark: ui.mark("fix"), words: stuckBody(row), button: undo });
+		case "adopting": return moved({ ...onItsWay(row, "on its way", ["adopted", "no-change"]), button: undo });
+		case "undoing": return moved(onItsWay(row, "on its way back", ["undone", "no-change"]));
+		default: {
+			const cost = row.adapter ? null : canaryCost(row, view);
+			return { ...base, words: row.adapter ? "for a subscription; it comes with a pi-dispatch release" : cost === null ? "not tried yet, and no automation here can try it" : `not tried yet; a canary is ${cost}`, button: canary("Run a canary") };
+		}
+	}
+}
+
+/** A machine's own pi where it is behind: for work in a terminal there, so no job waits for it. */
+function hostLine(h, view) {
+	if (h.state !== "older" || !h.version || !h.tested) return null;
+	const button = !operator(view) ? null : hostAskBlocked(view, h.name) === null ? hostOperation(view, { action: "host-pi-update", host: h.name, label: `Update pi on ${h.name}`, icon: "rerun" }) : ui.btn({ href: "#p-wupc-xhosts", label: "Open it", kind: ["sm", "ghost"] });
+	return { rank: 5, name: `pi on ${h.name} itself`, mark: ui.icon("clock", { size: "sm" }), words: "for work in a terminal there, not for jobs", from: h.version, to: h.tested, button };
+}
+
+const PI_LINES = Object.freeze({
+	"checks-failing": { rank: 9, bad: true, words: (pi) => `our own checks fail with it, so jobs stay on ${pi.pinned}` },
+	"checks-pending": { rank: 8, words: () => "our own checks on it still run" },
+	"checks-unknown": { rank: 8, words: () => "whether our own checks pass on it is not known" },
+	"checks-passing": { rank: 7, words: () => "our own checks pass; it comes with the next pi-dispatch" },
+});
+
+/** Every line of the page, in its order. */
+export function updateLines(view) {
+	const v = data(view);
+	if (!v) return [];
+	const starters = (view.data?.starters?.applied ?? []).filter((a) => a.source === "builtin" && (a.copy?.states ?? []).includes("newer") && a.copy.newer).map((a) => ({
+		rank: 6, name: (view.data.starters.builtins ?? []).find((b) => b.name === a.name)?.label ?? a.name, mark: ui.icon("layers", { size: "sm" }), words: "a starter you use; its page shows what differs", from: a.release ?? "earlier", to: a.copy.newer.release ?? "this release",
+		button: operator(view) ? ui.btn({ href: `${hrefOf("starter", { name: a.name })}#p-wau-upgrade`, kind: ["sm"], label: "Upgrade" }) : null,
+	}));
+	const pi = PI_LINES[v.pi.state];
+	const piLine = pi === undefined ? null : { rank: pi.rank, name: "pi, in every job", mark: pi.bad ? ui.mark("fix") : ui.icon("clock", { size: "sm" }), words: pi.words(v.pi), from: v.pi.pinned ?? "unknown", to: v.pi.newest ?? "unknown", bad: pi.bad === true, button: ui.outLink({ href: BUMP_PULL_REQUESTS, label: "The bump pull request", btn: ["sm", "ghost"] }) };
+	return [...v.packages.map((row) => packageLine(row, view)), ...v.hosts.map((h) => hostLine(h, view)), ...starters, piLine].filter((l) => l !== null).map((l, i) => ({ l, i })).sort((a, b) => a.l.rank - b.l.rank || a.i - b.i).map(({ l }) => l);
+}
+
+const UPDATE_LINES = 8;
+/** `p-wupc-list`: a line for each update, with the one button that is its next step. */
+export function updatesList(view) {
+	const v = data(view);
+	if (!v) return html``;
+	const lines = updateLines(view);
+	const more = lines.length - UPDATE_LINES;
+	const unread = [v.pi.state === "unknown" ? "pi" : null, ...v.packages.filter((p) => p.state === "unknown").map((p) => p.name)].filter((n) => n !== null);
+	const known = !["unknown", "stale", "not-looking"].includes(v.state) && unread.length === 0 && !v.stagedUnreadable && !v.hosts.some((h) => h.state === "unknown");
+	// Said also beside the updates there are: what the last look could not read is no part of them. Where nothing could be read the banner says it.
+	const gap = unread.length === 0 || ["unknown", "stale", "not-looking"].includes(v.state) ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>The last look could not read what is newest of ${unread.length > 3 ? `${unread.slice(0, 2).join(", ")} and ${unread.length - 2} more` : unread.join(", ").replace(/, ([^,]*)$/, " and $1")}.</span></p>`;
+	// A machine whose own pi did not say its version is no update, and no proof that there is none.
+	const quiet = ["unknown", "stale", "not-looking"].includes(v.state) ? [] : v.hosts.filter((h) => h.state === "unknown").map((h) => h.name);
+	const silent = quiet.length === 0 ? null : html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>Which pi ${quiet.length > 3 ? `${quiet.length} machines have` : `${quiet.join(", ").replace(/, ([^,]*)$/, " and $1")} ${quiet.length === 1 ? "has" : "have"}`} could not be read.</span></p>`;
+	const looked = Number.isFinite(v.at) ? html`Looked ${timeHtml(v.at, nowOf(view))}.` : null;
+	const title = lines.length > 0 ? `${lines.length} update${lines.length === 1 ? "" : "s"}` : known ? UPDATES_CALM_WORDS.none : v.state === "not-looking" ? UPDATES_CALM_WORDS.off : UPDATES_CALM_WORDS.unknown;
+	const row = (l) => html`<li>${l.mark}<span class="rn-t"><b>${l.name}</b><small>${l.words}</small></span>${pills(l.from, l.to, l.bad === true)}<span class="up-b">${l.button}</span></li>`;
+	const body = lines.length > 0 ? html`<ul class="up">${lines.slice(0, UPDATE_LINES).map(row)}</ul>${more > 0 ? html`<a class="cl-more" href="#p-wupc-xall">${more} more, in the table</a>` : null}`
+		: v.state === "not-looking" ? html`<p class="wf-sys__l">${UPDATES_CALM_WORDS.offBody}${operator(view) ? html` <a class="link" href="#p-wupc-xhow">Look for updates daily</a>` : null}</p>` : looked === null ? null : html`<p class="wf-sys__l">${looked}</p>`;
+	return wfCard({ title, body: html`${gap}${silent}${body}` });
+}
+
+/** `p-wupc-way`: how an update gets in, in four steps. */
+export function updatesWay() {
+	const step = (glyph, title, words) => html`<li class="sp__s sp__s--set"><i>${ui.icon(glyph, { size: "sm" })}</i><b>${title}</b><small>${words}</small></li>`;
+	return wfCard({ title: "How an update gets in", body: html`<ol class="sp">${step("eye", "We test it", "with pi-dispatch")}${step("play", "One job tries it", "a canary")}${step("comment", "You adopt it", "with Undo")}${step("fleet", "Every machine takes it", "one that is off, later")}</ol><p class="wf-sys__l">${UPDATES_CALM_WORDS.never}</p>` });
+}
+
+/** `p-wupc-rest`: the ways on, each with its value now. */
+export function updatesRest(view) {
+	const v = data(view);
+	if (!v) return html``;
+	const tried = v.packages.find((p) => p.canary?.jobId && ["canary-completed", "canary-failed"].includes(p.state));
+	const looks = v.state === "not-looking" ? "off" : v.state === "unknown" ? "not known" : v.state === "stale" ? "late" : "on";
+	const newer = v.hosts.filter((h) => h.state === "newer").length;
+	const hosts = v.state === "unknown" ? "not known" : v.hosts.length === 0 ? "no machine has looked yet" : newer > 0 ? `${newer} newer than we test with` : `${v.hosts.length + (v.moreHosts ?? 0)}`;
+	const own = view.data?.consoleVersion;
+	return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+		tried ? { icon: "runs", title: `The job that tried ${tried.name}`, small: tried.state === "canary-completed" ? "it went well" : "it went wrong", href: hrefOf("run", { id: tried.canary.jobId }) } : null,
+		{ icon: "clock", title: "Look for updates daily", small: looks, href: "#p-wupc-xhow" },
+		{ icon: "rerun", title: "pi-dispatch itself", small: typeof own === "string" && own !== "" ? `${own}, on Fleet` : "on Fleet", href: hrefOf("fleet") },
+		{ icon: "box", title: "Every version", small: v.stagedUnreadable ? "pi; the extensions could not be read" : `pi and ${v.packages.length} extension${v.packages.length === 1 ? "" : "s"}`, href: "#p-wupc-xall" },
+		{ icon: "fleet", title: "pi on each machine", small: hosts, href: "#p-wupc-xhosts" },
+		{ icon: "done", title: "Adopted lately", small: v.recentUnread === true ? "not known" : String(v.recent.length), href: "#p-wupc-xrecent" },
+	]) });
 }

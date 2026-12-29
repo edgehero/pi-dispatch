@@ -710,6 +710,38 @@ export const CONSOLE_SCRIPT = `"use strict";
     for (var k = 0; k < zones.length; k++) zones[k].textContent = "The hours under a chart are in your own time zone.";
   }
   try { localTimes(document); } catch (e) { /* the times stay UTC */ }
+  // Issue #1722: a list under its days, which the server drew by UTC's: each line goes under the day it was here. The first day is the
+  // card's title. A line without a time stays with the one above it.
+  function localDays(box) {
+    var now = Number(box.getAttribute("data-days")), lines = box.querySelectorAll("li"), card = box.closest("section");
+    if (!(now > 0) || lines.length === 0 || !card) return;
+    var dayOf = function (ms) { var d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
+    var groups = [];
+    for (var i = 0; i < lines.length; i++) {
+      var time = lines[i].querySelector("time[datetime]"), at = time ? new Date(time.getAttribute("datetime")).getTime() : NaN;
+      var last = groups[groups.length - 1], day = isFinite(at) ? dayOf(at) : last ? last.day : null;
+      if (!last || last.day !== day) groups.push({ day: day, lines: [lines[i]] });
+      else last.lines.push(lines[i]);
+    }
+    var title = function (day) {
+      if (day === null) return "Not known when";
+      var back = dayOf(now) - day;
+      return back === 0 ? "Today" : back === 1 ? "Yesterday" : new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(day * 86400000));
+    };
+    var made = document.createDocumentFragment();
+    for (var g = 0; g < groups.length; g++) {
+      if (g > 0) { var head = document.createElement("h3"); head.className = "wf-h3"; head.textContent = title(groups[g].day); made.appendChild(head); }
+      var list = document.createElement("ol");
+      list.className = "au9";
+      for (var n = 0; n < groups[g].lines.length; n++) list.appendChild(groups[g].lines[n]);
+      made.appendChild(list);
+    }
+    box.textContent = "";
+    box.appendChild(made);
+    var first = card.querySelector("h2");
+    if (first) first.textContent = title(groups[0].day);
+  }
+  try { var dayLists = document.querySelectorAll("[data-days]"); for (var dayList = 0; dayList < dayLists.length; dayList++) localDays(dayLists[dayList]); } catch (e) { /* the days stay UTC's */ }
   // An age goes on being true on a page left open, the ones in a panel the stream does not send again included (live.mjs
   // digests a panel without its ages). A region read aloud as it changes is left alone: a minute passing is no news.
   function keepTimes() {
@@ -1006,10 +1038,23 @@ export const CONSOLE_SCRIPT = `"use strict";
     location.replace("#" + to);
     if (typeof target.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
   }
+  // Issue #1714: a calm page draws a part behind one of its lines while the address names it, or something inside it. An update
+  // replaces what is inside, and the browser then has no target any more: the part is marked, so that it stays open until the
+  // address names something else. Without the script the stylesheet alone opens it.
+  function openNamedPart() {
+    var id = location.hash.length > 1 ? location.hash.slice(1) : "";
+    var part = id ? document.getElementById(id) : null;
+    while (part && !(part.parentNode && / rg-part /.test(" " + String(part.parentNode.className) + " "))) part = part.parentNode;
+    var open = document.querySelectorAll("[data-part-open]");
+    for (var i = 0; i < open.length; i++) if (open[i] !== part) open[i].removeAttribute("data-part-open");
+    if (part) part.setAttribute("data-part-open", "");
+  }
   try { moveOldAnchor(); } catch (e) { /* the page opens at its top */ }
   try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
+  try { openNamedPart(); } catch (e) { /* the stylesheet opens it, until an update */ }
   if (typeof window !== "undefined" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", function () {
     try { openNamedFold(); } catch (e) { /* the fold stays closed */ }
+    try { openNamedPart(); } catch (e) { /* the stylesheet opens it, until an update */ }
   });
   // ---- issue #1193: a subscription's sign-in from the browser ----
   // Each [data-login-box] starts its connection's login on the console's host, then reads its frames every 2 s: the
@@ -1238,95 +1283,19 @@ export const CONSOLE_SCRIPT = `"use strict";
   function fitInsightsLabels() {
 ${FIT_JS}
   }
-  // ---- Automations > Map (issue #1359): the labels fitted to their chips, zoom, drag and Escape ----
-  // The map is links and needs no script: a chip selects its rule through the address, and the List view says it all in
-  // words. This adds what a link cannot: the zoom buttons (drawn disabled until here), a drag that moves the map, Ctrl or
-  // Cmd with the wheel to zoom, and Escape to let go of the selected rule. The zoom and where the map was scrolled ride the
-  // fragment across a selection, so selecting a chip keeps the view; the fragment never reaches the server.
+  // ---- Automations > Map (issue #1711): the drawing's labels fitted to their chips, and Escape ----
+  // The map is links and needs no script: a line opens its rule through the address. This adds that a label of the drawing is
+  // fitted in the reader's own font, and that Escape closes the opened rule.
   if (page === "automation-map") {
     try { fitInsightsLabels(); } catch (e) { /* the labels stay as drawn */ }
-    try { mapPage(); } catch (e) { /* the map stays as drawn, its links still select */ }
-  }
-  function mapPage() {
-    var box = document.querySelector("[data-fmap]");
-    var svg = box ? box.querySelector("svg") : null;
-    var w0 = svg ? parseFloat(svg.getAttribute("data-fmap-w")) : NaN;
-    var h0 = svg ? parseFloat(svg.getAttribute("data-fmap-h")) : NaN;
-    var ZOOM_MIN = 0.5;
-    var ZOOM_MAX = 2;
-    var k = 1;
-    function selected() { return new URL(location.href).searchParams.has("select"); }
-    function state() { return "fmap=" + [Math.round(k * 100) / 100, Math.round(box.scrollLeft), Math.round(window.scrollY || 0)].join("_"); }
-    function zoomTo(next) {
-      var z = next < ZOOM_MIN ? ZOOM_MIN : next > ZOOM_MAX ? ZOOM_MAX : next;
-      if (!(z > 0) || z === k) return;
-      var mid = box.scrollLeft + box.clientWidth / 2;
-      svg.setAttribute("width", String(Math.round(w0 * z)));
-      svg.setAttribute("height", String(Math.round(h0 * z)));
-      box.scrollLeft = mid * (z / k) - box.clientWidth / 2;
-      k = z;
-    }
     document.addEventListener("keydown", function (e) {
       // An Escape the person menu or a dialog took is not the map's.
-      if (e.key !== "Escape" || e.defaultPrevented || !selected()) return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       var url = new URL(location.href);
+      if (!url.searchParams.has("select")) return;
       url.searchParams.delete("select");
-      location.assign(url.pathname + url.search + (box && svg ? "#" + state() : ""));
+      location.assign(url.pathname + url.search);
     });
-    if (!box || !svg || !(w0 > 0) || !(h0 > 0)) return;
-    var buttons = document.querySelectorAll("[data-fmap-zoom]");
-    for (var i = 0; i < buttons.length; i++) {
-      buttons[i].disabled = false;
-      buttons[i].addEventListener("click", function () {
-        var how = this.getAttribute("data-fmap-zoom");
-        // Fit: the whole map's width in its card, never larger than drawn, and no smaller than the zoom goes.
-        zoomTo(how === "in" ? k * 1.25 : how === "out" ? k / 1.25 : Math.min(1, box.clientWidth / w0));
-      });
-    }
-    box.addEventListener("wheel", function (e) {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      zoomTo(k * Math.exp(-e.deltaY * 0.0015));
-    }, { passive: false });
-    var drag = null;
-    var dragged = false;
-    box.addEventListener("pointerdown", function (e) {
-      if (e.button !== 0) return;
-      drag = { x: e.clientX, y: e.clientY, moved: 0 };
-      dragged = false;
-    });
-    document.addEventListener("pointermove", function (e) {
-      if (!drag) return;
-      var dx = e.clientX - drag.x;
-      var dy = e.clientY - drag.y;
-      drag.moved += Math.abs(dx) + Math.abs(dy);
-      if (drag.moved < 4) return;
-      box.scrollLeft -= dx;
-      window.scrollBy(0, -dy);
-      drag.x = e.clientX;
-      drag.y = e.clientY;
-      dragged = true;
-    });
-    document.addEventListener("pointerup", function () { drag = null; });
-    box.addEventListener("click", function (e) {
-      var a = e.target && e.target.closest ? e.target.closest("a") : null;
-      // A drag that ends on a chip moved the map; it selects nothing.
-      if (dragged) { dragged = false; e.preventDefault(); return; }
-      if (!a) return;
-      var href = a.getAttribute("href");
-      // Only a chip's own address, the map's with a rule selected, which the server drew.
-      if (typeof href === "string" && href.indexOf(${JSON.stringify(`${hrefOf("automation-map")}?`)}) === 0) { e.preventDefault(); location.assign(href.split("#")[0] + "#" + state()); }
-    });
-    // Last, and guarded: the fragment is anyone's to write. Each value is held to what the map can be.
-    var m = /(?:^|&)fmap=([0-9.]+)_([0-9]+)_([0-9]+)/.exec(location.hash.replace(/^#/, ""));
-    if (m) {
-      zoomTo(parseFloat(m[1]));
-      box.scrollLeft = parseFloat(m[2]);
-      window.scrollTo(0, parseFloat(m[3]));
-      // A selection reloads the page: the focus goes back to the chip that was pressed, where the keyboard left it.
-      var chosen = svg.querySelector('a.fmap__n[aria-current="true"]');
-      if (chosen && chosen.focus) chosen.focus({ preventScroll: true });
-    }
   }
   // ---- the action forms (issue #642) and the confirm slot (issue #737) ----
   // The one slot a preview opens in, drawn by the server after the content (an operator's page on a console that is
@@ -1767,7 +1736,7 @@ ${FIT_JS}
   // open, which is over then), or null for the one it stands on.
   function landsOn(form) {
     var to = form && typeof form.getAttribute === "function" ? form.getAttribute("data-lands") : null;
-    return typeof to === "string" && /^[/][^/\\\\]/.test(to) && to !== location.pathname + location.search ? to : null;
+    return typeof to === "string" && /^[/][^/\\\\]/.test(to) && to.split("#")[0] !== location.pathname + location.search ? to : null;
   }
   function reloadDone(to) {
     if (typeof to === "string") {
@@ -1790,7 +1759,7 @@ ${FIT_JS}
     try { state = history.state; } catch (e) { /* no entry to ask */ }
     try { at = sessionStorage.getItem(LANDS_AT); if (at !== null) sessionStorage.removeItem(LANDS_AT); } catch (e) { /* nothing is kept where nothing can be */ }
     var back = state !== null && typeof state === "object" && typeof state.done === "number" ? state.done : null;
-    if (back === null && (at === null || at !== location.pathname + location.search)) return;
+    if (back === null && (at === null || at.split("#")[0] !== location.pathname + location.search)) return;
     if (back !== null) {
       var left = Object.assign({}, state);
       delete left.done;
@@ -2253,9 +2222,9 @@ ${FIT_JS}
   function foldsIn(el) {
     var out = [];
     // A line that opens (.ways__d) and a head's own menu (.hm, issue #1706) are always the reader's, on any page.
-    var lines = el.querySelectorAll("details.ways__d, details.hm");
-    var scoped = typeof el.closest === "function" && (el.closest(".wf-panel") || /^p-(?:wt|wkc|wtc)-/.test(String(el.id)) || el.querySelector(".ny__acc, .rq") || el.querySelector("[data-live-fold]"));
-    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm") : lines;
+    var lines = el.querySelectorAll("details.ways__d, details.hm, details[data-live-fold]");
+    var scoped = typeof el.closest === "function" && (el.closest(".wf-panel") || /^p-(?:wt|wkc|wtc)-/.test(String(el.id)) || el.querySelector(".ny__acc, .rq"));
+    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm, details[data-live-fold]") : lines;
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
       var title = folds[i].querySelector("summary b") || folds[i].querySelector("summary");
@@ -5001,16 +4970,21 @@ ${FIT_JS}
   });
   // The hypothetical checker never submits a navigation or a paid action. Its one markup sink accepts only the
   // server's rendered answer; descriptions and transport failures stay in controls or text nodes.
+  // A field that holds a value the browser refuses, in a part that is closed: the part opens, or the button would do nothing and say nothing.
+  document.addEventListener("invalid", function (e) {
+    for (var fold = e.target && e.target.closest ? e.target.closest("details") : null; fold; fold = fold.parentElement ? fold.parentElement.closest("details") : null) fold.open = true;
+  }, true);
   var checkForm = document.querySelector("form[data-trigger-check]");
   var checkResult = document.querySelector("[data-trigger-check-result]");
-  // Issue #1359: Check an event's answer stands in three panels and two places in their heads (\`data-event-check-part\`),
-  // each filled from one answer's \`parts\`; each keeps what the page drew, for when the description changes under it.
+  // Issue #1711: Check an event's answer stands in two cards (\`data-event-check-part\`), each filled whole from one answer's
+  // \`parts\`; each keeps what the page drew, for when the description changes under it. One with nothing to say is hidden.
   var checkParts = {};
   var checkPartNodes = checkResult ? [] : document.querySelectorAll("[data-event-check-part]");
   for (var cp = 0; cp < checkPartNodes.length; cp++) checkParts[checkPartNodes[cp].getAttribute("data-event-check-part")] = { node: checkPartNodes[cp], first: checkPartNodes[cp].innerHTML };
   var checkSlot = checkResult || (checkParts.result ? checkParts.result.node : null);
+  function checkSay() { return checkResult || checkSlot.querySelector("[data-check-say]") || checkSlot; }
   // The one sink of those parts: an element the server marked as one, and markup that is the server's answer or what it drew.
-  function setPart(partNode, markup) { partNode.innerHTML = markup; localTimes(partNode); }
+  function setPart(partNode, markup) { partNode.innerHTML = markup; partNode.hidden = markup === ""; localTimes(partNode); }
   if (checkForm && checkSlot) {
     var checkFields = checkForm.querySelector("[data-trigger-check-fields]");
     var checkSeq = 0;
@@ -5021,11 +4995,11 @@ ${FIT_JS}
     function checkStatus(text) {
       if (checkResult) { checkResult.textContent = text; return; }
       // What the panels said of an earlier description no longer holds: each goes back to what the page drew.
-      for (var name in checkParts) if (name !== "result") setPart(checkParts[name].node, checkParts[name].first);
+      for (var name in checkParts) setPart(checkParts[name].node, checkParts[name].first);
       var line = document.createElement("p");
       line.className = "wf-say";
       line.textContent = text;
-      checkSlot.replaceChildren(line);
+      checkSay().replaceChildren(line);
     }
     function checkFinish() {
       checkBusy = false;
@@ -5056,6 +5030,16 @@ ${FIT_JS}
       }
       if (!valid && first !== null) { select.value = first; selected = firstIndex; }
       if (selected >= 0) select.selectedIndex = selected;
+    }
+    // Issue #1711: a repository of a project here is picked in one field, which fills the two the check asks for; "Another
+    // repository" shows them.
+    var checkWhere = checkForm.querySelector("[data-check-where]");
+    function checkPlace(moved) {
+      if (!checkWhere) return;
+      var at = checkWhere.options[checkWhere.selectedIndex], other = !at || at.value === "";
+      if (!other) { checkControl("forge").value = at.getAttribute("data-check-forge-of"); checkControl("repository").value = at.value; }
+      else if (moved) checkControl("repository").value = "";
+      ["forge", "repository"].forEach(function (name) { checkForm.querySelector('[data-check-field="' + name + '"]').hidden = !other; });
     }
     function checkConditions() {
       var forge = checkValue("forge");
@@ -5092,6 +5076,7 @@ ${FIT_JS}
       checkConditions();
       checkStatus(hadBusy ? "The description changed. Check again for this event." : "Check this description to see a hypothetical match. No delivery will be sent.");
     }
+    if (checkWhere) checkWhere.addEventListener("change", function () { checkPlace(true); });
     checkForm.addEventListener("input", checkChanged);
     checkForm.addEventListener("change", checkChanged);
     checkForm.addEventListener("submit", function (ev) {
@@ -5120,9 +5105,9 @@ ${FIT_JS}
         }
         if (!checkResult) {
           if ((r.status === 200 || r.status === 400) && r.body && r.body.parts && typeof r.body.parts.result === "string") {
-            var given = { result: r.body.parts.result, meet: r.body.parts.meet, others: r.body.parts.others, "others-sub": r.body.parts.othersSub, open: r.body.parts.open };
+            var given = { result: r.body.parts.result, others: r.body.parts.others };
             for (var named in checkParts) if (typeof given[named] === "string") setPart(checkParts[named].node, given[named]);
-            if (typeof checkSlot.focus === "function") checkSlot.focus();
+            if (typeof checkSay().focus === "function") checkSay().focus();
           } else checkStatus("The check is unavailable. Your description is preserved; try again.");
         } else if ((r.status === 200 || r.status === 400) && r.body && typeof r.body.html === "string") {
           checkResult.innerHTML = r.body.html;
@@ -5142,6 +5127,7 @@ ${FIT_JS}
       var armed = checkForm.querySelectorAll("input, select, textarea, button");
       for (var ai = 0; ai < armed.length; ai++) armed[ai].disabled = false;
     }
+    checkPlace(false);
     checkConditions();
   }
   // ---- Check a whole triggers file (issue #1359) ----

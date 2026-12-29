@@ -605,7 +605,7 @@ function auditDeps({ rows, tamper = (lines) => lines, fleet = {} }) {
 }
 
 /**
- * Issue #1382: what the workers of the WorkAuditLog card copied to Valkey, as the fleet reader answers it: mini2 keeps triage,
+ * Issue #1382: what the workers of the WorkAuditLogCalm card copied to Valkey, as the fleet reader answers it: mini2 keeps triage,
  * mini1 ops-desk, build3 has been silent for two hours and older1 runs a release that copies nothing.
  */
 function auditMachinesFleet() {
@@ -1093,7 +1093,7 @@ const PAUSES_ON = Object.freeze({ windows: [
   pauseWindow("/srv/clients/acme-site", "15:00", "17:30", 900, 1050), pauseWindow("*", "15:00", "16:00", 900, 960), pauseWindow("*", "16:00", "17:00", 960, 1020), pauseWindow("github:acme/docs", "22:00", "23:00", 1320, 1380),
 ] });
 
-/** The System page (issue #1360, the WorkSystem card; #1356 held the overview's machinery there until then). */
+/** The System page (issue #1360, the WorkSystemCalm card since #1714; #1356 held the overview's machinery there until then). */
 const systemLive = (snapshot, opts = {}) => overviewLive(snapshot === null ? null : { ...SYSTEM_FILES, ...snapshot }, { ...opts, page: "system" });
 
 /**
@@ -1517,12 +1517,12 @@ const FILE_FORM_CONFIRM = Object.freeze({
   // Issue #1359: a rule's Delete, in red, from its row: its findings are kept, and Undo adds it back at its row.
   "watch-delete-preview.operator": async () => {
     const answer = await fileFormWorld().preview("watch-rule-set", { id: "checkout-errors", rule: null, expectedDigest: fileFormValueDigest(FF_RULE) });
-    return openSlotAfter(await watchFormsPage(), "p-wwl-rules", { inner: answerHtml(answer, 200, "a watch rule deleted") });
+    return openSlotAfter(await watchFormsPage(), "p-wwc-rules", { inner: answerHtml(answer, 200, "a watch rule deleted") });
   },
   // Issue #1359: a source's Delete while a rule still reads it, refused in the card's words.
   "watch-delete-refused.operator": async () => {
     const answer = await fileFormWorld().preview("watch-source-set", { id: "prod-logs", source: null, expectedDigest: fileFormValueDigest(FF_SOURCE) });
-    return openSlotAfter(await watchFormsPage(), "p-wwl-sources", { inner: answerHtml(answer, 409, "a source a rule reads") });
+    return openSlotAfter(await watchFormsPage(), "p-wwc-rules", { inner: answerHtml(answer, 409, "a source a rule reads") });
   },
   // Issue #1359: Preview adoption opens the proposal's blocks under what adopting does, and a board that moved meanwhile refuses it.
   "watch-adopt-preview.operator": async () => {
@@ -1990,12 +1990,12 @@ const DRAW = {
   "updates-confirm-canary.operator": async () => {
     const plan = { index: 2, schedulerId: "nightly", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: {} }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, title: "Fire cron trigger now", summary: [] };
     const answer = await actionWorld({ updates: { read: async () => updatesFacts({}), setDesired: async () => 1 }, rm: { planTriggerFire: async () => ({ plan }) } }).preview("package-canary", { index: 2, name: "pi-lint", version: "1.4.3" });
-    return openSlotAfter(await UPDATES_DRAW["updates-newer-available.operator"](), "p-up-jobs", { inner: answerHtml(answer, 200, "package-canary") });
+    return openSlotAfter(await UPDATES_DRAW["updates-newer-available.operator"](), "p-wupc-list", { inner: answerHtml(answer, 200, "package-canary") });
   },
   "updates-confirm-adopt.operator": async () => {
     const facts = { records: [UPDATES_CANARY_RECORD] };
     const answer = await actionWorld({ updates: { read: async () => updatesFacts(facts), setDesired: async () => 1 } }).preview("package-adopt", { name: "pi-lint", version: "1.4.3" });
-    return openSlotAfter(await UPDATES_DRAW["updates-canary-completed.operator"](), "p-up-jobs", { inner: answerHtml(answer, 200, "package-adopt") });
+    return openSlotAfter(await UPDATES_DRAW["updates-canary-completed.operator"](), "p-wupc-list", { inner: answerHtml(answer, 200, "package-adopt") });
   },
   ...DEVICES_DRAW,
   ...WORKSPACE_DRAW,
@@ -2088,7 +2088,7 @@ const DRAW = {
   // Issue #1363: Projects > Timeline, the WorkTimeline card, in its states.
   ...TIMELINE_DRAW,
   ...SKILLS_DRAW,
-  // Issue #1359: Watch and a rule's board in their other states (the WorkWatchLearn card).
+  // Issue #1359: Watch and a rule's board in their other states (the WorkWatchCalm card).
   ...WATCH_DRAW,
   // Issue #1359: Learning, the same card's dispatchers, in their other states.
   ...DISPATCHER_DRAW,
@@ -2335,14 +2335,14 @@ const DRAW = {
   ...ELSEWHERE_CONFIRM,
   ...RUN_CARD_STATES,
   // ConfirmStates: the slot in every state, after the card that asked.
-  "confirm-previewing.operator": async () => openSlotAfter(await jobsLive(), "p-wj-state", { label: "Pause everything" }),
+  "confirm-previewing.operator": async () => openSlotAfter(await jobsLive(), "p-wjc-state", { label: "Pause everything" }),
   "confirm-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "40" });
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "setting-set") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "setting-set") });
   },
   "confirm-preview-paid.operator": async () => {
     const answer = await actionWorld().preview("retry-failed", { jobId: "gh-5d10", queue: "pi-jobs" });
-    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-failed") });
+    return openSlotAfter(await jobsLive(), "p-wjc-fall", { inner: answerHtml(answer, 200, "retry-failed") });
   },
   // Issue #1293 (PR 4): a host's .env change that widens what jobs may do: its own line, and a danger confirm.
   "confirm-preview-widening.operator": async () => {
@@ -2350,29 +2350,29 @@ const DRAW = {
     const hostRequests = { askHost: async (req) => ({ version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: "4f".repeat(32), plan, transport: "queue" }), recent: () => [] };
     const answer = await actionWorld({ hostRequests }).preview("host-env-set", { host: "mini1", key: "PI_EGRESS", value: "0", restart: "drained" });
     assert.equal(answer.body.danger, true, "egress turned off is a danger confirm");
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "host-env-set") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "host-env-set") });
   },
   "confirm-preview-danger.operator": async () => {
     const answer = await actionWorld().preview("fleet-pause");
-    return openSlotAfter(await jobsLive(), "p-wj-state", { inner: answerHtml(answer, 200, "fleet-pause") });
+    return openSlotAfter(await jobsLive(), "p-wjc-state", { inner: answerHtml(answer, 200, "fleet-pause") });
   },
   "confirm-unchanged.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "30" });
     assert.equal(answer.body.unchanged, true, "the file already says so");
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "setting-set, unchanged") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "setting-set, unchanged") });
   },
   "confirm-bulk-preview.operator": async () => {
     const answer = await actionWorld().preview("retry-all-failed", { queue: "pi-jobs" });
-    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-all-failed") });
+    return openSlotAfter(await jobsLive(), "p-wjc-fall", { inner: answerHtml(answer, 200, "retry-all-failed") });
   },
   "confirm-bulk-results.operator": async () => {
     const answer = await actionWorld().both("retry-all-failed", { queue: "pi-jobs" });
     assert.ok(answer.body.results.some((r) => !r.ok), "one job refused: the results stay in the slot");
-    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 200, "retry-all-failed confirm") });
+    return openSlotAfter(await jobsLive(), "p-wjc-fall", { inner: answerHtml(answer, 200, "retry-all-failed confirm") });
   },
   "confirm-refused-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "lots" });
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 400, "setting-set, refused") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 400, "setting-set, refused") });
   },
   "confirm-refused-confirm.operator": async () => {
     const world = actionWorld();
@@ -2380,13 +2380,13 @@ const DRAW = {
     // The ticket's five minutes, and a second, pass before Confirm is pressed.
     world.advance(5 * MIN + 1000);
     const answer = await world.confirm("retry-failed", preview.body.ticket);
-    return openSlotAfter(await jobsLive(), "p-wj-failed", { inner: answerHtml(answer, 409, "retry-failed, expired") });
+    return openSlotAfter(await jobsLive(), "p-wjc-fall", { inner: answerHtml(answer, 409, "retry-failed, expired") });
   },
   // A line with no space in it (the new window as JSON), which the bar must wrap at 375 px.
   "confirm-preview-long-line.operator": async () => {
     const answer = await actionWorld().preview("pause-window-add", { scope: "github:acme/api", from: "01:00", to: "02:00", tz: "UTC", days: "mon" });
     assert.match(answer.body.html ?? "", /<li>\{&quot;scope&quot;:&quot;github:acme\/api&quot;/, "the window's JSON is one of the bar's lines");
-    return openSlotAfter(await screen("config", { query: "window=add" }), "p-wse2-change", { inner: answerHtml(answer, 200, "pause-window-add") });
+    return openSlotAfter(await screen("settings-defaults", { query: "window=add" }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "pause-window-add") });
   },
   // The longest names a bar draws (`LONG_NAMES`), on the overview, after the Hosts card that asked (in its column, so
   // under the card): Resume fleet over a fleet with two such host queues paused and the rest running, whose Undo and
@@ -2395,40 +2395,40 @@ const DRAW = {
   "confirm-preview-long-names.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host, LONG_NAMES.peer]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
+    return openSlotAfter(await systemLive(snap), "p-wsc-now", { inner: answerHtml(answer, 200, "fleet-resume, long names") });
   },
   "confirm-preview-long-queue.operator": async () => {
     const snap = longQueuesSnapshot([LONG_NAMES.host]);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("queue-pause", { queue: `pi-jobs@${LONG_NAMES.peer}` });
-    return openSlotAfter(await systemLive(snap), "p-ws-machines", { lift: true, fold: "Health, queues and pauses", inner: answerHtml(answer, 200, "queue-pause, long name") });
+    return openSlotAfter(await systemLive(snap), "p-wsc-health", { inner: answerHtml(answer, 200, "queue-pause, long name") });
   },
   // The kill switch reached one Valkey and not the other: the one refusal that never says nothing was changed.
   "confirm-refused-partial.operator": async () => {
     const world = actionWorld({ fleet: { pause: async () => ({ results: [{ shown: "redis://valkey:6379", res: { ok: true, queues: ["pi-jobs"] } }, { shown: "redis://valkey-b:6379", res: null }] }) } });
     const answer = await world.both("fleet-pause");
-    return openSlotAfter(await jobsLive(), "p-wj-state", { inner: answerHtml(answer, 409, "fleet-pause, partial") });
+    return openSlotAfter(await jobsLive(), "p-wjc-state", { inner: answerHtml(answer, 409, "fleet-pause, partial") });
   },
   // A page drawn for one person after another signed this browser in: the bar the server answers such a preview with
   // (`server.mjs`, the person check, which answers before any action runs).
   "confirm-refused-person.operator": async () => {
     const bar = String(refusalHtml({ where: "preview", sentence: PERSON_CHANGED, status: 409, state: "changed" }));
-    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: bar });
+    return openSlotAfter(await jobsLive(), "p-wjc-qall", { inner: bar });
   },
   // A job that never started, held behind a busy host slot: its cancel, with the worker's own reason for the wait.
   "confirm-preview-cancel-queued.operator": async () => {
     const answer = await actionWorld({ rm: { planCancelQueued: async ({ jobId }) => ({ plan: QUEUED_PLAN(jobId) }) } }).preview("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
-    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: answerHtml(answer, 200, "cancel-queued") });
+    return openSlotAfter(await jobsLive(), "p-wjc-qall", { inner: answerHtml(answer, 200, "cancel-queued") });
   },
   // Issue #1336: a job held on its wait check, started now: what is skipped and what still applies, paid.
   "confirm-preview-start-now.operator": async () => {
     const plan = { jobId: "gh-77c2", queue: "pi-jobs", why: "wait-hold", skip: "check", recordedAt: NOW, untilAt: NOW + 4 * MIN, target: "acme/web#88", profiles: ["ci-green"], afterAhead: false, waiting: WAITING_BY_BUCKET.check[1] };
     const answer = await actionWorld({ rm: { planStartNow: async () => ({ plan }) } }).preview("start-now", { jobId: "gh-77c2", queue: "pi-jobs" });
-    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "start-now") });
+    return openSlotAfter(await waitlist("check"), "p-wsc-line", { lift: true, inner: answerHtml(answer, 200, "start-now") });
   },
   // Issue #1337: a model's cooldown cleared from Models: its end and the jobs that wait on it.
   "confirm-preview-cooldown-clear.operator": async () => {
     const answer = await actionWorld({ rm: { planCooldownClear: async ({ model }) => ({ plan: { model, kind: "rate-limited", until: NOW + 25 * MIN } }) }, fleet: { snapshot: async () => ({ waiting: waitingOf(WAITING_BY_BUCKET.check) }) } }).preview("cooldown-clear", { model: "anthropic/claude-sonnet-5-5" });
-    return openSlotAfter(await waitlist("check"), "p-ws-line", { lift: true, fold: "Waiting on a time or a check", inner: answerHtml(answer, 200, "cooldown-clear") });
+    return openSlotAfter(await waitlist("check"), "p-wsc-line", { lift: true, inner: answerHtml(answer, 200, "cooldown-clear") });
   },
   // The same cancel, confirmed after the job started: refused, nothing changed, and a way to look again.
   "confirm-refused-started.operator": async () => {
@@ -2439,7 +2439,7 @@ const DRAW = {
       },
     });
     const answer = await world.both("cancel-queued", { jobId: "gh-q9a1", queue: "pi-jobs@build3" });
-    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: answerHtml(answer, 409, "cancel-queued, started") });
+    return openSlotAfter(await jobsLive(), "p-wjc-qall", { inner: answerHtml(answer, 409, "cancel-queued, started") });
   },
   // Issue #1293 (PR 5): Generate secret's answer where the host holds no App to set it in: the value shown once in the
   // slot, with Copy, as the console's own script draws it (run here over the page, the confirm answered as the server
@@ -2488,7 +2488,7 @@ const DRAW = {
   "live-not-live.operator": async () => showNote(markLive(await screen("fleet"), "off"), "limit"),
   "live-signed-out.operator": async () => showNote(markLive(await screen("fleet"), "out"), "out"),
   "live-stale.operator": async () => showStale(await jobsLive(), NOW - 2 * MIN),
-  "live-kept-still.operator": async () => holdPanel(await jobsLive(), "p-wj-failed"),
+  "live-kept-still.operator": async () => holdPanel(await jobsLive(), "p-wjc-fall"),
   // WorkSignIn: a console started read-only, for each role.
   "read-only.operator": async () => jobsLive({ readOnly: true }),
   "read-only.viewer": async () => jobsLive({ session: VIEWER, readOnly: true }),
@@ -2503,7 +2503,7 @@ const DRAW = {
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),
   "audit-not-verified.operator": async () => auditPage(auditDeps({ rows: 6, tamper: (lines) => relink(lines, 3) })),
-  // Issue #1382, the WorkAuditLog card: the console's rows and every machine's in one list, with a silent machine and an older one;
+  // Issue #1382, the WorkAuditLogCalm card: the console's rows and every machine's in one list, with a silent machine and an older one;
   // the always-on rows alone; one message from sent to answered; a machine with nothing that matches; Valkey not answering.
   "audit-machines.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() })),
   "audit-always-on.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), "whose=always-on&machine=mini2"),
@@ -2637,17 +2637,17 @@ const DRAW = {
   // finish; and over more paused queues than a sentence names.
   "confirm-refused-timeout.operator": async () => {
     const bar = String(refusalHtml({ where: "preview", status: 503, sentence: SNAPSHOT_TIMEOUT_SENTENCE, state: "timeout" }));
-    return openSlotAfter(await jobsLive(), "p-wj-queues", { inner: bar });
+    return openSlotAfter(await jobsLive(), "p-wjc-qall", { inner: bar });
   },
   "confirm-preview-resume-incomplete.operator": async () => {
     const snap = { ...longQueuesSnapshot([LONG_NAMES.host]), switchIncomplete: RM.SWITCH_SCAN_INCOMPLETE, switchTotal: 3, switchTruncated: false };
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive(snap), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
+    return openSlotAfter(await systemLive(snap), "p-wsc-now", { inner: answerHtml(answer, 200, "fleet-resume, scan incomplete") });
   },
   "confirm-preview-many-queues.operator": async () => {
     const snap = manyPausedSnapshot(24);
     const answer = await actionWorld({ fleet: { snapshot: async () => snap } }).preview("fleet-resume");
-    return openSlotAfter(await systemLive({ ...snap, pauseWindows: { missing: true } }), "p-ws-pause", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
+    return openSlotAfter(await systemLive({ ...snap, pauseWindows: { missing: true } }), "p-wsc-now", { inner: answerHtml(answer, 200, "fleet-resume, many queues") });
   },
   // SignIn: why the last session ended, each reason; each refusal, and one no notice names (the server's sentence, as
   // the script sets it); the console out of reach.

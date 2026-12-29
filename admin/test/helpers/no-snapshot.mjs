@@ -13,7 +13,7 @@
  * importing that helper would start the test runner. Loading this module writes nothing.
  *
  * TWO FIELDS ARE STILL NOT THE READER'S (`asPinned`), because three goldens drawn from these files were pinned on
- * views written out by hand and are kept byte for byte: `config-no-snapshot` for both roles and `triggers-no-snapshot`.
+ * views written out by hand and are kept byte for byte: `defaults-no-snapshot` for both roles and `triggers-no-snapshot`.
  *   - `triggers.path`. The reader's triggers view carries no path (its settings view does). A console draws the
  *     triggers file's place from `configLocations`, which those draws do not wire, so without the path the line under
  *     the title would read "triggers file unavailable".

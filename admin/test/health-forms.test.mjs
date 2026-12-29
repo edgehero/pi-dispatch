@@ -9,7 +9,7 @@ import { HEALTH_FORM_FIELDS, healthFormValues, healthFromForm } from "../src/hea
 import { planAutomationDelete } from "../src/automation-delete.mjs";
 import { declaredProbes, makeHealthReads } from "../src/health-view.mjs";
 import { watchFormValues, watchFromForm } from "../src/watch-learn-forms.mjs";
-import { watchSources } from "../src/console/watch.mjs";
+import { watchRulesCalm } from "../src/console/panels/watch-calm.mjs";
 import { ACTION_AGENT_POLICIES } from "../src/action-policy.mjs";
 import { triggerEntryDigest as digestOf } from "../src/trigger-edit-core.mjs";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
@@ -169,7 +169,7 @@ test("the reader: a probe's path for an operator alone, the machines that declar
 });
 
 test("Watch says a health source is measured here, never that its file entry is gone or that it is signed", () => {
-  const html = String(watchSources({ now: 0, data: { watch: { rules: [], sources: [{ id: "web-health", project: "web", health: { everyMinutes: 60, targets: 1 } }], findings: [] } } }));
+  const html = String(watchRulesCalm({ now: 0, data: { watch: { rules: [], sources: [{ id: "web-health", project: "web", health: { everyMinutes: 60, targets: 1 } }], findings: [] } } }));
   assert.match(html, /measured here, 1 target every 60 minutes/);
   assert.doesNotMatch(html, /not in the triggers file|signed with/);
 });

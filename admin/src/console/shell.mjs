@@ -501,6 +501,9 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   } else if (name === "models-edit") {
     // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEdit card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);
+  } else if (name === "watch-board" || name === "dispatchers") {
+    // Issue #1711: a rule's board and a dispatcher stand under Watch, by their own names.
+    parts.push(html`<a href="${PAGES.watch.path}">${PAGES.watch.title}</a>`, html`<span aria-current="page">${heading}</span>`);
   } else if (name === "task-new" && query?.goal === true) {
     // Issue #1310: a goal is New task's second tab, as the WorkGoalTasksCalm card's crumbs say it.
     parts.push(html`<a href="${PAGES["task-new"].path}">${PAGES["task-new"].title}</a>`, html`<span aria-current="page">A goal</span>`);
@@ -535,7 +538,7 @@ function tabbarHtml({ here, role, chat }) {
 }
 /** The sections with a tab of their own; the menu has the others. */
 /** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
-export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new"]);
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "secrets", "devices", "updates", "audit", "settings-defaults"]);
 
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 

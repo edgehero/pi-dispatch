@@ -293,10 +293,11 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     assert.equal(fixture.document().triggers[0].run.flow, "review");
     stage = "viewer invitation private result";
     // Issue #1293: made on Access (`p-dev-invite`), under the same grant and the same private result.
-    await navigate("/settings/access");
     for (const width of [375, 1440]) {
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
-      await navigate("/settings/access");
+      // By way of another page: from this address to itself a browser goes to the fragment and loads nothing.
+      await navigate("/setup");
+      await navigate("/settings/access#p-dev-invite");
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true, `Access with its invitation fits at ${width}`);
       assert.deepEqual(await evaluate("window.__setupCsp"), [], "Access paints under the production policy");
       await capture(`access-invite-${width}`);
@@ -322,7 +323,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await tab.send("Page.navigate", { url: href });
     // This browser is still signed in as the operator, so a spent link says that rather than asking for a new one (#849).
     await until("document.body.innerText.includes('You are already signed in')");
-    await navigate("/settings/access");
+    await navigate("/settings/access#p-dev-invite");
     await until("document.querySelector('#p-dev-invite [data-action=setup-viewer-add] fieldset')&&!document.querySelector('#p-dev-invite [data-action=setup-viewer-add] fieldset').disabled");
     await type('#p-dev-invite [data-action="setup-viewer-add"] input[name=name]', "next-viewer");
     await click('[data-action="setup-viewer-add"] button[type=submit]');
