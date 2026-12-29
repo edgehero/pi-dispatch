@@ -259,6 +259,7 @@ import { itemParts } from "./panels/tasks.mjs";
 import { boardGoals, calmBoard, calmTools, needOfOpen, taskBeside, taskViews } from "./panels/tasks-calm.mjs";
 import { homeLine, newTaskNext, newTaskPage, newTaskTabs } from "./panels/new-task.mjs";
 import { planDraftPanel } from "./panels/plan-draft.mjs";
+import { withStepsAsked } from "../steps-draft-view.mjs";
 import { taskDraftPanel } from "./panels/task-draft.mjs";
 import { draftOnFolder } from "../task-draft-view.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsPanel, needsReads, needsRest } from "./panels/needs.mjs";
@@ -3560,6 +3561,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1571: and what has to be over before it can be answered, for a form is drawn of it.
     if (formsDrawn(who) && typeof deps.fleet.answerFirst === "function" && data.question?.question?.state === "open") data.answerFirst = await askedOr(() => deps.fleet.answerFirst(asked.id), null);
   };
+  /** The generation of an open question as this load's snapshot shows it, which an act on the page names (issue #1743: where pi's new steps stand). */
+  const askedGeneration = (id) => (Array.isArray(data.snapshot?.parked) ? data.snapshot.parked : []).find((p) => p?.question?.id === id)?.question.generation ?? null;
   /**
    * The words of `ids`' open requests as this load may hold them (issue #1356), and whether the files their images show are
    * still kept (issue #1405), asked of `parked`'s runs alone, once the words say which runs kept them. A read-only console
@@ -3569,7 +3572,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   const requestWordsRead = async (ids, parked) => {
     const read = await askedOr(() => deps.fleet.requestTexts(ids), { unreachable: true });
     const got = read?.texts && !imagesLoad(who) ? { ...read, texts: withoutImages(read.texts) } : read;
-    data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got;
+    data.requestTexts = who?.readOnly === true && got?.texts ? { texts: withoutChoices(got.texts) } : got?.texts && who?.chat !== true ? { ...got, texts: await withStepsAsked(got.texts, askedGeneration, deps.stepsDrafts) } : got;
     const runs = needsYouImageRuns({ parked }, got?.texts ?? null);
     if (runs.length > 0 && typeof deps.fleet.requestImages === "function") data.requestImages = await askedOr(() => deps.fleet.requestImages(runs, { within, ask: who?.live !== true }), {});
   };
@@ -3793,7 +3796,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // A read-only console keeps the ask and none of its choices (REQ-CONSOLE-SECURITY (l)): since issue #1495 an automation's request
     // comes with its words, so its choices' effects and pi's suggestion among them are dropped here too.
     const asked = (w) => (w?.request ? { ...w, request: Object.fromEntries(Object.entries(w.request).filter(([k]) => k !== "effects" && k !== "recommendation")) } : w);
-    data.questionChoices = asksOnly && got?.words ? { choices: {}, words: Object.fromEntries(Object.entries(got.words).map(([id, w]) => [id, asked(w)])) } : got;
+    data.questionChoices = asksOnly && got?.words ? { choices: {}, words: Object.fromEntries(Object.entries(got.words).map(([id, w]) => [id, asked(w)])) } : got?.words && who?.chat !== true ? { ...got, words: await withStepsAsked(got.words, askedGeneration, deps.stepsDrafts) } : got;
   };
   const approvalChoicesRead = async () => {
     // Issue #1238: the named choices of the parked approvals a page draws an approval form for (the fleet chat's rows, or the run

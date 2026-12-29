@@ -140,6 +140,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "task-draft-stop": rule("person", "A person stops the draft they asked for, on New task."),
   "plan-draft": rule("person", "A draft of a goal's tasks sends a person's goal to a model and costs money; only a person asks for one, on New task."),
   "plan-draft-stop": rule("person", "A person stops the draft of a goal's tasks they asked for, on New task."),
+  "steps-draft": rule("person", "New steps for a To do send its request to a model and cost money; only a person asks for them, beside the step."),
+  "steps-draft-stop": rule("person", "A person stops pi writing the steps they asked for, beside the step."),
   // Issue #1310: a goal opens issues recorded as the person's and places them as their moves, and its later items enter Now as their
   // placement, so only a person confirms one: at New task, or on the fleet chat's card, in their own session with the very body
   // the card binds. Closing a plan only stops what would still move by itself. A refused task is tried again by the person.

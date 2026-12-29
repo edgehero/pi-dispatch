@@ -62,6 +62,7 @@ import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost"
 import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
 import { planDraftWeighed } from "../plan-draft-view.mjs";
 import { goalsDraftWeighed } from "../goals-draft-view.mjs";
+import { stepsTermsOf } from "../steps-draft-view.mjs";
 import { draftTermsOf, goalsTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePassedService } from "../needs-passed.mjs";
 import { makePinsService } from "../pins-view.mjs";
@@ -1338,6 +1339,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       projectProgress: fleet.projectProgress,
       // And pi's proposal of its parts, with what one is made with here (parts-draft-view.mjs).
       partsDrafts: { latest: (project) => fleet.partsDrafts.latest(project), terms: (project) => { const terms = draftTerms(); return { ...terms, needsMicros: partsDraftNot(project) === "forge" ? null : draftNeeds(terms, partsDraftWeighed(project)) }; } },
+      // Issue #1743: where pi's new steps of a To do stand, with what they may cost here (steps-draft-view.mjs).
+      stepsDrafts: { latest: (at) => fleet.stepsDrafts.latest(at), terms: () => stepsTermsOf(draftSettings()) },
       // Issue #1674: pi's look at the goals, with what one is made with here (goals-draft-view.mjs).
       goalsDrafts: { page: () => fleet.goalsDrafts.page(), terms: () => { const terms = goalsTerms(); return { ...terms, needsMicros: draftNeeds(terms, goalsDraftWeighed()) }; } },
       learned: async ({ project = null } = {}) => {
@@ -1505,6 +1508,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     taskDrafts: fleet.taskDrafts,
     partsDrafts: fleet.partsDrafts,
     planDrafts: fleet.planDrafts,
+    stepsDrafts: { ...fleet.stepsDrafts, terms: () => stepsTermsOf(draftSettings()) },
     goalsDrafts: fleet.goalsDrafts,
     folderTasks: fleet.folderTasks,
     zeroTouch,

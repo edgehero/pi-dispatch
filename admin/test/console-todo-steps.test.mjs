@@ -187,3 +187,31 @@ test("a page drawn with every step ticked has Done picked, and one with a step l
   assert.deepEqual(await picked([{ step: 1, at: 1, by: "ops" }, { step: 2, at: 1, by: "ops" }]), ["_done"]);
   assert.deepEqual(await picked([{ step: 1, at: 1, by: "ops" }]), []);
 });
+
+test("a step that only names another place has a button to it, and one button for all of them that asks pi for the steps, or where that stands", () => {
+  const POINTS = ["Run the command from docs/live-test.md", "Do what this issue says", "Say when it is done"];
+  const older = record(POINTS, { version: 3 });
+  const draw = (asking, opts = {}) => parseDocument(`<!doctype html><html><head></head><body><main id="main">${String(todoStepsInner({ id: TODO_ID, generation: 4 }, { ...questionTodoOf(older), ...(asking === undefined ? {} : { asking }) }, { now: TASKS_NOW, act: true, ...opts }))}</main></body></html>`);
+  const ask = (doc) => doc.querySelectorAll('form[data-action="steps-draft"]');
+  const none = { capMicros: 200_000, draft: null };
+  const doc = draw(none);
+  assert.equal(ask(doc).length, 1, "one press is for all of them");
+  assert.equal(rows(doc)[0].querySelectorAll('form[data-action="steps-draft"]').length, 1);
+  assert.match(textOf(rows(doc)[0]), /Open docs\/live-test\.md.*Ask pi for the steps$/);
+  assert.deepEqual([...ask(doc)[0].querySelectorAll("input")].map((el) => [el.getAttribute("name"), el.getAttribute("value")]), [["questionId", TODO_ID], ["generation", "4"]]);
+  for (const [why, got] of [["nobody who may ask", draw(none, { act: false })], ["a load that read none", draw(undefined)], ["turned off here", draw({ capMicros: 0, draft: null })], ["unread", draw({ unread: true })]]) assert.equal(ask(got).length, 0, why);
+  assert.match(textOf(rows(draw({ unread: true }))[0]), /could not be read/);
+  const d = { id: "a".repeat(16), provider: "anthropic", model: "claude-x", capMicros: 200_000, host: "mini1" };
+  const row = (draft) => { const at = draw({ capMicros: 200_000, draft: { ...d, ...draft } }); return [textOf(rows(at)[0]), ask(at)[0]?.querySelector('input[name="again"]')?.getAttribute("value") ?? null, at.querySelectorAll('form[data-action="steps-draft-stop"]').length]; };
+  assert.deepEqual(row({ state: "drafted" }).slice(1), [null, 0], "its new steps are on their way to this page");
+  for (const [state, re] of [["pending", /within 10 minutes, or nothing is spent/], ["running", /takes about a minute/]]) { const [text, again, stop] = row({ state }); assert.match(text, re); assert.deepEqual([again, stop], [null, 1]); }
+  for (const [draft, re] of [
+    [{ state: "failed", why: "no-draft", costMicros: 12_000 }, /does not say how to do this\. It cost \$0\.012\./], [{ state: "failed", why: "repository", costMicros: 0 }, /mini1 could read neither the file nor the issue\. Look at Connections\. Nothing was spent\./],
+    [{ state: "expired" }, /No machine took it in time\. Nothing was spent\./], [{ state: "lost" }, /ended before it was done\. Its whole cap, \$0\.20, counts as spent\./], [{ state: "stopped", costMicros: 0 }, /It was stopped\./],
+    [{ state: "failed", why: "cap", costMicros: 0 }, /had no room for it with anthropic\/claude-x/], [{ state: "failed", why: "image", costMicros: 0 }, /too old for this/], [{ state: "failed", why: "changed", costMicros: 0 }, /changed after you asked/],
+    [{ state: "failed", why: "bound" }, /billed more/], [{ state: "failed", why: "budget", costMicros: 0 }, /A limit/], [{ state: "failed", why: "model", costMicros: 0 }, /may not be used on mini1/],
+  ]) { const [text, again, stop] = row(draft); assert.match(text, re); assert.deepEqual([again, stop], [d.id, 0], "who saw it end may ask again"); }
+  // One whose command held a secret can be asked for too, and one that says what to do cannot.
+  const lost = questionTodoOf(record([{ do: "Copy the values", where: TERM, command: "x [redacted]", lost: "command" }]));
+  assert.match(String(todoStepsInner({ id: TODO_ID, generation: 1 }, { ...lost, asking: none }, { now: TASKS_NOW, act: true })), /data-action="steps-draft"/);
+});

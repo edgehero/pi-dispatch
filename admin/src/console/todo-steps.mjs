@@ -17,7 +17,9 @@
  * EVERY ADDRESS IS JUDGED HERE AGAIN: https with no user in it, in the form the browser writes it back, with its host beside the button
  * unless it is the forge the request came from. Mail opens in the person's own program and only for what reads as an address of mail.
  */
+import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { requestCommandPlaces, requestStepPoints } from "@edgehero/pi-dispatch/request-contract";
+import { STEPS_DRAFT_WAIT_MS, stepsWanted } from "@edgehero/pi-dispatch/steps-draft";
 import { todoWhereText } from "@edgehero/pi-dispatch/question-todo";
 import { artifactFileHref } from "../artifact-links.mjs";
 import { forgeFileLinkOf, forgeRepositoryLinkOf } from "../read-model.mjs";
@@ -27,6 +29,12 @@ import { timeHtml } from "./when.mjs";
 
 /** The words a step is drawn in, for the ledgers and the tests. */
 export const STEP_WORDS = Object.freeze({
+  ask: "Ask pi for the steps",
+  askAgain: "Ask pi again",
+  askStop: "Stop it",
+  askWaits: "pi writes the steps here. A machine takes it",
+  askRuns: "pi writes the steps here now. It takes about a minute.",
+  askUnread: "Whether pi was asked for the steps could not be read. Load the page again.",
   command: "The command",
   copy: "Copy",
   secret: "[a secret was here]",
@@ -159,10 +167,50 @@ export function stepPointsAt(step, stands, env) {
   return { ...points, href };
 }
 
+/** Why pi came back without steps, by the closed words of `STEPS_DRAFT_WHY`, and what it cost. */
+function notWritten(d) {
+  const model = `${d.provider}/${d.model}`;
+  const why = {
+    cap: `What it may spend, $${formatMicros(d.capMicros)}, had no room for it with ${model}.`,
+    bound: `${model} was billed more for one call than it was weighed at, so nothing of it is used.`,
+    budget: "A limit of the deployment or of the project is reached.",
+    model: `${model} may not be used on ${d.host ?? "its machine"}, or did not let it in. Look at Connections.`,
+    image: `The job image on ${d.host ?? "the machine that took it"} is too old for this. Rebuild it.`,
+    repository: `${d.host ?? "The machine that took it"} could read neither the file nor the issue. Look at Connections.`,
+    changed: "The request changed after you asked.",
+    "no-draft": "What it read does not say how to do this.",
+  }[d.why] ?? (d.state === "expired" ? "No machine took it in time." : d.state === "stopped" || d.reason === "operator-cancel" ? "It was stopped." : "It ended before it was done.");
+  return `pi wrote no steps. ${why} ${d.state === "expired" || d.costMicros === 0 ? "Nothing was spent." : Number.isSafeInteger(d.costMicros) ? `It cost $${formatMicros(d.costMicros)}.` : `Its whole cap, $${formatMicros(d.capMicros)}, counts as spent.`}`;
+}
+/**
+ * Ask pi for the steps, for the first step that holds nothing to do: the button, or where the last ask stands. One press is for all of them, so
+ * no other step has it. `todo.asking` is what the load read (`stepsAskedOf`), which is there for an operator alone. `{ said, button }`, each where there is one.
+ */
+function askHtml(question, { asking }, act) {
+  if (!act || asking === undefined) return {};
+  if (asking.unread) return { said: html`<p class="do-f">${STEP_WORDS.askUnread}</p>` };
+  const d = asking.draft;
+  const ask = (label, again) => (Number.isSafeInteger(asking.capMicros) && asking.capMicros > 0 ? ui.actForm({ action: "steps-draft", hidden: [["questionId", question.id], ["generation", String(question.generation), "int"], ...(again === null ? [] : [["again", again]])], label, kind: ["sm"], icon: "comment" }) : null);
+  if (d === null) return { button: ask(STEP_WORDS.ask, null) };
+  if (d.state === "pending" || d.state === "running") {
+    const said = d.state === "running" ? STEP_WORDS.askRuns : `${STEP_WORDS.askWaits} within ${STEPS_DRAFT_WAIT_MS / 60_000} minutes, or nothing is spent.`;
+    return { said: html`<p class="do-f" role="status">${said}</p>`, button: ui.actForm({ action: "steps-draft-stop", hidden: [["draft", d.id]], label: STEP_WORDS.askStop, kind: ["sm", "ghost"] }) };
+  }
+  // Written, and the request still asks what it asked: its new steps are on their way to this page.
+  if (d.state === "drafted") return {};
+  return { said: html`<p class="do-f">${notWritten(d)}</p>`, button: ask(STEP_WORDS.askAgain, d.id) };
+}
+
+/** For a step that holds nothing to do: the button to the place it names, beside the one that asks pi for the steps. */
+function elsewhereHtml(step, points, { said = null, button: asks = null }, forgeHost) {
+  const url = step.done || points === null || points.href === null ? null : new URL(points.href);
+  if (url === null && said === null && asks === null) return null;
+  const open = url === null ? null : html`${ui.outLink({ href: points.href, label: points.kind === "file" ? `Open ${points.text}` : "Open that page", btn: ["sm"], icon: "globe" })}${points.kind === "address" && url.host !== forgeHost ? html`<span class="ny__host">${url.host}</span>` : null}`;
+  return html`${said}${open === null && asks === null ? null : html`<div class="tk__acts">${open}${asks}</div>`}`;
+}
+
 /** Whether every step is ticked, or was over already: Done is what a person says next. */
 export const todoAllDone = (todo) => Array.isArray(todo?.steps) && todo.steps.length > 0 && todo.steps.every((step) => step.done === true);
-/** Whether any step names another place in place of saying what to do, so that pi can be asked for the steps themselves. */
-export const todoPointsAway = (todo) => Array.isArray(todo?.steps) && todo.steps.some((step) => step.done !== true && step.where === undefined && requestStepPoints({ do: step.text }) !== null);
 /** Whether a step that is still to do needs a computer. */
 export const todoNeedsComputer = (todo) => Array.isArray(todo?.steps) && todo.steps.some((step) => step.done !== true && step.where?.kind === "computer");
 
@@ -179,6 +227,7 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
   const said = `${steps.filter((step) => step.done).length} of ${steps.length} done`;
   const idsOf = (n) => html`<input type="hidden" name="questionId" value="${question.id}"><input type="hidden" name="generation" value="${String(question.generation)}" data-type="int"><input type="hidden" name="steps" value="${String(n)}" data-type="int">`;
   const shown = new Map();
+  const [firstWanted] = stepsWanted(todo);
   const row = (step, i) => {
     const n = i + 1;
     // A step after one that was over already: nobody has to do it, and it has no box, since the one that ended it takes it back.
@@ -202,7 +251,7 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
       step.parts === undefined ? null : html`<ol class="rq-ol">${step.parts.map((part) => html`<li>${codeOf(part)}</li>`)}</ol>`,
       step.value === undefined ? null : html`<label class="field do-v"><span class="field__l">${step.value.label}</span><input class="input" type="text" data-do-value="${step.value.name}" autocomplete="off" spellcheck="false" maxlength="300"></label>`,
       note === "" ? null : html`<p class="do-n">${codeOf(note)}</p>`,
-      points === null || points.href === null || step.done ? null : html`<div class="tk__acts">${ui.outLink({ href: points.href, label: points.kind === "file" ? `Open ${points.text}` : "Open that page", btn: ["sm"], icon: "globe" })}${points.kind === "address" && new URL(points.href).host !== forgeHost ? html`<span class="ny__host">${new URL(points.href).host}</span>` : null}</div>`,
+      elsewhereHtml(step, points, n === firstWanted ? askHtml(question, todo, act) : {}, forgeHost),
       step.over === undefined || step.done || !act ? null : html`<form class="act tk__acts" data-action="todo-tick" data-tick data-do-over autocomplete="off">${idsOf(n)}<input type="hidden" name="over" value="true" data-type="json"><button class="btn btn--sm" type="button" data-answerer-control disabled>${ui.icon("done", { size: "sm" })}<span>${step.over}</span></button></form>`,
     ].filter((part) => part !== null);
     if (step.value !== undefined) shown.set(step.value.name, { n, label: step.value.label });

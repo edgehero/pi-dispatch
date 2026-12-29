@@ -42,7 +42,7 @@ import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { RUN_ASKS_TEXT, makeQuestionPauseStore, runAsks } from "@edgehero/pi-dispatch/question-pause";
 import { requestStepDo } from "@edgehero/pi-dispatch/request-contract";
-import { askStands, goesOnFrom, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { askStands, goesOnFrom, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf, stepsStand } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
@@ -3220,6 +3220,21 @@ async function openTodo({ redis, id, generation, now, timeoutMs }) {
   return { record };
 }
 
+/** Issue #1743: why a tick from a page drawn before pi wrote the steps anew does nothing: other steps have those numbers now. */
+const STEPS_ANEW = "pi wrote its steps anew since the page was drawn; reload it and tick the step there. Nothing was changed";
+
+/** The same for a press that is planned elsewhere (`steps-draft-actions.mjs`, issue #1743), over a client of its own: `{ record }` or `{ refusal }`, never thrown. */
+export async function readOpenTodo({ url, id, generation, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 }) {
+  const redis = boundedClient(redisFn, url);
+  try {
+    return await openTodo({ redis, id, generation, now, timeoutMs });
+  } catch {
+    return { refusal: QUESTION_UNREAD };
+  } finally {
+    dropClient(redis);
+  }
+}
+
 /**
  * Read a To do's record again at confirm (issue #1490): `{ record }` where it still stands at `generation` (carrying any newer
  * `generation` and `same` pi published meanwhile), `{ invalid }` where it moved, closed or was reported already, or `{}` where
@@ -3428,6 +3443,8 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const resident = record.mode === "page" ? record.resident : null;
     const base = { kind: `todo-${change}`, change, id, generation, forge: record.kind, target: resident === null ? targetFor(record.kind, record) : null, ...(resident !== null ? { resident } : {}), askedRunId: record.askedRunId };
     if (change === "tick") {
+      // Issue #1743: pi wrote its steps anew since the page was drawn, so its numbers are other steps'.
+      if (!stepsStand(record, generation)) return { refusal: askStands(record, generation) ? STEPS_ANEW : TODO_REFUSED["question-stale"] };
       const listed = Array.isArray(steps) ? [...new Set(steps)] : [];
       if (listed.length === 0 || listed.some((s) => !Number.isSafeInteger(s) || s < 1) || typeof done !== "boolean" || typeof over !== "boolean" || (over && (!done || listed.length !== 1))) return { refusal: TODO_REFUSED["tick-invalid"] };
       const all = record.todo?.steps ?? [];

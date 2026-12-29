@@ -987,6 +987,12 @@ export function assertOwnReferences(key, html) {
     const own = /^#([a-z][a-z0-9-]*)$/.exec(ref);
     if (own) assert.ok(ids.has(own[1]), `${key}: ${ref} names an element this page holds`);
     else if (/^\/(?![/\\])/.test(ref)) continue;
+    else if (ref.startsWith("mailto:")) {
+      // Issue #1743: a To do's message opens in the person's own mail. A link they press, whose words are all encoded, and no other element's.
+      assert.equal(attr, "href", `${key}: a mail address belongs only to a link`);
+      assert.match(tag, /^<a [^>]*href="mailto:/, `${key}: a mail address belongs only to a link`);
+      assert.match(ref, /^mailto:[A-Za-z0-9%@.,_~!'()*-]+\?(?:[a-z]+=[A-Za-z0-9%._~!'()*-]*(?:&|&amp;)?)+$/, `${key}: every word of a mail link is encoded`);
+    }
     else if (ref.startsWith("pi-dispatch-open:")) {
       assert.equal(attr, "href", `${key}: opener schemes belong only to anchor links`);
       assert.match(tag, /^<a [^>]*href="[^"]+" rel="noreferrer noopener" target="_blank">$/, `${key}: opener anchor uses the protected outbound shape`);

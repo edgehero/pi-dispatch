@@ -136,6 +136,8 @@ import { GOALS_DRAFT_ACTIONS, GOALS_DRAFT_ACTION_NAMES, goalsDraftWriteRules } f
 import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "./goal-place.mjs";
 import { PARTS_DRAFT_ACTIONS, PARTS_DRAFT_ACTION_NAMES, partsDraftWriteRules } from "./parts-draft-actions.mjs";
 import { PLAN_DRAFT_ACTIONS, PLAN_DRAFT_ACTION_NAMES, planDraftWriteRules } from "./plan-draft-actions.mjs";
+import { STEPS_DRAFT_ACTIONS, STEPS_DRAFT_ACTION_NAMES, stepsDraftWriteRules } from "./steps-draft-actions.mjs";
+import { stepsAskable, stepsAskedOf } from "../steps-draft-view.mjs";
 import { PART_ACTION_NAMES, PART_WRITE_RULES, partActions } from "./project-part-actions.mjs";
 import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
 import { PAUSE_ACTIONS, PAUSE_ACTION_NAMES, PAUSE_WRITE_RULES } from "./pause-actions.mjs";
@@ -1917,9 +1919,11 @@ function fieldText(v) {
  * back, so the page confirms its own preview, the confirm answers the steps as they now stand (`stepsHtml`), and no banner is kept for
  * the next page (`inPlace`): the box says what was done. A day, and taking one back, move the task to another lane, so they preview.
  */
-const stepsHtmlOf = ({ id, generation, resident = null }, todo, ctx) => {
+const stepsHtmlOf = async ({ id, generation, resident = null }, todo, ctx) => {
+  // Issue #1743: and where pi's new steps stand, which the part it fills again had too.
+  const asked = stepsAskable(todo) && typeof ctx.a.stepsDrafts?.terms === "function" ? { ...todo, asking: await stepsAskedOf({ id, generation }, ctx.a.stepsDrafts) } : todo;
   // Issue #1462: an always-on automation's steps are credited to it, as its page drew them.
-  const steps = (full) => String(todoStepsInner({ id, generation }, todo, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full, author: typeof resident === "string" ? resident : null, env: ctx.a.env ?? {} }) ?? "");
+  const steps = (full) => String(todoStepsInner({ id, generation }, asked, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full, author: typeof resident === "string" ? resident : null, env: ctx.a.env ?? {} }) ?? "");
   return { row: steps(false), full: steps(true) };
 };
 /** What a hold's lines call its end: a day, or the time somebody asked for (issue #1743). */
@@ -1966,7 +1970,7 @@ const todoChange = (name, change, read, words) => ({
   async preview(body, ctx) {
     const said = await ctx.a.rm.planTodoChange({ url: ctx.a.paths.valkeyUrl, id: str(body, "questionId", { required: true, max: 64 }), generation: Number(body.generation), change, ...read(body), now: ctx.now });
     // A step that is already as it was asked, which somebody else pressed meanwhile: nothing to change, and the steps as they now stand.
-    if (said?.unchanged !== undefined && said.todo) return { unchanged: String(said.unchanged), extra: { stepsHtml: stepsHtmlOf(said, said.todo, ctx) } };
+    if (said?.unchanged !== undefined && said.todo) return { unchanged: String(said.unchanged), extra: { stepsHtml: await stepsHtmlOf(said, said.todo, ctx) } };
     const got = planned(said);
     if (!got.plan) return got;
     return { target: got.plan.id, payload: { plan: got.plan }, summary: [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`], ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
@@ -1974,7 +1978,7 @@ const todoChange = (name, change, read, words) => ({
   async apply(entry, ctx) {
     const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now });
     // A tick says which steps it changed, which its Undo takes back and no other, and the steps as every operator now reads them.
-    return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed, ...(res.todo ? { stepsHtml: stepsHtmlOf(entry.payload.plan, res.todo, ctx) } : {}) } : {});
+    return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed, ...(res.todo ? { stepsHtml: await stepsHtmlOf(entry.payload.plan, res.todo, ctx) } : {}) } : {});
   },
 });
 
@@ -4479,6 +4483,7 @@ const WRITE_RULES = {
   ...PART_WRITE_RULES,
   ...partsDraftWriteRules(paidLabel),
   ...planDraftWriteRules(paidLabel),
+  ...stepsDraftWriteRules(paidLabel),
   ...goalsDraftWriteRules(paidLabel),
   // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
   "project-delete": { fields: ["id"], danger: false, undo: say(DELETED), inverse: none, confirmLabel: optOutEndLabel((out) => `Delete project ${out.plan?.deleted}`, "Delete it"), done: (out) => `Deleted project ${out.plan.deleted}` },
@@ -5173,7 +5178,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...STEPS_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -5218,7 +5223,7 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1683: nor a change of a shared pool, which moves the models of every automation that draws from it.
 // Issue #1674: nor a look at the goals by pi, an answer to what it proposed, or what it may do alone.
 // A dispatcher's switch, its marks and its proposals (issue #1268) are a person's judgment of what a model asked for, so no page a job wrote may ask for one.
-export const PAGE_UNASKABLE = Object.freeze(["model-pool-edit", "dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, ...PLAN_DRAFT_ACTION_NAMES, ...GOALS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, PASS_ACTION, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["model-pool-edit", "dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, ...PLAN_DRAFT_ACTION_NAMES, ...STEPS_DRAFT_ACTION_NAMES, ...GOALS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, PASS_ACTION, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */

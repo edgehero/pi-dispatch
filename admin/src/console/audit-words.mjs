@@ -209,6 +209,8 @@ plan-create: made a plan
 plan-credit-use: changed whether an automation uses a plan's credit
 plan-draft: let pi draft a goal's tasks
 plan-draft-stop: stopped a draft of a goal's tasks
+steps-draft: asked pi for the steps of a To do
+steps-draft-stop: stopped pi writing the steps of a To do
 plan-remove: removed a plan
 plan-save: saved a plan
 plan-task-again: opened a task of a plan again
