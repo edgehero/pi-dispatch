@@ -20,6 +20,7 @@
  * `unsure` where it did not answer the write itself, which may stand, or where what was asked for stands and no look may come. A module of its own, light enough for the console's
  * bundle: the part that acts carries the forge reads and the queue.
  */
+import { leftBehind } from "./bullmq-internals.mjs";
 import { jobStateNow } from "./host-lost.mjs";
 import { TASK_ENDED, TASK_ENDS, TASK_END_ROUNDS, followUpsOf, lastFollowUpEnded, mayEndTask, roundToCome, stateFollowedAgain } from "./follow-up.mjs";
 import { parseUsdMicros } from "./money.mjs";
@@ -108,7 +109,7 @@ export async function lastFollowUpNow({ record, queues, whole = true }) {
 		const id = n === 0 ? jobId : recoveryJobId(jobId, n);
 		for (const queue of id === null ? [] : queues) {
 			const job = await queue.getJob(id);
-			if (!job) continue;
+			if (!job || leftBehind(job)) continue;
 			const { flow, trigger, maxCostUsd, recover } = job.data ?? {};
 			const state = JOB_NOW[await jobStateNow(queue, job)] ?? "done";
 			if (state === "done" && !whole && recover === true && n < RECOVERY_CAP) return { state: null };

@@ -428,10 +428,10 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  */
 const SLOT_LISTS = Object.freeze({
   tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows"],
-  li: ["p-wecc-never", "p-wfc-state", "p-wac-look", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wrmc-all", "p-wse-notify", "p-wup-after", "p-wv-proposed"],
+  li: ["p-wecc-never", "p-wfc-state", "p-wac-look", "p-whc-look", "p-whc-probes", "p-whc-week-open", "p-whsc-f12", "p-wm2-plans", "p-wrmc-all", "p-wse-notify", "p-wupc-left", "p-wv-proposed"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;
-const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<\/main>|$)/g)];
+const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<div id="confirm-slot"|<\/main>|$)/g)];
 
 test("every row of a list where something can wait for a person starts with the status slot, over every golden", () => {
   const seen = new Set();

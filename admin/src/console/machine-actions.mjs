@@ -7,7 +7,8 @@
  *   host-rename         the machine takes another name (a danger confirm)
  *   host-name           this console's own machine, which has no name yet, keeps the one it goes by (its setup child writes it)
  *   host-retire         the machine leaves the fleet for good (a danger confirm)
- *   host-retire-gone    the same for a machine that is gone, done by this console without it, only while it has no live row
+ *   host-jobs-move      the jobs in line for a machine, given to the others, while it stays as it is (issue #1715)
+ *   host-retire-gone    the same as host-retire for a machine that is gone, done by this console without it, only while it has no live row
  *   host-image-pull     the official job image of one release
  *   host-proxy-reload   the egress proxy reads its rules and lists again
  *   host-proxy-rules    the rules this release ships, the operator's own lines kept (a danger confirm: it cuts tunnels)
@@ -27,6 +28,7 @@ import { parseModelEndpoints } from "@edgehero/pi-dispatch/model-endpoints";
 import { parsePrivateEndpoints } from "@edgehero/pi-dispatch/private-endpoints";
 import { createHash } from "node:crypto";
 import { MACHINE_LIMITS, RETIRE_JOBS, UPGRADE_VERSION_RE, hostInputOf, machineName, textDigest } from "@edgehero/pi-dispatch/setup-contract";
+import { QUEUE } from "@edgehero/pi-dispatch/queue";
 import { publishRedactor } from "@edgehero/pi-dispatch/doctor-results";
 import { globalTextProblem } from "@edgehero/pi-dispatch/machine-manage";
 import { hostReasonWords } from "./host-actions.mjs";
@@ -46,7 +48,7 @@ export const MACHINE_ACTION_OPS = Object.freeze({
   "host-settings-read": "settings-read", "host-bundle-try": "bundle-try", "host-updates-look": "updates-look", "host-global-read": "global-files", "host-global-write": "global-write",
   "host-endpoint-set": "endpoint-set",
 });
-export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-name", "valkey-listen", "host-retire-gone"]);
+export const MACHINE_ACTION_NAMES = Object.freeze([...Object.keys(MACHINE_ACTION_OPS), "host-name", "valkey-listen", "host-retire-gone", "host-jobs-move"]);
 
 const VENUES = Object.freeze({ local: "Docker", docker: "Docker", podman: "Podman", openshell: "OpenShell", "openshell-bind": "OpenShell (bind)" });
 const venueText = (v) => VENUES[v] ?? v;
@@ -464,6 +466,58 @@ const goneAction = {
   },
 };
 
+/** The queue a job goes to, as a person knows it. */
+const placeText = (to) => (to === QUEUE ? "the shared line" : to.slice(QUEUE.length + 1));
+/** Each job by its id: a person confirms exactly these. */
+const MOVE_IDS = 40;
+const idsText = (ids) => `${ids.slice(0, MOVE_IDS).join(", ")}${ids.length > MOVE_IDS ? ` and ${ids.length - MOVE_IDS} more` : ""}`;
+export function moveLinesOf(host, { goes, stays }) {
+  const by = new Map();
+  for (const { id, to } of goes) by.set(to, [...(by.get(to) ?? []), id]);
+  return [
+    `Move ${plural(goes.length, "job")} that ${goes.length === 1 ? "waits" : "wait"} for ${host}`,
+    ...[...by].map(([to, ids]) => `${ids.length} to ${placeText(to)}: ${idsText(ids)}.`),
+    ...(by.has(QUEUE) ? [`Every machine takes from the shared line, ${host} too while it works.`] : []),
+    "Each keeps its place by its date and its tries. It may start there at once, and spend then, also where the line it was in is paused.",
+    ...(stays.length > 0 ? [`${plural(stays.length, "job")} ${stays.length === 1 ? "stays" : "stay"}, ${idsText(stays)}: only ${host} may run ${stays.length === 1 ? "it" : "them"}. Cancel ${stays.length === 1 ? "it" : "them"}, or let ${stays.length === 1 ? "it" : "them"} run there.`] : []),
+    `What ${host} runs now goes on, and so do its schedules. A job that comes later is placed as before.`,
+    audited("host-jobs-move"),
+  ];
+}
+const MOVE_HELD = Object.freeze({ "machine-changing": "is being renamed or retired, and that settles what waits for it. Nothing was moved.", "fleet-upgrading": "is in a fleet that is being upgraded. Move them once that is over. Nothing was moved." });
+/** `ctx.a.goneMachines`' `waiting(host)` and `give(host, ids)`: the jobs are in Valkey and none has begun, so nothing is asked of the machine. */
+const moveAction = {
+  name: "host-jobs-move", kind: "host-jobs-move", paid: false, bulk: false, needs: ["goneMachines"],
+  async preview(body, ctx) {
+    const host = body.host;
+    if (typeof host !== "string" || !WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name; nothing was changed", status: 400 };
+    let got;
+    try { got = await ctx.a.goneMachines.waiting(host); } catch { return { refusal: `What waits for ${host}, or which machines there are, could not be read. Nothing was moved.`, status: 503 }; }
+    if (got.unknown) return { refusal: `Nothing in this fleet goes by ${host}. Nothing was moved.`, status: 404 };
+    if (got.refused) return { refusal: `${host} ${MOVE_HELD[got.refused]}`, status: 409 };
+    if (got.goes.length === 0) return { unchanged: got.stays.length === 0 ? `No job waits for ${host}.` : `No other machine may run what waits for ${host}.` };
+    const goes = [...got.goes].sort((a, b) => (a.id < b.id ? -1 : 1));
+    return { target: host, payload: { host, goes }, beforeDigest: sha({ host, goes }), afterDigest: sha({ host, moved: goes.length }), summary: moveLinesOf(host, { goes, stays: got.stays }), danger: false };
+  },
+  async apply(entry, ctx) {
+    const { host, goes: read } = entry.payload;
+    let got;
+    try {
+      const fresh = await ctx.a.goneMachines.waiting(host);
+      if (fresh.unknown || fresh.refused) return { invalid: fresh.unknown ? `Nothing in this fleet goes by ${host} any more. Nothing was moved.` : `${host} ${MOVE_HELD[fresh.refused]}` };
+      // What a person read is what goes: another place for one of them is another preview. One that began meanwhile is let go.
+      const to = new Map(read.map((g) => [g.id, g.to]));
+      const goes = fresh.goes.filter(({ id }) => to.has(id));
+      if (goes.length === 0) return { invalid: `None of them waits for ${host} any more. Nothing was moved.` };
+      if (goes.some((g) => g.to !== to.get(g.id))) return { invalid: "The machines changed since the preview, so a job would go somewhere else. Nothing was moved. Preview it again." };
+      got = await ctx.a.goneMachines.give(host, goes.map(({ id }) => id));
+    } catch { return { invalid: `Valkey did not answer while they were moved, so some may have gone. Look at ${host}'s jobs, and preview it again for the rest.`, partial: true }; }
+    if (got.moved.length === 0) return { invalid: `None was moved: ${host} began with them, or each is in line on the other line too.` };
+    if (got.moved.length < read.length) return { invalid: `${got.moved.length} of ${plural(read.length, "job")} moved. The rest had begun on ${host}, or ended, or did not go.`, partial: true };
+    return { ok: true, state: "applied", host };
+  },
+};
+
 /**
  * A machine with no name (PI_WORKER_NAME) goes by its computer's own, and cannot be renamed until it has one. Its own console
  * writes that same name down through the setup child (`--host-setup`): nothing goes by another name after it, so nothing moves.
@@ -533,7 +587,7 @@ const listenAction = {
   },
 };
 
-export const MACHINE_ACTIONS = Object.freeze([...Object.keys(MACHINE_ACTION_OPS).map(machineAction), nameAction, listenAction, goneAction]);
+export const MACHINE_ACTIONS = Object.freeze([...Object.keys(MACHINE_ACTION_OPS).map(machineAction), nameAction, listenAction, goneAction, moveAction]);
 
 const none = () => null;
 const rule = (fields, danger, undo, confirmLabel, done, inverse = none) => ({ fields, danger, undo: typeof undo === "function" ? undo : () => undo, inverse, confirmLabel, done });
@@ -543,6 +597,7 @@ export const MACHINE_WRITE_RULES = Object.freeze({
   "host-name": rule(["host"], false, "Work may wait for the machine by its name, so taking it off is by hand: PI_WORKER_NAME in its .env.", () => "Give it its name", (out) => `${out.target} has its name; restart its worker to use it`),
   "host-retire": rule(["host", "jobs", "deadlineMin"], true, RETIRED, () => "Retire it", (out) => `${out.target} is leaving the fleet: it finishes its jobs first, and Fleet says how it ended`),
   "host-retire-gone": rule(["host", "jobs"], true, RETIRED, () => "Retire it", (out) => `Retired ${out.target}`),
+  "host-jobs-move": rule(["host"], false, "They stay where they went: a job is not sent back.", () => "Move them", (out) => `Moved ${plural(out.payload?.goes?.length ?? 0, "job")} that waited for ${out.target}`),
   "host-image-pull": rule(["host", "release"], false, "Pull the release you had before to go back to its image.", () => "Pull the image", (out) => `${out.target} is pulling the job image of ${out.payload?.input?.release ?? "that release"}; its page says how it ended`),
   "host-proxy-reload": rule(["host"], false, "A reload changes no file, so there is nothing to put back.", () => "Reload the proxy", (out) => `The proxy on ${out.target} read its rules again`),
   "host-proxy-rules": rule(["host"], true, "The old rules stay beside the new ones, in the machine's deployment folder: egress-proxy.conf.bak- and the time.", () => "Take the new rules", (out) => `The proxy on ${out.target} runs this release's rules`),

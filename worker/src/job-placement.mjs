@@ -13,7 +13,7 @@
  * runs once that machine does, and until then the page that shows the start says what it waits for.
  */
 import { forgeDeliveryJobId } from "./job-id.mjs";
-import { capableHosts, jobNeeds, liveHostsSayVenues, loginWishes, routeForgeJob } from "./capabilities.mjs";
+import { capableHosts, jobNeeds, liveHostsSayVenues, loginWishes, routeForgeJob, signInOwner } from "./capabilities.mjs";
 import { isSchedulerJobId } from "./bullmq-internals.mjs";
 import { forgeSpec } from "./forges.mjs";
 import { QUEUE, hostQueueName } from "./queue.mjs";
@@ -43,6 +43,22 @@ export function onlyThere(job, others) {
 	if (data.recovery > 0 || data.parkedReply === true || data.fork !== undefined) return true;
 	const needs = jobNeeds(data);
 	return needs.length > 0 && capableHosts({ hosts: others, needs }).capable.length === 0;
+}
+
+/**
+ * Where a job in line for `host` goes while that machine goes on working (issue #1715): a queue's name, or null where it stays. `hosts` are all
+ * live ones, `host` too where it is. It reads the shared queue as well, so a job it can no longer run is never put there, where it could take the
+ * job back and refuse it: it goes on the queue of one that can. One whose MCP sign-in is kept on `host` stays, since every other would refuse it.
+ */
+export function placeAway({ hosts, host, job }) {
+	const others = hosts.filter((h) => h.name !== host);
+	if (onlyThere(job, others) || signInOwner(hosts, job.data?.mcp) === host) return null;
+	const needs = jobNeeds(job.data);
+	if (needs.length === 0) return QUEUE;
+	const name = routeForgeJob({ hosts, needs, jobId: job.id, mcp: job.data?.mcp, wishes: loginWishes(job.data), but: host });
+	if (name !== null) return hostQueueName(name);
+	const { live, judged, capable } = capableHosts({ hosts, needs });
+	return judged === 0 || capable.length === live ? QUEUE : null;
 }
 
 /** The same for a new task's job, by its kind and fields: the queue the receiver would choose for its label's. */

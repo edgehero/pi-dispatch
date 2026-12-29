@@ -452,7 +452,7 @@ at another daemon is invisible to it, and only the rules above protect it.
 
 ## Kept sandboxes on a machine's page
 
-The console's `/fleet/host?name=<worker-name>` lists that worker's retained workspaces, newest first (up to 32,
+The console's `/fleet/host?name=<worker-name>` lists that worker's retained workspaces under **The rest of it**, Kept sandboxes, newest first (up to 32,
 with the remainder counted), their venue, deadline and pin. The worker refreshes this inventory at most once a
 minute. It is not a live listing of open sandbox shells; `pi-dispatch sandbox --list` on the host answers that.
 

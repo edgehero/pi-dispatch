@@ -65,7 +65,7 @@ export const GONE_SNAPSHOT = () => snapshot({
 /** The same for the other pages' states, without the held job in its line. */
 export const FLEET_CARD_SNAPSHOT = (over = {}) => snapshot({ waiting: waiting([wait()]), ...over });
 
-const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
+const capacity = () => ({ window: { fromMs: NOW - 7 * 24 * HOUR, toMs: NOW, bucketMs: HOUR }, truncated: false, coverage: ["History from the fleet run mirror"], hosts: [{ name: "build3", slots: 3, fromMs: NOW - 6 * 24 * HOUR, truncated: false, facts: { busy: "64%", idle: "36%", missing: "14%", avg: "1.4", peak: 3, slots: 3, full: "21%", wait: "p50 9s, p95 1m (12 runs)", memory: "memory 60% of the 24 GiB budget", cpu: "CPU 58% of the 12 core budget", cpuUsed: "42% of the host's 13 CPUs", projects: ["web 32h", "billing 14h"] }, projectMs: [{ project: "web", runMs: 32 * HOUR }, { project: "billing", runMs: 14 * HOUR }], caveats: ["1 orphaned container counted as busy"], notes: "Jobs only, not a machine utilization measurement", buckets: Array.from({ length: 168 }, (_, i) => ({ fromMs: NOW - (168 - i) * HOUR, coveredMs: i < 24 ? 0 : HOUR, busyMs: i < 24 ? 0 : 35 * MIN, fullMs: i % 9 ? 0 : 10 * MIN, peak: i < 24 ? 0 : 1 + i % 3, avgMilli: i < 24 ? 0 : 500 + i % 4 * 500 })) }] });
 
 /** Issue #1316: build3 is this console's machine here, and its row advertises two probes: one it declares, one its worker has from before. */
 const PROBED = () => snapshot({ doctorSelf: "build3", hostBudgets: [host({ caps: ["b:local", "h:error-rate", "h:old-count"], capsSeen: true })] });
@@ -302,6 +302,17 @@ const states = {
   "host-disk-held-unread.operator": () => draw("host", { machine: { disk: { ...NO_IMAGE_DISK(), volumes: [NO_IMAGE_DISK().volumes[0], { id: "docker", read: false, free: null, total: null }] } }, snap: snapshot({ hostBudgets: [host({ consumerHealth: { state: "healthy", rows: [], hold: { cause: "disk", text: "Docker's disk could not be measured", since: NOW - 20 * MIN } } })] }) }),
   "host-no-release.operator": () => draw("host", { machine: { disk: NO_IMAGE_DISK() }, snap: snapshot({ hostBudgets: [host({ version: null, consumerHealth: { state: "healthy", rows: [], hold: { cause: "disk", text: "Docker's disk could not be measured", since: NOW - 20 * MIN } } })] }) }),
   "host-settings-no-release.operator": () => draw("host-settings", { snap: snapshot({ hostBudgets: [host({ version: null })] }) }),
+  // Issue #1715: the disk's own page, in each case its record can be in.
+  "machine-disk.operator": () => draw("host-disk"),
+  "machine-disk.viewer": () => draw("host-disk", { role: "viewer" }),
+  "machine-disk-full.operator": () => draw("host-disk", { machine: { disk: FULL_DISK() } }),
+  "machine-disk-no-image.operator": () => draw("host-disk", { machine: { disk: NO_IMAGE_DISK() } }),
+  "machine-disk-unread.operator": () => draw("host-disk", { machine: { down: true } }),
+  "machine-disk-unpublished.operator": () => draw("host-disk", { machine: { disk: null } }),
+  "machine-disk-part.operator": () => draw("host-disk", { machine: { disk: DISK({ usage: DISK().usage.map((r) => (r.id === "job-images" ? { ...r, bytes: null, removable: null } : r)) }) } }),
+  "machine-disk-nothing-left.operator": () => draw("host-disk", { machine: { disk: { ...DISK(), state: "nothing-left", usage: DISK().usage.map((r) => ({ ...r, removable: r.removable === null ? null : 0 })) } } }),
+  "machine-disk-off.operator": () => draw("host-disk", { machine: { disk: DISK({ settings: { ...DISK().settings, low: 0, critical: 0 } }) } }),
+  "machine-disk-read-only.operator": () => draw("host-disk", { readOnly: true }),
   "host-disk-unread.operator": () => draw("host", { machine: { down: true } }),
   "host-disk-unpublished.operator": () => draw("host", { machine: { disk: null } }),
   "host-disk-part.operator": () => draw("host", { machine: { disk: DISK({ usage: DISK().usage.map((r) => (r.id === "job-images" ? { ...r, bytes: null, removable: null } : r)) }) } }),
@@ -314,7 +325,7 @@ const states = {
   "host-settings.operator": () => draw("host-settings", { machine: { self: "build3", log: LOG(), images: IMAGES() }, snap: snapshot({ doctorSelf: "build3", hostDescriptions: { build3: "Linux build box in the office" } }), setupGranted: true, sandboxHosts: { build3: { target: "ops@build3", deployment: "/srv/pi", nodePath: "/usr/bin/node", cliPath: "/srv/pi/cli.mjs", shell: "posix" } } }),
   // Issue #1361: the pages that change the fleet itself.
   "host-retire.operator": () => draw("host-retire", { changes: { leaving: bound() }, snap: snapshot({ residents: LIVING(), subscriptionAuth: { state: "ready", partial: false, connections: [{ id: "claude-one", ownerHost: "build3" }] }, hostBudgets: [host({ mcpSignIns: [] }), host({ name: "mini1" })] }) }),
-  "host-retire-free.operator": () => draw("host-retire", { name: "mini1", changes: { valkey: valkeyAt({ self: "build3" }) }, snap: snapshot({ residents: { state: "none", rows: [] }, subscriptionAuth: { state: "ready", partial: false, connections: [] }, hostBudgets: [host(), host({ name: "mini1", sandboxes: [], mcpSignIns: [] })] }) }),
+  "host-retire-free.operator": () => draw("host-retire", { name: "mini1", changes: { valkey: valkeyAt({ self: "build3" }) }, snap: snapshot({ residents: { state: "none", rows: [] }, subscriptionAuth: { state: "ready", partial: false, connections: [] }, hostBudgets: [host(), host({ name: "mini1", jobs: [], sandboxes: [], mcpSignIns: [] })] }) }),
   "host-retire-valkey.operator": () => draw("host-retire", { name: "mini1", changes: {} }),
   "host-retire-changing.operator": () => draw("host-retire", { changes: { leaving: bound({ changing: "retire" }) } }),
   "host-retire-renaming.operator": () => draw("host-retire", { changes: { leaving: bound({ changing: "rename" }) } }),

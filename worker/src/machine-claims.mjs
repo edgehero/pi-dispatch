@@ -43,7 +43,8 @@ export function claimOn(text, from, toOf, hint) {
 		if (!object(v)) return;
 		if (v.queue === from) {
 			v.queue = toOf([v.jobId, v.d, typeof v.id === "string" ? newTaskDeliveryId(v.id) : undefined, hint]);
-			changed = true;
+			// One whose job stays where it is keeps its text, and its generation.
+			if (v.queue !== from) changed = true;
 		}
 		for (const inner of Object.values(v)) walk(inner);
 	};

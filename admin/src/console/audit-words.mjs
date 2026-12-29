@@ -140,6 +140,7 @@ host-image-adopt: chose which images on % may go|chose which images may go
 host-image-list: looked at the images on %|looked at the images of a machine
 host-image-pull: pulled an image on %|pulled an image
 host-import-pi: copied a pi setup to jobs on %|copied a pi setup to jobs
+host-jobs-move: gave the waiting jobs of % to other machines|gave a machine's waiting jobs to others
 host-leftover-remove: removed a leftover on %|removed a leftover
 host-log-read: read the log of %|read the log of a machine
 host-mcp-login: signed in to an MCP server on %|signed in to an MCP server

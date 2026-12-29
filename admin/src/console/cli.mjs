@@ -945,7 +945,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const side = readSideOf({ m, env: shellEnv, dir: config.dir, fs, platform: io.platform ?? process.platform, uid });
     // Issue #1361: the machines that are gone, for their page and their button: none without a Valkey client.
     const agentLimits = m.agentStarts?.makeAgentLimits({ env: shellEnv, dir: () => config.dir, fs, platform: io.platform ?? process.platform, uid }) ?? (() => shellEnv);
-    const makeGone = () => (redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now, valkeyAt: () => m.fleetChangesRead.valkeyAtOf({ readEnv: readHostEnv, self: () => m.readModel.doctorSelfName?.(side.env) ?? null }) }) : null);
+    const makeGone = () => (redis && m.goneMachines ? m.goneMachines.makeGoneMachines({ redis, url: side.paths.valkeyUrl, triggersPath: side.paths.triggersPath, fs, now, moved: (host) => { pageDeps.fleetChanges?.forget(host); hub?.forget?.(); }, valkeyAt: () => m.fleetChangesRead.valkeyAtOf({ readEnv: readHostEnv, self: () => m.readModel.doctorSelfName?.(side.env) ?? null }) }) : null);
     if (side.notice) io.err(`pi-dispatch-console: ${side.notice}`);
     // Read-only (the console never writes through its reader) and at most CONSOLE_ACTIVE_LIMIT active rows per
     // snapshot: a browser is told "and N more", never handed the whole active list. The TUI keeps the defaults.

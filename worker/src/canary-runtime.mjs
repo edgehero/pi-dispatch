@@ -21,6 +21,7 @@ import { CanaryRefusal, canaryDaemonFacts, keptSandbox, limitWords, makeCanaryAd
 import { copySkillTree } from "./copy-tree.mjs";
 import { TRIGGER_SKILLS_SUBDIR } from "./prepare.mjs";
 import { makeRedisClient, parseConnection } from "./connection.mjs";
+import { leftBehind } from "./bullmq-internals.mjs";
 import { makeQueue } from "./queue.mjs";
 import { acquireCanaryLease, canaryQueueNames } from "./canary-lock.mjs";
 import { CANARY_PROVIDER_HOSTS } from "./canary.mjs";
@@ -281,7 +282,7 @@ export async function createCanaryRuntime({ env, options, now = Date.now, execCo
 		/** The data of the job a kept run was, from whichever queue still holds it, or null. */
 		const retainedJob = async (jobId) => {
 			try {
-				for (const queue of queues) { const job = await queue.getJob(jobId); if (job) return job.data ?? null; }
+				for (const queue of queues) { const job = await queue.getJob(jobId); if (job && !leftBehind(job)) return job.data ?? null; }
 				return null;
 			} catch { fail(trying ? "canary cannot check which trigger started the kept runs; check Valkey and run it again" : "canary cannot check which jobs the kept runs were; check Valkey and run it again"); }
 		};

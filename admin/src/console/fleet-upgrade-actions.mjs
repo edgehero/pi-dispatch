@@ -171,8 +171,8 @@ const change = (name, judge) => ({
   },
 });
 
-const stop = change("fleet-upgrade-stop", (r, _host, _ctx, got) => (r.state !== "running" ? { refusal: "It does not run now. Nothing was changed." } : {
-  next: (record) => ({ ...record, state: "stopped", reason: "asked", waits: null }),
+const stop = change("fleet-upgrade-stop", (r, _host, ctx, got) => (r.state !== "running" ? { refusal: "It does not run now. Nothing was changed." } : {
+  next: (record) => ({ ...record, state: "stopped", reason: "asked", waits: null, stoppedAt: nowOf(ctx) }),
   summary: ["Stop the fleet upgrade", ...[waitingWords(got)].filter(Boolean), "No further step is asked. What a machine was asked already goes on there: an install is not cut off half way.", "Every queue stays paused until you go on or end it."],
 }));
 /** What Go on does next: a machine that goes back is finished alone, and else the rest goes to the new release. */
@@ -211,7 +211,7 @@ const go = change("fleet-upgrade-go-on", async (r, _host, ctx, got) => {
   const stops = stillStops(r, await ctx.a.fleetUpgrade.rows().catch(() => null));
   const consoles = consolesLeft(r, ctx.a.fleetUpgrade.self());
   return {
-  next: (record) => (got.stranded ? record : goOn(record, pauses ? { paused } : {})), danger: false,
+  next: (record) => (got.stranded ? record : goOn(record, { now: nowOf(ctx), ...(pauses ? { paused } : {}) })), danger: false,
   summary: ["Go on with the fleet upgrade", ...(got.stranded ? [waitingWords(got), `${r.by} began it. Go on only if you know of it: this console then does the rest.`] : [`Why it stands still: ${stoppedWords(r)}`]), ...(pauses ? [`It pauses every queue again first and waits for the jobs that run now${paused.length > 0 ? `; ${paused.join(", ")}, paused now, ${paused.length === 1 ? "stays" : "stay"} paused at the end` : ""}.`] : []), ...onWords(r), ...(consoles.length > 0 ? [`Restart the console on ${consoles.join(", ")} yourself afterwards.`] : []), ...pausedCloseLines(stops.map((s) => s.row), `on ${stops.map((s) => s.name).join(", ")}`)],
   };
 });
@@ -247,7 +247,7 @@ const back = change("fleet-upgrade-back", async (r, host, ctx) => {
   if (cannot) return { refusal: cannot.unread.length > 0 ? `Whether ${m.from} can read ${cannot.unread.map((s) => STORES[s]).join(" and ")} could not be told, so ${host} is not put back. Nothing was changed.` : `${host} cannot go back to ${m.from}: ${cannot.stores.map((s) => STORES[s]).join(" and ")} ${cannot.stores.length === 1 ? "was" : "were"} written with something ${m.from} does not read, and its worker would not start on it. Take that out first, or put the backup back. Nothing was changed.` };
   const older = compareVersions(r.to, m.from) > 0 ? r.machines.filter((x) => x.name !== host && x.state === "done" && !x.back).map((x) => x.name) : [];
   return {
-    next: (record) => putBack(record, host),
+    next: (record) => putBack(record, host, { now: nowOf(ctx) }),
     summary: [
       `Put ${host} back to ${m.from}`,
       `It gets the job image of ${m.from} (an image of your own stays as it is), then exactly the packages the upgrade replaced, a restart, and a doctor run. Nothing else is touched meanwhile.`,

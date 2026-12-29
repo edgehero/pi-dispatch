@@ -21,6 +21,7 @@
  * and a terminal scrollback or a CI log is no place for words meant for one run.
  */
 
+import { leftBehind } from "./bullmq-internals.mjs";
 import { RUN_ASKS_TEXT, runAsks } from "./question-pause-store.mjs";
 import * as inbox from "./steer-inbox.mjs";
 
@@ -144,8 +145,9 @@ export async function runSteer({ positionals = [], later = false, withdraw = fal
 		for (const name of names) {
 			const q = mkQueue(parseConn(url, { failFast: true }), { name });
 			queues.push(q);
-			job = await q.getJob(jobId);
-			if (job) break;
+			const there = await q.getJob(jobId);
+			// Its id alone, where the job went to another machine's queue (issue #1715).
+			if (there && !leftBehind(there)) { job = there; break; }
 		}
 		if (!job) return fail(`no job ${jobId} in ${names.length} queue(s)${blind ? ` [registry unreadable: ${blind}; a host that is not registered may still hold it]` : ""}${registryShort ? ` [registry incomplete: ${registryShort}; a host whose row was not read may still hold it]` : ""}`);
 		const runId = runIdOf(job);

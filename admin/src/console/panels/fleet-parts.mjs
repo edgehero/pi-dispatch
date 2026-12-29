@@ -62,8 +62,8 @@ export const ref = (c, name) => (typeof name === "string" && name.length <= REF_
 export const said = (c) => html`<span class="wt__t">${c}</span>`;
 
 /** An action's button, or null for a reader who changes nothing here. */
-export const act = (view, action, label, hidden = [], { kind = null, icon = null, fields = null, slotTo = null } = {}) =>
-  canAct(view) ? ui.actForm({ action, label, hidden, fields, slotTo, kind: [...(kind === null ? [] : [kind]), "sm"], icon }) : null;
+export const act = (view, action, label, hidden = [], { kind = null, icon = null, fields = null, slotTo = null, small = true } = {}) =>
+  canAct(view) ? ui.actForm({ action, label, hidden, fields, slotTo, kind: [...(kind === null ? [] : [kind]), ...(small ? ["sm"] : [])], icon }) : null;
 /** An action on one job, by its id and, where the action takes it, its queue. */
 export const jobAct = (view, action, label, row, options) =>
   RUN_ID_RE.test(String(row?.jobId)) ? act(view, action, label, [["jobId", row.jobId], ...(row.queue && !["cancel-active", "cancel-held"].includes(action) ? [["queue", row.queue]] : [])], options) : null;

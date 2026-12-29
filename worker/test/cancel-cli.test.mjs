@@ -844,3 +844,12 @@ test("not-found names registry rows that were not read in time apart from an unr
 	assert.equal(await runCancel("j1", "redis://x", partial.seams), 1);
 	assert.equal(partial.err.join(""), "error: no job j1 in 2 queue(s) [registry incomplete: 1 of 2 host rows not read; a host whose row was not read may still hold it]\n");
 });
+
+test("a job that was moved is cancelled on the queue it is in now, not found over by the id it left (#1715)", { skip: needsDeps }, async () => {
+	const { ops, seams } = world({ queueNames: ["pi-jobs@m1", "pi-jobs@m2"] });
+	const queueFn = seams.queueFn;
+	seams.queueFn = (conn, opts) => { const q = queueFn(conn, opts); return opts.name === "pi-jobs@m1" ? { ...q, getJob: async (id) => ({ id, data: {}, finishedOn: 5, getState: async () => "completed" }) } : q; };
+	assert.equal(await runCancel("j1", "redis://x", seams), 0);
+	assert.deepEqual(ops.filter(([name]) => name === "getJob"), [["getJob", "pi-jobs@m2", "j1"]]);
+	assert.equal(ops.filter(([name]) => name === "remove").length, 1);
+});

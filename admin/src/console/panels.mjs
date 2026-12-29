@@ -58,15 +58,16 @@ export {
 export {
   fleetAll, fleetFilter, fleetHeadline, fleetLine, fleetMachines, fleetRest, fleetShow, fleetState
 } from "./panels/fleet.mjs";
-export { addValkey, addInstall, addWait, addChecks } from "./panels/host-add.mjs";
-export { retireBound, retireGone, retireSteps, retireRename } from "./panels/host-retire.mjs";
-export { upgradeOrder, upgradeAfter, upgradeWhat, upgradeBack } from "./panels/fleet-upgrade.mjs";
+export { addChecks, addInstall, addValkey, addWait } from "./panels/host-add.mjs";
+export { retireBound, retireGone, retireIt, retireRename, retireRenameIt, retireSettle, retireState, retireSteps } from "./panels/host-retire.mjs";
+export { upgradeBack, upgradeBacks, upgradeBars, upgradeBegan, upgradeHeadEnd, upgradeLeft, upgradeOrder, upgradeStands, upgradeStart, upgradeTitle, upgradeUntil, upgradeYours } from "./panels/fleet-upgrade.mjs";
 export { jobsActive, jobsQueues, jobsHeld, jobsFailed, jobsPause, jobsSchedules, jobsHead, jobsState, jobsRunning, jobsHeldFirst, jobsBad, jobsLines, jobsNext, fleetHead } from "./panels/jobs.mjs";
 export { auditLog } from "./panels/audit.mjs";
 
-export { hostDisk, hostDoctor, hostHead, hostJobs, hostKept, hostLabels, hostNow, hostRoom, hostVenues, hostWeek } from "./panels/host.mjs";
-export { settingsConsole, settingsDisk, settingsIdentity, settingsImage, settingsImages, settingsKeeps, settingsProxy, settingsRequests, settingsRoom, settingsServices, settingsTerminal, settingsValkey, settingsVenues } from "./panels/host-settings.mjs";
-export { machineSub, noRow } from "./panels/machine-parts.mjs";
+export { hostDisk, hostDiskAlone, hostDiskShort, hostDoctor, hostHead, hostJobs, hostJobsList, hostKept, hostLabels, hostLook, hostRest, hostRoom, hostRoomShort, hostTakers, hostVenues, hostWeek, hostWeekShort } from "./panels/host.mjs";
+export { hostDiskWhen } from "./panels/host-settings.mjs";
+export { settingsAsked, settingsConsole, settingsHolds, settingsIdentity, settingsImage, settingsImages, settingsIs, settingsKeeps, settingsProxy, settingsRequests, settingsRoom, settingsRuns, settingsServices, settingsStays, settingsTakes, settingsTerminal, settingsValkey, settingsVenues } from "./panels/host-settings.mjs";
+export { noRow } from "./panels/machine-parts.mjs";
 export { venuesList, venuesCompare, venuesOne, venuesServes, venuesFloors, venuesGateway, venuesShort, venuesAsks, venuesGate } from "./panels/venues.mjs";
 export { locksList, locksLine, locksHeld, locksHow, locksStates, locksAsks, locksWho, locksWorks } from "./panels/locks.mjs";
 export { networkRefused, networkSuggest, networkLists, networkEdit, networkReach, networkInbound, networkStates, networkShort, networkSum, networkListsShort, networkIn } from "./panels/network.mjs";

@@ -10292,7 +10292,7 @@ test("issue #1422, BY SHAPE: every read of the jobs in line that decides whether
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	const part = (from, to) => { const i = src.indexOf(from); assert.ok(i !== -1, from); return src.slice(i, src.indexOf(to, i)); };
 	for (const [from, to] of [["const roadmapRunPending = async (schedule) => {", "\n\t};"], ["already: async (id) =>", "latch:"]]) assert.match(part(from, to), /lostJobsOf\)?\(?/, from);
-	assert.match(part("isJobLive: async (id, queueName) => {", "\n\t\t\t},"), /return jobIsLive\(/);
+	assert.match(part("isJobLive: async (id, queueName) => {", "\n\t\t\t},"), /return jobIsLiveById\(/);
 	assert.match(readFileSync(new URL("../src/roadmap-drive.mjs", import.meta.url), "utf8"), /const lists = await Promise\.all\([^\n]*lostJobsOf\(q\)\]\)\);/, "the one reader of drive, a repair and an update (issue #1363)");
 });
 

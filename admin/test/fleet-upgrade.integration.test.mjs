@@ -177,6 +177,7 @@ for (const [first, other] of [["a", "b"], ["b", "a"]]) {
     // Stopped after the first machine, which is the other's: its console was not this one's to restart.
     const atFirst = await drive(fleet, first, (r) => r.machines[0].state === "done");
     await press(atFirst, "fleet-upgrade-stop");
+    assert.equal((await kept()).stoppedAt, 9_000, "what it stands still from now on is no time a machine took (#1715)");
     await atFirst.close();
     assert.deepEqual([notesOf(await kept()), fleet.restarts], [{ [other]: ["console-by-hand"], [first]: [] }, []]);
     const two = fleet.consoles[other]();

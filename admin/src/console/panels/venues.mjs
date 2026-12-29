@@ -121,7 +121,7 @@ export function venuesGate(view) {
   const byHost = new Map(model(view).venues.flatMap((v) => list(v.openshell)).map((o) => [o.host, o]));
   const rows = [...byHost.values()].map((o) => {
     const words = o.unpublished ? "not published" : view.role === "agent" && !Object.hasOwn(GATEWAY_TEXT, o.gateway ?? "") ? LEFT_OUT_TEXT : `${GATEWAY_TEXT[o.gateway] ?? GATEWAY_TEXT.unknown}`.replaceAll("on this host", `on ${o.host} itself`);
-    return { mark: o.gateway === "remote" ? ui.mark("fix") : o.unpublished ? "attention" : "done", title: o.host, small: words, href: `${hostHref(o.host)}#p-who-venues` };
+    return { mark: o.gateway === "remote" ? ui.mark("fix") : o.unpublished ? "attention" : "done", title: o.host, small: words, href: `${hostHref(o.host)}#p-whc-venues` };
   });
   const short = unread(view) || lastRead(view) || unseen(view).length > 0 || unnamed(view);
   return wfCard({ title: VENUES_WORDS.shortGate, end: html`<a class="link" href="#p-wvc-gw">Set it up</a>`, body: html`${rows.length > 0 ? ui.lineList(rows, { say: true }) : note(short ? "Which machine allows an OpenShell venue is not known." : VENUES_WORDS.noGateway)}${note("A gateway on another machine is refused.")}` });

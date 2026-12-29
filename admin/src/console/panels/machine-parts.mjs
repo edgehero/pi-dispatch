@@ -1,14 +1,13 @@
 /**
- * What a machine's two pages share (issue #1361, the WorkHost and WorkHostSettings cards): which machine, why there is no row of it,
+ * What a machine's two pages share (issue #1361, the WorkHostCalm and WorkHostSettingsCalm cards since #1715): which machine, why there is no row of it,
  * a request to its worker as a button, the one line that says why no request can be sent, and a card's one fold of commands.
  */
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
-import { VENUE_LABEL } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import {
-  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostDescriptionOf, hostHistoryUnread, hostPartCase, hostsUnread, plural, timeHtml, unreadHostText, upgradeOfferOf, waitingFloor, waitingOf,
+  HOSTS_UNREAD_TEXT, REGISTRY_PART_TEXT, canAct, deploymentUnread, hostAskBlocked, hostHistoryUnread, hostPartCase, hostsUnread, plural, timeHtml, unreadHostText, upgradeOfferOf, waitingFloor, waitingOf,
 } from "./common.mjs";
 import { act, doctorOf, fleetUnreadText, list, note, operatorOf } from "./fleet-parts.mjs";
 
@@ -64,18 +63,10 @@ export function pullRelease(view, h) {
 export function pullImage(view) {
   const release = pullRelease(view, machineOf(view));
   if (release !== null) return ask(view, "host-image-pull", "Pull the job image", { hidden: [["release", release]], icon: "rerun" });
-  return canAct(view) && askBlocked(view) === null ? html`<a class="link" href="${settingsHref(nameOf(view))}#p-whs-image">Its job image, in Settings</a>` : null;
+  return canAct(view) && askBlocked(view) === null ? html`<a class="link" href="${settingsHref(nameOf(view))}#p-whsc-f8">Its job image, in Settings</a>` : null;
 }
 /** The commands of a card's buttons, for a person on the machine: an operator's alone. */
 export const byHand = (view, commands) => (operatorOf(view) && commands.length > 0 ? ui.fallback(commands, { host: `On ${nameOf(view)}, in its deployment folder.` }) : null);
-
-/** Under the name in the page's head: what a person wrote about it, where its jobs run, and its release. */
-export function machineSub(view) {
-  const h = machineOf(view);
-  if (h === null) return null;
-  const venues = list(h.backends?.blessed);
-  return [hostDescriptionOf(view, h.name), venues.length > 0 ? venues.join(", ") : `${VENUE_LABEL.toLowerCase()} not published`, typeof h.version === "string" && h.version !== "" ? `pi-dispatch ${h.version}` : null].filter((x) => x !== null).join(" · ");
-}
 
 /** When its newest run ended, off the runs read for the page, or null. */
 export function lastRunAt(view) {

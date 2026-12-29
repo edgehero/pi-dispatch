@@ -38,7 +38,7 @@ function outcomeOf(rawResult) {
 	};
 }
 
-async function readQueue(q, item, at) {
+async function readQueue(q, item, at, queues) {
 	const redis = await q.client;
 	const windows = [];
 	const jobs = [];
@@ -61,7 +61,9 @@ async function readQueue(q, item, at) {
 		const snapshot = await readSemanticWindowOwner(q, dedupId, owner);
 		if (snapshot.state === "changed" || snapshot.state === "invalid") continue;
 		const ended = snapshot.state === "completed" || snapshot.state === "failed";
-		const ownerState = ended ? snapshot.state : await q.getJobState(owner).catch(() => "unknown");
+		// The job may have gone to another machine's queue since, and left its id in this window (issue #1715).
+		const on = queues.find((one) => jobKeyOf(one, owner) === snapshot.at + owner);
+		const ownerState = ended ? snapshot.state : on === undefined ? "unknown" : await on.getJobState(owner).catch(() => "unknown");
 		windows.push({
 			queue: q.name,
 			slot: dedupId.slice(item.length + 1),
@@ -102,7 +104,7 @@ export async function readTargetStatus(queues, item, { now = Date.now, timeoutMs
 		let timer;
 		try {
 			return await Promise.race([
-				readQueue(q, item, at),
+				readQueue(q, item, at, queues),
 				new Promise((resolve) => { timer = setTimeout(() => resolve(null), budget); }),
 			]);
 		} catch {

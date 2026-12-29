@@ -27,7 +27,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { tile, wfCard } from "./automation-page.mjs";
 import {
-  BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, RUN_ID_RE, ageText, beatAgeOf, canAct, doctorAskedLine, hostDescriptionOf, hostOperation, hostsUnread, killSwitchUnreadForms, plural,
+  BEAT_FRESH_MS, HOSTS_UNREAD_TEXT, RUN_ID_RE, ageText, beatAgeOf, canAct, doctorAskedLine, hostDescriptionOf, hostOperation, hostsUnread, killSwitchUnreadForms, plural, progressText,
   registryReadInPart, restartNeededOf, rowLastSeen, upgradeAskedLine, upgradeButton, upgradeOfferOf, waitingFloor, waitingPausedUnread,
 } from "./common.mjs";
 import { act, acts, doctorOf, fleetUnreadText, freeWords, heldByWords, hostHref, itemOf, jobAct, jobTitle, list, machineLine, note, operatorOf, rowSlots, runLink, sharedOnly, stopped, takesJobs, sharedWays, slotJobs, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
@@ -99,7 +99,7 @@ export function machineProblems(view, h) {
   const queueAct = (action, label, kind, icon) => () => (queue === null ? null : act(view, action, label, [["queue", queue.queue]], { kind, icon }));
   const out = [];
   if (!last && stopped(h)) {
-    out.push({ kind: "stopped", word: "Its worker stopped taking jobs", say: h.consumerHealth.state === "failed" ? "It still beats, but takes nothing from its queue. Its worker needs a restart." : "It still beats, but jobs are overdue and it reports no progress on its queue.", act: () => (operator ? open(`Open ${h.name}`, "#p-who-now") : null) });
+    out.push({ kind: "stopped", word: "Its worker stopped taking jobs", say: h.consumerHealth.state === "failed" ? "It still beats, but takes nothing from its queue. Its worker needs a restart." : "It still beats, but jobs are overdue and it reports no progress on its queue.", act: () => (operator ? open(`Open ${h.name}`, "#p-whc-look") : null) });
   }
   if (!last && !beating(h)) {
     const stale = doctor !== null && doctorStale(doctor) ? ` Its doctor result is ${ageText(doctor.ageMs)} old, so it may no longer describe it.` : "";
@@ -114,7 +114,7 @@ export function machineProblems(view, h) {
     // The first failing check names it, to an operator; its words are doctor's, so a long one stands in the sentence.
     const label = operator && failing.length > 0 && typeof failing[0].label === "string" ? failing[0].label.replace(/[.\s]+$/, "") : null;
     const fix = operator && typeof failing[0]?.fix === "string" ? failing[0].fix : null;
-    out.push({ kind: "doctor", word: label !== null && label.length <= 60 ? label : `Doctor: ${n} failing`, say: label !== null && label.length > 60 ? `${label}.${fix === null ? "" : ` ${fix.replace(/[.\s]+$/, "")}.`}` : fix ?? "Its doctor found something that fails.", act: () => (operator ? open("How to fix it", "#p-who-doctor") : null) });
+    out.push({ kind: "doctor", word: label !== null && label.length <= 60 ? label : `Doctor: ${n} failing`, say: label !== null && label.length > 60 ? `${label}.${fix === null ? "" : ` ${fix.replace(/[.\s]+$/, "")}.`}` : fix ?? "Its doctor found something that fails.", act: () => (operator ? open("How to fix it", "#p-whc-doctor") : null) });
   }
   const asked = upgradeAskedLine(view, h.name, h, "mc__w");
   const offer = asked === null ? upgradeOfferOf(view, h) : null;
@@ -124,10 +124,10 @@ export function machineProblems(view, h) {
     out.push({ kind: "upgrade", word: "Runs an older release", say: newer > 0 ? `${plural(newer, "job")} made by a newer release ${newer === 1 ? "waits" : "wait"} until it is upgraded.` : `It runs pi-dispatch ${offer.from}, older than this console's ${offer.to}.`, act: () => upgradeButton(view, h.name, offer.to, { cls: "mc__v", label: `Upgrade ${h.name}` }) });
   }
   const restart = restartNeededOf(h);
-  if (restart.length > 0) out.push({ kind: "restart", word: "Runs with older settings", say: operator ? `Its .env changed since its worker started: ${listed(restart)}.` : "Its settings changed since its worker started.", act: () => (operator ? open("Restart", "#p-who-now") : null) });
+  if (restart.length > 0) out.push({ kind: "restart", word: "Runs with older settings", say: operator ? `Its .env changed since its worker started: ${listed(restart)}.` : "Its settings changed since its worker started.", act: () => (operator ? open("Restart", "#p-whc-look") : null) });
   if (queue !== null && queue.paused) out.push({ kind: "paused", word: "Its own queue is paused", say: "Work meant for it alone waits until you resume it. It still takes shared jobs, unless those are paused too.", act: queueAct("queue-resume", "Resume", "paid", "play") });
   const orphans = last ? [] : list(h.jobs).filter((j) => j.o);
-  if (orphans.length > 0) out.push({ kind: "orphan", word: `${plural(orphans.length, "slot")} ${heldByWords(orphans)}`, say: orphans.every(whileJobEnded) ? "Its container was not seen to stop, so the slot stays taken until it is freed." : "Its container was found on the machine with no job behind it, so the slot stays taken until it is freed.", act: () => (operator ? open("Free the slot", "#p-who-jobs") : null) });
+  if (orphans.length > 0) out.push({ kind: "orphan", word: `${plural(orphans.length, "slot")} ${heldByWords(orphans)}`, say: orphans.every(whileJobEnded) ? "Its container was not seen to stop, so the slot stays taken until it is freed." : "Its container was found on the machine with no job behind it, so the slot stays taken until it is freed.", act: () => (operator ? open("Free the slot", "#p-whc-list") : null) });
   // Only this console's own machine, under its setup grant, can be given its name from here (`host-name`).
   if (!last && sharedOnly(h)) {
     out.push({ kind: "name", mild: true, word: FLEET_WORDS.shared, say: "It has no name of its own, so it goes by its computer's: no job is sent to it by name or by label.", act: () => (view.data?.setupGranted === true && s.doctorSelf === h.name ? act(view, "host-name", "Set its name", [["host", h.name]], { icon: "edit" }) : null) });
@@ -135,9 +135,9 @@ export function machineProblems(view, h) {
   // Issue #1311: a relay its jobs wait for, one that was never set up, and a login of a person's own that every GitHub job is handed.
   const relay = last ? null : h.modelRelay ?? null;
   if (relay !== null && ["down", "other"].includes(relay.state) && relay.due) {
-    out.push({ kind: "relay", word: "Its model relay does not answer", say: "A job whose model key goes to the relay waits until it does. It never gets the key instead.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Its settings", href: `${hrefOf("host-settings", { name: h.name })}#p-whs-image` }) : null) });
+    out.push({ kind: "relay", word: "Its model relay does not answer", say: "A job whose model key goes to the relay waits until it does. It never gets the key instead.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Its settings", href: `${hrefOf("host-settings", { name: h.name })}#p-whsc-f8` }) : null) });
   } else if (relay?.state === "not-set-up" && Object.values(relay.providers).includes("relay")) {
-    out.push({ kind: "relay-setup", mild: true, word: "Its jobs hold the model key", say: "The model relay is not set up here. With it, a job gets a token of its own that ends with the job.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Set it up", href: `${hrefOf("host-settings", { name: h.name })}#p-whs-image` }) : null) });
+    out.push({ kind: "relay-setup", mild: true, word: "Its jobs hold the model key", say: "The model relay is not set up here. With it, a job gets a token of its own that ends with the job.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Set it up", href: `${hrefOf("host-settings", { name: h.name })}#p-whsc-f8` }) : null) });
   }
   if (!last && h.githubLogin === "gh" && list(s.triggers?.triggers).some((t) => t?.forge === "github" || t?.github === true)) {
     out.push({ kind: "gh-login", mild: true, word: "Its GitHub jobs hold a person's own login", say: "They get the token of the gh login on this machine, for everything that person can reach, and it goes on after the job. A GitHub App's token is for one repository and ends with the job.", act: () => (operator ? ui.btn({ kind: ["sm"], label: "Use a GitHub App", href: hrefOf("connections") }) : null) });
@@ -209,7 +209,7 @@ export function fleetFilter(view) {
 // ---- the machines --------------------------------------------------------------------------------------------------------------
 
 /** One budget of a machine as a bar, or in words where its use was not read, it is off or it is not readable; null for one it does not report. */
-function budgetRow(h, label, budgetKey, usedKey, divisor, units) {
+export function budgetRow(h, label, budgetKey, usedKey, divisor, units, small = null) {
   const say = (words) => html`<p class="mc-w">${label}: ${words}</p>`;
   if (h[budgetKey] === "off") return say("no budget is set");
   if (h[budgetKey] === null || h[budgetKey] === undefined || h[budgetKey] === "") return null;
@@ -221,13 +221,13 @@ function budgetRow(h, label, budgetKey, usedKey, divisor, units) {
   const raw = h[usedKey];
   if (raw === null || raw === undefined || raw === "" || !Number.isFinite(Number(raw))) return say(`its use was not read, of ${of}`);
   const used = Number(raw);
-  return html`<div class="meterrow"><span class="meterrow__l">${label}</span>${ui.meter({ value: used, max: budget, label, status: used >= budget ? "failed" : used >= budget * 0.8 ? "attention" : "ok" })}<span class="meterrow__v">${round(used)} <span>/ ${of}</span></span></div>`;
+  return html`<div class="meterrow"><span class="meterrow__l">${label}${small === null ? null : html`<small>${small}</small>`}</span>${ui.meter({ value: used, max: budget, label, status: used >= budget ? "failed" : used >= budget * 0.8 ? "attention" : "ok" })}<span class="meterrow__v">${round(used)} <span>/ ${of}</span></span></div>`;
 }
 
 /** The most slots drawn as tiles; a machine with more says the rest in one. */
 const TILES_MAX = 8;
-/** A machine's slots as tiles, each with the job in it (`slotJobs`), or why they are not known. */
-function slotTiles(view, h, sl) {
+/** A machine's slots as tiles, each with the job in it (`slotJobs`), or why they are not known. `doing`: and what that job does now, on the machine's own page (issue #1715). */
+export function slotTiles(view, h, sl, { doing = false } = {}) {
   if (sl.unknown !== null || sl.total === null) return html`<p class="mc-w">${freeWords(sl)}${Number(h.jobsMore) > 0 ? `: ${list(h.jobs).length + Number(h.jobsMore)} jobs run on it` : ""}.</p>`;
   const s = view.data.snapshot;
   const takes = takesJobs(s, h);
@@ -237,13 +237,15 @@ function slotTiles(view, h, sl) {
   const tile_ = (slot) => {
     if (slot.kind === "free") return li("free", html`<span class="mslot__f"><small>free</small><b>${takes ? "Room for one job" : "Takes no job now"}</b></span>`);
     const age = since(slot.kind === "held" ? Number(slot.job.at) : slot.row?.startedAt);
-    if (slot.kind === "held") return li("held", html`<a href="${hostHref(h.name)}#p-who-jobs"><small>held${age === null ? "" : `, ${age}`}</small><b>${whileJobEnded(slot.job) ? "A job that ended" : "A leftover container"}</b></a>`);
+    if (slot.kind === "held") return li("held", html`<a href="${hostHref(h.name)}#p-whc-list"><small>held${age === null ? "" : `, ${age}`}</small><b>${whileJobEnded(slot.job) ? "A job that ended" : "A leftover container"}</b></a>`);
     const id = slot.row?.jobId ?? slot.job.id;
-    return li("run", html`<a href="${RUN_ID_RE.test(String(id)) && slot.row !== null ? hrefOf("run", { id }) : `${hostHref(h.name)}#p-who-jobs`}"><small>${slot.row === null ? null : ptagHtml(slot.row.project, s)}${age ?? "at work"}</small><b>${slot.row === null ? "A job this page could not name" : jobTitle(view, slot.row)}</b></a>`);
+    const p = doing ? slot.row?.progress ?? null : null;
+    const now = p === null || p.absent === true ? "-" : progressText(p, view.now);
+    return li("run", html`<a href="${RUN_ID_RE.test(String(id)) && slot.row !== null ? hrefOf("run", { id }) : `${hostHref(h.name)}#p-whc-list`}"><small>${slot.row === null ? null : ptagHtml(slot.row.project, s)}${age ?? "at work"}</small><b>${slot.row === null ? "A job this page could not name" : jobTitle(view, slot.row)}</b>${now === "-" ? null : html`<span>${now}</span>`}</a>`);
   };
   const first = all.length > TILES_MAX ? all.slice(0, TILES_MAX - 1) : all;
   const rest = all.length - first.length;
-  return html`<ul class="mslot">${first.map(tile_)}${rest === 0 ? null : li("free", html`<a href="${hostHref(h.name)}#p-who-jobs"><small>${takes || sl.free === 0 ? `${String(sl.free)} free in all` : "takes no job now"}</small><b>${plural(rest, "more slot")}</b></a>`)}</ul>`;
+  return html`<ul class="mslot">${first.map(tile_)}${rest === 0 ? null : li("free", html`<a href="${hostHref(h.name)}#p-whc-list"><small>${takes || sl.free === 0 ? `${String(sl.free)} free in all` : "takes no job now"}</small><b>${plural(rest, "more slot")}</b></a>`)}</ul>`;
 }
 
 function machineCard(view, h, sl, problems) {
@@ -372,7 +374,7 @@ export function fleetRest(view) {
   const first = hosts.find((h) => h.consumerHealth?.hold) ?? hosts[0] ?? null;
   return wfCard({ title: ui.REST_TITLE, body: ui.ways([
     shared.network,
-    first === null ? null : { icon: "layers", title: "Disk", small: hosts.length === 1 ? null : "on each machine's page", href: `${hostHref(first.name)}#p-wdk-now` },
+    first === null ? null : { icon: "layers", title: "Disk", small: hosts.length === 1 ? null : "on each machine's page", href: hrefOf("host-disk", { name: first.name }) },
     shared.locks, shared.sandboxes,
     { icon: "beat", title: "The last 7 days", small: "how long jobs waited for a slot", href: hrefOf("insights-capacity") },
     operatorOf(view) ? { icon: "rerun", title: "Upgrade all", small: older === 0 ? null : `${plural(older, "machine")} on an older release`, href: hrefOf("upgrade") } : null,

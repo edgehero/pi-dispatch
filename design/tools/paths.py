@@ -47,6 +47,11 @@ TAKEN_OVER = {
     "WorkAutomationEdit": "WorkAutomationEditCalm",
     "WorkAutomationHistory": "WorkAutomationHistoryCalm",
     "WorkMerging": "WorkMergingCalm",
+    "WorkHost": "WorkHostCalm",
+    "WorkHostSettings": "WorkHostSettingsCalm",
+    "WorkHostRetire": "WorkHostRetireCalm",
+    "WorkUpgrade": "WorkUpgradeCalm",
+    "WorkDisk": "WorkDiskCalm",
 }
 
 

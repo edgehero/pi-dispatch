@@ -1,4 +1,4 @@
-/** A machine's health probes on its page (issue #1316, the WorkHost card's `p-who-probes`): who sees what, the forms, and what is refused before a Confirm. */
+/** A machine's health probes on its page (issue #1316, `p-whc-probes`): who sees what, the forms, and what is refused before a Confirm. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHealthProbes } from "@edgehero/pi-dispatch/health-profiles";

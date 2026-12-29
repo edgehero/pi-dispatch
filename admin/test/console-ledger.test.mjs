@@ -51,9 +51,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkSettings: 1362, WorkConnectionsEdit: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
   // Issue #1714: System and Fleet's pages, calm, which took the cards of #1360, #1361 and #1416.
   WorkSystemCalm: 1714, WorkFleetCalm: 1714, WorkJobsCalm: 1714, WorkLocksCalm: 1714, WorkVenuesCalm: 1714, WorkNetworkCalm: 1714,
-  WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
-  // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.
-  WorkHost: 1361, WorkHostSettings: 1361, WorkDisk: 1422,
+  // Issue #1715: a machine's own pages, calm, which took the cards of #1361 and #1422, its disk on a page of its own.
+  WorkHostCalm: 1715, WorkDiskCalm: 1715, WorkHostSettingsCalm: 1715, WorkHostAdd: 1361, WorkHostRetireCalm: 1715, WorkUpgradeCalm: 1715,
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) and the old project cards (#1259, #751,
   // #800) went with their pages; the Work cards' ledgers below account for every part of them.
   // Issue #1360: a run's old cards went with their page; WorkRunCalm's ledger accounts for the ended ones and WorkRunLiveCalm's for the rest.
@@ -417,7 +416,7 @@ test("the reverse check: every panel the screens of the ledgered cards draw is n
 // in its own panel, so an unrelated heading elsewhere on the page cannot make a missing element look complete.
 test("Fleet redesign ledger claims carry visible evidence in the panel they describe", () => collect((expect) => {
   const documents = new Map();
-  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHost", "WorkHostSettings", "WorkDisk", "WorkSpend", "WorkSpendViews", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
+  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHostCalm", "WorkHostSettingsCalm", "WorkHostAdd", "WorkHostRetireCalm", "WorkUpgradeCalm", "WorkDiskCalm", "WorkSpend", "WorkSpendViews", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
     const w = where(card, e);
     expect(Array.isArray(e.golden) && e.golden.length > 0, `${w}: cite a rendered state, not only an export`);
     expect("shows" in e, `${w}: name the actual visible output proving this claim`);
@@ -438,7 +437,7 @@ test("Fleet redesign ledger claims carry visible evidence in the panel they desc
 }));
 
 test("every Fleet redesign state is evidenced by its card ledger, beyond merely naming its panels", () => {
-  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHost", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkDisk", "WorkLogins"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
+  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHostCalm", "WorkHostSettingsCalm", "WorkHostAdd", "WorkHostRetireCalm", "WorkUpgradeCalm", "WorkDiskCalm", "WorkLogins"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
   assert.deepEqual(FLEET_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "each rendered state must prove a visible piece in a card ledger");
 });
 

@@ -205,40 +205,6 @@ def hostsettings_page():
 
 
 README21 = {
-    "WorkHost": rd("One machine in full: what is wrong now and its one action, its jobs, its room, its week, its disk, where jobs run on it, its labels and what it published, and doctor.",
-                   "- **Now** leads: the worst thing in a sentence with its one action, which the machine's own worker carries out (#1293), then whatever else is wrong. The command for the machine itself is folded.\n"
-                   "- **Jobs on it**: what runs, waits for an answer or waits in line with the size it asks for (or its automation's own, where which one queued it is not known), each with Cancel where it may be cancelled, and a leftover container with Remove. Under them each queue's consumer with its last look and last job: a fresh heartbeat never covers for a consumer that stopped. After three missed heartbeats a sentence there says who takes the shared jobs and what waits for this machine alone.\n"
-                   "- **Room**: slots, and memory and CPU as promised to jobs, kept by a sandbox that waits, held by a leftover, and free. What the sandboxes that wait keep, and what closes them. How the budget is set is folded.\n"
-                   "- **Last 7 days**: slots in use, the most at once and the wait for one, by six hours; time with no history is drawn as such, never as idle.\n"
-                   "- **Disk** (#1422): the split of WorkDisk, Free space now, and a hold with its reason and what ends it: where Docker has no image left that is a pull of the job image, or the way to Settings where the machine publishes no release.\n"
-                   "- **Where jobs run here**: each venue, whether it is allowed, what the machine asks of it and when it was checked for real.\n"
-                   "- **Kept sandboxes**, with what each keeps, Open and Pin.\n"
-                   "- **Labels and versions** (#1321), Upgrade where this console runs a newer release, and the machine's whole row folded.\n"
-                   "- **Health probes** (#1316): which script answers to a name a health target uses, on this machine alone; add, change and remove, each with a preview. A change made from a page that another tab has overtaken is refused.\n"
-                   "- **Doctor**: what fails and warns, each with its fix and command, and the 33 parts it looked at.\n"
-                   "- **Run doctor** and **Pause its own queue** stand in the head, each with its preview. The **Settings** tab is WorkHostSettings.",
-                   ["p-who-now", "p-who-jobs", "p-who-room", "p-who-week", "p-wdk-now", "p-who-venues", "p-who-kept", "p-who-labels", "p-who-probes", "p-who-doctor", "p-who-pause", "p-who-run", "p-who-restart", "p-who-states"],
-                   "The machine's registry row with its budget, its disk, its venues and the state of each queue consumer, its running and waiting jobs, its capacity history, the disk record, the kept sandboxes and doctor's published result.",
-                   "It replaces HostDetail: a person opens a machine because something is wrong, so the fix comes first.\n\n"
-                   "**Corrected by #1361.** The card said that what a venue declares is checked. A promise that something else keeps is asserted, and pi-dispatch cannot check it.", PMAC),
-    "WorkHostSettings": rd("A machine's Settings: its name, labels and room, its venues, what it keeps, its services and log, the proxy, its images, Valkey's address on Valkey's own machine, and the requests its worker carried out.",
-                           "- **Identity**: one line of description and the labels (#1321), with a link to rename or retire the machine (WorkHostRetire). An emptied field takes the value away. The description is for people alone.\n"
-                           "- **Room**: jobs at once and both budgets, each beside what holds now. A change is written at once and holds once the worker restarts, so several take one restart.\n"
-                           "- **Venues**: which are allowed, what the machine asks of one, and Check for real.\n"
-                           "- **What it keeps, and for how long**: sandboxes, an idle shell, run records, and the folders of the console's own machine.\n"
-                           "- **Open its sandboxes from here**: the SSH target of a machine this console does not run on.\n"
-                           "- **What it does by itself** (#1422): the three marks of its disk, with the numbers to change.\n"
-                           "- **Requests**: each with who asked, when, and how it ended: done, refused with its reason, or no answer.\n"
-                           "- **Services**: worker, receiver, doctor, leftover containers, the metrics file, and the end of the worker's log, forgotten after 10 minutes.\n"
-                           "- **Network proxy**: Start, Reload the rules, Take the new rules, and whether jobs go through it at all.\n"
-                           "- **Image and keys**: pull the job image of this release, which keys are here, the sign-ins it owns, its model relay (#1311: whether it answers, which key goes to it, and off, count or enforce), and whether its own overlay may load extensions.\n"
-                           "- **Images it may remove** (#1422): the images a person built or pulled, to tick. The machine lists them when a person asks.\n"
-                           "- **Valkey's address**: only on Valkey's own machine, in a console that may set the machine up.\n"
-                           "- **This console**: on the machine it runs on.",
-                           ["p-whs-ident", "p-whs-room", "p-whs-venues", "p-whs-folders", "p-whs-terminal", "p-wdk-alone", "p-whs-requests", "p-whs-services", "p-whs-proxy", "p-whs-image", "p-whs-images", "p-whs-valkey", "p-whs-console", "p-whs-states"],
-                           "The machine's own settings and .env, read and written by its worker on request (#1293, #1321), its registry row, doctor's result, the last requests to it, and, on the console's own machine, its folders and its service.",
-                           "Per-machine settings live with the machine, so a person changes build3 without a terminal on build3.\n\n"
-                           "**Not on the page.** Another machine's folders: no machine publishes a path. Its rename and its retirement have a page of their own (WorkHostRetire), since both ask what is still bound to it.", PMAC),
 }
 
 CARDS21 = [
@@ -249,5 +215,5 @@ CARDS21 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS21:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20)
-        readme(name, README21[name])
+        readme(name, README21.get(name))
     print("work first, a machine and its settings, written")

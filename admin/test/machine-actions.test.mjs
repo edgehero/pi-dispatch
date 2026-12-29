@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MACHINE_BOUND, hostInputOf, textDigest } from "@edgehero/pi-dispatch/setup-contract";
-import { MACHINE_ACTIONS, MACHINE_ACTION_OPS, MACHINE_WRITE_RULES, boundLines, machineReasonWords } from "../src/console/machine-actions.mjs";
+import { MACHINE_ACTIONS, MACHINE_ACTION_OPS, MACHINE_WRITE_RULES, boundLines, machineReasonWords, moveLinesOf } from "../src/console/machine-actions.mjs";
 import { FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade } from "../src/console/fleet-upgrade-actions.mjs";
 import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 import { HELD_ELSEWHERE, holding } from "./helpers/ask-rules.mjs";
@@ -132,6 +132,49 @@ test("a gone machine is retired by this console, and only as it was previewed", 
   assert.match((await act("host-retire-gone").preview({ host: "mini1" }, ctx)).refusal, /reports, so it is not gone/);
   goneMachines.facts = async () => ({ unknown: true });
   assert.equal((await act("host-retire-gone").preview({ host: "mini1" }, ctx)).status, 404);
+});
+
+test("the jobs that wait for a machine move to the others while it stays, only as they were previewed (#1715)", async () => {
+  let line = { goes: [{ id: "gh-2", to: "pi-jobs@mini2" }, { id: "gh-1", to: "pi-jobs" }], stays: ["gh-3"] };
+  const given = [];
+  let answer = (ids) => ({ moved: ids, stayed: [], taken: [] });
+  const ctx = { session: { name: "ann" }, a: { goneMachines: { waiting: async () => line, give: async (host, ids) => { given.push([host, ids]); return answer(ids); } } } };
+  const move = act("host-jobs-move");
+  const ask = () => move.preview({ host: "mini1" }, ctx);
+  const out = await ask();
+  assert.match(out.summary.join("\n"), /^Move 2 jobs that wait for mini1\n1 to the shared line: gh-1\.\n1 to mini2: gh-2\.\nEvery machine takes from the shared line, mini1 too while it works\.\n[^]*It may start there at once, and spend then[^]*1 job stays, gh-3: only mini1 may run it\./);
+  const many = moveLinesOf("mini1", { goes: Array.from({ length: 43 }, (_, i) => ({ id: `gh-${i}`, to: "pi-jobs@mini2" })), stays: [] })[1];
+  assert.match(many, /^43 to mini2: gh-0, .*gh-39 and 3 more\.$/, "each by its id, up to forty");
+  assert.deepEqual(given, [], "a preview moves nothing");
+  assert.deepEqual(await move.apply({ payload: out.payload }, ctx), { ok: true, state: "applied", host: "mini1" });
+  assert.deepEqual(given.splice(0), [["mini1", ["gh-2", "gh-1"]]], "in the order of the line");
+  // One began meanwhile, and one came later: only what was read goes, and what did not is said.
+  line = { goes: [{ id: "gh-1", to: "pi-jobs" }, { id: "gh-4", to: "pi-jobs" }], stays: [] };
+  const part = await move.apply({ payload: out.payload }, ctx);
+  assert.deepEqual([given.splice(0), part.ok, part.partial], [[["mini1", ["gh-1"]]], undefined, true]);
+  assert.match(part.invalid, /^1 of 2 jobs moved\./);
+  // Another place than was read, none left, a machine that is changing or gone, and a read that fails: nothing is given away.
+  for (const [now, words] of [
+    [{ goes: [{ id: "gh-1", to: "pi-jobs@mini3" }], stays: [] }, /changed since the preview.*Nothing was moved/], [{ goes: [], stays: [] }, /None of them waits for mini1 any more/],
+    [{ refused: "machine-changing" }, /is being renamed or retired/], [{ refused: "fleet-upgrading" }, /being upgraded/], [{ unknown: true }, /Nothing in this fleet goes by mini1 any more/],
+  ]) { line = now; assert.match((await move.apply({ payload: out.payload }, ctx)).invalid, words); }
+  const waiting = ctx.a.goneMachines.waiting;
+  ctx.a.goneMachines.waiting = async () => { throw new Error("ETIMEDOUT"); };
+  assert.equal((await ask()).status, 503);
+  assert.equal((await move.apply({ payload: out.payload }, ctx)).partial, true, "what it had done by then is not known");
+  ctx.a.goneMachines.waiting = waiting;
+  assert.deepEqual(given, []);
+  // Before there is anything to confirm.
+  for (const [now, status] of [[{ refused: "machine-changing" }, 409], [{ refused: "fleet-upgrading" }, 409], [{ unknown: true }, 404]]) { line = now; assert.equal((await ask()).status, status); }
+  line = { goes: [], stays: [] };
+  assert.match((await ask()).unchanged, /No job waits for mini1/);
+  line = { goes: [], stays: ["gh-3"] };
+  assert.match((await ask()).unchanged, /No other machine may run/);
+  assert.equal((await move.preview({ host: "a b" }, ctx)).status, 400);
+  // Valkey answered, and every one of them had begun.
+  line = { goes: [{ id: "gh-1", to: "pi-jobs" }, { id: "gh-2", to: "pi-jobs@mini2" }], stays: [] };
+  answer = (ids) => ({ moved: [], stayed: [], taken: ids });
+  assert.match((await move.apply({ payload: out.payload }, ctx)).invalid, /^None was moved/);
 });
 
 test("a live machine is not retired while this console's own triggers file sends it work, which that machine cannot see", async () => {

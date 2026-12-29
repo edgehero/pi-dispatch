@@ -1,6 +1,6 @@
 System > Fleet > Upgrade, calm: how far is it, and why does it stand still?
 
-**Planned (#1675).** Not built. It takes the place of WorkUpgrade once it is, on the same address, and that card goes.
+**Built (#1715, part of #1675).** It took the place of WorkUpgrade, on the same address. Each machine's bar says when it began and how long it took, which an upgrade of an earlier release does not know.
 
 **How a person uses it.**
 - **It stands still at build3** leads, with the reason and Open it, Go on, or End it and resume. It is not there while the upgrade goes on.
@@ -10,7 +10,7 @@ System > Fleet > Upgrade, calm: how far is it, and why does it stand still?
 
 **Panels.** `p-wupc-stop`, `p-wupc-order`, `p-wupc-back`, `p-wupc-yours`, `p-wupc-start`, `p-wupc-full`, `p-wupc-after`, `p-wupc-what`, `p-wupc-backs`, `p-wupc-left`, `p-wupc-states`.
 
-**The server provides.** What WorkUpgrade has today.
+**The server provides.** As before: the upgrade's record in Valkey, the machine registry, each machine's worker, doctor and the run records. New in the record: when each machine began and when it was done.
 
 **Why it works this way.** The reason stood in one paragraph with the way on.
 

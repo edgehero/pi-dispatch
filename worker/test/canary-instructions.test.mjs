@@ -118,7 +118,7 @@ const CLASSIFIER = builtinClassifierRefs().map((r) => (typeof r === "string" ? r
 const chat = (provider, host) => builtinChatModels(provider).find((m) => new URL(m.baseUrl).hostname === host).id;
 
 /** One deployment with a trigger, its retained runs and a kept group, and a stand-in Docker: `ends(jobId, args)` says how each container ended. */
-async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null, jobOf = (_id, job) => job, files = {}, brought = {}, inRepo = true, dockerInfo = null, residents = null }) {
+async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, model: CLASSIFIER, maxCostUsd: "1", names: {} }, run: over = {}, env = {}, capabilities = [], runs = [{ id: "one" }, { id: "two", reason: "awaiting-input" }], groupOf = {}, prompt = null, jobOf = (_id, job) => job, files = {}, brought = {}, inRepo = true, dockerInfo = null, residents = null, wentFrom = null }) {
 	const root = tempDir("canary-instructions-"), logs = join(root, "logs"), jobs = join(root, "jobs");
 	mkdirSync(logs);
 	// Operator files by their setting, and a kept run's copy of the skills its automation brought, by the run's id.
@@ -141,14 +141,14 @@ async function trialWorld({ ends, group = GROUP, zeroTouch = { capture: true, mo
 	const triggers = { version: 24, triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "edit", resume: true, awaitInput: true, instructions: "Now.", ...over } }], ...(zeroTouch === null ? {} : { zeroTouch }), ...(residents === null ? {} : { residents }) };
 	writeFileSync(join(root, "triggers.json"), JSON.stringify(triggers));
 	const counters = new Map(), docker = [], containers = [];
-	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", []]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (script === SETTLE_SCRIPT) { return counters.has(key) ? [0, await this.incrby(key, token)] : [1, 0]; } if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
+	const redis = { on() {}, async ping() {}, disconnect() {}, async scan() { return ["0", wentFrom === null ? [] : ["bull:pi-jobs@m2:meta"]]; }, async exists() { return 0; }, async smembers() { return []; }, async set(k, v) { if (counters.has(k)) return null; counters.set(k, v); return "OK"; }, async eval(script, _n, key, token) { if (script === SETTLE_SCRIPT) { return counters.has(key) ? [0, await this.incrby(key, token)] : [1, 0]; } if (counters.get(key) !== token) return 0; if (script.includes("DEL")) counters.delete(key); return 1; }, async get(k) { return counters.get(k) ?? null; }, async incr(k) { return this.incrby(k, 1); }, async incrby(k, n) { const value = Number(counters.get(k) ?? 0) + Number(n); counters.set(k, value); return value; }, async decr(k) { return this.incrby(k, -1); }, async decrby(k, n) { return this.incrby(k, -n); }, async expire() {} };
 	const store = { async publicSnapshot() { return { state: "ok", groups: [{ id: GROUP, scopeId: "s".repeat(64), triggerIndex: 0, runIds: ["two"], ...groupOf }] }; }, async groupExcerpts() { return groupOf.gone ? [] : [{ runId: "two", excerpt: "Which command runs the export tests?" }]; } };
 	const realExec = promisify(execFile);
 	const options = instructionCanaryOptions({ trigger: "1", ...(group === null ? {} : { group }), candidate: encodeCandidate(SENTENCE), capUsd: "4", count: 5 });
 	const asked = [];
 	const make = () => createCanaryRuntime({
 		env: { PI_LOGS_DIR: logs, PI_JOBS_DIR: jobs, PI_SANDBOX_DIR: join(root, "sandboxes"), PI_TRIGGERS_FILE: join(root, "triggers.json"), PI_SETTINGS_FILE: join(root, "settings.json"), PI_DAILY_COST_USD: "50", PI_MAX_COST_USD: "5", GITHUB_TOKEN: "never-pass", PI_AUTH_FROM_PI: "0", ANTHROPIC_API_KEY: "key-a", OPENAI_API_KEY: "key-o", ...paths, ...env },
-		options, now, redisFactory: () => redis, queueFactory: () => ({ async getJob(id) { const data = jobOf(id, { kind: "github", flow: "edit", repo: "acme/web", trigger: { matched: { index: 0, type: "label", label: "pi" } } }); return data === null ? undefined : { data }; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), groupStoreFactory: () => store,
+		options, now, redisFactory: () => redis, queueFactory: (_connection, { name }) => ({ async getJob(id) { if (name === wentFrom) return { data: {}, finishedOn: 5 }; const data = jobOf(id, { kind: "github", flow: "edit", repo: "acme/web", trigger: { matched: { index: 0, type: "label", label: "pi" } } }); return data === null ? undefined : { data }; }, async getJobCounts() { return { active: 0 }; }, async isPaused() { return false; }, async close() {} }), groupStoreFactory: () => store,
 		imagePreflightFactory: () => async (job) => { asked.push(job); return { ok: true, capabilities: ["costCap", "modelPolicy", "modelRoles", "exitAuth", "anyUid", "awaitInput", "questions", "questionGrouping", ...capabilities] }; },
 		execCommand: async (file, args, opts) => { if (file !== "docker") return realExec(file, args, opts); docker.push(args); return { stdout: args[0] === "info" && dockerInfo ? JSON.stringify(dockerInfo) : "", stderr: "" }; },
 		containerFactory: (made) => async (args) => {
@@ -231,6 +231,11 @@ test("a run is replayed only where its own retained job says this trigger starte
 	assert.deepEqual((await w.go()).rows.map((r) => r.sourceJobId), ["two", "three"]);
 	// A queue that does not answer is not a run that is gone.
 	await assert.rejects((await trialWorld({ ends: () => null, jobOf: () => { throw new Error("down"); } })).go(), /cannot check which trigger started the kept runs/);
+});
+
+test("a kept run whose job went to another machine is judged by that job, not by the id it left (#1715)", async () => {
+	const w = await trialWorld({ ends: () => null, wentFrom: "pi-jobs" });
+	assert.deepEqual((await w.go()).rows.map((row) => row.sourceJobId), ["one", "two"]);
 });
 
 test("where a question cannot be compared it is still counted, and the report says why", async () => {

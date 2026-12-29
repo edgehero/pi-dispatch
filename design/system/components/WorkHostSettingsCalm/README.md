@@ -1,6 +1,6 @@
 System > Fleet > a machine > Settings, calm: how is it set, and is what runs on it well?
 
-**Planned (#1675).** Not built. It takes the place of WorkHostSettings once it is, on the same address, and that card goes.
+**Built (#1715, part of #1675).** It took the place of WorkHostSettings, on the same address. When its disk is cleaned is set on the disk's own page (WorkDiskCalm). A form opens on the page, at an address of its own.
 
 **How a person uses it.**
 - **What runs on it** leads: each service with its state and its button.
@@ -10,7 +10,7 @@ System > Fleet > a machine > Settings, calm: how is it set, and is what runs on 
 
 **Panels.** `p-whsc-run`, `p-whsc-id`, `p-whsc-asked`, `p-whsc-room`, `p-whsc-keep`, `p-whsc-hold`, `p-whsc-f1`, `p-whsc-f2`, `p-whsc-f3`, `p-whsc-f4`, `p-whsc-f5`, `p-whsc-f6`, `p-whsc-f7`, `p-whsc-f8`, `p-whsc-f9`, `p-whsc-f10`, `p-whsc-f11`, `p-whsc-f12`, `p-whsc-states`, `p-whsc-alone`.
 
-**The server provides.** What WorkHostSettings has today.
+**The server provides.** As before: the machine's own settings and .env, read and written by its worker on request, its registry row, doctor's result and the last requests to it.
 
 **Why it works this way.** Fourteen forms, each with a field and a button, for values that are read far more often than changed.
 

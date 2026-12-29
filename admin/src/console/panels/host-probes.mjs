@@ -1,5 +1,5 @@
 /**
- * A machine's health probes (issue #1316, the WorkHost card's `p-who-probes`): which names it
+ * A machine's health probes (issue #1316, `p-whc-probes`, what a line of the WorkHostCalm card opens): which names it
  * declares, and on this console's own machine which script answers to each, with add, change and remove. Each is a person's
  * `host-env-set` or `host-env-unset` of `PI_HEALTH_PROBES`, the whole value at once with the one the page was drawn from: the preview names
  * what is added, changed or removed, and refuses where the file moved since (`probe-change.mjs`).

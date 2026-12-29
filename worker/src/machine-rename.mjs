@@ -31,7 +31,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { dropCutEnvEdit, envDigestInputs, planEnvChange, writeEnvChange } from "./host-env-ops.mjs";
 import { nameInUseAgain, readJournal, removeJournal, writeJournal, writeRenamed } from "./machine-journal.mjs";
 import { moveClaims } from "./machine-claims.mjs";
-import { AGAIN_MS, claimName, clearNameKeys, emptyName, freeName, hostChangingKey, moveJobs, nameInUse } from "./machine-names.mjs";
+import { AGAIN_MS, claimName, clearNameKeys, emptyName, finishMoves, freeName, hostChangingKey, moveJobs, nameInUse } from "./machine-names.mjs";
 import { carryFinished } from "./machine-queue.mjs";
 import { hostQueueName } from "./queue.mjs";
 
@@ -222,6 +222,8 @@ export async function finishRenameOnce({ dir, redis, open, fs, again, dropClaims
 		const from = open(hostQueueName(journal.from));
 		const to = open(hostQueueName(journal.to));
 		try {
+			// The claims of a job that another machine has by now go there, not along with this name.
+			await finishMoves(redis, journal.from, { open });
 			// The old queue's pause goes with it, once: a person paused this machine, not its name. Only a person pauses a queue here.
 			if (await from.isPaused()) { await to.pause(); await from.resume(); }
 			// A job that names this machine names it by its new name there.

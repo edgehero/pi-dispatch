@@ -85,11 +85,11 @@ test("a host's page is Not live over the fleet's running jobs only where its Job
   for (const role of ["operator", "viewer", "agent"]) {
     const idle = await page("host", "name=build3", state([]), role);
     assert.equal(idle.data.snapshot.activeUnreachable, true, "the reader's own mark (vacuous otherwise)");
-    assert.doesNotMatch(card(idle, "p-who-jobs"), /may be missing here|not listed here/, role);
+    assert.doesNotMatch(card(idle, "p-whc-list"), /may be missing here|not listed here/, role);
     assert.deepEqual([idle.pill, idle.marked], [false, false], role);
     // A row that names one, which no list held: the card counts it, and the page is Not live.
     const busy = await page("host", "name=build3", state([{ id: "gh-55", p: "web", m: 4096, c: 200, at: NOW - 60_000 }]), role);
-    assert.match(card(busy, "p-who-jobs"), /build3 says it runs 1 job that is not listed here: the running jobs could not be read whole\./, role);
+    assert.match(card(busy, "p-whc-list"), /build3 says it runs 1 job that is not listed here: the running jobs could not be read whole\./, role);
     assert.deepEqual([busy.pill, busy.marked], [true, true], role);
   }
   // Fleet draws the whole list, and Running and the timeline (the System and Timeline pages' since #1356): Not live
@@ -152,7 +152,7 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   assert.ok((await page("timeline", "", { redis: healthy(ROUTED), records: [] })).words.includes(NOTHING), "the sentence of a read that showed none (vacuous otherwise)");
   // Held and delayed on Fleet's Jobs, a host's Jobs card, for every role.
   for (const role of ["operator", "viewer", "agent"]) {
-    for (const [name, qs, id] of [["jobs", "", "p-wjc-hall"], ["host", "name=build3", "p-who-jobs"]]) {
+    for (const [name, qs, id] of [["jobs", "", "p-wjc-hall"], ["host", "name=build3", "p-whc-list"]]) {
       const got = await page(name, qs, QUEUES_SHORT(), role);
       assert.ok(card(got, id).includes(WAITING_QUEUES_SHORT_TEXT), `/${name} for ${role}: ${card(got, id).slice(0, 200)}`);
       assert.deepEqual([got.pill, got.marked], [true, true], `/${name} for ${role}: the look for queues is a read that failed`);
@@ -200,7 +200,7 @@ test("the Models tool gives waiting as null where the waiting jobs were not read
 
 test("a list Valkey answers with an error is named with its code where the waiting jobs are drawn, and marks the pill; a list of another host's queue is none of a host's page", async () => {
   const said = "A list of waiting jobs could not be read: pi-jobs (Valkey answered WRONGTYPE). Jobs waiting there may be missing here.";
-  for (const [name, qs, id] of [["system", "", "p-wsc-line"], ["system", "", "p-wsc-queues"], ["jobs", "", "p-wjc-hall"], ["host", "name=build3", "p-who-jobs"]]) {
+  for (const [name, qs, id] of [["system", "", "p-wsc-line"], ["system", "", "p-wsc-queues"], ["jobs", "", "p-wjc-hall"], ["host", "name=build3", "p-whc-list"]]) {
     const got = await page(name, qs, LIST_ERRORED());
     assert.deepEqual(got.data.snapshot.waiting.listsUnread, [{ queue: "pi-jobs", error: "WRONGTYPE" }]);
     assert.ok(card(got, id).includes(said), `/${name} ${id}: ${card(got, id).slice(-300)}`);
@@ -209,10 +209,10 @@ test("a list Valkey answers with an error is named with its code where the waiti
   // build3's own wait list: said on build3's page, and neither said nor marked on another host's.
   const own = () => ({ redis: erroringKey(healthy(HOSTS), /^bull:pi-jobs@build3:wait$/), records: [RUN] });
   const there = await page("host", "name=build3", own());
-  assert.ok(card(there, "p-who-jobs").includes("A list of waiting jobs could not be read: pi-jobs@build3 (Valkey answered WRONGTYPE)."));
+  assert.ok(card(there, "p-whc-list").includes("A list of waiting jobs could not be read: pi-jobs@build3 (Valkey answered WRONGTYPE)."));
   assert.deepEqual([there.pill, there.marked], [true, true]);
   const elsewhere = await page("host", "name=build4", own(), "viewer");
-  assert.doesNotMatch(card(elsewhere, "p-who-jobs"), /could not be read|may be missing/);
+  assert.doesNotMatch(card(elsewhere, "p-whc-list"), /could not be read|may be missing/);
   assert.deepEqual([elsewhere.pill, elsewhere.marked], [false, false]);
 });
 
@@ -238,7 +238,7 @@ test("a job whose queue's paused flag was not read is drawn under neither a free
   assert.match(card(fleet, "p-wjc-hall"), /A free slot or a pause: the queue's paused flag could not be read gh-77 no task recorded Waits for a free slot or on a pause: whether its queue is paused could not be read/);
   assert.doesNotMatch(card(fleet, "p-wjc-hall"), /A reason this console does not know/);
   const host = await page("host", "name=build3", QUEUE_ERRORED(WAITING_JOB));
-  assert.match(card(host, "p-who-jobs"), /gh-77 .*Waits for a free slot or on a pause: whether its queue is paused could not be read/);
+  assert.match(card(host, "p-whc-list"), /gh-77 .*Waits for a free slot or on a pause: whether its queue is paused could not be read/);
   for (const got of [overview, fleet, host]) assert.deepEqual([got.pill, got.marked], [true, true]);
   // The flag alone not read (the queue's own calls answer): a read that failed, said and marked without any other.
   const flagOnly = await page("jobs", "", { redis: erroringKey(healthy({ ...ROUTED, ...WAITING_JOB }), /^bull:pi-jobs@build3:meta$/), records: [RUN] });
@@ -297,7 +297,7 @@ test("a queue Valkey answers with an error is named where its counts are missing
   assert.match(card(jobs, "p-wjc-qall"), /pi-jobs@build3 Not read: Valkey answered WRONGTYPE\. Not known not read not read not read not read not read/);
   assert.match(card(jobs, "p-wjc-hall"), /at least \d+ delayed/, "the delayed count leaves that queue out");
   const host = await page("host", "name=build3", QUEUE_ERRORED());
-  assert.ok(card(host, "p-who-now").includes(line), card(host, "p-who-now"));
+  assert.ok(card(host, "p-whc-look").includes(line), card(host, "p-whc-look"));
   for (const got of [overview, fleet, jobs, host]) assert.deepEqual([got.pill, got.marked], [true, true]);
   // Its counts alone answered with an error: paused or running as its flag reads, never "not known".
   const counts = { redis: healthy(ROUTED), queue: queuesWith(["pi-jobs"], ["getJobCounts"]), records: [RUN] };
@@ -325,18 +325,18 @@ test("a host row Valkey answers with an error is named with its key and its code
   assert.ok(card(overview, "p-wsc-machines").includes(unasked));
   // The host's own page: its row's key and code, in its headline, its state card and each card that has no row to draw.
   const there = await page("host", "name=build4", ROW_ERRORED());
-  assert.match(there.words, /Its row was not read: nothing here says whether build4 is live\./);
-  assert.match(there.words, /Its row was not read\. Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value\. Waiting does not change that: an operator has to remove or repair that key first\. This console never read that row, so nothing here says whether build4 is live, late or gone\./);
-  assert.ok(card(there, "p-who-jobs").includes(unasked));
+  assert.match(there.words, /Its row was not read/);
+  assert.match(there.words, /Its row was not read Valkey answers host:h:build4 with WRONGTYPE: the key holds another kind of value\. Waiting does not change that: an operator has to remove or repair that key first\. This console never read that row, so nothing here says whether build4 is live, late or gone\./);
+  assert.ok(card(there, "p-whc-list").includes(unasked));
   assert.doesNotMatch(there.words, /It is gone|No machine of that name/);
   // A host whose row WAS read: nothing of it is missing, so its page says nothing of running jobs that may be.
   const read = await page("host", "name=build3", ROW_ERRORED());
   assert.equal(read.data.snapshot.activeUnreachable, true, "the fleet's list is a floor (vacuous otherwise)");
-  assert.ok(!read.words.includes(HOST_ACTIVE_UNREAD_TEXT) && !/not listed here/.test(card(read, "p-who-jobs")), card(read, "p-who-jobs"));
+  assert.ok(!read.words.includes(HOST_ACTIVE_UNREAD_TEXT) && !/not listed here/.test(card(read, "p-whc-list")), card(read, "p-whc-list"));
   // A host that read names as none of the rows it missed: no worker published it, which is said. The queues were not all asked,
   // so whether jobs are in line for it alone, as they are for a machine that is gone, is not known (issue #1361).
   const gone = await page("host", "name=build9", ROW_ERRORED());
-  assert.match(gone.words, /Not known here\. No worker published it, and no run names it\. Whether jobs are in line for it alone was not read/);
+  assert.match(gone.words, /Not known here No worker published it, and no run names it\. Whether jobs are in line for it alone was not read/);
   assert.equal(hostPartCase(gone.data.snapshot, "build9"), null);
   assert.equal(hostPartCase(gone.data.snapshot, "build4"), "unread");
   // A venue's lists of hosts say which host they lack.

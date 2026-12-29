@@ -224,7 +224,7 @@ function envTable(view, known, title, keys) {
 export function everySetting(view) {
   if (agentOf(view)) return wfCard({ title: "Every setting", body: note("What is set is not in an agent's read. Ask a person.") });
   const known = knownSettings(view);
-  const waits = known.pending.length > 0 ? says("attention", ui.mark("fix"), html`<b>${known.pending.length === 1 ? "One change waits" : `${known.pending.length} changes wait`} for a restart.</b> ${shownHost(view)}'s worker still uses the old ${known.pending.length === 1 ? "value" : "values"}. <a class="link" href="${hrefOf("host-settings", { name: shownHost(view) })}#p-whs-services">Restart it</a>`) : null;
+  const waits = known.pending.length > 0 ? says("attention", ui.mark("fix"), html`<b>${known.pending.length === 1 ? "One change waits" : `${known.pending.length} changes wait`} for a restart.</b> ${shownHost(view)}'s worker still uses the old ${known.pending.length === 1 ? "value" : "values"}. <a class="link" href="${hrefOf("host-settings", { name: shownHost(view) })}#p-whsc-run">Restart it</a>`) : null;
   const rows = ROW_KEYS.map((key) => {
     const now = settingNow(known, key);
     return [
@@ -479,7 +479,7 @@ export function defaultsPick(view) {
   const find = view.query?.find ?? null;
   const host = typeof view.query?.host === "string" ? view.query.host : null;
   const form = html`<form method="get" action="${hrefOf(view.page)}" role="search" aria-label="${DEFAULTS_WORDS.find}">${host === null ? null : html`<input type="hidden" name="host" value="${host}">`}${ui.searchPill({ name: "find", value: find, max: 64, label: DEFAULTS_WORDS.find, placeholder: DEFAULTS_WORDS.find })}</form>`;
-  const waits = known.pending.length > 0 ? says("attention", ui.mark("fix"), html`<b>${known.pending.length === 1 ? "One change waits" : `${known.pending.length} changes wait`} for a restart.</b> ${shownHost(view)}'s worker still uses the old ${known.pending.length === 1 ? "value" : "values"}. <a class="link" href="${hrefOf("host-settings", { name: shownHost(view) })}#p-whs-services">Restart it</a>`) : null;
+  const waits = known.pending.length > 0 ? says("attention", ui.mark("fix"), html`<b>${known.pending.length === 1 ? "One change waits" : `${known.pending.length} changes wait`} for a restart.</b> ${shownHost(view)}'s worker still uses the old ${known.pending.length === 1 ? "value" : "values"}. <a class="link" href="${hrefOf("host-settings", { name: shownHost(view) })}#p-whsc-f6">Restart it</a>`) : null;
   const found = find === null ? null : foundCard(view, known, find);
   const said = [deploymentUnread(view) ? says("attention", ui.mark("fix"), filesOnlyText(view)) : null, known.trouble === null ? null : says("attention", ui.mark("fix"), known.trouble), waits, readIt(view, known)];
   return html`<div class="ew-top">${machinePicker(view)}${form}</div>${said.some((part) => part !== null) ? html`<section class="wf-card">${said}</section>` : null}${found}`;

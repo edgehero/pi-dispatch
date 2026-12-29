@@ -1,4 +1,5 @@
 import { APPROVAL_END_PREFIX } from "./approval-runtime.mjs";
+import { leftBehind } from "./bullmq-internals.mjs";
 import { makeCouncilSwitches } from "./council-decide.mjs";
 import { makeCouncilStore } from "./council-record.mjs";
 import { isRecoveryArmed, RECOVERY_CAP, recoveryJobId } from "./recovery-queue.mjs";
@@ -82,7 +83,7 @@ export const makeCouncilStop = ({ approvals, questions, queues, remove, cancel, 
 		const jobs = [runId, ...Array.from({ length: RECOVERY_CAP }, (_, i) => recoveryJobId(runId, i + 1))].filter((id) => id !== null);
 		for (const jobId of jobs) for (const queue of all) {
 			const job = await queue.getJob(jobId);
-			if (!job) continue;
+			if (!job || leftBehind(job)) continue;
 			const state = await job.getState();
 			if (state === "active") {
 				if ((await cancel({ jobId })).ack === undefined) return "unconfirmed";

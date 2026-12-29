@@ -144,6 +144,8 @@ test("a machine's Settings say what its relay does and why a key stays in the jo
   assert.match(wordsOf(absent), /pi-dispatch service install --relay/);
   assert.deepEqual([...absent.matchAll(/<option value="([a-z]+)"/g)].map((m) => m[1]), ["auto", "off"]);
   assert.match(wordsOf(part(await page(relayRow({ state: "down" })))), /pi-dispatch service restart --relay/);
+  const keyless = wordsOf(part(await page(relayRow({ state: "not-set-up", due: false, runs: 0, release: null, providers: { anthropic: "subscription", local: "no-key" } }))));
+  assert.match(keyless, /Takes no key local/); assert.match(keyless, /It has no key to give a job now/); assert.doesNotMatch(keyless, /local: it needs no key|with the key/);
   assert.doesNotMatch(part(await page(relayRow(), { readOnly: true })), /<option/);
   assert.match(wordsOf(part(await page(null))), /Its worker is of an earlier release/);
 });

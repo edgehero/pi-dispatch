@@ -106,7 +106,7 @@ test("Fleet heads each machine with what doctor found: its first failing check, 
   assert.match(render(fleetMachines, of()), /Doctor results are kept for build3, which is not registered now/);
   // Its counts and its fixes are one press away, on the machine's page; the check's words are an operator's.
   const short = [{ ...ROWS[0], checks: [{ id: "triggers.file", level: "fail", label: "the triggers file does not load", fix: "fix <path> so it loads" }] }];
-  assert.match(card("mini1", "operator", short), /tone-failed">the triggers file does not load<\/span>.*href="\/fleet\/host\?name=mini1#p-who-doctor">How to fix it</s);
+  assert.match(card("mini1", "operator", short), /tone-failed">the triggers file does not load<\/span>.*href="\/fleet\/host\?name=mini1#p-whc-doctor">How to fix it</s);
   assert.match(card("mini1", "viewer", short), /Doctor: 1 failing/);
   assert.doesNotMatch(card("mini1", "viewer", short), /does not load|How to fix it/, "a viewer reads that something fails");
   assert.match(render(fleetMachines, snapshot({ hosts: [], more: 3 })), /3 more doctor results are published and not read here/);
