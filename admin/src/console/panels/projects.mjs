@@ -25,7 +25,7 @@ import { fileTrouble } from "./config.mjs";
 import { COUNCILS_UNREAD_TEXT, needsOf, needsUnreadText } from "./overview.mjs";
 import { mainBranchOf, mainFactsOf } from "./main-check.mjs";
 import { projectPartsCell } from "./progress-parts.mjs";
-import { card, healthShort, line, operatorOf, projectTag, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
+import { card, healthShort, line, operatorOf, projectTag, spendWords, windowWords, youOf, longAge } from "./project-list-parts.mjs";
 import { DELIVERED_DAYS } from "../../project-outcomes.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 
@@ -131,15 +131,13 @@ function towardOf(view, id) {
   return all.filter((g) => !g.helps.some((up) => here.has(up)));
 }
 
-const HOUR_MS = 3_600_000;
-const longText = (ms) => (ms < HOUR_MS ? "under an hour" : ms < 2 * 24 * HOUR_MS ? plural(Math.floor(ms / HOUR_MS), "hour") : plural(Math.floor(ms / (24 * HOUR_MS)), "day"));
 /**
  * What is off in a project, the worst first: main that fails, a health target, its budget, a goal that is late. Then what of it is not known.
  * What is fine says nothing. `[{ words, tone }]`.
  */
 function offOf(view, p) {
   const mains = mainRowsFor(mainFactsOf(view), p.members).filter((r) => !r.off && r.word === "fails");
-  const red = mains.length === 0 ? null : `${firstUp(mainBranchOf(mains[0]))} is red${mains[0].since === null ? "" : ` for ${longText(view.now - mains[0].since)}`}${mains.length > 1 ? ` in ${plural(mains.length, "repository", "repositories")}` : ""}`;
+  const red = mains.length === 0 ? null : `${firstUp(mainBranchOf(mains[0]))} is red${mains[0].since === null ? "" : ` for ${longAge(view.now - mains[0].since)}`}${mains.length > 1 ? ` in ${plural(mains.length, "repository", "repositories")}` : ""}`;
   const health = healthShort(view.data.healthByProject, p.id);
   const { used, taken, share } = spendWords(view.data.projectSplit?.projects?.[p.id] ?? null);
   const spent = share !== null && share > 0 && used !== null && Math.max(used, taken ?? 0) >= share ? `Its ${windowWords(view.data.projectSplit?.window).toLowerCase()} budget of ${usd2(share)} is used up` : null;

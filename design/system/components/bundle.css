@@ -2813,6 +2813,13 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 @media (max-width: 988px) {
   .nt, .nt-l, .nt--even { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+/* a project's Overview (WorkProjectCalm): what works beside its newest picture, and whom a goal helps */
+.wkp { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: center; } .wkp .pg-say { margin: 0 0 14px; }
+.wk { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; font-weight: 600; } .wk li { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.wk .pg-s { flex: none; width: 24px; height: 24px; border-radius: 8px; }
+.gh { margin: -6px 0 0; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; } .gh a { color: inherit; }
+.calm .wf-card__h h2 > a { color: inherit; text-decoration: none; } .calm .wf-card__h h2 > a:hover { text-decoration: underline; }
+@media (max-width: 760px) { .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } }
 /* Projects: a line for each, with what is off under its name */
 .pcl { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; text-decoration: none; }
 .pcl::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }

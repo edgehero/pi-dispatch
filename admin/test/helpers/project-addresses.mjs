@@ -10,7 +10,7 @@
 /** The old pages' panels, each the id an anchor named it by, with the panel that took its part. */
 export const OLD_PROJECT_PANELS = Object.freeze({
   projects: Object.freeze({ "p-projects-list": "p-wpc-list", "p-projects-stuck": "p-wpc-soon", "p-roadmap-now": "p-wpc-list" }),
-  "project-home": Object.freeze({ "p-project-board": "p-wp-board", "p-project-now": "p-wp-goal", "p-project-goals": "p-wp-goal", "p-project-waiting": "p-wp-you", "p-project-spend": "p-wp-spend", "p-project-runs": "p-wp-runs", "p-project-settings-sum": "p-wp-settings" }),
+  "project-home": Object.freeze({ "p-project-board": "p-wprc-goal", "p-project-now": "p-wprc-goal", "p-project-goals": "p-wprc-goal", "p-project-waiting": "p-wprc-you", "p-project-spend": "p-wprc-done", "p-project-runs": "p-wprc-rest", "p-project-settings-sum": "p-wprc-rest" }),
   // What a project spent and its newest runs stand on its Overview: its Settings has its share and its last 24 hours.
   project: Object.freeze({
     ...Object.fromEntries(["council", "loads", "members", "defaults", "settled", "limits", "bundle", "delete", "size", "runs", "alloc"].map((id) => [`p-proj-${id}`, `p-wps-${id}`])),

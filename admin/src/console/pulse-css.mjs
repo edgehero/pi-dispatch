@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "3a786163f20938867aa3525bdff6cd91a6ddbd60afa3578beae4b86f5a827901";
+export const PULSE_CSS_SHA256 = "74d1f98b4d7b1b8d4477261d196d8840e52a48b35c30153d6381c9a1c1a73d6d";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2829,12 +2829,19 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 @media (max-width: 988px) {
   .nt, .nt-l, .nt--even { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }
+/* a project's Overview (WorkProjectCalm): what works beside its newest picture, and whom a goal helps */
+.wkp { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: center; } .wkp .pg-say { margin: 0 0 14px; }
+.wk { display: flex; flex-wrap: wrap; gap: 10px 26px; margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 20px; font-weight: 600; } .wk li { display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.wk .pg-s { flex: none; width: 24px; height: 24px; border-radius: 8px; }
+.gh { margin: -6px 0 0; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; } .gh a { color: inherit; }
+.calm .wf-card__h h2 > a { color: inherit; text-decoration: none; } .calm .wf-card__h h2 > a:hover { text-decoration: underline; }
+@media (max-width: 760px) { .wkp { grid-template-columns: minmax(0, 1fr); } .wkp .pg-f { max-width: 220px; } }
 /* Projects: a line for each, with what is off under its name */
 .pcl { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; text-decoration: none; }
 .pcl::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
 .pct td { padding-block: 16px; vertical-align: middle; font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; }
 .pct td:first-child { max-width: 300px; }
-.pct .wf-ptag { min-width: 0; min-height: 24px; height: auto; padding: 2px 9px; font-size: 13px; }
+.pct .wf-ptag { flex: 0 1 auto; min-width: 0; min-height: 24px; height: auto; padding: 2px 9px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .pct .pcx, .pct .pcw { display: block; margin-top: 4px; font-size: 12.5px; line-height: 17px; }
 .pct .pcx { color: var(--tone-ink); }
 .pct .pcx--idle, .pct .pcw { color: var(--ink-muted); }
@@ -2851,6 +2858,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .pct td:first-child { max-width: 42vw; }
   .pct td, .pct th { padding-inline: 6px; }
   #p-wpc-soon .wf-ptag { max-width: 96px; }
+  #p-wpc-soon .cl small { display: grid; justify-items: end; gap: 3px; }
 }
 .bz { display: grid; margin: 0; padding: 0; list-style: none; }
 .bz li + li { border-top: 1px solid var(--line); }
@@ -2954,6 +2962,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .hb li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 28px; gap: 12px; align-items: center; font-size: 14px; }
 .hb a { color: var(--ink); text-decoration: none; }
 .hb a:hover { text-decoration: underline; }
+.hb .wf-ptag { justify-self: start; max-width: 100%; overflow: hidden; }
 .hb svg { display: block; width: 100%; }
 .hb rect { fill: var(--ok); }
 .hb b { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }

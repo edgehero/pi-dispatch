@@ -310,7 +310,7 @@ test("every panel Spend's pages had before their cards is still reached by its a
 
 /** Issue #1707: the live panels and the draft of New task, when it was a dialog over the board. */
 const OLD_PANELS_1707 = Object.freeze(["p-wn-next", "p-wn-pi", "p-wn-draft"]);
-const OLD_PANELS_1708 = ["p-wps-grid", "p-wps-across", "p-wps-new", ...["now", "weeks", "week", "parts", "pic", "when"].map((id) => `p-wpg-${id}`), ...["answers", "kept", "council", "form", "reconfirm", "proposed"].map((id) => `p-wk-${id}`), ...["list", "bad", "where", "skill"].map((id) => `p-wsk-${id}`)];
+const OLD_PANELS_1708 = ["p-wam-main", ...["goal", "progress", "board", "chains", "delivered", "views", "numbers", "you", "health", "knowledge", "council", "runs", "spend", "settings"].map((id) => `p-wp-${id}`), "p-wps-grid", "p-wps-across", "p-wps-new", ...["now", "weeks", "week", "parts", "pic", "when"].map((id) => `p-wpg-${id}`), ...["answers", "kept", "council", "form", "reconfirm", "proposed"].map((id) => `p-wk-${id}`), ...["list", "bad", "where", "skill"].map((id) => `p-wsk-${id}`)];
 /** Home, Tasks, Needs you and a task's page before #1706, whose anchors the walk over release 5.8.1 opens, and three that came after it. */
 const OLD_PANELS_1706 = Object.freeze([
   ...["flow", "runs", "new", "goal", "you", "work", "next", "suggest", "activity", "pins", "week"].map((id) => `p-wh-${id}`), "p-wb-board", "p-wb-panel",

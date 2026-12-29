@@ -6,9 +6,9 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { hrefOf } from "../src/console/addresses.mjs";
 import { loadPageData, parsePageQuery } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { CHAINS_SHOWN, PROJECT_OVERVIEW_WORDS, VIEWS_SHOWN } from "../src/console/panels/project-overview.mjs";
+import { CHAINS_SHOWN, PROJECT_HOME_PANELS, PROJECT_OVERVIEW_WORDS } from "../src/console/panels/project-overview.mjs";
 import { HEALTH_REASON_WORDS } from "../src/console/panels/project-health.mjs";
-import { PROJECTS_WORDS } from "../src/console/panels/projects.mjs";
+import { PROJECTS_SHOWN, PROJECTS_WORDS } from "../src/console/panels/projects.mjs";
 import { VIEW_TABS_MAX } from "../src/console/panels/section-tabs.mjs";
 import { PROJECT_TABS } from "../src/console/sections.mjs";
 import { DELIVERED_NUMBERS, councilDayOf, councilFacts, deliveredFacts, healthFacts, knowledgeFacts, splitFacts } from "../src/project-facts.mjs";
@@ -19,7 +19,7 @@ import { projectWindowStart, readProjectsSpend } from "../src/project-view.mjs";
 import { makeOverviewReads, OVERVIEW_SCAN_KEEP_MS } from "../src/project-overview-reads.mjs";
 import { outcomeReport, outcomeWorld } from "./helpers/outcome-goldens.mjs";
 import { COUNCIL_RECORDS, COUNCIL_TRIGGERS, councilStoreOf, councilWho, countsOf } from "./helpers/council-settings-goldens.mjs";
-import { API_VIEWS, drawProjectPage, HEALTH, KNOWLEDGE, livePanels, MANY_PROJECTS, OUTCOMES, PAGES_NOW, paidRun, PROJECT_READ, projectDeps, PROJECTS, ROADMAPS, SPLIT } from "./helpers/project-page-goldens.mjs";
+import { API_ASKS, API_VIEWS, drawProjectPage, HEALTH, KNOWLEDGE, livePanels, MANY_PROJECTS, OUTCOMES, PAGES_NOW, paidRun, PROJECT_READ, projectDeps, PROJECTS, ROADMAPS, SPLIT } from "./helpers/project-page-goldens.mjs";
 
 // Issue #1363: the Projects list and a project's Overview. The pages are drawn from what their own loader made of a deployment's reads.
 
@@ -29,60 +29,70 @@ const panel = (page, id) => { const at = page.indexOf(`id="${id}"`); assert.ok(a
 const has = (page, id) => page.includes(`<section id="${id}" data-panel>`) && !page.includes(`<section id="${id}" data-panel></section>`);
 const said = async (id, opts, name = "project-home") => textOf(panel((await drawProjectPage(name, { ...(name === "project-home" ? { query: "id=api" } : {}), ...opts })).html, id));
 const failing = async () => { throw new Error("secret of the driver"); };
-const OVERVIEW = ["p-wp-goal", "p-wp-progress", "p-wp-board", "p-wp-chains", "p-wp-delivered", "p-wp-views", "p-wp-you", "p-wp-health", "p-wp-knowledge", "p-wp-council", "p-wp-runs", "p-wp-spend", "p-wp-settings"];
+/** The Overview's panels where nothing is chosen in their place, and the lines of its last one that open in place. */
+const OVERVIEW = ["p-wprc-off", "p-wprc-you", "p-wprc-goal", "p-wprc-works", "p-wprc-next", "p-wprc-done", "p-wprc-rest"];
+const wayOf = (page, id) => { const at = page.indexOf(`<details class="ways__d" id="${id}">`); assert.ok(at >= 0, `the page has a line that opens at ${id}`); return page.slice(at, page.indexOf("</div></details></li>", at)); };
+const saidIn = async (id, opts = {}) => textOf(wayOf((await drawProjectPage("project-home", { query: "id=api", ...opts })).html, id));
+const PARTS = [...OVERVIEW.filter((id) => id !== "p-wprc-rest"), "how-work-runs", "its-health", "its-council"];
+const partOf = (page, id) => (id.startsWith("p-") ? panel(page, id) : wayOf(page, id));
 
 // ---- the list ---------------------------------------------------------------------------------------------------------------------
 
-test("a project's card says its goal with the slack, its tasks by lane, what it merged and paid, its health, its council and its roadmap", async () => {
+/** The rows of the list, each its cells' words. */
+const rowsOf = (html) => [...panel(html, "p-wpc-list").matchAll(/<tr><td[^]*?<\/tr>/g)].map(([row]) => [...row.matchAll(/<td[^>]*>([^]*?)<\/td>/g)].map((m) => textOf(m[1])));
+const rowOf = async (opts, id = "api") => rowsOf((await drawProjectPage("projects", opts)).html).find(([name]) => name === id || name.startsWith(`${id} `));
+
+test("a line for each project: what it works toward, what works and what needs you, and under its name the one thing that is off", async () => {
   const { html } = await drawProjectPage("projects");
-  const grid = panel(html, "p-wps-grid");
-  const cards = grid.split('<article class="pc">').slice(1).map((c) => textOf(c.replace(/<span class="mk[^>]*>.<\/span>/, "")));
-  assert.equal(cards.length, PROJECTS.length);
-  assert.match(cards[0], /^api acme\/api, acme\/api-docs Stable exports, 25 Oct · 13 days of slack · waits for 6 decisions 1 in line 1 working 1 needs you 2 in review 4 of 5 parts work Rate limits works since 6 Oct Merged, 30 days 23 Per merged change \$1\.40 This week of \$40\.00 \$11\.40 \/ \$40\.00 \$1\.00 more is held for its runs that are going\. CI of acme\/api is red for 6h, its target is at most 4h council in shadow, 9 of 10 its roadmap is kept, 1 blocked Now api#131 and api#158/);
-  // A project with no goal, no council and no roadmap says so, and its zero is a count that was read.
-  assert.match(cards[4], /^ops acme\/ops No goal date yet\. Set one 1 in line No parts named yet\. Name them Merged, 30 days none Per merged change none This week \$0\.00 No health targets no roadmap/);
-  // The status slot is the one every list has: what waits for a person, from the page's own snapshot.
-  assert.deepEqual([...grid.matchAll(/<div class="pc__top"><span class="mk(?: mk--([a-z]+))?"/g)].map((m) => m[1] ?? null), ["ask", "decide", "fix", "ask", null]);
-  assert.match(grid, new RegExp(`href="${hrefOf("project-home", { id: "api" })}"`));
+  assert.deepEqual(rowsOf(html), [
+    ["api CI of acme/api is red for 6h, its target is at most 4h", "Stable exports", "", "1"], ["web Web app", "Stable exports", "", "1"], ["billing", "Billing launch", "", "1"],
+    ["docs", "Set one", "Name them", "1"], ["ops", "Set one", "Name them", ""],
+  ]);
+  const list = panel(html, "p-wpc-list");
+  // The marks of its parts and the number say in words what they are.
+  assert.match(list, /class="pcm" href="\/projects\/api\/progress" title="4 of 5 parts work"/);
+  assert.match(list, /aria-label="1 question in api for you"/);
+  assert.ok(list.includes(`href="${hrefOf("project-home", { id: "api" })}"`) && list.includes(`href="${hrefOf("parked", { project: "api" })}"`));
 });
 
 test("a viewer's list has no goal's name, no title and no form", async () => {
   const { html } = await drawProjectPage("projects", { role: "viewer" });
-  assert.doesNotMatch(html, /Stable exports|Billing launch|data-action="project-add"|href="#p-wps-new"/);
-  assert.match(textOf(panel(html, "p-wps-grid")), /Its goal, 25 Oct · 13 days of slack/);
-  assert.match(textOf(panel(html, "p-wps-across")), /5 requests wait for a person, and hold up 1 item/);
-  assert.equal(textOf(panel(html, "p-wps-new")), `id="p-wps-new" data-panel> New project ${PROJECTS_WORDS.newViewer}`);
+  assert.doesNotMatch(html, /Stable exports|Billing launch|data-action="project-add"|href="\/projects\/new"/);
+  assert.deepEqual(rowsOf(html)[0].slice(1), ["A goal, 25 Oct", "", "1"]);
+  assert.deepEqual(rowsOf(html)[4], ["ops", "no goal", "not named", ""]);
+  assert.match(panel(html, "p-wpc-list"), /Needs a person/);
 });
 
-test("each read of the list that fails says so on its own line, and none is a zero", async () => {
-  const one = async (over) => textOf((await drawProjectPage("projects", over)).html);
-  const whole = await one({});
-  for (const [over, words, kept] of [
-    [{ health: null }, "Its health could not be read", "$11.40"], [{ outcomes: null }, "Merged, 30 days not known", "$11.40"], [{ split: null }, "This week not known", "23"],
-    [{ tally: null }, "council in shadow, its record not known", "23"], [{ roadmaps: null }, "its roadmap is kept, blocked not known", "23"],
-    [{ over: { work: { read: "unreadable", lanes: null, items: [], cards: null } } }, PROJECTS_WORDS.tasksUnread, "23"],
+test("each read of the list that fails says so once, under the lines, and none is a zero", async () => {
+  const whole = await said("p-wpc-list", {}, "projects");
+  const W = PROJECTS_WORDS;
+  for (const [over, words, id = "p-wpc-list"] of [
+    [{ health: null }, W.healthUnread], [{ split: null }, W.splitUnread], [{ roadmaps: null }, W.goalsUnread], [{ over: { parked: [], parkedUnreachable: "timeout" } }, W.requestsUnread], [{ outcomes: null }, W.mergedUnread, "p-wpc-merged"],
   ]) {
-    const got = await one(over);
-    assert.ok(got.includes(words), `${words}: ${got.slice(400, 1200)}`);
-    assert.ok(got.includes(kept) && !whole.includes(words), words);
+    const got = await said(id, over, "projects");
+    assert.ok(got.includes(words) && !whole.includes(words), `${words}: ${got}`);
   }
-  const requests = await one({ over: { parked: [], parkedUnreachable: "timeout" } });
-  assert.match(requests, /How many requests wait is not known/);
-  assert.doesNotMatch(requests, /Nothing needs you/);
+  assert.deepEqual((await rowOf({ over: { parked: [], parkedUnreachable: "timeout" } })).at(-1), "not known");
+  assert.equal((await rowOf({ roadmaps: null }))[1], "not known");
+});
+
+test("one thing that is off stands under a name, the worst first: main, a health target, a budget that is used up", async () => {
+  const main = { state: "read", rows: [{ id: "deploy", index: 1, repo: "acme/api", key: "github:acme/api", forge: "github", branch: "main", off: false, word: "fails", since: PAGES_NOW - 6 * 3_600_000, fixes: true, fix: null }] };
+  const used = { ...SPLIT, spend: { projects: { ...SPLIT.spend.projects, web: 90_000_000 } } };
+  const opts = { split: used, data: (d) => ({ ...d, mainChecks: main }) };
+  assert.match((await rowOf(opts))[0], /^api Main is red for 6 hours, and 1 more$/);
+  assert.match((await rowOf(opts, "web"))[0], /^web Web app Its this week budget of \$[\d.]+ is used up$|^web Web app Its .* budget of \$[\d.]+ is used up$/);
+  assert.equal((await rowOf(opts, "ops"))[0], "ops");
 });
 
 /** Two machines' runs, no budget: `mine` this one's files, `theirs` what the mirror has of the other. */
 const twoHosts = ({ mine = [], theirs = [], fleet = {}, over = {} } = {}) => ({ split: { unset: true }, runs: { files: mine, fleet: { runs: [...mine, ...theirs], incomplete: false, ...fleet } }, ...over });
-const spendOn = async (opts, id = "api") => {
-  const card = panel((await drawProjectPage("projects", opts)).html, "p-wps-grid").split('<article class="pc">').find((c) => c.includes(hrefOf("project-home", { id })));
-  return [/This week (?:of \$[\d.]+ )?((?:at least )?\$[\d.]+|not known)/, /((?:At least )?\$[\d.]+ (?:more is|of it is only) held for its runs that are going\.|What of it is only held[^.]*\.)/].map((re) => re.exec(textOf(card))?.[1] ?? null);
-};
 const spendAt = async (opts, id = "api") => {
-  const drawn = await said("p-wp-spend", { ...opts, query: `id=${id}` });
-  return new RegExp(`${id} (?:of \\$[\\d.]+ )?((?:at least )?\\$[\\d.]+|not known)`).exec(drawn)?.[1] ?? null;
+  const drawn = await said("p-wprc-done", { ...opts, query: `id=${id}` });
+  return new RegExp(`Paid this week (?:of \\$[\\d.]+ )?((?:at least )?\\$[\\d.]+|not known)`).exec(drawn)?.[1] ?? null;
 };
 
-test("a project's money on the list is the figure its Overview gives, over the runs of every machine", async () => {
+test("a project's money on its Overview is over the runs of every machine", async () => {
   const mine = [paidRun("gh-1", "web", 3)];
   const theirs = [paidRun("gh-2", "api", 12, { host: "mini2" }), paidRun("gh-3", "web", 4, { host: "mini2" })];
   for (const [opts, api, web] of [
@@ -95,50 +105,39 @@ test("a project's money on the list is the figure its Overview gives, over the r
     // This machine's own files could not be read.
     [{ ...twoHosts({ theirs }), runs: { files: null, fleet: { runs: theirs, incomplete: false } } }, "not known", "not known"],
   ]) {
-    assert.deepEqual([(await spendOn(opts))[0], (await spendOn(opts, "web"))[0]], [api, web]);
     assert.deepEqual([await spendAt(opts), await spendAt(opts, "web")], [api, web]);
   }
   // One floor is that project's own, and a history read whole says $0.00 for one with no run.
   const unpriced = paidRun("gh-4", "web", 1, { tokens: undefined });
   const got = twoHosts({ mine: [paidRun("gh-5", "web", 2), unpriced] });
-  assert.deepEqual([(await spendOn(got))[0], (await spendOn(got, "web"))[0]], ["$0.00", "at least $2.00"]);
-  assert.equal(await spendAt(got), "$0.00");
+  assert.deepEqual([await spendAt(got), await spendAt(got, "web")], ["$0.00", "at least $2.00"]);
 });
 
-test("under a budget both pages say what was paid and what is held apart, and what is not known of it", async () => {
-  const same = async (opts, paid, held) => {
-    assert.deepEqual(await spendOn(opts), [paid, held]);
-    assert.equal(await spendAt(opts), paid);
-    if (held !== null) assert.ok((await said("p-wp-spend", opts)).includes(held));
-  };
+test("under a budget the Overview says what was paid, and what of what is held is not known", async () => {
   const split = { ...SPLIT, spend: { projects: { ...SPLIT.spend.projects, api: 12_400_000 } } };
   const holding = (h) => [{ name: "mini1", jobs: JSON.stringify([{ id: "gh-91c3", p: "api", at: PAGES_NOW - 60_000, h, ha: PAGES_NOW - 60_000 }]), jobsMore: "0" }];
-  await same({ split, over: { hostBudgets: holding(5_000_000) } }, "$7.40", "$5.00 more is held for its runs that are going.");
-  await same({ split, over: { hostBudgets: holding(0) } }, "$12.40", null);
+  assert.equal(await spendAt({ split, over: { hostBudgets: holding(5_000_000) } }), "$7.40");
+  assert.equal(await spendAt({ split, over: { hostBudgets: holding(0) } }), "$12.40");
   // A machine whose list was not read: the count still has what it holds in it, and says so.
-  await same({ split, over: { hostBudgets: [{ name: "old" }] } }, "$12.40", "What of it is only held for its runs is not known.");
-  assert.deepEqual((await spendOn({ split: null }))[0], "not known");
-  // One machine said what it holds and another did not (#1363): that part is at least, and the Overview says why.
+  const old = await said("p-wprc-done", { split, over: { hostBudgets: [{ name: "old" }] } });
+  assert.match(old, /\$12\.40 .*What of it is only held for its runs is not known\./);
+  // One machine said what it holds and another did not (#1363): that part is at least, and it says why.
   const part = [...holding(5_000_000), { name: "old" }];
-  await same({ split, over: { hostBudgets: part } }, "$12.40", "At least $5.00 of it is only held for its runs that are going.");
-  assert.match(await said("p-wp-spend", { split, over: { hostBudgets: part } }), /that are going\. Not every machine said what its runs hold\./);
-  assert.match(await said("p-wp-spend", { split, over: { hostBudgets: part, queue: { fleetDegraded: true } } }), /What of it is only held for its runs is not known\. The machines could not be read\./);
-  assert.match(await said("p-wp-spend", { split, over: { hostBudgets: part, queue: { fleetDegraded: true, registryReadInPart: true } } }), /is not known\. The machines were read in part\./);
-  assert.match(await said("p-wp-spend", { ...twoHosts({ mine: [paidRun("gh-1", "api", 3)] }), over: { hostBudgets: part } }), /\$3\.00 At least \$5\.00 more is held for its runs that are going\. Not every machine/);
+  assert.match(await said("p-wprc-done", { split, over: { hostBudgets: part } }), /At least \$5\.00 of it is only held for its runs that are going\. Not every machine said what its runs hold\./);
+  assert.match(await said("p-wprc-done", { split, over: { hostBudgets: part, queue: { fleetDegraded: true } } }), /What of it is only held for its runs is not known\. The machines could not be read\./);
+  assert.match(await said("p-wprc-done", { split, over: { hostBudgets: part, queue: { fleetDegraded: true, registryReadInPart: true } } }), /is not known\. The machines were read in part\./);
+  assert.match(await said("p-wprc-done", { ...twoHosts({ mine: [paidRun("gh-1", "api", 3)] }), over: { hostBudgets: part } }), /\$3\.00 At least \$5\.00 more is held for its runs that are going\. Not every machine/);
   // The bar is what is gone of the share, paid or held, as the budget counts it: 12.40 of 40 is 31 percent.
-  const bar = async (opts) => /<svg class="pbar[^>]*aria-valuenow="(\d+)"[^>]*aria-label="([^"]*)"/.exec(panel((await drawProjectPage("project-home", { query: "id=api", ...opts })).html, "p-wp-spend")).slice(1);
-  assert.deepEqual(await bar({ split, over: { hostBudgets: holding(5_000_000) } }), ["31", "api: $12.40 of $40.00 paid or held"]);
-  assert.deepEqual(await bar({ split, over: { hostBudgets: holding(0) } }), ["31", "api: $12.40 of $40.00"]);
-  // Without a budget what is held is in no amount, so it is said once for the whole list.
-  const list = await said("p-wps-grid", { ...twoHosts({ mine: [paidRun("gh-1", "api", 3)] }), over: { hostBudgets: [{ name: "old" }] } }, "projects");
-  assert.equal(list.split(PROJECTS_WORDS.heldUnread).length, 2);
+  const bar = async (opts) => /<svg class="pbar[^>]*aria-valuenow="(\d+)"[^>]*aria-label="([^"]*)"/.exec(panel((await drawProjectPage("project-home", { query: "id=api", ...opts })).html, "p-wprc-done")).slice(1);
+  assert.deepEqual(await bar({ split, over: { hostBudgets: holding(5_000_000) } }), ["31", "Paid this week: $12.40 of $40.00 paid or held"]);
+  assert.deepEqual(await bar({ split, over: { hostBudgets: holding(0) } }), ["31", "Paid this week: $12.40 of $40.00"]);
 });
 
-test("a week begins on Monday: a run that ended the Sunday before is in no project's week, on either page", async () => {
+test("a week begins on Monday: a run that ended the Sunday before is in no project's week", async () => {
   const monday = projectWindowStart("week", PAGES_NOW);
   const at = (ms) => new Date(ms).toISOString();
   const opts = twoHosts({ mine: [paidRun("gh-1", "api", 5, { startedAt: at(monday - 90_000), endedAt: at(monday - 1_000) }), paidRun("gh-2", "api", 2, { startedAt: at(monday - 90_000), endedAt: at(monday) })] });
-  assert.deepEqual([(await spendOn(opts))[0], await spendAt(opts)], ["$2.00", "$2.00"]);
+  assert.equal(await spendAt(opts), "$2.00");
 });
 
 test("the shared read asks each source once for thirty projects, and hands each one the runs of its own", async () => {
@@ -151,139 +150,165 @@ test("the shared read asks each source once for thirty projects, and hands each 
   assert.deepEqual([got.state, got.window], ["no-envelope", "week"]);
 });
 
-test("a card says the requests and the jobs in line that are no task on its board, beside its lanes", async () => {
-  const loose = (jobId, over = {}) => ({ project: "ops", jobId, kind: "local", target: "local:site", askedAt: PAGES_NOW - 60_000, question: { id: jobId, text: "Which one?" }, ...over });
-  const inLine = { project: "ops", jobId: "gh-l1", state: "waiting", kind: "local", item: null, queuedAt: PAGES_NOW - 60_000 };
-  const cards = async (opts, role) => textOf(panel((await drawProjectPage("projects", { role, ...opts })).html, "p-wps-grid").split('<article class="pc">').find((c) => c.includes(hrefOf("project-home", { id: "ops" }))));
-  const none = { tasks: { list: [], running: [], waiting: [inLine], parked: [loose("gh-q1"), loose("gh-q2")] } };
-  assert.match(await cards(none), /No open task\. Not on its board: 2 questions for you, 1 job in line\./);
-  assert.match(await cards(none, "viewer"), /Not on its board: 2 questions for a person, 1 job in line\./);
-  // One that is a task on the board is in its lane, and is not said twice.
-  assert.match(await cards({ tasks: { parked: [loose("gh-q1"), { ...loose("gh-q2"), kind: "github", target: "acme/ops#16" }], waiting: [] } }), /1 needs you Not on its board: 1 question for you\./);
-  assert.doesNotMatch(await cards({}), /Not on its board/);
+test("what is of no project is a line of its own, and one that waits on a machine that is gone leads to Fleet", async () => {
+  const inLine = (over) => ({ jobId: "gh-l1", state: "waiting", kind: "local", item: null, queuedAt: PAGES_NOW - 60_000, ...over });
+  const rest = async (opts) => said("p-wpc-rest", opts, "projects");
+  assert.match(await rest({ tasks: { list: [], running: [], waiting: [inLine()], parked: [] } }), /The rest of it 1 job in line of no project/);
+  assert.match(await rest({ tasks: { list: [], running: [], waiting: [inLine({ goneHost: "mini9" })], parked: [] } }), /1 job in line for a machine that is gone Fleet says what to do/);
 });
 
 test("what a council looks at first is no person's on the list, as on its project's page", async () => {
   const council = { id: "c1", state: "queued", at: PAGES_NOW - 20_000 };
   const ask = (jobId, n, over) => ({ project: "api", jobId, kind: "github", target: `acme/api#${n}`, askedAt: PAGES_NOW - 60_000, waitingSince: PAGES_NOW - 60_000, reason: "awaiting-input", question: { id: jobId, text: "Which one?" }, ...over });
-  const pages = async (parked) => { const opts = { tasks: { running: [], waiting: [], parked } }; return [(await said("p-wps-grid", opts, "projects")).split("Web app")[0], await said("p-wps-across", opts, "projects"), await said("p-wp-you", opts), await said("p-wp-board", opts), await said("p-wp-goal", opts)]; };
+  const pages = async (parked) => { const opts = { tasks: { running: [], waiting: [], parked } }; return [(await rowOf(opts)).at(-1), await said("p-wprc-you", opts), await said("p-wprc-goal", opts)]; };
   const held = await pages([ask("gh-c1", 131, { council })]);
-  assert.match(held[0], /1 with a council/);
-  assert.doesNotMatch(held[0], /1 needs you/);
-  assert.doesNotMatch(held[1], /1 question\b/);
+  assert.equal(held[0], "");
   assert.match(held[1], /1 request is with its council first/);
-  assert.match(held[2], /Nothing here waits for a person.*1 request is with its council first/);
-  assert.match(held[3], /Needs you 0/);
-  assert.doesNotMatch(held[4], /api#131 \(waits for you/);
+  assert.doesNotMatch(held[2], /Export limit.*waits for you/);
   const both = await pages([ask("gh-c1", 131, { council }), ask("gh-c2", 158)]);
-  assert.match(both[0], /1 needs you and 1 with a council/);
-  assert.match(both[1], / 1 question and 1 to fix\..*1 request is with its council first/);
-  assert.match(both[1], /api#158 waits for you on its path/);
-  assert.match(both[4], /api#158 \(waits for you/);
+  assert.equal(both[0], "1");
+  assert.match(both[1], /Rotate the staging key Answer .*1 request is with its council first/);
+  assert.match(both[2], /waits for you/);
 });
 
-test("a list whose decisions could not be read says so on every card with a goal, and never that none waits", async () => {
-  for (const decisions of [{ unreadable: "timeout" }, { rows: [{ project: "api", unread: true }] }]) {
-    const { html, data } = await drawProjectPage("projects", { decisions });
-    assert.match(textOf(panel(html, "p-wps-grid")), new RegExp(`Stable exports, 25 Oct · 13 days of slack · ${PROJECTS_WORDS.decisionsUnread}`));
-    assert.equal(dataUnread(data, "projects", "operator"), true);
+
+test("New project is a page of its own, which the list's button opens, and goes back to the list after its Confirm", async () => {
+  const list = (await drawProjectPage("projects")).html;
+  assert.match(list, /href="\/projects\/new"/);
+  const { html } = await drawProjectPage("project-new");
+  assert.match(panel(html, "p-wpc-new"), /data-action="project-add" data-lands="\/projects"/);
+  for (const [opts, words] of [[{ readOnly: true }, PROJECTS_WORDS.newReadOnly], [{ over: { projects: { unreadable: "EACCES" } } }, PROJECTS_WORDS.whichUnknown]]) {
+    const other = panel((await drawProjectPage("project-new", opts)).html, "p-wpc-new");
+    assert.ok(textOf(other).includes(words) && !other.includes("<form"), words);
   }
-  assert.doesNotMatch(textOf((await drawProjectPage("projects")).html), new RegExp(PROJECTS_WORDS.decisionsUnread));
 });
 
-test("New project's preview opens under its form, in the form's own column", async () => {
-  const { html } = await drawProjectPage("projects");
-  // The slot goes right after the form's panel, so its parent is the column's own stack and no cell of the row of two.
-  assert.match(html, /<section id="p-wps-across" data-panel>[^]*?<\/section><div class="wf-stack"><section id="p-wps-new" data-panel>/);
+test("a request that belongs to no project is said, and an id the console keeps says where it opens", async () => {
+  assert.match(await said("p-wpc-rest", {}, "projects"), /1 request of no project/);
+  for (const id of ["timeline", "new"]) assert.match(await said("p-wpc-rest", { projects: [...PROJECTS, { id, members: ["github:acme/tl"] }] }, "projects"), new RegExp(`${id} has an id the console keeps for its own pages its Overview opens at /projects/${id}/overview`));
 });
 
-test("work that belongs to no project is counted beside what spans projects, and an id the console keeps says where it opens", async () => {
-  assert.match(await said("p-wps-across", {}, "projects"), /belongs? to no project/);
-  assert.match(await said("p-wps-grid", { projects: [...PROJECTS, { id: "timeline", members: ["github:acme/tl"] }] }, "projects"), /timeline has an id the console keeps for its own pages \(\/projects\/timeline\), so its Overview opens at \/projects\/timeline\/overview/);
-});
-
-test("thirty projects are thirty cards, and a projects file with none is a sentence and the form", async () => {
-  assert.equal((await drawProjectPage("projects", { projects: MANY_PROJECTS, roadmaps: {} })).html.split('<article class="pc">').length - 1, 30);
+test("of thirty projects twelve stand on the page, those that need a person first, with the way to all, and a file with none is a sentence and its button", async () => {
+  const many = { projects: MANY_PROJECTS, roadmaps: {} };
+  const first = (await drawProjectPage("projects", many)).html;
+  assert.equal(rowsOf(first).length, PROJECTS_SHOWN);
+  const needs = rowsOf(first).map((cells) => cells.at(-1) !== "");
+  assert.deepEqual(needs, [...needs].sort((a, b) => b - a), "those that need a person stand first");
+  assert.match(textOf(panel(first, "p-wpc-list")), /All 30 projects/);
+  assert.equal(rowsOf((await drawProjectPage("projects", { ...many, query: "all=1" })).html).length, 30);
   const none = (await drawProjectPage("projects", { projects: [], triggers: [], tasks: { list: [], running: [], waiting: [], parked: [] } })).html;
-  assert.match(textOf(panel(none, "p-wps-grid")), /No project yet A project groups repositories and folders.*Make the first one below\./);
-  assert.match(panel(none, "p-wps-new"), /data-action="project-add"/);
+  assert.match(textOf(panel(none, "p-wpc-list")), /No project yet A project groups repositories and folders/);
+  assert.match(panel(none, "p-wpc-list"), /href="\/projects\/new"/);
 });
 
 // ---- the Overview -----------------------------------------------------------------------------------------------------------------
 
-test("the Overview has the card's twelve panels, and each one's failed read costs that panel alone", async () => {
+test("the Overview has its card's panels, and each one's failed read costs that part alone", async () => {
   const { html } = await drawProjectPage("project-home", { query: "id=api" });
-  for (const id of OVERVIEW) assert.ok(has(html, id), id);
-  const panels = Object.fromEntries(OVERVIEW.map((id) => [id, textOf(panel(html, id))]));
+  assert.deepEqual(PROJECT_HOME_PANELS.map(([id]) => id).filter((id) => has(html, id)), OVERVIEW);
+  const parts = Object.fromEntries(PARTS.map((id) => [id, textOf(partOf(html, id))]));
+  const W = PROJECT_OVERVIEW_WORDS;
   for (const [over, lost] of [
-    [{ health: null }, { "p-wp-health": PROJECT_OVERVIEW_WORDS.healthUnread }], [{ outcomes: null }, { "p-wp-delivered": PROJECT_OVERVIEW_WORDS.deliveredUnread }],
-    [{ knowledge: null }, { "p-wp-knowledge": PROJECT_OVERVIEW_WORDS.knowledgeUnread }], [{ roadmaps: null }, { "p-wp-goal": PROJECT_OVERVIEW_WORDS.roadmapUnread }],
-    [{ tally: null, day: null }, { "p-wp-council": "its record could not be read" }], [{ read: null }, { "p-wp-runs": PROJECT_OVERVIEW_WORDS.unread, "p-wp-spend": PROJECT_OVERVIEW_WORDS.unread, "p-wp-settings": PROJECT_OVERVIEW_WORDS.settingsPart }],
-    [{ decisions: { unreadable: "timeout" } }, { "p-wp-goal": PROJECT_OVERVIEW_WORDS.decisionsUnread }],
+    [{ health: null }, { "its-health": W.healthUnread, "p-wprc-off": "" }], [{ outcomes: null }, { "p-wprc-done": W.deliveredUnread }],
+    [{ roadmaps: null }, { "p-wprc-goal": "The goals could not be read just now", "p-wprc-next": W.roadmapUnread }],
+    [{ tally: null, day: null }, { "its-council": "its record could not be read" }], [{ read: null }, { "p-wprc-done": W.unread }],
   ]) {
     const got = (await drawProjectPage("project-home", { query: "id=api", ...over })).html;
-    for (const [id, words] of Object.entries(lost)) assert.ok(textOf(panel(got, id)).includes(words), `${id}: ${textOf(panel(got, id))}`);
-    for (const id of OVERVIEW) if (!Object.hasOwn(lost, id)) assert.equal(textOf(panel(got, id)), panels[id], `${id} stands, with ${Object.keys(over)}`);
+    for (const [id, words] of Object.entries(lost)) assert.ok(textOf(partOf(got, id)).includes(words), `${id}: ${textOf(partOf(got, id))}`);
+    for (const id of PARTS) if (!Object.hasOwn(lost, id)) assert.equal(textOf(partOf(got, id)), parts[id], `${id} stands, with ${Object.keys(over)}`);
   }
+  assert.match(await said("p-wprc-rest", { knowledge: null }), /What api knows could not be read/);
+  assert.match(await said("p-wprc-you", { decisions: { unreadable: "timeout" } }), /The decisions the goals wait for could not be read/);
 });
 
-test("a project with nothing yet says in one line what each panel is, with the one way to start it, and a viewer has no such button", async () => {
+test("a project with nothing yet says in one line what each part is, with the one way to start it, and a viewer has no such button", async () => {
   const empty = { triggers: [], tasks: { list: [], running: [], waiting: [], parked: [] }, projects: [{ id: "api", members: ["github:acme/api"] }], health: { sources: [], projects: {}, probes: [] }, roadmaps: {}, knowledge: { counts: [{ project: "api", answers: 0, reconfirm: 0, notes: 0 }], proposals: [] }, views: { ...API_VIEWS, views: [], proposals: [] }, decisions: { rows: [] }, outcomes: { ...OUTCOMES, groups: { project: [] } } };
   const W = PROJECT_OVERVIEW_WORDS;
-  const starts = { "p-wp-goal": [W.roadmapNone, `${hrefOf("project-roadmap", { id: "api" })}#p-wrm-keep`], "p-wp-chains": [W.chainsNone, hrefOf("trigger-add")], "p-wp-health": [W.healthNone, "/projects/api/settings#p-wps-health"], "p-wp-knowledge": [W.knowledgeNone, `${hrefOf("project-knowledge", { id: "api", open: "add" })}#p-wkn-form`], "p-wp-council": [W.councilNone, "/projects/api/settings#p-wps-council"], "p-wp-views": [W.viewsNote, `${hrefOf("project-views", { id: "api", form: "work.table" })}#p-wv-form`] };
+  const starts = {
+    "p-wprc-goal": [W.goalNone, "/goals?project=api&amp;form=new#p-wgl-new", W.goalNoneViewer], "p-wprc-next": [W.roadmapNone, `${hrefOf("project-roadmap", { id: "api" })}#p-wrm-keep`],
+    "how-work-runs": [W.chainsNone, hrefOf("trigger-add")], "its-health": [W.healthNone, "/projects/api/settings#p-wps-health"], "its-council": [W.councilNone, "/projects/api/settings#p-wps-council", W.councilNoneViewer],
+  };
   const op = (await drawProjectPage("project-home", { query: "id=api", ...empty })).html;
   const viewer = (await drawProjectPage("project-home", { query: "id=api", role: "viewer", ...empty })).html;
-  for (const [id, [words, href]] of Object.entries(starts)) {
-    assert.ok(textOf(panel(op, id)).includes(words), `${id}: ${textOf(panel(op, id))}`);
-    assert.ok(panel(op, id).includes(`href="${href}"`), `${id} starts at ${href}`);
-    assert.ok(textOf(panel(viewer, id)).includes(id === "p-wp-council" ? W.councilNoneViewer : words) && !/class="btn/.test(panel(viewer, id)), `${id}, viewer`);
+  for (const [id, [words, href, forViewer = words]] of Object.entries(starts)) {
+    assert.ok(textOf(partOf(op, id)).includes(words), `${id}: ${textOf(partOf(op, id))}`);
+    assert.ok(partOf(op, id).includes(`href="${href}"`), `${id} starts at ${href}`);
+    assert.ok(textOf(partOf(viewer, id)).includes(forViewer) && !/class="btn/.test(partOf(viewer, id)), `${id}, viewer`);
   }
-  assert.match(textOf(panel(op, "p-wp-delivered")), new RegExp(W.deliveredNone.replace(/[.()]/g, "\\$&")));
+  // Nothing is off and nothing waits: the line on top is gone, and one line says that nothing needs you.
+  assert.ok(!has(op, "p-wprc-off"));
+  assert.match(textOf(panel(op, "p-wprc-you")), /Nothing needs you$/);
+  assert.match(textOf(panel(op, "p-wprc-done")), new RegExp(W.deliveredNone.replace(/[.()]/g, "\\$&")));
+  assert.ok(wayOf(op, "new-view").includes(`href="${hrefOf("project-views", { id: "api", form: "work.table" })}#p-wv-form"`));
+  assert.ok(!viewer.includes(W.viewsNew));
 });
 
-test("the goal waits for its open decisions beside the slack, and a viewer reads neither its name nor what its roadmap steers by", async () => {
-  const goal = await said("p-wp-goal", {});
-  assert.match(goal, /Stable exports, 25 Oct 3 of 7 closed in 14 days 13 days of slack\. On its path: api#131 \(waits for you\), api#158, web#520, then api#163 and 1 more\..*Its goal waits for 6 decisions Now, 2 of 3: api#131 \(waits for you\), api#158 ?\. Next: api#163 \(blocked by api#131\)\./);
-  assert.ok(panel((await drawProjectPage("project-home", { query: "id=api" })).html, "p-wp-goal").includes(`${hrefOf("project-roadmap", { id: "api" })}#p-wrm-decisions`));
-  const viewer = panel((await drawProjectPage("project-home", { query: "id=api", role: "viewer" })).html, "p-wp-goal");
-  assert.match(textOf(viewer), /Its goal, 25 Oct/);
-  assert.doesNotMatch(viewer, /Stable exports|data-action|<form/);
+test("the goal says its day and its open tasks, whom each waits for, and what is next names the goal it is for", async () => {
+  const { html } = await drawProjectPage("project-home", { query: "id=api", decisions: { rows: [{ project: "api", open: 2 }] }, asks: API_ASKS });
+  assert.match(textOf(panel(html, "p-wprc-goal")), /Stable exports by 25 Oct, 13 days of slack Change the goal Export limit: per API key or per account\? waits for you Rotate the staging key in review Retry exports on HTTP 429 in line/);
+  assert.match(textOf(panel(html, "p-wprc-next")), /Next Roadmap Retry exports on HTTP 429 Stable exports/);
+  // What the goal waits for a person to decide stands with the rest that waits, and opens there.
+  assert.match(textOf(panel(html, "p-wprc-you")), /Per API key, or per account\?.* api's goal waits for 2 decisions/);
+  const viewer = (await drawProjectPage("project-home", { query: "id=api", role: "viewer" })).html;
+  assert.match(textOf(panel(viewer, "p-wprc-goal")), /A goal by 25 Oct, 13 days of slack api#131 waits for a person api#158 in review api#163 in line/);
+  assert.match(textOf(panel(viewer, "p-wprc-next")), /api#163 for a goal/);
+  assert.match(textOf(panel(viewer, "p-wprc-you")), /api's goal waits for 6 decisions/);
+  for (const id of OVERVIEW) assert.doesNotMatch(panel(viewer, id), /Stable exports|data-action|<form/);
+});
+
+test("the first request of the project is answered on its Overview, and one of another project is not on it", async () => {
+  const { html } = await drawProjectPage("project-home", { query: "id=api" });
+  const you = panel(html, "p-wprc-you");
+  assert.match(you, /data-ask/);
+  assert.match(textOf(you), /Per API key, or per account\?.*pi suggests Per API key\. Billing meters per key\. Per API key Per account Something else Details/);
+  assert.match(you, /href="\/tasks\/needs-you\?project=api"|href="\/[a-z-]+\?project=api"/);
+  assert.doesNotMatch(you, /acme\/web|web#/);
+});
+
+test("main that fails is the line on top, before a health target that is off, with who has it", async () => {
+  const at = (over) => ({ state: "read", rows: [{ id: "deploy", index: 1, repo: "acme/api", key: "github:acme/api", forge: "github", branch: "main", off: false, word: "fails", since: PAGES_NOW - 6 * 3_600_000, fixes: true, fix: null, ...over }] });
+  const drawn = async (mainChecks) => said("p-wprc-off", { data: (d) => ({ ...d, mainChecks }) });
+  assert.match(await drawn(at({})), /Main is red for 6 hours\. Pi fixes it\. Open/);
+  assert.match(await drawn(at({ fix: { word: "asks" } })), /It waits for you\./);
+  assert.match(await drawn(at({ word: "works" })), /A health target is off\. CI of acme\/api is red for 6h\. Its target is at most 4h\./);
 });
 
 test("health says each target against its bound, off ones first; one not known says why, since when and what it last was, and a repair is only recorded", async () => {
-  const health = await said("p-wp-health", {});
-  assert.match(health, /Health Targets CI of acme\/api is red for 6h target: at most 4h · off since .* · filed as api#171, open · checked .* api-p95: not known now target: at most 400 · its script took too long, since .* · last 310, .* No open items labelled security in acme\/api target: 0 · checked .* Oldest of the open items labelled bug in acme\/api: 9 days target: at most 14 days/);
+  const health = await saidIn("its-health");
+  assert.match(health, /Health 1 of 4 targets is off CI of acme\/api is red for 6h target: at most 4h · off since .* · filed as api#171, open · checked .* api-p95: not known now target: at most 400 · its script took too long, since .* · last 310, .* No open items labelled security in acme\/api target: 0 · checked .* Oldest of the open items labelled bug in acme\/api: 9 days target: at most 14 days/);
   assert.match(health, /What a repair would have started 4 of 5 the same/);
   assert.match(health, /Repairs are recorded and none is started\./);
   assert.equal(health.match(/It would have started the same/g).length, 4);
   assert.equal(health.match(/It would not have started the same/g).length, 1);
 });
 
-test("what it knows is counts to a viewer, and a note's words with its presses to an operator who may act", async () => {
-  const op = panel((await drawProjectPage("project-home", { query: "id=api" })).html, "p-wp-knowledge");
-  assert.match(textOf(op), /14 standing answers that jobs and the council read\. 2 are held back until you look at them again\. pi pi proposes a note: Export tests run on a fake exporter/);
+test("what it knows is a number to a viewer, and a note's words with its presses to an operator who may act", async () => {
+  const op = wayOf((await drawProjectPage("project-home", { query: "id=api" })).html, "what-it-knows");
+  assert.match(textOf(op), /What api knows pi proposes a note pi Export tests run on a fake exporter .*1 more note waits\. 14 answers, 2 to look at again\. All it knows/);
   assert.deepEqual([...op.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]), ["knowledge-adopt", "knowledge-dismiss"]);
-  const viewer = panel((await drawProjectPage("project-home", { query: "id=api", role: "viewer" })).html, "p-wp-knowledge");
-  assert.match(textOf(viewer), /2 are held back until a person looks at them again\. 2 notes pi proposed wait for a person\./);
+  const viewer = panel((await drawProjectPage("project-home", { query: "id=api", role: "viewer" })).html, "p-wprc-rest");
+  assert.match(textOf(viewer), /What api knows 2 notes wait for a person/);
   assert.doesNotMatch(viewer, /against the fake exporter|Export tests|data-action/);
-  const readOnly = panel((await drawProjectPage("project-home", { query: "id=api", readOnly: true })).html, "p-wp-knowledge");
+  const readOnly = wayOf((await drawProjectPage("project-home", { query: "id=api", readOnly: true })).html, "what-it-knows");
   assert.ok(readOnly.includes("against the fake exporter") && !readOnly.includes("data-action"));
 });
 
 test("a chain's boxes are the automation's own fields: its skill's steps, its review, and who merges", async () => {
-  const chains = await said("p-wp-chains", {});
+  const chains = await saidIn("how-work-runs", {});
   assert.match(chains, /Fix api issues When an issue is labelled pi:fix fix: 3 steps → checks → review → you merge fix declares 3 steps: Reproduce it, Fix it, Run the tests Triage new api issues When an issue is labelled pi:triage triage triage declares no steps/);
   assert.match(chains, /api council a question pi parks 3 models vote → you, whatever they say api roadmap Every day at 06:00 UTC updates Now and Next/);
-  assert.match(await said("p-wp-chains", { role: "viewer" }), /review → a person merges/);
+  assert.match(await saidIn("how-work-runs", { role: "viewer" }), /review → a person merges/);
   const many = Array.from({ length: CHAINS_SHOWN + 3 }, (_, i) => ({ index: i, type: "label", forge: "github", repository: "acme/api", any: [`l${i}`], flow: "fix" }));
-  assert.match(await said("p-wp-chains", { triggers: many }), /And 3 more, on Automations ?\./);
+  assert.match(await saidIn("how-work-runs", { triggers: many }), /And 3 more, on Automations ?\./);
 });
 
-test("the project's chosen view stands in the board's place, and each view has a tab and its own address", async () => {
+test("the project's chosen view stands on its Overview, and each view has a tab and its own address", async () => {
   const chosen = { ...API_VIEWS, default: "exports-migration" };
   const { html } = await drawProjectPage("project-home", { query: "id=api", views: chosen });
-  assert.match(panel(html, "p-wp-board"), /Exports migration/);
-  assert.doesNotMatch(panel(html, "p-wp-board"), /class="minis"/);
+  assert.match(panel(html, "p-wprc-view"), /Exports migration/);
+  assert.match(textOf(panel(html, "p-wprc-rest")), /Opens with Exports migration/);
+  const plain = (await drawProjectPage("project-home", { query: "id=api" })).html;
+  assert.ok(!has(plain, "p-wprc-view") && !panel(plain, "p-wprc-rest").includes("Opens with"));
   const tabs = html.slice(html.indexOf('aria-label="Project views"'), html.indexOf("</nav>", html.indexOf('aria-label="Project views"')));
   assert.match(tabs, /href="\/projects\/api\/views\?view=exports-migration"/);
   // On a view's own page (issue #1328) none of the Overview's panels stands.
@@ -294,21 +319,13 @@ test("the project's chosen view stands in the board's place, and each view has a
   assert.deepEqual(PROJECT_TABS.find(([, label]) => label === "Board")[3], { view: PROJECT_VIEW_DEFAULT_ID });
 });
 
-test("more views than have a tab are counted after them, and more than are listed under them", async () => {
+test("more views than have a tab are counted after them", async () => {
   const kept = API_VIEWS.views[0];
-  const views = { ...API_VIEWS, proposals: [], views: Array.from({ length: VIEWS_SHOWN + 2 }, (_, i) => ({ ...kept, id: `v-${i}`, spec: { ...kept.spec, id: `v-${i}`, title: `A view whose title goes on past what a tab has room for, ${i}` } })) };
+  const views = { ...API_VIEWS, proposals: [], views: Array.from({ length: 8 + 2 }, (_, i) => ({ ...kept, id: `v-${i}`, spec: { ...kept.spec, id: `v-${i}`, title: `A view whose title goes on past what a tab has room for, ${i}` } })) };
   const { html } = await drawProjectPage("project-home", { query: "id=api", views });
   const tabs = textOf(html.slice(html.indexOf('aria-label="Project views"'), html.indexOf("</nav>", html.indexOf('aria-label="Project views"'))));
   assert.equal(tabs.match(/A view whose title goes on past…/g)?.length ?? tabs.match(/…/g).length, VIEW_TABS_MAX, tabs);
   assert.match(tabs, new RegExp(`${views.views.length - VIEW_TABS_MAX} more`));
-  assert.match(textOf(panel(html, "p-wp-views")), /And 2 more views\./);
-  // The last one is the default: it is among those named, and the count stays.
-  const last = `v-${VIEWS_SHOWN + 1}`;
-  const { html: chosen } = await drawProjectPage("project-home", { query: "id=api", views: { ...views, default: last } });
-  const said = panel(chosen, "p-wp-views");
-  assert.ok(said.includes(`view=${last}"`), "the view the project opens with is listed");
-  assert.equal(textOf(said).match(/the default: /g)?.length, 1);
-  assert.match(textOf(said), /And 2 more views\./);
 });
 
 test("the address takes one view or one proposal, and refuses what is neither", () => {
@@ -320,7 +337,7 @@ test("the address takes one view or one proposal, and refuses what is neither", 
 
 test("a project that is in no file is Not found, and with no projects file read the page answers that it cannot say", async () => {
   // Which automations start work in it stands on its members, so without the file that is not known, and never "nothing starts work here".
-  const chains = await said("p-wp-chains", { over: { projects: { invalid: "x" } } });
+  const chains = await saidIn("how-work-runs", { over: { projects: { invalid: "x" } } });
   assert.match(chains, /The project's own numbers could not be read/);
   assert.doesNotMatch(chains, /Nothing starts work here/);
   assert.equal((await drawProjectPage("project-home", { query: "id=nope", read: () => null })).status, 404);
@@ -346,13 +363,12 @@ test("an agent's Overview is drawn from its copy: references, counts and times, 
   assert.equal(status, 200);
   const main = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
   assert.doesNotMatch(main, /data-action|Stable exports|against the fake exporter|Exports migration|Which part lags|Retry exports/);
-  assert.match(textOf(panel(html, "p-wp-delivered")), /Merged 23 of 27 pull requests/);
+  assert.match(textOf(panel(html, "p-wprc-done")), /23 merged \$1\.40 each 0 reverted/);
   // What starts work here is said by the load, since an agent's copy of a trigger names neither its forge nor whose roadmap it keeps.
-  assert.match(textOf(panel(html, "p-wp-chains")), /Fix api issues When an issue is labelled fix: 3 steps → checks → review → a person merges fix declares 3 steps Triage/);
-  assert.match(textOf(panel(html, "p-wp-chains")), /api roadmap On a schedule updates Now and Next/);
-  assert.match(textOf(panel(html, "p-wp-settings")), /4 can start work here/);
-  assert.match(textOf(panel(html, "p-wp-council")), /Decision notes written by a person/);
-  assert.match(textOf(panel(html, "p-wp-health")), /CI of acme\/api is red for 6h/);
+  assert.match(textOf(wayOf(html, "how-work-runs")), /Fix api issues When an issue is labelled fix: 3 steps → checks → review → a person merges fix declares 3 steps Triage/);
+  assert.match(textOf(wayOf(html, "how-work-runs")), /api roadmap On a schedule updates Now and Next/);
+  assert.match(textOf(wayOf(html, "its-council")), /Decision notes written by a person/);
+  assert.match(textOf(wayOf(html, "its-health")), /CI of acme\/api is red for 6h/);
 });
 
 // ---- live -------------------------------------------------------------------------------------------------------------------------
@@ -363,7 +379,7 @@ test("a live page keeps a panel whose words did not change, and a read that fail
   const later = await at({}, PAGES_NOW + 20_000);
   for (const [id, digest] of Object.entries(before)) if (OVERVIEW.includes(id)) assert.equal(later[id], digest, `${id}: twenty seconds change no word of it`);
   const changed = await at({ knowledge: { ...KNOWLEDGE, counts: [{ project: "api", answers: 15, reconfirm: 2, notes: 2 }] } });
-  assert.deepEqual(OVERVIEW.filter((id) => changed[id] !== before[id]), ["p-wp-knowledge"]);
+  assert.deepEqual(OVERVIEW.filter((id) => changed[id] !== before[id]), ["p-wprc-rest"]);
 });
 
 // ---- the readers ------------------------------------------------------------------------------------------------------------------
@@ -371,10 +387,10 @@ test("a live page keeps a panel whose words did not change, and a read that fail
 test("an Azure DevOps rule names its repository by the last part, and starts work in the project that has it", async () => {
   const members = ["azure:Shop/widgets"];
   const rule = (over) => ({ index: 0, type: "label", name: "Fix widgets", forge: "azure", repository: "widgets", any: ["fix"], flow: "fix", ...over });
-  const page = async (triggers) => { const opts = { projects: [{ id: "api", members }], triggers }; return [await said("p-wp-chains", opts), await said("p-wp-settings", opts)]; };
-  const [chains, settings] = await page([rule()]);
+  const page = async (triggers) => { const opts = { projects: [{ id: "api", members }], triggers }; return saidIn("how-work-runs", opts); };
+  const chains = await page([rule()]);
   assert.match(chains, /Fix widgets/);
-  assert.match(settings, /1 can start work here/);
+  assert.match(chains, /How work runs in api 1 automation /);
   assert.ok(!chains.includes(PROJECT_OVERVIEW_WORDS.chainsAny));
   assert.deepEqual([["widgets", true], ["Shop/Widgets", true], ["gadgets", false], ["Other/widgets", false]].map(([repository, is]) => triggerMembers(rule({ repository }), members).length === 1 === is), [true, true, true, true]);
   // No other forge's rule means a repository by its last part.
@@ -383,21 +399,15 @@ test("an Azure DevOps rule names its repository by the last part, and starts wor
 
 test("an automation that names no repository says why it stands on the project, and one that names one does not", async () => {
   const [any, named] = [{ index: 0, type: "label", name: "Fix api issues", forge: "github", any: ["pi:fix"], flow: "fix" }, { index: 1, id: "nightly", type: "cron", pattern: "0 6 * * *", forge: "github", repository: "acme/api", flow: "fix" }];
-  assert.ok((await said("p-wp-chains", { triggers: [any, named] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
-  assert.ok(!(await said("p-wp-chains", { triggers: [named] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
-  assert.ok((await said("p-wp-chains", { role: "agent", live: true, triggers: [any] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
+  assert.ok((await saidIn("how-work-runs", { triggers: [any, named] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
+  assert.ok(!(await saidIn("how-work-runs", { triggers: [named] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
+  assert.ok((await saidIn("how-work-runs", { role: "agent", live: true, triggers: [any] })).includes(PROJECT_OVERVIEW_WORDS.chainsAny));
 });
 
-test("a run that failed or was refused has its badge and why among the recent runs, and one that completed is quiet", async () => {
-  const html = panel((await drawProjectPage("project-home", { query: "id=api" })).html, "p-wp-runs");
-  assert.match(html, /gh-99aa[^]*?<span class="badge[^"]*"[^>]*>[^]*?[Ff]ailed/);
-  assert.equal((html.match(/class="badge/g) ?? []).length, 1);
-  assert.match(html, /[Ff]ailed<\/span> <a [^>]*>Too little happened in this run/, "a space keeps the badge apart from why");
-});
 
 test("a triggers file that does not load says so, and never that nothing starts work here", async () => {
   for (const triggers of [{ triggers: [], invalid: "bad json" }, { triggers: [], unreadable: "EACCES" }]) {
-    const drawn = await said("p-wp-chains", { over: { triggers } });
+    const drawn = await saidIn("how-work-runs", { over: { triggers } });
     assert.ok(drawn.includes(PROJECT_OVERVIEW_WORDS.chainsUnread), drawn);
     assert.ok(!drawn.includes(PROJECT_OVERVIEW_WORDS.chainsNone), drawn);
   }
@@ -405,59 +415,53 @@ test("a triggers file that does not load says so, and never that nothing starts 
 
 test("a request the project's council looks at first is said apart, and is none of what waits for a person", async () => {
   const parked = [{ project: "api", jobId: "gh-5401", askedAt: PAGES_NOW - 60_000, council: { id: "c1", state: "queued", at: PAGES_NOW - 20_000 }, question: { id: "q1", text: "Which one?" } }];
-  const drawn = await said("p-wp-you", { over: { parked } });
+  const drawn = await said("p-wprc-you", { over: { parked } });
   assert.match(drawn, /1 request is with its council first: gh-5401/);
-  assert.match(await said("p-wp-you", { over: { parked: [] } }), /Nothing here waits for a person/);
+  assert.match(drawn, /Nothing needs you/);
 });
 
 test("a report read in part says at least, and not known where it counted none", async () => {
   const short = { partial: true, reasons: ["runs-not-followed"] };
   const groups = { project: [{ ...OUTCOMES.groups.project[0], merged: 12, reverted: 0 }] };
-  const drawn = await said("p-wp-delivered", { outcomes: { ...OUTCOMES, coverage: short, groups } });
-  assert.match(drawn, /Merged at least 12 of at least 27 pull requests/);
-  assert.match(drawn, /Reverted not known/);
+  const drawn = await said("p-wprc-done", { outcomes: { ...OUTCOMES, coverage: short, groups } });
+  assert.match(drawn, /at least 12 merged/);
+  assert.match(drawn, /not known reverted/);
   const nothing = { ...OUTCOMES, coverage: short, groups: { project: [{ ...OUTCOMES.groups.project[0], merged: 0, costPerMergedMicros: null }] } };
-  const card = await said("p-wps-grid", { projects: [PROJECTS[0]], outcomes: nothing }, "projects");
-  assert.match(card, /Merged, 30 days not known Per merged change not known/);
+  assert.match(await said("p-wprc-done", { outcomes: nothing }), /not known merged/);
+  assert.match(await said("p-wpc-merged", { projects: [PROJECTS[0]], outcomes: nothing }, "projects"), new RegExp(PROJECTS_WORDS.mergedUnread));
   // Records that begin inside these days are whole from there on, as Outcomes says it: when they begin, and no "at least".
-  const cut = await said("p-wp-delivered", { outcomes: { ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"], fromMs: PAGES_NOW - 9 * 86_400_000 } } });
-  assert.match(cut, /Merged 23 of 27 pull requests/);
+  const cut = await said("p-wprc-done", { outcomes: { ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"], fromMs: PAGES_NOW - 9 * 86_400_000 } } });
+  assert.match(cut, / 23 merged /);
   assert.match(cut, /These begin at .*what ran before is in none of them\./);
   // A merge nobody could follow makes the number of the reverted ones a floor, and nothing else.
-  const after = await said("p-wp-delivered", { outcomes: { ...OUTCOMES, groups: { project: [{ ...OUTCOMES.groups.project[0], reverted: 1, afterUnknown: 2, costInDoubt: 1 }] } } });
-  assert.match(after, /Merged 23 of 27 .*Reverted at least 1 .*What followed 2 merges is not known\./);
-  assert.match(after, /The cost of 1 merged one may be more: a run nobody followed may have worked on it\./);
+  const after = await said("p-wprc-done", { outcomes: { ...OUTCOMES, groups: { project: [{ ...OUTCOMES.groups.project[0], reverted: 1, afterUnknown: 2, costInDoubt: 1 }] } } });
+  assert.match(after, / 23 merged .* at least 1 reverted /);
+  assert.match(after, /What some of them cost is not known, or may be more\./);
 });
 
 test("what a plan carried stands beside what a project paid, at list price and in no amount", async () => {
   const spend = { window: "week", settledMicros: 4_000_000, usedMicros: 4_000_000, heldMicros: 0, planListMicros: 2_500_000, shareMicros: null, floor: false };
   const run = (jobId, micros, planListMicros) => ({ jobId, target: "acme/api#1", outcome: "completed", at: PAGES_NOW - 60_000, micros, planListMicros, costFloor: false });
   const read = { ...PROJECT_READ, spend, recent: [run("gh-1", 0, 2_000_000), run("gh-2", 4_000_000, 500_000), run("gh-3", 0, 0)] };
-  assert.match(await said("p-wp-spend", { read }), /\$4\.00 .*Its runs on a plan are \$2\.50 at list price, not paid\./);
-  const runs = await said("p-wp-runs", { read });
-  assert.match(runs, /, \$2\.00 at list price on a plan .*, \$4\.00, \$0\.50 at list price on a plan .*, on a plan/);
-  assert.match(await said("p-wps-grid", { data: (d) => ({ ...d, projectSplit: splitFacts({ state: "no-envelope", window: "week", projects: { api: spend } }) }) }, "projects"), /Its runs on a plan are \$2\.50 at list price, not paid\./);
+  assert.match(await said("p-wprc-done", { read }), /\$4\.00 .*Its runs on a plan are \$2\.50 at list price, not paid\./);
 });
 
 test("#1606 what the credit of a plan paid for a project is said beside what it paid, and such a run never reads $0.00", async () => {
   const spend = { window: "week", settledMicros: 4_000_000, usedMicros: 4_000_000, heldMicros: 0, planListMicros: 0, creditMicros: 1_250_000, shareMicros: null, floor: false };
   const read = { ...PROJECT_READ, spend, recent: [{ jobId: "gh-1", target: "acme/api#1", outcome: "completed", at: PAGES_NOW - 60_000, micros: 0, planListMicros: null, creditMicros: 1_250_000, costFloor: false }] };
   const SAYS = /The credit a plan includes paid \$1\.25 more, which is on no bill\./;
-  assert.match(await said("p-wp-spend", { read }), SAYS);
-  assert.match(await said("p-wp-runs", { read }), /, \$1\.25 of included credit/);
-  assert.match(await said("p-wps-grid", { data: (d) => ({ ...d, projectSplit: splitFacts({ state: "no-envelope", window: "week", projects: { api: spend } }) }) }, "projects"), SAYS);
-  assert.doesNotMatch(await said("p-wp-spend"), /credit/);
+  assert.match(await said("p-wprc-done", { read }), SAYS);
+  assert.doesNotMatch(await said("p-wprc-done"), /credit/);
 });
 
 test("a project's delivered numbers are its own group's, null where the report does not know, and short by Outcomes' own rule", async () => {
   assert.deepEqual(deliveredOf(null), { state: "unread", partial: false, cutFromMs: null, projects: {} });
   assert.deepEqual(deliveredOf({ state: "off" }), { state: "off", partial: false, cutFromMs: null, projects: {} });
   const got = deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut"], fromMs: 5 } });
-  // #1606: what a plan's credit paid of a merged one stands beside what was billed, on both pages, and nowhere where none did.
+  // #1606: what a plan's credit paid of a merged one stands beside what was billed, and nowhere where none did.
   const credited = { ...OUTCOMES, groups: { project: OUTCOMES.groups.project.map((g) => (g.key === "api" ? { ...g, creditPerMergedMicros: 420_000 } : g)) } };
   assert.deepEqual([deliveredFacts(deliveredOf(credited)).projects.api.creditPerMergedMicros, Object.hasOwn(deliveredFacts(got).projects.api, "creditPerMergedMicros")], [420_000, false]);
-  assert.match(await said("p-wp-delivered", { outcomes: credited }), /and \$0\.42 of included credit, all its runs/);
-  assert.match(await said("p-wps-grid", { outcomes: credited }, "projects"), /\$\d+\.\d\d and \$0\.42 of included credit/);
+  assert.match(await said("p-wprc-done", { outcomes: credited }), / each, and \$0\.42 of included credit/);
   assert.deepEqual([got.partial, got.cutFromMs, got.projects.api.merged, got.projects.billing.costPerMergedMicros], [false, 5, 23, null]);
   assert.equal(deliveredOf({ ...OUTCOMES, coverage: { partial: true, reasons: ["window-cut", "run-history-partial"], fromMs: 5 } }).partial, true);
   assert.deepEqual(deliveredFacts(deliveredFacts(got)), deliveredFacts(got), "put through it twice is the same");
@@ -476,8 +480,8 @@ test("the same work has the same numbers on the Projects list, a project's Overv
     assert.deepEqual([row.merged.n, row.pullRequests.n, row.costPerMerged.paidMicros, row.reverted.n], [own.merged, own.pullRequests, own.costPerMergedMicros, outcomeCount(own.reverted, own.afterUnknown > 0).n], id);
     const rows = outcomeRowsOf(whole, id).rows;
     assert.deepEqual([rows.length, new Set(rows.filter((r) => r.delivery === "merged").map((r) => r.pull.number)).size], [page.totals.runs, page.totals.merged], id);
-    assert.match(await said("p-wp-delivered", { query: `id=${id}`, projects: [{ id, members }], outcomes: whole }), new RegExp(`Merged ${page.totals.merged} of ${page.totals.pullRequests} pull request.* Reverted ${own.reverted === 0 && own.afterUnknown > 0 ? "not known" : own.reverted}`));
-    assert.match(await said("p-wps-grid", { projects: [{ id, members }], outcomes: whole }, "projects"), new RegExp(`Merged, 30 days ${page.totals.merged} `));
+    assert.match(await said("p-wprc-done", { query: `id=${id}`, projects: [{ id, members }], outcomes: whole }), new RegExp(` ${page.totals.merged} merged .* ${own.reverted === 0 && own.afterUnknown > 0 ? "not known" : own.reverted} reverted`));
+    assert.match(await said("p-wpc-merged", { projects: [{ id, members }], outcomes: whole }, "projects"), page.totals.merged === 0 ? /not known|Nothing was merged/ : new RegExp(`${id} ${page.totals.merged}$`));
   }
 });
 
@@ -514,7 +518,7 @@ test("the pages ask for each read once, and one view's own tab for nothing but t
     await loadPageData(name, parsePageQuery(name, new URLSearchParams(qs)).query, deps, { role: "operator" });
     return calls;
   };
-  assert.deepEqual(await count("projects", ""), { projectOutcomes: 1, projectsSpend: 1, health: 1, tally: 2 });
+  assert.deepEqual(await count("projects", ""), { projectOutcomes: 1, projectsSpend: 1, health: 1 });
   assert.deepEqual(await count("project-home", "id=api"), { projectOutcomes: 1, projectOverview: 1, health: 1, knowledge: 1, views: 1, tally: 1 });
   assert.deepEqual(await count("project-views", "id=api&view=exports-migration"), { views: 1 });
   assert.ok(Object.keys(ROADMAPS).length === 3);
@@ -532,23 +536,20 @@ const bothPages = async (opts) => ({ overview: (await drawProjectPage("project-h
 /** A project as its reader has it whole: what the Settings page needs beside what the Overview does. */
 const wholeRead = (over = {}) => ({ ...PROJECT_READ, council: PROJECTS[0].council, memberInput: "", bundleResolvers: [], deleteRefusal: null, editRefusal: null, ...over });
 
-test("the Overview's settings in short say what the Settings page says of the same project: members, loads, bundle, limits, council and health", async () => {
+test("the Overview and the Settings page say the same of one project's council and health", async () => {
   for (const role of ["operator", "viewer"]) {
     const { would, agreed } = councilShadowTally(COUNCIL_RECORDS, councilWho(), null);
     const { overview, settings } = await bothPages({ role, read: wholeRead({ councilWho: councilWho() }), tally: { would, agreed } });
-    const short = textOf(panel(overview, "p-wp-settings"));
-    for (const member of ["acme/api", "acme/api-docs"]) { assert.ok(short.includes(member), member); assert.ok(textOf(panel(settings, "p-wps-members")).includes(member), member); }
-    assert.ok(short.includes(PROJECT_READ.loads.top) && textOf(panel(settings, "p-wps-loads")).includes(PROJECT_READ.loads.top), "one line for what its runs load");
-    assert.match(short, /Secrets bundle api, 3 names/);
+    for (const member of ["acme/api", "acme/api-docs"]) assert.ok(textOf(panel(settings, "p-wps-members")).includes(member), member);
+    assert.ok(textOf(panel(settings, "p-wps-loads")).includes(PROJECT_READ.loads.top), "one line for what its runs load");
     assert.match(textOf(panel(settings, "p-wps-bundle")), /Bundle api .*DB_URL , EXPORT_KEY , SENTRY_DSN/);
-    assert.match(short, /Limits 1 of its own/);
     assert.match(textOf(panel(settings, "p-wps-limits")), /From scoped-limits row 1, project:api/);
-    const council = [textOf(panel(overview, "p-wp-council")), textOf(panel(settings, "p-wps-council"))];
+    const council = [textOf(wayOf(overview, "its-council")), textOf(panel(settings, "p-wps-council"))];
     assert.deepEqual([would, agreed], [9, 8]);
     assert.match(council[0], /Mode shadow mode: 8 of 9 toward its bar/);
     assert.match(council[1], /9 requests it would have settled, 8 agreed/);
     // Each target with one state, one bound and, where it is not known, one reason.
-    const [short_, whole] = [panel(overview, "p-wp-health"), textOf(panel(settings, "p-wps-health"))];
+    const [short_, whole] = [wayOf(overview, "its-health"), textOf(panel(settings, "p-wps-health"))];
     assert.deepEqual([...short_.matchAll(/<li class="tone-([a-z]+)">/g)].map((m) => m[1]), ["attention", "idle", "ok", "ok"]);
     assert.match(whole, /CI red on the default branch .* at most 4 hours 6\.2 hours off since/);
     assert.match(textOf(short_), /target: at most 4h · off since/);
@@ -560,36 +561,31 @@ test("why a health target is not known is one table, for the Overview and the Se
   for (const [reason, words] of Object.entries(HEALTH_REASON_WORDS)) {
     const health = { ...HEALTH, sources: [{ ...HEALTH.sources[0], targets: [{ ...HEALTH.sources[0].targets[3], unknown: { reason, since: PAGES_NOW - 60_000 } }] }] };
     const { overview, settings } = await bothPages({ read: wholeRead(), health });
-    assert.ok(textOf(panel(overview, "p-wp-health")).includes(words), `${reason} on the Overview`);
+    assert.ok(textOf(wayOf(overview, "its-health")).includes(words), `${reason} on the Overview`);
     assert.ok(textOf(panel(settings, "p-wps-health")).includes(words), `${reason} on the Settings page`);
   }
 });
 
 test("what neither page could read is not known on both, and a triggers file that is not there binds no bundle on both", async () => {
   const gone = await bothPages({ read: wholeRead({ bundle: null, bundleKnown: false, triggersFile: "does not exist", triggersKnown: false }) });
-  assert.match(textOf(panel(gone.overview, "p-wp-settings")), /Secrets no bundle/);
   assert.match(textOf(panel(gone.settings, "p-wps-bundle")), /no secret bundle is bound to this project/);
   const lost = await bothPages({ read: wholeRead({ bundle: null, bundleKnown: false, triggersFile: "could not be read", triggersKnown: false, loads: null, limits: [], limitsUnreadable: true }), health: null, tally: null, day: null });
-  const short = textOf(panel(lost.overview, "p-wp-settings"));
-  assert.match(short, /Its runs load not known Secrets not known Limits not known/);
   assert.match(textOf(panel(lost.settings, "p-wps-loads")), /could not be read/);
   assert.match(textOf(panel(lost.settings, "p-wps-bundle")), /whether this project has a secret bundle is unknown/);
   assert.match(textOf(panel(lost.settings, "p-wps-limits")), /Its limits are not known/);
-  assert.match(textOf(panel(lost.overview, "p-wp-health")), /could not be read/);
+  assert.match(textOf(wayOf(lost.overview, "its-health")), /could not be read/);
   assert.match(textOf(panel(lost.settings, "p-wps-health")), /could not be read/);
-  assert.match(textOf(panel(lost.overview, "p-wp-council")), /its record could not be read/);
+  assert.match(textOf(wayOf(lost.overview, "its-council")), /its record could not be read/);
   assert.match(textOf(panel(lost.settings, "p-wps-council")), /could not be read/);
   // A reader who gets no names gets how many (`agent-policy.mjs`): the same number on both.
   const { variables, ...last } = PROJECT_READ.bundle.last;
   const counted = await bothPages({ read: wholeRead({ bundle: { ...PROJECT_READ.bundle, last: { ...last, variablesCount: variables.length } } }) });
-  assert.match(textOf(panel(counted.overview, "p-wp-settings")), /Secrets bundle api, 3 names/);
   assert.match(textOf(panel(counted.settings, "p-wps-bundle")), /Newest run got 3 variables/);
   const none = await bothPages({ read: wholeRead({ bundle: null, limits: [], council: null }), projects: [{ ...PROJECTS[0], council: null }], health: { sources: [], projects: {}, probes: [] } });
-  assert.match(textOf(panel(none.overview, "p-wp-settings")), /Secrets no bundle Limits none of its own/);
   assert.match(textOf(panel(none.settings, "p-wps-bundle")), /No secret bundle names this project/);
   assert.match(textOf(panel(none.settings, "p-wps-limits")), /No scoped-limits row names this project/);
   assert.match(textOf(panel(none.settings, "p-wps-council")), /No council\./);
-  assert.ok(textOf(panel(none.overview, "p-wp-council")).includes(PROJECT_OVERVIEW_WORDS.councilNone));
+  assert.ok(textOf(wayOf(none.overview, "its-council")).includes(PROJECT_OVERVIEW_WORDS.councilNone));
 });
 
 test("every link from the list and the Overview into a project's Settings lands on a panel that page draws, the first target and the first council too", async () => {

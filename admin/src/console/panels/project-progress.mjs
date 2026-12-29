@@ -24,7 +24,7 @@ import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
 import { partsAsk, partsDraftTile, proposedForm } from "./parts-draft.mjs";
-import { countsText, dayIn, mondayText, partLines, partsKey, PART_LOOKS, toneOf, weekLink, weekPicture, weeksHead, workText } from "./progress-parts.mjs";
+import { countsText, dayIn, mondayText, partChips, partLines, partsKey, PART_LOOKS, toneOf, weekLink, weekPicture, weeksHead, workText } from "./progress-parts.mjs";
 import { card, line } from "./project-list-parts.mjs";
 import { WEEK_WHY } from "./week.mjs";
 
@@ -375,20 +375,18 @@ export const PROJECT_PROGRESS_LAYOUT = Object.freeze(["p-wpgc-now", PARTS, "p-wp
 
 // ---- in short, on the other pages ---------------------------------------------------------------------------------------------
 
-/** `p-wp-progress`, on the project's Overview: its lines over 10 weeks, the newest picture and the sentence of this week. */
-export function overviewProgress(view) {
+/** On the project's Overview: the newest picture, how many parts work, and each part with how it stands. */
+export function overviewWorks(view) {
   const got = weeksOf(view);
   if (view?.data?.partWeeks === undefined) return null;
   const id = idOf(view);
   const end = html`<a class="link" href="${hrefOf("project-progress", { id })}">Progress</a>`;
-  if (got.state === "none") return card({ title: W.works, body: html`<p class="wf-sys__l">No parts named yet.${changesOffered(view) ? html` ${link(formHref(id, "add"), "Name them")}` : null}</p>` });
+  if (got.state === "none") return card({ title: W.works, body: html`<p class="wf-sys__l">No parts are named yet.${changesOffered(view) ? html` ${link(formHref(id, "add"), "Name the parts")}` : null}</p>` });
   const last = got.state === "ready" ? got.weeks.at(-1) : null;
   if (last === null || last.state !== "ready") return card({ title: W.works, end, body: line(W.unread) });
-  if (!operatorOf(view)) return card({ title: W.works, sub: workText(last.work), end, body: line(`${countsText(got.stands)}.`) });
+  const say = html`<p class="pg-say">${workText(last.work)}</p>`;
+  if (!operatorOf(view)) return card({ title: W.works, end, body: html`${say}${line(`${countsText(got.stands)}.`)}` });
   const shown = got.weeks.findLast((w) => w.picture) ?? null;
-  const say = html`<p class="pg-say">${sayOf(last)}</p>`;
-  return card({
-    title: W.works, sub: workText(last.work), end,
-    body: html`${shown === null ? say : html`<div class="pg-top">${weekPicture(shown, { project: id, live: liveOf(view), caption: shown.week === got.now ? "This week" : `The week of ${mondayText(shown.week, got.now)}` })}<div>${say}</div></div>`}${weeksHead(id, got.weeks, { small: true, now: got.now })}${partLines(got.weeks, { small: true, now: got.now, zone: got.zone })}${partsKey()}`,
-  });
+  const parts = html`<div>${say}${partChips(got.weeks)}</div>`;
+  return card({ title: W.works, end, body: shown === null ? parts : html`<div class="wkp">${weekPicture(shown, { project: id, live: liveOf(view), caption: shown.week === got.now ? "This week" : `The week of ${mondayText(shown.week, got.now)}`, brief: true })}${parts}</div>` });
 }

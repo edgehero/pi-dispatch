@@ -33,6 +33,15 @@ export const weekLink = (project, week, { range = null } = {}) => `${hrefOf("pro
 
 /** What each week was for the part `id`: a state, or why there is none. One that was not a part yet in a week that is known is `before`. */
 const statesOf = (weeks, id) => weeks.map((w) => (w.state !== "ready" ? w.state : ((p) => (p === undefined ? "before" : p.state ?? "unread"))(w.parts.find((p) => p.id === id))));
+/** The most parts a line of them names; the rest are a number. */
+export const CHIPS_SHOWN = 12;
+/** Each part with how it stands, what broke first, then what is not done yet. */
+export function partChips(weeks) {
+  const at = (part) => (part.state === null ? "unread" : partNow(part));
+  const order = ["broke", "unread", "building", "planned", "none", "works", "proven"];
+  const parts = [...partsHere(weeks)].sort((a, b) => order.indexOf(at(a)) - order.indexOf(at(b)));
+  return html`<ul class="wk">${parts.slice(0, CHIPS_SHOWN).map((part) => html`<li><i class="pg-s pg-s--${PART_LOOKS[at(part)][0]}${toneOf(at(part))}" role="img" aria-label="${wordOf(at(part))}" title="${wordOf(at(part))}">${glyphOf(at(part))}</i>${part.name}</li>`)}${parts.length > CHIPS_SHOWN ? html`<li>and ${String(parts.length - CHIPS_SHOWN)} more</li>` : null}</ul>`;
+}
 /** The parts to draw, by the running week: the ones a person has named, in their own order. */
 export const partsHere = (weeks) => weeks.at(-1)?.parts ?? [];
 

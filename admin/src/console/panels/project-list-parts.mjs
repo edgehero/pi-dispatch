@@ -18,6 +18,9 @@ export const operatorOf = (view) => view?.role === "operator";
 export const youOf = (view) => (operatorOf(view) ? "you" : "a person");
 export const line = (words) => html`<p class="wf-sys__l">${words}</p>`;
 export const card = ({ title, sub = null, end = null, mark = null, body }) => html`<div class="wf-card"><div class="wf-card__h">${mark}<h2>${title}</h2>${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+/** How long something has gone on, in its largest whole unit: "6 hours". */
+const HOUR_MS = 3_600_000;
+export const longAge = (ms) => (ms < HOUR_MS ? "under an hour" : ms < 2 * 24 * HOUR_MS ? plural(Math.floor(ms / HOUR_MS), "hour") : plural(Math.floor(ms / (24 * HOUR_MS)), "day"));
 export const NEXT_TRY = "The next refresh tries again.";
 
 /**
@@ -76,11 +79,11 @@ export function spendWords(spend) {
   };
 }
 /** What a project paid in the budget's window, against its share where it has one. The bar is what is gone of the share: a budget counts what is held for runs that go with what was paid. */
-export function spendRow({ label, spend }) {
+export function spendRow({ label, spend, brief = false }) {
   const { used, taken, share, paid } = spendWords(spend);
   const gone = used === null ? null : Math.max(used, taken ?? 0);
   const bar = gone !== null && share !== null && share > 0 ? ui.meter({ value: gone, max: share, label: gone > used ? `${label}: ${usd2(gone)} of ${usd2(share)} paid or held` : `${label}: ${paid} of ${usd2(share)}` }) : html`<span></span>`;
-  return html`<div class="meterrow"><span class="meterrow__l">${label}${share === null ? null : html`<small>of ${usd2(share)}</small>`}</span>${bar}<span class="meterrow__v">${paid}${share === null ? null : html` <span>/ ${usd2(share)}</span>`}</span></div>`;
+  return html`<div class="meterrow"><span class="meterrow__l">${label}${share === null || brief ? null : html`<small>of ${usd2(share)}</small>`}</span>${bar}<span class="meterrow__v">${paid}${share === null ? null : html` <span>/ ${usd2(share)}</span>`}</span></div>`;
 }
 
 // ---- health -----------------------------------------------------------------------------------------------------------------

@@ -21,7 +21,7 @@ import { homeHealthLine } from "./home-health.mjs";
 import { mainRowsFor } from "../../main-check-view.mjs";
 import { homeMainLine, mainFactsOf } from "./main-check.mjs";
 import { usd2 } from "../../panel.mjs";
-import { itemMark, markHtml } from "../needs-you.mjs";
+import { markHtml } from "../needs-you.mjs";
 import { dayWords, goalSlackWords } from "../goal-part.mjs";
 import { dayLine, goalMark, goalRow, isLate, stateOf } from "../goals-draw.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
@@ -29,7 +29,7 @@ import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, unask
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
 import { UNREAD, activeUnread, hostsOf, hrefTo, needsCountOf, needsNotes, needsOf, overviewHeadline, projectsByJob, waitingOf } from "./overview.mjs";
 import { HOME_LANES, ptagHtml, wfCard } from "./frame.mjs";
-import { NEEDS_WORDS_OF_PAGE, askFirst, askerHtml, cutWords, decisionNotes, decisionsMissing, goalsHeldIds, holdsText, needHref, queueOf, rowSays, rowTitle } from "./needs.mjs";
+import { NEEDS_WORDS_OF_PAGE, askFirst, askNext, decisionNotes, decisionsMissing, goalsHeldIds, queueOf } from "./needs.mjs";
 import { PINS_UNREAD_TEXT, pinStays, pinnedBy, subjectOf } from "./pins.mjs";
 import { asksSuggestion } from "./runs.mjs";
 import { planWindowSummary } from "../../pool-cost-words.mjs";
@@ -134,13 +134,8 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
     const good = !short && !need.noWorker;
     return html`<div class="wf-card hm-none"><p class="tln__h tone-${good ? "ok" : "attention"}">${good ? ui.mark("ready") : markHtml("failed")}<span>${short ? NEEDS_WORDS_OF_PAGE.emptyRead : need.noWorker ? NEEDS_WORDS_OF_PAGE.emptyStopped : operator ? NEEDS_WORDS_OF_PAGE.emptyTitle : NEEDS_WORDS_OF_PAGE.emptyViewer}</span></p>${notes}</div>`;
   }
-  const lines = next.map((it) => {
-    const says = operator ? rowSays(view, it) : null;
-    const holds = holdsText(view, it);
-    return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), end: html`<small>${ptagHtml(it.project, s) ?? askerHtml(view, it)}</small>` };
-  });
   const all = html`<a class="cl-more" href="${hrefTo(view, "parked") ?? "/parked"}">${counted === null || (counted.count < 2 && !counted.atLeast) ? W.allTasks : counted.atLeast ? `At least ${count(counted.count)} on Tasks` : `All ${count(counted.count)} on Tasks`}</a>`;
-  return wfCard({ title, body: html`${askFirst(view, first)}${ui.lineList(lines, { say: true })}${all}${notes}` });
+  return wfCard({ title, body: html`${askFirst(view, first)}${askNext(view, next)}${all}${notes}` });
 });
 
 /** How many goals with subgoals Home draws as rows, and how many goals after them as lines. */
