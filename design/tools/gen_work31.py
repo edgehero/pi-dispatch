@@ -9,6 +9,9 @@ from gen_work29 import PCD
 from gen_work_spend import wt as plain_wt
 from poolmix import _bar
 
+BNTC = ("**Built (#1707), by the rules of #1675**, at `/tasks/new`, but for this. **Planned (#1693)**: quiet hours, and Start it now. **Planned (#1697)**: pictures. **Planned (#1698)**: a task that looks like one you have. It took the place of WorkNewTask. "
+        "As built, the task's fields stand open from the start, so a person who writes it by hand presses nothing first, and what pi noticed about its draft stands in a line under the fields.")
+
 # 7 days, as WorkOutcomes has them: 52 runs, 44 of them on 31 pull requests
 PRS = {"all": 31, "merged": 24, "open": 4, "closed": 3, "stable": 18, "watched": 5, "reverted": 1}
 assert PRS["merged"] + PRS["open"] + PRS["closed"] == PRS["all"] and PRS["stable"] + PRS["watched"] + PRS["reverted"] == PRS["merged"]
@@ -162,7 +165,7 @@ def new_calm():
         state_tile(None, "No automation takes it", "None of web starts on a label. Open the issue alone, or add one.", btn("New automation", "", "plus")),
         state_tile(None, "Its automation has No limit", "Costs at most says so, with what still stops a run: $10.00 for any run here.", ""),
         state_tile("fix", "Not a git folder", "billing-jobs is no git folder, so there is nothing to copy. Run git init there and commit.", ""),
-        state_tile(None, "A goal, as several tasks", "The second tab: up to 8 tasks in order, each read before one Confirm (WorkGoal).", ""),
+        state_tile(None, "A goal, as several tasks", "The second tab: up to 8 tasks in order, each read before one Confirm (WorkGoalTasksCalm).", ""),
         state_tile(None, "As a viewer", "New task is not there. Only an operator adds one.", "")), id_="p-wntc-states")
     return calm("Tasks", "New task", "", f'<div class="nt"><div class="nt-l">{words}{same}{draft}</div>{nxt}</div>{foot}', crumbs=("Tasks",), tabs=views(["One task", "A goal, as several tasks"], "One task", "Kind of task"),
                 below=cols2_(opens, drafts) + back + pictures + cols2_(only, where) + cols2_(folder, after) + states)
@@ -216,12 +219,12 @@ README31 = {
                           "- **While pi drafts** the form stays as it is. What pi notices stands beside its draft: no automation that fits, a phrase that would close an issue, an account it names.\n"
                           "- **In quiet hours** the task waits until they end, and says so. **Start it now** lets this one through (#1693, decided on 28 Dec).\n"
                           "- **A folder with no forge** has the same page: a skill in place of an automation, a copy of the folder, how long pi may wait for an answer, and what goes along of the work that is not committed.\n"
-                          "- **A goal, as several tasks** is the second tab (WorkGoal).\n"
+                          "- **A goal, as several tasks** is the second tab (WorkGoalTasksCalm).\n"
                           "- **On a phone** the order is: words, draft, what happens, the bar. Create task is as wide as the page.\n"
                           "- **Its other states** stand under the page on this card, never on it.",
                           ["p-wntc-words", "p-wntc-same", "p-wntc-draft", "p-wntc-next", "p-wntc-foot", "p-wntc-back", "p-wntc-pics", "p-wntc-opens", "p-wntc-drafts", "p-wntc-only", "p-wntc-where", "p-wntc-folder", "p-wntc-after", "p-wntc-states"],
-                          "What New task has today (WorkNewTask). New are the goal that fits (#1674), the quiet hours of the project and the automation (#1693), the pictures (#1697), and the tasks that look the same, from the titles pi-dispatch keeps and the forge's own search (#1698).",
-                          "A person comes with one sentence and wants to be rid of it. The dialog showed 374 words before its button, most of them on how pi-dispatch works. It stood over the board, so on a phone it was a page in a page: it is a page now, at the address it has.\n\n" + BOUND, PCD("WorkNewTask")),
+                          "What New task had on 28 December 2026. New are the goal that fits (#1674), the quiet hours of the project and the automation (#1693), the pictures (#1697), and the tasks that look the same, from the titles pi-dispatch keeps and the forge's own search (#1698).",
+                          "A person comes with one sentence and wants to be rid of it. The dialog showed 374 words before its button, most of them on how pi-dispatch works. It stood over the board, so on a phone it was a page in a page: it is a page now, at the address it has.\n\n" + BUILT_BOUND, BNTC),
 }
 CARDS31 = [("WorkOutcomesCalm", 3600, 1440, "Outcomes, calm: what became of the pull requests, whether it gets better, and what to change", "Outcomes, calm", outcomes_calm),
            ("WorkNewTaskCalm", 3600, 1440, "New task, calm: your words, pi's draft in fields, and what happens, on one screen", "New task, calm", new_calm)]

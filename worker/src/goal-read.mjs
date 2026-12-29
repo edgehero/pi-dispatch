@@ -16,6 +16,8 @@ import { goalOfProject, goalsOf, helpedBy, isEnded, makeTaskGoals } from "./goal
 import { planOf, plansKey } from "./goal-plan.mjs";
 import { pathIndex } from "./goal-path.mjs";
 import { partAt } from "./part-state.mjs";
+import { FOLDER_TASKS_KEY, folderTaskOf } from "./folder-tasks.mjs";
+import { LOCAL_ITEM_RE } from "./local-item.mjs";
 import { factsHere } from "./progress-record.mjs";
 import { partStateOf, progressKeys } from "./progress-store.mjs";
 import { partsOf } from "./project-parts.mjs";
@@ -109,8 +111,17 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 		const index = pathIndex(reads);
 		const items = [...new Set([...index.open.keys(), ...kept.set.keys(), ...kept.done.keys(), ...plans.flatMap((p) => p.tasks.map((t) => t.ref)), ...[...kept.kept.values()].flatMap((k) => Object.keys(k.own))].filter(isItem).map(lower))];
 		const about = [...goals.values()].some((g) => !isEnded(g) && g.parts.some((p) => partsOf(list.find((x) => x.id === p.project)).find((x) => x.id === p.part)?.files !== undefined));
-		const [works, changed] = await Promise.all([mget(items.map((item) => workFactsKey(item))), about ? mget(items.map((item) => progressKeys.paths(item))) : []]);
+		// A folder's task is on no forge and on no roadmap (issue #1707): whether it is open is its own record's to say, of which nothing else leaves here.
+		const locals = items.filter((item) => LOCAL_ITEM_RE.test(item));
+		const [works, changed, folderTasks] = await Promise.all([mget(items.map((item) => workFactsKey(item))), about ? mget(items.map((item) => progressKeys.paths(item))) : [], locals.length === 0 ? [] : redis.hmget(FOLDER_TASKS_KEY, ...locals)]);
 		const work = new Map(items.map((item, i) => [item, parsed(works[i])]).filter(([, f]) => plain(f)));
+		const folders = [];
+		for (const [i, ref] of locals.entries()) {
+			const task = folderTaskOf(folderTasks[i]);
+			if (task === null) continue;
+			if (!task.closed) folders.push({ ref, project: task.project });
+			else work.set(ref, { ...work.get(ref), project: task.project, itemState: "closed", closedAt: Date.parse(task.closed.at), closedAs: task.closed.how === "dropped" ? "not-planned" : "completed" });
+		}
 		const paths = new Map(items.map((item, i) => [item, parsed(changed[i])]).filter(([, p]) => plain(p) && Array.isArray(p.paths)));
 		const asks = new Set(waits.map((h) => lower(h.item)));
 		const openNow = new Set([...index.open.keys()].map(lower));
@@ -123,7 +134,7 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 		});
 		return {
 			at, today: dayOf(at), rev: kept.rev, unread: kept.unread, stored: new Map(kept.goals.map((g) => [g.id, g])), goals, set: kept.set, kept: kept.kept, done: kept.done, sorted: kept.sorted,
-			projects: list, reads, plans, parts: partStates, work, paths, holds: [...waits, ...raised], ran: new Set([...work].filter(([, f]) => (f.runs ?? 0) > 0).map(([item]) => item)),
+			projects: list, reads, folders, plans, parts: partStates, work, paths, holds: [...waits, ...raised], ran: new Set([...work].filter(([, f]) => (f.runs ?? 0) > 0).map(([item]) => item)),
 		};
 	};
 }
@@ -178,7 +189,7 @@ export function standing(read, changed = {}) {
 	for (const [item, v] of set) if (v?.shut !== true && !over(item)) said.get(v?.goal)?.push(item);
 	for (const [id, k] of kept) for (const ref of Object.keys(k.own ?? {})) if (!over(lower(ref)) && set.get(lower(ref)) === undefined) said.get(id)?.push(ref);
 	return goalsNow({
-		goals, projects: read.projects, reads: read.reads, goalOf: makeTaskGoals({ goals, set, plans: read.plans, projects: read.projects }), paths: read.paths, ran: read.ran, parts: read.parts, holds: read.holds,
+		goals, projects: read.projects, reads: read.reads, folders: read.folders ?? [], goalOf: makeTaskGoals({ goals, set, plans: read.plans, projects: read.projects }), paths: read.paths, ran: read.ran, parts: read.parts, holds: read.holds,
 		kept: new Map([...goals.keys()].map((id) => [id, { began: kept.get(id)?.began === true, done: did.get(id) ?? [] }])), begun: sorted, said, today: read.today,
 	});
 }

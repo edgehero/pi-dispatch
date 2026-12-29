@@ -426,6 +426,14 @@ class Element extends Node {
     return this.localName === "select" ? this.querySelectorAll("option") : undefined;
   }
 
+  get selectedIndex() {
+    const options = this.options;
+    return options === undefined ? undefined : Math.max(0, options.findIndex((o) => o.liveSelected ?? o.hasAttribute("selected")));
+  }
+  set selectedIndex(i) {
+    for (const [at, option] of (this.options ?? []).entries()) option.liveSelected = at === i;
+  }
+
   get selected() {
     return this.liveSelected ?? this.defaultSelected;
   }

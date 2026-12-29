@@ -12,6 +12,7 @@ import { FOLDER_KEPT_MS, FOLDER_SIZE_SAID_BYTES, FOLDER_TASKS_OPEN_MAX, FOLDER_T
 import { readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { localShort, parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { capWidens } from "@edgehero/pi-dispatch/cap-widens";
+import { isGoalId } from "@edgehero/pi-dispatch/goals";
 
 /** A refusal a plan throws, which the action answers as it is. */
 export class FolderRefused extends Error {}
@@ -67,7 +68,7 @@ export function makeFolderTaskService({ redis, tasks = makeFolderTasks({ redis }
  * with the sentence a person reads; nothing is written, and the folder itself is read by its machine alone (`look`).
  */
 export function planFolderTask(body, { projects }) {
-  const { project, folder, title, body: text, doneWhen, flow, model, maxTurns, image, uncommitted, pauseHours } = body ?? {};
+  const { project, folder, title, body: text, doneWhen, flow, model, maxTurns, image, uncommitted, pauseHours, goal } = body ?? {};
   if (!Array.isArray(projects)) refuse("the projects file could not be read, so which folder this is for is not known; nothing was made");
   const entry = typeof project === "string" ? projects.find((p) => p?.id === project) : undefined;
   if (entry === undefined) refuse("pick one of the projects this deployment has; nothing was made");
@@ -80,7 +81,9 @@ export function planFolderTask(body, { projects }) {
   const made = folderTaskFields({ project, folder: place.folder, title, body: text, doneWhen, flow, ...named, maxTurns, image, uncommitted, pauseHours, by: "operator" });
   if (made.refusal) refuse(`${made.refusal}; nothing was made`);
   const turns = made.fields.options?.maxTurns;
-  return { fields: made.fields, folder: place, widens: turns === undefined ? null : capWidens("maxTurns", undefined, turns) };
+  // Issue #1707: the goal it is for, which the goals keep and not the task's own record.
+  if (goal !== undefined && goal !== null && goal !== "" && goal !== "none" && !isGoalId(goal)) refuse("goal must be the id of a goal, none, or left out; nothing was made");
+  return { fields: made.fields, folder: place, ...(typeof goal === "string" && goal !== "" && { goal: goal === "none" ? null : goal }), widens: turns === undefined ? null : capWidens("maxTurns", undefined, turns) };
 }
 
 /** Why no run starts on a folder as its machine sees it, a sentence, or null where one would. `flow` the skill chosen, where one is. */

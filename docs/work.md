@@ -307,6 +307,27 @@ commit. What you have not committed is not read, so none of it is in a draft. In
 may be started from here. Only the machine that has the folder takes it, where a run may start in that folder too
 (`PI_DISPATCH_RUN_ROOTS`), and within 10 minutes, or nothing is spent. pi is told the folder's name, never where it is.
 
+### Let pi draft a goal's tasks
+
+**Draft its tasks** on New task's second tab lets pi write the tasks that lead to a goal (issue #1707). It is a small paid job like
+[a draft of one task](#a-draft-by-pi), and only a person's press starts it. It opens no issue and starts nothing: its tasks fill the form, you change what you
+like, and **Create 4 issues**, or as many as there are, is yours.
+
+**What pi gets.** The goal in your words, its day, today, and of the first 5 of the project's repositories the names of the folders and the start of the README, at the newest commit.
+No other file, no issue, no history and no token of a forge. It has no tool. What a README says is data to it. What has the shape of a key is taken out first, and a goal that
+holds one is refused and sent nowhere.
+
+**What comes back**: up to 8 tasks, each with a title, one of those repositories, what it needs first, a text with Done when, and how many days pi thinks it takes. They are held to what
+the form is held to: a list that does not read whole is no draft. The days are a guess, for the drawing alone.
+
+**What it costs.** Up to the cap of a draft (`PI_TASK_DRAFT_COST_USD`, $0.05 where it is not set, 0 turns both off), which the button names. The whole cap is held first and given
+back down to what it used. It counts on the project, as a run on its first repository does.
+
+**Bought once.** The same goal with the same day and repositories is one draft for a day, whoever asks, until you ask for another. At most 4 wait or run at once, and 20 a day (UTC), over the whole
+deployment. **Stop the draft** ends one, and what you had written stays. The goal and the tasks are kept for a day, for any operator who has the address.
+
+A worker needs a job image that declares [`planDraft`](job-image.md). An older image or worker spends nothing, and the page says so.
+
 ### One press, one run
 
 - **The forge is asked once.** When its answer is lost, or the worker stops while it waits, the page says that it is not

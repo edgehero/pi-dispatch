@@ -19,6 +19,7 @@
 import { randomBytes } from "node:crypto";
 import { GOAL_LEVELS_MAX, GOAL_SUBGOALS_MAX, goalFieldsOf, isEnded, isGoalId, laterThan, storedGoalOf } from "@edgehero/pi-dispatch/goals";
 import { issueOfPull } from "@edgehero/pi-dispatch/goal-state";
+import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { escapeInterpreted } from "../panel.mjs";
 import { dayWords, goalSlackWords } from "./goal-part.mjs";
@@ -273,7 +274,7 @@ export function taskChange(ref, id) {
   const out = { was: "", build(read, who) {
     const at = isGoalId(id) ? goalOf(read, id) : null;
     if (at?.refusal) return at;
-    if (!read.reads.some((p) => (p.facts?.items ?? []).some((i) => i.ref.toLowerCase() === key)) && !read.done.has(key)) return refuse(`${ref} is no open task of a project with a roadmap, as far as its last read knows. Nothing was changed.`, 404);
+    if (!LOCAL_ITEM_RE.test(ref) && !read.reads.some((p) => (p.facts?.items ?? []).some((i) => i.ref.toLowerCase() === key)) && !read.done.has(key)) return refuse(`${ref} is no open task of a project with a roadmap, as far as its last read knows. Nothing was changed.`, 404);
     // A pull request that closes an open issue is that issue's work (`openTasks`): a goal of its own would say nothing.
     const items = read.reads.flatMap((p) => p.facts?.items ?? []);
     const issue = id === "" ? null : issueOfPull(items.find((i) => i.ref.toLowerCase() === key), new Set(items.map((i) => i.ref)));
@@ -297,7 +298,7 @@ export function taskLines(got, ref, id) {
 }
 /** Whether a body names a goal of a task as those two take it, or the refusal. */
 export const taskAsked = ({ ref, goal: id }) => {
-  if (typeof ref !== "string" || !ROADMAP_REF_RE.test(ref)) return refuse("ref must name a task as the roadmap spells it, such as github:acme/web#12", 400);
+  if (typeof ref !== "string" || (!ROADMAP_REF_RE.test(ref) && !LOCAL_ITEM_RE.test(ref))) return refuse("ref must name a task as the roadmap spells it, such as github:acme/web#12", 400);
   if (typeof id !== "string" || (id !== "" && id !== "none" && !isGoalId(id))) return refuse("goal must be a goal's id, none, or empty to take back what was said", 400);
   return null;
 };
@@ -308,12 +309,19 @@ const task = {
     const { ref, goal: id } = body ?? {};
     const wrong = taskAsked({ ref, goal: id });
     if (wrong) return wrong;
+    const local = LOCAL_ITEM_RE.test(ref);
+    // A task on a folder is on no roadmap: whether it is there is its own record's to say.
+    if (local) {
+      const at = await ctx.a.folderTasks?.read?.(ref);
+      if (at === undefined || at?.unreadable) return { ...refuse("The deployment's Valkey did not answer, so whether this task is still there is not known. Nothing was changed", 503), state: "valkey" };
+      if (!at?.task) return refuse(`${ref} is no task pi-dispatch keeps. Nothing was changed.`, 404);
+    }
     const change = taskChange(ref, id);
     return preview(ctx, change.build, (got) => {
       const { head, then, ids } = taskLines(got, ref, id);
       return {
         target: isGoalId(id) ? id : ref, body: { ref, goal: change.was }, name: isGoalId(id) ? got.goals.get(id).name : null, ref, row: { ref, for: id === "" ? null : id },
-        summary: [head, ...then, ...effectWords(got, ids), "Its place on the roadmap stays"],
+        summary: [head, ...then, ...effectWords(got, ids), ...(local ? [] : ["Its place on the roadmap stays"])],
       };
     });
   },

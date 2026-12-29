@@ -502,7 +502,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
     // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEdit card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);
   } else if (name === "task-new" && query?.goal === true) {
-    // Issue #1310: a goal is New task's second tab, as the WorkGoal card's crumbs say it.
+    // Issue #1310: a goal is New task's second tab, as the WorkGoalTasksCalm card's crumbs say it.
     parts.push(html`<a href="${PAGES["task-new"].path}">${PAGES["task-new"].title}</a>`, html`<span aria-current="page">A goal</span>`);
   } else parts.push(html`<span aria-current="page">${crumb ?? view ?? heading}</span>`);
   return crumbLine(parts);
@@ -535,7 +535,7 @@ function tabbarHtml({ here, role, chat }) {
 }
 /** The sections with a tab of their own; the menu has the others. */
 /** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
-export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked"]);
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new"]);
 
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 
@@ -587,8 +587,6 @@ const roleOf = (session) => (typeof session?.role === "string" && Object.hasOwn(
  * document's title keep the page's name. Null, the default, draws the `<h1>` as every other page has it.
  * `inner` may be a function of the shell's own banners (a write's done banner, the live notes), for a page that places them
  * itself: a dialog has them inside it, where the person is.
- * `under` (issue #1358) is the page a dialog stands over (the WorkNewTask card): drawn in the head's place, dimmed, out of
- * the reader's and the keyboard's reach, with its own head in it; the dialog is `inner`.
  */
 /**
  * Issue #1192: a kept file's page goes back to whose it is, the resident's page or the run's, named by the query that
@@ -602,7 +600,7 @@ function artifactBack(q, entry) {
   return null;
 }
 
-export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, titled = null, crumbs: ownCrumbs = null, greeting = null, aside = null, crumb = null, under = null } = {}) {
+export function shellHtml(name, ctx, inner, { headline = null, description = null, end = null, title = null, titled = null, crumbs: ownCrumbs = null, greeting = null, aside = null, crumb = null } = {}) {
   if (typeof name !== "string" || !Object.hasOwn(PAGES, name)) throw new RangeError(`no such page: ${String(name)}`);
   const role = roleOf(ctx?.session);
   const meta = mayOpen(name, role) ? PAGES[name] : { ...PAGES[name], live: false };
@@ -644,7 +642,7 @@ ${SPRITE}
 ${sidebarHtml({ here, role, nav: navParts(ctx?.data, role, meta.live), person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main${CALM_PAGES.has(name) ? " calm" : ""}" tabindex="-1">
 ${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop, narrows: mayOpen(name, role) && ["tasks", "parked"].includes(name) ? { ...(role === "operator" ? TASK_SEARCH : TASK_SEARCH_VIEWER), value: ctx?.query?.q ?? null } : null })}
-${under !== null ? html`<div class="wf-under" aria-hidden="true" inert>${under}</div>` : html`<div class="wf-head"><div class="wf-head__lead">${back}${titled ?? html`<h1>${greeting ?? heading}</h1>`}${sub}</div>${drawn}</div>`}
+<div class="wf-head"><div class="wf-head__lead">${back}${titled ?? html`<h1>${greeting ?? heading}</h1>`}${sub}</div>${drawn}</div>
 ${typeof inner === "function" ? inner(html`${ro}${restart}${flash}${offer}${notes}`) : html`${ro}${restart}${flash}${offer}${notes}${inner}`}${writes}${held}
 </main>
 ${aside === null ? null : html`<aside class="wf-panel" aria-label="${aside.label}">${aside.section}</aside>

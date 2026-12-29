@@ -917,8 +917,8 @@ def goal_chat(id_="p-wg-chat"):
           ("Starts", "nothing: api&#39;s drive is in shadow"), ("By", "15 Jan"), ("Audited", "an issue a row, with your name, through the fleet chat")])}
   <div class="as-card__a">{btn("Confirm", "confirm", "done")}{btn("Change it in the form", "")}<span class="muted">Nothing is made until you confirm.</span></div>
 </div>"""
-    return wcard("Or from the Assistant", f'<p class="wf-say">Describe the goal in the chat, or press Draft its tasks with the Assistant in the form. It answers with this card.</p>{card_}' +
-                 note("Its Confirm is the form&#39;s, so it says the same: what moves by itself and until when, and, where api&#39;s real starts are on, what starts unpressed and up to how much. A draft is a message to the Assistant like any other: there is no draft to pay for apart."), id_=id_, sub="the chat&#39;s card")
+    return wcard("Or from the Assistant", f'<p class="wf-say">Describe the goal in the chat, and it answers with this card.</p>{card_}' +
+                 note("Its Confirm is the form&#39;s, so it says the same: what moves by itself and until when, and, where api&#39;s real starts are on, what starts unpressed and up to how much."), id_=id_, sub="the chat&#39;s card")
 
 
 def goal_viewer(id_="p-wg-viewer"):
@@ -930,7 +930,7 @@ def goal_viewer(id_="p-wg-viewer"):
 def goal_states(id_="p-wg-refused"):
     tiles = "".join([
         state_tile("fix", "The project has no roadmap", "ops has no roadmap, so there is no Now or Next to place tasks in. Turn one on in its Settings, or add one task at a time. Nothing was made.", btn("Open ops&#39; Settings", "ghost", "chev-r")),
-        state_tile("fix", "Its merge grant would leave every task to you", "Fix billing issues holds a merge grant, which merges only where the person who opened the issue may write to the repository. pi-dispatch opens these issues as a GitHub App, which may not, so each would be left as " + code("author-not-writer") + ". Nothing was made. With a token&#39;s account that may write, nothing is refused.", btn("Open its Merging", "ghost", "chev-r")),
+        state_tile("fix", "Its merge grant would leave every task to you", "Fix billing issues holds a merge grant, which merges only where the person who opened the issue may write to the repository. pi-dispatch opens these issues as a GitHub App, which may not, so it would leave each of them to you. Nothing was made. With a token&#39;s account that may write, nothing is refused.", btn("Open its Merging", "ghost", "chev-r")),
         state_tile("fix", "No machine keeps its roadmap", "The machine that runs a project&#39;s roadmap automation opens its issues. On docs that automation is off, so no machine can. Turn it on first. Nothing was made.", btn("Open the automation", "ghost", "chev-r")),
         state_tile("fix", "A text holds a key", "Task 2&#39;s text holds what looks like a key, so nothing was made. Your words are kept: take it out and create them again.", ""),
         state_tile(None, "Now is full", "Every task goes into Next, in order. The first goes into Now once there is room.", ""),
@@ -1082,7 +1082,7 @@ README3 = {
                           "Each machine's relay and login in its registry row, and what each run's record says it was handed (#1311).",
                           "A person can see at a glance that no job holds a key longer than it runs.", "**Built by #1311**: `/settings/credentials`. An agent's guarantees join with #1320."),
     "WorkGoal": rd("New task, as a goal: the goal in a person's words for one project, its tasks in order with each text to read, where each goes on the roadmap, the preview, what became of each, and the plan's record.",
-                   "- **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTask). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.\n"
+                   "- **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTaskCalm). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.\n"
                    "- **The goal**: the person's words, up to 600 characters, and one project with a roadmap. **By** is a date, if it has one: Home's Coming up names the open plan with the nearest. The form says \"goal\" because that is what a person writes; what comes of it is a plan, on every card, since a project has goals of its own (a setting of its roadmap: here the billing launch, with its path and its slack). The preview says that those stay as they are. **Draft its tasks with the Assistant** opens the chat with these words; it answers with a card of its own, the same plan with each task's text, which a person confirms in their own session. There is no paid draft button, and writing the tasks by hand is free.\n"
                    "- **Its tasks**: 1 to 8, in order. Each has a title (120 characters), its repository (one of the project's on a forge; a folder takes no issue), which earlier tasks it needs first, and its text (4,000 characters), folded and open for the first, to read and change before anything is made. Up, Down and Take out change the order; Add a task adds one at the end.\n"
                    "- **Where its tasks go** (`p-wg-place`): the first ones into Now while it has room, up to the project's Now limit (2 is the default, which the page never shows beside a limit the project set; api's is 5 and held 3), the rest into Next, in order, after what is there. Each row says Now or Next as the order changes.\n"

@@ -231,7 +231,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -311,6 +311,8 @@ test("every panel Spend's pages had before their cards is still reached by its a
   assert.deepEqual(Object.keys(OLD_SPEND_ANCHORS).filter((id) => Object.hasOwn(OLD_PANEL_ANCHORS, id)), []);
 });
 
+/** Issue #1707: the live panels and the draft of New task, when it was a dialog over the board. */
+const OLD_PANELS_1707 = Object.freeze(["p-wn-next", "p-wn-pi", "p-wn-draft"]);
 /** Home, Tasks, Needs you and a task's page before #1706, whose anchors the walk over release 5.8.1 opens, and three that came after it. */
 const OLD_PANELS_1706 = Object.freeze([
   ...["flow", "runs", "new", "goal", "you", "work", "next", "suggest", "activity", "pins", "week"].map((id) => `p-wh-${id}`), "p-wb-board", "p-wb-panel",

@@ -34,27 +34,23 @@ import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, recordAnswered, taskHoldId } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
 import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
-import { answeringJobOf } from "./request.mjs";
 import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, shortBoardOf, withCouncilText } from "../task-board.mjs";
-import { SEARCH_MAX, projectsNamed, runsTake, taskMatcher } from "../search.mjs";
+import { taskMatcher } from "../search.mjs";
 import { explainWait, partsHtml, waitActionsOf, waitContextOf } from "../wait-words.mjs";
 import { creditSaidHtml } from "./plan-credit-parts.mjs";
 import { RUN_ID_RE, ageText, canAct, count, hostRowOf, moneyHtml, plural, snapshotMissingText, clockHtml, dayText, timeHtml, withCreditHtml } from "./common.mjs";
 import { HOME_LANES } from "./frame.mjs";
 import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { TASK_OPEN_ANCHOR, hrefTo, needsCountOf, needsItemsOf, needsOf, needsUnreadText, projectSlot, projectsByJob, slotsOf } from "./overview.mjs";
-import { sectionTabs } from "./section-tabs.mjs";
 import { SET_GATE_REASONS, setOfItem, setsOnBoard } from "../../work-set-view.mjs";
 import { SET_WORDS, setName, setParts, setRepos, setSay, setSpent } from "../set-part.mjs";
 import { councilCameText, councilHref, councilViewerText, saidNoText, standsText } from "../council-part.mjs";
 
 /** The page's own words, the WorkTasksCalm card's, exported for the ledger and the tests. */
 export const TASK_WORDS = Object.freeze({
-  views: "Views",
   board: "Board",
   list: "List",
   timeline: "Timeline",
-  all: "All",
   everyone: "Everyone",
   pi: "pi",
   people: "People",
@@ -73,9 +69,6 @@ export const TASK_WORDS = Object.freeze({
   filteredText: "No task in flight matches this filter.",
   // Issue #1449: the search in the filter row. What it says of a search that found nothing is the same for whatever was typed, so
   // that a page which never looks at a title does not hint that one has the words.
-  search: "Search tasks",
-  searchBy: "Number or title",
-  searchByNumber: "Task number",
   searchedTitle: "No task found",
   searchedText: "No task on the board has this number, or these words in its title.",
   searchedNumber: "This search looks at task numbers alone, and found none on the board.",
@@ -92,7 +85,6 @@ export const TASK_WORDS = Object.freeze({
   withCouncil: COUNCIL_LANE_WORDS,
   settled: "Settled by the council",
   asksNoMore: "It waits for no answer any more. The task moves in a moment.",
-  previewFirst: "Each opens a preview first.",
   // Issue #1309: the two acts on a task whose follow-ups stopped, and taking the second back (the WorkNeedsYou and WorkTaskCalm cards).
   stopFollowing: "Stop following",
   followAgain: "Follow it again",
@@ -105,7 +97,6 @@ export const TASK_WORDS = Object.freeze({
   cancel: "Cancel",
   unline: "Take it out of line",
   doing: "What pi is doing",
-  story: "Story",
   hood: "Under the hood",
   hoodSub: "run, machine, model",
   limitNote: " a run; what it spent shows when the run ends",
@@ -886,54 +877,6 @@ export function projectBoard(view) {
     return html`<div class="mini tone-${w.tone}"><b><a href="${href}">${w.name}</a> <span>${count(total - council)}</span></b>${council === 0 ? null : html`<small>${withCouncilText(total - council, council)}</small>`}${cards.map((c) => html`<span><a href="${`${tasks({ open: c.item })}#${TASK_OPEN_ANCHOR}`}" title="${[c.item.replace(/^[a-z]+:/, ""), titleOf(view, c.item)].filter((part) => part !== null).join(": ")}">${titleOf(view, c.item) ?? shortRef(c.item)}</a></span>`)}${total > cards.length ? html`<small>and ${count(total - cards.length)} more</small>` : null}</div>`;
   });
   return card(html`${board.read === "partial" ? html`<p class="wf-sys__l">${TASK_WORDS.partial}</p>` : null}${untitled ? html`<p class="wf-sys__l">${TASK_WORDS.titlesUnread}</p>` : null}<div class="minis">${lanes}</div>`, `${board.read === "partial" ? "at least " : ""}${count(board.flight)} in flight`);
-}
-
-// ---- above the board ----------------------------------------------------------------------------------------------------------------
-
-/** The line under the page's title (the card's). */
-export function tasksHeadline(view) {
-  const n = boardOf(view?.data?.snapshot ?? null, {})?.projects.length ?? 0;
-  return html`Everything pi works on${n > 0 ? `, across ${plural(n, "project")}` : ""}, by where it stands`;
-}
-
-/**
- * What a search on Tasks (issue #1449) finds elsewhere, one line under the filters: the projects its words name, and the same search on
- * Runs where that page takes the words. Null where there is neither.
- */
-function searchedElsewhere(view, words) {
-  const named = projectsNamed(view.data?.snapshot ?? null, words);
-  const more = named.length - SEARCH_PROJECTS_MAX;
-  const projects = named.slice(0, SEARCH_PROJECTS_MAX).map(({ id, name }, i) => html`${i === 0 ? "" : ", "}<a class="link" href="${hrefTo(view, "project-home", { id })}">${id}</a>${name === null || name === id ? "" : ` (${name})`}`);
-  const runs = runsTake(words) ? html`<a class="link" href="${hrefTo(view, "runs", { q: words })}">Search runs for the same words</a>` : null;
-  if (projects.length === 0 && runs === null) return null;
-  return html`<p class="wf-sys__l">${projects.length === 0 ? null : html`Projects: ${projects}${more > 0 ? html` and <a class="link" href="${hrefTo(view, "projects")}">${count(more)} more</a>` : null}${runs === null ? "" : ". "}`}${runs}</p>`;
-}
-/** The most projects that line names; how many more there are leads to Projects, which lists them all. */
-const SEARCH_PROJECTS_MAX = 5;
-
-/**
- * The search in the filter row (issue #1449, the WorkShell card's `p-wsh-filters`): a GET form, so it works without a script, that keeps
- * the view and the filters it stands beside. The row is the form, as on Runs.
- */
-function tasksSearch(view) {
-  const q = view?.query ?? {};
-  const kept = ["view", "project", "who"].filter((key) => typeof q[key] === "string").map((key) => html`<input type="hidden" name="${key}" value="${q[key]}">`);
-  return html`${ui.searchPill({ name: "q", value: q.q ?? null, max: SEARCH_MAX, label: TASK_WORDS.search, placeholder: operatorOf(view) ? TASK_WORDS.searchBy : TASK_WORDS.searchByNumber })}${kept}`;
-}
-
-/** The section's two pages, then the board's views and its filters (the card's `wf-tools`), each a link: no script filters. */
-export function tasksTools(view) {
-  const q = view?.query ?? {};
-  const s = view?.data?.snapshot ?? null;
-  const declared = Array.isArray(s?.projects?.projects) ? s.projects.projects.map((p) => p?.id).filter((id) => typeof id === "string") : [];
-  const seen = boardOf(s, {})?.projects ?? [];
-  const names = [...declared, ...seen.filter((id) => !declared.includes(id)).sort()];
-  const list = q.view === "list";
-  const tab = (href, icon, label, on) => html`<a href="${href}"${on ? html` aria-current="page"` : null}>${ui.icon(icon, { size: "sm" })}${label}</a>`;
-  const views = html`<nav class="wf-views" aria-label="${TASK_WORDS.views}">${tab(tasksHref(view, { view: null }), "layers", TASK_WORDS.board, !list)}${tab(tasksHref(view, { view: "list" }), "runs", TASK_WORDS.list, list)}${tab(hrefTo(view, "projects-timeline"), "clock", TASK_WORDS.timeline, false)}</nav>`;
-  const project = names.length === 0 ? null : ui.seg([{ label: TASK_WORDS.all, href: tasksHref(view, { project: null, all: null }), on: !q.project }, ...names.map((id) => ({ label: id, href: tasksHref(view, { project: id, all: null }), on: q.project === id }))], { label: "Project" });
-  const who = ui.seg([{ label: TASK_WORDS.everyone, href: tasksHref(view, { who: null, all: null }), on: !q.who }, { label: TASK_WORDS.pi, href: tasksHref(view, { who: "pi", all: null }), on: q.who === "pi" }, { label: TASK_WORDS.people, href: tasksHref(view, { who: "people", all: null }), on: q.who === "people" }], { label: "Who works on it" });
-  return html`${sectionTabs(view, "tasks")}<div class="wf-tools">${views}<form class="wf-tools__f" action="${hrefTo(view, "tasks") ?? "/tasks"}" method="get" role="search" aria-label="${TASK_WORDS.search}">${tasksSearch(view)}${project}${who}</form>${typeof q.q === "string" ? searchedElsewhere(view, q.q) : null}</div>`;
 }
 
 // ---- the side panel ------------------------------------------------------------------------------------------------------------------

@@ -97,6 +97,7 @@
     "./parts-draft": "./src/parts-draft.mjs",
     "./goal-changes": "./src/goal-changes.mjs",
     "./goals-draft": "./src/goals-draft.mjs",
+    "./plan-draft": "./src/plan-draft.mjs",
     "./task-draft": "./src/task-draft.mjs",
     "./task-draft-cost": "./src/task-draft-cost.mjs",
     "./reserve-estimate": "./src/reserve-estimate.mjs",

@@ -55,10 +55,12 @@ import { operatorLifecycleFeed } from "./lifecycle-api.mjs";
 import { readRunLog, runLogRedactor, runLogSecrets, runLogState } from "../run-log.mjs";
 import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
+import { poolOfJob, poolReader } from "../pool-names.mjs";
 import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
 import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
 import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
+import { planDraftWeighed } from "../plan-draft-view.mjs";
 import { goalsDraftWeighed } from "../goals-draft-view.mjs";
 import { draftTermsOf, goalsTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePassedService } from "../needs-passed.mjs";
@@ -1350,11 +1352,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       portfolioEvidence: () => m.readModel.readPortfolioEvidence({ redis }),
       // Issue #1358: where a new task may go and what may pick it up, from this host's projects and triggers files as they are
       // now (new-task-view.mjs).
-      newTask: async (query = {}) => ({ drafter: { ...draftTerms(), needsMicros: draftNeeds(draftTerms(), { words: TASK_DRAFT_TYPICAL_WORDS }) }, ...await withFolderLook(taskPlaces({
+      newTask: async (query = {}, pools = poolReader({ triggersPath: side.paths.triggersPath, projectsFile: side.paths.projectsFile ?? null, fs })) => ({ drafter: { ...draftTerms(), needsMicros: draftNeeds(draftTerms(), { words: TASK_DRAFT_TYPICAL_WORDS }) }, ...await withFolderLook(taskPlaces({
         projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })),
         triggers: readTaskTriggers({ path: side.paths.triggersPath, fs }),
         query,
-        reserveOf: (run) => m.readModel.estimateReserve?.(run, { overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {}, env: side.env ?? {}, modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.() ?? null, ...(m.modelCatalog?.builtinModel ? { builtinModel: m.modelCatalog.builtinModel } : {}) }),
+        poolOf: (run) => poolOfJob(run, pools),
+        reserveOf: (run) => m.readModel.estimateReserve?.(run, { pools, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {}, env: side.env ?? {}, modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.() ?? null, ...(m.modelCatalog?.builtinModel ? { builtinModel: m.modelCatalog.builtinModel } : {}) }),
       }), { projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), look: (path) => fleet.folderTasks.look(path) }) }),
       // Issue #1310: an automation's chain's Plan, the plans of the project whose goals it works on (goal-view.mjs).
       chainPlans: async (index) => {
@@ -1364,7 +1367,12 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         return got.unreadable ? { project, unread: true } : { project, plans: plansWithin(got.plans, now()) };
       },
       // Issue #1310: where a goal may go, from this host's projects and triggers files as they are now (goal-view.mjs).
-      goal: (query = {}) => goalPlaces({ projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), entries: readTaskTriggers({ path: side.paths.triggersPath, fs }).entries ?? null, env: side.env ?? {}, query }),
+      goal: (query = {}) => {
+        const places = goalPlaces({ projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), entries: readTaskTriggers({ path: side.paths.triggersPath, fs }).entries ?? null, env: side.env ?? {}, query });
+        // Issue #1707: what pi's draft of its tasks is made with here (plan-draft-view.mjs).
+        const terms = draftTerms();
+        return !places?.members?.length ? places : { ...places, drafter: { ...terms, needsMicros: draftNeeds(terms, planDraftWeighed({ ...places.project, members: places.members })) } };
+      },
       // And a task pi-dispatch keeps itself, whole, for an operator's own page of it (folder-task-view.mjs).
       folderTasks: fleet.folderTasks,
       // Issue #1355: a project folder's committed skills, off this machine's disk (the repositories' come from the workers).
@@ -1496,6 +1504,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     newTask: fleet.newTask,
     taskDrafts: fleet.taskDrafts,
     partsDrafts: fleet.partsDrafts,
+    planDrafts: fleet.planDrafts,
     goalsDrafts: fleet.goalsDrafts,
     folderTasks: fleet.folderTasks,
     zeroTouch,

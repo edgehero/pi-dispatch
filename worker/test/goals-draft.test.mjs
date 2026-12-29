@@ -145,6 +145,8 @@ test("its words, its cost, its job and what makes two asks the same", () => {
 	assert.equal(jobDataNewer(stamped), null);
 	const ask = goalsAsk(READ);
 	assert.deepEqual([ask.count, ask.free], [2, [1, 3, 4].map(ref)]);
+	const local = { ...READ, folders: [{ ref: "local:api#7", project: "api" }], set: new Map([...READ.set, ["local:api#7", { goal: id(3), ...OPS }]]) };
+	assert.deepEqual(goalsAsk(local).free, ask.free, "one on a folder, whose words no look reads, is no reason for one");
 	const other = goalsAsk({ ...READ, goals: new Map([...READ.goals, [id(1), { ...READ.goals.get(id(1)), name: "Another" }]]) });
 	assert.notEqual(ask.goals, other.goals);
 	assert.equal(new Set([askOn(ask), askOn(other), askOn({ ...ask, free: [] })]).size, 3);

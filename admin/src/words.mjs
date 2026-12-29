@@ -138,7 +138,7 @@ export const stopped = (s) => `${s}${/[.!?]$/.test(s) ? "" : "."}`;
  * the console share, byte for byte), and many already say so in their own words ("nothing was written", "Nothing was
  * sent", "nothing to cancel"); the slot adds "Nothing was changed." only to one that says none of them.
  */
-export const SAYS_NOTHING_CHANGED = /\bnothing (?:was|is) (?:changed|done|applied|reverted|queued|sent|written)\b|\bnothing to (?:do|cancel)\b/i;
+export const SAYS_NOTHING_CHANGED = /\bnothing (?:was|is) (?:changed|done|applied|reverted|queued|sent|written|made|asked|bought)\b|\bnothing to (?:do|cancel)\b/i;
 
 /** A refusal's sentence as a person reads it anywhere but the slot's bar: stopped, and saying nothing changed once. */
 export const refusalLine = (sentence) => `${stopped(sentence)}${SAYS_NOTHING_CHANGED.test(sentence) ? "" : " Nothing was changed."}`;
