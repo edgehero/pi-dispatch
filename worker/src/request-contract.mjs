@@ -263,14 +263,14 @@ export const requestStepDo = (step) => (typeof step === "string" ? step : typeof
 /** Whether a step holds the thing itself: a command, a page, a message or the small steps of work by hand. */
 export const requestStepHolds = (step) => isObject(step) && (step.command !== undefined || step.open !== undefined || step.message !== undefined || (Array.isArray(step.parts) && step.parts.length > 0));
 
-// A product whose name ends as a script does is no file.
-const NAMES_JS = "(?!(?:node|next|nuxt|vue|react|express|ember|three|chart|d3|alpine)\\.js\\b)";
+// A product whose name ends as a script does is no file, and neither is one to install.
+const NAMES_JS = "(?!(?:node|next|nuxt|vue|react|express|ember|three|chart|d3|alpine)\\.js\\b)(?!(?<=\\b(?:install|upgrade|update|add)\\s)[\\w-]+\\.js\\b)";
 const FILE_ENDS = "js|ts|jsx|tsx|go|java|php|lua|md|mdx|markdown|txt|rst|adoc|sh|bash|zsh|fish|ps1|bat|py|rb|pl|sql|ya?ml|json|toml|ini|cfg|conf|env|csv|tsv|pdf|docx?|xlsx?|html?|log|mjs|cjs|tf|diff|patch";
 /** The ways a step names another place, the most exact first: an address, a file by its path or its name, an item, and words for one of them. */
 const POINTS = Object.freeze([
 	["address", /https?:\/\/\S+/iu],
 	["file", /(?<![\w./@-])(?:\.{0,2}\/)?(?:[\w.@-]+\/)+[\w.@-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?![\w/])/u],
-	["file", new RegExp(`(?<![\\w./@-])(?<!\\b(?:install|upgrade|update|add|use)\\s)${NAMES_JS}[\\w-][\\w.-]*\\.(?:${FILE_ENDS})(?![\\w/])`, "iu")],
+	["file", new RegExp(`(?<![\\w./@-])${NAMES_JS}[\\w-][\\w.-]*\\.(?:${FILE_ENDS})(?![\\w/])`, "iu")],
 	["file", /(?<![\w./-])(?:README|RUNBOOK|CHANGELOG|CONTRIBUTING|Makefile|Dockerfile|\.env)(?![\w/])/u],
 	["file", /(?<![\w./@-])\.{1,2}\/[\w@-][\w.@-]*(?![\w/])/u],
 	["folder", /(?<![\w./@-])(?:\.{0,2}\/)?(?:docs?|scripts?|bin|tools|runbooks?|\.github)\/(?:[\w.-]+\/?)*(?![\w])/u],
@@ -278,7 +278,7 @@ const POINTS = Object.freeze([
 	["item", /\b(?:this|the|that|its|same|linked)\s+(?:issue|ticket|pull request|merge request|PR|MR|discussion|thread|comment|description)\b/iu],
 	["item", /\b(?:issue|pull request|merge request|PR|discussion|comment)\s+(?:no\.?\s*|number\s+)?[1-9][0-9]{0,9}\b/iu],
 	// A ticket is also a slip from a machine, and an MR a device: with a number they are an item where the step sends there.
-	["item", /\b(?:see|in|of|from|on|to|at|per|read|open|follow)\s+(?:ticket|MR)\s+(?:no\.?\s*|number\s+)?[1-9][0-9]{0,9}\b/iu],
+	["item", /\b(?:see|what|in|of|from|on|to|at|per|read|open|follow)\s+(?:ticket|MR)\s+(?:no\.?\s*|number\s+)?[1-9][0-9]{0,9}\b/iu],
 	["words", /\b(?:the|this|that|its|our|same)\s+(?:[\w-]+\s+)?(?:file|docs?|documentation|readme|runbook|guide|manual|wiki|instructions|script|section|chapter|heading|paragraph|code block)\b/iu],
 	["words", /\b(?:steps?|commands?|lines?|text|instructions|list)\s+(?:above|below|there|in question|in details)\b/iu],
 ]);
@@ -308,12 +308,12 @@ const ORDERED_RE = new RegExp(`^(?:${WORK})\\s+(?:(?:${TO_IT})\\b|\\W?\\S*\\w[./
 /**
  * Whether a question's line asks a person for work and not for an answer (issue #1743): it begins with a verb of work, or with please, can
  * you or somebody must before one. A line that begins with the verb and ends as a question ("Add a table, or reuse the old one?") asks
- * for a choice, and so does one that gives two ("by date or by name"). English alone: a line this does not know passes, as every one did before
+ * for a choice, and so does one that gives some ("by date or by name", "newest first: yes, no"). English alone: a line this does not know passes, as every one did before
  * it, since a real question taken for work leaves the person no field to answer in.
  */
 export function requestAsksForWork(line) {
 	const text = questionLine(line);
-	return ASKED_RE.test(text) || (ORDERED_RE.test(text) && !/\bor\b/iu.test(text));
+	return ASKED_RE.test(text) || (ORDERED_RE.test(text) && !/\bor\b|:[^:]*,/iu.test(text));
 }
 
 /** A step as an asker writes one, without what a worker said of it (`lost`, `source`) and without the files of its message, which only the run that kept them can name. */
@@ -358,12 +358,13 @@ export function requestStepsWith(steps, wanted, said) {
  * Where `{name}` stands in a command, `[{ name, at, quoted, comment? }]`, `quoted` where a shell reads it inside quotes. A `${name}` is the
  * shell's own. TWO SHELLS READ A `#`: bash skips to the end of its line, and the zsh a Mac opens by itself takes it for a word when a person
  * pastes it, so a quote after it opens there and what is filled in further on would stand outside its own quotes and run. A place is quoted
- * where either reads it so, and `comment` says that it is for the second reason alone. That zsh also takes a `!"` out of what is pasted, so the
- * quote it should close or open is not there: every place after one is `quoted` too, and `bang` says so.
+ * where either reads it so, and `comment` says that it is for the second reason alone. Both take a `!` with more
+ * behind it for a command typed before: that zsh takes a `!"` out and that bash the whole line, and a quote that stood there is gone. So every
+ * place after one is `quoted` too, and `bang` says so.
  */
 export function requestCommandPlaces(command, names) {
 	const pasted = new Set(placesRead(command, names, false).filter((place) => place.quoted).map((place) => place.at));
-	const bang = command.indexOf('!"');
+	const bang = command.search(/![^\s=(]/);
 	return placesRead(command, names, true).map((place) => (bang !== -1 && place.at > bang ? { ...place, quoted: true, bang: true } : place.quoted || !pasted.has(place.at) ? place : { ...place, quoted: true, comment: true }));
 }
 
@@ -487,7 +488,7 @@ function stepsTogether(steps) {
 		if (typeof step?.command !== "string") return;
 		const places = requestCommandPlaces(step.command, names);
 		if (places.length > 0 && /<<-?\s*['"\\]?\w/.test(step.command.replaceAll("<<<", ""))) out.push(`todo.steps[${i}].command has a value's place and a here document: use one of the two.`);
-		else if (places.some((place) => place.bang)) out.push(`todo.steps[${i}].command has !" before a value's place: a Mac's shell takes that out and leaves the quote open, so leave the ! out.`);
+		else if (places.some((place) => place.bang)) out.push(`todo.steps[${i}].command has a ! before a value's place: a shell takes it for a command typed before and can leave a quote open, so leave the ! out.`);
 		else if (places.some((place) => place.comment)) out.push(`todo.steps[${i}].command has a quote in a # comment before a value's place: a Mac's shell reads on inside that quote, so leave it out of the comment.`);
 		else if (places.some((place) => place.quoted)) out.push(`todo.steps[${i}].command has a value's place inside quotes: let it stand outside them, since what is filled in is quoted.`);
 		if (places.some((place) => named.indexOf(place.name) >= i)) out.push(`todo.steps[${i}].command needs a value that only a later step shows.`);

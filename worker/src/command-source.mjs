@@ -95,15 +95,17 @@ async function sourcesAt(ask, read, commit, commands, { cut = async () => false 
 	return out;
 }
 
-/** A file that is a picture, a sound, a font or a packed one by its name: no command stands in it. */
-const NO_TEXT_RE = /\.(?:png|jpe?g|gif|webp|avif|ico|icns|bmp|tiff?|heic|psd|mp[34]|m4[av]|mov|webm|avi|mkv|wav|ogg|flac|woff2?|ttf|otf|eot|pdf|zip|t?gz|bz2|xz|zst|7z|rar|jar|war|whl|dmg|iso|exe|dll|so|dylib|wasm|bin|dat|db|sqlite3?|pack|onnx|safetensors|parquet)$/i;
+/** A file that is a picture, a sound, a font, a packed or a generated one by its name: no command stands in it. */
+const NO_TEXT_RE = /\.(?:png|jpe?g|gif|webp|avif|ico|icns|bmp|tiff?|heic|psd|mp[34]|m4[av]|mov|webm|avi|mkv|wav|ogg|flac|woff2?|ttf|otf|eot|pdf|zip|t?gz|bz2|xz|zst|7z|rar|jar|war|whl|dmg|iso|exe|dll|so|dylib|wasm|bin|dat|db|sqlite3?|pack|onnx|safetensors|parquet|lock|map|svg|min\.(?:js|css))$|(?:^|[\t/])(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum)$/i;
+/** The most git may say of a commit's files here: some 700,000 of them. */
+const TREE_BYTES = 64 << 20;
 
 /** Whether the fetch left out a file of `commit` that could hold a command: one past the bound, by the ids its trees name. More than can be listed counts as yes. */
 async function leftOut(read, commit) {
 	try {
-		const absent = new Set(String(await read(["rev-list", "--objects", "--missing=print", "--no-object-names", commit])).split("\n").filter((line) => line.startsWith("?")).map((line) => line.slice(1).trim()));
+		const absent = new Set(String(await read(["rev-list", "--objects", "--missing=print", "--no-object-names", commit], { maxBuffer: TREE_BYTES })).split("\n").filter((line) => line.startsWith("?")).map((line) => line.slice(1).trim()));
 		if (absent.size === 0) return false;
-		return String(await read(["ls-tree", "-r", "-z", commit])).split("\0").some((row) => absent.has(/^\S+ blob ([0-9a-f]+)\t/.exec(row)?.[1]) && !NO_TEXT_RE.test(row));
+		return String(await read(["ls-tree", "-r", "-z", commit], { maxBuffer: TREE_BYTES })).split("\0").some((row) => absent.has(/^\S+ blob ([0-9a-f]+)\t/.exec(row)?.[1]) && !NO_TEXT_RE.test(row));
 	} catch (error) {
 		if (pastBound(error)) return true;
 		throw error;

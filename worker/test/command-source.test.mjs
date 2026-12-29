@@ -89,6 +89,12 @@ test("where more files hold a line than are looked into, or one is past the boun
 	writeFileSync(join(dir, "docs/z.txt"), "make test\n");
 	git(dir, "commit", "-qam", "one more, with the line itself");
 	assert.equal(await read("make test"), undefined, "nobody can say that no file has it");
+	const long = `${"d".repeat(150)}/${"f".repeat(60)}.md`;
+	mkdirSync(join(dir, "d".repeat(150)));
+	writeFileSync(join(dir, long), "make it long\n");
+	git(dir, "add", ".");
+	git(dir, "commit", "-qm", "a path no page can say");
+	assert.equal(await read("make it long"), undefined, "a file has it, and no page can name that one");
 	const step = { do: "Run it", where: { kind: "computer", name: "Terminal" }, command: "make test" };
 	assert.deepEqual(withCommandSources({ todo: { steps: [step] } }, new Map()).todo.steps, [step], "so its step says nothing of where it came from");
 });
