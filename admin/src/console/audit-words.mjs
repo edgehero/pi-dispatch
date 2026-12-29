@@ -207,6 +207,8 @@ pause-windows-set: replaced the quiet hours
 plan-close: closed a plan
 plan-create: made a plan
 plan-credit-use: changed whether an automation uses a plan's credit
+plan-draft: let pi draft a goal's tasks
+plan-draft-stop: stopped a draft of a goal's tasks
 plan-remove: removed a plan
 plan-save: saved a plan
 plan-task-again: opened a task of a plan again

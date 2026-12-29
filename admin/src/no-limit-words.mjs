@@ -4,7 +4,7 @@
  * worker's own spelling of the word, so the panel and every page can take it.
  *
  * WHAT STILL STOPS A RUN (issue #1456, the owner's decisions of 15 Dec) is said here too, once, for the four pages that say it:
- * an automation's Limits and its Confirm (the WorkAutomationEdit card), a run's page (WorkRun), New task (WorkNewTask) and the
+ * an automation's Limits and its Confirm (the WorkAutomationEdit card), a run's page (WorkRun), New task (WorkNewTaskCalm) and the
  * settings page (WorkDefaultsCalm). No limit lifts the automation's own turn limit and dollar cap and nothing else: the idle
  * limit, the stall and time limits where they are set, a plan's window and reserve, the day's windows, the deployment's
  * `PI_MAX_COST_USD` where it is set, and Stop all still end a run. A fact that was not read is said as not known, never as none.

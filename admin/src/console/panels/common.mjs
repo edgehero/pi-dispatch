@@ -778,9 +778,9 @@ const PAGE_UNREAD = Object.freeze({
   tasks: (d, operator) => setsUnread(d) || d.needsUnread === true || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true,
   // Its own page: the same, and what its request stands on: its words, whether it can be answered here, whether a draft does.
   task: (d, operator) => setsUnread(d) || draftsUnread(d.answerer) || (operator && Boolean(d.folderTask?.unreadable)) || (operator && d.snapshot?.councilsUnreachable === true && Object.keys(d.requestRuns ?? {}).length > 0) || (operator && checksUnread(d.parkedChecks)) || lanesUnread(d.snapshot) || (operator && d.workTitles?.unreachable === true) || d.task?.work?.unread === true || d.settled?.unread === true || d.finishLine?.unread === true || (operator && d.requestTexts?.unreachable === true),
-  // Issue #1358: the board behind it, and what New task itself says it could not read: the projects, the triggers file, and what
-  // became of the task its address names. An operator's alone, as the page is.
-  "task-new": (d, operator) => PAGE_UNREAD.tasks(d, operator) || (operator && (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),
+  // Issue #1358: what New task says it could not read: the projects, the triggers file, the goals a task may be for, where a draft of pi's
+  // stands, and what became of the task or the plan its address names. An operator's alone, as the page is.
+  "task-new": (d, operator) => operator && (d.goals?.unreadable !== undefined || d.goal?.unread === true || d.goal?.planUnread === true || Boolean(d.goal?.drafted?.unreadable) || (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),
   // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
   timeline: (d) => partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot) || d.snapshot?.runsDay === null || d.snapshot?.runsDay?.partial === true,
   // Issue #1360: the System page: In line (the waiting jobs and their marks, a schedule list read in part), an errored queue,

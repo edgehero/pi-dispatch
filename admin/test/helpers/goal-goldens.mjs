@@ -1,8 +1,9 @@
 import { emptyRoadmap, roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
 import { TASKS_NOW } from "./task-goldens.mjs";
-import { drawNewTask } from "./new-task-goldens.mjs";
+import { PLAN_DRAFT_WHY } from "@edgehero/pi-dispatch/plan-draft";
+import { DRAFTER, NEW_TASK_GOALS, drawNewTask } from "./new-task-goldens.mjs";
 
-// A goal as several tasks (issue #1310, the WorkGoal card) in each of its states: the form for api with room for two in Now, the
+// A goal as several tasks (issue #1707, the WorkGoalTasksCalm card) in each of its states: the form for api with room for two in Now, the
 // refusals that stand in its place, the states beside it, a plan's address while it is made and once it is open, done or closed,
 // and the Roadmap with its plan, as an operator and a viewer read it. Each is drawn by the page's own load over a triggers file,
 // projects and a roadmap read, so what the form offers is what its preview takes.
@@ -51,11 +52,41 @@ const rmNow = (plan) => lanes([...NOW3.slice(0, 1), gh("api", 177), gh("api", 17
 const draw = (query, more = {}) => () => drawNewTask({ query, triggers: GOAL_TRIGGERS, projects: GOAL_PROJECTS, roadmap: roadmapRead(), ...more });
 const planAt = (plan, more = {}) => draw(`goal=1&project=api&plan=${PLAN_ID}`, { roadmap: roadmapRead({ ...rmNow(plan), plans: [plan] }), titles: TITLES, ...more });
 
+/** pi's draft of the card's four tasks (`plan-draft.mjs`), as the store holds it. */
+export const GOAL_DRAFT_ID = "8b1c2d3e4f5a6071";
+export const GOAL_DRAFT = Object.freeze({ v: 1, id: GOAL_DRAFT_ID, at: iso(TASKS_NOW - 60_000), by: "ops", state: "pending", same: "c".repeat(64), project: "api", members: ["github:acme/api", "github:acme/api-docs"], goal: base.goal, day: "2027-01-15", provider: "anthropic", model: "claude-haiku-4-5", capMicros: 50_000 });
+const begun = { state: "running", startedAt: iso(TASKS_NOW - 40_000), host: "mini1" };
+const over = { ...begun, endedAt: iso(TASKS_NOW - 5_000) };
+export const GOAL_DRAFTED = Object.freeze({ ...GOAL_DRAFT, ...over, state: "drafted", costMicros: 21_000, read: ["github:acme/api", "github:acme/api-docs"], tasks: [
+  { title: TITLES["github:acme/api#176"], member: "github:acme/api", needs: [], days: 3, text: "An account can have up to 5 schedules: daily, weekly or monthly, at an hour in UTC.\n\nDone when\n- A schedule can be made, read, changed and deleted.\n- A sixth one is refused, and the answer says why." },
+  { title: TITLES["github:acme/api#177"], member: "github:acme/api", needs: [], days: 2, text: "Send one mail to the person who asked for the export, with a link that works for 7 days." },
+  { title: TITLES["github:acme/api#178"], member: "github:acme/api", needs: [1, 2], days: 3, text: "Every hour, run each schedule that is due and mail its link." },
+  { title: TITLES["github:acme/api-docs#94"], member: "github:acme/api-docs", needs: [3], days: 1, text: "One page: what a schedule is, its limits, and what the mail holds." },
+] });
+const drafting = (fields, more = {}, query = `goal=1&project=api&draft=${GOAL_DRAFT_ID}`) => draw(query, { drafted: { ...GOAL_DRAFT, ...fields }, goals: NEW_TASK_GOALS, ...more });
+
 export const GOAL_DRAW = Object.freeze({
-  // The form for api, its Now at 3 of 5: four tasks, two into Now and two into Next; the Assistant's button where a fleet chat is.
-  "task-new-goal.operator": draw("goal=1&project=api&tasks=4", { chatState: { running: true, state: "running" } }),
-  // With no fleet chat, the form is filled in by hand; and no project picked yet.
-  "task-new-goal-by-hand.operator": draw("goal=1&project=api"),
+  // The form for api, its Now at 3 of 5: four tasks, two into Now and two into Next.
+  "task-new-goal.operator": draw("goal=1&project=api&tasks=4"),
+  // As it opens: one task to write, and a goal that helps another; and no project picked yet.
+  "task-new-goal-by-hand.operator": draw("goal=1&project=api", { goals: NEW_TASK_GOALS }),
+  // Drafts turned off, a cap that does not read, and a model no draft fits inside the cap.
+  "task-new-goal-drafts-off.operator": draw("goal=1&project=api", { drafter: { ...DRAFTER, capMicros: 0 } }),
+  "task-new-goal-drafts-unset.operator": draw("goal=1&project=api", { drafter: { ...DRAFTER, capMicros: null } }),
+  "task-new-goal-drafts-short.operator": draw("goal=1&project=api", { drafter: { ...DRAFTER, model: "claude-opus-5-5", needsMicros: 62_535 } }),
+  // pi's draft wherever it can stand: at work, done with the form full, late, with a text that would close or tell, and over.
+  "plan-draft-pending.operator": drafting({}),
+  "plan-draft-running.operator": drafting(begun),
+  "plan-draft-done.operator": drafting(GOAL_DRAFTED),
+  "plan-draft-late.operator": drafting({ ...GOAL_DRAFTED, day: iso(TASKS_NOW + 4 * 86_400_000).slice(0, 10) }),
+  "plan-draft-marked.operator": drafting({ ...GOAL_DRAFTED, day: undefined, costMicros: undefined, tasks: GOAL_DRAFTED.tasks.map(({ days, ...t }, i) => (i === 1 ? { ...t, text: "Closes #512, as @mona asked." } : t)) }),
+  "plan-draft-elsewhere.operator": drafting(begun, {}, `goal=1&project=billing&draft=${GOAL_DRAFT_ID}`),
+  ...Object.fromEntries(PLAN_DRAFT_WHY.map((why) => [`plan-draft-failed-${why}.operator`, drafting({ ...over, state: "failed", why, ...(why === "stopped" ? {} : { costMicros: ["budget", "changed", "image", "repository"].includes(why) ? 0 : 41_000 }) })])),
+  "plan-draft-stopped.operator": drafting({ state: "stopped", endedAt: over.endedAt }),
+  "plan-draft-expired.operator": drafting({ state: "expired", endedAt: over.endedAt }),
+  "plan-draft-lost.operator": drafting({ ...over, state: "lost" }),
+  "plan-draft-gone.operator": draw(`goal=1&project=api&draft=${GOAL_DRAFT_ID}`),
+  "plan-draft-unread.operator": draw(`goal=1&project=api&draft=${GOAL_DRAFT_ID}`, { drafted: "unread" }),
   "task-new-goal-pick.operator": draw("goal=1"),
   // Where its real starts are on, drive starts each by itself: its preview is the yellow one.
   "task-new-goal-drive.operator": draw("goal=1&project=api&tasks=4", { projects: GOAL_PROJECTS.map((p) => (p.id === "api" ? { ...p, roadmap: { mode: "drive", nowLimit: 5 } } : p)), roadmap: roadmapRead({ real: { on: true, by: "ops", at: iso(TASKS_NOW - 86_400_000) } }) }),

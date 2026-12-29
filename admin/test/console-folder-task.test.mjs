@@ -230,7 +230,7 @@ test("New task on a folder: its name and never its path, what its machine says, 
   for (const bad of ["0", "x", "/srv/site", "1&folder=2"]) assert.ok(parsePageQuery("task-new", new URLSearchParams(`folder=${bad}`)).refusal, bad);
   const page = await NEW_TASK_DRAW["task-new-folder.operator"]();
   assert.match(page, /data-action="folder-task-create"/);
-  assert.match(texts(page), /Project ops the folder site, on mini1 Kept as the next number of ops, in pi-dispatch Picked up by tidy fix 1 more skill there does not let itself be started from here\. Runs on a copy of the folder, from its last commit/);
+  assert.match(texts(page), /ops kept here [^]*What happens A task kept here [^]*on a copy of the folder site on mini1, in about a minute [^]*Kept as the next number of ops Done by the skill tidy tidy fix 1 skill of it does not let itself be started from here\. Runs on a copy, from its last commit/);
   assert.match(texts(page), /Copy its uncommitted work in too: 3 changed files/);
   assert.match(page, /name="folder" value="0" data-type="int"/);
   assert.ok(!page.includes("/srv/site") && !/Only open the issue|Let pi start right away/.test(page) && /Draft it, up to/.test(page), "no path, no issue, and a draft where one is wanted");
@@ -245,7 +245,7 @@ test("New task on a folder: its name and never its path, what its machine says, 
     assert.ok(!/>Create task</.test(no), `${state}: no button that could not work`);
   }
   const silent = await NEW_TASK_DRAW["task-new-folder-silent.operator"]();
-  assert.match(silent, /<input class="wf-box wf-box--field" name="flow"/);
+  assert.match(silent, /<input class="input"[^>]* name="flow"|<input[^>]*name="flow"/);
   assert.match(silent, />Create task</);
   assert.ok(!/name="uncommitted"/.test(silent) && /What is not committed there cannot be shown now, so none of it can go along/.test(texts(silent)), "nothing is ticked that nobody can show");
   assert.match(texts(page), /Stays out: \.env holds secrets by its name, current is a symbolic link\. What you changed stays out: config\/local\.php is one git was told not to look at\. The copy has the last committed version, as in every run\./);

@@ -560,6 +560,16 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		event: "refused_image_goals_draft_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare looking at the goals, which takes both \`goalsDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not look at them and hand back signed what it would change. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+	// Issue #1707: and one that drafts the tasks of a goal, for the same reason.
+	Object.freeze({
+		token: "planDraft",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => job?.taskDraft?.plan === true,
+		result: "planDraftUnsupported",
+		reason: "job-image-plan-draft-unsupported",
+		event: "refused_image_plan_draft_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare drafting a goal's tasks, which takes both \`planDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not draft them and hand them back signed. Rebuild the image from a version that has this feature. Not run.`,
+	}),
 ]);
 
 /**

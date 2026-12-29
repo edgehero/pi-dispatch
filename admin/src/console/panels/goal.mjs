@@ -1,56 +1,55 @@
 /**
- * New task, as a goal (issue #1310, the WorkGoal card): the goal in a person's words for one project, its tasks in order with each
- * text to read, where each goes on the roadmap and what happens, all in the New task dialog's second tab (`/tasks/new?goal=1`);
- * then, at the same address with its plan (`&plan=`), what became of each and the plan's record, with Close plan. And the plan in
- * short on the project's Roadmap (WorkRoadmapCalm `p-wrm-plan`), with the mark "from a plan" on each item it placed.
+ * New task, as a goal (issue #1707, the WorkGoalTasksCalm card): the goal in a person's words for one project, its tasks in order, and what happens, all on the page's second tab
+ * (`/tasks/new?goal=1`); then, at the same address with its plan (`&plan=`), what became of each and the plan's record, with Close plan. And the plan in short on the project's Roadmap
+ * (WorkRoadmapCalm `p-wrm-plan`), with the mark "from a plan" on each item it placed.
  *
- *   p-wg-dialog   the dialog, its two tabs;              p-wg-place   where its tasks go, under the goal;
- *   p-wg-plan     its tasks, in order, as a form;        p-wg-review  what happens when you create them;
- *   p-wg-confirm  the preview (the console's own);       p-wg-making  what became of each, as the host goes;
- *   p-wg-record   the plan's record, with Close plan;    p-wg-viewer  the plan as a viewer reads it, on the Roadmap;
- *   p-wg-refused  what stands in the form's place, and the states beside it.
+ *   p-wgn-goal   the goal, its project, its day and pi's draft of its tasks;   p-wgn-tasks  its tasks: the order as it follows from what needs what, and a line each;
+ *   p-wgn-next   what happens, and what is set for them;                       p-wgn-foot   its buttons;
+ *   p-wgn-making  what became of each, as the host goes;                        p-wgn-record  the plan's record, with Close plan;
+ *   p-wgn-viewer  the plan as a viewer reads it, on the Roadmap.
  *
- * THE FORM IS DRAWN ONCE AND NEVER SWAPPED, as New task's is: nothing a machine does replaces a field a person is writing in. Its
- * eight task rows are all drawn, those past the ones shown hidden and left out of what is sent, so Add a task and Take out are the
- * browser script's; with no script, Add a task is an address that draws one more row.
+ * THE FORM IS DRAWN ONCE AND NEVER SWAPPED, as New task's is: nothing a machine does replaces a field a person is writing in. Its eight task rows are all drawn, those past the ones shown
+ * hidden and left out of what is sent, so Add a task and Take out are the browser script's; with no script, a task's pencil still opens its fields, and Add a task is an address that draws one
+ * more row. What the form says of its tasks is one function's (goal-said.mjs), here and in the script.
  *
- * WHAT THE PAGE SAYS IS THE PLAN'S, as the host wrote it: the console reaches no forge, so it never says an issue was made that
- * the plan does not hold. A viewer reads a plan as its state, its counts and its references with their lanes, never the goal's
- * words, its date, a title or a text, and no button. An agent's read of the Roadmap holds no plan's words either.
+ * WHAT THE PAGE SAYS IS THE PLAN'S, as the host wrote it: the console reaches no forge, so it never says an issue was made that the plan does not hold. A viewer reads a plan as its state, its
+ * counts and its references with their lanes, never the goal's words, its date, a title or a text, and no button. An agent's read of the Roadmap holds no plan's words either.
  */
 import { followUpTriesText } from "../../follow-up-words.mjs";
-import { PLAN_ENDED, PLAN_TASKS_MAX, PLAN_TEXT_MAX, PLAN_TITLE_MAX, planCounts, planIssues, planUntil, tidiedPlan } from "@edgehero/pi-dispatch/goal-plan";
+import { capitalised, stopped } from "../../words.mjs";
+import { PLAN_ENDED, PLAN_GOAL_MAX, PLAN_MOVING_MS, PLAN_TASKS_MAX, PLAN_TEXT_MAX, PLAN_TITLE_MAX, planCounts, planIssues, planUntil, tidiedPlan } from "@edgehero/pi-dispatch/goal-plan";
 import { memberRepo } from "@edgehero/pi-dispatch/roadmap-items";
 import { workItemOf } from "@edgehero/pi-dispatch/work-record";
-import { GOAL_REFUSALS, automationName, goalLanesOf, needsMayBeText, numbersWords } from "../../goal-view.mjs";
-import { FORGE_WORDS } from "../../new-task-view.mjs";
+import { GOAL_REFUSALS, automationName, goalTaskMostMicros, needsMayBeText, numbersWords } from "../../goal-view.mjs";
+import { FORGE_WORDS, goalsForNew } from "../../new-task-view.mjs";
 import { forgeLinkOf } from "../../read-model.mjs";
+import { GOAL_UNTITLED, goalSaid } from "../goal-said.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { canAct, changesOffered, exactTimeHtml } from "./common.mjs";
 import { hrefTo } from "./overview.mjs";
+import { area, ptag, wcard } from "./new-task.mjs";
+import { planDraftAskForm, planDraftHint, planDraftNotes, planDraftOffer, planDraftShown } from "./plan-draft.mjs";
 import { tile } from "./task-draft.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const GOAL_WORDS = Object.freeze({
-  goalHead: "1 · The goal",
+  goalHead: "What should be true at the end?",
   goalFor: "What should be true when it is done, in a sentence or a few.",
-  by: "By, if it has a date",
-  assistant: "Draft its tasks with the Assistant",
-  assistantLead: "Plan this goal as up to 8 tasks for New task, each with its title, its repository, what it needs first and its text: ",
-  hintAssistant: (p) => `Or write them yourself, beside this: that is free. The Assistant reads your words and ${p}, and answers in the chat with a card of the same plan, each task's text on it, which you confirm there in your own session. A goal is for one project: its issues go to that project's repositories and its places are on that project's roadmap.`,
-  hintHand: "Write them yourself, beside this: that is free. A goal is for one project: its issues go to that project's repositories and its places are on that project's roadmap.",
-  placeTitle: "Where its tasks go",
-  tasksHead: "2 · Its tasks, in order",
+  by: "By",
+  pick: "A goal is for one project with a roadmap: its issues go to that project's repositories, and its places are on that project's roadmap.",
+  tasksHead: "Its tasks", order: "In which order", titleFor: "One line that says what is then different",
   needs: "Needs, first",
   nothingBefore: "nothing before it",
   text: "Its text",
-  textSub: "read it before you create",
-  textHint: "It opens as the issue's text, as it stands here. Up to 4,000 characters.",
+  textHint: "It opens as the issue's text, as it stands here.",
   add: "Add a task",
-  reviewHead: "3 · What happens when you create them",
-  ownHint: "These four are the automation's own and hold for every task it takes. A goal has no switch of its own for them: change them on the automation.",
-  footFree: "Creating them is free, and nothing starts by itself here. Each run holds its own limit when it starts.",
+  next: "What happens",
+  newGoal: "a new one", aimHint: "Pick one of your goals, and these tasks belong to it: no new goal is made.",
+  noHelp: "no other goal", helpsHint: "This goal is then one of the things that goal still needs.",
+  ownHint: "Its review, its follow-ups and its merging are the automation's own, and hold for every task it takes: change them there.",
+  footFree: "Making them costs nothing.",
+  footDrive: "Making them costs nothing. What starts by itself does.",
   makingTitle: "What became of each",
   makingSay: "They are made one after the other, in order, and each is claimed before its forge is asked: a second press, a second tab or a machine that stopped halfway makes none twice. A refused one can be tried again, after its own preview. The page draws this as it goes, and you can leave it: the plan is on the project's Roadmap.",
   recordTitle: "Its plan",
@@ -61,11 +60,8 @@ export const GOAL_WORDS = Object.freeze({
   fromPlan: "from a plan",
   fromPlanTitle: "Placed by a plan a person confirmed",
   fromPlanFoot: "from a plan: a person confirmed it in New task, and the plan moves its next one into Now when one of it closes.",
-  fullTitle: "Now is full",
-  fullText: "Every task goes into Next, in order. The first goes into Now once there is room.",
-  textTitle: "Where a need stands in its text",
+  textTitle: "What waits on what",
   textText: "Which task waits on which stands in the issue's own text, \"Needs #12\": on GitLab and Azure DevOps until their labs have measured their links (#1661, #1253), on GitHub for an issue of another repository until the GitHub App's token is measured there, and always between two forges. In one GitHub repository, and on Forgejo, it is a blocked-by link. Drive reads both.",
-  driveTitle: "Where drive starts by itself",
   noneTitle: "No automation for it",
   noneText: "No automation here starts on a label. The issues are made and placed all the same, and each says that no automation takes it yet.",
 });
@@ -75,7 +71,7 @@ const STATE_TONES = Object.freeze({ asked: "idle", making: "running", open: "run
 
 const short = (ref) => /([^/:#!]+[#!][0-9]+)$/.exec(String(ref ?? ""))?.[1] ?? String(ref ?? "");
 const dayWords = (ms) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const dayTime = (ms) => `${dayWords(ms)}, ${new Date(ms).toISOString().slice(11, 16)}`;
+const dayTime = (ms) => `${dayWords(ms)}, ${new Date(ms).toISOString().slice(11, 16)} UTC`;
 const issuesHref = (view, member, n = null) => {
   const m = memberRepo(member);
   const href = m === null ? null : forgeLinkOf({ kind: m.kind, target: `${m.repo}#${n ?? 1}` }, view.data?.env ?? {});
@@ -95,64 +91,57 @@ const pbar = (done, of) => {
   return html`<div class="tk__prog"><svg class="pbar tone-ok" height="8" role="img" aria-label="${words}"><rect class="pbar__bed" width="100%" height="8" rx="4.0"/>${done === 0 ? null : html`<rect class="pbar__fill" width="${(Math.min(1, done / Math.max(1, of)) * 100).toFixed(1)}%" height="8" rx="4.0"/>`}</svg><small>${words}</small></div>`;
 };
 const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
-const step = (n, icon, text) => html`<li><span class="wf-n">${n}</span>${ui.icon(icon, { size: "sm" })}<span>${text}</span></li>`;
-const tasksWord = (ns) => `${ns.length === 1 ? "task" : "tasks"} ${numbersWords(ns)}`;
 
 // ---- the form ------------------------------------------------------------------------------------------------------------------
 
-/** How many rows the form shows at first: the address's `tasks`, else 3, at most 8. */
-const rowsShown = (view) => Math.min(PLAN_TASKS_MAX, Math.max(1, Number.isSafeInteger(view.query?.tasks) ? view.query.tasks : 3));
+/** How many rows the form shows at first: pi's, else the address's `tasks`, else one, at most 8. */
+const rowsShown = (view, drafted) => Math.min(PLAN_TASKS_MAX, Math.max(1, drafted?.tasks.length ?? 1, Number.isSafeInteger(view.query?.tasks) ? view.query.tasks : 1));
+const repoOf = (member) => memberRepo(member).repo;
+const roomIn = (now) => Math.max(0, now.limit - (now.count ?? 0));
 
-/** Where its tasks go (`p-wg-place`), for `count` tasks and the roadmap's Now. The script says it again as rows come and go. */
-function placeHtml(g, count) {
-  const lanes = goalLanesOf(count, g.now);
-  const into = (lane) => lanes.map((l, i) => (l === lane ? i + 1 : null)).filter((n) => n !== null);
-  const now = into("now");
-  const next = into("next");
-  const room = g.now.count === null ? null : Math.max(0, g.now.limit - g.now.count);
-  const limit = g.now.set ? `${g.project.id}'s own limit` : `its limit of ${g.now.limit}`;
-  const nowLine = room === 0 ? html`<b>Now</b> none: it holds ${g.now.count} of its ${g.now.limit}` : html`<b>Now</b> <span data-goal-now>${tasksWord(now)}</span>: ${g.now.count === null ? "how full it is is not known" : `it holds ${g.now.count} of its ${g.now.limit}, so there is room for ${room}`}`;
-  const later = next.length === 0 ? "" : `, and for ${numbersWords(next)} when the plan moves them into Now later`;
-  return html`<div class="wf-kept" id="p-wg-place" aria-label="${GOAL_WORDS.placeTitle}" data-goal-place data-now-count="${String(g.now.count ?? 0)}" data-now-limit="${String(g.now.limit)}"><h4 class="wf-h4">${GOAL_WORDS.placeTitle}</h4><ul><li class="wf-kept--on">${ui.icon("flag", { size: "sm" })}<span>${nowLine}</span></li><li>${ui.icon("hourglass", { size: "sm" })}<span><b>Next</b> <span data-goal-next>${next.length === 0 ? "none" : `${tasksWord(next)}, in this order, after what is there`}</span></span></li></ul><p class="wf-hint">The first ones go into Now while it has room, up to ${limit}. Your Confirm is the say-so for these moves<span data-goal-later>${later}</span>. ${g.project.id}'s own goals stay as they are.</p></div>`;
-}
+/** What the words of the form follow from and no person changes there (goal-said.mjs), for the server and the browser script alike. */
+export const goalFacts = (g) => ({ room: roomIn(g.now), now: g.now.count ?? undefined, limit: g.now.limit, today: new Date(g.at).toISOString().slice(0, 10), drive: g.drive && g.automation !== null, labels: g.automation?.labels, review: Boolean(g.automation?.review), merge: g.automation?.merge ?? undefined, most: goalTaskMostMicros(g.automation) ?? undefined });
 
-/** One task's row of the form, task `n`: shown, or hidden and left out of what is sent until Add a task shows it. */
-function taskRow(g, n, shown, lane) {
+/** The order as it follows from what needs what: tasks above each other can run at the same time, and it ends at the day. The browser script draws it again as they change. */
+const orderHtml = (order) => html`<ol class="ord" aria-label="${GOAL_WORDS.order}" data-goal-order${order === null ? html` hidden` : null}>${order === null ? null : html`${order.columns.map((column) => html`<li>${column.map((t) => html`<span><b>${String(t.n)}</b>${t.title}</span>`)}</li>`)}${order.end === null ? null : html`<li class="${order.end.late ? "ord-e ord-e--late" : "ord-e"}"><span>${ui.icon("flag", { size: "sm" })}<b>${order.end.day}</b>${order.end.say}</span></li>`}`}</ol>`;
+
+/** One task of the form: its line, and its fields, which its pencil opens. One past those shown is hidden and left out of what is sent until Add a task shows it. */
+function taskRow(g, n, task, said, open) {
+  const dis = task === null ? html` disabled` : null;
   const members = g.members;
-  const dis = shown ? null : html` disabled`;
-  const fold = n === 1 ? html` open` : null;
-  const needs = n === 1 ? html`<span class="muted">${GOAL_WORDS.nothingBefore}</span>` : Array.from({ length: n - 1 }, (_, i) => html`<label class="wf-check"><input type="checkbox" name="${`needs${n}-${i + 1}`}" aria-label="${`Task ${n} needs task ${i + 1}`}"${dis}> ${i + 1}</label>`);
-  const moves = html`<button class="btn btn--sm btn--ghost" type="button" data-goal-op="up" hidden>Up</button><button class="btn btn--sm btn--ghost" type="button" data-goal-op="down" hidden>Down</button><button class="btn btn--sm btn--ghost" type="button" data-goal-op="out" hidden>Take out</button>`;
-  return html`<li class="gp" data-goal-task="${String(n)}"${shown ? null : html` hidden`}><div class="gp__h"><span class="wf-n">${String(n)}</span><span class="wf-tag" data-goal-lane>${lane === "now" ? "Now" : "Next"}</span>${moves}</div><textarea class="wf-box wf-title" name="${`title${n}`}" rows="1" aria-label="${`The title of task ${n}`}" maxlength="${String(PLAN_TITLE_MAX)}" autocomplete="off" placeholder="One line that says what is then different"${dis}></textarea><div class="gp__f"><div><label for="${`wg-r${n}`}">Repository</label><select class="select" id="${`wg-r${n}`}" name="${`repository${n}`}"${dis}>${members.map((m, i) => html`<option value="${m}"${i === 0 ? html` selected` : null}>${memberRepo(m).repo}</option>`)}</select></div><div><span>${GOAL_WORDS.needs}</span><span class="gp__n" role="group" aria-label="${`What task ${n} needs`}">${needs}</span></div></div><details class="wf-fold"${fold}><summary>${ui.icon("chev-r", { size: "sm" })}<b>${GOAL_WORDS.text}</b><span>${GOAL_WORDS.textSub}</span></summary><div class="wf-fold__b"><textarea class="wf-compose__t wf-box wf-grow wf-grow--4" name="${`text${n}`}" rows="5" aria-label="${`The text of task ${n}`}" maxlength="${String(PLAN_TEXT_MAX)}"${dis}></textarea><p class="wf-hint">${GOAL_WORDS.textHint}</p></div></details></li>`;
+  const title = task?.title ?? "";
+  const called = title === "" ? GOAL_UNTITLED : title;
+  const id = (what) => `wgn-${what}${n}`;
+  const needs = n === 1 ? html`<span class="muted">${GOAL_WORDS.nothingBefore}</span>` : Array.from({ length: n - 1 }, (_, i) => html`<label class="field__check"><input type="checkbox" name="${`needs${n}-${i + 1}`}" aria-label="${`Task ${n} needs task ${i + 1}`}"${task?.needs?.includes(i + 1) ? html` checked` : null}${dis}> ${i + 1}</label>`);
+  const move = (op, word) => html`<button type="button"${op === "up" ? html` class="gtk-up"` : null} data-goal-op="${op}" aria-label="${`${word}: task ${n}`}" title="${word}" hidden>${ui.icon("chev", { size: "sm" })}</button>`;
+  return html`<li data-goal-task="${String(n)}"${task?.days === undefined ? null : html` data-days="${String(task.days)}"`}${task === null ? html` hidden` : null}><div class="gtk-r"><span class="gtk-n">${String(n)}</span><span class="gtk-t"><b data-goal-title>${called}</b><small data-goal-small>${said?.small ?? repoOf(members[0])}</small></span><span class="gtk-p" data-goal-lane>${said?.lane ?? "Next"}</span><span class="gtk-b">${move("up", "Up")}${move("down", "Down")}</span></div><details class="gtk-d"${open ? html` open` : null}><summary aria-label="${`Read and change task ${n}`}" title="Read and change">${ui.icon("edit", { size: "sm" })}</summary><div class="gtk-e">${area({ label: "Title", name: `title${n}`, value: title, rows: 1, wide: false, cls: " nt-t wf-grow", hint: GOAL_WORDS.titleFor, attrs: html` maxlength="${String(PLAN_TITLE_MAX)}" autocomplete="off"${dis}` })}<div class="field"><label for="${id("repository")}">Repository</label><select class="select" id="${id("repository")}" name="${`repository${n}`}"${dis}>${members.map((m, i) => html`<option value="${m}"${(task?.member ?? members[0]) === m ? html` selected` : null}>${repoOf(m)}</option>`)}</select></div>${area({ label: GOAL_WORDS.text, name: `text${n}`, value: task?.text ?? "", rows: 4, cls: " wf-grow wf-grow--4", hint: GOAL_WORDS.textHint, attrs: html` maxlength="${String(PLAN_TEXT_MAX)}"${dis}` })}<div class="field"><span>${GOAL_WORDS.needs}</span><div class="nt-r" role="group" aria-label="${`What task ${n} needs`}">${needs}</div></div><div class="tk__acts"><button class="btn btn--sm" type="button" data-goal-op="done" hidden>Done</button><button class="btn btn--sm btn--ghost" type="button" data-goal-op="out" hidden>${ui.icon("cancel", { size: "sm" })}Take out</button></div></div></details></li>`;
 }
 
-/** What the automation that works on them has set: who, its review, its follow-ups and who merges. */
-function ownHtml(g, view) {
-  const a = g.automation;
-  if (a === null) return null;
-  const who = html`<span><a class="link" href="${hrefTo(view, "trigger", { index: a.index }) ?? "#"}">${automationName(a)}</a>, ${a.drives ? `the automation ${g.project.id}'s drive would start` : `the automation its label ${a.labels.join(" or ")} starts`}</span>`;
-  const review = a.review === null ? "none: no second agent reads the change" : `${a.review.flow ?? "review"}, ${a.grant?.mode === "merge" ? "before it merges" : "under its merge grant"}${a.review.maxCostUsd ? `, up to $${a.review.maxCostUsd} each` : ""}`;
-  const follow = a.follow === null ? "none: it keeps no session" : a.follow.mode === "on" ? `on, at most ${a.follow.maxItemMicros === null ? followUpTriesText(a.follow.maxTries) : followUpTriesText(a.follow.maxTries).replace(/ a task$/, ` and $${(a.follow.maxItemMicros / 1e6).toFixed(2)} a task`)}` : a.follow.mode === "shadow" ? "in shadow: what they would send is recorded" : "off";
-  const merging = a.merge === "gate" ? "its merge grant's, once every condition holds" : a.merge === "job" ? "its agent may merge, through the forge's checks" : a.grant !== null ? "a person's: its merge grant is in shadow" : "a person's: it holds no merge grant";
-  return html`${props([["Who works on each, once started", who], ["Its review", review], ["Its follow-ups", follow], ["Merging", merging]])}<p class="wf-hint">${GOAL_WORDS.ownHint}</p>`;
-}
-
-/** Which of a goal's tasks go into Now by themselves later, in the card's words; the script says the same as rows come and go. */
-const movingWords = (next) => (next.length === 0 ? "the next of the plan goes into Now by itself" : next.length === 1 ? `${next[0]} goes into Now by itself` : `${next.slice(0, -1).join(", ")} and then ${next.at(-1)} go into Now by themselves`);
-
-/** What happens when they are created (`p-wg-review`), for `count` tasks. */
-function reviewHtml(g, view, count) {
-  const lanes = goalLanesOf(count, g.now);
-  const now = lanes.map((l, i) => (l === "now" ? i + 1 : null)).filter(Boolean);
-  const next = lanes.map((l, i) => (l === "next" ? i + 1 : null)).filter(Boolean);
-  const until = dayWords(g.at + 30 * 86_400_000);
-  const a = g.automation;
-  const starts = g.drive
-    ? html`<b>Drive starts each by itself</b> once it is in Now and what it needs has closed, one at each update of the roadmap, with ${automationName(a)}. No label is added.`
-    : a === null
-      ? html`<b>Nothing starts by itself:</b> no automation here starts on a label, so each says that none takes it yet.`
-      : html`<b>Nothing starts by itself:</b> ${g.project.id}'s drive is ${g.project.roadmap?.mode === "drive" ? "in shadow" : "not on"}. Each task says how to start it: with its label, ${a.labels.join(" or ")}.`;
-  return html`<section class="wf-next2" id="p-wg-review" aria-label="What happens when you create them"><h3 class="wf-h3">${GOAL_WORDS.reviewHead}</h3><ol class="wf-flow">${step(1, "issue", html`pi-dispatch opens <b><span data-goal-count>${String(count)}</span> issues</b> with the texts you read here, one after the other, and links what waits on what.`)}${step(2, "flag", now.length === 0 ? html`Every task goes into <b>Next</b>, in order: Now is full, as your own moves.` : html`<span data-goal-into-now>${now.length === 1 ? "Task" : "Tasks"} ${numbersWords(now)} ${now.length === 1 ? "goes" : "go"}</span> into <b>Now</b><span data-goal-into-next${next.length === 0 ? html` hidden` : null}>, <span data-goal-into-next-n>${numbersWords(next)}</span> into <b>Next</b></span>, as your own moves.`)}${step(3, "bolt", starts)}${step(4, "chev-r", html`When one closes and Now has room, <b><span data-goal-moving>${movingWords(next)}</span></b>: until ${until}, or until you close the plan.`)}</ol>${ownHtml(g, view)}</section>`;
+/** What is set for its tasks, a line each that opens on the rest of it. The goal lines are fields; the others are the automation's own, or the roadmap's. */
+function setsHtml(g, view) {
+  const { automation: a, project: { id: p } } = g;
+  const until = dayWords(g.at + PLAN_MOVING_MS);
+  const its = Array.isArray(view.data?.goals?.goals) ? goalsForNew(view.data.goals.goals, { project: g.project, labels: a?.labels ?? [] }) : null;
+  const goals = its?.goals ?? [];
+  const fit = goals.find((x) => x.id === its?.fit) ?? null;
+  const nameOf = (x) => x.name ?? "a goal";
+  const pick = (name, label, first, value) => html`<select class="select" name="${name}" aria-label="${label}">${html`<option value="${first[0]}"${value === null ? html` selected` : null}>${first[1]}</option>`}${goals.map((x) => html`<option value="${x.id}"${x === value ? html` selected` : null}>${nameOf(x)}</option>`)}</select>`;
+  const say = (...words) => html`${words.filter((w) => w !== null).map((w) => html`<p>${w}</p>`)}`;
+  const works = a === null ? null : { name: "Who works on each", value: automationName(a), strong: true, body: say(
+    html`<a class="link" href="${hrefTo(view, "trigger", { index: a.index }) ?? "#"}">Open this automation</a>: ${a.drives ? `the one ${p}'s drive would start` : `its label ${a.labels.join(" or ")} starts it`}.`,
+    g.drive ? `With ${p}'s real starts on, drive starts each task once it is in Now and what it needs has closed, one at each update of the roadmap, the later ones too. A task in Now that still waits says for what.` : null, GOAL_WORDS.ownHint) };
+  const review = a === null ? null : { name: "Its review", value: a.review === null ? "none" : a.review.maxCostUsd ? `up to $${a.review.maxCostUsd} each` : a.review.flow ?? "on", body: say(a.review === null ? "No second agent reads the change." : `${a.review.flow ?? "A review"} reads the change ${a.grant?.mode === "merge" ? "before it merges" : "under its merge grant"}.`) };
+  const rounds = (n) => `${n} ${n === 1 ? "round" : "rounds"}`;
+  const follow = a === null ? null : { name: "Its follow-ups", value: a.follow === null ? "none" : a.follow.mode === "on" ? `${rounds(a.follow.maxTries)}${a.follow.maxItemMicros === null ? "" : `, $${(a.follow.maxItemMicros / 1e6).toFixed(2)} a task`}` : a.follow.mode === "shadow" ? "in shadow" : "off", body: say(a.follow === null ? "It keeps no session, so nothing goes on in it." : a.follow.mode === "on" ? `At most ${followUpTriesText(a.follow.maxTries)}.` : a.follow.mode === "shadow" ? "What they would send is recorded, and nothing is sent." : "They are off.") };
+  const merging = a === null ? null : { name: "Merging", value: a.merge === "gate" ? "by its merge grant" : a.merge === "job" ? "its agent may" : "yours", body: say(a.merge === "gate" ? "Its merge grant merges once every condition holds." : a.merge === "job" ? "Its agent may merge, through the forge's checks." : a.grant !== null ? "A person merges: its merge grant is in shadow." : "A person merges: it holds no merge grant.") };
+  const room = { name: "Room in Now", value: g.now.count === null ? "not known" : roomIn(g.now) === 0 ? "full" : `${g.now.count} of ${g.now.limit} taken`, strong: g.now.count !== null && roomIn(g.now) === 0, body: say(`The first tasks go into Now while it has room, up to ${g.now.set ? `${p}'s own limit` : "its limit"} of ${g.now.limit}, and the rest into Next, in order, after what is there. Your Confirm is the say-so for these moves.`) };
+  const waits = !needsMayBeText(g.members) ? null : { name: GOAL_WORDS.textTitle, value: "a link, or its text", body: say(GOAL_WORDS.textText) };
+  return ui.setLines([works,
+    goals.length === 0 ? null : { name: "Its goal", value: GOAL_WORDS.newGoal, of: "aim", body: html`${pick("aim", "Its goal", ["", GOAL_WORDS.newGoal], null)}<p>${GOAL_WORDS.aimHint}</p>` },
+    goals.length === 0 ? null : { name: "Helps", value: fit === null ? GOAL_WORDS.noHelp : nameOf(fit), strong: fit !== null, of: "helps", when: "new-goal", body: html`${pick("helps", "Helps", ["none", GOAL_WORDS.noHelp], fit)}<p>${GOAL_WORDS.helpsHint}</p>` },
+    review, follow, merging, room, waits,
+    { name: "Keeps moving", value: `until ${until}`, body: say(`When one closes and Now has room, the next goes into Now by itself: until ${until}, or until you close the plan.`) },
+  ]);
 }
 
 /** What stands in the form's place, where a goal cannot be made for the project, or null where it can. */
@@ -160,46 +149,51 @@ function goalInstead(g, view) {
   const p = g.project.id;
   const settings = html`${ui.btn({ kind: ["sm", "ghost"], icon: "chev-r", label: `Open ${p}'s Settings`, href: hrefTo(view, "project", { id: p }) ?? `/projects/${encodeURIComponent(p)}/settings` })}`;
   if (g.members.length === 0) return tile("Nowhere to open an issue", `${p} has no repository on a forge. A goal's issues go to its repositories: add one to it first, or add one task at a time on a folder.`, { fix: true, acts: settings });
-  if (g.keeper === "off") return tile("The project has no roadmap", GOAL_REFUSALS.off(p).replace(/^./, (c) => c.toUpperCase()), { fix: true, acts: settings });
+  if (g.keeper === "off") return tile("The project has no roadmap", stopped(GOAL_REFUSALS.off(p)), { fix: true, acts: settings });
   if (g.keeper === "none" || g.keeper === "switched-off" || g.keeper === "unread") {
     const keeperAt = g.keeperIndex === null || g.keeperIndex === undefined ? null : hrefTo(view, "trigger", { index: g.keeperIndex });
-    return tile("No machine keeps its roadmap", GOAL_REFUSALS[g.keeper](p).replace(/^./, (c) => c.toUpperCase()), { fix: true, acts: keeperAt === null ? null : ui.btn({ kind: ["sm", "ghost"], icon: "chev-r", label: "Open the automation", href: keeperAt }) });
+    return tile("No machine keeps its roadmap", capitalised(stopped(GOAL_REFUSALS[g.keeper](p))), { fix: true, acts: keeperAt === null ? null : ui.btn({ kind: ["sm", "ghost"], icon: "chev-r", label: "Open the automation", href: keeperAt }) });
   }
-  if (g.grant) return tile("Its merge grant would leave every task to you", html`${GOAL_REFUSALS.grant(automationName(g.automation)).replace(/author-not-writer/, "")}`, { fix: true, acts: ui.btn({ kind: ["sm", "ghost"], icon: "chev-r", label: "Open its Merging", href: hrefTo(view, "trigger-merging", { index: g.automation.index }) ?? "#" }) });
+  if (g.grant) return tile("Its merge grant would leave every task to you", stopped(GOAL_REFUSALS.grant(automationName(g.automation))), { fix: true, acts: ui.btn({ kind: ["sm", "ghost"], icon: "chev-r", label: "Open its Merging", href: hrefTo(view, "trigger-merging", { index: g.automation.index }) ?? "#" }) });
   return null;
 }
 
 /**
- * The goal's form inside New task's dialog, or what stands in its place. `pick` is New task's project pill, `instead` what New task
- * draws where there is no form for a task either (a read-only console, no project).
+ * The goal's form on New task's page (the WorkGoalTasksCalm card), or what stands in its place. Every field of it is sent whether its line is open or not; the words that follow from them
+ * are `goalSaid`'s, which the browser script says again as they change.
  */
-export function goalForm(view, { pick = goalPick(view) } = {}) {
+export function goalForm(view) {
   const g = view.data?.goal ?? null;
-  if (g === null || g.unread) return tile("Not known now", "Where a goal may go could not be read. Reload to try again.", { fix: true });
-  if (g.project === null) return html`${pick}${tile("Pick a project", "A goal is for one project with a roadmap: its issues go to that project's repositories and its places are on that project's roadmap.")}`;
+  const alone = (body) => html`<div class="wf-card" id="p-wntc-instead">${body}</div>`;
+  if (g === null || g.unread) return alone(tile("Not known now", "Where a goal may go could not be read. Reload to try again.", { fix: true }));
+  if (g.project === null) return alone(html`<div class="nt-r">${goalPick(view)}</div>${tile("Pick a project", GOAL_WORDS.pick)}`);
   const instead = goalInstead(g, view);
-  if (instead !== null) return html`${pick}${instead}`;
-  const count = rowsShown(view);
-  const lanes = goalLanesOf(PLAN_TASKS_MAX, g.now);
-  const rows = Array.from({ length: PLAN_TASKS_MAX }, (_, i) => taskRow(g, i + 1, i < count, lanes[i]));
-  const assistant = g.chat ? html`<div class="tk__acts"><a class="btn btn--sm" href="${hrefTo(view, "chat") ?? "/chat"}" data-chat-say="${`${GOAL_WORDS.assistantLead}project ${g.project.id}. `}" data-chat-say-field="wg-goal">${ui.icon("comment", { size: "sm" })}${GOAL_WORDS.assistant}</a></div>` : null;
+  if (instead !== null) return alone(html`<div class="nt-r">${goalPick(view)}</div>${instead}`);
+  const d = g.drafted?.draft?.project === g.project.id ? g.drafted.draft : null;
+  const drafted = planDraftShown(g);
+  const count = rowsShown(view, drafted);
+  const tasks = Array.from({ length: count }, (_, i) => drafted?.tasks[i] ?? { title: "", member: g.members[0], needs: [], text: "" });
+  const facts = goalFacts(g);
+  const said = goalSaid(facts, tasks.map((t) => ({ title: t.title, repo: repoOf(t.member), needs: t.needs, days: t.days ?? null })), d?.day ?? "");
+  const rows = Array.from({ length: PLAN_TASKS_MAX }, (_, i) => taskRow(g, i + 1, tasks[i] ?? null, said.rows[i], drafted === null && (tasks[i] === undefined || i === 0)));
   const more = count >= PLAN_TASKS_MAX ? null : hrefTo(view, "task-new", { goal: "1", project: g.project.id, tasks: String(count + 1) });
-  const states = [
-    g.now.count !== null && g.now.count >= g.now.limit ? tile(GOAL_WORDS.fullTitle, GOAL_WORDS.fullText) : null,
-    needsMayBeText(g.members) ? tile(GOAL_WORDS.textTitle, GOAL_WORDS.textText) : null,
-    g.automation === null ? tile(GOAL_WORDS.noneTitle, GOAL_WORDS.noneText, { acts: ui.btn({ kind: ["sm", "ghost"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) }) : null,
-    g.drive ? tile(GOAL_WORDS.driveTitle, `With ${g.project.id}'s real starts on, drive starts each task once it is in Now and what it needs has closed, one at each update of the roadmap, the later ones too. A task in Now that still waits says for what. Its preview says up to how much.`, { run: true }) : null,
-  ].filter(Boolean);
-  const foot = g.drive ? "Creating them is free; drive then starts each once it is in Now and what it needs has closed. Its preview names up to how much." : GOAL_WORDS.footFree;
-  return html`<form class="wf-dlg__form" data-action="plan-create" data-goal autocomplete="off"><button type="submit" data-enter hidden></button><input type="hidden" name="project" value="${g.project.id}"><div class="wf-dlg__cols"><section class="wf-dlg__in" aria-label="The goal"><h3 class="wf-h3">${GOAL_WORDS.goalHead}</h3><textarea class="wf-compose__t wf-box" id="wg-goal" name="goal" rows="4" aria-label="The goal" maxlength="600" placeholder="${GOAL_WORDS.goalFor}"></textarea>${pick}<div class="field"><label for="wg-by">${GOAL_WORDS.by}</label><input class="input" id="wg-by" name="by" type="date"></div>${assistant}<p class="wf-hint">${g.chat ? GOAL_WORDS.hintAssistant(g.project.id) : GOAL_WORDS.hintHand}</p>${placeHtml(g, count)}</section><section class="wf-dlg__draft" id="p-wg-plan" aria-label="Its tasks"><h3 class="wf-h3">${GOAL_WORDS.tasksHead}</h3>${states}<ol class="gps">${rows}</ol><div class="tk__acts">${more === null ? null : html`<a class="btn btn--sm" href="${more}" data-goal-op="add">${ui.icon("plus", { size: "sm" })}${GOAL_WORDS.add}</a>`}<span class="tk__note"><span data-goal-count>${String(count)}</span> of ${String(PLAN_TASKS_MAX)} at most</span></div></section></div>${reviewHtml(g, view, count)}<div class="wf-dlg__f"><span class="muted">${foot}</span><a class="btn btn--sm btn--ghost" href="${hrefTo(view, "tasks") ?? "/tasks"}" data-new-task-drop>Cancel</a><button class="btn btn--primary" type="submit">${ui.icon("plus", { size: "sm" })}<span>Create <span data-goal-count>${String(count)}</span> issues</span></button></div></form>`;
+  const day = html`<label class="nt-p nt-p--t">${ui.icon("clock", { size: "sm" })}<span>${GOAL_WORDS.by}</span><input type="date" name="by" min="${facts.today}" value="${d?.day ?? ""}"></label>`;
+  const goal = wcard({ id: "p-wgn-goal", title: GOAL_WORDS.goalHead, body: html`${area({ label: "The goal", name: "goal", value: d?.goal ?? "", rows: 2, cls: " wf-grow", hint: GOAL_WORDS.goalFor, attrs: html` maxlength="${String(PLAN_GOAL_MAX)}"` })}<div class="nt-r">${goalPick(view)}${day}${planDraftOffer(g, view)}</div>${planDraftHint(g, view)}` });
+  const list = wcard({
+    id: "p-wgn-tasks", title: GOAL_WORDS.tasksHead, sub: html`<span data-goal-count>${said.count}</span>`, end: html`<button class="link" type="button" data-goal-op="all" hidden>${said.texts}</button>`,
+    body: html`${orderHtml(said.order)}<template data-goal-flag>${ui.icon("flag", { size: "sm" })}</template><ol class="gtk">${rows}</ol><p class="wf-sys__l" role="status" data-goal-tell hidden></p>${planDraftNotes(g)}<div class="tk__acts">${more === null ? null : html`<a class="btn btn--sm" href="${more}" data-goal-op="add">${ui.icon("plus", { size: "sm" })}${GOAL_WORDS.add}</a>`}</div>`,
+  });
+  const none = g.automation === null ? tile(GOAL_WORDS.noneTitle, GOAL_WORDS.noneText, { acts: ui.btn({ kind: ["sm"], icon: "plus", label: "New automation", href: hrefTo(view, "trigger-add") ?? "/automation/triggers/new" }) }) : null;
+  const next = wcard({ id: "p-wgn-next", title: GOAL_WORDS.next, body: html`<div data-goal-steps>${ui.stepList(said.steps)}</div>${none}${setsHtml(g, view)}` });
+  return html`${planDraftAskForm(g, view)}<form class="wf-stack" data-action="plan-create" data-goal data-goal-facts="${JSON.stringify(facts)}"${drafted === null ? null : html` data-goal-draft="${drafted.id}"`} autocomplete="off"><button type="submit" data-enter hidden></button><input type="hidden" name="project" value="${g.project.id}"><div class="nt"><div class="nt-l">${goal}${list}</div>${next}</div><div class="nt-foot" id="p-wgn-foot"><span class="nt-f">${facts.drive ? GOAL_WORDS.footDrive : GOAL_WORDS.footFree}</span><span><a class="btn btn--ghost" href="${hrefTo(view, "tasks") ?? "/tasks"}" data-new-task-drop>Cancel</a><button class="btn btn--primary" type="submit">${ui.icon("plus", { size: "sm" })}<span data-goal-create>${said.create}</span></button></span></div></form>`;
 }
 
-/** The project as the card's pill, with its list inside: another one draws the form for it (the script keeps the words). */
+/** The project as a pill, with its list over it: another one draws the form for it (the script keeps the words). */
 export function goalPick(view) {
   const g = view.data?.goal ?? null;
   const projects = Array.isArray(g?.projects) ? g.projects : [];
   const chosen = g?.project?.id ?? "";
-  return html`<label class="wf-pick">${ui.icon("folder", { size: "sm" })}Project <select class="wf-pick__s" data-goal-go="project" aria-label="Project">${chosen === "" ? html`<option value="" selected>pick one</option>` : null}${projects.map((p) => html`<option value="${p.id}"${p.id === chosen ? html` selected` : null}>${p.id}</option>`)}</select>${ui.icon("chev", { size: "sm" })}</label>`;
+  return ui.choicePill({ shown: chosen === "" ? html`<span>Pick a project</span>` : html`${ptag(view, chosen)}<span>its roadmap</span>`, control: html`<select data-goal-go="project" aria-label="Project">${chosen === "" ? html`<option value="" selected>pick one</option>` : null}${projects.map((p) => html`<option value="${p.id}"${p.id === chosen ? html` selected` : null}>${p.id}</option>`)}</select>` });
 }
 
 // ---- after Confirm: what became of each, and the plan's record ------------------------------------------------------------
@@ -230,7 +224,7 @@ function taskOutcome(view, plan, t, g) {
   return { mark: ui.mark("run"), what: t.state === "taken" ? `Being opened on ${repo}` : `Waits its turn, after the one before it`, acts: null };
 }
 
-/** `p-wg-making`: what became of each task, as the plan holds it. */
+/** `p-wgn-making`: what became of each task, as the plan holds it. */
 function makingHtml(view, plan, g) {
   const titles = g?.titles ?? {};
   const counts = { made: 0, unknown: 0, refused: 0, waiting: 0 };
@@ -243,7 +237,7 @@ function makingHtml(view, plan, g) {
     const title = t.title ?? (t.ref ? titles[itemOf(t.ref)] : null) ?? (t.ref ? short(t.ref) : `Task ${t.n}`);
     return html`<tr><td>${o.mark}</td><td><span class="wt__t">${String(t.n)}. ${title}<small>${memberRepo(t.member).repo}</small></span></td><td>${o.what}</td><td>${o.acts}</td></tr>`;
   });
-  return html`<div class="wf-card" id="p-wg-making"><div class="wf-card__h"><h2>${GOAL_WORDS.makingTitle}</h2><span class="wf-card__sub">${STATE_WORDS[plan.state]}</span></div><p class="wf-say"><span>${say}</span></p><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">What became of it</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div><p class="wf-sys__l">${GOAL_WORDS.makingSay}</p></div>`;
+  return html`<div class="wf-card" id="p-wgn-making"><div class="wf-card__h"><h2>${GOAL_WORDS.makingTitle}</h2><span class="wf-card__sub">${STATE_WORDS[plan.state]}</span></div><p class="wf-say"><span>${say}</span></p><div class="wt-wrap"><table class="wt wt--plan"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">What became of it</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div><p class="wf-sys__l">${GOAL_WORDS.makingSay}</p></div>`;
 }
 
 /** Where a plan's issue stands and what comes of it now, for the record's table. */
@@ -268,8 +262,8 @@ function whereNow(view, plan, t, ctx) {
   return { where: tag("Off the lanes"), now: "Not on the roadmap: add it there by its number." };
 }
 
-/** `p-wg-record`: the plan's record, as an operator reads it, with Close plan. */
-export function planRecordHtml(view, plan, { g = null, lanes = new Map(), drive = false, label = null, id = "p-wg-record", title = GOAL_WORDS.recordTitle, sub = null, roadmapLink = true } = {}) {
+/** `p-wgn-record`: the plan's record, as an operator reads it, with Close plan. */
+export function planRecordHtml(view, plan, { g = null, lanes = new Map(), drive = false, label = null, id = "p-wgn-record", title = GOAL_WORDS.recordTitle, sub = null, roadmapLink = true } = {}) {
   const c = planCounts(plan);
   const at = Date.parse(plan.at);
   const titles = g?.titles ?? view.data?.workTitles?.titles ?? {};
@@ -285,7 +279,7 @@ export function planRecordHtml(view, plan, { g = null, lanes = new Map(), drive 
   });
   const act = canAct(view) && changesOffered(view);
   const acts = html`<div class="tk__acts">${roadmapLink ? ui.btn({ kind: ["sm"], icon: "flag", label: `Open ${plan.project}'s roadmap`, href: hrefTo(view, "project-roadmap", { id: plan.project }) ?? `/projects/${plan.project}/roadmap` }) : ui.btn({ kind: ["sm"], icon: "chev-r", label: "Open the plan", href: hrefTo(view, "task-new", { goal: "1", project: plan.project, plan: plan.id }) ?? `/tasks/new?goal=1&project=${plan.project}&plan=${plan.id}` })}${act && !PLAN_ENDED.includes(plan.state) ? ui.actForm({ action: "plan-close", hidden: [["project", plan.project], ["plan", plan.id]], label: "Close plan", kind: ["sm", "ghost"] }) : null}</div>`;
-  return html`<div class="wf-card" id="${id}"><div class="wf-card__h"><h2>${title}</h2><span class="wf-card__sub">${sub ?? `on ${plan.project}'s Roadmap, and here`}</span></div><p class="gps__goal">${plan.goal}</p>${pbar(c.done, c.tasks)}${props([["State", state], ["Project", ui.ptag(plan.project)], plan.by ? ["By", dayWords(Date.parse(plan.by))] : null, ["Confirmed", html`by ${plan.who.by}, ${exactTimeHtml(at)}${plan.who.via === "chat" ? ", through the Assistant" : ""}`], plan.state === "open" ? ["Keeps moving", `until ${dayWords(planUntil(plan))} at the latest`] : null, ended === null ? null : [plan.state === "done" ? "Done" : "Closed", ended], moved === null ? null : ["Moved by itself", moved]])}${rows.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">Where it is</th><th scope="col">What now</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>`}${acts}</div>`;
+  return html`<div class="wf-card" id="${id}"><div class="wf-card__h"><h2>${title}</h2><span class="wf-card__sub">${sub ?? `on ${plan.project}'s Roadmap, and here`}</span></div><p class="gps__goal">${plan.goal}</p>${pbar(c.done, c.tasks)}${props([["State", state], ["Project", ui.ptag(plan.project)], plan.by ? ["By", dayWords(Date.parse(plan.by))] : null, ["Confirmed", html`by ${plan.who.by}, ${exactTimeHtml(at)}${plan.who.via === "chat" ? ", through the Assistant" : ""}`], plan.state === "open" ? ["Keeps moving", `until ${dayWords(planUntil(plan))} at the latest`] : null, ended === null ? null : [plan.state === "done" ? "Done" : "Closed", ended], moved === null ? null : ["Moved by itself", moved]])}${rows.length === 0 ? null : html`<div class="wt-wrap"><table class="wt wt--plan"><thead><tr><th scope="col"></th><th scope="col">Task</th><th scope="col">Where it is</th><th scope="col">What now</th><th scope="col"></th></tr></thead><tbody>${rows}</tbody></table></div>`}${acts}</div>`;
 }
 
 /** Lanes of the roadmap's read, by reference. */
@@ -296,16 +290,17 @@ export const lanesOf = (read) => {
 };
 
 /**
- * The page's one live panel on a plan's address (`p-wn-next`): what became of each task while it is made, and the plan's record,
+ * The page's one live panel on a plan's address (`p-wntc-steps`): what became of each task while it is made, and the plan's record,
  * as the host has written them. A plan this read did not find says so, never that nothing was made.
  */
 export function goalAfter(view) {
   const g = view.data?.goal ?? null;
-  if (g === null || g.planUnread) return tile("Not known now", "What became of this plan could not be read. The next refresh tries again.", { fix: true });
-  if (g.plan === null) return tile("No such plan", "This project keeps no plan by that name now: a plan is kept 30 days after it ended. Its issues, if any were made, are on their forge and on the Roadmap.", { acts: ui.btn({ kind: ["sm"], label: "New goal", href: hrefTo(view, "task-new", { goal: "1", project: g.project?.id ?? null }) ?? "/tasks/new?goal=1" }) });
+  const alone = (...said) => html`<div class="wf-card">${tile(...said)}</div>`;
+  if (g === null || g.planUnread) return alone("Not known now", "What became of this plan could not be read. The next refresh tries again.", { fix: true });
+  if (g.plan === null) return alone("No such plan", "This project keeps no plan by that name now: a plan is kept 30 days after it ended. Its issues, if any were made, are on their forge and on the Roadmap.", { acts: ui.btn({ kind: ["sm"], label: "New goal", href: hrefTo(view, "task-new", { goal: "1", project: g.project?.id ?? null }) ?? "/tasks/new?goal=1" }) });
   const plan = tidiedPlan(g.plan, g.at) ?? g.plan;
-  if (plan.state === "asked") return tile("Waiting for a machine", html`The machine that keeps ${plan.project}'s roadmap takes it within 15 minutes, or nothing is made. Nothing is made before then.`, { run: true });
-  if (plan.state === "expired") return tile("No machine took it", html`No machine that keeps ${plan.project}'s roadmap answered within 15 minutes. Nothing was made. Its words are not kept: write the goal again once that machine runs.`, { fix: true, acts: ui.btn({ kind: ["sm", "ghost"], icon: "fleet", label: "Open Fleet", href: hrefTo(view, "fleet") ?? "/fleet" }) });
+  if (plan.state === "asked") return alone("Waiting for a machine", html`The machine that keeps ${plan.project}'s roadmap takes it within 15 minutes, or nothing is made. Nothing is made before then.`, { run: true });
+  if (plan.state === "expired") return alone("No machine took it", html`No machine that keeps ${plan.project}'s roadmap answered within 15 minutes. Nothing was made. Its words are not kept: write the goal again once that machine runs.`, { fix: true, acts: ui.btn({ kind: ["sm", "ghost"], icon: "fleet", label: "Open Fleet", href: hrefTo(view, "fleet") ?? "/fleet" }) });
   const settled = plan.tasks.every((t) => t.state === "made");
   const label = g.automation === null ? null : g.automation.labels.join(" or ");
   return html`<div class="wf-stack">${settled && plan.state !== "making" ? null : makingHtml(view, plan, g)}${plan.state === "making" ? null : planRecordHtml(view, plan, { g, lanes: g.lanes ?? new Map(), drive: g.drive, label })}</div>`;
@@ -323,7 +318,7 @@ export function fromPlanTag(read, ref) {
   return html`<span class="wf-tag" title="${GOAL_WORDS.fromPlanTitle}">${ui.icon("layers", { size: "sm" })}${GOAL_WORDS.fromPlan}</span>`;
 }
 
-/** A viewer's plan (`p-wg-viewer`): its state, its counts and its references with their lanes; never a word of it. */
+/** A viewer's plan (`p-wgn-viewer`): its state, its counts and its references with their lanes; never a word of it. */
 function viewerPlanHtml(plan, lanes) {
   const c = planCounts(plan);
   const said = plan.state === "open" ? `A plan of ${plan.project} is open:` : plan.state === "done" ? `A plan of ${plan.project} is done:` : `A plan of ${plan.project} is closed:`;
@@ -342,7 +337,7 @@ export function roadmapPlans(view, m) {
   const operator = view.role === "operator";
   const drive = m.settings?.mode === "drive" && m.read?.drive?.real?.on === true && !m.read?.drive?.stopped;
   return html`${plans.map((plan) => {
-    if (!operator) return html`<div class="wf-card" id="${`p-wg-viewer-${plan.id}`}"><div class="wf-card__h"><h2>${GOAL_WORDS.rmTitle}</h2><span class="wf-card__sub">${STATE_WORDS[plan.state]}</span></div>${viewerPlanHtml(plan, lanes)}<p class="wf-sys__l">${GOAL_WORDS.viewerFoot}</p></div>`;
+    if (!operator) return html`<div class="wf-card" id="${`p-wgn-viewer-${plan.id}`}"><div class="wf-card__h"><h2>${GOAL_WORDS.rmTitle}</h2><span class="wf-card__sub">${STATE_WORDS[plan.state]}</span></div>${viewerPlanHtml(plan, lanes)}<p class="wf-sys__l">${GOAL_WORDS.viewerFoot}</p></div>`;
     const issues = planIssues(plan).filter((i) => !i.closedAt);
     const inNow = issues.filter((i) => lanes.get(i.ref) === "now").map((i) => short(i.ref));
     const next = issues.filter((i) => lanes.get(i.ref) === "next").map((i) => short(i.ref));

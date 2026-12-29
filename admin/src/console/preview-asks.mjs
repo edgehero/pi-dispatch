@@ -37,7 +37,9 @@ const COUNCIL_DOES = Object.freeze({ shadow: ["It only keeps what it would choos
 const councilSays = ({ out }) => {
   const lines = (out.summary ?? []).slice(1).map(String).filter((line) => !COUNCIL_FACTS.test(line) && !/ is no decision model this console knows/.test(line));
   const wide = lines.filter((line) => /this widens/.test(line));
-  const said = [...wide, ...lines.filter((line) => !wide.includes(line))].map((line) => line.replace(/(?:: |\. ).*$/s, "").replace(/\.$/, ""));
+  // A decision model nobody here knows decides nothing: its planner says that a line further, so the change is said with it.
+  const unknown = lines.length > 0 ? /^(.+) is no decision model this console knows/m.exec((out.summary ?? []).join("\n"))?.[1] ?? null : null;
+  const said = [...wide, ...lines.filter((line) => !wide.includes(line))].map((line) => (unknown !== null && line.startsWith(`${unknown} says which kind`) ? "Its decision model is unknown here: all requests come to you" : line.replace(/(?:: |\. ).*$/s, "").replace(/\.$/, "")));
   return said.length === 0 ? null : [wide.length > 0 ? "shield" : "config", said[0], said.length > 2 ? `and ${said.length - 1} more changes` : said[1] ?? ""];
 };
 const COUNCIL_ENDS = /^(?:(?:A|The) council|The \d+ councils) that (?:waits?|votes?)\b/m;
@@ -49,17 +51,24 @@ const councilAsk = ask(null, ({ t }) => (/^Give/.test(t) ? t : "Change the counc
   const halfway = a.has(/can stop halfway as failed/);
   const [most, day] = [a.pick(/^(?:One council|Once they start, one) costs at most (\$[\d.,]*\d)/m), a.pick(/^A day's cap is (\$[\d.,]*\d)/m)];
   const first = /^Give/.test(a.t);
-  return [
+  const ended = [ends ? "a council that votes now ends" : null, again ? "its record there starts again" : null].filter(Boolean).join(", and ");
+  const mode = starts ? ["eye", ...starts] : moves && !stops ? ["eye", ...moves] : null;
+  const cost = most && (starts || halfway) ? ["spend", `One council costs at most ${most}`, halfway ? "it may stop halfway, and what it used is spent" : day ? `at most ${day} a day` : ""] : null;
+  const heavy = [
     idle ? ["attention", "No council starts yet", idle] : null,
-    stops ? ["attention", "It stops deciding, and is in shadow again", ends ? "a council that votes now ends" : again ? "its record there starts again" : "until you let it decide again"] : null,
+    stops ? ["attention", "It stops deciding, and is in shadow again", ended === "" ? "until you let it decide again" : ended] : null,
     off ? ["cancel", "The council is off", "every request comes straight to you"] : null,
-    starts ? ["eye", ...starts] : moves && !stops ? ["eye", ...moves] : null,
+    mode,
     first ? null : councilSays(a),
-    stops ? null : again ? ["attention", "Its record in shadow starts again", ends ? "and a council that votes now ends" : ""] : ends ? ["attention", "A council that votes now ends", "its request comes to you"] : null,
-    most && (starts || halfway) ? ["spend", `One council costs at most ${most}`, halfway ? "it may stop halfway, and what it used is spent" : day ? `at most ${day} a day` : ""] : null,
-    idle || off ? null : ["comment", "It counts for requests asked from now on", ""],
-  ];
-}, ({ has }) => (has(/^It stops deciding/m) || (has(/^The council is off/m) && has(/^From decide/m)) ? ["Undo sets the rest back", "it decides again only when you let it"] : null));
+    stops || ended === "" ? null : ["attention", ends ? "A council that votes now ends" : "Its record in shadow starts again", ends ? `its request comes to you${again ? ", and its record starts again" : ""}` : ""],
+    cost,
+  ].filter(Boolean);
+  // Where they are too many, what it costs goes first and then what its mode is for: what ends or is lost with it always stands.
+  const [kept, dropped] = [[...heavy], []];
+  for (const line of [cost, mode]) if (kept.length > 3 && line !== null) dropped.push(...kept.splice(kept.indexOf(line), 1));
+  if (dropped.length > 0) kept[kept.length - 1] = [...kept.at(-1).slice(0, 2), [kept.at(-1)[2], "more under Every detail"].filter(Boolean).join("; ")];
+  return idle || off ? kept : [...kept, ["comment", "It counts for requests asked from now on", ""]];
+}, ({ has }) => (has(/^It stops deciding/m) ? ["Undo sets the rest back", "it decides again only when you let it"] : null));
 const POOL_VERBS = Object.freeze({ change: "Change", add: "Add", remove: "Remove", delete: "Delete" });
 const boardAsk = (say, back = null) => ask(null, null, say, back);
 const knows = (q, go, say) => ask(q, go, [say, ["comment", "Later runs of the project read it", ""]], ["No Undo here", "change it in the project's Knowledge"]);
@@ -77,14 +86,18 @@ const joins = (said) => {
   const [more, less] = [of(/^(\S+(?:, \S+)*) joins? the project\b/gm), of(/^(\S+(?:, \S+)*) leaves? the project\b/gm)];
   return more.length + less.length === 0 ? null : ["folder", more.length > 0 ? `It gets ${more.length === 1 ? more[0] : plural(more.length, "repository", "repositories")}` : `It loses ${less.length === 1 ? less[0] : plural(less.length, "repository", "repositories")}`, more.length > 0 && less.length > 0 ? `and loses ${less.join(", ")}` : ""];
 };
-/** What comes or goes with a repository of a project: what its budget counts, who pays, and which hosts it reaches, the heaviest first. */
-const movesWith = ({ has }) => [
-  has(/what it blocks is open to them again/) ? ["attention", "What the project blocks is open to it", "for the runs at work now too"] : has(/^The jobs of .+ lose /m) ? ["shield", "It loses the project's allowed hosts", "the runs at work now too"] : null,
-  has(/which widens what (?:it|they) may spend/) ? ["spend", "The project's budget holds it no more", "so it may spend more"] : null,
-  has(/^The next jobs of .+ no longer run on /m) ? ["spend", "The project's logins pay for it no more", "its machine's own do"] : null,
-  has(/^The jobs of .+ get /m) ? ["shield", "It gets the project's hosts", "the runs at work now too"] : null,
-  has(/^The next jobs of .+ run on .+'s logins: /m) ? ["spend", "The project's logins pay for it", "from its next job on"] : null,
-].filter(Boolean);
+/** What comes or goes with a repository of a project: which hosts it reaches, what its budget counts and who pays, the heaviest first. `gains` and `loses` name who that is. */
+const movesWith = ({ has, pick }, { gains = "it", loses = "it" } = {}) => {
+  const [lost, got] = [/^The jobs of .+ lose /m, /^The jobs of .+ get /m].map((re) => (has(re) ? { allow: pick(new RegExp(`${re.source}.*?\\b(\\d+) allowed`, "m")) !== null, block: pick(new RegExp(`${re.source}.*?\\b(\\d+) blocked`, "m")) !== null } : null));
+  return [
+    lost === null ? null : lost.block ? ["attention", lost.allow ? `The project's host lists count no more for ${loses}` : `What the project blocks may open again for ${loses}`, lost.allow ? "now too, so what it blocks may open again" : "also for the runs at work now"] : ["shield", `The project's allowed hosts close for ${loses}`, "also for the runs at work now"],
+    has(/which widens what (?:it|they) may spend/) ? ["spend", `The project's budget holds ${loses} no more`, "so more may be spent there"] : null,
+    has(/^The next jobs of .+ no longer run on /m) ? ["spend", `The project's logins pay for ${loses} no more`, "what the automation names pays, else the machine's default"] : null,
+    got === null ? null : ["shield", got.block ? `${got.allow ? "The project's host lists count" : "What the project blocks is blocked"} for ${gains} too` : `The project's allowed hosts open for ${gains}`, "also for the runs at work now"],
+    has(/^The next jobs of .+ run on .+'s logins: /m) ? ["spend", `The project's logins pay for ${gains}`, "from the next job on"] : null,
+    has(/may put merging back in shadow by itself again/) ? ["attention", "An agent may put merging back in shadow", `by itself, for ${loses}: the project kept that for a person`] : null,
+  ].filter(Boolean);
+};
 /** `lines`, or as many as `room` holds, the last of them saying how many more Every detail has. */
 const within = (lines, room = 3) => (lines.length <= room ? lines : [...lines.slice(0, room - 1), [...lines[room - 1].slice(0, 2), `and ${lines.length - room} more, under Every detail`]]);
 const interrupt = (a) => (a.has(/interrupt/i) ? ["attention", "A run at work may be cut off", ""] : null);
@@ -144,6 +157,8 @@ export const PREVIEW_ASKS = Object.freeze({
   "task-create": ask(({ body, has }) => (has(/start .+ on it/) ? "Create this task and start pi on it" : "Create this task"), "Create", ({ out, has }) => [["issue", "It opens on the forge", "with pi-dispatch's own account"], has(/put in line on it/) ? ["play", "pi goes in line for it at once", ""] : null], ["No Undo", "it stays open on its forge"]),
   "task-draft": ask("Let pi draft this task", "Let pi draft", [["edit", "You read it before anything is made", ""]], ["No Undo", "what it spent is spent"]),
   "task-draft-stop": draftStop("Stop the draft", "Stop the draft"),
+  "plan-draft": ask("Let pi draft the tasks", "Let pi draft", [["edit", "You read them before anything is made", ""]], ["No Undo", "what it spent is spent"]),
+  "plan-draft-stop": draftStop("Stop the draft", "Stop the draft"),
   "folder-task-create": ask("Create this task and start pi on it", "Create", [["folder", "pi works on a copy of the folder", "the folder itself stays until you apply it"], ["done", "It stays in pi-dispatch", "no forge is asked anything"]], ["No Undo", "Drop puts it away"]),
   "folder-task-again": ask(null, "Run again", ({ has }) => [["folder", "It starts from the folder's last commit", has(/with the work there that is not committed/) ? "with your open changes" : ""], ["layers", "What the last run made stays until then", ""]], ["No Undo", "Cancel stops it"]),
   "folder-task-apply": ask(null, "Apply", ({ pick }) => [["folder", "All of the files go in, or none", "none where one changed since"], pick(/^(\d+) of these files hold/m) === null ? null : ["attention", `It writes over work of yours in ${plural(Number(pick(/^(\d+) of these files hold/m)), "file")}`, "not committed; a copy is kept for 7 days"], ["done", "Nothing of them is run or committed", ""]]),
@@ -262,10 +277,11 @@ export const PREVIEW_ASKS = Object.freeze({
   // ---- projects
   "project-add": ask(({ plan }) => `Add the project ${plan.added?.name ?? plan.added?.id ?? ""}`.trim(), "Add the project", [["folder", "Its repositories count for it from now on", ""], NOTHING_RUNS]),
   "project-edit": ask(({ plan, t }) => (plan.after?.id ? `Change the project ${plan.after.name ?? plan.after.id}` : t), "Change the project", (a) => {
-    const weighs = [joins(a.said), ...movesWith(a), a.has(/follow-ups are on again/i) ? ["rerun", "pi goes on by itself again there", "when a change goes red"] : null, renamed(a.plan)].filter(Boolean);
+    const [come, go] = [a.said.match(/^(?:\S+(?:, \S+)*) joins? the project\b/m)?.[0].split(", ").length ?? 0, a.said.match(/^(?:\S+(?:, \S+)*) leaves? the project\b/m)?.[0].split(", ").length ?? 0];
+    const weighs = [joins(a.said), ...movesWith(a, come + go === 1 ? {} : { gains: "what joins", loses: "what leaves" }), a.has(/follow-ups are on again/i) ? ["rerun", "pi goes on by itself again there", "when a change goes red"] : null, renamed(a.plan)].filter(Boolean);
     return [...within(weighs), ["folder", "New runs count by it", "old ones stay as they are"]];
   }),
-  "project-delete": ask(({ plan }) => `Delete the project ${plan.deleted ?? ""}`.trim(), "Delete the project", ({ has }) => [["issue", "Its repositories, tasks and runs stay", ""], has(/Follow-ups are on again/) ? ["rerun", "pi goes on by itself again there", "the project had switched that off"] : null], NO_COPY),
+  "project-delete": ask(({ plan }) => `Delete the project ${plan.deleted ?? ""}`.trim(), "Delete the project", (a) => within([["issue", "Its repositories, tasks and runs stay", ""], ...movesWith(a, { loses: "its repositories" }), a.has(/Follow-ups are on again/) ? ["rerun", "pi goes on by itself again there", "the project had switched that off"] : null].filter(Boolean)), NO_COPY),
   "project-bundle-set": ask(({ p }) => `Give the jobs of ${p.project} its secrets`, "Give its secrets", ({ has }) => [["key", "Every job of the project can use them", has(/from a fork/) ? "a change from a fork too" : ""]], null, { wide: true }),
   "project-bundle-unset": ask(({ p }) => `Take the secrets away from the jobs of ${p.project}`, "Take the secrets away", [["key", "Its next jobs start without them", ""], ["done", "The secrets themselves stay where they are", ""]]),
   "project-custom-views": ask(null, null, ({ t }) => [["eye", / on for /.test(t) ? "Pages pi made may be views here" : "Views that are a page show nothing", ""], ["shield", "Such a page gets the numbers, and no more", ""]].slice(0, / on for /.test(t) ? 2 : 1)),

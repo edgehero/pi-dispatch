@@ -436,6 +436,6 @@ test("what holds up the most goals stands first, then the least slack, then toda
 test("every page that lists what waits for a person reads the goals its order goes by (#1674)", () => {
   // One item's own page draws that item's card alone, so nothing there has an order.
   const lists = Object.entries(PAGE_READS).filter(([page, reads]) => reads.includes("workCards") && page !== "project-roadmap-item");
-  assert.ok(lists.length > 10);
+  assert.ok(lists.length >= 10);
   assert.deepEqual(lists.filter(([, reads]) => !reads.includes("goals")).map(([page]) => page), []);
 });

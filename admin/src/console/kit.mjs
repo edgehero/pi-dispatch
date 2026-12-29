@@ -58,7 +58,7 @@ const ICONS = new Set(ICON_NAMES);
  * page's panels and every id the script names in a `getElementById("...")` is refused (listed here, the sprite's, or
  * one of the families below), and each one listed here is still one of those.
  */
-export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "q", "transcript", "wf-dlg-t"]);
+export const RESERVED_IDS = Object.freeze(["main", "logout", "fc-dock", "live-status", "p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", "live-note", "confirm-slot", "held-note", "login-form", "token", "notice", "code-form", "signin-code", "approve-form", "approve-wait", "q", "transcript"]);
 
 /**
  * The runs search field's id (the WorkRuns card's search pill): the top bar's Search button links to `/runs#q`
@@ -477,6 +477,33 @@ export function ways(rows) {
     if (out !== null) return html`<li>${outLink({ href: out, label: inner })}</li>`;
     return html`<li>${href === null ? html`<div>${inner}</div>` : html`<a href="${hrefOf(href, "ways")}">${inner}</a>`}</li>`;
   })}</ul>`;
+}
+
+/**
+ * What is set for the one thing a page is of, a line each: `{ name, value, strong, body, href, of, id, when, open }`. One with a `body` opens under itself to
+ * change it, and what is typed there is sent with the form whether it is open or not; `of` is the field the browser script says the line of
+ * (`data-set-of`). One with an `href` is set on another page, and one with neither is only told. `when` is a reading of the form that it belongs to.
+ */
+export function setLines(rows, { attrs = null } = {}) {
+  const shown = rows.filter((r) => r !== null && r !== undefined);
+  if (shown.length === 0) return null;
+  return html`<ul class="sets"${attrs}>${shown.map(({ name, value, strong = false, body = null, href = null, of = null, id = null, when = null, open = false }) => {
+    const said = strong ? html`<b data-set-now>${value}</b>` : html`<small data-set-now>${value}</small>`;
+    const line = html`<span>${name}</span>${said}`;
+    const held = body !== null ? html`<details${of === null ? null : html` data-set-of="${of}"`}${id === null ? null : html` id="${idOf(id, "setLines")}"`}${open ? html` open` : null}><summary>${line}</summary><div class="sets-b">${body}</div></details>`
+      : href !== null ? html`<a class="sets-a" href="${hrefOf(href, "setLines")}">${line}</a>` : html`<div class="sets-s">${line}</div>`;
+    return html`<li${when === null ? null : html` data-nt-when="${when}"`}>${held}</li>`;
+  })}</ul>`;
+}
+
+/** What happens next, step by step: `rows` of `{ kind, title, small }`, `kind` a sprite icon, "done" once it happened, or "you" where a person is next. */
+export function stepList(rows, { when = null } = {}) {
+  return html`<ol class="nt-s"${when === null ? null : html` data-nt-when="${when}"`}${when === "open" ? html` hidden` : null}>${rows.filter((r) => r !== null).map(({ kind, title, small = null }) => html`<li><i class="${classes("st-i", kind === "you" && "st-i--you", kind === "done" && "tone-ok st-i--ok")}">${icon(kind === "you" ? "comment" : kind, { size: "sm" })}</i><span><b>${title}</b>${given(small) ? html`<small>${small}</small>` : null}</span></li>`)}</ol>`;
+}
+
+/** A choice as a pill: `shown` what is chosen now, over it the list itself, a `<select>` that a keyboard and a reader find (`label`). */
+export function choicePill({ shown, control, cls = null }) {
+  return html`<label class="${classes("nt-p", cls)}">${shown}${icon("chev", { size: "sm" })}${control}</label>`;
 }
 
 /**

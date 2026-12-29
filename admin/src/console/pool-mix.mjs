@@ -124,6 +124,8 @@ export function mixLine(parts, key = "set") {
   const shown = shareAt(parts, key), { plan, none } = splitOf(parts, key);
   return html`<span class="mx1">${bar(shown, { h: 10, label: spoken(shown), px: 150 })}<small>${parts.length} model${parts.length === 1 ? "" : "s"}, ${none ? "none can run" : `${plan}% on plans`}</small></span>`;
 }
+/** The thin bar alone, beside a pool's own name. */
+export const mixBar = (parts, key = "set") => bar(shareAt(parts, key), { h: 10, label: spoken(shareAt(parts, key)), px: 90 });
 /** On a run: the pool as it was when it started, with the model it drew. */
 export function mixDrawn(parts, ref) {
   const hit = parts.find((p) => p.ref === ref), shown = shareAt(parts, "set", (p) => (p.ref === ref ? p.kind : "rest"));

@@ -18,7 +18,7 @@ import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
 
-// A goal as several tasks (issue #1310, REQ-NEW-TASK "A goal", the WorkGoal card): its address, what its preview says and refuses,
+// A goal as several tasks (issue #1310, REQ-NEW-TASK "A goal", the WorkGoalTasksCalm card): its address, what its preview says and refuses,
 // what a confirm keeps for the host, Close plan and Try this one again, who may do which, the fleet chat's card bound to its body,
 // and the form's part of the browser script. What the host does with a plan is worker/test/goal-plan.test.mjs's.
 
@@ -132,7 +132,7 @@ test("refused before anything is kept: no roadmap, no machine that keeps it, a m
   await refused({}, body({ project: "docs", tasks: [{ title: "T", member: "github:acme/docs", needs: [] }] }), /On docs that automation is off, so no machine can/);
   await refused({ triggers: GOAL_TRIGGERS.filter((t) => t.run.roadmap?.project !== "api") }, body(), /no automation keeps api's roadmap/);
   const grant = GOAL_TRIGGERS.map((t, i) => (i === 1 ? { ...t, run: { ...t.run, mergeGrant: { mode: "shadow", from: ["label"], paths: ["src/**"], maxFiles: 5, maxLines: 200 } } } : t));
-  await refused({ triggers: grant, env: { GITHUB_AUTH_SOURCE: "app" } }, body(), /holds a merge grant.*author-not-writer\. Nothing was made\. With a token's account that may write, nothing is refused/);
+  await refused({ triggers: grant, env: { GITHUB_AUTH_SOURCE: "app" } }, body(), /holds a merge grant.*so it would leave each of them to you\. Nothing was made\. With a token's account that may write, nothing is refused/);
   assert.equal((await action("plan-create").preview(body(), world({ triggers: grant, env: { GITHUB_AUTH_SOURCE: "pat" } }).ctx)).refusal, undefined, "a token's account may write: nothing is refused");
   await refused({}, { ...body(), text2: "deploy with ghp_" + "a".repeat(36) }, /Task 2's text holds what looks like a key, so nothing was made/);
   const nine = goalFlatOf({ project: "api", goal: "G", tasks: Array.from({ length: 8 }, (_, i) => ({ title: `T${i}`, member: "github:acme/api", needs: [] })) });
@@ -214,27 +214,34 @@ test("the form's script: Add a task shows the next row, Up and Down swap two wit
   w.document.querySelector('[data-goal-op="add"]').dispatchEvent(new Event("click", { bubbles: true }));
   assert.equal(shown(), 4);
   assert.equal(field(w, "title4").disabled, false);
-  assert.equal(w.document.querySelector("[data-goal-count]").textContent, "4");
+  assert.equal(w.document.querySelector("[data-goal-count]").textContent, "4 of 8 at most");
   field(w, "title4").value = "Four";
   field(w, "needs4-2").checked = true;
   // Three goes up past Two: it still needs One, now as task 2; Four needs Two, which is task 3 now.
   press(w, 3, "up");
   assert.deepEqual([1, 2, 3, 4].map((n) => field(w, `title${n}`).value), ["One", "Three", "Two", "Four"]);
   assert.equal(field(w, "needs2-1").checked, true);
+  const tell = w.document.querySelector("[data-goal-tell]");
+  assert.deepEqual([tell.hidden, tell.getAttribute("role")], [true, "status"], "nothing was lost");
   assert.deepEqual([field(w, "needs4-2").checked, field(w, "needs4-3").checked], [false, true]);
   // Up again, past One, which it needed: no task needs one after it.
   press(w, 2, "up");
   assert.deepEqual([1, 2].map((n) => field(w, `title${n}`).value), ["Three", "One"]);
   assert.equal(field(w, "needs2-1").checked, false);
+  assert.deepEqual([tell.hidden, tell.textContent], [false, "Task 1 does not wait for task 2 any more: a task can only need one above it."]);
+  assert.equal(tell.closest("li[data-goal-task]")?.getAttribute("data-goal-task"), "1", "in its own row, in sight however many there are");
   // Take out the first: the rest move up, what Four needs follows Two to task 2, and the last row is hidden and left out again.
   press(w, 1, "out");
   assert.deepEqual([1, 2, 3].map((n) => field(w, `title${n}`).value), ["One", "Two", "Four"]);
+  assert.equal(tell.hidden, true, "said until the next press");
   assert.deepEqual([field(w, "needs3-1").checked, field(w, "needs3-2").checked], [false, true]);
   assert.equal(shown(), 3);
   // Now holds 3 of its 5: two go into Now, the rest into Next, as the tags and the lines say.
   assert.deepEqual(w.document.querySelectorAll("[data-goal-lane]").slice(0, 3).map((t) => t.textContent), ["Now", "Now", "Next"]);
   assert.equal(field(w, "title4").disabled, true, "the row taken out is left out of what is sent");
-  assert.equal(w.document.querySelector("[data-goal-next]").textContent, "task 3, in this order, after what is there");
+  assert.deepEqual(w.document.querySelectorAll("[data-goal-steps] li b").map((b) => b.textContent), ["3 issues open", "1 and 2 go into Now", "You start each one", "A pull request, then your merge"]);
+  assert.equal(w.document.querySelectorAll("[data-goal-steps] li small")[1].textContent, "3 follows by itself");
+  assert.equal(w.document.querySelector("[data-goal-create]").textContent, "Create 3 issues");
 });
 
 // ---- the fixes of the reviews (issue #1310) ---------------------------------------------------------------------------------

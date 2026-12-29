@@ -21,10 +21,10 @@ const words = (world) => form(world).querySelector("[data-nt-words]");
 const typed = (world, el, value) => { world.type(el, value); el.dispatchEvent(new Event("input", { bubbles: true })); };
 const click = (world, el) => el.dispatchEvent(new Event("click", { bubbles: true }));
 const draw = (state) => NEW_TASK_DRAW[`task-draft-${state}.operator`]();
-const panelOf = (page) => /<section id="p-wn-pi" data-panel>([^]*?)<\/section>/.exec(page)[1];
+const panelOf = (page) => /<section id="p-wntc-drafts" data-panel>([^]*?)<\/section>/.exec(page)[1];
 const texts = (html) => html.replace(/<template[^]*?<\/template>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 /** What the stream brings as pi is done. */
-const arrives = async (world) => world.streams[0].emit("panel", { id: "p-wn-pi", html: panelOf(await draw("done")) });
+const arrives = async (world) => world.streams[0].emit("panel", { id: "p-wntc-drafts", html: panelOf(await draw("done")) });
 
 test("the address takes a draft by its id alone, and the form is for that draft's repository, or the one the person picked since", async () => {
   assert.deepEqual(parsePageQuery("task-new", new URLSearchParams(`draft=${ID}`)).query, { draft: ID });
@@ -48,12 +48,12 @@ test("the address takes a draft by its id alone, and the form is for that draft'
 
 test("before a press the page says the cost, the model the words go to and what pi reads; with drafts off there is no button, and a task by hand all the same", async () => {
   const page = await drawNewTask({ query: "project=web" });
-  assert.match(page, /<button class="btn btn--sm" type="submit" form="wn-ask">[^]*?Draft it, up to \$0\.05<\/button>/);
-  assert.match(texts(page), /pi reads only these words and acme\/web's code, with anthropic\/claude-sonnet-5-5 \. A draft costs at most \$0\.05 , beside the task's limit\. Or write the task yourself, which is free\./);
+  assert.match(page, /<button class="btn btn--sm btn--primary" type="submit" form="wn-ask">[^]*?Draft it, up to \$0\.05<\/button>/);
+  assert.match(texts(page), /Write it yourself, free [^]*pi reads only these words and the code of acme\/web, with anthropic\/claude-sonnet-5-5\. pi takes no words that hold a key\./);
   // A model no draft fits inside the cap: no button, the cap it needs, and where to go.
   const short = await draw("short");
   assert.ok(!/wn-ask|Draft it/.test(short) && /data-action="task-create"/.test(short));
-  assert.match(texts(short), /The model needs a larger cap One draft with anthropic\/claude-opus-5-5 can cost up to \$0\.07, and a draft may spend \$0\.05 here\. Choose another default model on Settings, or set PI_TASK_DRAFT_COST_USD to at least 0\.07\. Or write the task yourself, which is free\. Open Settings/);
+  assert.match(texts(short), /The model needs a larger cap One draft with anthropic\/claude-opus-5-5 can cost up to \$0\.07, and a draft may spend \$0\.05 here\. Choose another default model on Settings, or set PI_TASK_DRAFT_COST_USD to at least 0\.07\. You can write the task yourself, which is free\. Open Settings/);
   assert.ok(/Draft it/.test(await drawNewTask({ query: "project=web", drafter: { ...DRAFTER, needsMicros: null } })), "nothing is said of a model whose price is not known here");
   const bound = { subscriptionAuth: { state: "ready", partial: false, connections: [{ id: "claude-main", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini2", active: true, state: "connected", compatibility: "verified", extraUsageCreditMicros: null }] } };
   assert.ok(/Draft it/.test(await drawNewTask({ query: "project=web", drafter: { ...DRAFTER, needsMicros: 62_535 }, snapshot: bound })), "nor of one on a subscription, whose calls no cap judges");
@@ -77,8 +77,8 @@ test("every end says what it cost and leaves the person's words where they were,
     assert.equal(/Draft again, up to \$0\.05/.test(said[state]), over, state);
     assert.equal(/data-action="task-draft-stop"/.test(page), !over, state);
   }
-  assert.match(said.running, /^pi is drafting Up to \$0\.05 , about half a minute\. You can write it yourself meanwhile\./);
-  assert.match(await draw("running"), /class="mk mk--run"/, "with the dot of something at work");
+  assert.match(said.running, /^pi is drafting Up to \$0\.05, about half a minute\. You can write it yourself meanwhile\./);
+  assert.match(await draw("running"), /#i-edit"><\/use><\/svg><span>pi is drafting/, "with its mark");
   assert.match(said.lost, /mini1 took it and said nothing more\. Its whole cap, \$0\.05, counts as spent, and nothing asks again by itself/);
   for (const free of ["stopped", "expired"]) assert.match(said[free], /nothing was spent/, free);
   for (const why of ["budget", "changed", "secret", "image", "repository"]) assert.match(said[`failed-${why}`], /[Nn]othing was bought/, why);
@@ -94,34 +94,34 @@ test("every end says what it cost and leaves the person's words where they were,
 
 test("a draft fills the form as text, picks an automation only where it is still the one pi was shown, and names what its text would do by itself", async () => {
   const page = await draw("done");
-  assert.match(page, /<form class="wf-dlg__form"[^>]*data-nt-draft="fedcba9876543210"/);
-  assert.match(page, /<textarea class="wf-box wf-title" name="title"[^>]*>Export button: show it is busy, and ignore a second click<\/textarea>/);
+  assert.match(page, /<form [^>]*data-nt-draft="fedcba9876543210"/);
+  assert.match(page, /<textarea[^>]* name="title"[^>]*>Export button: show it is busy, and ignore a second click<\/textarea>/);
   assert.match(page, /name="doneWhen"[^>]*>The button shows a spinner while an export runs\.\nA second click/);
   assert.equal([...page.matchAll(/name="body"/g)].length, 1, "the person's words are beside it, and are not what is created");
-  assert.match(texts(page), /Picked up by [^]*? pi suggested this automation\. Limit /);
+  assert.match(texts(page), /Done by frontend-fix \(Trigger 2\) [^]*? pi suggested this automation\. Costs at most /);
   assert.match(texts(page), /It cost \$0\.01 of its \$0\.05 cap\./);
   assert.match(page, /It cost <span title="\$0\.012">/, "the whole amount on hover");
   const hostile = await drawNewTask({ query: `draft=${ID}`, drafted: { ...DRAFT, state: "drafted", title: '"><img src=x>', body: "</textarea><script>x</script>", doneWhen: ["<b>"], costMicros: 1 } });
   assert.ok(!/<img|<script>x|<b>"/.test(hostile) && hostile.includes("&lt;/textarea&gt;&lt;script&gt;"));
   const marked = await draw("marked");
   assert.match(marked, /name="automation" value="3"/);
-  assert.match(texts(marked), /It says Closes #512 A pull request that repeats it would close that once it is merged\.[^]*It names @mona and @acme\/web-team GitHub tells/);
+  assert.match(texts(marked), /It says Closes #512 a pull request that repeats it would close that: take it out if you do not mean it[^]*It names @mona and @acme\/web-team GitHub tells/);
   assert.match(texts(marked), /It may have cost its whole cap, \$0\.05 \./);
   // Where pi placed it with none, or with one that is another by now, none is picked and nothing can be started until a person does.
-  for (const [state, says] of [["none-fits", /pi found no automation for it None of web&#39;s fits this work/], ["stale", /The automation pi picked changed since So none is picked for you/]]) {
+  for (const [state, says] of [["none-fits", /No automation of web fits it pick one under Done by, or only open the issue/], ["stale", /The automation pi picked changed since pick one under Done by/]]) {
     const none = await draw(state);
     assert.match(texts(none), says, state);
     assert.ok(!/name="(?:automation|digest|start)"/.test(none) && !/>Create task</.test(none) && /data-new-task-go="automation"[^>]*><option value="" selected>pick one/.test(none), state);
   }
   const many = (automation) => drawNewTask({ query: `draft=${ID}`, triggers: NEW_TASK_MANY, drafted: { ...DRAFT, project: "billing", member: "github:acme/billing", state: "drafted", title: "t", body: "", doneWhen: [], automation } });
-  assert.match(await many({ index: 3, digest: "d".repeat(64) }), /data-new-task-go="automation"[^>]*><option value="" selected>[^]*The automation pi picked changed since/, "another entry stands in its place now, so it is not the one");
+  assert.match(await many({ index: 3, digest: "d".repeat(64) }), /The automation pi picked changed since[^]*data-new-task-go="automation"[^>]*><option value="" selected>/, "another entry stands in its place now, so it is not the one");
   assert.match(await drawNewTask({ query: `draft=${ID}&automation=2`, drafted: { ...DRAFT, state: "drafted", title: "t", body: "", doneWhen: [] } }), /name="automation" value="1"[^]*You picked this one\. pi found none that fits\./, "what the person picks is picked");
   assert.ok(!/data-action="task-create"/.test(await draw("moved")), "its repository left the project: pick again");
 });
 
 test("what looked like a key in the repository and was kept from pi is said beside the draft, and nothing where none was", async () => {
   const page = (heldBack) => drawNewTask({ query: `draft=${ID}`, drafted: { ...NONE_FITS, ...(heldBack && { heldBack }) } });
-  assert.match(texts(await page(true)), /cap\. What looks like a key in acme\/web was kept from pi\. Change what you like/);
+  assert.match(texts(await page(true)), /cap\. What looks like a key in acme\/web was kept from pi\./);
   assert.ok(!/looks like a key/.test(await page(false)));
 });
 
@@ -129,7 +129,7 @@ test("the stream draws the panel the page has, and only the panel: the form it s
   for (const drafted of [DRAFT, { ...DRAFT, state: "lost", host: "mini1", startedAt: DRAFT.at }]) {
     const { query, data } = await newTaskData({ query: `draft=${ID}`, drafted, who: { live: true, readOnly: false } });
     const panels = await pagePanels("task-new", { query, session: { name: "ops", role: "operator" }, data, readOnly: false });
-    assert.deepEqual(panels.map((p) => p.id).filter((id) => id.startsWith("p-wn")), ["p-wn-pi", "p-wn-next"]);
+    assert.deepEqual(panels.map((p) => p.id).filter((id) => id.startsWith("p-wntc")), ["p-wntc-drafts", "p-wntc-steps"]);
     assert.ok((await drawNewTask({ query: `draft=${ID}`, drafted })).includes(panels[0].html) && !/<textarea|<input class/.test(panels[0].html));
   }
 });
@@ -197,7 +197,7 @@ test("a draft that arrives opens by itself only where nothing was written meanwh
   const untouched = open(running);
   await arrives(untouched);
   assert.equal(untouched.location.reloads, 1);
-  const ready = (world) => /pi's draft is ready/.test(world.document.querySelector("#p-wn-pi").textContent);
+  const ready = (world) => /pi's draft is ready/.test(world.document.querySelector("#p-wntc-drafts").textContent);
   for (const [name, value] of [["title", "Mine"], ["doneWhen", "It works"], ["body", "Other words"]]) {
     const tab = fakeStorage();
     const world = open(running, AT, { sessionStorage: tab });
@@ -205,7 +205,7 @@ test("a draft that arrives opens by itself only where nothing was written meanwh
     assert.equal(ready(world), false);
     await arrives(world);
     assert.deepEqual([world.location.reloads, ready(world), field(world, name).value], [0, true, value], name);
-    assert.equal(world.document.querySelector("#p-wn-pi a").getAttribute("href"), AT);
+    assert.equal(world.document.querySelector("#p-wntc-drafts a[href]").getAttribute("href"), AT);
     // Opened, it is in the form, and what was written waits to be put back.
     const then = open(await draw("done"), AT, { sessionStorage: tab });
     assert.match(field(then, "title").value, /^Export button/);
@@ -332,11 +332,11 @@ test("no one is told they picked an automation that nobody picked: options set o
   const billing = (automation, more = {}) => drawNewTask({ query: `draft=${ID}${more.query ?? ""}`, triggers: NEW_TASK_MANY, drafted: { ...DRAFT, project: "billing", member: "github:acme/billing", state: "drafted", title: "t", body: "", doneWhen: [], ...(automation && { automation }), ...more.drafted } });
   const { data } = await newTaskData({ query: "project=billing", triggers: NEW_TASK_MANY });
   const of = (index) => { const a = data.newTask.automations.find((x) => x.index === index); return { index, digest: a.digest }; };
-  const said = (page) => [/name="automation" value="(\d)"/.exec(page)?.[1] ?? null, /(?:You picked this one|Your options are for this one|pi suggested this automation|pi found no automation for it|The automation pi picked changed since)[^<]*/.exec(page)?.[0], />Create task</.test(page)];
+  const said = (page) => [/name="automation" value="(\d)"/.exec(page)?.[1] ?? null, /(?:You picked this one|Your options are for this one|pi suggested this automation|No automation of billing fits it|The automation pi picked changed since)[^<]*/.exec(page)?.[0], />Create task</.test(page)];
   for (const [what, page, ...is] of [
     ["pi suggests another", billing(of(3), { query: "&options=2" }), "1", "Your options are for this one. pi suggested fix (Trigger 4).", true],
     ["pi suggests that one", billing(of(1), { query: "&options=2" }), "1", "pi suggested this automation.", true],
-    ["pi found none", billing(null, { query: "&options=2" }), null, "pi found no automation for it", false],
+    ["pi found none", billing(null, { query: "&options=2" }), null, "No automation of billing fits it", false],
     ["the one pi picked is another now", billing({ index: 3, digest: "d".repeat(64) }, { query: "&options=2" }), null, "The automation pi picked changed since", false],
     ["no option, or the start alone", billing(of(3)), "3", "pi suggested this automation.", true],
     ["the person picked it", billing(of(3), { query: "&automation=2" }), "1", "You picked this one. pi suggested fix (Trigger 4).", true],
@@ -362,14 +362,14 @@ test("that pi's draft is ready is said where the options are too, once, and goes
   await arrives(world);
   assert.equal(there().length, 1, "once, however often the panel is drawn");
   assert.match(there()[0].textContent, /pi's draft is ready/);
-  assert.equal(there()[0].nextElementSibling ?? form(world).querySelector("details.wf-fold"), form(world).querySelector("details.wf-fold"));
+  assert.ok(there()[0].parentNode === form(world).querySelector("[data-nt-sets]").parentNode, "in the card of the options, above them");
   const use = there()[0].querySelector("[data-nt-use]");
   click(world, use);
   assert.equal(use.getAttribute("href"), `${AT}&options=2`);
   typed(world, field(world, "maxTurns"), "");
   click(world, use);
   assert.equal(use.getAttribute("href"), AT, "as it is set when it is pressed");
-  await world.streams[0].emit("panel", { id: "p-wn-pi", html: panelOf(await draw("gone")) });
+  await world.streams[0].emit("panel", { id: "p-wntc-drafts", html: panelOf(await draw("gone")) });
   assert.equal(there().length, 0);
 });
 
@@ -410,13 +410,14 @@ test("a title is one line in a field that wraps: pasted lines are joined, and En
 // ---- on a folder -------------------------------------------------------------------------------------------------------------
 
 const drawOn = (state) => NEW_TASK_DRAW[`task-draft-folder-${state}.operator`]();
-const arrivesOn = async (world) => world.streams[0].emit("panel", { id: "p-wn-pi", html: panelOf(await drawOn("done")) });
+const arrivesOn = async (world) => world.streams[0].emit("panel", { id: "p-wntc-drafts", html: panelOf(await drawOn("done")) });
 const ticked = (world, name, value = true) => { const box = field(world, name); box.checked = value; box.dispatchEvent(new Event("input", { bubbles: true })); };
 const chosen = (world, value) => { const list = field(world, "flow"); list.value = value; list.dispatchEvent(new Event("input", { bubbles: true })); };
 
 test("on a folder the page says what pi reads there before a press, and offers none where no run starts; a press sends the folder by its place", async () => {
   const page = await NEW_TASK_DRAW["task-new-folder.operator"]();
-  assert.match(texts(page), /pi reads only these words and the last commit of the folder site, with anthropic\/claude-sonnet-5-5 \. A draft costs at most \$0\.05/);
+  assert.match(texts(page), /pi reads only these words and the last commit of the folder site, with anthropic\/claude-sonnet-5-5\. pi takes no words that hold a key\./);
+  assert.match(page, /Draft it, up to \$0\.05</);
   assert.ok(!/only for a repository on a forge/.test(page));
   for (const state of ["no-repo", "no-commit", "roots", "no-skill"]) assert.ok(!/wn-ask|Draft it/.test(await NEW_TASK_DRAW[`task-new-folder-${state}.operator`]()), state);
   const sent = [];

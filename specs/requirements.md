@@ -6851,6 +6851,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and its reserve, the confirm "Create task for up to $X"; opening the issue alone is free and says so. The confirm keeps an ask
   and answers with its id; what became of it is the page's, since the console reaches no forge (`REQ-NEW-TASK`). It has no Undo.
   A re-run of a task's run takes its automation's flow, never the skill the person chose for that one task.
+- **AMENDED 2026-12-29 (#1707), a goal's tasks, drafted.** Two more person-only actions: `plan-draft` (fields `project`, `goal`, `by`, `again`), PAID, its preview the
+  cap, the model and the repositories the goal goes to it with and the goal's words, its answer the draft's id; and `plan-draft-stop` (field `draft`), free (`REQ-NEW-TASK`, "pi's draft of its
+  tasks"). Neither has an Undo. `plan-create` takes `aim` or `helps`, a goal's id, and `folder-task-create` takes `goal`.
 - **AMENDED 2026-12-28 (#1706), a preview asks one question.** The preview of every action shall have for its title a
   question, and under it at most four lines: what happens, that it lets a job do more where it does, the most it may pay,
   and last whether there is an Undo. Its button shall say what the question says, with the most it may pay, and nothing
@@ -10427,8 +10430,12 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   it, only where the item's record says the console opened it (`openedFor`) and the forge names the same account as its author.
 - **Who**: a signed-in operator on a console that takes changes (`CONST-TRIGGER-AUTHOR-GATE`, AN OPERATOR START). No viewer, no agent
   token, no model-callable tool, no fleet chat card, no kept page, refused at the route and not only undrawn.
-- **The page** (`/tasks/new`, the WorkNewTask card) is a dialog over the Tasks board, opened from the sidebar, the N key, the board, a
-  phone's New tab and Home's composer. It follows its ask until it ends. What a person writes is kept in that browser tab, for that
+- **The page** (`/tasks/new`, the WorkNewTaskCalm card; REWRITTEN 2026-12-29, #1707: it was a dialog over the Tasks board) is a page of its own, opened from the
+  sidebar, the N key, Tasks and Home's line. It asks one thing first, what pi should do, and shall say on one screen what happens then, in four steps, with a line for
+  each thing that is set: who does it, the goal it is for, what it costs at most and what today has left, and the four options, each of which opens under itself and is
+  sent whether it is open or not. A goal that fits the project and the label is filled in, a person's to change, on a forge and on a folder alike. It keeps to the
+  limits of a calm page (`REQ-OPERATOR-CONSOLE-SCREENS`). Its buttons stay in sight on a window that has room. Escape closes an open preview and never leaves the
+  page. It says of each read that failed what is not known for it. It follows its ask until it ends. What a person writes is kept in that browser tab, for that
   person, until the issue is there, they cancel or they sign out; it is in no address and no log. A folder of a project has a
   form of its own in it (`REQ-FOLDER-TASK`); the goal tab says what it waits for.
 - **Rationale**: Nothing in the console could add a task: a person went to the forge, wrote an issue and put the right label on
@@ -10447,11 +10454,11 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   (`worker/test/new-task-follow-up.test.mjs`). Given the fixture deployment, every state of the page is a golden (`task-new*`).
 - **Traces to**: `CONST-TRIGGER-AUTHOR-GATE`, `DES-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `INT-RUN-HISTORY-FILE-CONTRACT`,
   `REQ-FOLLOW-UPS`, `REQ-WORK-ITEMS`, `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-ROADMAPS`, `CONST-BUDGET-BEFORE-TOKENS`
-- **A goal (AMENDED 2026-12-20, #1310, the WorkGoal card; the owner's decisions of 9 and 15 Dec; CORRECTED 2026-12-21, GitHub's
-  link measured)**: New task's second tab takes a
+- **A goal (AMENDED 2026-12-20, #1310, now the WorkGoalTasksCalm card; the owner's decisions of 9 and 15 Dec; CORRECTED 2026-12-21, GitHub's
+  link measured; AMENDED 2026-12-29, #1707, its drawing, its goal and pi's draft, the next bullet)**: New task's second tab takes a
   goal for one project with a roadmap, in a person's words (600 characters), a date if it has one, and 1 to 8 tasks in order, each
   with a title (120), one of the project's repositories, the earlier tasks it needs first and its text (4,000), all read before
-  anything is made; written by hand, or drafted by the fleet chat as a card (`REQ-FLEET-CHAT`), with no paid draft. Its preview
+  anything is made; written by hand, drafted by pi as a job (below), or drafted by the fleet chat as a card (`REQ-FLEET-CHAT`). Its preview
   says how many issues in which repositories and by which account, where each goes (Now while it has room under its limit, then
   Next), what waits on what, what moves into Now by itself and until when, that the project's own goals stay, and what starts:
   nothing, where drive is in shadow or off, or drive by itself where its real starts are on, which is the yellow preview naming
@@ -10479,6 +10486,15 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   Given each refusal, nothing kept; given a viewer, an agent token or a
   read-only console, no form; the form's script keeps what each task needs by its number (`admin/test/console-goal.test.mjs`,
   `console-actions.test.mjs`). Given the fixture, every state is a golden (`task-new-goal*`, `roadmap-plan.*`).
+- **pi's draft of its tasks (ADDED 2026-12-29, #1707, the owner's decision of 28 Dec)**: on a person's press alone, and after a preview that names the most it costs and the model, pi shall draft
+  up to 8 tasks for a goal, from the goal's words, its day and the folders and README of the project's first 5 repositories on a forge. A goal with a key in it shall be sent nowhere. The job shall
+  hold its cap before the first call, have no tool, no session and no token of a forge, and be stopped by a person at any moment. What it hands back fills the form, never over what a person has
+  written without their press, and opens no issue. The same goal, day and repositories are one draft for a day. A worker or an image that does not know it shall spend nothing.
+  **The order** of the tasks shall be drawn from what each needs, by the same function on the server and in the browser, and where each has its days, with what is left over before the goal's day or
+  how late it would be; nothing is refused for it. **The goal they are for**: a plan's tasks may be for a goal there is (`aim`), and else the plan is a goal of its own, which may help another (`helps`).
+  **Acceptance**: given a goal, one job whose list a confirm takes as it is, the cap held and given back; given a stop, a full budget, an image without `planDraft`, a list that does not
+  read whole and a repository that cannot be read, no draft, its cost said, and the person's words where they were (`worker/test/plan-draft.integration.test.mjs`, `image/runner/test/plan-draft.test.mjs`,
+  `admin/test/console-goal.test.mjs`, `goal-said.test.mjs`). Given the fixture, every state is a golden (`plan-draft-*`).
 
 ## REQ-WHAT-APPLIES
 
@@ -18290,3 +18306,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home, Tasks, Needs you and a task's page REWRITTEN from the WorkHomeCalm, WorkTasksCalm and WorkTaskCalm cards, with the limits every calm page keeps to; a filter by goal, a search that narrows as one types, One press beside Your attention, time worked and waited, what pi read, and passing a request to someone. A goal's decisions are answered in Needs you and on the goal's page (`REQ-GOAL-DECISIONS`). |
 | 2026-12-28 (#1706, where a draft's words are read) | **`REQ-CONSOLE-SECURITY` AMENDED** and the answer rule's "Where it shows" with it: an operator reads a drafted answer on the question's task and in the request that is open in Needs you too. Every other role, the fleet chat and every line of a list hold none of it, as before. |
 | 2026-12-28 (#1706, where a goal's decision is answered, and passing a request on) | **`REQ-GOAL-DECISIONS` AMENDED**: in Needs you, on a goal's page and on the Roadmap. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `request-pass`. |
+| 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`REQ-NEW-TASK` AMENDED**: The page REWRITTEN from the WorkNewTaskCalm card, no dialog over the board, with the goal a task is for; "A goal" AMENDED from the WorkGoalTasksCalm card; NEW bullet "pi's draft of its tasks". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-draft`, `plan-draft-stop`, `aim`, `helps` and `goal`. |

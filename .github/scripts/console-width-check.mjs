@@ -202,6 +202,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3200 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3200 }),
 	// Defaults with a whole form open in it, and its preview under that.
 	"panels.confirm-preview-long-line.operator": Object.freeze({ wide: 2150 }), "panels.confirm-preview-widening.operator": Object.freeze({ wide: 2150 }), "panels.settings-defaults-limit.operator": Object.freeze({ wide: 2150 }),
+	// The preview of a plan names each of its tasks, on the page it is of (#1707).
+	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
 });
 /** Whether a golden is a calm page's. */
 const isCalm = (doc) => typeof doc.html === "string" && /<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html);

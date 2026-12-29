@@ -466,12 +466,16 @@ test("the preview's lines say what a council does, what ends and what it costs, 
     [settings(none, COUNCIL), ["It only keeps what it would choose, in shadow: you decide, as now", "One council costs at most $0.80, it may stop halfway, and what it used is spent", from, undo]],
     [settings(none, bare), ["No council starts yet, it has none of your decision notes", "It only keeps what it would choose, in shadow: you decide, as now", "One council costs at most $0.80, it may stop halfway, and what it used is spent", undo]],
     [settings(shadow, { dayUsd: "2.00" }, live), ["A day's cap goes from $3.00 to $2.00", "A council that votes now ends, its request comes to you", from, undo]],
-    [settings(shadow, { rounds: 1 }, live), ["It votes in 1 round", "Its record in shadow starts again, and a council that votes now ends", null, undo]],
+    [settings(shadow, { rounds: 1 }, live), ["It votes in 1 round", "A council that votes now ends, its request comes to you, and its record starts again", null, undo]],
     [settings(shadow, { mode: "off" }, live), ["The council is off, every request comes straight to you", "A council that votes now ends, its request comes to you", undo]],
     [settings(shadow, { mode: "advise" }, live), ["It marks the choice it would take, you decide", null, null, undo]],
     // One that decided and does no more says that first, whatever else may be wider, and its Undo does not promise it back.
-    [settings(decides, { notes: "Ask me first." }, live), ["It stops deciding, and is in shadow again, a council that votes now ends", null, null, rest]],
+    [settings(decides, { notes: "Ask me first." }, live), ["It stops deciding, and is in shadow again, a council that votes now ends, and its record there starts again", "Your decision notes change", null, rest]],
     [planCouncilMandate({ params: { project: "api", add: ["product"], remove: [] }, paths: decides.paths, env: {}, live }), ["It stops deciding, and is in shadow again, a council that votes now ends", "It may decide product requests too", null, rest]],
+    // Where none starts any more, what ends still stands, and what was left out is said to be somewhere.
+    [settings(shadow, { mode: "advise", notes: null }, live), ["No council starts yet", "Your decision notes are taken out", "A council that votes now ends, its request comes to you, and its record starts again; more under Every detail", undo]],
+    // A model nobody here knows is not shown as one that works.
+    [settings(shadow, { decisionModel: "foo/bar" }), ["Its decision model is unknown here: all requests come to you", null, from, undo]],
     // Turned on again, with more in the same press: what it does, what else changes and what it costs.
     [settings(off, { mode: "advise", rounds: 1, notes: "Ask me first.", add: ["product"] }), ["It marks the choice it would take, you decide", "It may decide product requests too, and 2 more changes", "One council costs at most $0.80", undo]],
     [settings(off, { mode: "shadow", maxCostUsd: "2.00" }), ["It only keeps what it would choose, in shadow: you decide, as now", "A council's cap goes from $0.80 to $2.00", "One council costs at most $2.00", undo]],

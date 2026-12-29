@@ -63,7 +63,7 @@ export const TERMINAL_COMMENTS = {
 	"operator-cancel": "Stopped: the operator cancelled this run. Partial work may exist. Not retried.",
 	"agent-cancel": "Stopped by a delegated agent. Partial work may exist. Not retried.",
 	// Issue #1358: no draft of a task is on an item, so this is never posted; the table has every reason a runner refuses with.
-	"task-draft-invalid": "Stopped: the queued draft, of a task or of a project's parts, or a look at the goals, was malformed, or this worker or its job image cannot read it. No call was made. Not retried.",
+	"task-draft-invalid": "Stopped: the queued draft, of a task, of a goal's tasks or of a project's parts, or a look at the goals, was malformed, or this worker or its job image cannot read it. No call was made. Not retried.",
 	"fix-draft-invalid": "Stopped: the queued draft of a fix was malformed, or this worker or its job image cannot read it. No call was made. Not retried.",
 	"answer-draft-refused": "Stopped: the restricted draft job refused its configuration or inputs. No answer was sent. Not retried.",
 	"secret-files-unusable": "Stopped: the job could not verify its secret files, their ownership or their private permissions. Check the container mounts and rebuild the image. No agent call was made. Not retried.",

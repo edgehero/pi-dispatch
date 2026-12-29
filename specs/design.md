@@ -10160,11 +10160,20 @@ What became of a run's work is read from the forge in a few looks that a worker 
 - **Azure DevOps from its documents.** A `Task` work item with a title and an HTML description, its text escaped, and its labels as
   tags. Nothing here has met a real organisation (#1253), so the preview says so and an answer without a number starts nothing. Make
   a new item of a roadmap takes the same maker.
-- **The page is at an address of its own**, drawn over the board: a reload keeps it, N and a link open it, and it works without a
-  script but for the preview. Its one live panel is what happens, so no update takes a field a person is writing in. What they write is in the tab's
+- **The page is at an address of its own** (AMENDED 2026-12-29, #1707: it was drawn over the board): a reload keeps it, N and a link open it, and it works without a
+  script but for the preview. Its live panels are the steps of what happens and where pi's draft stands, and neither holds a field, so no update takes one a person is writing in.
+  REJECTED: the dialog over the board. It read the whole board to draw something nobody could use, and on a phone it was a page in a page. So Escape leaves nothing any more: it was the dialog's. What they write is in the tab's
   storage, for that person's name, and in no address, where a proxy's log would keep it. REJECTED: what they write kept by the console,
   a store of people's unsent words for little gain (the words sent to pi for a draft are another matter, `DES-TASK-DRAFT`); and a panel opened by the script on any page, which a reload would lose.
-- **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
+- **What is set is a line that opens** (2026-12-29, #1707): the value stands on the line, the field under it, in the form either way, so a shut line sends what an open one does and a page with no
+  script loses nothing. The goal of a task is one of these. On a forge a worker gives it with the issue (`INT-NEW-TASK-ASKS`); a folder's task has its reference at once, so the console gives it,
+  through the change a person makes on the task's page (`goal-task`), and a goal that could not be kept is said and never takes the task back.
+- **pi drafts a goal's tasks as a job, on the ways of a task's draft** (2026-12-29, #1707, `INT-PLAN-DRAFTS`): the same store, job kind, cap, holds and end, about another subject, and what is read of the
+  repositories is what a project's parts are drafted from. It is no action of the fleet chat, whose card makes a plan too: a conversation's cost is its own, and a person who writes in a form
+  wants a button that names one price. The list is held to the rules of a confirm before anyone sees it. The days are pi's guess and draw one line; no plan keeps them.
+  REJECTED: showing the tasks one by one as they come, since half a list has needs that point at nothing; filling a form that has words in it, for which the page offers the draft and waits for a press;
+  and the task lines drawn again by the server at each change, which would take the field a person is in: the server and the browser script draw the order with one function (`goalSaid`).
+- **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-PLAN-DRAFTS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
   `CONST-TRIGGER-AUTHOR-GATE`
 
 ## DES-FOLDER-TASK
@@ -30113,3 +30122,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A project's Settings is a page a question": why a section is an address and not a fold, why the council's form is one page, where an old anchor may lead, and which switches apply at once. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`DES-OPERATOR-CONSOLE` AMENDED**: Home REWRITTEN, Tasks, Needs you, A task's page and The Needs you item AMENDED: what stays on Home and why, one list instead of a lane and a table, a request with nothing folded, a search the server answers, and where time worked, what pi read and a passed request come from. |
 | 2026-12-28 (#1706, where a draft's words are read) | **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` AMENDED**: an operator reads a drafted answer on the question's task and in the open request of Needs you, and no list holds it. |
+| 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`DES-NEW-TASK` AMENDED**: a page and no dialog, a line that opens for what is set, who gives a task its goal, and why pi's draft of a goal's tasks is a job on the ways of a task's draft. |

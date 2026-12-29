@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "cc2bc13dcd16cc648ae435a4434ccae5112c928524cd4059fc29c9978aabc659";
+export const PULSE_CSS_SHA256 = "3ad58a6ac6f21c3cbc5102dd4b3e0f8c499b3ef7bbc09f646d6ae37bd42d2429";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -538,7 +538,6 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .wf-av { background: var(--surface-3); color: var(--ink); }
 .wf-me--remembered .wf-av { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
 .wf-pi--sm, .wf-av--sm { width: 22px; height: 22px; font-size: 9.5px; }
-.wf-pi--lg { width: 36px; height: 36px; font-size: 13px; }
 /* the person menu: the sidebar's foot opens in place, below its summary, in the page's flow (no layer, no shadow) */
 .wf-menu > summary { list-style: none; border-radius: var(--radius-md); cursor: pointer; }
 .wf-menu > summary::-webkit-details-marker { display: none; }
@@ -786,7 +785,7 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 /* More from pi: the request's own fields, folded (#1239: details as a details element, no script) */
 .ny__more .wf-fold { background: var(--surface); }
 .ny__more > .wf-fold > summary b { color: var(--ink); }
-.ny__more .wf-fold summary > span, .wf-task-more .wf-fold summary > span { color: var(--ink-muted); }
+.ny__more .wf-fold summary > span { color: var(--ink-muted); }
 .ny__acc { display: grid; }
 .ny__acc .wf-fold { border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--line); }
 .ny__acc .wf-fold summary { padding: 10px 2px; }
@@ -884,7 +883,6 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-kept li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border-radius: 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .wf-kept li .ic { flex: none; }
 .wf-kept li b { margin-right: 6px; color: var(--ink); }
-.wf-kept--on { background: var(--surface-2); }
 .wf-chips { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; }
 /* a chip that opens a page (Always on on Home, #1356) reads as a chip, not as underlined text */
 a.chip { text-decoration: none; }
@@ -892,18 +890,12 @@ a.chip { text-decoration: none; }
 .wf-chips .chip { max-width: 100%; min-width: 0; }
 .wf-chips .chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--ink-muted); font-size: 12.5px; font-weight: 650; text-decoration: none; }
-.wf-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.wf-tile { display: grid; gap: 2px; padding: 14px 16px; border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: inset 0 3px 0 var(--tone); }
-.wf-tile__l { color: var(--tone-ink); font-size: 13px; font-weight: 750; }
-.wf-tile b { font-size: 34px; line-height: 40px; font-weight: 800; letter-spacing: -.02em; }
-.wf-tile small { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .wf-rows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .wf-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-row__m { display: grid; gap: 5px; min-width: 0; }
 .wf-row__t { font-size: 15px; line-height: 21px; }
 .wf-row__why { display: flex; gap: 10px; flex-wrap: wrap; color: var(--ink-faint); font-size: 12.5px; }
 .wf-row__a { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.wf-row__n { display: grid; justify-items: end; gap: 2px; color: var(--ink-muted); font-size: 12.5px; font-weight: 650; white-space: nowrap; }
 .wf-act { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .wf-act li { display: grid; grid-template-columns: 58px 18px minmax(0, 1fr); gap: 6px; align-items: start; font-size: 13px; line-height: 18px; }
 .wf-act__t { color: var(--ink-faint); font-size: 12px; font-weight: 600; }
@@ -921,14 +913,13 @@ a.chip { text-decoration: none; }
 .rtl-chips .chip b { margin-left: 4px; }
 @media (max-width: 1180px) { .fl__row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .fl__s:nth-child(3) .fl__t { border-radius: 0 4px 4px 0; } .fl__s:nth-child(4) .fl__t { border-radius: 4px 0 0 4px; } }
 @media (max-width: 760px) {
-  .wf-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fl__row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wf-row { grid-template-columns: minmax(0, 1fr); }
-  .wf-row__a, .wf-row__n { justify-content: flex-start; justify-items: start; }
+  .wf-row__a { justify-content: flex-start; justify-items: start; }
   .wf-compose__row .btn { margin-left: 0; }
 }
 
-/* ============ a task's pages and New task (WorkTasksCalm, WorkTaskCalm, WorkCouncil, WorkNewTask, #1357, #1358) ============ */
+/* ============ a task's pages and New task (WorkTasksCalm, WorkTaskCalm, WorkCouncil, WorkNewTaskCalm, #1357, #1358) ============ */
 /* Moved from the Work cards' page style (#1352), so the console can paste them: the side panel, tables, the chain's strip,
    setting rows and switches, and the New task dialog. The dialog lost its raw drop shadow: cards are flat. */
 /* the side panel a task opens in, beside the board */
@@ -941,12 +932,8 @@ a.chip { text-decoration: none; }
 .wf-now { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: var(--tone-tint); color: var(--tone-ink); font-size: 13.5px; line-height: 19px; }
 .wf-now .ic { flex: none; margin-top: 2px; }
 .wf-panel__acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.wf-story { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
-.wf-story li { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
-.wf-story li > span:first-child { color: var(--ink-faint); font: 600 12px/18px var(--font-mono); }
 
 /* a story with whole times, and tables */
-.wf-act--wide li { grid-template-columns: 84px 18px minmax(0, 1fr); overflow-wrap: anywhere; }
 .wt-wrap { position: relative; margin: 0 -6px -4px; padding: 0 6px 4px; overflow-x: auto; }  /* its place holds a cell's words for a screen reader (.sr), which else stand past the page's edge */  /* room around its rows for the ring of one whose preview is open */
 tr.tk--asked { outline-offset: 2px; }
 .wt { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 19px; }
@@ -996,9 +983,8 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-sw--on { background: var(--ok); }
 .wf-sw--on::after { left: 19px; }
 
-/* the New task dialog, over the board it was opened from */
+/* a dialog over the page it was opened from (WorkIntegrations) */
 .wf-under { grid-area: 2 / 1; display: grid; gap: 18px; opacity: .35; filter: saturate(.4); pointer-events: none; max-height: 620px; overflow: hidden; }
-.wf-below { grid-row: 3; }  /* what a page draws under the dialog: the two above share row 2, and a phone has no top line */
 .wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
 .wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .wf-dlg > [data-panel]:not(:has(> :not(template))) { display: none; }  /* a live panel with nothing to say takes no room */
@@ -1016,11 +1002,6 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-hint { color: var(--ink-faint); font-size: 12.5px; line-height: 17px; }
 .wf-h3 .wf-pi { vertical-align: middle; margin-left: 4px; }
 .wf-h4 { margin-bottom: 6px; font-size: 13px; font-weight: 750; }
-.wf-dw { display: grid; gap: 4px; margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 19px; }
-.wf-next2 { display: grid; gap: 10px; }
-.wf-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.wf-flow li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px; align-items: start; padding: 12px; border-radius: 14px; background: var(--surface-2); font-size: 13px; line-height: 18px; }
-.wf-flow .ic { margin-top: 1px; color: var(--ink-muted); }
 .wf-n { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; }
 .wf-dlg__f { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
 .wf-dlg__f > .btn:first-child, .wf-dlg__f > :not(.btn) + .btn { margin-left: auto; }  /* its first button, a link or not */
@@ -1028,12 +1009,8 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-check { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; }
 .wf-check input { accent-color: var(--ink); }
 .wf-box--sm { display: inline-block; min-width: 140px; padding: 2px 8px; }
-input.wf-box.wf-box--field { width: 100%; height: 42px; min-width: 0; border: 0; background: transparent; font-size: 13.5px; line-height: 19px; }  /* a field in the box its value stands in, as high as a .select */
-input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 500; }
 .wf-grow { field-sizing: content; max-height: 464px; }  /* as high as its words, from its rows to twenty */
 .wf-grow--3 { min-height: 90px; } .wf-grow--4 { min-height: 112px; }
-.wf-title { display: block; width: 100%; box-sizing: border-box; min-width: 0; min-height: 42px; max-height: 118px; padding-block: 11.5px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 13.5px; font-weight: 700; line-height: 19px; field-sizing: content; resize: none; }  /* a title is one line that wraps, so all of it is seen */
-.wf-title::placeholder { color: var(--ink-faint); font-weight: 500; }
 .wf-props dd:has(> .wf-hint) { align-items: baseline; }
 .wf-props dd > .wf-hint { margin-top: 4px; font-weight: 500; }  /* a word on a value stands right under it, or on its link's line */
 .wf-props dd > .stt { margin-top: 8px; font-weight: 500; }
@@ -1041,8 +1018,7 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
 .wf-pick:has(.wf-pick__s:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .wf-pick:has(.wf-pick__s) .ic { pointer-events: none; }
 .wf-pick__s { appearance: none; field-sizing: content; position: relative; flex: 0 1 auto; align-self: stretch; box-sizing: border-box; min-width: 0; max-width: 350px; margin: 0 -34px 0 -96px; padding: 0 34px 0 96px; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 700; text-overflow: ellipsis; cursor: pointer; outline: none; }  /* the list that names the pill, over all of it: what it adds on each side it takes back, so its name stands where it would */
-.wf-dlg__form { display: grid; gap: 18px; min-width: 0; }  /* a dialog's form, its parts as far apart as the dialog's own */
-@media (max-width: 1180px) { .chs:not(.chs--4) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wf-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wf-dlg__draft .wf-fold .wf-props { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .chs:not(.chs--4) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wf-dlg__draft .wf-fold .wf-props { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
   .wf-panel { padding: 16px; }
   .chs:not(.chs--4) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1054,8 +1030,7 @@ input.wf-box.wf-box--field::placeholder { color: var(--ink-faint); font-weight: 
   .confirm__act .btn { height: auto; min-height: 38px; padding: 8px 14px; white-space: normal; }  /* a long Confirm wraps inside its bar */
   .wf-dlg { grid-template-columns: minmax(0, 1fr); padding: 16px; }
   .wf-dlg__h > .seg { max-width: 100%; overflow-x: auto; }  /* what to add scrolls in its row on the narrowest phone */
-  .wf-dlg__cols, .wf-flow { grid-template-columns: minmax(0, 1fr); }
-  .wf-dlg__cols--drafted > .wf-dlg__draft { order: -1; }  /* a finished draft is in the first screen */
+  .wf-dlg__cols { grid-template-columns: minmax(0, 1fr); }
   .wf-dlg__f > .btn:first-child, .wf-dlg__f > :not(.btn) + .btn { margin-left: 0; }
   .wf-dlg__f > .muted { flex-basis: 100%; }
 }
@@ -1224,7 +1199,6 @@ input.cst-n { width: 76px; }
 .wps form.act > :is(.field, .ae-forms, .tk__acts) { justify-self: stretch; }
 .wps .wl-open:not([open]) > form.act { display: none; }  /* closed, a form of boxes is not laid out either: the grid above would lay it out at its button's width, past the card */
 .wps .tk__acts > .wl-open[open] { flex-basis: 100%; }  /* an open form has the card's width, its button the others' line */
-.wps-later { grid-template-columns: minmax(0, 1fr); }  /* the parts that wait for their own issue */
 .wps-chart { display: grid; gap: 6px; min-width: 0; margin: 0; container-type: inline-size; }
 .wps-chart figcaption { color: var(--ink-muted); font-size: 11px; line-height: 14px; }
 .wps-chart svg { display: block; width: 100%; height: auto; }
@@ -1246,7 +1220,7 @@ input.cst-n { width: 76px; }
 @container (max-width: 400px) { .wps-axis { font-size: 19px; } }
 @container (max-width: 295px) { .wps-axis { font-size: 25px; } }
 
-/* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoal, WorkRoadmapCalm, WorkRun, WorkTasksCalm, #1470, #1310) ============ */
+/* ============ a To do, a goal as several tasks, and what a review found (WorkNeedsYou, WorkGoalTasksCalm, WorkRoadmapCalm, WorkRun, WorkTasksCalm, #1470, #1310) ============ */
 /* Moved from the Work cards' page style, so the console can paste them: a To do's mark, steps and what Done asks, and a goal's
    tasks. With them, what those cards draw since: a tag that is no state, a task of a goal as a form, and a review's findings. */
 /* a To do (#1470): the parcel, the steps a person ticks, and the fields of the choice that is picked */
@@ -1269,17 +1243,6 @@ input.cst-n { width: 76px; }
 /* a goal's words, and its tasks in order (#1310): a row a task, as a form before they are made */
 .gps__goal { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
 .gps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0; padding: 0; list-style: none; }
-.gp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--surface); }
-.gp__h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-.gp__h > .wf-tag { margin-right: auto; }
-.gp__h .btn { padding: 0 8px; }  /* Up, Down and Take out, at the row's end */
-.gp__f { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px 12px; align-items: start; }
-.gp__f > div { display: grid; gap: 4px; min-width: 0; }
-.gp__f > div > :first-child { color: var(--ink-muted); font-size: 12px; line-height: 16px; font-weight: 650; }
-.gp__f .select { height: 36px; }
-.gp__n { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 36px; font-size: 13.5px; }
-.gp .wf-fold { background: var(--surface-2); }
-.gp .wf-fold .wf-box { background: var(--surface); }
 /* what a second agent found (#1310): a key and one line each, its words plain */
 .fnd { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
 .fnd li { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
@@ -1288,7 +1251,6 @@ input.cst-n { width: 76px; }
 .wf-fold__b .fnd li, .stt .fnd li { background: var(--surface); }
 .stt .fnd { margin-top: 8px; }
 .tk .wf-fold summary > span { min-width: min-content; overflow-wrap: break-word; }  /* on a lane's card a fold's count keeps its words whole beside a long title */
-@media (max-width: 760px) { .gp__f { grid-template-columns: minmax(0, 1fr); } }
 
 /* ============ the Automations pages (WorkAutomations, WorkEventCheck, WorkFlowsMap, WorkWatchLearn, #1359) ============ */
 /* Moved from the Work cards' page style (#1352), so the console can paste them, and grown by what those pages carry over:
@@ -2345,6 +2307,18 @@ input.cst-n { width: 76px; }
 .wf-checks label > span { display: grid; gap: 1px; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
 .wf-checks .code { white-space: normal; overflow-wrap: anywhere; }
 .wf-checks small { color: var(--ink-muted); font-size: 12px; }
+/* a plan's tasks where there is no room for its columns: what became of each under it, then what may follow */
+.wt-wrap:has(> .wt--plan) { container-type: inline-size; }
+@container (max-width: 680px) {
+  .wt--plan, .wt--plan tbody { display: block; }
+  .wt--plan thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .wt--plan tr { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 4px 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .wt--plan td { display: block; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .wt--plan td:nth-child(n + 3) { grid-column: 2; }
+  .wt--plan td:empty { display: none; }
+  .wt--plan td:first-child { display: block; }
+  .wt--plan .wt__t { min-width: 0; }
+}
 /* a machine's jobs on a phone: what each is and how long on one line, then its attempt, its state and its buttons, so none stands past the edge */
 @media (max-width: 760px) {
   .wt--at, .wt--at tbody { display: block; }
@@ -2678,7 +2652,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .ask1__q { font-size: 21px; line-height: 28px; font-weight: 750; text-wrap: balance; }
 .cl { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: break-word; margin: 0; padding: 0; list-style: none; }
 .cl li { border-top: 1px solid var(--line); }
-.wf-card__h + .cl li:first-child, .pg-say + .cl li:first-child { border-top: 0; }
+.wf-card__h + .cl li:first-child, .pg-say + .cl li:first-child, .wf-card > .cl:first-child > li:first-child { border-top: 0; }
 .cl a { display: flex; align-items: center; gap: 12px; padding: 11px 0; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
 .cl a > span:nth-child(2) { flex: 1; min-width: 0; font-weight: 600; }
 .cl small { display: inline-flex; align-items: center; gap: 10px; color: var(--ink-muted); font-size: 13px; }
@@ -2692,6 +2666,8 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .calm-off { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 18px; border-radius: 14px; background: var(--attention-tint); color: var(--attention-ink); font-size: 14px; line-height: 20px; }
 .calm-off span { flex: 1; }
 .gl-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+button:is(.chip, .link) { border: 0; font-family: inherit; cursor: pointer; }
+button.link { padding: 0; background: none; font-size: inherit; }
 .gl-pick a.chip:not(.chip--on) { color: var(--ink-muted); text-decoration: none; }
 .chip--on { background: var(--primary); color: var(--on-primary); }
 @media (max-width: 988px) {
@@ -3037,6 +3013,93 @@ a.pn__n:hover { text-decoration: underline; }
 .pv-d > summary { display: inline-block; color: var(--ink-muted); font-size: 13.5px; line-height: 20px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; list-style: none; }
 .pv-d > summary::-webkit-details-marker { display: none; }
 .pv-all { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.nt .field + .field { margin-top: 16px; }
+.nt-w .textarea { width: 100%; font-size: 15px; line-height: 23px; }
+.nt-t.nt-t { width: 100%; min-height: 0; font-size: 16px; line-height: 23px; font-weight: 650; }
+.nt-w--big .textarea { font-size: 18px; line-height: 27px; }
+.nt-r { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.nt-r:last-child { margin-bottom: 0; }
+.nt-m { display: grid; grid-template-columns: minmax(0, auto) 90px; gap: 10px; align-items: center; color: var(--ink-muted); font-size: 13.5px; }
+.nt-p { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px 0 6px; border-radius: 17px; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-muted); font-size: 13.5px; text-decoration: none; }
+.nt-p--t.nt-p--t { padding-left: 12px; }
+.nt-p > select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.nt-p:has(select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.nt-p > :not(select) { min-width: 0; overflow-wrap: anywhere; }
+.nt-p > span:not([class]) { padding-block: 7px; }
+.nt-p--t > input { width: auto; height: 30px; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.nt-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; padding: 14px 18px 14px 24px; border-radius: 22px; background: var(--surface); }
+.nt-foot > span { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 761px) and (min-height: 600px) {  /* its buttons stay in sight, and what has the focus is never under them; a phone has them at the page's end */
+  .nt-foot { position: sticky; bottom: 12px; z-index: 2; box-shadow: 0 0 0 1px var(--line), 0 -10px 24px -12px var(--line-strong); }
+  html:has(.nt-foot) { scroll-padding-bottom: 170px; }
+}
+.nt-foot .field__check { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; }
+.nt-f { color: var(--ink-muted); font-size: 14px; }
+.sets { margin: 0; padding: 0; list-style: none; }
+.sets > li + li { border-top: 1px solid var(--line); }
+.sets :is(a.sets-a, summary) { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; cursor: pointer; list-style: none; }
+.sets summary::-webkit-details-marker { display: none; }
+.sets :is(a.sets-a, summary)::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+.sets details[open] > summary::after { margin-top: -6px; transform: rotate(135deg); }
+.sets :is(a.sets-a, summary, .sets-s) > span:first-child { flex: none; max-width: 60%; }
+.sets :is(a.sets-a, summary, .sets-s) :is(b, small) { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.sets b { font-weight: 650; }
+.sets small { color: var(--ink-muted); font-size: 13.5px; }
+.sets :is(a.sets-a, summary):hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
+.sets-s { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; font-size: 14px; line-height: 20px; }
+.sets-b { display: grid; gap: 8px; padding: 2px 0 14px; font-size: 13.5px; line-height: 19px; }
+.sets-b :is(.input, .select, .wf-box) { width: 100%; min-width: 0; }
+.sets-b p { margin: 0; color: var(--ink-muted); }
+.ord { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 30px; align-items: center; margin: 4px 0 18px; padding: 16px; border-radius: 18px; background: var(--surface-2); list-style: none; }
+.ord li { position: relative; display: grid; gap: 8px; }
+.ord li:not(:last-child)::after { content: ""; position: absolute; right: -21px; top: 50%; width: 9px; height: 9px; margin-top: -5px; border: solid var(--ink-muted); border-width: 1.8px 1.8px 0 0; transform: rotate(45deg); }
+.ord span { display: grid; align-content: start; gap: 2px; padding: 9px 12px; border-radius: 12px; background: var(--surface); font-size: 12.5px; line-height: 17px; box-shadow: 0 0 0 1px var(--line); overflow-wrap: anywhere; }
+.ord b { font-size: 13px; }
+.ord .ord-e span { background: none; box-shadow: none; padding: 0; color: var(--ink-muted); }
+.ord-e b { color: var(--ink); font-size: 16px; line-height: 21px; }
+.ord-e.ord-e--late span { color: var(--failed-ink); font-weight: 650; }
+.gtk { margin: 0 0 14px; padding: 0; list-style: none; }
+.gtk > li + li { border-top: 1px solid var(--line); }
+.gtk-r { display: grid; grid-template-columns: 28px minmax(0, 1fr) 44px 104px; gap: 14px; align-items: center; padding: 12px 0; }
+.gtk-n { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-3); font-size: 13px; font-weight: 700; }
+.gtk-t { min-width: 0; font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.gtk-t small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.gtk-p { color: var(--ink-muted); font-size: 13.5px; }
+.gtk-b { display: flex; gap: 4px; justify-content: flex-end; }
+.gtk > li { position: relative; }
+.gtk-b { align-self: start; padding: 4px 36px 0 0; }
+.gtk-b > *, .gtk-d > summary { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
+.gtk-b > :hover, .gtk-d > summary:hover { background: var(--surface-3); }
+.gtk-b :disabled { color: var(--ink-faint); cursor: default; }
+.gtk-up { transform: rotate(180deg); }
+.gtk-d > summary { position: absolute; right: 0; top: 16px; list-style: none; }
+.gtk-d > summary::-webkit-details-marker { display: none; }
+.gtk-d[open] > summary { background: var(--surface-3); }
+.gtk-e { display: grid; gap: 14px; padding: 4px 0 18px 42px; }
+.gtk-e .nt-r { margin: 6px 0 0; }
+.gtk > li > .wf-sys__l { margin: 0 0 12px 42px; }
+.nt-along { display: grid; gap: 10px; margin-top: 14px; }
+.nt .wf-card > .stt { margin: 0 0 14px; }
+.calm > [data-panel]:not(:has(> :not(template))) { display: none; }  /* a live panel with nothing to say takes no room */
+@media (max-width: 760px) {  /* what a finger presses on New task */
+  .nt .gl-pick .chip { height: 36px; padding: 0 14px; }
+  .nt button.link, .nt .sets-b .link { display: inline-flex; align-items: center; min-height: 36px; }
+  .gtk-b > *, .gtk-d > summary { width: 40px; height: 40px; }
+  .gtk-b { padding-right: 44px; }
+  .gtk-e .btn--sm { min-height: 38px; }
+  .gtk-e .field__check { min-width: 44px; min-height: 36px; }
+}
+@media (max-width: 988px) {
+  .nt-foot { padding: 14px 16px; }
+  .nt-foot > span { width: 100%; }
+  .nt-foot .btn--primary { flex: 1 1 100%; order: -1; }
+  .ord { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .ord li { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .ord li:not(:last-child)::after { right: 50%; top: auto; bottom: -15px; transform: rotate(135deg); }
+  .gtk-r { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .gtk-p { display: none; }
+  .gtk-e { padding-left: 0; }
+}
 /* ============ a project's Settings: its sections, a council's ladder, its marks and its votes (WorkProjectSettingsCalm, WorkProjectCouncilCalm, WorkCouncilCalm) ============ */
 .setl--2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 36px; }
 .calm .setl .setr { padding: 11px 0; }

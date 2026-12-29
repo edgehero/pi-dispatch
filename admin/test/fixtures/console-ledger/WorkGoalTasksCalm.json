@@ -1,0 +1,492 @@
+{
+ "card": "WorkGoalTasksCalm",
+ "pr": 1707,
+ "words": "8627c3fccf3d1a839eb1ed4ee431b8867160541a99749f39dddaced7674047fb",
+ "elements": [
+  {
+   "el": "p-wgn-goal",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#goalForm",
+   "golden": [
+    "panels/task-new-goal.operator"
+   ],
+   "shows": [
+    "id=\"p-wgn-goal\"",
+    "What should be true at the end?"
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it"
+  },
+  {
+   "el": "p-wgn-tasks",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#goalForm",
+   "golden": [
+    "panels/task-new-goal.operator",
+    "panels/plan-draft-done.operator"
+   ],
+   "shows": [
+    "id=\"p-wgn-tasks\"",
+    "Read all 4 texts",
+    "Add a task"
+   ],
+   "reason": "drawn once with the page; eight rows are there, those past the ones shown hidden and left out of what is sent; the browser script draws the order again as needs change, and with no script Add a task is an address that draws one more row"
+  },
+  {
+   "el": "p-wgn-next",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#goalForm",
+   "golden": [
+    "panels/task-new-goal.operator",
+    "panels/task-new-goal-drive.operator"
+   ],
+   "shows": [
+    "id=\"p-wgn-next\"",
+    "What happens",
+    "Who works on each"
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it"
+  },
+  {
+   "el": "p-wgn-foot",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/new-task.mjs#footBar",
+   "golden": [
+    "panels/task-new-goal.operator"
+   ],
+   "shows": [
+    "id=\"p-wgn-foot\""
+   ],
+   "reason": "drawn once with the page, so that a live update never takes a field a person is writing in; the page's one live panel for its steps (p-wntc-steps) stands beside it"
+  },
+  {
+   "el": "p-wgn-one",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#goalForm",
+   "golden": [
+    "panels/task-new-goal.operator"
+   ],
+   "shows": [
+    "Its text",
+    "Needs, first",
+    "Take out"
+   ],
+   "reason": "a task's row, opened in its place"
+  },
+  {
+   "el": "p-wgn-same",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "#1698: a task that looks like one you have"
+  },
+  {
+   "el": "p-wgn-confirm",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/goal-actions.mjs#GOAL_ACTIONS",
+   "golden": [
+    "panels/plan-create-preview.operator"
+   ],
+   "shows": [
+    "Create 4 issues in api, and place them",
+    "Starts nothing and adds no label."
+   ],
+   "reason": "the console's own preview and confirm, in the page's one slot; the yellow one where drive's real starts are on names the most the tasks may cost, here $24.00 for 4, since this automation's review is none"
+  },
+  {
+   "el": "p-wgn-making",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#goalAfter",
+   "golden": [
+    "panels/task-new-goal-making.operator"
+   ],
+   "shows": [
+    "id=\"p-wgn-making\"",
+    "What became of each",
+    "Not known whether it was made.",
+    "Try this one again"
+   ],
+   "reason": "in the form's place once it is confirmed"
+  },
+  {
+   "el": "p-wgn-record",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#planRecordHtml",
+   "golden": [
+    "panels/task-new-goal-open.operator",
+    "panels/task-new-goal-done.operator",
+    "panels/task-new-goal-closed.operator"
+   ],
+   "shows": [
+    "id=\"p-wgn-record\"",
+    "Its plan"
+   ],
+   "reason": "in the form's place at the plan's own address"
+  },
+  {
+   "el": "p-wgn-chat",
+   "kind": "panel",
+   "as": "p-wap-chat",
+   "status": "new",
+   "source": "admin/src/goal-view.mjs#planCardOf",
+   "golden": [
+    "panels/chat-plan.operator"
+   ],
+   "shows": [
+    "A plan for api, 3 tasks",
+    "Drafted a plan for you",
+    "card=call_plan"
+   ],
+   "reason": "the fleet chat's card of the same plan (`dispatch_plan`), in its conversation; its Review opens the console's own preview for the very body the card binds. Change it in the form is not drawn: a card's rows are text"
+  },
+  {
+   "el": "Keeps moving, until when, and what it moved",
+   "kind": "readme",
+   "status": "new",
+   "source": "worker/src/goal-plan-taker.mjs#makePlanTaker",
+   "golden": [
+    "panels/task-new-goal-open.operator"
+   ],
+   "shows": [
+    "Keeps moving",
+    "Moved by itself"
+   ],
+   "reason": "Keep the goal moving is the host's (worker/test/goal-plan.test.mjs)"
+  },
+  {
+   "el": "p-wgn-viewer",
+   "kind": "panel",
+   "as": "p-wrm-plan",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#roadmapPlans",
+   "golden": [
+    "panels/roadmap-plan.viewer"
+   ],
+   "shows": [
+    "A plan of web is open:"
+   ],
+   "reason": "on the Roadmap, for a viewer: its state and counts, never its words"
+  },
+  {
+   "el": "p-wgn-refused",
+   "kind": "panel",
+   "as": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/goal.mjs#goalForm",
+   "golden": [
+    "panels/task-new-goal-no-roadmap.operator"
+   ],
+   "shows": [
+    "The project has no roadmap"
+   ],
+   "reason": "each refusal stands in the form's place, and the preview refuses the same; Now is full, GitLab and Azure DevOps, and no automation stand beside the form"
+  },
+  {
+   "el": "p-wgn-states",
+   "kind": "panel",
+   "status": "illustrative",
+   "reason": "the card's list of states; each is held below or on the panel it belongs to"
+  },
+  {
+   "el": "Where: /tasks/new?goal=1, ?project=, and the plan's own address after Confirm",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/console/pages.mjs#parsePageQuery",
+   "golden": [
+    "panels/task-new-goal-open.operator"
+   ],
+   "shows": [
+    "Its plan"
+   ]
+  },
+  {
+   "el": "What should be true at the end? One field, the project, and a day if it has one; Draft its tasks lets pi write them",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/goal.mjs#GOAL_WORDS",
+   "golden": [
+    "panels/task-new-goal.operator"
+   ],
+   "shows": [
+    "Draft its tasks, up to $0.05",
+    "Write them yourself"
+   ],
+   "reason": "By is kept on the plan and drawn on its record"
+  },
+  {
+   "el": "Draft its tasks is a job of its own with a cap that its button names, and can be stopped",
+   "kind": "readme",
+   "panel": "p-wntc-drafts",
+   "status": "new",
+   "source": "admin/src/console/panels/plan-draft.mjs#planDraftPanel",
+   "golden": [
+    "panels/plan-draft-running.operator",
+    "panels/plan-draft-pending.operator"
+   ],
+   "shows": "Stop the draft",
+   "reason": "a live panel above the form (p-wntc-drafts), which holds no field"
+  },
+  {
+   "el": "pi's tasks are in the form, to change, with what it could not say",
+   "kind": "readme",
+   "panel": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/panels/plan-draft.mjs#planDraftNotes",
+   "golden": [
+    "panels/plan-draft-done.operator",
+    "panels/plan-draft-marked.operator"
+   ]
+  },
+  {
+   "el": "Its tasks: 1 to 8 in order, a title, a repository, what it needs first, its text; Up, Down, Take out and Add a task",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+   "holds": "data-goal-op",
+   "golden": [
+    "panels/task-new-goal.operator"
+   ],
+   "shows": [
+    "Take out",
+    "of 8 at most"
+   ]
+  },
+  {
+   "el": "Its tasks are drawn in the order that follows from what needs what, with what is left before its day",
+   "kind": "readme",
+   "panel": "p-wntc-steps",
+   "status": "new",
+   "source": "admin/src/console/goal-said.mjs#goalSaid",
+   "golden": [
+    "panels/plan-draft-done.operator"
+   ],
+   "reason": "the server and the browser script say it with the same function"
+  },
+  {
+   "el": "Where its tasks go: Now under its limit, then Next",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/goal-view.mjs#goalLanesOf",
+   "golden": [
+    "panels/task-new-goal.operator",
+    "panels/task-new-goal-full.operator"
+   ],
+   "shows": [
+    "go into Now"
+   ]
+  },
+  {
+   "el": "What happens in four steps: the issues, Now and Next, who starts them, and the merge",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/goal.mjs#goalForm",
+   "golden": [
+    "panels/task-new-goal.operator",
+    "panels/task-new-goal-drive.operator"
+   ],
+   "shows": [
+    "4 issues open in",
+    "A pull request, then"
+   ]
+  },
+  {
+   "el": "The preview, and the yellow one where real starts are on",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/goal-view.mjs#planGoal",
+   "golden": [
+    "panels/plan-create-drive-preview.operator"
+   ],
+   "shows": [
+    "let drive start them",
+    "Create, up to $24.00",
+    "pv--pay"
+   ]
+  },
+  {
+   "el": "What became of each: made, not known and never asked again, refused with Try this one again",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/goal.mjs#goalAfter",
+   "golden": [
+    "panels/task-new-goal-making.operator"
+   ],
+   "shows": [
+    "It is never asked again",
+    "Refused:"
+   ]
+  },
+  {
+   "el": "The plan's record (open, done, closed) with Close plan",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/goal.mjs#planRecordHtml",
+   "golden": [
+    "panels/task-new-goal-open.operator",
+    "panels/plan-close-preview.operator"
+   ],
+   "shows": [
+    "Open",
+    "Close plan"
+   ]
+  },
+  {
+   "el": "Keep the goal moving, 30 days at most",
+   "kind": "readme",
+   "status": "new",
+   "source": "worker/src/goal-plan.mjs#PLAN_MOVING_MS"
+  },
+  {
+   "el": "From the Assistant: the chat's card with a Confirm of its own",
+   "kind": "readme",
+   "status": "new",
+   "source": "admin/src/chat-service.mjs#makeChatService",
+   "holds": "dispatch_plan"
+  },
+  {
+   "el": "Refused, and its other states",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/goal-view.mjs#GOAL_REFUSALS",
+   "golden": [
+    "panels/task-new-goal-grant.operator"
+   ],
+   "shows": [
+    "Its merge grant would leave every task to you"
+   ]
+  },
+  {
+   "el": "No machine keeps its roadmap",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/goal-view.mjs#GOAL_REFUSALS",
+   "golden": [
+    "panels/task-new-goal-unkept.operator"
+   ],
+   "shows": [
+    "No machine keeps its roadmap",
+    "Open the automation"
+   ]
+  },
+  {
+   "el": "Now is full; where a need stands in its text; no automation for it",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/goal.mjs#GOAL_WORDS",
+   "golden": [
+    "panels/task-new-goal-full.operator"
+   ],
+   "shows": [
+    "stands in the issue"
+   ]
+  },
+  {
+   "el": "Done and Closed",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wntc-steps",
+   "source": "admin/src/console/panels/goal.mjs#planRecordHtml",
+   "golden": [
+    "panels/task-new-goal-done.operator",
+    "panels/task-new-goal-closed.operator"
+   ],
+   "shows": [
+    "Done"
+   ]
+  },
+  {
+   "el": "Who sees what: an operator all; a viewer the plan's state, counts and references on the Roadmap",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wrm-plan",
+   "source": "admin/src/console/panels/goal.mjs#roadmapPlans",
+   "golden": [
+    "panels/roadmap-plan.operator",
+    "panels/roadmap-plan.viewer"
+   ],
+   "shows": [
+    "A plan"
+   ]
+  },
+  {
+   "el": "The mark from a plan on the Roadmap, for every role",
+   "kind": "readme",
+   "status": "new",
+   "panel": "p-wrc-road",
+   "source": "admin/src/console/panels/goal.mjs#fromPlanTag",
+   "golden": [
+    "panels/roadmap-plan.operator",
+    "panels/roadmap-plan.viewer"
+   ],
+   "shows": [
+    "from a plan"
+   ]
+  },
+  {
+   "el": "From a goal: Plan its tasks opens this filled in (#1724)",
+   "kind": "readme",
+   "status": "illustrative",
+   "reason": "#1723 and #1724, not in #1707"
+  },
+  {
+   "el": "The projects with their repositories and roadmaps: the Now limit, how full Now is, whether drive starts by itself, its automation",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/goal-view.mjs#goalPlaces"
+  },
+  {
+   "el": "The plan's record (#1310)",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/goal-plan.mjs#makePlans"
+  },
+  {
+   "el": "The issue maker of #1294 and #1358, with its claim",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/goal-plan-taker.mjs#makePlanTaker"
+  },
+  {
+   "el": "The forge's blocked-by links on GitHub and Forgejo",
+   "kind": "provides",
+   "status": "new",
+   "source": "worker/src/new-task-forges.mjs#ITEM_LINKERS",
+   "reason": "Forgejo's measured on Forgejo 15 (worker/test/fixtures/goal-lab/forgejo.json); GitHub's on github.com on 2026-12-21 with the gh login's user token, not the GitHub App's (worker/test/fixtures/roadmap-lab/github-blocked-by.json), so a goal links within one GitHub repository and says a need of another in its text (GITHUB_CROSS_REPO_LINK_MEASURED)"
+  },
+  {
+   "el": "The Assistant's card (#1292, #1364)",
+   "kind": "provides",
+   "status": "new",
+   "source": "admin/src/goal-view.mjs#planCardOf"
+  },
+  {
+   "el": "The December story: exports across api, web and billing",
+   "kind": "sample",
+   "status": "illustrative",
+   "reason": "sample data: titles, steps, times and amounts"
+  }
+ ]
+}
