@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "37e0319dce10f6662d878f8bdb806e147de01f19864360fa67690db460790c6a";
+export const PULSE_CSS_SHA256 = "59a3b5dadae11732607db5ef9333d3cc93ab3270c48366480fa3276e88af31da";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3003,7 +3003,7 @@ a.pn__n:hover { text-decoration: underline; }
 .nt-w--big .textarea { font-size: 18px; line-height: 27px; }
 .nt-r { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
 .nt-r:last-child { margin-bottom: 0; }
-.nt-m { display: grid; grid-template-columns: auto 90px; gap: 10px; align-items: center; color: var(--ink-muted); font-size: 13.5px; }
+.nt-m { display: grid; grid-template-columns: minmax(0, auto) 90px; gap: 10px; align-items: center; color: var(--ink-muted); font-size: 13.5px; }
 .nt-p { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px 0 6px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink-muted); font-size: 13.5px; text-decoration: none; }
 .nt-p--t.nt-p--t { padding-left: 12px; }
 .nt-p > select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }

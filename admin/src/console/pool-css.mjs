@@ -1,5 +1,14 @@
 import { MIX_FIT } from "./pool-mix.mjs";
 
+/** A pool's mix as a bar alone: all of it that New task draws, beside its model (#1707). */
+export const MIX_BAR_CSS = `.mx__b { display: block; width: 100%; overflow: visible; }
+.mx__b rect { stroke: var(--surface); stroke-width: 2; }
+.mx__g--plan rect { fill: var(--running); }
+.mx__g--paid rect { fill: var(--ink); }
+.mx__g--out rect { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.mx__g--rest rect { fill: var(--surface-3); }
+`;
+
 /**
  * A model pool drawn (issue #1683): its mix, a pool as a line of a list, its models and what each merged for each automation. The WorkPoolMix,
  * WorkPools, WorkPool and WorkPoolPick cards' own rules, with the calm page's list and its ways (#1675), which bundle.css has none of.
@@ -22,13 +31,7 @@ export const POOL_CSS = `
 .mx { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; margin: 4px 0 0; }
 .mx, .pl__m { container: mix / inline-size; }
 .mx__l { overflow-wrap: normal; color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 600; }
-.mx__b { display: block; width: 100%; overflow: visible; }
-.mx__b rect { stroke: var(--surface); stroke-width: 2; }
-.mx__g--plan rect { fill: var(--running); }
-.mx__g--paid rect { fill: var(--ink); }
-.mx__g--out rect { fill: var(--surface-2); stroke: var(--line-strong); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.mx__g--rest rect { fill: var(--surface-3); }
-.mx__b text { font-size: 13px; font-weight: 700; }
+${MIX_BAR_CSS}.mx__b text { font-size: 13px; font-weight: 700; }
 .mx__g--plan text { fill: var(--on-running); }
 .mx__g--paid text { fill: var(--surface); }
 .mx__g--out text { fill: var(--ink); }
