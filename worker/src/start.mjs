@@ -247,6 +247,7 @@ import { makeKnowledgeNotes } from "./knowledge-notes.mjs";
 import { makeKnowledgeRuntime } from "./knowledge-runtime.mjs";
 import { makeKnowledgeCheck } from "./knowledge-check.mjs";
 import { readRepositoryFiles } from "./knowledge-git.mjs";
+import { readFolderCommands, readRepositoryCommands } from "./command-source.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { makePauseMarks } from "./pause-marks.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, heldByEverything, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
@@ -3305,6 +3306,12 @@ export async function startWorker(
 	// How this host reads a project's files, for the daily look and for a note a resident proposes: with the read token a clone takes, on a forge it serves.
 	const servesForge = (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind));
 	const readSourceFiles = async ({ kind, repo, paths, known = null, signal }) => readRepositoryFiles({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a standing answer's source"), paths, known, signal, env });
+	// Issue #1743: where a command of a To do comes from, read from the forge or the person's own folder and never from the run's copy.
+	const commandSources = async ({ job, commit, commands }) => {
+		if (job.kind === "local") return readFolderCommands({ folder: job.folder, commit, commands, log });
+		if (commit === null) return null;
+		return readRepositoryCommands({ remoteUrl: cloneUrlFor(job.repo, job.kind), token: await readTokenFor(job.repo, job.kind, "a command's source"), commit, commands, env, log });
+	};
 	const residentNotes = makeResidentNotes({ redis, store: knowledgeNotes, projects: () => projects.current, serves: servesForge, readRepository: readSourceFiles, now, log });
 	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier, fresh: knowledge.fresh,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
@@ -5815,6 +5822,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			commandSources,
 			...(needsPerson ? { needsPerson: (asked, council) => (council?.decides === true && asked.kind !== null ? needsPerson.hold({ ...asked, council: council.council }) : needsPerson.tell(asked)) } : {}),
 			approvalFirst,
 			questionPauses,

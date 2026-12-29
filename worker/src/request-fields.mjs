@@ -20,7 +20,7 @@ import { makeHostScrub } from "./egress-refusal-scrub.mjs";
 import { folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_READ_FOUND_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
+import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_READ_FOUND_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_SUBJECT_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_TO_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -91,6 +91,44 @@ function scrubQuestions(questions, { clean, details }) {
 }
 
 /**
+ * One step of a To do as the worker stores it (issue #1743): a line as every text, "" where the scrub leaves nothing, and an object with
+ * each of its texts cleaned. A command, a page or a message is a thing a person uses as it stands, so one the cleaning changed is no
+ * longer it: `lost` names which ("command", "open" or "message"), and no reader offers to copy, open or send that one. What is left of a
+ * command or a message stays to be read, with the mark where the secret was; an address goes whole.
+ */
+function scrubStep(step, { clean, changed }) {
+	if (typeof step === "string") return clean(step, REQUEST_TODO_STEP_MAX);
+	const line = (text, max) => clean(text, max).trim();
+	const out = { do: line(step.do, REQUEST_TODO_STEP_MAX), where: { kind: step.where.kind, name: line(step.where.name, REQUEST_STEP_WHERE_MAX) || step.where.kind } };
+	const whole = (text, max, what) => {
+		const kept = clean(text, max);
+		// Also where a secret was taken out before this: what holds the mark would not work either.
+		if (kept !== text || marks(kept) > 0) out.lost = what;
+		return kept;
+	};
+	if (step.command !== undefined) out.command = whole(step.command, REQUEST_STEP_COMMAND_MAX, "command");
+	if (step.open !== undefined) {
+		if (changed(step.open.url) || marks(step.open.url) > 0) out.lost = "open";
+		else out.open = { url: new URL(step.open.url).href, label: line(step.open.label, REQUEST_STEP_OPEN_LABEL_MAX) || new URL(step.open.url).host };
+	}
+	if (step.message !== undefined) {
+		const files = (step.message.files ?? []).filter((file) => !changed(file) && marks(file) === 0);
+		if (files.length !== (step.message.files ?? []).length) out.lost = "message";
+		out.message = { to: whole(step.message.to, REQUEST_STEP_TO_MAX, "message"), ...(step.message.subject !== undefined ? { subject: whole(step.message.subject, REQUEST_STEP_SUBJECT_MAX, "message") } : {}), text: whole(step.message.text, REQUEST_STEP_MESSAGE_MAX, "message"), ...(files.length > 0 ? { files } : {}) };
+	}
+	if (step.parts !== undefined) {
+		const parts = step.parts.map((part) => line(part, REQUEST_STEP_PART_MAX)).filter((part) => part !== "");
+		if (parts.length > 0) out.parts = parts;
+	}
+	if (step.value !== undefined) out.value = { name: step.value.name, label: line(step.value.label, REQUEST_STEP_VALUE_MAX) || step.value.name };
+	for (const [field, max] of [["over", REQUEST_STEP_OVER_MAX], ["deletes", REQUEST_STEP_NOTE_MAX], ["changes", REQUEST_STEP_NOTE_MAX], ["then", REQUEST_STEP_THEN_MAX]]) {
+		const text = step[field] === undefined ? "" : line(step[field], max);
+		if (text !== "") out[field] = text;
+	}
+	return out.do === "" ? "" : out;
+}
+
+/**
  * A request's fields as the worker stores them: every text scrubbed (`scrubModelText`) and held to its
  * bound, each block with the `kind` its ref names on `forge`, and `held`, what the scrub replaced or held back
  * (`secrets`, the redactor's marks it added; `links` and `blocks`, entries held back because the redactor changed the
@@ -141,7 +179,7 @@ export function scrubRequest(request, { redact = (text) => text, secrets: values
 	// day, its cost and what pi wants back are closed shapes the contract judged.
 	if (kind !== "approval" && request.todo !== null && typeof request.todo === "object") {
 		const t = request.todo;
-		const steps = (Array.isArray(t.steps) ? t.steps : []).map((step) => clean(step, REQUEST_TODO_STEP_MAX)).filter((step) => step.trim() !== "");
+		const steps = (Array.isArray(t.steps) ? t.steps : []).map((step) => scrubStep(step, { clean, changed })).filter((step) => typeof step !== "string" || step.trim() !== "");
 		const person = t.for === undefined ? "" : clean(t.for, REQUEST_TODO_FOR_MAX);
 		const costNote = t.outsideCost?.note === undefined ? "" : clean(t.outsideCost.note, REQUEST_TODO_COST_NOTE_MAX).trim();
 		// A part whose name the scrub leaves empty is still one pi needs, by its plain word.

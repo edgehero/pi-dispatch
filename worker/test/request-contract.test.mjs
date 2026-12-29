@@ -305,6 +305,80 @@ test("issue #1470: a To do's object: every broken bound at once, and only beside
 	}
 });
 
+const computer = (command, over = {}) => ({ do: "Run it", where: { kind: "computer", name: "Terminal" }, command, ...over });
+const stepped = (steps, over = {}) => requestFieldProblems({ todo: { steps } }, { kind: "question", options: "todo", forge: GITHUB, steps: true, ...over });
+
+test("issue #1743: a step holds the thing itself, each kind its own, and every broken bound is said at once", () => {
+	const page = { do: "See both names", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/acme/web/settings/secrets/actions", label: "Open the secrets of acme/web" }, then: "Both stand there" };
+	const mail = { do: "Send this mail", where: { kind: "message", name: "your own mail" }, message: { to: "service@parcels.example", subject: "Days", text: "Hello,\n\nOn which days?", files: ["our-countries.csv"] } };
+	const hand = { do: "Swap the batteries", where: { kind: "place", name: "the UPS beside mini1" }, parts: ["Open the panel", "Pull the tray"], open: { url: "https://ups.example/manual#14", label: "The UPS manual, page 14" } };
+	assert.deepEqual(stepped([computer("a\nb\n"), page, mail, hand, "Say they are in"]), []);
+	assert.deepEqual(pickRequestFields({ todo: { steps: [computer("a\nb\n\n", { parts: [] }), { ...mail, message: { ...mail.message, files: [] } }] } }, { kind: "question" }).todo.steps, [computer("a\nb"), { ...mail, message: { to: mail.message.to, subject: "Days", text: mail.message.text } }], "the last line break stays out, and an empty list is not sent");
+	assert.deepEqual(stepped([{ do: "", where: { kind: "cloud", name: "x" } }, computer("x", { open: page.open, parts: ["a"] }), { do: "Go", where: { kind: "page", name: "n".repeat(61) } }, { ...page, open: { url: "http://x.example/", label: "l".repeat(61) } }, { ...mail, message: { to: "", text: "t".repeat(6001), files: ["../a", "b", "b"] } }, { ...hand, parts: Array(9).fill("p"), value: { name: "A", label: "" }, over: "o".repeat(41), deletes: "d".repeat(141), changes: "a\nb", then: "t".repeat(201) }, { shell: "x" }]), [
+		"todo.steps[0].do is empty.", "todo.steps[0].where is { kind, name }, its kind one of computer, page, message, place.",
+		"todo.steps[1].open goes with where page or place.", "todo.steps[1].parts goes with where place.",
+		"todo.steps[2].where.name is longer than 60 characters.", "todo.steps[2].open is missing: put the exact page and the words on its button in it.",
+		"todo.steps[3].open.url is an https address, written with plain characters.", "todo.steps[3].open.label is longer than 60 characters.",
+		"todo.steps[4].message.to is empty.", "todo.steps[4].message.text is longer than 6,000 characters.", "todo.steps[4].message.files are names of files in /artifacts, with no path or address.", "todo.steps[4].message.files names a file twice.",
+		"todo.steps[5].parts holds at most 8.", "todo.steps[5].value.name is lower case letters, digits and dashes, starting with a letter, 24 at most.", "todo.steps[5].value.label is empty.", "todo.steps[5].over is longer than 40 characters.", "todo.steps[5].deletes is longer than 140 characters.", "todo.steps[5].changes is one line, with no control characters.", "todo.steps[5].then is longer than 200 characters.",
+		"todo.steps[6] is a line of text, or { do, where, command, open, message, parts, value, over, deletes, changes, then }.",
+	]);
+	assert.deepEqual(stepped([computer("x")], { steps: false }), ["todo.steps[0] is text."], "a runner whose worker reads none refuses one");
+	assert.deepEqual(stepped([{ ...mail }], { images: false }), ["todo.steps[0].message is { to, subject, text }."], "an asker that keeps no files names none");
+	assert.deepEqual(stepped([mail, { ...mail, message: { ...mail.message, text: "t".repeat(6000) } }, computer("c".repeat(4000)), computer("c".repeat(2000))]), ["todo.steps hold at most 12,000 characters together: ask for the first part now, and for the rest once it is done."]);
+	assert.deepEqual(requestWireProblems({ todo: { steps: [{ do: "Go", where: { kind: "page", name: "x" } }, { ...hand, parts: [] }] } }, { options: "todo", forge: GITHUB }), ["request.todo.steps[1].parts is empty."]);
+	assert.deepEqual(requestWireProblems({ todo: { steps: [{ do: "Go to docs/a.md", where: { kind: "page", name: "x" } }] } }, { options: "todo", forge: GITHUB }), [], "what was asked already is refused for no missing thing");
+});
+
+test("issue #1743: a command with a character a person cannot see, or tell from another, is refused", () => {
+	const said = "todo.steps[0].command holds a character a person cannot see or tell from another: use plain spaces and line breaks alone.";
+	for (const [name, ch] of Object.entries({ "zero width space": "\u200b", "right to left override": "\u202e", "no-break space": "\u00a0", tab: "\t", "line separator": "\u2028", "tag letter": "\u{e0041}", "hangul filler": "\u3164", "variation selector": "\ufe0f", "soft hyphen": "\u00ad", escape: "\u001b", "carriage return": "\r", "braille blank": "\u2800", "em space": "\u2003", private: "\ue000" })) assert.deepEqual(stepped([computer(`rm -r ./a${ch}b`)]), [said], name);
+	assert.deepEqual(stepped([computer("a \\ \nb")]), ["todo.steps[0].command ends a line with a space nobody sees."]);
+	assert.deepEqual(stepped([computer(Array(31).fill("x").join("\n"))]), ["todo.steps[0].command holds at most 30 lines."]);
+	assert.deepEqual(stepped([computer(`${Array(30).fill("x").join("\n")}\n`)]), []);
+	assert.deepEqual(stepped([computer("c".repeat(4001))]), ["todo.steps[0].command is longer than 4,000 characters."]);
+	assert.deepEqual(stepped([computer("\n")]), ["todo.steps[0].command is empty."]);
+	assert.deepEqual(stepped([computer("echo 'één, 漢 ✓'")]), [], "letters of any script are letters");
+});
+
+test("issue #1743: a step that names another place and holds nothing to do goes back, for each way to name one", () => {
+	const ways = { "a file": ["Run the command from docs/live-test.md", "Send the mail in ./mails/one.eml", "Follow deploy.sh", "See the README", "Copy .env"], "a folder": ["Run what is in scripts/"], "an address": ["Open https://github.com/acme/web/settings"], "an issue or a comment": ["Do what this issue says", "Run the 3 commands in #12", "Use the commands of acme/web#12", "Do what the comment asks"], "another text": ["Follow the runbook", "Do the steps below", "Run the part of the section Sign in"] };
+	for (const [what, lines] of Object.entries(ways)) {
+		for (const line of lines) {
+			const back = [`todo.steps[0] sends a person to ${what} and holds nothing to do: put the command itself in command, or the page and its line in open.`];
+			assert.deepEqual(stepped([line]), back, line);
+			assert.deepEqual(stepped([{ do: line, where: { kind: "place", name: "the desk" } }]), back, `${line}, as an object`);
+			assert.deepEqual(stepped([computer("npm test", { do: line })]), [], `${line}, with its command`);
+			assert.deepEqual([stepped([line], { steps: undefined }), stepped([line], { steps: false }), stepped([line], { wire: true })], [[], [], []], "only the tool that offers the rest gives one back");
+		}
+	}
+	for (const line of ["Swap the batteries", "Buy 2 batteries at shop.example", "Install Node.js", "Turn the UPS off and on", "Press 1/2 of the way", "Put it in the box"]) assert.deepEqual(stepped([line]), [], line);
+});
+
+test("issue #1743: work for a person is a To do, and a question stays a question", () => {
+	const asked = (args, over = {}) => requestFieldProblems(args, { kind: "question", options: "free-text", forge: GITHUB, steps: true, ...over });
+	const back = "asks a person for work, and nobody can say Done in a field for words: ask for a To do, cue action with options todo.";
+	for (const question of ["Run the live test and paste the output", "**Can you send the two mails?**\n\nThey stand below.", "Please buy a battery", "Somebody must rotate the key", "We need you to restart mini1"]) assert.deepEqual(asked({ question }), [`question ${back}`], question);
+	for (const question of ["Which limit do you want?", "Add a table, or reuse the old one?", "Should I delete the key?", "What is the shop's address?"]) assert.deepEqual(asked({ question }), [], question);
+	const set = (over) => ({ questions: [{ key: "a", name: "Mail", question: "Send the two mails", ...over }] });
+	assert.deepEqual(asked(set({})), [`questions[0] ${back}`]);
+	assert.deepEqual(asked(set({ choices: [{ key: "x", label: "Now" }, { key: "y", label: "Later" }] })), [], "one with choices is answered by a choice");
+	assert.deepEqual([asked({ question: "Run it" }, { steps: undefined }), asked({ question: "Run it" }, { options: "approve-decline" }), asked({ question: "Run it" }, { options: "todo" })], [[], [], []]);
+});
+
+test("issue #1743: a value stands in a later command, on its own and outside quotes", () => {
+	const value = { value: { name: "role", label: "The name you see" } };
+	assert.deepEqual(stepped([computer("list", value), computer("aws --role-name {role} # don't\nshow {role}")]), []);
+	const quoted = "todo.steps[1].command has a value's place inside quotes: let it stand outside them, since what is filled in is quoted.";
+	for (const command of ["a '{role}'", 'a "{role}"', "a # don't\nb '{role}'", 'a "$(b {role})"', "a `b {role}`", "a $'x\\'{role}'", "a \\{role}"]) assert.deepEqual(stepped([computer("list", value), computer(command)]), [quoted], command);
+	assert.deepEqual(stepped([computer("list", value), computer("cat <<EOF\n{role}\nEOF")]), ["todo.steps[1].command has a value's place and a here document: use one of the two."]);
+	assert.deepEqual(stepped([computer("a {role}"), computer("list", value)]), ["todo.steps[0].command needs a value that only a later step shows."]);
+	const unused = "todo.steps[0].value is used by no later command: hold its place there as {role}, or leave it out.";
+	assert.deepEqual(stepped([computer("list", value), computer("a ${role}")]), [unused], "a shell's own ${role} is not its place");
+	assert.deepEqual(stepped([computer("list", value), computer("other", value), computer("a {role}")]), ["todo.steps give one value name twice."]);
+	assert.deepEqual(stepped([computer("awk '{print}' x")]), [], "a brace that names no value is the command's own");
+});
+
 test("issue #1474: a folder's project stands in place of a forge: a ref names one of its own tasks, and a link needs https", () => {
 	const local = { kind: "local", base: null, repo: "ops" };
 	assert.deepEqual(requestForge(local), local);

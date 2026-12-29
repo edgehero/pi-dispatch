@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_EGRESS_WORDS, REQUEST_READ_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_READ_WORDS, REQUEST_STEPS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { readSettled, REQUEST_SETTLED_WORDS } from "../src/settled.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -477,6 +477,45 @@ test("a To do: one refusal names every broken bound and both missing halves, and
 });
 
 // Issue #1566: a set of questions, offered only where the worker reads one.
+test("PI_REQUEST_STEPS: absent is off, 1 beside PI_REQUEST_TODO is on, anything else is a config error (issue #1743)", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: JSON.stringify(FORGE), PI_REQUEST_TODO: "1" };
+	assert.equal(parseRunnerEnv(armed).requestSteps, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_STEPS: "1" }).requestSteps, true);
+	const refused = (env, words) => assert.throws(() => parseRunnerEnv(env), words);
+	for (const bad of ["0", "true", " 1"]) refused({ ...armed, PI_REQUEST_STEPS: bad }, /invalid PI_REQUEST_STEPS/);
+	refused({ ...armed, PI_REQUEST_TODO: undefined, PI_REQUEST_STEPS: "1" }, /PI_REQUEST_TODO is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_STEPS"), "an always-on automation writes its page by hand");
+});
+
+test("a step that only names a file goes back in the tool's own words, and the next try has its command (issue #1743)", async () => {
+	assert.equal(REQUEST_STEPS_WORDS, "A person does each step where it stands, often on a phone and without this repository open. So never send them to a file, an issue or a comment for what to do: put the whole command in command, the exact page in open and the whole message in message, and say in then what they see when it worked. Say what a command changes, and in deletes what it takes away or cannot take back. Nothing here runs a command or sends a message: a person reads it first. Never put a password, a token or a key in a step: let the command read it from where it is kept. Do yourself first what you can read, check or change, so that a To do holds only the steps you cannot do. Once it is reported done, look if it is there where you can, and ask again for only the part that is missing. Work for a person is always a To do, never a question with a field for words.");
+	const made = (over = {}) => {
+		const tool = createAwaitInput({ mode: "fresh", choice: true, request: FORGE, summary: true, images: true, todo: true, ...over });
+		const api = fakeApi();
+		tool.factories[0].factory(api);
+		return { tool, ask: api.tools[0] };
+	};
+	const off = made();
+	const on = made({ steps: true });
+	assert.equal(on.ask.description, `${off.ask.description} ${REQUEST_STEPS_WORDS}`);
+	const { todo: before, ...rest } = off.ask.parameters.properties;
+	const { todo, ...same } = on.ask.parameters.properties;
+	assert.deepEqual(same, rest, "every other field is what it was");
+	assert.deepEqual(before.properties.steps.items, { type: "string" });
+	assert.deepEqual(Object.keys(todo.properties.steps.items.anyOf[1].properties), ["do", "where", "command", "open", "message", "parts", "value", "over", "deletes", "changes", "then"]);
+	assert.doesNotMatch(JSON.stringify(todo), /"(?:maxItems|maxLength|pattern|enum|required)"/, "types only: each bound is judged in execute");
+	const call = (steps) => ({ key: "live-test", cue: "action", options: "todo", question: "Let the live test sign in", todo: { steps } });
+	const whole = { do: "Copy both values from docs/live-test.md", where: { kind: "computer", name: "Terminal" }, command: "op read a |\n  gh secret set B\n" };
+	const back = await on.ask.execute("q1", call(["Run the command from docs/live-test.md, the part Sign in"]));
+	assert.equal(back.content[0].text, requestRefusalText(["todo.steps[0] sends a person to a file and holds nothing to do: put the command itself in command, or the page and its line in open."]));
+	assert.deepEqual([back.isError, on.tool.state.called], [true, false], "no person sees anything");
+	assert.equal((await on.ask.execute("q2", call([whole]))).terminate, true);
+	assert.equal(on.tool.state.ask.request.todo.steps[0].command, "op read a |\n  gh secret set B");
+	assert.match((await off.ask.execute("q3", call([whole]))).content[0].text, /todo\.steps\[0\] is text\./, "a worker of an earlier release is sent none");
+	const work = await made({ steps: true }).ask.execute("q4", { key: "k", question: "Run the three commands in Terminal and tell me what they say" });
+	assert.match(work.content[0].text, /question asks a person for work, and nobody can say Done/);
+});
+
 test("PI_REQUEST_QUESTIONS: absent is off, 1 beside PI_REQUEST_FIELDS is on in both modes, anything else is a config error", () => {
 	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: FLAG };
 	assert.equal(parseRunnerEnv(armed).requestQuestions, false);

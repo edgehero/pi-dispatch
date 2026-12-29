@@ -53,9 +53,9 @@ test("the file: at most 64 KiB (page-too-big), valid UTF-8 JSON of one object, e
 	assert.deepEqual(judgeResidentPage("{}"), { refused: "page-invalid" }, "bytes only");
 });
 
-test("the top level: version 1 or 2, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164, #1462)", () => {
+test("the top level: version 1 to 3, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164, #1462, #1743)", () => {
 	for (const [over, why] of [
-		[{ version: 3 }, "a newer version"],
+		[{ version: 4 }, "a newer version"],
 		[{ version: 0 }, "no version there is"],
 		[{ version: "1" }, "a string version"],
 		[{ updatedAt: "2026-11-30T09:00:00.000Z" }, "fractional seconds"],
@@ -432,8 +432,8 @@ const TODO = Object.freeze({
 const V2 = Object.freeze({ ...PAGE, version: 2 });
 
 test("issue #1462: a page of version 2 may ask for a To do with a job's fields, and version 1 still refuses one", () => {
-	assert.equal(RESIDENT_PAGE_VERSION, 2);
-	assert.deepEqual([...RESIDENT_PAGE_VERSIONS], [1, 2]);
+	assert.equal(RESIDENT_PAGE_VERSION, 3);
+	assert.deepEqual([...RESIDENT_PAGE_VERSIONS], [1, 2, 3]);
 	assert.equal(RESIDENT_PAGE_TODO_VERSION, 2);
 	const got = judge({ ...V2, blocks: [...PAGE.blocks, TODO, ASK] }, { questions: true });
 	assert.equal(got.refused, undefined, JSON.stringify(got));
@@ -466,6 +466,26 @@ test("issue #1462: a page of version 2 may ask for a To do with a job's fields, 
 	assert.equal(judge({ ...V2, blocks: [bare] }, { questions: true }).refused, undefined);
 	// A stored page is read back as its worker judged it, the basis it filled in kept.
 	assert.equal(judgeResidentPage(Buffer.from(JSON.stringify(got.page)), { questions: true, stored: true }).refused, undefined);
+});
+
+test("issue #1743: a page of version 3 may hold a step's command, page or message, and version 2 still refuses one", async () => {
+	const { storedPageRequest } = await import("../src/resident-questions.mjs");
+	const steps = [{ do: "Let acme-labeler see acme/web", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/organizations/acme/settings/installations", label: "Open the Apps of acme" }, then: "acme/web is in the list" }, { do: "Set its key", where: { kind: "computer", name: "Terminal" }, command: "op read op://Shop/labeler |\n  gh secret set KEY --repo acme/web" }, { do: "Tell them", where: { kind: "message", name: "your own mail" }, message: { to: "ops@acme.example", text: "It is on." } }, "Say it is done"];
+	const block = (list) => ({ ...TODO, request: { ...TODO.request, todo: { ...TODO.request.todo, steps: list } } });
+	const at = (version, list, over = {}) => judge({ ...PAGE, version, blocks: [block(list)] }, { questions: true, ...over });
+	const got = at(3, steps);
+	assert.deepEqual(residentPageQuestions(got.page)[0].request.todo.steps, steps);
+	assert.equal(judgeResidentPage(Buffer.from(JSON.stringify(got.page)), { questions: true, stored: true }).refused, undefined, "and a console reads it back");
+	assert.deepEqual([at(2, steps), at(1, steps)], [{ refused: "page-invalid" }, { refused: "page-invalid" }]);
+	assert.deepEqual(at(3, steps, { reads: 2 }), { refused: "page-invalid" }, "the worker before this one keeps the last good page");
+	assert.equal(at(3, ["Run the command from docs/live-test.md"]).refused, undefined, "one that only names a file is asked, and logged");
+	assert.deepEqual(at(3, [{ ...steps[2], message: { ...steps[2].message, files: ["a.csv"] } }]), { refused: "page-invalid" }, "it keeps no files");
+	for (const own of [{ lost: "command" }, { source: "pi" }]) assert.deepEqual(at(3, [{ ...steps[1], ...own }]), { refused: "page-invalid" }, "what the worker says of a step is not the page's to say");
+	// A secret of its own in a command: the mark stands there, and nobody can copy it.
+	const secret = "resident-secret-0123456789";
+	const leaked = at(3, [{ ...steps[1], command: `curl -H "x: ${secret}" y` }], { secretValues: [secret] });
+	const kept = storedPageRequest(residentPageQuestions(leaked.page)[0].request, null).todo.steps[0];
+	assert.deepEqual([kept.command, kept.lost], ['curl -H "x: [redacted]" y', "command"]);
 });
 
 test("issue #1462: a worker of an earlier release reads version 1 alone, refuses a version 2 page whole and keeps the last good page", () => {

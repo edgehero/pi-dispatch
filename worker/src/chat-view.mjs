@@ -39,6 +39,7 @@
  * closed each have their own sentence (`editorAvailability`), so a missing box is never mistaken for a broken one.
  */
 import { ownWordsIn, parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
+import { requestCommandPlaces } from "./request-contract.mjs";
 import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
@@ -683,6 +684,41 @@ export async function questionOf({ client, info, who, timeoutMs = QUESTION_TIMEO
 }
 
 /**
+ * Issue #1743: one step as the terminal draws it. Its command stands on lines of its own with nothing before them, so that what a
+ * person selects is what they run, and so does the text of a message. Nothing is filled in here: where a command needs what an
+ * earlier step showed, it says which step and what to put in its place.
+ */
+function stepLines(step, i, steps) {
+	const n = i + 1;
+	const over = typeof step.over === "string" ? step.over : "it is over already";
+	const mark = step.skip !== undefined ? "-" : step.done === true ? "x" : " ";
+	const said = step.skip === n ? ` (${step.by}: ${over})` : step.skip !== undefined ? ` (not needed since step ${step.skip})` : step.done === true ? ` (${step.by})` : "";
+	const out = [`${n}. [${mark}] ${step.text}${said}`];
+	if (step.where !== undefined) out.push(`   ${{ computer: "On your computer, in", page: "On the page of", message: "In", place: "At" }[step.where.kind] ?? "In"} ${step.where.name}`);
+	for (const [k, part] of (step.parts ?? []).entries()) out.push(`   ${n}.${k + 1} ${part}`);
+	if (typeof step.deletes === "string") out.push(`   Careful: ${step.deletes}`);
+	if (typeof step.command === "string") {
+		const shown = new Map(steps.slice(0, i).flatMap((s, k) => (s.value !== undefined ? [[s.value.name, { n: k + 1, label: s.value.label }]] : [])));
+		for (const name of new Set(requestCommandPlaces(step.command, [...shown.keys()]).map((place) => place.name))) out.push(`   Put what step ${shown.get(name).n} showed (${shown.get(name).label}) in place of {${name}}, inside single quotes.`);
+		out.push("", step.command, "");
+		if (step.lost === "command") out.push("   It looked like it held a key, so pi-dispatch never kept that part. It would not work like this.");
+		else if (step.source === "pi") out.push("   pi wrote this. No file on main has it, so read it before you run it.");
+		else if (step.source !== undefined) out.push(`   The same as ${step.source.path}, ${step.source.from === step.source.to ? `line ${step.source.from}` : `lines ${step.source.from} to ${step.source.to}`}`);
+	}
+	if (step.open !== undefined) out.push(`   ${step.open.label}: ${step.open.url}`);
+	else if (step.lost === "open") out.push("   Its address held a key, so pi-dispatch never kept it.");
+	if (step.message !== undefined) {
+		const { to, subject, text, files = [] } = step.message;
+		out.push(`   To: ${to}`, ...(subject !== undefined ? [`   Subject: ${subject}`] : []), "", text, "", ...(files.length > 0 ? [`   With ${files.map((file) => (typeof file === "string" ? file : file.file)).join(", ")}, from the task's page in the console`] : []));
+		if (step.lost === "message") out.push("   A part of it looked like a key, so pi-dispatch never kept that. Read it before you send it.");
+	}
+	if (typeof step.changes === "string") out.push(`   Changes: ${step.changes}`);
+	if (typeof step.then === "string") out.push(`   Then: ${step.then}`);
+	if (typeof step.over === "string" && step.done !== true) out.push(`   If "${step.over}", type /over ${n}`);
+	return out;
+}
+
+/**
  * Issue #1470: a To do's words as the reply view draws them, from an operator's run document (`info.todo`): what is asked, each
  * step with its number and its tick, the day, the cost and that it is an estimate, whom it is for, what pi wants back
  * and does next, the hold it is under, and a report whose run did not start. Empty for a role that is handed none.
@@ -696,7 +732,7 @@ export function todoLines(todo) {
 	const wanted = todo.report !== null && typeof todo.report === "object" ? Object.entries(todo.report).map(([part, name]) => (typeof name === "string" ? name : `a ${part}`)) : [];
 	return [
 		...(typeof todo.text === "string" && todo.text !== "" ? [todo.text] : []),
-		...(steps.length > 0 ? ["", ...steps.map((step, i) => `${i + 1}. [${step.done === true ? "x" : " "}] ${step.text}${step.done === true ? ` (${step.by})` : ""}`)] : []),
+		...(steps.length > 0 ? ["", ...steps.flatMap(stepLines)] : []),
 		...(todo.neededBy ? ["", `Needed by ${todo.neededBy.date}: ${todo.neededBy.why}`] : []),
 		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi never buys or books; pi-dispatch pays none of it and counts none of it.`] : []),
 		...(typeof todo.for === "string" ? [`For ${todo.for}`] : []),
