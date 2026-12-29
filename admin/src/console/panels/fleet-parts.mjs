@@ -14,6 +14,8 @@ import { waitActionsOf, waitContextOf, waitLinksOf, waitMoreHtml, waitNeedsPerso
 import { NEXT_REFRESH_TEXT, RUN_ID_RE, canAct, exactTimeHtml, plural, rowLastSeen, runLink as recordLink, unreadText, upgradeLeverCtx } from "./common.mjs";
 import { JOBS_UNREAD_WORDS, LAST_SEEN_WORDS, NOT_BEATING_WORDS, slotOf, slotsOf, waitingSentence } from "./overview.mjs";
 
+/** What a page read of the deployment's files: the snapshot's, or where Valkey did not answer the files as this console read them itself. */
+export function filesRead(view) { return view.data?.snapshot ?? view.data?.files ?? null; }
 export const list = (x) => (Array.isArray(x) ? x : []);
 /**
  * Whether a leftover's job ended while its worker ran and its container was not seen to stop. Why it ended is not published: a person's

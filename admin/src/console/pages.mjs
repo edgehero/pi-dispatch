@@ -14,8 +14,6 @@ import { FIRST_RUN_WORDS, afterFirstRun, needsWaiting, firstRunMoves, firstRunPi
 import { setupFacts } from "../setup-view.mjs";
 import { TRIGGER_RECIPES } from "../trigger-recipes.mjs";
 import { subscriptionAuthForAgent } from "../subscription-auth-view.mjs";
-import { connectionsSubscriptionAuth, goOnWithNext, whichWorkLogins } from "./panels/logins.mjs";
-import { creditCantSee, creditForEach } from "./panels/plan-credit.mjs";
 import { connectionsProviderKeys } from "./panels/provider-keys.mjs";
 import { MODELS_LAYOUT, MODELS_PANELS } from "./panels/models.mjs";
 import { POOLS_LAYOUT, POOLS_PANELS } from "./panels/pools.mjs";
@@ -80,15 +78,21 @@ import { CHAT_DRAFT_MAX, CHAT_FILL_FROM, draftCardHolds } from "./chat-parts.mjs
 import { triggerFollowUpEdit } from "./panels/trigger-follow.mjs";
 import { deploymentCapOf, followUpSettingsOf } from "../follow-up-view.mjs";
 import { readTriggerDigests, readTriggerGetsEntry } from "../trigger-gets-view.mjs";
-import { integrationDialog, integrationsList, ownMcpServer } from "./panels/integrations.mjs";
+import { integrationDialog, integrationsList } from "./panels/integrations.mjs";
 import { credentialsAutomations, credentialsForge, credentialsLog, credentialsRelay } from "./panels/credentials.mjs";
+import { loginsAdd, loginsAll, loginsCredit, loginsCreditEnds, loginsEach, loginsFull, loginsHeadEnd, loginsNext, loginsRest, loginsRules, loginsSet, loginsShows, loginsWho } from "./panels/logins-front.mjs";
+import { mcpAdd, mcpEach, mcpHeadEnd, mcpHow, mcpNeeds, mcpOwnApp, mcpRest, mcpStops, mcpThen, mcpWhich } from "./panels/mcp-front.mjs";
+import { credentialsEnded, credentialsHold, credentialsKeys, credentialsLook, credentialsRest } from "./panels/credentials-front.mjs";
 import { DEFAULTS_WORDS, SETTINGS_WORDS, changeSetting, defaultsDay, defaultsJob, defaultsOwn, defaultsPick, defaultsQuiet, defaultsRest, everySetting, generalSettings, notSet, notifications, notifyScript, pauseWindows, scopedLimits } from "./panels/settings.mjs";
 import { modelSecrets, secretsView } from "../secrets-view.mjs";
 import { secretsList, secretsLook, secretsProblems, secretsProfiles, secretsBundles, secretsAdd, secretsHelp, secretsRest, secretsTry, secretsWhere } from "./panels/secrets.mjs";
 import { updatesBackup, updatesHosts, updatesHow, updatesJobs, updatesList, updatesProblems, updatesRecent, updatesRest, updatesWay } from "./panels/updates.mjs";
 import { accessAgents, accessMay, accessPeople, accessRest, accessWho, agentLimits, devicesEndAll, devicesInvite, devicesList, devicesThis } from "./panels/devices.mjs";
-import { connectionsDescription, connectionsProblems, connectionsForges, connectionsEgress, connectionsEndpoints, connectionsPrivateEndpoints, connectionsMcp, connectionsPackages } from "./panels/connections.mjs";
-import { connectionsEndpointForm, connectionsFolders, connectionsForgeForm, connectionsGlobal, connectionsGlobalFile, connectionsOverview } from "./panels/connections-edit.mjs";
+import { connectionsProblems, connectionsForges, connectionsEgress, connectionsEndpoints, connectionsPrivateEndpoints, connectionsPackages } from "./panels/connections.mjs";
+import { connectionsEndpointForm, connectionsFolders, connectionsForgeForm, connectionsGlobal, connectionsGlobalFile } from "./panels/connections-edit.mjs";
+import { settingsFound } from "./panels/settings-search.mjs";
+import { settingsAll, settingsConnected, settingsLayoutOf, settingsMore, settingsSafe, settingsTell, settingsTools, settingsWorks } from "./panels/settings-front.mjs";
+import { connectedForges, connectedLogins, connectionsRest, modelKeys, ownConnections } from "./panels/connections-front.mjs";
 import { COUNCIL_NOTES_FIRST_ITEMS, COUNCIL_SETTINGS_ITEMS, COUNCIL_SETTINGS_PANELS, councilNotesLead } from "./panels/council-settings.mjs";
 import { triggerCouncil } from "./panels/trigger-council.mjs";
 import { councilModelChoices, standingAnswersOf } from "../council-settings-view.mjs";
@@ -129,7 +133,7 @@ import { machineName } from "@edgehero/pi-dispatch/setup-contract";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactAbout, artifactAlso, artifactAsk, artifactPanel, artifactRest, artifactSide, artifactStates, artifactTitleEnd } from "./panels/artifact.mjs";
 import { KEPT_SHOWS, KEPT_WORDS, keptAway, keptGrid, keptHosts, keptList, keptPins, keptRest, keptRunIds } from "./panels/kept.mjs";
-import { CHAT_PANELS } from "./panels/chat.mjs";
+import { CHAT_PANELS, chatLayoutOf } from "./panels/chat.mjs";
 import { MACHINE_STATES, SHOWS } from "./panels/fleet.mjs";
 import { fleetItems } from "./panels/fleet-parts.mjs";
 import { activeAsks } from "./panels/paused-jobs.mjs";
@@ -258,7 +262,7 @@ import { runNoLimit, runAnswerDraft, runReview } from "./panels/run.mjs";
 import { outcomeShort, runLimits, runLoadedPart, runMoney, runRelated, runTerminal } from "./panels/run-ended.mjs";
 import { runAsked, runAsksNow, runDidShort, runFound, runLiveRest, runLook, runMade, runNow, runOut, runRest, runTook, runUse } from "./panels/run-calm.mjs";
 import { HOME_RUNS_ZOOMS, homeFlow, homeGoals, homeGreeting, homeHeadline, homePins, homeRuns, homeSuggest, homeWeek, homeYou } from "./panels/home.mjs";
-import { SEARCH_PATH, allCards, searchWords, taskMatcher } from "./search.mjs";
+import { SEARCH_MAX, SEARCH_PATH, allCards, searchWords, taskMatcher } from "./search.mjs";
 import { itemParts } from "./panels/tasks.mjs";
 import { boardGoals, calmBoard, calmTools, needOfOpen, taskBeside, taskViews } from "./panels/tasks-calm.mjs";
 import { homeLine, newTaskNext, newTaskPage, newTaskTabs } from "./panels/new-task.mjs";
@@ -369,8 +373,10 @@ export const PAGES = Object.freeze({
   config: Object.freeze({ path: PAGE_PATHS["config"], auth: "viewer", live: false, title: "Settings", nav: "Settings", icon: "config", section: "settings" }),
   secrets: Object.freeze({ path: PAGE_PATHS["secrets"], auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config", section: "settings" }),
   connections: Object.freeze({ path: PAGE_PATHS["connections"], auth: "viewer", live: false, title: "Connections", nav: null, icon: "config", section: "settings" }),
+  "connections-subscriptions": Object.freeze({ path: PAGE_PATHS["connections-subscriptions"], auth: "viewer", live: false, title: "Subscriptions", nav: null, icon: "config", section: "settings" }),
+  "connections-mcp": Object.freeze({ path: PAGE_PATHS["connections-mcp"], auth: "viewer", live: false, title: "MCP servers", nav: null, icon: "config", section: "settings" }),
   updates: Object.freeze({ path: PAGE_PATHS["updates"], auth: "viewer", live: false, title: "Updates", nav: null, icon: "config", section: "settings" }),
-  // Issue #1362: Settings' other sections of the WorkSettings card.
+  // Issue #1362: Settings' other sections of the WorkSettingsCalm card.
   "settings-notifications": Object.freeze({ path: PAGE_PATHS["settings-notifications"], auth: "viewer", live: false, title: "Notifications", nav: null, icon: "config", section: "settings" }),
   "settings-integrations": Object.freeze({ path: PAGE_PATHS["settings-integrations"], auth: "viewer", live: false, title: "Integrations", nav: null, icon: "config", section: "settings" }),
   "settings-credentials": Object.freeze({ path: PAGE_PATHS["settings-credentials"], auth: "viewer", live: false, title: "What jobs hold", nav: null, icon: "config", section: "settings" }),
@@ -394,7 +400,7 @@ export const PAGES = Object.freeze({
   audit: Object.freeze({ path: PAGE_PATHS["audit"], auth: "operator", live: false, title: "Audit log", nav: null, icon: "audit", section: "settings" }),
   // Issue #1364: the Assistant. An operator talks to it; a viewer reads its rules alone (`panels/chat.mjs`), and an agent is refused
   // the page. The answer streams from its own route, so the page is drawn once.
-  chat: Object.freeze({ path: PAGE_PATHS["chat"], auth: "viewer", live: false, title: "Assistant", nav: null, icon: "comment", section: null }),
+  chat: Object.freeze({ path: PAGE_PATHS["chat"], auth: "viewer", live: false, title: "Ask pi", nav: null, icon: "comment", section: null }),
   // Issue #1193: the starters, and one starter's README, parts, files and apply form.
   starters: Object.freeze({ path: PAGE_PATHS["starters"], auth: "viewer", live: false, title: "Starters", nav: null, icon: "flows", section: "automation" }),
   starter: Object.freeze({ path: PAGE_PATHS["starter"], auth: "viewer", live: false, title: "Starter", nav: null, icon: "flows", section: "automation" }),
@@ -451,7 +457,7 @@ function projectAbsent(snapshot, id) {
  * on the runs pages, Spend's (with Models) on Spend's views and Models, Settings' on its pages, Automation's on the
  * pages that have no row of their own panel (Triggers and the residents' pages keep theirs, `p-tr-tabs`, `p-rs-tabs`,
  * `p-rd-tabs`), and a project's on its three pages. Settings itself draws its section pills and links instead (the
- * WorkSettings card). Tasks' on the board and on Needs you (issue #1357), the
+ * WorkSettingsCalm card). Tasks' on the board and on Needs you (issue #1357), the
  * board's with its views and filters under it, as the WorkTasksCalm card draws them: all of it links, so drawn once.
  */
 /** Issue #1361: the pages of one machine, each at the name its query gives. */
@@ -491,10 +497,12 @@ const PAGE_PANELS = Object.freeze({
   "zero-touch": ZERO_TOUCH_PANELS,
   // Issue #1722: the calm cards of Settings. What a line opens stands on its page too, drawn only while the address names it.
   secrets: [["p-wscc-look", secretsLook], ["p-wscc-all", secretsList], ["p-wscc-how", secretsWhere], ["p-wscc-rest", secretsRest], ["p-secret-problems", secretsProblems], ["p-wscc-xall", secretsProfiles], ["p-secret-bundles", secretsBundles], ["p-wse-try", secretsTry], ["p-secret-add", secretsAdd], ["p-secret-help", secretsHelp]],
-  // Issue #1322 (#1293 PR 11): the Backup card, the WorkSettings card's Backup section on today's Settings > Updates.
+  // Issue #1322 (#1293 PR 11): the Backup card, the WorkSettingsCalm card's Backup section on today's Settings > Updates.
   updates: [["p-up-problems", updatesProblems], ["p-wupc-list", updatesList], ["p-wupc-way", updatesWay], ["p-wupc-rest", updatesRest], ["p-wupc-xall", updatesJobs], ["p-wupc-xhosts", updatesHosts], ["p-wupc-xhow", updatesHow], ["p-wupc-xrecent", updatesRecent]],
   devices: [["p-wacs-who", accessWho], ["p-wacs-may", accessMay], ["p-wacs-agents", accessAgents], ["p-wacs-rest", accessRest], ["p-wacs-xwho", accessPeople], ["p-wacs-xag", agentLimits], ["p-wacs-xbr", devicesList], ["p-dev-this", devicesThis], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
-  connections: [["p-connection-problems", connectionsProblems], ["p-wse-connections", connectionsOverview], ["p-forges", connectionsForges], ["p-egress", connectionsEgress], ["p-endpoints", connectionsEndpoints], ["p-private-endpoints", connectionsPrivateEndpoints], ["p-mcp", connectionsMcp], ["p-wce-folders", connectionsFolders], ["p-wce-forge", connectionsForgeForm], ["p-provider-keys", connectionsProviderKeys], ["p-wce-subs", connectionsSubscriptionAuth], ["p-wlg-who", whichWorkLogins], ["p-wlg-next", goOnWithNext], ["p-wpc-each", creditForEach], ["p-wpc-cant", creditCantSee], ["p-wce-endpoint", connectionsEndpointForm], ["p-wce-mcp", ownMcpServer], ["p-packages", connectionsPackages], ["p-wce-global", connectionsGlobal], ["p-wce-file", connectionsGlobalFile]],
+  connections: [["p-wcc-look", connectionsProblems], ["p-wcc-subs", connectedLogins], ["p-wcc-forge", connectedForges], ["p-wcc-keys", modelKeys], ["p-wcc-own", ownConnections], ["p-wcc-rest", connectionsRest], ["p-wcc-forges", connectionsForges], ["p-wcc-gitlab", connectionsForgeForm], ["p-wcc-folders", connectionsFolders], ["p-wcc-keyall", connectionsProviderKeys], ["p-wcc-ends", connectionsEndpoints], ["p-wcc-private", connectionsPrivateEndpoints], ["p-wcc-endform", connectionsEndpointForm], ["p-wcc-egress", connectionsEgress], ["p-wcc-import", connectionsPackages], ["p-wcc-global", connectionsGlobal], ["p-wcc-file", connectionsGlobalFile]],
+  "connections-subscriptions": [["p-wlgc-each", loginsEach], ["p-wlgc-who", loginsWho], ["p-wlgc-full", loginsFull], ["p-wlgc-rest", loginsRest], ["p-wlgc-all", loginsAll], ["p-wlgc-set", loginsSet], ["p-wlgc-next", loginsNext], ["p-wlgc-rules", loginsRules], ["p-wlgc-shows", loginsShows], ["p-wlgc-add", loginsAdd], ["p-wlgc-credit", loginsCredit], ["p-wlgc-ends", loginsCreditEnds]],
+  "connections-mcp": [["p-wmcc-need", mcpNeeds], ["p-wmcc-all", mcpWhich], ["p-wmcc-how", mcpHow], ["p-wmcc-then", mcpThen], ["p-wmcc-rest", mcpRest], ["p-wmcc-each", mcpEach], ["p-wmcc-add", mcpAdd], ["p-wmcc-own", mcpOwnApp], ["p-wmcc-stops", mcpStops]],
   // Issue #1709: a project's Settings, the WorkProjectSettingsCalm card, and a page for each of its sections.
   project: [["p-wps-state", projectState], ["p-wpsc-look", settingsLook], ["p-wpsc-may", settingsMay], ["p-wpsc-spend", settingsSpend], ["p-wpsc-kept", settingsKept], ["p-wpsc-rest", settingsRest]],
   "project-council": [["p-wps-nav", projectSectionNav], ["p-wps-state", projectState], ...COUNCIL_SETTINGS_PANELS],
@@ -602,12 +610,12 @@ const PAGE_PANELS = Object.freeze({
   network: [["p-wnc-ref", networkShort], ["p-wnc-reach", networkSum], ["p-wnc-lists", networkListsShort], ["p-wnc-in", networkIn], ["p-wnc-all", networkRefused], ["p-wnc-suggest", networkSuggest], ["p-wnc-listall", networkLists], ["p-wnc-edit", networkEdit], ["p-wnc-rule", networkReach], ["p-wnc-inbound", networkInbound], ["p-wnc-states", networkStates]],
   locks: [["p-wlc-asks", locksAsks], ["p-wlc-list", locksWho], ["p-wlc-how", locksWorks], ["p-wlc-all", locksList], ["p-wlc-line", locksLine], ["p-wlc-held", locksHeld], ["p-wlc-set", locksHow], ["p-wlc-states", locksStates]],
   venues: [["p-wvc-list", venuesShort], ["p-wvc-floors", venuesAsks], ["p-wvc-gate", venuesGate], ["p-wvc-all", venuesList], ["p-wvc-compare", venuesCompare], ["p-wvc-one", venuesOne], ["p-wvc-serves", venuesServes], ["p-wvc-fl", venuesFloors], ["p-wvc-gw", venuesGateway]],
-  // Issue #1362: Settings > General and Notifications, the WorkSettings card.
-  config: [["p-wse-general", generalSettings]],
+  // Issue #1362: Settings > General and Notifications, the WorkSettingsCalm card.
+  config: [["p-wsec-find", settingsFound], ["p-wsec-con", settingsConnected], ["p-wsec-safe", settingsSafe], ["p-wsec-tell", settingsTell], ["p-wsec-gen", settingsWorks], ["p-wsec-tools", settingsTools], ["p-wsec-rest", settingsMore], ["p-wse-general", settingsAll]],
   "settings-defaults": [["p-wdfc-pick", defaultsPick], ["p-wdfc-xchange", changeSetting], ["p-wdfc-job", defaultsJob], ["p-wdfc-day", defaultsDay], ["p-wdfc-quiet", defaultsQuiet], ["p-wdfc-own", defaultsOwn], ["p-wdfc-rest", defaultsRest], ["p-wdfc-xall", everySetting], ["p-wdfc-xwin", pauseWindows], ["p-wdfc-xlim", scopedLimits], ["p-wdfc-xunset", notSet]],
   "settings-notifications": [["p-wse-notify", notifications], ["p-wse-script", notifyScript]],
   "settings-integrations": [["p-wse-integrations", integrationsList], ["p-wi2-dialog", integrationDialog]],
-  "settings-credentials": [["p-wcr-relay", credentialsRelay], ["p-wcr-forge", credentialsForge], ["p-wcr-autos", credentialsAutomations], ["p-wcr-log", credentialsLog]],
+  "settings-credentials": [["p-wcrc-look", credentialsLook], ["p-wcrc-hold", credentialsHold], ["p-wcrc-relay", credentialsKeys], ["p-wcrc-ended", credentialsEnded], ["p-wcrc-rest", credentialsRest], ["p-wcrc-autos", credentialsAutomations], ["p-wcrc-each", credentialsRelay], ["p-wcrc-forge", credentialsForge], ["p-wcrc-log", credentialsLog]],
   "settings-backup": [["p-wse-backup", updatesBackup]],
   // Issue #1710: one automation's Overview (WorkAutomationCalm) and its Merging tab (WorkMergingCalm); its Tasks tab is the list of #1359.
   trigger: AUTOMATION_PANELS,
@@ -644,9 +652,8 @@ function hostHeadline(view) {
 }
 
 /** What each Settings section with a description of its own is called in the crumbs; the head says Settings on every one (issue #1362). */
-const SETTINGS_CRUMBS = Object.freeze({ connections: "Connections" });
-/** The pages of Settings that are drawn calm (issue #1722): each under its own name, its way back in the crumbs, with no list of sections beside it. */
-const SETTINGS_CALM = Object.freeze(["secrets", "devices", "updates", "audit", "settings-defaults"]);
+/** The pages of Settings that are drawn calm (issues #1717 and #1722): each under its own name, with the way back in the crumbs. Integrations and Backup have the list of sections still. */
+const SETTINGS_CALM = Object.freeze(["config", "settings-defaults", "settings-notifications", "connections", "connections-subscriptions", "connections-mcp", "settings-credentials", "secrets", "devices", "updates", "audit"]);
 const PAGE_HEADLINES = Object.freeze({ resident: residentHeadline, "resident-messages": residentHeadline, "resident-history": residentHeadline, goals: goalsHeadline, goal: goalPageSub, project: projectSettingsHeadline, ...Object.fromEntries(PROJECT_SECTIONS.map(([page]) => [page, projectSectionHeadline])), "project-views": projectViewsHeadline, "project-roadmap": roadmapHeadline, "project-roadmap-item": roadmapItemHeadline, "project-roadmap-update": roadmapUpdateHeadline, council: councilHeadline, overview: (view) => (isFirstRun(view) ? overviewHeadline(view) : homeHeadline(view)), system: systemHeadline, fleet: fleetHeadline, task: taskHeadline, run: runHeadline, host: hostHeadline, });
 
 /**
@@ -679,7 +686,9 @@ const PAGE_LAYOUT = Object.freeze({
   updates: ["p-up-problems", "p-wupc-list", "p-wupc-way", "p-wupc-rest", { cls: "rg-part", items: ["p-wupc-xall", "p-wupc-xhosts", "p-wupc-xhow", "p-wupc-xrecent"] }],
   devices: ["p-wacs-who", { cls: "nt", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wacs-may"] }, { cls: "nt-l", items: ["p-wacs-agents"] }] }, "p-wacs-rest", { cls: "rg-part", items: ["p-dev-invite", "p-wacs-xwho", "p-wacs-xag", "p-dev-this", "p-wacs-xbr", "p-dev-all"] }],
   // The lists first with the form one of them opened beside them, the wide tables the width of the page, and the other forms under them.
-  connections: [{ cls: "wf-stack", items: ["p-connection-problems"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-connections", "p-wce-folders"] }, { cls: "wf-stack", items: ["p-wce-forge"] }] }, { cls: "wf-stack", items: ["p-forges", "p-endpoints"] }, { cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-egress", "p-private-endpoints", "p-mcp", "p-packages"] }, { cls: "wf-stack", items: ["p-wce-endpoint", "p-wce-mcp"] }] }, { cls: "wf-stack", items: ["p-wce-subs", "p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-provider-keys"] }, { cls: "wf-stack", items: ["p-wce-global", "p-wce-file"] }] }],
+  connections: [{ cls: "calm", items: ["p-wcc-look", "p-wcc-subs", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wcc-forge"] }, { cls: "nt-l", items: ["p-wcc-keys"] }] }, "p-wcc-own", "p-wcc-rest", { cls: "rg-part", items: ["p-wcc-forges", "p-wcc-gitlab", "p-wcc-folders", "p-wcc-keyall", "p-wcc-ends", "p-wcc-private", "p-wcc-endform", "p-wcc-egress", "p-wcc-import", "p-wcc-global", "p-wcc-file"] }] }],
+  "connections-subscriptions": [{ cls: "calm", items: ["p-wlgc-each", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wlgc-who"] }, { cls: "nt-l", items: ["p-wlgc-full"] }] }, "p-wlgc-rest", { cls: "rg-part", items: ["p-wlgc-all", "p-wlgc-set", "p-wlgc-next", "p-wlgc-rules", "p-wlgc-shows", "p-wlgc-add", "p-wlgc-credit", "p-wlgc-ends"] }] }],
+  "connections-mcp": [{ cls: "calm", items: ["p-wmcc-need", "p-wmcc-all", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wmcc-how"] }, { cls: "nt-l", items: ["p-wmcc-then"] }] }, "p-wmcc-rest", { cls: "rg-part", items: ["p-wmcc-each", "p-wmcc-add", "p-wmcc-own", "p-wmcc-stops"] }] }],
   // Issue #1709, the WorkProjectSettingsCalm card: what needs a look, then what pi may do beside what it may spend, and what it does not ask
   // again beside every other setting. Each section stands beside the list of them.
   project: [{ cls: "calm", items: ["p-wps-state", "p-wpsc-look", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wpsc-may"] }, { cls: "wf-stack", items: ["p-wpsc-spend"] }] }, { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wpsc-kept"] }, { cls: "wf-stack", items: ["p-wpsc-rest"] }] }] }],
@@ -691,12 +700,13 @@ const PAGE_LAYOUT = Object.freeze({
   "project-secrets": sectionLayout(["p-wpsc-secret"]),
   "project-repositories": sectionLayout(["p-wpsc-repos"]),
   ...SPEND_LAYOUTS,
-  config: [{ cls: "wf-stack", items: ["p-wse-general"] }],
+  // Issue #1717: `settingsLayoutOf` picks the columns, since what is wrong goes first; these are the panels in their usual places.
+  config: settingsLayoutOf(null),
   // The one form a line opened stands on top, where the page is when it opens; the rest of what the lines open is under them.
   "settings-defaults": ["p-wdfc-pick", "p-wdfc-xchange", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wdfc-job"] }, { cls: "nt-l", items: ["p-wdfc-day"] }] }, "p-wdfc-quiet", "p-wdfc-own", "p-wdfc-rest", { cls: "rg-part", items: ["p-wdfc-xall", "p-wdfc-xwin", "p-wdfc-xlim", "p-wdfc-xunset"] }],
   "settings-notifications": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-notify"] }, { cls: "wf-stack", items: ["p-wse-script"] }] }],
   "settings-integrations": [{ cls: "wf-cols", items: [{ cls: "wf-stack", items: ["p-wse-integrations"] }, { cls: "wf-stack", items: ["p-wi2-dialog"] }] }],
-  "settings-credentials": [{ cls: "wf-stack", items: ["p-wcr-relay", "p-wcr-forge", "p-wcr-autos", "p-wcr-log"] }],
+  "settings-credentials": [{ cls: "calm", items: ["p-wcrc-look", "p-wcrc-hold", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wcrc-relay"] }, { cls: "nt-l", items: ["p-wcrc-ended"] }] }, "p-wcrc-rest", { cls: "rg-part", items: ["p-wcrc-autos", "p-wcrc-each", "p-wcrc-forge", "p-wcrc-log"] }] }],
   "settings-backup": [{ cls: "wf-stack", items: ["p-wse-backup"] }],
   audit: ["p-walc-damage", "p-walc-log", "p-walc-whole", "p-walc-rest", { cls: "rg-part", items: ["p-walc-xfilter", "p-walc-xmessage", "p-walc-xtable", "p-walc-xown", "p-walc-xstates"] }],
   secrets: ["p-wscc-look", "p-wscc-all", "p-wscc-how", "p-wscc-rest", { cls: "rg-part", items: ["p-secret-problems", "p-wscc-xall", "p-secret-bundles", "p-wse-try", "p-secret-add", "p-secret-help"] }],
@@ -708,8 +718,8 @@ const PAGE_LAYOUT = Object.freeze({
   // Issue #1710, the WorkAutomationHistoryCalm card: its day and its runs, then what is in line and the rest.
   "trigger-history": HISTORY_LAYOUT,
   "trigger-edit": EDIT_LAYOUT,
-  // Issue #1364: the WorkAssistantPage card's three columns (the conversations, the conversation, then about it), and under them its rules.
-  chat: [{ cls: "as-full", items: ["p-wap-list", "p-wap-chat", { cls: "wf-stack as-side", items: ["p-wap-about", "p-wap-state"] }] }, "p-wap-on", "p-wac-marks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wap-never"] }, { cls: "wf-stack", items: ["p-wap-who"] }] }, "p-wac-all", "p-wap-built"],
+  // Issue #1364: the WorkAssistantCalm card's three columns (the conversations, the conversation, then about it), and under them its rules.
+  chat: chatLayoutOf(null),
   // Issue #1359: the WorkAutomations card's starters: what is applied, the nine, then a starter from outside beside the Assistant's.
   starters: ["p-wau-applied", "p-wau-gallery", { cls: "wf-cols", items: ["p-wau-outside", "p-wau-proposal"] }],
   // Issue #1193: the StarterApply card, the README beside its parts and form.
@@ -938,7 +948,8 @@ const PAGE_PARAMS = Object.freeze({
   locks: ["lock"],
   // Issue #1416: how the refused hosts are grouped, whether every row is drawn, and the list open to change. Never a host.
   network: ["by", "rows", "list"],
-  config: [],
+  // Issue #1717: the words of its own search; a setting's form is on Defaults for every job (`defaultsAddressOf`).
+  config: ["q"],
   // Issue #1362: the machine whose settings are shown, the one form that is open, and what is searched for (#1722).
   "settings-defaults": ["host", "change", "window", "limit", "find"],
   "settings-notifications": ["host", "change"],
@@ -948,6 +959,8 @@ const PAGE_PARAMS = Object.freeze({
   secrets: [],
   // Issue #1293 (PR 4): the host whose settings the Deployment environment card changes (this console's own by default).
   connections: ["host", "forge", "endpoint", "file"],
+  "connections-subscriptions": [],
+  "connections-mcp": [],
   updates: [],
   devices: [],
   project: ["id"],
@@ -1133,6 +1146,11 @@ export function parsePageQuery(name, searchParams) {
       const as = one("as");
       if (as !== null && !AUTOMATION_TASKS_AS.includes(as)) return { refusal: `as must be one of ${AUTOMATION_TASKS_AS.join(", ")}` };
       return { query: Object.freeze({ index: Number(index), ...(show === null || show === "open" ? {} : { show }), ...(as === null || as === "lanes" ? {} : { as }) }) };
+    }
+    case "config": {
+      const q = one("q")?.trim() ?? "";
+      if ([...q].length > SEARCH_MAX) return { refusal: `q must be at most ${SEARCH_MAX} characters` };
+      return { query: Object.freeze(q === "" ? {} : { q }) };
     }
     // Issue #1362: the machine, and the one form that is open: a setting by its key, or a window or limit by its row (from 1) or "add".
     case "settings-defaults":
@@ -1794,7 +1812,7 @@ export function pageQueryString(name, query) {
     p.set("name", q.name);
     if (q.log) p.set("log", q.log);
     if (Number.isSafeInteger(q.segment)) p.set("segment", String(q.segment));
-  } else if (["fleet", "locks", "network", "settings-defaults", "settings-notifications", "settings-integrations"].includes(name)) {
+  } else if (["fleet", "locks", "network", "config", "settings-defaults", "settings-notifications", "settings-integrations"].includes(name)) {
     for (const k of PAGE_PARAMS[name]) if (typeof q[k] === "string" && q[k] !== "") p.set(k, q[k]);
   } else if ((MACHINE_PAGES.includes(name) || name === "host-add" || name === "venues" || RESIDENT_PAGES.includes(name) || name === "starter") && q.name) p.set("name", q.name);
   else if (["run", ...PROJECT_SETTINGS_PAGES, "project-home", "project-runs", "projects-lists", "fault"].includes(name) && q.id) { p.set("id", q.id); if (q.give) p.set("give", q.give); }
@@ -2016,7 +2034,8 @@ export const PAGE_READS = Object.freeze({
   // Issue #1394: the named locks, with the hosts and running jobs the snapshot reads and the waiting rows' give-up times.
   locks: ["snapshot", "waiting", "locks", "workTitles"],
   network: ["snapshot", "network"],
-  config: ["snapshot", "connections", "machineSettings"],
+  // Issue #1717: with what keeps the deployment safe. The people and the log are read for an operator alone (`devices`, `auditRead`).
+  config: ["snapshot", "connections", "machineSettings", "secrets", "devices", "updates", "audit"],
   "settings-defaults": ["snapshot", "connections", "machineSettings"],
   "settings-notifications": ["snapshot", "connections", "machineSettings"],
   "settings-integrations": ["snapshot", "connections"],
@@ -2024,6 +2043,9 @@ export const PAGE_READS = Object.freeze({
   "settings-backup": ["snapshot", "updates"],
   secrets: ["snapshot", "secrets", "machineSettings"],
   connections: ["snapshot", "connections", "setup", "machineSettings"],
+  // Issue #1717: with the jobs in line, for the ones that wait for a login, and an operator's titles of them.
+  "connections-subscriptions": ["snapshot", "waiting", "workTitles", "connections"],
+  "connections-mcp": ["snapshot", "connections"],
   // Issue #1324: and the starters, for a row of one applied here whose copy this release changed.
   updates: ["snapshot", "updates", "starters"],
   devices: ["devices", "parkedCount", "connections", "machineSettings"],
@@ -2533,7 +2555,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Whatever that says, no target is known, so the cards and the pill go by this mark and never by the words.
     if (data.sandboxHosts === null) data.sandboxHostsUnread = true;
   }
-    if ((["settings-defaults", "trigger-add", "automation"].includes(name) || onTrigger) && typeof deps.configLocations === "function") data.configLocations = deps.configLocations();
+    if ((["config", "settings-defaults", "trigger-add", "automation"].includes(name) || onTrigger) && typeof deps.configLocations === "function") data.configLocations = deps.configLocations();
   // The by-id lookups' one question for this load (see above): the hub's, or this request's, read before any of them.
   // Asked only on the two pages that look a job up by its id (issue #988): no other page's load calls the reader before
   // its reads start, so nothing can end an Insights page's load between the start of its assembly above and the reads.
@@ -2547,15 +2569,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   }
   // Issue #1293: the host requests this console saw a host apply lately, for the fleet and host pages' "asked" lines.
   // Issue #1293 (PR 6): Connections too, for an import asked whose staging has not shown yet.
-  if (["fleet", "jobs", "host", "host-disk", "host-settings", "host-retire", "connections"].includes(name) && typeof deps.hostAsks === "function") {
+  if (["fleet", "jobs", "host", "host-disk", "host-settings", "host-retire", "connections", "connections-subscriptions"].includes(name) && typeof deps.hostAsks === "function") {
     try { data.hostAsks = deps.hostAsks(); }
     catch { data.hostAsks = []; }
   }
   // Issue #1293, PR 8: this console's own release, for a host's Upgrade on these pages and a newer-release wait's lever.
   // Issue #1356: and the System page, whose In line offers a host's upgrade where a job waits for one.
-  if (["overview", "system", "fleet", "jobs", "host", "host-disk", "host-settings", "host-add", "run", "connections", "updates"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
+  if (["overview", "system", "fleet", "jobs", "host", "host-disk", "host-settings", "host-add", "run", "connections", "connections-subscriptions", "updates"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
-  if (["run", "resident-new", "config", "settings-defaults", "settings-notifications", "connections"].includes(name) && typeof deps.selfHost === "function") {
+  if (["run", "resident-new", "config", "settings-defaults", "settings-notifications", "connections", "connections-subscriptions", "connections-mcp"].includes(name) && typeof deps.selfHost === "function") {
     try { data.selfHost = deps.selfHost(); }
     catch { data.selfHost = null; }
   }
@@ -2906,7 +2928,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
         try { data.bundleTries = (data.snapshot?.hostBudgets ?? []).flatMap((h) => ids.map((bundle) => { const got = deps.machineAnswer("bundle-try", h?.name, bundle); return got === null ? null : { host: h.name, bundle, at: got.at, shown: got.shown }; })).filter((t) => t !== null); } catch { data.bundleTries = []; }
       }
       if (name === "connections") try { data.globalFiles = deps.machineAnswer("global-files", q.host ?? data.snapshot?.doctorSelf ?? data.selfHost); } catch { data.globalFiles = null; }
-      if (name === "settings-notifications" || name === "connections") data.machineAnswers = Object.fromEntries((data.snapshot?.hostBudgets ?? []).map((h) => [h?.name, typeof h?.name === "string" ? of(h.name) : null]).filter(([, got]) => got !== null));
+      if (["config", "settings-notifications", "connections"].includes(name)) data.machineAnswers = Object.fromEntries((data.snapshot?.hostBudgets ?? []).map((h) => [h?.name, typeof h?.name === "string" ? of(h.name) : null]).filter(([, got]) => got !== null));
     }
   };
   const connectionsRead = async () => {
@@ -3740,7 +3762,18 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     data.peopleSeenWhole = doings?.whole === true;
     data.settingsToday = doings?.settingsToday ?? null;
   };
+  // Issue #1717: which of the deployment's two notify switches is off, on Settings and Notifications. An agent's read holds none of it.
+  const notifySwitchRead = async () => {
+    if (!["config", "settings-notifications"].includes(name) || who?.role === "agent" || who?.chat === true || typeof deps.fleet?.notifySwitch?.read !== "function") return;
+    try { const got = await drawn(() => deps.fleet.notifySwitch.read()); data.notifySwitch = got === null || got === undefined || got.unread === true ? null : got; } catch { data.notifySwitch = null; }
+  };
   const auditRead = async () => {
+    // Settings says how many changes people made this week and whether the chain holds, to an operator alone, as the log's own page is.
+    if (name === "config") {
+      if (who?.role !== "operator" || who?.chat === true) return;
+      try { data.audit = await drawn(() => readAuditAll({ ...auditSources(deps, now), query: { whose: "people", action: "write" }, perPage: AUDIT_PER_PAGE })); } catch { data.audit = null; }
+      return;
+    }
     if (reads.includes("audit")) {
       try {
         const from = auditSources(deps, now);
@@ -4035,7 +4068,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.chat === true || name === "runs" || !reads.includes("workTitles") || !data.snapshot || typeof deps.fleet?.workTitles !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
     // A project's Overview names the tasks of what waits (`needsHere`); its roadmap's have a read of their own.
-    const named = name === "timeline" ? hoursItems(data).map((item) => ({ item })) : name === "project-home" ? [] : name === "trigger" ? automationAsks().items.map((item) => ({ item })) : ["system", "fleet", "jobs", "locks", "host"].includes(name) ? fleetItems(data.snapshot).map((item) => ({ item })) : searching ? allCards(data.snapshot) : name === "parked" ? [] : cardsToRead(data.snapshot, boardQuery);
+    const named = name === "timeline" ? hoursItems(data).map((item) => ({ item })) : name === "project-home" ? [] : name === "trigger" ? automationAsks().items.map((item) => ({ item })) : ["system", "fleet", "jobs", "locks", "host", "connections-subscriptions"].includes(name) ? fleetItems(data.snapshot).map((item) => ({ item })) : searching ? allCards(data.snapshot) : name === "parked" ? [] : cardsToRead(data.snapshot, boardQuery);
     const items = [...new Set([...named.map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : []), ...(searching ? [] : needsHere()?.items ?? [])])];
     if (items.length > 0) data.workTitles = await askedOr(() => titlesInParts(deps.fleet, items), { unreachable: true });
   };
@@ -4741,7 +4774,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   await together([
     councilsRead, watchRead, dispatchersRead, answererRead, suggestionsRead, gatewayRead, sandboxesRead, pausedSandboxesRead, sandboxRunRead, hostLoadsRead, intakeRead, zeroTouchRead, outcomesRead, questionGroupsRead, ...(name === "runs" ? [runsLinesRead] : [snapshotReads, runsPageRead]),
     updatesRead, fireCheckRead, mergeStopRead, editorRead, hostHistoryRead, hostProbesRead, machineRead, fleetChangeReads, hostCapacityRead, locksRead, networkRead, projectRefusedRead, refusalsRead, subscriptionsRead, windowRead, recordReads,
-    transcriptRead, inboxRead, insightsRead, auditRead, agentWritesRead, doingsRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
+    transcriptRead, inboxRead, insightsRead, auditRead, agentWritesRead, doingsRead, notifySwitchRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
   await councilWentRead();
   await loginNamesRead();
@@ -4753,7 +4786,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1359: what applies on an automation's Overview is already the agent's (`appliesForRole`), the same view
   // `dispatch_automation` hands an agent, so it is kept whole beside the copy, which keeps only the names it knows; and which of
   // the runs and tasks it names are this automation's, judged here over the records the copy does not keep (`automationRunsOf`).
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "outcomes" ? { week: data.week } : {}), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(["host", "host-disk"].includes(name) && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(Object.hasOwn(data, "models") ? { models: modelsForAgent(data.models) } : {}), ...(data.outcomes ? { outcomes: data.outcomes } : {}), ...(name === "run" && Object.hasOwn(data, "outcome") ? { outcome: data.outcome, outcomeShort: data.outcomeShort } : {}), ...(data.delivered ? { delivered: data.delivered } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(name === "connections" ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "outcomes" ? { week: data.week } : {}), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(["host", "host-disk"].includes(name) && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(Object.hasOwn(data, "models") ? { models: modelsForAgent(data.models) } : {}), ...(data.outcomes ? { outcomes: data.outcomes } : {}), ...(name === "run" && Object.hasOwn(data, "outcome") ? { outcome: data.outcome, outcomeShort: data.outcomeShort } : {}), ...(data.delivered ? { delivered: data.delivered } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(["connections", "connections-subscriptions"].includes(name) ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** The pages an agent's token reads whose figures its copy holds only in part, and the line that says so on each (issue #1361). */
@@ -5059,10 +5092,10 @@ export async function renderPage(name, ctx) {
   // Issue #1360: a run's crumbs and title change as it ends, so they are panels too; the title holds its short link while it runs (#882).
   const headParts = name === "run" ? { crumbs: sections.get("p-wr-crumbs"), titled: sections.get("p-wr-title"), end: headEnd } : {};
   // Issue #1707: New task draws its form around its live panels, which the stream alone swaps.
-  const inner = name === "task-new" ? newTaskPage(viewOf(name, ctx), sections.get("p-wntc-steps"), sections.get("p-wntc-drafts")) : Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(viewOf(name, ctx)) : name === "zero-touch" ? zeroTouchLayout(zeroTouchStateOf(viewOf(name, ctx))) : name === "sandboxes" ? sandboxesLayout(ctx?.query) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "automation" ? automationsLayout(viewOf(name, ctx)) : name === "trigger-add" ? newLayoutOf(viewOf(name, ctx)) : name === "trigger" ? automationLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "project-council" && councilNotesLead(viewOf(name, ctx)) ? sectionLayout(COUNCIL_NOTES_FIRST_ITEMS) : name === "project-roadmap" ? roadmapLayoutOf(viewOf(name, ctx)) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
+  const inner = name === "task-new" ? newTaskPage(viewOf(name, ctx), sections.get("p-wntc-steps"), sections.get("p-wntc-drafts")) : Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(viewOf(name, ctx)) : name === "config" ? settingsLayoutOf(viewOf(name, ctx)) : name === "chat" ? chatLayoutOf(viewOf(name, ctx)) : name === "zero-touch" ? zeroTouchLayout(zeroTouchStateOf(viewOf(name, ctx))) : name === "sandboxes" ? sandboxesLayout(ctx?.query) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "automation" ? automationsLayout(viewOf(name, ctx)) : name === "trigger-add" ? newLayoutOf(viewOf(name, ctx)) : name === "trigger" ? automationLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "project-council" && councilNotesLead(viewOf(name, ctx)) ? sectionLayout(COUNCIL_NOTES_FIRST_ITEMS) : name === "project-roadmap" ? roadmapLayoutOf(viewOf(name, ctx)) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "trigger-check" ? eventCheckHead() : name === "automation-map" ? mapHead() : null;
-  const configOptions = name === "fault" ? faultHead(viewOf(name, ctx)) : name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title } : name === "connections" ? { title: "Settings", crumb: SETTINGS_CRUMBS.connections, description: connectionsDescription() } : SETTINGS_CALM.includes(name) ? { description: name === "settings-defaults" ? DEFAULTS_WORDS.sub : null } : name === "chat" ? { description: "Ask what is going on, or say what you want done." } : name === "project" ? { title: "Settings" } : name === "goals" ? { end: goalsHeadEnd(viewOf(name, ctx)) } : name === "goal" ? { title: goalPageTitle(viewOf(name, ctx)), end: goalPageEnd(viewOf(name, ctx)) } : name === "projects" ? { description: PROJECTS_WORDS.sub, end: projectsHeadEnd(viewOf(name, ctx)) } : name === "project-home" ? { title: projectHomeTitle(viewOf(name, ctx)) } : name === "project-views" ? { title: projectViewsTitle(viewOf(name, ctx)), crumb: projectViewsCrumb(viewOf(name, ctx)), end: projectViewsEnd(viewOf(name, ctx)) } : name === "project-knowledge" ? { title: projectKnowledgeTitle(viewOf(name, ctx)) } : name === "project-progress" ? { title: projectProgressTitle(viewOf(name, ctx)) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: `Skills of ${ctx?.query?.id ?? "a project"}` } : name === "project-roadmap" ? { title: roadmapTitle(viewOf(name, ctx)), end: roadmapHeadEnd(viewOf(name, ctx)) } : name === "project-roadmap-item" ? { title: roadmapItemTitle(viewOf(name, ctx)), crumb: roadmapItemCrumb(viewOf(name, ctx)), end: roadmapItemHeadEnd(viewOf(name, ctx)) } : name === "project-roadmap-update" ? { title: roadmapUpdateTitle(viewOf(name, ctx)), crumb: roadmapUpdateCrumb(viewOf(name, ctx)), end: roadmapUpdateHeadEnd(viewOf(name, ctx)) } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects-lists" ? { title: LISTS_WORDS.title, description: LISTS_WORDS.sub, crumb: listsCrumb(viewOf(name, ctx)) ?? PAGES[name].title } : name === "projects-timeline" ? { title: TIMELINE_WORDS.title, crumb: PAGES[name].title, description: TIMELINE_WORDS.sub } : name === "automation" ? { title: "Automations", ...(canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? { description: noChangeText(viewOf(name, ctx)) } : {}), end: automationsTitleEnd(viewOf(name, ctx)) } : null;
+  const configOptions = name === "fault" ? faultHead(viewOf(name, ctx)) : name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title } : SETTINGS_CALM.includes(name) ? { description: name === "settings-defaults" ? DEFAULTS_WORDS.sub : null, end: name === "connections-mcp" ? mcpHeadEnd(viewOf(name, ctx)) : name === "connections-subscriptions" ? loginsHeadEnd(viewOf(name, ctx)) : null } : name === "chat" ? { title: "Ask pi", description: null } : name === "project" ? { title: "Settings" } : name === "goals" ? { end: goalsHeadEnd(viewOf(name, ctx)) } : name === "goal" ? { title: goalPageTitle(viewOf(name, ctx)), end: goalPageEnd(viewOf(name, ctx)) } : name === "projects" ? { description: PROJECTS_WORDS.sub, end: projectsHeadEnd(viewOf(name, ctx)) } : name === "project-home" ? { title: projectHomeTitle(viewOf(name, ctx)) } : name === "project-views" ? { title: projectViewsTitle(viewOf(name, ctx)), crumb: projectViewsCrumb(viewOf(name, ctx)), end: projectViewsEnd(viewOf(name, ctx)) } : name === "project-knowledge" ? { title: projectKnowledgeTitle(viewOf(name, ctx)) } : name === "project-progress" ? { title: projectProgressTitle(viewOf(name, ctx)) } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: `Skills of ${ctx?.query?.id ?? "a project"}` } : name === "project-roadmap" ? { title: roadmapTitle(viewOf(name, ctx)), end: roadmapHeadEnd(viewOf(name, ctx)) } : name === "project-roadmap-item" ? { title: roadmapItemTitle(viewOf(name, ctx)), crumb: roadmapItemCrumb(viewOf(name, ctx)), end: roadmapItemHeadEnd(viewOf(name, ctx)) } : name === "project-roadmap-update" ? { title: roadmapUpdateTitle(viewOf(name, ctx)), crumb: roadmapUpdateCrumb(viewOf(name, ctx)), end: roadmapUpdateHeadEnd(viewOf(name, ctx)) } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects-lists" ? { title: LISTS_WORDS.title, description: LISTS_WORDS.sub, crumb: listsCrumb(viewOf(name, ctx)) ?? PAGES[name].title } : name === "projects-timeline" ? { title: TIMELINE_WORDS.title, crumb: PAGES[name].title, description: TIMELINE_WORDS.sub } : name === "automation" ? { title: "Automations", ...(canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? { description: noChangeText(viewOf(name, ctx)) } : {}), end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1711: a rule's board and a dispatcher are pages under Watch, each by its own name.
   const watchOptions = name === "watch" ? { title: WATCH_PAGE_WORDS.title } : name === "watch-board" ? watchBoardHead(viewOf(name, ctx)) : name === "dispatchers" ? dispatcherHead(viewOf(name, ctx)) : null;
   const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? isFirstRun(viewOf(name, ctx)) ? { greeting: `Welcome${typeof ctx?.session?.name === "string" && ctx.session.name !== "" ? `, ${ctx.session.name}` : ""}`, description: FIRST_RUN_WORDS.sub } : { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "models" ? { description: "Which models draw the work, who uses them, and what is left of what you pay for." } : name === "models-all" ? { description: "Every pool, model, role and wait, with all its numbers." } : name === "model-pool" ? poolHead(viewOf(name, ctx)) : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? SANDBOX_WORDS.subChoose : null, end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<div class="wf-head__end"><a class="btn btn--sm" href="/runs/sandboxes#p-wsbc-fresh">New sandbox</a></div>` } : PAGES[name].section === "settings" ? { title: "Settings", ...(name === "config" ? {} : { crumb: PAGES[name].title }), description: name === "settings-notifications" ? SETTINGS_WORDS.notifySub : name === "settings-integrations" ? "Known outside tools, added in one Confirm." : name === "settings-backup" ? "A copy of what this deployment keeps, and how to put one back." : name === "settings-credentials" ? "What a job holds while it runs, and when it stops holding it." : SETTINGS_WORDS.sub } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : FLEET_VIEWS.includes(name) ? { end: headEnd } : name === "host" ? { end: headEnd } : name === "host-disk" ? { title: `Disk of ${ctx?.query?.name ?? "the machine"}` } : name === "host-settings" ? {} : name === "host-retire" ? { title: `Rename or retire ${ctx?.query?.name ?? "a machine"}`, crumb: ctx?.query?.name ?? "Machine" } : name === "host-add" ? { description: "Four steps. Only the second is typed on the new machine, because pi-dispatch is not on it yet." } : name === "upgrade" ? { title: upgradeTitle(viewOf(name, ctx)), end: upgradeHeadEnd() } : name === "residents" ? { description: "Services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentHeadline(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, end: artifactTitleEnd(viewOf(name, ctx)) } : {});

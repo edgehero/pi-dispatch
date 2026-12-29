@@ -1,5 +1,5 @@
 /**
- * Settings > What jobs hold (issue #1311, the WorkCredentials card): what a job has in hand while it runs, and when that stops. The model
+ * Settings > What jobs hold (issue #1311), the parts behind the page's own answer (credentials-front.mjs): what a job has in hand while it runs, and when that stops. The model
  * relay on each machine, the forge tokens of the newest runs and how each ended, what the jobs of each automation would hold now, and
  * the tokens that ended in the last day.
  *
@@ -11,22 +11,24 @@ import { recordedCredentials } from "@edgehero/pi-dispatch/job-credentials-recor
 import { venueCustody } from "../../read-model.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { forgeTokenEndText, forgeTokenOwnerText } from "../credential-words.mjs";
-import { jobsHold } from "../held-by-jobs.mjs";
+import { jobsHold, machinesInPart, nobodyRuns, relayCarries, relayHasKey, relayKeysHeld, relayWaits } from "../held-by-jobs.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { count, deploymentUnread, hostsUnread, mirrorUnread, plural, runLink, timeHtml, usdText } from "./common.mjs";
 import { automationNamed } from "./network-parts.mjs";
-import { WHAT_IT_IS, hostHref, list, note, tableOf } from "./fleet-parts.mjs";
+import { WHAT_IT_IS, filesRead, hostHref, list, note, tableOf } from "./fleet-parts.mjs";
 import { says } from "./machine-parts.mjs";
 
-const DAY_MS = 24 * 3_600_000;
+export const DAY_MS = 24 * 3_600_000;
 const FORGE_ROWS = 12;
 
 export const CREDENTIALS_WORDS = Object.freeze({
   relay: "A job with an API key holds a token of its own for the relay on its machine, good while the job runs. The key stays on the machine.",
-  relaySome: "On a machine whose relay is set up, a job with an API key holds a token of its own for it, good while the job runs. The key stays on the machine.",
-  relayNone: "The model relay is not used on any machine, so a job with an API key holds the key itself. With the relay it gets a token of its own instead, and that ends with the job.",
+  relaySome: "Where a machine's relay passes the key on, a job with an API key holds a token of its own for it, good while the job runs. The key stays on the machine.",
+  relayNone: "No job here asks a model relay, so one with an API key holds the key itself. For a provider it serves, a relay gives the job a token of its own instead, which ends with the job.",
+  inPart: "Not every machine could be read, so a job may hold something else on one that is not here.",
+  relayOld: "Whether a job asks a model relay is not known: the workers are too old to say.",
   boxed: "Every machine here runs its jobs on OpenShell. A job with an API key holds a placeholder there, which OpenShell swaps for the key outside the sandbox.",
   lease: "the job holds a short-lived access token that the machine renews. The sign-in stays on the machine",
   stays: "the key is in the job, and its run says so",
@@ -37,21 +39,26 @@ export const CREDENTIALS_WORDS = Object.freeze({
   noAutomations: "No automation yet.",
   unread: "The machines could not be read, so what their jobs hold is not known. The next refresh tries again.",
   noMachine: "No machine is running, so none says what its jobs hold.",
+  noneRead: "No machine could be read, so what their jobs hold is not known.",
   short: "Not every run of this day could be read, so there may be more.",
   runsUnread: "The run history could not be read, so which tokens ended is not known.",
 });
 
 const RELAY_STATE = Object.freeze({
-  off: "off on this machine", "no-policy": "not used: its network policy is off, or it runs its jobs elsewhere than on Docker or Podman", "not-set-up": "not set up: its jobs hold the key", unasked: "not asked yet",
+  off: "off on this machine", "no-policy": "not used: its network policy is off, or it runs its jobs elsewhere than on Docker or Podman", "not-set-up": "not set up", unasked: "not asked yet",
   down: "does not answer", other: "something else answers on its port",
 });
-/** What a machine's relay does now, in words. `up` says its release, which stays behind where an upgrade did not restart it. */
-export function relayStateText(relay) {
+/** Whether a job can run on OpenShell here, on a machine of its own or beside another venue: there it holds no key and waits for no relay. */
+export function someOnShell(hosts) { return hosts.some((h) => list(h?.backends?.blessed).some((venue) => venueCustody(venue) === "layer")); }
+/** The exception to "its jobs hold the key" and "its jobs wait" on a machine that also runs jobs on OpenShell. */
+export function butShell(host) { return someOnShell([host]) ? ", but not on OpenShell" : ""; }
+/** What a machine's relay does now, in words. `up` says its release, which stays behind where an upgrade did not restart it. `host` is the machine, for its venues. */
+export function relayStateText(relay, host = null) {
   if (relay === null || relay === undefined) return "not published: its worker is of an earlier release";
-  if (relay.state === "up") return `answers${relay.release === null ? "" : `, ${relay.release}`}`;
-  // With subscriptions alone, or endpoints that take no key, there is none to hold.
-  if (relay.state === "not-set-up" && !Object.values(relay.providers ?? {}).some((how) => !["subscription", "no-key"].includes(how))) return "not set up: it has no key to give a job";
-  return `${RELAY_STATE[relay.state]}${["down", "other"].includes(relay.state) ? (relay.due ? ", so jobs wait" : ", so its jobs hold the key") : ""}`;
+  if (relay.state === "up") return `answers${(relay.release ?? null) === null ? "" : `, ${relay.release}`}`;
+  if (!["down", "other", "not-set-up"].includes(relay.state)) return RELAY_STATE[relay.state];
+  const then = relayKeysHeld(relay) ? (relay.due && relay.state !== "not-set-up" ? "a job that asks it waits" : `a job that needs a key holds it itself${butShell(host)}`) : relayWaits(relay) ? `jobs wait${butShell(host)}` : relayHasKey(relay) ? `its jobs hold the key${butShell(host)}` : null;
+  return `${RELAY_STATE[relay.state]}${relay.state === "not-set-up" ? `: ${then ?? "it has no key to give a job"}` : then === null ? ", and it has no key to give a job" : `, so ${then}`}`;
 }
 /** Whether it only counts or keeps to the cap too, and how far it is from that. */
 export function relayModeText(relay, wanted = 50) {
@@ -59,22 +66,27 @@ export function relayModeText(relay, wanted = 50) {
   if (relay.mode === "enforce") return "counts, and keeps each job to its cap";
   return relay.setting === "count" ? "counts only" : `counts; ${relay.runs} of ${wanted} jobs in a row agreed with pi's own count`;
 }
-const bad = (relay) => ["down", "other"].includes(relay?.state) && relay.due;
+export const relayBad = (relay) => ["down", "other"].includes(relay?.state) && (relayKeysHeld(relay) ? relay.due === true : relayWaits(relay));
+
+/** Why no machine is here: none runs, or none of them could be read. */
+export const noMachineWords = (view) => (machinesInPart(view.data?.snapshot) ? CREDENTIALS_WORDS.noneRead : CREDENTIALS_WORDS.noMachine);
 
 export function credentialsRelay(view) {
   const hosts = list(view.data?.snapshot?.hostBudgets).filter((h) => typeof h?.name === "string");
-  const stays = [...new Set(hosts.flatMap((h) => Object.entries(h.modelRelay?.providers ?? {}).filter(([, how]) => !["relay", "subscription"].includes(how)).map(([name]) => name)))].sort();
-  const rows = hosts.map((h) => [bad(h.modelRelay) ? ui.mark("fix") : ui.mark(), html`<a class="link" href="${hostHref(h.name)}">${h.name}</a>`, relayStateText(h.modelRelay), relayModeText(h.modelRelay), h.modelRelay ? count(h.modelRelay.jobs) : ""]);
-  // Set up is a relay that answers, or one its jobs wait for: on any other machine the key is in the job.
-  const used = hosts.filter(({ modelRelay: r }) => r && (r.state === "up" || (["down", "other", "unasked"].includes(r.state) && r.due))).length;
   // On OpenShell alone no job holds a key, with a relay or without.
   const open = hosts.filter(({ backends }) => !(list(backends?.blessed).length > 0 && backends.blessed.every((venue) => venueCustody(venue) === "layer")));
-  const none = open.length > 0 && used === 0, boxed = hosts.length > 0 && open.length === 0;
+  const stays = [...new Set(open.flatMap((h) => Object.entries(h.modelRelay?.providers ?? {}).filter(([, how]) => !["relay", "subscription", "no-key"].includes(how)).map(([name]) => name)))].sort();
+  const rows = hosts.map((h) => [relayBad(h.modelRelay) ? ui.mark("fix") : ui.mark(), html`<a class="link" href="${hostHref(h.name)}">${h.name}</a>`, relayStateText(h.modelRelay, h), relayModeText(h.modelRelay), h.modelRelay ? count(h.modelRelay.jobs) : ""]);
+  // A relay whose key a job asks for: one that answers, or that its jobs wait for. On any other machine the key is in the job.
+  const used = open.filter(({ modelRelay: r }) => (r?.state === "up" && relayCarries(r)) || relayWaits(r)).length;
+  // Said only where every machine says it: an older worker does not, and an agent's copy leaves the keys out.
+  const silent = open.filter((h) => (h.modelRelay ?? null) === null).length, held = open.some((h) => relayKeysHeld(h.modelRelay));
+  const none = open.length > 0 && used === 0 && silent === 0 && !held, boxed = hosts.length > 0 && open.length === 0;
   return wfCard({
-    title: none ? "Model keys are in the jobs" : "Model keys stay on the machines",
-    body: html`<p class="wf-say">${boxed ? CREDENTIALS_WORDS.boxed : none ? CREDENTIALS_WORDS.relayNone : used === hosts.length && used > 0 ? CREDENTIALS_WORDS.relay : CREDENTIALS_WORDS.relaySome}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], ...(boxed ? [] : [[stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
+    title: "Each relay",
+    body: html`<p class="wf-say">${boxed ? CREDENTIALS_WORDS.boxed : none ? CREDENTIALS_WORDS.relayNone : open.length > 0 && silent === open.length ? CREDENTIALS_WORDS.relayOld : used === hosts.length && used > 0 ? CREDENTIALS_WORDS.relay : CREDENTIALS_WORDS.relaySome}${open.length > 0 && someOnShell(hosts) ? " A job on OpenShell holds a placeholder instead." : null}</p>${props([["A subscription", CREDENTIALS_WORDS.lease], ...(boxed ? [] : [[stays.length === 0 ? "A provider the relay does not serve" : stays.join(", "), CREDENTIALS_WORDS.stays]])])}${deploymentUnread(view) || hostsUnread(view.data?.snapshot ?? null)
       ? says("attention", ui.mark("fix"), CREDENTIALS_WORDS.unread)
-      : hosts.length === 0 ? note(CREDENTIALS_WORDS.noMachine) : tableOf("The model relay on each machine", [{ name: WHAT_IT_IS }, "Machine", "Relay", "What it does", { words: "Jobs using it", num: true }], rows, { stack: true })}`,
+      : hosts.length === 0 ? note(noMachineWords(view)) : tableOf("The model relay on each machine", [{ name: WHAT_IT_IS }, "Machine", "Relay", "What it does", { words: "Jobs using it", num: true }], rows, { stack: true })}${machinesInPart(view.data?.snapshot) ? note(CREDENTIALS_WORDS.inPart) : null}`,
   });
 }
 
@@ -82,7 +94,7 @@ export function credentialsRelay(view) {
  * The records this page reads, newest first, with what each held; null where the history was not read. `short`: runs of the last day may
  * be missing, since another machine's were not read or the records reach less far back, so a count of them is a floor.
  */
-function recordsOf(view) {
+export function recordsOf(view) {
   const s = view.data?.snapshot;
   const all = s?.recordDetails instanceof Map ? [...s.recordDetails.values()] : Array.isArray(s?.runs) ? s.runs : null;
   const missing = mirrorUnread(s?.runMirror) || !(s?.recordDetails instanceof Map);
@@ -100,22 +112,22 @@ export function credentialsForge(view) {
     .map(({ r, held, at }) => [runLink(r.jobId), r.target ?? "", forgeTokenOwnerText(held.forge), html`${forgeTokenEndText(held.forge, r.forgeTokenEnd)}${at > 0 ? html` <small class="muted">${timeHtml(at, view.now)}</small>` : null}`]);
   const rows = [...live, ...ended].slice(0, FORGE_ROWS);
   return wfCard({
-    title: "Forge tokens",
+    title: "Each token",
     body: html`${rows.length === 0 ? note(records === null ? CREDENTIALS_WORDS.runsUnread : CREDENTIALS_WORDS.noRuns) : tableOf("Forge tokens of the newest runs", ["Attempt", "For", "Whose", "Ends"], rows, { stack: true })}${note(CREDENTIALS_WORDS.forge)}${note(CREDENTIALS_WORDS.goesOn)}`,
   });
 }
 
 export function credentialsAutomations(view) {
-  const triggers = view.data?.snapshot?.triggers;
-  const all = Array.isArray(triggers?.triggers) && !triggers.unreadable ? triggers.triggers : null;
-  if (all === null) return wfCard({ title: "What each automation's jobs hold", body: note("The triggers file could not be read.") });
+  const files = filesRead(view), triggers = files?.triggers;
+  const all = triggers?.missing || triggers?.unset ? [] : Array.isArray(triggers?.triggers) && !triggers.unreadable ? triggers.triggers : null;
+  if (all === null) return wfCard({ title: "Every automation", body: note("The triggers file could not be read.") });
   const rows = all.map((t, i) => {
     const index = Number.isSafeInteger(t?.index) ? t.index : i;
-    const holds = jobsHold({ ...t, index }, view.data.snapshot);
-    const unknown = "not known: no live machine would run it";
+    const holds = jobsHold({ ...t, index }, files);
+    const unknown = `not known: ${nobodyRuns(files)}`;
     return [html`<a class="link" href="${hrefOf("trigger", { index })}">${automationNamed(view, { ...t, index })}</a>${t.off === true ? html` <small class="muted">off</small>` : null}`, holds.model ?? unknown, holds.forge ?? unknown, holds.secrets];
   });
-  return wfCard({ title: "What each automation's jobs hold", body: html`${rows.length === 0 ? note(CREDENTIALS_WORDS.noAutomations) : html`${tableOf("What each automation's jobs hold", ["Automation", "Model", "Forge", "Secrets"], rows, { stack: true })}${note(CREDENTIALS_WORDS.autos)}`}` });
+  return wfCard({ title: "Every automation", body: html`${rows.length === 0 ? note(CREDENTIALS_WORDS.noAutomations) : html`${tableOf("What each automation's jobs hold", ["Automation", "Model", "Forge", "Secrets"], rows, { stack: true })}${note(CREDENTIALS_WORDS.autos)}${machinesInPart(files) ? note(CREDENTIALS_WORDS.inPart) : null}`}` });
 }
 
 export function credentialsLog(view) {

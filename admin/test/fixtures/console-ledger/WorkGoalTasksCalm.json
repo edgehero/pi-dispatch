@@ -140,7 +140,7 @@
   {
    "el": "p-wgn-chat",
    "kind": "panel",
-   "as": "p-wap-chat",
+   "as": "p-wapc-chat",
    "status": "new",
    "source": "admin/src/goal-view.mjs#planCardOf",
    "golden": [

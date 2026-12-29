@@ -47,8 +47,9 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1362: Settings, its pages and forms, sign-in and the pages around it, which took the cards of the old Configuration, Secrets,
   // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage; and #1323's one Confirm for an integration.
-  WorkCredentials: 1311,
-  WorkSettings: 1362, WorkConnectionsEdit: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
+  // Issue #1717: Settings, Connections, what jobs hold and Ask pi, calm, which took the cards of #1362, #1311, #1264, #1605 and #1364.
+  WorkSettingsCalm: 1717, WorkConnectionsCalm: 1717, WorkLoginsCalm: 1717, WorkMcpSignInCalm: 1717, WorkCredentialsCalm: 1717, WorkAssistantCalm: 1717,
+  WorkSignIn: 1362, WorkIntegrations: 1362,
   // Issue #1714: System and Fleet's pages, calm, which took the cards of #1360, #1361 and #1416.
   WorkSystemCalm: 1714, WorkFleetCalm: 1714, WorkJobsCalm: 1714, WorkLocksCalm: 1714, WorkVenuesCalm: 1714, WorkNetworkCalm: 1714,
   // Issue #1715: a machine's own pages, calm, which took the cards of #1361 and #1422, its disk on a page of its own.
@@ -87,12 +88,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1581: main after a merge, on a project's page, a task's and its own setup.
   WorkAfterMerge: 1581,
   // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.
-  WorkAssistant: 1364, WorkAssistantPage: 1364, WorkAssistantChanges: 1364,
+  WorkAssistant: 1364, WorkAssistantChanges: 1364,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
-  // Issue #1264: the sign-in to an MCP server that takes only OAuth, on today's Connections page and an automation's Edit tab.
-  WorkMcpSignIn: 1264,
-  // Issues #1605 and #1606: the logins and the credit a plan includes, on Connections and an automation's Edit tab; the rest is the round's next part.
-  WorkLogins: 1605, WorkPlanCredit: 1606,
+  // Issue #1606: the credit a plan includes, on Connections, Spend and an automation's Edit tab.
+  WorkPlanCredit: 1606,
   // Issue #1674: the Roadmap tab by goal, the WorkRoadmapCalm card, which took the place of the card of #1363 and accounts for its other parts.
   WorkRoadmapCalm: 1674,
   // Issue #1722: five pages of Settings, drawn calm.
@@ -439,7 +438,7 @@ test("Fleet redesign ledger claims carry visible evidence in the panel they desc
 }));
 
 test("every Fleet redesign state is evidenced by its card ledger, beyond merely naming its panels", () => {
-  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHostCalm", "WorkHostSettingsCalm", "WorkHostAdd", "WorkHostRetireCalm", "WorkUpgradeCalm", "WorkDiskCalm", "WorkLogins"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
+  const represented = new Set(ELEMENTS.filter(({ card }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHostCalm", "WorkHostSettingsCalm", "WorkHostAdd", "WorkHostRetireCalm", "WorkUpgradeCalm", "WorkDiskCalm", "WorkLoginsCalm"].includes(card)).flatMap(({ e }) => e.shows ? e.golden ?? [] : []));
   assert.deepEqual(FLEET_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), [], "each rendered state must prove a visible piece in a card ledger");
 });
 

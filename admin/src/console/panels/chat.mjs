@@ -1,28 +1,29 @@
 /**
- * The Assistant's page (issue #1364, the WorkAssistantPage and WorkAssistantChanges cards): `/chat`, or `/chat?conv=<id>` for one of the
+ * The Assistant's page (issues #1364 and #1717, the WorkAssistantCalm and WorkAssistantChanges cards): `/chat`, or `/chat?conv=<id>` for one of the
  * person's conversations. An operator talks to it here; a viewer reads its rules, and is shown no conversation, no state and no name of one.
  *
- *   p-wap-list    the person's conversations, newest first, and a new one;
- *   p-wap-chat    the conversation: its messages as kept, the box, Stop, and what stands in its way where it does not run; the browser
- *                 bundle (`chat-client.mjs`) takes it over from its seed and streams answers;
- *   p-wap-about   this conversation: what it cost, its tool calls, what it changed, and whether its changes wait for the person;
- *   p-wap-state   the Assistant as an always-on automation: its state, its model, its money and its settings;
- *   p-wap-on      switching it on, where no entry declares one;
- *   p-wac-marks, p-wap-never, p-wap-who, p-wac-all, p-wap-built   its rules, for every person who signs in.
+ *   p-wapc-list    the person's conversations, newest first, and a new one;
+ *   p-wapc-chat    the conversation: its messages as kept, the box, Stop, and what stands in its way where it does not run; the browser
+ *                  bundle (`chat-client.mjs`) takes it over from its seed and streams answers;
+ *   p-wapc-about   the Assistant: its state and its money today, its model, its machine, how it is shown, and what this conversation cost;
+ *   p-wapc-on      switching it on, where no entry declares one;
+ *
+ * and behind a line each (issue #1717): p-wapc-conv (this conversation in full), p-wapc-rail (how it is shown), p-wapc-state (the
+ * always-on automation), and its rules, for every person who signs in: p-wac-marks, p-wac-all, p-wapc-never, p-wapc-who, p-wapc-built.
  *
  * What a message looks like is `chat-view.mjs`'s, drawn here as HTML and in the browser as elements, every string as text.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { chatStateLine, askStates, messageSpent, messageView, settledCards, spentWords, waitingKeys } from "../chat-parts.mjs";
-import { conversationTree, convTree } from "../chat-view.mjs";
+import { chatStateLine, askStates, messageView, settledCards, spentWords, waitingKeys } from "../chat-parts.mjs";
+import { CHAT_FOOT_WORDS, conversationTree, convsTree, stateLineTree, todayTree } from "../chat-view.mjs";
 import { treeHtml } from "../chat-tree-html.mjs";
-import { chatDockHeadHtml } from "../chat-dock.mjs";
 import { chatChanges, CHAT_MARKS } from "../../chat-changes.mjs";
 import { scrubDeep } from "../../chat-scrub.mjs";
 import { heldModelsView } from "../../held-models.mjs";
 import { clockHtml } from "./common.mjs";
 import { props, wfCard } from "./automation-page.mjs";
+import { setLines } from "./fleet-parts.mjs";
 import { hrefOf } from "../addresses.mjs";
 
 /** The states the page draws for the Assistant (docs/fleet-chat.md's table), `fleetChatState`'s words. */
@@ -79,14 +80,16 @@ const chatOf = (view) => (operatorOf(view) ? view?.data?.fleetChat ?? null : nul
 const convOf = (chat) => (chat?.conversation && !chat.conversation.unread ? chat.conversation : null);
 const pill = (mark, words) => html`<span class="wq-pill tone-${CHAT_MARKS[mark][0]}">${words}</span>`;
 
+/** `p-wapc-list`: the person's own conversations, newest first, and a new one. */
 export function chatList(view) {
   if (!operatorOf(view)) return html``;
   const chat = chatOf(view);
   const convs = Array.isArray(chat?.conversations) ? chat.conversations : [];
   const here = convOf(chat)?.id ?? null;
-  return wfCard({ title: "Conversations", body: html`${ui.btn({ kind: ["sm"], label: "New conversation", href: hrefOf("chat"), icon: "plus" })}${convs.length === 0 ? html`<p class="muted" data-chat-convs-empty>${CHAT_EMPTY_WORDS}</p>` : null}<ul class="as-convs" data-chat-convs>${convs.map((c) => html`<li>${treeHtml(convTree(c, { here, now: view?.data?.now }))}</li>`)}</ul><p class="muted">Yours only. The newest 50, kept for 90 days.</p>` });
+  return html`<nav class="as-l" aria-label="Conversations">${ui.btn({ label: "New conversation", href: hrefOf("chat"), icon: "plus" })}${convs.length === 0 ? html`<p class="muted" data-chat-convs-empty>${CHAT_EMPTY_WORDS}</p>` : null}<div data-chat-convs>${treeHtml(convsTree(convs, { here, now: view?.data?.now }))}</div></nav>`;
 }
 
+/** `p-wapc-chat`: the talk, and what it wants to change. */
 export function chatConversation(view) {
   if (!operatorOf(view)) return html``;
   const chat = chatOf(view);
@@ -99,30 +102,63 @@ export function chatConversation(view) {
   const canConfirm = view?.readOnly !== true;
   const seed = encodeURIComponent(JSON.stringify({ conv: conv?.id ?? null, messages, running, canConfirm, ...(state.state === "starting" ? { starting: true } : {}) }));
   const said = unread ? ui.banner({ status: "attention", icon: "info", title: "This conversation could not be read", body: CHAT_UNREAD_WORDS }) : chat?.missing ? ui.banner({ status: "idle", icon: "info", title: "Not a conversation of yours", body: CHAT_MISSING_WORDS }) : null;
-  const parts = conversationTree({ messages, state: unread ? { ...state, running: false } : state, unread, path: hrefOf("chat"), id: "as-text", ctx: { conv: conv?.id ?? null, person: view?.name ?? null, now: view?.data?.now, canConfirm, settled: settledCards(messages), asks: askStates(messages) } });
-  return html`<div class="wf-card as-page"><div class="as-chat" data-chat-seed="${seed}">${chatDockHeadHtml({ state, page: true, modes: state.state !== "none" && state.state !== "no-valkey" })}${said}${treeHtml(parts)}</div></div>`;
+  const parts = conversationTree({ messages, state: unread ? { ...state, running: false } : state, unread, path: hrefOf("chat"), id: "as-text", calm: true, ctx: { conv: conv?.id ?? null, person: view?.name ?? null, now: view?.data?.now, canConfirm, settled: settledCards(messages), asks: askStates(messages) } });
+  return html`<div class="wf-card as-page as-m"><h2 class="sr">The conversation</h2><div class="as-chat" data-chat-seed="${seed}">${said}${treeHtml(parts)}</div></div>`;
 }
 
+/** What the open conversation cost and did: its answers' own amounts, and never a zero for one that says none. */
+function hereOf(chat) {
+  const conv = convOf(chat);
+  const messages = conv?.messages ?? [];
+  const tools = messages.map(messageView).filter(Boolean).flatMap((m) => m.parts.filter((p) => p.kind === "tool"));
+  // Answers kept before each said its cost, or by an older job image, leave the total unknown or a floor: never a zero.
+  const spent = conv?.spent ? spentWords(conv.spent) : null;
+  return { conv, tools, waits: waitingKeys(messages).length, spent: spent ?? (messages.length > 0 ? "not known" : "nothing yet"), outside: Number.isFinite(conv?.outsideSince) };
+}
+
+const goesTo = (id) => `${hrefOf("chat")}#${id}`;
+/** What the Assistant may change here, in one sentence, with the way to each rule: the console's own policy, by whether words from outside came in. */
+const mayWords = (outside) => html`<p class="note"${outside ? html` data-chat-waits` : html` data-chat-clean`}>${outside ? CHAT_WAITS_WORDS : CHAT_FOOT_WORDS} <a class="link" href="${goesTo("p-wac-marks")}">Which ones</a></p>`;
+
+/** `p-wapc-about`: the Assistant in a few lines, each opening what it is about. */
+export function chatAssistant(view) {
+  if (!operatorOf(view)) return html``;
+  const chat = chatOf(view), state = chat?.state ?? null, title = "The Assistant";
+  if (state === null) return wfCard({ title, body: html`<p class="muted">${CHAT_NO_VALKEY_WORDS}</p>` });
+  const { conv, spent, tools, outside } = hereOf(chat);
+  const entry = state.entry ?? null, models = Array.isArray(entry?.models) ? entry.models : [];
+  const name = typeof state.name === "string" && state.name !== "" ? state.name : null;
+  const rows = [
+    models.length > 0 ? ["Answers with", String(models[0]).split("/").at(-1), goesTo("p-wapc-state")] : null,
+    typeof entry?.worker === "string" && entry.worker !== "" ? ["Runs on", entry.worker, hrefOf("host", { name: entry.worker })] : null,
+    state.state === "none" || state.state === "no-valkey" ? null : ["Shown as", "a page", goesTo("p-wapc-rail")],
+    conv === null ? null : ["This conversation", `${spent}, ${tools.length} ${tools.length === 1 ? "tool call" : "tool calls"}`, goesTo("p-wapc-conv")],
+  ].filter(Boolean);
+  return wfCard({ title, end: name === null ? null : html`<a class="link" href="${hrefOf("resident-edit", { name })}">Its settings</a>`, body: html`${treeHtml(stateLineTree(state, { money: false }))}${treeHtml(todayTree(state))}${rows.length === 0 ? null : setLines(rows)}${mayWords(outside)}` });
+}
+
+/** `p-wapc-conv`, behind "This conversation": what it cost, what it read, and why its changes wait. */
 export function chatAbout(view) {
   if (!operatorOf(view)) return html``;
-  const chat = chatOf(view);
-  const conv = convOf(chat);
-  if (chat?.conversation?.unread) return wfCard({ title: "This conversation", body: html`<p class="muted">${CHAT_UNREAD_WORDS}</p>` });
-  if (conv === null) return wfCard({ title: "This conversation", body: html`<p class="muted" data-chat-clean>A new conversation. ${CHAT_CLEAN_WORDS}</p>` });
-  const messages = conv.messages ?? [];
-  const tools = messages.map(messageView).filter(Boolean).flatMap((m) => m.parts.filter((p) => p.kind === "tool"));
+  const chat = chatOf(view), title = "This conversation";
+  if (chat?.conversation?.unread) return wfCard({ title, body: html`<p class="muted">${CHAT_UNREAD_WORDS}</p>` });
+  const kept = html`<p class="note">Your conversations are yours only. The newest 50 are kept, for 90 days.</p>`;
+  const { conv, tools, waits, spent, outside } = hereOf(chat);
+  if (conv === null) return wfCard({ title, body: html`<p class="muted">A new conversation. ${CHAT_CLEAN_WORDS}</p>${kept}` });
   const alone = tools.filter((p) => p.done);
-  const waits = waitingKeys(messages).length;
-  const outside = Number.isFinite(conv.outsideSince);
-  // Answers kept before each said its cost, or by an older job image, leave the total unknown or a floor: never a zero.
-  const spent = conv.spent ? spentWords(conv.spent) : null;
-  const counted = messages.some((m) => messageSpent(m) !== null);
-  return wfCard({ title: "This conversation", body: html`${props([
-    ["Spent", spent ?? (counted || messages.length > 0 ? "not known" : "nothing yet")],
+  return wfCard({ title, body: html`${props([
+    ["Spent", spent],
     ["Tool calls", `${tools.length}${waits > 0 ? `, ${waits} ${waits === 1 ? "waits" : "wait"} for you` : ""}`],
     ["Changes", outside ? html`each waits for you, since ${clockHtml(conv.outsideSince, view?.data?.now)}` : "what an agent may do alone is made at once"],
     ["Made at once", alone.length === 0 ? "nothing" : [...new Set(alone.map((p) => p.words))].join(", ")],
-  ])}${outside ? html`<p class="muted" data-chat-waits>${CHAT_WAITS_WORDS} A new conversation starts clean.</p>` : html`<p class="muted" data-chat-clean>${CHAT_CLEAN_WORDS}</p>`}` });
+  ])}<p class="muted">${outside ? `${CHAT_WAITS_WORDS} A new conversation starts clean.` : CHAT_CLEAN_WORDS}</p>${kept}` });
+}
+
+/** `p-wapc-rail`, behind "Shown as": beside each page, over it, or here. The choice is this browser's, and it goes back to the page it came from. */
+export function chatShown(view) {
+  const state = chatOf(view)?.state?.state ?? "no-valkey";
+  if (state === "none" || state === "no-valkey") return html``;
+  return wfCard({ title: "Shown as", body: html`<span class="seg as-modes" role="group" aria-label="Show the Assistant as"><button type="button" data-chat-go="open" aria-pressed="false">Sidebar</button><button type="button" data-chat-go="overlay" aria-pressed="false">Overlay</button><button type="button" aria-pressed="true">Page</button></span><p class="note">In the sidebar it stands beside every page. As an overlay it opens over one with ⌘K or Ctrl K, and Escape closes it. Closed, a small button stays, with how many changes wait for you.</p>` });
 }
 
 /** How the console's machine is signed in to its model (`signedInWith`), in words; no row where that is not known. */
@@ -158,8 +194,15 @@ export function fleetChatForm(models) {
   return html`<form class="act wf-cardform" data-action="fleet-chat-declare" autocomplete="off"><fieldset data-config-controls disabled><div class="field"><label for="sw-model">The Assistant's model</label><select class="select" id="sw-model" name="models" data-type="list" aria-describedby="sw-model-hint">${options}</select><p class="field__hint" id="sw-model-hint">A model you hold; a cheap one answers well. It holds at most $2 a day.</p></div>${ui.btn({ label: "Switch on the Assistant", type: "submit", kind: "primary" })}</fieldset><p class="field__err" data-form-error hidden role="alert"></p></form>`;
 }
 
-export function chatMarks() {
-  return wfCard({ title: "What it does at once, and what waits", body: html`<ul class="wq-lines">${MARK_LINES.map(([mark, tag, title, text]) => html`<li>${pill(mark, tag)}<span><b>${title}</b><small>${text}</small></span></li>`)}</ul>${ui.banner({ status: "attention", icon: "shield", title: "Words from outside turn “at once” into “you confirm”", body: "Once it reads what a run, an issue or a kept file says, every change in that conversation waits for you. A new conversation starts clean.", sm: true })}` });
+export function chatMarks(view) {
+  // Beside the talk the rest of its rules stand behind these lines; a viewer's page is its rules, so two of them are on it already.
+  const more = [
+    { icon: "runs", title: "Every change it can bring", small: "each with its mark", href: goesTo("p-wac-all") },
+    operatorOf(view) ? { icon: "shield", title: "What it never does", small: "with your keys, your forge, your goals", href: goesTo("p-wapc-never") } : null,
+    operatorOf(view) ? { icon: "comment", title: "Who may use it", small: "operators", href: goesTo("p-wapc-who") } : null,
+    { icon: "box", title: "How it is built", small: "and its pinned versions", href: goesTo("p-wapc-built") },
+  ];
+  return wfCard({ title: "What it does at once, and what waits", body: html`<ul class="wq-lines">${MARK_LINES.map(([mark, tag, title, text]) => html`<li>${pill(mark, tag)}<span><b>${title}</b><small>${text}</small></span></li>`)}</ul>${ui.banner({ status: "attention", icon: "shield", title: "Words from outside turn “at once” into “you confirm”", body: "Once it reads what a run, an issue or a kept file says, every change in that conversation waits for you. A new conversation starts clean.", sm: true })}${ui.ways(more)}` });
 }
 export const chatNever = () => wfCard({ title: "What it never does", body: html`<ul class="as-never">${CHAT_NEVER.map((t) => html`<li>${ui.icon("failed", { size: "sm" })}<span>${t}</span></li>`)}</ul>` });
 export const chatWho = () => wfCard({ title: "Who may use it", body: props(CHAT_WHO) });
@@ -173,14 +216,22 @@ export function chatEvery() {
 export const chatBuilt = () => wfCard({ title: "How it is built", body: html`<ol class="as-layers">${LAYERS.map(([glyph, title, text]) => html`<li>${ui.icon(glyph)}<div><b>${title}</b><p>${text}</p></div></li>`)}</ol>${fold("Pinned versions", "exact, checked by the tests", props(CHAT_PINS.map(([name, version, more]) => [name, more ? `${version}, ${more}` : version])))}${fold("Libraries checked", "2 Dec", props(LIBRARIES))}` });
 
 export const CHAT_PANELS = Object.freeze([
-  ["p-wap-list", chatList],
-  ["p-wap-chat", chatConversation],
-  ["p-wap-about", chatAbout],
-  ["p-wap-state", chatResident],
-  ["p-wap-on", chatSwitchOn],
+  ["p-wapc-list", chatList],
+  ["p-wapc-chat", chatConversation],
+  ["p-wapc-about", chatAssistant],
+  ["p-wapc-on", chatSwitchOn],
+  ["p-wapc-conv", chatAbout],
+  ["p-wapc-rail", chatShown],
+  ["p-wapc-state", chatResident],
   ["p-wac-marks", chatMarks],
-  ["p-wap-never", chatNever],
-  ["p-wap-who", chatWho],
+  ["p-wapc-never", chatNever],
+  ["p-wapc-who", chatWho],
   ["p-wac-all", chatEvery],
-  ["p-wap-built", chatBuilt],
+  ["p-wapc-built", chatBuilt],
 ]);
+
+/** The talk in the middle and every other part behind the line that names it. A viewer has no talk: that page is the rules. */
+export function chatLayoutOf(view) {
+  if (view !== null && !operatorOf(view)) return [{ cls: "calm", items: ["p-wapc-list", "p-wapc-chat", "p-wapc-about", "p-wapc-on", "p-wapc-conv", "p-wapc-rail", "p-wapc-state", "p-wac-marks", { cls: "nt nt--even", items: [{ cls: "nt-l", items: ["p-wapc-never"] }, { cls: "nt-l", items: ["p-wapc-who"] }] }, { cls: "rg-part", items: ["p-wac-all", "p-wapc-built"] }] }];
+  return [{ cls: "calm", items: [{ cls: "asp", items: ["p-wapc-list", "p-wapc-chat", "p-wapc-about"] }, "p-wapc-on", { cls: "rg-part", items: ["p-wapc-conv", "p-wapc-rail", "p-wapc-state", "p-wac-marks", "p-wapc-never", "p-wapc-who", "p-wac-all", "p-wapc-built"] }] }];
+}

@@ -506,6 +506,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "question-keep": "question-keep", "question-free": "question-free",
     // Issue #1580: one fault behind several stopped runs is tried now, or its jobs go on.
     "fault-try": "fault-try", "fault-go-on": "fault-go-on",
+    // Issue #1717: whether a person is told of a failure, and of what waits for them.
+    "notify-off": "notify-off", "notify-on": "notify-on",
     "merge-gate-stop": "merge-gate-stop", "merge-gate-resume": "merge-gate-resume", "merge-floor-add": "merge-floor-add", "merge-grant-person": "merge-grant-person", "learned-later": "learned-later",
     "roadmap-update-now": "roadmap-update-now", "roadmap-move": "roadmap-move", "roadmap-add": "roadmap-add", "roadmap-make": "roadmap-make", "roadmap-pin": "roadmap-pin", "roadmap-unpin": "roadmap-unpin", "roadmap-apply": "roadmap-apply", "roadmap-dismiss": "roadmap-dismiss", "roadmap-view": "roadmap-view", "roadmap-drive-on": "roadmap-drive-on", "roadmap-drive-off": "roadmap-drive-off", "roadmap-drive-stop": "roadmap-drive-stop", "roadmap-drive-resume": "roadmap-drive-resume", "roadmap-settings": "roadmap-settings",
     "council-settings": "council-settings", "council-mandate": "council-mandate", "council-notes": "council-notes", "council-narrow": "council-narrow", "council-undo": "council-undo",
@@ -650,6 +652,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
+    "notify-off": ["kind"], "notify-on": ["kind"],
     "goals-organise": ["words"], "goals-organise-stop": ["draft"], "goals-keep": ["draft", "keep"], "goals-leave": ["draft"], "goals-undo": ["draft", "of"], "goals-may": ["what", "on"],
     "roadmap-update-now": ["project"], "roadmap-move": ["project", "ref", "refs", "lane", "position", "above", "below", "places", "back"], "roadmap-add": ["project", "item", "repository", "lane", "position", "above", "below"], "roadmap-make": ["project", "repository", "title", "body", "lane", "position"], "roadmap-pin": ["project", "ref"], "roadmap-unpin": ["project", "ref"], "roadmap-apply": ["project", "request"], "roadmap-dismiss": ["project", "request"], "roadmap-view": ["project", "view"], "roadmap-drive-on": ["project"], "roadmap-drive-off": ["project"], "roadmap-drive-stop": ["project"], "roadmap-drive-resume": ["project"],
     "roadmap-settings": ["project", "mode", "goals", "clearGoals", "nowLimit", "movesPerUpdate", "hour", "alone", "aloneSet", "alone-reorder", "alone-next-later", "alone-add-later", "alone-now", "alone-drop"],
@@ -705,10 +708,11 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1268: a word on a start in shadow, its switch on and off, every start stopped and let go, and Not now.
   // Issue #1640: paid extra usage, set and off. Issue #1642: a login of another machine, named and taken out.
   // Issue #1683: the shared pools, one action.
+  // Issue #1717: the two switches of what tells a person.
   // Issue #1674: a goal's eight, where a project's goal had one, and the six of pi's look at them.
-  // Issue #1706: a request passed to someone.
+  // Issue #1706: a request passed to someone. Issue #1717: the two switches for what tells a person.
   // Issue #1707: the draft of a goal's tasks and its stop.
-  assert.equal(ACTIONS.length, 319 + SETUP_ACTION_NAMES.length);
+  assert.equal(ACTIONS.length, 321 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -846,6 +850,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["question-free", { plan: {} }, twice("The sandbox cannot be brought back. The question stays open for an answer."), null, "Free it now", "The sandbox closes now, and the question stays open"],
     ["fault-try", { plan: {} }, twice("Cancel the run that tries it. What it spent by then stays spent."), null, "Try one job", "One job tries it within a minute"],
     ["fault-go-on", { plan: {} }, twice("Nothing stops them again by hand. If the fault is still there, the next stopped runs in a row do."), null, "Let jobs go on", "Its jobs go on, the oldest first"],
+    ["notify-off", { payload: { kind: "failure" } }, twice("Turn it on again on Settings"), { action: "notify-on", body: { kind: "failure" } }, "Stop telling", "It no longer tells you when a job fails"],
+    ["notify-on", { payload: { kind: "needs" } }, twice("Turn it off again on Settings"), { action: "notify-off", body: { kind: "needs" } }, "Tell again", "It tells you again when something needs you"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["settled-project-drop", { plan: { project: "web" } }, twice("Answer the question again, with the box for the whole project ticked."), null, "Let pi ask again", "pi may ask again in project web"],
     ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
@@ -9922,6 +9928,45 @@ test("issue #1567: Keep a day longer and Free it now are a person's, through the
   assert.notEqual((await c.confirm("question-free", p.json().ticket)).status, 200);
   assert.equal((await c.act("question-keep", body)).status, 503);
   assert.equal(told.length, 2);
+});
+
+test("issue #1717: the two switches of what tells a person are a person's alone, apply at once both ways, and say it when nobody could read or answer", async () => {
+  const { paths } = deployment();
+  let now = { failure: null, needs: null }, answer = { ok: true };
+  const told = [];
+  const a = { fleet: { notifySwitch: { read: async () => now, set: async (...said) => (told.push(said), answer) } } };
+  const c = await start({ paths, a });
+  const readOnly = await start({ paths, readOnly: true, a });
+  const { ASKED_BY_HEADER } = await import("../src/console/page-ask.mjs");
+  const { PAGE_ASKABLE_ACTIONS, PAGE_UNASKABLE } = await import("../src/console/actions.mjs");
+  const at = { by: "ops", at: T0 };
+  for (const [name, on] of [["notify-off", false], ["notify-on", true]]) {
+    now = on ? { failure: at, needs: at } : { failure: null, needs: null };
+    const body = { kind: "failure" };
+    assert.ok(PAGE_UNASKABLE.includes(name) && !PAGE_ASKABLE_ACTIONS.includes(name), name);
+    for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act(name, body, await c.cookieFor(token))).status, 403, "an operator alone");
+    assert.equal((await readOnly.act(name, body)).status, 403, "not on a read-only console");
+    assert.equal((await c.post(`/api/act/${name}/preview`, body, { cookie: c.op, [ASKED_BY_HEADER]: "id=gh-9575&name=report.html&host=mini1" })).status, 403, "no page a job wrote asks for it");
+    for (const bad of [{}, { kind: "finished" }, { kind: ["needs"] }]) assert.equal((await c.act(name, bad)).status, 400, JSON.stringify(bad));
+    now = { unread: true };
+    assert.deepEqual([(await c.act(name, body)).status, told.length], [503, 0]);
+    // The other one's state is not this one's.
+    now = on ? { failure: null, needs: at } : { failure: at, needs: null };
+    assert.match((await c.act(name, body)).json().error, on ? /It is on already/ : /It is off already/);
+    now = on ? { failure: at, needs: null } : { failure: null, needs: at };
+    const got = await c.both(name, body);
+    assert.deepEqual([got.preview.atOnce, got.preview.paid, got.confirm.status], [true, false, 200]);
+    assert.deepEqual(told.splice(0), [["failure", { on, by: "alice" }]]);
+    const wrote = lastWrite(c);
+    assert.deepEqual([wrote.kind, wrote.target, wrote.outcome], [name, "failure", "ok"]);
+    for (const [said, says] of [[{ error: "timeout" }, /unreachable|did not answer|Valkey/i], [{ error: "timeout", mayStand: true }, /The switch may or may not have been turned (on|off)/]]) {
+      const p = await c.act(name, body);
+      answer = said;
+      const end = await c.confirm(name, p.json().ticket);
+      assert.notEqual(end.status, 200); assert.match(end.text, says);
+      answer = { ok: true }; told.length = 0;
+    }
+  }
 });
 
 test("issue #1580: Try one job now and Let jobs go on are a person's, through the real pipeline: each says what it does, reaches the fault once, and refuses one that is over, one being tried, and a store that does not answer", async () => {

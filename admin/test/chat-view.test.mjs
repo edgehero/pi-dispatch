@@ -85,7 +85,8 @@ test("a card says how it ended: confirmed and when, left as it is in one line, a
   const messages = [{ id: "a", role: "assistant", parts: [card("gh-1", "k1"), card("gh-2", "k2"), card("gh-3", "k3")] }, note("k1"), note("k2", { left: true })];
   assert.deepEqual(waitingKeys(messages), ["a:k3"], "one still waits");
   const [first] = threadTree(messages, { conv: "c1364cards0a1b2c3d4e", now: NOW });
-  const cards = drawBoth(first).split('class="as-card"').slice(1);
+  const cards = drawBoth(first).split(/class="as-card(?: as-card--waits)?"/).slice(1);
+  assert.deepEqual(drawBoth(first).match(/as-card--waits/g)?.length, 1, "only the one that waits has its colour");
   assert.match(cards[0], /confirmed<\/span>.*Confirmed by you at 15:40\./);
   assert.match(cards[1], /not now<\/span><\/div><\/div>/, "one line, no rows");
   assert.doesNotMatch(cards[0] + cards[1], /<button/);
@@ -161,7 +162,7 @@ test("a viewer's page is its rules: no conversation is read or drawn, and an age
 });
 
 test("the console's Assistant is drawn by the cards' own rules, each copied whole", () => {
-  const cards = ["WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges"].map((c) => readFileSync(new URL(`../../design/system/components/${c}/preview.html`, import.meta.url), "utf8")).join("\n");
+  const cards = ["WorkAssistant", "WorkAssistantCalm", "WorkAssistantChanges"].map((c) => readFileSync(new URL(`../../design/system/components/${c}/preview.html`, import.meta.url), "utf8")).join("\n");
   const bundle = readFileSync(new URL("../../design/system/components/bundle.css", import.meta.url), "utf8");
   const part = bundle.slice(bundle.indexOf("/* ============ the Assistant (issue #1364)"), bundle.indexOf("/* The console's own, for what the cards do not draw. */"));
   const rules = part.split("\n").slice(1).filter((l) => l.trim() !== "");

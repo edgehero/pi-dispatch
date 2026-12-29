@@ -271,7 +271,7 @@ export function secretsList(ctx) {
   const bound = agent ? (v.projects ?? []).filter((p) => p.bundle !== null).map((p) => ({ id: p.bundle, project: p.project, variables: p.variables })) : v.bundles.map((b) => ({ id: b.id, project: b.project, variables: b.last ? b.last.variables.length : null, last: b.last }));
   const bundle = (b) => ({ name: b.id, kind: names(b.variables) ?? "a set", uses: b.project ? `every job of ${b.project}` : none, last: agent ? { text: SECRETS_CALM_WORDS.agentLast } : lastWords(b.last, v), href: "#p-secret-bundles" });
   const spare = agent || v.triggersKnown === false ? [] : v.bundleResolvers.filter((r) => !v.bundles.some((b) => b.profile === r.name)).map((r) => ({ name: r.name, kind: "a set of its own", uses: none, last: { text: "never read" }, href: "#p-secret-bundles" }));
-  const keys = agent ? [] : modelKeys(ctx).map((k) => ({ name: k.name, kind: "a model key", uses: k.uses, last: null, href: `${PAGE_PATHS.connections}#p-provider-keys` }));
+  const keys = agent ? [] : modelKeys(ctx).map((k) => ({ name: k.name, kind: "a model key", uses: k.uses, last: null, href: `${PAGE_PATHS.connections}#p-wcc-keyall` }));
   const rows = [...bound.map(bundle), ...(v.profiles ?? []).map(profile), ...keys, ...spare];
   const more = rows.length - LIST_LINES;
   const trouble = v.countTrouble?.profiles ?? v.countTrouble?.bundles ?? null;
@@ -293,7 +293,7 @@ export function secretsRest(ctx) {
   return wfCard({ title: ui.REST_TITLE, body: ui.ways([
     tries ? { icon: "beat", title: "Try one on a machine", small: "can it be read there?", href: "#p-wse-try" } : null,
     { icon: "shield", title: "What jobs hold", small: "per automation", href: PAGE_PATHS["settings-credentials"] },
-    ctx.role === "operator" ? { icon: "fleet", title: "Sealed to a machine", small: "write a key from here, for that machine alone", href: `${PAGE_PATHS.connections}#p-provider-keys` } : null,
+    ctx.role === "operator" ? { icon: "fleet", title: "Sealed to a machine", small: "write a key from here, for that machine alone", href: `${PAGE_PATHS.connections}#p-wcc-keyall` } : null,
     may ? { icon: "plus", title: "Declare a new one", small: "the program that reads it", href: "#p-secret-add" } : null,
     { icon: "info", title: "What a run gets", small: "and when it goes without", href: "#p-secret-help" },
   ]) });

@@ -1,5 +1,5 @@
 /**
- * The forms that change a machine's logins from Connections (issue #1605, the WorkLogins card): add one, change what people read of it,
+ * The forms that change a machine's logins from Connections (issue #1605, the WorkLoginsCalm card): add one, change what people read of it,
  * and the ordered list a job may go on with. Each posts the action of login-actions.mjs, which the login's own machine plans: what it
  * writes, what it refuses and why are that machine's words. Nothing typed here is kept in an address.
  *
@@ -101,11 +101,11 @@ export function elsewhereForm(view, m, login, index) {
 export function addLoginForm(view, m) {
   if (!canAct(view) || deploymentUnread(view)) return null;
   const machines = loginMachines(view);
-  if (machines.can.length === 0) return machines.older.length + machines.cannot.length === 0 ? null : opens("Add a login", html`<div>${machinesLeftOut(view, machines)}</div>`, { icon: "plus" });
+  if (machines.can.length === 0) return machines.older.length + machines.cannot.length === 0 ? null : html`<div>${machinesLeftOut(view, machines)}</div>`;
   const picked = m.providers[0]?.provider ?? "anthropic";
   const only = (provider, body) => html`<div data-with="${provider}" data-shown-with="${provider}"${provider === picked ? null : html` hidden`}>${body}</div>`;
   const fields = html`<p class="wf-sys__l">Its provider</p>${choiceOf("provider", "Its provider", PROVIDERS.map((p) => [p, planProviderName(p)]), picked)}<div class="lgn-f lgn-c">${ui.field({ label: "The machine that keeps it", id: "lgn-add-host", hint: "Its jobs run there", control: ui.select({ id: "lgn-add-host", name: "host", options: machines.can, value: machines.can.includes(view.data?.snapshot?.doctorSelf) ? view.data.snapshot.doctorSelf : machines.can[0] }) })}${ui.field({ label: "Its id", id: "lgn-add-id", hint: "Short, such as claude-own. Everybody reads it, and it stays", control: ui.input({ id: "lgn-add-id", name: "connection", maxlength: ID_MAX, autocomplete: "off", spellcheck: false, required: true }) })}${nameField("lgn-add-name")}${planField("lgn-add-plan")}</div>${only("google-ai-ultra", googleFields("lgn-add-client", m))}`;
-  return opens("Add a login", html`<div class="lgn-new" data-slot-here>${ui.actForm({ action: "host-auth-add", label: "Preview the login", fields })}${machinesLeftOut(view, machines)}<p class="lgn__n">It is added signed out, and no work uses it yet. Sign in is then on its card.</p></div>`, { icon: "plus" });
+  return html`<div class="lgn-new" data-slot-here>${ui.actForm({ action: "host-auth-add", label: "Preview the login", fields })}${machinesLeftOut(view, machines)}<p class="lgn__n">It is added signed out, and no work uses it yet. Sign in is then on its card.</p></div>`;
 }
 
 // ---- going on with the next login ----------------------------------------------------------------------------------------------

@@ -1002,13 +1002,15 @@ opens the page it pointed at.
 | `/automation/dispatchers` | Who decides on [Watch](#watch): with no dispatcher named it leads there. |
 | `/automation/dispatchers?id=<id>` | One dispatcher in shadow mode: its journal of decisions with their proof, how it decides, its day against its own limits, and what it is and may do; one in steps with what it may start, what it started and what it suggests (#1268); for an operator its events' fields, a shortened response id, and Pause or a paid Resume ([Dispatchers](dispatchers.md)). |
 | `/automation/dispatchers?id=<id>&wf=<workflow>` | A workflow dispatcher: its last workflows, how its steps run and what a workflow can be; with `wf`, one workflow's steps as the jobs they were, its waits, totals against its limits and its checkpoint's size (never its words); for an operator the events waiting for its next step, and Pause, a paid Resume and Cancel ([workflow mode](dispatchers.md#workflow-mode)). |
-| `/settings` | [Settings](#settings), General: this browser's times and three switches. Where an [Assistant](fleet-chat.md) is declared, one line for it (issue #1292): its name linked to its page, its state and today's spend against its day hold. Never a secret's value. |
+| `/settings` | [Settings](#settings): what is connected and whether it works, what keeps the deployment safe (the last backup, who may sign in, secrets, the audit log for an operator), the two switches for when it tells you, three switches of how it works for you, the tools pi can use, and a line for every other page. `?q=<words>` finds a setting by its name or its key, wherever it is set. Never a secret's value. |
 | `/settings/defaults` | [Defaults for every job](#defaults-for-every-job): what a job gets, what all jobs share, when nothing starts and who has a limit of its own, on one machine at a time (`?host=`). `?find=` finds a setting by its name, `?change=<key>`, `?window=<n>` and `?limit=<n>` open one form, and every setting, the whole `.env` file, the pause windows and the scoped limits stand below. |
 | `/settings/notifications` | The script each machine runs when a job fails for good and the one it runs when something waits for you, with their last results, and a form that changes either ([Notifications](notifications.md)). A viewer reads which machines have one. |
 | `/settings/integrations` | The outside tools this release knows, each added in one Confirm (`?add=<tool>` opens one), and what is added already ([MCP servers](mcp.md)). |
 | `/settings/credentials` | [What jobs hold](#what-jobs-hold): the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day. |
 | `/settings/secrets` | What can't be read and what that stops, each secret by name with who uses it and when it was last read, never a value, and a try of each bundle on a machine ([Secrets](#secrets)). |
-| `/settings/connections` | The forges and their receivers with a form that connects one, provider keys, model servers and what jobs reach, MCP servers of your own, the subscriptions, packages, a machine's folders and global files, and the import from its own pi ([Connections](#connections)). |
+| `/settings/connections` | What pi-dispatch works with: a line for each login with its room, each place the code is, each model key, and what is your own (MCP servers, model servers, private devices), each with whether it works. Every form and table is behind its line: connecting a forge (`?forge=`), an endpoint (`?endpoint=`), the folders, and a machine's global files (`?file=`, `?host=`) ([Connections](#connections)). |
+| `/settings/connections/subscriptions` | [Subscriptions](#subscriptions): each login with its limits, its reserve and who uses it, which work runs on which login, what waits for one, and behind its lines each login in full, how work chooses one, the next login a job may go on with, and the credit a plan includes. A login's name is read by an operator alone. |
+| `/settings/connections/mcp` | [MCP servers](mcp.md): the servers that need a sign-in, each server with the automations that name it, who holds a sign-in and what happens when it ends, and behind its lines each server in full and a form that adds one. |
 | `/goals` | Every [goal](goals.md) of every project, as the WorkGoals card draws it (#1674): a row for each with what it was from day to day, its own day and its days of slack, its subgoals under it; what happened to them, and what holds them up. `?view=map` draws which goal helps which. `?show=`, `?project=`, `?news=` and `?all=1` narrow or widen it, `?open=` opens the goals it names, `?form=new` is the form for a new goal, `?form=pi` asks pi for a look and says what it may do alone, and `?form=proposed` opens what it proposes. |
 | `/goals/<id>` | One [goal](goals.md), as the WorkGoalPage card draws it (#1674): what waits for a person, the goals it helps, what it still needs by lane, what happened to it with its days of slack, its parts, and what can be done with it (`?form=`). A viewer reads its days, its state and its counts, never its name. |
 | `/projects` | Every project on one line, as the WorkProjectsCalm card draws it (#1708): what it works toward, what of it works, how much of it needs a person, and under its name the one thing that is off; then what comes up, what was merged in 30 days, and what is of no project ([The Projects list](#the-projects-list)). |
@@ -1041,7 +1043,7 @@ opens the page it pointed at.
 | `/spend/models/all` | [Every model and its numbers](#every-model-and-its-numbers): every pool with each candidate's share and state, what each model delivered on the same work, what cools down and what waits for it, the plans and the key, and every model in use. `?days=90` compares over 90 days instead of 30. |
 | `/spend/models/edit` | [Change models](#change-models): a model that retires first, by its day, then the last canary, the pools, the roles and whom doctor asks, with the form of each behind its line, each through a preview and a Confirm. An operator's to change; anyone else reads it. |
 | `/settings/audit` | The audit log: what people did, and what the always-on automations of every machine did (#1382), a sentence each, newest first, with Export. Operator only, a tab of Settings. Whether a line was changed after the fact, which rows the hash chain does not vouch for, filters and a search ([The audit log](#the-audit-log)). A line that is not a valid row is shown as damaged in its place, never skipped. |
-| `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantPage card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules stand at the foot: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
+| `/chat` | The [Assistant](fleet-chat.md) as its own page (issue #1364, the WorkAssistantCalm card); **Ask pi** in the sidebar opens it beside any page, and ⌘K (Ctrl K) over it. For an operator: your conversations, the one open (its messages, its answers in a small safe markdown subset; under each answer what it read, what it cost and how long it took, open to its tool calls; a card for each change that waits for you, whose Review and confirm opens the console's own preview), what this conversation spent and whether its changes wait for you, the Assistant's state, model and limit, and, where none is declared, the form that switches it on. Its rules are one press away: what it does at once and what waits, what it never does, who may use it, every change it can bring with its mark, and how it is built. A viewer reads the rules alone; an agent's token is refused. |
 | `/automation/starters` | The [starters](starters.md): the ones applied on this computer, each with its state (Differs on a named machine, A newer copy, Edited here, Up to date or Not known, [below](#a-starters-state)), when and from where, and for an operator Upgrade, Roll back after an upgrade, and Undo; the nine this release ships, each with what it does, its day cap and a typical day, where it works and its roles; a starter from a folder or a GitHub repository at one commit, with the digest of what was read and a newer commit of one applied, an operator's alone; and the Assistant, which proposes a built-in one, or its upgrade. |
 | `/automation/starters/<name>` | One starter: its README, what it sets up (each part, when it runs, its skill, its role and its cap per run, and the page it keeps), its files, and for an operator the form whose preview shows every write and every file in full. For one applied here, its own copy, its upgrade file by file and part by part, and Roll back, one step. |
 
@@ -3084,7 +3086,7 @@ value back. Where they are:
   publishes no seal key (from before sealed values, or one that refused its key file) says so in the form's place.
 - **Connections, Provider API keys**: "Keys of" picks the host the same way; another host's key is written by its worker,
   sealed, as a secret row is ([a key on another host](provider-keys.md#a-key-on-another-host)).
-- **Settings, General, the switches**: live transcripts, run progress and the daily look for updates, each with what it puts in
+- **Settings, How it works for you**: live transcripts, the daily look for updates and Stop for one fault as switches, and behind **All of them** run progress too, each with what it puts in
   Valkey. In the `.env` list under them: kept files per run, and on this console's own host whether a kept HTML page opens as a
   page, and whether its own scripts run (a danger confirm).
 - **Updates, How it keeps up**: which hosts look for updates, and the daily look per host.
@@ -5213,17 +5215,27 @@ Resume clears it. Cancel is red, its way out says Keep it, and it has no Undo: i
 
 ## Settings
 
-Settings is one page with its sections on the left: General, Defaults for every job, Notifications, Integrations, Connections, Secrets, Access,
-What jobs hold, Updates, Audit log and Backup, each at an address of its own. On a phone they stand in a row above it. Secrets, Access, Updates,
-the audit log and Defaults for every job have the page to themselves, with the way back to Settings above the title. An address or an anchor of
-the pages before opens the part that took its place.
+Settings answers one question: is it connected, is it kept safe, and does it tell you. Each line says one thing and opens the page that has the rest.
+An address or an anchor of the pages before opens the part that took its place.
+
+- **Connected** has a line for each place your code is, your folders, subscriptions, model keys and webhooks, each with whether it works. Where the
+  machines could not be read, or not all of them, it says so.
+- **Kept safe** has the last backup that ended well, who may sign in (for a viewer their own browsers that stay signed in), secrets, and for an operator the audit log with whether its chain holds. What is
+  wrong is red and stands first on the page.
+- **When it tells you** has [two switches for the whole deployment](notifications.md#the-two-switches), and names each machine that has no script or does not listen.
+- **How it works for you** has the switches people reach for, of the machine this console runs on. **All of them** opens the rest, with *Times* (relative or
+  exact), this browser's own choice.
+- **Tools pi can use** has the tools you added and a button for a few you did not.
+- **The rest of it** leads to Defaults for every job, What jobs hold, Updates, Reach per machine, Webhook deliveries and Limits.
+
+**Search settings** stands in the top line, and on a phone above the page. It finds a setting by its name or its key, wherever it is set: for every job, in the
+`.env` of the machine this console runs on, on a project or on an automation. You find what you may open: a viewer sees no path, and an agent token only the automations' own settings.
+Of a project it finds the switches, login, members, council, hosts, kinds of task, budget, limits, secret bundle, goal and roadmap, each with a link to its place.
 
 Every setting is a control. A change opens beside the list it belongs to, says what is there now, which machine it is for and what it
 applies to, then shows a preview with the difference and waits for your Confirm. It writes an audit row, and its answer has Undo where one
 is possible. A viewer reads the values, never a path, and gets no form. A read-only console draws no Change.
 
-- **General.** *Times* (relative or exact) is this browser's own choice. The switches turn live transcripts, run progress and the daily look
-  for updates on or off.
 - **[Defaults for every job](#defaults-for-every-job)** has what a job gets, and when nothing starts.
 
 Triggers have their own section, [Automations](#the-automations-list), and projects theirs.
@@ -5252,15 +5264,17 @@ Triggers have their own section, [Automations](#the-automations-list), and proje
 `/settings/credentials` says what a job has in hand while it runs, and when that stops (issue #1311). Every reader sees it; it names no secret,
 only how many there are. It changes nothing: each part is changed where it belongs.
 
-- **Model keys stay on the machines**, or **are in the jobs** where no machine uses the relay. Where every machine runs OpenShell alone it says that jobs hold a placeholder. Each machine's [model relay](model-relay.md): whether it answers and in which release, whether it only
-  counts or keeps each job to its cap too, and how many jobs use it now. Above it is what a job on a subscription holds, and which providers keep their
-  key in the job.
-- **Forge tokens** of the newest runs: whose it was, and whether it was revoked with the job, was over already, could not be revoked, or goes
-  on because it is a token of the machine's own.
-- **What each automation's jobs hold** if one started now: for its model, for its forge and how many secrets. Where machines differ it says so by
-  name. The automation's own page says the same, with what its last run held. A run's page names each secret, to an operator.
-- **Ended in the last 24 hours**: tokens revoked, tokens that could not be, tokens that go on, and the calls that went through the relay, with
-  the runs in which some came from a program other than pi.
+- **Needs a look** stands first, and only where something does: a relay that does not answer, and each automation whose job holds the model key itself, with why.
+- **What a job holds** if it started now, a line for each automation: for its model, for its code and how many secrets, the ones that hold a key first.
+  *Every automation* has them all, and where machines differ it says so by name. The automation's own page says the same, with what its last run held.
+  A run's page names each secret, to an operator.
+- **Where the model keys are**: on the machines, or in the jobs where no machine uses the relay. It names the jobs that hold their key beside a relay that
+  answers. A tile for each machine's [model relay](model-relay.md) says whether it answers and how many jobs use it now. *Each relay* has its release, whether
+  it only counts or keeps each job to its cap too, what a job on a subscription holds, and which providers keep their key in the job.
+- **Tokens of the last 24 hours**: which ended with the job, which end within the hour, and which go on because they are a machine's own. *Each token*
+  has whose it was and what became of it.
+- **The rest of it** leads to the calls that went through the relay, with the runs in which some came from a program other than pi, to what a
+  subscription gives a job, and to Secrets.
 
 A machine whose worker is of an earlier release does not publish this, and the page says that for it.
 
@@ -6133,6 +6147,18 @@ Open **Connections** in Settings (`/settings/connections`). It reads this deploy
 changes one thing after a preview. A failed source leaves the other sections visible. Home and `/api/state` do not pay for
 these extra file/lease reads.
 
+The page itself is five short cards:
+
+- **What needs a look**, only while something does: each problem with its way out.
+- **Subscriptions:** each login with its room and who uses it, and **Add a login**. It opens [Subscriptions](#subscriptions).
+- **Where the code is:** each forge that is connected, whether its events arrive, and what is wrong where they do not; the folders jobs may
+  work in; and a **Connect** button for each forge that is not connected.
+- **Model keys:** each provider's key on this console's machine, first the ones that something uses and that are not there.
+- **Of your own:** [MCP servers](mcp.md), model servers and private devices, with what waits for you.
+- **The rest of it:** a line for each part that is seldom needed. A line opens its part under the page, and a link to the part opens it too.
+
+What stands behind those lines:
+
 - **Forges:** receiver port, configured forges and their triggering rows, auth source and job token, webhook
   verification and secret key presence, delivery identity, GitHub polling and who may fire. An unconfigured
   forge explains its 404 route. GitHub under `GITHUB_INGEST=poll` reads as polled rather than unconfigured: its route
@@ -6187,6 +6213,36 @@ these extra file/lease reads.
   Phone rows stack their labels. These facts are read on page load; reload to see a later beat.
   Provider rows name the first candidate set in the `.env`, or say none is set there, with the configured
   source at the row's end. Actual per-host credentials remain unpublished.
+- **Notifications**, on a page of their own (`/settings/notifications`)**:** fixed forge comments, triggers with status comments, and each machine's two scripts: on a failure, and when it needs a person. Two switches on Settings turn either kind off for every machine ([the switches](notifications.md#the-two-switches)), and this page says so while one is off.
+  Each host's last hook run shows its time, linked run, outcome/reason and hook detail/code, followed by counts over up to 20 retained entries. Nonzero exits, timeout and unresolvable are tinted; no entry says "no hook run published", and unreadable history stays unknown. The list expires seven days after its last append; a zero exit does not prove delivery. Timing, arguments and exclusions
+  are in the linked [hook reference](notifications.md).
+- **MCP servers**, on a page of their own (`/settings/connections/mcp`)**:** transport, location, exposure, on/off and referenced variable names, with refused names and
+  reasons. The worker's forge server is described separately; its version belongs to the image. **Add a server of your own** takes a name, an
+  address or a command, and the variable that holds its token; it is kept in `mcp.integrations.json`, apart from the list an import from
+  the host's own pi rewrites. A known tool is added on Integrations instead ([MCP servers](mcp.md)).
+- **Staged packages:** exact package versions, receipt time and trigger opt-outs. Stage them with **Import pi
+  packages**, which this console's own host's worker runs after a preview naming each extension and package
+  ([Host operations](#host-operations)), its command folded below; the receipt does not record who staged them.
+
+With Valkey not answering, the page still shows what the deployment's files hold: the forges and the triggers that arm
+them, private endpoint grants, which triggers keep a status comment, the MCP servers and the staged packages. A banner
+says the host registry and doctor's records could not be read. The egress card says the hosts' doctor results could not
+be read, and Subscriptions says "Subscription status not known" (it says "not published" only where the
+status was read and holds none). Models says the same of its subscription quota. The provider key card says a source of
+provider references "does not load" where a file that names them was read and is refused, and "could not be read" where
+nobody could read it.
+
+Viewers read fixes as sentences without commands to copy. `dispatch_connections` provides a safe agent read
+of names, hosts, receiver counts/times and key presence, with no credentials, references or full paths. See [Egress](egress.md) and
+[Notifications](notifications.md).
+
+## Subscriptions
+
+Open **Subscriptions** from Connections (`/settings/connections/subscriptions`). It says which plans the deployment signs in to and whether they
+have room. **Each login** stands first with its limits, the share its machine keeps for people, and what uses it. **Which work uses which** has a line for
+each choice of a project or an automation. **When one is full** says what waits for one and until when, what goes on with another, and has the
+switch that lets new jobs take the next login. Behind its lines:
+
 - **Subscriptions:** a card for every [login](subscription-auth.md#several-logins-of-one-provider) of a Claude, ChatGPT or Google plan: its name, plan, id and
   machine, whether it is the default, its state, its own limits (one that holds for some models apart), the credit its plan includes and the work that uses it.
   Then when its sign-in ends, from what share its machine keeps a reserve, and whether a full plan may go on as paid extra usage, and up to what a job. An
@@ -6208,28 +6264,6 @@ these extra file/lease reads.
   `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only where the adapter reads usage, never for ChatGPT or
   Google AI Ultra) or an offered `trial` command to the owning host's terminal. Viewers, agents and read-only operators
   see safe subscription facts only. Other deployment metadata is not published in the agent Connections view.
-- **Notifications**, on a page of their own (`/settings/notifications`)**:** fixed forge comments, triggers with status comments, and each machine's two scripts: on a failure, and when it needs a person.
-  Each host's last hook run shows its time, linked run, outcome/reason and hook detail/code, followed by counts over up to 20 retained entries. Nonzero exits, timeout and unresolvable are tinted; no entry says "no hook run published", and unreadable history stays unknown. The list expires seven days after its last append; a zero exit does not prove delivery. Timing, arguments and exclusions
-  are in the linked [hook reference](notifications.md).
-- **MCP servers:** transport, location, exposure, on/off and referenced variable names, with refused names and
-  reasons. The worker's forge server is described separately; its version belongs to the image. **Add a server of your own** takes a name, an
-  address or a command, and the variable that holds its token; it is kept in `mcp.integrations.json`, apart from the list an import from
-  the host's own pi rewrites. A known tool is added on Integrations instead ([MCP servers](mcp.md)).
-- **Staged packages:** exact package versions, receipt time and trigger opt-outs. Stage them with **Import pi
-  packages**, which this console's own host's worker runs after a preview naming each extension and package
-  ([Host operations](#host-operations)), its command folded below; the receipt does not record who staged them.
-
-With Valkey not answering, the page still shows what the deployment's files hold: the forges and the triggers that arm
-them, private endpoint grants, which triggers keep a status comment, the MCP servers and the staged packages. A banner
-says the host registry and doctor's records could not be read. The egress card says the hosts' doctor results could not
-be read, and Subscriptions says "Subscription status not known" (it says "not published" only where the
-status was read and holds none). Models says the same of its subscription quota. The provider key card says a source of
-provider references "does not load" where a file that names them was read and is refused, and "could not be read" where
-nobody could read it.
-
-Viewers read fixes as sentences without commands to copy. `dispatch_connections` provides a safe agent read
-of names, hosts, receiver counts/times and key presence, with no credentials, references or full paths. See [Egress](egress.md) and
-[Notifications](notifications.md).
 
 ## Roadmaps, the timeline and lists
 

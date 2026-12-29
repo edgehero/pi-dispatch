@@ -43,7 +43,7 @@ test("the forge step's button goes where that forge is set up: GitHub's App only
 test("setup role/read-only projections withhold mutation fields, names and endpoint addresses", async () => {
   const operator = await draw();
   assert.match(operator.page, /data-action="setup-worker-start"/);
-  assert.match(operator.page, /href="\/settings\/connections#p-provider-keys"/);
+  assert.match(operator.page, /href="\/settings\/connections#p-wcc-keyall"/);
   assert.doesNotMatch(operator.page, /data-action="setup-provider-key/);
   const doc = parseDocument(operator.page);
   for (const form of doc.querySelectorAll("form[data-action]")) if (form.querySelector("input:not([type=hidden]), select, textarea")) assert.equal(form.querySelector("fieldset").disabled, true, "a form to fill in starts disabled without the script");

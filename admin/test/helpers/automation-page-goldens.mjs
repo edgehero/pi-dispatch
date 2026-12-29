@@ -169,7 +169,7 @@ async function snapshotOf(path, { change = null, quiet = false, proxy = "ok", un
   return snapshot;
 }
 
-/** Issue #1264: two servers mini1 signs in to, one signed in and one nobody is, for the WorkMcpSignIn card's row of an automation. */
+/** Issue #1264: two servers mini1 signs in to, one signed in and one nobody is, for the WorkMcpSignInCalm card's row of an automation. */
 const MCP_SIGN_INS = (s) => {
   const at = (name, where) => ({ name, transport: "http", where, exposure: "codemode", enabled: true, refs: [], signIn: { host: "mini1", scopes: null } });
   const held = (server, state) => ({ server, ownerHost: "mini1", state, where: `mcp.${server}.com`, issuer: null, signedInAt: null, lastRefreshAt: null, expiresAt: null, lifetimeMs: null, renewable: null, revocable: null });

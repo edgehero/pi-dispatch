@@ -168,7 +168,7 @@ Say in `mcp.json` which machine does this, by its worker's name (`PI_WORKER_NAME
 
 ### Sign in
 
-On the console's **Connections** page, under MCP servers, press **Sign in**. The preview names the site you will sign in at,
+On the console's **MCP servers** page, under Settings, Connections, press **Sign in**. The preview names the site you will sign in at,
 and the page links to no other. If your browser is on the machine that keeps the sign-in, the page finishes by itself. If it is
 on another machine, the sign-in ends on an address there that does not open: copy that whole address and paste it into the page. You can do the same in a terminal on the machine that keeps it:
 
@@ -200,7 +200,7 @@ What these vendors' public pages said on 23 December 2026. No sign-in to a real 
   inherit. An agent that runs code in the job's container could still find it there, so name a server only in a trigger
   whose jobs may use everything you allowed at the sign-in.
 - **It is renewed while the job runs**, from 10 minutes before it ends ([limits](job-limits.md#credentials-that-expire-while-a-job-runs)).
-  How long one token lasts is the vendor's choice; the Connections page shows it after the sign-in. A vendor whose tokens
+  How long one token lasts is the vendor's choice; the MCP servers page shows it after the sign-in. A vendor whose tokens
   last under 10 minutes is refused at the sign-in.
 - **The job runs where the sign-in is kept.** On a queue that several machines share, a job waits for that machine.
 - **Two servers, one machine.** Keep the sign-ins of the servers one trigger names on one machine. The same goes for a model

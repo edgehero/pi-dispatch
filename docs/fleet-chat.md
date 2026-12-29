@@ -279,11 +279,12 @@ out its own columns, such as Models, keeps them.
 - **A reload while an answer streams** loses nothing: the page says the answer may still be coming and draws it once it
   is kept.
 
-**As its own page**, `/chat` has your conversations (the newest 50, kept for 90 days) on the left and, beside the open one,
-what this conversation spent, how many tools it called, whether its changes wait for you and since when, and what was made at
-once. Under it stand the Assistant's own state, its model and its limit, and at the foot its rules: what it does at once and
-what waits, what it never does, who may use it, every change it can bring, and how it is built. A viewer opens `/chat` and
-reads those rules alone, with no conversation. An agent's token is refused.
+**As its own page**, `/chat` has your conversations on the left (the newest 50, kept for 90 days, the older ones behind a
+line), the open one in the middle and the Assistant on the right: its state, what it spent of its limit today, its model, its
+machine and what this conversation cost. Each of those is a line you can open. *This conversation* says how many tools it
+called, whether its changes wait for you and since when, and what was made at once. *Which ones* opens the rules: what it
+does at once and what waits, what it never does, who may use it, every change it can bring, and how it is built. A viewer
+opens `/chat` and reads those rules alone, with no conversation. An agent's token is refused.
 
 | State | It says | What to do |
 |---|---|---|

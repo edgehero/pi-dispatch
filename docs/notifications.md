@@ -25,6 +25,19 @@ A result that could not be read is said as that, never as "none". The lists go s
 how your script ended, never that a message arrived. The agent's `dispatch_connections` reads the same facts, with no path.
 See [Connections](console.md#connections).
 
+## The two switches
+
+On Settings (`/settings`), **When it tells you** has a switch for each kind: **When something needs you** and **When a job fails**. Each is for the
+whole deployment, on until an operator turns it off. A press applies at once, writes an audit row and can be undone.
+
+- **Off runs no script** of that kind, on any machine. The scripts stay where they are, in each machine's `.env`. The comments on an issue go on.
+- **What happens while it is off is not told later.** Turning it on again starts no burst.
+- **"A machine stops taking jobs" is of the second kind**, since it runs `PI_ON_FAILURE`. Fleet and Home say it either way.
+- **A worker of 5.9.0 or earlier does not listen** and runs its scripts whatever the switch says. Settings names such a machine, and Notifications says it in the machine's row.
+- **When Valkey gives no answer the script runs**: one push too many costs a glance, one that never came costs the wait.
+
+The worker logs `notify_switched_off` for each script it did not run, with the kind and the id.
+
 ## The worker's own terminal comments
 
 These are always on, because they discharge a promise the spec already made ("exactly one completion or

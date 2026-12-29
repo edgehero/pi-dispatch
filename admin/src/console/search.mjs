@@ -25,6 +25,8 @@ const taskSearch = (words) => Object.freeze({ placeholder: words, label: words, 
 export const TASK_SEARCH = taskSearch("Search tasks, by number or title");
 /** And to a viewer, whose search reads no title (issue #1449). */
 export const TASK_SEARCH_VIEWER = taskSearch("Search tasks, by number");
+/** What the search on top of Settings says it looks for (issue #1717, `settings-search.mjs`). */
+export const SETTINGS_SEARCH = Object.freeze({ placeholder: "Search settings", label: "Search settings" });
 /** What is no part of a word anyone types: control characters, line and paragraph ends, and the marks that turn a line's direction. */
 const NO_WORD_RE = /[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/u;
 

@@ -2,14 +2,14 @@
 export const CONNECTIONS_CSS = `
 [data-page="connections"] .tbl{font-size:12px}
 [data-page="connections"] .tbl th,[data-page="connections"] .tbl td{vertical-align:top;white-space:normal;overflow-wrap:anywhere}
-[data-page="connections"] #p-forges .cn-forge-config .tbl{table-layout:fixed}
-[data-page="connections"] #p-forges .cn-forge-config .tbl th:nth-child(1){width:84px}
-[data-page="connections"] #p-forges .cn-forge-config .tbl td:first-child{white-space:nowrap}
-[data-page="connections"] #p-forges .cn-forge-config .tbl th:nth-child(2){width:120px}
-[data-page="connections"] #p-forges .cn-forge-config .tbl th:nth-child(3){width:135px}
-[data-page="connections"] #p-forges .cn-forge-config .tbl th:nth-child(4){width:190px}
-[data-page="connections"] #p-forges .cn-forge-config .tbl th:nth-child(5){width:140px}
-[data-page="connections"] #p-forges .cn-forge-config .tbl th:nth-child(6){width:110px}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl{table-layout:fixed}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl th:nth-child(1){width:84px}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl td:first-child{white-space:nowrap}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl th:nth-child(2){width:120px}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl th:nth-child(3){width:135px}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl th:nth-child(4){width:190px}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl th:nth-child(5){width:140px}
+[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl th:nth-child(6){width:110px}
 .cn-receiver-detail{margin:12px 0}
 .cn-receiver-detail summary{cursor:pointer;color:var(--running-ink);font-size:12px}
 .cn-receivers section+section{margin-top:20px}
@@ -59,12 +59,13 @@ export const CONNECTIONS_CSS = `
 .cn-endpoint-scroll{max-width:100%;overflow-x:auto;outline-offset:3px}
 .cn-endpoint-scroll:focus-visible{outline:2px solid var(--running)}
 .cn-endpoint-scroll>.tbl-wrap{overflow:visible}
-@media(min-width:761px){
-[data-page="connections"] #p-endpoints .tbl{min-width:820px}
-[data-page="connections"] #p-endpoints .tbl th:nth-child(1){width:150px}
-[data-page="connections"] #p-endpoints .tbl th:nth-child(2){width:270px}
-[data-page="connections"] #p-endpoints .tbl th:nth-child(3){width:120px}
-[data-page="connections"] #p-endpoints .tbl td:nth-child(2) .code,[data-page="connections"] #p-endpoints .tbl td:nth-child(3){white-space:nowrap;overflow-wrap:normal}
+@media(min-width:905px){
+[data-page="connections"] #p-wcc-ends .tbl{min-width:820px}
+[data-page="connections"] #p-wcc-ends .tbl th:nth-child(1){width:150px}
+[data-page="connections"] #p-wcc-ends .tbl th:nth-child(2){width:270px}
+[data-page="connections"] #p-wcc-ends .tbl th:nth-child(3){width:120px}
+}
+@media(min-width:761px){[data-page="connections"] #p-wcc-ends .tbl td:nth-child(2) .code,[data-page="connections"] #p-wcc-ends .tbl td:nth-child(3){white-space:nowrap;overflow-wrap:normal}
 }
 .cn-slots{display:inline-block;vertical-align:middle;max-width:96px;flex-shrink:0}
 .cn-slot-used{fill:var(--running)}
@@ -72,6 +73,6 @@ export const CONNECTIONS_CSS = `
 .cn-endpoint-hosts{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:8px}
 .cn-endpoint-hosts small{display:block;color:var(--ink-muted);font-size:11px}
 .cn-list{padding-left:18px;display:grid;gap:12px}
-@media(min-width:761px){[data-page="connections"] #p-forges .cn-forge-config .tbl{min-width:780px}}
-@media(max-width:760px){[data-page="connections"] #p-forges .cn-forge-config .tbl--stack tr{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+@media(min-width:761px){[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl{min-width:780px}}
+@media(max-width:760px){[data-page="connections"] #p-wcc-forges .cn-forge-config .tbl--stack tr{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
 `;

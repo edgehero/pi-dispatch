@@ -310,7 +310,7 @@ function backupsSentence(rec, view) {
 }
 
 /**
- * The Backup card (issue #1322 and #1293 PR 11, the WorkSettings card's Backup section, on today's Settings > Updates):
+ * The Backup card (issue #1322 and #1293 PR 11, the WorkSettingsCalm card's Backup section, on today's Settings > Updates):
  * each host's Back up now, its last backup or restore as its worker published it, the backups its own folder holds with
  * Restore on each, and this console's own host's PI_BACKUP_DIR with its change form. Every button is a person's, after a
  * preview of what stops; a viewer sees the facts. Where this console runs on the host, the card says it goes down too.

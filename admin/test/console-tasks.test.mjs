@@ -541,7 +541,7 @@ test("a wait only a person can clear is marked on its card, with the page where 
   const line = lane(await drawTasks({ snapshot: s }), "line");
   assert.match(line, /mk--fix/);
   assert.match(line, /On a sign-in a person must renew/);
-  assert.match(line, /href="\/settings\/connections#p-wce-subs"/);
+  assert.match(line, /href="\/settings\/connections\/subscriptions"/);
   assert.ok(!lane(await drawTasks({ snapshot: s, role: "viewer" }), "line").includes("btn"), "a viewer is offered nothing");
 });
 

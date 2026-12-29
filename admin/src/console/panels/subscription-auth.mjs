@@ -15,6 +15,8 @@ export const STATES = Object.freeze({
   "reauth-required": ["attention", "Sign-in required"], "refresh-uncertain": ["attention", "Refresh outcome uncertain"],
   "other-host": ["idle", "Owned by another host"], "adapter-unavailable": ["attention", "Adapter unavailable"], unknown: ["idle", "Credential status unknown"],
 });
+/** A login's state in a badge's words. An agent reads nothing of which machine has it, only that its machine does not say so (`stateOf`). */
+const credentialsOf = (row, agent) => (agent && row.state === "other-host" ? ["idle", "No word from its machine"] : STATES[row.state]);
 const COMPATIBILITY = Object.freeze({
   verified: ["ok", "Pinned artifact verified; job checks remain"], disabled: ["attention", "Extension disabled"],
   unstaged: ["attention", "Extension not staged"], unpinned: ["attention", "Exact version not pinned"],
@@ -75,9 +77,9 @@ const AUTH_LABELS = Object.freeze({ logout: "Sign out", usage: "Read usage", tri
  * console's own host whose worker takes no requests, the browser sign-in above; on another host whose worker takes none,
  * or publishes no seal key, the reason.
  */
-export function signIn(view, row, host) {
+export function signIn(view, row, host, { label = "Sign in", kind = ["sm", "primary"] } = {}) {
   if (authRowState(view, host) === "no-seal") return html`<p class="wf-sys__l">${host}'s worker publishes no seal key, so no sign-in is started from here: what the provider asks would reach it unsealed. It is from before sealed values, or it refused its key file (its log says host_seal_key_refused).</p>`;
-  return html`<div class="lgn-in" data-host-login-box data-host="${host}" data-connection="${row.id}">${ui.actForm({ action: AUTH_ACTION_OF.login, hidden: [["host", host], ["connection", row.id]], label: "Sign in", kind: ["sm", "primary"] })}<div class="lgn-in__live" data-host-login-live hidden aria-live="polite"></div></div>`;
+  return html`<div class="lgn-in" data-host-login-box data-host="${host}" data-connection="${row.id}">${ui.actForm({ action: AUTH_ACTION_OF.login, hidden: [["host", host], ["connection", row.id]], label, kind })}<div class="lgn-in__live" data-host-login-live hidden aria-live="polite"></div></div>`;
 }
 
 function trialNote(row) {
@@ -159,7 +161,7 @@ export const weekIsOver = (row, now) => googleOwn(row) && row.estimatedGrantEndA
  * Google ends one after a week (issue #1397), which is an estimate and no credential check, so a passed end marks this one value and the
  * login keeps its state. The words are one span: a badge lays out its children as flex items, which would set the time apart as a column.
  */
-function signInEnds(row, now) {
+function signInEnds(row, now, agent) {
   if (row.state === "disconnected") return said("Not signed in", "its jobs wait for a sign-in");
   if (row.state === "reauth-required") return said("Not signed in", "its provider wants a new sign-in");
   if (row.state === "refresh-uncertain") return said("Not known", "nobody knows how its last renewal ended");
@@ -170,7 +172,7 @@ function signInEnds(row, now) {
       ? ui.badge("attention", html`<span>Expected end reached at ${end}. Sign in again.</span>`)
       : said(html`Expected ${end}`, "7 days after the sign-in. Sign in again then");
   }
-  if (row.state !== "connected") return said("Not known", STATES[row.state][1]);
+  if (row.state !== "connected") return said("Not known", credentialsOf(row, agent)[1]);
   return said("No end known", row.ownerHost === null ? "its machine renews it when a job needs it" : `${row.ownerHost} renews it when a job needs it`);
 }
 
@@ -195,7 +197,7 @@ const GOOGLE_CLIENTS = Object.freeze({ pi: ["pi's client", "pi says Google appro
 export function loginFacts(view, row, now) {
   const route = SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) ? subscriptionRoute(row.provider) : null;
   return props([
-    ["Sign-in ends", signInEnds(row, now)],
+    ["Sign-in ends", signInEnds(row, now, view?.role === "agent")],
     ...(route?.quota.reserve ? [["Keep in reserve", reserveSaid(view, row)]] : []),
     ...(route !== null && connectionRowFields(row.provider).includes("extraUsageCreditMicros") ? [["Paid extra usage", extraSaid(row, now)]] : []),
     ...(googleOwn(row) ? [["Google client", said(...(GOOGLE_CLIENTS[row.googleClientKind] ?? ["Not published", "its machine does not say which"]))]] : []),
@@ -211,11 +213,11 @@ export const trialSaid = (row, now) => (row.quota.blockedUnknownReset ? html`<p 
 export const trialOffered = row => row.quota.blockedUnknownReset && !row.quota.trialAvailable;
 
 /** The rest of one connection's facts, in its fold. */
-export function connectionFacts(row, now) {
+export function connectionFacts(row, now, { agent = false } = {}) {
   const metadata = row.adapter ? SUBSCRIPTION_ADAPTERS[row.adapter] : null;
   return props([
     ["Provider", `${row.provider ?? "Unknown"}, ${selected(row.active)}`],
-    ["Credentials", ui.badge(...STATES[row.state])],
+    ["Credentials", ui.badge(...credentialsOf(row, agent))],
     ["Adapter", metadata ? html`${code(row.adapter)}${metadata.community ? " (community)" : " (pi-dispatch built-in)"}` : "Unsupported or unpublished adapter"],
     ["Owner machine", owner(row)], ["Compatibility", ui.badge(...COMPATIBILITY[row.compatibility])],
     ["Access token expiry", html`${exact(row.expiresAt)}${expiredWords(row)}`],

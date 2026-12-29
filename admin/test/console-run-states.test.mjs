@@ -58,7 +58,7 @@ test("every reason of the catalog is in one family, by the first that names it, 
   for (const { id, act } of REASON_FAMILIES) if (act !== null) assert.ok(Object.hasOwn(PAGE_PATHS, act.page) && Object.hasOwn(PAGES, act.page), `${id}: ${act.page} is a page`);
   assert.equal(familyOf("a-newer-workers-word"), null); assert.equal(familyOf(null), null);
   // The sign-ins to an MCP server (#1264) lead to where they are made.
-  for (const token of Object.keys(REASONS).filter((t) => t.startsWith("mcp-"))) assert.deepEqual([familyOf(token).act.page, familyOf(token).act.anchor], ["connections", "p-mcp"], token);
+  for (const token of Object.keys(REASONS).filter((t) => t.startsWith("mcp-"))) assert.deepEqual([familyOf(token).act.page, familyOf(token).act.anchor], ["connections-mcp", null], token);
 });
 
 test("each state is reached by a real load, for both roles, and the page never shows two solid buttons", async () => {

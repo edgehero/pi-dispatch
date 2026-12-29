@@ -115,7 +115,7 @@ test("intentionally withheld agent metadata is neutral while an operator's unrea
 
 test("the management destination survives an entirely Ready setup and subscription help offers no raw-token paste", () => {
   const doc = parseDocument(`<html><body>${setupModel({ role: "operator", data: {} })}</body></html>`);
-  assert.ok(doc.querySelector('a[href="/settings/connections#p-provider-keys"]'));
+  assert.ok(doc.querySelector('a[href="/settings/connections#p-wcc-keyall"]'));
   for (const role of ["viewer", "agent"]) assert.equal(setupModel({ role, data: {} }), null, "the credentials are an operator's");
   const subscription = String(connectionsSubscriptionAuth({ role: "viewer", data: {} }));
   assert.match(subscription, /community adapters.*Official claude setup-token.*not an API key/s);

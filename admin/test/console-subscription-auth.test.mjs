@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NO_USAGE_READ_TEXT, modelsSubscriptionQuota } from "../src/console/panels/subscription-auth.mjs";
 import { connectionsSubscriptionAuth } from "../src/console/panels/logins.mjs";
+import { loginsEach } from "../src/console/panels/logins-front.mjs";
 import { consoleSubscriptionFixture } from "./helpers/subscription-auth-fixture.mjs";
 import { subscriptionAuthForAgent } from "../src/subscription-auth-view.mjs";
 import { publishedAdmission } from "@edgehero/pi-dispatch/subscription-quota";
@@ -106,12 +107,13 @@ test("both actual readers use the injected published observation, and machine pr
 
 test("agent Connections renders safely from the actual page projection instead of a half-stripped DTO", async () => {
   const connections = await readConnections({ now: NOW, snapshot: { subscriptionAuth: consoleSubscriptionFixture(NOW), triggers: { triggers: [] } }, reads: { environment: () => ({ env: {} }), allowlist: () => [], endpoints: () => [] } });
-  const data = await loadPageData("connections", {}, { now: () => NOW, fleet: { snapshot: async () => ({}) }, connections: async () => connections }, { role: "agent" });
-  const result = await renderPage("connections", { session: { name: "agent", role: "agent" }, data, query: {} });
+  const data = await loadPageData("connections-subscriptions", {}, { now: () => NOW, fleet: { snapshot: async () => ({}) }, connections: async () => connections }, { role: "agent" });
+  const result = await renderPage("connections-subscriptions", { session: { name: "agent", role: "agent" }, data, query: {} });
   assert.equal(result.status, 200); assert.match(String(result.html), /claude-work/); assert.match(String(result.html), /pi-anthropic-oauth@0.3.6/);
   assert.doesNotMatch(withoutShellSearch(result.html), /pi-dispatch auth|data-copy|<form|could not read this page/);
-  assert.match(String(result.html), /Limited Connections view/);
-  assert.match(String(result.html), /not published in this agent view/);
+  const over = await renderPage("connections", { session: { name: "agent", role: "agent" }, data: await loadPageData("connections", {}, { now: () => NOW, fleet: { snapshot: async () => ({}) }, connections: async () => connections }, { role: "agent" }), query: {} });
+  assert.match(String(over.html), /Limited Connections view/);
+  assert.match(String(over.html), /not published in this agent view/);
 });
 
 test("over-cap usage remains visible, granted trials are not offered again, and paid overage uses a per-job USD bound", () => {
@@ -309,12 +311,17 @@ test("issue #1630: a login's buttons are on its card: Read usage where its provi
   assert.deepEqual(acts(drawn(full)), ["trial", "edit", "extra", "usage", "logout", "remove"]);
   for (const options of [{}, { role: "viewer" }]) assert.match(text(card(drawn(full, options))), /One job retests the connection from 2026-10-31 18:00 UTC/);
   assert.ok(!acts(drawn((c) => { full(c); c.quota.trialAvailable = true; })).includes("trial"), "one that waits already is no button");
-  assert.deepEqual(acts(drawn((c) => { full(c); c.state = "disconnected"; })), ["login", "edit", "extra", "remove"]);
+  // A sign-in it needs stands on its card at the front, and in full is a link to that card (#1717).
+  const front = (change) => String(loginsEach({ role: "operator", readOnly: false, now: NOW, data: { now: NOW, connections: { subscriptionAuth: consoleSubscriptionFixture(NOW, (v) => change(v.connections[0])) } } }));
+  const out = (c) => { full(c); c.state = "disconnected"; };
+  assert.deepEqual([acts(drawn(out)), acts(front(out))], [["edit", "extra", "remove"], ["login"]]);
+  assert.match(card(drawn(out)), /href="#p-wlgc-each">/);
+  assert.deepEqual(acts(front(() => {})), [], "and nothing to press where all is well");
   // Google's week over: the card says to sign in again, so the button is there too and not in the closed fold, once.
   const google = (end) => (c) => { Object.assign(c, { id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", estimatedGrantEndAt: end }); };
   const over = drawn(google(NOW));
   assert.match(text(card(over)), /Sign in again\./);
-  assert.deepEqual([acts(over), over.match(/data-action="host-auth-login"/g).length], [["login", "edit", "logout", "remove"], 1]);
+  assert.deepEqual([acts(over), over.match(/data-action="host-auth-login"/g), acts(front(google(NOW)))], [["edit", "logout", "remove"], null, ["login"]]);
   assert.deepEqual(acts(drawn(google(NOW + 1))), ["edit", "logout", "remove"]);
   assert.match(text(card(drawn((c) => { c.quota.windows.push({ id: "scoped", window: "seven-day", scope: "scoped", state: "exhausted", usedPercent: 100, resetAt: null }); }))), /Week, for some models 100%/);
   // A machine that takes no request says so without a click: the fold with its commands stands open there, and nowhere else.

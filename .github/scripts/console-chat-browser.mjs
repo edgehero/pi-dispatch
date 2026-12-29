@@ -209,7 +209,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 				if (await evaluate(expression)) return;
 				await new Promise((resolve) => setTimeout(resolve, 100));
 			}
-			const state = await evaluate(`JSON.stringify({ seen: window.__seen, slot: (document.querySelector("[data-confirm]") || {}).outerHTML || null, card: (document.querySelector("#p-wap-chat .as-card") || {}).outerHTML || null, status: (document.querySelector("[data-chat-status]") || {}).textContent || null, slotText: (document.getElementById("${"confirm-slot"}") || document.querySelector("[data-slot]") || {}).innerText || null })`);
+			const state = await evaluate(`JSON.stringify({ seen: window.__seen, slot: (document.querySelector("[data-confirm]") || {}).outerHTML || null, card: (document.querySelector("#p-wapc-chat .as-card") || {}).outerHTML || null, status: (document.querySelector("[data-chat-status]") || {}).textContent || null, slotText: (document.getElementById("${"confirm-slot"}") || document.querySelector("[data-slot]") || {}).innerText || null })`);
 			console.error("requests:", JSON.stringify(server.requests.map((r) => `${r.method} ${r.path}`)));
 			throw new Error(`timed out waiting for ${what}: ${state}`);
 		};
@@ -227,8 +227,8 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await evaluate("window.__mark = 'kept'");
 		assert.ok(await evaluate(`!!document.querySelector("[data-chat-convs-empty]")`), "a new page says it has no conversations yet");
 		// The first message.
-		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "how many park?"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
-		await until(`!!document.querySelector("#p-wap-chat [data-chat-review]")`, "the proposal's card");
+		await evaluate(`(() => { const box = document.querySelector("#p-wapc-chat textarea"); box.value = "how many park?"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`!!document.querySelector("#p-wapc-chat [data-chat-review]")`, "the proposal's card");
 		const first = server.requests.find((r) => r.path === "/api/chat");
 		assert.deepEqual(JSON.parse(first.body), { text: "how many park?" }, "the first message is its text alone");
 		const log = await evaluate(`document.querySelector("[data-chat-log]").innerText`);
@@ -238,56 +238,56 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`document.querySelector("[data-chat-status]").hidden`, "the waiting line gone once the answer came");
 		await until(`!document.querySelector("[data-chat-convs-empty]") && document.querySelectorAll("[data-chat-convs] a").length === 1`, "the conversation listed and the empty line gone");
 		// Review, then Confirm a second later: the console's own preview, asked by the conversation.
-		await evaluate(`document.querySelector("#p-wap-chat [data-chat-review]").click()`);
+		await evaluate(`document.querySelector("#p-wapc-chat [data-chat-review]").click()`);
 		await until(PREVIEWED, "Confirm armed");
 		// The preview opens right after the card, in the conversation; the page keeps its three columns.
-		assert.ok(await evaluate(`(() => { const slot = document.getElementById("confirm-slot"); const before = slot && slot.previousElementSibling; return !!before && before.matches(".as-card") && !!slot.closest("#p-wap-chat"); })()`), "the preview is after the card");
-		assert.ok(await evaluate(`(() => { const chat = document.getElementById("p-wap-chat").getBoundingClientRect(); const about = document.getElementById("p-wap-about").getBoundingClientRect(); return about.left >= chat.right && about.top < chat.top + 40; })()`), "This conversation stays in the right column");
+		assert.ok(await evaluate(`(() => { const slot = document.getElementById("confirm-slot"); const before = slot && slot.previousElementSibling; return !!before && before.matches(".as-card") && !!slot.closest("#p-wapc-chat"); })()`), "the preview is after the card");
+		assert.ok(await evaluate(`(() => { const chat = document.getElementById("p-wapc-chat").getBoundingClientRect(); const about = document.getElementById("p-wapc-about").getBoundingClientRect(); return about.left >= chat.right && about.top < chat.top + 40; })()`), "This conversation stays in the right column");
 		assert.equal(server.requests.find((r) => r.path === "/api/act/resident-resume/preview")?.asked, `chat=${CONV}`, "the preview is asked with the conversation's header");
 		await evaluate(`document.querySelector("[data-confirm]").click()`);
-		await until(`/^Confirmed by you at \\d\\d:\\d\\d\\.$/.test((document.querySelector("#p-wap-chat [data-chat-confirmed]") || {}).textContent || "")`, "the card told");
+		await until(`/^Confirmed by you at \\d\\d:\\d\\d\\.$/.test((document.querySelector("#p-wapc-chat [data-chat-confirmed]") || {}).textContent || "")`, "the card told");
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		const note = server.requests.find((r) => r.path === "/api/chat/note");
 		assert.deepEqual(JSON.parse(note?.body ?? "null"), { conv: CONV, key: "m1:call_1", text: "You confirmed resident-resume: Resume labeler." }, "the card posts its note, naming the card");
 		// Issue #1292: the answer card shows the exact answer its body binds, whole and as text; Review asks the console's
 		// preview with the card's own ask and that very body, and Confirm tells the card, which posts its note.
-		const card = await evaluate(`(() => { const c = document.querySelector("#p-wap-chat [data-chat-answer]"); return c && { asked: c.getAttribute("data-asked-by"), said: c.querySelector(".as-quote").innerText, images: c.querySelectorAll("img").length, link: c.querySelector("a.link")?.getAttribute("href") ?? null, words: c.innerText, pwned: window.__pwned ?? null }; })()`);
+		const card = await evaluate(`(() => { const c = document.querySelector("#p-wapc-chat [data-chat-answer]"); return c && { asked: c.getAttribute("data-asked-by"), said: c.querySelector(".as-quote").innerText, images: c.querySelectorAll("img").length, link: c.querySelector("a.link")?.getAttribute("href") ?? null, words: c.innerText, pwned: window.__pwned ?? null }; })()`);
 		assert.ok(card, "the answer card is drawn");
 		assert.equal(card.asked, `chat=${CONV}&card=${encodeURIComponent("call_2|fc_9")}`, "the card names its conversation and its call");
 		assert.equal(card.said, ANSWER_BODY.text, "the whole answer, with its line break, as text");
 		assert.deepEqual([card.images, card.pwned, card.link], [0, null, "/run?id=gh-4f21"], `nothing ran: ${JSON.stringify(card)}`);
 		assert.ok(!card.words.includes("the card's own words"), "the answer is read from the body, never the card's words");
 		assert.ok(/Why\s+the thread names staging/i.test(card.words), card.words);
-		await evaluate(`document.querySelector("#p-wap-chat [data-chat-answer] [data-chat-review]").click()`);
+		await evaluate(`document.querySelector("#p-wapc-chat [data-chat-answer] [data-chat-review]").click()`);
 		await until(PREVIEWED, "the answer's Confirm armed");
 		const answerPreview = server.requests.find((r) => r.path === "/api/act/parked-answer/preview");
 		assert.equal(answerPreview?.asked, `chat=${CONV}&card=${encodeURIComponent("call_2|fc_9")}`, "the preview is asked with the card's own ask");
 		assert.deepEqual(JSON.parse(answerPreview?.body ?? "null"), ANSWER_BODY, "the preview is asked with the bound answer, whole");
 		assert.equal(server.requests.filter((r) => r.path === "/api/act/parked-answer/confirm").length, 0, "nothing is sent before Confirm");
 		await evaluate(`document.querySelector("[data-confirm]").click()`);
-		await until(`/^Sent as your answer, through the Assistant, at \\d\\d:\\d\\d\\.$/.test((document.querySelector("#p-wap-chat [data-chat-answer] [data-chat-confirmed]") || {}).textContent || "")`, "the answer card told");
+		await until(`/^Sent as your answer, through the Assistant, at \\d\\d:\\d\\d\\.$/.test((document.querySelector("#p-wapc-chat [data-chat-answer] [data-chat-confirmed]") || {}).textContent || "")`, "the answer card told");
 		const answerConfirm = server.requests.filter((r) => r.path === "/api/act/parked-answer/confirm");
 		assert.deepEqual(answerConfirm.map((r) => JSON.parse(r.body)), [{ ticket: "tk-2" }], "one confirm, with the preview's ticket alone");
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		const answerNote = server.requests.filter((r) => r.path === "/api/chat/note")[1];
 		assert.deepEqual(JSON.parse(answerNote?.body ?? "null"), { conv: CONV, key: "m1:call_2|fc_9", text: "You confirmed your written answer for run gh-4f21, sent as your answer through the Assistant." }, "the answer card posts its note");
 		// A refused message: it leaves the log, and the page says why.
-		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "ghp_abcdefghijklmnop1234"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await evaluate(`(() => { const box = document.querySelector("#p-wapc-chat textarea"); box.value = "ghp_abcdefghijklmnop1234"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
 		await until(`!document.querySelector("[data-chat-status]").hidden`, "the refusal said");
 		const status = await evaluate(`document.querySelector("[data-chat-status]").textContent`);
 		assert.match(status, /looked like a key or a token/);
 		assert.equal(await evaluate(`document.querySelector("[data-chat-status] a")?.getAttribute("href")`), "/settings/connections", "where a key belongs is one press away");
 		// Issue #1364: a message says who wrote it by their name alone, and on the Assistant's own page the keys go to its box.
-		assert.equal(await evaluate(`document.querySelector("#p-wap-chat .as-me .as-time").textContent.split(" · ")[0]`), "ops");
+		assert.equal(await evaluate(`document.querySelector("#p-wapc-chat .as-me .as-time").textContent.split(" · ")[0]`), "ops");
 		await evaluate(`document.activeElement.blur()`);
 		await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "k", code: "KeyK", windowsVirtualKeyCode: 75, modifiers: 2 });
-		assert.ok(await evaluate(`document.activeElement === document.querySelector("#p-wap-chat textarea")`), "Ctrl K on its own page is its box");
+		assert.ok(await evaluate(`document.activeElement === document.querySelector("#p-wapc-chat textarea")`), "Ctrl K on its own page is its box");
 		const second = server.requests.filter((r) => r.path === "/api/chat")[1];
 		assert.deepEqual(JSON.parse(second.body), { text: "ghp_abcdefghijklmnop1234", conv: CONV }, "the next message names its conversation");
 		assert.ok(!(await evaluate(`document.querySelector("[data-chat-log]").innerText`)).includes("ghp_"), "the refused message left the log");
-		assert.equal(await evaluate(`document.querySelector("#p-wap-chat textarea").value`), "", "a message held back as a key is never put back in the box");
+		assert.equal(await evaluate(`document.querySelector("#p-wapc-chat textarea").value`), "", "a message held back as a key is never put back in the box");
 		// Stop before the console names the turn: the turn is stopped as soon as it is named.
-		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "and the residents?"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await evaluate(`(() => { const box = document.querySelector("#p-wapc-chat textarea"); box.value = "and the residents?"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
 		await until(`!document.querySelector("[data-chat-stop]").hidden`, "Stop shown");
 		await evaluate(`document.querySelector("[data-chat-stop]").click()`);
 		await until(`document.querySelector("[data-chat-status]").textContent === "Stopped."`, "the late turn stopped");
@@ -304,7 +304,7 @@ export async function checkChatBrowser({ chrome, sandbox = process.env.GITHUB_AC
 		await until(`(document.querySelector("#fc-dock [data-chat-log]") || {}).innerText && document.querySelector("#fc-dock [data-chat-log]").innerText.includes("Two runs park.")`, "the dock's latest conversation");
 		// Issue #1292: the answer's markdown as elements under the real CSP; every injection stays text, and the tool row
 		// whose answer held outside text carries the mark, with no empty box.
-		const md = await evaluate(`(() => { const t = [...document.querySelectorAll("#fc-dock .as-b")].at(-1); const log = document.querySelector("#fc-dock [data-chat-log]"); return { bold: t.querySelector("ul.as-ul > li > b")?.textContent ?? null, items: t.querySelectorAll("ul.as-ul > li").length, link: t.querySelector("a.link")?.getAttribute("href") ?? null, links: [...t.querySelectorAll("a")].map((a) => a.getAttribute("href")), code: t.querySelector("code.code")?.textContent ?? null, tags: [...new Set([...t.querySelectorAll("*")].map((e) => e.localName))].sort(), text: t.innerText, images: log.querySelectorAll("img").length, pwned: window.__pwned ?? null, mark: (log.querySelector(".as-did .as-out") || {}).textContent ?? null, boxes: log.querySelectorAll(".as-out:empty").length }; })()`);
+		const md = await evaluate(`(() => { const t = [...document.querySelectorAll("#fc-dock .as-b > .as-w")].at(-1); const log = document.querySelector("#fc-dock [data-chat-log]"); return { bold: t.querySelector("ul.as-ul > li > b")?.textContent ?? null, items: t.querySelectorAll("ul.as-ul > li").length, link: t.querySelector("a.link")?.getAttribute("href") ?? null, links: [...t.querySelectorAll("a")].map((a) => a.getAttribute("href")), code: t.querySelector("code.code")?.textContent ?? null, tags: [...new Set([...t.querySelectorAll("*")].map((e) => e.localName))].sort(), text: t.innerText, images: log.querySelectorAll("img").length, pwned: window.__pwned ?? null, mark: (log.querySelector(".as-did .as-out") || {}).textContent ?? null, boxes: log.querySelectorAll(".as-out:empty").length }; })()`);
 		assert.deepEqual([md.bold, md.items, md.link, md.links, md.code], ["gh-2f6a", 2, "/parked", ["/parked"], "labeler"], `the markdown drawn as elements: ${JSON.stringify(md)}`);
 		assert.ok(md.tags.every((t) => ["p", "ul", "ol", "li", "b", "code", "pre", "a"].includes(t)), `only the allowlist's elements: ${md.tags}`);
 		assert.ok(md.text.includes('<img src=x onerror="window.__pwned=1"> [x](javascript:window.__pwned=2) [y](//evil.example) **open'), `the injections stay text: ${md.text}`);
@@ -556,23 +556,23 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		await tab.send("Page.navigate", { url: `${server.origin}/chat` });
 		await loaded;
 		await until("typeof window.piDispatchChat === 'function'", "the chat's bundle");
-		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "set me up"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
-		await until(`!!document.querySelector('#p-wap-chat [data-chat-choice="marketing"]')`, "the card's buttons");
+		await evaluate(`(() => { const box = document.querySelector("#p-wapc-chat textarea"); box.value = "set me up"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`!!document.querySelector('#p-wapc-chat [data-chat-choice="marketing"]')`, "the card's buttons");
 		assert.match(await evaluate(`document.querySelector("[data-chat-ask-card]").innerText`), /What will you use it for\?[\s\S]*Development, light[\s\S]*Marketing[\s\S]*Drafts posts from what shipped/);
-		await evaluate(`document.querySelector('#p-wap-chat [data-chat-choice="marketing"]').click()`);
+		await evaluate(`document.querySelector('#p-wapc-chat [data-chat-choice="marketing"]').click()`);
 		await until(`/You answered: Marketing/.test((document.querySelector("[data-chat-answered]") || {}).textContent || "")`, "the card saying what was picked");
 		await until(`document.querySelector("[data-chat-log]").innerText.includes("Marketing it is.")`, "the answer to the answer");
 		const answered = server.requests.filter((r) => r.path === "/api/chat")[1];
 		assert.deepEqual(JSON.parse(answered.body), { text: "Marketing", conv: CONV, answer: { call: "call_9|fc_9", keys: ["marketing"] } }, "the person's message carries the card's words and its answer");
-		assert.ok(!(await evaluate(`!!document.querySelector('#p-wap-chat [data-chat-choice]')`)), "an answered card has no buttons");
+		assert.ok(!(await evaluate(`!!document.querySelector('#p-wapc-chat [data-chat-choice]')`)), "an answered card has no buttons");
 		// The roles card: one choice per role among the console's options, sent; then a Map button per role, which asks the
 		// console's own role edit preview with no Assistant mark (the person picked each model from the console's options).
-		await until(`!!document.querySelector("#p-wap-chat [data-chat-roles] select[name=strong]")`, "the roles card's form");
-		await evaluate(`(() => { const form = document.querySelector("#p-wap-chat [data-chat-roles]"); form.elements.namedItem("strong").value = "openai/gpt-6-luna"; form.requestSubmit(); })()`);
-		await until(`!!document.querySelector('#p-wap-chat [data-chat-map-role="strong"]')`, "a Map button per role");
+		await until(`!!document.querySelector("#p-wapc-chat [data-chat-roles] select[name=strong]")`, "the roles card's form");
+		await evaluate(`(() => { const form = document.querySelector("#p-wapc-chat [data-chat-roles]"); form.elements.namedItem("strong").value = "openai/gpt-6-luna"; form.requestSubmit(); })()`);
+		await until(`!!document.querySelector('#p-wapc-chat [data-chat-map-role="strong"]')`, "a Map button per role");
 		const rolesSent = server.requests.filter((r) => r.path === "/api/chat")[2];
 		assert.deepEqual(JSON.parse(rolesSent.body), { text: "strong openai/gpt-6-luna, cheap ollama/qwen3:8b", conv: CONV, answer: { call: "call_10", roles: { strong: "openai/gpt-6-luna", cheap: "ollama/qwen3:8b" } } });
-		await evaluate(`document.querySelector('#p-wap-chat [data-chat-map-role="strong"]').click()`);
+		await evaluate(`document.querySelector('#p-wapc-chat [data-chat-map-role="strong"]').click()`);
 		await until(PREVIEWED, "the role edit's preview");
 		const mapAsk = server.requests.find((r) => r.path === "/api/act/model-role-edit/preview");
 		assert.deepEqual(JSON.parse(mapAsk.body), { scope: "default", role: "strong", model: "openai/gpt-6-luna" });
@@ -596,11 +596,11 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		assert.equal(JSON.parse(undoNote?.body ?? "{}").text, "You undid council-narrow.");
 		// Issue #1364: a set with a question left open can not be confirmed, by its button or by its form; the whole one is asked
 		// with every answer it shows, in one preview.
-		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "take pi's suggestions on api#131"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
-		await until(`document.querySelectorAll("#p-wap-chat .as-set").length === 2`, "both cards of the set");
-		const reviews = `[...document.querySelectorAll("#p-wap-chat .as-set")].map((ul) => [...ul.closest("[data-asked-by]").querySelectorAll("button")].find((b) => b.textContent === "Review and confirm"))`;
+		await evaluate(`(() => { const box = document.querySelector("#p-wapc-chat textarea"); box.value = "take pi's suggestions on api#131"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await until(`document.querySelectorAll("#p-wapc-chat .as-set").length === 2`, "both cards of the set");
+		const reviews = `[...document.querySelectorAll("#p-wapc-chat .as-set")].map((ul) => [...ul.closest("[data-asked-by]").querySelectorAll("button")].find((b) => b.textContent === "Review and confirm"))`;
 		assert.deepEqual(await evaluate(`${reviews}.map((b) => b.disabled)`), [true, false], "the open one waits for its last question");
-		assert.deepEqual(await evaluate(`[...document.querySelectorAll("#p-wap-chat .as-set")].map((ul) => ul.querySelectorAll(".as-set__open").length)`), [1, 0]);
+		assert.deepEqual(await evaluate(`[...document.querySelectorAll("#p-wapc-chat .as-set")].map((ul) => ul.querySelectorAll(".as-set__open").length)`), [1, 0]);
 		await evaluate(`${reviews}[0].click()`);
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		assert.equal(server.requests.filter((r) => r.path === "/api/act/parked-answer/preview").length, 0, "nothing is asked for a set with an open question");
@@ -611,7 +611,7 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		// The other card of that message is left while this preview is open, which draws the message again: the Confirm still tells its own card,
 		// which would else stand open, to be sent a second time.
 		await until(PREVIEWED, "the set's Confirm armed");
-		await evaluate(`(() => { window.__old = document.querySelectorAll("#p-wap-chat .as-set")[1].closest("[data-chat-key]"); document.querySelector('[data-chat-key="a4:call_22"] [data-chat-left]').click(); })()`);
+		await evaluate(`(() => { window.__old = document.querySelectorAll("#p-wapc-chat .as-set")[1].closest("[data-chat-key]"); document.querySelector('[data-chat-key="a4:call_22"] [data-chat-left]').click(); })()`);
 		await until(`!window.__old.isConnected && !document.getElementById("confirm-slot").hidden && document.getElementById("confirm-slot").previousElementSibling?.getAttribute("data-chat-key") === "a4:call_21"`, "the message drawn again, the preview still after its card");
 		await evaluate(`document.querySelector("[data-confirm]").click()`);
 		await until(`/${LATE}/i.test(document.getElementById("confirm-slot").textContent)`, "the Confirm that came too late");
@@ -619,20 +619,20 @@ export async function checkChatAskCard({ chrome, sandbox = process.env.GITHUB_AC
 		await evaluate(`document.querySelector("#confirm-slot [data-again]").click()`);
 		await until(`${PREVIEWED} && document.getElementById("confirm-slot").previousElementSibling?.getAttribute("data-chat-key") === "a4:call_21"`, "Preview again, after the card as it stands now");
 		await evaluate(`document.querySelector("#confirm-slot [data-confirm]").click()`);
-		await until(`!!document.querySelector('#p-wap-chat [data-chat-key="a4:call_21"] [data-chat-confirmed]') && !document.querySelector('#p-wap-chat [data-chat-key="a4:call_21"] [data-chat-review]')`, "the card sent, and closed");
+		await until(`!!document.querySelector('#p-wapc-chat [data-chat-key="a4:call_21"] [data-chat-confirmed]') && !document.querySelector('#p-wapc-chat [data-chat-key="a4:call_21"] [data-chat-review]')`, "the card sent, and closed");
 		// A change refused at its preview says so on its card, and asking again puts that one away and sends the person's words.
-		await evaluate(`(() => { const box = document.querySelector("#p-wap-chat textarea"); box.value = "limit web"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
+		await evaluate(`(() => { const box = document.querySelector("#p-wapc-chat textarea"); box.value = "limit web"; document.querySelector("[data-chat-form]").requestSubmit(); })()`);
 		await until(`!!document.querySelector('[data-chat-key="a5:call_30"] [data-chat-review]')`, "the limit's card");
 		await evaluate(`document.querySelector('[data-chat-key="a5:call_30"] [data-chat-review]').click()`);
 		await until(`document.querySelector('[data-chat-key="a5:call_30"] .badge').textContent === "refused" && /has a limit already/.test(document.getElementById("confirm-slot").textContent)`, "the refusal, on the card and in words");
 		assert.ok(await evaluate(`document.getElementById("confirm-slot").contains(document.activeElement) || document.activeElement.closest("[data-chat-key]") !== null`), "the keyboard is not dropped");
-		await evaluate(`document.querySelector("#p-wap-chat textarea").value = "half a sentence"`);
+		await evaluate(`document.querySelector("#p-wapc-chat textarea").value = "half a sentence"`);
 		await evaluate(`document.querySelector('[data-chat-key="a5:call_30"] [data-chat-again]').click()`);
 		await until(`document.querySelector("[data-chat-log]").innerText.includes("It has one already.")`, "the answer to asking again");
 		assert.equal(JSON.parse(server.requests.filter((r) => r.path === "/api/chat").at(-1).body).text, "Propose this again, as it is now: Limit project:web");
 		assert.deepEqual(JSON.parse(server.requests.filter((r) => r.path === "/api/chat/note").at(-1).body), { conv: CONV, key: "a5:call_30", text: CHAT_LEFT_NOTE, left: true });
 		assert.ok(await evaluate(`document.getElementById("confirm-slot").hidden && document.querySelector('[data-chat-key="a5:call_30"] .badge').textContent === "not now"`), "one card waits, not two");
-		assert.equal(await evaluate(`document.querySelector("#p-wap-chat textarea").value`), "half a sentence", "what the person was typing stays");
+		assert.equal(await evaluate(`document.querySelector("#p-wapc-chat textarea").value`), "half a sentence", "what the person was typing stays");
 		const seen = await evaluate("window.__seen");
 		assert.deepEqual(seen, [], `no CSP violation and no page error: ${JSON.stringify(seen)}`);
 		return { ok: true, answer: JSON.parse(answered.body).answer, roles: JSON.parse(rolesSent.body).answer, mapped: JSON.parse(mapAsk.body) };

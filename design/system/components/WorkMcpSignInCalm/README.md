@@ -1,6 +1,6 @@
 Settings > Connections > MCP servers, calm: which one needs me, and which jobs get which?
 
-**Planned (#1675).** Not built. It takes the place of WorkMcpSignIn once it is, on the same address, and that card goes.
+**Built (#1717, part of #1675).** It took the place of WorkMcpSignIn, on the same address. Its address is new: before, it was a part of Connections. Who signs in, and where, is still in the preview of each.
 
 **How a person uses it.**
 - **Needs a sign-in** leads: each server that holds work up, with Sign in. When none does, it is gone.
@@ -12,7 +12,7 @@ Settings > Connections > MCP servers, calm: which one needs me, and which jobs g
 
 **Panels.** `p-wmcc-need`, `p-wmcc-all`, `p-wmcc-how`, `p-wmcc-then`, `p-wmcc-rest`, `p-wmcc-in`, `p-wmcc-own`, `p-wmcc-each`, `p-wmcc-gets`, `p-wmcc-out`, `p-wmcc-stops`, `p-wmcc-states`, `p-wmcc-add`.
 
-**The server provides.** What WorkMcpSignIn has today.
+**The server provides.** As before: each machine's sign-ins on its registry row, the overlay's mcp.json, and which automations a server is for.
 
 **Why it works this way.** The one server that held work up stood second in a list of four.
 

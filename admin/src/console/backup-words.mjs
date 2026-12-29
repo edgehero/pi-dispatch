@@ -180,7 +180,7 @@ export function restoreLines(host, plan, { self = false, now = Date.now() } = {}
     // The security review of PR 11: sign-in tokens the backup holds and this console has revoked since stay revoked.
     ...(plan.revoked.length + plan.revokedMore > 0 ? [`Console sign-in tokens the backup holds and that were revoked since stay revoked: ${plan.revokedMore > 0 ? `${plan.revoked.map((t) => `${t.name} (${t.role})`).join(", ")} and ${plan.revokedMore} more` : listText(plan.revoked.map((t) => `${t.name} (${t.role})`))}. Whoever held them does not get back in.`] : []),
     // Issue #1606: both copies of the count come back as they were that day.
-    ...(plan.planCredits > 0 ? [`The API credit that comes with a plan closes for ${plural(plan.planCredits, "login")}: what was spent since the backup is not in it. Set what was spent on the Connections page or with \`pi-dispatch auth credit-count\`, and it opens again.`] : []),
+    ...(plan.planCredits > 0 ? [`The API credit that comes with a plan closes for ${plural(plan.planCredits, "login")}: what was spent since the backup is not in it. Set what was spent on the Subscriptions page or with \`pi-dispatch auth credit-count\`, and it opens again.`] : []),
     ...stopLines(host, plan, { self }),
     ...jobLines(host, plan),
     `Then doctor runs there; Fleet shows its result.`,

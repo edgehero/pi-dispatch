@@ -155,6 +155,7 @@ import { COUNCIL_LISTED, makeCouncilStore } from "@edgehero/pi-dispatch/council-
 import { makeCouncilSwitches } from "@edgehero/pi-dispatch/council-decide";
 import { HELD_RUNTIMES, HELD_WORDS, HOST_SET, UNREAD_HOSTS_MAX, hostErrorsShown, hostKey, parseHostNames, parseHostRequests, readLiveHosts } from "@edgehero/pi-dispatch/host-registry";
 import { parsePlainSettings } from "@edgehero/pi-dispatch/plain-settings";
+import { makeNotifySwitch } from "@edgehero/pi-dispatch/notify-switch";
 import { parseHostDescription } from "@edgehero/pi-dispatch/host-labels";
 import { readDoctorResults } from "@edgehero/pi-dispatch/doctor-results";
 import { CAPACITY_WINDOWS, computeCapacity } from "@edgehero/pi-dispatch/capacity";
@@ -6015,6 +6016,8 @@ function hostRowOf(h) {
     restartNeeded: Array.isArray(h?.restartNeeded) ? parseHostNames(JSON.stringify(h.restartNeeded), "envKey") : parseHostNames(h?.restartNeeded, "envKey"),
     // Issue #1632: four plain settings it runs with, through the worker's own closed list again; an operator's Settings page alone draws them.
     plainSettings: parsePlainSettings(h?.plainSettings),
+    // Issue #1717: whether its scripts hear the deployment's two switches. A worker from before says nothing and runs them whatever they say.
+    notifySwitch: /^[1-9]\d{0,5}$/.test(String(h?.notifySwitch ?? "")),
     sandboxes: parseSandboxes(h?.sandboxes),
     sandboxesMore: parseJobsMore(h?.sandboxesMore),
     sandboxRetentionHours: parseJobsMore(h?.sandboxRetentionHours),
@@ -7569,6 +7572,19 @@ export function createFleetReader(
       },
       tryNow: (id) => faultWrite((store, open) => store.patch(id, (fault) => (open(fault) ? { nextTryAt: nowFn(), checkedAt: nowFn() } : null))),
       letGo: (id, by) => faultWrite((store) => store.letGo(id, by)),
+    },
+    // Issue #1717: the two switches for what tells a person something, `{ failure, needs }`, each null for on or who turned it off and
+    // when; `{ unread }` where nobody could say. And a person's press of one.
+    notifySwitch: {
+      async read() {
+        const got = await withTimeout(makeNotifySwitch({ redis }).read(), FLEET_READ_TIMEOUT_MS, null).catch(() => null);
+        return got === null ? { unread: true } : got;
+      },
+      set: (kind, { on, by }) => trackedWrite(redis, async (client) => {
+        const store = makeNotifySwitch({ redis: client });
+        await (on ? store.turnOn(kind) : store.turnOff(kind, { by, at: nowFn() }));
+        return { ok: true };
+      }).catch((error) => ({ error: "valkey", ...(error?.mayStand === true ? { mayStand: true } : {}) })),
     },
     // Issue #1567: where the sandbox that asked a question is while that waits, `{ pause }` (null for none) or `{ unread }`; the same of
     // the question a run waited on; and a person's word to the worker that holds it, `{ ok: true }` where it was left, else `{ error }`.

@@ -12,6 +12,9 @@ import { connectionsProblems, modelConnections } from "../src/connections-view.m
 import { readOverlayMcpView } from "../src/read-model.mjs";
 import { connectionsMcp } from "../src/console/panels/connections.mjs";
 import { MCP_STATE_WORDS, mcpSignInFix } from "../src/console/panels/mcp-sign-ins.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { usersAt } from "../src/console/panels/integrations.mjs";
+import { mcpEach, mcpHeadEnd, mcpNeeds, mcpRest, mcpWhich } from "../src/console/panels/mcp-front.mjs";
 import { doneBannerHtml } from "../src/console/confirm-view.mjs";
 import { makeHostAuth } from "../src/console/host-auth.mjs";
 import { HOST_MCP_ACTIONS } from "../src/console/host-mcp.mjs";
@@ -26,6 +29,13 @@ const server = (name, host = "mini1") => ({ name, transport: "http", where: `mcp
 const held = (name, state = "connected", extra = {}) => ({ server: name, ownerHost: "mini1", state, where: `mcp.${name}.com`, issuer: `mcp.${name}.com`, signedInAt: NOW - 30 * HOUR, lastRefreshAt: NOW - 2 * HOUR, expiresAt: NOW + 6 * HOUR, lifetimeMs: 8 * HOUR, renewable: true, revocable: true, ...extra });
 const host = (rows, extra = {}) => ({ name: "mini1", hostRequests: 1, sealKeyId: KEY, version: "5.9.0", mcpSignIns: rows, ...extra });
 const draw = (signIns, view = {}) => String(connectionsMcp({ role: "operator", now: NOW, ...view, data: { snapshot: { hostBudgets: view.hosts ?? [host([])] }, connections: { mcp: { servers: signIns.servers.map((s) => server(s.server, s.host)) }, mcpSignIns: signIns } } }));
+/** The page's parts over the same reads: the ones on top, the drawing, and every server in full. */
+const drawFront = (signIns, view = {}) => {
+  const servers = view.servers ?? signIns.servers.map((s) => server(s.server, s.host));
+  const v = { role: "operator", now: NOW, ...view, data: { snapshot: { hostBudgets: view.hosts ?? [host([])], triggers: view.triggers === null ? { unreadable: true } : { triggers: view.triggers ?? [] } }, connections: view.connections === null ? null : { mcp: { servers, refused: view.refused ?? [], problems: view.problems ?? [] }, mcpSignIns: signIns } } };
+  const parts = Object.fromEntries([["need", mcpNeeds], ["which", mcpWhich], ["rest", mcpRest], ["each", mcpEach]].map(([name, part]) => [name, String(part(v))]));
+  return { ...parts, all: Object.values(parts).join(""), words: Object.fromEntries(Object.entries(parts).map(([k, h]) => [k, cardText(h)])), head: String(mcpHeadEnd(v) ?? "") };
+};
 
 test("each server's state comes from the host that keeps it, and each way a host does not answer is its own state", () => {
   const states = (hosts, more = {}) => mcpSignInsOf({ servers: [server("notion")], hosts, ...more }).servers[0].state;
@@ -55,7 +65,8 @@ test("every state has a mark, a word and a sentence, and offers only what can he
   assert.deepEqual(Object.keys(MCP_STATE_WORDS).sort(), [...MCP_SHOWN_STATES].sort());
   const offers = (state) => {
     const row = state === "left-over" ? mcpSignInsOf({ servers: [], hosts: [host([held("notion", state)])] }) : { servers: [{ ...mcpSignInsOf({ servers: [server("notion")], hosts: [host([held("notion")])], triggers: [] }).servers[0], state }], leftOver: [] };
-    const page = draw(row);
+    const page = drawFront(row).all;
+    assert.ok(page.split('data-host-login-box').length <= 2, `${state}: one box for a server on the page, since the script follows both`);
     return [page.includes('data-action="host-mcp-login"'), page.includes('data-action="host-mcp-logout"')];
   };
   for (const state of ["connected", "refresh-uncertain", "reauth-required", "changed"]) assert.deepEqual(offers(state), [true, true], state);
@@ -251,8 +262,8 @@ test("each reader is told what they can do: no button, no \"here\", and nothing 
   }
   const problem = connectionsProblems([], [], [], null, rows("disconnected"))[0];
   const fix = (view) => { const { fix: words, action } = mcpSignInFix(view, problem); return [words, action === null ? null : /href="([^"]*)"/.exec(String(action))[1]]; };
-  assert.deepEqual(fix({ role: "operator" }), ["Sign in under MCP servers on this page.", "#p-mcp"], "never to the host's page, which has no Sign in");
-  assert.deepEqual(fix({ role: "viewer" }), ["An operator signs in, under MCP servers on this page or on mini1.", null]);
+  assert.deepEqual(fix({ role: "operator" }), ["Sign in under MCP servers.", "/settings/connections/mcp"], "never to the host's page, which has no Sign in");
+  assert.deepEqual(fix({ role: "viewer" }), ["An operator signs in, under MCP servers or on mini1.", null]);
   assert.deepEqual(fix({ role: "operator", readOnly: true }), ["This console is read-only: run pi-dispatch mcp login notion on mini1.", null]);
 });
 
@@ -262,4 +273,143 @@ test("what is left for the person after a sign-out leads its banner, which asks 
   assert.match(left, /tone-attention/);
   assert.match(cardText(left), /Your turn: remove pi-dispatch there\. Changed by ops/);
   assert.doesNotMatch(banner({ says: "Nothing is left to do." }), /tone-attention/);
+});
+
+// ---- the calm page (issue #1717) -----------------------------------------------------------------------------------------
+const USED = [{ index: 0, name: "Weekly report", mcp: ["notion"] }];
+const frontOf = (state, view = {}, extra = {}) => {
+  const hosts = view.hosts ?? [host(state === null ? null : [held("notion", state, extra)])], triggers = view.triggers === undefined ? USED : view.triggers;
+  return drawFront(mcpSignInsOf({ servers: [server("notion")], hosts, triggers }), { hosts, triggers, ...view });
+};
+
+test("what needs a sign-in is on top with what it stops, and its button signs in there and then", () => {
+  const stopped = frontOf("reauth-required");
+  assert.match(stopped.words.need, /Needs a sign-in notion Its sign-in ended\. Weekly report does not start until you sign in, and that costs nothing\./);
+  assert.match(stopped.need, /data-action="host-mcp-login"/);
+  assert.doesNotMatch(stopped.each, /data-action="host-mcp-login"/);
+  assert.match(stopped.each, /href="#p-wmcc-need"/, "its part in full leads to the one button");
+  assert.match(frontOf("changed").words.need, /Its address or permissions changed since the sign-in/);
+  assert.match(frontOf("disconnected", { triggers: [] }).words.need, /Nobody is signed in yet\. No automation uses it\./);
+  assert.match(frontOf("disconnected", { triggers: null }).words.need, /Which automations use it is not known\./, "not read is not none");
+  assert.equal(frontOf("connected").need, "", "nothing where all is well");
+  assert.match(frontOf("connected").each, /data-action="host-mcp-login"/, "signing in as someone else stays possible");
+  const viewer = frontOf("reauth-required", { role: "viewer" });
+  assert.match(viewer.words.need, /until an operator signs in/);
+  assert.doesNotMatch(viewer.all, /data-action=/);
+  assert.deepEqual([frontOf("connected").head.includes("#p-wmcc-add"), viewer.head, frontOf("connected", { readOnly: true }).head], [true, "", ""]);
+});
+
+test("where no sign-in can start from here, the line says why and has no button", () => {
+  for (const [view, why] of [[{ readOnly: true }, /This console is read-only: run pi-dispatch mcp login notion on mini1\./], [{ hosts: [host([held("notion", "disconnected")], { hostRequests: null })] }, /mini1's worker takes no requests from the console/], [{ hosts: [host([held("notion", "disconnected")], { sealKeyId: null })] }, /publishes no key to seal your answers to/]]) {
+    const got = frontOf("disconnected", view);
+    assert.match(got.words.need, why);
+    assert.doesNotMatch(got.all, /data-action="host-mcp-login"/);
+  }
+});
+
+test("what a sign-in does not mend says what is wrong and opens the machine, only where an automation needs it", () => {
+  for (const [state, view, words] of [["other-host", {}, /The files differ\. mini1's own mcp\.json gives this sign-in to another machine\./], ["unavailable", {}, /Not readable\. mini1 could not read its sign-ins/], [null, {}, /Upgrade first\. mini1 runs a version/], [null, { hosts: [] }, /Its machine is off\. mini1 keeps the sign-in and is not running\. Jobs that need it wait\./]]) {
+    const got = frontOf(state, view);
+    assert.match(got.words.need, words);
+    assert.match(got.words.need, /^Needs a look/);
+    assert.match(got.need, /href="\/fleet\/host\?name=mini1"/);
+    assert.equal(frontOf(state, { ...view, triggers: [] }).need, "", String(words));
+  }
+  const left = drawFront(mcpSignInsOf({ servers: [], hosts: [host([held("linear", "left-over")])] }));
+  assert.match(left.words.need, /linear mcp\.json no longer names it, and mini1 still holds a sign-in\. No job uses it\./);
+  const unread = drawFront(mcpSignInsOf({ servers: [server("notion")], hosts: null, triggers: USED }), { triggers: USED });
+  assert.match(unread.words.need, /The machines could not be read, so which sign-ins work is not known\./);
+  assert.match(unread.words.which, /not known the machines could not be read/);
+});
+
+test("the drawing says of each server which automations get it and how it stands, and red is stopped", () => {
+  const which = (state, view, extra) => { const { which: drawn, words } = frontOf(state, view, extra); return [words.which, drawn.includes("fm-n--bad")]; };
+  for (const [state, words, red] of [["connected", /Weekly report works signed in on mini1, renewed 2h ago/, false], ["refresh-uncertain", /works for now the last renewal on mini1 was not confirmed/, false], ["reauth-required", /stopped kept on mini1/, true], ["disconnected", /not signed in mini1 will keep it/, true], ["unavailable", /not readable on mini1/, true]]) {
+    const [said, bad] = which(state);
+    assert.match(said, words); assert.equal(bad, red, state);
+  }
+  assert.match(which("connected", { triggers: [] })[0], /no automation yet/);
+  assert.match(which("connected", { triggers: null })[0], /who uses it is not known/);
+  const others = drawFront({ servers: [], leftOver: [] }, { servers: [{ name: "docs", transport: "http", where: "docs.example.com", enabled: true, refs: ["DOCS_TOKEN"] }, { name: "tool", transport: "stdio", where: "npx tool", enabled: true, refs: [] }, { name: "old", transport: "http", where: "old.example.com", enabled: false, refs: [] }], refused: ["dispatch-x"], problems: [{ name: "dispatch-x", problem: "the name is reserved" }] }).words.which;
+  assert.match(others, /docs docs\.example\.com no automation yet needs no sign-in its jobs bring DOCS_TOKEN/);
+  assert.match(others, /tool npx tool no automation yet needs no sign-in it runs in the job/);
+  assert.match(others, /old\.example\.com no automation yet off in mcp\.json, so no job gets it/);
+  assert.match(others, /dispatch-x .*refused the name is reserved/);
+  assert.match(drawFront({ servers: [], leftOver: [] }, { connections: null }).words.which, /Which servers there are could not be read/);
+  assert.match(drawFront({ servers: [], leftOver: [] }, { connections: null, role: "agent" }).words.which, /could not be read/);
+});
+
+test("a long list shows what is stopped first, and each server that waits still has its one button", () => {
+  const names = Array.from({ length: 9 }, (_, i) => `s${i}`), hosts = [host(names.map((n, i) => held(n, i < 3 ? "connected" : "reauth-required")))];
+  const triggers = names.slice(0, 8).map((n, index) => ({ index, name: `A${index}`, mcp: [n] }));
+  const got = drawFront(mcpSignInsOf({ servers: names.map((n) => server(n)), hosts, triggers }), { hosts, triggers });
+  assert.match(got.words.need, /s3 .*s4 .*s5 .*s6 .* 2 more$/);
+  assert.match(got.words.which, /^Which jobs get which server Each in full s3 .* 4 more$/);
+  for (const name of names) assert.equal(got.all.split(`data-connection="${name}"`).length, 2, `${name} once`);
+});
+
+test("the rest of it names who is signed in, and says so where nobody is", () => {
+  assert.match(frontOf("connected").words.rest, /Sign out notion Sign in again notion, as someone else An app of your own HubSpot and Google ask for it What its jobs get Weekly report/);
+  assert.match(frontOf("disconnected").words.rest, /Sign out nobody is signed in Sign in again nobody is signed in/);
+  assert.doesNotMatch(frontOf("connected", { role: "viewer" }).words.rest, /Sign/);
+});
+
+test("a server that waits for a sign-in always has one box: on top where that card draws it, and else where it is in full", () => {
+  const boxes = (html, name) => html.split(`data-connection="${name}"`).length - 1;
+  // Four used servers whose machine is off fill the card, and the one nobody signed in to is not among them.
+  const names = ["a1", "a2", "a3", "a4"], triggers = names.map((n, index) => ({ index, name: `A${index}`, mcp: [n] }));
+  const full = drawFront(mcpSignInsOf({ servers: [...names.map((n) => server(n, "mini2")), server("idle")], hosts: [host([held("idle", "disconnected")])], triggers }), { hosts: [host([held("idle", "disconnected")])], triggers });
+  assert.match(full.words.need, /a1 .*a2 .*a3 .*a4 .* 1 more$/); assert.doesNotMatch(full.words.need, /idle/);
+  assert.equal(boxes(full.need, "idle"), 0); assert.equal(boxes(full.each, "idle"), 1, "its box is in the list");
+  assert.doesNotMatch(full.each, /href="#p-wmcc-need"/, "and nothing leads to a box that is not there");
+  // One machine did not answer. What the other one said still waits for a person.
+  const some = [{ index: 0, name: "Weekly report", mcp: ["notion", "linear"] }], hosts = [host([held("notion", "reauth-required")])];
+  const part = drawFront(mcpSignInsOf({ servers: [server("notion"), server("linear", "mini2")], hosts, hostsInPart: true, triggers: some }), { hosts, triggers: some });
+  assert.match(part.words.need, /The machines could not be read, so which sign-ins work is not known\. notion Its sign-in ended\./);
+  assert.equal(boxes(part.all, "notion"), 1); assert.equal(boxes(part.all, "linear"), 0, "nobody knows whether it needs one");
+});
+
+test("an agent reads which servers there are, and that who uses one, its sign-in and what was refused are left out", () => {
+  const hosts = [host([held("notion", "disconnected")])], servers = [server("notion"), { ...server("linear"), signIn: undefined, refs: ["LINEAR_TOKEN"] }, { ...server("old"), enabled: false, signIn: undefined }];
+  const triggers = { triggers: [{ index: 0, type: "cron", name: "Weekly report", mcp: ["notion"] }, { index: 1, type: "cron", name: "Fix it", mcp: ["linear"] }] };
+  const page = (role, over = {}) => {
+    const data = { snapshot: { hostBudgets: hosts, triggers }, connections: { mcp: { servers, refused: ["dispatch-notes"], problems: [{ name: "dispatch-notes", problem: "its name is taken" }], ...over }, mcpSignIns: mcpSignInsOf({ servers: over.servers ?? servers, hosts, triggers: triggers.triggers }) } };
+    const view = { role, now: NOW, query: {}, data: role === "agent" ? agentReadProjection(data) : data };
+    return { view, text: [mcpNeeds, mcpWhich, mcpRest, ...(role === "agent" ? [mcpEach] : [])].map((draw) => cardText(String(draw(view)))).join(" ") };
+  };
+  const { view, text } = page("agent");
+  assert.doesNotMatch(text, /no automation|needs no sign-in|Nobody is signed in|runs in the job|No MCP server|No overlay|keeps this one|Given to jobs|undefined|null/i);
+  assert.match(text, /notion ?on .*linear ?on .*old ?off in mcp\.json.*Which automations use a server, who is signed in and what the worker refused are not shown to an agent\./);
+  assert.match(text, /What its jobs get not in an agent's read/);
+  assert.equal(usersAt(view, ["notion"]), null, "not known, and never none");
+  assert.match(page("agent", { servers: [] }).text, /what the worker refused are not shown to an agent/, "a list with refused servers alone is not an empty one");
+  for (const state of ["connected", "reauth-required", "changed", "refresh-uncertain"]) assert.doesNotMatch(page("agent").text + cardText(String(mcpEach({ ...view, data: { ...view.data, connections: { ...view.data.connections, mcpSignIns: agentReadProjection(mcpSignInsOf({ servers, hosts: [host([held("notion", state)])], triggers: triggers.triggers })) } } }))), /mini1|sign-in ended|signed in on/i, state);
+  const many = page("agent", { servers: Array.from({ length: 7 }, (_, i) => ({ ...server(`tool${i}`), signIn: undefined })) });
+  assert.match(cardText(String(mcpWhich(many.view))), /2 more/); assert.match(cardText(String(mcpEach(many.view))), /tool6/, "the card behind it has them all");
+  // What was not read is said as that, on both cards, and no sign-in is drawn beside it.
+  const { leftOver } = mcpSignInsOf({ servers: [], hosts: [host([held("gone", "left-over")])], triggers: [] });
+  assert.equal(leftOver.length, 1);
+  for (const connections of [null, agentReadProjection({ mcp: { unreadable: "EACCES" }, mcpSignIns: { servers: [], leftOver } })]) for (const draw of [mcpWhich, mcpEach]) {
+    const said = cardText(String(draw({ role: "agent", now: NOW, query: {}, data: { snapshot: { hostBudgets: hosts }, connections } })));
+    assert.match(said, /could not be read/); assert.doesNotMatch(said, /not in an agent|agent view|Left over|mini1/);
+  }
+  assert.match(page("viewer").text, /notion .*Weekly report .*not signed in/);
+});
+
+test("the rest of it says nobody is signed in, and that no automation names a server, only where both were read", () => {
+  const servers = [server("notion")], hosts = [host([])], rest = ({ mcp = { servers: [] }, sign = { servers: [], leftOver: [] }, triggers = { triggers: [] }, queue = {} } = {}) => cardText(String(mcpRest({ role: "operator", now: NOW, query: {}, data: { snapshot: { hostBudgets: hosts, triggers, queue, hostsReadAt: queue.fleetDegraded ? null : NOW }, connections: mcp === null ? null : { mcp, mcpSignIns: sign } } })));
+  assert.match(rest(), /Sign out nobody is signed in .*no automation names a server/);
+  assert.match(rest({ triggers: { missing: true } }), /no automation names a server/, "a file that is not there names none");
+  for (const triggers of [{ unreadable: "EACCES" }, null]) assert.match(rest({ triggers }), /nobody is signed in .*which automations use one could not be read/);
+  for (const over of [{ mcp: null }, { mcp: { unreadable: "EACCES" } }]) { const said = rest(over); assert.match(said, /who is signed in could not be read whole/); assert.doesNotMatch(said, /nobody is signed in/); assert.match(said, /no automation names a server/, "the automations were read, and name none"); }
+  const named = { triggers: [{ index: 0, type: "cron", name: "Fix it", mcp: ["notion"] }] };
+  assert.match(rest({ mcp: { unreadable: "EACCES" }, triggers: named }), /What its jobs get Fix it/, "which servers there are is another file");
+  // Valkey is down, and the automations were read from their file.
+  const down = { role: "viewer", now: NOW, query: {}, data: { readFailed: true, snapshot: null, files: { triggers: named }, connections: { mcp: { servers }, mcpSignIns: { servers: [], leftOver: [] } } } };
+  assert.match(cardText(String(mcpWhich(down))), /notion .*trigger 1/); assert.doesNotMatch(cardText(String(mcpWhich(down))), /who uses it is not known/);
+  const off = mcpSignInsOf({ servers: [{ ...server("notion"), enabled: false }], hosts: [host([held("notion")])], triggers: [] });
+  assert.match(rest({ mcp: { servers }, sign: off }), /Sign out notion Sign in again none that is signed in is on/);
+  assert.match(rest({ mcp: { servers }, sign: off, queue: { registryReadInPart: true } }), /Sign out notion Sign in again who is signed in could not be read whole/);
+  for (const hosts of [[], [host([held("notion", "unavailable")])]]) assert.match(rest({ mcp: { servers }, sign: mcpSignInsOf({ servers, hosts, triggers: [] }) }), /Sign out who is signed in could not be read whole/, "the machine that keeps it is off, or could not read it");
+  for (const over of [{ queue: { fleetDegraded: "registry" } }, { queue: { registryReadInPart: true } }, { mcp: { servers }, sign: mcpSignInsOf({ servers, hosts: null, triggers: [] }) }]) assert.doesNotMatch(rest(over), /nobody is signed in/);
 });

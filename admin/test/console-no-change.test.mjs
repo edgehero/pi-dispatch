@@ -237,9 +237,11 @@ const BEHIND_SEARCH = '<form class="wf-tools__f" action="/tasks" method="get" ro
 const ADD_NAME = '<form method="get" action="/fleet/add">';
 const RUNS_SEARCH = '<form class="filterbar wr-find" method="get" action="/runs" role="search" aria-label="Filter runs">';
 const FIND_SETTING = '<form method="get" action="/settings/defaults" role="search" aria-label="Find a setting">';
+const SETTINGS_SEARCHES = ['<form class="wf-search" action="/settings" method="get" role="search">', '<form class="wf-search st-find" action="/settings" method="get" role="search">'];
 const DRAWN_UNREAD = new Map([
   [RUNS_SEARCH, "the search on Runs (issue #1713): a GET that filters the list, which this host's own history may still fill"],
   [FIND_SETTING, "the search on Defaults for every job (issue #1722): a GET that finds a setting by its name and changes nothing"],
+  ...SETTINGS_SEARCHES.map((form) => [form, "the search of Settings, in the top line and on a phone in the page (issue #1717): a GET that finds a setting, says what was not read and changes nothing"]),
   [TASKS_SEARCH, "the search on Tasks (issue #1449): a GET that filters the board and changes nothing"],
   [BEHIND_SEARCH, "the same search on the board behind New task (issue #1449): a GET that filters it and changes nothing"],
   [ADD_NAME, "the name on Add a machine (issue #1361): a GET that puts it in the address and prints the step to type there; it changes nothing"],
@@ -271,7 +273,7 @@ test("no page of the console draws a form that changes something over a deployme
   assert.deepEqual([...found].filter(([form]) => !DRAWN_UNREAD.has(form)), [], "a form drawn over a deployment that was not read, and not on the list");
   // The walk sees the forms it must not find: where the deployment was read the same pages draw them.
   for (const form of ["automation-delete", "trigger-environment-edit", "automation-add", "project-edit", "project-delete", "model-role-edit", "task-create", FIND_SETTING, "data-trigger-check", "data-triggers-file-check"]) assert.ok(offered.has(form), `${form} is drawn where the deployment was read`);
-  assert.deepEqual([...DRAWN_UNREAD.keys()], [RUNS_SEARCH, FIND_SETTING, TASKS_SEARCH, BEHIND_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
+  assert.deepEqual([...DRAWN_UNREAD.keys()], [RUNS_SEARCH, FIND_SETTING, ...SETTINGS_SEARCHES, TASKS_SEARCH, BEHIND_SEARCH, ADD_NAME, "data-trigger-check", "data-triggers-file-check", "data-new-task-from", "fleet-pause", "fleet-resume", "queue-pause", "queue-resume"]);
   for (const [form, why] of DRAWN_UNREAD) assert.ok(typeof why === "string" && why.length > 30, form);
 });
 

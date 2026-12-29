@@ -57,6 +57,7 @@ export function loginsView({ auth, status = null, text = undefined, files = null
   const machines = status?.hosts !== null && typeof status?.hosts === "object" ? status.hosts : {};
   const triggers = rowsOf(files?.triggers?.triggers), projects = rowsOf(files?.projects?.projects), residents = rowsOf(files?.residents?.rows);
   const noProjects = files?.projects?.missing === true || files?.projects?.unset === true;
+  const noTriggers = files?.triggers?.missing === true || files?.triggers?.unset === true;
   const choices = choicesOf({ projects, triggers, residents });
   const logins = auth.connections.map((row) => {
     const key = loginKey(row.ownerHost, row.id), more = raw.get(key), words = operator ? said.get(key) : null;
@@ -80,8 +81,8 @@ export function loginsView({ auth, status = null, text = undefined, files = null
     // A provider's logins stand together, whatever machine keeps them.
     logins: [...providers.flatMap((p) => p.logins), ...logins.filter((l) => l.provider === null)], providers, machines, partial, unread: auth.unread === true,
     choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: !partial && !has(c.provider, c.login), title: titleNamed({ logins }, c.provider, c.login) })),
-    // What could not be read of who uses what; no projects file is no choice, and nothing unread.
-    unreadFiles: [...(triggers === null ? ["automations"] : []), ...(projects === null && !noProjects ? ["projects"] : []), ...(residents === null ? ["always-on automations"] : [])],
+    // What could not be read of who uses what; a file that is not there is no choice, and nothing unread.
+    unreadFiles: [...(triggers === null && !noTriggers ? ["automations"] : []), ...(projects === null && !noProjects ? ["projects"] : []), ...(residents === null ? ["always-on automations"] : [])],
     namesUnread: operator && text === null && logins.length > 0,
     next: Object.entries(machines).flatMap(([host, m]) => Object.entries(m?.next ?? {}).map(([provider, ids]) => ({ host, provider, ids: [...ids] }))),
   };

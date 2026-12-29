@@ -28,7 +28,7 @@ export const AUTOMATION_LOGIN_WORDS = Object.freeze({
   always: "A login chosen here wins over its project's and over the default, and must be on its own machine. An always-on automation never uses an included credit.",
 });
 const W = AUTOMATION_LOGIN_WORDS;
-const connections = (words) => html`<a class="link" href="${hrefOf("connections")}#p-wpc-each">${words}</a>`;
+const connections = (words) => html`<a class="link" href="${hrefOf("connections-subscriptions")}#p-wlgc-credit">${words}</a>`;
 const note = (words) => html`<p class="wf-sys__l">${words}</p>`;
 
 /** The providers a choice is drawn for: every one with logins once any has two to choose from, and any the file names. */

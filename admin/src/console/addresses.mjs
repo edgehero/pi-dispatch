@@ -135,10 +135,12 @@ export const PAGE_PATHS = Object.freeze({
   config: "/settings",
   secrets: "/settings/secrets",
   connections: "/settings/connections",
+  "connections-subscriptions": "/settings/connections/subscriptions",
+  "connections-mcp": "/settings/connections/mcp",
   devices: "/settings/access",
   audit: "/settings/audit",
   updates: "/settings/updates",
-  // Issue #1362: three sections of Settings that were cards of other pages (the WorkSettings card).
+  // Issue #1362: three sections of Settings that were cards of other pages (the WorkSettingsCalm card).
   "settings-notifications": "/settings/notifications",
   "settings-integrations": "/settings/integrations",
   "settings-credentials": "/settings/credentials",
@@ -742,6 +744,8 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wmec-quota`,
     "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wmec-try`,
   }),
+  // Issue #1717: What jobs hold, each table of the page before its calm card.
+  [PAGE_PATHS["settings-credentials"]]: Object.freeze({ "p-wcr-relay": "#p-wcrc-each", "p-wcr-forge": "#p-wcrc-forge", "p-wcr-autos": "#p-wcrc-autos", "p-wcr-log": "#p-wcrc-log" }),
   // Issue #1362: Settings in one frame. What General held as sections are cards of their own, and two cards of Connections moved.
   [PAGE_PATHS.config]: Object.freeze({
     // Issue #1722: every setting, the pause windows and the scoped limits have a page of their own.
@@ -758,8 +762,8 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "cf-files": DEFAULTS_AT("xall"),
     "cf-triggers": `${PAGE_PATHS.automation}#p-wac-list`,
     "cf-projects": `${PAGE_PATHS.projects}#p-wpc-list`,
-    "cf-mcp-servers": `${PAGE_PATHS.connections}#p-mcp`,
-    "cf-packages": `${PAGE_PATHS.connections}#p-packages`,
+    "cf-mcp-servers": `${PAGE_PATHS["connections-mcp"]}?#p-wmcc-each`,
+    "cf-packages": `${PAGE_PATHS.connections}#p-wcc-import`,
     "cf-secret-profiles": `${PAGE_PATHS.secrets}#p-wscc-xall`,
     "cf-secret-bundles": `${PAGE_PATHS.secrets}#p-secret-bundles`,
   }),
@@ -770,8 +774,12 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
   }),
   [PAGE_PATHS.connections]: Object.freeze({
     "p-env": DEFAULTS_AT("xall"),
-    // Issue #1630: the subscriptions card is drawn from the card of this page.
-    "p-subscription-auth": "#p-wce-subs",
+    // Issue #1717: the logins and the servers are pages of their own.
+    ...Object.fromEntries(Object.entries({ "p-subscription-auth": "each", "p-wce-subs": "each", "p-wlg-who": "who", "p-wlg-next": "next", "p-wpc-each": "credit", "p-wpc-cant": "ends" }).map(([was, now]) => [was, `${PAGE_PATHS["connections-subscriptions"]}?#p-wlgc-${now}`])),
+    // Its own parts, from the forms and tables of before its calm card. One that opens a form keeps the form its address names.
+    ...Object.fromEntries(Object.entries({ "p-connection-problems": "look", "p-wse-connections": "own", "p-forges": "forges", "p-wce-forge": "gitlab", "p-wce-folders": "folders", "p-provider-keys": "keyall", "p-endpoints": "ends", "p-private-endpoints": "private", "p-wce-endpoint": "endform", "p-egress": "egress", "p-packages": "import", "p-wce-global": "global", "p-wce-file": "file" }).map(([was, now]) => [was, `#p-wcc-${now}`])),
+    "p-mcp": `${PAGE_PATHS["connections-mcp"]}?#p-wmcc-each`,
+    "p-wce-mcp": `${PAGE_PATHS["connections-mcp"]}?#p-wmcc-add`,
     "p-notify": `${PAGE_PATHS["settings-notifications"]}#p-wse-notify`,
   }),
   [PAGE_PATHS.updates]: Object.freeze({
@@ -787,10 +795,12 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
   [PAGE_PATHS.audit]: Object.freeze({ "p-audit-chain": "#p-walc-whole", "p-audit-filter": "#p-walc-xfilter", "p-audit-message": "#p-walc-xmessage", "p-audit": "#p-walc-xtable", "p-audit-about": "#p-walc-xstates" }),
   // The Assistant's page before #1364 drew it from its card. A run's page has a `p-chat` of its own, so these stand here.
   [PAGE_PATHS.chat]: Object.freeze({
-    "p-chat": "#p-wap-chat",
-    "p-chat-list": "#p-wap-list",
-    "p-chat-about": "#p-wap-about",
-    "p-chat-resident": "#p-wap-about",
+    "p-chat": "#p-wapc-chat",
+    "p-chat-list": "#p-wapc-list",
+    "p-chat-about": "#p-wapc-conv",
+    "p-chat-resident": "#p-wapc-state",
+    // The parts of its page before #1717.
+    ...Object.fromEntries(Object.entries({ list: "list", chat: "chat", about: "conv", state: "state", on: "on", never: "never", who: "who", built: "built" }).map(([was, now]) => [`p-wap-${was}`, `#p-wapc-${now}`])),
   }),
 });
 

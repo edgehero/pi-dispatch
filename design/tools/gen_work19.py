@@ -295,15 +295,6 @@ CSS19 = """
 """
 
 README19 = {
-    "WorkAssistantPage": rd("The Assistant's own page: the conversation full width, its other ways to open, its states, and its rules.",
-        "- **Ask pi** in the sidebar opens it beside the page, ⌘K over the page; Sidebar, Overlay and Page switch it. It is the same conversation in each.\n"
-        "- **Under an answer** stands one line: what it read, its cost, its time. The line opens to the tool calls and the thought.\n"
-        "- **This conversation** says what it spent and whether its changes wait for you, and since when.\n"
-        "- **Closed**, a small button keeps the count of changes that wait for you.\n"
-        "- **Its rules** are at the foot of the page, and a viewer reads them too.",
-        ["p-wap-list", "p-wap-chat", "p-wap-about", "p-wap-state", "p-wap-overlay", "p-wap-rail", "p-wap-setting", "p-wap-states", "p-wap-never", "p-wap-who", "p-wap-on", "p-wap-built"],
-        "The person's conversations and their messages; for each answer its tool calls, its cost from the runner's meter and its time; the Assistant's state, model, sign-in and day hold; the pinned versions.",
-        "Most questions are asked beside a page, so the panel comes first and this page is for a longer talk. The rules stand here once, not in the panel.", PAGE19),
     "WorkAssistantChanges": rd("Everything the Assistant can change: at once, after a Confirm, or only you.",
         "- **A card** names one change with its facts, worked out by the console. **Review and confirm** opens the console's own preview, and Confirm there makes it.\n"
         "- **Change** puts the card's words in the box, to say what should differ. **Not now** folds it.\n"
@@ -324,5 +315,5 @@ CARDS19 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS19:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + AS_PANEL_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS19)
-        readme(name, README19[name])
+        readme(name, README19.get(name))
     print("work first, the Assistant's page and changes, written")
