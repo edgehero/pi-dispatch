@@ -1,7 +1,7 @@
 {
   "card": "WorkPlanCredit",
   "pr": 1606,
-  "words": "457b2fc98f58d23dc3b017cf33c2ceb12fbd909a650d9a2431b742fe9c5b6748",
+  "words": "900c390e6aec8d355bf323e7703482840dd6c50e7fb262d9f44f0e247302a048",
   "elements": [
     {"el":"p-wpc-spend","kind":"panel","status":"new","source":"admin/src/console/panels/spend-credit.mjs#spendCredit","golden":["panels/spend-credit.operator"],"shows":["Included credit, one for each login","Nothing here is added up"],"reason":"the three numbers stand in Spend's own top row, so this panel holds each login's credit and what it paid"},
     {"el":"p-wpc-order","kind":"panel","status":"new","source":"admin/src/console/panels/spend-credit.mjs#spendOrder","golden":["panels/spend-credit.operator"],"shows":["decided for each job before it starts","on the same model","and work goes on."],"reason":"drawn from each login's own state now, one line of three steps for each, not as four made-up cases"},
@@ -13,6 +13,7 @@
     {"el":"p-wpc-starts","kind":"panel","status":"new","source":"admin/src/console/panels/plan-credit-parts.mjs#creditWhyOf","golden":["panels/jobs-logins.operator"],"shows":["Less is left of the included credit than this run may spend","The run has no dollar limit of its own","The included credit is for automations that are marked for it"],"as":"p-wj-held","reason":"no table: each job in line says the row of it that held it back, in the worker's own words"},
     {"el":"p-wpc-states","kind":"panel","status":"illustrative","reason":"the card's list of states; each is held below on the panel it belongs to"},
     {"el":"Spend gets a third number, Included credit","kind":"readme","status":"new","panel":"p-wsp-top","source":"admin/src/console/panels/spend-credit.mjs#creditStat","golden":["panels/spend-credit.operator"],"shows":["Included credit, this cycle"]},
+    {"el":"A login's credit goes before the plan of the next one, and every automation with a limit in dollars may use it from the start","kind":"readme","status":"illustrative","reason":"#1751 builds it: as built every plan in the list goes first, and the first choice is the automations a person marks"},
     {"el":"The plan first, then its credit, then wait","kind":"readme","status":"new","panel":"p-wpc-order","source":"admin/src/console/panels/spend-credit.mjs#orderOf","golden":["panels/spend-credit-shut.viewer"],"shows":["can&#39;t be used.","nothing is billed"]},
     {"el":"One amount for each login; two logins never share a key","kind":"readme","status":"new","panel":"p-wpc-each","source":"admin/src/console/panels/plan-credit.mjs#creditForEach","golden":["panels/connections-logins.operator"],"shows":["Each login has a key of its own.","never another login&#39;s."]},
     {"el":"Add the included credit: nothing filled in, and a person confirms that auto-reload is off","kind":"readme","status":"new","panel":"p-wpc-each","source":"admin/src/console/panels/plan-credit.mjs#creditForEach","golden":["panels/connections-credit-none.operator"],"shows":["Next on","A day earlier only where your clock is ahead of UTC"]},
