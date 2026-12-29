@@ -63,13 +63,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1706: Home, Tasks with Needs you, a task's own page and the preview before every change, which took the place of five
   // cards of #1356 and #1357.
   WorkHomeCalm: 1706, WorkTasksCalm: 1706, WorkTaskCalm: 1706, WorkConfirmCalm: 1706,
-  // Issue #1566: a set of questions on its task, the first of the WorkQuestions card's parts; #1567 and #1568 build the rest.
-  WorkQuestions: 1566,
   // Issue #1568: where a task is, first on its page.
   WorkChain: 1568,
-  // Issue #1571: a change to a protected file, on its task's page and in Needs you.
-  WorkApproveChange: 1571,
- 
   // Issue #1707: New task, and a goal as several tasks with its plan's page, which took the place of the cards of #1358 and #1310.
   WorkNewTaskCalm: 1707, WorkGoalTasksCalm: 1707,
   // Issue #1710, part of #1675: Automations with the starters, one automation and its tabs Edit, Merging and History, and New automation.
@@ -85,8 +80,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1674: the goals over time and on the map, and one goal's own page.
   WorkGoals: 1674, WorkGoalPage: 1674,
   WorkViews: 1363,
-  // Issue #1581: main after a merge, on a project's page, a task's and its own setup.
-  WorkAfterMerge: 1581,
   // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.
   WorkAssistant: 1364, WorkAssistantChanges: 1364,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
@@ -123,7 +116,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1713: Runs, a run, a run at work, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes, calm, which took the cards of
   // #1360, #1308 and #1572.
   WorkRunsCalm: 1713, WorkRunCalm: 1713, WorkRunLiveCalm: 1713, WorkOutcomesCalm: 1713, WorkZeroTouchCalm: 1713, WorkKeptPagesCalm: 1713, WorkKeptPageCalm: 1713, WorkSandboxesCalm: 1713,
-  WorkFault: 1580,
   // Issue #1743: the steps of a To do, on its task, in Needs you and on an always-on automation's page.
   WorkTodo: 1743,
   Status: 1,
@@ -132,6 +124,9 @@ const IN_SCOPE_CARDS = Object.freeze({
   Actions: 2,
   CardsAndBanners: 2,
   FieldsDiffCommand: 2,
+  // Issue #1719: the requests that had a look of their own, drawn calm: several questions at once, a change to a protected file, one fault, and
+  // main of a project. They took the cards of #1566, #1571, #1580 and #1581.
+  WorkQuestionsCalm: 1719, WorkApproveChangeCalm: 1719, WorkFaultCalm: 1719, WorkAfterMergeCalm: 1719,
   // Issue #1721: Set up, Home before the first task and Home > Timeline, drawn calm; they took the cards of #1365 and #1356.
   WorkSetupSteps: 1721, WorkFirstHome: 1721, WorkRunTimelineCalm: 1721,
   TimelineAndWaitlists: 3,

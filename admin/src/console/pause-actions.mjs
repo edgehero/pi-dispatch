@@ -1,5 +1,5 @@
 /**
- * What a person asks of a sandbox that waits paused on a question (issue #1567, `DES-QUESTION-PAUSE`, the WorkQuestions card's line under
+ * What a person asks of a sandbox that waits paused on a question (issue #1567, `DES-QUESTION-PAUSE`, the WorkQuestionsCalm card's line under
  * a question). Two acts of the console's one table, a person's alone (`action-policy.mjs`), since each decides how long a machine
  * keeps a job's memory, files and keys, or a lock others wait for:
  *

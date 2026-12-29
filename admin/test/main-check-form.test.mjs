@@ -1,4 +1,4 @@
-/** The setup of a test of main after a merge (issue #1581, the WorkAfterMerge card's Set it up): its boxes, its write, and what the preview says. */
+/** The setup of a test of main after a merge (issue #1581, the WorkAfterMergeCalm card's Set it up): its boxes, its write, and what the preview says. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as nodeFs from "node:fs";

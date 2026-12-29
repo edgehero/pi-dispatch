@@ -17,7 +17,7 @@ P8L = "**Built (#1394, in the one layout by #1361).** `/fleet/locks`. A waiting 
 P8M = "**Built (#1315).** An automation's Merging tab (`admin/src/console/panels/automation-merging.mjs`, with the parts `automation-page.mjs` held already): merge grants with risk classes, a deployment floor, the reviewer's `person` word and a bar per class, in the one layout of #1352. The owner accepted every suggested answer on 9 Dec.\n\n**Built otherwise than drawn.** `p-wmg-decisions`, `p-wmg-grant` and `p-wmg-floor` are the WorkAutomation card's `p-wa1-decisions`, `p-wa1-grant` and `p-wa1-floor`. The grant is said in words, not as JSON. `p-wmg-states` draws only what is so of this grant now."
 
 
-# The line under a question, as the WorkQuestions card draws it (gen_work14): Held now has it where its job waits for an answer.
+# The line under a question, as the WorkQuestionsCalm card draws it (gen_work38): Held now has it where its job waits for an answer.
 CSS8L = """
 .wq-lines { list-style: none; margin: 0; padding: 0; }
 .wq-lines li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }

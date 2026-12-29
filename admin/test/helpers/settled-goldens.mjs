@@ -5,7 +5,7 @@ import { TASKS_NOW } from "./task-goldens.mjs";
 import { councilSettingsPage } from "./council-settings-goldens.mjs";
 import { ASK, ASK_TEXT, TEXTS, drawTask, gh, taskFleet } from "./task-page-goldens.mjs";
 
-// What is settled on a task (issue #1568, the WorkQuestions card): the answers a person gave to the card's set and one on the forge
+// What is settled on a task (issue #1568, the WorkQuestionsCalm card): the answers a person gave to the card's set and one on the forge
 // before it, as the worker keeps them, on the task while pi works; beside a question that is asked again and says what changed;
 // what a viewer and a read-only console read; more than the list shows with the longest answer; and one that could not be read.
 

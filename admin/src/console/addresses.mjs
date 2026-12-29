@@ -119,6 +119,8 @@ export const PAGE_PATHS = Object.freeze({
   "project-knowledge": "/projects/:id/knowledge",
   // Issue #1668: what works in the project, week by week.
   "project-progress": "/projects/:id/progress",
+  // Issue #1719: whether its default branch works after a merge (the WorkAfterMergeCalm card), of several repositories the one in its query.
+  "project-main": "/projects/:id/main",
   // Issue #1328: a project's views, one at a time (the WorkViews card), the one, the proposal or the form it has open in its query.
   "project-views": "/projects/:id/views",
   council: "/projects/:id/council",
@@ -372,6 +374,8 @@ export function newAddressOf(pathname, searchParams = new URLSearchParams()) {
  * anchor of its own, so its old anchor lands on the board, and so does what held the old page, which stands at its top.
  */
 export const OLD_PANEL_ANCHORS = Object.freeze({
+  // Issue #1719: one fault's own cards, drawn calm.
+  "p-wfl-ask": "p-wflc-ask", "p-wfl-night": "p-wflc-ask", "p-wfl-well": ["p-wflc-then", "p-wflc-ask"], "p-wfl-tasks": ["p-wflc-waits", "p-wflc-ask"], "p-wfl-share": "fault-share", "p-wfl-set": "p-wflc-set", "p-wfl-where": "fault-where", "p-wfl-states": "fault-share",
   // Issue #1721: Set up's, the first Home's and the run timeline's own cards, drawn calm. What was a card of its own and is a line under The
   // rest of it now is named by that line, which the script opens.
   "p-wsu-list": "p-wsuc-next",
@@ -394,14 +398,14 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wn-next": "p-wntc-steps", "p-wn-pi": "p-wntc-drafts", "p-wn-draft": "p-wntc-draft",
   "p-wb-board": "p-wtc-board", "p-wb-panel": "p-wtc-one",
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
-  "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
+  "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": ["p-wkc-way", "p-wkc-ask"],
   // Issue #1708: the pages of a project of before.
   "p-wps-grid": "p-wpc-list", "p-wps-across": "p-wpc-soon", "p-wps-new": "p-wpc-list",
   "p-wpg-now": "p-wpgc-now", "p-wpg-weeks": "p-wpgc-weeks", "p-wpg-week": "p-wpgc-week", "p-wpg-parts": "the-parts p-wpgc-parts", "p-wpg-pic": "week-picture", "p-wpg-when": "when-it-moves",
   "p-wk-answers": "every-answer p-wkn-know", "p-wk-kept": "p-wkn-kept", "p-wk-council": "council-notes", "p-wk-form": "p-wkn-form", "p-wk-reconfirm": "p-wkn-again", "p-wk-proposed": "p-wkn-prop",
   "p-wp-goal": "p-wprc-goal", "p-wp-board": "p-wprc-goal", "p-wp-progress": "p-wprc-works", "p-wp-chains": "how-work-runs", "p-wp-delivered": "p-wprc-done", "p-wp-spend": "p-wprc-done",
   "p-wp-you": "p-wprc-you", "p-wp-health": "its-health", "p-wp-council": "its-council", "p-wp-numbers": "p-wprc-numbers",
-  "p-wp-views": "p-wprc-rest", "p-wp-knowledge": "p-wprc-rest", "p-wp-runs": "p-wprc-rest", "p-wp-settings": "p-wprc-rest", "p-wam-main": "p-wprc-off",
+  "p-wp-views": "p-wprc-rest", "p-wp-knowledge": "p-wprc-rest", "p-wp-runs": "p-wprc-rest", "p-wp-settings": "p-wprc-rest", "p-wam-main": "p-wprc-off p-wprc-rest",
   "p-wsk-list": "p-wskc-list", "p-wsk-bad": "p-wskc-look", "p-wsk-where": "p-wskc-rest", "p-wsk-skill": "p-wskc-one",
   "p-wt-settled": "task-settled", "p-wt-props": "task-facts", "p-wt-parts": "p-wkc-ask", "p-wt-journey": "p-wkc-ask",
   // Issue #1711: Watch's and the dispatchers' panels of before, the map's and Check an event's: what took each one's part.

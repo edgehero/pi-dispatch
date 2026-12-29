@@ -8,7 +8,7 @@
  * NOT KNOWN IS SAID. A state that Valkey did not answer for is `unread`, never "works", and one that no test answered for is `untested`.
  */
 import { trackedWrite } from "./job-actions.mjs";
-import { MAIN_TRIES_MAX, MAIN_ROUNDS_MAX, MAIN_WORDS, mergesGo, suspectsOf, testAsked, testComes } from "@edgehero/pi-dispatch/main-check";
+import { MAIN_TRIES_MAX, MAIN_ROUNDS_KEPT, MAIN_ROUNDS_MAX, MAIN_ROUND_LINES, MAIN_WORDS, mergesGo, suspectsOf, testAsked, testComes } from "@edgehero/pi-dispatch/main-check";
 import { makeMainStore } from "@edgehero/pi-dispatch/main-check-store";
 
 /** The merges a page lists, newest first, and the waiting ones it names. */
@@ -44,10 +44,17 @@ function fixOf(fix) {
   if (!plain(fix)) return null;
   const word = fix.not !== undefined ? "not" : int(fix.number) === null ? "opening" : fix.left !== undefined ? "left" : fix.asked !== undefined || fix.question !== undefined ? "asks" : fix.takeOut !== undefined ? "take-out" : "works";
   return {
-    word, number: int(fix.number), round: int(fix.round), of: MAIN_ROUNDS_MAX + (int(fix.more) ?? 0), at: time(fix.at), jobId: token(fix.jobId), pullRequest: int(fix.takeOut?.pullRequest) ?? int(fix.pullRequest),
+    word, number: int(fix.number), round: int(fix.round), of: MAIN_ROUNDS_MAX + (int(fix.more) ?? 0), at: time(fix.at), jobId: token(fix.jobId),
+    // The fix keeps the last pull request it saw until the next is there: one that is judged was an earlier round's, and stands in `rounds`.
+    pullRequest: int(fix.takeOut?.pullRequest) ?? (int(fix.pullRequest) === int(fix.judged) ? null : int(fix.pullRequest)),
     takes: int(fix.takeOut?.number), why: reason(fix.not) ?? reason(fix.left) ?? reason(fix.asked) ?? reason(fix.question) ?? reason(fix.why), fault: fix.fault === undefined ? null : { n: int(fix.fault?.n), reason: reason(fix.fault?.reason) },
-    unsure: int(fix.unsure) !== null, retest: fix.retest !== undefined,
+    unsure: int(fix.unsure) !== null, retest: fix.retest !== undefined, rounds: list(fix.rounds),
   };
+}
+/** What each used-up round tried (issue #1719), the newest last. A fix an older worker wrote keeps none, so a page counts by `round` and never by this list. */
+function roundsOf(value, words) {
+  const rows = list(value).filter((r) => int(r?.n) !== null).slice(-MAIN_ROUNDS_KEPT);
+  return rows.map((r) => ({ n: r.n, at: time(r.at), number: int(r.number), sha: token(r.sha), runId: token(r.runId), count: int(r.count), more: r.more === true, failed: words ? list(r.failed).slice(0, MAIN_ROUND_LINES).map((line) => text(line, 200)).filter((line) => line !== null) : null }));
 }
 
 /**
@@ -84,7 +91,7 @@ function again(r, words) {
     run: plain(r.run) ? { jobId: token(r.run.jobId), at: time(r.run.at), began: r.run.began === true, sha: token(r.run.sha), covers: list(r.run.covers).filter((n) => int(n) !== null).slice(0, 40) } : null, wanted: r.wanted === true, tries: int(r.tries) ?? 0, notBefore: time(r.notBefore), letGo: r.letGo === true,
     merges: list(r.merges).slice(0, MAIN_ROWS).filter((m) => int(m?.number) !== null).map((m) => ({ number: m.number, at: time(m.at), test: one(MAIN_MERGE_TESTS, m.test, "waiting"), title: words ? text(m.title, 200) : null, by: words ? text(m.by, 100) : null })), more: int(r.more) ?? 0, came: list(r.came).filter((n) => int(n) !== null).slice(0, 40),
     numbers: Object.fromEntries(Object.entries(plain(r.numbers) ? r.numbers : {}).filter(([n, test]) => /^[1-9][0-9]{0,8}$/.test(n) && MAIN_MERGE_TESTS.includes(test)).slice(0, 40)),
-    fix: plain(r.fix) ? { word: one(MAIN_FIX_WORDS, r.fix.word, "works"), number: int(r.fix.number), round: int(r.fix.round), of: int(r.fix.of), at: time(r.fix.at), jobId: token(r.fix.jobId), pullRequest: int(r.fix.pullRequest), takes: int(r.fix.takes), why: reason(r.fix.why), fault: plain(r.fix.fault) ? { n: int(r.fix.fault.n), reason: reason(r.fix.fault.reason) } : null, unsure: r.fix.unsure === true, retest: r.fix.retest === true } : null,
+    fix: plain(r.fix) ? { word: one(MAIN_FIX_WORDS, r.fix.word, "works"), number: int(r.fix.number), round: int(r.fix.round), of: int(r.fix.of), at: time(r.fix.at), jobId: token(r.fix.jobId), pullRequest: int(r.fix.pullRequest), takes: int(r.fix.takes), why: reason(r.fix.why), fault: plain(r.fix.fault) ? { n: int(r.fix.fault.n), reason: reason(r.fix.fault.reason) } : null, unsure: r.fix.unsure === true, retest: r.fix.retest === true, rounds: roundsOf(r.fix.rounds, words) } : null,
     lacks: r.lacks === true, waits: list(r.waits).slice(0, MAIN_HELD_ROWS).map((h) => ({ number: int(h?.number), run: token(h?.run), since: time(h?.since) })), waiting: int(r.waiting) ?? 0,
   };
 }

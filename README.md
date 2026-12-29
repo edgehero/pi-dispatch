@@ -385,8 +385,8 @@ A **pool** is a mix of models under one name: each run draws one, and a change r
 you send it ([answer rules](docs/answer-rules.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-28">
-  <img src="docs/images/console/console-draft.png?v=2026-12-28" alt="A question on its task with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft, write your own answer or drop it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-draft-dark.png?v=2026-12-29">
+  <img src="docs/images/console/console-draft.png?v=2026-12-29" alt="A question on its task with an answer drafted for it: the sources it cites, why the rule let it draft, and buttons to open the draft, write your own answer or drop it">
 </picture>
 
 **Picking up where it stopped:** if a machine restarts or a job's box dies, a job that opted in continues from its last checkpoint

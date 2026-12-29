@@ -504,6 +504,12 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Upgrade the job image with the workers.** An older image is refused before it spends anything (`job-image-plan-draft-unsupported`), and an older worker leaves the job alone.
 - **Upgrade the job image and the workers** and a question can say what pi read and found there. Until then a task shows the paths alone. No job is refused for it.
 
+### Questions, protected files, faults and main are one kind of request (#1719)
+
+- **main of a project has a page**, `/projects/<id>/main`: whether it works, what was merged, and the question once pi has tried enough. The Overview and Home have one line that leads there. Old links to the card open the page or the line.
+- **Upgrade the workers with the console.** The page says what each round of a fix came to, which only an upgraded worker writes down. A round from before the upgrade, or of a worker of 5.9.0, has no line there. Nothing else changes, and going back needs nothing.
+- **Several questions at once** end with **Check and send**, which was Submit, and **Something else** is what Type your own was.
+
 ### A project of more than 200 open items, and what its goals say (#1688)
 
 - **A roadmap now reads 400 open items of a project**, it was 200. In a project with more than 200 the next update sees the rest for the first time and may move and forecast them, so its snapshot is larger and that run costs more.

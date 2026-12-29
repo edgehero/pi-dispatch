@@ -5,7 +5,7 @@ import { drawNeeds, needsFleet } from "./needs-goldens.mjs";
 import { TASKS_NOW, drawTasks, tasksFleet, tasksSnapshot } from "./task-goldens.mjs";
 import { ANSWER_JOB, ASK, PLAN, TEXTS, drawTask, gh, inLine, taskFleet } from "./task-page-goldens.mjs";
 
-// A set of questions (issue #1566, the WorkQuestions card): the card's three questions on api#131, on its task in every state it
+// A set of questions (issue #1566, the WorkQuestionsCalm card): the card's three questions on api#131, on its task in every state it
 // draws, on the board and in Needs you; one question alone, five of them with the longest words the contract lets through, a set
 // asked again, one with images, one answered, one its console cannot answer, and what a read-only console and a viewer read.
 

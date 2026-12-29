@@ -16,9 +16,9 @@ import { ANSWERS, ANSWER_TEXT, ASKS_BACK, QUESTION_SET_DRAW, SET, drawSet } from
 import { Event, runConsoleScript, shown } from "./helpers/script-dom.mjs";
 import { TASK_DRAW } from "./helpers/task-page-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { panelOf } from "./helpers/panel-of.mjs";
+import { panelInner, panelOf } from "./helpers/panel-of.mjs";
 
-// A set of questions (issue #1566, the WorkQuestions card): what its form posts, that a suggestion counts only once a person
+// A set of questions (issue #1566, the WorkQuestionsCalm card): what its form posts, that a suggestion counts only once a person
 // pressed for it, what both planners make of the answers, and what each role and each kind of console reads of one.
 
 const URL_131 = "/tasks/github%3Aacme%2Fapi%23131";
@@ -37,23 +37,25 @@ const send = (w) => formOf(w).querySelector("button[type=submit]");
 const text = (html) => html.replace(/<script[^]*?<\/script>|<style[^]*?<\/style>/g, " ").replace(/<[^>]*>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ");
 const ask = (html) => { const at = html.indexOf('id="p-wkc-ask"'); const end = html.indexOf('<section id="p-', at + 10); return html.slice(at, end < 0 ? undefined : end); };
 
-test("one question stands at a time; a suggestion counts once it is used, and Submit sends every answer as one", async () => {
+test("one question stands at a time; a suggestion counts once it is used, and Check and send sends every answer as one", async () => {
   const w = await page();
   assert.equal(open(w), 0);
-  assert.deepEqual(said(w), ["Suggested: Per API key", "Suggested: Refuse and say when", "Yours to decide", "0 of 3 answered"]);
+  assert.deepEqual(said(w), ["pi suggests Per API key", "pi suggests Refuse and say when", "yours to decide", "0 of 3 answered"]);
   assert.equal(send(w).disabled, true, "what pi suggests is no answer");
   use(w);
   assert.equal(open(w), 1, "the next question that is still open");
-  assert.deepEqual(said(w), ["Per API key", "Suggested: Refuse and say when", "Yours to decide", "1 of 3 answered"]);
+  assert.deepEqual(said(w), ["Per API key", "pi suggests Refuse and say when", "yours to decide", "1 of 3 answered"]);
   assert.equal(w.document.activeElement.textContent, "What happens at the limit?", "a screen reader is told where it is");
   assert.deepEqual(w.document.scrolls.slice(-2).map((s) => [s.el.getAttribute("class"), s.options]), [["wq-steps", { block: "nearest" }], ["wq-q", { block: "nearest" }]], "the questions across the top and its heading are brought into the window");
   use(w);
-  // Nothing is suggested for the third: Use this answer with nothing picked stays, and counts nothing.
+  // Nothing is suggested for the third: its button waits for a choice, and says that it is the last one.
+  const button = () => part(w).querySelector("[data-set-use]");
+  assert.deepEqual([button().disabled, button().textContent], [true, SET_WORDS.submit]);
   use(w);
   assert.deepEqual([open(w), said(w)[3]], [2, "2 of 3 answered"]);
   write(w, "On 1 Feb, with a mail to customers first");
   assert.equal(all(part(w), ".wq-opt input").find((r) => r.checked).value, "_words", "words typed are the person's own answer");
-  assert.equal(said(w)[3], "2 of 3 answered", "and count once they are used");
+  assert.deepEqual([said(w)[3], button().disabled], ["2 of 3 answered", false], "and count once they are used");
   use(w);
   assert.deepEqual([open(w), said(w)[3], send(w).disabled], [3, "All 3 answered", false]);
   assert.deepEqual(all(formOf(w), "[data-set-answer]").map((el) => el.textContent), ["Per API key", "Refuse and say when", "On 1 Feb, with a mail to customers first"]);
@@ -62,13 +64,18 @@ test("one question stands at a time; a suggestion counts once it is used, and Su
   assert.deepEqual(w.fetch.open("/api/act/parked-answer/preview").body, { jobId: "gh-2f6a", answers: ANSWERS.map((a) => ({ ...a })) });
 });
 
-test("Take pi's suggestions takes the ones there are, over no answer, and stops at the first question that has none", async () => {
+test("Take pi's suggestions takes the ones there are, over no answer, says how many, and stops at the first question that has none", async () => {
   const w = await page();
+  const take = () => part(w).querySelector("[data-set-take]").textContent;
+  assert.equal(take(), "Take pi's 2 suggestions");
   pick(w, "per-account");
   use(w);
+  assert.equal(take(), "Take pi's suggestion", "one is left");
   click(part(w).querySelector("[data-set-take]"));
-  assert.deepEqual([open(w), said(w)], [2, ["Per account", "Refuse and say when", "Yours to decide", "2 of 3 answered"]]);
+  assert.deepEqual([open(w), said(w)], [2, ["Per account", "Refuse and say when", "yours to decide", "2 of 3 answered"]]);
   assert.equal(shown(part(w).querySelector("[data-set-take]")), false, "nothing is left to take");
+  // A browser lets one choice of a question be picked, which this page does not hold it to: so that none was picked over the answer is asked for itself.
+  assert.deepEqual(all(all(formOf(w), ".wq-one")[0], ".wq-opt input").filter((row) => row.checked).map((row) => row.value), ["per-account"]);
 });
 
 test("another choice takes a counted answer back until it is used; Change goes to its question", async () => {
@@ -82,9 +89,9 @@ test("another choice takes a counted answer back until it is used; Change goes t
   assert.equal(open(w), 0);
   assert.equal(said(w)[3], "All 3 answered", "looking changes nothing");
   pick(w, "both");
-  assert.deepEqual([said(w)[0], said(w)[3], send(w).disabled], ["Suggested: Per API key", "2 of 3 answered", true]);
+  assert.deepEqual([said(w)[0], said(w)[3], send(w).disabled], ["pi suggests Per API key", "2 of 3 answered", true]);
   use(w);
-  assert.deepEqual([open(w), said(w)[0]], [3, "Both"], "back to Submit, where every question has its answer");
+  assert.deepEqual([open(w), said(w)[0]], [3, "Both"], "back to the last step, where every question has its answer");
 });
 
 test("a question for pi can go before every question is answered, and says so", async () => {
@@ -125,6 +132,36 @@ test("Enter on a choice uses it and sends nothing; a half answered set holds its
   assert.equal(said(w)[0], "Per API key");
 });
 
+test("drawn anew by an update, a set stands one question at a time again, and the focus stays where it was in it", async () => {
+  const markup = panelInner(await QUESTION_SET_DRAW["task-set.operator"](), "p-wkc-ask");
+  const w = await page();
+  const stops = [() => all(formOf(w), "[data-set-step]")[1], () => part(w).querySelector("[data-set-use]"), () => part(w).querySelector(".wq-q")];
+  for (const [i, stop] of stops.entries()) {
+    const was = stop();
+    was.focus();
+    assert.equal(w.document.activeElement, was);
+    w.streams[0].emit("panel", JSON.stringify({ id: "p-wkc-ask", html: `${markup}<!-- ${i} -->` }));
+    assert.notEqual(stop(), was, "the panel is a new one");
+    assert.equal(w.document.activeElement, stop(), `stop ${i}`);
+    assert.equal(all(formOf(w), ".wq-one").filter(shown).length, 1, "one question stands");
+    assert.ok(formOf(w).classList.contains("wq--steps"));
+  }
+});
+
+test("their own words picked and none written: the button that waits for them says so", async () => {
+  const w = await page();
+  const button = () => part(w).querySelector("[data-set-use]");
+  pick(w, "_words");
+  assert.deepEqual([button().disabled, button().textContent], [true, SET_WORDS.write]);
+  write(w, "Per team");
+  assert.deepEqual([button().disabled, button().textContent], [false, SET_WORDS.use]);
+  const one = await page("task-set-one.operator");
+  pick(one, "_words");
+  assert.deepEqual([send(one).disabled, send(one).textContent.trim()], [true, SET_WORDS.write]);
+  write(one, "Per team");
+  assert.deepEqual([send(one).disabled, send(one).textContent.trim()], [false, SET_WORDS.sendOne]);
+});
+
 test("a question asked without a conversation posts its record and generation beside the answers", async () => {
   const w = await page("task-set-fresh.operator");
   use(w);
@@ -143,7 +180,7 @@ test("the form's words: every choice is explained beside it, a suggestion is mar
   const page131 = text(ask(await drawSet(SET)));
   for (const c of SET[0].choices) for (const words of [c.label, c.note, c.why, c.effect, c.undo].filter(Boolean)) assert.ok(page131.includes(words), words);
   assert.equal((ask(await drawSet(SET)).match(/<em>pi suggests<\/em>/g) ?? []).length, 2);
-  assert.ok(page131.includes("Type your own Or ask pi something back"));
+  assert.ok(page131.includes("Something else Your words, or a question back to pi."));
 });
 
 test("who reads what: a viewer how many, a read-only console the questions without a choice, and a console that cannot answer the whole ask", async () => {
@@ -156,6 +193,7 @@ test("who reads what: a viewer how many, a read-only console the questions witho
   const elsewhere = text(ask(await QUESTION_SET_DRAW["task-set-elsewhere.operator"]()));
   assert.match(elsewhere, /This question cannot be answered here/);
   assert.match(elsewhere, /per-key: Per API key \(suggested\)/, "so a person can answer it by its keys on the forge");
+  for (const q of SET) assert.ok(elsewhere.includes(`${q.name}: ${q.question}`), `${q.name}: no question is taken out of the list for a title`);
   assert.ok(!(await QUESTION_SET_DRAW["task-set-elsewhere.operator"]()).includes("data-set="));
   for (const role of ["viewer"]) for (const state of ["tasks-set", "needs-set"]) assert.ok(!text(await QUESTION_SET_DRAW[`${state}.${role}`]()).includes("What does the export limit count"), state);
 });

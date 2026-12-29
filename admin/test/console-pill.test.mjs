@@ -233,7 +233,7 @@ test("a run's page whose outcome gave no answer is Not live where its Outcome ca
 });
 
 /** Every live page, as the real loader draws it here: `[page, query]`. */
-const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["jobs", ""], ["setup", ""], ["parked", ""], ["fault", "id=0123456789abcdef"], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""], ["projects", ""], ["project-home", "id=web"], ["project-views", "id=web"], ["project-views", "id=web&view=work-board"]];
+const LIVE_PAGES = [["overview", ""], ["system", ""], ["timeline", ""], ["timeline", "rows=host"], ["fleet", ""], ["jobs", ""], ["setup", ""], ["parked", ""], ["fault", "id=0123456789abcdef"], ["runs", ""], ["run", "id=gh-1"], ["run", "id=gh-2"], ["sandboxes", ""], ["sandboxes", "id=gh-1"], ["host", "name=build3"], ["host", "name=build9"], ["project-skills", "id=web"], ["tasks", ""], ["tasks", "view=list"], ["tasks", "project=web"], ["tasks", "who=pi"], ["tasks", "q=web"], ["task-new", ""], ["projects", ""], ["project-home", "id=web"], ["project-main", "id=web"], ["project-views", "id=web"], ["project-views", "id=web&view=work-board"]];
 
 /**
  * Where the rule does not hold yet on the real reader, each with why and what ends it. An entry is `state | page for
@@ -296,7 +296,7 @@ test("the words of a failed read and the sentences that are never the pill's are
     "What the runs delivered could not be read on this load\\b",
     "The question groups could not be read on this load\\b",
     "Part of the history or of the groups could not be read, so each count is at least the number shown\\.",
-    "\\u201cconnect ETIMEDOUT: the egress proxy did not answer\\u201d",
+    "\\bconnect ETIMEDOUT: the egress proxy did not answer\\b",
     "The last try, [^.]{1,60}, failed: the forge did not answer\\.",
     "\\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\\b|\\bon a subscription whose usage the worker could not read\\b",
   ]);
@@ -341,15 +341,12 @@ const FIXTURES = fileURLToPath(new URL("./fixtures/console/", import.meta.url));
 const BY_HAND = (lacks) => `drawn from data put together by hand, which lacks ${lacks}: goes when this golden is drawn through the loader, which sets it`;
 const GOLDEN_SAYS_UNDER_A_LIVE_PILL = new Map([
   ...["sandboxes.operator"].map((name) => [name, BY_HAND("a Sandboxes report and the mark of the read that failed")]),
-  // Issue #1581: a project's Overview over an agent's copy of the load, which has no words of a skill, so its Skills card says they were not read.
-  ["panels/main-fails-agent.viewer", BY_HAND("an agent's copy, which leaves out what a skill declares")],
   ["panels/setup-unreadable.viewer", BY_HAND("a snapshot and the mark of the read that failed")],
   ...["run-refused", "run-refused-labels", "run-loaded-refused", "run-workspace-refused"].map((name) => [`panels/${name}.operator`, BY_HAND("the doctor results, the queues' counts and the day's window of a refused run's snapshot")]),
   ...["run-loaded-running", "run-recovering"].map((name) => [`panels/${name}.operator`, BY_HAND("the inbox of a run at work")]),
   ...["confirm-preview-many-queues"].map((name) => [`panels/${name}.operator`, BY_HAND("the run history, the spend per hour and the waiting jobs of the overview's snapshot")]),
   // Issue #1136: Overview's resident rows over Fleet's card snapshot, which holds no run history or spend per hour.
   ["panels/overview-residents.operator", BY_HAND("the run history and the spend per hour of the overview's snapshot")],
-  ["panels/overview-fault.operator", BY_HAND("the run history of the overview's snapshot")],
   // Issue #1192: Overview's Pinned row, drawn over the same snapshot.
   ...["overview-pins.operator", "overview-pins.viewer", "overview-pins-gone.operator", "overview-pins-gone.viewer"].map((name) => [`panels/${name}`, BY_HAND("the run history and the spend per hour of the overview's snapshot")]),
   ...[

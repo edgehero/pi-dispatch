@@ -212,6 +212,7 @@ export const SHOTS = Object.freeze([
   ["project-knowledge", "project-knowledge", "id=web"],
   // Issue #1668: how a project's parts move; the fixture's web has none.
   ["project-progress", "project-progress", "id=web"],
+  ["project-main", "project-main", "id=web"],
   // Issue #1674: the goals over time, and one goal, over their own sample.
   ["goals", "goals", ""],
   ["goal", "goal", "id=g000000000003"],
@@ -1067,7 +1068,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

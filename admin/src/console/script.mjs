@@ -203,7 +203,7 @@ import { ASKED_BY_HEADER } from "./page-ask.mjs";
 import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
-import { SET_WORDS } from "./question-set-part.mjs";
+import { SET_WORDS, setTakeLabel } from "./question-set-part.mjs";
 import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_PROJECT_ANCHORS, PAGE_PATHS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../text-fit.mjs";
 import { MIX_CHAR, MIX_LABEL, MIX_STEP, MIX_WIDEST } from "./pool-mix.mjs";
@@ -2259,14 +2259,16 @@ ${FIT_JS}
   // .ny__acc on the run page). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    // A line that opens (.ways__d) and a head's own menu (.hm, issue #1706) are always the reader's, on any page.
-    var lines = el.querySelectorAll("details.ways__d, details.hm, details[data-live-fold]");
+    // A line that opens (.ways__d), the rest of a list (.cl-d, issue #1719) and a head's own menu (.hm, issue #1706) are always the reader's, on any page.
+    var lines = el.querySelectorAll("details.ways__d, details.hm, details.cl-d, details[data-live-fold]");
     var scoped = typeof el.closest === "function" && (el.closest(".wf-panel") || /^p-(?:wt|wkc|wtc)-/.test(String(el.id)) || el.querySelector(".ny__acc, .rq"));
-    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm, details[data-live-fold]") : lines;
+    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm, details.cl-d, details[data-live-fold]") : lines;
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
       var title = folds[i].querySelector("summary b") || folds[i].querySelector("summary");
       var name = title ? String(title.textContent) : "";
+      // "4 more" is the same list when it is "3 more".
+      if (folds[i].classList.contains("cl-d")) name = name.replace(/[0-9]+/g, "#");
       seen[name] = (seen[name] || 0) + 1;
       out.push({ fold: folds[i], name: name, nth: seen[name], open: folds[i].hasAttribute("open") });
     }
@@ -2351,10 +2353,24 @@ ${FIT_JS}
       if (regions[i] === active) region = { name: name, nth: count[name] };
     }
     var opener = region === null && String(active.localName).toLowerCase() === "summary" ? openerKey(el, active) : null;
-    return { opener: opener, region: region, el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, href: href, toggle: toggle };
+    return { opener: opener, region: region, el: active, find: form ? formKey(form, form.getAttribute("data-action") || "", active) : null, set: form && form.hasAttribute("data-set") ? setStops(form).indexOf(active) : -1, href: href, toggle: toggle };
+  }
+  // Issue #1719: what takes the focus in a set of questions. Most of it is no submit button, and the first one of those may be hidden.
+  function setStops(form) { return Array.prototype.slice.call(form.querySelectorAll("a[href], button, input, textarea, [tabindex]")); }
+  function sameStop(el, keep) {
+    var forms = el.querySelectorAll('form[data-set][data-action="' + keep.find.action + '"]');
+    for (var i = 0; i < forms.length; i++) if (formKey(forms[i], keep.find.action, null).fields === keep.find.fields) {
+      var to = setStops(forms[i])[keep.set];
+      return to && !to.disabled && !to.closest("[hidden]") ? to : null;
+    }
+    return null;
   }
   // A summary among the panel's by its name, or its words where it has none, and by which of that name it is (issue #1325).
-  function openerName(s) { return s.getAttribute("aria-label") || s.textContent; }
+  // "4 more" is the same opener when it is "3 more" (foldsIn).
+  function openerName(s) {
+    var name = s.getAttribute("aria-label") || s.textContent, of = typeof s.closest === "function" ? s.closest("details") : null;
+    return of && of.classList.contains("cl-d") ? String(name).replace(/[0-9]+/g, "#") : name;
+  }
   function openerKey(el, summary) {
     var all = el.querySelectorAll("summary"), name = openerName(summary), nth = 0;
     for (var i = 0; i < all.length; i++) {
@@ -2375,7 +2391,7 @@ ${FIT_JS}
   function keepFocus(el, keep) {
     if (inPage(keep.el)) return;
     if (keep.value && doBack(el, keep.value)) return;
-    var to = keep.find ? sameButton(el, keep.find) : keep.href !== null ? sameLink(el, keep.href) : keep.toggle && typeof el.querySelector === "function" ? el.querySelector("[data-filter-toggle]") : null;
+    var to = keep.set >= 0 ? sameStop(el, keep) : keep.find ? sameButton(el, keep.find) : keep.href !== null ? sameLink(el, keep.href) : keep.toggle && typeof el.querySelector === "function" ? el.querySelector("[data-filter-toggle]") : null;
     if (!to && keep.region) to = regionOf(el, keep.region.name, keep.region.nth);
     if (!to && keep.opener) to = openerOf(el, keep.opener);
     to = to || el;
@@ -3711,8 +3727,8 @@ ${FIT_JS}
     if (slotQuiet && (slotConfirming || form === slotForm)) return;
     preview(form, action, submitText(form, ev), pressed);
   });
-  // ---- a set of questions (issue #1566, WorkQuestions) ----
-  // One question at a time, with Submit as the last step. A question counts once a person pressed Use this answer (or took what pi
+  // ---- a set of questions (issue #1566, WorkQuestionsCalm) ----
+  // One question at a time, with Check and send as the last step. A question counts once a person pressed Use this answer (or took what pi
   // suggests), which ticks its box (data-set-done): what is picked before that is only shown. Another choice, or other words, on a
   // question that counted takes the tick off, so what is sent is always what somebody pressed for. Nothing here asks the server
   // anything: Send opens the one preview, as every answer's button does.
@@ -3733,6 +3749,11 @@ ${FIT_JS}
     var words = q.querySelector("textarea").value.trim();
     if (words === "") return null;
     return { way: q.querySelector("[data-set-ask]").checked ? "ask" : "words", value: words, said: words };
+  }
+  // Their own words are picked and there are none yet: the button that waits for them says so.
+  function setBare(q) {
+    var rows = q.querySelectorAll(".wq-opt input"), own = rows[rows.length - 1];
+    return Boolean(own) && own.value === "_words" && own.checked && q.querySelector("textarea").value.trim() === "";
   }
   function setCounted(form) {
     var qs = setQuestions(form);
@@ -3757,13 +3778,17 @@ ${FIT_JS}
   function setDraw(form) {
     var qs = setQuestions(form), counted = setCounted(form), one = qs.length === 1;
     var last = form.querySelector("[data-set-last]"), steps = form.querySelectorAll("[data-set-step]"), rows = form.querySelectorAll("[data-set-answer]");
-    var at = Math.min(setPlace[setKey(form)] || 0, qs.length), n = 0, asks = false, left = false;
+    var at = Math.min(setPlace[setKey(form)] || 0, qs.length), n = 0, asks = false, left = 0;
     qs.forEach(function (q, i) {
       var got = counted[i];
       if (got) { n += 1; asks = asks || got.way === "ask"; }
-      else if (q.querySelector("[data-set-suggested]")) left = true;
+      else if (q.querySelector("[data-set-suggested]")) left += 1;
       if (one) return;
       q.hidden = i !== at;
+      // Issue #1719: the button waits for a choice, and on the last question that is open says that checking and sending comes next.
+      var use = q.querySelector("[data-set-use]"), others = counted.filter(function (other, k) { return k !== i && !other; }).length;
+      use.disabled = setWay(q) === null;
+      setSay(use, setBare(q) ? "${SET_WORDS.write}" : others === 0 && !got ? "${SET_WORDS.submit}" : null);
       var said = got === null ? null : got.way === "ask" ? "${SET_WORDS.asks} " + got.said : got.said;
       steps[i].classList.toggle("wq-step--done", got !== null);
       setSay(steps[i].querySelector("[data-set-said]"), said);
@@ -3775,10 +3800,10 @@ ${FIT_JS}
       for (var s = 0; s < steps.length; s++) { if (s === at) steps[s].setAttribute("aria-current", "step"); else steps[s].removeAttribute("aria-current"); }
       setSay(steps[qs.length].querySelector("[data-set-said]"), asks ? "With a question for pi" : n === qs.length ? "All " + n + " answered" : n === 0 ? null : n + " of " + qs.length + " answered");
       var takes = form.querySelectorAll("[data-set-take]");
-      for (var t = 0; t < takes.length; t++) takes[t].hidden = !left;
+      for (var t = 0; t < takes.length; t++) { takes[t].hidden = left === 0; if (left > 0) setSay(takes[t], left === 1 ? "${setTakeLabel(1)}" : "${setTakeLabel(2)}".replace("2", String(left))); }
     }
     var label = form.querySelector("[data-set-send-said]");
-    setSay(label, asks ? "${SET_WORDS.sendAsk}" : null);
+    setSay(label, asks ? "${SET_WORDS.sendAsk}" : one && setBare(qs[0]) ? "${SET_WORDS.write}" : null);
     closestOf(label, "button").disabled = !asks && n !== qs.length;
   }
   function setGo(form, to) {
@@ -3792,7 +3817,7 @@ ${FIT_JS}
     var parts = [form.querySelector(".wq-steps"), title];
     for (var i = 0; i < parts.length; i++) if (parts[i] && typeof parts[i].scrollIntoView === "function") parts[i].scrollIntoView({ block: "nearest" });
   }
-  // The first question from \`from\` on that does not count yet, round to the start; Submit where every one does.
+  // The first question from \`from\` on that does not count yet, round to the start; the last step where every one does.
   function setNext(form, from) {
     var counted = setCounted(form);
     for (var i = 0; i < counted.length; i++) { var k = (from + i) % counted.length; if (!counted[k]) return k; }

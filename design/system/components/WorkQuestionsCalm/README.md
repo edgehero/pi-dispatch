@@ -1,6 +1,6 @@
 A task that asks several things at once, calm: what does pi need from me, and am I done?
 
-**Planned (#1675).** Not built. It takes the place of WorkQuestions once it is, on the same address, and that card goes.
+**Built (#1719), by the rules of #1675**, on a task's page. It took the place of the card of #1566, #1567 and #1568. Where the console differs: a picture stands with a question only where pi sent one; the council's votes stand under the question they are about; one question alone keeps the box that saves its answer for the project.
 
 **How a person uses it.**
 - **The steps** stand on top of the request: each question with what pi suggests or with your answer, and the last one checks and sends them together. Nothing goes to pi before that.
@@ -13,10 +13,10 @@ A task that asks several things at once, calm: what does pi need from me, and am
 
 **Panels.** `p-wqc-ask`, `p-wqc-place`, `p-wqc-done`, `p-wqc-rest`, `p-wqc-none`, `p-wqc-check`, `p-wqc-end`, `p-wqc-xpause`, `p-wqc-xsettled`, `p-wqc-xagain`, `p-wqc-xlines`, `p-wqc-xstates`.
 
-**The server provides.** What WorkQuestions has today (#1566, #1567, #1568).
+**The server provides.** The set with each question and each choice (#1566), the sandbox that waits (#1567), and what is settled, the finish line and the rounds (#1568).
 
 **Why it works this way.** It had its own look, and the calm page of a task said of it only that there is one question after another.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

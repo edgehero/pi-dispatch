@@ -66,6 +66,7 @@ TAKEN_OVER = {
     "WorkConnectionsEdit": "WorkConnectionsCalm",
     "WorkSettings": "WorkSettingsCalm",
     "WorkAssistantPage": "WorkAssistantCalm",
+    "WorkQuestions": "WorkQuestionsCalm", "WorkApproveChange": "WorkApproveChangeCalm", "WorkFault": "WorkFaultCalm", "WorkAfterMerge": "WorkAfterMergeCalm",  # 1719
 }
 
 

@@ -21104,6 +21104,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     sentences and the live pill (`PAGE_UNREAD.timeline`) ask the same facts, and hours that ended before now ask nothing of what runs or waits now.
     REJECTED: dropping the library (its history back to the oldest record, its keys and its touch panning have no other place); drawing the calm
     chart with it (a large script before the first bar, and nothing without it); a bar a person can drag.
+  - **main of a project (NEW 2026-12-28, #1719).** `panels/project-main.mjs` draws `/projects/<id>/main` from the facts Home's line and the automation's own page are drawn from
+    (`main-check-view.mjs` `mainFacts`), and its question from the same request its task has, through `requestParts`: one answer, one action, wherever it is given. `mainShown` picks the repository that needs a person most. A switch posts
+    the automation's own form with one box changed and the entry's digest, so it plans, previews and refuses as that form does. The setup's form stays with the automation. REJECTED: the whole card on the Overview, which said in full
+    what a line can say; a second form for the switches, whose rules would drift from the first; an answer that is only a link to the task.
+  - **A fault's picture (NEW 2026-12-28, #1719).** `faults-view.mjs` `nightOf` reads the ends the worker keeps to judge a fault, so the picture and the judgement can not disagree. They are at most 60 runs of 4 lines, from two hours before the first
+    stop. A fault of one automation has no line to compare, and gets no picture.
   - **The System holding page (AMENDED 2026-12-12, #1356).** The owner decided on 11 Dec that the overview's machinery
     moves as it is to `/system` until #1360 builds System from its card, so Home can lead with work. The page reuses the
     overview's renderers and page stylesheet, and `overviewPanel` skips its first-run blank there, since the machinery is
@@ -30226,3 +30232,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1768, the width check in two halves) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that CI makes its runs in two parts on two runners, since one run took 42 of its 44 minutes. **UNCHANGED, checked**: every page, width, theme and sign-in it measures, both controls in every lane, its deadline and its four lanes. |
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
+| 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |

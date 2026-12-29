@@ -633,10 +633,12 @@ export function requestParts(p, view, { id, at, stays = false, facts = {} } = {}
     parts.ways = opens === null ? ways : html`${opens}${ways}`;
     if (questionSetOf(item.asked.text?.request) !== null) parts.lead = drew.set ? null : item.asked.text.text ?? null;
   }
+  parts.set = drew.set;
   parts.found = drew.found ?? null;
+  if (drew.reach) parts.instead = [CHANGE_WORDS.reach, drew.reach];
   parts.votes = act ? councilVotes(council, { reasons: own(view.data?.councilReasons, council?.id), labelOf: item.asked.labelOf }) : null;
   // An approval's gate in words: what the worker holds and what it only advises (the card says it with the choices).
-  if (guarded) parts.gate = `${CHANGE_WORDS.why.charAt(0).toUpperCase()}${CHANGE_WORDS.why.slice(1)}.`;
+  if (guarded) parts.gate = own(view.data?.requestTexts?.texts, p.approval?.requestId)?.change?.files?.length > 1 ? CHANGE_WORDS.whyMany : `${CHANGE_WORDS.why.charAt(0).toUpperCase()}${CHANGE_WORDS.why.slice(1)}.`;
   else if (approval) parts.gate = p.approval?.action === "budget-raise" ? null : html`It asks to go past ${code(p.approval?.action ?? "a gate")}. The worker does not enforce this one: pi stops because its skill says so.`;
   const effects = item.more === null || item.more === undefined ? item.more : { ...item.more, effects: [], change: null };
   const decided = draftOf(p, view);

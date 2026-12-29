@@ -10,6 +10,7 @@ import { FOLLOW_UP_TRIES } from "@edgehero/pi-dispatch/follow-up";
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { followUpDoingText, isAsked } from "../../follow-up-words.mjs";
+import { isProtectedChange } from "../../protected-change-view.mjs";
 import { CHAIN_NAMES, cameBackText, taskChain, wentWrongText } from "../../task-chain.mjs";
 import { FORGE_LABELS } from "../../words.mjs";
 import { html } from "../html.mjs";
@@ -79,7 +80,7 @@ function askOf(requests, card, view) {
   const todos = open.filter((p) => isTodo(p.question));
   const questions = open.filter((p) => !approvals.includes(p) && !todos.includes(p));
   if (questions.length > 0 || asked > 0) return { kind: "question", n: asked + questions.reduce((sum, p) => sum + Math.max(1, p.request?.questions ?? 0), 0) };
-  if (approvals.length > 0) return { kind: "approval", n: approvals.length };
+  if (approvals.length > 0) return { kind: "approval", n: approvals.length, guarded: approvals.every(isProtectedChange) };
   return { kind: todos.every((p) => p.question?.review === true) ? "review" : "todo", n: todos.length };
 }
 

@@ -1,7 +1,8 @@
 /**
- * Whether main works, on a page (issue #1581, the WorkAfterMerge card).
+ * Whether main works, on a page (issue #1581, the WorkAfterMergeCalm card).
  *
- *   p-wam-main   on a project's page, one block for each of its repositories that has an After a merge automation: works or fails and since
+ *   mainWay      main's line on a project's Overview, which opens the page about it (`project-main.mjs`).
+ *   p-wam-main   on the automation's own page, its repository whole: works or fails and since
  *                when, what fixes it, the merges that wait, and the newest merges with what their test said. No automation, no card.
  *   Home         one line while main fails somewhere (`homeMainLine`), and none while it works.
  *
@@ -56,7 +57,7 @@ const short = (sha) => (typeof sha === "string" ? html`<span class="code">${sha.
 const pill = (tone, words) => html`<span class="wq-pill tone-${tone}">${words}</span>`;
 const li = (tone, word, title, small, act = null) => html`<li>${pill(tone, word)}<span><b>${title}</b>${small === null ? null : html`<small>${small}</small>`}</span>${act}</li>`;
 export const mainBranchOf = (r) => r.branch ?? "main";
-const taskRef = (r) => `${r.forge}:${r.repo}#${r.fix.number}`;
+export const taskRef = (r) => `${r.forge}:${r.repo}#${r.fix.number}`;
 const open = (href, label = "Open") => ui.btn({ href, kind: ["sm", "ghost"], icon: "chev-r", label });
 const orText = (list) => { const names = list.map((n) => `#${n}`); return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names.at(-1)}`; };
 const numbersText = (list) => listed(list.map((n) => `#${n}`));
@@ -71,7 +72,7 @@ function jobOf(view, id) {
 }
 
 /** What tests it now, or null: the one that runs, the one in line, or the one that is owed. */
-function testing(r, view) {
+export function testing(r, view) {
   if (r.run !== null) {
     const link = r.run.jobId === null ? "Its test" : html`<a class="link" href="${hrefOf("run", { id: r.run.jobId })}">Its test</a>`;
     // How long it runs is its job's to say: what is kept here is when it was asked for.
@@ -87,11 +88,11 @@ function testing(r, view) {
   return r.notBefore !== null && r.notBefore > view.now ? html`Its last test gave no answer. It is tested again at ${clockHtml(r.notBefore, view.now)}.` : "A test of its newest commit is asked for.";
 }
 
-const testNow = (r, view, label = r.proof === "checks" ? "Read its checks again" : "Test main now") => (!changesOffered(view) || r.off || r.seen === null || testComes({ run: r.run, want: r.wanted ? true : null, notBefore: r.notBefore }, view.now) ? null : ui.actForm({ action: "main-test", hidden: [["id", r.id]], label, kind: ["sm", "ghost"], icon: r.proof === "checks" ? "rerun" : "play" }));
-const goOn = (r, view, on) => (changesOffered(view) ? ui.actForm({ action: "main-let-go", hidden: [["id", r.id], ["on", on, "json"]], label: on ? "Let them go on" : "Hold them again", kind: on ? ["sm"] : ["sm", "ghost"] }) : null);
+export const testNow = (r, view, label = r.proof === "checks" ? "Read its checks again" : "Test main now", kind = ["sm", "ghost"]) => (!changesOffered(view) || r.off || r.seen === null || testComes({ run: r.run, want: r.wanted ? true : null, notBefore: r.notBefore }, view.now) ? null : ui.actForm({ action: "main-test", hidden: [["id", r.id]], label, kind, icon: r.proof === "checks" ? "rerun" : "play" }));
+export const goOn = (r, view, on, label = on ? "Let them go on" : "Hold them again") => (changesOffered(view) ? ui.actForm({ action: "main-let-go", hidden: [["id", r.id], ["on", on, "json"]], label, kind: on ? ["sm"] : ["sm", "ghost"] }) : null);
 
 /** Who fixes main while it fails, as one line. */
-function fixLine(r, view) {
+export function fixLine(r, view) {
   const f = r.fix;
   if (!r.fixes) return li("idle", "Nobody asked", "What fixes main", W.noFix);
   if (f === null || f.word === "opening") {
@@ -116,7 +117,7 @@ function fixLine(r, view) {
 const capital = (text) => (text === "" ? "" : `${text.charAt(0).toUpperCase()}${text.slice(1)}`);
 
 /** The merges it holds back, and everything that goes on, as lines. */
-function holdLines(r, view) {
+export function holdLines(r, view) {
   if (!r.hold) return [li("ok", "Goes on", "Every merge", W.noHold)];
   const numbers = r.waits.map((w) => w.number).filter((n) => n !== null);
   const more = r.waiting - numbers.length;
@@ -126,45 +127,50 @@ function holdLines(r, view) {
   return [li("attention", "Waits", r.waiting === 0 ? "Merges of the same files" : `${plural(r.waiting, "merge")}${named}`, r.waiting === 0 ? "None waits now. One that comes waits until main works." : `They change files the test looks at. ${r.waiting === 1 ? "It goes" : "They go"} on${r.waiting === 1 ? "" : " in this order"} once main works.`, goOn(r, view, true)), rest];
 }
 
-/** One merge and what its test said. */
-function mergeLi(r, m, view) {
+/** One merge and what its test said. A live load is one for everybody, so its title and who opened it are an operator's to read here too. */
+export function mergeLi(r, m, view) {
+  const { title, by } = operatorOf(view) ? m : { title: null, by: null };
   const running = m.test === "waiting" && mainTests(r, m.number);
   const [tone, word] = running ? ["running", "Testing"] : m.test === "waiting" && mainGaveUp(r) ? ["idle", "Not known"] : TESTS[m.test];
   const said = m.test === "not-needed" ? " It changed no file the test looks at." : m.test === "mended" ? ` ${capital(mainBranchOf(r))} failed with it, and a later test passed.` : "";
-  return li(tone, word, html`#${String(m.number)}${m.title === null ? null : ` ${m.title}`}`, html`${m.by === null ? "Merged" : `Opened by ${m.by}, merged`} ${m.at === null ? "at a time that is not known" : clockHtml(m.at, view.now)}.${said}`);
+  return li(tone, word, html`#${String(m.number)}${title === null ? null : ` ${title}`}`, html`${by === null ? "Merged" : `Opened by ${by}, merged`} ${m.at === null ? "at a time that is not known" : clockHtml(m.at, view.now)}.${said}`);
 }
 function mergesHtml(r, view) {
   if (r.merges.length === 0) return null;
   return html`<ul class="wq-lines">${r.merges.map((m) => mergeLi(r, m, view))}</ul>${r.more > 0 ? line(`${count(r.more)} older ${r.more === 1 ? "merge is" : "merges are"} kept and not listed.`) : null}`;
 }
 
-/** `main fails since 14:51`, what does not work, and what it may have come in with. */
-function failsBanner(r, view) {
-  const n = r.tested?.count ?? 0;
+/** `main fails since 14:51`, what does not work, and what it may have come in with. What does not work is told an operator, and counted for everyone else. */
+export function failsBanner(r, view) {
+  const n = r.tested?.count ?? 0, told = operatorOf(view) && r.failed !== null ? r.failed : [];
   const from = [...r.came].sort((a, b) => b - a);
-  const what = r.failed !== null && r.failed.length > 0 ? `${r.failed.slice(0, 3).join("; ")}${r.failed.length > 3 || r.tested?.more ? `; and ${r.tested?.more ? "more" : `${count(r.failed.length - 3)} more`}` : ""}.` : n > 0 ? `${r.tested?.more ? "At least " : ""}${plural(n, "thing")} ${n === 1 ? "does" : "do"} not work.` : "Its test failed.";
+  const what = told.length > 0 ? `${told.slice(0, 3).join("; ")}${told.length > 3 || r.tested?.more ? `; and ${r.tested?.more ? "more" : `${count(told.length - 3)} more`}` : ""}.` : n > 0 ? `${r.tested?.more ? "At least " : ""}${plural(n, "thing")} ${n === 1 ? "does" : "do"} not work.` : "Its test failed.";
   const came = from.length === 0 ? "" : ` It came in with ${orText(from.slice(0, 4))}${from.length > 4 ? ` or one of ${count(from.length - 4)} more` : ""}.`;
   const failed = html`${what}${came}${r.tested?.runId ? html` ${runLink(r.tested.runId)}` : null}`;
   return ui.banner({ status: "failed", title: html`${mainBranchOf(r)} fails since ${r.since === null ? "a time that is not known" : exactTimeHtml(r.since)}`, body: failed });
 }
 
-/** One repository's block. `named`: more than one stands in this card, so each says which it is. */
-function block(r, view, named) {
-  const head = named ? html`<p class="wf-q">${mainBranchOf(r)} of ${r.repo}</p>` : null;
+/** How one stands that does not fail: with which commit it works, or why that is not known. */
+export function standsHtml(r, view) {
   const say = (words) => html`<p class="wdk-n">${words}</p>`;
+  const stands = r.word === "works" ? html`<b>Works</b> with ${short(r.tested?.sha)}, tested at ${r.tested?.at === null || r.tested === null ? "a time that is not known" : clockHtml(r.tested.at, view.now)}` : mainGaveUp(r) ? W.gaveUp : r.tries > 0 ? W.quiet : W.first;
+  const later = r.word === "works" && r.tries > 0 ? line(mainGaveUp(r) ? "The test of a later commit gave no answer and is not tried again, so whether that one works is not known." : "The test of a later commit gave no answer, and it is tried again.") : null;
+  return html`${say(stands)}${later}`;
+}
+
+/** One repository whole, as its automation's own page has it. */
+function block(r, view) {
   const lacks = r.lacks === true && r.status ? line(W.lacks) : null;
   const acts = (form) => (form === null ? null : html`<div class="tk__acts">${form}</div>`);
-  if (r.off) return html`${head}${line(W.off)}`;
-  if (r.word === "unread") return html`${head}${line(W.unread)}`;
-  if (r.word === "new") return html`${head}${line(W.notSeen)}`;
+  if (r.off) return html`${line(W.off)}`;
+  if (r.word === "unread") return html`${line(W.unread)}`;
+  if (r.word === "new") return html`${line(W.notSeen)}`;
   const now = testing(r, view);
   if (r.word === "fails") {
     const quiet = r.fixes && (r.fix === null || (["opening", "works"].includes(r.fix.word) && r.fix.why === null));
-    return html`${head}${failsBanner(r, view)}<ul class="wq-lines">${fixLine(r, view)}${holdLines(r, view)}</ul>${now === null ? null : line(now)}${quiet ? line(`Nothing here needs ${youOf(view)}. ${operatorOf(view) ? W.foot : W.footViewer}`) : null}${lacks}${acts(testNow(r, view, r.proof === "checks" ? undefined : "Test it again"))}${r.merges.length === 0 ? null : foldHtml("Its newest merges", mergesHtml(r, view), { sub: plural(r.merges.length, "merge") })}`;
+    return html`${failsBanner(r, view)}<ul class="wq-lines">${fixLine(r, view)}${holdLines(r, view)}</ul>${now === null ? null : line(now)}${quiet ? line(`Nothing here needs ${youOf(view)}. ${operatorOf(view) ? W.foot : W.footViewer}`) : null}${lacks}${acts(testNow(r, view, r.proof === "checks" ? undefined : "Test it again"))}${r.merges.length === 0 ? null : foldHtml("Its newest merges", mergesHtml(r, view), { sub: plural(r.merges.length, "merge") })}`;
   }
-  const stands = r.word === "works" ? html`<b>Works</b> with ${short(r.tested?.sha)}, tested at ${r.tested?.at === null || r.tested === null ? "a time that is not known" : clockHtml(r.tested.at, view.now)}` : mainGaveUp(r) ? W.gaveUp : r.tries > 0 ? W.quiet : W.first;
-  const later = r.word === "works" && r.tries > 0 ? line(mainGaveUp(r) ? "The test of a later commit gave no answer and is not tried again, so whether that one works is not known." : "The test of a later commit gave no answer, and it is tried again.") : null;
-  return html`${head}${say(stands)}${now === null ? null : line(now)}${later}${lacks}${mergesHtml(r, view)}${acts(testNow(r, view))}`;
+  return html`${standsHtml(r, view)}${now === null ? null : line(now)}${lacks}${mergesHtml(r, view)}${acts(testNow(r, view))}`;
 }
 
 /** What stands beside a card's title: how its merges are listed, where it lists them. */
@@ -172,16 +178,47 @@ const subOf = (r) => (r.off || r.word === "fails" || ["unread", "new"].includes(
 /** The facts of the page, or null where this console reads none. */
 export const mainFactsOf = (view) => view?.data?.mainChecks ?? null;
 
-/** `p-wam-main` for the members of a project, or null where no After a merge automation is of one of them. */
-export function mainCard(view, members) {
+/** How one stands, in a few words: `main fails since 14:51`. */
+export function standsText(r, view) {
+  if (r.off) return "is not tested: its automation is off";
+  if (r.word === "fails") return html`fails${r.since === null ? null : html` since ${clockHtml(r.since, view.now)}`}`;
+  if (r.word === "works") return html`works${r.tested?.at ? html`, tested at ${clockHtml(r.tested.at, view.now)}` : null}`;
+  return r.word === "unread" ? "could not be read" : r.tries > 0 ? "gave no answer when it was tested" : "was not tested yet";
+}
+/** Its mark in a list: works, fails, not known, or not tested. */
+export function standsMark(r) {
+  const [tone, icon] = r.off || ["new", "untested"].includes(r.word) ? ["idle", "minus"] : r.word === "works" ? ["ok", "done"] : r.word === "fails" ? ["failed", "attention"] : ["attention", "minus"];
+  return html`<i class="gl-m tone-${tone}" aria-hidden="true">${ui.icon(icon, { size: "sm" })}</i>`;
+}
+
+/**
+ * Main's line under The rest of a project's Overview (issue #1719), a row for `ui.ways` that opens the page about it (`project-main.mjs`): how it stands where
+ * one repository is tested, and in how many it fails or works where several are; null where no After a merge automation is of one of them.
+ */
+export function mainWay(view, members, project) {
   const facts = mainFactsOf(view);
   if (facts === null) return null;
-  if (facts.state !== "read") return card({ title: W.title, body: line(W.unread) });
+  const way = (icon, title, small) => ({ icon, title, small, href: hrefOf("project-main", { id: project }) });
+  if (facts.state !== "read") return way("attention", W.title, "could not be read");
   const rows = mainRowsFor(facts, members);
   if (rows.length === 0) return null;
-  const one = rows.length === 1 ? rows[0] : null;
-  const end = one === null || one.index === null ? null : html`<a class="link" href="${hrefOf("trigger", { index: one.index })}">${one.id}</a>`;
-  return card({ title: one === null ? W.title : mainBranchOf(one), sub: one === null ? `in ${plural(rows.length, "repository", "repositories")}` : subOf(one), end, body: html`${rows.map((r) => block(r, view, one === null))}` });
+  const of = (word) => rows.filter((r) => !r.off && r.word === word).length;
+  // Whatever neither works nor fails is not known: could not be read, gave no answer, was never tested, or is off.
+  const fails = of("fails"), works = of("works"), unread = of("unread"), dark = rows.length - works - fails;
+  const icon = fails > 0 ? ui.mark("fix") : unread > 0 ? "attention" : works === rows.length ? ui.mark("ready") : "clock";
+  if (rows.length === 1) {
+    const [r] = rows;
+    const waits = fails === 0 ? null : ["asks", "take-out"].includes(r.fix?.word) ? `, waits for ${youOf(view)}` : r.waiting > 0 && !r.letGo && r.hold ? `, ${plural(r.waiting, "merge waits", "merges wait")}` : null;
+    // Beside a repository nothing tests, the line names the one it is about.
+    return way(icon, `${mainBranchOf(r)}${members.length > 1 ? ` of ${r.repo}` : ""}`, html`${standsText(r, view)}${waits}`);
+  }
+  const all = plural(rows.length, "repository", "repositories");
+  const said = fails > 0 ? `fails in ${count(fails)} of ${all}${dark > 0 ? `, not known for ${count(dark)}` : ""}`
+    : works === 0 ? `not known for any of ${all}`
+      : unread > 0 ? `not known for ${count(dark)} of ${all}`
+        : dark > 0 ? `works in ${count(works)} of ${all}, not known for ${dark === 1 ? "the other" : `the other ${count(dark)}`}`
+          : members.length > rows.length ? `works in the ${all} that are tested` : `works in all ${all}`;
+  return way(icon, W.title, said);
 }
 
 /** What of main waits for a person in these repositories, for the card that lists what waits: a list of lines, empty where nothing does. A question stands there itself. */
@@ -198,7 +235,7 @@ export function mainAutomationCard(view, id) {
   if (facts === null) return null;
   const row = facts.rows.find((r) => r.id === id) ?? null;
   if (facts.state !== "read" || row === null) return card({ title: W.title, body: line(W.unread) });
-  return card({ title: mainBranchOf(row), sub: subOf(row), body: block(row, view, false) });
+  return card({ title: mainBranchOf(row), sub: subOf(row), body: block(row, view) });
 }
 
 /** Who has a main that fails, in a few words after it. */
@@ -213,7 +250,7 @@ export function homeMainLine(facts, { now, viewer = false, projectOf = () => nul
   if (facts.state !== "read") return say("attention", "main after a merge: not read this time, so one that fails may be missing.");
   const rows = facts.rows.filter((r) => !r.off && r.word === "fails").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
   const dark = facts.rows.filter((r) => !r.off && r.word === "unread").length;
-  const link = (r) => { const id = projectOf(r); const href = id !== null ? `${hrefOf("project-home", { id })}#p-wprc-off` : r.index !== null ? hrefOf("trigger", { index: r.index }) : null; const words = `${mainBranchOf(r)} of ${r.repo}`; return href === null ? words : html`<a class="link" href="${href}">${words}</a>`; };
+  const link = (r) => { const id = projectOf(r); const href = id !== null ? hrefOf("project-main", { id, of: r.id }) : r.index !== null ? hrefOf("trigger", { index: r.index }) : null; const words = `${mainBranchOf(r)} of ${r.repo}`; return href === null ? words : html`<a class="link" href="${href}">${words}</a>`; };
   const lines = [
     rows.length === 0 ? null : say("failed", html`${rows.slice(0, 3).map((r, i) => html`${i > 0 ? "; " : null}<b>${link(r)} fails</b>${r.since === null ? null : ` for ${ageText(now - r.since)}`}, ${mainWho(r, viewer)}`)}${rows.length > 3 ? `; and ${count(rows.length - 3)} more` : null}`),
     dark === 0 ? null : say("attention", `Whether main works is not known for ${plural(dark, "repository", "repositories")}: Valkey did not answer.`),

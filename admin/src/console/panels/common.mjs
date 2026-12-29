@@ -753,6 +753,8 @@ const mainUnread = (d) => d.mainChecks !== undefined && (d.mainChecks?.state !==
 const setsUnread = (d) => d.workSets?.state === "unread";
 const PAGE_UNREAD = Object.freeze({
   trigger: (d) => mainUnread(d),
+  // Issue #1719: main of a project: what it stands on, and where its question is on the page, what that is drawn from.
+  "project-main": (d, operator) => d.mainPage?.unread === true || (d.mainPage?.asks === true && (Boolean(d.snapshot?.parkedUnreachable) || (operator && (checksUnread(d.parkedChecks) || d.requestTexts?.unreachable === true || d.questionChoices?.unreachable === true)))),
   // Issue #1363: the list and an Overview: the lanes and the requests in the snapshot, and each read of their own that a card says failed; the list also what Across projects counts.
   projects: (d) => setsUnread(d) || mainUnread(d) || projectPartsUnread(d) || needsPartsUnread(d) || d.projectSplit?.state === "unread",
   "project-views": (d) => d.projectViews?.unread === true || viewReadsUnread(d),
@@ -820,7 +822,7 @@ const PAGE_UNREAD = Object.freeze({
     return rows.some((row) => row !== null && typeof row === "object" && Object.hasOwn(row, "pendingScan") && parkedVerdictOf(row.pendingScan).says === CHAT_REFUSALS.parkedUnknown);
   },
   // Issue #1580: the faults, which jobs wait for one (a page with no fault says nothing of them), and to an operator what changed just before.
-  fault: (d, operator) => faultsUnread(d.snapshot) || ((d.snapshot?.faults?.rows ?? []).length > 0 && partUnread(d.snapshot, ["waiting"])) || (operator && d.faultChanges?.unread === true),
+  fault: (d, operator) => faultsUnread(d.snapshot) || ((d.snapshot?.faults?.rows ?? []).length > 0 && (partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot))) || (operator && d.faultChanges?.unread === true),
   runs: (d) => historyPartUnread(d.runsPage) || windowUnread(d.runsWindow),
   run: (d, operator) => {
     // The jobs in line on its item, read while it waits on a person (#1239): one not read whole says so under its request.
@@ -967,6 +969,7 @@ const PAGE_PARTS = Object.freeze({
   setup: ["registry"],
   parked: ["parked", "registry"],
   fault: [],
+  "project-main": [],
   run: [],
   runs: [],
   sandboxes: [],

@@ -1,5 +1,5 @@
 /**
- * A change to a protected file on the console (issue #1571, `REQ-PROTECTED-CHANGE`; the WorkTaskCalm card's `p-wac-ask`, `-preview` and `-done`):
+ * A change to a protected file on the console (issue #1571, `REQ-PROTECTED-CHANGE`; the WorkApproveChangeCalm card's `p-wacc-ask`, `-preview` and `-applied`):
  * what a person reads before they approve one, the two steps they take, and what stands on the branch after it.
  *
  * WHAT A PERSON SEES IS WHAT IS APPLIED. The rows are git's own difference of the file on the branch and the file it becomes, which the worker
@@ -9,7 +9,7 @@
  * WHO SEES IT. An operator (REQ-CONSOLE-SECURITY (l)); on a read-only console the lines and no way to act. Both steps are a person's: no
  * tool, no agent token, not the fleet chat's card, and no kept page asks for one (`PAGE_UNASKABLE`).
  */
-import { APPROVED_LINES_SHOWN, CHANGE_BY_HAND, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, appliedSays, backStuck, changeCounts, changeWaits, linesSay, modeSays, pushSays, reachSays } from "../protected-change-view.mjs";
+import { APPROVED_LINES_SHOWN, NOTHING_NEW, CHANGE_BY_HAND, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, appliedSays, backStuck, changeCounts, changeWaits, linesSay, modeSays, pushSays, reachSays } from "../protected-change-view.mjs";
 import { docsHref } from "../words.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
@@ -21,19 +21,25 @@ export const CHANGE_WORDS = Object.freeze({
   kind: "Approve a change",
   approved: "Changes a person approved",
   why: "only a person can approve a change to this file",
+  whyMany: "Only a person can approve a change to these files.",
   todo: "See the change, then approve it, ask for something else or decline",
   see: "See the change",
   before: "Nothing is applied before you confirm.",
   approve: "Approve and apply",
-  approveDoes: "Exactly these lines go on its pull request, in your name. If the file changes first, you see it again.",
+  approveDoes: (pr) => `Exactly these lines go on #${pr}, in your name. Its checks run, and then pi goes on.`,
   send: "Send",
   only: "Only these lines. If the file changes first, you see it again.",
   unseen: "Approve and apply stands here once all of it is shown.",
   other: "Ask for something else",
-  otherDoes: "Your words go to pi, and it proposes again.",
+  otherDoes: "Your words go to pi, and it shows you new lines.",
   otherWords: "What should it be instead?",
-  declineDoes: "pi goes on without it, or says that it cannot.",
+  declineDoes: "pi goes on without it, or says that it can't.",
   declineWords: "Reason for declining, if you want to say",
+  reach: "What it can reach",
+  then: "After you approve",
+  checksAtMost: "2 hours at most",
+  none: "None yet. Once you approve it, its commit stands on this page with who approved it, and Take it back.",
+  undo: (pr) => `You can take it back with one press until #${pr} merges.`,
   back: "Take it back",
   backSays: "Take it back adds one commit that removes the same lines. After the merge it is gone, and a change back is a change like any other.",
   permission: "How to turn on the permission",
@@ -48,6 +54,36 @@ const fact = (dt, says, also) => html`<div><dt>${dt}</dt><dd>${says.map((s) => h
 
 /** Each file that is no plain one, with what it is: no line of it says so. */
 const modesOf = (files) => files.flatMap((f) => { const says = modeSays(f); return says === null ? [] : [`${f.path} ${says}`]; });
+const howMany = (n) => (n === 1 ? "The line" : `The ${n} lines`);
+/** What stands over the lines on a calm page: how many it adds and removes, and in how many files. */
+export function changeTitle({ files = [], added = 0, removed = 0 }) {
+  const many = files.length === 1 ? "1 file" : `${files.length} files`;
+  if (added > 0 && removed > 0) return `${howMany(added)} it adds and the ${removed} it removes, in ${many}`;
+  return added > 0 ? `${howMany(added)} it adds, to ${many}` : removed > 0 ? `${howMany(removed)} it removes, from ${many}` : `What it changes, in ${many}`;
+}
+/** What the lines can reach and how they are undone, beside the answer: file by file where there are several. What a person must not miss is bold; a mode no line shows is said here, so also where its file is folded away. */
+export function changeReach(change, { project = null } = {}) {
+  const files = change.files.map((f) => reachSays(f, { project }));
+  const says = (r) => html`${r.says.map((s) => (s === NOTHING_NEW ? html`${s}. ` : html`<b>${s}.</b> `))}${r.also.map((s) => `${s}. `)}`;
+  const quiet = files.filter((r) => r.also.length === 0 && r.says.every((s) => s === NOTHING_NEW));
+  const loud = files.filter((r) => !quiet.includes(r));
+  const drawn = files.length === 1 ? html`<p>${says(files[0])}</p>` : html`${loud.map((r) => html`<p><span class="code">${r.path}</span>: ${says(r)}</p>`)}${quiet.length === 0 ? null : html`<p>${loud.length === 0 ? "" : quiet.length === 1 ? "The other file: " : `The other ${quiet.length} files: `}${NOTHING_NEW}.</p>`}`;
+  return html`${drawn}${modesOf(change.files).map((s) => html`<p><b>${s}.</b></p>`)}<p>${CHANGE_WORDS.undo(change.pr)}</p>`;
+}
+/** How each kind of line is read, each row said by the very words a change is said with. */
+export const REACH_ROWS = Object.freeze([
+  ["ask for nothing new", []],
+  ["have permissions:", [{ w: "permission", level: "write", name: "pull-requests" }]],
+  ["name a secrets. value", [{ w: "secret", name: "DEPLOY_KEY" }]],
+  ["start something from outside", [{ w: "action", name: "acme-tools/setup@v3" }]],
+  ["are in CODEOWNERS", [{ w: "review-rule", name: "web/" }]],
+  ["are in AGENTS.md or .pi/", [{ w: "reads-this" }]],
+  ["are in a file it cannot read this way", null],
+].map((r) => Object.freeze(r)));
+export function reachTable() {
+  const said = (items) => { const r = reachSays({ path: "", reach: items === null ? { checked: false } : { checked: true, items } }); return items?.[0]?.w === "action" ? r.also.join(". ") : r.says.join(". "); };
+  return html`<div class="wt-wrap" role="region" aria-label="How each kind of line is read" tabindex="0"><table class="wt"><thead><tr><th scope="col">The added lines</th><th scope="col">What the page says</th></tr></thead><tbody>${REACH_ROWS.map(([lines, items]) => html`<tr><td>${lines}</td><td>${said(items)}</td></tr>`)}</tbody></table></div><p>Worker code reads the lines and says this, never pi. It says what is new in the file, not whether that is wise.</p>`;
+}
 /** The three things a person checks: what changes, what it can reach, and how it is undone. */
 export function changeFacts(change, { project = null } = {}) {
   const counts = changeCounts(change);
@@ -91,28 +127,30 @@ function lastHtml(change, view) {
 /**
  * Everything under the question of request `p`: its facts, its lines and the ways to answer. `at(over)` is its task's page with that in its
  * query, `check` the planner's word on whether an answer can be sent from here, `id` the fields' id. With `drew.bare` (the calm request,
- * issue #1706) its facts and lines go to `drew.found`, beside the answer, and the three ways are one form: Approve and apply posts its own
+ * issues #1706 and #1719) its lines go to `drew.found`, beside the answer, what they can reach to `drew.reach`, under it, and the three ways are one form: Approve and apply posts its own
  * action with the request and the digest of the lines on the page, and the other two the answer they always were.
  */
 export function changeWays(p, change, view, { id, at, check = null, drew = null }) {
   if (change === null || change === undefined) return html`<p class="ny__s">${CHANGE_WORDS.unknown}</p>`;
   const lines = changeLines(change, { whole: view.query?.lines === "all", href: at({ lines: "all" }) });
-  const top = html`${lastHtml(change, view)}${changeFacts(change, { project: p.project ?? null })}${lines.body}`;
+  const project = p.project ?? null;
   if (drew?.bare) {
-    drew.found = top;
+    drew.found = html`${lastHtml(change, view)}<h3>${changeTitle(change)}</h3>${lines.body}`;
+    drew.reach = changeReach(change, { project });
     if (!canAct(view)) return null;
     if (typeof check?.refusal === "string") return html`<p class="ny__s">${check.refusal}</p>`;
     const says = [["jobId", p.jobId]];
     return ui.requestForm({
       id, submit: CHANGE_WORDS.send,
       options: [
-        ...(lines.folded ? [] : [{ value: "approve", send: null, action: "change-approve", hidden: [["requestId", p.approval.requestId], ["digest", change.digest]], label: CHANGE_WORDS.approve, effect: CHANGE_WORDS.approveDoes }]),
+        ...(lines.folded ? [] : [{ value: "approve", send: null, action: "change-approve", hidden: [["requestId", p.approval.requestId], ["digest", change.digest]], label: CHANGE_WORDS.approve, effect: CHANGE_WORDS.approveDoes(change.pr) }]),
         { value: "_words", send: null, hidden: says, label: CHANGE_WORDS.other, effect: CHANGE_WORDS.otherDoes }, { value: "decline", send: "decision", hidden: says, label: "Decline", effect: CHANGE_WORDS.declineDoes },
       ],
       words: [{ with: "_words", label: CHANGE_WORDS.otherWords, placeholder: "Use the image our other workflows use", rows: 2 }, { with: "decline", label: CHANGE_WORDS.declineWords, placeholder: "Why not?", rows: 2 }],
       after: lines.folded ? CHANGE_WORDS.unseen : null,
     });
   }
+  const top = html`${lastHtml(change, view)}${changeFacts(change, { project })}${lines.body}`;
   if (!canAct(view)) return top;
   const approve = lines.folded ? html`<span class="ny__after">${CHANGE_WORDS.unseen}</span>` : html`${ui.actForm({ action: "change-approve", hidden: [["requestId", p.approval.requestId], ["digest", change.digest]], label: CHANGE_WORDS.approve, kind: ["sm", "answer"], icon: "done" })}<span class="ny__after">${CHANGE_WORDS.only}</span>`;
   const refused = typeof check?.refusal === "string" ? html`<p class="ny__s">${check.refusal}</p>` : null;
@@ -151,6 +189,9 @@ export function changesDone(read, view, { over = false } = {}) {
   };
   return html`<div data-slot-here>${rows.map(one)}</div>${rows.some((c) => c.state === "applied" && c.last === undefined) ? html`<p class="wf-sys__l">${CHANGE_WORDS.backSays}</p>` : null}`;
 }
+
+/** What follows an approval, for its task's page: the commit, its checks, pi, and `merge` as the task's own steps word it. */
+export const changeThen = (pr, merge) => ui.stepRow([{ state: "git", title: "One commit", small: `on #${pr}, in your name` }, { state: "to", title: "Its checks run", small: CHANGE_WORDS.checksAtMost }, { state: "to", title: "pi goes on", small: "in a new run" }, { state: "to", title: "Merge", small: merge }]);
 
 /** What the task waits for while the checks of an approved change run, for whoever may read that there is one. Null for nothing. */
 export const checksWait = (read, view, { over = false } = {}) => (view?.role === "operator" && !over && Array.isArray(read?.changes) && read.changes.some(changeWaits) ? CHANGE_WORDS.checks : null);

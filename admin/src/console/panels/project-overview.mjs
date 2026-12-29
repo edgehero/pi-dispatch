@@ -38,7 +38,7 @@ import { needsNotes } from "./overview.mjs";
 import { NEEDS_WORDS_OF_PAGE, askFirst, askNext, decisionNotes, decisionsMissing, queueOf } from "./needs.mjs";
 import { card, healthAmount, healthBound, healthTitle, healthUnknownWords, line, longAge, NEXT_TRY, operatorOf, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
 import { PROJECT_KNOWLEDGE_WORDS, knowledgeFormHref, originHtml } from "./project-knowledge.mjs";
-import { mainBranchOf, mainFactsOf, mainWaits, mainWho } from "./main-check.mjs";
+import { mainBranchOf, mainFactsOf, mainWaits, mainWay, mainWho } from "./main-check.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
 import { overviewWorks } from "./project-progress.mjs";
@@ -122,13 +122,14 @@ export const projectHomeKnown = (view) => declaredOf(view) !== null || own(view)
 export function overviewOff(view) {
   const say = (bold, words, href = null) => html`<p class="calm-off">${ui.icon("attention", { size: "sm" })}<span><b>${bold}</b>${words === null ? null : ` ${words}`}</span>${href === null ? null : link(href, "Open")}</p>`;
   const facts = mainFactsOf(view);
-  const rows = facts?.state === "read" ? mainRowsFor(facts, declaredOf(view)?.members ?? []).filter((r) => !r.off) : [];
+  const members = declaredOf(view)?.members ?? [];
+  const rows = facts?.state === "read" ? mainRowsFor(facts, members).filter((r) => !r.off) : [];
   const failing = rows.filter((r) => r.word === "fails").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
   if (failing.length > 0) {
     const [r] = failing;
     const branch = mainBranchOf(r);
     const where = failing.length === 1 ? null : ` and ${count(failing.length - 1)} more`;
-    return say(`${branch === "main" ? "Main" : branch}${rows.length > 1 && typeof r.repo === "string" ? ` of ${r.repo}` : ""} is red${r.since === null ? "" : ` for ${longAge(view.now - r.since)}`}.`, `${mainWho(r, !operatorOf(view)).replace(/^(?!pi )./, (c) => c.toUpperCase())}${where === null ? "" : `, ${where.trim()}`}.`, r.index === null ? null : `${hrefOf("trigger", { index: r.index })}#p-wam-main`);
+    return say(`${branch === "main" ? "Main" : branch}${members.length > 1 && typeof r.repo === "string" ? ` of ${r.repo}` : ""} is red${r.since === null ? "" : ` for ${longAge(view.now - r.since)}`}.`, `${mainWho(r, !operatorOf(view)).replace(/^(?!pi )./, (c) => c.toUpperCase())}${where === null ? "" : `, ${where.trim()}`}.`, hrefOf("project-main", { id: idOf(view), ...(rows.length > 1 ? { of: r.id } : {}) }));
   }
   const unread = (facts !== null && facts.state !== "read") || rows.some((r) => r.word === "unread");
   const off = targetsOf(view).filter((t) => t.state === "off");
@@ -473,7 +474,7 @@ function councilWay(view) {
 export function overviewRest(view) {
   const id = idOf(view);
   const week = { icon: "pie", title: W.weekTitle, small: `${W.weekSay}; ${lastWeekText(view.data?.lastWeek)}`, href: `${hrefOf("outcomes", { of: id })}#p-woc-week` };
-  return card({ title: `The rest of ${id}`, body: html`${ui.ways([chainsWay(view), healthWay(view), councilWay(view), knowsWay(view), week, ...viewWays(view)])}${projectViewsSaid(view.data?.projectViews ?? null)}${(view.data?.projectKnowledge?.unreadable ?? 0) > 0 ? line(PROJECT_KNOWLEDGE_WORDS.unreadable(view.data.projectKnowledge.unreadable)) : null}` });
+  return card({ title: `The rest of ${id}`, body: html`${ui.ways([chainsWay(view), mainWay(view, declaredOf(view)?.members ?? [], id), healthWay(view), councilWay(view), knowsWay(view), week, ...viewWays(view)])}${projectViewsSaid(view.data?.projectViews ?? null)}${(view.data?.projectKnowledge?.unreadable ?? 0) > 0 ? line(PROJECT_KNOWLEDGE_WORDS.unreadable(view.data.projectKnowledge.unreadable)) : null}` });
 }
 
 /** The page's panels in the card's order, and how they stand. */

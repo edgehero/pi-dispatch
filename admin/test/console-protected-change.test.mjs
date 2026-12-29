@@ -4,10 +4,10 @@ import { test } from "node:test";
 import { APPROVAL_FIRST_STATES, answerFirstText } from "@edgehero/pi-dispatch/approval-first";
 import { reachOf } from "@edgehero/pi-dispatch/protected-reach";
 import { APPROVED_LINES_SHOWN, CHANGE_BY_HAND, CHANGE_LAST_WORDS, TAKE_BACK_WORDS, changeCounts, changeShown, linesSay, modeSays, pushSays, reachSays } from "../src/protected-change-view.mjs";
-import { CHANGE_LAST } from "../../worker/src/protected-change.mjs";
+import { CHANGE_LAST, CHECKS_WAIT_MS } from "../../worker/src/protected-change.mjs";
 import { gatesSay } from "../src/console/panels/automation-edit.mjs";
 import { TAKE_BACK_TRY_MS } from "../../worker/src/protected-change-store.mjs";
-import { CHANGE_WORDS, changeActions } from "../src/console/protected-change-part.mjs";
+import { CHANGE_WORDS, changeActions, changeReach, changeTitle, reachTable } from "../src/console/protected-change-part.mjs";
 import { answerTargetForChat } from "../src/chat-reads.mjs";
 import { runQuestion } from "../src/console/panels/run.mjs";
 import { REQUEST_WORDS } from "../src/console/panels/request.mjs";
@@ -31,10 +31,10 @@ const draw = async (name) => main(await CHANGE_DRAW[name]());
 const actions = (markup) => [...markup.matchAll(/data-action(?:-is)?="([^"]+)"/g)].map((m) => m[1]);
 const field = (name, value) => `name="${name}" value="${value}"`;
 
-test("an operator reads the question, the three facts and the lines, and approves exactly those: the form names the request and the digest of what was drawn", async () => {
+test("an operator reads the question, the lines and what they can reach, and approves exactly those: the form names the request and the digest of what was drawn", async () => {
   const page = await draw("task-change.operator");
   const said = text(page);
-  for (const words of ["Only a person can approve a change to this file.", "What changes 1 file, 5 lines added nothing removed", "What it can reach No new secret, no new permission It starts one image from outside, postgres:17.2, not pinned to a digest", "To undo it One click until #184 merges", CHANGE_WORDS.approveDoes]) assert.ok(said.includes(words), words);
+  for (const words of ["Only a person can approve a change to this file.", "The 5 lines it adds, to 1 file", "What it can reach No new secret, no new permission. It starts one image from outside, postgres:17.2, not pinned to a digest. You can take it back with one press until #184 merges.", CHANGE_WORDS.approveDoes(184)]) assert.ok(said.includes(words), words);
   assert.match(page, /<span class="d-add">        image: postgres:17\.2<\/span>/, "a line as it stands, its spaces with it");
   assert.match(page, /<span class="d-gap">Lines 4 to 9<\/span>/);
   assert.ok(page.includes('<div class="diff diff--read">') && !page.includes('<div class="diff">'), "and it wraps: no end of a line stands out of sight");
@@ -56,10 +56,35 @@ test("a viewer reads that a change waits and for how long; a read-only console d
   }
   const page = await draw("task-change-read-only.operator");
   assert.ok(page.includes("d-add") && text(page).includes("What it can reach No new secret"));
-  for (const never of ["change-approve", "parked-answer", CHANGE_WORDS.approveDoes, CHANGE_WORDS.unseen]) assert.ok(!page.includes(never), never);
+  for (const never of ["change-approve", "parked-answer", CHANGE_WORDS.approveDoes(184), CHANGE_WORDS.unseen]) assert.ok(!page.includes(never), never);
   const done = main(await drawChange(CHANGE, { row: null, changes: [applied()], role: "viewer" }));
   for (const never of [CHANGE_COMMIT.slice(0, 7), ".github", CHANGE_WORDS.approved]) assert.ok(!done.includes(never), never);
   assert.ok(!main(await drawChange(CHANGE, { row: null, changes: [applied()], readOnly: true })).includes("change-take-back"));
+});
+
+test("its task's page says what follows an approval, to whoever may approve it, and what happened stands in the request", async () => {
+  const page = await draw("task-change.operator");
+  const said = text(page);
+  assert.equal(CHECKS_WAIT_MS, 2 * 3_600_000, "the time the page names");
+  assert.ok(said.includes("After you approve One commit on #184, in your name Its checks run 2 hours at most pi goes on in a new run Merge yours, on GitHub"), said);
+  assert.ok(said.includes("You waits for you: a protected file"), "the step it stands at names what waits");
+  assert.equal((page.match(/The first run asked for an approval/g) ?? []).length, 2, "in the request, and behind Everything that happened");
+  assert.match(page, /id="p-wkc-way" data-panel><\/section>/, "so no panel says it again");
+  assert.ok(said.includes("Applied none yet on this task"));
+  for (const name of ["task-change.viewer", "task-change-read-only.operator"]) assert.ok(!text(await draw(name)).includes(CHANGE_WORDS.then), name);
+  // With an earlier change on the branch the page draws that one, and never says there is none.
+  const second = text(main(await drawChange(CHANGE, { changes: [applied()] })));
+  assert.ok(second.includes(CHANGE_WORDS.approved) && !second.includes("none yet on this task"));
+  const unread = text(main(await drawChange(CHANGE, { changes: null })));
+  assert.ok(!unread.includes("none yet on this task"), "nobody read whether there is one");
+});
+
+test("the heading over the lines counts them, a mode alone is a change too, and each kind of line is read as the table says", () => {
+  const files = [{}, {}];
+  assert.deepEqual([changeTitle({ files: [{}], added: 1 }), changeTitle({ files, added: 9, removed: 2 }), changeTitle({ files, removed: 3 }), changeTitle({ files: [{}] })],
+    ["The line it adds, to 1 file", "The 9 lines it adds and the 2 it removes, in 2 files", "The 3 lines it removes, from 2 files", "What it changes, in 1 file"]);
+  const table = text(String(reachTable()));
+  for (const words of ["ask for nothing new No new secret, no new permission", "have permissions: It may now write to pull requests", "name a secrets. value It reads the secret DEPLOY_KEY", "It runs acme-tools/setup@v3, which is not pinned to a commit", "are in CODEOWNERS It changes who has to review web/", "are in AGENTS.md or .pi/ Every later job reads this file", "Not checked. Read the lines yourself"]) assert.ok(table.includes(words), words);
 });
 
 test("a long change is folded, and Approve is offered once every line of every file was drawn", async () => {
@@ -72,7 +97,7 @@ test("a long change is folded, and Approve is offered once every line of every f
   assert.equal(rows(all), 22);
   assert.deepEqual(actions(all), ["parked-answer", "change-approve"]);
   const said = text(all);
-  for (const words of [".github/workflows/ship.yml, a new file", ".pi/old.md, removed", "It may now write to pull requests", "It reads the secret DEPLOY_KEY", "It changes who has to review web/", "Every later job of api reads this file", "acme-tools/setup@v3, which is not pinned to a commit", "CODEOWNERS: it has letters that can look like others", "* @acme/a<U+200B>ll", "web/ @acme/w\u0435b (a Windows line end)", "(no line end)", "Lines 1 to 13", ".github/hooks/check, a new file, can be run as a program"]) assert.ok(said.includes(words), words);
+  for (const words of [".github/workflows/ship.yml, a new file", ".pi/old.md, removed", "It may now write to pull requests", "It reads the secret DEPLOY_KEY", "It changes who has to review web/", "Every later job of api reads this file", "acme-tools/setup@v3, which is not pinned to a commit", "The 16 lines it adds and the 1 it removes, in 4 files", CHANGE_WORDS.whyMany, "CODEOWNERS : It changes who has to review web/. It has letters that can look like others.", "* @acme/a<U+200B>ll", "web/ @acme/w\u0435b (a Windows line end)", "(no line end)", "Lines 1 to 13", ".github/hooks/check, a new file, can be run as a program"]) assert.ok(said.includes(words), words);
 });
 
 test("what stopped it stands over the lines, and the patch goes to a page only where a person has to apply it by hand", async () => {
@@ -123,7 +148,7 @@ test("what stands on the branch is said with its commit, who approved it and Tak
 test("Needs you has the lines and the three ways to answer them, as its task has", async () => {
   const page = await draw("needs-change.operator");
   const said = text(page);
-  assert.ok(said.includes("What changes 1 file, 5 lines added") && page.includes("d-add"));
+  assert.ok(said.includes("The 5 lines it adds, to 1 file") && page.includes("d-add"));
   assert.deepEqual(actions(page), ["parked-answer", "change-approve"]);
   assert.ok(page.includes(field("digest", CHANGE_DIGEST)), "and an approval is of the lines on this page");
 });
@@ -156,6 +181,13 @@ test("what a line can reach is said for every word the worker has, and a word th
   }
   assert.deepEqual(changeCounts({ files: [1, 2], added: 0, removed: 1 }), { says: "2 files, 1 line removed", also: "nothing added" });
   assert.deepEqual(changeCounts({ files: [1], added: 1, removed: 2 }), { says: "1 file, 1 line added", also: "2 lines removed" });
+});
+
+test("a file that asks for nothing new but starts something is named with it, never counted among the quiet ones", () => {
+  const file = (path, items) => ({ path, reach: { checked: true, items } });
+  const words = text(String(changeReach({ files: [file("a.yml", [{ w: "command", count: 2 }]), file("b.yml", []), file("c.yml", [])], added: 3, removed: 0, pr: 4 })));
+  assert.match(words, /a\.yml *: No new secret, no new permission\. +It runs 2 new commands\./);
+  assert.match(words, /The other 2 files: No new secret/);
 });
 
 test("the fleet chat reads that a change waits, no line of it, and drafts no answer to it", async () => {

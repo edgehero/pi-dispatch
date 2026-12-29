@@ -2,7 +2,7 @@ import { FOUND_MAKING_MS, finishDigest, finishOf, finishText } from "@edgehero/p
 import { TASKS_NOW } from "./task-goldens.mjs";
 import { TEXTS, drawTask, gh, taskFleet } from "./task-page-goldens.mjs";
 
-// When a task is done (issue #1568, the WorkQuestions card's Done means): the card's own three lines on the card's own task, as a
+// When a task is done (issue #1568, the WorkQuestionsCalm card's Done means): the card's own three lines on the card's own task, as a
 // review left them; on a task pi works on before any review; a task nobody wrote them for; what a viewer and a read-only console
 // read; the longest list with an issue in every state; and one that could not be read.
 

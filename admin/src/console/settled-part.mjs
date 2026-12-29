@@ -1,5 +1,5 @@
 /**
- * The answers that stand, as a list (issue #1568, the WorkQuestions card's What is settled): on a task its own, in a project's Settings
+ * The answers that stand, as a list (issue #1568, the WorkQuestionsCalm card's What is settled): on a task its own, in a project's Settings
  * the ones a person kept for all its tasks. The words are a person's and pi's, escaped here as every value is, and drawn on an
  * operator's page alone; whoever draws the list says how many there are to a viewer.
  */

@@ -15,9 +15,6 @@ REACH = {
     "WorkHostAdd": {"to": ["WorkHostAddCalm"],
         "behind": {"Fleet": ["Jobs", "Locks", "Machines", "Network", "Venues"]}, "panel": {"Do it by hand": ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks", "p-wha-states"]}},
     # drawn on 28 Dec, after the owner asked whether all pages were checked
-    "WorkFault": {"to": ["WorkFaultCalm"], "named": {"Let jobs go on": "Let all of them go on"}, "panel": {"Change": ["p-wfl-set"]}, "state": {"In every state": ["Start the proxy", "Open Secrets"]}},
-    "WorkApproveChange": {"to": ["WorkApproveChangeCalm"], "named": {"See the change": "Approve and apply"}, "panel": {"Applied": ["p-wac-done"]}, "state": {"The identity can't push it": ["How to turn on the permission"]}},
-    "WorkAfterMerge": {"to": ["WorkAfterMergeCalm"], "named": {"Let them go on": "Let merges go on", "Open": "Open the fix", "Send answer": "Send", "Type your own": "Something else"}, "panel": {"Change": ["p-wam-set"]}},
     "WorkTimeline": {"to": ["WorkTimelineCalm"], "named": {"To the goal": "To the last goal"}, "behind": {"Every link between tasks": ["Its council"]}},
     "WorkLists": {"to": ["WorkListsCalm"], "named": {"Move api#131": "Move Export limit", "Move web#527": "Move Filter controls for exports", "Move billing#261": "Move Usage metering", "Move docs#95": "Move Pages of the old API"}},
     "WorkRoadmapItem": {"to": ["WorkRoadmapItemCalm"], "panel": {"Not on the roadmap": ["p-wri-off"]}},
@@ -30,9 +27,6 @@ REACH = {
                   "5. A first task": ["What should pi do next?", "Write the task", "Fix a bug", "Add tests", "Update dependencies", "Review a pull request", "Write docs"]}},
     # what came as a part of a page, and has no page of its own
     "WorkPlanCredit": {"to": ["WorkSpendCalm", "WorkLoginsCalm", "WorkAutomationEditCalm"], "named": {"Use the included credit when the plan is full": "A plan's extra credit"}, "behind": {"The credit a plan includes": ["Add a credit", "Change"]}, "panel": {"The credit a plan includes": ["p-wpc-set"]}, "state": {"The included credit, in every state": ["Add it", "Change the amount", "Set the count", "Store another key", "Upgrade mini4"]}},
-    "WorkQuestions": {"to": ["WorkQuestionsCalm"], "named": {"Submit": "Check and send", "Take pi's suggestions": "Take pi's 2 suggestions", "Type your own": "Something else"},
-        "behind": {"Something else": ["This is a question for pi"], "Start": ["At once", "With the billing launch"], "Change these lines": ["Done means: what it means"], "Check and send": ["Send 3 answers", "Check and submit", "Use them for other api tasks too", "Change"], "What is settled": ["Let pi ask again"]},
-        "shown": {"What pi checked": ["What pi checked"]}, "state": {"When pi stops by itself": ["Close this task", "Make it smaller", "Merge it now", "One last round", "Send answer", "What it found, twice"], "In every state": ["Stop following"]}, "data": ["api#"]},
     "WorkChain": {"to": ["WorkTaskCalm", "WorkAutomationEditCalm"], "named": {"Open on GitHub": "acme/api#131, on GitHub"}, "state": {"The same part, as it goes on": ["Why it came back"], "Its automation was deleted": ["Pick another automation"], "Repairs, when it holds a secret": ["Off", "On", "Shadow"]}},
     "WorkAssistant": {"to": ["WorkAssistantCalm", "WorkTasksCalm"], "named": {"All": "All projects", "Search tasks": "Search tasks, by number or title"}, "panel": {"Needs you": ["p-wa-board"]}, "data": ["the flaky test list", "battery, .*", "acme/api#"]},
 }

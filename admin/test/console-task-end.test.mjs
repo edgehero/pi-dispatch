@@ -26,7 +26,7 @@ import { panelOf } from "./helpers/panel-of.mjs";
 const text = (html) => String(html).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 const panel = panelOf;
 const askOf = async (state) => panel(await END_DRAW[state](), "p-wkc-ask");
-const radios = (markup) => [...markup.matchAll(/name="choice" data-key="choice" value="([a-z]+)"( checked)?/g)].map((m) => `${m[1]}${m[2] ? "*" : ""}`);
+const radios = (markup) => [...markup.matchAll(/name="choice" value="([a-z]+)" data-key="choice"[^>]*?( checked)?>/g)].map((m) => `${m[1]}${m[2] ? "*" : ""}`);
 
 function world(record = stopped(), { finish = null, ...store } = {}) {
   const dir = tempDir("console-task-end-");

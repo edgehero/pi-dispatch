@@ -1,7 +1,7 @@
 {
   "card": "WorkNeedsYou",
   "pr": 1356,
-  "words": "7f64568558c90f6af7383417cef179efd1d732c936628a48e05505e2d41a3e42",
+  "words": "3dce9dfaac8c4b6e11ac1fd4b5b0fed1647666acfcb94571f092af0db62effe1",
   "elements": [
     {"el":"p-wny-item","kind":"panel","status":"illustrative","reason":"the card's demo of one item part by part; the console draws each item in Home's Needs you (`needs-you.mjs` `needItemHtml`), the parts below"},
     {"el":"p-wny-three","kind":"panel","status":"illustrative","reason":"the card's table of which kind is which of the three; the element below names the console's rule"},

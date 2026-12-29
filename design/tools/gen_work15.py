@@ -2,7 +2,7 @@
 here, stand in WorkHomeCalm, WorkTasksCalm, WorkNeedsYou and WorkRoadmapCalm since #1573 built them.
 
 Cards:
-- WorkApproveChange (#1571): a change to a protected file: what it is for, what it can reach, its lines, and Approve and apply.
+- WorkApproveChange: taken over by WorkApproveChangeCalm (#1719) in the same way. (#1571): a change to a protected file: what it is for, what it can reach, its lines, and Approve and apply.
 - WorkWeek (#1572, #1327): the week's result and what it learned, two panels of Runs > Outcomes. The page
   itself is WorkOutcomes (gen_work_outcomes.py)."""
 from gen_work14 import *

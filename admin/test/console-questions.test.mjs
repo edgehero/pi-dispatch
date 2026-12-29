@@ -61,6 +61,9 @@ test("a question store that cannot be read is said on every row that names one, 
   const old = readParkedRuns({ runs: [parked], now: T0 + 40 * 86_400_000, questions: store([]) });
   assert.equal(old[0].answered, true);
   assert.equal(questionViewOf({ newer: true, id: QID }).state, "newer");
+  // Issue #1581: that it is about main, and which automation asked, so a page says what its answers do and keeps none for another task.
+  assert.equal(questionViewOf(record({ main: "api-works" })).main, "api-works");
+  assert.equal(questionViewOf(record()).main, undefined);
 });
 
 test("an open fresh question is a row of its own, from its ask, with the asking run's project, and the asking run stays a plain completed run", () => {

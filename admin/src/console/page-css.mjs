@@ -432,7 +432,7 @@ main:focus{outline:none}
 .live--out>.live__out{display:block}
 .live--retry .dot,.live--off .dot{animation:none}
 .wf-head__lead{min-width:0}
-/* The line under a question (issue #1567), the WorkQuestions card's own rules (design/tools/gen_work14.py). */
+/* The line under a question (issue #1567), the WorkQuestionsCalm card's own rules (design/tools/gen_work14.py). */
 .wq-lines li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:14px 0;border-top:1px solid var(--line);font-size:14px;line-height:20px}
 .wq-lines li>span:nth-child(2){display:grid;flex:1 1 280px;gap:2px;min-width:0}
 .wq-lines li>span:nth-child(3){display:flex;flex-wrap:wrap;gap:8px}

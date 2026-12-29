@@ -493,7 +493,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			const set = () => evaluate(`(() => { const f = document.querySelector('form[data-set]'); const seen = (e) => e.getClientRects().length > 0; const h = document.activeElement.getBoundingClientRect(); const tabs = document.querySelector('.wf-tabbar'); const foot = tabs && seen(tabs) ? tabs.getBoundingClientRect().top : innerHeight; return { open: [...f.querySelectorAll('.wq-q')].filter(seen).map((e) => e.textContent), why: [...f.querySelectorAll('.wq-why h3')].filter(seen).map((e) => e.textContent), said: [...f.querySelectorAll('[data-set-said]')].map((e) => e.textContent), focus: document.activeElement.textContent, inside: h.top >= 0 && h.bottom <= foot, steps: f.querySelector('.wq-steps').getBoundingClientRect().top >= 0, top: Math.round(h.top), sideways: document.documentElement.scrollWidth - innerWidth }; })()`);
 			const use = async () => click(await at(`form[data-set] .wq-one:not([hidden]) [data-set-use]`));
 			let now = await set();
-			assert.deepEqual([now.open, now.why, now.said.at(-1)], [["What does the export limit count?"], ["Per API key"], "0 of 3 answered"], `a set at ${width}x${height}: ${JSON.stringify(now)}`);
+			assert.deepEqual([now.open, now.why, now.said.at(-1)], [["What does the export limit count?"], ["Why pi suggests Per API key"], "0 of 3 answered"], `a set at ${width}x${height}: ${JSON.stringify(now)}`);
 			await click(await at("form[data-set] .wq-one:not([hidden]) .wq-opt:nth-child(2)"));
 			assert.deepEqual((await set()).why, ["Per account"], "the picked choice alone is explained");
 			await use();
@@ -507,12 +507,12 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			server.push("p-wkc-way", `<p>The story came at ${width}</p>`);
 			await until(`document.getElementById('p-wkc-way').textContent.includes('came at ${width}')`, "the page's update");
 			now = await set();
-			assert.deepEqual([now.open, now.why, now.said], [["When does the limit start?"], [], ["Per account", "Refuse and say when", "Yours to decide", "2 of 3 answered"]], `kept through an update: ${JSON.stringify(now)}`);
+			assert.deepEqual([now.open, now.why, now.said], [["When does the limit start?"], [], ["Per account", "Refuse and say when", "yours to decide", "2 of 3 answered"]], `kept through an update: ${JSON.stringify(now)}`);
 			await click(await at("form[data-set] .wq-one:not([hidden]) .wq-opt:last-child"));
 			await evaluate("(() => { const b = document.querySelector('form[data-set] .wq-one:not([hidden]) textarea'); b.focus(); b.value = 'On 1 Feb'; b.dispatchEvent(new Event('input', { bubbles: true })); })()");
 			await use();
 			now = await set();
-			assert.deepEqual([now.open, now.said.at(-1), now.sideways <= 0, now.inside, now.steps], [["Check your answers"], "All 3 answered", true, true, true], JSON.stringify(now));
+			assert.deepEqual([now.open, now.said.at(-1), now.sideways <= 0, now.inside, now.steps], [["Check and send"], "All 3 answered", true, true, true], JSON.stringify(now));
 			assert.equal(asked().length, before, "nothing is asked of the server before Send");
 			await click(await at("form[data-set] .wq-one:not([hidden]) [type=submit]"));
 			await previewed("the preview of a set's answers");

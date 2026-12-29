@@ -1,7 +1,7 @@
 /**
- * How a task ends (issue #1568, `REQ-TASK-ROUNDS`, the WorkQuestions card's `p-wq-end`): asked once on the task's page, by pi-dispatch and
+ * How a task ends (issue #1568, `REQ-TASK-ROUNDS`, the WorkQuestionsCalm card's `p-wqc-end`): asked once on the task's page, by pi-dispatch and
  * not by pi, where its rounds are used, a round found nothing new, or the next would pass what the task may cost. The rounds it had, what
- * is left, and the ways it can end, each explained beside the picked one, in the form of any set of questions.
+ * is left, and the ways it can end, the picked one explained under them, as an answer of any set of questions is.
  *
  * ONE ACTION FOR ALL OF IT (`task-end`, follow-up-ask-actions.mjs), previewed: a round is a paid run, a merge opens issues that anyone who
  * reads the repository can read, and a close closes. Which ends are offered is the worker's rule (`taskEndsOffered`), so the page never
@@ -15,7 +15,7 @@ import { FINISH_LINES_MAX, FINISH_LINE_CHARS } from "@edgehero/pi-dispatch/finis
 import { followUpProblemText, followUpSpentText } from "../follow-up-words.mjs";
 import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
-import { SET_WORDS } from "./question-set-part.mjs";
+import { SET_WORDS, optHtml, whyHtml } from "./question-set-part.mjs";
 import { moneyHtml } from "./panels/common.mjs";
 
 /** The card's words, for the ledger, the board's own button and the tests. */
@@ -28,12 +28,14 @@ export const END_WORDS = Object.freeze({
   last: "One last round",
   smaller: "Make it smaller",
   merge: "Merge it now",
+  answer: SET_WORDS.answer,
   own: SET_WORDS.own,
   ownNote: "Set the finish line yourself",
   ownTitle: "What it is done by",
   ownBox: "One line for each thing that is then true",
   ownDoes: "These lines replace Done means. pi gets one last round to make them true.",
   suggested: "suggested",
+  why: (label) => `Why ${label} is suggested`,
   next: SET_WORDS.next,
   more: "If more turns up",
   goes: "What is left",
@@ -91,9 +93,6 @@ function endChoices({ cause, n, yours, risky, red, forge }) {
   };
 }
 
-const optHtml = (value, i, { label, note }, { suggested, picked }) => html`<label class="wq-opt"><input class="sr" type="radio" name="choice" data-key="choice" value="${value}"${picked ? html` checked` : null}><span class="wq-key">${String(i + 1)}</span><span><b>${label}</b>${suggested ? html`<em>${END_WORDS.suggested}</em>` : null}<small>${note}</small></span></label>`;
-const whyHtml = ({ label, why, rows }) => html`<div class="wq-why"><h3>${label}</h3><p>${why}</p><dl>${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl></div>`;
-
 /** Why no round is offered, or no merge, each a sentence with the way on. */
 const withheldText = ({ offered, limit }) => [
   offered.last === "follow-up-item-spend" ? `One more round could pass the ${limit ?? "amount"} this task may cost. Raise that under Follow-ups on its automation, and it goes on from there.` : offered.last === "item-limit" ? "It had the most runs one task ever gets, so no round is offered." : null,
@@ -108,8 +107,8 @@ const withheldText = ({ offered, limit }) => [
 export function taskEndBody({ item, f, rounds, holds = {}, n, yours = null, red, conflict, spentMicros, creditMicros, limitText, forge, lead, detail, fold, finish, acts, viewer }) {
   const left = followUpProblemText({ cause: f.cause, checks: n, findings: n });
   const spent = followUpSpentText(f, spentMicros, creditMicros);
-  const top = html`<p class="ny__lead">${lead}</p>${detail ? html`<p class="ny__s">${detail}</p>` : null}${roundsHtml({ rounds, left, f })}${spent === null ? null : html`<p class="wf-sys__l">It cost ${spent}.</p>`}${fold}`;
-  if (!acts) return html`<div class="ny ny--full">${top}${viewer ? html`<p class="ny__s">${END_WORDS.viewer}</p>` : null}</div>`;
+  const top = html`<div class="rq-l"><section class="rq-1"><p>${lead}</p>${detail ? html`<p class="ny__s">${detail}</p>` : null}${roundsHtml({ rounds, left, f })}${spent === null ? null : html`<p class="ny__s">It cost ${spent}.</p>`}</section>${fold ? html`<section class="rq-3">${fold}</section>` : null}</div>`;
+  if (!acts) return html`<div class="rq-b wq-b">${top}${viewer ? html`<p class="ny__s">${END_WORDS.viewer}</p>` : null}</div>`;
   const { offered, suggested } = taskEndsOffered({ why: f.why, full: f.full === true, conflict });
   const risky = Object.values(holds).some((what) => what === "security" || what === "safety");
   const words = endChoices({ cause: f.cause, n, yours, risky, red, forge });
@@ -120,11 +119,14 @@ export function taskEndBody({ item, f, rounds, holds = {}, n, yours = null, red,
   const typed = own && finish !== null;
   // Close this task is the form's second button, with an answer of its own: Enter in the form is Send answer's.
   const close = ui.btn({ type: "submit", label: END_WORDS.close, name: "choice", value: "close", scripted: true });
-  const form = html`<form class="act wq" data-action="task-end" autocomplete="off" data-slot-here>${ui.hiddenFields([["item", item], ...(typed ? [["was", finish.digest]] : [])])}
-${keys.length === 0 && !typed ? null : html`<div class="wq-pair"><div class="wq-opts" role="radiogroup" aria-label="${END_WORDS.title}">${keys.map((key, i) => optHtml(key, i, words[key], { suggested: key === suggested, picked: key === pick }))}${typed ? optHtml("own", keys.length, { label: END_WORDS.own, note: END_WORDS.ownNote }, { suggested: false, picked: false }) : null}</div>
-<div class="wq-whys" aria-live="polite">${keys.map((key) => whyHtml(words[key]))}${typed ? html`<div class="wq-why" data-with="own"><h3><label for="end-lines">${END_WORDS.ownTitle}</label></h3><textarea class="textarea" id="end-lines" name="lines" data-needed rows="${String(Math.min(10, Math.max(4, finish.lines.length + 1)))}" maxlength="${String(FINISH_LINES_MAX * (FINISH_LINE_CHARS + 8))}" placeholder="${END_WORDS.ownBox}">${linesOf(finish.lines.join("\n"))}</textarea><p class="wf-hint">${END_WORDS.ownDoes}</p></div>` : null}</div></div>`}
-<div class="ny__acts">${keys.length === 0 && !typed ? null : ui.btn({ type: "submit", kind: ["answer"], icon: "comment", label: SET_WORDS.sendOne, scripted: true })}${close}<span class="ny__after">${END_WORDS.once} ${END_WORDS.closeDoes}</span></div><noscript><p>${END_WORDS.unscripted}</p></noscript></form>`;
-  return html`<div class="ny ny--full">${top}${withheld.map((text) => html`<p class="ny__s">${text}</p>`)}${form}</div>`;
+  const pickable = keys.length > 0 || typed;
+  const options = [...keys.map((key) => optHtml("choice", key, { ...words[key], suggested: key === suggested, by: END_WORDS.suggested, picked: key === pick, key: "choice" })), ...(typed ? [optHtml("choice", "own", { label: END_WORDS.own, note: END_WORDS.ownNote, key: "choice" })] : [])];
+  const lines = !typed ? null : html`<div class="wq-own" data-with="own"><label for="end-lines">${END_WORDS.ownTitle}</label><textarea class="textarea" id="end-lines" name="lines" data-needed rows="${String(Math.min(10, Math.max(4, finish.lines.length + 1)))}" maxlength="${String(FINISH_LINES_MAX * (FINISH_LINE_CHARS + 8))}" placeholder="${END_WORDS.ownBox}">${linesOf(finish.lines.join("\n"))}</textarea><p class="wf-hint">${END_WORDS.ownDoes}</p></div>`;
+  const form = html`<form class="act wq wq-one wq-r rq-2" data-action="task-end" autocomplete="off" data-slot-here>${ui.hiddenFields([["item", item], ...(typed ? [["was", finish.digest]] : [])])}
+<section><h3>${END_WORDS.answer}</h3>${withheld.map((text) => html`<p class="ny__s">${text}</p>`)}${pickable ? html`<div class="wq-opts" role="radiogroup" aria-label="${END_WORDS.title}">${options}</div>${lines}` : null}
+<div class="ny__acts">${pickable ? ui.btn({ type: "submit", kind: ["answer"], icon: "comment", label: SET_WORDS.sendOne, scripted: true }) : null}${close}</div><p class="ny__s">${END_WORDS.once} ${END_WORDS.closeDoes}</p></section>
+${pickable ? html`<div class="wq-whys" aria-live="polite">${keys.map((key) => whyHtml(key === suggested ? END_WORDS.why(words[key].label) : words[key].label, words[key].why, words[key].rows))}</div>` : null}<noscript><p>${END_WORDS.unscripted}</p></noscript></form>`;
+  return html`<div class="rq-b">${top}<div class="rq-r">${form}</div></div>`;
 }
 
 /** What a person chose, as the pages and the audit name it: the choice's own label. */
