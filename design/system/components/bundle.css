@@ -3592,3 +3592,14 @@ a.pn__n:hover { text-decoration: underline; }
   .mln li:not(:last-child)::before { top: 34px; bottom: 0; left: 16px; right: auto; border-top: 0; border-left: 2px solid var(--line-strong); }
   .mln .mln--bad:not(:last-child)::before, .mln .mln--bad ~ li:not(:last-child)::before { border-left-style: dashed; }
 }
+
+/* How full each plan is (#1746): a limit as its provider said it, grey once it is old, and words for a provider that gives no number. */
+.plu { display: grid; align-content: start; margin: 0; padding: 0; list-style: none; } .plu > li { padding: 14px 0; border-top: 1px solid var(--line); } .plu > li:first-child { padding-top: 2px; border-top: 0; } .plu > li:last-child { padding-bottom: 0; }
+.plu-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; font-size: 15px; line-height: 21px; } .plu-h small, .plu-r { color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 450; }
+.plu-l { display: grid; grid-template-columns: minmax(84px, 118px) minmax(40px, 1fr) minmax(96px, max-content) minmax(92px, max-content); align-items: center; gap: 0 14px; padding: 6px 0; font-size: 14px; line-height: 19px; } .plu-l .pbar { width: 100%; } .plu-n { min-width: 0; overflow-wrap: anywhere; } .plu-v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .plu-v small { color: var(--ink-muted); font-weight: 450; font-size: 13px; } .plu-r { text-align: right; }
+.plu-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 26px 48px; }
+.plu-q { margin: 4px 0 0; font-size: 14.5px; line-height: 21px; } .plu-a { display: inline-block; margin-top: 5px; font-size: 14px; } .pbar.tone-old .pbar__fill { fill: var(--ink-faint); } .lgc-s--say { color: var(--ink-muted); font-weight: 500; } .lgc .plu-l { padding: 7px 0; } .lgc-p .plu-t { white-space: nowrap; }
+.plu-g { grid-column: 2 / -1; text-align: right; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+:is(.plu, .lgc) > li { container: plu / inline-size; }
+@container plu (max-width: 430px) { .plu-l { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .plu-l .pbar { grid-column: 1 / -1; grid-row: 2; } .plu-r { grid-column: 1 / -1; text-align: left; } }  /* by its own tile: two or three plans side by side leave a line less room than a phone does */
+@media (max-width: 760px) { .plu-2 { grid-template-columns: minmax(0, 1fr); gap: 0; } .plu-2 > .plu + .plu { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; } .plu-l { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; } .plu-l .pbar { grid-column: 1 / -1; grid-row: 2; } .plu-r { grid-column: 1 / -1; text-align: left; } }
