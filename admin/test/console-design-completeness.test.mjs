@@ -28,6 +28,8 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkFirstRunCalm: "Planned by #1762, in the one layout of #1352: setting up as a talk; it takes WorkFirstHome's ledger over when it is built.",
   WorkGoalDone: "Planned by #1723: the page of a goal whose work is done; its ledger arrives when it is built, beside WorkGoalPage's.",
   WorkSignInAgain: "Planned by #1756: when each sign-in ends, and signing in again before it does; its ledger arrives when it is built.",
+  WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
+  WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
   WorkPlanUse: "Planned by #1746: how full each plan is, one part that Subscriptions, Connections, Models and Spend draw; its ledger arrives when it is built.",
   WorkTodoCalm: "Planned by #1745: a To do on its task, and the ways to disagree with it; the To do of today keeps its ledger on WorkNeedsYou.",
   WorkTodo: "Planned by #1743: the steps of a To do, each with its place and its command or its page; a To do of today keeps its ledger on WorkNeedsYou.",

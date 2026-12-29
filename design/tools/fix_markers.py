@@ -12,7 +12,7 @@ GROUPS = {
     "Projects": ["WorkGoals", "WorkGoalPage", "WorkGoalDone", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProgressCalm", "WorkAfterMergeCalm", "WorkRoadmapItemCalm", "WorkRoadmapItem", "WorkRoadmapRunCalm", "WorkRoadmapRun", "WorkTimelineCalm", "WorkTimeline", "WorkListsCalm", "WorkLists", "WorkViewsCalm", "WorkViews", "WorkSkillsCalm", "WorkProjectSettingsCalm", "WorkProjectCouncilCalm"],
     "Automations": ["WorkAutomationsCalm", "WorkAutomationCalm", "WorkAutomationEditCalm", "WorkQuietHours", "WorkMergingCalm", "WorkAutomationNewCalm"],
     "System": ["WorkRunCalm", "WorkOutcomesCalm", "WorkKeptPagesCalm", "WorkKeptPageCalm", "WorkHostCalm", "WorkDiskCalm", "WorkHostAdd", "WorkPlanCredit", "WorkSpendCapacityCalm", "WorkPoolMix", "WorkPools", "WorkPool", "WorkPoolPick", "WorkModelsCalm", "WorkModels", "WorkModelsEditCalm"],
-    "Settings": ["WorkDefaultsCalm", "WorkLoginsCalm", "WorkPlanUse", "WorkSignInAgain", "WorkMcpSignInCalm", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkAuditLogCalm", "WorkCredentialsCalm", "WorkIntegrations", "WorkSignIn"],
+    "Settings": ["WorkDefaultsCalm", "WorkLoginsCalm", "WorkPlanUse", "WorkModelAgent", "WorkAgentTask", "WorkSignInAgain", "WorkMcpSignInCalm", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkAuditLogCalm", "WorkCredentialsCalm", "WorkIntegrations", "WorkSignIn"],
     "Sandbox gateway": ["SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates"],
     "Components": ["Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -90,6 +90,8 @@ STATUS = {
     "WorkSecretsCalm": (BUILT, "Built by #1722, part of #1675. Settings, Secrets: what can't be read, who uses which, and where a value is."),
     "WorkTodoCalm": (PLANNED, "#1745. A To do on its task, and what you can do when you don't agree: let pi read a site, another way, or not at all."),
     "WorkSignInAgain": (PLANNED, "#1756. When each sign-in ends, and signing in again before it does, with a button and without a terminal."),
+    "WorkAgentTask": (PLANNED, "#1778, #1320. An agent other than pi on a task: who did what, why a task keeps its agent, and what of pi-dispatch changes with it."),
+    "WorkModelAgent": (PLANNED, "#1778, #1320. Which agent runs a model: chosen once where its login is, with the limit it draws from and what it can't do."),
     "WorkPlanUse": (PLANNED, "#1746, #1751. How full each plan is: the number its provider gave with its time, words for ChatGPT, which gives none, and what goes on when one limit is full."),
     "WorkTodo": (PLANNED, "#1743. The steps of a To do: each says where, and holds its command with Copy or a button that opens the page."),
     "WorkViewerCalm": (PLANNED, "#1734. Home, Tasks and a task for someone who may look and not change anything, and the link they come in by."),
