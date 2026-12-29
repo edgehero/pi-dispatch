@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "231b500e56ba3c9119b3cff6f7c29debf23a85af9dc0ec4df2cf9a80751b6dde";
+export const PULSE_CSS_SHA256 = "797a5161914eee7d1c65740d129ea2cf6173ee4db12372afa7c54405fcaf84b3";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -678,7 +678,7 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold summary > b > .mk { vertical-align: -4px; }
 .wf-fold summary > b > .badge { vertical-align: middle; }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
-.wf-fold__b > p .code, .wf-say .code, .wf-sys__l .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command and a file's name in a sentence wrap in their card */
+.wf-fold__b > p .code, .wf-say .code, .wf-sys__l .code, .sets-b > p .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command and a file's name in a sentence wrap in their card */
 .wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
 .wf-fold summary > span { flex-shrink: 1000; }  /* beside a title what stands there gives way first, so a title keeps its words whole */
 .wf-fold__b .wf-fold, .wf-fold__b .seg, .wf-fold__b .agent-policy { background: var(--surface); }  /* on a fold's own ground a fold, or a choice of one, needs the other to be seen */
