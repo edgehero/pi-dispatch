@@ -37,7 +37,7 @@ import { changesOffered, clockHtml, count, exactTimeHtml, plural, runLink, snaps
 import { needsNotes } from "./overview.mjs";
 import { NEEDS_WORDS_OF_PAGE, askFirst, askNext, decisionNotes, decisionsMissing, queueOf } from "./needs.mjs";
 import { card, healthAmount, healthBound, healthTitle, healthUnknownWords, line, longAge, NEXT_TRY, operatorOf, spendRow, spendWords, windowWords, youOf } from "./project-list-parts.mjs";
-import { knowledgeFormHref, originHtml } from "./project-knowledge.mjs";
+import { PROJECT_KNOWLEDGE_WORDS, knowledgeFormHref, originHtml } from "./project-knowledge.mjs";
 import { mainBranchOf, mainFactsOf, mainWaits, mainWho } from "./main-check.mjs";
 import { listedResidentsOf } from "./residents.mjs";
 import { OUTCOME_STATES } from "./outcome-parts.mjs";
@@ -428,7 +428,7 @@ function knowsWay(view) {
   const stand = k.answers === null ? "how many answers stand is not known" : k.answers === 0 ? "nothing kept yet" : plural(k.answers, "answer");
   const again = k.reconfirm === null ? null : k.reconfirm > 0 ? `${count(k.reconfirm)} to look at again` : null;
   const first = op && Array.isArray(k.proposals) ? k.proposals[0] ?? null : null;
-  if (first === null) return { icon: "info", title, small: k.notes > 0 ? `${plural(k.notes, "note")} ${k.notes === 1 ? "waits" : "wait"} for ${youOf(view)}` : again ?? stand, href: rules };
+  if (first === null) return { icon: "info", title, small: k.notes === null ? "whether a note waits is not known" : k.notes > 0 ? `${plural(k.notes, "note")} ${k.notes === 1 ? "waits" : "wait"} for ${youOf(view)}` : again ?? stand, href: rules };
   const others = k.notes > 1 ? `${plural(k.notes - 1, "more note")} ${k.notes === 2 ? "waits" : "wait"}. ` : "";
   return { icon: ui.mark("decide", { you: op }), title, small: "pi proposes a note", id: "what-it-knows", body: html`${noteHtml(view, first, act)}${line(html`${others}${stand === "nothing kept yet" ? null : `${firstUp(stand)}${again === null ? "" : `, ${again}`}. `}${link(rules, "All it knows")}`)}` };
 }
@@ -478,7 +478,7 @@ export function overviewRest(view) {
   const id = idOf(view);
   const last = view.data?.lastWeek?.record ?? null;
   const week = { icon: "pie", title: W.weekTitle, small: last === null || !(last.total > 0) ? W.weekSay : `${last.totalShort ? "at least " : ""}${plural(last.total, "task")} finished last week`, href: `${hrefOf("outcomes", { of: id })}#p-wo-week` };
-  return card({ title: `The rest of ${id}`, body: html`${ui.ways([chainsWay(view), healthWay(view), councilWay(view), knowsWay(view), week, ...viewWays(view)])}${projectViewsSaid(view.data?.projectViews ?? null)}` });
+  return card({ title: `The rest of ${id}`, body: html`${ui.ways([chainsWay(view), healthWay(view), councilWay(view), knowsWay(view), week, ...viewWays(view)])}${projectViewsSaid(view.data?.projectViews ?? null)}${(view.data?.projectKnowledge?.unreadable ?? 0) > 0 ? line(PROJECT_KNOWLEDGE_WORDS.unreadable(view.data.projectKnowledge.unreadable)) : null}` });
 }
 
 /** The page's panels in the card's order, and how they stand. */

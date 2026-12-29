@@ -119,11 +119,11 @@ test("a project's mark is of its most urgent thing, whichever was read first, an
   assert.ok(Object.keys(kinds).length >= 2, "more than one project needs a person there");
   for (const [id, kind] of Object.entries(kinds)) for (const role of ["operator", "viewer"]) {
     const drawn = String(overviewYou({ role, now: NEEDS_NOW, page: "project-home", query: { id }, env: {}, data: { snapshot: s, now: NEEDS_NOW } }));
-    assert.match(drawn, new RegExp(`<ul class="htl"><li><span class="mk mk--${kind}"`), `${id}, ${role}: the first of them is the project's own mark`);
-    assert.match(drawn, /<span><b>[^<]+<\/b><small><a class="link"/, `${id}, ${role}: what it is, and the way to it`);
+    assert.match(drawn, new RegExp(`<p class="ask1__w"><span class="mk mk--${kind}"`), `${id}, ${role}: the first of them is the project's own mark`);
+    assert.match(drawn, /<p class="ask1__q">[^<]+<\/p>[^]*?<a class="btn [^>]*href="\/tasks\?pick=/, `${id}, ${role}: what it is, and the way to it`);
   }
   const quiet = String(overviewYou({ role: "operator", now: NOW, page: "project-home", query: { id: "ops" }, env: {}, data: { snapshot: WHOLE, now: NOW } }));
-  assert.ok(quiet.includes("Nothing here waits for a person.") && !quiet.includes('class="mk'));
+  assert.ok(quiet.includes("Nothing that could be read waits for a person.") && !/ask1|mk--(?:ask|decide|todo)/.test(quiet), quiet);
 });
 
 test("a To do has the mark of what only a person can do, wherever it stands, and one held until a day has none before it (#1470)", () => {
@@ -428,7 +428,7 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  */
 const SLOT_LISTS = Object.freeze({
   tr: ["p-wo-list", "p-wkn-rest", "p-wntc-steps", "p-wj-failed", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-findings", "p-wwl-rules", "p-wwl-sources", "p-wwl-workflows", "p-wah-runs"],
-  li: ["p-wec-meet", "p-wec-never", "p-wf-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wp-runs", "p-wp-you", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
+  li: ["p-wec-meet", "p-wec-never", "p-wf-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;
 const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<\/main>|$)/g)];

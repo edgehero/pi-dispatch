@@ -204,7 +204,7 @@ test("the address names the form and what it is of, and nothing else", () => {
 test("the Overview's way to what a project knows is this tab, for a viewer too, and Edit then adopt opens its note", async () => {
   const at = async (role) => (await drawProjectPage("project-home", { role, query: "id=api" })).html;
   const operator = await at("operator");
-  assert.match(panel(operator, "p-wp-knowledge"), /href="\/projects\/api\/knowledge\?open=note&amp;of=n1a2b3c4d5e6f708#p-wkn-form"/);
+  assert.match(panel(operator, "p-wprc-rest"), /href="\/projects\/api\/knowledge\?open=note&amp;of=n1a2b3c4d5e6f708#p-wkn-form"/);
   for (const html of [operator, await at("viewer")]) assert.match(html, /<a[^>]*href="\/projects\/api\/knowledge"[^>]*>(?:<svg[^]*?<\/svg>)?Knowledge/);
   assert.doesNotMatch(operator, /href="[^"]*answer-rules/);
   assert.ok(LOOKS.length > 0);
@@ -227,10 +227,10 @@ test("notes this release does not know are said and never read as none, for an o
 });
 
 test("beside New view on the Overview pi is asked to propose one, in the Assistant with the project named, and a viewer has neither", async () => {
-  const views = async (opts) => panel((await drawProjectPage("project-home", { query: "id=api", ...opts })).html, "p-wp-views");
+  const views = async (opts) => panel((await drawProjectPage("project-home", { query: "id=api", ...opts })).html, "p-wprc-rest");
   const operator = await views({ role: "operator" });
-  assert.match(textOf(operator), /New view or ask pi to propose one/);
-  assert.match(operator, /<a class="link" href="\/chat" data-chat-say="Propose a view of the project api: ">ask pi to propose one<\/a>/);
+  assert.match(textOf(operator), /New view or let pi draw one .*New view Ask pi to propose one/);
+  assert.match(operator, /<a class="btn btn--sm btn--ghost" href="\/chat" data-chat-say="Propose a view of the project api: ">Ask pi to propose one<\/a>/);
   for (const opts of [{ role: "viewer" }, { role: "operator", readOnly: true }]) assert.ok(!(await views(opts)).includes("data-chat-say"));
   // With no Assistant switched on there is nothing to take the words, so only New view stands; a live load reads the same.
   const { rows, ...file } = WITH_ASSISTANT;
@@ -239,5 +239,5 @@ test("beside New view on the Overview pi is asked to propose one, in the Assista
     assert.ok(!/data-chat-say|ask pi/.test(page) && /New view/.test(textOf(page)), JSON.stringify(residents?.rows?.length));
   }
   const live = await livePanels("project-home", "id=api", await projectDeps());
-  assert.match(live["p-wp-views"], /data-chat-say/);
+  assert.match(live["p-wprc-rest"], /data-chat-say/);
 });

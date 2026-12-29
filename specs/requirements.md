@@ -3115,7 +3115,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   goal they help) or the map of which helps which (`p-wgl-map`), what happened (`p-wgl-news`), what holds them up (`p-wgl-holds`, the request that holds up most goals first, then the one whose goal has the least slack) and when a goal moves (`p-wgl-when`). What waits for a person or is late stands first, and past 8 goals that help no other the page says how many more. One goal has
   what waits for a person (`p-wgp-ask`), what it helps, what it still needs by lane, its story with its slack, its parts, and the rest of it with its forms. Every goal and every subgoal is a link to its page, and every event to what did it. Which words a reader sees is `REQ-CONSOLE-SECURITY`'s.
 - **AMENDED 2026-12-24 (#1363), the Projects list and a project's Overview from their cards.** `/projects` shall be drawn as the
-  WorkProjects card and `/projects/<id>` as the WorkProject card draws it, each in the one shell and LIVE (read at most every 5 s,
+  WorkProjectsCalm card and `/projects/<id>` as the WorkProjectCalm card draws it (AMENDED 2026-12-29, #1708; until then the WorkProjects and WorkProject cards), each in the one shell and LIVE (read at most every 5 s,
   `LIVE_DEFAULTS.pageMinMs`; until then neither was live). A panel shall be read on its own: a read that failed says so in its panel,
   costs no other panel, and is never a zero, an empty list or good health; a count of a list read in part is "at least", and one that
   would be "at least 0" is "not known". No panel shall scan every run for itself: what was delivered is the one report behind Outcomes
@@ -3141,21 +3141,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
     **AMENDED 2026-12-25 (#1363), one task and two numbers**: a request of a run on a task's pull request is the task's, by the board's
     own cards where the page read them, so a person's request there shall never be hidden by a council the task's other request is
     with. A request whose answer a run works on (`answering`) asks nobody on these pages either: the item is being worked.
-  - **The list** (`p-wps-grid`, `p-wps-across`, `p-wps-new`): a card a project in the file's order: the status slot's mark, its goal with
-    day, slack and the decisions it waits for, its open tasks by lane with what needs a person and the jobs in line that are no task on its board, what it merged in 30 days and what each cost, the window's money
-    against its share, its health, its council, how its roadmap is kept with its blocked items, and Now. Across projects (AMENDED 2026-12-25,
-    #1363, the owner's decision): EVERYTHING that needs a person, the one number (`needsCountOf`) the sidebar and Needs you say for the
-    same data and reader, with what it is made of, how many each project has and of none, and the roadmap items its requests hold up;
-    "at least" with the parts not read, not known where the questions were not, and "Nothing needs you" only where every part was. The
-    cards' numbers and what belongs to no project shall add up to it, and where a card's count of tasks makes another sum that is
-    said. Then each goal with a day, the jobs in line, how many of them are for a machine that is gone (AMENDED 2026-12-25, #1361: they are
-    no request, on Needs you nor here) and what is of no project, with why. New project is
-    `project-add` as it was, with its preview, Confirm and audit row.
-  - **The Overview**: the goal (`p-wp-goal`, with the way to the goal's own page, AMENDED 2026-12-28, #1674), the board in short or the view the project opens with
-    (`p-wp-board`), what starts work here (`p-wp-chains`; an automation that names no repository
-    stands on every project of its forge, and the panel says why; an Azure DevOps rule's repository is a member's last part), what it delivered (`p-wp-delivered`), its views (`p-wp-views`, the one it opens with always among those named; its words to the Assistant only where one is switched on); beside them
-    what waits for a person (`p-wp-you`), health (`p-wp-health`), what it knows (`p-wp-knowledge`), its council (`p-wp-council`), recent
-    runs (`p-wp-runs`), spend (`p-wp-spend`) and its settings in short (`p-wp-settings`). Each panel of a project with nothing shall say
+  - **The list** (`p-wpc-list`, REWRITTEN 2026-12-29, #1708): a line a project in the file's order: the goals it works toward that no other goal of it stands over, two by name with their day; a mark for each part a person
+    named; how many requests of it wait for a person; and under its name the one thing that is off, the worst first (main fails, a health target is off, its share of the budget is used up, a goal is late), with how many more. What is fine says nothing.
+    Past 12 projects those that need a person stand first, then those that are late, and `?all=1` shows all. What could not be read shall be one sentence under the lines, and its cell "not known". Then what comes up (`p-wpc-soon`), the merged work
+    of 30 days (`p-wpc-merged`), and only where there is any what is of no project, for a machine that is gone, past the rows that were read, over several repositories, or of an id the console keeps (`p-wpc-rest`). **The one number**: the lines' own, those of no project and those past the rows
+    read shall add up to `needsCountOf`, which the sidebar and Needs you say for the same data and reader (the owner's decision of 2026-12-25, #1363). A job for a machine that is gone is no request, on Needs you nor here (#1361). New project (`p-wpc-new`) is a page of its own, `/projects/new`, with
+    `project-add` as it was, its preview, Confirm and audit row.
+  - **The Overview** (REWRITTEN 2026-12-29, #1708): what is off, only then (`p-wprc-off`: main, or a health target); the first request to answer there with two more as lines (`p-wprc-you`); the goal with its day, slack and first open tasks (`p-wprc-goal`, with the way to the goal's own page, #1674); the parts
+    (`p-wprc-works`); what is next (`p-wprc-next`); what was delivered with what was paid and the last goals reached (`p-wprc-done`); and the rest of it, a line each with its value now that opens in its place (`p-wprc-rest`): what starts work here (an automation that names no repository
+    stands on every project of its forge, and the line says why; an Azure DevOps rule's repository is a member's last part), health, council, what it knows, the week, and its views (the one it opens with, one that waits, New view; its words to the Assistant only where one is switched on). A view a person chose to open
+    with is drawn whole among them (`p-wprc-view`, `p-wprc-numbers`), outside the page's limits. Its board, its runs and its settings are pages of their own and no panel here. A line of a project with nothing shall say
     what it is and, for an operator, have the one way that starts it.
   - **Views** (AMENDED 2026-12-25, #1328, the WorkViews card): a page of its own, `/projects/<id>/views`, with each adopted view as a tab
     (`?view=<id>`) and the first two proposals drawn small; a proposal also opens alone (`?proposal=`), as does every one past the
@@ -3163,10 +3158,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     as well as a spec, build the spec from them and judge it by the one validator; the form shall offer the fields of its source and
     shape and no other. Adopt, dismiss, delete and the default are the `project-view-*` actions. The Overview's addresses `?view=` and
     `?proposal=` shall lead to this page.
-  - **Knowledge** (ADDED 2026-12-25, #1317, the WorkKnowledge card): `/projects/<id>/knowledge` draws the standing answers with each file
-    they rest on and how it stands, those held back first and outside every fold (`p-wk-answers`), what a person keeps for the whole
-    project (`p-wk-kept`), what its council reads with every request, written in Settings (`p-wk-council`), one form that adds, edits and
-    adopts (`p-wk-form`), what is to look at again (`p-wk-reconfirm`) and the notes proposed (`p-wk-proposed`). An answer whose files were
+  - **Knowledge** (ADDED 2026-12-25, #1317; AMENDED 2026-12-29, #1708, the WorkKnowledgeCalm card): `/projects/<id>/knowledge` draws the notes proposed (`p-wkn-prop`), what is to look at again
+    (`p-wkn-again`), what a person keeps for the whole project (`p-wkn-kept`), each answer with how often it helped (`p-wkn-know`), and under The rest of it (`p-wkn-rest`) what its council reads with every request, written in Settings, and every answer with
+    each file it rests on and how it stands, those held back first. One form adds, edits and adopts (`p-wkn-form`), and has the page to itself while it is open. An answer whose files were
     not read shall say so and never read as fresh. Proposed notes in a form this release does not know shall be counted and said, to every
     reader, here and on the Overview, and no sentence shall say that none waits over them. A viewer and an agent's token read counts and
     never a word of an answer, a note or a file's path.
@@ -3196,7 +3190,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Every address of both pages still answers, `/projects/<id>/overview` among them, and a link to an old panel by its anchor lands on
     what took its part (`OLD_PANEL_ANCHORS`).
   - Acceptance: `admin/test/console-project-pages.test.mjs`, `console-addresses.test.mjs`, `console-live.test.mjs`,
-    `project-view-draw.test.mjs`, the goldens of `helpers/project-page-goldens.mjs`, and the WorkProjects and WorkProject ledgers.
+    `project-view-draw.test.mjs`, the goldens of `helpers/project-page-goldens.mjs`, and the WorkProjectsCalm and WorkProjectCalm ledgers.
 - **AMENDED 2026-12-25 (#1605, #1606), several logins and a plan's credit** (the WorkLogins and WorkPlanCredit cards, in part). Connections shall
   draw every login of every provider in `p-wce-subs` (its place in the WorkConnectionsEdit card, AMENDED 2026-12-26, #1630; a link to `p-subscription-auth` lands there): its name and plan, its id, the machine that keeps it, whether it is a default, its state,
   its own limits, its credit in one line and the work that uses it, with what a person can do to it, and since #1630 when its sign-in ends (no
@@ -3296,9 +3290,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
   - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
 
-- **AMENDED 2026-12-27 (#1668), a project's Progress**: `/projects/<id>/progress`, the tab after Overview, drawn as the WorkProgress card draws it, viewer-readable: where the parts stand (`p-wpg-now`), each part's state over 10 weeks or a year (`p-wpg-weeks`, `?range=year`), one week in full
-  (`p-wpg-week`, `?week=<Monday>`), and for an operator the parts and their forms (`p-wpg-parts`, `?open=`), the picture of a week (`p-wpg-pic`), and when a part moves (`p-wpg-when`). A week opens by its address, without a script. In short it stands on the project's Overview (`p-wp-progress`),
-  and on each card of Projects, all with one count (AMENDED 2026-12-28, #1706: no longer on Home). What each role reads is `REQ-PROJECT-PROGRESS`'. Acceptance: `admin/test/console-project-progress.test.mjs`, the goldens `project-progress*`, `overview-progress*` and `home-parts*`.
+- **AMENDED 2026-12-27 (#1668) and 2026-12-29 (#1708), a project's Progress**: `/projects/<id>/progress`, the tab after Overview, drawn as the WorkProgressCalm card draws it, viewer-readable: this week in one sentence (`p-wpgc-now`), each part's state over 10 weeks or a year (`p-wpgc-weeks`, `?range=year`), and over all of them
+  what broke, was fixed and was decided (`p-wpgc-story`), where the work went (`p-wpgc-took`), how it looked (`p-wpgc-looked`) and how often it asked a person (`p-wpgc-asked`), an operator's, in whose place one week stands in full (`p-wpgc-week`, `?week=<Monday>`). A form of the parts has the
+  page (`p-wpgc-parts`, `?open=`); the parts, when a part moves and a week's picture are under The rest of it (`p-wpgc-rest`). A week opens by its address, without a script. In short it stands on the project's Overview (`p-wprc-works`),
+  and on each line of Projects, all with one count (AMENDED 2026-12-28, #1706: no longer on Home). What each role reads is `REQ-PROJECT-PROGRESS`'. Acceptance: `admin/test/console-project-progress.test.mjs`, the goldens `project-progress*`, `overview-progress*` and `home-parts*`.
 - **AMENDED 2026-12-26 (#1362, #1293), Settings, signing in and the error pages from their cards.** Settings shall be one page of
   nine sections with their list beside the one that is open (in a row above it on a phone): General (`/settings`), Notifications
   (`/settings/notifications`), Integrations (`/settings/integrations`), Connections (`/settings/connections`), Secrets
@@ -3718,7 +3713,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     report refused at the preview and at the confirm, and gone on with;
     one that cannot be done; one withdrawn, through the real server, planner, Valkey and the worker's pickup), the goldens of `todo-acts-goldens.mjs`.
 
-- **AMENDED 2026-12-24 (#1573), three kinds of what needs a person, and a goal's decisions first** (the WorkHomeCalm, WorkTasksCalm, WorkRoadmap and WorkProject cards).
+- **AMENDED 2026-12-24 (#1573), three kinds of what needs a person, and a goal's decisions first** (the WorkHomeCalm, WorkTasksCalm, WorkRoadmap and WorkProjectCalm cards).
   - Everything that needs a person shall be exactly one of three: **Decide** (a question, an approval, a raise of a limit, a roadmap's request, a merge left to a person, How should this task end?, a workflow that stopped for a person), **Do** (a To do, a failed job, a setup
     problem, a sign-in, a machine, checks or a conflict nothing goes back for) or **Approve a change** (a change to a protected file). One rule says which (`needGroupOf`), and a kind that names none fails a test.
   - AMENDED 2026-12-28 (#1706): Needs you shall say the kind of the request that is open, and a line of Tasks as a list says its own. The tabs by kind are gone: the list has two parts by what a row takes, Your
@@ -3727,7 +3722,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - A task whose review misses only a test the pipeline can run shall need nobody: it stands in line or in review, and one line under the list says how many such tasks there are and that they are not in the count. One that nothing goes back for by itself is said apart (`waitsForTest`).
   - AMENDED 2026-12-28 (#1706): the decisions the projects' goals wait for (`REQ-GOAL-DECISIONS`) shall be a line for each project in Needs you, on Home and Tasks, the goal whose decision holds up the most first. Open, it is decided
     there; and the same decisions stand on the page of each goal they hold up (`p-wgp-ask`). While one is open, or that is not known, no page says All clear. They are not in the one number.
-  - The project's Roadmap shall list what is open and what was decided, with who, when and Undo, and What changed names one an update asks no more. The project's Overview says how many its goal waits for.
+  - The project's Roadmap shall list what is open and what was decided, with who, when and Undo, and What changed names one an update asks no more. The project's Overview has the line Needs you has of them (AMENDED 2026-12-29, #1708).
   - Tests: `admin/test/console-needs-kinds.test.mjs`, `admin/test/console-goal-decisions.test.mjs`, the goldens of `needs-goldens.mjs` and `decision-goldens.mjs`.
 
 - **AMENDED 2026-12-14 (#1309), one number of what needs a person.** Home, the sidebar's badge beside Tasks, the board and Needs you
@@ -3896,7 +3891,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   and a project's pages shall carry its own tabs (Overview, Runs, Settings; Roadmap joins them second, AMENDED
   2026-12-06 by #1254's Roadmap tab, `REQ-ROADMAPS`). Projects (`/projects`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, as its Overview is)
   shall list every project with its members and what of it is parked and waits in line; a project's Overview
-  (`/projects/<id>`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, drawn from the WorkProject card) shall show what of it waits for a person, its recent runs, its spend and its
+  (`/projects/<id>`, viewer, not live; AMENDED 2026-12-24 by #1363, above: live, and since #1708 drawn from the WorkProjectCalm card, with what the bullet above names) shall show what of it waits for a person, its recent runs, its spend and its
   settings in short, and its runs (`/projects/<id>/runs`) the runs table filtered to it. Automations (`/automation`,
   viewer, not live; AMENDED 2026-12-20 by #1359, in (g3) below) shall list everything that starts work on its own with
   what starts each and its state. Kept pages (#1271), the timeline and a project's roadmap (#1254) and
@@ -3966,10 +3961,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   Residents, Pinned, each project's Now, the timeline and the agent's writes until Home replaces it. Tests:
   `admin/test/console-shell.test.mjs`, `admin/test/console-pages.test.mjs` (the page's goldens).
 - **AMENDED 2026-12-13 (#1355), a project's Skills**: each project shall have a Skills page, `/projects/<id>/skills`, a
-  tab of its pages: a live page every role reads, with every skill pi can run in the project (`p-wsk-list`: its steps,
-  declared, none or unreadable with the line; what it calls; what starts it; where it lives), each file that needs a fix
-  with its line and its fault (`p-wsk-bad`), where declared steps show (`p-wsk-where`) and one skill's file and commit
-  (`p-wsk-skill`). It shall read each skill as a job would (`DES-SKILL-STEPS`), say what was not read and why, and never say
+  tab of its pages: a live page every role reads, REWRITTEN 2026-12-29 (#1708) from the WorkSkillsCalm card: each file that needs a fix
+  with its line, its fault and the way to it (`p-wskc-look`); every skill pi can run in the project (`p-wskc-list`: what it does, a repository's words and so an operator's alone; its steps,
+  declared, none or unreadable; what starts it); one skill step by step with its file and commit (`p-wskc-one`); and under The rest of it (`p-wskc-rest`) where each lives, where declared steps show and what
+  steps cannot do. It shall read each skill as a job would (`DES-SKILL-STEPS`), say what was not read and why, and never say
   that nothing starts a skill, or that there is none, of a place that was not read whole. A step's name and a skill's are
   every role's; the frontmatter's text and the commit's author an operator's alone; an agent's copy shall hold no step's
   name and no text. Only an operator's page shall set a read going; a viewer's with nothing read yet shall say so. Where nothing
@@ -3979,7 +3974,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   repository that is too large, slow, gone, redirecting or refusing, a credential that must not leave, a folder only, no
   skill, a stopped worker and a Valkey that does not answer, each has a test: `worker/test/repository-skills.test.mjs`,
   `worker/test/skill-listing.test.mjs`, `worker/test/skill-asks.integration.test.mjs`,
-  `admin/test/console-skills.test.mjs`, the WorkSkills ledger (`admin/test/console-ledger.test.mjs`).
+  `admin/test/console-skills.test.mjs`, the WorkSkillsCalm ledger (`admin/test/console-ledger.test.mjs`).
 - **AMENDED 2026-12-28 (#1706), Home, and what every calm page keeps to** (the WorkHomeCalm card; the WorkHome card and its panels are gone). `/` shall be Home, titled Home, its heading a greeting by the
   console's clock (UTC) and the signed-in name.
   - **One sentence** under it (`homeHeadline`): a machine that does not answer first; else the dated goal that is late or ends first, its slack, and what it needs from the reader; else what needs a person. All clear is said only over a whole read.
@@ -18261,3 +18256,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1706, where a draft's words are read) | **`REQ-CONSOLE-SECURITY` AMENDED** and the answer rule's "Where it shows" with it: an operator reads a drafted answer on the question's task and in the request that is open in Needs you too. Every other role, the fleet chat and every line of a list hold none of it, as before. |
 | 2026-12-28 (#1706, where a goal's decision is answered, and passing a request on) | **`REQ-GOAL-DECISIONS` AMENDED**: in Needs you, on a goal's page and on the Roadmap. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `request-pass`. |
 | 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`REQ-NEW-TASK` AMENDED**: The page REWRITTEN from the WorkNewTaskCalm card, no dialog over the board, with the goal a task is for; "A goal" AMENDED from the WorkGoalTasksCalm card; NEW bullet "pi's draft of its tasks". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-draft`, `plan-draft-stop`, `aim`, `helps` and `goal`. |
+| 2026-12-29 (#1708, Projects and a project's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the bullets "The list" and "The Overview" REWRITTEN from the WorkProjectsCalm and WorkProjectCalm cards, with `/projects/new`; "Knowledge", "a project's Progress" and "a project's Skills" AMENDED from theirs. `REQ-PROJECT-PROGRESS`, `REQ-PROJECT-KNOWLEDGE` and `REQ-CONSOLE-SECURITY` are UNCHANGED, checked: each reader gets what it got, and what a skill does is an operator's as the rest of its file. |

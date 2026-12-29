@@ -94,6 +94,9 @@ Each week has:
 
 A week from before you named the parts, or that could not be read, says **not known**. It is never drawn as Not started, and never as a zero.
 
+**What happened** beside the weeks has each part that broke, works again, works or is proven, with the pull request behind it, and each decision of a goal or a
+standing answer of that week. A week or a part that you choose opens in place of what is over all weeks.
+
 ## The picture of a week
 
 A test of main that keeps an image in `/artifacts` gives the week its picture: the file called `screen` (such as `screen.png`), or else the first
@@ -107,7 +110,7 @@ A picture shows whatever the screen showed, so let the test photograph a page wi
 
 ## On the other pages
 
-The project's Overview and each card on Projects show the same parts in short, with the same count.
+The project's Overview and each line of Projects show the same parts in short, with the same count.
 
 ## Who sees what
 

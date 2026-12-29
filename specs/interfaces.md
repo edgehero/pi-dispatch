@@ -14648,7 +14648,7 @@ folders. A job whose scope is a member belongs to that project, and its run reco
   `worker/test/projects.test.mjs`, `admin/test/console-actions.test.mjs`.
 - **AMENDED 2026-12-08 (#1285)**: `RESERVED_PROJECT_IDS` (`worker/src/project-id.mjs`) names the ids the console's own
   addresses take, `timeline` (the Projects section's Timeline, `/projects/timeline`) and `lists` (its Lists,
-  `/projects/lists`, AMENDED 2026-12-08 with the central lists' console half). The loader still reads a file that names one, so a worker keeps starting; the admin's projects
+  `/projects/lists`, AMENDED 2026-12-08 with the central lists' console half) and `new` (New project, `/projects/new`, AMENDED 2026-12-29, #1708). The loader still reads a file that names one, so a worker keeps starting; the admin's projects
   writer (`planProjectsWrite`, behind the console's `project-add` action, the pi tool, the fleet chat and a starter's
   apply) refuses a write that adds one with `<id> is <the words>; give the project another id`, and keeps one the file
   names already, so an edit or a delete of it applies; a starter named so is refused at its preview; doctor warns per such project (`projectIdChecks`), and the console
@@ -26259,3 +26259,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-28 (#1706, what pi read, and who has a request) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: a question's `read`, 1 to 8 files with what pi found there. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_READ`. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: `needs:passed` beside its keys. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `request-pass`. The job data's version is UNCHANGED, checked: nothing of either is on a job. |
 | 2026-12-28 (#1706, the time a run worked) | **`INT-WORK-RECORD` AMENDED**: `startedAt`, `workedMs` and `pausedMs` on a run of the record, each absent where it is not known. |
 | 2026-12-29 (#1707, pi drafts a goal's tasks) | **NEW `INT-PLAN-DRAFTS`**: `projects:plan-drafts`, a draft's fields, states and times, its job at data version 32, what the runner gets and gives back. **`INT-ROADMAP-STATE` AMENDED**: a plan's `aim` and `helps`. |
+| 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |

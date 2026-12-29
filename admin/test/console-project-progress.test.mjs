@@ -28,8 +28,8 @@ test("the count of parts that work is one count: the same on Progress, the proje
   for (const [parts, count] of [[{}, "4 of 6 parts work"], [{ lines: { ...lines(null).lines, ...BROKEN } }, "3 of 6 parts work"], [lines(all), "3 of 6 parts work"], [lines({ ...all, "sign-in": "000000000x", checkout: "0000000000" }), "1 of 6 parts work"]]) {
     for (const role of ["operator", "viewer", "agent"]) {
       const progress = textOf((await drawProgress({ role, parts })).html);
-      const overview = textOf(panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wp-progress"));
-      const list = textOf(panel((await drawProjectPage("projects", { role, parts })).html, "p-wps-grid"));
+      const overview = textOf(panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wprc-works"));
+      const list = panel((await drawProjectPage("projects", { role, parts })).html, "p-wpc-list");
       for (const [where, words] of Object.entries({ progress, overview, list })) assert.ok(words.includes(count), `${role}, ${where}: ${count}`);
     }
   }
@@ -49,7 +49,7 @@ test("a viewer and an agent read how many parts are in each state, and no name, 
       assert.doesNotMatch(html, PRESSES);
       for (const id of ["p-wpgc-week", "p-wpgc-parts", "p-wpgc-story", "p-wpgc-took", "p-wpgc-looked", "p-wpgc-asked"]) assert.ok(!drawn(html, id), `${role}, ${where}: ${id}`);
     }
-    const short = [["Overview", await drawProjectPage("project-home", { query: "id=web", role, parts: marked }), "p-wp-progress"], ["Projects", await drawProjectPage("projects", { role, parts: marked }), "p-wps-grid"]];
+    const short = [["Overview", await drawProjectPage("project-home", { query: "id=web", role, parts: marked }), "p-wprc-works"], ["Projects", await drawProjectPage("projects", { role, parts: marked }), "p-wpc-list"]];
     for (const [where, { html, data }, id] of short) {
       const held = JSON.stringify([data.partWeeks, data.partsNow]);
       for (const word of secrets.filter((w) => !["screen.png"].includes(w))) assert.ok(!panel(html, id).includes(word) && !held.includes(word), `${role}, ${where}: ${word}`);
@@ -116,7 +116,7 @@ test("a Valkey that does not answer says not known on all three pages, never non
   for (const role of ["operator", "viewer"]) {
     const { html } = await drawProgress({ role, parts });
     assert.ok(textOf(panel(html, "p-wpgc-now")).includes(W.unread));
-    for (const page of [panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wp-progress"), panel((await drawProjectPage("projects", { role, parts })).html, "p-wps-grid")]) {
+    for (const page of [panel((await drawProjectPage("project-home", { query: "id=web", role, parts })).html, "p-wprc-works"), panel((await drawProjectPage("projects", { role, parts })).html, "p-wpc-list")]) {
       assert.match(textOf(page), /not known|could not be read/);
       assert.doesNotMatch(textOf(page), /\d of \d+ parts?/);
     }
@@ -179,7 +179,7 @@ test("a part that broke and works again in one week works now, on all three page
     if (role === "viewer") assert.match(textOf(panel(html, "p-wpgc-weeks")), /1 broke, [^.]*1 that broke works again/);
     const overview = await drawProjectPage("project-home", { query: "id=web", role, parts });
     const list = await drawProjectPage("projects", { role, parts });
-    if (role === "viewer") for (const [where, words] of [["now", textOf(panel(html, "p-wpgc-now"))], ["overview", textOf(panel(overview.html, "p-wp-progress"))]]) assert.doesNotMatch(words, /broke/, where);
+    if (role === "viewer") for (const [where, words] of [["now", textOf(panel(html, "p-wpgc-now"))], ["overview", textOf(panel(overview.html, "p-wprc-works"))]]) assert.doesNotMatch(words, /broke/, where);
     assert.deepEqual(list.data.partsNow.projects.web.counts, data.partWeeks.stands, role);
   }
 });

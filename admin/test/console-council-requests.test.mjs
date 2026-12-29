@@ -15,8 +15,7 @@ import { rerunRefusalOf } from "../src/job-actions.mjs";
 import { NEEDS_COUNCIL_ROWS, needsReads, queueOf } from "../src/console/panels/needs.mjs";
 import { needsCountOf, needsOf } from "../src/console/panels/overview.mjs";
 import { cancellable } from "../src/console/panels/common.mjs";
-import { projectBoard } from "../src/console/panels/tasks.mjs";
-import { overviewCouncil, overviewYou } from "../src/console/panels/project-overview.mjs";
+import { overviewRest, overviewYou } from "../src/console/panels/project-overview.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { boardOf, cardsToRead, waitsForCouncil } from "../src/console/task-board.mjs";
 import { navParkedCount } from "../src/console/shell.mjs";
@@ -261,8 +260,6 @@ test("Home's strip and Tasks count what only a person can move, and what a counc
   assert.ok(you.includes("Needs you 8 Your attention"), you);
   assert.ok(you.indexOf("Export limit: per API key or per account?") > you.indexOf("Not yours yet") && you.includes("the council votes"), you);
   assert.deepEqual(boardOf(world.snapshot, { now: NOW }).lanes.you.cards.map((c) => c.item.replace(/^github:acme\//, "")), ["web#415", "docs#88", "billing#260", "api#131", "web#540"], "the council's stand last, the blocking one too");
-  const own = text(projectBoard({ role: "viewer", now: NOW, query: { id: "api" }, data: { snapshot: world.snapshot } }));
-  assert.ok(own.includes("Needs you 0 1 with a council"), own);
   // With none, nothing is said of a council.
   const quiet = said((await drawWith("tasks", "", { world: await councilWorld({ came: {} }) })).html, "p-wtc-you");
   assert.ok(quiet.includes("Needs you 10 Your attention") && !quiet.includes("Not yours yet"), quiet);
@@ -485,7 +482,7 @@ test("a run in line that a council let go on says so on its task and its own pag
 });
 
 test("a project's Overview says a council's mode by its switch, and that nobody knows where it was not read", async () => {
-  const summary = async (standingOf, council = DECIDING) => said(await overviewPage({ id: "api", over: { projects: { projects: [{ id: "api", members: ["github:acme/api"], council }] } }, councils: { standingOf, tallyOf: async () => null } }), "p-wp-council");
+  const summary = async (standingOf, council = DECIDING) => said(await overviewPage({ id: "api", over: { projects: { projects: [{ id: "api", members: ["github:acme/api"], council }] } }, councils: { standingOf, tallyOf: async () => null } }), "p-wprc-rest");
   for (const [standing, words] of [[async () => ({ mode: "decide" }), "Mode decide mode"], [async () => ({ mode: "shadow", why: "off" }), "Mode shadow mode"], [async () => { throw new Error("down"); }, "Mode set to decide"]]) { const got = await summary(standing); assert.ok(got.includes(words), got); }
   assert.ok((await summary(async () => assert.fail("not asked of one that only advises"), API_COUNCIL)).includes("Mode shadow mode"));
 });
@@ -616,14 +613,17 @@ test("a council's run page offers nothing to open, to try, to run again or to fo
   for (const [record, data] of [[{ jobId: id, purpose: "council" }, undefined], [{ jobId: id }, { kind: "council", purpose: "council" }]]) assert.match(rerunRefusalOf(record, NOW, data), /is a project's council, which looks at a request once/);
 });
 
+/** The council's line on a project's Overview, opened. */
+const councilOf = (rest) => text(/<details class="ways__d" id="its-council">[^]*?<\/details>/.exec(String(rest))[0]);
+
 test("a project's page says whether a council votes on its requests first and leads to what its councils came to", async () => {
-  const of = (council, over = {}) => text(overviewCouncil({ role: "operator", now: NOW, query: { id: "api" }, data: { projectView: { state: "ready", id: "api", members: [], limits: [] }, snapshot: { projects: { projects: [{ id: "api", council }] }, ...over } } }));
-  assert.match(of(API_COUNCIL), /Mode shadow mode.* Its councils\s*$/);
+  const of = (council, over = {}) => councilOf(overviewRest({ role: "operator", now: NOW, query: { id: "api" }, data: { projectView: { state: "ready", id: "api", members: [], limits: [] }, snapshot: { projects: { projects: [{ id: "api", council }] }, ...over } } }));
+  assert.match(of(API_COUNCIL), /Mode shadow mode.* Its councils Settings\s*$/);
   assert.match(of(null), /No council\. A few models can look at what pi asks here first, and you still decide\./);
-  assert.match(of({ ...API_COUNCIL, mode: "off" }), /Mode off .* Its councils\s*$/);
+  assert.match(of({ ...API_COUNCIL, mode: "off" }), /Mode off .* Its councils Settings\s*$/);
   assert.match(of(null, { projects: null }), /could not be read/);
   const world = await councilWorld();
-  assert.ok(text(overviewYou({ role: "viewer", now: NOW, query: { id: "web" }, data: { snapshot: world.snapshot } })).includes("1 request is with its council first: gh-5401"));
+  assert.ok(text(overviewYou({ role: "viewer", now: NOW, page: "project-home", query: { id: "web" }, data: { snapshot: world.snapshot } })).includes("1 request is with its council first: gh-5401"));
 });
 
 test("an agent's copy of a waiting request says what its council came to in closed words, and whether the council still has it", async () => {

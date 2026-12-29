@@ -123,23 +123,9 @@ export function boardOf(snapshot, query = {}) {
   return { read: block.read, lanes, total, of, projects };
 }
 
-/** How many tasks a project's Overview names in each lane of its board in short. */
-export const SHORT_LANE_SHOWN = 2;
-/**
- * One project's board in short at `now`, for its Overview (the WorkProject card): `{ read, lanes: { [lane]: { total, cards } },
- * flight }`, every lane with its count and its first tasks in the board's own order, Done's newest first; `flight` is how many
- * are in the five lanes, the number the sidebar says of a project. Null where the lanes were not read.
- */
-export function shortBoardOf(snapshot, project, now = null) {
-  const board = boardOf(snapshot, { project, all: "done", now });
-  if (board === null) return null;
-  const lanes = Object.fromEntries(WORK_LANES.map((lane) => [lane, { ...board.lanes[lane], cards: board.lanes[lane].cards.slice(0, SHORT_LANE_SHOWN) }]));
-  return { read: board.read, lanes, flight: board.total - lanes.done.total };
-}
-
 /**
  * How many open tasks each project has, for the sidebar (issue #1449): `{ read, of }`, `of` a map of project id to the number in the
- * five lanes before Done, the same number as `shortBoardOf`'s `flight` (a test holds the two together) in one pass over the cards, since
+ * five lanes before Done, the same number as the board of that project alone (a test holds the two together) in one pass over the cards, since
  * the sidebar lists every project on every page. A project with none is not in the map. Null where the lanes were not read.
  */
 export function openTasksOf(snapshot) {
