@@ -21553,7 +21553,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     measure gone blind to one of those thirteen (the live words never set or one skipped, a clip never read, only the
     first item read, the theme button never hidden, a phone's height never compared, the count never varied, the
     page's width read once, the hard click made easy) passes every page in silence, and fails against the controls; the
-    other rules are held by the worker test alone. It is a step of `console-browsers`, one of the two jobs under the required check
+    other rules are held by the worker test alone. It is the job `console-width`, one of the three under the required check
     (`pinned assumptions still hold (offline, no API key)`; AMENDED 2026-12-24, #1589: beside the suite and no longer after it, which
     took the two together to 116 of 120 minutes), run against Chrome for Testing at the exact version
     `.github/chrome-for-testing.json` pins: the pin checked whole before the download (`--check-pin`, which prints the
@@ -21618,7 +21618,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (70 %, `budgetLines`). REJECTED: a longer deadline (the time was a wait for nothing, and the job is long already);
     fewer widths or shell contexts (#751's full-content widths and the four sign-ins are what the check is for); no
     fixed wait at all (the timeline and the sign-in pages have no event to wait for); a count of lanes written into
-    the tests (it was, as 2, and held the number in place). AMENDED 2026-12-09 (#1334): a failing report leads with
+    the tests (it was, as 2, and held the number in place). AMENDED 2026-12-29 (#1768): CI makes the runs in two parts on
+    two runners side by side (`--part 1/2` and `2/2`, `partRuns`), since one run took 42 of its 44 minutes. The runs are
+    dealt out in turn, so the parts are equally long and together the same list, each run once; each part calibrates
+    every lane against both controls and makes the run without scripts, and the interactive checks are the first part's.
+    The number of parts is GitHub's own count of the job's runs, so a part taken out leaves the others making all of
+    them. REJECTED: a fifth lane (a runner has four cores, one a lane already) and a longer deadline (every release
+    and every change to CI waits for it). AMENDED 2026-12-09 (#1334): a failing report leads with
     what failed (each failed run's `FAIL`, `::error::` and note lines, then every other problem's `::error::` line,
     then the summary line, which closes the report as well), and the check exits only once what it printed is handed
     on (`exitWhenDrained`, bounded by `DRAIN_MS`, the first exit's code standing). Measured: `process.exit` after
@@ -30175,3 +30181,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1706, where a draft's words are read) | **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` AMENDED**: an operator reads a drafted answer on the question's task and in the open request of Needs you, and no list holds it. |
 | 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`DES-NEW-TASK` AMENDED**: a page and no dialog, a line that opens for what is set, who gives a task its goal, and why pi's draft of a goal's tasks is a job on the ways of a task's draft. |
 | 2026-12-29 (#1708, Projects and a project's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "Projects and a project's Overview". **`DES-SKILLS-PAGE` AMENDED**: what a skill does, in the words of its own description. |
+| 2026-12-29 (#1768, the width check in two halves) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that CI makes its runs in two parts on two runners, since one run took 42 of its 44 minutes. **UNCHANGED, checked**: every page, width, theme and sign-in it measures, both controls in every lane, its deadline and its four lanes. |

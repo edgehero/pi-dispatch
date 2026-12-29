@@ -137,9 +137,10 @@ function jobBlock(text, id) {
 
 test("every long job waits for its scope job and is skipped only on its word", () => {
 	const LONG = [
-		// Issue #1589: the two halves of the required check "pinned assumptions still hold", which the test below holds together.
+		// Issues #1589 and #1768: the three jobs of the required check "pinned assumptions still hold", which the test below holds together.
 		["pi-upgrade-check.yml", "contract-tests", "the suite passes and reports every test"],
 		["pi-upgrade-check.yml", "console-browsers", "the console holds in a real browser"],
+		["pi-upgrade-check.yml", "console-width", "the console fits at every width"],
 		["pi-upgrade-check.yml", "image", "the job image holds its contract"],
 		["podman-conformance.yml", "conformance", "the rootless podman venue holds its declarations"],
 		["openshell-conformance.yml", "conformance", "the openshell venue holds its declarations"],
@@ -165,32 +166,45 @@ test("every long job waits for its scope job and is skipped only on its word", (
 	assert.match(workflow("crash-drill.yml"), /^ {2}workflow_dispatch:\n/m);
 });
 
-test("the required check over the suite and the browsers passes only where both passed, and never by being skipped (issue #1589)", () => {
+test("the required check over the suite, the browsers and the widths passes only where all three passed, and never by being skipped (issues #1589, #1768)", () => {
 	const { jobs } = parse(workflow("pi-upgrade-check.yml"));
 	const gate = jobs["pinned-assumptions"];
 	assert.equal(gate.name, "pinned assumptions still hold (offline, no API key)", "the name branch protection requires");
 	assert.deepEqual(Object.entries(jobs).filter(([, job]) => job.name === gate.name).map(([id]) => id), ["pinned-assumptions"], "no second job reports under it: a green one could hide a red one");
-	assert.deepEqual(gate.needs, ["scope", "contract-tests", "console-browsers"]);
+	assert.deepEqual(gate.needs, ["scope", "contract-tests", "console-browsers", "console-width"]);
 	// GitHub skips a job whose needs did not pass unless its `if:` calls a status function, and skipped reads as passed.
-	assert.equal(gate.if, "${{ always() && needs.scope.outputs.long != 'false' }}", "it runs after a red, a cancelled and a skipped half too");
+	assert.equal(gate.if, "${{ always() && needs.scope.outputs.long != 'false' }}", "it runs after a red, a cancelled and a skipped one too");
 	assert.deepEqual(Object.keys(gate).sort(), ["if", "name", "needs", "runs-on", "steps", "timeout-minutes"], "no continue-on-error, no matrix, nothing else");
 	assert.equal(gate.steps.length, 1);
 	const [step] = gate.steps;
 	assert.deepEqual(Object.keys(step).sort(), ["env", "name", "run"]);
-	assert.deepEqual(step.env, { SUITE: "${{ needs.contract-tests.result }}", BROWSERS: "${{ needs.console-browsers.result }}" });
-	// Run as GitHub runs it, over every pair of results a job can have, and none at all.
+	assert.deepEqual(step.env, { SUITE: "${{ needs.contract-tests.result }}", BROWSERS: "${{ needs.console-browsers.result }}", WIDTHS: "${{ needs.console-width.result }}" });
+	// Run as GitHub runs it, over every mix of results a job can have, and none at all.
 	const results = ["success", "failure", "cancelled", "skipped", ""];
 	for (const SUITE of results) {
 		for (const BROWSERS of results) {
-			const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", SUITE, BROWSERS } });
-			assert.equal(r.status === 0, SUITE === "success" && BROWSERS === "success", `suite ${SUITE || "none"}, browsers ${BROWSERS || "none"}: exit ${r.status}`);
+			for (const WIDTHS of results) {
+				const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", SUITE, BROWSERS, WIDTHS } });
+				assert.equal(r.status === 0, [SUITE, BROWSERS, WIDTHS].every((x) => x === "success"), `suite ${SUITE || "none"}, browsers ${BROWSERS || "none"}, widths ${WIDTHS || "none"}: exit ${r.status}`);
+			}
 		}
 	}
-	// Neither half can go green over a red step of its own.
-	for (const id of ["contract-tests", "console-browsers"]) {
+	// None of them can go green over a red step of its own.
+	for (const id of ["contract-tests", "console-browsers", "console-width"]) {
 		assert.equal(jobs[id]["continue-on-error"], undefined, id);
 		for (const s of jobs[id].steps) assert.equal(s["continue-on-error"], undefined, `${id}: ${s.name ?? s.run ?? s.uses}`);
 	}
+	// The width check's parts: 1 to however many there are, each told out of how many by GitHub's own count, so a part taken out of
+	// the list leaves the others making all the runs, and none can be left unmeasured in silence.
+	const widths = jobs["console-width"];
+	assert.deepEqual(Object.keys(widths.strategy).sort(), ["fail-fast", "matrix"]);
+	assert.equal(widths.strategy["fail-fast"], false, "one part's failure does not hide the other's");
+	assert.deepEqual(Object.keys(widths.strategy.matrix), ["part"], "no include or exclude that changes the list");
+	assert.deepEqual(widths.strategy.matrix.part, widths.strategy.matrix.part.map((_, i) => i + 1));
+	assert.equal(widths.strategy.matrix.part.length, 2);
+	const run = widths.steps.map((s) => s.run ?? "").filter((r) => r.includes("console-width-check.mjs --require"));
+	assert.equal(run.length, 1);
+	assert.match(run[0], / --part \$\{\{ matrix\.part \}\}\/\$\{\{ strategy\.job-total \}\}$/);
 });
 
 test("the native opener smoke runs on a pull request only when the opener's own files change, the same list as a push", () => {

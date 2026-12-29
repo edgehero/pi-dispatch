@@ -352,7 +352,8 @@ and nothing about the box itself (`INT-CONTAINER-RUNTIME-CONTRACT`).
   still reports on every pull request (no path filter). AMENDED 2026-12-24 (#1589): `pinned assumptions still hold` is the
   suite's job (`contract-tests`) and the browsers' (`console-browsers`) side by side, and a third that carries the name and
   passes only where both ended `success`: a half that failed, was cancelled or was skipped fails it, and it runs whatever
-  became of them. The suite runs once there: what each test file's own process says it ran is compared with what of it
+  became of them. AMENDED 2026-12-29 (#1768): the width check left the browsers' job for one of its own, `console-width`, in two
+  parts on two runners, and the named check passes only where the suite, the browsers and both parts did. The suite runs once there: what each test file's own process says it ran is compared with what of it
   arrived, both from that run, and a missing, cut or doubled count fails. Nothing unchecked publishes: `release.yml` installs and runs
   the whole suite whenever a package is to be published or released (and skips both when none is), and the two
   images build only for a release, `latest` moving only together with the version tag.
@@ -6426,7 +6427,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     badge is emptied, and a person menu its own script shuts when opened with its summary cut): then the check fails the
     first with exactly those nine sentences and the second with exactly those four sentences, or the run fails, so a
     measure that stopped seeing one of those thirteen cannot pass; the other rules are held by the worker test. It runs as a step of
-    `console-browsers`, one of the two jobs the required check stands on, against Chrome for Testing at the exact version and sha256 `.github/chrome-for-testing.json`
+    `console-width`, one of the three jobs the required check stands on, against Chrome for Testing at the exact version and sha256 `.github/chrome-for-testing.json`
     pins (the pin checked before the download, which takes https only, and the zip's sha256 before it is unzipped), with
     the time zone, the locale and the clock fixed; without a Chrome it skips locally and fails under `--require`, which
     CI passes. Tests: `.github/scripts/console-width-check.mjs --require` (in `.github/workflows/pi-upgrade-check.yml`),
@@ -6461,7 +6462,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
     its lane fails, said and counted; a page that loaded is never opened again. And given a page with
     no `data-live` that opens the event stream, then its run fails, so the first rule cannot go stale in silence. The
     check runs in four browser lanes (`BROWSER_LANES`, three until #1605) inside its one deadline (`RUN_MS`), with the same runs: the widths of
-    #751 and the four sign-ins of the shell sweep are untouched. And it says where its time goes: each lane ends with
+    #751 and the four sign-ins of the shell sweep are untouched. Given `--part <n>/<of>`, as CI gives it since
+    2026-12-29 (#1768), then it makes that part of the runs, and the parts together make the same runs, each once; every part
+    holds both controls in every lane and the run without scripts. And it says where its time goes: each lane ends with
     one timing line (Chrome's start, the controls, the golden runs, the shell runs, the run without scripts and each
     interactive check, the total, the runs that did not settle, the navigations tried again), says where it is about
     once a minute, and says its part and the run in hand when the deadline cuts the run or its own failure ends it; a finished run prints its total against the deadline as a
@@ -18425,3 +18428,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1706, where a goal's decision is answered, and passing a request on) | **`REQ-GOAL-DECISIONS` AMENDED**: in Needs you, on a goal's page and on the Roadmap. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `request-pass`. |
 | 2026-12-29 (#1707, New task as a page, and pi's draft of a goal's tasks) | **`REQ-NEW-TASK` AMENDED**: The page REWRITTEN from the WorkNewTaskCalm card, no dialog over the board, with the goal a task is for; "A goal" AMENDED from the WorkGoalTasksCalm card; NEW bullet "pi's draft of its tasks". **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-draft`, `plan-draft-stop`, `aim`, `helps` and `goal`. |
 | 2026-12-29 (#1708, Projects and a project's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the bullets "The list" and "The Overview" REWRITTEN from the WorkProjectsCalm and WorkProjectCalm cards, with `/projects/new`; "Knowledge", "a project's Progress" and "a project's Skills" AMENDED from theirs. `REQ-PROJECT-PROGRESS`, `REQ-PROJECT-KNOWLEDGE` and `REQ-CONSOLE-SECURITY` are UNCHANGED, checked: each reader gets what it got, and what a skill does is an operator's as the rest of its file. |
+| 2026-12-29 (#1768, the width check in two halves) | **`REQ-UPSTREAM-CONTRACT-TESTS` AMENDED**, the bullet "When the long checks run": the width check has a job of its own, in two parts, and the required check passes only where the suite, the browsers and both parts did. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, two phrases: that job, and what a part measures. Nothing is measured less. |
