@@ -351,7 +351,7 @@ test("tbl: a row id, held to the kit's id rule, so a link can open the page at a
   const t = out(ui.tbl({ caption: "Audit log", heads: ["Seq", "Who"], rows: [{ cells: [41, "ops"], id: "seq-41" }, { cells: [40, "x"], mark: "failed", id: "line-2026-10-5" }, { cells: [39, "y"], id: null }] }));
   assert.ok(t.includes(`<tbody><tr id="seq-41"><td>41</td><td>ops</td></tr><tr id="line-2026-10-5" class="row--failed"><td>40</td><td>x</td></tr><tr><td>39</td><td>y</td></tr></tbody>`), t);
   // Reserved, family, malformed: each refused like any kit id; and a row option the kit does not know throws.
-  for (const id of ["main", "confirm-slot", "live-note", "held-note", "p-audit", "i-runs", "Seq-1", "a b", "", 7]) {
+  for (const id of ["main", "confirm-slot", "live-note", "held-note", "p-walc-xtable", "i-runs", "Seq-1", "a b", "", 7]) {
     assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], id }] }), RangeError, String(id));
   }
   assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], klass: "x" }] }), /unknown row option "klass"/);

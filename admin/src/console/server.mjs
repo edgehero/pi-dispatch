@@ -117,7 +117,7 @@ import { getAuditExport } from "./audit-api.mjs";
 import { getRunLog } from "./run-log-api.mjs";
 import { RUN_LOG_PATH } from "./run-log-words.mjs";
 import * as realPages from "./pages.mjs";
-import { OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, projectViewsAddressOf, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
+import { defaultsAddressOf, OLD_ADDRESSES, PAGE_PATTERNS, TIMELINE_QUERY_KEYS, hrefOf, newAddressOf, pathParamOf, projectViewsAddressOf, residentMessagesAddressOf, timelineAddressOf } from "./addresses.mjs";
 import { endedReasonOf, PERSON_HEADER, PERSON_PARAM } from "./session-ends.mjs";
 import { loginCodePage, loginPage } from "./shell.mjs";
 import { themeOf, timesOf } from "./theme.mjs";
@@ -964,6 +964,11 @@ function pageHandler(name) {
     // Issue #1356: the overview's timeline is a page of its own; a view saved with its query opens there, query kept.
     if (name === "overview") {
       const moved = timelineAddressOf(searchParams);
+      if (moved !== null) return redirect(ctx.res, moved, {}, 308);
+    }
+    // Issue #1722: a setting's form, a window's and a limit's are on Defaults for every job; a link to one on Settings opens there.
+    if (name === "config") {
+      const moved = defaultsAddressOf(searchParams);
       if (moved !== null) return redirect(ctx.res, moved, {}, 308);
     }
     // Issue #1359: an always-on automation's messages are its Messages tab now; one drawn whole before that opens there.

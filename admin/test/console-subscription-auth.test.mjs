@@ -279,7 +279,7 @@ test("issue #1630: each login's card says when its sign-in ends, what is kept in
   // The reserve is a setting of its machine, so its Change opens that setting there, for a person who can change it.
   const kept = (c) => { c.reservePercent = 90; };
   assert.match(said(kept), /Keep in reserve From 90% used only work you marked for it starts\. Change/);
-  assert.match(draw("connections", consoleSubscriptionFixture(NOW, (v) => kept(v.connections[0]))), /href="\/settings\?host=mini1&amp;change=PI_QUOTA_RESERVE_PERCENT#p-wse2-change"/);
+  assert.match(draw("connections", consoleSubscriptionFixture(NOW, (v) => kept(v.connections[0]))), /href="\/settings\/defaults\?host=mini1&amp;change=PI_QUOTA_RESERVE_PERCENT#p-wdfc-xchange"/);
   for (const options of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.match(said(kept, options), /From 90% used only work you marked for it starts\. Paid extra usage/, JSON.stringify(options));
   // Paid extra usage is what a person allowed. Where the provider's own switch stops every job, that is said beside it.
   // It pays only where it is on at the provider too, as the pickup's own answer over a full plan has it: off or not known there, the included credit pays or the job waits.

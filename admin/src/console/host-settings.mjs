@@ -240,7 +240,7 @@ export const SETTING_EVERYWHERE_ACTION = "setting-everywhere";
 const alike = (sides) => sides.every((b) => b.set === sides[0].set && (!b.set || String(b.value) === String(sides[0].value)));
 const everywhereDone = (p, hosts) => `${p?.op === "overlay-unset" ? "Unset" : "Set"} ${p?.key} on ${hosts.join(", ")}; each worker applies it at the next job's start`;
 /**
- * One setting of settings.json on every machine that runs (issue #1362, WorkSettingsEdit's "Apply to every machine"): the same write each
+ * One setting of settings.json on every machine that runs (issue #1362, WorkDefaultsCalm's "Apply to every machine"): the same write each
  * machine's own form asks, planned by each at the preview and bound to its plan. `snapshotOf(ctx)` reads the machines, as an integration's add does.
  */
 export const makeSettingEverywhere = ({ snapshotOf }) => ({

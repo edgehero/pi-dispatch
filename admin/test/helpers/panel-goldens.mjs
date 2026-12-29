@@ -605,7 +605,7 @@ function auditDeps({ rows, tamper = (lines) => lines, fleet = {} }) {
 }
 
 /**
- * Issue #1382: what the workers of the WorkAuditLog card copied to Valkey, as the fleet reader answers it: mini2 keeps triage,
+ * Issue #1382: what the workers of the WorkAuditLogCalm card copied to Valkey, as the fleet reader answers it: mini2 keeps triage,
  * mini1 ops-desk, build3 has been silent for two hours and older1 runs a release that copies nothing.
  */
 function auditMachinesFleet() {
@@ -1990,12 +1990,12 @@ const DRAW = {
   "updates-confirm-canary.operator": async () => {
     const plan = { index: 2, schedulerId: "nightly", queue: "pi-jobs", fileDigest: "a".repeat(64), schedule: { data: {} }, reserve: { slots: 1, dollarsMicros: 2_000_000, capMicros: 2_000_000, zeroRated: false }, title: "Fire cron trigger now", summary: [] };
     const answer = await actionWorld({ updates: { read: async () => updatesFacts({}), setDesired: async () => 1 }, rm: { planTriggerFire: async () => ({ plan }) } }).preview("package-canary", { index: 2, name: "pi-lint", version: "1.4.3" });
-    return openSlotAfter(await UPDATES_DRAW["updates-newer-available.operator"](), "p-up-jobs", { inner: answerHtml(answer, 200, "package-canary") });
+    return openSlotAfter(await UPDATES_DRAW["updates-newer-available.operator"](), "p-wupc-list", { inner: answerHtml(answer, 200, "package-canary") });
   },
   "updates-confirm-adopt.operator": async () => {
     const facts = { records: [UPDATES_CANARY_RECORD] };
     const answer = await actionWorld({ updates: { read: async () => updatesFacts(facts), setDesired: async () => 1 } }).preview("package-adopt", { name: "pi-lint", version: "1.4.3" });
-    return openSlotAfter(await UPDATES_DRAW["updates-canary-completed.operator"](), "p-up-jobs", { inner: answerHtml(answer, 200, "package-adopt") });
+    return openSlotAfter(await UPDATES_DRAW["updates-canary-completed.operator"](), "p-wupc-list", { inner: answerHtml(answer, 200, "package-adopt") });
   },
   ...DEVICES_DRAW,
   ...WORKSPACE_DRAW,
@@ -2338,7 +2338,7 @@ const DRAW = {
   "confirm-previewing.operator": async () => openSlotAfter(await jobsLive(), "p-wj-state", { label: "Pause everything" }),
   "confirm-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "40" });
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "setting-set") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "setting-set") });
   },
   "confirm-preview-paid.operator": async () => {
     const answer = await actionWorld().preview("retry-failed", { jobId: "gh-5d10", queue: "pi-jobs" });
@@ -2350,7 +2350,7 @@ const DRAW = {
     const hostRequests = { askHost: async (req) => ({ version: 1, id: "a".repeat(32), op: req.op, phase: "plan", state: "planned", reason: "ready", digest: "4f".repeat(32), plan, transport: "queue" }), recent: () => [] };
     const answer = await actionWorld({ hostRequests }).preview("host-env-set", { host: "mini1", key: "PI_EGRESS", value: "0", restart: "drained" });
     assert.equal(answer.body.danger, true, "egress turned off is a danger confirm");
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "host-env-set") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "host-env-set") });
   },
   "confirm-preview-danger.operator": async () => {
     const answer = await actionWorld().preview("fleet-pause");
@@ -2359,7 +2359,7 @@ const DRAW = {
   "confirm-unchanged.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "30" });
     assert.equal(answer.body.unchanged, true, "the file already says so");
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 200, "setting-set, unchanged") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "setting-set, unchanged") });
   },
   "confirm-bulk-preview.operator": async () => {
     const answer = await actionWorld().preview("retry-all-failed", { queue: "pi-jobs" });
@@ -2372,7 +2372,7 @@ const DRAW = {
   },
   "confirm-refused-preview.operator": async () => {
     const answer = await actionWorld().preview("setting-set", { key: "maxTurns", value: "lots" });
-    return openSlotAfter(await screen("config", { query: SETTING_ASKED }), "p-wse2-change", { inner: answerHtml(answer, 400, "setting-set, refused") });
+    return openSlotAfter(await screen("settings-defaults", { query: SETTING_ASKED }), "p-wdfc-xchange", { inner: answerHtml(answer, 400, "setting-set, refused") });
   },
   "confirm-refused-confirm.operator": async () => {
     const world = actionWorld();
@@ -2386,7 +2386,7 @@ const DRAW = {
   "confirm-preview-long-line.operator": async () => {
     const answer = await actionWorld().preview("pause-window-add", { scope: "github:acme/api", from: "01:00", to: "02:00", tz: "UTC", days: "mon" });
     assert.match(answer.body.html ?? "", /<li>\{&quot;scope&quot;:&quot;github:acme\/api&quot;/, "the window's JSON is one of the bar's lines");
-    return openSlotAfter(await screen("config", { query: "window=add" }), "p-wse2-change", { inner: answerHtml(answer, 200, "pause-window-add") });
+    return openSlotAfter(await screen("settings-defaults", { query: "window=add" }), "p-wdfc-xchange", { inner: answerHtml(answer, 200, "pause-window-add") });
   },
   // The longest names a bar draws (`LONG_NAMES`), on the overview, after the Hosts card that asked (in its column, so
   // under the card): Resume fleet over a fleet with two such host queues paused and the rest running, whose Undo and
@@ -2503,7 +2503,7 @@ const DRAW = {
   // then an intact chain a newer console wrote into.
   "audit-damaged.operator": async () => auditPage(auditDeps({ rows: 5, tamper: (lines) => relink(lines, 4) })),
   "audit-not-verified.operator": async () => auditPage(auditDeps({ rows: 6, tamper: (lines) => relink(lines, 3) })),
-  // Issue #1382, the WorkAuditLog card: the console's rows and every machine's in one list, with a silent machine and an older one;
+  // Issue #1382, the WorkAuditLogCalm card: the console's rows and every machine's in one list, with a silent machine and an older one;
   // the always-on rows alone; one message from sent to answered; a machine with nothing that matches; Valkey not answering.
   "audit-machines.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() })),
   "audit-always-on.operator": async () => auditPage(auditDeps({ rows: 6, fleet: auditMachinesFleet() }), "whose=always-on&machine=mini2"),

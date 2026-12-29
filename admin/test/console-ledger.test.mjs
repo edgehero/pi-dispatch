@@ -48,7 +48,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1362: Settings, its pages and forms, sign-in and the pages around it, which took the cards of the old Configuration, Secrets,
   // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage; and #1323's one Confirm for an integration.
   WorkCredentials: 1311,
-  WorkSettings: 1362, WorkSettingsEdit: 1362, WorkConnectionsEdit: 1362, WorkSecurity: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
+  WorkSettings: 1362, WorkConnectionsEdit: 1362, WorkSignIn: 1362, WorkIntegrations: 1362,
   WorkFleet: 1361, WorkJobs: 1361, WorkLocks: 1361, WorkVenues: 1361, WorkHostAdd: 1361, WorkHostRetire: 1361, WorkUpgrade: 1361,
   // Issue #1361: a machine's own page and its Settings, which took the HostDetail card, with the disk of #1422 on both.
   WorkHost: 1361, WorkHostSettings: 1361, WorkDisk: 1422,
@@ -67,7 +67,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkChain: 1568,
   // Issue #1571: a change to a protected file, on its task's page and in Needs you.
   WorkApproveChange: 1571,
-  WorkAuditLog: 1382,
+ 
   // Issue #1707: New task, and a goal as several tasks with its plan's page, which took the place of the cards of #1358 and #1310.
   WorkNewTaskCalm: 1707, WorkGoalTasksCalm: 1707,
   // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
@@ -112,6 +112,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkLogins: 1605, WorkPlanCredit: 1606,
   // Issue #1674: the Roadmap tab by goal, the WorkRoadmapCalm card, which took the place of the card of #1363 and accounts for its other parts.
   WorkRoadmapCalm: 1674,
+  // Issue #1722: five pages of Settings, drawn calm.
+  WorkSecretsCalm: 1722, WorkAccessCalm: 1722, WorkUpdatesCalm: 1722, WorkAuditLogCalm: 1722, WorkDefaultsCalm: 1722,
   // Issue #1363: one roadmap item's page, the WorkRoadmapItem card.
   WorkRoadmapItem: 1363,
   // Issue #1363: the newest update of a project's roadmap on its own page, the WorkRoadmapRun card.

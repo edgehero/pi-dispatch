@@ -201,8 +201,8 @@ test("`seen` is the probes' alone: another key's request with it is refused", as
   assert.match(got.refusal, /seen is a text, and for PI_HEALTH_PROBES alone/);
 });
 
-test("under Settings, General the same value is set and unset with what that page was drawn from, and a stale press is refused there too", async () => {
-  const card = (world, over = {}, probes = { host: "mini1", ...ownProbes({ PI_HEALTH_PROBES: world.value }) }, data = {}) => String(changeSetting({ page: "config", role: "operator", readOnly: false, query: { change: "PI_HEALTH_PROBES" }, ...over, data: { snapshot: { doctorSelf: "mini1", hostBudgets: [] }, connections: { environment: [{ key: "PI_HEALTH_PROBES", value: "set" }] }, hostProbes: probes, ...data } }));
+test("on Defaults for every job the same value is set and unset with what that page was drawn from, and a stale press is refused there too", async () => {
+  const card = (world, over = {}, probes = { host: "mini1", ...ownProbes({ PI_HEALTH_PROBES: world.value }) }, data = {}) => String(changeSetting({ page: "settings-defaults", role: "operator", readOnly: false, query: { change: "PI_HEALTH_PROBES" }, ...over, data: { snapshot: { doctorSelf: "mini1", hostBudgets: [] }, connections: { environment: [{ key: "PI_HEALTH_PROBES", value: "set" }] }, hostProbes: probes, ...data } }));
   for (const start of [[A, B], []]) {
     for (const [at, typed, action] of [[0, { value: joined(D) }, "host-env-set"], [1, {}, "host-env-unset"]]) {
       const m = machine(...start);
@@ -233,7 +233,7 @@ test("under Settings, General the same value is set and unset with what that pag
   }
   let asked = 0;
   const deps = { now: () => 1_800_000_000_000, env: {}, fleet: { snapshot: async () => ({}), healthProbes: async () => { asked += 1; return { host: "mini1", state: "read", probes: [A] }; } } };
-  assert.deepEqual((await loadPageData("config", {}, deps, { role: "operator" })).hostProbes?.probes, [A]);
-  for (const role of ["viewer", "agent"]) assert.equal((await loadPageData("config", {}, deps, { role })).hostProbes, undefined);
+  assert.deepEqual((await loadPageData("settings-defaults", {}, deps, { role: "operator" })).hostProbes?.probes, [A]);
+  for (const role of ["viewer", "agent"]) assert.equal((await loadPageData("settings-defaults", {}, deps, { role })).hostProbes, undefined);
   assert.equal(asked, 1);
 });

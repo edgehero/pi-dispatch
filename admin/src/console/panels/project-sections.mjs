@@ -191,7 +191,7 @@ function shareFacts(v, p) {
 /** The scoped-limits rows that name it, a row at a time, every limit each sets. */
 function limitsInFull(p) {
   const factsOf = (row) => props(Object.entries(LIMIT_WORDS).flatMap(([key, [label, said]]) => (has(row, key) ? [[label, said(row[key])]] : [])));
-  return html`${p.limits.map((row) => html`${p.limits.length > 1 ? h4(`Row ${row.index + 1}`) : null}${factsOf(row)}${note(html`From scoped-limits row ${row.index + 1}, ${code(row.scope)}.`)}`)}${note(link(`${hrefOf("config")}#p-wse2-limits`, "Every limit"))}`;
+  return html`${p.limits.map((row) => html`${p.limits.length > 1 ? h4(`Row ${row.index + 1}`) : null}${factsOf(row)}${note(html`From scoped-limits row ${row.index + 1}, ${code(row.scope)}.`)}`)}${note(link(`${hrefOf("settings-defaults")}#p-wdfc-xlim`, "Every limit"))}`;
 }
 /** The forms that change its limits (issue #1293, PR 7): the scoped limits' own actions, each previewed and confirmed. */
 function limitForms(v, p) {

@@ -1,5 +1,5 @@
 /**
- * What the audit screen shows (issue #737, the WorkSecurity card; most of issue #711): which rows a page of the console's
+ * What the audit screen shows (issue #737, the WorkAuditLogCalm card; most of issue #711): which rows a page of the console's
  * audit log lists, and what each one's place in the hash chain says about it. Pure over two readers the page data is
  * given (`pages.mjs` `loadPageData` wires them): `read`, the worker's `readConsoleAudit` asked for positions, and
  * `verify`, its `verifyConsoleAudit` asked for the last row it vouches for, the row before a broken link and its index
@@ -59,6 +59,7 @@
  * chain shows "outcome unknown" with a note. The rows this view read are asked too: a receipt appended since the check
  * (it is cached) clears its intent at once, where the check would say so only at its next run.
  */
+import { auditDidText } from "./audit-words.mjs";
 import { CONSOLE_AUDIT_ACTIONS, CONSOLE_AUDIT_CURSOR_RE, CONSOLE_AUDIT_OUTCOMES, CONSOLE_AUDIT_READ_MAX, consoleAuditDriver } from "@edgehero/pi-dispatch/console-audit";
 
 /** The most rows one view examines while it searches (2,000, so a search always ends). */
@@ -98,7 +99,7 @@ const MESSAGE_RE = /^[0-9a-f]{32}$/;
 const PER_PAGE_DEFAULT = 50;
 
 /**
- * The outcome badge's words, by what a row says or what its place says (the WorkSecurity card: "a badge with a glyph and
+ * The outcome badge's words, by what a row says or what its place says (the WorkAuditLogCalm card: "a badge with a glyph and
  * a word"): a verified row shows the outcome it was written with; a damaged row, one after it and one written since the
  * last check show their state instead, since what such a row says about itself is not vouched for. `status` is a kit
  * status (its glyph), `icon` a sprite icon in its place where the status's own would mislead: not verified is waiting
@@ -184,7 +185,8 @@ export function parseAuditQuery(params) {
   if (action !== null && !CONSOLE_AUDIT_ACTIONS.includes(action)) return { refusal: `action must be one of ${CONSOLE_AUDIT_ACTIONS.join(", ")}` };
   const outcome = one("outcome");
   if (outcome !== null && !CONSOLE_AUDIT_OUTCOMES.includes(outcome)) return { refusal: `outcome must be one of ${CONSOLE_AUDIT_OUTCOMES.join(", ")}` };
-  const q = one("q");
+  // A phone's keyboard ends a word with a space, which is no part of what is looked for.
+  const q = one("q")?.trim() || null;
   if (q !== null && ([...q].length > AUDIT_Q_MAX || UNPRINTABLE_RE.test(q))) return { refusal: `q must be at most ${AUDIT_Q_MAX} printable characters` };
   const whose = one("whose");
   if (whose !== null && !AUDIT_WHOSE.includes(whose)) return { refusal: `whose must be one of ${AUDIT_WHOSE.join(", ")}` };
@@ -371,7 +373,8 @@ function matches(entry, q) {
   if (q.q) {
     const needle = q.q.toLowerCase();
     const has = (v) => typeof v === "string" && v.toLowerCase().includes(needle);
-    if (!has(entry.target) && !has(entry.reason) && !has(entry.kind) && !has(auditDriver(entry)?.name)) return false;
+    // Issue #1722: also who did it, and the sentence its line is, since those are what a person reads there.
+    if (!has(entry.target) && !has(entry.reason) && !has(entry.kind) && !has(auditDriver(entry)?.name) && !has(entry.actor?.name) && !has(auditDidText(entry))) return false;
   }
   return true;
 }

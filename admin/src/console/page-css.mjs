@@ -100,6 +100,7 @@ import { BTN_KINDS } from "./kit.mjs";
 import { PULSE_CSS } from "./pulse-css.mjs";
 import { RUN_CSS } from "./run-css.mjs";
 import { LOADED_CSS } from "./loaded-css.mjs";
+import { SETTINGS_CALM_CSS } from "./settings-calm-css.mjs";
 
 /** A selector's start that names the document itself: replaced by the scope. */
 const ROOT_START = /^(?:html|body|:root)(?![\w-])/;
@@ -561,23 +562,17 @@ const ERROR_CSS = `
  * write: a seven-digit row number, a 64-character name, a 40-character kind, a 200-character target and a damaged row's
  * sentence (`console-stylesheet.test.mjs` holds the arithmetic). The fixture's own rows need 936 px.
  *
- * - `sideMin`: from here the log and its side card stand side by side, as the WorkSecurity card draws them. The side card
- *   is `--side-w` (470) and the gap and the page's sides 64 more, so at 1600 the log's card is 1,066 px, which holds
- *   the table's 1,052. At the card's own 1440 it would be 906, which only the card's short sample rows fit; the first
- *   version stood them side by side from there and starved the reason column. Two columns from the desktop's 761 px,
- *   as PR 2 first drew it, left the log 227 to 746 px wide. Below this the side card stands under the log, at the
- *   log's full width.
  * - `stackMax`: up to here the log's rows are stacked blocks (the kit's `tbl--stack`, each cell named by its column),
- *   as bundle.css stacks them on a phone. With the side card under it the log's card is the viewport less the page's
+ *   as bundle.css stacks them on a phone. The log's card is the viewport less the page's
  *   48 px of sides, so at 1120 px it is 1,072 px, which holds the table's 1,052 with a classic scrollbar's 15 px beside
  *   it. Below that a table would scroll inside its box, which hides the columns that say what happened.
  *
  * WHY A MEDIA QUERY AND NOT A CONTAINER QUERY. The log's card is as wide as the viewport less fixed parts on this page
- * (the sides, and from `sideMin` the gap and `--side-w`), so a query on the viewport says what one on the card would,
+ * (the sides), so a query on the viewport says what one on the card would,
  * and it works at the console's browser floor; a container query needs Chrome 105, Safari 16 or Firefox 110, and below
  * them the table would scroll inside its box again.
  */
-export const AUDIT_LAYOUT = Object.freeze({ stackMax: 1119, sideMin: 1600, atWidth: 110, whoMax: 100, kindMax: 120, targetMax: 160, reasonMin: 200 });
+export const AUDIT_LAYOUT = Object.freeze({ stackMax: 1119, atWidth: 110, whoMax: 100, kindMax: 120, targetMax: 160, reasonMin: 200 });
 
 /**
  * bundle.css's stacked-table rules (`.tbl--stack`, in its phone block), as it writes them: the audit log applies them
@@ -606,9 +601,8 @@ export function pagePhoneRules(bundle = PULSE_CSS) {
 }
 
 /**
- * The audit log (the WorkSecurity card): the chain's banner and the filters across the page, then the log, and the side
- * card beside it from `AUDIT_LAYOUT.sideMin` (`.cols`'s two columns, which `<main>` takes itself, since each panel is a
- * direct child of it), under it below that; the log's rows stacked up to `AUDIT_LAYOUT.stackMax` (see there, and
+ * The whole audit log, which its calm page opens one part of at a time (issue #1722): the filters, a message, the table,
+ * this machine's chain and what a state means; the log's rows stacked up to `AUDIT_LAYOUT.stackMax` (see there, and
  * `stackRules`), their sides padded as the card's head is there (`--space-5`, `--space-4` on a phone). The who cell is
  * the name over the role; each cell is bounded as `AUDIT_LAYOUT` says (see there; a stacked row keeps the bounds, which
  * fit a phone's card); a damaged row's sentence is as wide as its reason cell (a cap of its own broke a file name
@@ -626,7 +620,6 @@ export function pagePhoneRules(bundle = PULSE_CSS) {
  * the dash of "pi-".
  */
 const AUDIT_CSS = `
-@media (min-width: ${AUDIT_LAYOUT.sideMin}px){main{grid-template-columns:minmax(0,1fr) var(--side-w);align-items:start}main>*{grid-column:1/-1}main>#p-audit{grid-column:1}main>#p-audit-about{grid-column:2}}
 .au-at{display:inline-block;width:${AUDIT_LAYOUT.atWidth}px;white-space:normal}
 .au-who{display:inline-flex;flex-direction:column;width:max-content;max-width:${AUDIT_LAYOUT.whoMax}px;line-height:16px;overflow-wrap:anywhere}
 .au-who small{font-size:11px;color:var(--ink-muted)}
@@ -776,7 +769,7 @@ const TASK_CSS = `
 /** Issue #1668: a long name breaks, and a reader who may not read the parts has one card in the last row, which then takes the row instead of half of it. */
 const PROGRESS_READER_CSS = ".wq-lines li>span:nth-child(2){overflow-wrap:anywhere}.wf-cols--even:has(>.wf-stack:first-child>#p-wpg-parts:empty){grid-template-columns:minmax(0,1fr)}.wf-cols--even>.wf-stack:first-child:has(>#p-wpg-parts:empty){display:none}\n";
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${ERROR_CSS}`, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, trigger: POOL_CSS, "trigger-edit": `${LOADED_CSS}${POOL_CSS}`, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, task: TASK_CSS, outcomes: WEEK_CSS, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${PROJECT_CSS}`])) });
+export const PAGE_CSS = Object.freeze({ models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${SETTINGS_CALM_CSS}${ERROR_CSS}`, secrets: SETTINGS_CALM_CSS, devices: SETTINGS_CALM_CSS, updates: SETTINGS_CALM_CSS, "settings-defaults": SETTINGS_CALM_CSS, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: OVERVIEW_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}`, "trigger-history": LOADED_CSS, trigger: POOL_CSS, "trigger-edit": `${LOADED_CSS}${POOL_CSS}`, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, task: TASK_CSS, outcomes: WEEK_CSS, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${PROJECT_CSS}`])) });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. `table` is `PAGE_CSS`; a test
