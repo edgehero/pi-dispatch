@@ -72,6 +72,18 @@ def plans(pg):
     return out
 
 
+LOGIN_JS = """() => [...document.querySelectorAll('[data-login]')].map((l) => ({ text: l.innerText.replace(/\\s+/g, ' '), chat: l.dataset.plan === 'chatgpt', press: [...l.querySelectorAll('.btn, button')].map((b) => b.innerText.trim()) }))"""
+
+
+def signins(pg):
+    """Design rule 24 (#1756): a login says until when it is signed in, and has the button for it at any time."""
+    out = []
+    for l in pg.evaluate(LOGIN_JS):
+        if not re.search(r"signed in until|sign in before|renews its sign-in itself|signed out|when it ends is not known", l["text"], re.I): out.append(f"a login that does not say until when it is signed in: {l['text'][:40]!r}")
+        if not l["chat"] and not any(p.startswith("Sign in") for p in l["press"]): out.append(f"a login without its sign-in button: {l['text'][:40]!r}")
+    return out
+
+
 def asks(pg, titles):
     out = []
     for r in pg.evaluate(ASK_JS):
@@ -111,7 +123,7 @@ def main():
                     sw = pg.evaluate("document.documentElement.scrollWidth")
                     sh = pg.evaluate("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")
                     calm = pg.evaluate(CALM_JS)
-                    asks_ = asks(pg, titles) + steps(pg) + plans(pg)
+                    asks_ = asks(pg, titles) + steps(pg) + plans(pg) + signins(pg)
                     pg.close()
                     if calm and theme == "light":
                         words, panels, end = calm
