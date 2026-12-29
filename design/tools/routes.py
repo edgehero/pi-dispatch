@@ -86,6 +86,7 @@ ROUTES = {
     "A subscription is full, or signed out": [
         ("The task says when it goes on by itself", "WorkTaskCalm", PART, r"it waits for a plan.*goes on by itself at 17:10.*waiting costs nothing", "Open Subscriptions"),
         ("Each login, how full it is, and what happens then", "WorkLoginsCalm", PAGE, r"full until 17:10.*when one is full", "Go on with the next login"),
+        ("New work goes on meanwhile, on the credit that came with the plan", "WorkLoginsCalm", PAGE, r"its credit.*61\.90 left.*works on the credit", "Shorter names for exports"),
         ("Signed out: the task asks for a sign-in", "WorkTaskCalm", PART, r"it waits for a sign-in.*signed out since 15:31", "Sign in again"),
         ("Signing in, in three steps", "WorkLoginsCalm", PART, r"sign in again opens this.*bring back the code", "Hand it over"),
         ("It works, and what waited goes on", "WorkLoginsCalm", PART, r"works again, and 3 tasks go on", "Exports fail in Safari"),

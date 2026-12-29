@@ -9,7 +9,7 @@ The API credit a plan includes: used when the plan is full, counted apart, and n
 - **Add the included credit** takes a login, its amount, when it renews, its key and who may use it. No amount is filled in, and a person confirms that auto-reload is off. **Next on** is the day the provider's page shows, a day earlier only where your clock is ahead of UTC. The key is sealed to the login's machine and is never shown again.
 - **When it closes**: until the next cycle where the provider says it is used up, for 15 minutes to 6 hours after a refusal that may pass, and until a person sets the count after a backup or where the count is not known. In the first 48 hours after a renewal what the last cycle spent still counts.
 - **What it can't pay**: a model without a price, and a second start of a run that used tools on the credit.
-- **On an automation** it is one switch. Without dollars a run it can't be on, since nothing would fit in what is left.
+- **On an automation** it is one switch, on from the start (#1751). Without dollars a run it can't be on, since nothing would fit in what is left.
 - **What it says**: a run names the credit, and a job in line says whether it is used up, too small for its limit, or not set up.
 - **Every state**: not set up, two jobs at once, used up sooner than counted, closed for a moment, a new cycle, its first 48 hours, a backup put back, a count that is not known, a model without a price, a failed run that used tools, a key that does not work, a lower amount, a plan without credit, a changed plan, the same key twice, a team plan, Google AI Ultra, an older machine, from the Assistant, as a viewer, a read-only console.
 
@@ -21,6 +21,6 @@ The API credit a plan includes: used when the plan is full, counted apart, and n
 
 **pi-dispatch can't see what other tools spend from it, and can't stop a bill at the provider.** The card says both where a person sets it up.
 
-**Two proposals of this card**: in a pool, a full plan's model stays in the draw while its credit lasts. With a list of logins (#1605), every plan in the list goes first, then their credits in the same order.
+**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. As built every plan in the list goes first.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

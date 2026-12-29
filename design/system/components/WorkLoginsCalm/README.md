@@ -7,7 +7,7 @@ Settings > Connections > Subscriptions, calm: which login has room, and which wo
 - **How full it is (#1746)** is the number its provider gave, with the time it was read. A Claude plan can have a limit for one family of models beside its two, and it stands there by its name. ChatGPT has no number and so no has room: it says when it was last full, what ran on it from here, and opens ChatGPT's own page.
 - **Each in full** opens a login with everything on it: Edit, paid extra usage, another machine, Read usage, Sign out and Remove, as today.
 - **Which work uses which** is drawn from the widest to the narrowest. The lowest line that fits wins. Choose a login opens the form of a project or an automation.
-- **When one is full**: what waits and what goes on, and the switch Go on with the next login. It is off until a person turns it on.
+- **When one is full** (#1751): what pays for the next job, always in the same order. First the credit that came with the plan, since that costs nothing more and is gone at the end of its month. Then the next login, a switch that is off until a person turns it on. A run that began on the plan stays on the plan, so it waits.
 - **The rest of it**: one pool with two logins, paid extra usage, the reserve, where a login is named and how each provider signs in.
 - **A login that is signed out (#1734)** moves to the first place, with how many tasks wait. Sign in again opens three steps, the last of them done by the machine. Then the page says what goes on.
 - **Its other states** stand under the page on this card, never on it.
