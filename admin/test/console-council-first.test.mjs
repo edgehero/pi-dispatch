@@ -70,7 +70,7 @@ test("each project's line has its own number, what is of no project stands under
   const { html } = await drawProjectPage("projects", { over: await everythingOver() });
   const got = counted(html);
   assert.deepEqual([got.rows, got.lone, got.more], [{ api: 2, web: 1, billing: 1, docs: 1, ops: 0 }, 5, 0]);
-  assert.match(got.rest, /an always-on automation, a subscription and a machine are no project's/);
+  assert.match(got.rest, /an always-on automation, a subscription and a machine are in no project/);
   assert.match(panel(html, "p-wpc-list"), /aria-label="1 question and 1 roadmap to decide in api for you"/);
   // Two requests on one task are two here, as on Needs you.
   const ask = (jobId, more = {}) => ({ project: "api", jobId, kind: "github", target: "acme/api#131", askedAt: PAGES_NOW - 60_000, reason: "awaiting-input", question: { id: jobId, text: "Which one?" }, ...more });
