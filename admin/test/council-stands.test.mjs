@@ -151,20 +151,21 @@ test("on a task's story an operator reads that it came to them with what its cou
 
 test("its own page with its worker gone: the request is the person's, the one solid button answers it, and the table says who never voted", async () => {
   const html = await drawCouncil({ councils: [{ ...VOTING(), record: dead() }] });
-  const now = panel(html, "p-wco-states");
-  assert.ok(now.includes("It did not finish in its time Its worker never ended it, so the request is yours now. Round 1: 2 of 3 voted, and they were never counted. Decide now"), now);
-  assert.ok(text(html).includes("api 3 members · 2 rounds · up to $0.30 · did not finish in its time, so it went to a person"));
-  assert.match(html, /<a class="btn btn--primary" href="[^"]*api%23131">Answer api#131<\/a>/);
-  const said = panel(html, "p-wco-votes");
+  const now = panel(html, "p-wcoc-out");
+  assert.ok(now.includes("It did not finish in its time. Its worker never ended it, so the request is yours now. Round 1: 2 of 3 voted, and they were never counted. Answer api#131 Decide now"), now);
+  assert.match(html, /<a class="btn btn--answer btn--sm" href="[^"]*api%23131"><svg.*?<\/svg>Answer api#131<\/a>/s);
+  assert.ok(panel(html, "p-wcoc-why").includes("Its worker never ended it, so the seven conditions were never looked at."), "and nothing says it still counts");
+  const said = panel(html, "p-wcoc-votes");
+  assert.ok(said.includes("Risk claude-opus-5-5 It voted.") && said.includes("Cost claude-haiku-5-5 It never voted."), said);
   assert.ok(said.includes("cost claude-haiku-5-5 never voted never voted") && !said.includes("votes now") && !said.includes("once the votes are in"), said);
-  assert.ok(panel(await drawCouncil({ councils: [{ ...VOTING(), record: dead() }], role: "viewer" }), "p-wco-states").includes("so the request is a person's now."));
+  assert.ok(panel(await drawCouncil({ councils: [{ ...VOTING(), record: dead() }], role: "viewer" }), "p-wcoc-out").includes("so the request is a person's now."));
 });
 
 test("while the council has the request its page offers Decide now, and answering is no solid button; once it is the person's, it is", async () => {
-  const button = (html) => /<a class="btn([^"]*)" href="[^"]*api%23131">Answer api#131<\/a>/.exec(html)?.[1];
-  assert.deepEqual([button(await drawCouncil({ councils: [VOTING()] })), button(await drawCouncil({ councils: [WAITING()] })), button(await drawCouncil())], ["", "", " btn--primary"]);
+  const button = (html) => /<a class="btn([^"]*)" href="[^"]*api%23131"><svg[^>]*><use[^>]*><\/use><\/svg>Answer api#131<\/a>/.exec(html)?.[1];
+  assert.deepEqual([button(await drawCouncil({ councils: [VOTING()] })), button(await drawCouncil({ councils: [WAITING()] })), button(await drawCouncil())], [" btn--sm", " btn--sm", " btn--answer btn--sm"]);
   const late = WAITING();
-  assert.equal(button(await drawCouncil({ councils: [{ ...late, record: { ...late.record, at: NOW - COUNCIL_LINE_MS } }] })), " btn--primary");
+  assert.equal(button(await drawCouncil({ councils: [{ ...late, record: { ...late.record, at: NOW - COUNCIL_LINE_MS } }] })), " btn--answer btn--sm");
 });
 
 test("a task whose council a person took over, and a viewer's facts of it, say that and run no clock", async () => {
@@ -183,7 +184,7 @@ test("the fold and the table of who has voted say what came of a council that co
   assert.ok(fold(dead()).includes("the council · did not finish in its time. It did not finish in its time. No vote came of it that this page can show."), fold(dead()));
   assert.ok(fold({ ...WAITING().record, taken: { at: NOW } }).includes("the council · a person took it over. No member was asked yet."));
   assert.ok(fold(votes()).includes("the council · votes now. Round 1: 2 of 3 voted, 40s of 5m. What each chose shows once the votes are counted."), fold(votes()));
-  const table = async (over) => panel(await drawCouncil({ councils: [{ ...VOTING(), record: votes(over) }] }), "p-wco-votes");
+  const table = async (over) => panel(await drawCouncil({ councils: [{ ...VOTING(), record: votes(over) }] }), "p-wcoc-votes");
   for (const over of [{ taken: { at: NOW } }, { person: { by: "person", at: NOW, choice: null, ended: null, agreed: null } }]) assert.ok((await table(over)).includes("cost claude-haiku-5-5 stopped stopped"), await table(over));
   assert.ok((await table({})).includes("cost claude-haiku-5-5 votes now waits"));
 });
@@ -297,7 +298,7 @@ test("served over HTTP, a project's list and its waiting requests hold every cou
     const cookie = login.headers["set-cookie"][0].split(";")[0];
     const list = await send({ path: "/projects/api/council", headers: { cookie } });
     assert.equal(list.status, 200, role);
-    const said = panel(list.text, "p-wco-list");
+    const said = panel(list.text, "p-wcoc-list");
     assert.ok(said.includes("2 councils are not shown: a newer release wrote them, or their records are damaged."), `${role}: ${said}`);
     assert.ok(said.includes(role === "agent" ? "would-settle" : "api#118 Approval,"), `${role}: ${said}`);
     for (const [id, words] of [[newer.record.id, "newer release"], [damaged.record.id, "not"], [good.record.id, "api"]]) {

@@ -1,5 +1,5 @@
 /**
- * A project's opt-out of follow-ups (issue #1309 part 3, the WorkProjectSettings card's `p-wps-defaults`), a person's switch in
+ * A project's opt-out of follow-ups (issue #1309 part 3, the WorkProjectSettingsCalm card's `p-wpsc-may`), a person's switch in
  * its Settings: `project-follow-ups`, `{ project, on }`, written through the projects file's one funnel like any edit of a
  * project and audited as `project-edit`. No tool and no agent has it (`action-policy.mjs`).
  *

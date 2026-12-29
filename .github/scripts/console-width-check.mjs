@@ -186,8 +186,8 @@ export const VIEWPORT = Object.freeze({ width: 375, height: 812, scale: 2 });
 /** The window the shell sweep's desktop widths are drawn in: its height and scale (its width is the sweep's). */
 export const DESKTOP = Object.freeze({ height: 900, scale: 1 });
 /** Full configuration-detail pages and exceptional states, rather than the empty-data shell alone (#751). */
-export const CONFIG_DETAIL_PAGES = Object.freeze(["secrets", "connections", "updates", "project", "models"]);
-export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761, 768, 800, 899, 900, 901, 999, 1000, 1001, 1024, 1099, 1100, 1101, 1280, 1440]);
+export const CONFIG_DETAIL_PAGES = Object.freeze(["secrets", "connections", "updates", "project", "project-council", "project-money", "models"]);
+export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761, 768, 800, 899, 900, 901, 987, 988, 989, 999, 1000, 1001, 1024, 1099, 1100, 1101, 1280, 1440]);
 /**
  * What a calm page may be (issue #1675), as `design/tools/check.py` holds its card to: at most this many words, cards and pixels to its end.
  * Words where something needs a person's attention (`data-ask`) are not counted, and a request in full (`data-full`) counts for neither words nor height.
@@ -1686,7 +1686,7 @@ export function measureSource(width, slack) {
 	}
 	Object.defineProperty(window, "__pdWidthKeep", { value: keep, configurable: true });
 	const projectCharts = [];
-	for (const svg of document.querySelectorAll("#p-wps-size .wps-chart svg")) {
+	for (const svg of document.querySelectorAll("#p-wpsc-money .wps-chart svg")) {
 		const texts = [];
 		for (const el of svg.querySelectorAll("text.wps-axis")) {
 			const rect = el.getBoundingClientRect();

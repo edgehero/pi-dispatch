@@ -45,9 +45,9 @@ async function sandboxPage({ query, record = null, change = () => {}, hostLoads 
 async function projectPage(records, role = "operator") {
   const value = consoleProjectFixture(NOW);
   value.loads = projectLoadsOf(records);
-  const parsed = parsePageQuery("project", "id=billing");
-  const data = await loadPageData("project", parsed.query, { now: () => NOW, env: {}, fleet: { snapshot: async () => ({ parked: [] }), parkedCount: async () => 0 }, projectView: async () => value }, { role });
-  return String((await renderPage("project", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly: false, theme: null })).html);
+  const parsed = parsePageQuery("project-runs", "id=billing");
+  const data = await loadPageData("project-runs", parsed.query, { now: () => NOW, env: {}, fleet: { snapshot: async () => ({ parked: [] }), parkedCount: async () => 0 }, projectView: async () => value }, { role });
+  return String((await renderPage("project-runs", { session: { name: role === "viewer" ? "watcher" : "ops", role }, query: parsed.query, data, readOnly: false, theme: null })).html);
 }
 
 /** What the hosts published for the long names: a host of its own, still listing what the record names, and one that does not. */

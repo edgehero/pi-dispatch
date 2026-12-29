@@ -22,8 +22,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkAutomationsCalm: "Planned by #1675, in the one layout of #1352: Automations drawn calm; it takes WorkAutomations's ledger over when it is built.",
   WorkAutomationCalm: "Planned by #1675, in the one layout of #1352: an automation's Overview drawn calm; it takes that part of WorkAutomation's ledger over when it is built.",
   WorkRunCalm: "Planned by #1675, in the one layout of #1352: a run drawn calm; it takes WorkRun's ledger over when it is built.",
-  WorkProjectSettingsCalm: "Planned by #1675, in the one layout of #1352: a project's Settings drawn calm; it takes WorkProjectSettings's ledger over when it is built.",
-  WorkProjectCouncilCalm: "Planned by #1675, in the one layout of #1352: a project's council drawn calm; it takes that part of WorkProjectSettings's ledger over when it is built.",
   WorkHostCalm: "Planned by #1675, in the one layout of #1352: the page of a machine drawn calm; it takes WorkHost's ledger over when it is built.",
   WorkOutcomesCalm: "Planned by #1675, in the one layout of #1352: Outcomes drawn calm; it takes WorkOutcomes's ledger over when it is built.",
   WorkGoalTasksCalm: "Planned by #1675, in the one layout of #1352: A goal as several tasks drawn calm; it takes WorkGoal's ledger over when it is built.",
@@ -78,7 +76,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkEventCheckCalm: "Planned by #1675, in the one layout of #1352: Automations, Check an event drawn calm; it takes WorkEventCheck's ledger over when it is built.",
   WorkFlowsMapCalm: "Planned by #1675, in the one layout of #1352: Automations, Map drawn calm; it takes WorkFlowsMap's ledger over when it is built.",
   WorkResidentEditCalm: "Planned by #1675, in the one layout of #1352: An always-on automation's Edit drawn calm; it takes WorkResidentEdit's ledger over when it is built.",
-  WorkCouncilCalm: "Planned by #1675, in the one layout of #1352: A council's run drawn calm; it takes WorkCouncil's ledger over when it is built.",
   WorkHostRetireCalm: "Planned by #1675, in the one layout of #1352: Rename or retire a machine drawn calm; it takes WorkHostRetire's ledger over when it is built.",
   WorkLoginsCalm: "Planned by #1675, in the one layout of #1352: Subscriptions drawn calm; it takes WorkLogins's ledger over when it is built.",
   WorkMcpSignInCalm: "Planned by #1675, in the one layout of #1352: MCP servers drawn calm; it takes WorkMcpSignIn's ledger over when it is built.",
@@ -116,7 +113,6 @@ const CARDS = Object.freeze({
   WorkRuns: { page: "runs", path: "/runs", live: true },
   WorkKeptPages: { page: "kept-pages", path: "/runs/kept-pages" },
   WorkKeptPage: { page: "artifact", path: "/runs/kept" },
-  WorkProjectSettings: { page: "project", path: "/projects/:id/settings" },
 });
 
 test("every published design card has a checked ledger or an explicit issue/family/guide disposition", () => {
@@ -192,7 +188,7 @@ test("the cards that are one page each map to real routes and every README/previ
     const mapped = ledger.elements.filter((element) => element.kind === "panel").map((element) => element.as ?? element.el);
     // The logins' and the plan credit's panels are the WorkLogins and WorkPlanCredit cards', on Models, a project's Settings and Connections, whatever its
     // own card names (issues #1605 and #1606).
-    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : []), ...(card === "WorkProjectSettings" ? ["p-wlg-set"] : [])].includes(id)).sort(),
+    assert.deepEqual([...new Set(mapped)].sort(), [...panelIds(spec.page)].filter((id) => !["p-nav-parked", "p-nav-projects", "p-nav-health", "p-headline", ...(card === "ConnectionsScreen" ? ["p-wlg-who", "p-wlg-next", "p-wpc-each", "p-wpc-cant"] : []), ...(card === "WorkModels" ? ["p-wlg-pool"] : [])].includes(id)).sort(),
       `${card}: every card panel reaches the implementation and every implementation panel is accounted for`);
   }
 });

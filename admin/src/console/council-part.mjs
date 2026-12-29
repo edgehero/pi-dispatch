@@ -26,8 +26,8 @@ import { count, durText, moneyHtml, plural } from "./panels/common.mjs";
 export { labelsOf };
 /** The address of one council, and of its project's latest. */
 export const councilHref = (project, id = null) => hrefOf("council", { id: project, run: id });
-/** Where a project's council is set: its Settings, on that panel (#1242); null for what is no project's id. */
-export const councilSettingsHref = (project) => { const href = hrefOf("project", { id: project }); return href === null ? null : `${href}#p-wps-council`; };
+/** Where a project's council is set: a page of its Settings (#1242, #1709); null for what is no project's id. */
+export const councilSettingsHref = (project) => hrefOf("project-council", { id: project });
 /** A request by name, `{ kind, item }`: its issue or pull request, a roadmap's new goals, which are about no item, or the run that asked. */
 export const councilRefText = ({ kind, item }) => (item !== null ? shortRef(item) : kind === "roadmap" ? "the roadmap's goals" : "a run's request");
 

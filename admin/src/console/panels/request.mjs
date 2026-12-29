@@ -594,7 +594,7 @@ export function requestFull(p, view, { id, at, stays = false, facts = {}, top = 
     const council = item.council;
     const votes = !canAct(view) ? null : councilFold(council, { reasons: own(view.data?.councilReasons, council?.id), labelOf: item.asked.labelOf, now: view.now });
     const unread = !guarded && council === null && (view.data?.councilsUnreachable === true || view.data?.snapshot?.councilsUnreachable === true);
-    if (council !== null && Array.isArray(council.votes) && council.votes.length > 0 && canAct(view)) shown.why = html`${item.why}. <a class="link" href="${`${councilHref(council.project, council.id)}#p-wco-votes`}">Their reasons</a>`;
+    if (council !== null && Array.isArray(council.votes) && council.votes.length > 0 && canAct(view)) shown.why = html`${item.why}. <a class="link" href="${`${councilHref(council.project, council.id)}#p-wcoc-votes`}">Their reasons</a>`;
     shown.folds = { council: votes !== null ? [foldHtml(REQUEST_WORDS.council, votes.body, { sub: votes.sub })] : unread ? [foldHtml(REQUEST_WORDS.council, html`<p class="ny__s">${COUNCILS_UNREAD_TEXT}</p>`, { sub: "not known" })] : [], after: [...(jev === null ? [] : [jev]), ...cannot, ...(canAct(view) && limits?.ok === true && !guarded && !isTodo(p.question) ? [foldHtml(REQUEST_WORDS.terminal, terminalHtml(p))] : [])] };
   }
   // Once answered, the question stays to be read and what was answered stands under it, in place of the ways to.

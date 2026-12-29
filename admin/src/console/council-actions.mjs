@@ -1,5 +1,5 @@
 /**
- * A project's council in the console's one action table (issue #1242, the WorkProjectSettings and WorkAssistant cards), each act
+ * A project's council in the console's one action table (issue #1242, the WorkProjectCouncilCalm and WorkAssistant cards), each act
  * previewed, confirmed and audited through its one pipeline (`actions.mjs`) and planned by `council-plans.mjs`:
  *
  *   council-settings  every setting, a person's alone: the project page's form, and the Undo on a page's banner. A preview that only
@@ -160,7 +160,7 @@ const ruleOf = (fields) => Object.freeze({
     const { project, before } = out.plan;
     if (before === null) return `Turn ${project}'s council off again`;
     if (councilBack(out.plan) !== null) return before.mode === "decide" && out.plan.after.mode !== "decide" ? undoRest : undoWords;
-    return before.mode === "decide" && out.plan.after.mode !== "decide" && out.plan.changes.length === 1 ? "Let it decide again on the project's page, once it meets the bar" : "Set it back by hand: what it held looks like a key, which no page writes back";
+    return before.mode === "decide" && out.plan.after.mode !== "decide" && out.plan.changes.length === 1 ? "Let it decide again under Council in the project's Settings, once it meets the bar" : "Set it back by hand: what it held looks like a key, which no page writes back";
   },
   inverse: (out) => { const back = councilBack(out.plan); return back === null ? null : { action: "council-settings", body: back }; },
   confirmLabel: (out) => (out.plan.before !== null ? "Change the council" : out.plan.noStart === null ? "Start the council" : "Save the council"),

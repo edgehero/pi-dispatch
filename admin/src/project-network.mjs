@@ -1,5 +1,5 @@
 /**
- * What a project's Settings say of its network (issue #1416, the WorkProjectSettings card's `p-wps-network`): the hosts its own lists
+ * What a project's Settings say of its network (issue #1416, the WorkProjectSettingsCalm card's `p-wpsc-secret`): the hosts its own lists
  * allow and block beyond everyone's, and what its jobs were refused in the last seven days, out of the fleet's one read of it
  * (`refusedFor`, egress-view.mjs).
  *

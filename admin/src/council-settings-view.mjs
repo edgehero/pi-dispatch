@@ -1,5 +1,5 @@
 /**
- * What a project's Settings say of its council (issue #1242, the WorkProjectSettings card), in one shape for every reader of that
+ * What a project's Settings say of its council (issue #1242, the WorkProjectCouncilCalm card), in one shape for every reader of that
  * page: its settings, how its shadow record stands and what it cost, what it knows, and which automations leave it out. The
  * settings come from projects.json alone, so they are drawn, and can be changed, while Valkey does not answer.
  *
@@ -7,7 +7,7 @@
  * and the counts. The notes, what a member looks for and what was decided on a miss are an operator's: the first two are a person's
  * own words, and the third quotes a request.
  */
-import { councilBar, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
+import { COUNCIL_BAR, councilBar, councilRows, councilShadowTally } from "@edgehero/pi-dispatch/council-count";
 import { requestsDecided } from "@edgehero/pi-dispatch/council-bounds";
 import { COUNCIL_LISTED } from "@edgehero/pi-dispatch/council-record";
 import { labelsOf } from "@edgehero/pi-dispatch/council-set";
@@ -48,10 +48,12 @@ export async function countCouncilRecord({ records, unreadable, decisions, counc
   return {
     // One that waits or votes: a change of the settings ends it (`request-changed`).
     running: records.filter((r) => r.state !== "finished").length, bar: councilBar(records, council, held),
+    // The ones the bar is counted over, the newest first: whether each was what the person chose (issue #1709, a mark each).
+    newest: council === null ? [] : councilRows(records, council, held).slice(0, COUNCIL_BAR.requests).map((row) => row.agreed),
     councils: recent.length, unreadable, atLeast: records.length >= COUNCIL_LISTED,
     costMicros: recent.reduce((sum, r) => sum + (r.costMicros ?? 0), 0),
     sent: sent.length, why: [...why.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word]) => word),
-    tally: { would: tally.would, agreed: tally.agreed, more: tally.misses.length - misses.length, misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, would: saidOf(said[i], r, "would"), chose: saidOf(said[i], r, "choice"), ended: r.settled && r.person ? r.person.ended : null })) },
+    tally: { would: tally.would, agreed: tally.agreed, more: tally.misses.length - misses.length, misses: misses.map((r, i) => ({ id: r.id, kind: r.request.kind, item: r.request.item, runId: r.request.runId, ask: said[i]?.ask ?? null, would: saidOf(said[i], r, "would"), chose: saidOf(said[i], r, "choice"), ended: r.settled && r.person ? r.person.ended : null })) },
     decisions: requestsDecided(decisions),
   };
 }

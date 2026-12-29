@@ -110,7 +110,7 @@ const flowSizes = () => {
 export const SECRET_FILES_ENV = Object.freeze({ PI_SECRET_PROFILES: "default:/opt/default", PI_SECRET_BUNDLES: "env-bundle:/opt/env-bundle:dotenv", PI_SECRET_RESOLVER_ROOTS: "/srv/resolvers" });
 
 async function draw(page, { role = "operator", readOnly = false, secrets = null, connections = undefined, connectionsRead = null, project = null, projectRead = null, id = "billing", status = 200, fleet = null, secretsFromFiles = false, query = "" } = {}) {
-  const parsed = parsePageQuery(page, page === "project" ? `id=${id}` : query);
+  const parsed = parsePageQuery(page, page.startsWith("project") ? `id=${id}` : query);
   assert.ok(!parsed.refusal, `${page}: fixture query is valid`);
   const data = await loadPageData(page, parsed.query, {
     // Issue #1293 (PR 4): the hosts a settings form names, this console's own (mini1) and one more.
@@ -126,7 +126,20 @@ async function draw(page, { role = "operator", readOnly = false, secrets = null,
 }
 const secret = (options, role = "operator", readOnly = false) => draw("secrets", { secrets: consoleSecretsFixture(NOW, options), role, readOnly });
 const connection = async (options, role = "operator", readOnly = false, query = "") => draw("connections", { connections: await consoleConnectionsFixture(NOW, options), role, readOnly, query });
-const project = (change = () => {}, role = "operator", readOnly = false) => { const value = consoleProjectFixture(NOW); change(value); return draw("project", { project: value, role, readOnly }); };
+const project = (change = () => {}, role = "operator", readOnly = false, page = "project") => { const value = consoleProjectFixture(NOW); change(value); return draw(page, { project: value, role, readOnly }); };
+const historyUnread = (p) => {
+  p.historyIncomplete = true;
+  p.runs24h = { total: 0, counts: { completed: 0, failed: 0, refused: 0, cancelled: 0, "awaiting-input": 0, "awaiting-approval": 0 }, inLine: null, inLineIncomplete: false, worst: null };
+  p.recent = []; p.totalRuns = 0; p.triggers = []; p.triggersKnown = true;
+  p.members = p.members.map((m) => ({ ...m, count: 0, last: null }));
+  p.spend = { window: "week", settledMicros: 0, heldMicros: null, heldKnownMicros: 0, heldIncomplete: true, heldUnread: true, usedMicros: null, shareMicros: null, envelope: false, floor: true };
+  p.allocation = { ...p.allocation, unset: true, shareMicros: null };
+  p.sizing = null; p.sizingUnreadable = true;
+  p.loads = projectLoadsOf([], { historyIncomplete: true });
+};
+// Issue #1709: a state of one group of its settings, on that group's own page.
+const section = (page) => (change, role = "operator", readOnly = false) => project(change, role, readOnly, `project-${page}`);
+const [money, secrets_, repositories] = ["money", "secrets", "repositories"].map(section);
 // Issue #1397: a Google AI Ultra connection whose owner host published `facts` (none from a worker older than the card).
 const GOOGLE_FACTS = Object.freeze({ googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true, estimatedGrantEndAt: NOW + 2 * 86_400_000 });
 const google = (facts, role = "operator") => connection({ change: s => {
@@ -258,36 +271,28 @@ export const CONFIGURATION_DRAW = Object.freeze({
     const original = r.environment;
     r.environment = (...args) => { const metadata = original(...args); return { ...metadata, env: { ...metadata.env, PI_WORKER_NAME: "invalid/name" } }; };
   } }, "viewer"),
-  "project-members-editable.operator": () => project((p) => { p.bundle = null; p.editRefusal = null; }),
+  "project-members-editable.operator": () => repositories((p) => { p.bundle = null; p.editRefusal = null; }),
   // The READMEs show this one, so its Network card is one whose reads answered.
   "project-populated.operator": () => draw("project", { project: consoleProjectFixture(NOW), fleet: { snapshot: async () => ({ parked: [], doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "mini2", hostRequests: 1 }], projects: { projects: [{ id: "billing", members: ["github:acme/billing"], egress: { allow: ["registry.npmjs.org", "api.stripe.com"], block: ["telemetry.vendor.io"] } }] } }), parkedCount: async () => 0, refusedHosts: async () => ({ counts: { read: "whole", recorded: "all", requests: 9, hosts: 1, suggested: 0 }, more: 0, untied: 0, suggestions: [], rows: [{ project: "billing", host: "telemetry.vendor.io", count: 9, last: NOW - 5 * 3_600_000 }] }) } }),
   "project-populated.viewer": () => project(() => {}, "viewer"),
   // Issue #962: the project page over a history that was not read whole and hosts that were not read. Nothing was found
   // in what was read, which is not "no retained run": the counts and the spend are floors, and the held money is unknown.
-  "project-history-unread.operator": () => project((p) => {
-    p.historyIncomplete = true;
-    p.runs24h = { total: 0, counts: { completed: 0, failed: 0, refused: 0, cancelled: 0, "awaiting-input": 0, "awaiting-approval": 0 }, inLine: null, inLineIncomplete: false, worst: null };
-    p.recent = []; p.totalRuns = 0; p.triggers = []; p.triggersKnown = true;
-    p.members = p.members.map((m) => ({ ...m, count: 0, last: null }));
-    p.spend = { window: "week", settledMicros: 0, heldMicros: null, heldKnownMicros: 0, heldIncomplete: true, heldUnread: true, usedMicros: null, shareMicros: null, envelope: false, floor: true };
-    p.allocation = { ...p.allocation, unset: true, shareMicros: null };
-    p.sizing = null; p.sizingUnreadable = true;
-    p.loads = projectLoadsOf([], { historyIncomplete: true });
-  }),
-  "project-spend-unsplit.operator": () => project((p) => { p.spend.settledMicros = null; p.spend.heldMicros = null; p.spend.heldIncomplete = true; }),
+  "project-history-unread.operator": () => project(historyUnread, "operator", false, "project-runs"),
+  "project-history-unread-repositories.operator": () => repositories(historyUnread),
+  "project-spend-unsplit.operator": () => money((p) => { p.spend.settledMicros = null; p.spend.heldMicros = null; p.spend.heldIncomplete = true; }),
   "project-readonly.operator": () => project(() => {}, "operator", true),
-  "project-bundle-bound.operator": () => project((p) => { p.editRefusal = "Members cannot be edited while secret bundle billing names billing. Change the bundle in triggers.json first."; p.bundleResolvers = ["billing-env", "shared-env"]; }),
+  "project-bundle-bound.operator": () => secrets_((p) => { p.editRefusal = "Members cannot be edited while secret bundle billing names billing. Change the bundle in triggers.json first."; p.bundleResolvers = ["billing-env", "shared-env"]; }),
   // Issue #1293 (PR 5): a project with no bundle, and resolvers declared to bind one to, the form open below the card.
-  "project-bundle-unbound.operator": () => project((p) => { p.bundle = null; p.bundleResolvers = ["billing-env", "shared-env"]; }),
-  "project-no-envelope.operator": () => project((p) => { p.spend.envelope = false; p.spend.shareMicros = null; p.allocation.unset = true; p.allocation.shareMicros = null; }),
-  "project-no-suggestion.viewer": () => project((p) => { p.sizing = { memory: { reason: "not-enough-runs" }, cpu: { reason: "not-enough-runs" }, words: { memory: "not enough measured runs", cpu: "not enough measured runs" }, call: null, series: [] }; }, "viewer"),
+  "project-bundle-unbound.operator": () => secrets_((p) => { p.bundle = null; p.bundleResolvers = ["billing-env", "shared-env"]; }),
+  "project-no-envelope.operator": () => money((p) => { p.spend.envelope = false; p.spend.shareMicros = null; p.allocation.unset = true; p.allocation.shareMicros = null; }),
+  "project-no-suggestion.viewer": () => money((p) => { p.sizing = { memory: { reason: "not-enough-runs" }, cpu: { reason: "not-enough-runs" }, words: { memory: "not enough measured runs", cpu: "not enough measured runs" }, call: null, series: [] }; }, "viewer"),
   // Issue #1610: a flow whose automation sets its size, one that two automations run, and one that suggests nothing.
-  "project-flow-sizes.operator": () => project((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }),
-  "project-flow-sizes.viewer": () => project((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }, "viewer"),
-  "project-oom.operator": () => project((p) => { p.sizing.series[9].oom = true; p.sizing.series[9].peakMiB = 8192; }),
+  "project-flow-sizes.operator": () => money((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }),
+  "project-flow-sizes.viewer": () => money((p) => { p.sizing.flows = flowSizes(); p.sizing.sizedBy = FLOWS_SIZED_BY; }, "viewer"),
+  "project-oom.operator": () => money((p) => { p.sizing.series[9].oom = true; p.sizing.series[9].peakMiB = 8192; }),
   // Fractional GiB tick labels are wider than whole GiB labels. The real width/CSP sweep
   // checks their font and bounds at every phone width, including the 320px shell floor.
-  "project-fractional-memory.operator": () => project((p) => {
+  "project-fractional-memory.operator": () => money((p) => {
     p.size.memMiB = 512;
     p.limits[0].memory = "512m";
     p.sizing.memory = { current: 512, suggested: 256, reason: "oversized" };
@@ -296,9 +301,9 @@ export const CONFIGURATION_DRAW = Object.freeze({
     p.sizing.action = projectSizeAction(p.sizing.call, p.id);
     p.sizing.series = p.sizing.series.map((point, index) => ({ ...point, peakMiB: 80 + (index * 7) % 41, sizeMiB: 512 }));
   }),
-  "project-delete-allowed.operator": () => project((p) => { p.deleteRefusal = null; p.limits = []; p.bundle = null; p.allocation.floorMicros = 0; }),
-  "project-delete-bundle.operator": () => project((p) => { p.deleteRefusal = "Delete project billing: refused while secret bundle billing names it. Change that bundle in triggers.json first."; }),
-  "project-delete-floor.operator": () => project((p) => { p.deleteRefusal = "Delete project billing: refused while an envelope floor names it. Remove that floor first."; }),
+  "project-delete-allowed.operator": () => repositories((p) => { p.deleteRefusal = null; p.limits = []; p.bundle = null; p.allocation.floorMicros = 0; }),
+  "project-delete-bundle.operator": () => repositories((p) => { p.deleteRefusal = "Delete project billing: refused while secret bundle billing names it. Change that bundle in triggers.json first."; }),
+  "project-delete-floor.operator": () => repositories((p) => { p.deleteRefusal = "Delete project billing: refused while an envelope floor names it. Remove that floor first."; }),
   "project-not-found.operator": () => draw("project", { project: { id: "billing", state: "missing" }, status: 404 }),
   "project-not-found.viewer": () => draw("project", { project: { id: "billing", state: "missing" }, role: "viewer", status: 404 }),
   "project-unreadable.viewer": () => draw("project", { project: { id: "billing", state: "unreadable", problem: "The projects file could not be read. Reload to try again." }, role: "viewer", status: 503 }),

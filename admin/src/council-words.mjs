@@ -1,5 +1,5 @@
 /**
- * A project's council settings in the WorkProjectSettings card's words (issue #1242): what each kind of request is, what each
+ * A project's council settings in the WorkProjectCouncilCalm card's words (issue #1242): what each kind of request is, what each
  * mode does, and what a change of any part of them does, a line each. The page, its preview and the fleet chat's card all say a
  * change through this one module, over what `councilChange` found (worker, council-change.mjs): the words never judge whether
  * something narrows, they say it.

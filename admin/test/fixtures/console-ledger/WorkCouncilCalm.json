@@ -1,0 +1,625 @@
+{
+  "card": "WorkCouncilCalm",
+  "pr": 1709,
+  "words": "f95998344512270583c786f5482effaa9f0581ada0c9a7e90e6ef31c383474e7",
+  "elements": [
+    {
+      "el": "p-wcoc-out",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "shows": [
+        "2 of 3 chose"
+      ]
+    },
+    {
+      "el": "p-wcoc-votes",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council.mjs#councilSaid",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "shows": [
+        "What each one said"
+      ]
+    },
+    {
+      "el": "p-wcoc-why",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council.mjs#councilWhy",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "shows": [
+        "They did not agree"
+      ]
+    },
+    {
+      "el": "p-wcoc-knew",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council.mjs#councilRead",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "What they knew"
+      ],
+      "reason": "an operator's; a viewer reads none of it"
+    },
+    {
+      "el": "p-wcoc-rest",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/council.mjs#councilRest",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "shows": [
+        "The rest of it",
+        "Its cost"
+      ]
+    },
+    {
+      "el": "p-wcoc-request",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "reason": "What was asked, in full, opens under the outcome"
+    },
+    {
+      "el": "p-wcoc-vall",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-votes",
+      "source": "admin/src/console/panels/council.mjs#councilSaid",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "reason": "In full opens the votes as a table, with every reason"
+    },
+    {
+      "el": "p-wcoc-set",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-votes",
+      "source": "admin/src/console/panels/council.mjs#councilSaid",
+      "golden": [
+        "panels/council-set-words.operator",
+        "panels/council-set.viewer"
+      ],
+      "reason": "the same panel for a set of questions (#1566); a viewer reads a question by its place alone"
+    },
+    {
+      "el": "p-wcoc-count",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-why",
+      "source": "admin/src/console/panels/council.mjs#councilWhy",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "reason": "Every check opens the count under the reasons"
+    },
+    {
+      "el": "p-wcoc-kall",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-knew",
+      "source": "admin/src/console/panels/council.mjs#councilRead",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "reason": "All of it opens what they knew in full"
+    },
+    {
+      "el": "p-wcoc-records",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-rest",
+      "source": "admin/src/console/panels/council.mjs#councilRest",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "reason": "In full opens the job and what a council can record"
+    },
+    {
+      "el": "p-wcoc-job",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-rest",
+      "source": "admin/src/console/panels/council.mjs#councilRest",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "reason": "In full opens the job and what a council can record"
+    },
+    {
+      "el": "p-wcoc-list",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-list",
+      "source": "admin/src/console/panels/council.mjs#councilList",
+      "golden": [
+        "panels/council-list.operator",
+        "panels/council-list.viewer"
+      ],
+      "reason": "the page with no council named"
+    },
+    {
+      "el": "p-wcoc-viewer",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-votes",
+      "source": "admin/src/console/panels/council.mjs#councilSaid",
+      "golden": [
+        "panels/council.viewer"
+      ],
+      "reason": "the card's demo of a viewer's page: the page itself is drawn for a viewer, by the choices' keys"
+    },
+    {
+      "el": "p-wcoc-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-voting.operator",
+        "panels/council-settled.operator",
+        "panels/council-flagged.operator"
+      ],
+      "reason": "the card lays the states side by side; the page draws the one it is in, first"
+    },
+    {
+      "el": "Answer api#131, the page's one solid button",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "btn--answer",
+        "Answer api#131"
+      ],
+      "reason": "a panel of its own at the head's end, so it goes by itself once the request is answered; it opens the task, where every way to answer is"
+    },
+    {
+      "el": "The request, quoted as the agent wrote it, its choices with their keys and what each does, its priority, and its class with the probabilities",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council.operator",
+        "panels/council-odd.operator"
+      ],
+      "shows": [
+        "Its choices"
+      ],
+      "reason": "where it has no class the row says why, in the worker's own word for it"
+    },
+    {
+      "el": "Votes: each member's role and model, its vote in each round, how sure and whether it had enough context, its cost; each reason folds open under the table",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-votes",
+      "source": "admin/src/console/panels/council.mjs#councilSaid",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "<small>enough context</small>",
+        "$0.031",
+        "class=\"wf-fold\" open"
+      ],
+      "reason": "the two stand in one column, so the table fits its card from 1181 px"
+    },
+    {
+      "el": "The count: seven conditions, each with its fact, decided by worker code",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-why",
+      "source": "admin/src/console/panels/council.mjs#councilWhy",
+      "golden": [
+        "panels/council.operator",
+        "panels/council-would.operator"
+      ],
+      "shows": [
+        "Every member answered",
+        "Inside its caps",
+        "Worker code counts, never a model."
+      ]
+    },
+    {
+      "el": "What it knew: the project's files, the issue's thread as data, earlier decisions, what was chosen before and the decision notes",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-knew",
+      "source": "admin/src/console/panels/council.mjs#councilRead",
+      "golden": [
+        "panels/council.operator",
+        "panels/council-odd.operator"
+      ],
+      "shows": [
+        "4b7d0e2",
+        "Chosen before on requests like this"
+      ]
+    },
+    {
+      "el": "The job: its run, what started it, how long, its cost and what it held first; read only, with no forge token",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-rest",
+      "source": "admin/src/console/panels/council.mjs#councilRest",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "held before its first token",
+        "No forge token"
+      ]
+    },
+    {
+      "el": "What a council can record: 14 outcome words, each in a sentence; the ones this run recorded are checked",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-rest",
+      "source": "admin/src/council-view.mjs#councilOutcomeWords",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "aria-label=\"Recorded\"",
+        "Checked: what this one recorded."
+      ]
+    },
+    {
+      "el": "As a viewer: votes as the choices' keys, the outcome and counts; no request text, reasons or notes",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-votes",
+      "source": "admin/src/console/panels/council.mjs#councilSaid",
+      "golden": [
+        "panels/council.viewer"
+      ],
+      "shows": [
+        "<span class=\"code\">per-account</span>"
+      ]
+    },
+    {
+      "el": "Other states: it votes or waits for its turn, with Decide now",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-voting.operator",
+        "panels/council-waiting.operator"
+      ],
+      "shows": [
+        "data-action=\"council-take-over\"",
+        "Decide now"
+      ]
+    },
+    {
+      "el": "Other states: it did not finish in its time, so the request is a person's",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-overdue.operator"
+      ],
+      "shows": [
+        "It did not finish in its time",
+        "the request is yours now"
+      ],
+      "reason": "said from 15 minutes past its own end, by Valkey's clock, on every page alike"
+    },
+    {
+      "el": "Until it is done Answer is not the page's main button",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-voting.operator"
+      ],
+      "shows": [
+        "<a class=\"btn btn--sm\" href=\"/tasks/github%3Aacme%2Fapi%23131\">"
+      ]
+    },
+    {
+      "el": "A person took it over",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-taken.operator"
+      ],
+      "shows": [
+        "Its job is stopping, and the votes it has stay as advice."
+      ]
+    },
+    {
+      "el": "A member flagged it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-flagged.operator"
+      ],
+      "shows": [
+        "The vote stopped there, and the request came to you marked."
+      ]
+    },
+    {
+      "el": "It is always a person's, so no member was asked",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-persons.operator"
+      ],
+      "shows": [
+        "Always a person&#39;s",
+        "what a person settled only a person changes"
+      ],
+      "reason": "the other of the two, how its task ends, says so in the same tile (console-council.test.mjs)"
+    },
+    {
+      "el": "Too little context",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-thin.operator"
+      ],
+      "shows": [
+        "2 earlier decisions of the 5 it needs",
+        "Write decision notes"
+      ],
+      "reason": "it opens the council in the project's Settings (#1242)"
+    },
+    {
+      "el": "Its kind could not be said",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-no-class.operator"
+      ],
+      "shows": [
+        "the decision model its council names is none this worker can ask",
+        "Choose a decision model"
+      ]
+    },
+    {
+      "el": "A roadmap's request is of its own kind, named by its task or as the roadmap's goals, and decided on the project's Roadmap tab",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-why",
+      "source": "admin/src/console/panels/council.mjs#councilWhy",
+      "golden": [
+        "panels/council-roadmap.operator"
+      ],
+      "shows": [
+        "a change of the roadmap; api&#39;s council may decide those"
+      ],
+      "reason": "the tab's own line is RoadmapPage's, panels/roadmap-council.operator"
+    },
+    {
+      "el": "A roadmap's new goals are about no item",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-knew",
+      "source": "admin/src/console/panels/council.mjs#councilRead",
+      "golden": [
+        "panels/council-roadmap-goals.operator"
+      ],
+      "shows": [
+        "as they are beside the new ones, read as data"
+      ]
+    },
+    {
+      "el": "It did not run",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-capped.operator"
+      ],
+      "shows": [
+        "nothing was spent"
+      ]
+    },
+    {
+      "el": "It failed",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-failed.operator"
+      ],
+      "shows": [
+        "A model gave no answer within 5 minutes."
+      ]
+    },
+    {
+      "el": "In decide mode: it settled it, with the run that went on",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-settled.operator",
+        "panels/council-settled.viewer"
+      ],
+      "shows": [
+        "It settled it",
+        "Nobody was asked: the run went on at"
+      ]
+    },
+    {
+      "el": "In decide mode: a person said no to it, in which way",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/council-part.mjs#saidNoText",
+      "golden": [
+        "panels/council-said-no.operator"
+      ],
+      "shows": [
+        "A person said no to it",
+        "they stopped its run"
+      ]
+    },
+    {
+      "el": "In decide mode: its stop was not confirmed",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council-unconfirmed.operator"
+      ],
+      "shows": [
+        "Its stop was not confirmed",
+        "It is told again every minute until it has ended."
+      ]
+    },
+    {
+      "el": "In decide mode: it would have settled it and did not, with what moved",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/council-part.mjs#keptText",
+      "golden": [
+        "panels/council-kept.operator"
+      ],
+      "shows": [
+        "It would have settled it, and did not",
+        "a council does not try again"
+      ],
+      "reason": "each reason the worker records has its own words; the card draws one"
+    },
+    {
+      "el": "What each said the request is, folded under the votes: closed words and counts",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-votes",
+      "source": "admin/src/console/panels/council.mjs#councilSaid",
+      "golden": [
+        "panels/council.operator",
+        "panels/council.viewer"
+      ],
+      "shows": [
+        "What each said the request is, before any vote",
+        "What it asks to allow"
+      ]
+    },
+    {
+      "el": "In the list, one it settled by itself says so, and whether a person said no",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-list",
+      "source": "admin/src/console/panels/council.mjs#councilList",
+      "golden": [
+        "panels/council-list-decides.operator"
+      ],
+      "shows": [
+        "Settled as",
+        "nobody was asked"
+      ]
+    },
+    {
+      "el": "Latest councils: the project's latest, newest first: what each came to, what a person then chose and what it cost",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wcoc-list",
+      "source": "admin/src/console/panels/council.mjs#councilList",
+      "golden": [
+        "panels/council-list.operator"
+      ],
+      "shows": [
+        "Would choose",
+        "the same",
+        "it expired"
+      ]
+    },
+    {
+      "el": "The council run, its members' votes and the count",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wcoc-votes",
+      "source": "admin/src/council-view.mjs#makeCouncilReads",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "Round 2"
+      ]
+    },
+    {
+      "el": "The request's fields (#1238)",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wcoc-out",
+      "source": "admin/src/console/panels/council.mjs#councilOut",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "Per API key"
+      ],
+      "reason": "as the council was asked, from its own private half: the request may have moved since"
+    },
+    {
+      "el": "The project's standing answers, earlier decisions and decision notes",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wcoc-knew",
+      "source": "admin/src/console/panels/council.mjs#councilRead",
+      "golden": [
+        "panels/council.operator"
+      ],
+      "shows": [
+        "14 standing answers",
+        "Keep API behaviour stable and documented."
+      ]
+    },
+    {
+      "el": "The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "the card's sample data; the goldens draw the same council through the worker's own store and count"
+    }
+  ]
+}

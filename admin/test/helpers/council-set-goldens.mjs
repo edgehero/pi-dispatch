@@ -3,7 +3,7 @@ import { CONVENTION, COUNCIL_NOW, DECIDING, drawCouncil, ended, LET_GO_ON, opene
 import { drawSet, SET } from "./question-set-goldens.mjs";
 import { TASKS_NOW } from "./task-goldens.mjs";
 
-// A council of a set of questions (issues #1241 and #1566, the WorkCouncil and WorkQuestions cards): the card's three questions on api#131, voted on one by one,
+// A council of a set of questions (issues #1241 and #1566, the WorkCouncilCalm and WorkQuestions cards): the card's three questions on api#131, voted on one by one,
 // on the council's own page and beside each question where a person answers them. Each record is counted by the worker's own rules, as in `council-goldens.mjs`.
 
 const MEMBERS = [0, 1, 2];

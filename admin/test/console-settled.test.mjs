@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { makeWorkStore } from "../../worker/src/work-record.mjs";
 import { projectOfItem } from "../src/console/project-keep.mjs";
-import { PROJECT_SETTLED_WORDS } from "../src/console/panels/project-settings.mjs";
+import { PROJECT_SECTION_WORDS } from "../src/console/panels/project-sections.mjs";
 import { TASK_PAGE_WORDS } from "../src/console/panels/task.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM, drawProject } from "./helpers/settled-goldens.mjs";
 import { QUESTION_SET_DRAW, SET, drawSet } from "./helpers/question-set-goldens.mjs";
@@ -93,13 +93,13 @@ test("the box that keeps the answers for the whole project is on Submit and on a
 });
 
 test("a project's Settings list what is kept for all its tasks, with the task each came from and a button; a viewer reads how many, and an agent nothing", async () => {
-  const card = (page) => part(page, "p-wps-settled");
+  const card = (page) => part(page, "p-wpsc-kept-open");
   const html = card(await SETTLED_DRAW["project-settled.operator"]());
-  assert.match(text(html), /^Settled for the whole project 3 answers Later runs and reviews of every task here work by these answers\./);
+  assert.match(text(html), /^What pi does not ask again 3 answers What does the export limit count\?/);
   const rows = [...html.matchAll(/<li>([^]*?)<\/li>/g)].map((m) => m[1]);
   assert.deepEqual(rows.map((r) => [/data-action="([^"]+)"/.exec(r)[1], /name="project" value="([^"]+)"/.exec(r)[1], /name="id" value="([^"]+)"/.exec(r)[1], /href="\/tasks\/([^"]+)"/.exec(r)[1]]), [PROJECT_SETTLED[1], PROJECT_SETTLED[2], PROJECT_SETTLED[0]].map((e) => ["settled-project-drop", "billing", e.id, encodeURIComponent(e.item)]));
-  assert.equal(text(card(await SETTLED_DRAW["project-settled.viewer"]())), `Settled for the whole project 3 answers ${PROJECT_SETTLED_WORDS.viewer}`);
-  assert.match(text(card(await SETTLED_DRAW["project-settled-none.operator"]())), /None yet\./);
+  assert.equal(text(card(await SETTLED_DRAW["project-settled.viewer"]())), `${PROJECT_SECTION_WORDS.kept} 3 answers ${PROJECT_SECTION_WORDS.keptViewer}`);
+  assert.match(text(card(await SETTLED_DRAW["project-settled-none.operator"]())), /Nothing yet\./);
   assert.match(text(card(await SETTLED_DRAW["project-settled-unread.operator"]())), /could not be read/);
   assert.doesNotMatch(card(await drawProject({ settled: PROJECT_SETTLED }, { readOnly: true })), /data-action/);
   const hostile = "<img src=x onerror=1>";

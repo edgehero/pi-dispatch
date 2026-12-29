@@ -272,10 +272,10 @@ test("a project's page, the Secrets bundle row and the settings card: does not e
   assert.ok(!gone.words.includes("could not be read") && !gone.words.includes("does not load"));
   const unreadable = await project({ projects: "unreadable" });
   assert.deepEqual([unreadable.state, unreadable.problem], ["unreadable", "The projects file could not be read. Run pi-dispatch doctor for the reason."]);
-  assert.ok(unreadable.words.includes("The projects file could not be read.") && unreadable.words.includes("Project configuration could not be read.") && !unreadable.words.includes("does not load"));
+  assert.ok(unreadable.words.includes("Project unavailable The projects file could not be read.") && !unreadable.words.includes("does not load"));
   const invalid = await project({ projects: "invalid" });
   assert.deepEqual([invalid.state, invalid.problem], ["unreadable", "The projects file does not load. Run pi-dispatch doctor for the reason."]);
-  assert.ok(invalid.words.includes("The projects file does not load.") && invalid.words.includes("Project configuration does not load."), invalid.words.slice(0, 400));
+  assert.ok(invalid.words.includes("Project unavailable The projects file does not load."), invalid.words.slice(0, 400));
   assert.ok(!invalid.words.includes("could not be read"), "one word for the case, on the whole page");
 
   // Secrets: under a bundle's project that could not be looked up, why.
@@ -488,17 +488,19 @@ test("one word per case wherever a page words a file: Models, a project's page, 
     assert.ok(absent.data.models.state === "ready" && !Object.hasOwn(absent.data.models, "configProblem") && !/so the models are not known/.test(absent.words), `${file} absent`);
   }
   // A project's page: the secret bundle, the triggers that ran here and the check of a change. "Could not be loaded" said all three.
+  // Each on the page of the project that draws it (issue #1709), read as one here.
+  const pagesOf = async (make, names = ["project", "project-secrets", "project-runs", "project-repositories", "project-money"]) => ({ words: (await Promise.all(names.map(async (name) => (await drawn(name, "id=web", make(), "operator")).words))).join(" ") });
   for (const state of ["invalid", "unreadable"]) {
-    const got = await drawn("project", "id=web", on({ triggers: state }), "operator");
+    const got = await pagesOf(() => on({ triggers: state }));
     for (const tail of ["so whether this project has a secret bundle is unknown.", "so which triggers ran here is unknown.", "so this project's change cannot be checked."]) {
       assert.ok(got.words.includes(`The triggers file ${WORD[state]}, ${tail}`) && !got.words.includes(`The triggers file ${OTHER[state]}, ${tail}`), `${state}: ${tail}`);
     }
     assert.ok(!got.words.includes("could not be loaded") && !got.words.includes("The triggers file does not exist"), state);
   }
-  const noFile = await drawn("project", "id=web", on({ triggers: "absent" }), "operator");
+  const noFile = await pagesOf(() => on({ triggers: "absent" }));
   assert.ok(noFile.words.includes("The triggers file does not exist, so no secret bundle is bound to this project.") && noFile.words.includes("The triggers file does not exist, so no run here is attributed to a trigger."));
   assert.ok(!/The triggers file (?:could not be read|does not load|could not be loaded)/.test(noFile.words) && !noFile.words.includes("is unknown"), "absent is said as absent, and nothing is unknown of it");
-  const read = await drawn("project", "id=web", on({}), "operator");
+  const read = await pagesOf(() => on({}));
   assert.ok(!/The triggers file (?:could not be read|does not load|does not exist|could not be loaded)/.test(read.words), "a file that was read is not worded at all");
   // The Caps card (the System page's since #1356), with the pill: an overlay that was read and is refused is not a read
   // that failed.
@@ -524,14 +526,14 @@ test("one word per case wherever a page words a file: Models, a project's page, 
   assert.equal(dataUnread({ page: "parked", answerer: { state: "ok" }, snapshot: { parked: [], work: { read: "whole" } }, parkedChecks: { "gh-1": { refusal: "the triggers file could not be read (EACCES); nothing was queued", unread: true } } }), true);
   assert.equal(dataUnread({ page: "parked", answerer: { state: "ok" }, snapshot: { parked: [], work: { read: "whole" } }, parkedChecks: { "gh-1": { refusal: "the triggers file does not load (x); nothing was queued" } } }), false);
   // A project's page: the scoped-limits file and the envelope file, each in the word of its case.
-  const projectWith = async (set) => { const deps = on({}); set(deps.paths, deps.paths.triggersPath.slice(0, deps.paths.triggersPath.lastIndexOf("/"))); return (await drawn("project", "id=web", deps, "operator")).words; };
+  const projectWith = async (set) => { const deps = on({}); set(deps.paths, deps.paths.triggersPath.slice(0, deps.paths.triggersPath.lastIndexOf("/"))); return (await pagesOf(() => deps, ["project-money"])).words; };
   const { writeFileSync: write, chmodSync: chmod } = await import("node:fs");
   const limits = (how) => projectWith((paths, dir) => { paths.scopedLimitsPath = `${dir}/scoped-limits.json`; if (how !== "absent") write(paths.scopedLimitsPath, how === "invalid" ? "{ not json" : JSON.stringify({ version: 1, limits: [{ scope: "acme/web", day: 10 }] })); if (how === "unreadable") chmod(paths.scopedLimitsPath, 0o000); });
   assert.ok((await limits("invalid")).includes("The scoped-limits file does not load.") && !(await limits("invalid")).includes("The scoped-limits file could not be read."));
   assert.ok((await limits("unreadable")).includes("The scoped-limits file could not be read."));
   for (const how of ["absent", "read"]) assert.ok(!/The scoped-limits file (?:does not load|could not be read|does not exist)\./.test(await limits(how)), how);
   const envelope = (how) => projectWith((paths, dir) => { paths.envelopeFile = `${dir}/envelope.json`; if (how !== "absent") write(paths.envelopeFile, "{ not json"); });
-  assert.ok((await envelope("absent")).includes("The envelope file does not exist. Run pi-dispatch doctor for the reason.") && (await envelope("absent")).includes("not known: the envelope file does not exist"));
+  assert.ok((await envelope("absent")).includes("The envelope file does not exist. Run pi-dispatch doctor for the reason.") && (await envelope("absent")).includes("Its share not known"));
   assert.ok((await envelope("invalid")).includes("The envelope file does not load. Run pi-dispatch doctor for the reason.") && !(await envelope("invalid")).includes("could not be read. Run pi-dispatch doctor"));
   assert.equal(answer({}), "the triggers file has no github comment trigger, so the receiver would not route a reply either");
 });

@@ -119,6 +119,14 @@ export const PAGE_PATHS = Object.freeze({
   "project-views": "/projects/:id/views",
   council: "/projects/:id/council",
   project: "/projects/:id/settings",
+  // Issue #1709: a project's Settings open as one page, and each group of them has an address of its own (PROJECT_SECTIONS).
+  "project-council": "/projects/:id/settings/council",
+  "project-answers": "/projects/:id/settings/answers",
+  "project-health": "/projects/:id/settings/health",
+  "project-money": "/projects/:id/settings/money",
+  "project-kinds": "/projects/:id/settings/kinds",
+  "project-secrets": "/projects/:id/settings/secrets",
+  "project-repositories": "/projects/:id/settings/repositories",
   automation: "/automation",
   config: "/settings",
   secrets: "/settings/secrets",
@@ -142,7 +150,12 @@ export const PAGE_PATHS = Object.freeze({
  * written into it (`BECAUSE_RUN_PATH_SOURCE`) rather than a prefix: since issue #1259 they live under Settings,
  * Automation and Projects.
  */
-export const BECAUSE_RUN_PAGES = Object.freeze(["config", "settings-defaults", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-add", "secrets", "connections", "updates", "project"]);
+export const BECAUSE_RUN_PAGES = Object.freeze(["config", "settings-defaults", "trigger", "trigger-tasks", "trigger-edit", "trigger-merging", "trigger-history", "trigger-add", "secrets", "connections", "updates", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories"]);
+
+/** Issue #1709: the sections of a project's Settings, in the order its list and the Settings page draw them: `[page, label]`. */
+export const PROJECT_SECTIONS = Object.freeze([["project-council", "Council"], ["project-answers", "Answers"], ["project-health", "Health targets"], ["project-money", "Money and size"], ["project-kinds", "Kinds of work"], ["project-secrets", "Secrets and network"], ["project-repositories", "Repositories"]].map((row) => Object.freeze(row)));
+/** A project's Settings and its sections: the pages that read and draw one project's own configuration. */
+export const PROJECT_SETTINGS_PAGES = Object.freeze(["project", ...PROJECT_SECTIONS.map(([page]) => page)]);
 
 /** What a page's path parameter shows beyond its value: a trigger's row number is its index plus one. */
 const PATH_OFFSETS = Object.freeze({ trigger: 1, "trigger-tasks": 1, "trigger-edit": 1, "trigger-merging": 1, "trigger-history": 1 });
@@ -355,6 +368,8 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
   "p-wt-settled": "task-settled", "p-wt-props": "task-facts", "p-wt-parts": "p-wkc-ask", "p-wt-journey": "p-wkc-ask",
+  // Issue #1709: a council's run leads with what came of it, and what stood in panels of their own stands behind the link of one of these.
+  "p-wco-states": "p-wcoc-out", "p-wco-request": "p-wcoc-out", "p-wco-head": "p-wcoc-out", "p-wco-votes": "p-wcoc-votes", "p-wco-count": "p-wcoc-why", "p-wco-knew": "p-wcoc-knew", "p-wco-records": "p-wcoc-rest", "p-wco-run": "p-wcoc-rest", "p-wco-list": "p-wcoc-list",
   "p-roadmap-state": "p-wrc-road",
   "p-roadmap-lanes": "p-wrc-road",
   "p-roadmap-plan": "p-wrm-plan",
@@ -384,23 +399,6 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-list-lanes": "p-wl-board",
   "p-list-about": "p-wl-board",
   "p-list-changes": "p-wl-changed",
-  // Issue #1363: a project's Settings' cards of #751, #800, #1242, #1309 and #1568. What it spent and its newest runs stand on its Overview:
-  // its Settings has its share of the budget and its last 24 hours.
-  "p-proj-spend": "p-wps-alloc",
-  "p-proj-runs": "p-wps-runs",
-  "p-proj-size": "p-wps-size",
-  "p-proj-council": "p-wps-council",
-  "p-proj-loads": "p-wps-loads",
-  "p-proj-members": "p-wps-members",
-  "p-proj-sizing": "p-wps-size",
-  "p-proj-recent": "p-wps-runs",
-  "p-proj-defaults": "p-wps-defaults",
-  "p-proj-settled": "p-wps-settled",
-  "p-proj-alloc": "p-wps-alloc",
-  "p-proj-limits": "p-wps-limits",
-  "p-proj-bundle": "p-wps-bundle",
-  "p-proj-triggers": "p-wps-runs",
-  "p-proj-delete": "p-wps-delete",
   // Issue #1360: the System holding page's cards. Fleet draws a `p-active` of its own, where a link to it stays as it is.
   "p-waiting": "p-ws-line",
   "p-waitlists": "p-ws-line",
@@ -586,6 +584,23 @@ export const OLD_SPEND_ANCHORS = Object.freeze({
   "p-bk-runs": "p-wsv-breakdown",
   "p-bk-plans": "p-wsv-breakdown",
   "p-bk-top": "p-wsv-breakdown",
+});
+
+/**
+ * Issue #1709: the panels of a project's Settings while they stood on its one page, by the page that has each now. The page's path holds
+ * the project, so no exact address can stand for it: the page's script takes the project from the address it is on (`script.mjs`). The ids
+ * of the page before that (`p-proj-*`, #751) stand beside them.
+ */
+export const OLD_PROJECT_ANCHORS = Object.freeze({
+  "p-wps-council": ["project-council", "p-wpcc-mode"], "p-proj-council": ["project-council", "p-wpcc-mode"],
+  "p-wps-health": ["project-health", "p-wpsc-health"], "p-wps-kinds": ["project-kinds", "p-wpsc-kinds"],
+  "p-wps-size": ["project-money", "p-wpsc-money"], "p-proj-size": ["project-money", "p-wpsc-money"], "p-proj-sizing": ["project-money", "p-wpsc-money"],
+  "p-wps-alloc": ["project-money", "p-wpsc-money"], "p-proj-alloc": ["project-money", "p-wpsc-money"], "p-wps-limits": ["project-money", "p-wpsc-money"], "p-proj-limits": ["project-money", "p-wpsc-money"], "p-wlg-set": ["project-money", "p-wlg-set"],
+  "p-wps-defaults": ["project", "p-wpsc-may"], "p-proj-defaults": ["project", "p-wpsc-may"], "p-proj-spend": ["project", "p-wpsc-spend"], "p-wps-settled": ["project-answers", "p-wpsc-kept-open"], "p-proj-settled": ["project-answers", "p-wpsc-kept-open"],
+  "p-wps-network": ["project-secrets", "p-wpsc-secret"], "p-wps-bundle": ["project-secrets", "p-wpsc-secret"], "p-proj-bundle": ["project-secrets", "p-wpsc-secret"],
+  "p-wps-members": ["project-repositories", "p-wpsc-repos"], "p-proj-members": ["project-repositories", "p-wpsc-repos"], "p-wps-delete": ["project-repositories", "p-wpsc-repos"], "p-proj-delete": ["project-repositories", "p-wpsc-repos"],
+  "p-wps-loads": ["project-runs", "p-wps-loads"], "p-proj-loads": ["project-runs", "p-wps-loads"],
+  "p-wps-runs": ["project-runs", "p-wps-runs"], "p-proj-runs": ["project-runs", "p-wps-runs"], "p-proj-recent": ["project-runs", "p-wps-runs"], "p-proj-triggers": ["project-runs", "p-wps-runs"],
 });
 
 /** What an old Flows map address keeps on its way to the map (issue #1359): the map page's own parameters. */

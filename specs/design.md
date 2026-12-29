@@ -20977,6 +20977,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`REST_TITLE`), each with its value now, and `story` what happened, in order; `goals-draw.mjs` `goalRow` is a goal as a line. A line or a
     way that opens nothing for its reader has no arrow, and says why. The section's phone layout starts at 988 px where the rest of bundle.css
     has 760: that width is a page's (`shellMedia`'s), and up to there the sidebar leaves a page no more room than a phone has.
+  - **A project's Settings is a page a question (2026-12-28, #1709).** What a person changes most stands on the opening page and every other part is a line with how it
+    stands, so a section is an address of its own that reads the project and what only it draws (`panels/project-sections.mjs`), and not a fold: a fold is read and drawn whether anybody opens it, has no
+    address to send, and made the page 4,000 px long. The council's form is the exception that proves the measure: its members and its limits are folds of one page, since they are one form
+    with one preview, and two pages would be two halves of a change. A link by an old panel's anchor may now lead to another page, so the table the page's script reads (`OLD_PROJECT_ANCHORS`)
+    says the page as well as the panel; the server never sees a fragment. REJECTED: one page with tabs drawn by the script, which shows nothing without it. A switch that only takes something from pi
+    is confirmed by the page (`atOnceWhenOff` in `actions.mjs`, over the plan the server made, never over the body that asked); the model relay's is not one, since its off is the wider side.
   - **The one shell (AMENDED 2026-12-11, #1356, part of #1352).** Every page is drawn in the WorkShell card's frame
     (`shell.mjs` `shellHtml`; the two bullets above describe the pill bar as it was): a sidebar (`sections.mjs`
     `SIDEBAR`: Work, then System, each item a section of #1259 lighting where the page stands, Tasks carrying the Parked
@@ -27814,7 +27820,7 @@ read the row as invalid).
   project's cards do (#1242). Beside the dock the page keeps the window less 724 px, so the main column kept the window
   less 1,210: 230 px at 1,440, where a resident's page drew its questions a few words to a line and some 30,000 px tall.
   From 1,700 px it keeps 490, the width a resident page's tables were measured for (`residents-css.mjs`). A layout
-  that sets columns of its own at these widths (`OWN_COLUMNS`: a project's, the one left since #1366) is left as it is, by
+  that sets columns of its own at these widths (`OWN_COLUMNS`: a project's, the last one, until #1709 took it out) is left as it is, by
   name, and a test ties it to its own column rule; setup's and config's classes
   set none there, so those pages stack. Rejected: a pattern on the class (`-layout`), which left setup, config and the
   trigger pages squeezed; a side column that shrinks, which squeezes the cards drawn for 470 px instead; and a rule for
@@ -30104,5 +30110,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1683, #1687, shared model pools) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "Shared pools": one place where a name becomes models, what a change does to a job by its stage, the draw id of a review, and the console's one planner. |
 | 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px; the phone's tab bar has Goals and a Menu. |
 | 2026-12-28 (#1706, a preview's words) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A preview's words are one table": an entry an action, what the composer adds by itself, and the rest under Every detail. |
+| 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A project's Settings is a page a question": why a section is an address and not a fold, why the council's form is one page, where an old anchor may lead, and which switches apply at once. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`DES-OPERATOR-CONSOLE` AMENDED**: Home REWRITTEN, Tasks, Needs you, A task's page and The Needs you item AMENDED: what stays on Home and why, one list instead of a lane and a table, a request with nothing folded, a search the server answers, and where time worked, what pi read and a passed request come from. |
 | 2026-12-28 (#1706, where a draft's words are read) | **`DES-ANSWERER-REPLIES-THROUGH-THE-PARKED-ANSWER-PLAN` AMENDED**: an operator reads a drafted answer on the question's task and in the open request of Needs you, and no list holds it. |

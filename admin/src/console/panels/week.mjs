@@ -158,7 +158,7 @@ export function weekPanel(view) {
   if (w.state === "unread") return card(say(WEEK_WORDS.unread));
   const sub = `${w.project}, ${span(w.week)}`;
   if (w.state !== "ready") return card(html`${projectsOf(view, w)}${say(w.state === "newer" ? WEEK_WORDS.newer : WEEK_WORDS.none)}`, sub, weekEnd(view, w));
-  const settings = html`<a class="link" href="${hrefOf("project", { id: w.project })}#p-wps-kinds">${w.project}'s settings</a>`;
+  const settings = html`<a class="link" href="${hrefOf("project-kinds", { id: w.project })}">${w.project}'s settings</a>`;
   const none = w.finished.none;
   const why = [...w.why.map((word, i) => note(`${i === 0 ? "At least, since" : "And since"} ${WEEK_WHY[word]}.`)), w.days.length === 0 ? null : note(`Missing, whole or in part: ${w.days.map(dayText).join(", ")}.`)];
   const sorted = none === 0 ? null : html`${w.unsorted ? WEEK_WORDS.unsorted : `${plural(none, "task")} ${none === 1 ? "fits" : "fit"} no rule, so ${none === 1 ? "it is" : "they are"} not sorted and never product.`} Say what a label means in ${settings}.`;
