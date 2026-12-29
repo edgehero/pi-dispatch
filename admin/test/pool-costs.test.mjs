@@ -136,10 +136,10 @@ test("issue #1457: Spend and Home never add paid dollars and plan list prices in
   assert.match(todayText, /On plans, at list price \$40\.00/);
   assert.match(eachText, /18 Dec \$1\.25, \$0\.00 held, \$40\.00 at list price on plans/);
   assert.match(howText, /claude-opus-4-6 on a plan 2 \$0\.00 \$40\.00 openai\/gpt-5 paid 1 \$1\.25/);
-  assert.match(plansText, /Claude, 5 hours 42% \/ 100%/);
-  assert.match(plansText, /Claude, week 18% \/ 100%/);
-  assert.match(plansText, /Google AI Ultra : monthly allowance available/);
-  assert.match(plansText, /ChatGPT : within limit \(reported when met\)/);
+  assert.match(plansText, /Claude read 11:59 UTC 5 hours 42% Week 18% /);
+  assert.match(plansText, /Google AI Ultra read 11:59 UTC Google gave no number, so how much is used is not known\./);
+  assert.match(plansText, /ChatGPT OpenAI gives apps no number\./);
+  assert.doesNotMatch(plansText, /has room|within limit|ChatGPT[^.]*%/, "nobody but OpenAI knows that (#1746)");
   assert.ok(!plansText.includes("$"), "a plan's own windows hold no money");
 
   // Home panel: 7 days and Today both keep Paid ($1.25) apart from On plans ($40.00 at list price) and never show $41.25.
@@ -231,10 +231,10 @@ test("issue #1457: Models shows each pool candidate's plan or key, share now whe
       },
     },
     records: [
-      { jobId: "r-today-1", endedAt: new Date(NOW - 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0 },
-      { jobId: "r-today-2", endedAt: new Date(NOW - 1_800_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0 },
-      { jobId: "r-yesterday", endedAt: new Date(NOW - 30 * 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0 },
-      { jobId: "r-today-or", endedAt: new Date(NOW - 900_000).toISOString(), provider: "openrouter", model: "openai/gpt-5", modelWhy: "random", triggerIndex: 0 },
+      { jobId: "r-today-1", endedAt: new Date(NOW - 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
+      { jobId: "r-today-2", endedAt: new Date(NOW - 1_800_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
+      { jobId: "r-yesterday", endedAt: new Date(NOW - 30 * 3_600_000).toISOString(), provider: "google-ai-ultra", model: "gemini-3.5-flash-lite", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
+      { jobId: "r-today-or", endedAt: new Date(NOW - 900_000).toISOString(), provider: "openrouter", model: "openai/gpt-5", modelWhy: "random", triggerIndex: 0, outcome: "completed" },
     ],
   });
 
@@ -244,9 +244,10 @@ test("issue #1457: Models shows each pool candidate's plan or key, share now whe
   assert.deepEqual([openrouter.planOrKey, openrouter.share, openrouter.shareNow, openrouter.stoppedBy, openrouter.drawsToday], ["OpenRouter", 20, 40, null, 1]);
 
   const panelText = plain(modelsPools({ data: { models: { ...view, state: "ready" } } }));
-  assert.match(panelText, /Model On Share Share now Now Draws, 7 days/);
+  assert.match(panelText, /Model Draws now Can it run\? Runs in 7 days/);
+  assert.doesNotMatch(panelText, /Not checked/, "a model that completed a run is never called that (#1746)");
   assert.match(panelText, /1 of 3 is left out now; the others keep their shares\./);
-  assert.match(panelText, /claude-opus-4-6 Claude 50% left out Plan needs signing in again not known 0 today/);
-  assert.match(panelText, /gemini-3\.5-flash-lite Google AI Ultra 30% 60%[^]*2 today/);
-  assert.match(panelText, /openai\/gpt-5 OpenRouter 20% 40%[^]*1 today/);
+  assert.match(panelText, /claude-opus-4-6 Claude left out you gave it 50% Plan needs signing in again not known 0 today/);
+  assert.match(panelText, /gemini-3\.5-flash-lite Google AI Ultra 60% you gave it 30% Worked 30m ago [^]*2 today/);
+  assert.match(panelText, /openai\/gpt-5 OpenRouter 40% you gave it 20% Worked 15m ago [^]*1 today/);
 });

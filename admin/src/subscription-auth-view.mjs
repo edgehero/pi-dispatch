@@ -1,15 +1,16 @@
 /** Closed subscription DTO (#781). Credential documents and provider payloads never cross this boundary. */
 import { notionalConnection } from "@edgehero/pi-dispatch/reserve-estimate";
+import { limitName } from "@edgehero/pi-dispatch/subscription-quota";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 export const SUBSCRIPTION_ADAPTERS = Object.freeze({
   "openai-chatgpt": Object.freeze({ provider: "openai", package: null, version: null, community: false, usage: false }),
   "pi-anthropic-oauth@0.3.6": Object.freeze({ provider: "anthropic", package: "pi-anthropic-oauth", version: "0.3.6", community: true, usage: true }),
   "pi-anthropic-oauth@0.3.11": Object.freeze({ provider: "anthropic", package: "pi-anthropic-oauth", version: "0.3.11", community: true, usage: true }),
   "@gotgenes/pi-anthropic-auth@3.4.3": Object.freeze({ provider: "anthropic", package: "@gotgenes/pi-anthropic-auth", version: "3.4.3", community: true, usage: true }),
-  // Issue #1397: pi's own Google AI Ultra plan sign-in; Google publishes no usage read for the plan.
-  "google-ai-ultra": Object.freeze({ provider: "google-ai-ultra", package: null, version: null, community: false, usage: false }),
+  // Issue #1397: pi's own Google AI Ultra plan sign-in. Its usage read is only shown (issue #1746).
+  "google-ai-ultra": Object.freeze({ provider: "google-ai-ultra", package: null, version: null, community: false, usage: true }),
 });
-export const SUBSCRIPTION_VIEW_LIMITS = Object.freeze({ windows: 64, connections: 128, freshMs: 300_000, maxInstant: 253_402_300_799_999 });
+export const SUBSCRIPTION_VIEW_LIMITS = Object.freeze({ windows: 64, connections: 128, freshMs: 300_000, awayMs: 7 * 86_400_000, maxInstant: 253_402_300_799_999 });
 const STATES = new Set(["connected", "disconnected", "reauth-required", "refresh-uncertain", "other-host", "adapter-unavailable"]);
 const COMPATIBILITY = new Set(["verified", "disabled", "unstaged", "unpinned", "conflicting", "version-mismatch", "unavailable", "unknown"]);
 const id = value => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(value) ? value : null;
@@ -36,6 +37,25 @@ function extraUsage(value) {
  * plan does not have (issue #1646).
  */
 const usageWindowsOf = provider => provider === null || subscriptionRoute(provider).quota.normalizer !== null;
+
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,79}$/;
+/** How full a plan was when it was last read (issue #1746, plan-use.mjs), rebuilt field by field, or null where its machine keeps none. */
+function useOf(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  const { reading, full } = value, observedAt = instant(reading?.observedAt), from = instant(full?.from);
+  return {
+    reading: observedAt === null ? null : {
+      observedAt,
+      windows: list(reading.windows).slice(0, 16).flatMap(row => row?.usedPercent !== null && percent(row?.usedPercent) === null || !["account", "scoped"].includes(row.scope) ? [] : [{
+        window: ["five-hour", "seven-day", "monthly", "other"].includes(row.window) ? row.window : "other", scope: row.scope, name: limitName(row.name),
+        usedPercent: row.usedPercent, resetAt: instant(row.resetAt), state: ["exhausted", "available"].includes(row.state) ? row.state : "unknown", ...(instant(row.at) === null ? {} : { at: row.at }),
+      }]),
+      models: list(reading.models).slice(0, 16).filter(row => typeof row?.id === "string" && MODEL.test(row.id) && percent(row.usedPercent) !== null).map(row => ({ id: row.id, usedPercent: row.usedPercent })),
+    },
+    failedAt: instant(value.failedAt), full: from === null ? null : { from, until: instant(full.until), to: instant(full.to) },
+    runs7d: instant(value.runs7d), runsToday: instant(value.runsToday), workedAt: instant(value.workedAt),
+  };
+}
 
 function quotaOf(value, now, provider = null) {
   const observedAt = instant(value?.observedAt);
@@ -72,6 +92,7 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("subscription view needs a valid clock");
   const rows = list(Array.isArray(value) ? value : value?.connections);
   const truncated = rows.length > SUBSCRIPTION_VIEW_LIMITS.connections;
+  const uses = new Map(Object.entries(value?.uses ?? {}).flatMap(([host, logins]) => Object.entries(logins ?? {}).map(([login, use]) => [`${host}:${login}`, use])));
   const connections = rows.slice(0, SUBSCRIPTION_VIEW_LIMITS.connections).flatMap(row => {
     const connectionId = id(row?.id);
     if (!connectionId) return [];
@@ -99,14 +120,23 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
       extraUsageCreditMicros: Number.isSafeInteger(row.extraUsageCreditMicros) && row.extraUsageCreditMicros >= 0 ? row.extraUsageCreditMicros : null,
       extraUsage: ["enabled", "disabled"].includes(row.extraUsage) ? row.extraUsage : "unknown",
       quotaWindows, quota: quotaOf(row.quota, now, provider),
+      // Issue #1746: only where a machine keeps it, so a view of older machines is what it was.
+      ...(uses.has(`${ownerHost}:${connectionId}`) || row.use ? { use: useOf(uses.get(`${ownerHost}:${connectionId}`) ?? row.use) } : {}),
       // Issue #1008: the owner host's quota reserve, a whole percent 1-99, published on a Claude connection it owns; null
       // when it publishes none (no reserve set, or a host older than the reserve, which holds nothing either way).
       reservePercent: Number.isInteger(row.reservePercent) && row.reservePercent >= 1 && row.reservePercent <= 99 ? row.reservePercent : null,
     }];
   });
+  // Issue #1746: the plans of a machine that is off now, by the last number it kept. No page says of one that it can run a job.
+  const listed = new Set(connections.map(row => `${row.ownerHost}:${row.id}`));
+  const away = [
+    ...list(value?.away).map(row => [id(row?.ownerHost), id(row?.id), row?.provider, row?.use]),
+    ...[...uses].map(([key, use]) => [id(key.slice(0, key.indexOf(":"))), id(key.slice(key.indexOf(":") + 1)), use?.provider, use]),
+  ].filter(([host, login, provider, use]) => host !== null && login !== null && SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) && !listed.has(`${host}:${login}`) && now - Math.max(use?.reading?.observedAt ?? 0, use?.workedAt ?? 0) <= SUBSCRIPTION_VIEW_LIMITS.awayMs)
+    .slice(0, 16).map(([ownerHost, login, provider, use]) => ({ id: login, provider, ownerHost, state: "unknown", use: useOf(use) }));
   const unread = value === null || value?.state === "unavailable" || value?.unread === true;
   const missing = typeof value?.missing === "boolean" ? value.missing : value?.partial !== false;
-  return { now, state: !unread && (Array.isArray(value) || value?.state === "ready" || value?.state === "partial") ? "ready" : "unknown", partial: missing || truncated || connections.length < Math.min(rows.length, SUBSCRIPTION_VIEW_LIMITS.connections), truncated: value?.truncated === true || truncated, connections, ...(unread ? { unread: true } : {}), ...(value?.silent === true && !unread ? { silent: true } : {}) };
+  return { now, state: !unread && (Array.isArray(value) || value?.state === "ready" || value?.state === "partial") ? "ready" : "unknown", partial: missing || truncated || connections.length < Math.min(rows.length, SUBSCRIPTION_VIEW_LIMITS.connections), truncated: value?.truncated === true || truncated, connections, ...(away.length > 0 ? { away } : {}), ...(unread ? { unread: true } : {}), ...(value?.silent === true && !unread ? { silent: true } : {}) };
 }
 
 /**
@@ -145,7 +175,8 @@ export async function readSubscriptionAuthView({ snapshot = null, read = null, n
   catch { return subscriptionAuthView(null, { now }); }
 }
 
-/** Repeat the same allowlist for model context; never spread a DTO supplied by a caller. */
+/** Repeat the same allowlist for model context; never spread a DTO supplied by a caller. How full a plan is and what ran on it is a person's (issue #1746). */
 export function subscriptionAuthForAgent(view) {
-  return subscriptionAuthView(view, { now: instant(view?.now) ?? 0 });
+  const { away, ...closed } = subscriptionAuthView(view, { now: instant(view?.now) ?? 0 });
+  return { ...closed, connections: closed.connections.map(({ use, ...row }) => row) };
 }

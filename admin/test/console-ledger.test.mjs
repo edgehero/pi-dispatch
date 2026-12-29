@@ -111,6 +111,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkModels: 1361,
   // Issue #1716: Spend, its three views and Change models, calm, which took the cards of #1361.
   WorkSpendCalm: 1716, WorkSpendBreakdownCalm: 1716, WorkSpendSplitCalm: 1716, WorkSpendCapacityCalm: 1716, WorkModelsEditCalm: 1716,
+  // Issue #1746: how full each plan is, one part on every page that shows one.
+  WorkPlanUse: 1746,
   // Issue #1683: Models with shared pools, the page of one, a pool on an automation, and the drawing they share.
   WorkPools: 1683, WorkPool: 1683, WorkPoolPick: 1683, WorkPoolMix: 1683,
   // Issue #1713: Runs, a run, a run at work, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes, calm, which took the cards of

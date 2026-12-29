@@ -2382,6 +2382,9 @@ const FIRST_RUN_SETUP_MS = 5000;
 /** The Assistant's state as last read, by console. */
 const ASSISTANT_STATE = new WeakMap();
 
+/** The pages that draw how full a plan is (issue #1746), so opening one asks for a new number. */
+export const PLAN_PAGES = Object.freeze(["connections", "connections-subscriptions", "models", "models-all", "models-edit", "insights"]);
+
 /**
  * Read what screen `name` shows for `query` (a `parsePageQuery` result's `query`). `deps`:
  *
@@ -2458,6 +2461,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #737: the deployment the console serves, by its folder's last part (`cli.mjs`'s `pageDeps.deployment`), for
   // the first run's checklist; null where the caller passes none.
   const data = { page: name, now, env: forgeEnvOf(deps.env), deployment: deps.deployment ?? null };
+  // Issue #1746: a person opens a page with a plan's bar on it. The key says no more than that, the machine that keeps the login reads at most once in
+  // five minutes, and a Valkey that does not answer costs this page nothing. An agent's read and the chat's are nobody looking.
+  if (PLAN_PAGES.includes(name) && who?.role !== "agent" && who?.chat !== true && typeof deps.planLook === "function") Promise.resolve().then(() => deps.planLook()).catch(() => {});
   // This load's deadline, and the ways a read runs under it (see above). `cut` marks the load; `within` is the
   // deadline's, remembering whether it handed out less than a read's own bound, which with a deadline that has passed
   // by the time that read's view returns says the view was cut too.

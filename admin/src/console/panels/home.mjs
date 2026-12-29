@@ -32,7 +32,8 @@ import { HOME_LANES, ptagHtml, wfCard } from "./frame.mjs";
 import { NEEDS_WORDS_OF_PAGE, askFirst, askNext, decisionNotes, decisionsMissing, goalsHeldIds, queueOf } from "./needs.mjs";
 import { PINS_UNREAD_TEXT, pinStays, pinnedBy, subjectOf } from "./pins.mjs";
 import { asksSuggestion } from "./runs.mjs";
-import { planWindowSummary } from "../../pool-cost-words.mjs";
+import { planShort, planTone } from "./plan-use.mjs";
+import { planWatchLines } from "./plan-watch.mjs";
 import { suggestionLead } from "./dispatcher-starts.mjs";
 
 const capital = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
@@ -99,7 +100,7 @@ function homePanel(title, render) {
 export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const block = s.work ?? null;
   const mains = homeMainLine(mainFactsOf(view), { now: view.now, viewer: view.role !== "operator", projectOf: (r) => (Array.isArray(s.projects?.projects) ? s.projects.projects : []).find((p) => mainRowsFor({ rows: [r] }, p?.members).length > 0)?.id ?? null });
-  const wrong = html`${mains}${homeHealthLine(view.data?.healthByProject, view.now)}${faultOverLines(view)}`;
+  const wrong = html`${mains}${homeHealthLine(view.data?.healthByProject, view.now)}${s.subscriptionAuth ? planWatchLines(view) : null}${faultOverLines(view)}`;
   const frame = (body) => html`<div class="wf-card fl" role="region" aria-label="${HOME_WORDS.flowTitle}">${body}${wrong}</div>`;
   // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
   if (block === null) return String(wrong) === "" ? html`` : frame(null);
@@ -264,13 +265,16 @@ export function homePins(view) {
 const DAY_NAMES = Object.freeze(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
 const dayName = (date) => DAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()] ?? date;
 
-/** How many logins the line of the plans names before it only counts the rest. */
+/** How many plans the line names before it only counts the rest. */
 const HOME_LOGINS = 4;
-/** The "On plans" line of the limits on System (issue #1457): plan windows and list price, never added to Paid. */
+/**
+ * The "On plans" line of the limits on System (issue #1457): list price, never added to Paid, and each plan that asks for a look (issue #1746): from
+ * 80% used, full or signed out. A plan with room is not here, and Models has every one.
+ */
 export function homePlansLine(s, view, notionalMicros) {
   const all = s?.subscriptionAuth ? loginsOf(view) : null;
-  const logins = all === null ? [] : loginsDrawn(all), shown = logins.length > HOME_LOGINS + 1 ? logins.slice(0, HOME_LOGINS) : logins;
-  const planParts = [...shown.map((c) => `${planOf(all, c)}: ${planWindowSummary(c)}`), ...(shown.length < logins.length ? [`${logins.length - shown.length} more logins on Models`] : [])];
+  const logins = all === null ? [] : loginsDrawn(all).filter((c) => planTone(c, all.now) !== null), shown = logins.length > HOME_LOGINS + 1 ? logins.slice(0, HOME_LOGINS) : logins;
+  const planParts = [...shown.map((c) => `${planOf(all, c)}: ${planShort(c, all.now)}`), ...(shown.length < logins.length ? [`${logins.length - shown.length} more logins on Models`] : [])];
   const listPart = Number.isSafeInteger(notionalMicros) && notionalMicros > 0 ? `${usd2(notionalMicros, { spent: true })} at list price, not billed` : null;
   if (planParts.length === 0 && listPart === null) return null;
   const text = [...planParts, ...(listPart ? [listPart] : [])].join(" · ");

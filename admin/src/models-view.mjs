@@ -20,7 +20,7 @@ import { readModelCooldowns } from "@edgehero/pi-dispatch/model-cooldowns";
 import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { modelProposalOf } from "@edgehero/pi-dispatch/model-proposal-protocol";
-import { CANNOT_RUN_STATES, keyReadOf, paidResultOf, poolCheckLine, poolRowDigest, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
+import { CANNOT_RUN_STATES, keyReadOf, lastRunOn, lastRunsOf, paidResultOf, poolCheckLine, poolRowDigest, POOL_CHECK_STATES } from "@edgehero/pi-dispatch/model-pool-checks";
 import { limitRefusal } from "@edgehero/pi-dispatch/canary-instructions";
 import { apiKeyVariable, declaredKeyName } from "@edgehero/pi-dispatch/provider-key";
 import { providerKeyNames } from "@edgehero/pi-dispatch/provider-key-names";
@@ -224,13 +224,17 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
   // The newest paid check of each row's candidate (its record's `modelPoolCheck`), for the row as it is now: a result of
   // a row that changed since says nothing of this one.
   const paidChecks = newestPaidChecks(Array.isArray(records) ? records : [], now);
-  const poolCheckOf = (entry, ref, index, authored = entry) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid: paidChecks.get(`${index}\n${ref}\n${poolRowDigest(authored)}`) ?? null });
+  // Issue #1746: the newest run of each model is its check, and costs nothing. A run on a key is none of a plan, nor the other way round.
+  const lastRuns = lastRunsOf(readableRecords(Array.isArray(records) ? records : []).records, { now });
+  const poolCheckOf = (entry, ref, index, authored = entry) => poolCheck({ entry, ref, deployment, forwardEnv, keyReads, ran: lastRunOn(lastRuns, ref, payersOf(entry, splitModelEntry(ref).provider)), paid: paidChecks.get(`${index}\n${ref}\n${poolRowDigest(authored)}`) ?? null });
   // Issue #1457: subscription connections as published on hosts, so each pool candidate knows its plan or key and
   // whether its plan stops it now (needs signing in again, window exhausted, reserve reached), and today's UTC draws.
   const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
   const rawConnections = Array.isArray(snapshot?.subscriptionAuth?.connections) ? snapshot.subscriptionAuth.connections : [];
   // Issue #1605: by the logins the automation's own jobs run on, which need not be a provider's default.
   const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment }, provider));
+  // Whose runs speak for a candidate: the logins its automation's jobs run on, its key where there is none, and any where the logins were not read.
+  const payersOf = (entry, provider) => { if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return []; const work = loginsFor(entry, provider); return work === null || (work.unsure && work.logins.length === 0) ? null : [...work.logins.map((at) => at.id), ...work.lost]; };
   const todayUtcStart = now - (now % DAY);
   const { records: historyRecords, newerSkipped } = readableRecords(Array.isArray(records) ? records : []);
   const ordered = historyRecords.filter(record => runId(record?.jobId) && Number.isFinite(atOf(record)) && atOf(record) <= now).sort((a, b) => atOf(b) - atOf(a));
@@ -415,7 +419,7 @@ function newestPaidChecks(records, now) {
   }
   return out;
 }
-function poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid = null }) {
+function poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid = null, ran = null }) {
   const { provider } = splitModelEntry(ref);
   const declared = declaredKeyName({ provider, secrets: entry.run.secrets, secretFiles: entry.run.secretFiles }, { forwardEnv, candidatesOf: providerKeyNames });
   const name = declared ?? apiKeyVariable(providerKeyNames(provider));
@@ -423,7 +427,8 @@ function poolCheck({ entry, ref, deployment, forwardEnv, keyReads, paid = null }
   let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
   const reads = keyReads.filter(read => read.provider === provider && read.key === name);
   const lines = (reads.length ? reads : [null]).map(keyRead => {
-    const line = poolCheckLine({ provider, keySource, keyRead, capMicros, paid });
+    const line = poolCheckLine({ provider, keySource, keyRead, capMicros, paid, ran });
+    if (line.at !== undefined) return { ...line, host: ran.host ?? null };
     return { ...line, host: (paid && (!keyRead || (paid.at ?? 0) > (keyRead.at ?? 0)) ? paid.host : keyRead?.host) ?? null };
   });
   const rank = line => (line.state === "old-result" ? -1 : TONE_RANK[line.tone] ?? 0);
