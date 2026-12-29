@@ -17,7 +17,7 @@ test("a target that is off is named with its project and for how long, the longe
   assert.equal(words(facts({ api: [target()] })), "1 health target is off: api, open issues, for 2h 0m.");
   const two = facts({ api: [target()], web: [target({ id: "ci", measure: "ci-red-hours", offSince: NOW - 50 * HOUR }), target({ id: "slow", measure: "probe", probe: "error-rate", offSince: null })] });
   assert.equal(words(two), "3 health targets are off: web, red CI, for 2d 2h; api, open issues, for 2h 0m; web, probe error-rate, since when is not known.");
-  assert.match(String(homeHealthLine(two, NOW)), /href="\/projects\/web#p-wp-health"/);
+  assert.match(String(homeHealthLine(two, NOW)), /href="\/projects\/web#its-health"/);
   const many = facts({ api: Array.from({ length: 5 }, (_, i) => target({ id: `t${i}` })) });
   assert.match(words(many), /^5 health targets are off: .*; and 2 more\.$/);
 });

@@ -478,7 +478,7 @@ const MARKS = Object.freeze({
   projects: [
     ["the projects file", { snapshot: { ...SNAP, projects: { unreadable: "EACCES" } } }], ["the lanes, in part", { snapshot: { ...SNAP, work: { read: "partial" } } }], ["the jobs in line", { snapshot: { ...SNAP, waiting: { unreachable: true } } }],
     ["what was delivered", { projectsDelivered: { state: "unread" } }], ["the week's amounts", { projectSplit: { state: "unread" } }], ["health", { healthByProject: { state: "unread" } }],
-    ["a council's record", { councilTallies: { web: null } }], ["every roadmap", { roadmaps: { unreadable: "timeout" } }], ["one roadmap", { roadmaps: { rows: [{ project: "web", read: { unreadable: "timeout" } }] } }],
+    ["the goals", { goals: { unreadable: "timeout" } }], ["what works", { partsNow: { state: "unread" } }], ["what spans projects", { workSets: { state: "unread" } }],
   ],
   "project-home": [
     ["its own read", { projectView: { state: "unreadable" } }], ["what was delivered", { projectsDelivered: { state: "unread" } }], ["health", { healthByProject: { state: "unread" } }], ["what it knows", { projectKnowledge: { state: "unread" } }],

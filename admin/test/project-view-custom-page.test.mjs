@@ -184,7 +184,7 @@ test("the form keeps the copy a person adopted while the page it names is the sa
 });
 
 test("a change to a work record is in the frame's numbers within 2 s, on Views and on Overview alike", async () => {
-  for (const [name, query, panel] of [["project-views", { id: "web", view: "deps" }, "p-wv-numbers"], ["project-home", { id: "web" }, "p-wp-numbers"]]) {
+  for (const [name, query, panel] of [["project-views", { id: "web", view: "deps" }, "p-wv-numbers"], ["project-home", { id: "web" }, "p-wprc-numbers"]]) {
     const base = await viewsDeps({ views: { ...CUSTOM_VIEWS, default: "deps" } });
     let clock = base.now(), done = false, kept = null;
     const fleet = { ...base.fleet, // As the reader keeps the lanes: a second for whoever asks so, else fifteen (console-tasks.test.mjs holds the reader to it).

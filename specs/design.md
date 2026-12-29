@@ -20070,11 +20070,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **The time rule: one function, the server's in UTC and the script's in the reader's zone** (AMENDED 2026-12-15,
     #1325). Every instant a console panel writes is a `<time datetime="<ISO, UTC>">` of `admin/src/console/when.mjs`,
     whose `timeWords(form, ms, now, utc)` writes the text of both: the server's with the zone named, and `/static/console.js`,
-    which is served the function's own source, the reader's. Four forms, a call site's choice by what its time is for:
+    which is served the function's own source, the reader's. Three forms, a call site's choice by what its time is for:
     an age (`timeHtml`), an instant whole (`exactTimeHtml`: schedules, deadlines, logs, audit rows, a window's ends), the
     clock with its day where that is not today (`clockHtml`: after "at" and "since", a story, a lane's card, a run's own three
-    times, which as ages all read "4h ago") and a wait as a
-    duration (`waitHtml`); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
+    times, which as ages all read "4h ago") (the fourth, a wait
+    as a duration, went with the last page that drew one, #1708); `data-time` names each but the first. WHY AN AGE: `2026-10-08 17:39 UTC+2` on every row is
     read before it is understood, and whoever scans a list asks how long ago (the owner's decision of 9 Dec).
     WHY A WEEKDAY AND A CLOCK within the last 7 days, where the sample cards once drew "3 days ago": ten runs of one day
     would all have read the same. WHY HOURS UP TO TWELVE past midnight: at 00:50 a run of 23:50 was an hour ago.

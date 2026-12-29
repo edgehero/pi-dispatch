@@ -72,7 +72,7 @@ export function durText(ms) {
 // given on here, where every panel takes its other words from.
 import { clockHtml, exactTimeHtml, utcText } from "../when.mjs";
 import { faultsUnread } from "../../faults-view.mjs";
-export { clockHtml, dayText, exactTimeHtml, timeHtml, utcText, waitHtml } from "../when.mjs";
+export { clockHtml, dayText, exactTimeHtml, timeHtml, utcText } from "../when.mjs";
 
 /** A record's ISO instant as millis, or NaN. */
 const msOf = (iso) => (typeof iso === "string" ? Date.parse(iso) : Number.NaN);
@@ -689,7 +689,7 @@ const needsPartsUnread = (d) => partUnread(d.snapshot, ["waiting", "failed", "do
 /** Issue #1668: the parts of the projects, now or week by week, where Valkey did not answer for them. */
 const partsUnread = (d) => d.partsNow?.state === "unread" || d.partWeeks?.state === "unread";
 /** Issue #1363: what the Projects list and a project's Overview both say was not read: the waiting jobs, the lanes, health and what was delivered. */
-const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread" || partsUnread(d);
+const projectPartsUnread = (d) => partUnread(d.snapshot, ["waiting"]) || Boolean(d.snapshot?.projects?.unreadable) || lanesUnread(d.snapshot) || (d.healthByProject !== undefined && d.healthByProject.state !== "read") || d.projectsDelivered?.state === "unread" || partsUnread(d) || d.goals?.unreadable !== undefined;
 
 /** Whether the lanes of work, which a page asked its snapshot for, were not read whole; no snapshot is its own mark. */
 const lanesUnread = (s) => s !== null && s !== undefined && s.work?.read !== "whole";

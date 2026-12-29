@@ -65,7 +65,7 @@ test("Projects says a parked read that failed and a waiting read cut short as su
   assert.match(text(projectsList(view(s))), /billing not known not known The requests that wait could not be read, so how many there are is not known\./);
   assert.match(text(projectsRest(view({ ...s, waiting: { rows: [{}], truncated: true } }))), /At least 1 job in line of no project/);
   assert.match(text(projectsRest(view({ ...s, waiting: null }))), /How many jobs are in line is not known/);
-  assert.match(text(overviewYou(view(s, { query: { id: "billing" } }))), /What waits for a person could not be read, so nothing here says that nothing does/);
+  assert.match(text(overviewYou({ ...view(s, { query: { id: "billing" } }), page: "project-home" })), /Nothing that could be read waits for a person\. The parked runs could not be read/);
   const whole = { ...s, parkedUnreachable: undefined, parked: [{ jobId: "gh-1", project: "billing", reason: "awaiting-input" }], waiting: { rows: [{ project: "billing" }] } };
   assert.match(text(projectsList(view(whole))), /Needs you billing not known 1 Not read/);
   assert.equal(projectsRest(view(whole)), null, "a job in line of a project is that project's own");

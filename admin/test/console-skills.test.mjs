@@ -78,9 +78,9 @@ test("a file the machine was too busy to read, or that did not open, may be any 
   for (const role of ["operator", "viewer"]) {
     const page = await drawSkills({ kept: leftOut(["triage"], "busy"), role, query: "&skill=triage" });
     assert.match(textOf(panel(page, "p-wskc-list")), /acme\/web: the machine was too busy to read every file there\. It is read again after a minute\./);
-    assert.match(textOf(panel(page, "p-wskc-list")), /triage not read yet/);
+    assert.match(textOf(panel(page, "p-wskc-list")), /triage still to come/);
     assert.doesNotMatch(textOf(panel(page, "p-wskc-look")), /triage/);
-    assert.match(textOf(panel(page, "p-wskc-one")), /Not read yet: the machine was too busy .* pi may start it itself not known The machine was too busy to read the file/);
+    assert.match(textOf(panel(page, "p-wskc-one")), /Its steps are still to come: the machine was too busy .* pi may start it itself not known The machine was too busy to read the file/);
   }
   const shut = textOf(await drawSkills({ kept: leftOut(["triage"], "shut"), query: "&skill=triage" }));
   assert.match(shut, /triage did not open/);

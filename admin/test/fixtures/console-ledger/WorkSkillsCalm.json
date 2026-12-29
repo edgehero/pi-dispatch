@@ -356,11 +356,11 @@
    "status": "new",
    "panel": "p-wskc-list",
    "source": "admin/src/console/panels/skills.mjs#SKILLS_WORDS",
-   "holds": "The last read of these repositories could not be opened (is Valkey reachable?).",
+   "holds": "The last read of these repositories could not be opened (is Valkey reachable?), so what they hold is not known.",
    "golden": [
     "panels/skills-unread.operator"
    ],
-   "shows": "The last read of these repositories could not be opened (is Valkey reachable?)."
+   "shows": "The last read of these repositories could not be opened (is Valkey reachable?), so what they hold is not known."
   },
   {
    "el": "A viewer reads every name and step, the file and the commit, with the steps as a list in place of the file's text, and no name of who wrote the commit",

@@ -201,6 +201,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2700, phone: 3500 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3000 }),
 	// Home before the first task is the first run's page, its steps written out.
 	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3000 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3000 }),
+	// The preview of a plan names each of its tasks, on the page it is of (#1707).
+	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
 });
 /** Whether a golden is a calm page's. */
 const isCalm = (doc) => typeof doc.html === "string" && /<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html);

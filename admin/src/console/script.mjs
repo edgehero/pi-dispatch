@@ -686,8 +686,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     if (!isFinite(ms) || now === null) return;
     now += clockAhead;
     var form = el.getAttribute("data-time") || "ago";
-    // Issue #1362: this browser may ask for exact times everywhere. How long something waits stays a length.
-    if (timesExact && form !== "wait") form = "exact";
+    // Issue #1362: this browser may ask for exact times everywhere.
+    if (timesExact) form = "exact";
     var text = timeWords(form, ms, now, false);
     // An instant to come is no age: it is written whole.
     if (text === null) text = timeWords("exact", ms, now, false);

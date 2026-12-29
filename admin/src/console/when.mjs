@@ -10,8 +10,7 @@
  *   - `exactTimeHtml`, an instant somebody compares or acts on: a log's, an audit row's, a schedule, a deadline, "held
  *     until", a window's two ends. The date, the time and the zone ("2026-10-08 17:39 UTC+2");
  *   - `clockHtml`, the same where a column or a lane's card is narrow: the time alone on the reader's own day ("17:39"),
- *     the day with it on any other ("6 Oct 15:01");
- *   - `waitHtml`, how long something has waited, as a duration ("9h 37m"), for a column that says it is one.
+ *     the day with it on any other ("6 Oct 15:01").
  *
  * Every form is a `<time datetime>` with the instant in UTC, whose `title` says it whole in UTC, after what it is the time of
  * where the caller gives a word ("Asked 2026-10-08 15:13 UTC"). What a page says without the script names its zone: the
@@ -24,7 +23,7 @@ import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { html } from "./html.mjs";
 
 /** The forms, as `data-time` names each but the first, which is every `<time>` that names none. */
-export const TIME_FORMS = Object.freeze(["ago", "exact", "clock", "wait"]);
+export const TIME_FORMS = Object.freeze(["ago", "exact", "clock"]);
 
 /**
  * A `<time>`'s text: `form` one of `TIME_FORMS`, `ms` the instant, `now` the clock it is read on, `utc` whether the zone is
@@ -42,10 +41,6 @@ export function timeWords(form, ms, now, utc) {
   const zone = utc ? " UTC" : "";
   const clock = pad(part(ms, "Hours")) + ":" + pad(part(ms, "Minutes"));
   const age = now - ms;
-  if (form === "wait") {
-    const s = Math.max(0, age);
-    return s < MIN ? Math.floor(s / 1000) + "s" : s < HOUR ? Math.floor(s / MIN) + "m" : s < DAY ? Math.floor(s / HOUR) + "h " + Math.floor((s % HOUR) / MIN) + "m" : Math.floor(s / DAY) + "d " + Math.floor((s % DAY) / HOUR) + "h";
-  }
   if (form === "exact") {
     // The offset belongs to this instant, a repeated autumn hour's included, never to the clock it is read on.
     const off = utc ? 0 : -new Date(ms).getTimezoneOffset(), abs = Math.abs(off);
@@ -106,6 +101,3 @@ export const exactTimeHtml = (ms, { since = null } = {}) => timeOf("exact", ms, 
 
 /** An instant whole where there is little room for it (see the header). */
 export const clockHtml = (ms, now = null) => timeOf("clock", ms, now, null, null);
-
-/** How long something has waited, as a duration (see the header); `since` says what it has waited since. */
-export const waitHtml = (ms, now, { since = null } = {}) => timeOf("wait", ms, now, since, null);

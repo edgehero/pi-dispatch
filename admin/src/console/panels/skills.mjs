@@ -33,7 +33,7 @@ export const SKILLS_WORDS = Object.freeze({
   none: "pi finds no skill here. A skill is a folder under .pi/skills with a SKILL.md, on the default branch.",
   nothing: "nothing starts it",
   noProjects: "The projects file could not be read, so which repositories and folders are this project's is not known.",
-  unkept: "The last read of these repositories could not be opened (is Valkey reachable?).",
+  unkept: "The last read of these repositories could not be opened (is Valkey reachable?), so what they hold is not known.",
   busy: "the machine was too busy to read every file there. It is read again after a minute.",
   viewer: "The file's own text is shown to operators only.",
   task: "\"step 3 of 5: Change the code\" on the Tasks board and on the task's own page, to viewers too, with the whole list on that page and in the task open beside the board",
@@ -134,7 +134,7 @@ function startersText(view, row) {
 
 /** Its steps as the list has them: a dot for each, or in words why there is none. */
 function stepsCell(skill) {
-  const word = { busy: "not read yet", skipped: "pi skips it", shut: "not opened", taken: "name taken", odd: "no skill's name" }[skill.state] ?? (skill.unreadable === undefined ? null : "steps not read");
+  const word = { busy: "still to come", skipped: "pi skips it", shut: "not opened", taken: "name taken", odd: "no skill's name" }[skill.state] ?? (skill.unreadable === undefined ? null : "steps are wrong");
   const n = stepCount(skill);
   if (word !== null || n === 0) return html`<small>${word ?? "no steps"}</small>`;
   return html`<span class="skt" role="img" aria-label="${plural(n, "step")}">${Array.from({ length: n }, () => html`<i></i>`)}</span>`;
@@ -307,7 +307,7 @@ function frontHtml(row) {
 /** Its steps, one under the other as they run. */
 function stepsHtml(skill) {
   const { steps } = skill;
-  if (!Array.isArray(steps)) return line(stepCount(skill) > 0 ? `${plural(stepCount(skill), "step")} declared.` : { busy: `Not read yet: ${SKILLS_WORDS.busy}`, loads: skill.unreadable === undefined ? "It declares no steps, so a run shows the phases pi names." : "Its steps can't be read, so a run shows the phases pi names." }[skill.state] ?? "No job runs this file as a skill.");
+  if (!Array.isArray(steps)) return line(stepCount(skill) > 0 ? `${plural(stepCount(skill), "step")} declared.` : { busy: `Its steps are still to come: ${SKILLS_WORDS.busy}`, loads: skill.unreadable === undefined ? "It declares no steps, so a run shows the phases pi names." : "Its steps can't be read, so a run shows the phases pi names." }[skill.state] ?? "No job runs this file as a skill.");
   return html`<ol class="nt-s">${steps.map((s, i) => html`<li><i class="st-i">${i + 1}</i><span><b>${s.name}</b>${s.uses ? html`<small>with ${s.uses}</small>` : null}</span></li>`)}</ol>`;
 }
 

@@ -41,7 +41,7 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "9e0d3001be5e4409ae7cc4404601f6161273b7fb7301a7b922eb0f66853ded9d", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "95deeeb32b8f72adab29208ac3043d0f6988928928bb015776732bd0cd409390", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -108,7 +108,7 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "overview", "system", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
   assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
@@ -119,13 +119,14 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkLists card) is drawn with the bundle's rules alone, its drag's included");
   assert.equal(Object.hasOwn(PAGE_CSS, "zero-touch"), false, "Runs > Zero touch (issue #1360, the WorkZeroTouch card) too");
   assert.equal(Object.hasOwn(PAGE_CSS, "chat"), false, "the Assistant (issue #1364) is drawn with the bundle's rules alone, on its page and beside every other");
+  assert.ok(PAGE_CSS.models.includes(PAGE_CSS["task-new"]) && PAGE_CSS["task-new"].includes(".mx__b "), "New task draws a pool's mix with the rules of the pools (#1707)");
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
   assert.equal(PAGE_CSS.login, PAGE_CSS["login-code"], "the two sign-in pages are one card's rules");
   // The audit log's viewer refusal draws the error card inside the signed-in frame, on the audit page's body.
   assert.ok(PAGE_CSS.audit.endsWith(PAGE_CSS.error), "the audit page carries the error card's rules too");
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
-  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:models|model-pool|trigger|outcomes|project|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\](?:$|[ >])/, sel);
+  for (const sel of selectorsOf(served)) assert.match(sel, /^body\[data-page="(?:models|model-pool|task-new|trigger|outcomes|project|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|overview|system|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\](?:$|[ >])/, sel);
   for (const name of Object.keys(PAGE_CSS)) assert.ok(served.includes(`body[data-page="${name}"] `), name);
   assert.equal(scopeCss('body[data-page="runs"]', ".x .y{color:var(--ink)}\nbody{gap:0}"), 'body[data-page="runs"] .x .y{color:var(--ink)}\nbody[data-page="runs"]{gap:0}');
 });

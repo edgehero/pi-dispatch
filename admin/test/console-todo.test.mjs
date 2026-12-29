@@ -307,9 +307,9 @@ test("every other reader counts a held one in line and calls a due one a To do: 
   const cells = async (parked) => countsOf({ ...(await snap(parked)), waiting: { rows: [] } }, TASKS_NOW).by.get("ops");
   const none = { parked: 0, waiting: 0, council: 0, unplaced: 0 };
   assert.deepEqual([await cells([due]), await cells([held])], [{ ...none, parked: 1, off: none }, { ...none, waiting: 1, off: none }]);
-  const waits = async (parked) => plain(overviewYou(view(await snap(parked), { query: { id: "ops" } })));
-  assert.match(await waits([due]), /What waits for you 1 .*to do.*in gh-ups1/i);
-  assert.match(await waits([held]), /Nothing here waits for a person\..*1 To do is held until a day, in line\./);
+  const waits = async (parked) => plain(overviewYou(view(await snap(parked), { page: "project-home", query: { id: "ops" } })));
+  assert.match(await waits([due]), /Needs you .*To do, ops#16/);
+  assert.match(await waits([held]), /Nothing needs you.*1 To do is held until a day, in line\./);
   assert.equal(itemStatuses(await snap([due]), [], null, null, TASKS_NOW).get(OPS16).parked[0].todo, true);
   assert.equal(itemStatuses(await snap([q()]), [], null, null, TASKS_NOW).get(OPS16).parked[0].todo, undefined);
 });

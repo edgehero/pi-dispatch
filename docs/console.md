@@ -6314,7 +6314,7 @@ and the staged packages. **Needs a look** stands first, only where a file is bro
 
 - **What it does**: the first sentence of its description. A worker of an earlier release does not send it, and the name stands alone. A viewer
   and an agent do not read it, since it is a repository's own words.
-- **Steps**: a dot for each one the skill [declares](workflows.md#say-what-a-skills-steps-are), "no steps", or "steps not read". "skipped by pi" is a `SKILL.md` pi does not load, for frontmatter that is not valid YAML or has no description;
+- **Steps**: a dot for each one the skill [declares](workflows.md#say-what-a-skills-steps-are), "no steps", or "steps are wrong". "skipped by pi" is a `SKILL.md` pi does not load, for frontmatter that is not valid YAML or has no description;
   "name taken" one whose name another file in the same place has first; "no skill's name" one whose own name no automation
   can start; "not opened" one that did not open or is larger than is read here; "too busy to read" one the machine had no
   time for, which is read again after a minute.
