@@ -49,6 +49,8 @@ const RELAY_STATE = Object.freeze({
 export function relayStateText(relay) {
   if (relay === null || relay === undefined) return "not published: its worker is of an earlier release";
   if (relay.state === "up") return `answers${relay.release === null ? "" : `, ${relay.release}`}`;
+  // With subscriptions alone, or endpoints that take no key, there is none to hold.
+  if (relay.state === "not-set-up" && !Object.values(relay.providers ?? {}).some((how) => !["subscription", "no-key"].includes(how))) return "not set up: it has no key to give a job";
   return `${RELAY_STATE[relay.state]}${["down", "other"].includes(relay.state) ? (relay.due ? ", so jobs wait" : ", so its jobs hold the key") : ""}`;
 }
 /** Whether it only counts or keeps to the cap too, and how far it is from that. */

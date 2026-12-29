@@ -13,13 +13,13 @@
 import { approvalDueKey } from "./approval-state.mjs";
 import { diskHeldKey, diskKey } from "./disk-guard.mjs";
 import { backupsKey } from "./backup-record.mjs";
-import { QUEUE_KEY, STALLED_FAILED_REASON, isSchedulerJobId, jobLockKeyOf, queueKeyOf, scheduledForMillis } from "./bullmq-internals.mjs";
+import { QUEUE_KEY, STALLED_FAILED_REASON, isSchedulerJobId, jobLockKeyOf, leftBehind, queueJobWentTo, queueKeyOf, scheduledForMillis } from "./bullmq-internals.mjs";
 import { DOCTOR_HOSTS, doctorKey } from "./doctor-results.mjs";
 import { HOOK_HOSTS, HOOK_KINDS, hookRunsKey } from "./hook-runs.mjs";
 import { hostLoadsKey } from "./host-loads.mjs";
 import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
-import { onlyThere, placeJob } from "./job-placement.mjs";
+import { onlyThere, placeAway, placeJob } from "./job-placement.mjs";
 import { moveLooks } from "./knowledge-looks.mjs";
 import { markAuditCopyGone } from "./resident-audit-copy.mjs";
 import { moveClaims } from "./machine-claims.mjs";
@@ -149,16 +149,19 @@ export async function jobsOn(queue, { now = Date.now(), gone = false } = {}) {
  * check gives, so the next pickup fails it as every stalled job is, with its comment and its record, and starts nothing.
  * `{ moved, stayed, taken }`, each a list of ids; `stayed` has those of `taken` too. One that
  * waited paused for an answer when it was cut short still ends on its question there: the word of it goes in that one step too.
+ *
+ * `stays` where `from` goes on being read (issue #1715): a job somebody runs is then never touched, and one that goes leaves its id.
  */
-export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.data } = {}) {
-	const { waiting, active } = await jobsOn(from);
+export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.data, stays = false } = {}) {
+	const { waiting, active: begun } = await jobsOn(from);
+	const active = stays ? [] : begun;
 	const moved = [], stayed = [], taken = [];
 	for (const job of [...waiting, ...active]) {
 		const over = active.includes(job) || job.deferredFailure !== undefined;
 		const to = await placeOf(job, over);
 		if (to === null) { stayed.push(job.id); continue; }
 		const data = dataOf(job, over);
-		const got = await moveOne(redis, from, to, job.id, { data: data === job.data ? null : data, over: STALLED_FAILED_REASON, sameRun: isSchedulerJobId(job.id) });
+		const got = await moveOne(redis, from, to, job.id, { data: data === job.data ? null : data, over: STALLED_FAILED_REASON, sameRun: isSchedulerJobId(job.id), known: stays });
 		if (got === "taken") taken.push(job.id);
 		if (got === "taken" || got === "locked") stayed.push(job.id);
 		if (got === "moved") moved.push(job.id);
@@ -166,13 +169,17 @@ export async function moveJobs(redis, from, placeOf, { dataOf = (job) => job.dat
 	return { moved, stayed, taken };
 }
 
-/** The live machines but `host`, by the registry. Throws where it was not read whole: what only `host` can run is then not known. */
-async function othersThan(redis, host) {
+/** A job's data once it only ends where it goes: it is not taken up again from a checkpoint on the machine it was on. */
+const endsThere = (job, over) => { if (!over || job.data?.recover === undefined) return job.data; const { recover: _recover, ...data } = job.data; return data; };
+
+/** The live machines by the registry. Throws where it was not read whole, `host`'s own row aside: what only `host` can run is then not known. */
+async function fleetOf(redis, host) {
 	const fleet = await readLiveHosts(redis, { prune: false });
 	const short = fleet?.incomplete && (!Array.isArray(fleet.unreadHosts) || fleet.unreadHosts.length === 0 || fleet.unreadHosts.some((name) => name !== host));
 	if (fleet?.unreachable || short || !Array.isArray(fleet?.hosts)) throw new Error("the machines were not read");
-	return fleet.hosts.filter((h) => h.name !== host);
+	return fleet.hosts;
 }
+const othersThan = async (redis, host) => (await fleetOf(redis, host)).filter((h) => h.name !== host);
 
 /**
  * The jobs in line for a machine that leaves, given to the machines that stay (`onlyThere` and `placeJob`, job-placement.mjs): the
@@ -195,14 +202,85 @@ export async function giveJobsAway(redis, host, { open }) {
 			// Before the job goes: its claims are pointed there afterwards, by this run or the next.
 			await redis.hset(hostMovingKey(host), job.id, to);
 			return at(to);
-			// One that only ends there is not taken up again from a checkpoint on the machine that leaves.
-		}, { dataOf: (job, over) => { if (!over || job.data?.recover === undefined) return job.data; const { recover: _recover, ...data } = job.data; return data; } });
-		const went = Object.entries(await redis.hgetall(hostMovingKey(host)));
+		}, { dataOf: endsThere });
+		// A move before this one may have been cut short, and its job gone on since: that one left its id, which knows better than the word.
+		const went = await whereNow(from, Object.entries(await redis.hgetall(hostMovingKey(host))));
 		await moveClaims(redis, host, (ids) => went.find(([id]) => ids.some((one) => typeof one === "string" && one !== "" && id.endsWith(one)))?.[1] ?? QUEUE);
 		await carryIds(redis, from, async ({ id, data }) => at(await place(id, data)));
 		return got;
 	} finally {
 		await Promise.all([from, ...queues.values()].map((q) => q.close().catch(() => {})));
+	}
+}
+
+/**
+ * Issue #1715: the jobs in line for a machine that STAYS, given to the others when a person says so: `{ goes: [{ id, to }], stays }`,
+ * `to` a queue's name (`placeAway`, job-placement.mjs) and `stays` the ids no other machine can be given. No job is moved by asking.
+ */
+export async function awayFrom(redis, host, { open }) {
+	const hosts = await fleetOf(redis, host);
+	const from = open(hostQueueName(host));
+	try {
+		const goes = [], stays = [];
+		for (const job of (await jobsOn(from)).waiting) {
+			// One that is over only ends where it goes, so any machine will do.
+			const to = job.deferredFailure !== undefined ? QUEUE : placeAway({ hosts, host, job });
+			if (to === null) stays.push(job.id);
+			else goes.push({ id: job.id, to });
+		}
+		return { goes, stays };
+	} finally {
+		await from.close().catch(() => {});
+	}
+}
+/** Who names `host`'s queue for a job of `went` (id to queue) names the one it went to; every other claim keeps its own. */
+const claimsFollow = (redis, host, went) => moveClaims(redis, host, (named) => went.find(([id]) => named.some((one) => typeof one === "string" && one !== "" && id.endsWith(one)))?.[1] ?? hostQueueName(host));
+/** Where each job of `words` (id to queue) is by the id it left on `from`: it may have gone on since the word was written. */
+const whereNow = (from, words) => Promise.all(words.map(async ([id, to]) => [id, (await queueJobWentTo(from, id)) ?? to]));
+/**
+ * Give `ids` of them away. Unlike `giveJobsAway` this leaves the machine as it is: what it runs, its schedules, and the claims on the jobs
+ * that stay. One that began meanwhile stays. Each that goes leaves its id (`moveOne`), and its claims follow it. `{ moved, stayed, taken }`.
+ */
+export async function giveWaitingAway(redis, host, ids, { open }) {
+	await finishMoves(redis, host, { open });
+	const goes = new Map((await awayFrom(redis, host, { open })).goes.filter(({ id }) => ids.includes(id)).map(({ id, to }) => [id, to]));
+	const from = open(hostQueueName(host));
+	const queues = new Map();
+	const at = (name) => { if (!queues.has(name)) queues.set(name, open(name)); return queues.get(name); };
+	try {
+		const got = await moveJobs(redis, from, async (job) => {
+			const to = goes.get(job.id);
+			if (to === undefined) return null;
+			// Before the job goes: cut short after it, `finishMoves` still knows where its claims have to point.
+			await redis.hset(hostMovingKey(host), job.id, to);
+			return at(to);
+		}, { dataOf: endsThere, stays: true });
+		await claimsFollow(redis, host, await whereNow(from, got.moved.map((id) => [id, goes.get(id)])));
+		// The word of where each went is for its claims alone. One that comes back to this machine later must not find an old one.
+		if (goes.size > 0) await redis.hdel(hostMovingKey(host), ...goes.keys());
+		return { ...got, stayed: got.stayed.filter((id) => goes.has(id)) };
+	} finally {
+		await Promise.all([from, ...queues.values()].map((q) => q.close().catch(() => {})));
+	}
+}
+/**
+ * What a move out of `giveWaitingAway` left undone when it was cut short: a job went, and its claims still name the machine it left, where it
+ * reads as over, so its work could be started again. Asked before the next move, by a preview of one, before the machine takes another name, and by that machine's own worker each
+ * minute. Only a job that left its id there is judged, so a retirement under way keeps its own words. How many there were.
+ */
+export async function finishMoves(redis, host, { open }) {
+	const words = Object.entries(await redis.hgetall(hostMovingKey(host)));
+	if (words.length === 0) return 0;
+	const from = open(hostQueueName(host));
+	try {
+		const went = [];
+		for (const [id, to] of words) if (leftBehind(await from.getJob(id))) went.push([id, to]);
+		if (went.length === 0) return 0;
+		await claimsFollow(redis, host, await whereNow(from, went));
+		await redis.hdel(hostMovingKey(host), ...went.map(([id]) => id));
+		return went.length;
+	} finally {
+		await from.close().catch(() => {});
 	}
 }
 

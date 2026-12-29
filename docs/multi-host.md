@@ -899,8 +899,8 @@ script in use that would not run, and why. Several folders are separated by `:` 
 
 ## Inspecting a host in the console
 
-Fleet and the System page link each host to `/fleet/host?name=<worker-name>`. Its live page shows the last published
-heartbeat, slots, jobs, budgets, doctor and kept sandboxes, and its disk ([what stands where](console.md#machine-and-venue)). Seven-day capacity is read when the page opens,
+Fleet and the System page link each host to `/fleet/host?name=<worker-name>`. Its live page shows what needs a look there, its slots with the job in each, its room, its last seven
+days and its disk, and behind lines doctor, kept sandboxes and the last heartbeat ([what stands where](console.md#machine-and-venue)). Seven-day capacity is read when the page opens,
 not on each live update. A host whose registry row expired can still have queued jobs, retained run records and a
 doctor result; the page says which evidence remains. Unknown and unreadable data never imply an idle healthy host.
 

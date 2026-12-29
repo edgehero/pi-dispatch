@@ -169,24 +169,6 @@ README22 = {
                       "This deployment's own .env, the host registry with each machine's prints, and doctor's results (docs/multi-host.md).",
                       "A machine that is refused leaves no trace in Valkey, so the page cannot say who tried: it says how to look on the machine itself.\n\n"
                       "**Changed when it was built.** No password in the step, since a page is kept, copied and photographed. Labels are set on its Settings once it is here. Its folders are its own by default, so nothing is asked.", PCHG),
-    "WorkHostRetire": rd("Retire or rename a machine: what is still bound to it with what settles each, how it is now, its retirement, its rename, and a machine that is gone.",
-                         "- **Still bound**: the jobs, always-on automations, automations that name it, finished runs' workspaces with when each goes, checkpoints, sign-ins and questions, each named and with the page that settles it. What was not read is said as not known.\n"
-                         "- **How it is now**: live, late, changing, gone with what it left, retired and when, or renamed and to what.\n"
-                         "- **Retire**: its four steps, the jobs in line, the deadline, and the button. It is called off past the deadline; no job is ended for it.\n"
-                         "- **Rename**: what moves and what keeps the old name.",
-                         ["p-whr-bound", "p-whr-gone", "p-whr-steps", "p-whr-rename", "p-whr-states"],
-                         "Valkey and this console's own triggers file, the machine's registry row, residents, sign-ins, the record of the retirement, run records; the machine's own files through its worker, in the preview.",
-                         "A machine leaves cleanly only when everything bound to it has somewhere to go, and its own worker judges that again when a person confirms.\n\n"
-                         "**Changed when it was built.** Each thing is settled on its own page, where its own preview is, so the table links there instead of holding a switch a row. A finished run's workspace has no button at all: it goes at its time, and the page says how to have it go sooner. Two machines with one name are not on it: they share one row, so the console cannot tell.", PCHG),
-    "WorkUpgrade": rd("Fleet > Upgrade: the order with each machine's part of it, what is left after it, the release, and roll back.",
-                      "- **The order**: pause, wait, one machine at a time, resume; a row a machine with its image, services, console and doctor. Stop it, Go on, End it and resume.\n"
-                      "- **After it**: the jobs refused for want of a field, to run again; what this upgrade left to a person; and the five things that always stay a person's.\n"
-                      "- **The release**: one exact version and which machines, then what is open, who began it and what was paused before it.\n"
-                      "- **Roll back**: one machine at a time, and why one cannot now.",
-                      ["p-wup-order", "p-wup-after", "p-wup-what", "p-wup-back", "p-wup-start", "p-wup-left", "p-wup-states"],
-                      "The upgrade's record in Valkey, the host registry, each machine's worker carrying out its steps, doctor, run records (docs/upgrading.md).",
-                      "An upgrade is an order across machines, so the page shows the order.\n\n"
-                      "**Changed when it was built.** A row a machine and not a column, so ten machines fit. What a release changes is a link, since the console does not hold release notes. `p-wup-start` and `p-wup-left` are the card's: the page draws them as The release and After it, in place.", PCHG),
 }
 
 CARDS22 = [
@@ -198,5 +180,5 @@ CARDS22 = [
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS22:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20)
-        readme(name, README22[name])
+        readme(name, README22.get(name))
     print("work first, the pages that change the fleet, written")

@@ -959,8 +959,8 @@ test("the mark of an add is called right before each add, each of the semantic r
 		name: "pi-jobs",
 		client: Promise.resolve({ async eval(_script, keys) {
 			// Six keys: the owner's four and, since issue #1309, the ask time the same read leaves on a live owner and the delivery's first.
-			steps.push(keys === 6 ? "read" : "release");
-			return keys === 6 ? ["completed", JSON.stringify({ outcome: "policy", reason: "operator-cancel" }), 1000] : 1;
+			steps.push(keys === 7 ? "read" : "release");
+			return keys === 7 ? ["completed", JSON.stringify({ outcome: "policy", reason: "operator-cancel" }), 1000] : 1;
 		} }),
 		async add(_kind, _data, options) {
 			steps.push("add");

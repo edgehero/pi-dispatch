@@ -3421,6 +3421,24 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - What is not built is not on the page and nothing says so: a repaired fault's line and Run it again (#1724).
   - Acceptance: `admin/test/console-system.test.mjs`, `console-fleet-pages.test.mjs`, `console-network.test.mjs`, `console-unread-fleet.test.mjs`,
     `console-addresses.test.mjs`, the goldens and the six cards' ledgers.
+- **AMENDED 2026-12-28 (#1715, part of #1675), a machine's pages, calm.** `/fleet/host`, `/fleet/host/settings`, `/fleet/host/retire` and
+  `/fleet/upgrade` shall be drawn as the WorkHostCalm, WorkHostSettingsCalm, WorkHostRetireCalm and WorkUpgradeCalm cards draw them, at the
+  addresses they had, and a machine's disk at one of its own, `/fleet/host/disk?name=`, as the WorkDiskCalm card. What item (f) below asks of these pages holds; what this
+  one changes is where it stands and in which panel, by the same two levels as System and Fleet's pages (a line, and what it stands for behind it):
+  - **Machine**: Needs a look (`p-whc-look`, only while something is wrong), Jobs with a tile a slot and what its job does now (`p-whc-jobs`), Last 7 days (`p-whc-week`), Room
+    (`p-whc-room`), Disk (`p-whc-disk`) and The rest of it (`p-whc-rest`), which open `p-whc-list`, `p-whc-week-open`, `p-whc-room-open`, `p-whc-doctor`, `p-whc-venues`,
+    `p-whc-takers`, `p-whc-kept`, `p-whc-labels` and `p-whc-probes`. Its buttons stand at the title (`p-whc-head`).
+  - **Its disk**, viewer-readable and live, its buttons an operator's: what can go by kind with why the rest stays (`p-wdkc-now`), the free space against the two marks (`p-wdkc-alone`) and
+    the marks as fields (`p-wdkc-xwhen`).
+  - **Settings**: six lists of lines (`p-whsc-run`, `p-whsc-id`, `p-whsc-room`, `p-whsc-keep`, `p-whsc-hold`, `p-whsc-asked`). A line shall open the form that sets it, with the value of now
+    beside the new one and a preview of its own (`p-whsc-f1` to `p-whsc-f12`).
+  - **Retire**: what to settle first, a line a kind with its way (`p-whrc-bound`), and where jobs wait in line, Move them (`host-jobs-move`). How it is now leads the page while the
+    machine changes or is gone (`p-whrc-state`).
+  - **Upgrade** leads with how it stands and the one thing to press (`p-wupc-stop`), and says
+    how long each machine took where the record has both times.
+  - A link to a panel of an older form of these pages, by its anchor, shall land on what took its part (`OLD_PAGE_ANCHORS`), for the disk's on its page.
+  - Acceptance: `admin/test/console-machine-page.test.mjs`, `console-machine-settings.test.mjs`, `console-machine-forms.test.mjs`, `console-actions.test.mjs`,
+    `worker/test/machine-moves.integration.test.mjs`, `console-addresses.test.mjs`, the goldens and the five cards' ledgers.
 - **AMENDED 2026-12-25 (#1416), Network from its card.** `/fleet/network`, a tab of Fleet drawn as its card draws it (since #1714 WorkNetworkCalm), viewer-readable and
   not live, shall show:
   - `p-wnc-all`: each refused host of the last seven days with why, its automation and project, its machines, how often, in how many runs, and when first and
@@ -5585,10 +5603,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
       operator-only disclosures. Retry and remove work singly and in bulk through existing previews.
     - **Locks** (`/fleet/locks`): viewer-readable, not live. Each lock the triggers file names, its state, holder and line
       (`REQ-NAMED-LOCKS`, "Where a person sees and sets them").
-    - **Machine** (`/fleet/host?name=`, the WorkHost card, #1361): viewer-readable and live, with a name in `WORKER_NAME_RE`.
-      Its panels, in this order: Now, Jobs, Disk (#1422, the WorkDisk card), Where jobs run here, Kept sandboxes; beside them Room,
-      Last 7 days, Labels and versions, Doctor.
-      Now shall name what keeps the machine from work by Fleet's own rule and order (`machineProblems`), each with the one action
+    - **Machine** (`/fleet/host?name=`, #1361, and its disk, #1422; since #1715 the WorkHostCalm and WorkDiskCalm cards, whose panels the amendment
+      "a machine's pages, calm" has): viewer-readable and live, with a name in `WORKER_NAME_RE`.
+      Needs a look shall name what keeps the machine from work by Fleet's own rule and order (`machineProblems`), each with the one action
       that ends it here. A page without a row shall say which it is: not read, gone, retired, a console with no worker, or a name no
       worker published and no run names; "gone" and "no run names it" are said only of a read that showed it (#844). A row not read
       this time is drawn as it was last seen and says so.
@@ -5605,14 +5622,14 @@ writes retain their existing interactive confirmation. This adds no unattended p
       Room shall count what paused sandboxes hold (#1567). The seven days use one-hour buckets, show no history separately, and are
       read on the first load only, never on a live tick. Doctor is drawn in full, its parts from `DOCTOR_SECTIONS`, with every stale,
       hand-run, truncated, unreadable and missing state.
-    - **Machine settings** (`/fleet/host/settings?name=`, the WorkHostSettings card, #1361): operator-only, not live. Every setting of
+    - **Machine settings** (`/fleet/host/settings?name=`, #1361; since #1715 the WorkHostSettingsCalm card): operator-only, not live. Every setting of
       the machine beside its value of now, each with its own preview; the requests to its worker with how each ended; its services,
       proxy, image and images; Valkey's address only in a console on Valkey's own machine started with `--host-setup`; and this
       console, on its own machine alone. A setting its worker runs an older value of says that it holds once the worker restarts. What
       no row publishes is "not known" for another machine, never empty and never this console's own value. A console on a computer with
       no worker has its own part alone.
       Neither page's disk, log, images, requests or own settings are read for an agent's token or the Assistant.
-    - **Pages that change the fleet itself** (the WorkHostRetire, WorkHostAdd and WorkUpgrade cards, #1361): operator-only and live, read for no
+    - **Pages that change the fleet itself** (#1361; the WorkHostAdd card, and since #1715 the WorkHostRetireCalm and WorkUpgradeCalm cards): operator-only and live, read for no
       agent's token and not for the Assistant.
       - **Retire** (`/fleet/host/retire?name=`): what is bound to the machine by kind, each with its ids and the way to settle it; its retirement and its
         rename, each through a preview; and how it is now. What is in the machine's own files alone, or was not read, shall be named as not known, never
@@ -6662,6 +6679,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - `host-rename` (`host`, `to`), `host-retire` (`host`, `jobs`, `deadlineMin`) and `host-proxy-rules` (`host`), destructive; `host-image-pull`
     (`host`, `release`), `host-proxy-reload` (`host`), `host-log-read` (`host`), `host-venue-check` (`host`, `venue`) and `host-metrics-timer` (`host`, `on`,
     `everyMin`), not. `host-retire-gone` (`host`, `jobs`), destructive, is done by the console itself, only for a machine with no live row.
+  - **AMENDED 2026-12-28 (#1715): `host-jobs-move`** (`host`), not destructive, done by the console itself and a person's alone: the jobs in line for a machine, given to the others while it stays as it
+    is. The preview shall name each job by its id, up to 40 for each place and stay, where it goes, that each may start there and spend at once, and which stay because no other machine can take them: a
+    machine that can no longer run a job shall never be able to take it back from the shared queue, and a job whose MCP sign-in is kept there shall stay. Confirm shall
+    move only what the preview named, and nothing where one would now go elsewhere; a job that began meanwhile stays where it runs. It is refused while the machine is renamed or retired and while the
+    fleet is upgraded, and where what waits could not be read. A job that went shall not run on both machines, the same delivery sent again shall start nothing, the next event for the same work shall join it for as long as it would have, and a move cut short shall be
+    finished by that machine's worker within a minute or by the next move (`DES-MACHINE-LEAVES-NOTHING-UNREAD`). No Undo.
+    Acceptance: `worker/test/machine-moves.integration.test.mjs`, `console-actions.test.mjs`.
   - `host-name` (`host`): this console's own machine, which has no `PI_WORKER_NAME`, gets the name it goes by already, through the setup
     child (`--host-setup`); refused for any other machine, and for one that has a name.
   - `valkey-listen` (`address`, empty for 127.0.0.1 alone), destructive, with an Undo: only in a console on Valkey's own machine, through the
@@ -18422,6 +18446,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1706, a preview asks one question) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a preview asks one question": a question, at most four lines, a button that says it again with the most it may pay, always whether there is an Undo, and the rest under Every detail, for every action. |
 | 2026-12-28 (#1712, an always-on automation's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: its Overview, Messages, Edit and History from their calm cards, the old parts behind lines of the same page; Edit a line for each setting, its fields opening there, and one bar for what changed; what it hears and sets in motion today, and its week, a count that was not read never drawn as 0. No rule of `REQ-RESIDENT-SERVICES` changed. |
 | 2026-12-28 (#1713, the run pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Runs, a run, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes from their calm cards, the old parts behind lines of the same page; three numbers by week, and the lines a run at work changed. **`REQ-ZERO-TOUCH-RATE` and `REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**: their panels' names; no rule of theirs changed. |
+| 2026-12-28 (#1715, a machine's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: a machine, its Settings, Upgrade and Retire from their calm cards, and a machine's disk on a page of its own. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-jobs-move`, the jobs in line for a machine given to the others while it stays. |
 | 2026-12-28 (#1714, System and Fleet's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: System, Fleet, Jobs, Locks, Venues and Network from their calm cards, the old parts behind lines of the same page; a slot is drawn free only where every job of its machine is known. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home, Tasks, Needs you and a task's page REWRITTEN from the WorkHomeCalm, WorkTasksCalm and WorkTaskCalm cards, with the limits every calm page keeps to; a filter by goal, a search that narrows as one types, One press beside Your attention, time worked and waited, what pi read, and passing a request to someone. A goal's decisions are answered in Needs you and on the goal's page (`REQ-GOAL-DECISIONS`). |
 | 2026-12-28 (#1706, where a draft's words are read) | **`REQ-CONSOLE-SECURITY` AMENDED** and the answer rule's "Where it shows" with it: an operator reads a drafted answer on the question's task and in the request that is open in Needs you too. Every other role, the fleet chat and every line of a list hold none of it, as before. |

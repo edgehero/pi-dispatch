@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, makeFleetUpgradeService, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, removeIntent, skewedRuns, stepFleetUpgrade, writeIntent } from "../src/fleet-upgrade.mjs";
+import { failuresOf, FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LIMITS, backProblem, confirmedDigest, confirmedHere, driveFleetUpgrade, goOn, machinesFor, makeFleetUpgradeService, newFleetUpgrade, oldImages, parseFleetUpgrade, putBack, removeIntent, skewedRuns, stepFleetUpgrade, writeIntent, tookMs } from "../src/fleet-upgrade.mjs";
 import { onWords, overWords, rerunAfterUpgrade, stoppedWords, waitingWords } from "../src/console/fleet-upgrade-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -68,6 +68,31 @@ test("two machines go one after another, image before worker, and only the queue
   assert.equal(r.state, "done");
   assert.deepEqual(w.asked, ["m1 image-pull 5.9.0", "m1 upgrade 5.9.0", "m1 doctor", "m2 image-pull 5.9.0", "m2 upgrade 5.9.0", "m2 doctor"]);
   assert.deepEqual(w.queues, { "pi-dispatch": false, held: true });
+  // Issue #1715: when each began and was done, one after the other.
+  const [a, b] = r.machines;
+  assert.ok(1_000_000 <= a.began && a.began < a.at && a.at <= b.began && b.began < b.at, JSON.stringify([a.began, a.at, b.began, b.at]));
+  // A record of a release before that keeps no beginning; one that is not a time is no record.
+  const older = parseFleetUpgrade(JSON.stringify({ ...r, machines: r.machines.map(({ began: _, ...m }) => m) }));
+  assert.deepEqual(older.machines.map((m) => m.began ?? null), [null, null]);
+});
+
+test("how long a machine took leaves out what the upgrade stood still, and a time that cannot be so is none (#1715)", async () => {
+  const MIN = 60_000;
+  const w = worldOf(["m1"]);
+  w.m.m1.failing = ["worker does not start"];
+  let r = await run(begin(["m1"]), w);
+  assert.ok(r.reason === "doctor-failed" && r.stoppedAt > r.machines[0].began && r.stoppedAt <= w.at, "it says since when it stands still");
+  const before = r.stoppedAt - r.machines[0].began;
+  // Ten hours later a person mended it, and goes on.
+  w.at = r.stoppedAt + 600 * MIN;
+  w.m.m1.failing = [];
+  r = await run(goOn(r, { now: w.at }), w);
+  const [m] = r.machines;
+  assert.deepEqual([r.state, r.stoppedAt, m.stood], ["done", undefined, 600 * MIN]);
+  assert.ok(m.at - m.began >= 600 * MIN && tookMs(r, m) >= before && tookMs(r, m) < 30 * MIN, String(tookMs(r, m)));
+  const at = r.at;
+  assert.equal(tookMs({ at }, { began: at, at: at + 5 * MIN }), 5 * MIN);
+  for (const bad of [{ began: 5, at }, { began: at + 1, at }, { began: at, at: at + 1, stood: 2 }, { began: at, at: at + 1, stood: -1 }, { at }, { began: at }, { began: "1", at }]) assert.equal(tookMs({ at }, bad), null, JSON.stringify(bad));
 });
 
 test("it waits while a job runs and touches no machine, and a fleet somebody resumed stops it", async () => {
@@ -233,6 +258,8 @@ test("one machine goes back, its image first, and the others are not taken on af
   assert.equal(r.reason, "doctor-failed");
   w.asked.length = 0;
   w.m.m2.failing = [];
+  const put = putBack({ ...r, machines: r.machines.map((m) => ({ ...m, stood: 5 })) }, "m2").machines.find((m) => m.name === "m2");
+  assert.deepEqual([put.began ?? null, put.at ?? null, put.stood ?? null], [null, null, null], "its way back is timed by itself (#1715)");
   r = await run(putBack(r, "m2"), w);
   assert.deepEqual(w.asked, ["m2 image-pull 5.8.1", "m2 upgrade 5.8.1", "m2 doctor"]);
   assert.deepEqual([r.state, r.reason, w.m.m1.version, w.m.m3.version, w.queues["pi-dispatch"]], ["stopped", "put-back", TO, FROM, true]);

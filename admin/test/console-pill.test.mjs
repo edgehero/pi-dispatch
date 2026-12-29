@@ -98,11 +98,11 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // The same file on a host's own page, whose editor and commands an operator alone is drawn.
     ["host", "name=build3", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" }, records: [RUN] }), [/The terminal targets could not be read/], (d) => [d.sandboxHostsUnread]],
     // A host with no row: its run records are all that can say when it was last seen, and the mirror did not answer.
-    ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-who-now: .*Its runs could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
+    ["host", "name=build9", "viewer", () => ({ redis: mirrorDown() }), [/p-whc-look: .*Its runs could not be read/], (d) => [d.host === null, d.hostHistory.records.length === 0 && /unreachable/.test(d.hostHistory.mirror)]],
     // The waiting jobs, which the reader asks for in one pipeline.
-    ["host", "name=build3", "viewer", () => ({ redis: { ...healthy(HOST), pipeline: () => unanswered }, records: [RUN] }), [/p-who-jobs: .*Waiting jobs could not be read/], (d) => [Boolean(d.snapshot.waiting.unreachable)]],
+    ["host", "name=build3", "viewer", () => ({ redis: { ...healthy(HOST), pipeline: () => unanswered }, records: [RUN] }), [/p-whc-list: .*Waiting jobs could not be read/], (d) => [Boolean(d.snapshot.waiting.unreachable)]],
     // Its doctor results.
-    ["host", "name=build3", "viewer", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] }), [/p-who-doctor: .*the doctor results could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
+    ["host", "name=build3", "viewer", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [RUN] }), [/p-whc-doctor: .*the doctor results could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
   ];
   for (const [page, qs, role, make, sentences, marks] of cases) {
     const got = await drawn(page, qs, consoleOn(make()), role);
@@ -284,10 +284,10 @@ test("the words of a failed read and the sentences that are never the pill's are
     "\\(its data could not be read\\)",
     "The console could not read the deployment's data; this is the page as it was last seen\\.",
     "[A-Za-z0-9._-]+ ?: publication unreadable\\. What it keeps is not known\\.",
-    "Its doctor result cannot be read|Doctor's result cannot be read|Its published result cannot be read \\(a worker of another version may have written it\\)\\.",
+    "Its doctor result cannot be read|\\bits result cannot be read|Doctor's result cannot be read|Its published result cannot be read \\(a worker of another version may have written it\\)\\.",
     "Published doctor observations are incomplete or stale\\.",
     "\\b(?!rows\\b)[\\w.@-]+ did not answer in time",
-    "running jobs unreadable",
+    "[Rr]unning jobs unreadable",
     "The registered shell list is incomplete: at least \\d+ more(?: and \\d+ unreadable registrations?)?\\.",
     "\\bgrant(?:-folder)?-unreadable\\b",
     "\\b[Tt]his run's request could not be read\\b",

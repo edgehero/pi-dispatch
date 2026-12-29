@@ -95,6 +95,8 @@ export function makeFleetChangeReads({ redis = null, gone = null, upgrade = () =
 
   return {
     valkey,
+    /** What holds `host` is read anew at the next look: this console just changed it, and its page would still say what was there before (issue #1715). */
+    forget: (host) => { kept.delete(`what holds ${host}`); },
     /** For Fleet and Upgrade: `{ changing: [{ host, op }], ended }`, `ended` the retirements of the last day, the newest first. */
     async changes(rows = [], { live = false } = {}) {
       if (redis === null) return { unread: true };

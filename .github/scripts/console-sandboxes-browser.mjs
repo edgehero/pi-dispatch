@@ -156,13 +156,13 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
         stage = `companion captures ${theme} ${width}`;
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
-        for (const [name, url] of [["run", "/run?id=gh-9575"], ["host", "/fleet/host?name=mini1"]]) {
-          await navigate(url); await until(name === "host" ? "document.querySelector('[data-sandbox-target]')" : "document.querySelector('[data-sandbox-command]')");
+        for (const [name, url] of [["run", "/run?id=gh-9575"], ["host", "/fleet/host/settings?name=mini1#p-whsc-f5"]]) {
+          await navigate(url); await until(name === "host" ? "document.querySelector('#p-whsc-f5:target')" : "document.querySelector('[data-sandbox-command]')");
           if (name === "run") {
             const widths = await evaluate("[...document.querySelectorAll('.fact dd')].filter(e=>e.textContent.trim()).map(e=>e.getBoundingClientRect().width)");
             assert.ok(widths.every((w) => w >= 80), `Run ${width}: readable fact values, minimum ${Math.min(...widths)}px`);
           } else {
-            const command = await evaluate("(()=>{const e=document.querySelector('[data-sandbox-target] .cmd code');return {text:e.textContent,width:e.getBoundingClientRect().width,scroll:e.scrollWidth}})()");
+            const command = await evaluate("(()=>{const e=document.querySelector('#p-whsc-f5 .cmd code');return {text:e.textContent,width:e.getBoundingClientRect().width,scroll:e.scrollWidth}})()");
             assert.equal(command.text, "pi-dispatch opener install --config sandbox-hosts.json");
             assert.ok(command.scroll <= command.width + 1, `Host ${width}: the complete opener setup command wraps inside its card`);
           }
@@ -254,11 +254,14 @@ export async function checkSandboxBrowser({ chrome, shots = null, sandbox = proc
     assert.equal(fixture.effects.ended.length, 0); await click("[data-confirm]"); await until("!document.querySelector('[data-action=sandbox-end]')");
     assert.equal(fixture.effects.ended.length, 1); assert.equal(fixture.effects.ended[0].nonce, "1".repeat(32));
     stage = "Fleet settings";
-    await navigate("/fleet/host/settings?name=mini1"); await until("document.querySelector('[data-action=sandbox-host-set]')");
+    await navigate("/fleet/host/settings?name=mini1#p-whsc-f5"); await until("document.querySelector('[data-action=sandbox-host-set]')");
     await type("#whs-t-target", "ops@mini1-new"); await click("[data-action=sandbox-host-set] button"); await until("document.querySelector('[data-confirm]') && !document.querySelector('[data-confirm]').disabled");
-    assert.equal(fixture.service.hosts().config.hosts.mini1.target, "ops@mini1"); await click("[data-confirm]"); await until("document.querySelector('#whs-t-target')?.value === 'ops@mini1-new'");
+    // The page loads itself again after Confirm: until then the field holds what was typed, and leaving the page would race that load.
+    assert.equal(fixture.service.hosts().config.hosts.mini1.target, "ops@mini1"); await evaluate("window.__beforeConfirm = true"); await click("[data-confirm]");
+    await until("window.__beforeConfirm === undefined && document.readyState === 'complete' && document.querySelector('#whs-t-target')?.value === 'ops@mini1-new'");
     assert.equal(fixture.service.hosts().config.hosts.mini1.target, "ops@mini1-new");
-    await navigate("/fleet/host/settings?name=mini1"); await until("document.querySelector('#whs-t-target')?.value === 'ops@mini1-new'"); await shot("host-target-saved");
+    // By way of another page: the same address with its #part again loads nothing.
+    await navigate("/fleet/host?name=mini1"); await navigate("/fleet/host/settings?name=mini1#p-whsc-f5"); await until("document.querySelector('#whs-t-target')?.value === 'ops@mini1-new'"); await shot("host-target-saved");
     const state = await evaluate("fetch('/api/state').then(r=>r.text())"); assert.doesNotMatch(state, /sandboxHosts|sandbox:shell|\"nonce\"|ops@mini1-new/);
     assert.deepEqual(await evaluate("window.__sandboxCsp"), []);
     stage = "incomplete registrations and cleanup warnings";

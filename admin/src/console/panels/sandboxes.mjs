@@ -86,7 +86,7 @@ const props = (pairs) => html`<dl class="wf-props">${pairs.map(([k, value]) => h
 const lines = (items) => html`<ul class="wf-lines">${items.map(([k, value]) => html`<li><b>${k}</b>: ${value}</li>`)}</ul>`;
 const oneHref = (r, extra = {}) => `${hrefOf("sandboxes")}?${new URLSearchParams({ id: rowId(r), host: r.host, ...extra })}`;
 /** Where a machine's terminal target is set (issue #1361): its own Settings. */
-const targetHref = (name) => `${hrefOf("host-settings", { name })}#p-whs-terminal`;
+const targetHref = (name) => `${hrefOf("host-settings", { name })}#p-whsc-f5`;
 /** The terminal targets for a command, or that they could not be read, which is never drawn as none being set. */
 const targetsUnread = (v) => v.data?.sandboxHostsUnread === true;
 const targetsOf = (v) => ({ config: v.data?.sandboxHosts, unread: targetsUnread(v) });

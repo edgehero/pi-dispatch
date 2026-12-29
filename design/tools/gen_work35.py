@@ -211,9 +211,9 @@ GUIDES35 = lambda: {
        panels_of('WorkCouncilCalm'), "The council run, its members' votes and the count (#1232, #1240, #1242); the request's fields (#1238); the project's standing answers, earlier decisions and decision notes.",
        'It began with the request as pi wrote it, and the outcome stood in the third part.' + '\n\n' + BOUND, CRUN_BUILT),
     'WorkHostRetireCalm': rd('System > Fleet > a machine > Rename or retire, calm: what holds it, and what happens then?',
-       '- **Settle this first**: each thing that holds the machine, with the button that settles it. The page opens Retire once it is empty.\n- **Retire it** says it in four steps, and what stays on the machine.\n- **Or give it another name**: one field, and what keeps the old name.\n- **Its other states** stand under the page on this card, never on it.',
-       panels_of('WorkHostRetireCalm'), 'What WorkHostRetire has today.',
-       'A table with ids and field names stood before the two things a person can do.' + '\n\n' + BOUND, PCD('WorkHostRetire')),
+       '- **Settle this first**: each thing that holds the machine, with the button that settles it. A retirement is refused until it is empty.\n- **Retire it** says it in four steps, and what stays on the machine.\n- **Or give it another name**: one field, and what keeps the old name.\n- **Its other states** stand under the page on this card, never on it.',
+       panels_of('WorkHostRetireCalm'), 'As before: Valkey and this console\'s own triggers file, the machine\'s registry row, the always-on automations, the sign-ins and the record of a retirement. What only the machine\'s own files hold is asked in the preview.',
+       'A table with ids and field names stood before the two things a person can do.' + '\n\n' + BOUND, BCD('WorkHostRetire', 1715, "Move them moves the jobs in line while the machine stays, by a preview of its own. `p-whrc-state` stands on top where the machine is not simply live, or where neither can start now. Retire is not locked while something is bound: its preview is refused, and says by what.")),
 }
 
 if __name__ == "__main__":

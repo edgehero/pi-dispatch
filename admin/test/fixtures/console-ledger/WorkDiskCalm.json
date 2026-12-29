@@ -1,0 +1,26 @@
+{
+  "card": "WorkDiskCalm",
+  "pr": 1715,
+  "words": "10d2e9388582e76436c0226d1a3fbf7d2aeecdc868db13546bd42de7ce9f1816",
+  "elements": [
+    {"el":"p-wdkc-now","kind":"panel","status":"new","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk.operator","panels/machine-disk.viewer"],"shows":"49 GB can go"},
+    {"el":"p-wdkc-alone","kind":"panel","status":"new","source":"admin/src/console/panels/host-disk.mjs#hostDiskAlone","golden":["panels/machine-disk.operator","panels/machine-disk.viewer"],"shows":"What it does by itself"},
+    {"el":"p-wdkc-xpreview","kind":"panel","status":"illustrative","reason":"The card draws the button's preview: on the page the one confirm shows it, from the action's own preview."},
+    {"el":"p-wdkc-xwhen","kind":"panel","status":"new","source":"admin/src/console/panels/host-settings.mjs#hostDiskWhen","golden":["panels/machine-disk.operator"],"shows":"When it cleans up by itself"},
+    {"el":"p-wdkc-xstates","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the goldens below show them."},
+    {"el":"**What can go** leads, as the name of the first panel, with Free space now.","kind":"readme","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk.operator"],"shows":["49 GB can go","data-action=\"host-disk-clean\""]},
+    {"el":"**One bar** for the whole disk, and one for each thing: dark stays, grey can go. Under each name stands why the rest stays.","kind":"readme","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk.operator","panels/machine-disk.viewer"],"shows":["Build cache","used in the last 72 hours","other files"]},
+    {"el":"**What it does by itself** is a scale with the free space on it: green, yellow, red.","kind":"readme","status":"new","panel":"p-wdkc-alone","source":"admin/src/console/panels/host-disk.mjs#hostDiskAlone","golden":["panels/machine-disk.operator","panels/machine-disk.viewer"],"shows":["class=\"dkg\"","GB free."]},
+    {"el":"The three marks, with the numbers to change","kind":"readme","status":"new","panel":"p-wdkc-xwhen","source":"admin/src/console/panels/host-settings.mjs#hostDiskWhen","golden":["panels/machine-disk.operator"],"shows":["The daily sweep","Preview"]},
+    {"el":"Each machine's free space where pi-dispatch writes and where Docker does, the split by kind with what may go, and whether it holds new jobs back (#1422).","kind":"provides","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk.operator","panels/machine-disk.viewer"],"shows":"free"},
+    {"el":"machine-disk-full.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-full.operator"],"shows":"No new job starts"},
+    {"el":"machine-disk-no-image.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-no-image.operator"],"shows":"Pull the job image"},
+    {"el":"machine-disk-nothing-left.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-nothing-left.operator"],"shows":"found nothing more"},
+    {"el":"machine-disk-part.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-part.operator"],"shows":"not measured"},
+    {"el":"machine-disk-unpublished.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-unpublished.operator"],"shows":"does not publish"},
+    {"el":"machine-disk-unread.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-unread.operator"],"shows":"could not be read"},
+    {"el":"machine-disk-read-only.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-read-only.operator"],"shows":"49 GB can go"},
+    {"el":"machine-disk-off.operator","kind":"state","status":"new","panel":"p-wdkc-now","source":"admin/src/console/panels/host-disk.mjs#hostDisk","golden":["panels/machine-disk-off.operator"],"shows":"49 GB can go"},
+    {"el":"**Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.","kind":"sample","status":"illustrative","reason":"The card's sample deployment, never a value of the console's."}
+  ]
+}

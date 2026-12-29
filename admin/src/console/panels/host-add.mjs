@@ -14,7 +14,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { VALKEY_FINISHED_WORDS } from "../valkey-words.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsAsLastRead, hostsUnread, registryReadInPart, rowLastSeen, timeHtml } from "./common.mjs";
+import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsAsLastRead, hostsUnread, registryReadInPart, rowLastSeen, timeHtml, unreadHostsMore, unreadHostsOf } from "./common.mjs";
 import { copyActs, copyTargetsOf } from "./elsewhere-parts.mjs";
 import { acts, doctorOf, hostHref, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { said, says, settingsHref } from "./machine-parts.mjs";
@@ -46,7 +46,7 @@ export function addValkey(view) {
   if (!v.local) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It is on the network already.</b> The machines here reach it at ${html`<span class="code">${address}</span>`}.`)}${note("Let the new machine through its firewall, where it has one.")}${trust}` });
   const own = v.self === null ? null : v.self;
   const closed = Object.hasOwn(VALKEY_FINISHED_WORDS, v.finished ?? "") ? VALKEY_FINISHED_WORDS[v.finished] : null;
-  if (address !== null) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It listens on ${html`<span class="code">${address}</span>`}</b> besides this machine itself.`)}${v.hostSetup && own !== null ? acts([html`<a class="link" href="${settingsHref(own)}#p-whs-valkey">Change the address</a>`]) : null}${trust}` });
+  if (address !== null) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It listens on ${html`<span class="code">${address}</span>`}</b> besides this machine itself.`)}${v.hostSetup && own !== null ? acts([html`<a class="link" href="${settingsHref(own)}#p-whsc-f10">Change the address</a>`]) : null}${trust}` });
   const form = changesOffered(view) && v.hostSetup ? ui.actForm({
     action: "valkey-listen", label: "Preview the address", kind: ["sm", "primary"], icon: "eye",
     fields: ui.field({ label: "Also listen on", id: "wha-listen", hint: "An address of this machine on a private network, one that stays.", control: ui.input({ id: "wha-listen", name: "address", value: v.listen ?? "", maxlength: 64, needed: true, autocomplete: "off", spellcheck: false }) }),
@@ -113,14 +113,23 @@ export function addWait(view) {
 // ---- 4. beside the others ------------------------------------------------------------------------------------------------------
 
 const said_ = (value) => (typeof value === "string" && value !== "" ? value : null);
+/** Whether another machine's row than `h` may be missing or old: then only the rows that were read were compared. A read in part that names `h` alone read every other. */
+function othersInPart(view, h) {
+  const s = view.data?.snapshot;
+  if (!s || hostsUnread(s) || hostsAsLastRead(s)) return true;
+  if (!registryReadInPart(s)) return false;
+  const unread = unreadHostsOf(s);
+  return unread.length === 0 || unreadHostsMore(s) > 0 || unread.some((u) => u.name !== h.name);
+}
 /** One field of the new machine beside the others': `[mark, theirs]`. */
 function beside(view, h, key, { why = null } = {}) {
   const others = rowsOf(view).filter((x) => x.name !== h.name);
   const mine = said_(h[key]);
   const theirs = [...new Set(others.map((x) => said_(x[key])))];
-  if (others.length === 0) return [ui.mark(), "no other machine"];
+  const part = othersInPart(view, h);
+  if (others.length === 0) return [ui.mark(), part ? "the others were not read" : "no other machine"];
   if (mine === null || theirs.includes(null)) return [ui.mark(), "not known for every machine"];
-  if (theirs.length === 1 && theirs[0] === mine) return [ui.mark("ready"), "the same"];
+  if (theirs.length === 1 && theirs[0] === mine) return part ? [ui.mark(), "the same where it was read"] : [ui.mark("ready"), "the same"];
   return [ui.mark("fix"), theirs.includes(mine) ? "not the same everywhere" : "differs", why];
 }
 export function addChecks(view) {
@@ -141,11 +150,11 @@ export function addChecks(view) {
     row("Triggers file", print("fpCron"), beside(view, h, "fpCron", { why: "No schedule is added or changed while the clock or the triggers file differs." })),
     row("Projects", print("fpProjects"), beside(view, h, "fpProjects")),
     row("Dollar caps", print("fpUsd"), beside(view, h, "fpUsd", { why: "Each machine keeps its own dollar caps." })),
-    row("Model keys", keys === null || keys === undefined ? "not published" : keys.length === 0 ? "none" : keys.join(", "), keys === null || keys === undefined ? [ui.mark(), "not known"] : keys.length === 0 ? [ui.mark("fix"), "a job with a model is refused there"] : [ui.mark(), elsewhere.length === 0 ? "no other is on a machine" : `others also have ${elsewhere.join(", ")}`]),
+    row("Model keys", keys === null || keys === undefined ? "not published" : keys.length === 0 ? "none" : keys.join(", "), keys === null || keys === undefined ? [ui.mark(), "not known"] : keys.length === 0 ? [ui.mark("fix"), "a job with a model is refused there"] : [ui.mark(), elsewhere.length === 0 ? (othersInPart(view, h) ? "not every machine was read" : "no other is on a machine") : `others also have ${elsewhere.join(", ")}`]),
   ];
   const doctor = doctorOf(s, h.name);
   const copy = copyTargetsOf(view);
   const mine = copy === null || copy.unknown || copy.minority ? copy : { ...copy, targets: copy.targets.filter((n) => n === h.name), clockOnly: copy.clockOnly.filter((n) => n === h.name) };
   const copies = mine === null || (!mine.unknown && !mine.minority && mine.targets.length + mine.clockOnly.length === 0) ? null : copyActs(view, mine);
-  return wfCard({ title, body: html`${tableOf(title, [{ name: "Whether it is right" }, "What", h.name, "Others"], rows)}${[...whys].map((why) => note(why))}${copies}${operatorOf(view) ? note(doctor === null ? "Doctor has not run on it yet." : html`Doctor ran on it: <a class="link" href="${hostHref(h.name)}#p-who-doctor">what it saw</a>.`) : null}` });
+  return wfCard({ title, body: html`${tableOf(title, [{ name: "Whether it is right" }, "What", h.name, "Others"], rows)}${[...whys].map((why) => note(why))}${copies}${operatorOf(view) ? note(doctor === null ? "Doctor has not run on it yet." : html`Doctor ran on it: <a class="link" href="${hostHref(h.name)}#p-whc-doctor">what it saw</a>.`) : null}` });
 }

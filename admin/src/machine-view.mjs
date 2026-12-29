@@ -1,5 +1,5 @@
 /**
- * A machine's disk as its page draws it (issue #1422, `INT-HOST-DISK`, the WorkDisk card): the worker's own record split into what other
+ * A machine's disk as its page draws it (issue #1422, `INT-HOST-DISK`, the WorkDiskCalm card): the worker's own record split into what other
  * files take, what pi-dispatch keeps, what it may remove and what is free, one part a disk. Pure, over `readDiskRecord`'s shape.
  *
  * ONE DISK OR SEVERAL. The record names a free space for each place the worker writes and for Docker, and not which of them are one

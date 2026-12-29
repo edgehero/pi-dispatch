@@ -6,6 +6,7 @@ import { makeRedisClient, parseConnection } from "../src/connection.mjs";
 import { makeConsumerSupervisor } from "../src/consumer-supervision.mjs";
 import { hostRetryKey } from "../src/host-lost.mjs";
 import { hostRenamedKey, readJournal, readRenamed, writeJournal, writeRenamed } from "../src/machine-journal.mjs";
+import { hostMovingKey, moveJobs } from "../src/machine-names.mjs";
 import { machineBeforeWorker, wireMachine } from "../src/machine-wiring.mjs";
 import { makeQuestionStore } from "../src/question-record.mjs";
 import { hostQueueName, makeQueue } from "../src/queue.mjs";
@@ -197,4 +198,28 @@ test("a machine as `init` leaves it, with no PI_TRIGGERS_FILE and nothing bound,
 		const retire = await m.wired.operations.retire.plan({ jobs: "none", deadlineMin: 5 });
 		assert.deepEqual([rename.state, rename.reason, retire.state, retire.reason], ["planned", "ready", "planned", "ready"]);
 	} finally { await redis.del(`host:h:${m.host}`); await m.close(); }
+});
+
+test("its worker finishes a move that was cut short, at its start and again each minute, until it closes (#1715)", opts, async () => {
+	const m = await machine({ hold: true, over: { movesLookMs: 60 } }), there = makeQueue(parseConnection(url), { name: `${m.q.name}-other` });
+	const cut = async (id) => {
+		await m.q.add("j", { kind: "github" }, { jobId: id });
+		await redis.hset(hostMovingKey(m.host), id, there.name);
+		await moveJobs(redis, m.q, async () => there, { stays: true });
+	};
+	const settled = async () => (await redis.exists(hostMovingKey(m.host))) === 0;
+	let open = true;
+	try {
+		await cut(`${m.host}-1`);
+		m.wired.start();
+		await until(settled, "the look at its start");
+		await cut(`${m.host}-2`);
+		await until(settled, "a later look");
+		assert.deepEqual(m.logs.filter(([event]) => event === "jobs_move_finished").map(([, f]) => f.jobs), [1, 1]);
+		open = false;
+		await m.wired.close();
+		await cut(`${m.host}-3`);
+		await sleep(250);
+		assert.equal(await settled(), false);
+	} finally { await redis.del(hostMovingKey(m.host)); if (open) await m.wired.close(); await there.obliterate({ force: true }); await there.close(); await m.close(); }
 });

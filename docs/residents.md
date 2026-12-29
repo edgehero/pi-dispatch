@@ -963,7 +963,7 @@ console says the same of a refused resident, on its card and its page, to an ope
 | `project-unknown` | Add the project to the projects file |
 | `folder-overlap`, `folder-unreadable` | Keep its folder and exchange directories apart from the deployment's folders, the stores no local job may use (the subscription store, the kept sandboxes, the envelope's folder), the artifacts store, the settings file's folder, every trigger's folder and skills folder, and every other resident's |
 | `host-budget` | Free room on this machine: one job of the default size must still fit beside it |
-| `egress-off` | Residents need the egress policy: turn it on from the machine's page |
+| `egress-off` | Residents need the egress policy: turn it on from the machine's Settings, Network proxy |
 | `egress-not-ready` | Run `pi-dispatch up`, then `pi-dispatch egress render` and the reload it prints |
 | `image-capability`, `image-missing` | Build the image from this release's job image, on this machine, and pin its digest |
 | `venue-unsupported` | Add the venue to `PI_BACKENDS` |

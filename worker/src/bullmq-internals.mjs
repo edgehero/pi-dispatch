@@ -290,6 +290,18 @@ export const jobLockKeyOf = (q, jobId) => queueKeyOf(q, `${jobId}:lock`);
  * that and runs nothing, so a job moved to another queue takes it along or it would be paid for again (issue #1361).
  */
 export const JOB_FIELD = Object.freeze({ name: "name", data: "data", timestamp: "timestamp", dedupId: "deid", schedulerKey: "rjk", attempts: "atm", attemptsOld: "attemptsMade", stalls: "stc", result: "returnvalue", options: "opts", finished: "finishedOn", deferredFailure: "defa" });
+/** Our own field of a job that went to another queue (machine-queue.mjs, issue #1715): the bases of the queues that still know its id, and may hold its duplicate window. */
+export const JOB_CAME_FROM = "pdfrom";
+/** Our own field of the id such a job leaves behind: the base of the queue it is on now. Whoever finds the id by its duplicate window looks there. */
+export const JOB_WENT_TO = "pdto";
+/** How often one may have gone on since: more than there are machines to go to while a window is open. */
+export const MOVES_FOLLOWED = 16;
+/** The name of the queue a job that was on `queue` is on now, by the id it left there, or null where it left none. */
+export async function queueJobWentTo(queue, jobId) {
+	const went = await (await queue.client).hget(jobKeyOf(queue, jobId), JOB_WENT_TO);
+	const prefix = queueKeyOf(queue, "").slice(0, -(queue.name.length + 1));
+	return typeof went === "string" && went.startsWith(prefix) && went.length > prefix.length + 1 ? went.slice(prefix.length, -1) : null;
+}
 /**
  * The failed reason BullMQ gives a job its stall check failed (`maxStalledCount: 0`): the literal in the pinned
  * bullmq's `moveStalledJobsToWait`, stored as the job's deferred failure and thrown as an UnrecoverableError at the
@@ -361,6 +373,16 @@ export function semanticIdOfKey(queue, key) {
 // delivery's own: the time it first joined, which stands when the same delivery is sent again.
 const READ_SEMANTIC_OWNER = `
 if redis.call("GET", KEYS[1]) ~= ARGV[1] then return {"changed"} end
+local went = redis.call("HGET", KEYS[2], "${JOB_WENT_TO}")
+if went then return {"moved", went} end
+local followed = ARGV[#ARGV]
+if followed ~= "" and redis.call("EXISTS", KEYS[2]) == 0 then
+  local now = redis.call("HGET", KEYS[5], "${JOB_WENT_TO}")
+  if now and now ~= followed then return {"moved", now} end
+  if now then redis.call("DEL", KEYS[1])
+  elseif redis.call("EXISTS", KEYS[5]) == 1 then return {"moved", string.sub(KEYS[5], 1, -#ARGV[1] - 1)} end
+  return {"changed"}
+end
 if redis.call("HGET", KEYS[2], "${JOB_FIELD.dedupId}") ~= ARGV[2] then return {"invalid"} end
 local ttl = redis.call("PTTL", KEYS[1])
 if redis.call("ZSCORE", KEYS[3], ARGV[1]) then
@@ -369,13 +391,13 @@ if redis.call("ZSCORE", KEYS[3], ARGV[1]) then
   return {"completed", result, ttl}
 end
 if redis.call("ZSCORE", KEYS[4], ARGV[1]) then return {"failed", "", ttl} end
-if KEYS[5] then
-  local first = tonumber(redis.call("GET", KEYS[6]) or "") or tonumber(ARGV[3])
-  if not note_ask(KEYS[5], first, ARGV[4]) then
+if KEYS[6] then
+  local first = tonumber(redis.call("GET", KEYS[7]) or "") or tonumber(ARGV[3])
+  if not note_ask(KEYS[6], first, ARGV[4]) then
     redis.call("DEL", KEYS[1])
     return {"left", "", ttl}
   end
-  redis.call("SET", KEYS[6], ARGV[3], "PX", ARGV[4], "NX")
+  redis.call("SET", KEYS[7], ARGV[3], "PX", ARGV[4], "NX")
 end
 return {"retained", "", ttl}
 `;
@@ -391,7 +413,8 @@ if redis.call("HGET", KEYS[2], "${JOB_FIELD.result}") ~= ARGV[3] then return 0 e
 return redis.call("DEL", KEYS[1])
 `;
 
-const semanticOwnerKeys = (queue, dedupId, jobId) => [semanticWindowKeyOf(queue, dedupId), jobKeyOf(queue, jobId), queueKeyOf(queue, QUEUE_KEY.completed)];
+/** `at` is the base of the queue the owner's job is on: the window's own, or the one it was moved to. */
+const semanticOwnerKeys = (queue, dedupId, jobId, at) => [semanticWindowKeyOf(queue, dedupId), at + jobId, at + QUEUE_KEY.completed];
 
 /**
  * Atomic snapshot of the key's actual owner, including the raw result witness for a conditional release: `state` is
@@ -401,17 +424,29 @@ const semanticOwnerKeys = (queue, dedupId, jobId) => [semanticWindowKeyOf(queue,
  * `ask` (issue #1309), when given, is the request being joined, `{ lua, key, firstKey, at, ttlMs }` (ask-time.mjs `windowAsk`): a
  * `retained` owner then carries it, and one more state, `left`, says the owner is ending without starting, so its window
  * was freed and nothing was joined.
+ *
+ * A job that was moved to another queue (issue #1715) left its id in the window here, and that says where it went: the answer is of the job
+ * itself, and `at` the base of the queue it is on. One that is no more there held nothing, so its window is freed and reads as `changed`. That
+ * queue's machine may leave the fleet between two of these reads, and the job with it: the id it left here is read again in the step that would
+ * free the window, and the window is freed only while that id still names the queue where the job is missing.
  */
 export async function readSemanticWindowOwner(queue, dedupId, jobId, ask = null) {
-	const keys = [...semanticOwnerKeys(queue, dedupId, jobId), queueKeyOf(queue, QUEUE_KEY.failed), ...(ask !== null ? [ask.key, ask.firstKey] : [])];
-	const reply = await (await queue.client).eval(`${ask !== null ? ask.lua : ""}${READ_SEMANTIC_OWNER}`, keys.length, ...keys, jobId, dedupId, ...(ask !== null ? [String(ask.at), String(ask.ttlMs)] : []));
-	if (!Array.isArray(reply) || !["changed", "invalid", "retained", "completed", "failed", "left"].includes(reply[0])) throw new Error("semantic-window-state-unavailable");
-	return { state: reply[0], rawResult: reply[0] === "completed" ? reply[1] : undefined, pttlMs: Number.isSafeInteger(reply[2]) ? reply[2] : null };
+	const client = await queue.client;
+	const own = queueKeyOf(queue, "");
+	let at = own;
+	for (let moves = 0; moves <= MOVES_FOLLOWED; moves++) {
+		const keys = [...semanticOwnerKeys(queue, dedupId, jobId, at), at + QUEUE_KEY.failed, own + jobId, ...(ask !== null ? [ask.key, ask.firstKey] : [])];
+		const reply = await client.eval(`${ask !== null ? ask.lua : ""}${READ_SEMANTIC_OWNER}`, keys.length, ...keys, jobId, dedupId, ...(ask !== null ? [String(ask.at), String(ask.ttlMs)] : []), moves > 0 ? at : "");
+		if (!Array.isArray(reply) || !["changed", "invalid", "retained", "completed", "failed", "left", "moved"].includes(reply[0])) throw new Error("semantic-window-state-unavailable");
+		if (reply[0] !== "moved") return { state: reply[0], rawResult: reply[0] === "completed" ? reply[1] : undefined, pttlMs: Number.isSafeInteger(reply[2]) ? reply[2] : null, at };
+		at = reply[1];
+	}
+	return { state: "invalid", rawResult: undefined, pttlMs: null, at };
 }
 
-/** Delete only the terminal owner whose exact result the caller classified; false means it must read again. */
-export async function releaseCompletedSemanticWindow(queue, dedupId, jobId, rawResult) {
-	return (await (await queue.client).eval(RELEASE_COMPLETED_SEMANTIC_OWNER, 3, ...semanticOwnerKeys(queue, dedupId, jobId), jobId, dedupId, rawResult)) === 1;
+/** Delete only the terminal owner whose exact result the caller classified, on the queue it was read `at`; false means it must read again. */
+export async function releaseCompletedSemanticWindow(queue, dedupId, jobId, rawResult, at = queueKeyOf(queue, "")) {
+	return (await (await queue.client).eval(RELEASE_COMPLETED_SEMANTIC_OWNER, 3, ...semanticOwnerKeys(queue, dedupId, jobId, at), jobId, dedupId, rawResult)) === 1;
 }
 
 /** The meta hash's fields: the pause flag (pause-7.lua writes `1`, a resume deletes it) and the library's version. */
@@ -618,3 +653,6 @@ export function customJobIdAllowed(id) {
 	if (`${parseInt(id, 10)}` === id) return false;
 	return !id.includes(":") || id.split(":").length === 3;
 }
+
+/** Whether a job is only the id of one that went to another queue, or was over on a queue that is no more (machine-queue.mjs, issue #1715): whoever looks for the job itself looks on. */
+export const leftBehind = (job) => Boolean(job?.finishedOn) && job.data !== null && typeof job.data === "object" && Object.keys(job.data).length === 0;

@@ -22,7 +22,7 @@ const short = (id) => String(id).split("~")[0];
  * Machines that take jobs of one queue as the worker does: ask the hold, run, tell the end, and give the queue's word to a pass. `broken(host,
  * job)` answers the error or the refusal of a run there, or null for one that works.
  */
-async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {}) {
+async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1, queueOf = null } = {}) {
 	const { Worker, DelayedError } = await import("bullmq");
 	const tail = `${process.pid}-${Math.random().toString(16).slice(2)}`, name = `pi-jobs@fault-${tail}`, key = `faults-${tail}`;
 	const redis = makeRedisClient(url), q = makeQueue(parseConnection(url), { name });
@@ -33,7 +33,7 @@ async function bench(hosts = ["m1"], { runs = 3, others = hosts.length > 1 } = {
 	for (const host of hosts) {
 		const store = makeFaultStore({ redis, key, now, settings: () => b.settings });
 		const hold = makeFaultHold({
-			store, settings: () => b.settings, host, redis, now, queues: () => [q], queueOf: () => q, otherMachines: async () => { if (b.others === null) throw new Error("timeout"); return b.others; },
+			store, settings: () => b.settings, host, redis, now, queues: () => [q], queueOf: queueOf ?? (() => q), otherMachines: async () => { if (b.others === null) throw new Error("timeout"); return b.others; },
 			defaults: { image: "img", venue: "local" }, recordOf: (end) => buildRecord({ ...end, host }), saidOf: (error, providerSaid) => providerSaid ?? error?.message ?? null,
 			onOpened: (fault) => void b.opened.push(fault),
 			doctor: async () => { b.doctored += 1; return b.checks; },
@@ -746,4 +746,17 @@ test("what a job uses, and which jobs count", () => {
 	assert.equal(paid({ logins: { openrouter: "team" }, secrets: { OPENROUTER_API_KEY: "vault:x" } }).payer, "m1|openrouter|team");
 	assert.deepEqual([{}, { recoveryOf: "x" }, { questionContinuation: {} }, { approvalRequestId: "x" }].map(goesAgain), [true, false, false, false]);
 	assert.equal(findingOf([{ id: "egress.proxy", level: "warn", label: "l" }], "network"), null, "a warning is no finding");
+});
+
+test("a run that was given to another machine meanwhile goes again from the queue it is on now (#1715)", { skip, timeout: 60_000 }, async (t) => {
+	const left = { name: "pi-jobs@was", getJob: async (id) => ({ id, data: {}, finishedOn: 5, getState: async () => "completed" }) };
+	const b = await using(t, ["m1"], { queueOf: () => left });
+	b.broken = () => stopped("Docker does not answer");
+	for (let i = 1; i <= 4; i += 1) await b.add(`j${i}`);
+	b.start();
+	await b.still();
+	b.broken = () => null;
+	b.at += 31 * 60_000;
+	for (let i = 0; i < 3; i += 1) await b.sweep();
+	assert.deepEqual([...new Set(b.ran.slice(3).map(([, id]) => id))].sort(), ["j1", "j2", "j3", "j4"]);
 });

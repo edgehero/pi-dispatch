@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { ACTIVE_PARTIAL_TEXT, ACTIVE_UNREAD_TEXT, JOBS_WORDS, QUEUES_UNREAD_TEXT, SUPERSEDED_ROW_TEXT, failedWhy } from "../src/console/panels/jobs.mjs";
 import * as jobs from "../src/console/panels/jobs.mjs";
-import { hostNow } from "../src/console/panels/host.mjs";
+import { hostLook } from "../src/console/panels/host.mjs";
 import * as fleet from "../src/console/panels/fleet.mjs";
 import * as venues from "../src/console/panels/venues.mjs";
 import { PAGES, loadPageData, pagePanels, pageQueryString, parsePageQuery } from "../src/console/pages.mjs";
@@ -94,7 +94,7 @@ test("a viewer, an agent's reader and a read-only console get no form on any of 
 
 const cardOf = (v, name) => { const out = draw(fleet.fleetMachines, v); return out.split('<section class="wf-card mc">').find((part) => part.includes(`>${name}</a></h2>`)) ?? ""; };
 /** What the machine's own page says of its problems: Fleet names each, and its page tells it in full. */
-const told = (v, name) => say(hostNow, { ...v, query: { ...v.query, name } });
+const told = (v, name) => say(hostLook, { ...v, query: { ...v.query, name } });
 const kinds = (v, h) => fleet.machineProblems(v, h).map((p) => p.kind);
 
 test("a machine's card: each slot with the job in it, memory, CPU, labels, version and venues", () => {
@@ -135,7 +135,7 @@ test("one problem leads each machine, in the card's order, with its one action; 
   const one = (over, more = {}) => { const h = machine("build3", over); return { v: view(base({ hostBudgets: [h], ...more })), h }; };
   const lead = ({ v, h }) => { const card = cardOf(v, "build3"); return [fleet.machineProblems(v, h)[0]?.kind, text(card), actions(card), card, told(v, "build3")]; };
   let [kind, words, forms, card, page] = lead(one({ consumerHealth: { state: "failed", rows: [] } }));
-  assert.equal(kind, "stopped"); assert.match(words, /Its worker stopped taking jobs/); assert.match(card, /href="\/fleet\/host\?name=build3#p-who-now"/);
+  assert.equal(kind, "stopped"); assert.match(words, /Its worker stopped taking jobs/); assert.match(card, /href="\/fleet\/host\?name=build3#p-whc-look"/);
   [kind, words, forms] = lead(one({ staleMs: 9 * MIN, ttlAgeMs: 9 * MIN }));
   assert.equal(kind, "late"); assert.match(words, /beat/i); assert.deepEqual(forms, ["queue-pause"]);
   [kind, words, forms] = lead(one({ jobs: [{ id: "gh-1", o: true }] }));
@@ -143,7 +143,7 @@ test("one problem leads each machine, in the card's order, with its one action; 
   [kind, words, forms] = lead(one({}, { queueCounts: paused }));
   assert.equal(kind, "paused"); assert.deepEqual(forms, ["queue-resume"]);
   [kind, words, , card, page] = lead(one({}, { doctor: failing }));
-  assert.equal(kind, "doctor"); assert.match(words, /The image is missing/); assert.match(page, /Pull the image/); assert.match(card, /#p-who-doctor/);
+  assert.equal(kind, "doctor"); assert.match(words, /The image is missing/); assert.match(page, /Pull the image/); assert.match(card, /#p-whc-doctor/);
   [kind, words] = lead(one({}, { doctor: { hosts: [] } }));
   assert.equal(kind, "doctor-old"); assert.match(words, /Doctor has not run/);
   [kind, words] = lead(one({}, { doctor: doctor({ ageMs: 72 * 60 * MIN }) }));
@@ -330,7 +330,7 @@ test("running jobs: task, machine and how far; a job that stopped and still hold
   assert.match(words, /gh-1 ?web ?build3 ?5m/); assert.match(words, /turn 3/);
   assert.equal((words.match(/reports no progress/g) ?? []).length, 2);
   assert.match(words, /gh-orphan.*still holds a slot/);
-  assert.match(out, /href="\/fleet\/host\?name=build3#p-who-jobs"/);
+  assert.match(out, /href="\/fleet\/host\?name=build3#p-whc-list"/);
   assert.equal(actions(out).filter((a) => a === "cancel-active").length, 3, "the leftover has no Cancel");
   assert.match(words, /build3 runs 1 job where it could run 3/);
   assert.match(words, /3, and 1 slot held by a job that ended/);

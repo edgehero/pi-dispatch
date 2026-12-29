@@ -118,6 +118,8 @@ export const SHOTS = Object.freeze([
   ["insights-breakdown", "insights-breakdown", "range=7d"],
   ["fleet", "fleet", ""],
   ["host", "host", "name=build3"],
+  // Issue #1715: its disk, a page of its own.
+  ["host-disk", "host-disk", "name=build3"],
   // Issue #1361: a machine's Settings, an operator's alone.
   ["host-settings", "host-settings", "name=build3"],
   // Issue #1361: the pages that change the fleet itself, an operator's alone.
@@ -1054,7 +1056,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

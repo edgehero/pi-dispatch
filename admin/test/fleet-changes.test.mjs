@@ -19,7 +19,7 @@ import { newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 import { FLEET_DRAW } from "./helpers/fleet-goldens.mjs";
 import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
-import { upgradeLine, upgradeOrder } from "../src/console/panels/fleet-upgrade.mjs";
+import { upgradeBars, upgradeLine, upgradeOrder } from "../src/console/panels/fleet-upgrade.mjs";
 import { retired, upgradeRead, upgradeRecord, valkeyAt } from "./helpers/fleet-change-fixture.mjs";
 import { wordsOf } from "./helpers/real-console.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -113,6 +113,17 @@ test("leaving: unread is never free, for each part that did not read", async () 
   now += 5_000;
   await reads.leaving("m1");
   assert.equal(asked, 2);
+  // Issue #1715: jobs this console just gave away are not still there on its next look.
+  reads.forget("m1");
+  await reads.leaving("m1");
+  assert.equal(asked, 3);
+});
+
+test("gone machines: who keeps what holds a machine is told of a move, also of one that broke off", async () => {
+  const told = [];
+  const away = makeGoneMachines({ redis: { hgetall: async () => { throw new Error("down"); }, smembers: async () => { throw new Error("down"); } }, url: "redis://127.0.0.1:1", open: () => ({ close: async () => {} }), moved: (host) => told.push(host) });
+  await assert.rejects(away.give("m1", ["gh-1"]));
+  assert.deepEqual(told, ["m1"]);
 });
 
 test("leaving: how long a machine that is changing is without a row, by this console's looks, and from anew once it reports", async () => {
@@ -202,8 +213,9 @@ test("Retire: no button on the machine that holds Valkey, while it leaves, is re
   const ops = ["host-retire", "host-rename", "host-retire-gone"];
   const has = async (state) => actions(await drawn(state)).filter((a) => ops.includes(a));
   for (const state of ["valkey", "changing", "renaming", "upgrading", "unread", "no-snapshot", "read-only", "retired"]) assert.deepEqual(await has(`host-retire-${state}.operator`), [], state);
-  assert.deepEqual((await has("host-retire.operator")).sort(), ["host-rename", "host-retire"]);
-  assert.deepEqual(await has("host-retire-gone.operator"), ["host-retire-gone"]);
+  // Each stands twice (issue #1715): on the page with what pi-dispatch would choose, and behind it with every choice.
+  assert.deepEqual((await has("host-retire.operator")).sort(), ["host-rename", "host-rename", "host-retire", "host-retire"]);
+  assert.deepEqual(await has("host-retire-gone.operator"), ["host-retire-gone", "host-retire-gone"]);
 });
 
 test("Retire: what was not read is not known, never nothing bound", async () => {
@@ -213,10 +225,10 @@ test("Retire: what was not read is not known, never nothing bound", async () => 
   assert.match(await say("host-retire-free.operator"), /Nothing that this page can see/);
 });
 
-const retirePage = async ({ row = {}, leaving = {}, name = "m1", hosts, retiredAt = null } = {}) => {
+const retirePage = async ({ row = {}, leaving = {}, name = "m1", hosts, retiredAt = null, readOnly = false, degraded = null } = {}) => {
   const hostBudgets = hosts ?? [{ name, staleMs: 1_000, hostRequests: 1, sandboxes: [], sandboxesMore: 0, sandboxRetentionHours: 24, mcpSignIns: [], ...row }];
-  const data = { now: AT, page: "host-retire", hostName: name, snapshot: { hostBudgets, queue: { fleetDegraded: null }, hostsReadAt: AT, doctor: { hosts: [] } }, leaving: { live: true, bound: [], failed: 0, automations: [], changing: null, ...leaving }, valkeyAt: valkeyAt({ self: "mini1" }), fleetUpgrade: { record: null }, machine: { disk: null, retired: retiredAt }, hostHistory: { records: [] } };
-  const got = await renderPage("host-retire", { query: { name }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 });
+  const data = { now: AT, page: "host-retire", hostName: name, snapshot: { hostBudgets, queue: { fleetDegraded: degraded }, hostsReadAt: AT, doctor: { hosts: [] } }, leaving: { live: true, bound: [], failed: 0, automations: [], changing: null, ...leaving }, valkeyAt: valkeyAt({ self: "mini1" }), fleetUpgrade: { record: null }, machine: { disk: null, retired: retiredAt }, hostHistory: { records: [] } };
+  const got = await renderPage("host-retire", { query: { name }, session: { name: "ops", role: "operator" }, data, readOnly, theme: null, maxStreams: 4 });
   const page = String(got.html);
   return page.slice(page.indexOf("<main"), page.indexOf("</main>"));
 };
@@ -231,10 +243,10 @@ test("Retire: each finished run's workspace stands with its run and its time, th
   assert.ok(text.includes(`Run Kept until gh-over its time was over ${clock(AT - HOUR)} sb-1, prepared by hand ${clock(AT + HOUR)} gh-late ${clock(AT + 6 * HOUR)} gh-pin pinned until ${clock(AT + 72 * HOUR)}`), text);
   assert.ok(text.includes(`The last of those listed: ${clock(AT + 72 * HOUR)}. Its worker then removes it in its next sweep, once a day as shipped, or when it starts.`), text);
   assert.match(text, /2 older ones not listed here\. On that machine, pi-dispatch sandbox --list shows them\./);
-  assert.match(html, /href="\/fleet\/host\/settings\?name=m1#p-whs-folders"/);
+  assert.match(html, /href="\/fleet\/host\/settings\?name=m1#p-whsc-f4"/);
   assert.match(text, /The pinned ones stay until their time, and one that is open in a terminal until it is closed\. That restart also closes a sandbox that waits for an answer\./);
   // Neither the page nor a refusal sends a person to Sandboxes, which ends none.
-  assert.doesNotMatch(html.slice(html.indexOf("p-whr-bound"), html.indexOf("p-whr-gone")), /href="\/sandboxes"/);
+  assert.doesNotMatch(html.slice(html.indexOf("p-whrc-all"), html.indexOf("p-whrc-now")), /href="\/sandboxes"/);
   assert.doesNotMatch(BOUND_WORDS.sandbox.join(" "), /end it|Sandboxes/);
   const unknown = flat(await retirePage({ row: { sandboxes } }));
   assert.match(unknown, /a run whose id is not published its time is not published/);
@@ -242,10 +254,30 @@ test("Retire: each finished run's workspace stands with its run and its time, th
   assert.doesNotMatch(flat(await retirePage()), /When its workspaces go/);
 });
 
+test("Retire: a card that offers nothing \"for the reason on top\" has that reason on top, whatever else is said there (#1715)", async () => {
+  const late = { beatAt: AT - 70_000, staleMs: 70_000 };
+  const cases = [
+    ["an upgrade", {}, { upgrading: true }, /An upgrade of the fleet is open,/], ["a late beat and an upgrade", late, { upgrading: true }, /An upgrade of the fleet is open,/],
+    ["a late beat while it leaves", late, { changing: "retire" }, /Its beat is late\..*It is leaving the fleet now\./], ["a late beat while it is renamed", late, { changing: "rename" }, /Its beat is late\..*It is being renamed now\./],
+    ["a row not read while it leaves", {}, { changing: "retire", degraded: "unreachable" }, /Its row was not read\..*It is leaving the fleet now\./], ["a row not read while it is renamed", {}, { changing: "rename", degraded: "unreachable" }, /Its row was not read\..*It is being renamed now\./],
+    ["a late beat and a console that may not", late, { readOnly: true }, /This console is read-only|may not|cannot/], ["a late beat and facts that were not read", late, { unread: true }, /could not be read|until it can be read/], ["a late beat and an older worker", { ...late, hostRequests: null }, {}, /Upgrade its worker there first/],
+    ["a gone machine and a console that may not", null, { live: false, cut: [], readOnly: true }, /This console is read-only/], ["a gone machine and facts that were not read", null, { live: false, cut: [], unread: true }, /Nothing is offered until it can be read/],
+    ["a gone machine and an upgrade", null, { live: false, cut: [], upgrading: true }, /An upgrade of the fleet is open,/], ["it has no name", { routes: "false", named: false }, {}, null],
+  ];
+  for (const [what, row, leaving, reason] of cases) {
+    const { readOnly = false, degraded = null, ...facts } = leaving;
+    const text = flat(await retirePage({ ...(row === null ? { hosts: [] } : { row }), leaving: facts, readOnly, degraded }));
+    const at = text.indexOf("for the reason that stands on top of this page");
+    if (reason === null && at < 0) continue;
+    assert.ok(at > 0, `${what}: ${text.slice(0, 600)}`);
+    assert.match(text.slice(0, at), reason ?? /no name of its own/, what);
+  }
+});
+
 test("Retire: an automation that names the machine holds its retirement and never its rename", async () => {
-  const cards = (html) => { const text = flat(html); const i = text.indexOf("Rename m1"); return [text.slice(0, i), text.slice(i)]; };
+  const cards = (html) => { const part = (id) => flat(html.slice(html.indexOf(`id="${id}"`)).split("</section>")[0]); return ["p-whrc-steps", "p-whrc-renamef"].map(part); };
   const [retire, rename] = cards(await retirePage({ leaving: { automations: ["nightly"] } }));
-  assert.match(retire, /a rename starts without it/);
+  assert.match(flat(await retirePage({ leaving: { automations: ["nightly"] } })), /a rename starts without it/);
   assert.match(retire, /The preview is refused until/);
   assert.doesNotMatch(rename, /The preview is refused until/);
   assert.match(cards(await retirePage({ leaving: { automations: ["nightly"], bound: [{ what: "question", count: 1, names: ["q"] }] } }))[1], /The preview is refused until/);
@@ -261,7 +293,7 @@ test("Retire: while a machine is renamed or leaves it is changing and never gone
     const long = await retirePage({ hosts: [], leaving: { live: false, cut: [], changing, awayMs: 90_000 } });
     assert.match(flat(long), changing === "rename" ? /It was being renamed and did not come back\./ : /It was leaving the fleet and did not finish\./);
     assert.doesNotMatch(flat(long), /leave it: it comes back|is being renamed now|is leaving the fleet now/, changing);
-    assert.deepEqual(actions(long).filter((a) => a.startsWith("host-re")), ["host-retire-gone"], changing);
+    assert.deepEqual(actions(long).filter((a) => a.startsWith("host-re")), ["host-retire-gone", "host-retire-gone"], changing);
   }
 });
 
@@ -353,6 +385,14 @@ test("Upgrade: Podman's units are said of a machine that runs Podman alone, a ke
   assert.match(plain(upgradeLine(at(true)).text), /its Podman units/);
   assert.match(wordsOf(String(upgradeOrder(at(true)))), /its units are yours/);
   assert.doesNotMatch(`${upgradeLine(at(false)).text} ${wordsOf(String(upgradeOrder(at(false))))}`, /Podman|units/);
+  // Each machine's own row too, and a console only where this one runs there and does not go back (#1715).
+  const row = (step, over) => { const view = viewOf(upgradeRecord({}, { build3: { step, state: "going", ...over } })); return `${upgradeLine(view).text} ${wordsOf(String(upgradeBars(view)))}`; };
+  for (const [step, over] of [["units", { podman: false }], ["console", { own: false }], ["console", { own: true, back: true }]]) {
+    assert.match(row(step, over), /goes to the next step\..*goes to the next step/);
+    assert.doesNotMatch(row(step, over), /its Podman units|its console starts again/);
+  }
+  assert.match(row("units", { podman: true }), /build3 now: its Podman units\..*its Podman units/);
+  assert.match(row("console", { own: true }), /build3 now: its console starts again\..*its console starts again/);
   const all = (over) => viewOf(upgradeRecord({}, Object.fromEntries(["mini2", "build3", "mini1"].map((n) => [n, { state: "done", step: "doctor", ...over }]))));
   assert.equal(upgradeLine(all({})).text, "Every machine is done.");
   assert.match(wordsOf(String(upgradeOrder(all({ back: true, notes: ["image-kept"] })))), /left as it is/);
@@ -433,7 +473,7 @@ test("a deployment that was not read: nothing is started or changed from these p
   const SAYS = "The deployment could not be read, so nothing is started or put back from here. Reload to try again.";
   assert.deepEqual((await draw("upgrade", upgrade("running"))).does, ["fleet-upgrade-stop"]);
   const stopped = await draw("upgrade", upgrade("stopped"));
-  assert.deepEqual([stopped.does, stopped.words.split(SAYS).length - 1], [[], 2], "beside the buttons that go, and under Roll back");
+  assert.deepEqual([stopped.does, stopped.words.split(SAYS).length - 1], [[], 3], "on top, beside each step, and under Roll back");
   const done = await draw("upgrade", upgrade("done", { runs: ["gh-1"], claimed: 0, short: false }));
   assert.deepEqual([done.does, done.words.split(SAYS).length - 1], [[], 2]);
   assert.ok(!(await draw("upgrade", upgrade("stopped"), { readOnly: true })).words.includes(SAYS));

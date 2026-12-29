@@ -499,7 +499,9 @@ export function capacityViewOf(report, { consoleDetails = false } = {}) {
     if (!(h.coveredMs > 0)) return { ...base, empty: true };
     const f = hostFacts(h);
     const caveats = [...(f.basis ? [`slots: ${f.basis}`] : []), ...hostCaveats(h.coverage)];
-    return { ...base, facts: { ...f, projects: [...f.projects] }, caveats, notes: historyNotes(h).join("; ") };
+    // The hours by project as numbers too, for the console's bars (issue #1715); the static export keeps the words alone.
+    const projectMs = consoleDetails ? { projectMs: [...h.projects.map((p) => ({ project: p.project ?? null, runMs: p.runMs })), ...(h.projects.length > 0 && h.otherProjects ? [{ others: h.otherProjects.count, runMs: h.otherProjects.runMs }] : [])] } : {};
+    return { ...base, facts: { ...f, projects: [...f.projects] }, ...projectMs, caveats, notes: historyNotes(h).join("; ") };
   });
   // The coverage clauses one by one (the CLI joins them into one line), so a long list of hosts whose history is not here
   // can never push out what follows it: the records no host holds, the jobs running now, why a source was not read.
@@ -544,7 +546,7 @@ export async function assembleCapacityView(paths, window, nowMs, { readCapacityF
  * outage the report is built from this host's files alone and names no other host either.
  */
 export async function assembleHostCapacity(paths, host, nowMs, options = {}) {
-  const capacity = await assembleCapacityView(paths, "7d", nowMs, { ...options, sources: true });
+  const capacity = await assembleCapacityView(paths, "7d", nowMs, { ...options, sources: true, consoleDetails: true });
   return { ...capacity, hosts: (capacity?.hosts ?? []).filter((row) => row.name === host) };
 }
 

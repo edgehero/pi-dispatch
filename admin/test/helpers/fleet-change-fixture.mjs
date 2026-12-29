@@ -7,7 +7,7 @@ const ID = "f1".repeat(16);
 /** An upgrade of three machines: mini2 is done, build3 at its worker, and mini1, where the console runs, comes last. */
 export function upgradeRecord(over = {}, machines = {}) {
   const base = newFleetUpgrade({ id: ID, to: "5.9.0", by: "ops", at: NOW - 14 * MIN, pausedBefore: ["pi-jobs@mini1"], machines: ["mini2", "build3", "mini1"].map((name) => ({ name, from: "4.3.1", own: name === "mini1", podman: false })) });
-  const at = { mini2: { state: "done", step: "doctor", passed: ["doctor"] }, build3: { state: "going", step: "worker", asked: NOW - MIN } };
+  const at = { mini2: { state: "done", step: "doctor", passed: ["doctor"], began: NOW - 13 * MIN, at: NOW - 7 * MIN }, build3: { state: "going", step: "worker", asked: NOW - MIN, began: NOW - 7 * MIN } };
   return { ...base, phase: "machines", rev: 9, ...over, machines: base.machines.map((m) => ({ ...m, ...at[m.name], ...machines[m.name] })) };
 }
 const done = (notes = {}) => Object.fromEntries(["mini2", "build3", "mini1"].map((name) => [name, { state: "done", step: "doctor", asked: null, notes: notes[name] ?? [] }]));

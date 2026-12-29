@@ -262,7 +262,7 @@ export function unreadHostsOf(snapshot) {
 }
 
 /** How many more hosts that read did not read than `unreadHostsOf` names (the snapshot's `queue.unreadHostsMore`). */
-const unreadHostsMore = (snapshot) => (Number.isSafeInteger(snapshot?.queue?.unreadHostsMore) && snapshot.queue.unreadHostsMore > 0 ? snapshot.queue.unreadHostsMore : 0);
+export const unreadHostsMore = (snapshot) => (Number.isSafeInteger(snapshot?.queue?.unreadHostsMore) && snapshot.queue.unreadHostsMore > 0 ? snapshot.queue.unreadHostsMore : 0);
 
 /**
  * The sentences for the rows Valkey answered with an error, one per code: every key that got it, then what the code
@@ -792,6 +792,8 @@ const PAGE_UNREAD = Object.freeze({
   fleet: (d, operator) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || (operator && (d.changes?.unread === true || d.fleetUpgrade?.unread === true)),
   // The pages that change the fleet, each by what it says it could not read: what is bound and whether an upgrade is open, Valkey's
   // address, and of the upgrade its record, then the runs it left over, or, where one may be started, who else changes.
+  // Issue #1715: a machine's disk, a page of its own: its record alone.
+  "host-disk": (d) => d.machine?.disk?.unread === true || ((d.host === null || d.host === undefined) && d.machine?.retired?.unread === true),
   "host-retire": (d) => d.leaving?.unread === true || d.fleetUpgrade?.unread === true,
   "host-add": (d) => d.valkeyAt?.unread === true,
   upgrade: (d) => d.fleetUpgrade?.unread === true || d.fleetUpgrade?.left?.unread === true || d.fleetUpgrade?.left?.short === true || (mayStartUpgrade(d) && d.changes?.unread === true),
@@ -956,6 +958,7 @@ const PAGE_PARTS = Object.freeze({
   fleet: ["registry"],
   jobs: ["registry", "active"],
   host: ["registry", "active"],
+  "host-disk": ["registry"],
   "host-retire": ["registry"],
   "host-add": ["registry"],
   upgrade: ["registry"],
@@ -1004,7 +1007,7 @@ function registryUnreadOn(page, data, s) {
   const reached = (name) => rows.some((h) => h?.name === name && h.notRead !== true);
   if (page === "setup") return !rows.some((h) => h?.notRead !== true && beatFresh(h));
   if (page === "host-add") return !reached(data.hostName);
-  if (page === "host" || page === "host-retire") {
+  if (["host", "host-disk", "host-retire"].includes(page)) {
     // A row that read did not reach is drawn as last seen; with no row, the page says so only where this host's row
     // is one that read did not read, or may be (`hostPartCase`): a host it names as none of them has gone.
     const name = typeof data.hostName === "string" && data.hostName !== "" ? data.hostName : typeof data.host?.name === "string" ? data.host.name : null;

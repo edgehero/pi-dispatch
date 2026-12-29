@@ -25,7 +25,7 @@ const HOSTS = ["mini1", "mini2"];
 /** No word of these is a part of another text the console writes. */
 const WORDS = { names: ["Zilver login", "Koper login"], plans: ["Gouden plan", "Groene plan"], slots: ["PI_PLAN_CREDIT_KEY_ZILVER"], address: ["someone@example.invalid"] };
 /** Every page there is, by the console's own table, so one that comes later is asked too. */
-const WITH = { dispatchers: ["?id=none"], run: ["?id=gh-1", "?id=gh-2"], host: ["?name=mini1"], "host-settings": ["?name=mini1"], "host-retire": ["?name=mini1"], artifact: ["?id=gh-1"] };
+const WITH = { dispatchers: ["?id=none"], run: ["?id=gh-1", "?id=gh-2"], host: ["?name=mini1"], "host-disk": ["?name=mini1"], "host-settings": ["?name=mini1"], "host-retire": ["?name=mini1"], artifact: ["?id=gh-1"] };
 const PAGES_ASKED = Object.entries(PAGES).flatMap(([name, { path }]) => (WITH[name] ?? [""]).map((query) => `${path.replace(":index", "1").replace("/:item", name === "task" ? "/github%3Aacme%2Fweb%23516" : "/item-1").replace(":id", "web").replace(":name", "desk")}${query}`));
 const APIS = ["/api/state", "/api/run?id=gh-1", "/api/run?id=gh-2", "/api/spend", "/api/spend?range=30d", "/api/zero-touch", "/api/outcomes", "/api/lifecycle-feed"];
 

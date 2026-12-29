@@ -58,6 +58,8 @@ import { deferKey } from "./defer-reasons.mjs";
 import { dropKey, dropModelAttempt, modelAttemptIdOf } from "./model-attempts.mjs";
 import { dropModelSelection, storedSelectionIdentityOf } from "./model-selection-state.mjs";
 import { dropLoginPin } from "./login-pins.mjs";
+import { JOB_WENT_TO, jobKeyOf } from "./bullmq-internals.mjs";
+import { windowsLeft } from "./machine-queue.mjs";
 import { askStands, makeQuestionStore } from "./question-record.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
 import { HELD_SET, jobKey, leaseKey } from "./wait-state.mjs";
@@ -280,7 +282,9 @@ export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dr
 		const store = touchStore === undefined ? (typeof redis?.eval === "function" ? makeTouchStore({ redis, now }) : null) : touchStore;
 		const remove = async () => {
 			step = "job";
+			const freeWindows = await windowsLeft(redis, queue, job);
 			await job.remove();
+			await freeWindows();
 			return { ok: true };
 		};
 		const removal = interventionOrigin === "agent" ? await remove() : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: remove, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
@@ -344,7 +348,8 @@ export const QUEUED_STATES = Object.freeze(["delayed", "waiting", "prioritized",
  *   `{ ok: true, held: false, jobId, state, attemptsMade }`  a waiting job, removed;
  *   `{ raced: true, state, error }`                          `remove()` threw (most often: a worker took the job between
  *                                                            the read and the remove, or it is a job scheduler's next
- *                                                            run, which BullMQ refuses to remove); `state` is read again.
+ *                                                            run, which BullMQ refuses to remove); `state` is read again,
+ *                                                            and says so where the job was moved to another machine.
  *                                                            An `error` with `valkeyMayStillRun` was sent and not answered,
  *                                                            so the remove may yet run (issue #867).
  * `attemptsMade` is the job's own count for the caller's sentence (`ranBefore`), 0 when it is not a positive whole number.
@@ -401,7 +406,7 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
 		removal = interventionOrigin === "agent" ? (await removeFrom(redis, queue, job), { ok: true }) : await trackTouchAction({ store, outbox: touchOutbox, event: stopTouch(job, queue, jobId, now), act: async () => { await removeFrom(redis, queue, job); return { ok: true }; }, succeeded: () => !(job.attemptsMade > 0) && isWorkload(job) });
 	} catch (error) {
 		if (question.question === "ended") return { ok: true, held: false, jobId, state: current, attemptsMade: attemptsOf(job), question: "ended", left: error?.message ?? String(error) };
-		return { raced: true, state: await stateOf(job), error, ...(localSignalChanged && { localSignalChanged }) };
+		return { raced: true, state: await wentElsewhere(redis, queue, jobId) ? "on another machine's queue" : await stateOf(job), error, ...(localSignalChanged && { localSignalChanged }) };
 	}
 	lifecycleRemovalLines(feed, job);
 	const [approval, asked] = await Promise.all([endTakenApproval(redis, job, jobId, { now, timeoutMs, interventionOrigin }), endQuestion ? endCarriedQuestion(redis, job, jobId, { now, timeoutMs, interventionOrigin, removed: question }) : {}, dropDeferRecord(redis, jobId, timeoutMs), dropAttemptOf(redis, queue, jobId, timeoutMs, job), overruleRecovered(redis, job, { now, interventionOrigin })]);
@@ -413,6 +418,14 @@ export async function removeQueuedJob({ redis, queue, job, jobId, state = null, 
  * machine could never be retired while the run waits (issue #1361), so there the schedule ends with it.
  */
 async function removeFrom(redis, queue, job) {
+	const freeWindows = await windowsLeft(redis, queue, job);
+	const got = await takeOut(redis, queue, job);
+	await freeWindows();
+	return got;
+}
+/** Whether a move took the job off this queue since it was read (issue #1715): its id is refused there for a minute, and a cancel asked again finds it. */
+const wentElsewhere = async (redis, queue, jobId) => typeof redis?.hget === "function" && typeof await Promise.resolve().then(() => redis.hget(jobKeyOf(queue, jobId), JOB_WENT_TO)).catch(() => null) === "string";
+async function takeOut(redis, queue, job) {
 	try { return await job.remove(); } catch (error) {
 		const host = /^pi-jobs@(.+)$/.exec(queue?.name ?? "")?.[1];
 		if (!host || !job.repeatJobKey || error?.valkeyMayStillRun === true || Number(await redis.exists(hostKey(host))) !== 0) throw error;

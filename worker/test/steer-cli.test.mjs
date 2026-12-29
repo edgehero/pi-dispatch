@@ -256,3 +256,12 @@ test("a job no queue holds names registry rows that were not read in time: such 
 	assert.equal(await runSteer({ positionals: ["j1", "hello"] }, "redis://x", w.seams), 1);
 	assert.equal(w.err.join(""), "error: no job j1 in 1 queue(s) [registry incomplete: 2 of 2 host rows not read; a host whose row was not read may still hold it]\n");
 });
+
+test("a job that was moved is steered where it is now, not found over by the id it left (#1715)", { skip: needsDeps }, async () => {
+	const w = world({ polls: ["written"] });
+	const queueFn = w.seams.queueFn;
+	w.seams.unionQueueNamesFn = () => ["pi-jobs@m1", "pi-jobs@m2"];
+	w.seams.queueFn = (conn, opts) => (opts.name === "pi-jobs@m1" ? { getJob: async (id) => ({ id, data: {}, finishedOn: 5, getState: async () => "completed" }), close: async () => {} } : queueFn(conn, opts));
+	assert.equal(await runSteer({ positionals: ["j1", TEXT] }, "redis://x", w.seams), 0);
+	assert.equal(w.pushed.length, 1);
+});

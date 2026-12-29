@@ -93,7 +93,7 @@ import { DISK_HOLD_REASON } from "./disk-guard.mjs";
 import { checkpointFloor } from "./disk-marks.mjs";
 import { makeDiskKeeping } from "./disk-keeping.mjs";
 import { makeDiskOperations } from "./host-disk.mjs";
-import { jobIsLive, jobStateNow, lostJobsOf } from "./host-lost.mjs";
+import { jobStateNow, lostJobsOf } from "./host-lost.mjs";
 import { CONTAINER_INFRA_EXIT } from "./record-reason.mjs";
 import { transientError } from "./transient.mjs";
 import { makeGitHubHost } from "./github-host.mjs";
@@ -347,7 +347,7 @@ import { CLOSE_GITHUB_PERMISSIONS, ITEM_CLOSERS, ITEM_LABELERS, ITEM_LINKERS, IT
 import { makePlans, planNeedsOf } from "./goal-plan.mjs";
 import { makePlanTaker } from "./goal-plan-taker.mjs";
 import { ownLabelStart, ownOptionsOf } from "./new-task-job.mjs";
-import { liveUndatedJob } from "./deferred-gate.mjs";
+import { jobIsLiveById, liveUndatedJob } from "./deferred-gate.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
 import { endpointShown, execDockerBounded, makeDockerEndpointResolver, makeJobContainerLister, makeLocalBackend, makeReaper, makeStopContainer, quotedShown } from "./backend-local.mjs";
 import { NETNS_KEEPER_MIN_AGE_MS, NETNS_KEEPER_YOUNG_MARGIN_MS, runtimeFromFacts } from "./netns-keeper.mjs";
@@ -5779,13 +5779,11 @@ export async function startWorker(
 			checkWait: makeWaitChecker({ profiles: config.waitProfiles, timeoutMs: config.waitCheckTimeoutMs, log, realExecutablePath: scriptGate(realExecutable) }),
 			isJobLive: async (id, queueName) => {
 				// The shared queue unless the caller names the queue the holder is on (a dated hold, issue #1126).
-				const held = await queueNamed(queueName).getJob(id);
-				if (!held) return false;
 				// EXISTENCE IS NOT LIVENESS, and the difference decides whether a target stays deafened:
 				// `removeOnComplete`/`removeOnFail` keep a finished job's hash for `FORGE_JOB_RETENTION_S`, so a
 				// holder that can never wake again would answer "still waiting" for a month. Only a state it can
 				// still be picked up from counts.
-				return jobIsLive(queueNamed(queueName), held);
+				return jobIsLiveById(queueNamed(queueName), id, queueNamed);
 			},
 			// Issue #1155: each answer for the default venue's own image also refreshes the row's `imageCaps`.
 			imagePreflight: async (job, ...rest) => noteDefaultImage(job, await backends.imagePreflight(job, ...rest)),

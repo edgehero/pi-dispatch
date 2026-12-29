@@ -23,7 +23,7 @@ import { makeEndpointSet } from "./machine-endpoints.mjs";
 import { makeForgeConnect } from "./forge-connect.mjs";
 import { proxiesHere, removeProxies, removeTimer, removeWorker, valkeyIsHere } from "./machine-here.mjs";
 import { freeJournalLock, nameInUseAgain, readJournal, writeJournal } from "./machine-journal.mjs";
-import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
+import { automationsOn, claimName, freeName, boundHere, boundInValkey, failedOn, fleetUpgrading, finishMoves, hostChangingKey, markChanging, mergeBound, nameTaken } from "./machine-names.mjs";
 import { makeImagePull, makeMetricsTimer, makeServiceLog, makeVenueCheck, metricsTimerNow } from "./machine-ops.mjs";
 import { makeProxyOperations } from "./machine-proxy.mjs";
 import { finishRename, finishRenameOnce, letGo, makeRename, ownName, renameAtStart } from "./machine-rename.mjs";
@@ -46,10 +46,12 @@ const dropClaims = ({ run, bins, dir, fs }) => async (name) => !bins.includes("d
 /** The runtimes a deployment's venues use here, by their CLI. */
 const runtimesOf = (config) => [...(config.backends.includes("local") ? ["docker"] : []), ...(config.backends.includes("podman") ? ["podman"] : [])];
 
+/** How often a worker looks for a move of its own jobs that was cut short. */
+const MOVES_LOOK_MS = 60_000;
 /**
  * The worker's half: `{ operations, changing(), start(), close() }`. `parts` is what `start.mjs` already holds.
  */
-export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined }) {
+export function wireMachine({ config, env, umask, redis, connection, deployDir, cliPath, own, home = homedir(), platform = process.platform, uid = process.geteuid?.(), managed, restart, supervisor, runningJobs, receiver, consoleInstalled, workerInstalled, lock, envFile, disk, residents, connections, mcpSignIns, questions, folderTasks, proxyJobs, seal = null, overlay = () => ({ overlay: {} }), lookRuns = () => null, resolveBundle = async () => ({ unreachable: true }), now = Date.now, log = () => {}, fs = nodeFs, spawnFn = nodeSpawn, launch = undefined, movesLookMs = MOVES_LOOK_MS }) {
 	const host = config.workerName;
 	const run = runner(spawnFn, env);
 	const bins = runtimesOf(config);
@@ -153,7 +155,9 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 		"endpoint-set": makeEndpointSet({ host, dir: deployDir, config, fs, lock, render, reload, log }),
 		"metrics-timer": makeMetricsTimer({ host, dir: deployDir, home, platform, uid, fs, cliPath, managed, lock, log, ready: () => fs.existsSync(new URL("./metrics-cli.mjs", import.meta.url)) }),
 	};
-	let finishing = null;
+	let finishing = null, moves = null;
+	/** Issue #1715: a move of its jobs in line that was cut short is finished here. A look that fails is the next one's: it says nothing to a person. */
+	const lookAtMoves = () => { finishMoves(redis, host, { open }).then((n) => { if (n > 0) log("jobs_move_finished", { jobs: n }); }).catch(() => {}); };
 	return {
 		operations,
 		changing: () => { const got = under(); return got.unread === true || got.journal !== null; },
@@ -164,6 +168,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 			if (journal === null && !unread && config.workerNameDeclared) redis.del(hostChangingKey(host)).catch(() => {});
 			// Another machine may have had this name and got another. A rename's own finish says it for its own.
 			if (journal?.op !== "rename") nameInUseAgain(redis, host).catch(() => {});
+			if (config.workerNameDeclared && moves === null) { lookAtMoves(); moves = setInterval(lookAtMoves, movesLookMs); moves.unref?.(); }
 			if (journal?.op === "retire" && journal.host === host) drain();
 			if (journal?.op === "rename" && journal.to === host) {
 				finishing = finishRename({ dir: deployDir, redis, open, fs, log, dropClaims: dropClaims({ run, bins, dir: deployDir, fs }), afterwards: async () => {
@@ -174,7 +179,7 @@ export function wireMachine({ config, env, umask, redis, connection, deployDir, 
 			}
 		},
 		/** Its two children end with the worker, and a rename's last step stops where it is: the next start goes on. */
-		close: () => Promise.all([pulls.close(), checks.close(), finishing?.close()]),
+		close: () => { clearInterval(moves); return Promise.all([pulls.close(), checks.close(), finishing?.close()]); },
 	};
 }
 

@@ -90,15 +90,15 @@ README29 = {
                        "- **Room**: memory and CPU promised to jobs, a bar each. How it is set opens the split over jobs, paused, leftover and free.\n"
                        "- **Disk** (#1422): how much is free, and one bar for other files, what stays, what can go and what is free. What fills it opens the table by kind, and Free space now its preview.\n"
                        "- **Last 7 days**: slots in use by six hours, with the most at once, time without history, and the hours its jobs ran by project. In numbers opens the rest.\n"
-                       "- **The rest of it** is a line for each part that is fine or seldom needed: Doctor, Where jobs run here, Who takes its jobs, Kept sandboxes, Labels and versions, the upgrade, Health probes, Rename or retire (WorkHostRetire). A line opens in place, and shows the part as WorkHost draws it today.\n"
-                       "- **Run doctor** and **Pause its own queue** stand on top, as today. **Settings** is WorkHostSettings.\n"
+                       "- **The rest of it** is a line for each part that is fine or seldom needed: Doctor, Where jobs run here, Who takes its jobs, Kept sandboxes, Labels and versions, the upgrade, Health probes, Rename or retire (WorkHostRetireCalm). A line opens in place, and shows the part in full.\n"
+                       "- **Run doctor** and **Pause its own queue** stand on top, as today. **Settings** is WorkHostSettingsCalm.\n"
                        "- **On a phone** the slots stand under each other, and the order stays.\n"
                        "- **When it does not answer (#1734)** the page opens on that: since when, what was on it with what becomes of each, and what to try on the machine itself. A run that has a checkpoint waits for this machine and goes on by itself, since only this machine holds it. A job for any machine goes to another one. **Once it is back** the page says how long it was away and what goes on. Another machine sends a message for both, only where work waits.\n"
                        "- **A command to run on the machine** stands there whole, with Copy and where to run it (#1743).\n"
                        "- **Its other parts and states** stand under the page on this card, never on it.",
                        ["p-whc-look", "p-whc-jobs", "p-whc-room", "p-whc-disk", "p-whc-week", "p-whc-rest", "p-whc-list", "p-whc-proxy", "p-whc-more", "p-whc-restart", "p-whc-help", "p-whc-room-open", "p-whc-week-open", "p-whc-labels", "p-whc-probes", "p-whc-doctor", "p-whc-kept", "p-whc-disk-open", "p-whc-venues", "p-whc-pause", "p-whc-run", "p-whc-states"],
-                       "What the page of a machine has today (WorkHost). Nothing new is read.",
-                       "A person opens a machine because work stopped, or to see how full it is. The page had 10 panels and 940 words, and the slots, the room and the disk were read out of tables.\n\n" + BOUND, PCD("WorkHost")),
+                       "As before: the machine's registry row with its budget, its disk, its venues and the state of each queue consumer, its running and waiting jobs, its capacity history, the disk record, the kept sandboxes and doctor's published result. New here: the hours its jobs ran, by project, from the same history.",
+                       "A person opens a machine because work stopped, or to see how full it is. The page had 10 panels and 940 words, and the slots, the room and the disk were read out of tables.\n\n" + BOUND, BCD("WorkHost", 1715, "Who takes its jobs (`p-whc-takers`) is a part of its own, and `p-whc-head` is the two buttons at the title. Its disk opens as a page of its own (WorkDiskCalm). The previews open where they were asked for.")),
 }
 CARDS29 = [("WorkHostCalm", 5200, 1440, "System > Fleet > a machine, calm: what is wrong, what runs in its slots, its room, its disk and its week", "A machine, calm", machine_calm)]
 

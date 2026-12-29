@@ -30,6 +30,7 @@
  * answered may or may not have been made, and `cancel` again settles it once Valkey answers.
  */
 
+import { leftBehind } from "./bullmq-internals.mjs";
 import { cancelLost } from "./host-lost.mjs";
 import { CANCEL_REQ_TTL_MS, cancelAckKey, cancelReqKey, ranBefore, removeQueuedJob, requestCancel } from "./cancel-state.mjs";
 
@@ -215,8 +216,10 @@ export async function runCancel(jobId, url, { write = (chunk) => process.stdout.
 		for (const name of names) {
 			const q = mkQueue(parseConn(url, { failFast: true, commandTimeoutMs: bound }), { name });
 			queues.push(q);
-			job = await answeredWithin(q.getJob(jobId), bound);
-			if (job) {
+			const there = await answeredWithin(q.getJob(jobId), bound);
+			// Its id alone, where the job went to another machine's queue (issue #1715).
+			if (there && !leftBehind(there)) {
+				job = there;
 				owner = q;
 				found = true;
 				break;

@@ -129,7 +129,7 @@ export const jobsActive = card(JOBS_WORDS.activeAll, (s, v) => {
   const held = orphans.map((j) => [
     ref(runLink(j.id), j.id), ref(taskOf(v, { project: j.p }), j.p ?? ""), ref(linkHost(j.host.name), j.host.name), "ended",
     html`<b class="tinted tone-attention">${ui.icon("attention", { size: "sm" })} ${whileJobEnded(j) ? "ended" : "found left over"}${j.s ? html` ${clockHtml(j.s)}` : null}, ${JOBS_WORDS.slotHeld}</b>`,
-    ...(can ? [ui.btn({ kind: ["sm"], label: "Free the slot", icon: "rerun", href: `${hostHref(j.host.name)}#p-who-jobs` })] : []),
+    ...(can ? [ui.btn({ kind: ["sm"], label: "Free the slot", icon: "rerun", href: `${hostHref(j.host.name)}#p-whc-list` })] : []),
   ]);
   const all = [...rows, ...held];
   // Where the cause is a machine's own queue that no read asked (issue #1036), the card says that.
@@ -425,7 +425,7 @@ export function jobsRunning(v) {
     const runHref = (id) => (RUN_ID_RE.test(String(id)) ? hrefOf("run", { id }) : "#p-wjc-active");
     const lines = [
       ...paused.map(({ job: j, waits }) => ({ href: runHref(j.jobId), title: titled(v, s, j), words: `waits for ${answerWords(v)}`, where: on(j.host ?? waits.pause?.host, waits.pause?.since), act: questionHref(v, waits) === null ? null : ui.btn({ kind: ["sm"], label: "Open the question", href: questionHref(v, waits) }) })),
-      ...orphans.map((j) => ({ held: true, href: `${hostHref(j.host.name)}#p-who-jobs`, title: html`<b>${whileJobEnded(j) ? "A job that ended" : "A leftover container"}</b>`, words: "holds its slot", where: on(j.host.name, Number(j.at)), act: canAct(v) ? ui.btn({ kind: ["sm"], label: "Free the slot", href: `${hostHref(j.host.name)}#p-who-jobs` }) : null })),
+      ...orphans.map((j) => ({ held: true, href: `${hostHref(j.host.name)}#p-whc-list`, title: html`<b>${whileJobEnded(j) ? "A job that ended" : "A leftover container"}</b>`, words: "holds its slot", where: on(j.host.name, Number(j.at)), act: canAct(v) ? ui.btn({ kind: ["sm"], label: "Free the slot", href: `${hostHref(j.host.name)}#p-whc-list` }) : null })),
       ...running.map((j) => ({ href: runHref(j.jobId), title: titled(v, s, j), words: j.progress && !j.progress.ended && !j.progress.absent ? progressText(j.progress, v.now) : "", where: on(j.host, j.startedAt), act: jobAct(v, "cancel-active", "Cancel", j, { kind: "ghost" }) })),
     ];
     const first = lines.slice(0, JOBS_FIRST.running);

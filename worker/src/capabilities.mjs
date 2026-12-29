@@ -340,8 +340,8 @@ export function hostsForNeeds({ hosts, needs, freshMs = ROUTE_FRESH_MS } = {}) {
  *
  * THEN THE ONES THAT KEEP MOST OF ITS LOGINS (`wishes`, issue #1683), for a job of a shared pool, by the same reason and as no need either.
  */
-export function routeForgeJob({ hosts, needs, jobId, mcp, wishes, now = () => Date.now(), freshMs = ROUTE_FRESH_MS } = {}) {
-	const routable = hostsPlacedOn({ hosts, needs, mcp, wishes, freshMs });
+export function routeForgeJob({ hosts, needs, jobId, mcp, wishes, now = () => Date.now(), freshMs = ROUTE_FRESH_MS, but = null } = {}) {
+	const routable = hostsPlacedOn({ hosts, needs, mcp, wishes, freshMs, but });
 	return routable.length === 0 ? null : routable[hashIndex(String(jobId ?? ""), routable.length)];
 }
 
@@ -354,9 +354,10 @@ export function capableHosts({ hosts, needs, freshMs = ROUTE_FRESH_MS }) {
 
 /**
  * The hosts a job with `needs` may be placed on, sorted, or an empty list where the rule above abstains and it goes on the
- * shared queue. Which of them takes one job comes with that job's id; the console says all of them, before there is one.
+ * shared queue. Which of them takes one job comes with that job's id; the console says all of them, before there is one. `but` is a live
+ * machine the job leaves (issue #1715): it counts for what every host can serve, since it reads the shared queue too, and is never chosen.
  */
-export function hostsPlacedOn({ hosts, needs, mcp, wishes = [], freshMs = ROUTE_FRESH_MS } = {}) {
+export function hostsPlacedOn({ hosts, needs, mcp, wishes = [], freshMs = ROUTE_FRESH_MS, but = null } = {}) {
 	if (!Array.isArray(needs) || needs.length === 0) return []; // (1)
 	if (!Array.isArray(hosts) || hosts.length === 0) return []; // (4) unreadable registry, or nobody home
 
@@ -367,7 +368,7 @@ export function hostsPlacedOn({ hosts, needs, mcp, wishes = [], freshMs = ROUTE_
 
 	// Only a host that DECLARED a name drains a queue of its own; an undeclared one reads the shared queue
 	// only, so routing to it would be routing into a queue nothing drains. With none of them left, (4).
-	const routable = capable.filter((h) => h?.routes === true || h?.routes === "true").map((h) => h?.name).filter((n) => typeof n === "string" && n !== "");
+	const routable = capable.filter((h) => h?.routes === true || h?.routes === "true").map((h) => h?.name).filter((n) => typeof n === "string" && n !== "" && n !== but);
 	const owner = signInOwner(hosts, mcp);
 	if (routable.includes(owner)) return [owner];
 	const kept = new Map(capable.map(({ name, caps }) => { const has = parseCaps(caps); return [name, wishes.filter((login) => has.has(login)).length]; }));
@@ -376,7 +377,7 @@ export function hostsPlacedOn({ hosts, needs, mcp, wishes = [], freshMs = ROUTE_
 }
 
 /** The one machine that keeps the sign-ins to the servers of `mcp`, as the live rows say it, or null for none or for more than one. */
-function signInOwner(hosts, mcp) {
+export function signInOwner(hosts, mcp) {
 	if (!Array.isArray(mcp) || mcp.length === 0) return null;
 	const rows = hosts.flatMap((h) => (Array.isArray(h?.mcpSignIns) ? h.mcpSignIns : [])).filter((r) => r?.state !== "left-over" && mcp.includes(r?.server));
 	const owners = new Set(rows.map((r) => r.ownerHost));

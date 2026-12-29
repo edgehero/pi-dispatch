@@ -143,7 +143,7 @@ test("a job whose sandbox waits holds no slot on System, and is not called one t
 });
 
 test("nor on Fleet and a host's own page, where it is no running job", async () => {
-  const { hostRoom, hostJobs } = await import("../src/console/panels/host.mjs");
+  const { hostRoom, hostJobsList } = await import("../src/console/panels/host.mjs");
   const { fleetMachines } = await import("../src/console/panels/fleet.mjs");
   const jobs = [{ id: "gh-1", p: "web", m: 1024, c: 100, at: NOW }, { id: "gh-2", p: "web", m: 1024, c: 100, at: NOW, w: true }];
   const host = { ...hostRow("mini1", jobs), ttlAgeMs: 5_000, consumerHealth: { state: "healthy", at: NOW } };
@@ -151,7 +151,7 @@ test("nor on Fleet and a host's own page, where it is no running job", async () 
   const s = { queue: { workers: 1, fleetDegraded: null }, active, queueCounts: [], hostBudgets: [host], doctor: { hosts: [] }, waiting: { rows: [] } };
   const v = { role: "operator", now: NOW, query: { name: "mini1" }, env: {}, data: { host, snapshot: s, active } };
   assert.match(cardText(String(hostRoom(v))).replace(/\s+/g, " "), /Slots 1 of 3 taken .*1 sandbox waits for an answer and keeps 1 GiB, and no slot or CPU\./);
-  const rows = String(hostJobs(v)).split("<tr").filter((r) => /gh-[12]\b/.test(r)).map((r) => cardText(`<tr${r}`));
+  const rows = String(hostJobsList(v)).split("<tr").filter((r) => /gh-[12]\b/.test(r)).map((r) => cardText(`<tr${r}`));
   assert.deepEqual(rows.map((r) => [/gh-2/.test(r), /Waits for your answer/.test(r), /\bWorking\b/.test(r)]), [[false, false, true], [true, true, false]]);
   const fleet = String(fleetMachines(v)), alone = String(fleetMachines({ ...v, data: { ...v.data, snapshot: { ...s, hostBudgets: [{ ...host, jobs: [jobs[0]] }] } } }));
   const dots = (markup) => /<ul class="mslots?[^"]*"[^>]*>[\s\S]*?<\/ul>/.exec(markup)?.[0];
