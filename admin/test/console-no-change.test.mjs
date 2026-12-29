@@ -41,22 +41,20 @@ const PROJECT_PAGES = [["project-council", "id=web", "projects file"], ["project
 const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["network", "list=automation-0", "triggers file"], ["network", "list=project-web", "projects file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ...PROJECT_PAGES, ["models", "", "triggers file"], ["models-all", "", "triggers file"], ["model-pool", "name=strong", "triggers file"], ["model-pool", "new=1", "triggers file"], ["models-edit", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
 /**
- * Its Edit tab (#1359 row 5, the WorkAutomationEdit card): its parts as one form (`trigger-environment-edit`), and the job image, the
- * skills folder, the locks and any other field only a person sets, each a form of its own; its switch in the head. Issue #1310: on
- * a row that opens pull requests, its review on Its chain, a form of its own too; a schedule in a folder has no review to set.
- * Issue #1569: a label's follow-ups are a form too where its automation keeps no session.
- * Issues #1316, #1317, #1328: what its jobs are told and may propose are three forms more, and a label's health repairs a fourth.
+ * Its Edit tab (issue #1710), a line a setting: one form for what one planner takes together (`trigger-environment-edit`), its switch in the
+ * head, and for each setting a person sets alone a form of its own on its line (`trigger-run-set`). A row that opens pull requests has more
+ * of them than a schedule in a folder, and its repairs. Another setting a kind takes is a form more here.
  */
-const EDIT_FORMS = ["egress-allow", "trigger-environment-edit", "trigger-off", ...Array(8).fill("trigger-run-set")];
-const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-follow-up", "trigger-run-set", "trigger-run-set"].sort();
+const EDIT_FORMS = ["egress-allow", "trigger-environment-edit", "trigger-off", ...Array(24).fill("trigger-run-set")];
+const EDIT_FORMS_REVIEWED = ["egress-allow", "trigger-environment-edit", "trigger-follow-up", "trigger-off", ...Array(28).fill("trigger-run-set")];
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-follow-up", "trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["project-custom-views", "project-fix-drafts", "project-follow-ups", "project-merge-shadow", "project-model-relay"], "project-council?id=web": [], "project-council?id=web&give=1": ["council-settings"], "project-health?id=web": ["health-set"], "project-money?id=web": ["limit-add"], "project-kinds?id=web": ["project-task-kinds"], "project-secrets?id=web": [], "project-repositories?id=web": ["project-delete", "project-edit", "project-edit"], "models?": [], "models-all?": [], "model-pool?name=strong": [], "model-pool?new=1": ["model-pool-edit"], "models-edit?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-follow-up", "trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["project-custom-views", "project-fix-drafts", "project-follow-ups", "project-merge-shadow", "project-model-relay"], "project-council?id=web": [], "project-council?id=web&give=1": ["council-settings"], "project-health?id=web": ["health-set"], "project-money?id=web": ["limit-add"], "project-kinds?id=web": ["project-task-kinds"], "project-secrets?id=web": [], "project-repositories?id=web": ["project-delete", "project-edit", "project-edit"], "models?": [], "models-all?": [], "model-pool?name=strong": [], "model-pool?new=1": ["model-pool-edit"], "models-edit?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
 const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, network: 1, "trigger-add": 1, automation: 1, project: 1, "project-council": 1, "project-health": 1, "project-money": 1, "project-kinds": 1, "project-secrets": 1, "project-repositories": 1, models: 1, "models-all": 1, "models-edit": 1, "model-pool": 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
-const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
+const addButton = (whole) => /<a class="btn" href="\/automation\/triggers\/new">/.test(whole);
 const on = (state) => consoleOn({ records: [STARTED], ...state, triggers: TRIGGERS });
 const DOWN = () => ({ redis: downRedis(), queue: downQueue() });
 /** The fleet's mirror alone not answering: the registry, the queues and the files are read. */
@@ -100,7 +98,7 @@ test("on a healthy deployment, on a healthy empty one, with the run mirror alone
     for (const [page, qs] of CHANGE_PAGES) {
       const got = await drawn(page, qs, on(state), "operator");
       const where = `${name} | /${page}?${qs}`;
-      assert.deepEqual(actionsOf(got.whole), OFFERED[`${page}?${qs}`], where);
+      assert.deepEqual(actionsOf(got.whole), OFFERED[`${page}?${qs}`], `${where}: ${actionsOf(got.whole).length} forms`);
       assert.equal(addButton(got.whole), page === "automation", where);
       assert.ok(!got.words.includes("offers no change") && got.data.readFailed !== true, where);
     }
@@ -130,7 +128,7 @@ test("the kill switch is not under the rule: neither Fleet, its Jobs nor System 
 test("an operator's trigger page with no snapshot reads the instructions and the task from the triggers file; a viewer's, an agent's and a live load do not", async () => {
   const text = { 0: INSTRUCTIONS, 1: TASK };
   for (const index of [0, 1]) {
-    // Issue #1359: an automation's Edit tab, whose Every field quotes them.
+    // Issue #1359: an automation's Edit tab, whose own lines quote them.
     const operator = await drawn("trigger-edit", `index=${index}`, on(DOWN()), "operator");
     assert.deepEqual(operator.data.fileTexts, { instructions: { 0: INSTRUCTIONS }, tasks: { 1: TASK, 2: "Tidy." } });
     assert.ok(operator.words.includes(text[index]) && !operator.words.includes("Instructions could not be read") && !operator.words.includes("Task could not be read"), `row ${index + 1}: the text is the file's`);
@@ -160,12 +158,12 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   // The mirror did not answer: this host's one run is a floor, and so is its spend.
   const cut = await drawn("trigger-history", "index=0", on(MIRROR_ONLY()), "operator");
   assert.deepEqual([cut.data.triggerDetail.historyIncomplete, cut.data.triggerDetail.historyUnread, cut.data.triggerDetail.count24h], [true, true, 1]);
-  // Issue #1359 row 4: History's day (`p-wah-day`), each number a floor.
-  assert.match(cut.words, /Last 24 hours at least 1 run started .*Paid at least \$0\.00/);
+  // Issue #1359 row 4: History's day (`p-wahc-day`), a floor, and why.
+  assert.match(cut.words, /The last 24 hours What it cost was not metered 1 completed Not every run was read, so there may be more\./);
   // With no run found the card and its table say the history was not read, never that no runs were found.
   const none = await drawn("trigger-history", "index=1", on(MIRROR_ONLY()), "operator");
   // The card's "The run history is unread": with no run of it read, the day is not known, never none.
-  assert.match(none.words, /Last 24 hours Not known runs started/);
+  assert.match(none.words, /The last 24 hours The run history could not be read just now, so its runs and the day are not known, never none\./);
   assert.ok(none.words.split(W.historyUnread).length - 1 >= 2 && !none.words.includes("No runs were found in the available history."), "what its jobs get, and the runs it started");
   // A mirror that stops answering between two loads: the day's fold is kept from the load before, read whole, and
   // the list beside it is the one read that says the mirror did not answer. The counts are floors all the same.
@@ -178,7 +176,7 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   assert.match(after.data.snapshot.runMirror, /^unreachable/);
   assert.equal(after.data.snapshot.parkedUnreachable ?? null, null, "the fold is the one read before");
   assert.deepEqual([after.data.triggerDetail.historyIncomplete, after.data.triggerDetail.historyUnread], [true, true]);
-  assert.match(after.words, /Last 24 hours Not known runs started/);
+  assert.match(after.words, /The last 24 hours The run history could not be read just now/);
   const project = await drawn("project-runs", "id=web", on(MIRROR_ONLY()), "operator");
   assert.equal(project.data.projectView.historyIncomplete, true);
   // Issue #1363: the WorkProjectSettingsCalm card's table, its count under Runs, and its members each with where they are.
@@ -188,13 +186,13 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   for (const [name, state] of [["the mirror answered", { redis: mirroring([FAR]) }], ["the mirror is off", { redis: healthy(HOST) }]]) {
     const whole = await drawn("trigger-history", "index=0", on(state), "operator");
     assert.deepEqual([whole.data.triggerDetail.historyIncomplete, whole.data.triggerDetail.historyUnread], [false, false], name);
-    assert.match(whole.words, /Last 24 hours 1 run started .*Paid \$0\.00/, name);
-    assert.ok(!whole.words.includes(W.historyUnread) && !/Last 24 hours at least/.test(whole.words), name);
+    assert.match(whole.words, /The last 24 hours What it cost was not metered 1 completed (?!Not every run)/, name);
+    assert.ok(!whole.words.includes(W.historyUnread) && !/The last 24 hours at least/.test(whole.words), name);
     const page = await drawn("project-runs", "id=web", on(state), "operator");
     assert.match(page.words, /Trigger 1 label on github, fix 1 /, name);
     assert.ok(!/Trigger 1 .{0,80}at least/.test(page.words), name);
     const empty = await drawn("trigger-history", "index=1", on(state), "operator");
-    assert.ok(empty.words.includes("It never ran: no run of it is in the available history.") && /Last 24 hours 0 runs started/.test(empty.words) && !/Last 24 hours at least/.test(empty.words), name);
+    assert.ok(empty.words.includes("It never ran: no run of it is in the available history.") && /The last 24 hours No run of it started in the last 24 hours\./.test(empty.words) && !/The last 24 hours at least/.test(empty.words), name);
   }
 });
 

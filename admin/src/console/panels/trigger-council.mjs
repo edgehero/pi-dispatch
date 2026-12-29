@@ -1,5 +1,5 @@
 /**
- * When it asks (issue #1242, the WorkAutomationEdit card's `p-wae-council`): whether its project's council looks at an automation's
+ * When it asks (issue #1242), the line Council first of its Edit tab: whether its project's council looks at an automation's
  * requests before they reach a person. A person's switch (`run.council`, through `trigger-run-set`): off only sends the person
  * more, so the press applies at once, with its Undo; on opens a preview, since the members' providers read each request.
  *

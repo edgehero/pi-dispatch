@@ -137,7 +137,7 @@ test("an old link to a part of the run page lands on the part that says it now, 
   assert.equal(await land("p-run", LIVE_WORLDS.working()), "p-wrl-facts");
   assert.equal(await land("p-run", ended()), "p-wr-props");
   const drawn = new Set(Object.keys(await livePanels(LIVE_WORLDS.working())));
-  for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to) && !/^p-(?:w?zt|wo|wrs2)-/.test(from)) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
+  for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to) && !/^p-(?:w?zt|wo|wrs2|wah|wa1|wmg|wae|wlg)-/.test(from)) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
 });
 
 test("a try whose progress key has ended marks no step as the one it is on, for either role", async () => {

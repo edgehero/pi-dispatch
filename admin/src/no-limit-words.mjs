@@ -11,6 +11,7 @@
  */
 import { NO_LIMIT, isNoLimit, DEFAULT_MAX_TURNS } from "@edgehero/pi-dispatch/no-limit";
 import { JOB_IDLE_MINUTES_DEFAULT } from "@edgehero/pi-dispatch/job-limit-rules";
+import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
 
 export { NO_LIMIT, isNoLimit };
 
@@ -59,7 +60,8 @@ export function tokensShort(n) {
  */
 export function noLimitFacts(env = {}, overlay = {}) {
   const num = (raw) => (known(raw) && /^\d+$/.test(String(raw).trim()) ? Number(String(raw).trim()) : undefined);
-  const usd = (raw) => (known(raw) && /^\d+(\.\d+)?$/.test(String(raw).trim()) ? Number(String(raw).trim()).toFixed(2) : undefined);
+  // The worker's own parse: 0, 08 or a seventh decimal stops it from starting, so none of them is an amount here.
+  const usd = (raw) => { try { return formatMicros(parseUsdMicros(raw, "a limit")); } catch { return undefined; } };
   const pick = (key, envKey) => (known(overlay?.[key]) ? overlay[key] : env?.[envKey]);
   const stall = num(env?.PI_JOB_STALL_MINUTES);
   return {
@@ -93,7 +95,7 @@ function stallText(f, own = {}) {
 }
 
 /**
- * What still stops a run with No limit, as the card's list draws it (`p-wae-limits`): `[bold, rest]` pairs in the card's order.
+ * What still stops a run with No limit, as the Edit tab lists it under its dollars (`wae-paid`): `[bold, rest]` pairs in the card's order.
  * `own` is the automation's `run`, whose idle, stall and time limits come before the deployment's.
  */
 export function noLimitStopItems(facts = {}, own = {}) {

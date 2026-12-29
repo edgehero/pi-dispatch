@@ -42,6 +42,15 @@ const NOT_SHORT = Object.freeze(["window-cut", "costs-unknown", "touches-unknown
 /** Whether a run may be missing from every count of a report, by the reasons it or one of its groups gives: the one rule of every page. */
 export const outcomesShort = (reasons) => (Array.isArray(reasons) ? reasons : []).some((r) => !NOT_SHORT.includes(r));
 
+/**
+ * How many pull requests merged in each week (issue #1710): `{ rows: [{ from, n }], before, undated }`, `starts` the weeks' first moments, the oldest
+ * first. `before` counts those merged before the first week and `undated` those whose time was not kept: neither is in a bar, and a page says so.
+ */
+function mergedByWeek(pulls, starts) {
+  const got = pulls.filter(merged);
+  return { rows: starts.map((from, i) => ({ from, n: got.filter((p) => Number.isFinite(p.mergedAt) && p.mergedAt >= from && (i + 1 === starts.length || p.mergedAt < starts[i + 1])).length })), before: got.filter((p) => Number.isFinite(p.mergedAt) && p.mergedAt < starts[0]).length, undated: got.filter((p) => !Number.isFinite(p.mergedAt)).length };
+}
+
 /** Whether what a page is narrowed to is not this reader's to ask: nothing is read then, and no number of a wider question stands in. */
 export const outcomesWithheld = (query, role) => role === "agent" && typeof query?.repository === "string";
 
@@ -51,10 +60,11 @@ const nothing = (state, { days, followedHere }) => ({ state, days, followedHere,
  * `{ state, days, followedHere, coverage, short, totals, names, onPulls, by, list }`. `state` is the reader's (`ready`, `off`, `not-started`,
  * `unavailable`), or `withheld` (`outcomesWithheld`); any but `ready` has no number at all. `short` says that a run may be missing from every count. `by` is
  * `{ dimension, rows }`, `rows` null for a reader who may not have that split, and a row of `recorded` false the runs whose record is gone; `list` the runs behind one number (`query.show`) or
- * all of them, newest first, `weeks` is the last weeks' (`outcomesByWeek`) or null, and `newest` the last runs whatever number is open. `list` is `{ show, runs, pulls, part, parts, rows }`, each row with its pull request's own facts. With `dashboard`
+ * all of them, newest first, `weeks` is the last weeks' (`outcomesByWeek`) or null, and `newest` the last runs whatever number is open. `list` is `{ show, runs, pulls, part, parts, rows }`, each row with its pull request's own facts. With `starts`
+ * (the first moments of weeks, the oldest first) `mergedWeeks` says how many merged in each. With `dashboard`
  * (`GET /api/outcomes`) it gives `splits`, every split's rows but the repositories', and no run and no name.
  */
-export function outcomesView(report, { query = {}, role = "viewer", names = [], dashboard = false } = {}) {
+export function outcomesView(report, { query = {}, role = "viewer", names = [], dashboard = false, starts = null } = {}) {
   const days = OUTCOME_DAYS.includes(query.days) ? query.days : OUTCOME_DAYS[0];
   const followedHere = report?.followedHere !== false;
   if (outcomesWithheld(query, role)) return nothing("withheld", { days, followedHere: true });
@@ -67,6 +77,7 @@ export function outcomesView(report, { query = {}, role = "viewer", names = [], 
     totals: report.totals,
     // How many of the runs worked on a pull request at all.
     onPulls: report.rows.filter((row) => row.pull !== null).length,
+    ...(starts === null ? {} : { mergedWeeks: mergedByWeek(report.pulls, starts) }),
   };
   if (dashboard) {
     const { project, trigger, flow, model, forge } = report.groups;

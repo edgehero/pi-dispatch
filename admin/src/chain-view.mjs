@@ -1,5 +1,5 @@
 /**
- * An automation's chain, counted (issue #1310, the WorkAutomation card's `p-wa1-chain`): over the last 30 days, how many passed each
+ * An automation's chain, counted (issue #1310, behind Its steps, `wa1c-chain`): over the last 30 days, how many passed each
  * stage, how many went to a person there and what was paid, from the work records of the items its runs worked on
  * (`INT-WORK-RECORD`), the same records its follow-ups are summed from (`follow-up-view.mjs`). Counts, closed words and money: no
  * title and no text, so every role reads them.

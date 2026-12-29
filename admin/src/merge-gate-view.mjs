@@ -75,8 +75,9 @@ export function makeMergeGateService({ redis }) {
       try { return shadowBar(await store.comparedOf(digest, cls)); } catch { return { unread: true }; }
     },
     /**
-     * Each class's record for the Merging tab (issue #1315): `{ before, classes: { low, normal } }`, a class `{ compared, same, met, wrong, counted }`: where it
-     * stands, the runs among its newest ten whose merge by the gate did not hold, and every run its record holds. `{ unread: true }` where Valkey did not answer.
+     * Each class's record for the Merging tab (issue #1315): `{ before, classes: { low, normal } }`, a class `{ compared, same, met, wrong, counted, marks }`: where
+     * it stands, the runs among its newest ten whose merge by the gate did not hold, every run its record holds, and whether each of its newest ten agreed, the
+     * newest first. `{ unread: true }` where Valkey did not answer.
      */
     async recordsOf(digest) {
       try {
@@ -85,6 +86,7 @@ export function makeMergeGateService({ redis }) {
           ...shadowBar(rows[i]),
           wrong: rows[i].slice(0, SHADOW_BAR.compared).filter((row) => row.merged === true && row.same === false).map((row) => row.run),
           counted: rows[i].map((row) => row.run),
+          marks: rows[i].slice(0, SHADOW_BAR.compared).map((row) => row.same === true),
         }])) };
       } catch { return { unread: true }; }
     },

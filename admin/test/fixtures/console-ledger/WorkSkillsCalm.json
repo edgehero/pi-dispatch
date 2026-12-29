@@ -188,7 +188,7 @@
    "el": "Where declared steps show: an automation's chain",
    "kind": "readme",
    "status": "new",
-   "panel": "p-wa1-chain",
+   "panel": "p-wa1c-steps",
    "source": "admin/src/console/panels/skills.mjs#triggerStepsParts",
    "golden": [
     "panels/trigger-steps.viewer"

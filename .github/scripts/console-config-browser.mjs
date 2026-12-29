@@ -99,8 +99,9 @@ export async function checkConfigBrowser({
         },
         { width, theme },
       );
-  // Issue #1359 (row 5): an automation's Edit tab and New automation are the WorkAutomationEdit card's: each part a line that opens
-  // in place, in the card's frame, its lists in the console's font, and nothing wider than the window.
+  const mockPosts = `(()=>{const original=window.fetch;window.__configPosts=[];window.fetch=(url,opts)=>{if(String(url).startsWith('/api/act/')){window.__configPosts.push({url:String(url),body:JSON.parse(opts.body)});return Promise.resolve({ok:false,status:400,json:async()=>({error:'flow must name an available skill. Nothing was changed.',field:'flow'})});}return original(url,opts);};})()`;
+  // Issue #1710: an automation's Edit tab and New automation are lines, each opening in place in its card's frame, its lists in the
+  // console's font, and nothing wider than the window.
   for (const pageName of ["trigger-edit", "trigger-add"]) for (const width of [390, 800, 1440])
     for (const theme of ["light", "dark"])
       await run(
@@ -109,18 +110,30 @@ export async function checkConfigBrowser({
         async ({ evaluate }) => {
           ensure(
             await evaluate(
-              `(()=>{const card=document.querySelector('.wf-card'),parts=[...document.querySelectorAll('details.ae-part')],select=document.querySelector('.ae-part select');parts.forEach(d=>{d.open=true;});const summary=parts[0]&&parts[0].querySelector('summary');const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return card&&parts.length>=4&&summary&&getComputedStyle(summary).display==='grid'&&(${width}>${windowWas(1100)}||card.getBoundingClientRect().width>=inner*.8)&&parseFloat(getComputedStyle(card).borderRadius)>=10&&select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+              `(()=>{const lines=[...document.querySelectorAll('.sets details[data-setting]')],card=lines[0]&&lines[0].closest('.wf-card'),select=document.querySelector('.sets select');lines.forEach(d=>{d.open=true;});const summary=lines[0]&&lines[0].querySelector('summary');return !!card&&lines.length>=8&&summary.getBoundingClientRect().height>=${width > 988 ? 36 : 32}&&parseFloat(getComputedStyle(card).borderRadius)>=10&&!!select&&getComputedStyle(select).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
             ),
-            "The WorkAutomationEdit card's parts, frame or responsive layout is absent",
+            "The page's setting lines, frame or responsive layout is absent",
           );
         },
         { width, theme },
       );
+  // Issue #1710: what New automation says of itself follows its fields as they are typed: its steps, what saving does, and the line of
+  // the field; and Save, which stands beside the form, sends it.
+  await run("new-steps-follow", "trigger-add", async ({ evaluate }) => {
+    await evaluate(mockPosts);
+    const said = await evaluate(`(()=>{const f=document.querySelector('#wae-new'),type=(n,v)=>{const e=[...f.querySelectorAll('[name="'+n+'"]')].find(x=>!x.disabled);if(e.type==='checkbox')e.checked=v;else e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};type('labels','pi:docs, pi:site');type('flow','docs');type('maxCostUsd','2.50');type('reviewOn',true);const t=(id)=>document.querySelector(id).innerText.replace(/\\s+/g,' ');const one={does:t('#p-wanc-does'),save:t('#p-wanc-save'),line:t('#wanc-does summary')};type('kind','comment');type('phrase','@pi please');return {...one,after:t('#p-wanc-does'),every:t('#p-wanc-save')};})()`);
+    ensure(said.does.includes("pi:docs or pi:site, in any repository") && said.does.includes("with the skill docs") && said.does.includes("A review") && !said.does.includes("The checks run"), `the steps do not follow the fields: ${said.does}`);
+    ensure(said.save.includes("A run may pay $2.50") && said.line.includes("the skill docs"), `what saving does, or a line, does not follow: ${said.save} | ${said.line}`);
+    ensure(said.after.includes("Someone writes a phrase") && said.after.includes("@pi please, in any repository") && !said.after.includes("pi:docs") && said.every.includes("The phrase starts it"), `another event leaves the last one's words: ${said.after}`);
+    await evaluate(`document.querySelector('#p-wanc-save button[type="submit"]').click()`);
+    await evaluate(`new Promise(r=>setTimeout(r,60))`, true);
+    const posted = await evaluate(`window.__configPosts.at(-1)`);
+    ensure(posted?.url === "/api/act/automation-add/preview" && posted.body.trigger?.phrase === "@pi please" && posted.body.trigger.flow === "docs", "Save beside the form did not send it");
+  });
   // No forge set up: the forge list is required and holds nothing, so Save sends nothing, never a default forge.
   await run("no-webhook-blocks-submit", "trigger-add", async ({evaluate}) => {
     ensure(await evaluate(`(()=>{const f=document.querySelector('form[data-action="automation-add"][data-structured="trigger"]');f.querySelector('[name="flow"]').value='triage';const forge=f.querySelector('[name="forge"]');let submits=0;f.addEventListener('submit',()=>submits++);f.requestSubmit();return forge.options.length===0&&forge.validity.valueMissing&&submits===0;})()`), "An absent webhook still permits an implicit default forge submission");
   }, {docOverride:docs.find(d=>d.file.endsWith("trigger-editor-no-webhook.operator.html"))});
-  const mockPosts = `(()=>{const original=window.fetch;window.__configPosts=[];window.fetch=(url,opts)=>{if(String(url).startsWith('/api/act/')){window.__configPosts.push({url:String(url),body:JSON.parse(opts.body)});return Promise.resolve({ok:false,status:400,json:async()=>({error:'flow must name an available skill. Nothing was changed.',field:'flow'})});}return original(url,opts);};})()`;
   // Each event of a forge on New automation shows its own fields alone and posts the person's add with them, the turn limit a number.
   await run("kind-forge-and-preview", "trigger-add", async ({ evaluate }) => {
     await evaluate(mockPosts);

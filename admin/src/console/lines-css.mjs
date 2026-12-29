@@ -6,6 +6,7 @@ export const LINES_CSS = `
 .wf-card:has(> .opn) { position: relative; }
 .wf-card:has(> .opn) > .wf-card__h, .wf-card:has(> .opn) > .ask1__w { padding-right: 112px; }
 .opn > summary { position: absolute; top: 24px; right: 24px; list-style: none; cursor: pointer; font-size: 14px; line-height: 20px; }
+.opn:not([open]) { position: absolute; inset: 0 0 auto; }
 .opn > summary::-webkit-details-marker { display: none; }
 .opn__b { display: grid; gap: 12px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 .cl-o > summary { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; font-size: 14.5px; line-height: 20px; list-style: none; cursor: pointer; }
@@ -22,6 +23,7 @@ export const LINES_CSS = `
 .ways--in { align-items: start; }
 .ways--in > li:has(> .cl-o[open]) { grid-column: 1 / -1; order: 1; }
 .ways--in .cl-o[open] > :not(summary) { margin-bottom: 14px; }
+.ways--in .cl-o:not([open]) .btn { height: auto; white-space: normal; overflow-wrap: anywhere; }  /* a closed part has half a phone's width, and its buttons no more than that */
 .ways--in .cl-o > :not(summary) a.link { display: inline; padding: 0; color: var(--focus); font-size: inherit; line-height: inherit; }  /* a link inside an opened part is a link, not a line */
 .ways--in .cl-o > :not(summary) a.link::after { content: none; }
 .ways--in .cl-o > :not(summary) small { display: block; }
@@ -33,5 +35,20 @@ export const LINES_CSS = `
 .cl-f[open] > .cl { margin-top: 10px; border-top: 1px solid var(--line); }
 .ev-n > summary { cursor: pointer; font-size: 14px; line-height: 20px; }
 .ev-n[open] > .field { margin-top: 10px; }
+.rn-a time { white-space: normal; }  /* "yesterday 21:39" takes two lines in this narrow column */
+.sets, .mrg, .mrf { overflow-wrap: anywhere; }
+.au-o > summary, .au-p, .pw li > span { overflow-wrap: anywhere; }
+.au-o > summary { list-style: none; cursor: pointer; }
+.au-o > summary::-webkit-details-marker { display: none; }
+.au-o > summary:hover > b { text-decoration: underline; text-underline-offset: 3px; }
+.au-o[open] > summary::after { transform: rotate(135deg); }
+.au-b { display: grid; gap: 12px; margin-top: 10px; padding: 14px; border-radius: 12px; background: var(--surface-2); }
+.au > li:has(> .au-o[open]) { align-items: start; }
+.au-k { display: grid; place-items: center; width: 38px; height: 22px; color: var(--tone-ink, var(--ink-muted)); }
+.au--off > .au-o > summary > b, .au--off > .au-p > b { color: var(--ink-muted); }
+.au small > code { overflow-wrap: anywhere; }
 .pg-say { margin: 0; overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
+@media (max-width: 760px) {
+  .opn > summary { top: 18px; right: 18px; }
+}
 `;

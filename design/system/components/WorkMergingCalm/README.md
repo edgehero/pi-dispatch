@@ -1,6 +1,6 @@
 An automation > Merging, calm: what may pi merge by itself, and did it choose as I did?
 
-**Planned (#1675).** Not built. It takes the place of WorkMerging once it is, on the same address, and that card goes.
+**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>/merging`. It took the place of the card of #1315. Where the console differs: a grant with no classes is one line with its own record; what merging stands on, such as a protected branch and an identity of its own, is on The rest of it.
 
 **How a person uses it.**
 - **What pi may merge**: a line for each class: what it is about, how it stands, and ten marks for the last ten decisions. Green chose as you did. An outline is still to come. The button turns shadow on or off, and is closed until the bar.
@@ -13,7 +13,7 @@ An automation > Merging, calm: what may pi merge by itself, and did it choose as
 
 **Panels.** `p-wmgc-may`, `p-wmgc-did`, `p-wmgc-floor`, `p-wmgc-rev`, `p-wmgc-rest`, `p-wmgc-classes`, `p-wmgc-dec`, `p-wmgc-grant`, `p-wmgc-floorall`, `p-wmgc-review`, `p-wmgc-whomay`, `p-wmgc-states`.
 
-**The server provides.** What WorkMerging has today.
+**The server provides.** The merge grant in the triggers file and the gate's record of decisions (#1315).
 
 **Why it works this way.** Two tables of six columns, and the grant as it stands in the file.
 

@@ -134,7 +134,7 @@ function flowSizes(v, s, size) {
     return f.memory.reason === "not-enough-runs" || f.cpu.reason === "not-enough-runs" ? `Not enough runs to judge it${because(f.memory.reason === "not-enough-runs" ? f.words?.memory : f.words?.cpu)}` : "Its runs fit it.";
   };
   const more = (f) => [f.words?.refusal, f.words?.byHand].map(text).filter(Boolean).map((words) => ` ${upperFirst(words)}.`);
-  const open = (f) => (changesOffered(v) && f.call !== null && f.triggers.length === 1 ? html` <a class="link" href="${hrefOf("trigger-edit", { index: f.triggers[0] })}#p-wae-limits">Change its automation</a>` : null);
+  const open = (f) => (changesOffered(v) && f.call !== null && f.triggers.length === 1 ? html` <a class="link" href="${hrefOf("trigger-edit", { index: f.triggers[0] })}#wae-size">Change its automation</a>` : null);
   const lines = flows.map((f) => say(html`<b>Flow ${f.flow}:</b> ${flowGiven(f, s, size)}. ${said(f)}${more(f)}${open(f)}`));
   // An automation that sets a size and stands in no flow's line: one that runs a command, and one that starts no job now.
   const alone = sizedBy(s).filter((t) => t.flow === null || t.idle === true).map((t) => say(html`<b>Trigger #${t.index + 1}:</b> ${jobSize(t, size)}, set on it. It runs ${t.flow === null ? "a command" : `flow ${t.flow}`}.${t.idle ? " It starts no job now, and one of its jobs still in line gets this size." : ""}`));

@@ -162,8 +162,8 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   const project = await page("project-runs", "id=web", QUEUES_SHORT());
   assert.match(project.words, new RegExp(`In line at least 0 ${WAITING_QUEUES_SHORT_TEXT.replace(/[.]/g, "\\.")}`));
   const trigger = await page("trigger-history", "index=1", QUEUES_SHORT({ triggers: TRIGGERS }));
-  // Issue #1359 row 4: History's In line (the WorkAutomationHistory card's `p-wah-line`) says the floor, never that nothing waits.
-  assert.ok(trigger.words.includes(`In line at least 0 None of it was found in line, and a job may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), trigger.words.match(/In line[^]{0,200}/)?.[0]);
+  // Issue #1359 row 4: History's In line (`p-wahc-line`) says the floor, never that nothing waits.
+  assert.ok(trigger.words.includes(`In line None of it was found in line, and a job may be missing. ${WAITING_QUEUES_SHORT_TEXT}`), trigger.words.match(/In line[^]{0,200}/)?.[0]);
   // Issue #1073: over a check that saw none, the count is not known, never "At least 0"; and why the list is a floor is
   // said once, under In line above, not again here.
   assert.ok(trigger.words.includes(SKEW_UNKNOWN_TEXT) && !trigger.words.includes("At least 0 jobs"), trigger.words.match(/[^.]*would be refused[^.]*\./)?.[0]);
@@ -175,7 +175,7 @@ test("a set of queues that may be short makes every reader of the waiting jobs s
   }
   // Each of them says "none" only over a read that was whole.
   const whole = { redis: healthy(ROUTED), records: [RUN], triggers: TRIGGERS };
-  assert.match((await page("trigger-history", "index=1", whole)).words, /In line 0 Nothing of it waits in line\./);
+  assert.match((await page("trigger-history", "index=1", whole)).words, /In line Nothing of it waits in line\./);
   assert.match((await page("models-all", "", { redis: healthy(ROUTED), records: [RUN] }, "viewer")).words, /No job waits on a model\./);
   assert.match((await page("project-runs", "id=web", whole)).words, /In line 0 (?!Not every queue)/);
 });
@@ -267,7 +267,7 @@ test("a schedule list read in part is a floor: at least N schedules, more may be
   assert.deepEqual([overview.pill, overview.marked], [true, true]);
   const triggers = await page("automation", "", SCHEDULES_PART());
   assert.equal(triggers.data.triggerList.schedulesReadInPart, true);
-  assert.ok(triggers.words.includes(`Not every queue's schedules were read ${SCHEDULES_PART_TEXT}`));
+  assert.ok(triggers.words.includes(SCHEDULES_PART_TEXT));
   assert.match(triggers.words, /Next not known: not every queue's schedules could be read/);
   assert.match(triggers.words, /Where not known/);
   assert.doesNotMatch(triggers.words, /none is published|Scheduler next fire unavailable|timezone is not published/);

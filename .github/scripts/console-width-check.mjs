@@ -207,12 +207,25 @@ export const CALM_MORE = Object.freeze({
 	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
 	// Every part of a product with what is wrong in it, and pi's guess of what works with each part it names (#1708).
 	...Object.fromEntries(["many", "proposal-known", "proposal-left", "proposal-lost", "proposal-running"].map((state) => [`panels.project-progress-${state}.operator`, Object.freeze({ phone: 3000 })])),
+	// One automation with a request open and a pool of four models, in the runner's wider letters.
+	"panels.automation-steady.operator": Object.freeze({ phone: 3100 }),
+	// Edit has its settings in seven groups, under the chips that choose among them.
+	"panels.automation-edit.operator": Object.freeze({ panels: 8 }), "panels.automation-edit.viewer": Object.freeze({ panels: 8 }),
 });
+/**
+ * The pages whose calm part stands inside `<main>` (issues #1709, #1710 and #1711): a project's settings, a council and its run, the automations
+ * and their map, Check an event and Watch. They are held to the same as they are read each day; their other goldens are a part that is opened, a
+ * fault, a preview or many requests at once, which may be longer.
+ */
+export const CALM_HELD = Object.freeze([
+	...["project-answers", "project-council", "project-health", "project-kinds", "project-money", "project-repositories", "project-secrets", "council", "automation-map", "watch", "watch-board", "dispatchers"].flatMap((name) => [`${name}.operator`, `${name}.viewer`]),
+	...["automations-pools", "automations-many", "automation", "automation-steady", "automation-unset", "automation-edit", "automation-merging", "automation-classes", "automation-history", "automation-new", "council", "council-settled", "council-voting", "event-check-match", "automation-map"].flatMap((name) => [`panels.${name}.operator`, `panels.${name}.viewer`]),
+]);
 /** Whether a golden is a calm page's. */
-const isCalm = (doc) => typeof doc.html === "string" && /<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html);
+const isCalm = (doc) => typeof doc.html === "string" && (/<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html) || CALM_HELD.includes(doc.id));
 /** What of a calm page is over its limits, as sentences. `calm` is what the page measured, or null where it is none. */
 export function calmProblems(calm, { id = "", mobile = false } = {}) {
-	if (calm === null || calm === undefined) return [];
+	if (calm === null || calm === undefined || (calm.inside === true && !CALM_HELD.includes(id))) return [];
 	const most = { ...CALM, ...(Object.hasOwn(CALM_MORE, id) ? CALM_MORE[id] : {}) };
 	const end = mobile ? most.phone : most.wide;
 	return [
@@ -1734,9 +1747,10 @@ export function measureSource(width, slack) {
 			});
 		}
 	}
-	const main = document.querySelector("main.calm");
+	const main = document.querySelector("main.calm, main .calm");
 	const wordsOf = (el) => el.innerText.trim().split(/\\s+/).filter(Boolean).length;
 	const calm = main === null ? null : {
+		inside: main.tagName !== "MAIN",
 		words: wordsOf(main) - [...main.querySelectorAll("[data-ask], #p-wprc-view")].filter((el) => !el.parentElement.closest("[data-ask]")).reduce((sum, el) => sum + wordsOf(el), 0),
 		// A card: a panel that draws something, and not Home's one line to type in. One behind a line of the page (rg-part) is not drawn until its address names it, and innerText has its words all the same.
 		panels: [...main.querySelectorAll("section[data-panel]")].filter((el) => el.id !== "p-wprc-view" && el.getClientRects().length > 0 && el.innerText.trim() !== "" && el.querySelector(":scope > form.nxt-w") === null).length,

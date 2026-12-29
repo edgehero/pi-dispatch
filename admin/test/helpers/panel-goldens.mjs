@@ -5,6 +5,7 @@ import { OUTCOMES_DRAW, cannedOutcomes, missedWorld, outcomeWorld, outcomesOver 
 import { fleetPayload, missedDelivered } from "./spend-fleet.mjs";
 import { noSnapshotFleet, RUNS_PAGE_IN_OUTAGE } from "./no-snapshot.mjs";
 import { MODELS_DRAW, MODELS_EDIT_DRAW } from "./models-goldens.mjs";
+import { AUTOMATIONS_DRAW } from "./automations-goldens.mjs";
 import { POOLS_DRAW, POOL_RUN_DRAW } from "./pools-goldens.mjs";
 import { ANSWERER_DRAW, AGENT_WRITES_DRAW } from "./answerer-goldens.mjs";
 import { SANDBOX_DRAW } from "./sandbox-goldens.mjs";
@@ -34,6 +35,8 @@ import { FLEET_DRAW } from "./fleet-goldens.mjs";
 import { MESSAGES_FILE, OVERVIEW_PINS, RESIDENTS_DRAW, RESIDENTS_PAIR_FILE } from "./residents-goldens.mjs";
 import { RESIDENT_CHANGE_AT } from "../../src/console/panels/resident-edit.mjs";
 import { EDIT_CHANGE_AT } from "../../src/console/panels/automation-edit.mjs";
+import { EDIT_BAR_AT } from "../../src/console/panels/automation-edit-calm.mjs";
+import { barShown, openedLine } from "./edit-lines.mjs";
 import { ARTIFACT_DRAW } from "./artifact-goldens.mjs";
 import { CHAT_ANSWER_CONV, CHAT_CONV, CHAT_DRAW, chatService } from "./chat-goldens.mjs";
 import { MARKS_DRAW } from "./marks-goldens.mjs";
@@ -381,13 +384,10 @@ function editWorld({ file = {} } = {}) {
   const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
   return { world: actionWorld({ triggerEnvironment }), body: (change) => ({ index: 1, pageDigest: triggerEntryDigest(entry), ...change }) };
 }
-/** The Edit tab with its Limits part open and No limit ticked on turns, as the person who pressed it has it, the bar counting it. */
+/** The Edit tab with its Turns line open and No limit ticked, as the person who pressed it has it, the bar saying so. */
 function turnsLifted(page) {
-  let out = once(page, '<details class="ae-part" data-entry-part="limits"', '<details open class="ae-part" data-entry-part="limits"', "its Limits part");
-  out = once(out, 'data-gets-nolimit="maxTurns" data-gets-on="no limit on turns" data-gets-off="a limit on turns" disabled', 'data-gets-nolimit="maxTurns" data-gets-on="no limit on turns" data-gets-off="a limit on turns" checked disabled', "its No limit on turns");
-  out = once(out, '<div class="ae-bar" role="status" data-gets-bar hidden>', '<div class="ae-bar" role="status" data-gets-bar>', "the bar");
-  out = once(out, 'data-many="{n} changes, not written yet:"></b>', 'data-many="{n} changes, not written yet:">1 change, not written yet:</b>', "the bar's count");
-  return once(out, "<span data-gets-words></span>", "<span data-gets-words>no limit on turns.</span>", "the bar's words");
+  const out = once(openedLine(page, "turns", "no limit, was 60"), 'data-gets-nolimit="maxTurns" form="wae-edit" disabled', 'data-gets-nolimit="maxTurns" checked form="wae-edit" disabled', "its No limit on turns");
+  return barShown(out, ["Turns: 60 to no limit."]);
 }
 /** New automation as its parts were filled before Save: a label rule's name, label and skill, and No limit on turns. */
 const NEW_FIELDS = Object.freeze({ kind: "label", forge: "github", labels: ["pi:fix-refund"], flow: "fix", name: "Fix refund issues", maxCostUsd: "3.00", maxTurnsNone: true, progress: true });
@@ -1180,47 +1180,47 @@ const TRIGGER_GETS_CONFIRM = Object.freeze({
   "trigger-gets-preview.operator": async () => {
     const { world, body } = getsWorld();
     const answer = await world.preview("trigger-environment-edit", body({ mcp: ["linear"], excludeTools: ["bash"] }));
-    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_CHANGES)), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "the card's change"));
+    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_CHANGES)), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 200, "the card's change"));
   },
   "trigger-gets-one-extension-off-preview.operator": async () => {
     const { world, body } = getsWorld({ inLineLacks: "excludeExtensions" });
     const answer = await world.preview("trigger-environment-edit", body({ excludeExtensions: ["pi-lint"] }));
-    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_EXTENSION_OFF)), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "one extension left out"));
+    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_EXTENSION_OFF)), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 200, "one extension left out"));
   },
   "trigger-gets-extension-tool-off-preview.operator": async () => {
     const { world, body } = getsWorld({ inLineLacks: "excludeExtensionTools" });
     const answer = await world.preview("trigger-environment-edit", body({ excludeExtensionTools: ["lint_file"] }));
-    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_TOOL_OFF)), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "one of an extension's tools removed"));
+    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_TOOL_OFF)), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 200, "one of an extension's tools removed"));
   },
   "trigger-gets-refused-cost.operator": async () => {
     const { world, body } = getsWorld();
     const answer = await world.preview("trigger-environment-edit", body({ model: "claude-opus-5-5" }));
-    return openSlotIn(String(await triggerGetsPage()), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 400, "a model no call of which fits the cap"));
+    return openSlotIn(String(await triggerGetsPage()), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 400, "a model no call of which fits the cap"));
   },
   // Issue #1078: the jobs in line a pool edit refuses, each named by the pool check's reason.
   "trigger-gets-pool-preview.operator": async () => {
     const { world, body } = getsWorld({ entry: GETS_POOL_ENTRY, rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "model-selection-policy-changed" }, { jobId: "gh-c9e1", queue: "pi-jobs", reason: "model-selection-policy-changed" }], hostsRead: { triggersVersion: "12", jobDataVersion: "13" } });
     const answer = await world.preview("trigger-environment-edit", body({ modelSelection: { strategy: "random", candidates: [GETS_POOL[0]] } }));
-    return openSlotIn(String(await triggerGetsPage({ entry: GETS_POOL_ENTRY })), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "a candidate taken off the pool"));
+    return openSlotIn(String(await triggerGetsPage({ entry: GETS_POOL_ENTRY })), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 200, "a candidate taken off the pool"));
   },
   // Issue #1140: a flow edit of a trigger that asks: its continuation in line, named by the question check's reason, and the
   // open questions it withdraws.
   "trigger-gets-question-preview.operator": async () => {
     const { world, body } = getsWorld({ entry: GETS_ASK_ENTRY, rows: [{ jobId: "gh-question-4f21a9c03b7e-1", queue: "pi-jobs", reason: "question-policy-changed" }], questions: { count: 2, complete: true }, hostsRead: { triggersVersion: "13", jobDataVersion: "14" } });
     const answer = await world.preview("trigger-environment-edit", body({ flow: "review" }));
-    return openSlotIn(String(await triggerGetsPage({ entry: GETS_ASK_ENTRY })), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "the flow of a trigger that asks"));
+    return openSlotIn(String(await triggerGetsPage({ entry: GETS_ASK_ENTRY })), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 200, "the flow of a trigger that asks"));
   },
   // Issue #1141: a cap edit of a gated trigger: its job in line, named by the approval check's reason, and the parked
   // approval it cancels.
   "trigger-gets-approval-preview.operator": async () => {
     const { world, body } = getsWorld({ entry: GETS_GATED_ENTRY, rows: [{ jobId: "gh-4f21", queue: "pi-jobs", reason: "approval-policy-changed" }], approvals: { count: 1, complete: true } });
     const answer = await world.preview("trigger-environment-edit", body({ maxCostUsd: "1.8" }));
-    return openSlotIn(String(await triggerGetsPage({ entry: GETS_GATED_ENTRY })), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "the job cap of a gated trigger"));
+    return openSlotIn(String(await triggerGetsPage({ entry: GETS_GATED_ENTRY })), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 200, "the job cap of a gated trigger"));
   },
   "trigger-gets-refused-stale.operator": async () => {
     const { world, body } = getsWorld();
     const answer = await world.preview("trigger-environment-edit", { ...body({ mcp: ["linear"] }), pageDigest: "a".repeat(64) });
-    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_CHANGES.slice(0, 1))), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 409, "a page that drew another entry"));
+    return openSlotIn(String(asChanged(await triggerGetsPage(), GETS_CHANGES.slice(0, 1))), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 409, "a page that drew another entry"));
   },
 });
 export const TRIGGER_GETS_CONFIRM_STATES = Object.freeze(Object.keys(TRIGGER_GETS_CONFIRM));
@@ -1234,7 +1234,7 @@ async function fireElsewherePreview(answer, label) {
   const triggersPath = await automationTriggersPath({ run: HISTORY_RUN });
   const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[0];
   const out = await actionWorld({ hostRequests: askingHost(answer), paths: { triggersPath }, env: { PI_WORKER_NAME: "mini1", PI_MAX_COST_USD: "8.00" } }).preview("trigger-fire-elsewhere", { host: "mini2", index: 0, pageDigest: triggerEntryDigest(entry) });
-  return openSlotAfter(await HISTORY_DRAW["automation-history-elsewhere.operator"](), "p-wah-elsewhere", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
+  return openSlotAfter(await HISTORY_DRAW["automation-history-elsewhere.operator"](), "p-wahc-rest", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
 }
 /** The page's triggers file, its copy's preview to build3 with build3's plan (build3's file holds no schedule), and the page. */
 async function copyPreview(answer, label) {
@@ -1243,7 +1243,7 @@ async function copyPreview(answer, label) {
   const fp = (tz) => cronFingerprint(authoredCron({ triggersFile: "fixture" }, { readFileSync: () => text, existsSync: () => true }), { tz });
   const hosts = [{ name: "mini1", fpCron: fp("Europe/Amsterdam"), tz: "Europe/Amsterdam" }, { name: "mini2", fpCron: fp("UTC"), tz: "UTC" }, { name: "build3", fpCron: "0c4e8b2a6f1d3957", tz: "Europe/Amsterdam" }];
   const out = await actionWorld({ hostRequests: askingHost(answer), paths: { triggersPath }, fleet: { snapshot: async () => ({ ...SNAPSHOT, hostBudgets: hosts }) } }).preview("triggers-copy", { host: "build3" });
-  return openSlotAfter(await AUTOMATION_DRAW["automation-schedule-held.operator"](), "p-wa1-held", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
+  return openSlotAfter(await AUTOMATION_DRAW["automation-schedule-held.operator"](), "p-wa1c-state", { inner: answerHtml(out, answer.state === "planned" ? 200 : 409, label) });
 }
 /** build3's own file as its plan says it: the same rows but the schedule, which it does not have. */
 async function build3File() {
@@ -1269,7 +1269,7 @@ const ELSEWHERE_CONFIRM = Object.freeze({
   "automation-schedule-held-put-back.operator": async () => {
     const file = await build3File();
     const out = await actionWorld({ hostRequests: askingHost({ state: "planned", reason: "ready", digest: "7c".repeat(32), plan: { file, tz: "Europe/Amsterdam" } }) }).preview("triggers-put-back", { host: "build3", before: file.digest, copy: "c".repeat(64) });
-    return openSlotAfter(await AUTOMATION_DRAW["automation-schedule-held.operator"](), "p-wa1-held", { inner: answerHtml(out, 200, "build3's own file put back") });
+    return openSlotAfter(await AUTOMATION_DRAW["automation-schedule-held.operator"](), "p-wa1c-state", { inner: answerHtml(out, 200, "build3's own file put back") });
   },
   "automation-schedule-held-older.operator": () => copyPreview(OLDER, "a copy to a worker from before it"),
   "resident-history-elsewhere-preview.operator": () => logPreview({ state: "planned", reason: "ready", digest: "6d".repeat(32), plan: LOG_PLAN }, "its log read on build3"),
@@ -1388,7 +1388,7 @@ const FOLLOW_CONFIRM = Object.freeze({
     const entry = followEntry({}, { mode: "shadow", maxItemUsd: "6.00" });
     const answer = await followUpWorld(entry, [{ id: "web", members: ["github:acme/web"] }]).preview("trigger-follow-up", { index: 0, pageDigest: triggerEntryDigest(entry), mode: "on" });
     // Issue #1359: Turn on is on the Overview's Follow-ups card.
-    return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-wa1-follow", { inner: answerHtml(answer, 200, "follow-ups turned on") });
+    return openSlotAfter(String(await followPage({ entry, totals: SHADOW_TOTALS })), "p-wa1c-rest", { inner: answerHtml(answer, 200, "follow-ups turned on") });
   },
   "project-follow-ups-preview.operator": async () => {
     const answer = await followUpWorld(FOLLOW_ENTRY, [{ id: "billing", members: ["github:acme/billing"], followUps: false }]).preview("project-follow-ups", { project: "billing", on: true });
@@ -1455,17 +1455,17 @@ const FILE_FORM_CONFIRM = Object.freeze({
   "trigger-image-preview.operator": async () => {
     const answer = await fileFormWorld().preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(FF_LABEL), key: "image", value: "ghcr.io/acme/pi-job:5.6.0" });
     const page = String(await triggerGolden({ page: "trigger-edit", pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
-    return openSlotAfter(page, "p-wae-it", { inner: answerHtml(answer, 200, "the job image changed") });
+    return openSlotIn(openedLine(page, "venue"), /<form class="act wae-own"(?:(?!<\/form>).)*value="image".*?<\/form>/s.exec(page)[0], answerHtml(answer, 200, "the job image changed"));
   },
   // A file refuses an image the loader refuses, in the loader's words, before any ticket.
   "trigger-image-refused.operator": async () => {
     const answer = await fileFormWorld().preview("trigger-run-set", { index: 0, pageDigest: triggerEntryDigest(FF_LABEL), key: "image", value: "-pi-job" });
     const page = String(await triggerGolden({ page: "trigger-edit", pageDigest: triggerEntryDigest(FF_LABEL), trigger: { type: "label", index: 0, forge: "github", flow: "fix", any: ["pi"], image: "ghcr.io/acme/pi-job:5.5.0" } }));
-    return openSlotAfter(page, "p-wae-it", { inner: answerHtml(answer, 400, "an image the loader refuses") });
+    return openSlotIn(openedLine(page, "venue"), /<form class="act wae-own"(?:(?!<\/form>).)*value="image".*?<\/form>/s.exec(page)[0], answerHtml(answer, 400, "an image the loader refuses"));
   },
   "trigger-arm-preview.operator": async () => {
     const answer = await fileFormWorld().preview("trigger-arm", { index: 1, pageDigest: triggerEntryDigest(FF_SPENT) });
-    return openSlotAfter(String(await TRIGGER_DRAW["trigger-spent.operator"]()), "p-wah-other", { inner: answerHtml(answer, 200, "a spent one-shot armed again") });
+    return openSlotAfter(String(await TRIGGER_DRAW["trigger-spent.operator"]()), "p-wahc-line", { inner: answerHtml(answer, 200, "a spent one-shot armed again") });
   },
   // Issue #1359 row 6: a watch rule changed on its Edit tab's watch form, its higher limits each on a line of their own.
   "watch-rule-preview.operator": async () => {
@@ -2006,6 +2006,7 @@ const DRAW = {
   ...MODELS_EDIT_DRAW,
   ...POOLS_DRAW,
   ...POOL_RUN_DRAW,
+  ...AUTOMATIONS_DRAW,
   ...OUTCOMES_DRAW,
   ...NETWORK_DRAW,
   ...MODEL_ROLE_CONFIRM,
@@ -2259,20 +2260,20 @@ const DRAW = {
   "automation-edit-preview.operator": async () => {
     const { world, body } = editWorld();
     const answer = await world.preview("trigger-environment-edit", body({ maxTurns: "none" }));
-    return openSlotIn(turnsLifted(String(await AUTOMATION_DRAW["automation-edit.operator"]())), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 200, "no limit on turns"));
+    return openSlotIn(turnsLifted(String(await AUTOMATION_DRAW["automation-edit.operator"]())), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 200, "no limit on turns"));
   },
   "automation-edit-stale.operator": async () => {
     const { world, body } = editWorld();
     const answer = await world.preview("trigger-environment-edit", { ...body({ maxTurns: "none" }), pageDigest: "a".repeat(64) });
-    return openSlotIn(turnsLifted(String(await AUTOMATION_DRAW["automation-edit.operator"]())), `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 409, "a page out of date"));
+    return openSlotIn(turnsLifted(String(await AUTOMATION_DRAW["automation-edit.operator"]())), `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 409, "a page out of date"));
   },
   "automation-edit-refused.operator": async () => {
     const { world, body } = editWorld();
     const answer = await world.preview("trigger-environment-edit", body({ maxTurns: 0 }));
     assert.equal(answer.body.field, "maxTurns");
-    let page = once(String(await AUTOMATION_DRAW["automation-edit.operator"]()), '<details class="ae-part" data-entry-part="limits"', '<details open class="ae-part" data-entry-part="limits"', "its Limits part");
+    let page = openedLine(String(await AUTOMATION_DRAW["automation-edit.operator"]()), "turns");
     page = once(page, '<p class="field__err" data-field-error="maxTurns" hidden></p>', String(html`<p class="field__err" id="wae-turns-error" data-field-error="maxTurns">${answer.body.error}. Nothing was changed.</p>`), "its field's slot");
-    return openSlotIn(page, `<div id="${EDIT_CHANGE_AT}"></div>`, answerHtml(answer, 400, "a turn limit of 0"));
+    return openSlotIn(page, `<div id="${EDIT_BAR_AT}"></div>`, answerHtml(answer, 400, "a turn limit of 0"));
   },
   "automation-new-preview.operator": async () => {
     const { world } = editWorld();
@@ -2284,14 +2285,14 @@ const DRAW = {
     const { world } = editWorld();
     const entry = { name: "Fix frontend issues", on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, maxCostUsd: "5.00" } };
     const answer = await world.preview("automation-add", { entry });
-    return openSlotIn(String(await AUTOMATION_DRAW["automation-new.operator"]()), '<div id="wae-new-at"></div>', answerHtml(answer, 200, "a Delete's lines pasted back"));
+    return openSlotIn(String(await AUTOMATION_DRAW["automation-new-json.operator"]()), '<div id="wae-new-at"></div>', answerHtml(answer, 200, "a Delete's lines pasted back"));
   },
   // Its grant's Turn shadow off, pressed: the danger preview under the grant, over the file the page drew, from the real planner.
   "automation-grant-on.operator": async () => {
     const triggersPath = await automationTriggersPath();
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
     const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-on", { index: 1, pageDigest: triggerEntryDigest(entry), class: "normal" });
-    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wmg-classes", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
+    return openSlotAfter(await AUTOMATION_DRAW["automation-merging.operator"](), "p-wmgc-may", { inner: answerHtml(answer, 200, "its grant's shadow turned off") });
   },
   // Issue #1359, #1324: the starters pages (the WorkAutomations card's), and what each of their buttons previews, from the real
   // planner over the world the goldens draw.
@@ -2305,7 +2306,7 @@ const DRAW = {
     const entry = JSON.parse(nodeFs.readFileSync(triggersPath, "utf8")).triggers[1];
     const answer = await actionWorld({ mergeGrantMode: createMergeGrantModeActions({ paths: { triggersPath }, bars: { barOf: async () => ({ compared: 10, same: 10, met: true }), endBefore: async () => {} }, now: () => NOW }) }).preview("merge-grant-shadow", { index: 1, pageDigest: triggerEntryDigest(entry) });
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
-    return openSlotAfter(await drawAutomation({ page: "trigger-merging", file }), "p-wa1-grant", { inner: answerHtml(answer, 200, "its grant back to shadow") });
+    return openSlotAfter(await drawAutomation({ page: "trigger-merging", file }), "p-wmgc-may", { inner: answerHtml(answer, 200, "its grant back to shadow") });
   },
   // Issue #1359 row 4: an automation's Delete, its preview with the task it has in line and with none, and a schedule's Fire now.
   ...Object.fromEntries([["automation-history-delete.operator", true], ["automation-history-delete-none.operator", false]].map(([name, inLine]) => [name, async () => {
@@ -2321,14 +2322,14 @@ const DRAW = {
     });
     const answer = await world.preview("automation-delete", { index: at, pageDigest: triggerEntryDigest(entry) });
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
-    return openSlotAfter(await HISTORY_DRAW[inLine ? "automation-history.operator" : "automation-history-never.operator"](), "p-wah-delete", { inner: answerHtml(answer, 200, "its delete") });
+    return openSlotAfter(await HISTORY_DRAW[inLine ? "automation-history.operator" : "automation-history-never.operator"](), "p-wahc-rest", { inner: answerHtml(answer, 200, "its delete") });
   }])),
   "automation-history-fired.operator": async () => {
     const summary = ["Fire Tidy the site folder (cron trigger row 1, tidy-site) now, once", "Flow tidy, on queue pi-jobs; its schedule stays unchanged"];
     const plan = { index: 0, name: "Tidy the site folder", schedulerId: "tidy-site", queue: "pi-jobs", schedule: { schedulerId: "tidy-site", data: { kind: "local", flow: "tidy" } }, reserve: { dollarsMicros: 1_000_000 }, fileDigest: "c".repeat(64), title: "Fire cron trigger now", summary, message: summary.join("\n") };
     const answer = await actionWorld({ rm: { planTriggerFire: async () => ({ plan, already: null }) } }).preview("trigger-fire", { index: 0 });
     assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 400));
-    return openSlotAfter(await HISTORY_DRAW["automation-history-schedule.operator"](), "p-wah-fire-now", { inner: answerHtml(answer, 200, "Fire now") });
+    return openSlotAfter(await HISTORY_DRAW["automation-history-schedule.operator"](), "p-wahc-rest", { inner: answerHtml(answer, 200, "Fire now") });
   },
   // Issue #1359 (row 11): work on other machines, each preview through the real action table over the page's own file, the machine's
   // answer as its worker's plan says it; and its refusal by a worker from before it, said in words.

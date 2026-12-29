@@ -1,6 +1,7 @@
 /** The logins of a deployment and who uses each (issue #1605): the closed view, who may read a name, and Connections' cards. */
 import { AUTOMATION_LOGIN_WORDS, automationCreditLine, automationLoginPart } from "../src/console/panels/automation-login.mjs";
 import { fullestOf, loginsOf } from "../src/console/panels/logins.mjs";
+import { lineOf } from "./helpers/edit-lines.mjs";
 import { AUTOMATION_DRAW, drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -350,7 +351,8 @@ test("the included credit: a count nobody knows is never an amount, and a refusa
 });
 
 const edit = (name) => AUTOMATION_DRAW[`automation-edit-${name}`]();
-const loginPart = (html) => { const at = html.indexOf('id="p-wlg-set"'); return at < 0 ? "" : html.slice(at, html.indexOf("</details>", at)); };
+/** The two lines of its Edit tab that say whose plan pays (#1710). */
+const loginPart = (html) => `${lineOf(html, "login") ?? ""}${lineOf(html, "credit") ?? ""}`;
 
 test("an automation's Edit tab: a login for each provider, one form a choice, and what everyone has said beside it", async () => {
   const part = loginPart(await edit("login.operator"));
@@ -420,28 +422,28 @@ test("the credit's switch is a choice only where it is one: not without dollars 
 test("nobody but an operator reads a login's name on that tab, and one login with no credit asks nothing", async () => {
   for (const state of ["login.viewer", "login-agent.viewer"]) {
     const html = await edit(state);
-    assert.equal(loginPart(html), "");
+    assert.doesNotMatch(loginPart(html), /<form|<select/);
     assert.doesNotMatch(html, /Claude, own|Claude Ultra|139\.00/);
   }
   const one = String(await AUTOMATION_DRAW["automation-edit-login-one.operator"]());
-  assert.equal(loginPart(one), "");
-  assert.doesNotMatch(one, /included credit/);
+  assert.doesNotMatch(loginPart(one), /<form|<select|Claude/);
+  assert.match(text(loginPart(one)), /It can run on no plan, so there is no login to choose|No login it can run on has an extra credit/);
   // The part itself, given all there is to read: it keeps to an operator whatever its page did.
   const published = loginsFixture(NOW), t = { type: "issue", maxCostUsd: "2", planCredit: true, logins: { anthropic: "claude-own" } };
   const given = (role, more = {}) => ({ role, now: NOW, data: { now: NOW, loginText: published.text, snapshot: { subscriptionAuth: published.status }, ...more } });
   const at = { index: 0, pageDigest: "a".repeat(64), slot: "x" };
-  assert.match(String(automationLoginPart(given("operator"), t, at).body), /Claude, own/);
+  assert.match(String(automationLoginPart(given("operator"), t, at).login.body), /Claude, own/);
   assert.match(automationCreditLine(given("operator"), t), /goes on with the included credit/);
   for (const role of ["viewer", "agent", undefined]) assert.deepEqual([automationLoginPart(given(role), t, at), automationCreditLine(given(role), t)], [null, null], String(role));
   for (const [role, name] of [["operator", "Claude, own"], ["viewer", null], ["agent", null]]) assert.equal(loginsOf(given(role)).logins.find((l) => l.id === "claude-own").name, name, role);
   // Issue #1581: a test of main that a skill proves runs on a login; the repository's own checks run nothing.
   const tests = (proof) => automationLoginPart(given("operator"), { ...t, type: "after_merge", id: "works", main: { proof } }, at);
-  assert.match(String(tests("skill").body), /Claude, own/);
+  assert.match(String(tests("skill").login.body), /Claude, own/);
   assert.equal(tests("checks"), null);
   assert.match(creditMarkRefusal({ type: "after_merge" }, { main: { proof: "checks" }, maxCostUsd: "2" }), /runs no model itself/);
   assert.equal(creditMarkRefusal({ type: "after_merge" }, { main: {}, maxCostUsd: "2" }), null);
   const unread = automationLoginPart(given("operator", { loginText: null, snapshot: { subscriptionAuth: { state: "unavailable", partial: true, connections: [] } } }), t, at);
-  assert.deepEqual([unread.says, String(unread.body).includes(AUTOMATION_LOGIN_WORDS.unread)], ["claude-own", true], "a choice stays said where the logins were not read");
+  assert.deepEqual([unread.login.names, String(unread.login.body).includes(AUTOMATION_LOGIN_WORDS.unread)], [["claude-own"], true], "a choice stays said where the logins were not read");
 });
 
 test("a login shows the limits its plan has, and one that could not be read stays not known (#1646)", async () => {

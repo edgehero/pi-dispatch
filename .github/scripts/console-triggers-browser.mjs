@@ -20,8 +20,8 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
     } catch (e) { result.failures.push(`${name}: ${e.message}`); }
     finally { if(target) await target.close().catch(()=>{}); }
   }
-  // Issue #1359: the list's rows keep their words readable beside their state at every width, its rows opened too, and the week
-  // keeps its seven days, its marks in their tokens and its whole key, on a phone as on a desktop (the card's one strip).
+  // Issue #1710: the list's lines keep their words readable beside their state at every width, opened too, and the week keeps its
+  // seven days, each said in words on every line, on a phone as on a desktop.
   for(const role of ["operator","viewer"]) for(const width of [390,800,1024,1440]) for(const theme of ["light","dark"])
     await run(`layout-${role}-${width}-${theme}`,"automation",role,async({evaluate})=>{
       const paint = await evaluate(`(()=>{
@@ -30,31 +30,29 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
         const ctx=document.createElement('canvas').getContext('2d');
         const color=value=>{ctx.fillStyle='#ff00ff';ctx.fillStyle=value.trim();return ctx.fillStyle;};
         const token=(e,name)=>color(getComputedStyle(e).getPropertyValue('--'+name));
-        for(const d of document.querySelectorAll('details.wf-auto__d, details.wf-fold'))d.open=true;
+        for(const d of document.querySelectorAll('#p-wac-list details'))d.open=true;
         if(!card||getComputedStyle(card).fontFamily==='Times New Roman'||document.scrollingElement.scrollWidth>${width})problems.push('fonts or page width');
-        const rows=[...document.querySelectorAll('#p-wau-list .wf-auto')];
+        const rows=[...document.querySelectorAll('#p-wac-list .au > li')];
         if(!rows.length)problems.push('rows absent');
         for(const row of rows){
-          const name=row.querySelector('.wf-auto__n'),said=row.querySelector('.wf-auto__m > p'),state=row.querySelector('.wf-auto__x'),arrow=row.querySelector('.wf-auto__d > summary');
-          // A name is a link as wide as its words, and the column that holds it is display: contents on a narrow page (its parts
-          // join the row's grid), so the sentence, a block as wide as the room the row gives them, is what must not be squeezed.
-          for(const [what,e,min] of [['name',name,14],['sentence',said,13]]){if(!visible(e)||parseFloat(getComputedStyle(e).fontSize)<min||!said||said.getBoundingClientRect().width<${width<=PAGE_PHONE_MAX?120:200})problems.push(what+' compressed or unreadable: '+(said&&Math.round(said.getBoundingClientRect().width)));}
-          if(!visible(state)||!visible(arrow))problems.push('state or arrow hidden');
-          if(name&&state&&visible(name)&&visible(state)&&name.getBoundingClientRect().right>state.getBoundingClientRect().left+1&&name.getBoundingClientRect().top<state.getBoundingClientRect().bottom-1&&name.getBoundingClientRect().bottom>state.getBoundingClientRect().top+1)problems.push('a name runs under its state');
+          const name=row.querySelector('.au-o > summary > b'),said=row.querySelector('.au-o > summary > small'),state=row.querySelector('.wf-sw, .au-k'),pool=row.querySelector('.au-p');
+          // What must not be squeezed is the room its name and sentence share: the state stands before it, the project and the pool after it or under it.
+          for(const [what,e,min] of [['name',name,14],['sentence',said,13]])if(!visible(e)||parseFloat(getComputedStyle(e).fontSize)<min||e.parentElement.getBoundingClientRect().width<${width<=PAGE_PHONE_MAX?120:200})problems.push(what+' compressed or unreadable: '+(e&&Math.round(e.parentElement.getBoundingClientRect().width)));
+          if(!visible(state))problems.push('state hidden');
+          else if(state.getBoundingClientRect().right>name.getBoundingClientRect().left+1)problems.push('a state runs into its name');
+          if(pool&&pool.childElementCount>0&&!visible(pool))problems.push('what it draws from is hidden');
           for(const dd of row.querySelectorAll('.wf-props dd'))if(dd.scrollWidth>dd.clientWidth+1)problems.push('a fact overflows its row');
         }
-        for(const sw of document.querySelectorAll('#p-wau-list .wf-sw--on'))if(color(getComputedStyle(sw).backgroundColor)!==token(sw,'ok'))problems.push('switch on, not in its tone');
-        const week=document.querySelector('#p-wau-week .aw-svg');
+        for(const sw of document.querySelectorAll('#p-wac-list .wf-sw--on'))if(color(getComputedStyle(sw).backgroundColor)!==token(sw,'ok'))problems.push('switch on, not in its tone');
+        const week=document.querySelector('#p-wac-week .pw');
         if(week){
-          const axes=[...week.querySelectorAll('text.aw-ax[text-anchor="middle"]')],legend=document.querySelector('#p-wau-week .aw-key');
-          if(!visible(week)||week.getBoundingClientRect().width<240)problems.push('the week strip, hidden or narrow');
-          if(axes.length!==7||axes[0].textContent!=='Today'||!axes.every(e=>parseFloat(getComputedStyle(e).fontSize)>=11&&color(getComputedStyle(e).fill)===token(e,'ink-muted')))problems.push('seven readable UTC day labels');
-          if(!visible(legend)||!['ran','will start','refused','quiet'].every(t=>legend.textContent.includes(t)))problems.push('complete key');
-          for(const e of week.querySelectorAll('.aw-next')){const style=getComputedStyle(e);if(color(style.stroke)!==token(e,'running')||parseFloat(style.strokeWidth)<2||color(style.fill)!==token(e,'surface'))problems.push('marks of starts to come');}
-          for(const e of week.querySelectorAll('.aw-quiet'))if(color(getComputedStyle(e).fill)!==token(e,'surface-3'))problems.push('quiet spans');
-          for(const e of week.querySelectorAll('.aw-day'))if(color(getComputedStyle(e).stroke)!==token(e,'line-strong'))problems.push('day lines');
+          const [head,...lines]=week.children,days=[...head.querySelectorAll('small')];
+          if(!visible(week)||week.getBoundingClientRect().width<240)problems.push('the week, hidden or narrow');
+          if(days.length!==7||!days.every(e=>parseFloat(getComputedStyle(e).fontSize)>=11&&color(getComputedStyle(e).color)===token(e,'ink-muted')))problems.push('seven readable days');
+          for(const line of lines){const marks=[...line.querySelectorAll('[role="img"]')];if(marks.length!==7||!marks.every(e=>/^[A-Z][a-z]{2}: /.test(e.getAttribute('aria-label'))))problems.push('a line without a day said in words');}
+          for(const e of week.querySelectorAll('.hr-q'))if(color(getComputedStyle(e).fill)===color(getComputedStyle(e.parentElement.querySelector('.hr-o')).fill))problems.push('quiet hours look like open ones');
         }
-        if(${JSON.stringify(role)}==='viewer'&&(document.querySelector('a[href="/automation/triggers/new"]')||document.querySelector('form[data-action]')||document.querySelector('#wau-say')))problems.push('viewer write controls');
+        if(${JSON.stringify(role)}==='viewer'&&(document.querySelector('a[href="/automation/triggers/new"]')||document.querySelector('form[data-action]')||document.querySelector('#wac-say')))problems.push('viewer write controls');
         return problems;
       })()`);
       ensure(!paint.length, `Automations layout/style/role failures: ${paint.join('; ')}`);
@@ -68,7 +66,7 @@ export async function checkTriggersBrowser({ browser, docs, origin, openPage, cl
     },{width});
   const readOnlyDoc=docs.find(d=>d.file.endsWith("automation-readonly.operator.html"));
   if(readOnlyDoc) await run("readonly-remains-checkable","automation","operator",async({evaluate})=>{
-    ensure(await evaluate(`(()=>!document.querySelector('a[href="/automation/triggers/new"]')&&!document.querySelector('form[data-action]')&&!document.querySelector('#wau-say')&&!!document.querySelector('a[href="/automation/check"]')&&document.body.textContent.includes('On a read-only console'))()`),"Read-only deployment hides writes and keeps the event check");
+    ensure(await evaluate(`(()=>!document.querySelector('a[href="/automation/triggers/new"]')&&!document.querySelector('form[data-action]')&&!document.querySelector('#wac-say')&&!!document.querySelector('a[href="/automation/check"]')&&document.body.textContent.includes('This console is read-only'))()`),"Read-only deployment hides writes and keeps the event check");
   },{docOverride:readOnlyDoc,width:800,theme:"dark"});
   await run("no-js-check-disabled","trigger-check","viewer",async({evaluate})=>{
     // Issue #1359: Check an event's form draws each control disabled, and the script arms them.

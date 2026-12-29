@@ -12,12 +12,14 @@ import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { PAGES, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { EDIT_FIELDS, HAND_FIELDS } from "../src/console/panels/trigger.mjs";
 import { EDIT_WORDS } from "../src/console/panels/automation-edit.mjs";
+import { EDIT_CALM_WORDS } from "../src/console/panels/automation-edit-calm.mjs";
 import { readHostLoadsView } from "../src/host-loads-view.mjs";
 import { readTriggerEditor } from "../src/read-model.mjs";
 import { wordsText } from "../src/loaded-words.mjs";
 import { CARD_FIELDS, triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { TRIGGER_GETS_WORDS as W, readTriggerGetsEntry, triggerGetsOf } from "../src/trigger-gets-view.mjs";
+import { editOf, lineOf } from "./helpers/edit-lines.mjs";
 import { recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { HOST_LOADS, LOADED_SAMPLES as S } from "./helpers/loaded-samples.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
@@ -27,7 +29,7 @@ import { GETS_ENTRY, GETS_HOST_ENV, GETS_MCP_JSON, TRIGGER_GETS_PATH, fileOnlyFs
 const NOW = Date.parse("2026-11-04T12:00:00Z");
 const HOUR = 3_600_000;
 const COMMENT = Object.freeze({ index: 2, type: "comment", flow: "fix", packages: true, forge: "github" });
-const lineOf = (parts) => wordsText(parts);
+const wordsOf = (parts) => wordsText(parts);
 const VIEWER_SESSION = Object.freeze({ name: "watcher", role: "viewer" });
 const panelOf = (page, id) => {
   const at = page.indexOf(`<section id="${id}" data-panel>`);
@@ -49,19 +51,20 @@ const pills = async (hosts, trigger = COMMENT, options = {}) => Object.fromEntri
 /** The quote under each row, for a real record, beside a file that says something else. */
 function quoted(record, trigger = COMMENT) {
   const out = triggerGetsOf({ trigger, records: [record], hostLoads: null, liveHosts: [] });
-  return { out, last: Object.fromEntries(Object.entries(out.last).map(([label, parts]) => [label, lineOf(parts)])), quote: lineOf(out.quote) };
+  return { out, last: Object.fromEntries(Object.entries(out.last).map(([label, parts]) => [label, wordsOf(parts)])), quote: wordsOf(out.quote) };
 }
 
 test("the digest is the entry's, from the read that drew the form, in an operator's form alone", async () => {
   const page = await triggerGetsPage();
-  const digest = /name="pageDigest" value="([a-f0-9]{64})"/.exec(panelOf(page, "p-wae-it"))?.[1];
+  const digest = /name="pageDigest" value="([a-f0-9]{64})"/.exec(editOf(page))?.[1];
   assert.equal(digest, triggerEntryDigest(JSON.parse(getsFile()).triggers[2]));
   // A viewer's page and a read-only console's hold no form and no digest, in the page or in what the page was drawn from.
   for (const who of [{ role: "viewer" }, { role: "operator", readOnly: true }]) {
     const seen = await triggerGetsPage(who);
     assert.ok(!seen.includes("pageDigest"), JSON.stringify(who));
     assert.ok(!seen.includes(digest), JSON.stringify(who));
-    const panel = panelOf(seen, "p-wae-it");
+    // Its chips and Find a setting only hide lines; the rest of the tab holds no control.
+    const panel = editOf(seen).replace(/<div class="ew-top"[\s\S]*?data-lines-none/, "");
     assert.doesNotMatch(panel, /<(?:input|select|textarea|form|button)\b/, `${JSON.stringify(who)}: no control at all`);
     assert.doesNotMatch(panel, /data-gets-/, JSON.stringify(who));
   }
@@ -78,6 +81,7 @@ test("the digest is the entry's, from the read that drew the form, in an operato
     assert.ok(data.triggerGets.trigger);
     assert.equal(data.triggerGets.pageDigest, undefined, JSON.stringify(who));
     assert.equal(data.modelChoices, undefined, JSON.stringify(who));
+    if (who.role === "viewer") assert.equal(data.triggerEntryJson, undefined, "the grant and its shell line as the file has them are an operator's");
   }
   // And a viewer drawn from an operator's data, which no route does, gets no form.
   const parsedOp = parsePageQuery("trigger-edit", "index=2");
@@ -88,7 +92,7 @@ test("the digest is the entry's, from the read that drew the form, in an operato
   // The values beside it are that same read's, not the snapshot's, which can be older.
   const newer = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, flow: "review" } };
   const raced = await triggerGetsPage({ deps: { fs: fileOnlyFs(getsFile(newer)) } });
-  const raceForm = panelOf(raced, "p-wae-it");
+  const raceForm = editOf(raced);
   assert.match(raceForm, /name="flow" aria-label="Skill" value="review"/, "the form says what the digest covers");
   assert.ok(raceForm.includes(triggerEntryDigest(JSON.parse(getsFile(newer)).triggers[2])));
 });
@@ -105,24 +109,25 @@ test("a page that came from a refused run says a change here is not linked to it
   assert.equal(parsed.query.becauseRun, "gh-1");
   const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs, fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
   const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
-  assert.ok(textOf(panelOf(page, "p-wae-it")).includes(W.notLinked));
-  assert.ok(!textOf(panelOf(await triggerGetsPage(), "p-wae-it")).includes(W.notLinked));
+  assert.ok(textOf(editOf(page)).includes(W.notLinked));
+  assert.ok(!textOf(editOf(await triggerGetsPage())).includes(W.notLinked));
 });
 
 test("with no script the page reads truly and offers no control that does nothing", async () => {
   // Issue #1359: the Edit tab's one form. Every control it reads starts disabled and only the script enables it (`data-enable`),
   // and the bar is hidden until the script shows it.
-  const panel = panelOf(await triggerGetsPage(), "p-wae-it");
+  const panel = editOf(await triggerGetsPage());
   const form = panel.slice(panel.indexOf('<form class="act" id="wae-edit"'), panel.indexOf("</form>", panel.indexOf('id="wae-edit"')));
   assert.ok(form.length > 0);
-  for (const match of form.matchAll(/<(?:input|select|textarea)\b[^>]*>/g)) {
-    if (/type="hidden"/.test(match[0])) continue;
+  for (const match of panel.matchAll(/<(?:input|select|textarea)\b[^>]*>/g)) {
+    if (/type="(?:hidden|search)"/.test(match[0])) continue;
     assert.match(match[0], / disabled/, match[0]);
   }
-  assert.ok(form.includes('<div class="ae-bar" role="status" data-gets-bar hidden>'));
+  assert.match(form, /<div class="ew-bar set-bar" role="status" data-setting-bar hidden>/);
+  assert.match(panel, /<div class="ew-top" data-lines-top hidden>/, "nothing would hide a line");
   assert.ok(form.includes(`<noscript><p class="wf-sys__l">${EDIT_WORDS.noScript}</p></noscript>`));
-  assert.doesNotMatch(form, /data-gets-changed(?! hidden)/, "nothing reads as changed");
-  assert.ok(form.includes('<button class="btn btn--sm btn--ghost" type="reset">Discard</button>'), "Discard is the form's own reset");
+  assert.doesNotMatch(panel, /data-setting-now(?! hidden)|data-setting-done(?! hidden)/, "nothing reads as changed");
+  assert.ok(form.includes('<button class="btn btn--ghost" type="reset">Discard</button>'), "Discard is the form's own reset");
   // Nothing inline for the CSP: the handler is the document's, by the form's own attributes.
   assert.doesNotMatch(panel, /\son[a-z]+=|style=|javascript:/);
   assert.match(CONSOLE_SCRIPT, /form\[data-structured="trigger-gets"\]/);
@@ -147,11 +152,11 @@ test("a body the script sends is one the real planner plans, and its Undo puts t
   const service = createTriggerEnvironmentActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", ...GETS_HOST_ENV }, now: () => NOW, deploymentDir: dir });
   const before = nodeFs.readFileSync(paths.triggersPath, "utf8");
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage());
-  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
-  const linear = form.querySelector('[data-gets-value="linear"]');
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]'), main = w.document.getElementById("main");
+  const linear = main.querySelector('[data-gets-value="linear"]');
   linear.checked = true;
   linear.dispatchEvent(new Event("change", { bubbles: true }));
-  const packages = form.querySelector('[data-gets-flag="packages"]');
+  const packages = main.querySelector('[data-gets-flag="packages"]');
   packages.checked = false;
   packages.dispatchEvent(new Event("change", { bubbles: true }));
   w.submit(form);
@@ -266,8 +271,8 @@ test("turning the staged packages on over a file's false is planned, takes the k
   const service = createTriggerEnvironmentActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", ...GETS_HOST_ENV }, now: () => NOW, deploymentDir: dir });
   const before = nodeFs.readFileSync(paths.triggersPath, "utf8");
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry }));
-  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
-  const packages = form.querySelector('[data-gets-flag="packages"]');
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]'), main = w.document.getElementById("main");
+  const packages = main.querySelector('[data-gets-flag="packages"]');
   assert.equal(packages.checked, false, "the file says false");
   packages.checked = true;
   packages.dispatchEvent(new Event("change", { bubbles: true }));
@@ -301,40 +306,40 @@ test("a page that cannot match runs to a row says nothing of its runs, while the
   for (const [what, triggers] of [["a failed read", unreadable], ["no file", readTriggers({ triggersPath: join(dir, "absent.json") })]]) {
     for (const role of ["operator", "agent"]) {
       const page = textOf(await draw(triggers, { role, fs: { readFileSync: () => { throw Object.assign(new Error("x"), { code: "EISDIR" }); } } }));
-      for (const never of ["No runs were found", "the queue could not be read", "In line", "Last 24 hours"]) assert.ok(!page.includes(never), `${what}, ${role}: ${never}`);
+      for (const never of ["No runs were found", "the queue could not be read", "In line", "The last 24 hours"]) assert.ok(!page.includes(never), `${what}, ${role}: ${never}`);
     }
   }
   // A file that does not load still gives the page its row, and the runs cannot be matched to it.
   // (A file whose row can be read and whose list cannot: `triggers` is no array. One reading says both.)
-  // Issue #1359 row 4: History's Its last runs (`p-wah-runs`) and In line (`p-wah-line`) say so, each of what it holds.
+  // Issue #1359 row 4: History's Its runs (`p-wahc-runs`) and In line (`p-wahc-line`) say so, each of what it holds.
   const invalidPage = await draw({ invalid: "triggers file must have a \"triggers\" array" }, { fs: fileOnlyFs(JSON.stringify({ triggers: { ...JSON.parse(getsFile()).triggers } })) });
-  const invalid = textOf(panelOf(invalidPage, "p-wah-runs"));
+  const invalid = textOf(panelOf(invalidPage, "p-wahc-runs"));
   assert.ok(invalid.includes("This page could not match runs to this row, so it says nothing of them."), invalid);
-  assert.ok(textOf(panelOf(invalidPage, "p-wah-line")).includes("Which jobs in line are its own cannot be checked here."));
-  for (const never of ["It never ran", "the queue could not be read", "Last 24 hours"]) assert.ok(!invalid.includes(never), never);
+  assert.ok(textOf(panelOf(invalidPage, "p-wahc-line")).includes("Which jobs in line are its own cannot be checked here."));
+  for (const never of ["It never ran", "the queue could not be read", "No run of it started"]) assert.ok(!invalid.includes(never), never);
   // The file read: the same run is its row's, no run is what it says where none is, and the queue is what the queue is.
   const read = readTriggers({ triggersPath: TRIGGER_GETS_PATH, fs: fileOnlyFs(getsFile()) });
   const finePage = await draw(read, { fs: fileOnlyFs(getsFile()) });
-  const fine = textOf(panelOf(finePage, "p-wah-runs"));
-  assert.ok(fine.includes("gh-aaa1"), fine);
-  assert.ok(textOf(panelOf(finePage, "p-wah-line")).includes("Nothing of it waits in line."));
-  const noRuns = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { rows: [] }, hostBudgets: [] } }), "p-wah-runs"));
+  const fine = panelOf(finePage, "p-wahc-runs");
+  assert.ok(fine.includes('href="/run?id=gh-aaa1"') && textOf(fine).includes("web#490 completed"), fine);
+  assert.ok(textOf(panelOf(finePage, "p-wahc-line")).includes("Nothing of it waits in line."));
+  const noRuns = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { rows: [] }, hostBudgets: [] } }), "p-wahc-runs"));
   assert.ok(noRuns.includes("It never ran: no run of it is in the available history."), noRuns);
-  const queueDown = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { unreachable: "down" }, hostBudgets: [] } }), "p-wah-line"));
+  const queueDown = textOf(panelOf(await draw(read, { fs: fileOnlyFs(getsFile()), snapshot: { readAt: NOW, triggers: read, runs: [], waiting: { unreachable: "down" }, hostBudgets: [] } }), "p-wahc-line"));
   assert.ok(queueDown.includes("the queue could not be read"), "the sentence stands where it is so");
 });
 
 test("the browser switches from ordered fallbacks to a pool in one preview body and clears conflicting fields", async () => {
   const entry = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, provider: "anthropic", model: "claude-haiku-4-5", fallbackModels: ["openai/gpt-5"] } };
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry }));
-  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
-  const mode = form.querySelector("[data-gets-mode]");
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]'), main = w.document.getElementById("main");
+  const mode = main.querySelector("[data-gets-mode]");
   assert.equal(mode.value, "fallback");
   for (const option of mode.querySelectorAll("option")) option.liveSelected = option.getAttribute("value") === "random";
   mode.dispatchEvent(new Event("change", { bubbles: true }));
-  assert.equal(form.querySelector("[data-gets-fixed]").hidden, true);
-  assert.equal(form.querySelector("[data-gets-random]").hidden, false);
-  const candidates = form.querySelector('[data-gets-add="randomCandidates"]');
+  assert.equal(main.querySelector("[data-gets-fixed]").hidden, true);
+  assert.equal(main.querySelector("[data-gets-random]").hidden, false);
+  const candidates = main.querySelector('[data-gets-add="randomCandidates"]');
   candidates.value = "anthropic/claude-haiku-4-5 openai/gpt-5";
   candidates.dispatchEvent(new Event("input", { bubbles: true }));
   w.submit(form);
@@ -349,28 +354,28 @@ const WEIGHTED_RUN = Object.freeze({ kind: "github", flow: "fix", models: ["anth
 
 test("the browser's pool edit keeps the weights of the candidates that stay, drops a removed one's, and adds one with none (issue #996)", async () => {
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } }));
-  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
-  const chipOf = (ref) => [...form.querySelectorAll('[data-gets-list="randomCandidates"]')].find((chip) => chip.getAttribute("data-gets-value") === ref);
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]'), main = w.document.getElementById("main");
+  const chipOf = (ref) => [...main.querySelectorAll('[data-gets-list="randomCandidates"]')].find((chip) => chip.getAttribute("data-gets-value") === ref);
   assert.equal(chipOf("anthropic/claude-sonnet-5-5").getAttribute("data-gets-weight"), "3");
   assert.equal(chipOf("openai/gpt-5").hasAttribute("data-gets-weight"), false, "a candidate the weights leave out carries none");
   chipOf("anthropic/claude-sonnet-5-5").checked = false;
-  const add = form.querySelector('[data-gets-add="randomCandidates"]');
+  const add = main.querySelector('[data-gets-add="randomCandidates"]');
   add.value = "anthropic/claude-opus-5-5";
   add.dispatchEvent(new Event("input", { bubbles: true }));
   w.submit(form);
   assert.deepEqual(w.fetch.calls.at(-1).body.modelSelection, { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5", "anthropic/claude-opus-5-5"], weights: { "anthropic/claude-haiku-4-5": 6 } });
   // Every weighted candidate taken off leaves no weights key, since the file refuses an empty map.
   const again = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } }));
-  const form2 = again.document.querySelector('form[data-action="trigger-environment-edit"]');
-  for (const chip of form2.querySelectorAll('[data-gets-list="randomCandidates"][data-gets-weight]')) chip.checked = false;
+  const form2 = again.document.querySelector('form[data-action="trigger-environment-edit"]'), main2 = again.document.getElementById("main");
+  for (const chip of main2.querySelectorAll('[data-gets-list="randomCandidates"][data-gets-weight]')) chip.checked = false;
   again.submit(form2);
   assert.deepEqual(again.fetch.calls.at(-1).body.modelSelection, { strategy: "random", candidates: ["openai/gpt-5"] });
 });
 
 test("issue #1293: a pool's weights are typed on the trigger's page, sent with the pool, and a box left alone sends nothing", async () => {
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } }));
-  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
-  const boxOf = (ref) => [...form.querySelectorAll("[data-gets-weight-for]")].find((box) => box.getAttribute("data-gets-weight-for") === ref);
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]'), main = w.document.getElementById("main");
+  const boxOf = (ref) => [...main.querySelectorAll("[data-gets-weight-for]")].find((box) => box.getAttribute("data-gets-weight-for") === ref);
   assert.equal(boxOf("anthropic/claude-sonnet-5-5").value, "3", "a weighted candidate's box holds its weight");
   assert.equal(boxOf("openai/gpt-5").value, "", "one the weights leave out holds none");
   boxOf("openai/gpt-5").value = "4";
@@ -379,8 +384,8 @@ test("issue #1293: a pool's weights are typed on the trigger's page, sent with t
   assert.deepEqual(w.fetch.calls.at(-1).body.modelSelection, { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5", "anthropic/claude-sonnet-5-5"], weights: { "anthropic/claude-haiku-4-5": 6, "openai/gpt-5": 4, "anthropic/claude-sonnet-5-5": 3 } });
   // A weight emptied is that candidate's weight taken away; every other key the page drew stays out of the body.
   const again = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry: { ...GETS_ENTRY, run: WEIGHTED_RUN } }));
-  const form2 = again.document.querySelector('form[data-action="trigger-environment-edit"]');
-  const box2 = [...form2.querySelectorAll("[data-gets-weight-for]")].find((box) => box.getAttribute("data-gets-weight-for") === "anthropic/claude-sonnet-5-5");
+  const form2 = again.document.querySelector('form[data-action="trigger-environment-edit"]'), main2 = again.document.getElementById("main");
+  const box2 = [...main2.querySelectorAll("[data-gets-weight-for]")].find((box) => box.getAttribute("data-gets-weight-for") === "anthropic/claude-sonnet-5-5");
   box2.value = "";
   again.submit(form2);
   assert.deepEqual(again.fetch.calls.at(-1).body.modelSelection, { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "openai/gpt-5", "anthropic/claude-sonnet-5-5"], weights: { "anthropic/claude-haiku-4-5": 6 } });
@@ -395,25 +400,25 @@ test("agent reads retain only the closed random pool metadata, never host state 
 test("issue #1359: No limit sends the word over its box, a list-price No limit takes the key away, and a run option is true or false as it stands", async () => {
   const entry = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, maxTurns: 60, maxSubscriptionUsd: "20.00" } };
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry }));
-  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]'), main = w.document.getElementById("main");
   const change = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
   const send = () => { w.submit(form); return w.fetch.calls.at(-1).body; };
-  const turns = form.querySelector('[data-gets-nolimit="maxTurns"]');
+  const turns = main.querySelector('[data-gets-nolimit="maxTurns"]');
   turns.checked = true;
   change(turns);
   assert.equal(send().maxTurns, "none", "the word, never 0");
-  assert.equal(form.querySelector("[data-gets-words]").textContent, "no limit on turns.");
+  assert.equal(main.querySelector("[data-setting-words]").textContent, "Turns: 60 to no limit.");
   turns.checked = false;
   change(turns);
-  const box = form.querySelector('input[name="maxTurns"]');
+  const box = main.querySelector('input[name="maxTurns"]');
   box.value = "40";
   box.dispatchEvent(new Event("input", { bubbles: true }));
   assert.equal(send().maxTurns, 40, "a number, as a number");
-  const plan = form.querySelector('[data-gets-nolimit="maxSubscriptionUsd"]');
+  const plan = main.querySelector('[data-gets-nolimit="maxSubscriptionUsd"]');
   plan.checked = true;
   change(plan);
   assert.equal(send().maxSubscriptionUsd, null, "no limit on a plan is no allowance at all");
-  const steps = form.querySelector('[data-gets-bool="progress"]');
+  const steps = main.querySelector('[data-gets-bool="progress"]');
   steps.checked = !steps.checked;
   change(steps);
   assert.equal(send().progress, steps.checked);
@@ -423,10 +428,10 @@ test("issue #1359: No limit sends the word over its box, a list-price No limit t
 
 test("a file the worker refuses says so above its form, which can mend it; one that does not load draws the card every tab draws, and no form", async () => {
   const refused = await triggerGetsPage({ text: getsFile({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, excludeExtensions: ["pi-lint"] } }), records: [] });
-  const it = panelOf(refused, "p-wae-it");
+  const it = editOf(refused);
   assert.ok(it.includes('id="wae-edit"'), "the form, whose write puts the version the file needs");
   assert.ok(it.indexOf(EDIT_WORDS.broken.replace(/'/g, "&#39;")) >= 0 && it.indexOf(EDIT_WORDS.broken.replace(/'/g, "&#39;")) < it.indexOf('id="wae-edit"'), "said first");
-  assert.ok(!panelOf(await triggerGetsPage(), "p-wae-it").includes(EDIT_WORDS.broken), "and only there");
+  assert.ok(!editOf(await triggerGetsPage()).includes(EDIT_WORDS.broken), "and only there");
   const text = JSON.stringify({ version: 999, triggers: JSON.parse(getsFile()).triggers });
   assert.equal(readTriggerGetsEntry({ triggersPath: TRIGGER_GETS_PATH, index: 2, withDigest: true, fs: fileOnlyFs(text) }), null);
   const { readTriggers } = await import("../src/read-model.mjs");
@@ -434,12 +439,12 @@ test("a file the worker refuses says so above its form, which can mend it; one t
   const parsed = parsePageQuery("trigger-edit", "index=2");
   const data = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(text), fleet: { snapshot: async () => snapshot }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
   const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data })).html);
-  assert.ok(!panelOf(page, "p-wae-it").includes("<form"), "no form over a file a newer release wrote");
-  assert.match(textOf(panelOf(page, "p-wae-it")), /No such row/);
+  assert.ok(!editOf(page).includes("<form"), "no form over a file a newer release wrote");
+  assert.match(textOf(editOf(page)), /No such row/);
   // The snapshot read a file that did not load, and the load's own reading takes it: the page is the reading's, form and all.
   const bad = await loadPageData("trigger-edit", parsed.query, { now: () => NOW, env: {}, paths: { triggersPath: TRIGGER_GETS_PATH }, fs: fileOnlyFs(getsFile()), fleet: { snapshot: async () => ({ ...snapshot, triggers: { invalid: "broken" } }) }, hostLoads: async () => null, triggerEditor: () => ({}) }, { role: "operator" });
   const badPage = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "ops", role: "operator" }, data: bad })).html);
-  assert.ok(Array.isArray(bad.snapshot.triggers.triggers) && panelOf(badPage, "p-wae-it").includes('id="wae-edit"') && !textOf(badPage).includes("The triggers file does not load"), "the reading's word, everywhere on the page");
+  assert.ok(Array.isArray(bad.snapshot.triggers.triggers) && editOf(badPage).includes('id="wae-edit"') && !textOf(badPage).includes("The triggers file does not load"), "the reading's word, everywhere on the page");
 });
 
 test("an agent's Edit tab never reads the entry, and its data holds nothing of the form: no digest, no list of runs, no publication", async () => {
@@ -457,37 +462,49 @@ test("an agent's Edit tab never reads the entry, and its data holds nothing of t
   // The belt: however it arrives, the projection drops them.
   assert.deepEqual(agentReadProjection({ triggerGets: { pageDigest: "a" }, modelChoices: ["x"], history: [{ jobId: "gh-1" }] }), {});
   const page = String((await renderPage("trigger-edit", { query: parsed.query, session: { name: "bot", role: "agent" }, data })).html);
-  assert.ok(!panelOf(page, "p-wae-it").includes("<form"), "no form");
+  assert.ok(!editOf(page).includes("<form"), "no form");
   assert.ok(!page.includes("pageDigest"));
-  assert.match(panelOf(page, "p-wae-who"), /Who may/);
+  assert.ok(textOf(editOf(page)).includes(EDIT_WORDS.agent));
+  assert.match(textOf(lineOf(page, "turns")), /Turns not shown/, "a field its read leaves out is never \"not set\"");
 });
 
 test("a Confirm of Follow-ups, the image or the head's switch reloads the tab, and the tab says the bar's changes go with it", async () => {
   const page = await triggerGetsPage();
-  assert.ok(textOf(panelOf(page, "p-wae-it")).includes(EDIT_WORDS.reloadDrops));
+  assert.ok(textOf(editOf(page)).includes(EDIT_CALM_WORDS.reloads));
 });
 
-test("a select moved is a change: the venue and the model's way each mark their part Changed and count in the bar, and moved back they do not", async () => {
+test("a select moved is a change: the venue and the model's way each mark their line and count in the bar, and moved back they do not", async () => {
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage());
-  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]');
+  const form = w.document.querySelector('form[data-action="trigger-environment-edit"]'), main = w.document.getElementById("main");
   const change = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
-  const runs = form.querySelector('[data-entry-part="runs"]');
-  const marked = () => runs.querySelector("[data-gets-changed]").hidden === false;
-  const venue = form.querySelector('select[name="backend"]');
+  const marked = (line = "venue") => w.document.getElementById(`wae-${line}`).hasAttribute("data-setting-moved");
+  const venue = main.querySelector('select[name="backend"]');
   assert.equal(marked(), false);
   venue.value = "local";
   change(venue);
   assert.equal(marked(), true, "the venue moved");
-  assert.equal(form.querySelector("[data-gets-bar]").hidden, false);
-  assert.match(form.querySelector("[data-gets-words]").textContent, /venue changed/);
+  assert.equal(main.querySelector("[data-setting-bar]").hidden, false);
+  assert.match(main.querySelector("[data-setting-words]").textContent, /^Runs in: the deployment's, local to local/);
   venue.value = "";
   change(venue);
   assert.equal(marked(), false, "back as the file has it");
-  const mode = form.querySelector("[data-gets-mode]");
+  const mode = main.querySelector("[data-gets-mode]");
   mode.value = "fallback";
   change(mode);
-  assert.equal(marked(), true, "the model's way moved");
+  assert.equal(marked("draws"), true, "the model's way moved");
+  // In order with no second model would write nothing (or, from a pool, one model): the bar asks for it and there is no preview yet.
+  const words = main.querySelector("[data-setting-words]"), preview = main.querySelector("[data-setting-bar] button[type=submit]"), second = main.querySelector('[data-gets-add="fallbackModels"]');
+  assert.equal(words.textContent, "In order needs a second model: add a fallback first.");
+  assert.equal(preview.disabled, true);
+  second.value = "openai/gpt-5";
+  second.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(preview.disabled, false, "with one it can be previewed");
+  assert.match(words.textContent, /In order/);
+  second.value = "";
+  second.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(preview.disabled, true);
   mode.value = "fixed";
   change(mode);
-  assert.equal(marked(), false);
+  assert.equal(marked("draws"), false);
+  assert.equal(preview.disabled, false, "one model again asks for nothing");
 });

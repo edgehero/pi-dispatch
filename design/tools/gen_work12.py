@@ -1,11 +1,11 @@
 """Work first (#1352): one automation's pages drawn whole, 15 Dec, so each can be built from its card (#1359).
 
 Cards:
-- WorkAutomation: an automation's Overview, its Tasks and its Merging tab. The first screen says what it does, whether it is
+- WorkAutomation: taken over by WorkAutomationCalm (#1710), drawn for what is taken from it. An automation's Overview, its Tasks and its Merging tab. The first screen says what it does, whether it is
   on and what needs you; what applies to its jobs (#1325) is one line until a limit holds one.
-- WorkAutomationHistory: its History tab: its runs, what its jobs get on each machine as one line that says which machine
+- WorkAutomationHistory: taken over by WorkAutomationHistoryCalm (#1710), drawn for what is taken from it. Its History tab: its runs, what its jobs get on each machine as one line that says which machine
   differs, Delete, and the same tab for a schedule with Fire now.
-- WorkAutomationEdit: New automation and the Edit tab: the sentence, every part as a line with Change, the change in words
+- WorkAutomationEdit: taken over by WorkAutomationEditCalm and WorkAutomationNewCalm (#1710), drawn for what is taken from it. New automation and the Edit tab: the sentence, every part as a line with Change, the change in words
   before its lines of the file, and No limit (#1456).
 
 A card draws its page first. Under it come the page's other tabs, each with its address (`part`), and the card's own

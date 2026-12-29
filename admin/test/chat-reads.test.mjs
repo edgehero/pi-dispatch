@@ -468,7 +468,7 @@ test("dispatch_automation and dispatch_fleet say what the viewer's Automations a
   // Issue #1359: the Triggers list is the Automations list, whose rows link each rule by its row as the chat names it.
   const triggersPage = await pageText("/automation", "viewer");
   for (const t of triggers.triggers) assert.ok(triggersPage.includes(`(${t.page})`) && triggersPage.includes(`Rule\n${t.row}\n`), `rule ${t.row} is a row of the list`);
-  assert.ok(triggersPage.includes(`Next: ${triggers.triggers[0].id}`) || triggersPage.includes("Next:"), "the schedule's next start is on the list's line");
+  assert.match(triggersPage, /Next\n/, "the schedule's next start is on the list's line");
   const fleet = await fleetForChat({}, fixture(), { role: "viewer" });
   const held = await automationForChat({ section: "held" }, fixture(), { role: "viewer" });
   const fleetPage = await pageText("/fleet/jobs", "viewer");

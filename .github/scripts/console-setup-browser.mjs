@@ -282,11 +282,11 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await until("location.search==='?recipe=comment-answer'");
     assert.equal(await evaluate("document.querySelector('form[data-structured=trigger] [name=kind]').value"), "comment");
     assert.equal(await evaluate("document.querySelector('[data-trigger-kind=comment] [name=phrase]').value"), "@pi");
-    // A part the recipe filled says what it holds and is closed (issue #1359): Change opens it.
-    assert.match(await evaluate("document.querySelector('[data-entry-part=runs] summary').textContent"), /the skill fix/);
-    await click('[data-entry-part="runs"] summary');
-    await type('form[data-structured="trigger"] input[name=flow]', "review");
-    await click('form[data-structured="trigger"] button[type=submit]'); await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
+    // A line the recipe filled says what it holds and is closed (issue #1710): a press on it opens it.
+    assert.match(await evaluate("document.querySelector('#wanc-does > summary').textContent"), /the skill fix/);
+    await click("#wanc-does > summary");
+    await type("#wanc-does input[name=flow]", "review");
+    await click('button[type=submit][form="wae-new"]'); await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     assert.equal(fixture.document().triggers.length, 0);
     assert.match(await whole(), /review/);
     await click("#confirm-slot [data-confirm]"); await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");

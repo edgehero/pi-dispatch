@@ -18,7 +18,7 @@ import { mirrorUnread } from "./mirror-words.mjs";
 
 const DAY = 86400_000;
 const MINUTE = 60_000;
-export const TRIGGER_LIST_LIMITS = Object.freeze({ records: 1000, lanes: 64, occurrences: 512, quietWindows: 16 });
+export const TRIGGER_LIST_LIMITS = Object.freeze({ records: 1000, lanes: 64, occurrences: 512, quietWindows: 16, recent: 7 });
 export const TRIGGER_LIST_KINDS = Object.freeze(["all", "schedule", "label", "comment", "pull_request", "issue", "after_merge"]);
 const TYPES = new Set(["cron", "label", "comment", "pull_request", "issue", "after_merge"]);
 const PRICING = Object.freeze({ getPricedModel: () => null, isZeroRated: () => false });
@@ -31,7 +31,10 @@ function ruleOf(t) {
   const scalar = ["lockByRepository", "index", "name", "off", "type", "forge", "runKind", "localEventDigest", "worker", "debounceSeconds", "id", "pattern", "onlyWhenOff", "phrase", "folder", "flow", "command", "provider", "model", "maxTurns", "backend", "image", "repository", "number", "once", "packages", "resume", "portfolio", "replicas", "maxCostUsd", "maxSubscriptionUsd", "secretsProfile", "secretBundle", "awaitInput", "github", "progress", "statusComment", "recover", "steer", "knowledge", "proposeNotes", "mayMerge", "skillsDir", "gateTimeout", "gateBudgetRaiseUsd", "thinkingLevel", "memory"];
   const out = Object.fromEntries(scalar.filter((k) => typeof t[k] === "string" || typeof t[k] === "boolean" || Number.isSafeInteger(t[k])).map((k) => [k, t[k]]));
   for (const key of ["maxCostUsd", "maxSubscriptionUsd", "gateBudgetRaiseUsd"]) {
-    if (typeof t[key] === "number" && Number.isFinite(t[key]) && t[key] >= 0 || key === "maxCostUsd" && isNoLimit(t[key])) out[key] = t[key];
+    // The file may write an amount as text, and the reader hands every one over as text: dropped, a rule with a cap would look as if it had none.
+    const amount = typeof t[key] === "string" && /^\d{1,9}(\.\d{1,9})?$/.test(t[key]) ? Number(t[key]) : t[key];
+    if (typeof amount === "number" && Number.isFinite(amount) && amount >= 0) out[key] = amount;
+    else if (key === "maxCostUsd" && isNoLimit(t[key])) out[key] = t[key];
     else delete out[key];
   }
   // Issue #1610: a CPU size may be a fraction, which the whole numbers above are not.
@@ -283,6 +286,8 @@ export function triggerListOf({ snapshot = null, records = null, coverage = {}, 
     const zone = typeof spec === "string" ? spec : typeof spec?.zone === "string" ? spec.zone : null;
     const hosts = Array.isArray(spec?.hosts) ? spec.hosts.filter(h => typeof h === "string" && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(h)).slice(0, 64) : [];
     return { trigger, index: trigger.index, group: trigger.type === "cron" ? "schedule" : trigger.forge ?? "unknown", stats: statsOf(own, weekStart, now, short, subscriptions, pricing), lastRun: own?.[0] ? recordOf(own[0]) : null,
+      // Issue #1710: its last runs, newest first, for the dots on its line; null where no record was read.
+      recent: own?.slice(0, TRIGGER_LIST_LIMITS.recent).map(recordOf) ?? null,
       // Issue #1359: a schedule that is off has no next fire to publish, which is its own word and no fault. One that IS
       // published all the same is said as that (`scheduleOffInstalledText`).
       nextFire: trigger.type === "cron" && trigger.off === true && !schedulersUnread && schedulers.length === 0 ? { at: null, health: "off", off: true, stalls, stallLimit, hosts: [], zone: null, problem: null } : trigger.type === "cron" && schedulersUnread ? { at: null, health: "unknown", stalls: null, stallLimit, hosts: [], zone: null, problem: null, unread: true } : trigger.type === "cron" ? { at, health: stalls !== null && stalls >= stallLimit ? "stalled" : at === null ? "unknown" : at < now ? "overdue" : "on-time", stalls, stallLimit, hosts: scheduleConflict || schedulers.length === 0 ? [] : hosts, zone: scheduleConflict || schedulers.length === 0 ? null : zone, problem: schedulerProblem, ...(schedulesPart && schedulers.length === 0 ? { part: true } : {}) } : null,

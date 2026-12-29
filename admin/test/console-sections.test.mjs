@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderPage } from "../src/console/pages.mjs";
-import { automationsKinds, automationsList, automationsOf } from "../src/console/panels/automation.mjs";
+import { automationsOf } from "../src/console/panels/automation.mjs";
+import { automationsList, automationsLook } from "../src/console/panels/automations-calm.mjs";
 import { triggerListOf } from "../src/trigger-list.mjs";
 import { overviewYou } from "../src/console/panels/project-overview.mjs";
 import { projectsList, projectsRest } from "../src/console/panels/projects.mjs";
@@ -21,7 +22,7 @@ test("a section's row leaves an operator's tab out of a viewer's, and a project'
   assert.deepEqual(settings("operator"), ["/settings", "/settings/defaults", "/settings/notifications", "/settings/integrations", "/settings/connections", "/settings/secrets", "/settings/access", "/settings/credentials", "/settings/updates", "/settings/audit", "/settings/backup"]);
   assert.deepEqual(settings("viewer"), ["/settings", "/settings/defaults", "/settings/notifications", "/settings/integrations", "/settings/connections", "/settings/secrets", "/settings/access", "/settings/credentials", "/settings/updates", "/settings/backup"]);
   assert.ok(!String(sectionTabs({ role: "viewer", page: "runs" }, "runs")).includes("/runs/sandboxes"), "Sandboxes is an operator's");
-  assert.match(String(sectionTabs({ role: "operator", page: "watch-board" }, "automation")), /href="\/automation\/watch" aria-current="page"/, "a board counts as Watch");
+  assert.match(String(sectionTabs({ role: "operator", page: "automation-map" }, "automation")), /href="\/automation\/map" aria-current="page"/);
   assert.match(String(projectTabs({ page: "project-runs", query: { id: "billing" } })), /href="\/projects\/billing\/runs" aria-current="page"/);
   assert.equal(projectTabs({ page: "project-home", query: {} }), null, "no project, no row");
 });
@@ -29,9 +30,8 @@ test("a section's row leaves an operator's tab out of a viewer's, and a project'
 test("the Automations list draws a merge grant and the dispatchers under Learning, folded with how they stand (#1359)", () => {
   const v = listView({ triggers: { triggers: [{ index: 0, type: "cron", id: "nightly", pattern: "0 3 * * *", flow: "fix", mergeGrant: { mode: "shadow" } }, { index: 1, type: "label", forge: "github", any: ["pi:fix"], flow: "fix" }] }, residents: { rows: [] } }, { data: { dispatchers: { list: { rows: [{ id: "d1", mode: "shadow", paused: { at: 1 } }, { id: "d2", mode: "shadow" }] } } } });
   assert.deepEqual(automationsOf(v).rows.map((r) => [r.kind, r.group]), [["rule", "schedule"], ["rule", "forge:github"], ["dispatcher", "learning"], ["dispatcher", "learning"], ["merge", "learning"]]);
-  assert.match(text(automationsKinds(v)), /On the forge 1 On a schedule 1 Always on 0 Watching 0 Learning 3/);
-  assert.match(text(automationsList(v)), /Learning Dispatchers 3 that learn, or work in steps 1 paused, 2 in shadow/);
-  assert.match(text(automationsList(v)), /fix \(Trigger 1\), merging Once checks pass, the worker would merge its changes\. not known Shadow Mode shadow Open Merging/);
+  assert.match(text(automationsList(v)), /All 5 .*On the forge 1 On a schedule 1 Learning 3 /, "a kind with none has no filter");
+  assert.match(text(automationsList(v)), /fix \(Trigger 1\), merging Once checks pass, the worker would merge its changes\. Mode shadow Open Merging .*Shadow/);
 });
 
 test("the Automations list strikes a one-shot that has run, says Spent and offers Arm again, where it said on (#1359)", () => {
@@ -39,24 +39,24 @@ test("the Automations list strikes a one-shot that has run, says Spent and offer
   const v = listView({ triggers: { triggers: [{ index: 0, ...once, disarmed: { at: "2026-12-01T00:00:00.000Z", jobId: "gh-40a1" } }, { index: 1, ...once }] }, residents: { rows: [] } }, { data: { triggerDigests: { 0: "a".repeat(64), 1: "b".repeat(64) } } });
   assert.deepEqual(automationsOf(v).rows.map((r) => r.state.word ?? (r.state.on ? "on" : "off")), ["Spent", "on"]);
   const list = String(automationsList(v));
-  assert.equal([...list.matchAll(/class="wf-auto wf-auto--spent"/g)].length, 1);
+  assert.equal([...list.matchAll(/<li class="au--off">/g)].length, 1);
+  assert.equal([...list.matchAll(/aria-label="It ran once"/g)].length, 1, "a mark where its switch stood");
   assert.match(list, /data-action="trigger-arm"/, "an operator arms it again from the list");
-  assert.match(text(list), /This week spent by gh-40a1 .* Next never: it was for one time/);
 });
 
 test("the Automations list says what it could not read, never none, and a triggers file that does not exist holds no rule (#1359)", () => {
   const v = listView({ triggers: { unreadable: "EACCES" }, residents: null }, { data: { dispatchers: { unavailable: true } } });
   const said = text(automationsList(v));
-  assert.match(said, /The triggers file could not be read The rules on the forge, on a schedule and watching are not shown, and the counts say at least\. The triggers file cannot be read \(EACCES\)\. Each service goes on with its last good copy\./);
-  assert.match(said, /The always-on automations could not be read Not known: the list may lack some of them, and their count says not known, never 0\./);
+  assert.match(text(automationsLook(v)), /The triggers file could not be read The rules on the forge, on a schedule and watching are not shown, and the counts say at least\. The triggers file cannot be read \(EACCES\)\. Each service goes on with its last good copy\./);
+  assert.match(said, /The always-on automations could not be read\. Not known: the list may lack some of them, and their count says not known, never 0\./);
   assert.match(said, /The learning automations could not be read/);
   assert.doesNotMatch(said, /Nothing starts on its own/);
-  assert.match(text(automationsKinds(v)), /Needs you All On the forge On a schedule Always on Watching Learning/, "a kind not read has no count, never 0, and All has none then");
+  assert.match(text(automationsList(v)), /All Needs you On the forge On a schedule Always on Watching Learning/, "a kind not read has no count, never 0, and All has none then");
   const refused = listView({ triggers: { invalid: "triggers file is not valid JSON" }, residents: { state: "none", rows: [] } }, { data: { dispatchers: { list: { rows: [] } } } });
-  assert.match(text(automationsList(refused)), /The triggers file does not load/);
+  assert.match(text(automationsLook(refused)), /The triggers file does not load/);
   // A triggers file that does not exist holds no rule: that is none, and said as none.
   const none = listView({ triggers: { missing: true }, residents: { state: "none", rows: [] } }, { data: { dispatchers: { list: { rows: [] } } } });
-  assert.match(text(automationsList(none)), /Nothing starts on its own No rule, no always-on automation and no dispatcher yet\. New automation Start from a template/);
+  assert.match(text(automationsList(none)), /Nothing starts on its own\. No rule, no always-on automation and no dispatcher yet\./);
   assert.notEqual(automationsList(view(null)), null);
 });
 

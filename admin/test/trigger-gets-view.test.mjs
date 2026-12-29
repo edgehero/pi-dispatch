@@ -11,7 +11,8 @@ import { triggerLastRun, wordsText } from "../src/loaded-words.mjs";
 import { TRIGGER_GETS_WORDS as W, triggerGetsOf } from "../src/trigger-gets-view.mjs";
 import { recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { LOADED_SAMPLES as S, loadedField, loadedRecord, source } from "./helpers/loaded-samples.mjs";
-import { editParts, newParts } from "../src/console/panels/automation-edit.mjs";
+import { newSave, newSettings } from "../src/console/panels/automation-new-calm.mjs";
+import { editSpend } from "../src/console/panels/automation-edit-calm.mjs";
 import { triggerMachinesOf } from "../src/trigger-machines-view.mjs";
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");
@@ -325,24 +326,27 @@ test("the deployment's cap is quoted only where it is an amount, through the rea
     assert.equal(out.capHint, `Blank uses the deployment’s $${amount}; a trigger can only lower it.`, what);
     assert.ok(out.read.endsWith(` · the deployment’s $${amount} cap`), `${what}: ${out.read}`);
   }
-  // Issue #1363: every page that says the deployment's cap asks by the same rule: an automation's Limits, a new one's, and what each machine gives.
+  // Issue #1363: every page that says the deployment's cap asks by the same rule: an automation's spending lines, a new one's Limits, and what each machine gives.
   const text = (markup) => String(markup).replace(/&#39;/g, "'").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-  const limitsOf = (markup) => { const page = String(markup), at = page.indexOf('data-entry-part="limits"'); return page.slice(at, page.indexOf("</details>", at)); };
-  const pagesOf = (defaults) => {
-    const data = { triggerEditor: { defaults, forges: ["github"], backends: ["local"], flows: ["fix"] }, triggerDetail: { trigger: COMMENT }, triggerGets: { trigger: COMMENT, pageDigest: "a".repeat(64) }, snapshot: { triggers: { triggers: [COMMENT] } } };
+  const paidOf = (markup) => { const page = String(markup), at = page.indexOf('id="wanc-paid"'); return page.slice(at, page.indexOf("</details>", at)); };
+  const pagesOf = ({ defaults, limits }) => {
+    const data = { triggerEditor: { defaults, limits, forges: ["github"], backends: ["local"], flows: ["fix"] }, triggerDetail: { trigger: COMMENT }, triggerGets: { trigger: COMMENT, pageDigest: "a".repeat(64) }, snapshot: { triggers: { triggers: [COMMENT] } } };
     return {
-      edit: limitsOf(editParts({ role: "operator", query: { index: 0 }, data })),
-      add: limitsOf(newParts({ role: "operator", query: {}, data })),
+      edit: String(editSpend({ role: "operator", query: { index: 0 }, data })),
+      add: `${paidOf(newSettings({ role: "operator", query: {}, data }))}${newSave({ role: "operator", query: {}, data })}`,
       machines: JSON.stringify(triggerMachinesOf({ trigger: COMMENT, records: [], hostLoads: null, hosts: null, budgets: [], defaults })),
     };
   };
-  const unset = pagesOf(none), blessed = pagesOf(editor({ PI_MAX_COST_USD: "2.50" }).defaults);
+  const unset = pagesOf(editor({})), blessed = pagesOf(editor({ PI_MAX_COST_USD: "2.50" }));
+  // A cap the worker refuses at boot is no cap a page can say, and never "no limit".
+  assert.match(text(pagesOf(editor({ PI_MAX_COST_USD: "abc" })).edit), /A run, paid not known /);
   for (const [page, markup] of Object.entries(unset)) assert.doesNotMatch(text(markup), /\$no |per-job dollar cap/, page);
-  assert.match(text(unset.edit), /no dollar cap, no list-price limit on a plan/);
-  assert.match(text(unset.add), /the deployment's: no dollar cap, 30 turns/);
+  assert.match(text(unset.edit), /A run, paid no limit [^]*A run, on a plan no limit /);
+  assert.match(text(unset.add), /A run, paid no limit [^]*A run has no dollar limit [^]*the deployment sets none either/);
   assert.match(unset.machines, /no dollar cap of its own/);
-  assert.match(text(blessed.edit), /the deployment's \$2\.50 a run/);
-  assert.match(text(blessed.add), /the deployment's: \$2\.50 a run, 30 turns/);
+  assert.match(text(blessed.edit), /A run, paid \$2\.50 /);
+  assert.match(String(blessed.edit), /placeholder="the deployment&#39;s \$2\.50"/);
+  assert.match(text(blessed.add), /A run, paid \$2\.50 [^]*A run may pay \$2\.50 [^]*the deployment's limit for every run/);
   assert.match(blessed.machines, /the deployment's \$2\.50 a run/);
   // The trigger's own says itself, whatever the deployment's is.
   assert.ok(model(none, { ...COMMENT, maxCostUsd: "1.50" }).read.endsWith(" · $1.50 cap"));

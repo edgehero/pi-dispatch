@@ -100,7 +100,8 @@ const ASKS = Object.freeze([
 const TASK = Object.freeze({ question: "/tasks/github%3Aacme%2Fapi%23131", approval: "/tasks/github%3Aacme%2Fweb%23415", unsuggested: "/tasks/github%3Aacme%2Fweb%23415?draft=own" });
 const taskPage = (url) => golden(url === TASK.question ? "task-question" : "task-approval").replace(...(url === TASK.unsuggested ? [' value="approve" data-key="decision" checked>', ' value="approve" data-key="decision" required>'] : ["", ""]));
 /**
- * A change on each kind of page, at the address its stored page is served at: the last button there of that action, and
+ * A change on each kind of page, at the address its stored page is served at: the last button there of that action, its
+ * line opened first where it stands in a closed one, and
  * whether the page confirms it itself (`atOnce`).
  */
 const LANDS = Object.freeze([
@@ -989,7 +990,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			for (const { what, path, action, atOnce = false, take = false } of LANDS) {
 				Object.assign(server.serving, { preview: take ? PREVIEWS.take : PREVIEWS.choice, atOnce, done: false, hold: take, release: null });
 				await open(path, "document.getElementById('confirm-slot') !== null", { live: false });
-				const from = await evaluate(`(() => { const b = [...document.querySelectorAll('form[data-action="${action}"]' + (${atOnce} ? '[data-at-once]' : ':not([data-at-once])') + ' button[type=submit]')].filter((x) => x.getClientRects().length > 0).at(-1); b.scrollIntoView({ block: 'end', inline: 'center', behavior: 'instant' }); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); if (tabs.height > 0) scrollBy(0, tabs.height + 8); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, scroll: Math.round(scrollY) }; })()`);
+				const from = await evaluate(`(() => { const b = [...document.querySelectorAll('form[data-action="${action}"]' + (${atOnce} ? '[data-at-once]' : ':not([data-at-once])') + ' button[type=submit]')].filter((x) => x.getClientRects().length > 0).at(-1); for (let d = b.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; b.scrollIntoView({ block: 'end', inline: 'center', behavior: 'instant' }); const tabs = document.querySelector('.wf-tabbar').getBoundingClientRect(); if (tabs.height > 0) scrollBy(0, tabs.height + 8); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, scroll: Math.round(scrollY) }; })()`);
 				await click(from);
 				if (!atOnce) {
 					await previewed(`${what}'s preview`);

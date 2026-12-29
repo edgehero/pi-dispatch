@@ -282,19 +282,18 @@
 		/** Three rules, as the page reads them: when this happens, it runs that. */
 		rules: {
 			setup() {
-				// Issue #1359: the Automations list, each rule one sentence; two on GitHub and the first on a schedule.
-				const list = one("#p-wau-list");
-				const groups = all(".wf-autog", list);
-				const forge = groups.find((g) => one(".wf-h3", g)?.textContent === "On GitHub");
-				const schedule = groups.find((g) => one(".wf-h3", g)?.textContent === "On a schedule");
-				const keep = [...all(".wf-auto", forge).slice(0, 2), all(".wf-auto", schedule)[0]].filter(Boolean);
+				// Issue #1710: the Automations list, each rule one sentence; two that an event starts and the first on a schedule.
+				const list = one("#p-wac-list");
+				// A schedule says when in bold, before what pi runs.
+				const rows = all(".au > li", list), scheduled = rows.find((r) => one("summary small > b", r)?.textContent.startsWith("Every"));
+				const keep = [...rows.filter((r) => r !== scheduled).slice(0, 2), scheduled].filter(Boolean);
 				// Narrow, so the same width of frame holds larger type.
 				list.style.width = "690px";
-				hide(one(".wf-card__h", list), ...all(".wf-sys__l", list));
-				for (const g of groups) if (g !== forge && g !== schedule) hide(g);
-				for (const row of all(".wf-auto", list)) if (!keep.includes(row)) hide(row);
+				hide(one(".wf-card__h", list), one(".flt", list), ...all(".wf-sys__l, .cl-more", list));
+				for (const row of rows) if (!keep.includes(row)) hide(row);
 				for (const row of keep) {
-					hide(one(".wf-auto__s", row), one(".wf-auto__d", row), one(".tk__top .badge", row));
+					row.style.display = "block";
+					hide(...[...row.children].filter((e) => !e.matches(".au-o")));
 					row.style.padding = "22px 26px";
 				}
 				only(list);

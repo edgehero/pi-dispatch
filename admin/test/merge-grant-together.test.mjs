@@ -11,8 +11,9 @@ import { agentReadProjection } from "../src/agent-read.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { normalizeTriggerForDisplay } from "../src/read-model.mjs";
 import { taskChain } from "../src/task-chain.mjs";
-import { automationSettings } from "../src/console/panels/automation-fields.mjs";
-import { automationGrant, automationMergeNow, automationMergeShort } from "../src/console/panels/automation-page.mjs";
+import { editDoes } from "../src/console/panels/automation-edit-calm.mjs";
+import { automationStepsLine } from "../src/console/panels/automation-calm.mjs";
+import { mergingMay, mergingRest } from "../src/console/panels/merging-calm.mjs";
 import { grantPart } from "../src/console/panels/automation-merging.mjs";
 import { runMergeGate } from "../src/console/panels/run-live.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
@@ -68,31 +69,65 @@ test("a grant with a mode for each class is edited like any other, its mode as i
   assert.match(said({ ...GRANT, classes: { ...GRANT.classes, low: ["docs/**", "src/i18n/**"] } }), /a change of src\/i18n\/\*\* alone is low, which asks no second agent\./);
   assert.match(said({ ...GRANT, classes: { low: ["docs/**"] } }), /src\/pay\/\*\* is no longer always a person's\./);
   assert.doesNotMatch(said({ ...GRANT, classes: { low: ["docs/**"], person: ["src/pay/**", "src/auth/**"] } }), /This widens/, "one more that is a person's opens nothing");
+  // Its second agent: without it, with another skill, and with more to spend are three things, each in its own words.
+  const { review: _review, ...alone } = GRANT;
+  assert.match(said(alone), /This widens what its jobs may do\. Merging: no second agent reads a change before it merges\./);
+  assert.match(said({ ...GRANT, review: { flow: "glance" } }), /its second agent reads a change with the skill glance and no longer review\./);
+  const capped = forms(ENTRY({ ...GRANT, review: { flow: "review", maxCostUsd: "0.30" } })), of = (review, over = {}) => capped.preview({ value: { ...GRANT, ...over, review } }).summary.join("\n");
+  assert.match(of({ flow: "review", maxCostUsd: "5.00" }), /its second agent reads a change up to \$5\.00 each, which was \$0\.30\./);
+  assert.match(of({ flow: "review" }), /up to this automation's own cap each, which was \$0\.30\./);
+  // What only gets narrower opens nothing, so it is not called wider.
+  for (const less of [of({ flow: "review", maxCostUsd: "0.20" }), of({ flow: "review", maxCostUsd: "0.30" }, { maxFiles: 2, paths: ["docs/**"] }), said({ ...GRANT, review: { flow: "review", maxCostUsd: "0.30" } })]) assert.doesNotMatch(less, /This widens/);
+  assert.match(of({ flow: "review", maxCostUsd: "0.30" }, { maxFiles: 2, paths: ["infra/**"] }), /its grant covers infra\/\*\*, at most 2 files/, "one new path is wider, however few the files");
+  // A path that leaves a low class in shadow is normal, which merges by itself here: that is wider, though nothing was added.
+  const held = forms(ENTRY({ ...GRANT, mode: { normal: "merge" }, classes: { low: ["docs/**", "src/api/**"] } })), off = (classes) => held.preview({ value: { ...GRANT, mode: { normal: "merge" }, classes } }).summary.join("\n");
+  assert.match(off({ low: ["docs/**"] }), /This widens what its jobs may do\. Merging: a change of src\/api\/\*\* is no longer low, which is in shadow, and merges as the rest does\./);
+  assert.match(off(undefined), /a change of docs\/\*\*, src\/api\/\*\* is no longer low/, "and so without its classes");
+  assert.doesNotMatch(off({ low: ["docs/**"], person: ["src/api/**"] }), /This widens/, "one that becomes a person's is held back");
+  assert.doesNotMatch(said({ ...GRANT, classes: { ...GRANT.classes, low: ["src/i18n/**"] } }), /no longer low/, "where low merges and the rest does not, it opens nothing");
+  // Nor where both merge already, or neither does.
+  for (const mode of ["merge", "shadow"]) assert.doesNotMatch(forms(ENTRY({ ...GRANT, mode })).preview({ value: { ...GRANT, mode, classes: { ...GRANT.classes, low: ["src/i18n/**"] } } }).summary.join("\n"), /no longer low/, mode);
+  // Each of its other parts by itself: more lines, and manifests.
+  for (const more of [{ maxLines: 101 }, { allowManifests: true }]) assert.match(said({ ...GRANT, ...more }), /This widens what its jobs may do\. Merging: its grant covers/, JSON.stringify(more));
+  assert.doesNotMatch(said({ ...GRANT, maxFiles: 8 }), /second agent/, "and nothing of it where it stays");
   assert.match(f.preview({ value: { ...GRANT, mode: { low: "merge", normal: "merge" } } }).refusal, /mode is switched on its card.*\{"low":"merge","normal":"shadow"\}/);
 });
 
-test("its Merging tab, its settings and its Overview say which class merges, and offer the switch to a person who may press it", () => {
-  const card = (entry, role) => String(automationGrant(viewOf(entry, role)));
-  assert.match(textOf(card(ENTRY())), /Merges low once its record allows it .* each part merges by itself .* Merge its parts together/);
+test("its Merging tab, its Edit tab and its Overview say which class merges, and offer the switch to a person who may press it", () => {
+  const card = (entry, role) => String(mergingRest(viewOf(entry, role)));
+  // How a class stands is on its own line; how a change that spans repositories merges is with the grant in the file.
+  assert.match(textOf(mergingMay(viewOf(ENTRY()))), /pi merges it, if its record allows it/);
+  assert.match(textOf(card(ENTRY())), /each part merges by itself .* Merge its parts together/);
   assert.match(card(ENTRY()), /name="together" value="true" data-type="json"/);
   assert.match(textOf(card(ENTRY({ ...GRANT, together: true }))), /its parts merge together, in order .* Let each part merge by itself/);
   assert.doesNotMatch(card(ENTRY(), "viewer"), /name="together"/);
   assert.doesNotMatch(card(ENTRY({ ...GRANT, mode: "shadow" }, { type: "cron", id: "tidy", pattern: "0 3 * * *" })), /name="together"/);
-  assert.match(textOf(automationSettings(viewOf(ENTRY()))), /in merge mode for low changes, under Merging/);
+  assert.match(textOf(editDoes(viewOf(ENTRY()))), /Merging by itself for low changes, the rest in shadow/);
   // What it does now is its record's to say (issue #1315): the file only asks.
   const bar = (compared, met) => ({ compared, same: compared, met, wrong: [], counted: [] });
-  const with_ = (grant, record, kind) => { const v = viewOf(ENTRY(grant)); if (kind) Object.assign(v.data.triggerDetail.trigger, { forge: kind, runKind: kind }); v.data.mergeRecord = record; return [automationMergeShort, automationMergeNow, automationGrant].map((draw) => textOf(draw(v))); };
+  const with_ = (grant, record, kind) => { const v = viewOf(ENTRY(grant)); if (kind) Object.assign(v.data.triggerDetail.trigger, { forge: kind, runKind: kind }); v.data.mergeRecord = record; return [automationStepsLine, mergingMay].map((draw) => textOf(draw(v))); };
   const met = { before: false, classes: { low: bar(10, true), normal: bar(3, false) } }, none = { before: false, classes: { low: bar(3, false), normal: bar(3, false) } };
   const all = { ...GRANT, mode: "merge" };
-  for (const said of with_(all, met).slice(0, 2)) assert.match(said, /Merges low changes once every condition holds; the rest is in shadow, so you merge it low: merge .* normal: shadow, until its bar/);
-  assert.match(with_(all, met)[2], /Mode Merges low, the rest in shadow/);
-  for (const [grant, record, words] of [[all, none, /In shadow, until its bar/], [undefined, none, /In shadow, until its bar/], [all, { ...none, before: true }, /Merges(?! low)/], [all, { unread: true }, /Merges once its record allows it/], [all, null, /Merges once its record allows it/]]) {
-    for (const said of with_(grant, record)) { assert.match(said, words); if (record === none) assert.doesNotMatch(said, /Merges(?! with)|the worker merges once/); }
+  assert.match(with_(all, met)[0], /Merge by the worker for low changes, the rest yours/, "its first page says who merges now, and not what the file asks");
+  assert.match(with_(all, met)[1], / pi merges it 10 of the last 10 as you chose .* In shadow until its bar: you merge 3 of the last 3\. 7 more decisions open it/);
+  for (const [grant, record, step, line] of [
+    [all, none, /Merge yours for now/, /In shadow until its bar: you merge/], [undefined, none, /Merge yours for now/, /In shadow until its bar: you merge/],
+    [all, { ...none, before: true }, /Merge by the worker, once all is right/, /pi merges it (?!, if)/],
+    [all, { unread: true }, /Merge by the worker, if its record allows it/, /pi merges it, if its record allows it/], [all, null, /Merge by the worker, if its record allows it/, /pi merges it, if its record allows it/],
+  ]) {
+    const [first, tab] = with_(grant, record);
+    assert.match(first, step);
+    assert.match(tab, line);
+    if (record === none) assert.doesNotMatch(first, /Merge by the worker/);
   }
-  for (const said of with_(all, met, "azure")) assert.match(said, /In shadow, on this forge/);
-  assert.match(with_(undefined, met, "azure")[0], /low: shadow, on this forge/);
-  for (const said of with_(all, met, "gitlab")) assert.doesNotMatch(said, /on this forge/);
-  assert.equal(automationMergeNow(viewOf({ ...ENTRY(), run: { ...ENTRY().run, mergeGrant: undefined } })), null, "History says nothing of a grant it has not");
+  assert.match(with_(all, met, "azure")[0], /Merge yours for now/, "a grant merges nothing on this forge yet");
+  assert.match(with_(all, met, "azure")[1], /In shadow,? on this forge/);
+  assert.match(with_(all, met, "gitlab")[0], /Merge by the worker/);
+  assert.doesNotMatch(with_(all, met, "gitlab")[1], /on this forge/);
+  const stopped = viewOf(ENTRY(all));
+  Object.assign(stopped.data, { mergeRecord: met, mergeGateStop: { row: { by: "ops", at: 0 } } });
+  assert.match(textOf(automationStepsLine(stopped)), /Merge yours: all merging is stopped/, "whatever its record allows");
+  assert.match(textOf(automationStepsLine(viewOf({ ...ENTRY(), run: { ...ENTRY().run, mergeGrant: undefined } }))), /Merge yours, on the forge/);
   assert.deepEqual([grantPart({ modes: { low: "merge", normal: "merge" } }), grantPart({ modes: { normal: "shadow" } }), grantPart(null)], [null, null, null]);
 });
 
@@ -129,11 +164,9 @@ test("a task's steps: a merge that is a person's by its class says so, and each 
 test("the page to change it and its project's Overview say the class too, and a grant of one mode reads as it did", async () => {
   const edit = async (grant) => textOf(await drawAutomation({ page: "trigger-edit", file: { grant } }));
   const some = await edit(CLASSED);
-  assert.match(some, /a merge grant, in merge mode for low changes/i);
-  assert.match(some, /its merge grant, in merge mode for low changes: a person merges the rest/);
+  assert.match(some, /Merging by itself for low changes, the rest in shadow/);
   const all = await edit({ ...GRANT, classes: undefined, mode: "merge" });
-  assert.match(all, /a merge grant, in merge mode(?! for)/i);
-  assert.match(all, /its merge grant, in merge mode(?! for)/);
+  assert.match(all, /Merging by itself, for what its grant allows/);
   const home = async (mergeGrant) => textOf((await drawProjectPage("project-home", { query: "id=api", triggers: [{ index: 0, type: "label", name: "Fix", forge: "github", any: ["pi:fix"], flow: "fix", mergeGrant }] })).html);
   assert.match(await home({ mode: "merge", modes: { low: "merge", normal: "shadow" } }), /its merge grant merges low changes, once its record allows it/);
   assert.match(await home({ mode: "merge", modes: { low: "merge", normal: "merge" } }), /its merge grant merges, once its record allows it/);

@@ -212,35 +212,35 @@ test("/automation: a zero that was read is 0, a side of the history unread is un
   // A run the first rule made, so that its count is its own.
   const made = { ...RUN, jobId: "gh-7", triggerIndex: 0, triggerType: "label" };
   const page = async (make) => (await drawn("automation", "kind=forge", consoleOn(make), "operator")).words;
-  // The first rule's row, from its week to its 30 days; and the line under the filters, from its week to its end.
+  // The first rule's opened line, from its week to its 30 days; and what the list says of a history that was read in part.
   const rule = (words) => words.match(/This week .{0,40}?(?:starts?|not known).{0,600}?30 days (?:not known|(?:at least )?\d+ runs?)/)?.[0] ?? "";
-  const week = (words) => words.match(/This week: [^.]*\./)?.[0] ?? "";
+  const part = (words) => words.match(/(?:A run may be missing from the dots and the counts: [^.]*\.|The run history could not be read, so no last run and no count is known\.)/)?.[0] ?? "";
 
   // Read, and holding nothing: 0. This said "unknown" on every deployment, an empty one included.
   for (const [what, make] of [["an empty history", { redis: healthy(HOST) }], ["a Valkey that holds nothing", { redis: healthy() }]]) {
     const words = await page(make);
     assert.match(rule(words), /^This week 0 starts, \$0(?:\.00)? paid .* 30 days 0 runs$/, what);
-    assert.match(week(words), /^This week: 0 started, \$0(?:\.00)? paid\.$/, what);
-    assert.ok(!/not known|at least/.test(rule(words) + week(words)), what);
+    assert.equal(part(words), "", what);
+    assert.ok(!/not known|at least/.test(rule(words)), what);
   }
   // Read, and holding one: its noun agrees.
   const one = await page({ redis: healthy(HOST), records: [made] });
   assert.match(rule(one), /^This week 1 start, .* 30 days 1 run$/);
-  assert.match(week(one), /^This week: 1 started/);
-  assert.ok(!/at least|\b1 starts\b|\b1 runs\b/.test(rule(one) + week(one)));
+  assert.equal(part(one), "");
+  assert.ok(!/at least|\b1 starts\b|\b1 runs\b/.test(rule(one)));
 
   // The fleet's mirror did not answer: a count is a floor, a zero is not known, and neither is the last run.
   const mirrorDown = (records) => ({ redis: failing(healthy(HOST), ["zrevrangebyscore"]), records });
   const floor = await page(mirrorDown([made]));
   assert.match(rule(floor), /^This week at least 1 start, .* 30 days at least 1 run$/);
-  assert.match(week(floor), /^This week: at least 1 started/);
+  assert.match(part(floor), /^A run may be missing from the dots and the counts: a side of the fleet's run records could not be read\.$/);
   const notKnown = await page(mirrorDown([]));
-  assert.match(rule(notKnown), /^This week not known .* Last run not known: the run history was not read .* 30 days not known$/);
-  assert.equal(week(notKnown), "This week: not known.");
+  assert.match(rule(notKnown), /^This week not known Last run not known: the run history was not read 30 days not known$/);
+  assert.notEqual(part(notKnown), "");
   // This host's run files could not be listed, and nothing is answered at all: the same.
   for (const [what, make] of [["this host's scan failed", { redis: healthy(HOST), logs: "file" }], ["nothing is answered", { redis: downRedis(), queue: downQueue() }]]) {
     const words = await page(make);
-    assert.match(rule(words), /Last run not known: the run history was not read .* 30 days not known$/, what);
+    assert.match(rule(words), /Last run not known: the run history was not read 30 days not known$/, what);
     assert.ok(!/30 days 0 runs/.test(words), what);
   }
 

@@ -13,6 +13,7 @@ import { actionAgentPolicy, authorizeTransition, evaluateAgentAction } from "../
 import { PAGE_ASKABLE_ACTIONS, actionNamed } from "../src/console/actions.mjs";
 import { followUpTriggersOf } from "../src/console/project-follow-ups.mjs";
 import { AT_ONCE_WAITS, bulkResultsHtml, doneBannerHtml, refusalHtml, unchangedBarHtml } from "../src/console/confirm-view.mjs";
+import { lineOf } from "./helpers/edit-lines.mjs";
 import { barLike } from "./helpers/preview-bar.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData, renderPage } from "../src/console/pages.mjs";
@@ -28,6 +29,7 @@ import { FOLLOW_ENTRY, FOLLOW_TOTALS, SHADOW_TOTALS, followEntry, followPage, ov
 import { runConsoleScript } from "./helpers/script-dom.mjs";
 import { tasksSnapshot } from "./helpers/task-goldens.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { openedPart } from "./helpers/opened-part.mjs";
 
 // Issue #1309 part 3 on the console: an automation's follow-ups, a project's opt-out, and a project's board in short. A
 // follow-up is a paid job nobody asks for one by one, so what these tests hold above all: nothing turns them on, or raises a
@@ -274,7 +276,7 @@ const textOf = (page) => page.replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").re
 const panel = (page, id) => page.slice(page.indexOf(`id="${id}"`), page.indexOf("data-panel", page.indexOf(`id="${id}"`) + 60));
 
 test("the page: an operator gets Change and the two stops at once, a viewer the same facts and no control, an agent no card, a read-only console no control", async () => {
-  const own = panel(String(await followPage()), "p-wa1-follow");
+  const own = openedPart(String(await followPage()), "wa1c-follow");
   assert.equal((own.match(/data-at-once/g) ?? []).length, 2, "Put in shadow and Turn off alone");
   assert.match(textOf(own), /Change Put in shadow Turn off Put in shadow and Turn off apply at once, with an Undo: they only stop new runs\. Change shows what it may cost first\./);
   // Issue #1359: the card that says how a change applies is on the History tab, where no follow-up press is, so it names none.
@@ -282,21 +284,17 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.doesNotMatch(how(String(await followPage({ page: "trigger-history" }))), /Under Follow-ups/);
   for (const page of [await followPage({ role: "viewer" }), await followPage({ entry: followEntry({}, { mode: "off" }) }), await followPage({ readOnly: true })]) assert.doesNotMatch(String(page), /Put in shadow and Turn off apply at once|Turn off applies at once/);
   // On Azure DevOps they are in shadow whatever the automation says, so nothing offers to put them there, and turning them on is no paid button.
-  const azure = panel(String(await followPage({ entry: followEntry({ kind: "azure" }, { mode: "on" }) })), "p-wa1-follow");
+  const azure = openedPart(String(await followPage({ entry: followEntry({ kind: "azure" }, { mode: "on" }) })), "wa1c-follow");
   assert.doesNotMatch(textOf(azure), /Put in shadow|Each is a paid run/);
   assert.match(textOf(azure), /Change Turn off Turn off applies at once/);
-  assert.doesNotMatch(panel(String(await followPage({ entry: followEntry({ kind: "azure" }, { mode: "shadow" }) })), "p-wa1-follow"), /btn--paid/);
-  const gitlab = panel(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "on" }) })), "p-wa1-follow");
+  assert.doesNotMatch(openedPart(String(await followPage({ entry: followEntry({ kind: "azure" }, { mode: "shadow" }) })), "wa1c-follow"), /btn--paid/);
+  const gitlab = openedPart(String(await followPage({ entry: followEntry({ kind: "gitlab" }, { mode: "on" }) })), "wa1c-follow");
   assert.match(textOf(gitlab), /Change Put in shadow Turn off/, "GitLab's act, so each stop is offered (issue #1443)");
-  // The form is named for what it does, stands right under what starts it on the Edit tab, and shows an amount as one; Change
-  // on the Overview's card opens it there.
-  // Issue #1359: on the Edit tab it is the Follow-ups part, after the one form of the other parts, with a form of its own.
-  assert.match(own, /href="\/automation\/triggers\/1\/edit#p-wae-follow"/);
+  // Change on the Overview's card opens its line on the Edit tab, whose form has a Preview of its own and shows an amount as one.
+  assert.match(own, /href="\/automation\/triggers\/1\/edit#wae-repairs"/);
   const page = String(await followPage({ page: "trigger-edit" }));
-  const order = ["p-wae-it", "wae-edit", "p-wae-follow", "p-wae-change"].map((id) => page.indexOf(`id="${id}"`));
-  assert.deepEqual([...order].sort((a, b) => a - b), order);
-  assert.match(textOf(panel(page, "p-wae-follow")), /Follow-ups .* When a pull request/);
-  assert.match(panel(page, "p-wae-follow"), /name="maxItemUsd"[^>]*value="\$6\.00"/);
+  assert.match(textOf(lineOf(page, "repairs")), /Repairs 3 rounds, \$6\.00 .*When a pull request/);
+  assert.match(lineOf(page, "repairs"), /name="maxItemUsd"[^>]*value="\$6\.00"/);
   const viewer = String(await followPage({ role: "viewer" }));
   assert.doesNotMatch(viewer, /data-action="trigger-follow-up"/);
   assert.match(textOf(viewer), /For failed checks and merge conflicts At most 3 rounds a task Each may cost \$2\.00, the automation's limit One task in all \$6\.00 Last 30 days 3 sent, 2 turned green Came to a person 1 ?, after the same checks failed again/);
@@ -304,16 +302,16 @@ test("the page: an operator gets Change and the two stops at once, a viewer the 
   assert.doesNotMatch(String(await followPage({ readOnly: true })), /data-action="trigger-follow-up"/);
   assert.doesNotMatch(String(await followPage({ role: "agent" })), /Follow-ups/);
   // Issue #1569: one that keeps no session has them off, and says what each would be; nothing was counted, so nothing is said of it.
-  const fresh = panel(String(await followPage({ entry: FRESH_ENTRY })), "p-wa1-follow");
+  const fresh = openedPart(String(await followPage({ entry: FRESH_ENTRY })), "wa1c-follow");
   assert.match(textOf(fresh), /a new run goes back to it on the same branch, told what failed\. It keeps no session, .* Off until a person turns them on/);
   assert.match(fresh, /name="mode" value="on"/);
   assert.doesNotMatch(textOf(fresh), /Last 30 days|same session, |Put in shadow|Turn off/);
-  const freshEdit = panel(String(await followPage({ page: "trigger-edit", entry: FRESH_ENTRY })), "p-wae-follow");
+  const freshEdit = lineOf(String(await followPage({ page: "trigger-edit", entry: FRESH_ENTRY })), "repairs");
   assert.match(textOf(freshEdit), /not kept: each is a new run, without the earlier conversation .* Off until a person turns it on here/);
   assert.match(freshEdit, /value="off" checked/);
   assert.match(textOf(freshEdit), /a new run goes back to it on the same branch, told what failed, then it asks you once how the task ends/);
   assert.doesNotMatch(String(await followPage({ role: "viewer", entry: FRESH_ENTRY })), /data-action="trigger-follow-up"/);
-  assert.doesNotMatch(String(await followPage({ entry: { on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } } })), /id="p-wa1-follow" data-panel><div/);
+  assert.doesNotMatch(String(await followPage({ entry: { on: { type: "comment", phrase: "/pi" }, run: { kind: "github", flow: "fix" } } })), /id="wa1c-follow"/);
 });
 
 test("the four reasons are the worker's own list and words, for as many rounds as the automation allows", () => {
@@ -613,7 +611,7 @@ test("this deployment's limit caps what the page and a project's switch say, and
     const snapshot = { readAt: NOW, triggers: { triggers: [{ ...rm.normalizeTriggerForDisplay(FOLLOW_ENTRY), index: 0 }] }, runs: [], waiting: { rows: [] }, schedulers: [], settings: { overlay: {} }, ...over };
     const fleet = { snapshot: async () => snapshot, followUpTotals: async (_detail, opts) => { asked.push(opts.whole); return { ...FOLLOW_TOTALS, ...(opts.whole ? {} : { partial: true }) }; } };
     const data = await loadPageData("trigger", { index: 0 }, { now: () => NOW, env: {}, paths: { settingsFile }, fs, fleet }, { role: "viewer" });
-    return textOf(panel(String((await renderPage("trigger", { query: { index: 0 }, session: { name: "watcher", role: "viewer" }, data })).html), "p-wa1-follow"));
+    return textOf(openedPart(String((await renderPage("trigger", { query: { index: 0 }, session: { name: "watcher", role: "viewer" }, data })).html), "wa1c-follow"));
   };
   const whole = await load({ recordsWhole: true });
   assert.match(whole, /Each may cost \$0\.75, this deployment's limit/);
@@ -769,20 +767,20 @@ test("where another form holds a change not applied, such a press shows its prev
     w.submit(form);
     return { w, answer: (over = {}, status = 200) => w.fetch.open("/api/act/trigger-off/preview").answer(status, { ticket: "tk-1", action: "trigger-off", kind: "trigger-off", html: atOnceBar(), ...over }) };
   };
-  const typed = (w) => { w.document.getElementById("p-wae-follow").querySelector('input[name="maxItemUsd"]').value = "9.00"; };
+  const typed = (w) => { w.document.getElementById("wae-repairs").querySelector('input[name="maxItemUsd"]').value = "9.00"; };
   const offConfirms = (w) => w.fetch.calls.filter((c) => c.url === "/api/act/trigger-off/confirm").map((c) => JSON.parse(c.init.body));
   const { w, answer } = await pressOff({ before: typed });
   assert.equal(slotOf(w).hidden, false);
   await answer({ atOnce: true });
   assert.deepEqual(offConfirms(w), [], "nothing is confirmed for the person");
   assert.ok(slotOf(w).textContent.includes(AT_ONCE_WAITS), slotOf(w).textContent);
-  assert.equal(w.document.getElementById("p-wae-follow").querySelector('input[name="maxItemUsd"]').value, "9.00");
+  assert.equal(w.document.getElementById("wae-repairs").querySelector('input[name="maxItemUsd"]').value, "9.00");
   slotOf(w).querySelector("[data-confirm]").click();
   assert.deepEqual(offConfirms(w), [{ ticket: "tk-1" }]);
   // A box ticked the other way and a list's other choice are changes too; a field typed back as it was is none.
-  const box = await pressOff({ before: (p) => { const b = p.document.getElementById("p-wae-follow").querySelector("input[type=checkbox]"); b.checked = !b.checked; } });
+  const box = await pressOff({ before: (p) => { const b = p.document.getElementById("wae-repairs").querySelector("input[type=checkbox]"); b.checked = !b.checked; } });
   assert.equal(slotOf(box.w).hidden, false);
-  const same = await pressOff({ before: (p) => { const f = p.document.getElementById("p-wae-follow").querySelector('input[name="maxItemUsd"]'); f.value = String(f.defaultValue); } });
+  const same = await pressOff({ before: (p) => { const f = p.document.getElementById("wae-repairs").querySelector('input[name="maxItemUsd"]'); f.value = String(f.defaultValue); } });
   assert.equal(slotOf(same.w).hidden, true);
 });
 
@@ -803,7 +801,7 @@ test("whatever such a press is answered but its change made opens the slot: a re
 
 test("the form sends the mode picked, the causes ticked and the boxes filled, and nothing of an empty one", async () => {
   const w = runConsoleScript(CONSOLE_SCRIPT, String(await followPage({ page: "trigger-edit" })), { url: "/automation/triggers/1/edit" });
-  const form = w.document.getElementById("p-wae-follow").querySelector("form[data-action]");
+  const form = w.document.getElementById("wae-repairs").querySelector("form[data-action]");
   w.submit(form);
   const { pageDigest, ...body } = JSON.parse(w.fetch.open("/api/act/trigger-follow-up/preview").init.body);
   assert.deepEqual(body, { index: 0, form: true, mode: "on", checks: true, conflict: true, maxTries: 3, maxItemUsd: "$6.00" }, "an amount as the box shows it, which the planner reads as 6.00");

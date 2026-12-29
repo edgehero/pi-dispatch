@@ -86,7 +86,7 @@ test("what a worker kept is drawn the same on Outcomes, Runs, Spend, the run's p
   const week = /Merged\s+(\d+)/.exec(text(await page("/runs/outcomes"), "p-woc-table"))[1];
   assert.match(text(await page("/runs"), "p-wrsn-out"), new RegExp(`Merged ${week},`));
   const own = /Merged\s+(\d+)/.exec(text(await page("/runs/outcomes?days=30&trigger=rule:0"), "p-woc-table"))[1];
-  assert.match(text(await page("/automation/triggers/1"), "p-wa1-delivered"), new RegExp(`Merged ${own}\\b`));
+  assert.match(text(await page("/automation/triggers/1"), "p-wa1c-did"), new RegExp(`Last 30 days.* ${own} merged\\b.*Merged ${own}\\b`));
   // One run that changed nothing: its own page, and its row in the list.
   const quiet = world.outcomes.find((o) => o.change === "none" && world.records.find((r) => r.jobId === o.runId).outcome === "completed" && world.records.find((r) => r.jobId === o.runId).reason === undefined).runId;
   assert.match(text(await page(`/run?id=${quiet}`), "p-wr-outcome"), /Completed, no change/);

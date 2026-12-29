@@ -88,14 +88,14 @@ export const payerOf = (parts) => { const names = [...new Set(parts.filter((p) =
 const shareAt = (parts, key, kind = (p) => p.kind) => parts.map((p) => ({ letter: p.letter, name: p.name, share: p[key] ?? 0, kind: kind(p) }));
 const keyRow = (items) => html`<p class="mx__k">${items.filter(Boolean).map(([kind, body]) => html`<span><i class="mx__i--${kind}"></i><span>${body}</span></span>`)}</p>`;
 
-/** In full: what a person set above, who draws now under it. Where that was not read, what they set stands alone. */
-export function mixFull(parts, title, { px = 1030 } = {}) {
+/** In full: what a person set above, who draws now under it. Where that was not read, what they set stands alone. `most` says beside each kind what a run may cost there. */
+export function mixFull(parts, title, { px = 1030, most = null } = {}) {
   const known = parts.every((p) => p.now !== null), gone = parts.filter((p) => p.now === 0);
   const top = shareAt(parts, "set", (p) => (known && p.now === 0 ? "out" : p.kind)), low = shareAt(parts, "now");
   const set = bar(top, { h: 46, names: "over", label: `${title}, as you set it: ${spoken(top)}`, px });
   const { plan, paid, payer } = splitOf(parts, known ? "now" : "set");
   const hasPlan = parts.some((p) => p.kind === "plan"), hasPaid = parts.some((p) => p.kind === "paid");
-  const key = keyRow([hasPlan ? ["plan", html`Plans <b>${plan}%</b>`] : null, hasPaid ? ["paid", html`${payer} <b>${paid}%</b>`] : null, known && gone.length > 0 ? ["out", "Left out"] : null]);
+  const key = keyRow([hasPlan ? ["plan", html`Plans <b>${plan}%</b>${most?.plan ? `, ${most.plan}` : null}`] : null, hasPaid ? ["paid", html`${payer} <b>${paid}%</b>${most?.paid ? `, ${most.paid}` : null}`] : null, known && gone.length > 0 ? ["out", "Left out"] : null]);
   if (!known) return html`<div class="mx"><span class="mx__l">Set</span>${set}</div>${key}`;
   return html`<div class="mx"><span class="mx__l">Set</span>${set}<span></span>${bands(top, low)}<span class="mx__l">Now</span>${bar(low, { h: 34, label: `${title}, who draws now: ${spoken(low)}${gone.length > 0 ? `. Left out: ${gone.map((p) => p.name).join(", ")}` : ""}` })}</div>${key}`;
 }
@@ -126,6 +126,11 @@ export function mixLine(parts, key = "set") {
 }
 /** The thin bar alone, beside a pool's own name. */
 export const mixBar = (parts, key = "set") => bar(shareAt(parts, key), { h: 10, label: spoken(shareAt(parts, key)), px: 90 });
+/** On a line that names a pool: who draws now as a thin bar alone, or as it was set where that was not read; an empty outline where none can run. */
+export function mixThin(parts, title) {
+  const known = parts.every((p) => p.now !== null), shown = shareAt(parts, known ? "now" : "set");
+  return bar(shown, { h: 10, label: `${title}, ${known ? "who draws now" : "as it is set"}: ${spoken(shown)}`, px: 150 });
+}
 /** On a run: the pool as it was when it started, with the model it drew. */
 export function mixDrawn(parts, ref) {
   const hit = parts.find((p) => p.ref === ref), shown = shareAt(parts, "set", (p) => (p.ref === ref ? p.kind : "rest"));

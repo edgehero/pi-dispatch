@@ -1,0 +1,462 @@
+{
+  "card": "WorkAutomationNewCalm",
+  "pr": 1710,
+  "words": "e57ccf06d01a08fbcfd814d15b92e1ebc4b63e564882bf4556426049a03b905f",
+  "elements": [
+    {
+      "el": "p-wanc-say",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSay",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "What should start pi, and what should it do?",
+        "Fill in the rest"
+      ]
+    },
+    {
+      "el": "p-wanc-does",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newDoes",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "What it will do",
+        "You merge"
+      ]
+    },
+    {
+      "el": "p-wanc-set",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Its settings",
+        "Every other setting"
+      ]
+    },
+    {
+      "el": "p-wanc-save",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSave",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "When you save it",
+        "Save automation"
+      ]
+    },
+    {
+      "el": "p-wanc-kinds",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newKinds",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Or start it another way",
+        "Paste it as JSON"
+      ]
+    },
+    {
+      "el": "p-wanc-xparts",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Starts when",
+        "A run, paid",
+        "Done"
+      ],
+      "reason": "each line opens its fields where it stands"
+    },
+    {
+      "el": "p-wae-name",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Called"
+      ],
+      "reason": "a part of the old form is a line now, which opens where it stands"
+    },
+    {
+      "el": "p-wae-start",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Starts when"
+      ],
+      "reason": "a part of the old form is a line now, which opens where it stands"
+    },
+    {
+      "el": "p-wae-runs",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Does"
+      ],
+      "reason": "a part of the old form is a line now, which opens where it stands"
+    },
+    {
+      "el": "p-wae-limits",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "A run, paid"
+      ],
+      "reason": "a part of the old form is a line now, which opens where it stands"
+    },
+    {
+      "el": "p-wae-chain",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Review after it"
+      ],
+      "reason": "a part of the old form is a line now, which opens where it stands"
+    },
+    {
+      "el": "p-wae-council",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "When it asks"
+      ],
+      "reason": "a part of the old form is a line now, which opens where it stands"
+    },
+    {
+      "el": "p-wae-get",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Its jobs get"
+      ],
+      "reason": "a part of the old form is a line now, which opens where it stands"
+    },
+    {
+      "el": "p-wanc-xlines",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-save",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSave",
+      "golden": [
+        "panels/automation-new-preview.operator"
+      ],
+      "shows": [
+        "triggers.json"
+      ],
+      "reason": "the lines are in the preview, which opens under Save"
+    },
+    {
+      "el": "p-wanc-xall",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "data-trigger-kind=\"pull_request\"",
+        "data-trigger-kind=\"issue\""
+      ],
+      "reason": "the line Starts when shows the fields of the event that is chosen"
+    },
+    {
+      "el": "p-wanc-xwatch",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wae-watch",
+      "source": "admin/src/console/panels/automation-watch-learn.mjs#newWatch",
+      "golden": [
+        "panels/automation-edit-watch.operator"
+      ],
+      "shows": [
+        "Watch something"
+      ],
+      "reason": "a form of its own, at ?starts=watch"
+    },
+    {
+      "el": "p-wanc-xlearn",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wae-learn",
+      "source": "admin/src/console/panels/automation-watch-learn.mjs#newLearn",
+      "golden": [
+        "panels/automation-learn-preview.operator"
+      ],
+      "shows": [
+        "Learning"
+      ],
+      "reason": "a form of its own, at ?starts=learning"
+    },
+    {
+      "el": "p-wanc-xreach",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Open Fleet"
+      ],
+      "reason": "opens on the line Its jobs get"
+    },
+    {
+      "el": "p-wanc-xlabels",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new-labels.operator"
+      ],
+      "shows": [
+        "Held now"
+      ],
+      "reason": "opens on the line Runs in"
+    },
+    {
+      "el": "p-wanc-xrefuse",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "what a preview refuses and says stands under its field or in the preview; the Edit tab's statement on refusals holds the words"
+    },
+    {
+      "el": "p-wanc-xdone",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the console's one banner after a Confirm, with its Undo (the ConfirmStates ledger): drawn on every page the same"
+    },
+    {
+      "el": "p-wanc-xoff",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-say",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSay",
+      "golden": [
+        "panels/automation-new-no-assistant.operator"
+      ],
+      "shows": [
+        "No Assistant is set up here",
+        "Set up the Assistant"
+      ],
+      "reason": "takes the box's place in the same card"
+    },
+    {
+      "el": "p-wanc-xpaste",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-json",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newJson",
+      "golden": [
+        "panels/automation-new-json.operator"
+      ],
+      "shows": [
+        "Paste it as JSON"
+      ],
+      "reason": "at an address of its own, ?starts=json, where its lines go to the preview directly"
+    },
+    {
+      "el": "p-wanc-xwho",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "who may do what is held by the Edit tab's statements; a viewer, an agent token and a read-only console have no New automation"
+    },
+    {
+      "el": "p-wanc-xstates",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wanc-does",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newDoes",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "is not said yet"
+      ],
+      "reason": "the page says what is not filled in yet, in its steps and on its lines"
+    },
+    {
+      "el": "In a sentence: the Assistant reads it and fills the fields below",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wanc-say",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSay",
+      "golden": [
+        "panels/automation-new-draft.operator"
+      ],
+      "shows": "From the Assistant&#39;s proposal",
+      "reason": "the Assistant's card opens this page with its fields as a draft (`?draft=`, decision 2), and names itself (`from`), which the page reads back in the person's own conversation before it calls the draft the Assistant's; any other link's fields are said as a link's (panels/automation-new-link). It writes nothing: the person's Save previews it and their Confirm writes it. Each part says what the draft set, and Limits opens where it sets a limit. A departure, decided: a draft fills a fresh form, so what was typed before is not kept, and the sentence is not written again from the fields"
+    },
+    {
+      "el": "May reach on New automation: saved first, then its hosts",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": "Open Fleet"
+    },
+    {
+      "el": "The watch's change in words: a new source, a read and a forge write, each on its own line, with Undo",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wanc-save",
+      "source": "admin/src/file-forms.mjs#createFileFormActions",
+      "golden": [
+        "panels/automation-watch-preview.operator"
+      ],
+      "shows": [
+        "Add watch rule edge-5xx, and add watch source edge-logs",
+        "A new source: the receiver takes deliveries at /watch/edge-logs",
+        "A read: the receiver",
+        "A forge write: each finding it admits may open an issue in acme/web.",
+        "Delete watch rule edge-5xx again, and delete watch source edge-logs again"
+      ]
+    },
+    {
+      "el": "A secret where its variable's name goes: refused under its box, never repeated",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wae-watch",
+      "source": "admin/src/watch-learn-forms.mjs#SECRET_NAME_WORDS",
+      "golden": [
+        "panels/automation-watch-refused.operator"
+      ],
+      "shows": [
+        "Write the name of an environment variable on the receiver, such as WATCH_PROD_SECRET"
+      ]
+    },
+    {
+      "el": "The Assistant's proposal of a watch fills the form and writes nothing",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wae-watch",
+      "source": "admin/src/watch-learn-forms.mjs#formDraftRefusal",
+      "golden": [
+        "panels/automation-new-watch-draft.operator"
+      ],
+      "shows": [
+        "edge-logs",
+        "WATCH_EDGE_SECRET",
+        "edge-5xx"
+      ],
+      "reason": "decision 2: dispatch_trigger_add of kind watch or learning carries the form's boxes, never a digest and never a secret's value, and its card opens this page filled; the fleet chat and an agent token only propose"
+    },
+    {
+      "el": "A new learning automation: what it may spend, on its own line",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wanc-save",
+      "source": "admin/src/file-forms.mjs#createFileFormActions",
+      "golden": [
+        "panels/automation-learn-preview.operator"
+      ],
+      "shows": [
+        "Add learning automation checkout-dispatch",
+        "makes a paid decision of each event its watch rules admit, up to $0.001 each and $0.05 a day.",
+        "Delete learning automation checkout-dispatch again"
+      ]
+    },
+    {
+      "el": "Acting instead of shadow: in steps, on its own line",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wanc-save",
+      "source": "admin/src/file-forms.mjs#createFileFormActions",
+      "golden": [
+        "panels/automation-learn-widening.operator"
+      ],
+      "shows": [
+        "Change learning automation infra-dispatch",
+        "follows events in paid steps instead of writing down, in shadow, what it would do."
+      ],
+      "reason": "the dispatchers block knows shadow and workflow alone (starting listed jobs waits for OQ-057), so acting is a workflow's paid steps"
+    },
+    {
+      "el": "A change that stops a learning automation's open workflows: its own line",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wanc-save",
+      "source": "admin/src/watch-learn-forms.mjs#WORKFLOWS_STOP_LINE",
+      "golden": [
+        "panels/automation-learn-stops.operator"
+      ],
+      "shows": [
+        "Its open workflows stop for a person at their next step",
+        "A higher cap: a step may cost $0.20, where it was $0.10."
+      ],
+      "reason": "a change of a workflow's step, waits, checkpoint or watch rules (the worker's workflowConfigDigest), a move out of steps or a delete; with how many are open where the dispatchers' read answers"
+    },
+    {
+      "el": "Called, Starts when, Does, Models, its limits, what its jobs get and where it runs, a line each",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wanc-set",
+      "source": "admin/src/console/panels/automation-new-calm.mjs#newSettings",
+      "golden": [
+        "panels/automation-new.operator"
+      ],
+      "shows": [
+        "Called",
+        "Starts when",
+        "Its jobs get"
+      ],
+      "reason": "Its chain stands after the bar with the parts that have forms of their own (#1310)"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import { makeStartStore, startIdOf } from "@edgehero/pi-dispatch/dispatcher-star
 import { agentDispatchers, makeDispatchersService } from "../src/dispatchers-view.mjs";
 import { DISPATCHER_ACTIONS } from "../src/console/dispatcher-actions.mjs";
 import { NOW as DAY } from "../../launch/fixture-deployment.mjs";
-import { automationsList } from "../src/console/panels/automation.mjs";
+import { automationsList } from "../src/console/panels/automations-calm.mjs";
 import { startedWords } from "../src/console/panels/dispatcher-starts.mjs";
 import { dispatchersFixture, startsDocument, startsFixture, WORKFLOW_ID } from "./helpers/dispatcher-fixture.mjs";
 import { drawDispatchers } from "./helpers/dispatcher-goldens.mjs";

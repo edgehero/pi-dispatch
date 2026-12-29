@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { lineOf } from "./helpers/edit-lines.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { planPauseWindowEdit, planLimitEdit } from "../src/write-plans.mjs";
@@ -20,10 +21,10 @@ test("trigger pages keep prompt text private, escape the operator's text, and en
  assert.match(operator,/Private instructions &lt;script&gt;/);assert.match(operator,/Private task text/);
  assert.doesNotMatch(viewer,/Private instructions|Private task text|data-action="(?:trigger-(?:edit|environment-edit|delete|fire|on|off)|automation-(?:add|delete))"/);
  assert.doesNotMatch(ro,/data-action="(?:trigger-(?:edit|environment-edit|delete|fire|on|off)|automation-(?:add|delete))"/);
- // Issue #1359: its Edit tab's parts post the person's planner over the digest of the entry the page drew, and with no triggers
+ // Issue #1710: its Edit tab's lines post the person's planner over the digest of the entry the page drew, and with no triggers
  // file to read that digest from, the tab offers no form and says why.
- assert.match(operator,/This row could not be read whole, so it cannot be changed here\./);assert.doesNotMatch(operator,/data-action="trigger-environment-edit"/);assert.match(operator,/row 1/);
- // Its words stand on its Edit tab alone, in Every field's fold; no other tab draws them.
+ assert.match(operator,/This row could not be read whole, so it can&#39;t be changed here\./);assert.doesNotMatch(operator,/data-action="trigger-environment-edit"/);assert.match(operator,/row 1/);
+ // Its words stand on its Edit tab alone, in their own lines; no other tab draws them.
  assert.match(await draw("operator",false,"trigger-edit"),/Private instructions &lt;script&gt;/);
  for(const page of ["trigger","trigger-tasks","trigger-merging","trigger-history"]) assert.doesNotMatch(await draw("operator",false,page),/Private instructions|Private task text/,page);
  for(const bad of ["","index=-1","index=01","index=1.5","index=9999999","index=0&index=1","index=0&task=private"])assert.ok(parsePageQuery("trigger",bad).refusal,bad);
@@ -79,15 +80,15 @@ test("comment detail explains the actual phrase-and-flow override syntax, escape
 });
 
 
-test("merge permission is visible as a hand-written field and never as an input", async () => {
-  // Issue #1359: Every field at the Edit tab's foot lists it among what only a person sets, set or not, with the deployment's default.
-  const { automationSettings } = await import("../src/console/panels/automation-fields.mjs");
-  const base = { role: "operator", query: { index: 0 }, data: { triggerEditor: { defaults: { mayMerge: false } }, triggerDetail: { trigger: { type: "label", forge: "github", flow: "fix", mayMerge: true } } } };
-  const shown = String(automationSettings(base));
-  assert.match(shown, /<td><span class="code">run\.mayMerge<\/span><\/td><td>yes<\/td><td>no<\/td>/);
-  assert.doesNotMatch(shown, /name="mayMerge"/);
+test("merge permission is a line of its Edit tab, with its value, and is no field of the one form", async () => {
+  // Issue #1710: it is a person's, changed alone with a Preview of its own.
+  const { editDoes } = await import("../src/console/panels/automation-edit-calm.mjs");
+  const base = { role: "operator", query: { index: 0 }, data: { triggerEditor: { defaults: { mayMerge: false } }, triggerDetail: { trigger: { index: 0, type: "label", forge: "github", flow: "fix", mayMerge: true } }, triggerGets: { pageDigest: "a".repeat(64), trigger: {} } } };
+  const shown = lineOf(`${editDoes(base)}`, "merging");
+  assert.match(shown, /<b data-setting-value>its agent may<\/b>[^]*name="key" value="mayMerge"/);
+  assert.doesNotMatch(shown, /name="mayMerge"|form="wae-edit"/);
   delete base.data.triggerDetail.trigger.mayMerge;
-  assert.match(String(automationSettings(base)), /<td><span class="code">run\.mayMerge<\/span><\/td><td>not set<\/td><td>no<\/td>/);
+  assert.match(lineOf(`${editDoes(base)}`, "merging"), /<small data-setting-value>yours<\/small>/);
 });
 
 test("a trigger whose runs keep no sandbox says so on its page, in one line and with no control (#1023)", async () => {
@@ -134,13 +135,13 @@ test("no tool sets or clears run.retainSandbox, and an edit of another field kee
   assert.match(add.refusal, /does not take retainSandbox for a cron trigger/);
 });
 
-test("auxiliary billing is visible as it is authored and remains a hand-written grant", async () => {
-  // Issue #1359: Every field says it, set or not, and no form on the page takes it.
-  const { automationSettings } = await import("../src/console/panels/automation-fields.mjs");
-  const base = { role: "operator", query: { index: 0 }, data: { triggerEditor: { defaults: { auxiliaryModels: "none" } }, triggerDetail: { trigger: { type: "label", forge: "github", flow: "fix", auxiliaryModels: ["openrouter/google/gemini-4-neon"] } } } };
-  const shown = String(automationSettings(base));
-  assert.match(shown, /run\.auxiliaryModels<\/span><\/td><td>openrouter\/google\/gemini-4-neon<\/td>/);
+test("auxiliary billing is visible as it is authored, on a line of its own", async () => {
+  // Issue #1710: its line says it, set or not, and it is changed alone with a Preview of its own.
+  const { editModel } = await import("../src/console/panels/automation-edit-calm.mjs");
+  const base = { role: "operator", query: { index: 0 }, data: { triggerEditor: { defaults: { auxiliaryModels: "none" } }, triggerDetail: { trigger: { index: 0, type: "label", forge: "github", flow: "fix", auxiliaryModels: ["openrouter/google/gemini-4-neon"] } }, triggerGets: { pageDigest: "a".repeat(64), trigger: {} } } };
+  const shown = lineOf(`${editModel(base)}`, "side");
+  assert.match(shown, /<b data-setting-value>openrouter\/google\/gemini-4-neon<\/b>[^]*name="key" value="auxiliaryModels"/);
   assert.doesNotMatch(shown, /name="auxiliaryModels"/);
   delete base.data.triggerDetail.trigger.auxiliaryModels;
-  assert.match(String(automationSettings(base)), /run\.auxiliaryModels<\/span><\/td><td>not set<\/td><td>none<\/td>/);
+  assert.match(lineOf(`${editModel(base)}`, "side"), /<small data-setting-value>the same model<\/small>/);
 });

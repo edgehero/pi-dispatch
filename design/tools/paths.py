@@ -40,6 +40,11 @@ TAKEN_OVER = {
     "WorkEventCheck": "WorkEventCheckCalm",
     "WorkWatchLearn": "WorkWatchCalm",
     "WorkProjects": "WorkProjectsCalm", "WorkProject": "WorkProjectCalm", "WorkProgress": "WorkProgressCalm", "WorkKnowledge": "WorkKnowledgeCalm", "WorkSkills": "WorkSkillsCalm",  # 1708
+    "WorkAutomations": "WorkAutomationsCalm",
+    "WorkAutomation": "WorkAutomationCalm",
+    "WorkAutomationEdit": "WorkAutomationEditCalm",
+    "WorkAutomationHistory": "WorkAutomationHistoryCalm",
+    "WorkMerging": "WorkMergingCalm",
 }
 
 

@@ -114,7 +114,7 @@ A trigger's page has three editors, and no key has two:
   `worker`, `github`, `mayMerge`, `mergeGrant`, `portfolio`, `roadmap`, `roadmapDrive`, `healthRepair`, `proposeViews`, `gates`, `gateTimeout`,
   `gateBudgetRaiseUsd`, `idleTimeoutMinutes`, `stallTimeoutMinutes`, `maxMinutes`, `privateEndpoints`, `locks`, `repositoryLock`,
   `thinkingLevel`, `auxiliaryModels`, `retainSandbox`, `review`, `knowledge`, `proposeNotes` and `onlyWhenOff` in one more, its value as JSON (empty removes the key). Its
-  own review is switched on the Edit tab's Its chain too, with its skill and what one may cost. It is `trigger-run-set`,
+  own review is switched on the Edit tab's line Review after it too, with its skill and what one may cost. It is `trigger-run-set`,
   a person's alone: no tool, no agent token and no page a job wrote reaches it. Its preview says a change that widens what
   the jobs may do on a line of its own (the image always, what they run with their credentials inside), the loader's
   refusal in its own words, and its Undo puts the key back where it was. A merge grant's mode stays the two buttons on its
@@ -1194,7 +1194,7 @@ checks passed (issue #1310):
 - **What it costs.** `maxCostUsd`, at most the automation's own cap, else the automation's; where that is `"none"` the review
   must name one. With neither, it runs under the deployment's per-job cap (`PI_MAX_COST_USD`). It is reserved against the day,
   week and month windows before its first token, as every job is.
-- **Who sets it.** A person, by hand or on the Edit tab's Its chain or New automation. No tool and no agent token can, also not
+- **Who sets it.** A person, by hand, on the Edit tab's line Review after it, or on New automation. No tool and no agent token can, also not
   to take one away. An older release drops the field and reviews nothing.
 - **Stopping them at once.** Stop all merging stops a merge grant's reviews, and not these: they merge nothing. To stop an
   automation's own reviews, switch the automation off, or take its review away on its Edit tab. A review already running ends

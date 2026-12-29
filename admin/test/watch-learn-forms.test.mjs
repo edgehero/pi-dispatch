@@ -5,6 +5,7 @@ import { draftOf } from "../src/console/panels/automation-edit.mjs";
 import { fillHrefOf } from "../src/console/chat-parts.mjs";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { editOf } from "./helpers/edit-lines.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { fileFormValueDigest } from "../src/file-form-fields.mjs";
@@ -94,7 +95,7 @@ test("who may: an operator's forms carry the digests of what the page drew; a vi
     assert.ok(!page.includes('data-action="watch-set"'), JSON.stringify(options));
   }
   const agent = await drawAutomation({ page: "trigger-edit", index: WATCH_ROW, file: WATCH_FILE, role: "agent" });
-  assert.match(agent, /id="p-wae-who"/, "an agent token's tab says what it may propose");
+  assert.match(editOf(agent), /An agent may propose/, "an agent token's tab says what it may propose");
   for (const query of ["starts=learning&dispatcher=infra-dispatch", "starts=watch&source=prod-alerts"]) {
     const page = await drawNew({ query, file: WATCH_FILE, readOnly: true });
     assert.ok(!page.includes('data-action="watch-set"') && !page.includes('data-action="dispatcher-set"'), `${query}: read-only`);
@@ -179,7 +180,7 @@ test("the review's breaks: a stale part the form did not change, a source's high
 test("a change of a source or a learning automation reads as one: its name in the title, no sentence, its Delete; a draft never fills one", async () => {
   const page = await drawNew({ query: "starts=watch&source=prod-alerts", file: WATCH_FILE });
   assert.match(page, /<h1>Change prod-alerts<\/h1>/);
-  assert.ok(!page.includes('id="p-wae-sentence" data-panel><') || /id="p-wae-sentence" data-panel><\/section>/.test(page), "no sentence card");
+  assert.match(page, /id="p-wanc-say" data-panel(?: hidden)?><\/section>/, "no sentence card");
   assert.match(page, /data-action="watch-source-set"[^]*?name="expectedDigest" value="[0-9a-f]{64}"[^]*?Delete prod-alerts/);
   const learn = await drawNew({ query: "starts=learning&dispatcher=infra-dispatch", file: WATCH_FILE });
   assert.match(learn, /<h1>Change infra-dispatch<\/h1>/);

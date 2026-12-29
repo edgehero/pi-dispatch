@@ -18654,7 +18654,7 @@ several machines that kept a browser from finishing the job on any other.
   panels of their own from their cards, `p-wpc-*` in `panels/projects.mjs` and `p-wprc-*` in `panels/project-overview.mjs` since #1708), `project-runs` (the runs
   table over the runs page's reads, filtered to the project) and `automation` (`panels/automation.mjs`
   `automationRows`, `automationAll`, `automationKinds`, `automationHeld`, from the snapshot and the dispatchers' list; since
-  #1359 `automationsOf` and the `p-wau-*` panels).
+  #1359 `automationsOf`, and since #1710 the `p-wac-*` panels of `panels/automations-calm.mjs` over it).
   The width check's script-off run no longer needs a More menu to open.
 - **AMENDED 2026-12-06 (#1259), one table of addresses.** `admin/src/console/addresses.mjs` is a leaf that holds
   every page's path (`PAGE_PATHS`), and `PAGES` takes its paths from it (checked as `pages.mjs` loads). A path with a
@@ -19053,7 +19053,7 @@ several machines that kept a browser from finishing the job on any other.
   - **The visual system.** The panels' rules are page CSS (`trigger-gets-css.mjs`, `PAGE_CSS.trigger`), pasted from `gen_trigger_env.py`'s
     `TRIGGER_GETS_CSS` and pinned by that text's sha256, beside the `LOADED_CSS` the problem lines draw with.
     **AMENDED 2026-12-21 (#1359, its last part)**: the Edit tab draws what a trigger's jobs get with bundle.css (the
-    WorkAutomationEdit card), so `trigger-gets-css.mjs` and the generator it was pasted from went with the TriggerEnvironment
+    WorkAutomationEdit card, WorkAutomationEditCalm since #1710), so `trigger-gets-css.mjs` and the generator it was pasted from went with the TriggerEnvironment
     card, as `residents-css.mjs` went with the residents' old cards: no page drew their rules. A week lane's label on the
     Automations list is HTML in a foreignObject (`.aw-lab`, bundle.css), cut by the browser where the panel ends. REJECTED:
     SVG text cut by a count of characters, which had to be counted for a phone in Linux's wider fonts and so cut a label at
@@ -20986,6 +20986,15 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`REST_TITLE`), each with its value now, and `story` what happened, in order; `goals-draw.mjs` `goalRow` is a goal as a line. A line or a
     way that opens nothing for its reader has no arrow, and says why. The section's phone layout starts at 988 px where the rest of bundle.css
     has 760: that width is a page's (`shellMedia`'s), and up to there the sidebar leaves a page no more room than a phone has.
+  - **The automations are a page a question (2026-12-28, #1710).** Two parts are shared, so that a setting looks and works the same wherever it stands. `setting-lines.mjs` draws a setting as a line with
+    its value; the value that holds comes from what was read of the project and the deployment, and one that was not read is said, so grey never means a guess. `setting-edit.mjs` (with #1712) opens its fields where it stands: one form
+    stands beside the lines and each control names it, so a line can lie in any panel while the planner still gets one body, one preview and one Undo. The bar is the page's own count of what differs from what it drew; it judges nothing.
+    What a kind of automation can have is asked of the loader itself (`takes`), never kept in a second list.
+    - **One automation's numbers** come from the reads that had them: `outcomesView` gives its merges by week and by model over the records Outcomes reads, `applies-view.mjs` the limits of one run as numbers beside
+      its words, and the snapshot's rows at work the row and type that queued them, so its page can show a run before its record exists.
+    - **Quiet hours are judged by the worker's own window evaluator** (`automationWeek`): a window on another folder of the same repository never greys it, and one it cannot place is said.
+    - REJECTED: tabs or a wizard for New automation (a person looks back at what they said while they read what it will do, so both stay in sight); one list of settings with a section for what is set (a person
+      looks for a thing, not for where it is set, and the filter Set here does the other); a percentage from under 10 pull requests; and the six groups of the old list (they put the ones that need a person on the third screen).
   - **The Map, Check an event and Watch are a page a question (2026-12-28, #1711).** The map's lines are links and its opened rule
     is drawn by the server under its line, so most of its script is gone (what is left fits a drawn label to its box, and Escape closes a rule): the zoom, the drag and the view kept in the fragment served a
     drawing wider than its card, and a rule that starts one skill is a line. The drawing stays at `view=drawn`, because only it
@@ -21273,7 +21282,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     card (`panels/skills.mjs`, `DES-SKILLS-PAGE`), a fifth tab of a project's pages, each tab with its mark as the card
     draws the row. A live page, read every 3 seconds: it waits on workers, and a read that came is drawn without a reload.
     Its pill marks the console's own reads alone; a forge that gave a worker no answer is the repository's, and is said in
-    other words. The trigger's page gains "What <skill> does", the WorkAutomation card's Inside Build without
+    other words. The trigger's page gains "What <skill> does", the WorkAutomation card's (WorkAutomationCalm since #1710) Inside Build without
     the word Build, which no page has until #1359 builds that one; the page is drawn once, so a read under way says to reload. REJECTED: the card's Board, Timeline and
     Knowledge tabs, whose pages are not built (#1357).
   - **Tasks (AMENDED 2026-12-28, #1706, the WorkTasksCalm card).** `task-board.mjs` says which cards stand in each
@@ -23745,7 +23754,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
 - **Three answers for a file, never one** (the card's words, corrected with it): its steps do not read and pi still loads it;
   pi skips it, whole, so a run works without it; it did not open, or the machine was too busy to
   read it, and nothing is said of what pi does, nor that a skill of another name is not there.
-- **On a trigger's page** (Inside Build on its chain, `p-wa1-chain`, since #1359): the steps of its skill in the first 5 places its jobs run, with the file and
+- **On a trigger's page** (Inside Build, under In full of its steps, `p-wa1c-steps`, since #1710): the steps of its skill in the first 5 places its jobs run, with the file and
   the commit, or the reason there are none. A repository in no project is read by nobody, and the card says so.
 - **Residuals**: a page that nobody opens reads nothing, so its first look says "Reading" for some seconds. A host that
   resolves a package or a skills folder its answer left out (a list past 1 MiB) is said to hold more. A proxy named in the
@@ -30159,6 +30168,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1706, a preview's words) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A preview's words are one table": an entry an action, what the composer adds by itself, and the rest under Every detail. |
 | 2026-12-28 (#1713, the run pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The run pages, calm": one list of parts for both of a run's pages, a line only where its part draws, the weeks from the worker's one report, and changed lines from the transcript the page already holds. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A project's Settings is a page a question": why a section is an address and not a fold, why the council's form is one page, where an old anchor may lead, and which switches apply at once. |
+| 2026-12-28 (#1710, the automations, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The automations are a page a question": a setting as a line and its fields where it stands, one form for lines in many panels, where one automation's numbers come from, and quiet hours by the worker's own evaluator. |
 | 2026-12-28 (#1711, the Map, Check an event and Watch, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The Map, Check an event and Watch are a page a question": lines without a script in place of a zoomed drawing, a check drawn up to its first refusal, and Watch as one page over the reads of two. |
 | 2026-12-28 (#1714, System and Fleet's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System and Fleet's pages, calm": what leads each page, one rule for a slot, one Allow a host, and which machines are cards. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`DES-OPERATOR-CONSOLE` AMENDED**: Home REWRITTEN, Tasks, Needs you, A task's page and The Needs you item AMENDED: what stays on Home and why, one list instead of a lane and a table, a request with nothing folded, a search the server answers, and where time worked, what pi read and a passed request come from. |

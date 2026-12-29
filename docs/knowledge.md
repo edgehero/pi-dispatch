@@ -95,7 +95,7 @@ An answer with a hidden character is named on the Answer rules page, on the proj
 { "on": { "type": "label", "any": ["pi:fix"] }, "run": { "flow": "fix-issue", "knowledge": true } }
 ```
 
-In the console it is a switch on the automation's Edit tab, under **What it knows and proposes**, beside the one for notes.
+In the console it is a switch on the automation's Edit tab, on the line of what its project knows. The one for notes is under **May propose**.
 
 With `"knowledge": true` the automation's jobs get `/job/knowledge.md`, read-only. It holds the answers of the job's own project that are
 about its own repository or folder and are not held back, the newest agreed to first, up to 32 KiB. One sentence in the job's

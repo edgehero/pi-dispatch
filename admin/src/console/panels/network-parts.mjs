@@ -15,7 +15,7 @@ import { EGRESS_LIST_MAX } from "@edgehero/pi-dispatch/egress-names";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { props, wfCard } from "./automation-page.mjs";
+import { wfCard } from "./automation-page.mjs";
 import { ageText, canAct, changesOffered, deploymentUnread, noChangeText, plural, triggerNameAt } from "./common.mjs";
 import { note, operatorOf, tableOf } from "./fleet-parts.mjs";
 
@@ -111,16 +111,12 @@ export function hostsText(hosts, none = NETWORK_WORDS.nobody) {
   return html`${hosts.slice(0, 2).map((host, i) => html`${i > 0 ? ", " : null}<span class="wnet-host">${host}</span>`)}${hosts.length > 2 ? ` and ${hosts.length - 2} more` : null}`;
 }
 
-/** `p-wae-reach`: the hosts one automation's jobs may reach beyond everyone's and its project's, on its Edit tab. */
-export function automationReach(view, index) {
-  const title = "May reach";
-  if (!operatorOf(view)) return wfCard({ title, body: note(NETWORK_WORDS.viewer) });
+/** The hosts an automation's jobs reach of its own, on its Edit tab: the list, with a box to add one. */
+export function reachBody(view, index) {
+  if (!operatorOf(view)) return note(NETWORK_WORDS.viewer);
   const l = networkOf(view)?.lists ? listAt(view, `automation-${index}`) : { unread: true };
-  if (l === null || l.unread) return wfCard({ title, body: note(NETWORK_WORDS.listsUnread) });
-  return wfCard({
-    title, sub: l.allow.length === 0 ? null : plural(l.allow.length, "host"),
-    body: html`${note(html`Its jobs reach everyone's list and its project's. These hosts are for this automation alone; <a class="link" href="${networkHref({ list: `automation-${index}` })}">Fleet &gt; Network</a> has every list and what was refused.`)}${listEditor(view, l, { slotTo: "p-wae-reach" })}`,
-  });
+  if (l === null || l.unread) return note(NETWORK_WORDS.listsUnread);
+  return html`${listEditor(view, l)}${note(html`<a class="link" href="${networkHref({ list: `automation-${index}` })}">Network</a> has every list, and what was refused.`)}`;
 }
 
 /** `p-wr-hosts`: the hosts one run was refused, or null where it was refused none: how many, for a viewer. */

@@ -5,6 +5,7 @@
  * produce this card's story; the file here is its own, and a golden of the state the script makes is the server's page with exactly
  * that done, each step asserted to apply once (`panel-goldens.mjs`' rule), which `console-client-states.test.mjs` holds to the script.
  */
+import { barShown, openedLine } from "./edit-lines.mjs";
 import assert from "node:assert/strict";
 import { flowBasisOf } from "@edgehero/pi-dispatch/host-loads";
 import { parseTriggers, triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
@@ -61,7 +62,7 @@ export const getsHostLoads = () => hostLoads({ mini1: { ...SERVERS.mini1, ...FLO
 /** What the card quotes: gh-9575 on mini1, with the refused gh-e9a0 after it. Newest first. */
 const RUNS = () => [S.refused(), S.everything()];
 
-const EDITOR = Object.freeze({ backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [{ name: "fix", tier: "repository" }, { name: "review", tier: "overlay" }, { name: "run-tests", tier: "packages" }], defaults: { backend: "local", maxTurns: 30, provider: "anthropic", model: "claude-sonnet-5-5", maxCostUsd: "2", models: "unrestricted" } });
+const EDITOR = Object.freeze({ limits: { idleMinutes: 15, stallMinutes: null, maxMinutes: null, capUsd: null, dayJobs: null, dayTokens: null, dayUsd: null }, backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [{ name: "fix", tier: "repository" }, { name: "review", tier: "overlay" }, { name: "run-tests", tier: "packages" }], defaults: { backend: "local", maxTurns: 30, provider: "anthropic", model: "claude-sonnet-5-5", maxCostUsd: "2", models: "unrestricted" } });
 const PRICED = Object.freeze(["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-haiku-4-5", "kimi-coding/kimi-for-coding"]);
 
 /**
@@ -88,35 +89,23 @@ function once(page, from, to, what) {
 }
 
 /**
- * What the script leaves after a person changes these (`script.mjs` `getsRefresh`): each switch moved and marked, and the bar shown with its
- * count and words, the server's own, from the control's `data-gets-*`. A checkbox a browser shows moved is drawn moved.
+ * What the script leaves after a person changes these (`script.mjs` `settingRefresh`): each switch moved, its line open and saying the
+ * change, and the bar shown with its count and words, the server's own, from the control's `data-gets-*`.
  */
 export function asChanged(page, changes) {
   let out = page;
-  const words = [];
+  const lines = new Map();
   for (const { value, list = null, flag = null, on } of changes) {
-    // Issue #1359: on the Edit tab each control is a switch or a chip of its part, in whatever order its words are drawn.
     const attr = flag === null ? `data-gets-list="${list}" data-gets-value="${value}"` : `data-gets-flag="${flag}"`;
     const tag = new RegExp(`<input type="checkbox"[^>]*${attr}[^>]*>`).exec(out);
     assert.ok(tag, `the page draws ${attr}`);
     const word = new RegExp(`data-gets-${on ? "on" : "off"}="([^"]*)"`).exec(tag[0])[1];
-    words.push(word);
-    const moved = on ? tag[0].replace('type="checkbox"', 'type="checkbox" checked') : tag[0].replace(" checked", "");
-    out = once(out, tag[0], moved, attr);
-    // Its part opened, as the person who pressed it has it, and marked Changed.
-    // The part it stands in, opened already or not.
-    const before = out.slice(0, out.indexOf(moved));
-    const opens = Math.max(before.lastIndexOf('<details class="ae-part"'), before.lastIndexOf('<details open class="ae-part"'));
-    const head = out.slice(opens, out.indexOf(">", opens) + 1);
-    if (!head.includes(" open")) out = out.slice(0, opens) + head.replace("<details ", "<details open ") + out.slice(opens + head.length);
-    const at = out.indexOf("data-gets-changed hidden", opens);
-    if (at > 0 && at < out.indexOf(moved)) out = `${out.slice(0, at)}data-gets-changed${out.slice(at + "data-gets-changed hidden".length)}`;
+    out = once(out, tag[0], on ? tag[0].replace('type="checkbox"', 'type="checkbox" checked') : tag[0].replace(" checked", ""), attr);
+    const head = /.*<details id="wae-([a-z]+)" data-setting[^]*?<span data-setting-name>([^<]*)</s.exec(out.slice(0, out.indexOf(attr)));
+    lines.set(head[1], { name: head[2], words: [...(lines.get(head[1])?.words ?? []), word] });
   }
-  const one = words.length === 1;
-  out = once(out, '<div class="ae-bar" role="status" data-gets-bar hidden>', '<div class="ae-bar" role="status" data-gets-bar>', "the bar");
-  out = once(out, 'data-many="{n} changes, not written yet:"></b>', `data-many="{n} changes, not written yet:">${one ? "1 change, not written yet:" : `${words.length} changes, not written yet:`}</b>`, "the bar's count");
-  out = once(out, "<span data-gets-words></span>", `<span data-gets-words>${words.join(", ")}.</span>`, "the bar's words");
-  return out;
+  for (const [id, { words }] of lines) out = openedLine(out, id, words.length === 1 ? words[0] : `${words.length} changes`);
+  return barShown(out, [...lines.values()].map(({ name, words }) => `${name}: ${words.join(", ")}.`));
 }
 
 /** The changes the card's bar draws: linear on, and bash off. */

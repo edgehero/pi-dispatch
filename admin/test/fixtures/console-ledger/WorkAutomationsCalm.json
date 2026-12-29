@@ -1,0 +1,1189 @@
+{
+  "card": "WorkAutomationsCalm",
+  "pr": 1710,
+  "words": "b15cc2bf17059bddf1c99768756bc2f870501c531d98e4050d3f3c4a3dc978bc",
+  "elements": [
+    {
+      "el": "p-wac-look",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsLook",
+      "golden": [
+        "automation-forge.operator",
+        "automation-forge.viewer"
+      ],
+      "shows": [
+        "Needs a look"
+      ]
+    },
+    {
+      "el": "p-wac-list",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automations-many.operator",
+        "automation-forge.viewer"
+      ],
+      "shows": [
+        "What starts pi",
+        "Every project"
+      ]
+    },
+    {
+      "el": "p-wac-pools",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsPools",
+      "golden": [
+        "panels/automations-many.operator",
+        "panels/automations-pools.viewer"
+      ],
+      "shows": [
+        "What they draw from"
+      ]
+    },
+    {
+      "el": "p-wac-week",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsWeek",
+      "golden": [
+        "panels/automations-many.operator",
+        "automation-forge.viewer"
+      ],
+      "shows": [
+        "The next 7 days"
+      ]
+    },
+    {
+      "el": "p-wac-new",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsNew",
+      "golden": [
+        "panels/automations-many.operator"
+      ],
+      "shows": [
+        "Say what you want"
+      ]
+    },
+    {
+      "el": "p-wac-row",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automations-many.operator",
+        "automation-forge.viewer"
+      ],
+      "shows": [
+        "This week",
+        "Last run"
+      ],
+      "reason": "a rule's own line opens in place"
+    },
+    {
+      "el": "p-wac-more",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the card's own line over the parts that a press opens"
+    },
+    {
+      "el": "p-wac-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-off.operator"
+      ],
+      "shows": [
+        "it is off"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of"
+    },
+    {
+      "el": "p-wac-rest",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsRest",
+      "golden": [
+        "panels/automations-many.operator",
+        "automation-forge.viewer"
+      ],
+      "shows": [
+        "The rest of it",
+        "Check an event"
+      ]
+    },
+    {
+      "el": "p-wac-alive",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automations-many.operator",
+        "automation-forge.viewer"
+      ],
+      "shows": [
+        "Always on",
+        "Open"
+      ],
+      "reason": "an always-on automation's line opens in place"
+    },
+    {
+      "el": "p-wac-new-opened",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wac-new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsNew",
+      "golden": [
+        "panels/automations-many.operator"
+      ],
+      "shows": [
+        "Say what you want"
+      ],
+      "reason": "each way to start one is a line of the same card, and New automation has them all"
+    },
+    {
+      "el": "Starters, Applied here",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-applied",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "holds": "p-wau-applied",
+      "golden": [
+        "panels/starters-states.operator",
+        "panels/starters-states.viewer"
+      ],
+      "shows": [
+        "Applied here",
+        "Differs on build3",
+        "also a newer copy",
+        "Up to date",
+        "Not known",
+        "The five states"
+      ],
+      "reason": "Upgrade and Roll back open the starter's own page at its upgrade or its roll back, where the plan is drawn before any preview; the five states' table is folded when the page opens, as the README says (the card draws it open), and its words are for any machine rather than build3's"
+    },
+    {
+      "el": "Starters, the nine",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-gallery",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "holds": "p-wau-gallery",
+      "golden": [
+        "starters.operator",
+        "starters.viewer"
+      ],
+      "shows": [
+        "At most $10 a day, about $4",
+        "On a repository or a folder, or both"
+      ]
+    },
+    {
+      "el": "Starters, From a folder or GitHub",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-outside",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "holds": "p-wau-outside",
+      "golden": [
+        "panels/starters-states.operator"
+      ],
+      "shows": [
+        "From a folder or GitHub",
+        "Read it",
+        "Its digest",
+        "The digest differs",
+        "A branch or a tag",
+        "Not a starter",
+        "oncall, applied here: a newer commit"
+      ],
+      "reason": "its preview is the apply's, in the slot (panels/starters-outside-preview.operator): the digest of what was read and every file in full, which the card draws above Go to the preview. The three refusals are tiles in words for any source. A newer commit's form takes Replace my edits and Add the parts it offers for every one at once, since an outside starter's files are read only at its preview"
+    },
+    {
+      "el": "Starters, ask the Assistant for one",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-proposal",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "holds": "p-wau-proposal",
+      "golden": [
+        "starters.operator"
+      ],
+      "shows": [
+        "In the Assistant"
+      ],
+      "reason": "Ask it opens the Assistant beside the page; the card it answers with is the fleet chat's own, in its conversation (panels/chat-starters.operator: an apply and, since #1324, an upgrade of a built-in starter, dispatch_starter_upgrade), so no sample card is drawn on this page, and with no Assistant it says so"
+    },
+    {
+      "el": "A starter's page: its README",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-readme",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS",
+      "holds": "p-wau-readme",
+      "golden": [
+        "starter.operator",
+        "starter.viewer",
+        "panels/starter-apply.operator"
+      ],
+      "shows": [
+        "A typical day",
+        "At most",
+        "The rest of its README"
+      ],
+      "reason": "Connects is a README's prose, not a field of starter.json, so it is not a line: the README is in the fold. Of one applied here, its own copy, so an outside starter's page has one too"
+    },
+    {
+      "el": "A starter's page: what it sets up",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-parts",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS",
+      "holds": "p-wau-parts",
+      "golden": [
+        "starter.operator",
+        "panels/starter-apply.operator"
+      ],
+      "shows": [
+        "What it sets up",
+        "strong writes code and final text"
+      ],
+      "reason": "when a part runs is starter.json's own trigger in words (starterPartWhen), not the card's prose of a cron pattern"
+    },
+    {
+      "el": "A starter's page: Apply it",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-apply",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS",
+      "holds": "p-wau-apply",
+      "golden": [
+        "starter.operator",
+        "panels/starter-apply.operator"
+      ],
+      "shows": [
+        "Apply it",
+        "Day cap",
+        "Parts",
+        "Preview"
+      ],
+      "reason": "not drawn for a starter applied here, whose page has its upgrade in its place, as the card's applied page has no form"
+    },
+    {
+      "el": "A starter's page: its files",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-files",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS",
+      "holds": "p-wau-files",
+      "golden": [
+        "starter.operator",
+        "panels/starter-apply.operator"
+      ],
+      "shows": [
+        "Its files",
+        "written to starters/"
+      ]
+    },
+    {
+      "el": "A starter's page: the preview of Apply",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-apply",
+      "source": "admin/src/console/actions.mjs#ACTIONS",
+      "holds": "starter-apply",
+      "golden": [
+        "panels/starter-apply-preview.operator"
+      ],
+      "shows": [
+        "Apply Marketing drafts",
+        "It can spend from its first start",
+        "Nothing of the same name exists, so nothing is overwritten",
+        "KB, new",
+        "data-expires"
+      ],
+      "reason": "the console's one confirm bar, in the slot under the form: what it adds, when it can first spend, where its files go, then each write and every file in full. A clash is the refusal in the same slot (starter-apply-refused). Several in one Confirm and a folder in a project already are the summary's lines where they are true (starter-apply.test.mjs)"
+    },
+    {
+      "el": "A starter's page: its upgrade",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-upgrade",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS",
+      "holds": "p-wau-upgrade",
+      "golden": [
+        "panels/starter-upgrade.operator",
+        "panels/starter-upgrade-preview.operator"
+      ],
+      "shows": [
+        "preview, nothing is written yet",
+        "Its files,",
+        "Its parts,",
+        "Replace my edit with",
+        "Add it"
+      ],
+      "reason": "the plan is drawn on the page from a dry run, so its ticks are the form's; Preview the upgrade opens the bar under it, with what it may do more of. A built-in starter's bar holds triggers.json's diff, its files and parts being on the card above it"
+    },
+    {
+      "el": "A starter's page: Roll back",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-back",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS",
+      "holds": "p-wau-back",
+      "golden": [
+        "panels/starter-back.operator",
+        "panels/starter-back-preview.operator",
+        "panels/starter-upgrade.operator"
+      ],
+      "shows": [
+        "Roll back, one step",
+        "One step only",
+        "Never upgraded"
+      ],
+      "reason": "its preview is the bar under its button, from starters/<name>/.previous"
+    },
+    {
+      "el": "The first screen: what starts by itself, whether it is on, whether one needs you, and how to add one",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "What starts pi",
+        "Every project"
+      ]
+    },
+    {
+      "el": "By kind counts the list and narrows it, Needs you first; a project narrows it too",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automation.mjs#AUTOMATION_FILTERS",
+      "golden": [
+        "panels/automation-needs.operator"
+      ],
+      "shows": [
+        "Needs you 1",
+        "aria-current=\"page\""
+      ]
+    },
+    {
+      "el": "How many there are of each kind and how many need a person, on the filters over the list",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "All",
+        "Needs you",
+        "On a schedule"
+      ]
+    },
+    {
+      "el": "One list of every kind, last used on top, with a filter for each kind in place of a group",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": "What starts pi",
+      "reason": "Watching is drawn where the triggers file holds a watch rule; a workflow that stopped for a person is its dispatcher's page's (row 10), since the list reads the dispatchers' list"
+    },
+    {
+      "el": "A line: its name, its sentence, its project, what it draws from, its last runs and its switch",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-needs.operator",
+        "automation.operator"
+      ],
+      "shows": "role=\"switch\""
+    },
+    {
+      "el": "The arrow opens the rest: rule number, this week, what it runs and where, who may start it, last run, next start, 30 days, what it adds, Open and Edit",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automation.mjs#goodToKnow",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "in triggers.json",
+        "This week",
+        "Who may start it",
+        "Last run"
+      ]
+    },
+    {
+      "el": "A rule's number is its row in the triggers file",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "7 in triggers.json"
+      ],
+      "reason": "an operator reads it with the file's name, as the card has it; a viewer, whose page holds back where the file is, reads the number alone"
+    },
+    {
+      "el": "The state: On and Off the switch; Shadow, Waiting, Paused, Running and Crash loop words with a glyph",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/residents.mjs#RESIDENT_STATE_WORDS",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "Running",
+        "Shadow",
+        "At work"
+      ]
+    },
+    {
+      "el": "A spent one-shot keeps its line and has Arm again",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automation.mjs#goodToKnow",
+      "golden": [
+        "panels/automation-spent.operator"
+      ],
+      "shows": [
+        "It ran once and keeps its row",
+        "Arm again"
+      ]
+    },
+    {
+      "el": "Off applies at once with its banner and Undo; On opens a preview",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/kit.mjs#switchHtml",
+      "golden": [
+        "panels/automation-off.operator"
+      ],
+      "shows": "data-action=\"trigger-on\""
+    },
+    {
+      "el": "The next 7 days: a lane a schedule and a lane a pause window, runs, starts to come, starts refused, the now line; a start a window holds where it ends",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-week",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsWeek",
+      "golden": [
+        "automation.operator",
+        "panels/automation-dense.operator"
+      ],
+      "shows": [
+        "The next 7 days",
+        "Quiet hours",
+        "is quiet"
+      ]
+    },
+    {
+      "el": "Never takes effect only where the files prove it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-look",
+      "source": "admin/src/applies-view.mjs#neverForRole",
+      "golden": [
+        "panels/automation-never.operator"
+      ],
+      "shows": [
+        "Rule 5 never starts: rule 2 is earlier and takes every issue labelled go."
+      ]
+    },
+    {
+      "el": "Or say it hands the sentence to the Assistant; with no Assistant it says so and leads to the form",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsNew",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "Fill in the form"
+      ]
+    },
+    {
+      "el": "Draft hands the sentence in the box to the Assistant beside the page",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-new",
+      "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+      "golden": [
+        "panels/automation-fleet-chat.operator"
+      ],
+      "shows": "data-chat-say-field"
+    },
+    {
+      "el": "Start from a template shows three, and All 9 leads to the starters",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-rest",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsRest",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "/automation/starters"
+      ]
+    },
+    {
+      "el": "A starter with a newer copy is said on the line that leads to the starters",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-rest",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsRest",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": "1 has an upgrade"
+    },
+    {
+      "el": "Applied here: each applied starter with its state, when and from where, Upgrade, Roll back after an upgrade, and Undo",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-applied",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_WORDS",
+      "holds": "statesTitle",
+      "golden": [
+        "panels/starters-states.operator"
+      ],
+      "shows": [
+        "The five states",
+        "Undo",
+        "Upgrade",
+        "After a partial write"
+      ]
+    },
+    {
+      "el": "The states: Differs on a named machine, A newer copy, Edited here, Up to date and Not known, the first in that order in the row and the next under it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-applied",
+      "source": "admin/src/starter-upgrade.mjs#APPLIED_STARTER_STATES",
+      "golden": [
+        "panels/starters-states.operator"
+      ],
+      "shows": [
+        "Differs on build3",
+        "also a newer copy",
+        "Up to date",
+        "Not known"
+      ]
+    },
+    {
+      "el": "The nine: each with its summary, day cap, typical day, where it works and its roles",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-gallery",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_PANELS",
+      "holds": "p-wau-gallery",
+      "golden": [
+        "starters.operator"
+      ],
+      "shows": [
+        "strong, cheap, explorer",
+        "Applied"
+      ]
+    },
+    {
+      "el": "From a folder or GitHub: the name, the source at one full commit, every file in full, and the refusals",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-outside",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_OUTSIDE_WORDS",
+      "golden": [
+        "panels/starters-states.operator",
+        "panels/starters-outside-preview.operator"
+      ],
+      "shows": [
+        "Its name",
+        "Source"
+      ]
+    },
+    {
+      "el": "The digest of what was read (filesDigest), and a new commit of one applied typed here",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-outside",
+      "source": "admin/src/starter-apply.mjs#createStarterActions",
+      "holds": "the same digest means the same files",
+      "golden": [
+        "panels/starters-outside-preview.operator"
+      ],
+      "shows": [
+        "Give it to a second reader"
+      ]
+    },
+    {
+      "el": "In the Assistant: the card it proposes a built-in starter with",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-proposal",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_WORDS",
+      "holds": "proposalNone",
+      "golden": [
+        "starters.operator"
+      ],
+      "shows": [
+        "nothing proposes a starter"
+      ]
+    },
+    {
+      "el": "The fleet chat proposing a starter as a card, and the upgrade of one",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/chat-service.mjs#CHAT_TOOLS",
+      "holds": "dispatch_starter_upgrade",
+      "golden": [
+        "panels/chat-starters.operator"
+      ],
+      "shows": [
+        "dispatch_starter_apply",
+        "dispatch_starter_upgrade",
+        "Review and confirm"
+      ],
+      "reason": "in the Assistant's own conversation, where its cards are drawn; this card's p-wau-proposal shows a sample of one, which the page leaves to the conversation"
+    },
+    {
+      "el": "A starter's own page: its README, its parts, the form, its files and one preview of every write",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-parts",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_LAYOUT",
+      "golden": [
+        "starter.operator",
+        "panels/starter-apply-preview.operator"
+      ],
+      "shows": "What it sets up"
+    },
+    {
+      "el": "Its upgrade, file by file and part by part; Roll back, one step, through the same preview",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-upgrade",
+      "source": "admin/src/starter-upgrade.mjs#planStarterChange",
+      "golden": [
+        "panels/starter-upgrade-preview.operator"
+      ],
+      "shows": [
+        "kept: you edited it",
+        "offered: optional in 5.8.0",
+        "removed: 5.8.0 drops it",
+        "What it may do more of"
+      ]
+    },
+    {
+      "el": "Roll back restores what the last upgrade replaced, in one Confirm, and keeps what a person changed",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wau-back",
+      "source": "admin/src/starter-upgrade.mjs#planStarterChange",
+      "golden": [
+        "panels/starter-back-preview.operator"
+      ],
+      "shows": [
+        "Roll back Light dev help to 5.7.9",
+        "Leaves comment as it is: the upgrade kept your change"
+      ]
+    },
+    {
+      "el": "Check a whole triggers file moved to Check an event",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "WorkEventCheck's p-wec-file, row 2 of #1359's plan"
+    },
+    {
+      "el": "What a pause window does: it makes a task wait, and never refuses it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-look",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsLook",
+      "golden": [
+        "panels/automation-closed-week.operator"
+      ],
+      "shows": "One window only makes a task wait"
+    },
+    {
+      "el": "Who sees what: a viewer reads every row, the week, the counts, the starters and what is applied, and runs the event check; an always-on automation's purpose and the triggers file's place are held back",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "automation.viewer"
+      ],
+      "shows": "Every project",
+      "reason": "a viewer's always-on row says Always on with no purpose"
+    },
+    {
+      "el": "Every row of the triggers file with its chips, its last run, its runs in 30 days and its spend since Monday",
+      "kind": "provides",
+      "status": "real",
+      "source": "admin/src/trigger-list.mjs#triggerListOf",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "30 days",
+        "This week"
+      ]
+    },
+    {
+      "el": "Each schedule's next start, machine and stalls; the pause windows",
+      "kind": "provides",
+      "status": "real",
+      "panel": "p-wac-look",
+      "source": "admin/src/trigger-list.mjs#triggerListOf",
+      "golden": [
+        "panels/automation-slipped.operator"
+      ],
+      "shows": "slipped once"
+    },
+    {
+      "el": "Always-on automations, dispatchers, roadmap drive, councils and merge grants with their state",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automation.mjs#automationsOf",
+      "holds": "learningRows",
+      "golden": [
+        "automation.operator",
+        "panels/automation-drive.operator"
+      ],
+      "shows": [
+        "Shadow"
+      ],
+      "reason": "a roadmap's drive switch by the roadmap service's driveStates, read where a project's roadmap drives"
+    },
+    {
+      "el": "The drive switches of the roadmaps that drive",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/roadmap-view.mjs#makeRoadmapService",
+      "holds": "driveStates",
+      "golden": [
+        "panels/automation-drive.operator"
+      ],
+      "shows": [
+        "web roadmap"
+      ]
+    },
+    {
+      "el": "How many requests wait on each (#1462)",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-needs.operator",
+        "automation.operator"
+      ],
+      "shows": "Needs you",
+      "reason": "Needs you's own items, each to the automation it came from"
+    },
+    {
+      "el": "The starters and the ledgers of what is applied",
+      "kind": "provides",
+      "status": "real",
+      "source": "admin/src/starter-apply.mjs#starterGalleryView",
+      "golden": [
+        "starters.operator"
+      ],
+      "shows": [
+        "Light dev help"
+      ]
+    },
+    {
+      "el": "Each machine's digest from its doctor (#1324)",
+      "kind": "provides",
+      "status": "new",
+      "source": "worker/src/host-loads.mjs#buildHostLoads",
+      "holds": "startersPart",
+      "golden": [
+        "panels/starters-states.operator"
+      ],
+      "shows": [
+        "Differs on build3"
+      ],
+      "reason": "each machine's current record; an old record, one from before this release and a machine with no copy name nothing"
+    },
+    {
+      "el": "Each switch's entry, by its digest",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/trigger-gets-view.mjs#readTriggerDigests",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": [
+        "name=\"pageDigest\""
+      ],
+      "reason": "an operator's forms alone: it covers each entry's prompt and secret references"
+    },
+    {
+      "el": "Nothing starts on its own",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automation.mjs#AUTOMATIONS_WORDS",
+      "holds": "emptyTitle",
+      "golden": [
+        "panels/automation-empty.operator",
+        "panels/automation-empty.viewer"
+      ],
+      "shows": [
+        "Nothing starts on its own",
+        "No rule, no always-on automation and no dispatcher yet."
+      ]
+    },
+    {
+      "el": "Or say it, with no Assistant",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-new",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsNew",
+      "golden": [
+        "automation.operator"
+      ],
+      "shows": "Assistant"
+    },
+    {
+      "el": "The triggers file does not load",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-look",
+      "source": "admin/src/console/panels/automation.mjs#AUTOMATIONS_WORDS",
+      "holds": "fileLead",
+      "golden": [
+        "panels/automation-file-refused.operator",
+        "panels/automation-unreadable.viewer"
+      ],
+      "shows": [
+        "The rules on the forge, on a schedule and watching are not shown, and the counts say at least."
+      ],
+      "reason": "one word per case (#988): a file nobody could read could not be read, one read and refused does not load; its link is Check an event until row 2's Check a whole file"
+    },
+    {
+      "el": "An earlier rule always takes it",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-look",
+      "source": "admin/src/applies-view.mjs#neverForRole",
+      "golden": [
+        "panels/automation-closed-week.operator"
+      ],
+      "shows": [
+        "An earlier rule always takes it"
+      ]
+    },
+    {
+      "el": "No open hour in the week",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-look",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsLook",
+      "golden": [
+        "panels/automation-no-open-hour.operator",
+        "panels/automation-closed-week.operator"
+      ],
+      "shows": [
+        "No open hour in the week",
+        "2 pause windows together cover the whole week"
+      ],
+      "reason": "proven by neverTakesEffect (#1325) only where the windows together cover the whole week; the week then draws no start of that schedule, and every rule of a scope so closed is marked on its row (a scope of everything marks them all)"
+    },
+    {
+      "el": "The quiet hours could not be read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-week",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsWeek",
+      "golden": [
+        "panels/automation-quiet-unread.operator"
+      ],
+      "shows": "The quiet hours could not be read"
+    },
+    {
+      "el": "The schedules could not be read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-week",
+      "source": "admin/src/console/panels/automation.mjs#schedulesUnreadText",
+      "golden": [
+        "panels/automation-no-snapshot.operator"
+      ],
+      "shows": "the next starts, the machines that serve them and what slipped are not known.",
+      "reason": "in the words of its cause (#1073): Valkey did not answer, answered with an error, or the page ran late"
+    },
+    {
+      "el": "The always-on automations could not be read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automation.mjs#AUTOMATIONS_WORDS",
+      "holds": "residentsUnreadTitle",
+      "golden": [
+        "panels/automation-residents-unread.viewer"
+      ],
+      "shows": [
+        "The always-on automations could not be read",
+        "The learning automations could not be read"
+      ]
+    },
+    {
+      "el": "A schedule that slipped",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-look",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsLook",
+      "golden": [
+        "panels/automation-slipped.operator"
+      ],
+      "shows": [
+        "due, and not started: slipped once. After 3 times it is called stalled",
+        "mk mk--fix"
+      ]
+    },
+    {
+      "el": "A count that is a floor",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-history-cut.operator"
+      ],
+      "shows": "at least 1 start",
+      "reason": "the list reader's own clause says why"
+    },
+    {
+      "el": "A count over a history read whole is itself, and one over a history not read is not known",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-history-unknown.viewer"
+      ],
+      "shows": "not known",
+      "reason": "#988: a zero that was read is 0, and one that was not says not known, in each row too"
+    },
+    {
+      "el": "One kind of the list: On a schedule",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-schedules.operator",
+        "automation-forge.operator",
+        "automation-forge.viewer"
+      ],
+      "shows": [
+        "aria-current=\"page\""
+      ],
+      "reason": "the line under the filters stays the whole list's; the Triggers list's old address opens On the forge or On a schedule by its kind"
+    },
+    {
+      "el": "On a read-only console, the list: every line and the week, with no switch and no button",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-readonly.operator"
+      ],
+      "shows": "What starts pi"
+    },
+    {
+      "el": "Machines differ",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-look",
+      "source": "admin/src/console/panels/automation.mjs#AUTOMATIONS_WORDS",
+      "holds": "differTitle",
+      "golden": [
+        "panels/automation-machines-differ.operator"
+      ],
+      "shows": [
+        "Machines differ",
+        "Open build3"
+      ],
+      "reason": "every machine whose triggers file holds other schedules than another's, by name (`scheduleFilesDiffer`)"
+    },
+    {
+      "el": "When a workflow stops for a person",
+      "kind": "state",
+      "status": "illustrative",
+      "reason": "its dispatcher's page reads its workflows (row 10); the list reads the dispatchers' list, which does not say one stopped"
+    },
+    {
+      "el": "A schedule list read in part",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-week",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsWeek",
+      "golden": [
+        "panels/automation-schedules-short.operator"
+      ],
+      "shows": "schedules could be read",
+      "reason": "#986: a state the card does not draw, which the Triggers list said"
+    },
+    {
+      "el": "Long names, labels, phrases and folders wrap in their rows",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automation.mjs#ruleSentence",
+      "golden": [
+        "panels/automation-long-names.operator"
+      ],
+      "shows": [
+        "Tidy every documentation folder before each nightly release"
+      ]
+    },
+    {
+      "el": "A ledger from before version 2: its upgrade records it first",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-upgrade",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_WORDS",
+      "holds": "unknownSay",
+      "golden": [
+        "panels/starter-unknown.operator"
+      ],
+      "shows": [
+        "Not known: it was applied before pi-dispatch kept what it wrote"
+      ],
+      "reason": "Not known holds for a starter from a folder or a repository alone (nightly here). A built-in starter's version 1 ledger is judged by the frozen record of the files the built-ins shipped (admin/src/starter-v1-files.mjs), so it reads Up to date, A newer copy or Edited here as any other, and its card is Record what it wrote, which changes nothing else (panels/starter-record.operator: Record what Founder weekly wrote, its files all the same)"
+    },
+    {
+      "el": "A viewer reads an upgrade's plan with no tick and no button",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-upgrade",
+      "source": "admin/src/console/panels/starters.mjs#STARTERS_VIEWER_WORDS",
+      "golden": [
+        "panels/starter-upgrade.viewer"
+      ],
+      "shows": [
+        "Its files,",
+        "Its parts,"
+      ]
+    },
+    {
+      "el": "A clash is refused before anything is written",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/starter-apply.mjs#createStarterActions",
+      "golden": [
+        "panels/starter-apply-refused.operator"
+      ],
+      "shows": [
+        "The label pi:fix starts",
+        "Nothing was changed."
+      ]
+    },
+    {
+      "el": "A source that pins another digest is refused, and nothing is written",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-outside",
+      "source": "admin/src/starter-apply.mjs#createStarterActions",
+      "holds": "and the source names",
+      "golden": [
+        "panels/starters-outside-refused.operator"
+      ],
+      "shows": [
+        "and the source names sha256:9c41e07b9c41",
+        "Nothing was written."
+      ]
+    },
+    {
+      "el": "On a read-only console a starter's page has no form and no button",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wau-upgrade",
+      "source": "admin/src/console/panels/starters.mjs#STARTER_PANELS",
+      "holds": "p-wau-upgrade",
+      "golden": [
+        "panels/starter-readonly.operator"
+      ],
+      "shows": [
+        "Its files,"
+      ]
+    },
+    {
+      "el": "The thirteen rules, their numbers, skills, forges and folders: the fixture's triggers",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "the goldens draw the console's own fixture deployment, its seven rules, two always-on automations and two dispatchers"
+    },
+    {
+      "el": "Runs, money, findings, starters' changes and every id",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample data"
+    },
+    {
+      "el": "One that is off, for a viewer: what it keeps doing, and no switch",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-off.viewer"
+      ],
+      "shows": "Nothing starts this one until it is switched on."
+    },
+    {
+      "el": "A count over a history read whole",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-list",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsList",
+      "golden": [
+        "panels/automation-history-whole.operator"
+      ],
+      "shows": "1 start, $0.01 paid"
+    },
+    {
+      "el": "A schedule whose machine does not publish its time zone",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wac-week",
+      "source": "admin/src/console/panels/automations-calm.mjs#automationsWeek",
+      "golden": [
+        "panels/automation-zone-unknown.operator"
+      ],
+      "shows": "further schedule times are unknown."
+    }
+  ]
+}

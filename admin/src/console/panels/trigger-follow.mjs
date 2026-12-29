@@ -1,5 +1,5 @@
 /**
- * An automation's follow-ups on its page (issue #1309 part 3): the WorkAutomation card's Follow-ups (`p-wa1-follow`) on its
+ * An automation's follow-ups on its page (issue #1309 part 3): the WorkAutomationCalm card's line Follow-ups (`wa1c-follow`) on its
  * Overview, what its settings come to and what they did, and on its Edit tab, for a person who may change them, the
  * WorkAutomationEdit card's form (`p-trigger-follow-edit`, issue #1359).
  *
@@ -111,34 +111,34 @@ function cameHtml(v, totals) {
   return html`<span>${m[1] ?? ""}<a class="link" href="${hrefOf("trigger-tasks", { index: v.query.index, show: "came", ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}">${m[2]}</a>${m[3]}</span>`;
 }
 
-/** `p-wa1-follow`: the WorkAutomation card's Follow-ups, on an automation's Overview (issue #1359). */
-export function triggerFollowUps(v) {
+/** What stands behind Follow-ups on an automation's page (issue #1359, the WorkAutomationCalm card's "Follow-ups, opened"). Null where it can have none. */
+export function triggerFollowUpsBody(v) {
   const s = settingsOf(v);
   if (s === null) return null;
   const t = rowOf(v);
   const viewer = v.role !== "operator";
-  if (s.none) return wfCard(FOLLOW_WORDS.title, html`<p class="wf-sys__l">${FOLLOW_UP_NONE_WORDS[s.none]}</p>`);
+  if (s.none) return html`<p class="wf-sys__l">${FOLLOW_UP_NONE_WORDS[s.none]}</p>`;
   const totals = v.data?.followUps?.totals;
   const button = (mode, label, kind, atOnce) => ui.actForm({ action: "trigger-follow-up", hidden: hiddenOf(v, [["mode", mode]]), label, kind, atOnce });
   const said = s.said.mode;
   // On a forge that only records, turning them on starts nothing until its checks are measured.
   const starts = s.why !== "forge-not-measured" && FOLLOW_UP_ACTS[t.forge] === true;
   // Change opens the form on the automation's Edit tab (issue #1359), where the page's other forms are.
-  const change = `${hrefOf("trigger-edit", { index: v.query.index, ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}#p-wae-follow`;
+  const change = `${hrefOf("trigger-edit", { index: v.query.index, ...(typeof v.query.becauseRun === "string" ? { becauseRun: v.query.becauseRun } : {}) })}#wae-repairs`;
   const acts = mayChange(v)
     ? html`<div class="tk__acts">${ui.btn({ href: change, kind: ["sm"], icon: "edit", label: FOLLOW_WORDS.change })}${said !== "on" ? button("on", FOLLOW_WORDS.turnOn, starts ? ["sm", "paid"] : ["sm"], false) : atOnceLabels(s).includes(FOLLOW_WORDS.toShadow) ? button("shadow", FOLLOW_WORDS.toShadow, ["sm", "ghost"], true) : null}${said === "off" ? null : button("off", FOLLOW_WORDS.turnOff, ["sm", "ghost"], true)}</div>`
     : null;
   const quick = acts === null ? null : atOnceText(atOnceLabels(s));
   const unbound = s.mode === "on" && s.fits && s.each.unread !== true && s.each.micros === null;
   const warning = (s.mode === "on" ? followUpNoneFitsText(s) : null) ?? (unbound ? FOLLOW_WORDS.noLimit : null);
-  return wfCard(FOLLOW_WORDS.title, html`<div class="wf-set">${sayHtml(s, t)}${optedOutHtml(v)}${props([
+  return html`<div class="wf-set">${sayHtml(s, t)}${optedOutHtml(v)}${props([
       ["For", followUpCausesText(s.on)],
       ["At most", followUpTriesText(s.maxTries)],
       ["Each may cost", followUpEachText(s.each)],
       ["One task in all", followUpItemText(s.itemMicros)],
       // Never on, so there is nothing to count, and nothing was read.
       ...(s.unset === true ? [] : [["Last 30 days", followUpLastText(totals)], [viewer ? "Came to a person" : "Came to you", cameHtml(v, totals)]]),
-    ])}${warning === null ? null : html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${warning}</span></p>`}${stopsHtml(s, viewer, true)}${acts}${quick === null ? null : html`<p class="wf-sys__l">${quick} ${said === "on" ? FOLLOW_WORDS.cost : FOLLOW_WORDS.costOn}</p>`}<p class="wf-sys__l">${FOLLOW_WORDS.forges}</p></div>`);
+    ])}${warning === null ? null : html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${warning}</span></p>`}${stopsHtml(s, viewer, true)}${acts}${quick === null ? null : html`<p class="wf-sys__l">${quick} ${said === "on" ? FOLLOW_WORDS.cost : FOLLOW_WORDS.costOn}</p>`}<div class="wf-card__h"><p class="wf-sys__l">${FOLLOW_WORDS.forges}</p>${ui.tip(FOLLOW_HELP)}</div></div>`;
 }
 
 /** `p-trigger-follow-edit`: the WorkAutomationEdit card's Follow-ups, every setting in one form with one preview. */

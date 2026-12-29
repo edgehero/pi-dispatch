@@ -1742,8 +1742,8 @@ export const NO_REASON_SHORT = shortSentence(NO_REASON_FAILED);
 
 /**
  * A run's outcome as a list cell (issue #737, the DataTable card): the outcome's badge, then for a run
- * that did not complete why, in one short sentence (`<span class="reason">`). The run page's chain and an automation's
- * History draw this one cell; the runs table says the same in words (`outcomeParts`).
+ * that did not complete why, in one short sentence (`<span class="reason">`). A saved view of runs draws this cell; every
+ * other list says the same in words (`outcomeParts`).
  *   - A completed run that left its branch as it was says so (`noChange`, which the page's load puts on a list's rows, #1308).
  *   - A completed run is quiet: the badge in the idle tone with its check, and nothing more, so the runs that need a
  *     person stand out of a list that is mostly completed ones.

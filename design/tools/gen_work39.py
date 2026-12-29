@@ -212,11 +212,15 @@ CARDS39 = [("WorkAutomationNewCalm", 16000, 1440, "New automation, calm: a sente
            ("WorkViewsCalm", 12000, 1440, "A view a project made, calm: what it shows, and the other views", "A project's view, calm", view_calm),
            ("WorkSpendCapacityCalm", 4600, 1440, "Spend > Capacity, calm: is there room, and who used it", "Capacity, calm", capacity_calm)]
 END9 = "\n- **Its other states** stand under the page on this card, never on it."
+NEW_BUILT = ("**Built (#1710), by the rules of #1675**, at `/automation/triggers/new`. It took that half of the card of #1359. "
+             "Where the console differs: it has a line for each setting that a new one can have, and a last line says that every other one is on its Edit tab once it is saved; the sentence the Assistant drafted stays as it was when a line is changed; "
+             "watching, learning and After a merge are a form of their own on the same address.")
+
 GUIDES39 = lambda: {
     'WorkAutomationNewCalm': rd('New automation, calm: what should start pi, what should it do, and is that what you meant?',
        "- **One sentence** leads. pi fills in the rest from it. Change a line, and the sentence follows.\n- **What it will do** is drawn in four steps, so a person sees in one look whether pi understood.\n- **Its settings**: nine lines with their value, and Change behind each. The other settings are behind All 44, on the same tab that an automation has later.\n- **When you save it** stays in sight at the right: what happens, in four steps, with Save under them. A label starts it in every repository, and that stands there, since people miss it.\n- **Or start it another way**: a schedule, a phrase, always on, watching, learning, or JSON." + END9,
-       panels_of('WorkAutomationNewCalm'), "What WorkAutomationEdit has today for a new automation (#1359).",
-       'It showed the change as lines of a file, with row 14 and field names, before it said what would happen.' + '\n\n' + BOUND, PCD('WorkAutomationEdit')),
+       panels_of('WorkAutomationNewCalm'), "The triggers file, the skills a job can find, and each machine's last doctor run (#1359).",
+       'It showed the change as lines of a file, with row 14 and field names, before it said what would happen.' + '\n\n' + BOUND, NEW_BUILT),
     'WorkSkillsCalm': rd("A project's Skills, calm: what can pi do here, and what is broken?",
        "- **Needs a look** leads: a skill that pi skips, and one whose steps can't be read, each with the button that opens the line.\n- **What pi can do in web**: each skill with what it does in words, a dot for each step, and what starts it.\n- **One skill, step by step**, beside the list. The file it comes from is behind Its file.\n- **The rest of it**: where each one lives, where its steps show, and what steps cannot do." + END9,
        panels_of('WorkSkillsCalm'), 'What the page had on 28 December 2026 (#1355).',

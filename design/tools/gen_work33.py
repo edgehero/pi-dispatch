@@ -160,6 +160,9 @@ WATCH_BUILT = ("**Built (#1711), by the rules of #1675**, at `/automation/watch`
                "Where the console differs: a rule's board keeps `/automation/watch/board`, and one dispatcher `/automation/dispatchers?id=`, each a page of its own that the lines here open; a rule opens under its own line, and the sources at the foot of the rules; what was paid today has a row of its own; "
                "what became of a day's findings counts all of its rules; a viewer reads no word a person wrote for a dispatcher.")
 
+HISTORY_BUILT = ("**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>/history`. It took the place of the card of #1359. "
+                 "Where the console differs: Start it on an issue opens on its line; a deleted automation's lines are pasted back at `/automation/triggers/new?starts=json`; a machine that differs says so in words, and its page and Settings, Updates hold what puts it right, with no button for it here; what an agent token may do is in its policy, not on this page.")
+
 GUIDES33 = lambda: {
     'WorkRunsCalm': rd('Runs, calm: did the last runs go well?',
        '- **The last 24 hours** is one bar: completed, ask you, failed, refused. A part narrows the list to it. Paid stands beside it.\n- **Every run** is a line: what became of it as a mark, its project and task, how long and what it cost, and when. A reason stands under the task in plain words.\n- **The filters** stand over the list. More filters has the forge, the reason, the flow, the machine, the venue and the model.\n- **The rest of it**: outcomes, what runs keep asking, the timeline, kept pages and sandboxes, goals over several repositories.\n- **Its other states** stand under the page on this card, never on it.',
@@ -171,8 +174,8 @@ GUIDES33 = lambda: {
        'The counts stood large and what pi does stood small.' + '\n\n' + BOUND, BCD("WorkRunLive and WorkRunActions", 1713, "When it is done comes with #1699. The old parts keep their names and open from The rest of it.")),
     'WorkAutomationHistoryCalm': rd("An automation's History, calm: how did its runs go, and will the next one?",
        '- **The last 24 hours** and **Its runs**, as Runs draws them, for this automation alone.\n- **In line**: what waits and for what, with Cancel. Start it on an issue makes a task for it, and a schedule has Fire now there.\n- **What its jobs get**: a line for each machine, that says whether a job there gets what the automation says. All 8 kinds opens the table.\n- **The rest of it**: merging and its record, schedule and Fire now, what a job in line keeps when you change it, a sandbox, and Delete.\n- **Its other states** stand under the page on this card, never on it.',
-       panels_of('WorkAutomationHistoryCalm'), 'What WorkAutomationHistory has today.',
-       'The table of what each machine gives took more room than the runs.' + '\n\n' + BOUND, PCD('WorkAutomationHistory')),
+       panels_of('WorkAutomationHistoryCalm'), 'The run records, the queue and each machine\'s last doctor run (#1359).',
+       'The table of what each machine gives took more room than the runs.' + '\n\n' + BOUND, HISTORY_BUILT),
     'WorkKnowledgeCalm': rd('What a project knows, calm: what does pi want to write down, and is what it knows still true?',
        '- **pi proposes 2 notes** leads: the question, the answer, where it comes from, and Adopt, Edit, then adopt, or Dismiss. Nothing reads a note before that.\n- **Is this still true?** has the answers whose file changed or whose date passed. They are held back until you agree again.\n- **What pi knows**: each answer with how often it was used as a bar. Yellow is held back.\n- **Settled for all of api**: what pi asks no more in this project (#1568).\n- **Its other states** stand under the page on this card, never on it.',
        panels_of('WorkKnowledgeCalm'), 'What the page had on 28 December 2026.',

@@ -46,6 +46,7 @@ import { hasOwnLimit } from "./models-view.mjs";
 import { ANSWER_ID_RE } from "@edgehero/pi-dispatch/answerer";
 import { FOLLOW_UP_CAUSES, FOLLOW_UP_MODES, FOLLOW_UP_TRIES, FOLLOW_UP_TRIES_MAX } from "@edgehero/pi-dispatch/follow-up";
 import { formatMicros, parseUsdMicros } from "@edgehero/pi-dispatch/money";
+import { classMode } from "@edgehero/pi-dispatch/merge-grant";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { triggersFileText, writeTriggers } from "@edgehero/pi-dispatch/triggers-file";
 import { WATCH_BODY_MAX, WATCH_ID_RE, isHealthSource, watchFormatOf } from "@edgehero/pi-dispatch/watch-contract";
@@ -103,20 +104,43 @@ const grew = (before, after) => (num(after) !== null && (num(before) === null ||
 /** pi's thinking levels in order (`FORK_THINKING_LEVELS`), for whether a change of `run.thinkingLevel` raises it. */
 const THINKING_ORDER = FORK_THINKING_LEVELS;
 
+/** Whether the parts of a grant beside its classes and its second agent only got narrower: fewer paths, files or lines, and the rest as it was. */
+function grantNarrows(was, is) {
+  const apart = ({ paths: _paths, maxFiles: _files, maxLines: _lines, allowManifests: _manifests, ...others }) => others;
+  const less = (key) => num(is[key]) !== null && num(was[key]) !== null && num(is[key]) <= num(was[key]);
+  return same(apart(was), apart(is)) && added(was.paths, is.paths).length === 0 && less("maxFiles") && less("maxLines") && (is.allowManifests !== true || was.allowManifests === true);
+}
+
+/** What a change of a grant's second agent opens: without it nobody reads a change before it merges, and another one reads it differently. A lower limit opens nothing. */
+function reviewWidens(was, is) {
+  if (same(was, is) || !plain(was)) return null;
+  if (!plain(is)) return "Merging: no second agent reads a change before it merges.";
+  const parts = [
+    was.flow !== is.flow ? `with the skill ${is.flow} and no longer ${was.flow}` : null,
+    was.maxCostUsd !== undefined && (is.maxCostUsd === undefined || grew(was.maxCostUsd, is.maxCostUsd)) ? `up to ${is.maxCostUsd === undefined ? "this automation's own cap" : `$${is.maxCostUsd}`} each, which was $${was.maxCostUsd}` : null,
+    was.pool !== is.pool ? `on ${is.pool === undefined ? "the models of its work" : `a model from the pool ${is.pool}`}` : null,
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? null : `Merging: its second agent reads a change ${parts.join(", ")}.`;
+}
+
 /**
  * What an edit of a merge grant opens (issue #834), a sentence for each: what it covers now, where that changed; and what a class or the parts
  * of a change no longer keep back (issues #1315 and #1319). Null where it only narrows a switch, which merges less.
  */
 function mergeGrantWidens(was, is) {
   if (!plain(is) || same(is, was)) return null;
-  const rest = ({ classes: _classes, together: _together, ...grant }) => grant;
+  const rest = ({ classes: _classes, together: _together, review: _review, ...grant }) => grant;
   const sorted = (grant, cls) => (Array.isArray(grant?.classes?.[cls]) ? grant.classes[cls] : []);
   const low = added(sorted(was, "low"), sorted(is, "low"));
+  // A path off a low class that is in shadow is normal, which merges where that does: it is held back no longer.
+  const freed = was === null || classMode(was, "low") === "merge" || classMode(is, "normal") !== "merge" ? [] : added(sorted(is, "low"), sorted(was, "low")).filter((path) => !sorted(is, "person").includes(path));
   const person = was === null ? [] : added(sorted(is, "person"), sorted(was, "person"));
   const lines = [
-    was === null || !same(rest(was), rest(is)) ? `Merging: its grant covers ${Array.isArray(is.paths) ? is.paths.join(", ") : "its paths"}, at most ${is.maxFiles ?? "?"} files and ${is.maxLines ?? "?"} lines${is.allowManifests ? ", manifests and lockfiles included" : ""}.` : null,
+    was === null || (!same(rest(was), rest(is)) && !grantNarrows(rest(was), rest(is))) ? `Merging: its grant covers ${Array.isArray(is.paths) ? is.paths.join(", ") : "its paths"}, at most ${is.maxFiles ?? "?"} files and ${is.maxLines ?? "?"} lines${is.allowManifests ? ", manifests and lockfiles included" : ""}.` : null,
     low.length > 0 ? `Merging: a change of ${low.join(", ")} alone is low, which ${plain(is.review) ? "asks no second agent" : "has a record and a mode of its own"}.` : null,
+    freed.length > 0 ? `Merging: a change of ${freed.join(", ")} is no longer low, which is in shadow, and merges as the rest does.` : null,
     person.length > 0 ? `Merging: ${person.join(", ")} ${person.length === 1 ? "is" : "are"} no longer always a person's.` : null,
+    was === null ? null : reviewWidens(was.review, is.review),
     was?.together === true && is.together !== true ? "Merging: a part of a change across repositories merges without waiting for the others." : null,
   ].filter((line) => line !== null);
   return lines.length === 0 ? null : lines.join(" ");

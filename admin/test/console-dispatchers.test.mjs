@@ -179,7 +179,7 @@ test("a workflow stopped for a person is one Needs you item: on Home, the board,
   const parsed = parsePageQuery("automation", new URLSearchParams(""));
   const data = await loadPageData("automation", parsed.query, { dispatchers: review.service, now: () => NOW }, { role: "operator" });
   const list = String((await renderPage("automation", { query: parsed.query, session: { name: "ops", role: "operator" }, data: { ...data, snapshot: { ...(data.snapshot ?? {}), ...snapshot } } })).html);
-  assert.match(words(list), /! release-watch 1 needs you When a watch finds something/);
+  assert.match(words(list), /! release-watch needs you /);
 });
 
 test("a workflow dispatcher's numbers of today are a floor where its last 50 workflows were read and all changed today", async () => {

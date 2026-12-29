@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { readTriggers, readTriggersWithInstructions, readTriggersWithStalls, triggerDetailOf, readModelsEnv, readTriggerEditor, readTriggerSkew, configLocationsOf } from "../src/read-model.mjs";
 import { stateOf } from "../src/console/live.mjs";
+import { deploymentLimits } from "../src/console/panels/automation-edit.mjs";
 import { stallKey } from "@edgehero/pi-dispatch/scheduler-stall-guard";
 import { githubTriggerTransports } from "@edgehero/pi-dispatch/config";
 import { loadReceiverConfig } from "../../receiver/src/config.mjs";
@@ -240,6 +241,41 @@ test("manual console editor resolves endpoint presence and deployment defaults f
   assert.deepEqual(env, {}, "the original environment and grants are untouched");
   assert.doesNotMatch(JSON.stringify(got), /PRIVATE|untrusted\/grant|999/);
   assert.equal(got.forgeProblem, null);
+});
+
+test("the editor's read carries the limits every run has here, and none where the settings or the .env were not read whole (#1710)", () => {
+  const deploymentDir = tempDir("trigger-editor-limits-"), settingsFile = join(deploymentDir, "settings.json"), envFile = join(deploymentDir, ".env");
+  const read = () => readTriggerEditor({ deploymentDir, env: {}, paths: { settingsFile, triggersPath: join(deploymentDir, "triggers.json") } }).limits;
+  writeFileSync(envFile, "PI_JOB_IDLE_MINUTES=20\nPI_JOB_MAX_MINUTES=90\nPI_MAX_COST_USD=8.00\nPI_DAILY_CAP=200\n", { mode: 0o600 });
+  assert.deepEqual(read(), { idleMinutes: 20, stallMinutes: null, maxMinutes: 90, capUsd: "8.00", dayJobs: 200, dayTokens: null, dayUsd: null });
+  writeFileSync(settingsFile, JSON.stringify({ maxCostUsd: "3.00" }));
+  assert.equal(read().capUsd, "3.00", "the settings file stands over the .env, as the worker reads them");
+  writeFileSync(settingsFile, "{ not json");
+  assert.equal(read(), undefined);
+  writeFileSync(settingsFile, "{}");
+  writeFileSync(envFile, "PI_MAX_COST_USD=$(cat /srv/cap)\n", { mode: 0o600 });
+  assert.equal(read(), undefined, "a line the service reads differently is no limit anyone can say");
+  // What the worker refuses to start on is no amount, and never the same as none set.
+  for (const raw of ["0", "08", "0.0000001", "99999999999", "abc", ".5", "1e1"]) {
+    writeFileSync(envFile, `PI_MAX_COST_USD=${raw}\n`, { mode: 0o600 });
+    const editor = readTriggerEditor({ deploymentDir, env: {}, paths: { settingsFile, triggersPath: join(deploymentDir, "triggers.json") } });
+    assert.equal(editor.limits.capUsd, undefined, raw);
+    assert.equal(deploymentLimits({ data: { triggerEditor: editor } }).capKnown, false, raw);
+  }
+  writeFileSync(envFile, "PI_MAX_COST_USD=8.00\nPI_MAX_TURNS=80\n", { mode: 0o600 });
+  assert.equal(deploymentLimits({ data: { triggerEditor: { limits: read() } } }).capKnown, true);
+  writeFileSync(envFile, "PI_MAX_COST_USD=8.00\nPI_MAX_TURNS=abc\n", { mode: 0o600 });
+  assert.equal(read(), undefined, "turns that are no number are never the 30 of a deployment that sets none");
+  writeFileSync(settingsFile, JSON.stringify({ maxTurns: 12 }));
+  assert.equal(read().capUsd, "8.00", "the settings file's own turns stand over them");
+  writeFileSync(settingsFile, "{}");
+  writeFileSync(envFile, "PI_MAX_COST_USD=8.00\nPI_MAX_TURNS=80\n", { mode: 0o600 });
+  // The service runs the file's 8.00: this shell's 50.00 is never said in its place.
+  const beside = (env) => readTriggerEditor({ deploymentDir, env, paths: { settingsFile, triggersPath: join(deploymentDir, "triggers.json") } }).limits;
+  assert.deepEqual([beside({ PI_MAX_COST_USD: "50.00" }), beside({ PI_MAX_COST_USD: "8.00" })?.capUsd, beside({ PI_MODEL: "another" })?.capUsd], [undefined, "8.00", "8.00"]);
+  chmodSync(envFile, 0o666);
+  assert.equal(read(), undefined, "a file others can write says no limit");
+  chmodSync(envFile, 0o600);
 });
 
 test("the editor offers GitHub where a GitHub trigger written now would reach a job, by the receiver's own loaders (#879)", () => {

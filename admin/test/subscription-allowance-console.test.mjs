@@ -29,9 +29,9 @@ test("the trigger's page shows the allowance its file sets, read through the rea
   assert.equal(read.doesNotLoad, undefined, "the premise: the worker's loader takes this file");
   assert.equal(read.triggers.find((row) => row.index === 2).maxSubscriptionUsd, "12.50", "the display projection carries it as written");
   const operator = await triggerGetsPage({ entry, text });
-  // Issue #1359: the Edit tab's Limits part, list price a run on a plan; a viewer reads the tab as Settings, whose Every field holds it.
-  assert.match(operator, /<input class="wf-box wf-box--sm" type="text" name="maxSubscriptionUsd" aria-label="List price a run" value="12\.50"/);
+  // Issue #1710: the Edit tab's line A run, on a plan; a viewer reads its value and has no form.
+  assert.match(operator, /<input class="input" type="text" name="maxSubscriptionUsd" aria-label="List price a run" value="12\.50"/);
   const viewer = await triggerGetsPage({ entry, text, role: "viewer" });
   assert.doesNotMatch(viewer, /name="maxSubscriptionUsd"/, "a viewer has no form");
-  assert.match(viewer, /run\.maxSubscriptionUsd/);
+  assert.match(viewer, /A run, on a plan<\/span><b data-setting-value>\$12\.50 list price</);
 });

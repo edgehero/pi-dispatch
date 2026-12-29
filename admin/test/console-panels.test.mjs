@@ -1715,7 +1715,7 @@ test("an automation's Edit tab shows the reviewed fallback list in order and esc
   const s = { ...snapshot(), triggers: { triggers: [{ index: 0, type: "label", any: ["pi"], flow: "fix", fallbackModels: ["anthropic/first", "openai/second<"] }] } };
   const data = await loadPageData("trigger-edit", { index: 0 }, { now: () => NOW, env: {}, paths: {}, fleet: { snapshot: async () => s, parkedCount: async () => 0 }, triggerEditor: () => ({}) }, { role: "viewer" });
   const out = String((await renderPage("trigger-edit", { query: { index: 0 }, session: { name: "le", role: "viewer" }, data, theme: null })).html);
-  assert.match(out, /run\.fallbackModels(?:<[^>]+>|\s)+anthropic\/first, openai\/second&lt;/);
+  assert.match(out, /If it is rate limited(?:<[^>]+>|\s)+anthropic\/first(?:<[^>]+>|,|\s)+openai\/second&lt;/);
 });
 
 test("the run summary shows selected model and closed provider failure facts (#716)", async () => {

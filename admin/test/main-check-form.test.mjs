@@ -5,6 +5,7 @@ import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
 import { triggersFileText } from "@edgehero/pi-dispatch/triggers-file";
+import { lineOf } from "./helpers/edit-lines.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
@@ -173,12 +174,12 @@ test("the form stands on New automation and on its Edit tab, for a person who ma
   assert.match(fresh, /Fix frontend issues, on the label pi:frontend/);
   const own = await drawMainAutomation("trigger-edit");
   assert.match(form(own), /name="entryDigest" value="[0-9a-f]{64}"/);
-  assert.doesNotMatch(form(own), /name="maxCostUsd"/, "its limits have a part of their own there");
-  assert.match(own, /id="p-wae-limits"/);
-  assert.doesNotMatch(own, /id="p-wae-chain"/);
+  assert.doesNotMatch(form(own), /name="maxCostUsd"/, "its limits have lines of their own there");
+  assert.ok(lineOf(own, "paid") !== null);
+  assert.equal(lineOf(own, "review"), null);
   const checks = await drawMainAutomation("trigger-edit", { main: "checks" });
   assert.match(form(checks), /name="maxCostUsd"/);
-  assert.doesNotMatch(checks, /id="p-wae-limits"/, "nothing runs, so there is no run to limit");
+  assert.equal(lineOf(checks, "paid"), null, "nothing runs, so there is no run to limit");
   for (const page of [await drawNew({ query: "starts=merge", readOnly: true }), await drawMainAutomation("trigger-edit", { role: "viewer" })]) assert.ok(form(page) === "" && !page.includes(MAIN_FORM_WORDS.unread), "neither the form nor a word that it could not be read");
 });
 

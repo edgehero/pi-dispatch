@@ -194,7 +194,7 @@ test("/setup with no snapshot: the worker, egress, provider and forge steps are 
 
 test("/automation with no snapshot: the file's rules, and next start, machine and stalls not known (#1359)", async () => {
   const words = wordsOf(await TRIGGER_LIST_DRAW["automation-no-snapshot.operator"]());
-  assert.match(words, /The schedules could not be read Valkey did not answer: the next starts, the machines that serve them and what slipped are not known\. The rules are the file's\./);
+  assert.match(words, /Valkey did not answer: the next starts, the machines that serve them and what slipped are not known\. The rules are the file's\./);
   assert.match(words, /On the forge 1 On a schedule 1/, "the file's rules, counted");
   assert.match(words, /Where not known/);
   assert.match(words, /Next not known: the schedules could not be read/);
@@ -389,7 +389,7 @@ test("/automation with neither a snapshot nor file views: the schedulers are unr
   assert.deepEqual(got, { schedulersUnread: true }, "the list reader is told, so it does not wait on Valkey a second time");
   assert.equal(data.triggerList.schedulersUnread, true);
   const words = wordsOf((await renderPage("automation", { data, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
-  assert.match(words, /The schedules could not be read Valkey did not answer: the next starts, the machines that serve them and what slipped are not known\. The rules are the file's\./);
+  assert.match(words, /Valkey did not answer: the next starts, the machines that serve them and what slipped are not known\. The rules are the file's\./);
   assert.match(words, /The triggers file could not be read The rules on the forge, on a schedule and watching are not shown, and the counts say at least\./);
   assert.ok(!words.includes("none is published"), "a schedule nobody read is never said to have no next start");
   // The same without a list reader, and with file views that throw.
@@ -399,7 +399,7 @@ test("/automation with neither a snapshot nor file views: the schedulers are unr
   assert.equal(read.triggerList.schedulersUnread, false);
   const readWords = wordsOf((await renderPage("automation", { data: read, query: { kind: "all" }, session: { name: "ops", role: "operator" } })).html);
   assert.match(readWords, /Next none is published: its machine's doctor says why/);
-  assert.ok(!readWords.includes("The schedules could not be read"));
+  assert.ok(!readWords.includes("what slipped are not known"));
 });
 
 test("/automation: a triggers file that does not exist holds no rules, counted 0; one that nobody could read could not be read, and one that was read and is refused does not load (#1359)", async () => {
@@ -415,7 +415,6 @@ test("/automation: a triggers file that does not exist holds no rules, counted 0
   assert.notEqual(absent.stats, null);
   const absentWords = await page({ missing: true });
   assert.ok(absentWords.includes("Nothing starts on its own") && !["could not be read", "does not load", NOT_AVAILABLE].some((line) => absentWords.includes(line)));
-  assert.match(absentWords, /All 0 /);
   for (const [unread, said, other] of [[{ unreadable: "EACCES" }, "could not be read", "does not load"], [{ unreadable: true }, "could not be read", "does not load"], [undefined, "could not be read", "does not load"], [null, "could not be read", "does not load"], [{ invalid: "not JSON" }, "does not load", "could not be read"]]) {
     const model = list(unread);
     assert.equal(model.counts.all, null, JSON.stringify(unread));
@@ -456,7 +455,7 @@ test("quiet windows: a pause-windows file that does not exist holds none; one th
   for (const unread of [{ unreadable: "EACCES" }, { unreadable: true }, { invalid: "bad zone" }, undefined, null]) {
     const model = list(unread);
     assert.deepEqual([model.week.quietUnknown, model.problems.includes("Quiet windows could not be read; bands are unknown.")], [true, true], JSON.stringify(unread));
-    assert.ok((await page(unread)).includes("The quiet hours could not be read The week draws no quiet lane and says so: no lane does not mean no window."), JSON.stringify(unread));
+    assert.ok((await page(unread)).includes("The quiet hours could not be read, so none is drawn here and some may hold."), JSON.stringify(unread));
   }
 });
 

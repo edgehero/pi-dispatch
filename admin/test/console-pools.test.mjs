@@ -127,7 +127,7 @@ test("pi's copy for one automation leaves the model out that does worse there, a
 });
 
 /** An automation's Edit tab with the file it was drawn from. */
-async function edit(run, query = "") { let file; const page = await drawPoolAutomation({ query, file: { run }, sawFile: (doc) => { file = structuredClone(doc); } })("trigger-edit"); return { page, file, at: Number(/name="index" value="(\d+)"/.exec(panel(page, "p-wae-pool"))?.[1]) }; }
+async function edit(run, query = "") { let file; const page = await drawPoolAutomation({ query, file: { run }, sawFile: (doc) => { file = structuredClone(doc); } })("trigger-edit"); return { page, file, at: Number(/name="index" value="(\d+)"/.exec(page.slice(page.indexOf("<main")))?.[1]) }; }
 const NAMED = { strategy: "random", pool: "strong" };
 
 test("an automation picks a shared pool with its limits in the same write", async () => {
@@ -174,12 +174,12 @@ test("a review's price changed on Edit keeps the pool it draws from", async () =
   assert.match(open, /up to what the deployment allows each/);
   assert.doesNotMatch(await ask(bare, { flow: "review", maxCostUsd: "0.75", pool: "strong" }), /auth-route-unbounded/);
   assert.doesNotMatch(await ask(file, { flow: "review", pool: "strong" }), /auth-route-unbounded/, "the automation's own limit counts for it");
-  assert.match(cardText(page), /the skill review, on a model from Reviewers, \$0\.50 at most/);
+  assert.match(cardText(page), /Review after it Reviewers, \$0\.50/);
 });
 
 test("an automation shares the pool it has by a name, and draws from it by that name", async () => {
   const own = { strategy: "random", candidates: [SOL, QWEN], weights: { [SOL]: 3 } };
-  const { page, file, at } = await edit({ provider: undefined, model: undefined, modelSelection: own, models: [SOL, QWEN], maxCostUsd: "2.00" });
+  const { page, file, at } = await edit({ provider: undefined, model: undefined, modelSelection: own, models: [SOL, QWEN], maxCostUsd: "2.00" }, "pick=own");
   const b = browser(page, "p-wae-pool"), form = b.forms.find((f) => f.querySelector('[name="op"]').value === "share");
   b.type(form.querySelector('[name="name"]'), "pair");
   const { after } = await applied(world(file), b.send(form));
@@ -197,16 +197,29 @@ test("a shared pool is never changed from an automation without saying who else 
   const doc = await POOLS_DRAW["automation-pool-shared.operator"]();
   assert.match(said(doc, "p-wae-pool"), /Strong is shared\./);
   assert.match(panel(doc, "p-wae-pool"), /href="\/spend\/models\/pool\?name=strong[^"]*change=weights/);
+  // The tab itself offers no change of it: its pool leads to its own page.
+  const tab = panel(await POOLS_DRAW["automation-edit-draws.operator"](), "p-waec-model");
+  assert.match(tab, /<a class="ew-p" href="\/spend\/models\/pool\?name=strong[^"]*"><b>Strong<\/b>/);
+  assert.ok(!tab.includes('data-action="model-pool-edit"'));
 });
 
-test("the Runs form says nothing of a model while a shared pool stands: a prompt changed there keeps the pool", async () => {
+test("the review of a merge grant keeps the choice of its pool on Edit, since Merging has none", async () => {
+  const line = panel(await POOLS_DRAW["automation-edit-draws.operator"](), "p-waec-does");
+  const form = line.match(/<form class="act wae-own" data-action="model-pool-edit".*?<\/form>/s)?.[0] ?? "";
+  assert.match(form, /name="part" value="review"/);
+  assert.match(form, /<option value="null">As the work does<\/option>/);
+  assert.match(form, /<option value="&quot;reviewers&quot;" selected>Reviewers<\/option>/);
+  assert.match(line, /Its merge grant's review is this one/);
+});
+
+test("the one form says nothing of a model while a shared pool stands: a prompt changed there keeps the pool", async () => {
   const { page } = await edit({ provider: undefined, model: undefined, models: undefined, modelSelection: NAMED, maxCostUsd: "2.00" });
-  const w = runConsoleScript(CONSOLE_SCRIPT, page), form = [...w.document.querySelectorAll('form[data-action="trigger-environment-edit"]')].find((f) => f.querySelector("[data-gets-mode]"));
-  const turns = form.querySelector('[name="maxTurns"]') ?? form.querySelector('[name="instructions"]');
-  turns.value = turns.getAttribute("name") === "maxTurns" ? "41" : "Keep it small.";
+  const w = runConsoleScript(CONSOLE_SCRIPT, page), form = w.document.getElementById("wae-edit"), turns = w.document.querySelector('[name="maxTurns"]');
+  turns.value = "41";
   turns.dispatchEvent(new Event("input", { bubbles: true }));
   w.submit(form);
   const body = w.fetch.calls.at(-1).body;
+  assert.equal(body.maxTurns, 41);
   for (const key of ["provider", "model", "models", "fallbackModels", "modelSelection"]) assert.ok(!Object.hasOwn(body, key), `${key} is not sent`);
 });
 
@@ -265,7 +278,7 @@ test("what an agent reads of an automation, a job in line and a run keeps the po
  * `named` tells the name from the models itself, `carries` copies the field or asks only whether it is there.
  */
 const READERS = {
-  resolved: ["applies-view", "console/panels/automation", "console/panels/automation-edit", "console/panels/automation-fields", "console/panels/automation-page", "console/panels/automation-pool", "console/panels/pool", "console/panels/pools", "dashboard", "insights-assembly", "login-reach", "model-comparison", "model-role-plans", "models-view", "render", "run-fork", "trigger-environment-plans", "trigger-gets-view", "trigger-list", "trigger-machines-view"],
+  resolved: ["applies-view", "console/panels/automation", "console/panels/automation-calm", "console/panels/automation-edit-calm", "console/panels/automation-page", "console/panels/automation-pool", "console/panels/automations-calm", "console/panels/pool", "console/panels/pools", "dashboard", "insights-assembly", "login-reach", "model-comparison", "model-role-plans", "models-view", "render", "run-fork", "trigger-environment-plans", "trigger-gets-view", "trigger-list", "trigger-machines-view"],
   named: ["agent-read", "console/actions", "console/new-task-actions", "console/pool-named", "file-forms", "model-pool-plans", "pool-names", "provider-inventory", "read-model"],
   carries: ["console/script", "job-actions", "new-task-view", "trigger-edit-core", "trigger-fire", "write-plans"],
 };

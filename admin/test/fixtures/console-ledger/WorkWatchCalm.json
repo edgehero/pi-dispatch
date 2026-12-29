@@ -838,9 +838,9 @@
       ],
       "shows": [
         "<h1>Watch</h1>",
-        "aria-current=\"page\">Watch</a>"
+        "aria-current=\"page\">Watch</span>"
       ],
-      "reason": "the section's views (All, Triggers, Watch, Dispatchers, Residents, Starters) stay under the head until the Automations list (row 1 of #1359) sets them"
+      "reason": "its way back stands over the title; Automations leads here from The rest of it"
     },
     {
       "el": "Only a person changes a rule, a source or a board",

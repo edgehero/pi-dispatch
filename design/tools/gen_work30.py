@@ -36,7 +36,9 @@ def fields_without_a_line():
 
 missing = fields_without_a_line()
 assert not missing, f"docs/triggers.md names settings that no line of WorkAutomationEditCalm has: {missing}. Give each a line and add it to FIELDS."
-PC = "**Planned (#1675).** Not built. It takes the place of the Edit tab of WorkAutomationEdit once it is, on the same address. New automation, and each part once it is opened, stay as that card has them."
+PC = ("**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>/edit`. It took the place of the card of #1359. "
+      "Where the console differs: Pause until, and quiet hours for one automation, wait for #1693; a setting that only a person sets keeps its own Preview on its line, since it is a change of its own; "
+      "The memory its runs used is said, and not drawn as a bar. A plan's extra credit is still used only where an automation says so, after every plan in the list, until #1751 is built.")
 NQ = "**Planned (#1693).** Not built, but for the windows that Settings has today."
 BOTH = [(WORKDAYS, 20, 4), (WEEKEND, 0, 6)]
 
@@ -142,13 +144,13 @@ README30 = {
                                  "- **What it may spend**: dollars, a plan's own limit and its extra credit, turns, and time.\n"
                                  "- **When it needs you**: whether it may ask, who looks first, how long its sandbox waits paused, and what a raise takes.\n"
                                  "- **Its models**, **What its jobs get** and **Where it runs** have the rest. Its pool opens as WorkPoolPick has it.\n"
-                                 "- **A line opens in place** and shows its fields, as WorkAutomationEdit draws them. Drawn here are the ones no card had: memory and CPUs, how long a run takes, a plan's extra credit, and a lock with giving it back.\n"
+                                 "- **A line opens in place** and shows its fields. Drawn here are the ones no card had before: memory and CPUs, how long a run takes, a plan's extra credit, and a lock with giving it back.\n"
                                  "- **The chips** show all, the ones set here, or the ones that come from elsewhere. **Find a setting** looks in the names, the values and the field's name in the file.\n"
                                  "- **A change is not saved by itself.** The bar at the foot counts what changed, with the old and the new value, and Preview the change. Then it is as today: the change in words, Confirm, Undo.\n"
                                  "- **Another kind** has its own lines too, under Other kinds: a schedule its hours, its folder and Only while a target is off; after a merge its paths, its proof and what fixes main; a pull request whose review counts.\n\n"
                                  "**Which line has which field.**\n\n" + TABLE + "\nOther kinds: " + ", ".join(f"`run.{f}`" for f in sorted(OTHER - {"kind", "mode", "issue", "queryLogs"})) + ". The generator fails when `docs/triggers.md` names a field that no line has.",
                                  ["p-waec-when", "p-waec-does", "p-waec-spend", "p-waec-asks", "p-waec-gets", "p-waec-model", "p-waec-where", "p-waec-bar", "p-waec-room", "p-waec-credit", "p-waec-time", "p-waec-lock", "p-waec-kinds", "p-waec-states"],
-                                 "What the Edit tab has today, each value with where it comes from; the pause windows that hold this automation (#1693); its runs of this week; the memory its runs used in 30 days.",
+                                 "The triggers file, each value with where it comes from (#1359); the pause windows that hold this automation (#1693); its runs of this week; the memory its runs used in 30 days.",
                                  "The owner on 28 Dec: some automation features are missing. They were there, behind seven lines that open and two folded tables of 45 fields, and some had no place in any drawing. A person can't look for a setting that he doesn't know. So each has a line, and grey says what holds without him.\n\nIt stays inside the bounds of a calm page (design/system/README.md), which check.py measures.", PC),
     "WorkQuietHours": rd("When something may run: its quiet hours, a pause until a time, and its runs, wherever that stands.",
                          "- **The week** is drawn once and used everywhere: a row for each day, its width is 24 hours. Blue is open, grey is quiet, strong grey is a pause. Its runs stand on it as dots, a start to come as a ring, and a start that has to wait has a dashed ring where it was. The blue line is now.\n"

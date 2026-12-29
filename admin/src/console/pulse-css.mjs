@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "3af76bb1c69cbca862420697b766271f8034341d718b2c3170eeed34f4f6b601";
+export const PULSE_CSS_SHA256 = "175f967ffd28b4c16c020aed650772b892600df2df93329760f26ec0f1e30ee1";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1032,7 +1032,7 @@ tr.tk--asked { outline-offset: 2px; }
   .wf-dlg__f > .muted { flex-basis: 100%; }
 }
 
-/* ============ a skill's declared steps (WorkSkillsCalm, WorkAutomation, #1355) ============ */
+/* ============ a skill's declared steps (WorkSkillsCalm, WorkAutomationCalm, #1355) ============ */
 /* Moved from the Work cards' page style, so the console can paste them: a project's skills, one skill's frontmatter with its
    steps marked, and the steps inside a box of an automation's chain. */
 .sk-sel td { background: var(--running-tint); }
@@ -1059,7 +1059,7 @@ tr.tk--asked { outline-offset: 2px; }
 .ins__t small { display: block; color: var(--ink-muted); font-size: 12px; line-height: 16px; }
 .ins__t small code { color: var(--ink); font-size: 11.5px; }
 
-/* ============ an automation's follow-ups (WorkAutomation, WorkAutomationEdit, WorkProjectSettings, #1309) ============ */
+/* ============ an automation's follow-ups (WorkAutomationCalm, WorkAutomationEditCalm, WorkProjectSettings, #1309) ============ */
 .wf-set { display: grid; gap: 14px; align-content: start; min-width: 0; }  /* settings with their line above and their note under them, and a form of them with its button */
 .wf-set > .act { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
 .wf-set > .act > .btn { justify-self: start; }
@@ -1073,7 +1073,7 @@ input.wf-box::placeholder { color: var(--ink-muted); font-weight: 600; opacity: 
 button.wf-sw { padding: 0; border: 0; cursor: pointer; }
 button.wf-sw[disabled] { cursor: default; }
 
-/* ============ an automation's pages and an always-on automation's (WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, #1359) ============ */
+/* ============ an automation's pages and an always-on automation's (WorkAutomationCalm, WorkAutomationHistoryCalm, WorkAutomationEditCalm, WorkResident, WorkResidentEdit, #1359) ============ */
 /* Moved from the Work cards' page style (#1352), so the console can paste them, with what the five pages needed beside it. */
 /* what applies to its jobs: the rows in groups, in the order the worker checks them, and the first row that holds one now */
 .wt--groups :is(td, th) { padding: 5px 10px 5px 0; border-top: 0; vertical-align: top; }  /* lines only between groups (#1325) */
@@ -1238,45 +1238,12 @@ input.cst-n { width: 76px; }
 .stt .fnd { margin-top: 8px; }
 .tk .wf-fold summary > span { min-width: min-content; overflow-wrap: break-word; }  /* on a lane's card a fold's count keeps its words whole beside a long title */
 
-/* ============ the Automations pages (WorkAutomations, WorkEventCheckCalm, WorkFlowsMapCalm, WorkWatchCalm, #1359) ============ */
+/* ============ the Automations pages (WorkAutomationsCalm, WorkEventCheckCalm, WorkFlowsMapCalm, WorkWatchCalm, #1359) ============ */
 /* Moved from the Work cards' page style (#1352), so the console can paste them, and grown by what those pages carry over:
    the list, the week and the day as lanes, the starters, a form's fields, the map of skills and a watch's board. */
-.wf-autog { display: grid; gap: 8px; }
-.wf-autog + .wf-autog { margin-top: 12px; }
-.wf-autog__h { display: flex; align-items: baseline; gap: 10px; }
-.wf-autog__h > span { margin-left: auto; font-size: 12.5px; }
-.wf-autos { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-/* a row: what waits, its name and sentence, its last start, its state, and the arrow that opens the rest under them */
-.wf-auto { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 68px 24px; gap: 0 12px; align-items: start; padding: 10px 12px; border-radius: 14px; background: var(--surface-2); }
-.wf-fold .wf-auto { background: var(--surface); }
-.wf-fold .wf-auto__b { background: var(--surface-2); }
-.wf-auto > .mk { margin-top: 1px; }
-.wf-auto__m { display: grid; gap: 1px; min-width: 0; }
-.wf-auto__m p { color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.wf-auto__m p b { color: var(--ink); }
-.wf-auto__n { min-width: 0; overflow-wrap: anywhere; color: var(--ink); font-size: 14.5px; line-height: 20px; font-weight: 700; text-decoration: none; }
-.wf-auto__n:hover { text-decoration: underline; }
-.wf-auto__m .badge { height: 20px; text-decoration: none; }
-.wf-auto__s { color: var(--ink-muted); font-size: 12.5px; line-height: 20px; font-weight: 600; white-space: nowrap; }
-.wf-auto__x { display: grid; justify-items: center; gap: 2px; color: var(--tone-ink, var(--ink-muted)); text-align: center; }
-.wf-auto__x small { color: var(--ink-muted); font-size: 11.5px; line-height: 14px; font-weight: 650; }
-.wf-auto__d { grid-column: 1 / -1; min-width: 0; }
-.wf-auto__d > summary { position: absolute; top: 10px; right: 8px; display: grid; place-items: center; width: 32px; height: 38px; border-radius: 10px; color: var(--ink-muted); list-style: none; cursor: pointer; }
-.wf-auto__d > summary::-webkit-details-marker { display: none; }
-.wf-auto__d > summary:hover { color: var(--ink); background: var(--surface-3); }
-.wf-auto__d[open] > summary .ic { transform: rotate(90deg); }
-.wf-auto__b { display: grid; gap: 12px; margin: 10px 0 2px; padding: 14px; border-radius: 12px; background: var(--surface); }
-.wf-auto__a { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.wf-auto__a li { display: flex; gap: 8px; align-items: flex-start; }
-.wf-auto__a li .ic { flex: none; margin-top: 1px; }
-.wf-auto__a b { color: var(--ink); }
-.wf-auto__b > .wf-sys__l .ic { margin-right: 4px; vertical-align: -3px; }
-.wf-auto--off .wf-auto__n, .wf-auto--spent .wf-auto__n, .wf-auto--off .wf-auto__m p b { color: var(--ink-muted); }
-.wf-auto--spent .wf-auto__m p { text-decoration: line-through; }
 .wf-autos__more { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; }
 .wf-autos__more li { display: flex; gap: 4px 10px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
 .wf-autos__more li > .muted { margin-left: auto; font-size: 12px; }
-.wf-autos__more .wf-auto__n { font-size: 13px; line-height: 18px; }
 .wf-autos__more .code { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .wf-tools__f > .seg b { font-weight: 650; }
 
@@ -1298,9 +1265,6 @@ input.cst-n { width: 76px; }
 .wf-tpl--row .wf-tpl__c { margin-top: 2px; color: var(--ink); }
 .wf-tpl .wf-props { margin: 8px 0 4px; }
 .wf-tpl .tk__acts { margin-top: 6px; }
-.wf-applied { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; background: var(--running-tint); color: var(--ink); font-size: 13.5px; line-height: 19px; }
-.wf-applied > span { flex: 1 1 200px; }
-.wf-applied > .ic { flex: none; color: var(--running-ink); }
 .as-in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: 16px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .as-in textarea { border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; resize: none; outline: none; }
 .as-foot { color: var(--ink-faint); font-size: 12px; line-height: 16px; }
@@ -1441,12 +1405,6 @@ input.cst-n { width: 76px; }
 .wwb__ax { display: flex; justify-content: space-between; color: var(--ink-muted); font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; }
 @media (max-width: 1180px) { .wf-fields--3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wf-two, .wf-two--wide, .wf-tpls--3 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) {
-  .wf-auto { grid-template-columns: 18px minmax(0, 1fr) 52px 24px; gap: 0 8px; }
-  .wf-auto__s { display: none; }  /* on a phone its last start waits with the rest, and its sentence has the whole width */
-  .wf-auto__m { display: contents; }
-  .wf-auto > .mk, .wf-auto__m > .tk__top, .wf-auto__x { grid-row: 1; }
-  .wf-auto__m > p { grid-column: 2 / -1; grid-row: 2; }
-  .wf-auto__d > summary { height: 28px; }
   .wf-tpls, .wf-fields, .wwb, .fmap-key, .wf-meet__all, .wf-meet li > span:not(.mk) { grid-template-columns: minmax(0, 1fr); }
   .wf-meet li { grid-template-columns: 18px minmax(0, 1fr); }
   .wf-meet li > .link { grid-column: 2; }
@@ -3248,5 +3206,196 @@ a.pn__n:hover { text-decoration: underline; }
   #p-wecc-then { order: 2; }
   #p-wecc-never { order: 3; }
   #p-wecc-others { order: 4; }
+}
+/* What pi may merge: a line a class, with its newest ten as marks. */
+.mrg { margin: 0; padding: 0; list-style: none; }
+.mrg li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 160px; gap: 24px; align-items: center; padding: 16px 0; }
+.mrg li:first-child { padding-top: 2px; }
+.mrg li + li { border-top: 1px solid var(--line); }
+.mrg-n b, .mrg-s b { display: block; font-size: 15px; line-height: 21px; }
+.mrg small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.mrg--ok .mrg-s b { color: var(--ok); }
+.mrg-b { justify-self: end; }
+.mrd { display: flex; gap: 5px; margin: 7px 0 5px; }
+.mrd i { width: 22px; height: 10px; border-radius: 4px; }
+.mrd-ok { background: var(--ok); }
+.mrd-no { background: var(--failed); }
+.mrd-to { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+.mrg-d.mrg-d a { grid-template-columns: 26px minmax(0, 1fr) auto; }
+.mrf { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
+.mrf span { padding: 5px 12px; border-radius: 999px; background: var(--surface-2); font-size: 14px; line-height: 20px; }
+@media (max-width: 760px) {
+  .mrg li { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mrg-b { justify-self: start; }
+}
+/* What became of an automation's runs, as one bar (issue #1710, from gen_work33) */
+.bc { display: flex; gap: 6px; }
+.bc a { display: grid; grid-template-columns: auto 1fr; gap: 8px 7px; align-items: baseline; min-width: 92px; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
+.bc svg { grid-column: 1 / -1; display: block; }
+.bc b { font-size: 20px; line-height: 24px; }
+.bc span { color: var(--ink-muted); }
+.bc--ok { flex: 24; }
+.bc--you { flex: 3; }
+.bc--bad { flex: 3; }
+.bc--no { flex: 3; }
+.bc--run { flex: 3; }
+.bc--ok rect { fill: var(--ok); }
+.bc--you rect { fill: var(--parked); }
+.bc--bad rect { fill: var(--failed); }
+.bc--run rect { fill: var(--running); }
+.bc--no rect { fill: color-mix(in srgb, var(--ink) 22%, var(--surface)); }
+.bc .bc-1 { flex: 1; }  /* a part as wide as its share, in twelfths */
+.bc .bc-2 { flex: 2; }
+.bc .bc-3 { flex: 3; }
+.bc .bc-4 { flex: 4; }
+.bc .bc-5 { flex: 5; }
+.bc .bc-6 { flex: 6; }
+.bc .bc-7 { flex: 7; }
+.bc .bc-8 { flex: 8; }
+.bc .bc-9 { flex: 9; }
+.bc .bc-10 { flex: 10; }
+.bc .bc-11 { flex: 11; }
+.bc .bc-12 { flex: 12; }
+.rn-p { margin: 12px 0 0; color: var(--ink-muted); font-size: 14px; }
+.wf-card__h .rn-p { margin: 0; }
+.rn-p b { color: var(--ink); }
+@media (max-width: 760px) {
+  .bc { flex-wrap: wrap; }
+  .bc a { min-width: 0; flex: 1 1 28%; }
+  .bc .bc--ok { flex: 1 1 100%; }
+}
+/* issue #1710: Automations, one list with its pools and its week */
+#p-wac-list .flt--in { margin-bottom: 8px; }
+.flt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; }
+#p-wac-list .flt .chip:not(.chip--on) { background: var(--surface); }
+.au { display: grid; margin: 0; padding: 0; list-style: none; }
+.au .au-p { gap: 6px; font-size: 13.5px; line-height: 18px; }
+.au-p b { font-weight: 600; }
+.au-p small { font-size: 12.5px; line-height: 16px; }
+.au > li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 76px 170px 104px; gap: 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.au > li:first-child { border-top: 0; }
+.au > li > a, .au-o > summary { display: grid; color: var(--ink); font-size: 14.5px; line-height: 20px; text-decoration: none; }
+.au small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.au .wf-ptag { justify-self: start; }
+.wf-swb { display: inline-flex; padding: 0; border: 0; background: none; cursor: pointer; }
+.dt { display: inline-flex; gap: 5px; justify-content: flex-end; }
+.dt i { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); }
+.dt--you.dt--you { background: var(--parked); }
+.dt--bad.dt--bad { background: var(--failed); border-radius: 2px; }
+.dt--no.dt--no { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.pw { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pw li { display: grid; grid-template-columns: minmax(0, 1fr) repeat(7, 30px); gap: 6px; align-items: center; justify-items: center; font-size: 14px; line-height: 20px; }
+.pw li > span { justify-self: start; font-weight: 600; }
+.pw small { color: var(--ink-muted); font-size: 12px; }
+.pw i { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; }
+.pw--r { background: var(--ok); }
+.pw--w { box-shadow: inset 0 0 0 2px var(--running); }
+.pw--x { color: var(--failed-ink); background: var(--failed-tint); }
+.pw__q { color: var(--ink-muted); }
+.pw__q > span { font-weight: 500 !important; }
+.pw--n { width: 5px !important; height: 5px !important; background: var(--line); }
+.sayit { display: grid; gap: 10px; justify-items: start; }
+.sayit input { box-sizing: border-box; width: 100%; padding: 13px 16px; border: 1.5px solid var(--ink-faint); border-radius: 14px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 14.5px; }
+@media (max-width: 760px) {
+  .flt .seg { width: 100%; box-sizing: border-box; }
+  .flt .seg button { flex: 1 1 auto; padding: 0 6px; font-size: 12.5px; }
+  .pw { gap: 6px; }
+  #p-wac-list .au > li { padding-block: 7px; }
+  .au > li { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 8px 14px; }
+  .au .au-p { grid-column: 2 / -1; grid-template-columns: auto 72px auto; gap: 8px; align-items: center; justify-content: start; }
+  .au .dt { display: none; }
+  .pw li { grid-template-columns: minmax(0, 1fr) repeat(7, 22px); gap: 4px; }
+}
+/* issue #1710: a week as seven small bars of 24 hours (hours.py) */
+.hr-o { fill: color-mix(in srgb, var(--running) 30%, var(--surface)); }
+.hr-q { fill: color-mix(in srgb, var(--ink) 20%, var(--surface)); }
+.hr-l { display: block; }
+.pw .hr-l { width: 26px; }
+@media (max-width: 760px) {
+  .pw .hr-l { width: 22px; }
+}
+/* issue #1710: the arrow of a line that opens something, on a list of automations */
+.au > li > a, .au-o > summary { position: relative; }
+.au.au > li > a, .au.au .au-o > summary { padding-right: 24px; }
+.au > li > a::after, .au-o > summary::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+/* issue #1710: What they draw from, on a phone */
+@media (max-width: 760px) {
+  #p-wac-pools .pl a { padding-block: 9px; }
+  #p-wac-pools .pl__m small { display: none; }
+}
+/* One automation (issue #1710): its models with what each merged, its weeks, its hours and its steps */
+.mr__h { display: grid; align-items: center; gap: 18px; color: var(--ink); text-decoration: none; }
+.mr--5 a, .mr--5 .mr__h { grid-template-columns: 20px minmax(0, 1.2fr) 130px minmax(0, 1.4fr) 120px; }
+.mr__h { margin: 0 0 2px; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
+.mr__c { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 12px; align-items: center; }
+.mr--3 .mr__c { grid-template-columns: minmax(0, 1fr) 88px; }
+.mr__c b { font-size: 14px; }
+.mr__p { text-align: right; }
+.mr__h span:last-child { text-align: right; }
+.mb__d { fill: var(--ok); }
+.mb__d--no { fill: none; stroke: var(--line-strong); stroke-width: 1.5; }
+@media (max-width: 760px) {
+  .mr__h { display: none; }
+  .mr--5 a { grid-template-columns: 20px minmax(0, 1fr) auto; gap: 3px 10px; }
+  .mr--5 .mr__d { grid-column: 3; grid-row: 2; }
+  .mr--5 .mr__d b + small { display: none; }
+  .mr--5 a { padding: 8px 0; }
+  .mr--3 .mr__c--out.mr__c--out { grid-template-columns: auto; justify-content: end; }
+  .mr--3 .mr__c--out .mb { display: none; }
+  .mr--5 .mr__c { grid-column: 2; grid-row: 2; grid-template-columns: auto auto; justify-content: start; gap: 6px; }
+  .mr--5 .mr__c .mb { display: none; }
+  .mr--5 .mr__c::before { content: attr(data-l); color: var(--ink-muted); font-size: 12.5px; }
+  .mr__p { grid-row: 1; grid-column: 3; }
+  .mr__c b small { display: inline; margin-left: 5px; }
+}
+/* One automation (issue #1710): its weeks */
+.wkb { display: block; width: 100%; max-width: 300px; height: auto; }
+.wkb rect { fill: var(--ok); }
+.wkb text { font-size: 9px; font-weight: 700; fill: var(--ink); }
+.wkb .d { font-weight: 500; fill: var(--ink-muted); }
+/* When it may run: a week of hours (issue #1710) */
+.hr ul { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.hr li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 10px; align-items: center; }
+.hr b { color: var(--ink-muted); font-size: 12.5px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.hr-on b { color: var(--ink); font-weight: 750; }
+.hr svg { display: block; width: 100%; overflow: visible; }
+.hr-a > span { display: flex; justify-content: space-between; }
+.hr-a small { width: 0; color: var(--ink-muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.hr-a small:nth-child(n + 2) { text-indent: -14px; }
+.hr-a small:last-child { text-indent: -34px; }
+.hr-p { fill: color-mix(in srgb, var(--ink) 62%, var(--surface)); }
+.hr-new { fill: none; stroke: var(--ink); stroke-width: 2; }
+.hr-g { stroke: var(--surface); stroke-width: 1.5; }
+.hr-now { stroke: var(--running); stroke-width: 2.5; }
+.hr-u { fill: none; stroke: var(--ink-faint); stroke-dasharray: 4 4; }
+.hr-m { stroke: var(--surface); stroke-width: 1.5; }
+.hr-m--ok { fill: var(--ok); }
+.hr-m--bad { fill: var(--failed); }
+.hr-m--you { fill: var(--parked); }
+.hr-m--now { fill: var(--running); }
+.hr-m--no { fill: var(--ink-faint); }
+.hr-m--plan { fill: var(--surface); stroke: var(--running); stroke-width: 2; }
+.hr-m--was { stroke-dasharray: 2 2; fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.hr-k { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 0 0; padding-left: 62px; color: var(--ink-muted); font-size: 12.5px; line-height: 18px; }
+.hr-k span { display: inline-flex; align-items: center; gap: 6px; }
+.hr-i { width: 18px; height: 11px; border-radius: 3px; background: color-mix(in srgb, var(--running) 30%, var(--surface)); }
+.hr-i--q { background: color-mix(in srgb, var(--ink) 20%, var(--surface)); }
+.hr-i--p { background: color-mix(in srgb, var(--ink) 62%, var(--surface)); }
+.hr-i--u { background: none; box-shadow: inset 0 0 0 1px var(--ink-faint); }
+.hr-i--new { background: none; box-shadow: inset 0 0 0 2px var(--ink); }
+.hr-d { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); }
+.hr-d--bad { border-radius: 2px; background: var(--failed); }
+.hr-d--you { background: var(--parked); }
+.hr-d--now { background: var(--running); }
+.hr-d--no { background: var(--ink-faint); }
+.hr-d--plan { background: none; box-shadow: inset 0 0 0 2px var(--running); }
+.wh { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: start; }
+@media (max-width: 760px) {
+  .wh { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .hr ul { gap: 1px; }
+  .hr svg { height: 18px; }
+  .hr li { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; }
+  .hr-k { padding-left: 0; }
+  .pw .hr-l { width: 22px; }
 }
 `;

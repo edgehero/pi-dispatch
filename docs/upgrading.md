@@ -769,7 +769,7 @@ the console's alone: they change nothing in what is stored, and rolling the cons
 - **A project's Settings** has its health targets as forms, the name people read, what its network lists allow and block with what its
   jobs were refused, and the runs and triggers of the last 24 hours. What it spent and its newest runs are on its Overview.
 - **Knowledge** and **Views** are new pages of a project ([What a project knows](knowledge.md), [A project's views](project-views.md)). An
-  automation's Edit tab has the four settings that belong to them, under *What it knows and proposes*.
+  automation's Edit tab has the four settings that belong to them, under *What its project knows* and *May propose*.
 - **A machine's page lists its health probes**, with a change on the console's own machine. A probe changed there is a line in that
   machine's `.env`: restart its worker to use it.
 

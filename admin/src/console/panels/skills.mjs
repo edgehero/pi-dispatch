@@ -369,7 +369,7 @@ export function skillOpened(view) {
 /** How many places one trigger's page draws its skill's steps for; the rest are counted, and each project's Skills page has them. */
 export const TRIGGER_STEPS_PLACES = 5;
 
-/** The steps of one place's skill, as the WorkAutomation card opens Build to them (issue #1359, `automationChain`). */
+/** The steps of one place's skill, as the WorkAutomation card opens Build to them (issue #1359, `chainBody`). */
 function insideHtml(view, row, projects) {
   const { place, skill, hosts } = row;
   const project = projects[place.id] ?? null;
@@ -383,7 +383,7 @@ function insideHtml(view, row, projects) {
 
 /**
  * What a trigger's skill declares in each place its jobs run (issue #1355), with the file and the commit, before any run: since
- * issue #1359 the WorkAutomation card's Inside Build, folded in an automation's chain (`automationChain`). Where the skill
+ * issue #1359 the WorkAutomation card's Inside Build, folded in an automation's chain (`chainBody`). Where the skill
  * declares none, does not read or is not found, that place says so in a line. `{ flow, steps, skill, body }`, `steps` the count
  * of the first place's steps where one declares them, or null for an agent's page, which draws none.
  */

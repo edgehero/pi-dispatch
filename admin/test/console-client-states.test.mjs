@@ -114,12 +114,14 @@ async function previewed(barOpts = {}) {
   return w;
 }
 
-// ---- what a trigger's jobs get (WorkAutomationEdit's Edit tab) ---------------------------------------------------------------
+// ---- what a trigger's jobs get (an automation's Edit tab) ---------------------------------------------------------------
 
 const GETS = "trigger-environment-edit";
+/** Its fields stand in the lines of the page (#1710), and name the form that sends them. */
+const at = (form) => form.closest("main");
 const moved = (el) => el.dispatchEvent(new Event("change", { bubbles: true }));
 const tick = (form, key, value, on) => {
-  const el = form.querySelector(`[data-gets-list="${key}"][data-gets-value="${value}"]`);
+  const el = at(form).querySelector(`[data-gets-list="${key}"][data-gets-value="${value}"]`);
   assert.ok(el, `${key} ${value} is drawn`);
   el.checked = on;
   moved(el);
@@ -140,22 +142,21 @@ function sentBy(w, form) {
 stateTest(T.getsBar, async () => {
   const w = boot(await triggerGetsPage());
   const form = formOf(w, GETS);
-  const bar = form.querySelector("[data-gets-bar]");
+  const bar = at(form).querySelector("[data-setting-bar]");
   assert.equal(shown(bar), false, "nothing changed, no bar");
   tick(form, "mcp", "linear", true);
   assert.equal(shown(bar), true);
-  assert.equal(text(bar.querySelector("[data-gets-count]")), "1 change, not written yet:", "the server's words for one");
-  assert.equal(text(bar.querySelector("[data-gets-words]")), "linear on.");
-  // Issue #1359: the part it stands in on the Edit tab says Changed.
-  const mark = form.querySelector('[data-gets-value="linear"]').closest("[data-gets-part]").querySelector("[data-gets-changed]");
-  assert.equal(shown(mark), true, "its part is marked");
+  assert.equal(text(bar.querySelector("[data-setting-count]")), "1 change.");
+  assert.equal(text(bar.querySelector("[data-setting-words]")), "MCP servers: linear on.");
+  const mark = at(form).querySelector('[data-gets-value="linear"]').closest("[data-setting]").querySelector("[data-setting-now]");
+  assert.deepEqual([shown(mark), text(mark)], [true, "linear on"], "its line says so");
   tick(form, "excludeTools", "bash", false);
-  assert.equal(text(bar.querySelector("[data-gets-count]")), "2 changes, not written yet:");
-  assert.equal(text(bar.querySelector("[data-gets-words]")), "linear on, bash off.");
-  typeIn(w, form.querySelector('input[name="flow"]'), "review");
-  assert.equal(text(bar.querySelector("[data-gets-words]")), "skill changed, linear on, bash off.", "a text box says which field, in the server's word");
+  assert.equal(text(bar.querySelector("[data-setting-count]")), "2 changes.");
+  assert.equal(text(bar.querySelector("[data-setting-words]")), "MCP servers: linear on. Tools: bash off.");
+  typeIn(w, at(form).querySelector('input[name="flow"]'), "review");
+  assert.equal(text(bar.querySelector("[data-setting-words]")), "Does: fix to review. MCP servers: linear on. Tools: bash off.", "a text box says what it was and what it is");
   // Set back as drawn, each is no change, and the bar goes: the browser compares with what the server drew, and judges nothing else.
-  typeIn(w, form.querySelector('input[name="flow"]'), "fix");
+  typeIn(w, at(form).querySelector('input[name="flow"]'), "fix");
   tick(form, "excludeTools", "bash", true);
   tick(form, "mcp", "linear", false);
   assert.equal(shown(bar), false);
@@ -165,7 +166,7 @@ stateTest(T.getsBar, async () => {
 stateTest(T.getsBody, async () => {
   const w = boot(await triggerGetsPage());
   const form = formOf(w, GETS);
-  const digest = form.querySelector('input[name="pageDigest"]').value;
+  const digest = at(form).querySelector('input[name="pageDigest"]').value;
   assert.match(digest, /^[a-f0-9]{64}$/);
   const base = { index: 2, pageDigest: digest };
   assert.deepEqual(sentBy(w, form), base, "nothing moved, so no field is sent, and the server says so");
@@ -177,34 +178,34 @@ stateTest(T.getsBody, async () => {
   tick(form, "mcp", "linear", false);
   tick(form, "excludeTools", "bash", true);
   tick(form, "excludeTools", "edit", true);
-  const packages = form.querySelector('[data-gets-flag="packages"]');
+  const packages = at(form).querySelector('[data-gets-flag="packages"]');
   packages.checked = false;
   moved(packages);
   assert.deepEqual(sentBy(w, form), { ...base, packages: false }, "off is written: it is the one value of the key that is not the default");
   packages.checked = true;
   moved(packages);
-  typeIn(w, form.querySelector('input[name="maxCostUsd"]'), " 1.50 ");
-  typeIn(w, form.querySelector("[data-gets-add=models]"), "anthropic/claude-haiku-4-5, kimi-coding/kimi-for-coding");
+  typeIn(w, at(form).querySelector('input[name="maxCostUsd"]'), " 1.50 ");
+  typeIn(w, at(form).querySelector("[data-gets-add=models]"), "anthropic/claude-haiku-4-5, kimi-coding/kimi-for-coding");
   assert.deepEqual(sentBy(w, form), { ...base, maxCostUsd: "1.50", models: ["anthropic/claude-haiku-4-5", "kimi-coding/kimi-for-coding"] }, "typed, trimmed, and split as the file's list");
-  typeIn(w, form.querySelector("[data-gets-add=models]"), "anthropic/claude-haiku-4-5 anthropic/claude-haiku-4-5");
+  typeIn(w, at(form).querySelector("[data-gets-add=models]"), "anthropic/claude-haiku-4-5 anthropic/claude-haiku-4-5");
   assert.deepEqual(sentBy(w, form).models, ["anthropic/claude-haiku-4-5"], "a name typed twice is one entry: the file refuses a list that repeats one");
-  assert.equal(text(form.querySelector("[data-gets-words]")), "allowed models changed, dollars a run changed.", "typing in an add box is a change, and says which list");
+  assert.equal(text(at(form).querySelector("[data-setting-words]")), "A run, paid: the deployment's $2 to $1.50. Draws from: anthropic/claude-haiku-4-5 added to the allowed list.", "typing in an add box is a change, and says which list");
 
   // What a key the file holds does when it is taken away: null, which is the one way to delete a key.
   const set = boot(await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, provider: "anthropic", model: "claude-sonnet-5-5", maxCostUsd: "1.5", models: ["anthropic/claude-sonnet-5-5"], fallbackModels: ["anthropic/claude-sonnet-5-5"], mcp: ["linear"], excludeTools: ["bash"], packages: false } } }));
   const held = formOf(set, GETS);
-  const heldBase = { index: 2, pageDigest: held.querySelector('input[name="pageDigest"]').value };
+  const heldBase = { index: 2, pageDigest: at(held).querySelector('input[name="pageDigest"]').value };
   tick(held, "excludeTools", "edit", false);
   assert.deepEqual(sentBy(set, held), { ...heldBase, excludeTools: ["bash", "edit"] }, "a key the file holds is not sent while its control stands as drawn");
   tick(held, "excludeTools", "edit", true);
-  typeIn(set, held.querySelector('input[name="provider"]'), "");
-  typeIn(set, held.querySelector('input[name="model"]'), "   ");
-  typeIn(set, held.querySelector('input[name="maxCostUsd"]'), "");
+  typeIn(set, at(held).querySelector('input[name="provider"]'), "");
+  typeIn(set, at(held).querySelector('input[name="model"]'), "   ");
+  typeIn(set, at(held).querySelector('input[name="maxCostUsd"]'), "");
   tick(held, "models", "anthropic/claude-sonnet-5-5", false);
   tick(held, "fallbackModels", "anthropic/claude-sonnet-5-5", false);
   tick(held, "mcp", "linear", false);
   tick(held, "excludeTools", "bash", true);
-  const off = held.querySelector('[data-gets-flag="packages"]');
+  const off = at(held).querySelector('[data-gets-flag="packages"]');
   off.checked = true;
   moved(off);
   assert.deepEqual(sentBy(set, held), { ...heldBase, provider: null, model: null, maxCostUsd: null, models: null, fallbackModels: null, mcp: null, excludeTools: null, packages: null }, "the file's false goes by removing the key, not by writing the default over it");
@@ -212,8 +213,8 @@ stateTest(T.getsBody, async () => {
   // A file that says true draws the switch on. Standing as drawn sends nothing, and only off is a change.
   const said = boot(await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, packages: true } } }));
   const saidForm = formOf(said, GETS);
-  const saidBase = { index: 2, pageDigest: saidForm.querySelector('input[name="pageDigest"]').value };
-  const on = saidForm.querySelector('[data-gets-flag="packages"]');
+  const saidBase = { index: 2, pageDigest: at(saidForm).querySelector('input[name="pageDigest"]').value };
+  const on = at(saidForm).querySelector('[data-gets-flag="packages"]');
   on.checked = true;
   moved(on);
   assert.deepEqual(sentBy(said, saidForm), saidBase, "turning on what the file has on is no change");
@@ -227,9 +228,9 @@ stateTest(T.getsBody, async () => {
   // The cap is one amount however it is written, and only the cap: the bar and the body each ask the same question, so they cannot disagree.
   const capped = boot(await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, maxCostUsd: "1.50" } } }));
   const cappedForm = formOf(capped, GETS);
-  const cappedBase = { index: 2, pageDigest: cappedForm.querySelector('input[name="pageDigest"]').value };
-  const cap = cappedForm.querySelector('input[name="maxCostUsd"]');
-  const collected = cappedForm.querySelector("[data-gets-bar]");
+  const cappedBase = { index: 2, pageDigest: at(cappedForm).querySelector('input[name="pageDigest"]').value };
+  const cap = at(cappedForm).querySelector('input[name="maxCostUsd"]');
+  const collected = at(cappedForm).querySelector("[data-setting-bar]");
   for (const same of ["1.5", " 1.5 ", "1.500", "01.50", "1.50"]) {
     typeIn(capped, cap, same);
     assert.equal(shown(collected), false, `${JSON.stringify(same)} is what the file says, so nothing is collected`);
@@ -239,7 +240,7 @@ stateTest(T.getsBody, async () => {
   for (const moves of ["1.6", "1.5000001", "2", "abc", "1.5e0", "-1.5", ".5", "0x1"]) {
     typeIn(capped, cap, moves);
     assert.equal(shown(collected), true, `${JSON.stringify(moves)} moved`);
-    assert.equal(text(collected.querySelector("[data-gets-words]")), "dollars a run changed.", moves);
+    assert.equal(text(collected.querySelector("[data-setting-words]")), `A run, paid: $1.50 to ${/^[0-9.,]+$/.test(moves) ? "$" : ""}${moves}.`, moves);
     assert.deepEqual(sentBy(capped, cappedForm), { ...cappedBase, maxCostUsd: moves }, moves);
   }
   typeIn(capped, cap, "");
@@ -247,35 +248,35 @@ stateTest(T.getsBody, async () => {
   // A file's value that is no plain amount has nothing to be equal to by value.
   const written = boot(await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, maxCostUsd: "1.5e0" } } }));
   const writtenForm = formOf(written, GETS);
-  typeIn(written, writtenForm.querySelector('input[name="maxCostUsd"]'), "1.5");
+  typeIn(written, at(writtenForm).querySelector('input[name="maxCostUsd"]'), "1.5");
   assert.equal(sentBy(written, writtenForm).maxCostUsd, "1.5");
   const typedOver = boot(await triggerGetsPage({ entry: { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, flow: "1.50" } } }));
   const typedForm = formOf(typedOver, GETS);
-  typeIn(typedOver, typedForm.querySelector('input[name="flow"]'), "1.5");
+  typeIn(typedOver, at(typedForm).querySelector('input[name="flow"]'), "1.5");
   assert.equal(sentBy(typedOver, typedForm).flow, "1.5", "another field's text is text, whatever it looks like");
   const none = boot(await triggerGetsPage());
   const noneForm = formOf(none, GETS);
-  typeIn(none, noneForm.querySelector('input[name="maxCostUsd"]'), "0");
+  typeIn(none, at(noneForm).querySelector('input[name="maxCostUsd"]'), "0");
   assert.equal(sentBy(none, noneForm).maxCostUsd, "0", "where the file sets no cap, any amount is a change");
 });
 
 stateTest(T.getsDiscard, async () => {
   const w = boot(await triggerGetsPage());
   const form = formOf(w, GETS);
-  const collected = form.querySelector("[data-gets-bar]");
+  const collected = at(form).querySelector("[data-setting-bar]");
   tick(form, "mcp", "linear", true);
-  typeIn(w, form.querySelector('input[name="flow"]'), "review");
+  typeIn(w, at(form).querySelector('input[name="flow"]'), "review");
   w.submit(form);
   await w.fetch.open(`/api/act/${GETS}/preview`).answer(200, { ok: true, ticket: "tk-1", action: GETS, html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), true, "the preview is open");
-  form.querySelector('button[type="reset"]').click();
+  at(form).querySelector('button[type="reset"]').click();
   assert.equal(shown(slotOf(w)), false, "a preview of what was discarded closes: its Confirm would write a change the page no longer shows");
   assert.equal(shown(collected), true, "the browser resets the controls after the event, so the bar is read a tick later");
   w.tick(1);
-  assert.equal(form.querySelector('[data-gets-value="linear"]').checked, false);
-  assert.equal(form.querySelector('input[name="flow"]').value, "fix");
+  assert.equal(at(form).querySelector('[data-gets-value="linear"]').checked, false);
+  assert.equal(at(form).querySelector('input[name="flow"]').value, "fix");
   assert.equal(shown(collected), false);
-  assert.deepEqual(sentBy(w, form), { index: 2, pageDigest: form.querySelector('input[name="pageDigest"]').value });
+  assert.deepEqual(sentBy(w, form), { index: 2, pageDigest: at(form).querySelector('input[name="pageDigest"]').value });
 });
 
 stateTest(T.getsMoveCloses, async () => {
@@ -291,7 +292,7 @@ stateTest(T.getsMoveCloses, async () => {
   await open();
   tick(form, "mcp", "linear", false);
   assert.equal(shown(slotOf(w)), false, "linear back off: the preview said on");
-  assert.equal(shown(form.querySelector("[data-gets-bar]")), false);
+  assert.equal(shown(at(form).querySelector("[data-setting-bar]")), false);
   // Another control moved: its Confirm would drop that one.
   tick(form, "mcp", "linear", true);
   await open();
@@ -311,21 +312,21 @@ stateTest(T.getsMoveCloses, async () => {
   assert.equal(shown(slotOf(w)), false, "a late answer is about the form as it was");
   // A text box, on its first keystroke.
   await open();
-  typeIn(w, form.querySelector('input[name="flow"]'), "r");
+  typeIn(w, at(form).querySelector('input[name="flow"]'), "r");
   assert.equal(shown(slotOf(w)), false, "typing");
   // An answer that arrives after the move does not reopen it.
   w.submit(form);
-  typeIn(w, form.querySelector('input[name="flow"]'), "re");
+  typeIn(w, at(form).querySelector('input[name="flow"]'), "re");
   await w.fetch.open(`/api/act/${GETS}/preview`).answer(200, { ok: true, ticket: "tk-2", action: GETS, html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), false, "a late answer is about the form as it was");
-  // A move in another form's preview's way is not this form's: another form's slot stays. Issue #1359: on the Edit tab the job
-  // image keeps a form of its own (`trigger-run-set`), after the one form of the parts.
+  // A move in another form's preview's way is not this form's: another form's slot stays. On the Edit tab a line of
+  // a person's own field keeps a form of its own (`trigger-run-set`).
   const other = formOf(w, "trigger-run-set");
   w.submit(other);
   await w.fetch.open("/api/act/trigger-run-set/preview").answer(200, { ok: true, ticket: "tk-3", action: "trigger-run-set", html: bar(), kind: "trigger-edit" });
   assert.equal(shown(slotOf(w)), true);
   tick(form, "excludeTools", "edit", false);
-  assert.equal(shown(slotOf(w)), true, "the image form's preview does not say what this form says");
+  assert.equal(shown(slotOf(w)), true, "that form's preview does not say what this form says");
   w.document.querySelector("[data-cancel]").click();
   // A Confirm already sent is not abandoned: its answer has to reach the person.
   await open();
@@ -341,13 +342,13 @@ stateTest(T.getsNothing, async () => {
   const held = { ...GETS_ENTRY, run: { ...GETS_ENTRY.run, models: ["anthropic/claude-haiku-4-5"] } };
   const w = boot(await triggerGetsPage({ entry: held }));
   const form = formOf(w, GETS);
-  const collected = form.querySelector("[data-gets-bar]");
-  const add = form.querySelector("[data-gets-add=models]");
+  const collected = at(form).querySelector("[data-setting-bar]");
+  const add = at(form).querySelector("[data-gets-add=models]");
   // Already on the list: the file would not change, so the bar does not say it would.
   typeIn(w, add, "anthropic/claude-haiku-4-5");
   assert.equal(shown(collected), false, "a name already on the list is no change");
   // Enter with nothing changed: the form sends what it holds, which is no field, and the server's own answer says so.
-  const base = { index: 2, pageDigest: form.querySelector('input[name="pageDigest"]').value };
+  const base = { index: 2, pageDigest: at(form).querySelector('input[name="pageDigest"]').value };
   assert.deepEqual(sentBy(w, form), base);
   const already = "trigger row 3 already says this.";
   await w.fetch.open(`/api/act/${GETS}/preview`).answer(200, { ok: true, unchanged: true, action: GETS, summary: already, html: String(unchangedBarHtml({ summary: already })) });
@@ -363,8 +364,8 @@ stateTest(T.getsNothing, async () => {
   const refused = "trigger row 11: run.flow must be a skill name; run.model is not one. Nothing was changed.";
   await w.fetch.open(`/api/act/${GETS}/preview`).answer(400, { error: refused, html: String(refusalHtml({ where: "preview", sentence: refused, status: 400 })) });
   assert.equal(shown(slotOf(w)), true, "the bar says it");
-  for (const name of ["flow", "provider", "model", "maxCostUsd"]) assert.equal(form.querySelector(`input[name="${name}"]`).getAttribute("aria-invalid"), null, name);
-  assert.equal(form.querySelectorAll(".field--err").length, 0);
+  for (const name of ["flow", "provider", "model", "maxCostUsd"]) assert.equal(at(form).querySelector(`input[name="${name}"]`).getAttribute("aria-invalid"), null, name);
+  assert.equal(at(form).querySelectorAll(".field--err").length, 0);
 });
 
 // ---- the confirm slot (ConfirmStates) ------------------------------------------------------------------------------
@@ -2407,6 +2408,8 @@ test("the script's closed lists are written in from their one source each, never
     // Issue #1358: New task's, each to its own page with a choice of the page's own lists or an ask's checked id, and the two
     // links the server drew (Close's, and the sidebar's that N follows).
     'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(link.getAttribute("href"));',
+    // Issue #1710: the project pick of the Automations list, one of the addresses the server drew on it, read only as a path of this console.
+    'location.assign(pick.value);',
     // Issue #1711: the map's one, to itself: Escape, to its own address with no rule selected.
     'location.assign(url.pathname + url.search);',
     // Issue #1310: a goal's project pick, to the goal's own page with a project of the page's own list.

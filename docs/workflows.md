@@ -431,7 +431,7 @@ finds beside it becomes an issue of its own. A rejection with findings is the re
 counting toward the same rounds, and the same findings twice ask a person [how the task should end](follow-ups.md#how-a-task-ends). Under a merge grant the grant's review is this
 one, and its approval is one of the grant's conditions; an approval merges nothing by itself.
 
-**On an automation's page.** Its chain draws the six stages as this automation's fields set them, a stage that is not
+**On an automation's page.** In full, under Its steps, draws the six stages as this automation's fields set them, a stage that is not
 set dashed with the field that would set it, and under each, over the last 30 days, how many passed it, how many went to a
 person there and what was paid. Plan counts the plans of the project whose goals the automation works on, and the issues
 they opened; Build its own runs, a schedule's included; the rest the work records of the items its runs worked on, a review

@@ -94,6 +94,7 @@ import {
 	pinUrl,
 	planRuns,
 	CALM,
+	CALM_HELD,
 	CALM_MORE,
 	CALM_WIDTH,
 	calmProblems,
@@ -856,6 +857,12 @@ test("a calm page is held to its words, cards and length at a phone's width and 
 	assert.equal(calmProblems({ words: 1, panels: 1, end: CALM.phone + 1 }, { mobile: true }).length, 1);
 	assert.deepEqual(calmProblems({ words: 400, panels: 3, end: 900 }, { id: calm.id }), [], "the List has a line for each task");
 	assert.equal(calmProblems({ words: 400, panels: 3, end: 2500 }, { id: calm.id }).length, 1, "and is held to the rest");
+	// A page whose calm part stands inside its main (issue #1710) is held where it is named, at both widths, and nowhere else.
+	const far = { inside: true, words: CALM.words + 1, panels: 1, end: 900 };
+	assert.equal(calmProblems(far, { id: "panels.automations-pools.operator" }).length, 1);
+	assert.deepEqual(calmProblems(far, { id: "panels.automation-draws.operator" }), [], "with a part of it open");
+	assert.deepEqual(planRuns([docs[0], { id: "panels.automation-history.viewer", page: "trigger-history", html: '<main id="main" class="wf-main" tabindex="-1">' }]).filter((r) => r.width === CALM_WIDTH).map((r) => r.doc.id), ["panels.automation-history.viewer"]);
+	for (const id of CALM_HELD.filter((held) => held.endsWith(".operator"))) assert.ok(existsSync(new URL(`../../admin/test/fixtures/console/${id.replace(/^panels\./, "panels/")}.html`, import.meta.url)), `${id} is a page that is there`);
 	for (const id of Object.keys(CALM_MORE)) assert.ok(existsSync(new URL(`../../admin/test/fixtures/console/${id.replace(".", "/")}.html`, import.meta.url)), `${id} is a page that is there`);
 });
 

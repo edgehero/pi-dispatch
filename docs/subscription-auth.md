@@ -114,7 +114,7 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   waits for. When no machine has the login for ten minutes, the job is refused
   ([`auth-connection-missing`](reasons.md#auth-connection-missing)). Give a login the same id on two machines, each signed in there, and
   either may run the job.
-- **On the console.** An automation's Edit tab has a field for each provider under Its login and included credit: Same as everyone, or one
+- **On the console.** An automation's Edit tab has a field for each provider under **Signed in as**: Same as everyone, or one
   login. Its preview names the jobs in line that take it and the machine they go to. Connections lists every choice, and says where one
   names a login no machine has. An always-on automation has the same choice in its one form, and its preview says whether its machine has that login.
 - **Where you read it.** A run's page and Runs say "on Claude, own" beside the model, where there is more than one login to tell apart. Tasks, Needs you, Jobs
@@ -210,7 +210,7 @@ with it when the plan is full. pi-dispatch spends it up to the amount you write 
 
 On Connections, **Add a credit** asks for the login, the dollars, when they renew, the next billing day and who may use it. Then store the key
 under the login there: it is sealed to the login's machine, and no page shows it again. Each credit has its line, with what is left by our own count,
-**Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under Its login and included credit. That part names
+**Set the count**, **Change** and **Stop using it**. An automation is marked on its Edit tab, under **A plan's extra credit**. That line names
 each credit its jobs can spend: of the login it chose, else its project's, else the default, and of the logins on a list of next logins. A credit for
 every automation is used with the switch off too, and it says so. Where the models a job may call are of two providers, no credit pays for it,
 and the tab says that its jobs wait for the plan. For a machine that is away it says that the credit is not known.

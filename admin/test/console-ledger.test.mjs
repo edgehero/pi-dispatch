@@ -72,8 +72,9 @@ const IN_SCOPE_CARDS = Object.freeze({
  
   // Issue #1707: New task, and a goal as several tasks with its plan's page, which took the place of the cards of #1358 and #1310.
   WorkNewTaskCalm: 1707, WorkGoalTasksCalm: 1707,
-  // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
-  WorkAutomations: 1359,
+  // Issue #1710, part of #1675: Automations with the starters, one automation and its tabs Edit, Merging and History, and New automation.
+  // They took the cards of #1359 and #1315, and account for every part of them: follow-ups (#1309), when it asks (#1242), its chain (#1310).
+  WorkAutomationsCalm: 1710, WorkAutomationCalm: 1710, WorkAutomationEditCalm: 1710, WorkAutomationHistoryCalm: 1710, WorkMergingCalm: 1710, WorkAutomationNewCalm: 1710,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
   // Issue #1709, part of #1675: a project's Settings with a page for each section, its council's settings, and a council's run. They took
@@ -84,17 +85,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1674: the goals over time and on the map, and one goal's own page.
   WorkGoals: 1674, WorkGoalPage: 1674,
   WorkViews: 1363,
-  // Issue #1359 (row 5): New automation and an automation's Edit tab, the WorkAutomationEdit card, built whole but for the watch
-  // and learning forms; its Follow-ups (#1309) and When it asks (#1242) are parts of it.
-  WorkAutomationEdit: 1359,
-  // Issue #1359: one automation's own page, the WorkAutomation card, its Overview, Tasks and Merging tabs.
-  WorkAutomation: 1359,
-  // Issue #1315: that page's Merging tab as a grant with classes draws it, the WorkMerging card.
-  WorkMerging: 1315,
   // Issue #1581: main after a merge, on a project's page, a task's and its own setup.
   WorkAfterMerge: 1581,
-  // Issue #1359: an automation's History tab, the WorkAutomationHistory card.
-  WorkAutomationHistory: 1359,
   // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.
   WorkAssistant: 1364, WorkAssistantPage: 1364, WorkAssistantChanges: 1364,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
@@ -460,7 +452,7 @@ test("every Spend state is evidenced by its card ledger with visible state-speci
 // cannot establish receiver parity, bounded schedule projection, truthful history or viewer policy.
 // Issue #1359: the Triggers list is the Automations list, and its card's ledger holds this rule now.
 test("the Automations card cites visible list/check evidence for every behavior and exceptional state", () => {
-  const cards = new Set(["WorkAutomations"]);
+  const cards = new Set(["WorkAutomationsCalm"]);
   const entries = ELEMENTS.filter(({ card, e }) => cards.has(card) && ["new", "real"].includes(e.status));
   for (const { card, e } of entries) {
     assert.ok(e.golden?.length, `${card}/${e.el}: rendered evidence`);

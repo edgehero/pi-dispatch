@@ -130,7 +130,7 @@ const modelList = (view) => html`<datalist id="wpl-models">${knownModels(view).m
  * The rows of a pool: each model with its weight, and where `open` a tick that takes it out and empty rows for more. `rows` are
  * `{ ref, name, small, weight, keep }`.
  */
-function modelRows(rows, { open = false, blanks = 0 }) {
+function modelRows(rows, { open = false, blanks = 0 } = {}) {
   const weightBox = (label, value) => html`<input class="wf-box wf-box--sm ae-n" type="text" inputmode="numeric" data-pool-weight aria-label="${label}" value="${value}" placeholder="1">`;
   return html`<ul class="setl">${rows.map((r, i) => html`<li class="setr" data-pool-row="${r.ref}"><span>${open ? html`<label class="field__check"><input type="checkbox" data-pool-keep${r.keep === false ? null : html` checked`}><b><span class="mx-l" aria-hidden="true">${letterOf(i)}</span>${r.name}</b></label>` : html`<b><span class="mx-l" aria-hidden="true">${letterOf(i)}</span>${r.name}</b>`}<small>${r.small}${r.was === undefined ? null : html`<span data-pool-share>${r.was}</span>`}</small></span>${weightBox(`Weight of ${r.name}`, r.weight)}</li>`)}${Array.from({ length: blanks }, (_, i) => html`<li class="setr" data-pool-row=""><span><input class="wf-box wf-box--sm" type="text" list="wpl-models" data-pool-ref aria-label="Another model, ${i + 1}" placeholder="provider/model" spellcheck="false"></span>${weightBox(`Its weight, ${i + 1}`, "")}</li>`)}</ul>`;
 }
@@ -163,6 +163,20 @@ export function poolChange(view) {
   const body = html`${moved ? note("The numbers moved since this was opened, so nothing is filled in. Look at them again.") : advised === null ? null : note(`Filled in from the last ${comparisonDays(view)} days. Nothing is written until you confirm.`)}${mixChange([...mix, ...spare(blanks)], poolTitleOf(pool.name), { plans: planProviders(view) })}${hiddenField("op", "change")}${hiddenField("scope", pool.scope)}${hiddenField("name", pool.name)}${hiddenField("expected", pool.digest)}${modelRows(rows, { open, blanks })}${blanks > 0 ? modelList(view) : null}${open || mixed ? limitRows(view, pool.uses) : null}`;
   const text = JSON.stringify({ candidates: parts.map((p) => p.ref), ...(pool.weights ? { weights: pool.weights } : {}) });
   return card("Change it", html`${poolForm(body, { label: "Preview the change", more: html`${open ? null : ui.btn({ label: "Add or take out a model", href: `${poolHref(pool, { change: "models" })}#p-wpl-change`, kind: "sm", icon: "plus" })}${cancel(pool)}` })}${fold("Copy as text", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the pool</button></div>`)}${note("Every automation that draws from it follows from its next run. Only a person changes a pool.")}`);
+}
+
+/**
+ * The weights of a shared pool, changed from the page of one automation that draws from it (issue #1710): one form with two ends, a copy for this one alone
+ * (`own`), or the pool itself for all of them (`change`). What only one of the two sends stands under its name (`data-for-op`).
+ */
+export function poolWeights(view, pool, { index, pageDigest, back }) {
+  const { mix, rows, parts } = rowsOf(view, pool), all = pool.uses.length, whole = `${poolHref(pool, { change: "models" })}#p-wpl-change`;
+  const only = (op, fields) => fields.map(([name, value, type]) => html`<input type="hidden" name="${name}" value="${value}" data-for-op="${op}"${type === undefined ? null : html` data-type="${type}"`}>`);
+  const end = (op, label, kind, icon) => html`<button class="btn btn--sm${kind}" type="submit" name="op" value="${op}" data-needs-js>${ui.icon(icon, { size: "sm" })}${label}</button>`;
+  // A pool with plans and keys in it asks a limit of each that has none: the pool's own page asks them all, so the change for all is made there.
+  const asks = mixes(view, parts) && pool.uses.some((use) => use.limited === false && use.index !== index);
+  const forAll = all < 2 ? null : asks || typeof pool.digest !== "string" ? ui.btn({ label: `Change it for all ${all}`, href: `${poolHref(pool, { change: "weights" })}#p-wpl-change`, kind: "sm" }) : end("change", `Change it for all ${all}`, "", "eye");
+  return html`<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${mixChange(mix, poolTitleOf(pool.name), { plans: planProviders(view) })}${only("own", [["index", String(index), "int"], ["pageDigest", pageDigest]])}${typeof pool.digest === "string" ? only("change", [["scope", pool.scope], ["name", pool.name], ["expected", pool.digest]]) : null}${modelRows(rows)}${mixes(view, parts) ? limitRows(view, pool.uses.filter((use) => use.index === index && use.part === "work")) : null}<div class="tk__acts">${end("own", "Change it only here", " btn--primary", "eye")}${forAll}${ui.btn({ label: "Add or take out a model", href: whole, kind: "sm", icon: "plus" })}${ui.btn({ label: "Leave it", href: back, kind: ["sm", "ghost"] })}</div></form>${note("Only here makes a copy that belongs to this automation. Runs that started keep their model. pi can suggest it, and only a person changes it.")}`;
 }
 
 /** One automation leaves the shared pool with a copy of its own: `?copy=<its row>`, where pi's advice opens it without the model that does worse there. */

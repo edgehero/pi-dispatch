@@ -92,7 +92,7 @@ test("the automation's pages say which live machine can run its jobs, or that no
   assert.match(none, /No live host can run this Its jobs ask for the label arch:amd64, and none of mini1[^.]* has it\. A job is refused before it spends anything\./);
   assert.match(none, /would refuse its jobs as host-requirement-unmet/);
   assert.match(wordsOf(await AUTOMATION_DRAW["automation-labels-nobody.operator"]()), /arch:amd64: no live host can run this, since none holds it\. Refused before it spends anything/);
-  assert.match(wordsOf(await AUTOMATION_DRAW["automation-new-labels.operator"]()), /Machine labels Its jobs run on any machine that runs its venue\.[^]* Held now: gpu \(mini2\), arch:arm64 \(mini1, mini2\)\./);
+  assert.match(wordsOf(await AUTOMATION_DRAW["automation-new-labels.operator"]()), /Any machine that runs its venue takes its jobs\.[^]* Held now: gpu \(mini2\), arch:arm64 \(mini1, mini2\)\./);
   const part = wordsOf(await HISTORY_DRAW["automation-history-labels-part.operator"]());
   assert.match(part, /Not known No live machine is known to run its jobs, which ask for the label arch:amd64; mini1[^.]* cannot; not every machine was read\./);
   assert.doesNotMatch(part, /No live host can run this/);
