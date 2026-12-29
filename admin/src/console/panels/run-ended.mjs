@@ -1,4 +1,5 @@
 import { recordedSecretFiles, modelRolesTelemetryOf, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
+import { agentLacksText } from "./agents.mjs";
 import { leftNoChange } from "../../outcomes-view.mjs";
 import { OUTCOME_STEP_DELAYS_MS, OUTCOME_UNFOLLOWED_PURPOSES, outcomePending } from "@edgehero/pi-dispatch/outcome-record";
 import { CI_FILES_TEXT, NO_CHANGE_WORD, OUTCOME_NEWER_TEXT, OUTCOME_UNREAD_TEXT, emptyText, isMergedOutcome, notFollowedText, outcomeAfterText, outcomeChangeText, outcomeChecksText, outcomeFirstPassText, outcomeReviewText, unknownText } from "../outcome-words.mjs";
@@ -1295,7 +1296,7 @@ export function runEndedProps(view) {
   ]);
   const memory = operator ? (() => { const { meter, pairs } = resourceParts(r); return foldHtml("Memory and size", html`${meter}${props(pairs)}`, { sub: r.resources ? `${mib(r.resources.memPeak)} at its peak` : "not reported" }); })() : null;
   const hood = foldHtml("Under the hood", html`${props([
-    ["Machine", cell(r.host)], ["Its host needs", neededText(r)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
+    ["Machine", cell(r.host)], ["Its host needs", neededText(r)], ["Its agent can't", agentLacksText(r)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
     ["Its login", runLoginsHtml(r, view)], ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
     ["Provider failure", providerFailureSentence(r.providerFailure)], ["Provider reset", providerFailureOf(r.providerFailure)?.resetAt !== undefined ? exactTimeHtml(r.providerFailure.resetAt) : null],
     ...(operator ? saidAs(sessionPairs(r), { ...(r.session ? {} : { Session: orNotRecorded(r.session, "it had none") }), ...(r.plan ? {} : { Plan: orNotRecorded(r.plan, "none") }) }) : []), ["Council", councilLink(r)], ["MCP", triggerServersRow(view, r)],

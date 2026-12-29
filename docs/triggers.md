@@ -1469,6 +1469,12 @@ does a misspelled key such as `modelId`. A `null` value is still accepted on eve
 means the deployment default, as it did before. Run `pi-dispatch doctor` after upgrading to see any such
 line.
 
+## Which agent runs it
+
+`run.agent` names what runs the model inside the job, and `"pi"` is the only one this release has. Leaving it out means the same, so
+there is no reason to set it yet. Any other name refuses the file. [Agents](agents.md) says what a job can need of its agent and what
+happens when something is missing.
+
 ## Which machine runs it
 
 On [more than one machine](multi-host.md), any of them may take a forge trigger's jobs. Two `run` fields narrow that:

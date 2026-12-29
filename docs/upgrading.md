@@ -454,6 +454,14 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Upgrade the job image with the workers.** An older image is refused before it spends anything (`job-image-goals-draft-unsupported`), and an older worker leaves the job alone.
 - **Each look counts in your budgets**, with its whole cap held before it starts. Where a budget is full there is no look that day.
 
+### What each agent can do, in a table (#1320)
+
+pi still runs every job, and nothing changes for one. [What each agent can do](agents.md) is a new table on Fleet, opened from **All 14 promises**, and an
+automation's Edit tab says under **Runs in** what its agent has to do.
+
+- **`run.agent` is a field of a trigger now**, and takes `"pi"` alone. A file that already holds another value there, or a word close to it such as `agents` or
+  `runWith`, was read without a word before and is refused now. Run `pi-dispatch triggers check` before you upgrade.
+
 ### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
 
 - **The settings of a job moved to a page of their own**, [Defaults for every job](console.md#defaults-for-every-job) (`/settings/defaults`): every setting, the `.env` file, the pause windows and

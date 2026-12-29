@@ -142,6 +142,7 @@ export const EDIT_FIELDS = Object.freeze([
 ]);
 const ADD_FIELDS = Object.freeze(["flow", "backend", "provider", "model", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "recover"]);
 export const HAND_FIELDS = Object.freeze([
+  "agent",
   "secrets",
   "secretFiles",
   "secretBundle",

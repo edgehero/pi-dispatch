@@ -18,6 +18,7 @@ import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKI
 import { sessionKeyFor } from "./session-key.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { AGENTS, AGENT_NAME_RE, DEFAULT_AGENT, agentNeedsOf, agentShortfall } from "./agents.mjs";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
@@ -1171,6 +1172,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// read the job alone and hold none, so a wiring that forgot them refuses a job that asks for a label.
 		findRequires = (job) => ({ requires: job?.requires ?? [] }),
 		machineLabels = async () => ({ labels: [], archUnknown: false }),
+		// Issue #1320: the agents this worker has (agents.mjs), and whether this machine has pi packages staged for its jobs.
+		agents = AGENTS,
+		packagesStaged = () => false,
 		// #227. The exit codes THIS JOB'S venue uses for "the runner never ran" -- a function of the job,
 		// not of the wiring, because which venue ran it is a per-job fact and the registry resolves it per
 		// job for every other backend function too. Docker's triple is the default because it is the only
@@ -1671,6 +1675,21 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("refused_host_requirement", { missing, invalid: held === null });
 				return { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(held !== null && { requires: required.requires, lacksLabels: missing }) }; // return => not retried
 			}
+		}
+		// Issue #1320: and WHAT RUNS IT. A job's agent has to do everything its fields ask for, or nothing is started: an agent that
+		// drops a limit, a tool or a message in silence is the one thing the table exists against. Free and determinate, so it
+		// stands with the venue's own check, before anything is minted, cloned or reserved, and is returned, never retried. pi does
+		// all of it, so no job of pi reaches the refusal. No other agent takes the job over: it would draw from another limit.
+		const agentNeeds = agentNeedsOf(job, { capped: Number.isSafeInteger(job.maxCostMicros), subscription: Object.keys(job.logins ?? {}).length > 0, packages: packagesStaged() });
+		const agentMisses = agentShortfall(job.agent, agentNeeds, agents);
+		if (agentMisses === null || agentMisses.length > 0) {
+			const agent = typeof job.agent === "string" && AGENT_NAME_RE.test(job.agent) ? job.agent : job.agent === undefined ? DEFAULT_AGENT : null;
+			await comment(job, agentMisses === null
+				? `Refused: this trigger's jobs run with ${agent === null ? "an agent" : `the agent "${agent}", which`} this worker does not have. Nothing was spent, and no other agent took its place. Not run.`
+				: `Refused: this job needs an agent that can ${agentMisses.map((miss) => miss.can).join("; and ")}. "${agent}" can't, or was never tried for it. Nothing was spent, and no other agent took its place. Not run.`);
+			// The agent's name is operator-authored config and the guarantees are this build's own words, so both are PII-safe.
+			log("refused_agent_guarantee", { agent, missing: agentMisses?.map((miss) => miss.guarantee) ?? null });
+			return { outcome: "policy", reason: "agent-guarantee-missing", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(agentMisses !== null && { lacksGuarantees: agentMisses.map((miss) => miss.guarantee) }) }; // return => not retried
 		}
 		// Issue #683: a folder job (a local run, a cron trigger's folder) on a venue that declares `localFolders` absent.
 		// The loader refuses a trigger that NAMES such a venue (`refusesLocalWorkspace`); this is the one it could not

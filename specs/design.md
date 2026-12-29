@@ -15293,6 +15293,27 @@ a tunnel.
   `worker/src/backend-conformance.mjs` -> `READ_BACK_BY_A_LIVE_PROBE`, `checkReadBack`; `worker/src/doctor.mjs`
   -> `liveChecks`; `worker/src/config.mjs` -> `jobsDirPath` (#278)
 
+## DES-AGENT-TABLE
+
+- **Decision** (issue #1320, `REQ-AGENT-GUARANTEES`): what works inside the box is a table of its own, beside the venues'
+  (`DES-CONTAINER-BACKEND-REGISTRY`) and in its shape and words. The venues' table can't hold it: a venue's properties say where the
+  wall is, and an agent changes none of them. What stands around the agent (the container, the network list, the repository's
+  token, the queue, the locks, the merge rule) is in no row, because no agent changes it.
+- **The words say who makes it true.** `enforced`: pi-dispatch builds it around that agent. `asserted`: the agent does it by itself, as its trial
+  saw. A guarantee without a word was not tried, and is shown so; for a job that needs it, it counts as `absent`.
+- **`RUN_NEEDS` lists every `run` field, those that need nothing too.** The alternative, a list of the ones that do, goes stale in silence:
+  a field added later would reach an agent that has never heard of it. The test reads the fields off the loader's own source and the
+  version tables, so the new field fails there until somebody says what it needs.
+- **The judge is at pickup**, after the machine's labels and before the folder, the venue, the mint and every reserve. There the job's
+  effective fields are known: its limit in dollars, the login it was given and what its machine has staged. It reads `job.agent`, which no
+  builder sets yet, so every job is pi's and passes without a word.
+- **`agent-guarantee-missing` is its own reason**, not `host-requirement-unmet` with a detail: another machine would refuse it too, and what puts it
+  right is the automation or its model. It is no fault (`fault-reasons`): a person's own choice made it.
+- **pi declares `enforced` throughout.** Each of its guarantees is built or read back by pi-dispatch's own runner today, which is what the
+  word claims. Its version is the job image's own (`CONST-PI-VERSION-PINNED`), so its row holds none.
+- **The console names a guarantee as the thing a person knows** (`GUARANTEES[key].can`), one phrase for the refusal, the run's page, Fleet and
+  Edit; its key is never shown. The table is drawn from the build, as Venues draws the promises, so it stands while Valkey is down.
+
 ## DES-PER-TRIGGER-TOOL-EXCLUSIONS
 
 **Resume loadout policy (issue #693).** Thread, parked and recovered jobs accept pi 1.4.0's recorded
@@ -30229,3 +30250,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
 | 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |
+| 2026-12-29 (#1320, what each agent can do) | **NEW `DES-AGENT-TABLE`**: why a table beside the venues', what its words mean, why every `run` field is listed, where a job is judged and why it has a reason of its own. **`DES-CONTAINER-BACKEND-REGISTRY` UNCHANGED, checked**: its table and its words are read, not changed. |

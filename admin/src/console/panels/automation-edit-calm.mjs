@@ -46,11 +46,12 @@ import * as ui from "../kit.mjs";
 import { mixDrawn, mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { automationPickHref, namedParts, reviewOfRow } from "../pool-named.mjs";
 import { labelsHeld } from "../trigger-sandbox.mjs";
+import { agentNeedsHtml } from "./agents.mjs";
 import { automationLoginPart } from "./automation-login.mjs";
 import { automationWeek } from "./automation-week.mjs";
 import { grantPart } from "./automation-merging.mjs";
 import { AUTOMATION_SESSION_DAYS, automationTrust, entryJson, quoted } from "./automation-fields.mjs";
-import { EDIT_WORDS, deploymentLimits, gatesSay, knowsNotOffered, mayEdit, reviewNotOffered, stopsList } from "./automation-edit.mjs";
+import { EDIT_WORDS, LIMITS_UNREAD, deploymentLimits, gatesSay, knowsNotOffered, mayEdit, reviewNotOffered, stopsList } from "./automation-edit.mjs";
 import { automationOf, automationRowMissing, automationTitle, props, wfCard } from "./automation-page.mjs";
 import { startsHtml } from "./automation.mjs";
 import { poolsFor, reviewPoolBody } from "./automation-pool.mjs";
@@ -299,7 +300,7 @@ function drawer(view, t, bare = false) {
     // What a command's jobs get is set by hand, but for its name and its limits, which the one form takes of any automation.
     const drawn = opens && fields !== null ? fields() ?? read?.() ?? null : read?.() ?? null;
     const where = keys.length === 0 ? null : note(html`In the file: ${keys.map((key, i) => html`${i > 0 ? ", " : null}${code(["name", "off", "on"].includes(key) ? key : `run.${key}`)}`)}`);
-    return { id: `wae-${id}`, name, value: lost ? UNREAD_BY_AGENT : part ? html`${value}, part ${UNREAD_BY_AGENT}` : value, own: bold && !lost, here: bold || keys.some(has), href: opens || extra ? href : null, fields: drawn === null ? null : html`${drawn}${where}`, open, done: !one && !file && !extra, find: extra ? null : [...new Set([...keys, ...also])].join(" "), extra };
+    return { id: `wae-${id}`, name, value: lost ? UNREAD_BY_AGENT : part ? html`${value}, part ${UNREAD_BY_AGENT}` : value, own: bold && !lost, here: bold || keys.some(has), href: opens || extra ? href : null, fields: drawn === null ? null : html`${drawn}${where}`, open, done: opens && !one && !file && !extra, find: extra ? null : [...new Set([...keys, ...also])].join(" "), extra };
   };
   return { opens, got, has, line, command };
 }
@@ -449,6 +450,17 @@ function modelLines(view, t, d) {
   ];
 }
 
+/**
+ * What its jobs need of their agent (issue #1320), of its own fields and of what the deployment adds: its switches, its limit in dollars and the
+ * packages its machines have staged. An agent's own read leaves fields out, so it gets no list that would look whole.
+ */
+function agentPart(view, t, d) {
+  if (agentOf(view)) return null;
+  const switched = Object.fromEntries(["steer", "recover", "progress", "awaitInput"].filter((key) => takes(t, key)).map((key) => [key, t[key] ?? deployedSwitch(view, key)]));
+  const { capKnown, cap } = deploymentLimits(view);
+  return html`${agentNeedsHtml({ ...t, ...switched }, { capped: cap !== null, subscription: Object.keys(t.logins ?? {}).length > 0, packages: list(d.got?.extensions?.items).length > 0 })}${capKnown ? null : note(LIMITS_UNREAD)}`;
+}
+
 /** `p-waec-where`: where it runs. */
 function whereLines(view, t, d) {
   const needs = list(t.requires), held = labelsHeld(view.data?.snapshot ?? {}), lack = held.length === 0 ? [] : needs.filter((name) => !held.some((h) => h.label === name));
@@ -457,7 +469,7 @@ function whereLines(view, t, d) {
   const venue = t.backend ?? dflt;
   return [
     d.line("machine", "Machine", ["worker", "requires"], { value: lack.length > 0 ? html`${ui.mark("fix", { beside: true })} no machine has ${listed(lack)}` : [t.worker, needs.length > 0 ? `one with ${listed(needs)}` : null].filter(Boolean).join(", ") || "any", one: true, fields: () => (d.command ? null : html`${takes(t, "worker") ? own(view, "worker", ownText("Machine", t.worker, { placeholder: "any" }), { label: "By its name" }) : null}${own(view, "requires", ownText("Labels", needs.join(", "), { type: "list", placeholder: "no label" }), { label: "With these labels", hint: `Up to four, and a machine must hold them all.${labelsHeldHint(view)}` })}`) }),
-    d.line("venue", "Runs in", ["backend", "image"], { value: venue === undefined ? null : `${venue}${typeof t.image === "string" ? `, ${t.image}` : ""}`, fields: () => d.command ? null : html`${settingField({ label: VENUE_LABEL, control: venueSelect(t, view), error: "backend" })}${own(view, "image", ownText("Job image", t.image, { placeholder: "each machine's own" }), { label: "Job image", hint: "A name and tag, or a digest. Each machine pulls it, or says it can't." })}` }),
+    d.line("venue", "Runs in", ["backend", "image", "agent"], { value: venue === undefined ? null : `${venue}${typeof t.image === "string" ? `, ${t.image}` : ""}`, one: d.command, fields: () => d.command ? agentPart(view, t, d) : html`${settingField({ label: VENUE_LABEL, control: venueSelect(t, view), error: "backend" })}${own(view, "image", ownText("Job image", t.image, { placeholder: "each machine's own" }), { label: "Job image", hint: "A name and tag, or a digest. Each machine pulls it, or says it can't." })}${agentPart(view, t, d)}`, read: () => agentPart(view, t, d) }),
     d.line("skills", "Skills folder", ["skillsDir"], { value: typeof t.skillsDir === "string" ? shownPath(t.skillsDir) : "none", one: true, fields: () => (d.command ? null : own(view, "skillsDir", ownText("Skills folder", t.skillsDir, { placeholder: "none" }), { hint: "On each machine that runs it. The repository's own skills come first." })) }),
     d.line("size", "Memory and CPUs", ["memory", "cpus"], { value: size.value, fields: () => html`<div class="ew-f">${settingField({ label: "Memory", control: box({ name: "memory", label: "Memory", value: t.memory ?? "", placeholder: t.memory === undefined && size.memory !== null ? size.memory : "its project's" }), hint: "Such as 512m or 6g.", error: "memory" })}${settingField({ label: "CPUs", control: box({ name: "cpus", label: "CPUs", value: t.cpus ?? "", placeholder: t.cpus === undefined && size.cpus !== null ? size.cpus : "its project's", amount: true }), hint: "From 0.25.", error: "cpus" })}</div>${note(W.size)}` }),
     d.line("steps", "Shows its steps", ["progress", "statusComment"], { value: steps === undefined || comment === undefined ? null : comment ? `${steps ? "yes, and" : "only"} in a comment` : steps ? "yes" : "no", fields: () => d.command ? null : switches([option(view, t, "progress", "Shows its steps", "Its run and its task show where it is."), takes(t, "statusComment") ? option(view, t, "statusComment", "One comment, kept up to date", "On the issue or the pull request: numbers, never its words.") : null]) }),

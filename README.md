@@ -1029,7 +1029,7 @@ These forges have one auth source each, a token you create, so setting theirs to
 [model roles](docs/model-roles.md), [model pools](docs/model-pools.md), [model failover](docs/model-failover.md), [model proposals](docs/model-proposals.md),
 [secrets](docs/secrets.md).
 
-**Isolation:** [backends](docs/backends.md), [Podman](docs/podman.md), [egress](docs/egress.md),
+**Isolation:** [backends](docs/backends.md), [agents](docs/agents.md), [Podman](docs/podman.md), [egress](docs/egress.md),
 [job image](docs/job-image.md), [sandbox](docs/sandbox.md), [sandbox gateway](docs/sandbox-gateway.md).
 
 **Forges:** [GitHub](docs/github.md), [GitLab](docs/gitlab.md), [Forgejo](docs/forgejo.md),

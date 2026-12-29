@@ -9098,6 +9098,29 @@ writes retain their existing interactive confirmation. This adds no unattended p
   label nobody holds is refused with nothing reserved, and doctor warns; a deployment with neither field places every
   recorded case as the release before.
 
+## REQ-AGENT-GUARANTEES
+
+- **ADDED 2026-12-29 (#1320).** Why: pi runs every job, and the owner wants to try another agent for some models (#1778). An agent
+  that can't be steered, or that counts no helper, would take such a job and drop what it can't do in silence.
+- **Statement**: What runs a model inside a job is an **agent**, a row of one table (`worker/src/agents.mjs`,
+  `DES-AGENT-TABLE`). For each of sixteen guarantees the row declares `enforced`, `asserted` or `absent`, the venues' words
+  (`DES-CONTAINER-BACKEND-REGISTRY`), or nothing: nobody tried it, which counts as absent. pi is the default and the only row.
+- **What a job needs** is worked out from its own fields, its dollar limit, its login and the machine's staged packages. Every field a
+  trigger's `run` can hold says which guarantees it needs, or that it needs none, and a test holds that list equal to the loader's.
+- **Money takes `enforced` and nothing less** (`CONST-BUDGET-BEFORE-TOKENS`): a limit the agent keeps by itself is one nothing here
+  could hold it to.
+- **Refused before it spends**: a job whose agent lacks a guarantee it needs, or whose agent this worker does not have, is refused
+  `agent-guarantee-missing` before a token is minted, a repository cloned or anything reserved. Returned, never retried
+  (`CONST-RETRY-INFRA-ONLY`). It names each thing that is missing in a person's words, on the item, on the run's page and in its record.
+- **No other agent takes its place**: a job never moves to another agent by itself, since that one draws from another limit.
+- **`run.agent`** names a trigger's agent. This release takes `"pi"` alone, which is what leaving it out means; any other name refuses the
+  file. No tool a model calls sets it.
+- **Nothing else changes**: a pi job starts, runs and is recorded exactly as before, and while pi runs everything the console's pages say
+  no more than they did. The table is on Fleet's Venues behind a line, and an automation's Edit tab says behind one what its agent has to do.
+- **Not in this**: a second agent, its trial, and choosing one for a login's models (#1778).
+- **Acceptance**: `worker/test/agents.test.mjs`: a made-up agent without `steer` refuses a `run.steer` job by name with nothing reserved;
+  every `run` field is in the list; every trigger kind takes `"pi"` alone; `docs/agents.md` equals the table.
+
 ## REQ-TRIGGER-THINKING-LEVEL
 
 - **ADDED 2026-12-11 (#1409).** Why: the owner wants the jobs that build, fix, review, deploy and bench to run at
@@ -17585,6 +17608,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-29 (#1320, what each agent can do) | **NEW `REQ-AGENT-GUARANTEES`**. UNCHANGED, checked: `REQ-OPERATOR-CONSOLE-SCREENS` (Venues and Edit show no more until a line is opened), `REQ-MACHINE-LABELS`, `REQ-TRIGGER-THINKING-LEVEL`, `REQ-MODEL-POLICY`. |
 | 2026-12-28 (#1710, the automations, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Automations, one automation with its tabs Edit, Merging and History, and New automation as the six calm cards; a line for every setting with the value that holds; what a model merged for one automation alone; the pool of a review also under a merge grant. (g1), (g3) and the bullets of #1359 name the new cards. UNCHANGED, checked: `REQ-WHAT-APPLIES`, `REQ-DELEGATED-MERGE`, `REQ-FOLLOW-UPS`, `REQ-MODEL-POLICY`, `REQ-STARTERS`, `REQ-CONSOLE-SECURITY` (what each role is told and may press). |
 | 2026-12-28 (#1711, the Map, Check an event and Watch, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: the three pages as the WorkFlowsMapCalm, WorkEventCheckCalm and WorkWatchCalm cards, every dispatcher on Watch, and the drawn map without zoom. (g4), (g5) and the dispatchers' bullet name the new cards. UNCHANGED, checked: `REQ-WATCH-DECISION-STEP`, `REQ-DISPATCHERS`, `REQ-TOPOLOGY-GRAPH`, `REQ-WHAT-APPLIES` (their reads and what each role is told), `REQ-CONSOLE-SECURITY`. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings as the WorkProjectSettingsCalm card with an address for each section, the council's settings as WorkProjectCouncilCalm, a council's run as WorkCouncilCalm, and what its runs load on the tab Runs. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a project's merge shadow and custom views are turned off at once. UNCHANGED, checked: `REQ-PROJECT-COUNCIL` (one form, one validator, one judgement of what narrows), `REQ-CONSOLE-SECURITY` (who reads and presses what), `REQ-FOLLOW-UPS`, `REQ-SETTLED-ANSWERS`. |

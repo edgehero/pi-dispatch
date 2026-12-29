@@ -1333,7 +1333,7 @@ async function getSearch(ctx) {
   const got = [...ctx.searchParams.keys()].some((key) => key !== "q") || given.length > 1 ? { refusal: "a search takes one parameter, q" } : searchWords(given[0] ?? "");
   if (got.refusal) return sendFailure(ctx, 400, got.refusal, { page: { kind: "bad-query", sentence: got.refusal, page: "tasks" } });
   const to = got.words === null ? { page: "tasks", query: null } : await resolveSearch(ctx.deps.pageDeps?.fleet ?? null, got.words, ctx.session.role);
-  return redirect(ctx.res, pageHref(realPages.PAGES, to.page, to.query));
+  return redirect(ctx.res, `${pageHref(realPages.PAGES, to.page, to.query)}${to.part === undefined ? "" : `#${to.part}`}`);
 }
 
 /** One GET route per screen, from the pages' own table, so a screen cannot exist without its auth. */

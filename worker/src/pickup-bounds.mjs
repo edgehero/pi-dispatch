@@ -97,6 +97,8 @@ export const PICKUP_BOUNDS = Object.freeze([
 	] }),
 	// The labels a trigger requires of its machine (issue #1321, `run.requires`), beside the venue it names.
 	row("labels", "where", "host", { refuses: ["host-requirement-unmet"] }),
+	// What runs it (issue #1320): its agent has to do what the rule's fields ask for.
+	row("agent", "where", "triggers", { refuses: ["agent-guarantee-missing"] }),
 	row("venue-floor", "where", "host", { holds: ["podman-restart"], refuses: ["backend-floor-unobserved", "job-user-unmappable", "podman-conf-widens-job"] }),
 	row("image", "where", "host", { refuses: [
 		"job-image-missing", "job-image-forge-unsupported", "job-image-model-failover-unsupported", "job-image-approval-auth-unsupported", "job-image-any-uid-unsupported", "job-image-model-relay-unsupported",
