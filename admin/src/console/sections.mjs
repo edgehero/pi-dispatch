@@ -40,8 +40,8 @@ export const SIDEBAR = Object.freeze({
   system: Object.freeze([["runs", "Runs", "runs"], ["fleet", "Fleet", "fleet"], ["spend", "Spend", "spend"], ["settings", "Settings", "config"]]),
 });
 
-/** A project's own tabs, on each of its pages, each with its mark (the WorkSkills card's row): `[page, label, icon]`. */
-export const PROJECT_TABS = Object.freeze([["project-home", "Overview", "home"], ["project-progress", "Progress", null], ["project-views", "Board", "layers", { view: "work-board" }], ["project-roadmap", "Roadmap", "flag"], ["project-roadmap", "Timeline", "clock", { view: "timeline" }], ["project-knowledge", "Knowledge", "info"], ["project-runs", "Runs", "runs"], ["project-skills", "Skills", "skill"], ["project", "Settings", "config"]]);
+/** A project's own tabs, on each of its pages, each with its mark (the WorkProjectCalm card's row): `[page, label, icon]`. Its own views stand before Settings. */
+export const PROJECT_TABS = Object.freeze([["project-home", "Overview", "home"], ["project-views", "Board", "layers", { view: "work-board" }], ["project-roadmap", "Roadmap", "flag"], ["project-progress", "Progress", null], ["project-roadmap", "Timeline", "clock", { view: "timeline" }], ["project-runs", "Runs", null], ["project-knowledge", "Knowledge", "info"], ["project-skills", "Skills", "skill"], ["project", "Settings", "config"]]);
 
 /** Issue #1359: one automation's own tabs, on each of its pages (the WorkAutomation card's row): `[page, label, icon]`. */
 export const AUTOMATION_TABS = Object.freeze([["trigger", "Overview", "home"], ["trigger-tasks", "Tasks", null], ["trigger-edit", "Edit", null], ["trigger-merging", "Merging", null], ["trigger-history", "History", null]]);

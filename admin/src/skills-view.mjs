@@ -256,7 +256,7 @@ export function skillsForAgent(view) {
     ...view,
     places: view.places.map((p) => places.get(p.id)),
     shared: view.shared.map(({ list: _list, ...p }) => p),
-    rows: view.rows.map(({ skill: { steps, front: _front, mentions: _mentions, ...skill }, place: at, ...row }) => ({ ...row, place: places.get(at.id), skill: { ...skill, ...(steps ? { stepCount: steps.length } : {}) } })),
+    rows: view.rows.map(({ skill: { steps, what: _what, front: _front, mentions: _mentions, ...skill }, place: at, ...row }) => ({ ...row, place: places.get(at.id), skill: { ...skill, ...(steps ? { stepCount: steps.length } : {}) } })),
   };
 }
 

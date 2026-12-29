@@ -54,6 +54,23 @@ test("each file is listed under the name pi loads it by, and one pi drops, canno
 	assert.deepEqual(SKILL_STATES, ["loads", "skipped", "taken", "odd", "shut", "busy"]);
 });
 
+test("issue #1708: what a skill does is the first sentence of the description pi reads, on one line, cut and written out, and a file pi drops says none", async () => {
+	const what = async (...lines) => (await listOf({ "x/SKILL.md": md(["name: x", ...lines]) })).skills[0].what;
+	assert.equal(await what("description: Fix a frontend bug and open a pull request. Use it for issues with the label ui."), "Fix a frontend bug and open a pull request");
+	assert.equal(await what("description: Runs Node 22.19 and reads SKILL.md, e.g. for a flag"), "Runs Node 22.19 and reads SKILL.md, e.g. for a flag");
+	assert.equal(await what("description: >-", "  Write the", "  release notes.", ""), "Write the release notes", "as pi reads it, not as the lines stand");
+	assert.equal(await what("description: \"\\u202Eevil\\u0007 <b>x</b>\""), "\\u{202E}evil\\u{0007} <b>x</b>", "markup stays text, which the page escapes");
+	const long = await what(`description: ${"\u{1F600}".repeat(5000)}`);
+	assert.ok([...long].length === SKILL_LIST_LIMITS.whatChars && long.endsWith("\u{1F600}…") && long.isWellFormed());
+	assert.equal((await listOf({ "x/SKILL.md": md(["name: x"]) })).skills[0].what, undefined);
+	for (const raw of ["One thing. Then another.", "a\u202Eb\nc", "y".repeat(5000)]) {
+		const once = listedSkill({ name: "x", file: "x/SKILL.md", state: "loads", ai: false, what: raw }).what;
+		assert.ok(!/[\n\u202E]/.test(once) && [...once].length <= SKILL_LIST_LIMITS.whatChars, "a key is whoever can write Valkey's");
+		assert.equal(listedSkill({ name: "x", file: "x/SKILL.md", state: "loads", ai: false, what: once }).what, once);
+	}
+	for (const bad of [7, "", " \n", null, {}]) assert.equal("what" in listedSkill({ name: "x", file: "x/SKILL.md", state: "loads", ai: false, what: bad }), false, "a worker of an earlier release says none");
+});
+
 test("a frontmatter is kept as text with what would change how it reads written out, cut to its bounds, and the steps marked by the parser's own lines", async () => {
 	const hostile = (await listOf({ "x/SKILL.md": md(["name: x", "description: ‮evil\u0007 <script>alert(1)</script>\t", "steps:", "  - id: a", "    name: A", "", "ai-trigger: allow"], "the body\n") })).skills[0];
 	assert.equal(hostile.front.text, "name: x\ndescription: \\u{202E}evil\\u{0007} <script>alert(1)</script>\\u{0009}\nsteps:\n  - id: a\n    name: A\n\nai-trigger: allow", "markup stays text, which the page escapes");

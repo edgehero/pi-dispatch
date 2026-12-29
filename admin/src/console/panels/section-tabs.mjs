@@ -51,8 +51,8 @@ export function projectTabs(view) {
   const kept = Array.isArray(state?.views) ? state.views : [];
   const own = kept.slice(0, VIEW_TABS_MAX).map((v) => ({ href: hrefOf("project-views", { id, view: v.id }), label: tabName(viewName(v, view)), current: at === "project-views" && asked === v.id }));
   const more = kept.length > VIEW_TABS_MAX ? [{ href: `${hrefOf("project-views", { id })}#p-wv-all`, label: `${kept.length - VIEW_TABS_MAX} more`, current: at === "project-views" && kept.slice(VIEW_TABS_MAX).some((v) => v.id === asked) }] : [];
-  // Its own views stand after the built-in ones and before what it knows.
-  const at4 = PROJECT_TABS.findIndex(([page]) => page === "project-knowledge");
+  // Its own views stand after the built-in ones and before its settings.
+  const at4 = PROJECT_TABS.findIndex(([page]) => page === "project");
   return ui.tabs([...row.slice(0, at4), ...own, ...more, ...row.slice(at4)], { label: "Project views" });
 }
 

@@ -21662,8 +21662,9 @@ readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's 
   `overlay`, `package` (`package`, `version`) or `trigger` (`digest`, a hash of the `run.skillsDir` as the triggers file
   spells it, never the path). `cut` says places were left out to keep it under 1 MiB.
 - **The list**: `{ skills, more, unnamed, unknown? }`, at most 128 skills and 256 KiB. A skill is `{ name, file, state, ai,
-  steps?, unreadable?, front?, mentions? }`: `state` `loads`, `skipped` (pi drops the file), `taken` (another has the
-  name), `odd` (no name a flow can have), `shut` (it did not open, or is past a bound) or `busy` (the machine had no time for it); `ai` whether the AI trigger gate opens for it, so only for the file at `<name>/SKILL.md`; `file` its path under its place, or
+  what?, steps?, unreadable?, front?, mentions? }`: `state` `loads`, `skipped` (pi drops the file), `taken` (another has the
+  name), `odd` (no name a flow can have), `shut` (it did not open, or is past a bound) or `busy` (the machine had no time for it); `what` what the skill does (ADDED 2026-12-29, #1708): the first sentence of the description pi reads, on one line, at most 160 characters, controls
+  written out, which a worker of an earlier release leaves out; `ai` whether the AI trigger gate opens for it, so only for the file at `<name>/SKILL.md`; `file` its path under its place, or
   `?`; `steps` and `unreadable` as `INT-RUN-HISTORY-FILE-CONTRACT`'s `skillSteps` has them; `front` the frontmatter's text,
   at most 64 lines of 200 characters and 4096 in all, controls written out, with which lines are the steps; `mentions` at
   most 8 skills of the same place its text names, for a skill that declares no steps. `unknown` says why the place may hold
@@ -21671,7 +21672,7 @@ readers; the worker's side is `worker/src/skill-ask-taker.mjs`, and one skill's 
 - **Life**: an answer is kept 30 minutes by its TTL. A page asks again for one older than 5 minutes, a minute for an
   `unread` one, one with a `lastTry` or one with a `busy` file, whose commit is then read again though HEAD is the same; a worker holds to the same ages by Valkey's own count of the TTL, so a clock that
   is off and any number of asks make it read no more. `same` HEAD renews an answer with no fetch.
-- **UNTRUSTED ON BOTH SIDES.** `front`, a step's `name` and `author` are text of a repository; every reader rebuilds an
+- **UNTRUSTED ON BOTH SIDES.** `front`, `what`, a step's `name` and `author` are text of a repository; every reader rebuilds an
   answer (`repositorySkillsOf`, `hostSkillsOf`, `listedSkills`) and takes nothing else of it. No token, URL or host path is in
   any of the keys.
 - **Who reads it**: a console's Skills page, a trigger's page and an ended run's. Nothing decides from it: no job, gate, bound

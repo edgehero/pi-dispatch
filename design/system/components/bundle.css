@@ -2807,11 +2807,25 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .nt-s li { position: relative; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; padding-bottom: 14px; font-size: 14.5px; line-height: 20px; }
 .nt-s li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 28px; bottom: 0; width: 2px; background: var(--line); }
 .nt-s small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
-.nt-s .st-i { width: 28px; height: 28px; }
+.nt-s .st-i { width: 28px; height: 28px; font-style: normal; font-weight: 600; font-size: 13px; }
 .st-i--you.st-i--you { background: var(--parked); color: var(--on-parked); }
 .nt--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 988px) {
   .nt, .nt-l, .nt--even { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+.skls { margin: 0; padding: 0; list-style: none; }
+.skl { display: grid; grid-template-columns: minmax(0, 1fr) 100px minmax(0, 156px); gap: 18px; align-items: center; margin: 0 -14px; padding: 12px 14px; border-radius: 14px; color: var(--ink); font-size: 14px; line-height: 19px; text-decoration: none; }
+.skl:hover { background: var(--surface-2); }
+.skl--on.skl--on { background: var(--running-tint); }
+.skl b { font-size: 15px; line-height: 21px; overflow-wrap: anywhere; }
+.skl span > small { display: block; overflow-wrap: anywhere; }
+.skl small { color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.skl-b { color: var(--ink-muted); text-align: right; overflow-wrap: anywhere; }
+.skt { display: flex; flex-wrap: wrap; gap: 4px; }
+.skt i { width: 9px; height: 9px; border-radius: 50%; background: var(--running); }
+@media (max-width: 760px) {
+  .skl { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+  .skl-b { display: none; }
 }
 .sp-n { display: flex; flex-wrap: wrap; gap: 4px 34px; margin: 0 0 18px; color: var(--ink-muted); font-size: 14.5px; line-height: 30px; }
 .sp-n b { color: var(--ink); font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
