@@ -5,6 +5,7 @@
  *
  * A POOL IS A LINE, never a panel: a pool more is a line more. Past eight a line is one row, with the projects above the list.
  */
+import { selfOf } from "../../doctor-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -126,11 +127,31 @@ export function poolsLook(view) {
     const login = SIGN_IN.test(row.stop);
     items.push({ glyph: login ? ui.mark("fix") : ui.icon("clock", { size: "sm" }), title: html`${stopText(row)}${Number.isSafeInteger(row.until) ? html` until ${clockHtml(row.until, m.now ?? null)}` : null}`, words: `${names(row)} ${row.pools.size === 1 ? "leaves" : "each leave"} ${row.on ? "a model" : "it"} out${waiting}.`, href: login ? hrefOf("connections") : `${hrefOf("models-all")}#p-wm2-cool`, button: login && can ? { label: "Sign in" } : null });
   }
-  for (const p of list(m.proposals).filter((one) => one.kind === "retirement" && !one.stale)) items.push({ glyph: ui.icon("info", { size: "sm" }), title: `${shortOf([p.model])(p.model)} retires`, words: `The role ${p.role}${p.scope === "default" || !p.scope ? "" : ` in ${p.scope}`} uses it.${p.candidate ? ` ${p.candidate} is newer.` : ""}`, href: `${editHref({ role: p.role })}#p-wme-canary`, button: can ? { label: "Replace it" } : null });
+  for (const p of list(m.proposals).filter((one) => one.kind === "retirement" && !one.stale && !roleMoved(view, one))) {
+    const there = roleThere(view, p);
+    items.push({ retires: true, glyph: ui.icon("info", { size: "sm" }), title: `${shortOf([p.model])(p.model)} retires`, words: `The role ${p.role}${p.scope === "default" || !p.scope ? "" : ` in ${p.scope}`} ${there === null ? "uses it" : `used it on ${there} when doctor last ran there`}.${p.candidate ? ` ${p.candidate} is newer.` : ""}`, href: there === null ? `${editHref({ role: p.role, scope: p.scope ?? "default", ...(p.candidate ? { replace: p.candidate } : {}) })}#p-wmec-role` : `${hrefOf("models-edit")}#p-wmec-try`, button: can && there === null ? { label: p.candidate ? "Replace it" : "Change the role" } : null });
+  }
   if (items.length === 0) return card("Needs a look", say(waits > 0 ? html`Every model of every pool can run now. ${plural(waits, "job")} wait on a model.` : list(m.sharedPools).length + list(m.randomPools).length === 0 ? "Nothing now." : "Nothing now. Every pool can draw all of its models."));
-  const shown = items.slice(0, 3);
-  return card("Needs a look", html`<div data-ask>${ui.lineList(shown.map(lookLine), { say: true })}</div>${items.length > shown.length ? note(html`${items.length - shown.length} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-states">Models in full</a>.`) : null}`);
+  const shown = items.slice(0, 3), left = items.slice(3);
+  // Models in full names no model that retires: Change models does.
+  const inFull = [left.some((x) => !x.retires) ? html`<a class="link" href="${hrefOf("models-all")}#p-wm2-states">Models in full</a>` : null, left.some((x) => x.retires) ? html`<a class="link" href="${hrefOf("models-edit")}">Change models</a>` : null].filter(Boolean);
+  return card("Needs a look", html`<div data-ask>${ui.lineList(shown.map(lookLine), { say: true })}</div>${left.length > 0 ? note(html`${left.length} more in ${inFull[0]}${inFull.length > 1 ? html` and ${inFull[1]}` : null}.`) : null}`);
 }
+
+/**
+ * Whether the role is on another model here than doctor said, or is not here at all. Doctor reads the triggers file of the machine it runs on.
+ * So on the console's own machine the change was made since, and what doctor said is done (`roleMoved`); on another one the two files differ,
+ * and there the role used the model when doctor ran (`roleThere`: that machine's name, else null). A reader who is not told which machine is
+ * the console's own, as an agent is not, gets that same line of every machine: it says no more than doctor did.
+ */
+function roleDiffers(m, p) {
+  if (!Array.isArray(m.roles) || typeof p.model !== "string" || typeof p.role !== "string" || !["retirement", "newer-sibling"].includes(p.kind)) return false;
+  const r = m.roles.find((one) => one.role === p.role && one.scope === (p.scope ?? "default"));
+  return r === undefined || r.model !== p.model;
+}
+const isOwn = (view, p) => { const self = selfOf(view.data?.snapshot); return self !== null && p.host === self; };
+export function roleMoved(view, p) { return isOwn(view, p) && roleDiffers(modelsOf(view), p); }
+export function roleThere(view, p) { return !isOwn(view, p) && p.host && roleDiffers(modelsOf(view), p) ? p.host : null; }
 
 // ---- what pi suggests ---------------------------------------------------------------------------------------------------------------
 
@@ -153,8 +174,8 @@ export function poolTips(view, only = null) {
     const spent = a.from.pulls.paidPerMergedMicros > 0 ? `, at ${usd(a.from.pulls.paidPerMergedMicros)} each` : "";
     if (a.kind === "shared-own") out.push({ title: `Give ${poolName(view, a.index)} a ${poolTitleOf(pool.name)} of its own${only === null ? "" : `, without ${short(a.without)}`}`, words: `${short(a.without)} ${at(a.from)} there${spent}. The ${a.others.models === 1 ? "other one" : `other ${a.others.models}`} merged ${a.others.merged} of ${a.others.decided}.${only !== null && a.uses > 1 ? ` The ${a.uses === 2 ? "other automation keeps" : `other ${a.uses - 1} automations keep`} this one.` : ""}`, href: `${poolHref(pool, { copy: String(a.index), ...days })}#p-wpl-copy`, button: can ? { label: "Open the copy" } : null });
     else if (a.kind === "shared-change") out.push({ title: `Draw ${short(a.from.ref)} less in ${poolTitleOf(pool.name)}`, words: `For ${poolName(view, a.index)} it ${at(a.from)}${spent}, and ${short(a.to.ref)} ${at(a.to)}.${a.able > 1 ? ` It does worse for all ${a.able} automations that have enough results.` : ""}`, href: `${poolHref(pool, days)}#p-wpl-change`, button: can ? { label: "Open the change" } : null });
-    else if (a.kind === "pool") out.push({ title: `Draw ${short(a.from.ref)} less for ${poolName(view, a.index)}`, words: `It ${at(a.from)}${spent}, and ${short(a.to.ref)} ${at(a.to)}.`, href: `${editHref({ pool: String(a.index), ...days })}#p-wme-pools`, button: can ? { label: "Open the change" } : null });
-    else if (a.kind === "role") out.push({ title: `Use ${short(a.to.ref)} for the role ${a.role}${a.scope === "default" ? "" : ` in ${a.scope}`}`, words: `With the skill ${a.flow} it ${at(a.to)}, and ${short(a.from.ref)} ${at(a.from)}. These runs were not handed out by chance.`, href: `${editHref({ role: a.role, scope: a.scope, ...days })}#p-wme-role`, button: can ? { label: "Open the change" } : null });
+    else if (a.kind === "pool") out.push({ title: `Draw ${short(a.from.ref)} less for ${poolName(view, a.index)}`, words: `It ${at(a.from)}${spent}, and ${short(a.to.ref)} ${at(a.to)}.`, href: `${editHref({ pool: String(a.index), ...days })}#p-wmec-weights`, button: can ? { label: "Open the change" } : null });
+    else if (a.kind === "role") out.push({ title: `Use ${short(a.to.ref)} for the role ${a.role}${a.scope === "default" ? "" : ` in ${a.scope}`}`, words: `With the skill ${a.flow} it ${at(a.to)}, and ${short(a.from.ref)} ${at(a.from)}. These runs were not handed out by chance.`, href: `${editHref({ role: a.role, scope: a.scope, ...days })}#p-wmec-role`, button: can ? { label: "Open the change" } : null });
   }
   if (only === null) for (const pools of twinPools(view)) out.push({ title: `Share the pool of ${poolName(view, pools[0].index)}`, words: `${commasText(pools.slice(1).map((p) => poolName(view, p.index)))} ${pools.length === 2 ? "has" : "have"} the same one. Under one name, one change reaches both.`.replace("reaches both", pools.length > 2 ? "reaches all" : "reaches both"), href: `${hrefOf("model-pool", { new: "1", share: String(pools[0].index) })}#p-wpl-new`, button: can ? { label: "Open the change" } : null });
   return out;
@@ -176,11 +197,11 @@ export function poolsRoles(view) {
   if (!readyOf(view)) return html``;
   const m = modelsOf(view), roles = list(m.roles), rows = list(view.data?.snapshot?.triggers?.triggers);
   const refs = (r) => [r.model, ...list(r.candidates).slice(1).map((c) => c.ref ?? c), ...list(r.fallbackModels).map((c) => c.ref ?? c)];
-  const lines = roles.map((r) => { const name = shortOf(refs(r)), users = [...new Set(list(r.triggers).map((t) => poolName(view, t.index)))]; return { mark: "flag", title: html`${r.role}${r.scope === "default" ? null : html` <span class="wf-ptag">${r.scope}</span>`}`, small: refs(r).map(name).join(", then "), href: `${editHref({ role: r.role, scope: r.scope })}#p-wme-role`, end: html`<small>${users.length === 0 ? "no automation" : plural(users.length, "automation")}</small>` }; });
+  const lines = roles.map((r) => { const name = shortOf(refs(r)), users = [...new Set(list(r.triggers).map((t) => poolName(view, t.index)))]; return { mark: "flag", title: html`${r.role}${r.scope === "default" ? null : html` <span class="wf-ptag">${r.scope}</span>`}`, small: refs(r).map(name).join(", then "), href: `${editHref({ role: r.role, scope: r.scope })}#p-wmec-role`, end: html`<small>${users.length === 0 ? "no automation" : plural(users.length, "automation")}</small>` }; });
   // An automation on one model of its own: no pool, no role.
   const single = rows.filter((t) => t.runKind !== "command" && typeof t.model === "string" && !t.model.startsWith("role:") && !t.modelSelection);
   for (const t of single) lines.push({ mark: "bolt", title: poolName(view, t.index), small: shortOf([t.model])(t.model), href: hrefOf("trigger", { index: t.index }), end: html`<small>no pool</small>` });
-  const end = html`<a class="link" href="${editHref(roles.length === 0 ? { add: "1" } : null)}#p-wme-role">${editOffered(view) ? "Change" : "Look"}</a>`;
+  const end = html`<a class="link" href="${editHref(roles.length === 0 ? { add: "1" } : null)}#p-wmec-role">${editOffered(view) ? "Change" : "Look"}</a>`;
   const shown = lines.slice(0, 5);
   return card("Who does what", lines.length === 0 ? say("No role is set, and no automation names one model.") : html`${ui.lineList(shown, { say: true })}${lines.length > shown.length ? note(html`${lines.length - shown.length} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-roles">Models in full</a>.`) : null}`, { end });
 }
@@ -206,7 +227,7 @@ export function poolsPlans(view) {
 export function poolsRest(view) {
   if (!readyOf(view)) return html``;
   const m = modelsOf(view), full = (id) => `${hrefOf("models-all")}#${id}`, own = poolsOf(view).filter((p) => !p.shared).length;
-  const ways = [["bolt", "Pools of one automation", String(own), full("p-wm2-pools")], ["layers", "Every model", String(list(m.models).length), full("p-wm2-use")], ["pie", "Compare in full", "first pass, sent back, time", full("p-wm2-compare")], ["play", "Try a model first", "it replays runs you kept", `${editHref()}#p-wme-canary`], ["shield", "Check the models", "one small paid call to each", full("p-wm2-pools")], ["clock", "Models that retire", "what doctor asks the providers", `${editHref()}#p-wme-watch`], ["clock", "What cools down and waits", String(list(m.cooldowns).length + waitsOf(m)), full("p-wm2-cool")], ["key", "Plans and the key in full", "included credit too", full("p-wm2-plans")]];
+  const ways = [["bolt", "Pools of one automation", String(own), full("p-wm2-pools")], ["layers", "Every model", String(list(m.models).length), full("p-wm2-use")], ["pie", "Compare in full", "first pass, sent back, time", full("p-wm2-compare")], ["play", "Try a model first", "it replays runs you kept", `${editHref()}#p-wmec-try`], ["shield", "Check the models", "one small paid call to each", full("p-wm2-pools")], ["clock", "Models that retire", "what doctor asks the providers", `${editHref()}#p-wmec-watch`], ["clock", "What cools down and waits", String(list(m.cooldowns).length + waitsOf(m)), full("p-wm2-cool")], ["key", "Plans and the key in full", "included credit too", full("p-wm2-plans")]];
   return card(ui.REST_TITLE, ui.ways(ways.map(([icon, title, small, href]) => ({ icon, title, small, href }))));
 }
 

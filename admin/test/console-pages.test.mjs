@@ -279,7 +279,7 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.match(first["runs-filtered.viewer"].html, /value="web"/, "the filter form shows the query's values");
   assert.match(first["runs-filtered.viewer"].html, /<a class="btn btn--sm" href="\/runs\?project=web&amp;outcome=completed&amp;before=\d+#p-wrsn-all">Older<\/a>/, "and paging keeps the filter");
   assert.match(first["insights.viewer"].html, /<title>2026-10-08: [^<]*<\/title>/, "a bar of the days says its day and amount");
-  assert.match(first["insights.viewer"].html, /<summary>[^]{0,200}Each day in numbers/, "and every day is written out for a keyboard and a phone");
+  assert.match(first["insights.viewer"].html, /<section id="p-wspc-each" data-panel>[^]{0,200}Each day in numbers/, "and every day is written out for a keyboard and a phone");
   // Each view is assembled independently; the graph and flow estimate moved off Spend.
   assert.doesNotMatch(first["insights.viewer"].html, /id="graph-nodes"/);
   // Issue #1711: the map is Automations > Map, a line a rule by its folder, and the drawing opens from its link.
@@ -288,8 +288,8 @@ test("console pages: every screen, both roles, byte-identical to the fixtures an
   assert.doesNotMatch(first["automation-map.viewer"].html, /id="graph-nodes"/);
   assert.doesNotMatch(first["automation-map-list.viewer"].html, /class="fmap__svg"/);
   assert.match(first["automation-map-selected.viewer"].html, /id="p-wfmc-one"><h4 class="wf-h4">Rule 1<small>/, "the rule asked for stands open under its line");
-  assert.match(first["insights.viewer"].html, /id="p-whatif"/);
-  assert.match(first["insights-whatif.viewer"].html, /id="p-whatif-flow"/);
+  assert.match(first["insights.viewer"].html, /id="p-wspc-whatif"/);
+  assert.match(first["insights-whatif.viewer"].html, /id="p-wsbk-ifflow"/);
   assert.match(first["insights-whatif.viewer"].html, /acme\/model-1/);
   assert.doesNotMatch(first["insights-breakdown.viewer"].html, /Show full local paths/, "viewer has no paths toggle");
   assert.match(first["insights-breakdown.operator"].html, /Full paths/, "operator has paths opt-in");
@@ -457,11 +457,11 @@ test("parsePageQuery: each screen takes only its own parameters, bounded and cha
   assert.match(q("run", "id=a%20b").refusal, /id must be a run id/);
   assert.match(q("run", `id=${"a".repeat(201)}`).refusal, /id must be a run id/);
   assert.match(q("run", "id=gh-1&x=2").refusal, /takes only id/);
-  // insights: a closed range vocabulary, 7d by default, as the WorkSpend card draws it (issue #1361; it was 30d); the what-if pair, together or not at all; and paths=full.
+  // insights: a closed range vocabulary, 7d by default, as the WorkSpendCalm card draws it (issue #1361; it was 30d); the what-if pair, together or not at all; and paths=full.
   const none = { whatif: null, flow: null, paths: null, project: null, runs: null };
   assert.deepEqual(q("insights", "").query, { range: "7d", ...none });
   for (const r of ["24h", "7d", "30d", "90d", "mtd"]) assert.deepEqual(q("insights", `range=${r}`).query, { range: r, ...none });
-  for (const r of ["91d", "7D", "mtd ", "<x>"]) assert.match(q("insights", `range=${encodeURIComponent(r)}`).refusal, /range must be one of 24h, 7d, 30d, 90d, mtd/);
+  for (const r of ["91d", "7D", "mtd ", "<x>"]) assert.match(q("insights", `range=${encodeURIComponent(r)}`).refusal, /range must be one of 24h, 7d, mtd, 30d, 90d/);
   const asked = q("insights", "range=7d&whatif=openrouter%2Fanthropic%2Fclaude-x&flow=fix-it&paths=full");
   assert.deepEqual(asked.query, { range: "7d", whatif: "openrouter/anthropic/claude-x", flow: "fix-it", paths: "full", project: null, runs: null });
   assert.equal(pageQueryString("insights", asked.query), "range=7d&whatif=openrouter%2Fanthropic%2Fclaude-x&flow=fix-it&paths=full");

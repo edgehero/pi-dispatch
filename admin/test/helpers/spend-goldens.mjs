@@ -8,7 +8,7 @@ import { paidOf } from "@edgehero/pi-dispatch/spend-money";
 import { paidByDay, paidTables } from "../../src/spend-data.mjs";
 import { loginSpend } from "./spend-logins.mjs";
 import { creditFixture } from "./logins-fixture.mjs";
-import { fleetBudget, fleetDelivered, fleetMetrics, fleetPayload, fleetRecords, fleetSubscriptions } from "./spend-fleet.mjs";
+import { fleetBudget, fleetCapacity, fleetDelivered, fleetMetrics, fleetPayload, fleetRecords, fleetSubscriptions } from "./spend-fleet.mjs";
 import { assembleInsightsView, capacityViewOf, spendSummaryOf, spendChartsOf } from "../../src/insights-assembly.mjs";
 import { computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { deploymentWindowsAt, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
@@ -111,13 +111,14 @@ function midnightRunState() {
   return { ...p, ...paidParts(rs), budget, fold, recent24h: fold, spend: { ...spendSummaryOf({ records: rs, hosts: p.hosts, budget, nowMs: NOW, jobCapMicros: 2000000, valkeyTag }), ...spendChartsOf({ records: rs, sinceMs: NOW - 7 * DAY, nowMs: NOW, jobCapMicros: 2000000, heldMicros: 2000000 }) } };
 }
 /** The run records of no machine read, as the assembly answers it: no sum, no day, no table. */
-function recordsUnread() {
+export function recordsUnread() {
   const p = spendFixture();
   return { ...p, fold: null, recent24h: null, paid: undefined, paidDays: undefined, paid24h: undefined, spend: { ...p.spend, daily: null }, records: { fromMs: NOW, partial: true, others: true, short: true } };
 }
+const LOST_MONTH = [{ ledger: "deployment", name: "Deployment", window: "month", counterMicros: 5_200_000, capMicros: 400_000_000 }];
 /** A week's counter that holds less than the machines' own runs, as after a restore (issue #1361). */
-function lostCounterState(over = {}) {
-  return fleetPayload("spend", { budget: fleetBudget({ dollars: { windows: [{ ledger: "deployment", name: "Deployment", window: "day", counterMicros: 11_040_000, capMicros: 25_000_000 }, { ledger: "deployment", name: "Deployment", window: "week", counterMicros: 4_100_000, capMicros: 100_000_000 }] } }), ...over });
+function lostCounterState(over = {}, more = []) {
+  return fleetPayload("spend", { budget: fleetBudget({ dollars: { windows: [{ ledger: "deployment", name: "Deployment", window: "day", counterMicros: 11_040_000, capMicros: 25_000_000 }, { ledger: "deployment", name: "Deployment", window: "week", counterMicros: 4_100_000, capMicros: 100_000_000 }, ...more] } }), ...over });
 }
 /** Names as long as they may be, and one that is markup. */
 function longNames() {
@@ -166,6 +167,10 @@ const states = {
   "spend-lost-counter.operator": () => drawSpend("insights", { payload: lostCounterState() }),
   // One always-on automation pays from the counter: no button that could only refuse, and the way by hand.
   "spend-lost-counter-by-hand.operator": () => drawSpend("insights", { payload: lostCounterState({ over: { holders: () => [{ name: "vera", worker: "mini1" }] } }) }),
+  // Issue #1716: everything that can fail beside a counter that was lost, in as few words as the page has room for.
+  "spend-faults.operator": async () => drawSpend("insights", { payload: { ...(await lostCounterState()), hostsReadInPart: true, plansUnread: true, projectsUnreadable: true } }),
+  // Issue #1716: more than one is one banner, with a button for each that fits a phone.
+  "spend-lost-counters.operator": () => drawSpend("insights", { payload: lostCounterState({}, LOST_MONTH) }),
   "spend-lost-counter.viewer": () => drawSpend("insights", { role: "viewer", payload: lostCounterState() }),
   "spend-metrics-late.operator": () => drawSpend("insights", { metrics: fleetMetrics({ state: "late", writtenMs: NOW - 2 * HOUR }), plans: null, payload: fleetPayload() }),
   // Issue #962: the Spend view whose payload could not be assembled. One card says so; no card draws a zero over nothing.
@@ -200,6 +205,10 @@ const states = {
   "spend-capacity-unreadable.viewer": () => drawSpend("insights-capacity", { role: "viewer", payload: { ...spendFixture(), capacity: { unreachable: "unavailable" } } }),
   "spend-capacity-machines-unread.viewer": () => { const p = spendFixture(); Object.assign(p.capacity, { venuesUnreadable: true, totalSlots: null }); return drawSpend("insights-capacity", { role: "viewer", query: "range=24h", payload: p }); },
   "spend-capacity-truncated.viewer": () => { const p = spendFixture(); p.capacity.truncated = true; p.capacity.fleet.incomplete = true; for (const h of p.capacity.hosts) h.truncated = true; return drawSpend("insights-capacity", { role: "viewer", payload: p }); },
+  // Issue #1716: a week of a real fleet; machines and projects of long names, more of them than the page draws; and one with almost no room.
+  "spend-capacity-fleet.operator": () => drawSpend("insights-capacity", { query: "range=7d", payload: { ...spendFixture(), capacity: fleetCapacity() } }),
+  "spend-capacity-many.operator": () => drawSpend("insights-capacity", { query: "range=30d", payload: { ...spendFixture(), capacity: fleetCapacity({ days: 30, every: 4, gap: [null], machines: Array.from({ length: 11 }, (_, i) => [i === 0 ? "build-machine-in-the-basement-of-the-second-office-on-the-left" : `runner-${String(i).padStart(2, "0")}`, 1 + (i % 4)]), projects: ["a-project-with-a-very-long-name-that-nobody-shortened", "web", "api", "docs", "infra", "ops", "billing", "mobile", null] }) } }),
+  "spend-capacity-full.operator": () => drawSpend("insights-capacity", { query: "range=7d", payload: { ...spendFixture(), capacity: (() => { const c = fleetCapacity(); return { ...c, fleet: { ...c.fleet, busyPerMille: 910, waits: { n: 400, p50Ms: 14 * 60_000, p95Ms: 3 * HOUR } } }; })() } }),
   // Issue #1136: residents' share of memory under Promised memory, through the console's own path: the capacity view's
   // assembly (`assembleInsightsView`) over the fixture's report and the registry rows its own read answers, each host's
   // reservation as its worker publishes it. mini2's memory budget is off, so the line gives the GiB and no share of a budget.

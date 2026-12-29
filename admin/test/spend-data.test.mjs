@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { paidOf, paidPartsOf, recordPaidOf } from "@edgehero/pi-dispatch/spend-money";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
-import { PAID_DIMENSIONS, deliveredIn, paidTables } from "../src/spend-data.mjs";
+import { PAID_DIMENSIONS, cheapestInUse, deliveredIn, paidTables } from "../src/spend-data.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1361: the money Spend's tables show, added up another way, and what was merged. A number that may be too low says so.
@@ -176,4 +176,19 @@ test("the ranges: a day and 90 days beside the three, and the read reaches back 
     assert.ok(asked[0].sinceMs <= from, range);
     assert.equal(got.spend.daily.reduce((n, d) => n + d.settledMicros, 0), usd(1), `${range}: the bars add up to the window`);
   }
+});
+
+test("What if compares the runs somebody was billed for, with a model that has a price", () => {
+  const perToken = { "cheap/a": 1e-6, "dear/b": 5e-6, "free/c": 0 };
+  const priced = { ...pricing, reprice: (q, target) => { const rate = perToken[`${target.provider}/${target.id}`]; return rate === undefined ? { usd: NaN } : { usd: ((q.input ?? 0) + (q.output ?? 0)) * rate }; } };
+  const answer = (records, refs = ["dear/b", "cheap/a"]) => cheapestInUse({ refs, records, pricing: priced, subscriptions });
+  const paid = run("p", { rows: [row("openrouter", "qwen", 1)] }), onPlan = run("q", { rows: [row("anthropic", "claude-5", 3)] }), mixed = run("m", { rows: [row("anthropic", "claude-5", 2), row("openrouter", "qwen", 0.4)] });
+  assert.deepEqual(answer([paid]), { model: "cheap/a", usd: 1100 * 1e-6, originalUsd: 1, runs: 1, paidRuns: 1, compared: 2 });
+  assert.deepEqual([answer([paid, onPlan, mixed]).originalUsd, answer([paid, onPlan, mixed]).paidRuns], [1, 1], "nobody was billed what a plan carried");
+  assert.equal(answer([onPlan]), null, "no run was paid");
+  const credited = { ...run("k", { rows: [row("anthropic", "claude-5", 2)] }), dollars: null, planCredit: { login: "work", start: NOW - DAY, end: NOW + DAY, reservedMicros: usd(5), settledMicros: usd(2), basis: "metered" } };
+  assert.equal(paidOf([credited], { subscriptions: [], pricing: priced }).creditRuns, 1);
+  assert.equal(cheapestInUse({ refs: ["cheap/a"], records: [credited], pricing: priced }), null, "nor what an included credit paid");
+  assert.deepEqual([answer([paid], ["free/c", "dear/b"]).model, answer([paid], ["free/c", "dear/b"]).compared], ["dear/b", 1], "a model without a price is not the cheapest");
+  assert.deepEqual([answer([paid], ["free/c", "nobody/x"]).model, answer([paid], []).model], [null, null]);
 });

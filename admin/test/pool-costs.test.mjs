@@ -13,7 +13,7 @@ import { modelsViewOf } from "../src/models-view.mjs";
 import { modelsPools } from "../src/console/panels/models.mjs";
 
 const NOW = Date.parse("2026-12-18T12:00:00Z");
-const [spendTop, spendToday, spendDays, spendHow, spendPlans] = ["p-wsp-top", "p-wsp-today", "p-wsp-days", "p-plan", "p-wsp-plans"].map((id) => SPEND_PANELS.insights.find(([panel]) => panel === id)[1]);
+const [spendEach, spendToday, spendHow, spendPlans, ...spendFront] = ["p-wspc-each", "p-wspc-today", "p-wspc-planrows", "p-wspc-planall", "p-wspc-days", "p-wspc-where", "p-wspc-plans", "p-wspc-if"].map((id) => SPEND_PANELS.insights.find(([panel]) => panel === id)[1]);
 const USD = 1_000_000;
 const plain = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -127,13 +127,14 @@ test("issue #1457: Spend and Home never add paid dollars and plan list prices in
     },
   };
 
-  const [topText, todayText, dailyText, howText, plansText] = [spendTop, spendToday, spendDays, spendHow, spendPlans].map((draw) => plain(draw(spendView)));
-  for (const text of [topText, todayText, dailyText, howText, plansText]) assert.ok(!text.includes("$41.25"), `never sums paid + list price: ${text}`);
-  assert.match(topText, /Paid, 24 hours \$1\.25 /);
-  assert.match(topText, /On plans, 24 hours 2 runs \$40\.00 at list price, not paid/);
+  const [eachText, todayText, howText, plansText, ...front] = [spendEach, spendToday, spendHow, spendPlans, ...spendFront].map((draw) => plain(draw(spendView)));
+  assert.match(front[0], /\$1\.25 in 24 hours/);
+  for (const text of [eachText, todayText, howText, plansText, ...front]) assert.ok(!text.includes("$41.25"), `never sums paid + list price: ${text}`);
+  assert.match(eachText, /Paid, 24 hours \$1\.25 /);
+  assert.match(eachText, /On plans, 24 hours 2 runs \$40\.00 at list price, not paid/);
   assert.match(todayText, /Paid, in runs that ended \$1\.25 /);
   assert.match(todayText, /On plans, at list price \$40\.00/);
-  assert.match(dailyText, /18 Dec \$1\.25, \$0\.00 held, \$40\.00 at list price on plans/);
+  assert.match(eachText, /18 Dec \$1\.25, \$0\.00 held, \$40\.00 at list price on plans/);
   assert.match(howText, /claude-opus-4-6 on a plan 2 \$0\.00 \$40\.00 openai\/gpt-5 paid 1 \$1\.25/);
   assert.match(plansText, /Claude, 5 hours 42% \/ 100%/);
   assert.match(plansText, /Claude, week 18% \/ 100%/);

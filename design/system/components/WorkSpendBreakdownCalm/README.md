@@ -1,6 +1,6 @@
 System > Spend > Breakdown, calm: what did the money go to?
 
-**Planned (#1675).** Not built. It takes the place of WorkSpendBreakdown once it is, on the same address, and that card goes.
+**Built (#1716, part of #1675).** It took the place of WorkSpendBreakdown, on the same address. By automation, by repository, by model, by plan and by skill are one address each, so a link opens the same list.
 
 **How a person uses it.**
 - **What it went to**: by automation, repository, model, plan or skill. Each row has two bars: blue is paid, grey is what plans carried at list price. They stand beside each other and are never one sum.
@@ -11,7 +11,7 @@ System > Spend > Breakdown, calm: what did the money go to?
 
 **Panels.** `p-wsbk-by`, `p-wsbk-skill`, `p-wsbk-plan`, `p-wsbk-note`, `p-wsbk-rest`, `p-wsbk-rows`, `p-wsbk-plans`, `p-wsbk-flowday`, `p-wsbk-daily`, `p-wsbk-ifflow`, `p-wsbk-legend`, `p-wsbk-from`, `p-wsbk-sums`, `p-wsbk-states`.
 
-**The server provides.** What WorkSpendBreakdown has today.
+**The server provides.** As before: the run records, the plans file, the triggers file and the prices of pi.
 
 **Why it works this way.** Five tables of four columns, and a legend for the signs in them.
 

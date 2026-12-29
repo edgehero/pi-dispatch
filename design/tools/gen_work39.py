@@ -247,8 +247,8 @@ GUIDES39 = lambda: {
        'Its page had the view, its fields, the form for a new one and the proposals open at once.' + '\n\n' + BOUND, PCD('WorkViews')),
     'WorkSpendCapacityCalm': rd('Spend > Capacity, calm: do I have enough machines?',
        "- **The answer** leads in words, with three numbers under it.\n- **Each machine** has a line of seven days: how many jobs at once, dark when every slot was in use, grey where there is no data. The numbers are behind In numbers.\n- **Jobs keep more than they use**: what is promised beside what is used, with the setting that changes it.\n- **Who used it**: the projects.\n- **The rest of it**: what is counted, and what an always-on automation keeps." + END9,
-       panels_of('WorkSpendCapacityCalm'), 'What WorkSpendCapacity has today (#1361). mini1 has 4 slots, build3 has 3 and mini2 has 2, as on Fleet.',
-       'It had the same eight facts for each machine, and no line said whether that is enough.' + '\n\n' + BOUND, PCD('WorkSpendCapacity')),
+       panels_of('WorkSpendCapacityCalm'), 'As before (#1361): the capacity report over every machine\'s runs. New: what jobs keep and use, as numbers of one machine. mini1 has 4 slots, build3 has 3 and mini2 has 2, as on Fleet.',
+       'It had the same eight facts for each machine, and no line said whether that is enough.' + '\n\n' + BOUND, BCD('WorkSpendCapacity', 1716, "The size is of the machine that keeps most of its CPU. All were full is said only where the most at once is every slot there is; how often that was is not counted. A bar joins as many hours as the range needs.")),
 }
 
 if __name__ == "__main__":

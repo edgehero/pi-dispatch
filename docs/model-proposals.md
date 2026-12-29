@@ -45,7 +45,9 @@ provider recommendations; doctor never guesses a replacement. Anthropic's provid
 line and release dates can identify a newer active sibling. No sibling is inferred from an ID's spelling.
 Claude requests explicitly include active, deprecated and retired models, so a mapped model's warning
 continues after retirement. Newer-sibling and cheaper-route information rows appear in the doctor CLI.
-Published doctor results omit successful-check labels; retirement warnings remain visible there.
+Published doctor results omit successful-check labels; retirement warnings remain visible there. A retirement
+is published with its day as a field of its own (`retires`, `YYYY-MM-DD` in UTC, issue #1716), which Change models
+orders by. A provider that gives no day leaves it out, and so does a worker of 5.9.0.
 
 The adapters follow the provider references:
 [Claude Models API](https://platform.claude.com/docs/en/api/models/list) (`lifecycle`, `line`,

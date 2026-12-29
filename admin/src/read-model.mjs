@@ -215,6 +215,7 @@ import { cronJobId, forgeTriggerMismatch, isCronTriggerOf, isForgeTriggerOf, mai
 // supplies them bytes, never the other way around -- the dependency points read-model -> graph-model.
 import { parseSkillMeta, findSiblingMentions, findLoopHints, triggerMatchLabel } from "./graph-model.mjs";
 import { meteredRunMicros, recordCreditMicros, repoOfTarget } from "./costs.mjs";
+import { modelsInUse } from "./spend-data.mjs";
 import { readAppliesNow } from "./applies-view.mjs";
 import { deploymentDollarCaps, dollarWindowRows, dollarWindowSpecs, dollarWindowsSinceMs } from "./dollar-windows.mjs";
 // Issue #471: the ONE resolver of a deployment's service keys, shared with `doctor` (the package boundary allows it: the
@@ -3131,6 +3132,15 @@ export async function readDollarWindows({ paths, env = {}, now = new Date(), fs 
   if (counters?.unreachable) out.countersUnreachable = counters.unreachable;
   if (!Array.isArray(records)) out.recordsUnreachable = records?.unreachable ?? "unreadable";
   return out;
+}
+
+/** The models the triggers file gives a role or a pool (issue #1716), or null where the file does not load: then which are in use is not known. */
+export function readModelsInUse({ triggersPath, fs = nodeFs }) {
+  try {
+    return modelsInUse(parseTriggersDocument(fs.readFileSync(triggersPath, "utf8"), triggersPath));
+  } catch (error) {
+    return error?.code === "ENOENT" ? [] : null;
+  }
 }
 
 /** The role map the triggers file holds, `{}` for no file; a file that does not read throws. */

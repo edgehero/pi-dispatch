@@ -22055,7 +22055,10 @@ the worker's, exported from `@edgehero/pi-dispatch/doctor-results`, so the reade
                   "label"?: "<redacted>", "fix"?: "<redacted>",
                   "proposal"?: { "kind": "<closed kind>", "scope"?: "<scope>", "role"?: "<role>",
                                  "model"?: "<provider/model>", "candidate"?: "<provider/model>",
-                                 "provider"?: "<provider>" } } ], // label/fix on warn/fail and typed proposals
+                                 "provider"?: "<provider>",
+                                 "retires"?: "<YYYY-MM-DD>" } } ], // label/fix on warn/fail and typed proposals; `retires` on a
+                                 // retirement alone (AMENDED 2026-12-28, #1716): its day in UTC, left out where the provider gave none
+                                 // or a worker of 5.9.0 published it, and one that is no real day is dropped while the proposal stays
     "more": <int> }                         // checks past DOCTOR_CHECKS_MAX, counted and not listed
   ```
 - **Ids** (`CHECK_ID_RE`, `<section>.<name>`): a NAMED id where the check carries one (`NAMED_CHECK_IDS`:
@@ -25298,6 +25301,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1716, Spend and Change models, calm) | **`INT-DOCTOR-RESULTS-KEY` AMENDED**: `retires`, the day of a retirement. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/spend` gives what it gave. |
 | 2026-12-28 (#1715, a machine's pages, calm) | **`INT-FLEET-UPGRADE` AMENDED**: a machine's `began`. `INT-HOST-REQUESTS` UNCHANGED, checked: Move them asks nothing of a machine. |
 | 2026-12-28 (#1688, days left of a part of the work) | **`INT-ROADMAP-ITEMS` AMENDED**: 400 items a project, the pages of each forge with it, Azure's items in calls of 200, and `itemsWhole` on a row cut by links alone. **`INT-ROADMAP-CONTRACT` AMENDED**: `items-unread` also with items on the path; the snapshot at most 256 KiB, the update 128 KiB and 400 waits. No version moved. **`INT-GOALS` UNCHANGED, checked**: `goalsNow` asks it of every project a goal names, has a part in or a task in, its subgoals' with them, and of one that holds a task kept as its own (`goals:items`, `own` in `goals:now`) which no read holds. A look at the forge between two updates keeps a read that holds every item over facts that do not, and that is no event. `shut` in `goals:items` is new, and nothing released reads that key yet. |
 | 2026-12-28 (#1713, Outcomes by week, and what a run changed so far) | **`INT-RUN-OUTCOME` AMENDED**: the report's `weeks` where it is asked for; no key and no stored field of it changed. **`INT-LIVE-TRANSCRIPT-STREAM` AMENDED**: a `tool-call` an earlier run of the session made carries `prior`; `SESSION_STARTED` names the entry a session begins with. |

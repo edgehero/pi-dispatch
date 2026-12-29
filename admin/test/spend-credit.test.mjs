@@ -148,8 +148,8 @@ test("a page names who pays and up to what: extra usage before any word of the c
 
 test("no credit and one login: no panel, no number and no column of it", async () => {
   const page = await drawSpend("insights", { payload: fleetPayload() }), breakdown = await drawSpend("insights-breakdown", { payload: fleetPayload("breakdown") });
-  assert.equal(panel(page, "p-wpc-spend").trim() + panel(page, "p-wpc-order").trim(), "");
-  assert.ok(!/ncluded credit/.test(wordsOf(panel(page, "p-wsp-top")) + wordsOf(breakdown)));
+  assert.equal(panel(page, "p-wspc-credit").trim() + panel(page, "p-wspc-credit").trim(), "");
+  assert.ok(!/ncluded credit/.test(wordsOf(panel(page, "p-wspc-days")) + wordsOf(breakdown)));
   const n = spendNumbers(await fleetPayload());
   assert.ok(![n.paid, ...n.days, ...n.byModel].some((row) => "creditRuns" in row));
 });

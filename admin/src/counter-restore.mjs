@@ -32,6 +32,8 @@ export const WINDOW_WORDS = Object.freeze({
 });
 /** The way where no button can help: the commands, a lower cap or a pause, each written out there. */
 export const BY_HAND = "Lower the cap until it resets, or raise the counter by hand, as docs/costs.md says under When a counter resets";
+/** The same for more than one. */
+export const BY_HAND_EACH = "Lower the caps until they reset, or raise the counters by hand, as docs/costs.md says under When a counter resets";
 const SHORT_WORDS = Object.freeze({
   "runs-removed": (name, w) => `${name} removes its run records sooner than ${w.began} (PI_LOG_RETENTION_DAYS), so some of them are gone`,
   "runs-unread": (name) => `${name} has files of its runs and what they cost that it could not read or write`,

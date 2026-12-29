@@ -5,6 +5,7 @@ import { ADVICE_BAR, COMPARE_AT_LEAST, compareModels } from "../src/model-compar
 import { modelsForAgent, modelsViewOf } from "../src/models-view.mjs";
 import { PAGES, loadPageData, panelIds, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { MODELS_WORDS } from "../src/console/panels/models.mjs";
+import { canarySentence, dayText } from "../src/console/panels/models-change.mjs";
 import { MODELS_EDIT_WORDS } from "../src/console/panels/models-edit.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
@@ -14,7 +15,7 @@ import { MODELS_DRAW, MODELS_EDIT_DRAW, MODELS_PANEL_STATES, adviceOf, consoleMo
 import { drawPools } from "./helpers/pools-goldens.mjs";
 import { runConsoleScript } from "./helpers/script-dom.mjs";
 
-// Issue #1361 (the WorkModels and WorkModelsEdit cards), with #1313: the page that reads and the page that changes.
+// Issue #1361 (the WorkModels card, and since #1716 the WorkModelsEditCalm card), with #1313: the page that reads and the page that changes.
 const AT = Date.UTC(2026, 9, 31, 12);
 const text = (markup) => cardText(markup).replace(/&#39;/g, "'").replace(/&quot;/g, "\"").replace(/ +([.,;:)])/g, "$1");
 const panel = (doc, id) => { const d = cardDocument(String(doc)); return d.byId.has(id) ? d.within(d.byId.get(id)) : null; };
@@ -29,16 +30,16 @@ test("both pages are a viewer's static read, and each takes only its own paramet
   assert.deepEqual(PAGES["models-edit"], { path: "/spend/models/edit", auth: "viewer", live: false, title: "Change models", nav: null, icon: "spend", section: "spend" });
   for (const query of ["scope=web", "role=planner", "model=openai%2Fgpt-5", "canary=secret", "limit=1000000", "days=7"]) assert.ok(parsePageQuery("models", query).refusal, query);
   assert.deepEqual(parsePageQuery("models", new URLSearchParams("days=90")).query.days, "90");
-  for (const query of ["model=openai%2Fgpt-5", "advice=not-a-digest", "canary=<script>", "try=1", "role=%3Cb%3E", "pool=-1", "pool=x", "days=31", "add=2"]) assert.ok(parsePageQuery("models-edit", new URLSearchParams(query)).refusal, query);
+  for (const query of ["model=openai%2Fgpt-5", "advice=not-a-digest", "canary=<script>", "try=1", "role=%3Cb%3E", "pool=-1", "pool=x", "days=31", "add=2", "replace=1", "replace=%3Cb%3E%2Fx"]) assert.ok(parsePageQuery("models-edit", new URLSearchParams(query)).refusal, query);
   const doc = await MODELS_DRAW["models-populated.operator"]();
   assert.match(String(doc), /href="\/spend\/models\/all">.*?Reload/s); assert.doesNotMatch(String(doc), /data-live="models/);
   for (const page of [doc, await MODELS_EDIT_DRAW["models-edit-populated.operator"]()]) {
     const row = /<nav class="wf-views" aria-label="Spend views">[^]*?<\/nav>/.exec(String(page))?.[0] ?? "";
-    assert.deepEqual([...row.matchAll(/<a href="([^"?]*)[^"]*"( aria-current="page")?>/g)].map((x) => [x[1], x[2] !== undefined]), [["/spend", false], ["/spend/budget-split", false], ["/spend/capacity", false], ["/spend/breakdown", false], ["/spend/models", true]], "both stand under Spend's views, as their cards draw them");
+    assert.deepEqual([...row.matchAll(/<a href="([^"?]*)[^"]*"( aria-current="page")?>/g)].map((x) => [x[1], x[2] !== undefined]), [["/spend", false], ["/spend/breakdown", false], ["/spend/budget-split", false], ["/spend/capacity", false], ["/spend/models", true]], "both stand under Spend's views, as their cards draw them");
   }
   const own = (name) => panelIds(name).filter((p) => p !== "p-nav-parked" && p !== "p-headline");
   assert.deepEqual(own("models-all"), ["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"]);
-  assert.deepEqual(own("models-edit"), ["p-wme-states", "p-wme-role", "p-wme-pools", "p-wme-canary", "p-wme-quota", "p-wme-watch"]);
+  assert.deepEqual(own("models-edit"), ["p-wmec-states", "p-wmec-look", "p-wmec-canary", "p-wmec-pools", "p-wmec-roles", "p-wmec-retire", "p-wmec-rest", "p-wmec-role", "p-wmec-weights", "p-wmec-try", "p-wmec-watch", "p-wmec-quota"]);
 });
 
 test("only these pages pay the models' reader; the comparison is asked for where it is drawn, and an agent keeps the safe view", async () => {
@@ -139,8 +140,8 @@ test("pi's advice states its bar and only opens the editor; the weights can be c
   for (const n of [`at least ${ADVICE_BAR.decided} pull requests`, `at least ${ADVICE_BAR.cheaperPercent}% lower`, `no more than ${ADVICE_BAR.sharePointsLower} points lower`, `at least ${ADVICE_BAR.sharePointsHigher} points higher`, `from ${COMPARE_AT_LEAST} merged or closed`]) assert.ok(words.includes(n), n);
   assert.ok(words.includes(MODELS_WORDS.advice));
   const [pool, role] = [adviceOf("pool"), adviceOf("role")];
-  assert.ok(advice.includes(`href="/spend/models/edit?pool=${pool.index}&amp;days=30&amp;advice=${pool.digest}#p-wme-pools"`));
-  assert.ok(advice.includes(`href="/spend/models/edit?role=editor&amp;scope=default&amp;days=30&amp;advice=${role.digest}#p-wme-role"`));
+  assert.ok(advice.includes(`href="/spend/models/edit?pool=${pool.index}&amp;days=30&amp;advice=${pool.digest}#p-wmec-weights"`));
+  assert.ok(advice.includes(`href="/spend/models/edit?role=editor&amp;scope=default&amp;days=30&amp;advice=${role.digest}#p-wmec-role"`));
   assert.doesNotMatch(advice, /data-action=/, "nothing on it writes");
   assert.match(words, /"weights": \{"anthropic\/claude-haiku-4-5":4,"openai\/gpt-5":1/);
   const viewer = panel(await MODELS_DRAW["models-populated.viewer"](), "p-wm2-advice");
@@ -148,31 +149,31 @@ test("pi's advice states its bar and only opens the editor; the weights can be c
 });
 
 test("Adopt fills the role's form in with the scope to choose and the comparison's digest; one that moved fills in nothing (#1313)", async () => {
-  const a = adviceOf("role"), [form] = formsOf(panel(await MODELS_EDIT_DRAW["models-edit-role-advice.operator"](), "p-wme-role"), "model-role-edit");
+  const a = adviceOf("role"), [form] = formsOf(panel(await MODELS_EDIT_DRAW["models-edit-role-advice.operator"](), "p-wmec-role"), "model-role-edit");
   assert.match(form, /<select[^>]*name="scope"[^>]*><option value="" selected>Choose where/);
   assert.match(form, /name="role" value="editor"/); assert.match(form, /name="model"[^>]*value="anthropic\/claude-sonnet-4-5"/);
   assert.ok(form.includes(`name="comparison" value="${JSON.stringify({ days: 30, digest: a.digest }).replaceAll('"', "&quot;")}" data-type="json"`), form.slice(0, 900));
   assert.doesNotMatch(form, /name="canary"|merged|decided/, "the numbers stay on the page: the worker compares again by the digest");
   const moved = await MODELS_EDIT_DRAW["models-edit-moved.operator"]();
-  assert.match(said(moved, "p-wme-states"), /The comparison moved.*nothing is filled in/);
-  assert.doesNotMatch(panel(moved, "p-wme-role"), /name="comparison"/);
+  assert.match(said(moved, "p-wmec-states"), /The comparison moved.*nothing is filled in/);
+  assert.doesNotMatch(panel(moved, "p-wmec-role"), /name="comparison"/);
   // The page's own script sends the scope a person chose, and what each list and the digest is.
   const pool = await MODELS_EDIT_DRAW["models-edit-pool-advice.operator"]();
-  assert.match(panel(pool, "p-wme-pools"), /aria-label="Weight of anthropic\/claude-haiku-4-5"[^>]*data-gets-was="2" value="4"/);
-  assert.match(panel(pool, "p-wme-pools"), /aria-label="Weight of openai\/gpt-5"[^>]*data-gets-was="" value=""/);
+  assert.match(panel(pool, "p-wmec-weights"), /aria-label="Weight of anthropic\/claude-haiku-4-5"[^>]*data-gets-was="2" value="4"/);
+  assert.match(panel(pool, "p-wmec-weights"), /aria-label="Weight of openai\/gpt-5"[^>]*data-gets-was="" value=""/);
 });
 
 test("a canary's numbers stand on how many runs they are known for, beside links to both sides, and Adopt carries only its identity", async () => {
-  const doc = await MODELS_EDIT_DRAW["models-edit-populated.operator"](), canary = said(doc, "p-wme-canary");
+  const doc = await MODELS_EDIT_DRAW["models-edit-populated.operator"](), canary = said(doc, "p-wmec-try");
   assert.match(canary, /Completed 2 of 2 1 of 2 Paid a run \$0\.19 \$0\.06 Turns 9\.4 11\.2 Tokens 118,400 131,900/);
-  assert.match(panel(doc, "p-wme-canary"), /href="\/run\?id=canary-c41f"/); assert.match(panel(doc, "p-wme-canary"), /href="\/run\?id=gh-c41f"/);
-  assert.match(panel(doc, "p-wme-canary"), /href="\/spend\/breakdown\?whatif=openai%2Fgpt-5&amp;flow=fix"/);
+  assert.match(panel(doc, "p-wmec-try"), /href="\/run\?id=canary-c41f"/); assert.match(panel(doc, "p-wmec-try"), /href="\/run\?id=gh-c41f"/);
+  assert.match(panel(doc, "p-wmec-try"), /href="\/spend\/breakdown\?whatif=openai%2Fgpt-5&amp;flow=fix"/);
   assert.match(canary, /Of the last 30 days, and at most 24 runs\. A canary that is not here may still have run\./);
-  const part = await MODELS_EDIT_DRAW["models-edit-partial-canary.operator"](), half = said(part, "p-wme-canary");
+  const part = await MODELS_EDIT_DRAW["models-edit-partial-canary.operator"](), half = said(part, "p-wmec-try");
   assert.ok(half.includes(MODELS_EDIT_WORDS.partial));
   assert.match(half, /Paid a run not known \$0\.06/, "an unknown is never a zero");
   assert.match(half, /replayed gh-c42f, which is no longer on record/);
-  assert.ok(!panel(part, "p-wme-canary").includes('href="/run?id=gh-c42f"'), "no link to a run that is gone");
+  assert.ok(!panel(part, "p-wmec-try").includes('href="/run?id=gh-c42f"'), "no link to a run that is gone");
   const adopt = formsOf(await MODELS_EDIT_DRAW["models-edit-canary.operator"](), "model-role-edit")[0];
   assert.match(adopt, /<option value="" selected>Choose where/); assert.match(adopt, /name="role" value="editor"/);
   assert.match(adopt, /name="model"[^>]*value="openai\/gpt-5"/); assert.match(adopt, /name="canary" value="[^"]*digest[^"]*" data-type="json"/);
@@ -181,14 +182,14 @@ test("a canary's numbers stand on how many runs they are known for, beside links
 
 test("a first canary needs no earlier one: any role, model and skill on a machine that takes requests, with its dollars to type (#1361)", async () => {
   const doc = await MODELS_EDIT_DRAW["models-edit-empty.operator"]();
-  assert.match(said(doc, "p-wme-canary"), /No canary is on record\./);
-  const filled = panel(await MODELS_EDIT_DRAW["models-edit-populated.operator"](), "p-wme-canary"), [form] = formsOf(filled, "host-canary");
+  assert.match(said(doc, "p-wmec-try"), /No canary is on record\./);
+  const filled = panel(await MODELS_EDIT_DRAW["models-edit-populated.operator"](), "p-wmec-try"), [form] = formsOf(filled, "host-canary");
   for (const name of ["host", "role", "model", "flow", "count", "capUsd"]) assert.match(form, new RegExp(`name="${name}"`), name);
   assert.doesNotMatch(form, /name="capUsd"[^>]*value="[^"]/, "a person says the dollars, none is filled in");
   assert.match(text(filled), /pi-dispatch canary --role/); assert.match(text(filled), /No other job starts anywhere until it is done\./);
   const again = formsOf(await MODELS_EDIT_DRAW["models-edit-try-again.operator"](), "host-canary")[0];
   assert.match(again, /name="model"[^>]*value="openai\/gpt-5"/); assert.match(again, /name="count"[^>]*value="2"/);
-  const none = panel(await MODELS_EDIT_DRAW["models-edit-no-machine.operator"](), "p-wme-canary");
+  const none = panel(await MODELS_EDIT_DRAW["models-edit-no-machine.operator"](), "p-wmec-try");
   assert.equal(formsOf(none, "host-canary").length, 0, "no machine takes a request, so no button"); assert.match(text(none), /pi-dispatch canary/);
 });
 
@@ -198,7 +199,7 @@ test("the checks' form sends every field as it stands, an emptied one as empty, 
   for (const name of ["proxyUrl", "noticeDays", "replacements", "routes"]) assert.match(form, new RegExp(`name="${name}"[^>]*data-sends-empty`), name);
   for (const [name, words] of [["models-edit-checks-invalid.operator", /model-proposals\.json does not load/], ["models-edit-checks-unread.operator", /could not be read/]]) {
     const doc = await MODELS_EDIT_DRAW[name]();
-    assert.match(said(doc, "p-wme-watch"), words); assert.equal(formsOf(doc, "model-checks-save").length, 0, name);
+    assert.match(said(doc, "p-wmec-watch"), words); assert.equal(formsOf(doc, "model-checks-save").length, 0, name);
   }
 });
 
@@ -210,7 +211,7 @@ test("viewers, agents and a read-only operator see every panel's facts and no ed
     const where = JSON.stringify(over);
     const [models, edit] = [String(await drawModels("models-all", over)), String(await drawModels("models-edit", over))];
     for (const fact of ["Who does what", "Cooling down", "$32.46 of $80.00", "Compared by what they delivered"]) assert.ok(text(models).includes(fact), `${where} ${fact}`);
-    for (const fact of ["Proposals and canaries", "131,900", "Model lifecycle checks", "Project override"]) assert.ok(text(edit).includes(fact), `${where} ${fact}`);
+    for (const fact of ["In numbers", "131,900", "Model lifecycle checks", "Project override"]) assert.ok(text(edit).includes(fact), `${where} ${fact}`);
     for (const doc of [models, edit]) assert.doesNotMatch(doc, /data-action="(?:model|host-canary|trigger-env|cooldown)|pi-dispatch canary/, where);
     assert.doesNotMatch(models, /Change its weights|Change a role</, where);
     if (over.role) assert.doesNotMatch(edit, /127\.0\.0\.1:3128/, `${where}: the proxy's address is an operator's`);
@@ -329,7 +330,7 @@ test("a mean a run may be missing from is said to be in part beside it, for each
 test("every anchor of the old Models page opens what took its part: on the new page, on Models in full or on Change (#1683)", async () => {
   const { OLD_PAGE_ANCHORS } = await import("../src/console/addresses.mjs");
   const full = "/spend/models/all", kept = ["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"];
-  const old = { ...Object.fromEntries(kept.map((id) => [id, `${full}#${id}`])), "p-model-problems": `${full}#p-wm2-states`, "p-roles": "#p-wpls-roles", "p-model-pools": "#p-wpls-pools", "p-cooldowns": `${full}#p-wm2-cool`, "p-models": `${full}#p-wm2-use`, "p-subscription-quota": "/spend/models/edit#p-wme-quota", "p-proposals": "/spend/models/edit#p-wme-canary" };
+  const old = { ...Object.fromEntries(kept.map((id) => [id, `${full}#${id}`])), "p-model-problems": `${full}#p-wm2-states`, "p-roles": "#p-wpls-roles", "p-model-pools": "#p-wpls-pools", "p-cooldowns": `${full}#p-wm2-cool`, "p-models": `${full}#p-wm2-use`, "p-subscription-quota": "/spend/models/edit#p-wmec-quota", "p-proposals": "/spend/models/edit#p-wmec-try" };
   assert.deepEqual({ ...OLD_PAGE_ANCHORS["/spend/models"] }, old);
   const models = String(await drawPools("models")), all = String(await MODELS_DRAW["models-populated.operator"]()), edit = String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]());
   for (const [id, to] of Object.entries(old)) {
@@ -366,7 +367,7 @@ test("an agent's copy of a weighted pool has each share and no weight, never a w
   assert.match(said(doc, "p-wm2-pools"), /claude-haiku-4-5 [^]*?33%/);
   assert.doesNotMatch(said(doc, "p-wm2-pools"), /25%/, "never the even share of a pool with no weights");
   const edit = String((await renderPage("models-edit", { session: { name: "test", role: "agent" }, query: {}, data: { now: AT, models: safe }, readOnly: false })).html);
-  assert.match(said(edit, "p-wme-pools"), /anthropic\/claude-haiku-4-5[^]*?not known 33%/);
+  assert.match(said(edit, "p-wmec-weights"), /anthropic\/claude-haiku-4-5[^]*?not known 33%/);
 });
 
 test("what doctor asks through is read for an operator alone: a viewer's page is never given the proxy's address", async () => {
@@ -378,4 +379,169 @@ test("what doctor asks through is read for an operator alone: a viewer's page is
     assert.equal(data.modelChecks?.state ?? "ready", "ready");
   }
   assert.equal((await loadPageData("models-edit", {}, deps, { role: "operator" })).modelChecks.fields.proxyUrl, "http://10.0.0.9:3128");
+});
+
+// ---- issue #1716: what is ready to change, first ---------------------------------------------------------------------------------
+const looks = (proposals, over = {}) => drawModels("models-edit", { change: (m) => { const [p] = m.proposals; m.proposals = proposals.map((x) => ({ ...p, ...x })); const [r] = m.roles; for (const { role, model } of m.proposals) if (!m.roles.some((one) => one.role === role)) m.roles.push({ ...r, role, model }); }, ...over });
+const FIXED = consoleModelsFixture(AT).proposals[0];
+
+test("the model that retires first stands first, with its day; one without a day names none, and a day that is past says so", async () => {
+  const doc = await looks([{ kind: "newer-sibling", candidate: "anthropic/claude-new", retires: undefined }, { role: "late", retires: undefined }, { role: "second", retires: "2027-04-02" }, { role: "first", retires: "2027-03-01" }]);
+  const words = said(doc, "p-wmec-look");
+  assert.match(words, /^Before 1 March 2027/);
+  const at = ["role first", "role second"].map((x) => words.indexOf(x));
+  assert.ok(at[0] > 0 && at[0] < at[1], words);
+  assert.match(words, /2 more/, "what does not fit has a line");
+  assert.match(said(await looks([{ role: "late", retires: undefined }, { role: "first" }]), "p-wmec-look"), /role first uses it.* retires The role late uses it/, "no day is made up, and it stands after one with a day");
+  assert.match(said(await looks([{ retires: "2026-09-01" }]), "p-wmec-look"), /^Time to replace .* retired on 1 September/);
+  assert.match(said(await looks([{ retires: undefined }]), "p-wmec-look"), /^Time to replace .* retires The role/);
+  assert.equal(dayText("2026-11-05", AT), "5 November"); assert.equal(dayText("2027-01-05", AT), "5 January 2027"); assert.equal(dayText("2027-01-05", undefined), "5 January 2027");
+});
+
+test("what two machines both say is one line, an old answer is none, and an unread one is not nothing", async () => {
+  const lines = async (doc) => (panel(await doc, "p-wmec-look").match(/retires on/g) ?? []).length;
+  assert.equal(await lines(looks([{}, { host: "build3", id: "other" }])), 1);
+  assert.equal(await lines(looks([{}, { host: "build3", role: "second" }])), 2);
+  assert.equal(said(await looks([{ stale: true }]), "p-wmec-look"), "What doctor says One answer of doctor is old, so it is left out here. What it said", "never nothing, which would read as fine");
+  assert.match(said(await looks([{}, { stale: true, role: "second" }, { stale: true, role: "third" }]), "p-wmec-look"), /retires on .* 2 answers of doctor are old, so they are left out here/);
+  assert.match(said(await drawModels("models-edit", { change: (m) => { m.proposals = []; m.proposalsUnread = true; } }), "p-wmec-look"), /could not be read, so whether a model retires is not known/);
+  const both = said(await looks([{ kind: "unavailable" }, { kind: "unavailable", host: "build3" }]), "p-wmec-look");
+  assert.match(both, /ask on mini1/); assert.match(both, /ask on build3/);
+});
+
+test("Replace it opens the role's own form with the checked model beside it, and saves nothing by itself", async () => {
+  const markup = panel(await looks([{}]), "p-wmec-look"), href = /href="(\/spend\/models\/edit\?[^"]*)"/.exec(markup)?.[1].replaceAll("&amp;", "&");
+  assert.ok(href, markup);
+  const url = new URL(href, "http://console.invalid");
+  assert.equal(url.searchParams.get("replace"), FIXED.candidate); assert.equal(url.searchParams.get("role"), FIXED.role); assert.equal(url.hash, "#p-wmec-role");
+  assert.doesNotMatch(markup, /<form/);
+  const parsed = parsePageQuery("models-edit", url.searchParams); assert.ok(parsed.query, parsed.refusal);
+  const [form] = formsOf(await drawModels("models-edit", { query: parsed.query }), "model-role-edit");
+  assert.match(form, new RegExp(`name="model"[^>]*value="${FIXED.candidate}"`));
+  for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.doesNotMatch(panel(await looks([{}], over), "p-wmec-look"), /replace=|class="btn/, JSON.stringify(over));
+  // The Models page has the same line: its link is one the page takes, with a replacement, with one nobody checked, and with an id that starts with a tilde.
+  const front = async (more, roles = (m) => m) => { const page = String(await drawModels("models", { change: (m) => { const [p] = m.proposals; Object.assign(m, { proposals: [{ ...p, ...more }], banners: [], randomPools: [], sharedPools: [] }); roles(m); } })); return [...page.slice(page.indexOf("Needs a look")).split("</section>")[0].matchAll(/href="(\/spend\/models\/edit\?role=[^"]*#p-wmec-role)"/g)].map(([, h]) => new URL(h.replaceAll("&amp;", "&"), "http://console.invalid")); };
+  for (const candidate of [FIXED.candidate, undefined, "openrouter/~anthropic/claude-latest"]) {
+    const [link] = await front({ candidate }); assert.ok(link, String(candidate));
+    assert.equal(link.searchParams.get("replace"), candidate ?? null); assert.equal(parsePageQuery("models-edit", link.searchParams).refusal, undefined, String(candidate));
+  }
+  assert.ok(parsePageQuery("models-edit", new URLSearchParams({ role: "editor", scope: "default", replace: "1" })).refusal);
+  const isRole = (r) => r.role === FIXED.role && r.scope === (FIXED.scope ?? "default");
+  for (const left of [(m) => { m.roles = m.roles.map((r) => (isRole(r) ? { ...r, model: "openai/gpt-5.4" } : r)); }, (m) => { m.roles = m.roles.filter((r) => !isRole(r)); }]) {
+    assert.deepEqual(await front({}, left), [], "a role that left the model has nothing to replace");
+    assert.doesNotMatch(said(await drawModels("models-edit", { change: left }), "p-wmec-look"), /uses it/);
+  }
+});
+
+test("a model that retires on another machine is said with that machine, also where this console's own file has no such role", async () => {
+  const [look, front] = ["p-wmec-look", "Needs a look"], there = { host: "build3" };
+  const roleless = (over = {}) => (m) => { const [p] = m.proposals; Object.assign(m, { proposals: [{ ...p, ...there, role: "writer", ...over }], banners: [], randomPools: [], sharedPools: [] }); };
+  const models = async (change) => { const page = String(await drawModels("models", { change })); return cardText(page.slice(page.indexOf(front)).split("</section>")[0]); };
+  for (const change of [roleless(), (m) => { roleless({ role: FIXED.role })(m); m.roles = m.roles.map((r) => (r.role === FIXED.role ? { ...r, model: "openai/gpt-5.4" } : r)); }]) {
+    const page = await drawModels("models-edit", { change });
+    assert.match(said(page, look), /The role (writer|editor) used it on build3 when doctor last ran there\./);
+    assert.doesNotMatch(panel(page, look), /replace=|class="btn/, "its form is of this console's file, where the role is not on that model");
+    assert.match(await models(change), /The role (writer|editor) used it on build3 when doctor last ran there\./);
+    assert.doesNotMatch(await models(change), /Replace it|Change the role/);
+  }
+  assert.doesNotMatch(await models(roleless({ host: "mini1" })), /uses it/, "here the change was made since");
+  assert.match(said(await looks([{ ...there }]), look), /uses it\. .*Replace it/, "the same role on the same model needs no machine");
+  // A role of the same name in another scope is another role.
+  assert.doesNotMatch(await models(roleless({ host: "mini1", role: FIXED.role, scope: "elsewhere" })), /uses it/);
+  // A reader who is not told which machine is the console's own reads what doctor saw, of that machine too, and gets no button of it.
+  for (const own of [undefined, null, ""]) {
+    const page = await drawModels("models-edit", { change: roleless({ host: "mini1" }), data: { snapshot: { ...modelsSnapshot(), doctorSelf: own } } });
+    assert.match(said(page, look), /The role writer used it on mini1 when doctor last ran there\./, String(own)); assert.doesNotMatch(panel(page, look), /replace=|class="btn/);
+  }
+  // The same of a newer model than the one the role is on there.
+  assert.match(said(await drawModels("models-edit", { change: roleless({ kind: "newer-sibling", candidate: "anthropic/claude-new" }) }), look), /The role writer used the older one on build3 when doctor last ran there\./);
+  // Each machine whose file still has the role on it is a line of its own.
+  const three = said(await drawModels("models-edit", { change: (m) => { roleless()(m); const [p] = m.proposals; m.proposals = ["build3", "build4", "build5"].map((host) => ({ ...p, host })); } }), look);
+  assert.match(three, /on build3 when/); assert.match(three, /on build4 when/); assert.match(three, /1 more/);
+  // Without a checked replacement the button does not promise one.
+  assert.match(await models(roleless({ role: FIXED.role, candidate: undefined })), /Change the role/); assert.doesNotMatch(await models(roleless({ role: FIXED.role, candidate: undefined })), /Replace it/);
+});
+
+test("a retirement behind the last line of Models is led to on the page that names it", async () => {
+  const page = async (n, banners) => { const got = String(await drawModels("models", { change: (m) => { const [p] = m.proposals, [r] = m.roles; Object.assign(m, { proposals: Array.from({ length: n }, (_, i) => ({ ...p, role: `r${i}` })), roles: Array.from({ length: n }, (_, i) => ({ ...r, role: `r${i}`, model: p.model })), banners, randomPools: [], sharedPools: [] }); } })); return got.slice(got.indexOf("Needs a look")).split("</section>")[0]; };
+  const only = await page(5, []);
+  assert.match(cardText(only), /2 more in Change models ?\./); assert.match(only, /href="\/spend\/models\/edit">Change models/);
+  assert.match(cardText(await page(1, Array.from({ length: 3 }, () => ({ kind: "catalog-unavailable" })))), /1 more in Change models ?\./);
+  assert.match(cardText(await page(1, Array.from({ length: 4 }, () => ({ kind: "catalog-unavailable" })))), /2 more in Models in full and Change models ?\./);
+});
+
+test("a pool in which nothing can run stands first on Change models, and what does not fit has a line", async () => {
+  const many = async (unread) => drawModels("models-edit", { change: (m) => {
+    const [p] = m.randomPools, free = { ...p, shared: false, candidates: p.candidates.filter((c) => c.stoppedCode === undefined || c.stoppedCode === null).slice(0, 2) }, held = { ...p, shared: false, candidates: p.candidates.slice(0, 2).map((c) => ({ ...c, blocked: "provider cooldown", state: "cooldown", stopped: "cooling down", stoppedCode: "cooldown" })) };
+    m.sharedPools = []; m.randomPools = [0, 1, 2].map((index) => ({ ...free, index })).concat({ ...held, index: 5 }); m.cooldownsUnread = unread;
+    m.roles = Array.from({ length: 6 }, (_, i) => ({ ...m.roles[0], role: `r${i}` }));
+  } });
+  const page = await many(false), words = said(page, "p-wmec-pools");
+  assert.match(words, /^Pools Deliver 0 of 2 can run now/); assert.match(words, /1 more$/);
+  assert.match(said(page, "p-wmec-roles"), / 3 more /);
+  const empty = said(await drawModels("models-edit", { change: (m) => { const [p] = m.randomPools; m.sharedPools = []; m.randomPools = [{ ...p, shared: false, index: 0 }, { ...p, shared: false, index: 5, candidates: [] }]; } }), "p-wmec-pools");
+  assert.match(empty, /^Pools Fix api issues /, "one with no models in it is not one in which nothing can run");
+  assert.match(said(await many(true), "p-wmec-pools"), /^Pools Fix api issues how many can run now is not known/, "nothing is called stopped that nobody read");
+  assert.deepEqual([true, false, undefined].map((cooldownsUnread) => modelsForAgent({ cooldownsUnread }).cooldownsUnread), [true, false, false], "and an agent is told so");
+});
+
+test("a canary's sentence says less or more only where every run on both sides says what it paid", () => {
+  const side = (over) => ({ runs: 4, completed: 3, costPerRun: 0.5, knownCosts: 4, ...over });
+  const s = (a, b) => canarySentence({ sourceStats: side(a), candidateStats: side(b) });
+  assert.equal(s({}, { costPerRun: 0.3 }), "It completed as many, for $0.20 less a run.");
+  assert.equal(s({}, { completed: 2, costPerRun: 0.8 }), "It completed fewer, for $0.30 more a run.");
+  assert.equal(s({}, { completed: 4 }), "It completed more, for the same money.");
+  assert.equal(s({ knownCosts: 3 }, { costPerRun: 0.1 }), "It completed as many. What each paid is not known of every run.");
+  assert.equal(s({}, { costPerRun: null }), "It completed as many. What each paid is not known of every run.");
+  assert.match(s({ runs: 0 }, {}), /nothing to compare/); assert.match(canarySentence({}), /nothing to compare/);
+});
+
+test("the two switches of what doctor asks send the whole file with one of them turned, and only where a proxy can carry the question", async () => {
+  const held = (over) => ({ state: "ready", digest: "c".repeat(64), value: { version: 1, lifecycleProviders: ["anthropic"], proxyUrl: "http://127.0.0.1:3128", noticeDays: 45, replacements: { [FIXED.model]: FIXED.candidate }, routes: [], ...over } });
+  const card = async (over) => panel(await drawModels("models-edit", over), "p-wmec-retire");
+  const forms = formsOf(await card({ checks: held() }), "model-checks-save");
+  assert.equal(forms.length, 2);
+  const values = forms.map((f) => ["anthropic", "openai"].map((n) => new RegExp(`name="${n}" value="(true|false)"`).exec(f)?.[1]));
+  assert.deepEqual(values, [["false", "false"], ["true", "true"]], "each turns its own and leaves the other as it is");
+  for (const f of forms) { assert.match(f, /name="seen" value="c{64}"/); assert.match(f, /name="noticeDays"[^>]*value="45"/); assert.ok(f.includes(FIXED.candidate), "the replacements go with it"); }
+  assert.match(text(await card({ checks: held() })), /45 days before/);
+  const bare = await card({ checks: held({ proxyUrl: undefined, lifecycleProviders: [] }) });
+  assert.equal(formsOf(bare, "model-checks-save").length, 0, "without a proxy nothing can be asked"); assert.match(bare, /href="#p-wmec-watch"/);
+  for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.equal(formsOf(await card({ checks: held(), ...over }), "model-checks-save").length, 0, JSON.stringify(over));
+  assert.match(text(await card({ checks: null })), /could not be read/);
+});
+
+const hrefsOf = (markup) => [...markup.matchAll(/class="btn[^"]*" href="([^"]*)"/g)].map(([, href]) => new URL(href.replaceAll("&amp;", "&"), "http://console.invalid"));
+test("two things doctor says of one role each open with their own model, and one without a model fills in none", async () => {
+  const both = [{ candidate: "anthropic/claude-checked-9" }, { kind: "newer-sibling", candidate: "anthropic/claude-opus-6", retires: undefined }];
+  const change = (proposals) => (m) => { const [p] = m.proposals; m.proposals = proposals.map((x) => ({ ...p, ...x })); };
+  const filled = async (proposals, url) => { const { query, refusal } = parsePageQuery("models-edit", url.searchParams); assert.ok(query, refusal); return String(await drawModels("models-edit", { change: change(proposals), query })); };
+  const [replace, tryFirst] = hrefsOf(panel(await looks(both), "p-wmec-look"));
+  const model = (page, action) => /name="model"[^>]*value="([^"]*)"/.exec(formsOf(page, action)[0])?.[1] ?? "";
+  assert.equal(replace.hash, "#p-wmec-role"); assert.equal(model(await filled(both, replace), "model-role-edit"), "anthropic/claude-checked-9");
+  assert.equal(tryFirst.hash, "#wme-try"); assert.equal(model(await filled(both, tryFirst), "host-canary"), "anthropic/claude-opus-6");
+  const none = [{ candidate: undefined }, both[1]], [bare] = hrefsOf(panel(await looks(none), "p-wmec-look"));
+  assert.equal(bare.searchParams.has("replace"), false);
+  assert.notEqual(model(await filled(none, bare), "model-role-edit"), "anthropic/claude-opus-6", "a newer model is not a replacement somebody checked");
+});
+
+test("a model that nobody proposes now fills in no form: an old answer, another project's, or one that is gone", async () => {
+  const query = { role: FIXED.role, scope: "default", replace: FIXED.candidate };
+  const filled = async (over) => /Filled in from doctor/.test(String(await drawModels("models-edit", { query, change: (m) => { Object.assign(m.proposals[0], over); } })));
+  assert.equal(await filled({}), true);
+  for (const over of [{ stale: true }, { scope: "web" }, { candidate: "anthropic/other" }, { role: "review" }, { kind: "cheaper-route" }]) assert.equal(await filled(over), false, JSON.stringify(over));
+});
+
+test("once a role was moved off the model, nothing on the first screen says that it still uses it", async () => {
+  const moved = (over) => drawModels("models-edit", { change: (m) => { const r = m.roles.find((x) => x.role === FIXED.role && x.scope === "default"); Object.assign(r, over); } });
+  assert.match(said(await moved({}), "p-wmec-look"), /uses it/);
+  assert.equal(said(await moved({ model: "openai/gpt-7" }), "p-wmec-look"), "");
+});
+
+test("Change models: how full the plans are is not known where the logins were not read, and none only where they were", async () => {
+  const rest = async (change) => cardText(panel(await drawModels("models-edit", { change }), "p-wmec-rest"));
+  assert.match(await rest((m) => { m.subscriptionAuth = { ...m.subscriptionAuth, connections: [], unread: true }; }), /How full each plan is ?not known/);
+  assert.match(await rest((m) => { m.subscriptionAuth = { ...m.subscriptionAuth, connections: [] }; }), /How full each plan is ?none/);
+  assert.match(await rest((m) => { m.subscriptionAuth = null; }), /How full each plan is ?not known/);
+  assert.match(await rest(() => {}), /How full each plan is ?the fullest at \d+%/);
 });

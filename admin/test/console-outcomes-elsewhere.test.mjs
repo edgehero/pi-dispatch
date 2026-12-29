@@ -7,7 +7,7 @@ import { NOW } from "../../launch/fixture-deployment.mjs";
 import { loadPageData, pagePanels, parsePageQuery } from "../src/console/pages.mjs";
 import { countText, outcomeMisses, outcomeNumbers } from "../src/console/panels/outcome-parts.mjs";
 import { homeWeek } from "../src/console/panels/home.mjs";
-import { spendTop } from "../src/console/panels/spend.mjs";
+import { spendEach } from "../src/console/panels/spend.mjs";
 import { fleetDelivered, fleetPayload, fleetRecords } from "./helpers/spend-fleet.mjs";
 import { opensNoPullRequest, outcomeKeyOf } from "../src/console/panels/automation-page.mjs";
 import { outcomeParts } from "../src/console/panels/common.mjs";
@@ -231,7 +231,7 @@ test("#1308 a run whose own record is gone is said beside the merges it may be o
   const gone = { ...report, rows: report.rows.map((row) => (lost.runs.includes(row.runId) ? { ...row, project: null, recorded: false } : row)) };
   for (const [delivered, is] of [[report, false], [gone, true]]) {
     const payload = await fleetPayload("spend", { delivered });
-    assert.equal(/own records are gone/.test(String(spendTop({ query: {}, role: "viewer", now: NOW, data: { insights: payload } }))), is);
+    assert.equal(/own records are gone/.test(String(spendEach({ query: {}, role: "viewer", now: NOW, data: { insights: payload } }))), is);
     const data = await loadPageData("overview", {}, { fleet: { snapshot: async () => overviewSnapshot() }, now: () => NOW, insights: async () => payload }, { role: "viewer" });
     assert.equal(data.weekSpend.merged.recordsGone, is);
     assert.equal(/own records are gone/.test(String(homeWeek({ query: {}, role: "viewer", now: NOW, data }))), is);

@@ -1,5 +1,5 @@
 /**
- * Spend, Capacity (issue #1361, the WorkSpendViews and WorkSpendCapacity cards): how busy each machine was, hour by hour, over the
+ * Spend, Capacity (issues #1361 and #1716), behind the lines of the WorkSpendCapacityCalm card: how busy each machine was, hour by hour, over the
  * capacity report's own checked numbers and geometry. Time nobody recorded is "no data", never idle.
  */
 import { INSIGHTS_CAPACITY_JOBS_ONLY, layoutCapacityChart, normCapacity } from "../../capacity-chart.mjs";
@@ -12,7 +12,7 @@ import { NOT_KNOWN, card, dayName, facts, note, say, stateTiles, stats, table, w
 const payload = (v) => v.data?.insights?.capacity;
 const valid = (n) => Number.isFinite(n) && n >= 0;
 const percent = (n) => (valid(n) ? `${Math.round(n) / 10}%` : NOT_KNOWN);
-const duration = (ms) => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${Math.round(ms / 100) / 10}s` : ms < 3_600_000 ? `${Math.round(ms / 6000) / 10}m` : `${Math.round(ms / 360_000) / 10}h`);
+export const capacityWait = (ms) => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${Math.round(ms / 100) / 10}s` : ms < 3_600_000 ? `${Math.round(ms / 6000) / 10}m` : `${Math.round(ms / 360_000) / 10}h`);
 /** The report's words without the name their row already has: "memory 12% of ..." under Memory promised. */
 const bare = (text) => (text === null ? NOT_KNOWN : text.replace(/^(memory|CPU) /, ""));
 const number = (n) => Math.round(n * 100) / 100;
@@ -40,18 +40,18 @@ export function residentsShare(c) {
 export function capacityTop(v) {
   const raw = payload(v);
   const c = normCapacity(raw);
-  if (!c || c.unreachable) return card("Capacity", say("The capacity report could not be read, so nothing is drawn and nothing reads as idle. The other views still work."));
-  if (c.noTime) return card("Capacity", say(html`No time in this range yet. It starts ${wholeTime(c.fromMs)}.`));
+  if (!c || c.unreachable) return card("In numbers", say("The capacity report could not be read, so nothing is drawn and nothing reads as idle. The other views still work."));
+  if (c.noTime) return card("In numbers", say(html`No time in this range yet. It starts ${wholeTime(c.fromMs)}.`));
   const f = raw.fleet ?? {};
   const w = f.waits;
   // A peak of none over machines nobody read is not a quiet fleet (issue #962); one the records do show is still theirs.
   const peakUnread = raw.venuesUnreadable === true && !(f.peak > 0);
   const slots = valid(raw.totalSlots) ? raw.totalSlots : null;
   const rows = c.hosts.map((h) => [html`<b>${h.name}</b>`, h.facts?.busy ?? "", h.facts?.idle ?? "", h.facts ? h.facts.missing ?? "" : "all of it"]);
-  return card("Capacity", html`${stats([
+  return card("In numbers", html`${stats([
     ["Busy", percent(f.busyPerMille), html`of slot time${capacityHostsText(raw) === null ? "" : `; ${capacityHostsText(raw)}`}`],
     ["Peak", peakUnread || !valid(f.peak) ? NOT_KNOWN : `${raw.venuesUnreadable === true ? "≥" : ""}${f.peak}${slots === null ? "" : ` of ${slots}`}`, peakUnread ? HOSTS_UNREAD_TEXT : valid(f.peakAtMs) ? html`jobs at once, ${wholeTime(f.peakAtMs)}` : "jobs at once"],
-    ["Wait for a slot", valid(w?.p50Ms) ? duration(w.p50Ms) : valid(w?.p95Ms) ? duration(w.p95Ms) : "no run says", valid(w?.p95Ms) ? `${valid(w?.p50Ms) ? "median; " : ""}p95 ${duration(w.p95Ms)}` : null],
+    ["Wait for a slot", valid(w?.p50Ms) ? capacityWait(w.p50Ms) : valid(w?.p95Ms) ? capacityWait(w.p95Ms) : "no run says", valid(w?.p95Ms) ? `${valid(w?.p50Ms) ? "median; " : ""}p95 ${capacityWait(w.p95Ms)}` : null],
     ["Memory promised", percent(f.promisedMemPerMille), valid(f.busiestHourMs) ? html`at the busiest hour, ${wholeTime(f.busiestHourMs)}` : "at the busiest hour"],
   ])}${f.incomplete ? note("Some of its history is missing, so these are not of the whole range. Missing time is no data, never idle.") : null}${rows.length === 0 ? say(`${c.noRun.charAt(0).toUpperCase()}${c.noRun.slice(1)}.`) : table("How busy each machine was", ["Machine", ["Busy", "num"], ["Idle", "num"], ["No data", "num"]], rows)}${residentsShare(raw) === null ? null : note(residentsShare(raw))}${note(`${INSIGHTS_CAPACITY_JOBS_ONLY} Busy and idle are of the time with data, no data is of the whole range.`)}`);
 }

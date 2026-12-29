@@ -6,8 +6,9 @@ import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { attributeRunsToTriggers } from "../../src/read-model.mjs";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { foldCosts } from "../../src/costs.mjs";
-import { assembleInsightsView } from "../../src/insights-assembly.mjs";
+import { assembleInsightsView, capacityViewOf } from "../../src/insights-assembly.mjs";
 import { deploymentWindowsAt, valkeyEndpointTag } from "@edgehero/pi-dispatch/dollar-budget";
+import { computeCapacity } from "@edgehero/pi-dispatch/capacity";
 import { inProject } from "@edgehero/pi-dispatch/spend-money";
 import { spendFixture } from "./spend-goldens.mjs";
 
@@ -96,7 +97,7 @@ export function fleetPayload(view = "spend", { range = "7d", role = "operator", 
       return { fold: { ...foldCosts({ records: own, subscriptions: FLEET_PLANS, pricing: FLEET_PRICING, nowMs: NOW, piAiPin: "1.11.0", sinceMs, triggerJoin }), triggersFile: triggersRead ? null : "refused" }, records: own, triggerJoin };
     },
     budget: async () => budget, hosts: async () => ({ hosts: HOSTS }), allocation: async () => allocationOf(), projects: () => ({ projects: PROJECTS.map((p) => ({ ...p, members: p.id === "docs" ? ["/srv/work/portfolio"] : [`acme/${p.id}`] })) }), subscriptions: () => ({ subscriptions: FLEET_PLANS }),
-    settings: () => ({ overlay: { maxCostMicros: 4_000_000 } }), scan: () => records, triggers: () => ({ triggers }), capacity: async () => structuredClone(spendFixture().capacity), ...over,
+    settings: () => ({ overlay: { maxCostMicros: 4_000_000 } }), scan: () => records, triggers: () => ({ triggers }), modelsInUse: () => ["openrouter/qwen3-coder", "anthropic/claude-haiku-5-5"], capacity: async () => structuredClone(spendFixture().capacity), ...over,
   };
   return assembleInsightsView({ valkeyUrl: URL_, logsDir: "/nowhere" }, range, { view, project, role, fullPaths, pricing: FLEET_PRICING, nowMs: NOW, envFn: () => ({ PI_MAX_COST_USD: "4", PI_DAILY_COST_USD: "25" }), reads });
 }
@@ -107,3 +108,20 @@ export const fleetSubscriptions = () => ({ state: "ready", partial: false, conne
   { id: "chatgpt", provider: "openai", adapter: "openai-chatgpt", ownerHost: "build3", active: true, state: "connected", compatibility: "verified", quota: quota([]) },
 ] });
 export const fleetMetrics = (over = {}) => ({ host: "build3", on: true, everyMin: 1, foreign: false, writtenMs: NOW - 30_000, state: "written", ...over });
+
+/** A week of a real fleet's hours for Capacity (issue #1716): `names` machines with their slots, busy by day and quiet by night, over four projects and one of none. `gap` a machine and the hours into the range between which nothing was recorded. */
+export function fleetCapacity({ machines = [["build3", 3], ["mini1", 4], ["mini2", 2]], projects = ["web", "api", "docs", "infra", null], days = 7, every = 1, from = {}, gap = ["build3", 60, 72] } = {}) {
+  const records = [];
+  for (const [m, [host, slots]] of machines.entries()) {
+    const start = NOW - (from[host] ?? days) * DAY;
+    for (let slot = 0; slot < slots; slot += 1) for (let i = 0, at = start + (slot * 37 + m * 11) * 60_000; at < NOW - HOUR; i += 1) {
+      const hour = new Date(at).getUTCHours(), day = hour >= 8 && hour < 18;
+      const mins = 18 + ((i * 7 + slot * 5 + m * 3) % 50), gap = day ? 6 + ((i * 13 + slot) % 40) * (slot + 1) * every : 90 + ((i * 29 + slot * 17) % 200);
+      const end = Math.min(NOW - 60_000, at + mins * 60_000), project = projects[(i * i + slot + m) % projects.length];
+      records.push({ jobId: `cap-${m}-${slot}-${i}`, kind: "github", target: "acme/web#4", repo: "acme/web", ...(project === null ? {} : { project }), host, flow: "fix", outcome: "completed", queuedAt: iso(at - (day ? (i % 9) * 40_000 : 4_000)), startedAt: iso(at), endedAt: iso(end), exitCode: 0, capacity: { slots, memMiB: slots * 4096, cpuCenti: slots * 200, cpus: slots * 2 }, size: { memMiB: 2048, cpuCenti: 200, source: "project" }, resources: { cpuUsec: Math.round((end - at) * 400) } });
+      at = end + gap * 60_000;
+    }
+  }
+  const view = capacityViewOf(computeCapacity({ records, windowStartMs: NOW - days * DAY, nowMs: NOW, bucketMs: days > 7 ? 6 * HOUR : HOUR }), { consoleDetails: true });
+  return { ...view, totalSlots: machines.reduce((n, [, slots]) => n + slots, 0), venuesUnreadable: false, residentsShare: { count: 1, memMiB: 1024, budgetMemMiB: 8192, hosts: 1 }, hosts: view.hosts.map((h) => ({ ...h, buckets: h.buckets.map((b, i) => (h.name === gap[0] && i >= gap[1] && i < gap[2] ? { ...b, coveredMs: 0, busyMs: 0, fullMs: 0, peak: 0, avgMilli: null } : b)), venues: ["local"], defaultVenue: "local" })) };
+}

@@ -1,6 +1,6 @@
 Spend > Capacity, calm: do I have enough machines?
 
-**Planned (#1675).** Not built. It takes the place of WorkSpendCapacity once it is, on the same address, and that card goes.
+**Built (#1716, part of #1675).** It took the place of WorkSpendCapacity, on the same address. The size is of the machine that keeps most of its CPU. All were full is said only where the most at once is every slot there is; how often that was is not counted. A bar joins as many hours as the range needs.
 
 **How a person uses it.**
 - **The answer** leads in words, with three numbers under it.
@@ -12,7 +12,7 @@ Spend > Capacity, calm: do I have enough machines?
 
 **Panels.** `p-wcpc-top`, `p-wcpc-each`, `p-wcpc-size`, `p-wcpc-who`, `p-wcpc-rest`, `p-wcpc-sum`, `p-wcpc-hosts`, `p-wcpc-count`, `p-wcpc-key`, `p-wcpc-states`.
 
-**The server provides.** What WorkSpendCapacity has today (#1361). mini1 has 4 slots, build3 has 3 and mini2 has 2, as on Fleet.
+**The server provides.** As before (#1361): the capacity report over every machine's runs. New: what jobs keep and use, as numbers of one machine. mini1 has 4 slots, build3 has 3 and mini2 has 2, as on Fleet.
 
 **Why it works this way.** It had the same eight facts for each machine, and no line said whether that is enough.
 
