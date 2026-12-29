@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { childrenOf, loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT } from "../src/console/panels/common.mjs";
-import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFind, runsFiltersModel, runsList, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
+import { RUNS_EMPTY, RUNS_HOST_UNREADABLE, RUNS_HOST_MISSING, RUNS_HOST_MISSING_EMPTY, RUNS_HOST_MIRROR_UNREAD, RUNS_MIRROR_DEGRADED, RUNS_MIRROR_DEGRADED_EMPTY, RUNS_MIRROR_OFF, RUNS_NONE_WITHOUT_HOST, runsFind, runsFiltersModel, runsDay, runsList, runsSummaryModel, runsTableModel, RUNS_MIRROR_CUT, RUNS_MIRROR_CUT_EMPTY } from "../src/console/panels/runs.mjs";
 import { TRANSCRIPT_UNREAD_TEXT, childSearchText, queuedText } from "../src/console/panels/run.mjs";
 import { overviewDelivered } from "../src/console/panels/project-overview.mjs";
 import { PROJECT_SIZING_PART } from "../src/console/panels/project-size.mjs";
@@ -46,14 +46,14 @@ test("/runs: the All chip, the project chips and the settled spend are floors ov
     assert.deepEqual(m.projects.map((p) => [p.count, p.floor]), [[4, true], [4, true]], JSON.stringify(mark));
     assert.match(wordsOf(runsFind(view)), /All at least 4 /);
     assert.equal(runsSummaryModel(view).spentFloor, true);
-    assert.match(wordsOf(runsList(view)), /settled spend \$0\.11 at least/);
+    assert.match(wordsOf(runsDay(view)), /at least \$0\.11 paid/);
   }
   const whole = runsView({ runsWindow: WINDOW });
   assert.deepEqual(runsFiltersModel(whole).projects.map((p) => p.floor), [false, false]);
   assert.ok(!wordsOf(runsFind(whole)).includes("at least"), "a window read whole counts what it counts");
   assert.match(wordsOf(runsFind(whole)), /All 4 /);
-  assert.match(wordsOf(runsList(whole)), /settled spend \$0\.11 /);
-  assert.ok(!wordsOf(runsList(whole)).includes("at least"));
+  assert.match(wordsOf(runsDay(whole)), /\$0\.11 paid/);
+  assert.ok(!wordsOf(runsDay(whole)).includes("at least"));
 });
 
 test("/runs: an empty page over a mirror that was not read says so, and \"No run matches.\" only of sides that answered", async () => {
@@ -91,7 +91,7 @@ test("/runs: an empty page over a mirror that was not read says so, and \"No run
   const outage = wordsOf(await drawPanelState("runs-outage.viewer"));
   assert.ok(outage.includes(RUNS_MIRROR_DEGRADED_EMPTY) && !outage.includes(RUNS_EMPTY), "the page in an outage");
   assert.match(outage, /All at least \d/);
-  assert.match(outage, /settled spend \$\d+\.\d\d at least/);
+  assert.match(outage, /at least \$\d+\.\d\d paid/);
   assert.ok(wordsOf(await drawPanelState("runs-empty.viewer")).includes(RUNS_EMPTY), "the control: a mirror that answered with none");
 });
 

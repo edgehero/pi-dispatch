@@ -125,7 +125,7 @@ test("the WorkRoadmapCalm card's layout: the rows, what pi suggests beside what 
   assert.match(html, /<div class="calm"><section id="p-wrc-road" data-panel>[\s\S]*?<div class="wf-cols wf-cols--even rg-two"><div class="wf-stack"><section id="p-wrc-tip" data-panel>[\s\S]*?<section id="p-wrc-changed" data-panel>[\s\S]*?<section id="p-wrc-rest" data-panel>[\s\S]*?<div class="rg-part"><section id="p-wrc-more" data-panel>/);
   const parts = html.slice(html.indexOf('<div class="rg-part">'));
   assert.deepEqual([...parts.matchAll(/<section id="([a-z-]+)" data-panel>/g)].map((m) => m[1]), ["p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep", "p-wrm-timeline"]);
-  assert.match(PAGE, /\.rg-part > section:not\(:target\):not\(:has\(:target\)\)\{display: none;?\s*\}/, "a part is drawn while the address names it, or something in it");
+  assert.match(PAGE, /\.rg-part > section:not\(:target\):not\(:has\(:target\)\):not\(\[data-part-open\]\)\{display: none;?\s*\}/, "a part is drawn while the address names it, or something in it, and stays when an update takes that away");
   // Each line of The rest of it that opens a part names one the page has.
   const rest = panel(html, "p-wrc-rest");
   for (const [, id] of rest.matchAll(/<a href="#([a-z-]+)"/g)) assert.ok(parts.includes(`<section id="${id}"`), id);

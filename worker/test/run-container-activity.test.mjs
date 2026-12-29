@@ -515,6 +515,9 @@ test("issue #1355: the declared steps reach the progress reader, a recovery's wi
 	assert.deepEqual([plain.opened.skillSteps, plain.opened.carrySteps], [skillSteps, false]);
 	assert.deepEqual(plain.result.skillSteps, { ...skillSteps, reached: [0], last: 0 });
 	assert.equal((await run({ skillSteps, recovering: true })).opened.carrySteps, true);
+	// Issue #1713: a recovery's earlier lines are its run's own for the stream too, with declared steps or none; where the run goes on from a
+	// session or forks a run, an earlier run's or its own.
+	assert.deepEqual([(await run({ recovering: true })).opened.priorOf, (await run({ recovering: true, job: { ...JOB, resume: true } })).opened.priorOf, (await run({ recovering: true, job: { ...JOB, fork: { fromJob: "a" } } })).opened.priorOf, Object.hasOwn(plain.opened, "priorOf")], ["own", "either", "either", false]);
 	const none = await run({});
 	assert.deepEqual([Object.hasOwn(none.opened, "skillSteps"), Object.hasOwn(none.opened, "carrySteps"), Object.hasOwn(none.result, "skillSteps")], [false, false, false]);
 });

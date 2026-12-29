@@ -2165,10 +2165,6 @@ ${FIT_JS}
     var places = placesIn(el);
     var folds = foldsIn(el);
     var boxes = boxesIn(el);
-    // Issue #1360: an ended run's page that turns into one at work again. Its transcript was a closed fold under What pi did, and
-    // is now the page's Live part, whose summary is hidden while it is open: opened once, as this swap empties What pi did.
-    var again = el.id === "p-wr-did" && !!el.firstChild && !markup ? document.getElementById("transcript") : null;
-    if (again) again.setAttribute("open", "");
     outside(function () {
       el.innerHTML = markup;
       // First of all, so whatever below looks at where a thing is finds it where the reader had it.
@@ -4609,7 +4605,7 @@ ${FIT_JS}
   newTaskEnded();
   homeHint();
 
-  // ---- a kept page's buttons (issue #1192, the WorkKeptPage card) ----
+  // ---- a kept page's buttons (issue #1192, the WorkKeptPageCalm card) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
   // that sent it is known by \`source\` alone, and a message from any other window is not the page's and is ignored. A
   // message of one of these closed shapes is acted on, anything else is dropped and counted for the strip, and nothing
@@ -5647,25 +5643,81 @@ ${FIT_JS}
   }
   // Agent-written text is copied only from the server-escaped entries. Setting textContent keeps a question that
   // contains markup as text; panels themselves carry empty slots, including after a live swap.
-  // A request in full is the hero, ahead of the main column's other cards. Move the existing panel node, never
+  // A request in full is the hero, ahead of the page's other cards. Move the existing panel node, never
   // clone it: its form, held input, and the independent transcript box survive the next state change.
   function placeRunChat() {
     var chat = document.getElementById("p-chat");
+    var live = document.querySelector(".run-did");
     var asked = document.getElementById("p-question");
-    var draft = document.getElementById("p-answer-draft");
-    var main = document.querySelector(".run-main");
-    var live = main && typeof main.querySelector === "function" ? main.querySelector(".run-did") : null;
-    if (!chat || !live || typeof chat.querySelector !== "function" || typeof main.insertBefore !== "function") return;
-    // Else it stands after the Live card, as the page is drawn (PAGE_LAYOUT.run). The draft answer goes with the request, in either panel.
+    if (!chat || !live || !asked || typeof chat.querySelector !== "function") return;
+    // Else it stands under the transcript's box, as the page is drawn (PAGE_LAYOUT.run). The draft answer comes after both.
     var full = !!chat.querySelector(".ny--full");
-    if ((main.firstChild === chat) !== full) main.insertBefore(chat, full ? main.firstChild : live.nextSibling);
-    var by = !full && asked && asked.querySelector(".ny--full") ? asked : chat;
-    if (draft && by.nextSibling !== draft) main.insertBefore(draft, by.nextSibling);
+    if (full && chat.parentNode === live && asked.parentNode) asked.parentNode.insertBefore(chat, asked);
+    else if (!full && chat.parentNode !== live) live.appendChild(chat);
+  }
+  // Issue #1713: Follow or Hold, kept here since an update draws the panel that holds the two anew.
+  var thold = false;
+  function holdState() {
+    var buttons = document.querySelectorAll("[data-transcript-hold]");
+    for (var i = 0; i < buttons.length; i++) buttons[i].setAttribute("aria-pressed", String((buttons[i].getAttribute("data-transcript-hold") === "1") === thold));
+  }
+  function linesWord(n) { return n + (n === 1 ? " line" : " lines"); }
+  // The change that is drawn now, so an entry that brings no newer one leaves it, and the place a reader has in it, alone.
+  var tmade = null;
+  // Changed so far: the newest change's lines, cloned from its own entry, and what every change that did not fail adds up to. The
+  // counts are "at least" where one was cut in the stream, or a line of it was left out, or the stream no longer starts at the run's
+  // start; what a new file took out is not known, and is said as that. A restart publishes the same calls again, so the sums start over.
+  function fillMade() {
+    var box = document.querySelector("[data-made]");
+    if (!box || !tbox) return;
+    var paths, files, added, removed, least, blind, last;
+    function start(part) { paths = Object.create(null); files = 0; added = 0; removed = 0; least = part; blind = false; last = null; }
+    // The start is there where the first entry is a session's own, or says that the file was written anew: a message or a note may be a later one.
+    var entries = transcriptEntries();
+    start(entries.length > 0 && entries[0].getAttribute("data-kind") !== "reset" && !entries[0].hasAttribute("data-session-start"));
+    entries.forEach(function (entry) {
+      var kind = entry.getAttribute("data-kind");
+      // A new try of the run begins its session anew, and the page that stayed open still holds the entries of the one before.
+      if (kind === "reset" || entry.hasAttribute("data-session-start")) { start(false); return; }
+      if (kind === "skipped") { least = true; return; }
+      if (kind !== "tool-call" || entry.getAttribute("data-result") === "error") return;
+      var change = entry.querySelector("[data-change]");
+      if (!change) return;
+      // An earlier run of the session made it, or nobody knows whether that run or this one did.
+      var prior = entry.getAttribute("data-prior");
+      if (prior) { if (prior === "?") least = true; return; }
+      var path = change.getAttribute("data-path") || "";
+      if (!paths["$" + path]) { paths["$" + path] = true; files += 1; }
+      if (change.hasAttribute("data-added")) added += Number(change.getAttribute("data-added")); else least = true;
+      if (change.hasAttribute("data-removed")) removed += Number(change.getAttribute("data-removed")); else blind = true;
+      last = change;
+    });
+    box.hidden = last === null;
+    var diff = box.querySelector("[data-made-diff]"), said = box.querySelector("[data-made-said]");
+    if (diff && (tmade !== last || !diff.firstChild)) {
+      diff.textContent = "";
+      if (last && last.firstElementChild) diff.appendChild(last.firstElementChild.cloneNode(true));
+      tmade = last;
+    }
+    if (said) said.textContent = last === null ? "" : (least ? "at least " : "") + files + (files === 1 ? " file, " : " files, ") + linesWord(added) + " added, " + (blind && removed === 0 ? "taken out not known" : (blind && !least ? "at least " : "") + removed + " taken out");
   }
   function fillRunSlots() {
     placeRunChat();
+    holdState();
     if (!tbox) return;
     var entries = transcriptEntries();
+    fillMade();
+    // What pi said last, on an ended run's page: its own words, for the operator whose stream this is.
+    var said = document.querySelector("[data-run-said]");
+    if (said) {
+      var words = "";
+      for (var n = entries.length - 1; n >= 0 && words === ""; n--) {
+        if (entries[n].getAttribute("data-kind") !== "assistant") continue;
+        var pre = entries[n].querySelector("pre");
+        words = pre ? pre.textContent : "";
+      }
+      said.textContent = words;
+    }
     var question = document.querySelector("[data-run-question]");
     var tools = document.querySelector("[data-recovery-tools]");
     if (question) {
@@ -5730,6 +5782,8 @@ ${FIT_JS}
     if (region && line.hidden === quiet) region.textContent = said;
     line.hidden = !quiet;
   }
+  // A filter's buttons stand with the transcript opened whole. In short has none, so it shows what every kind did.
+  function filterEnds() { if (tfilter !== "all" && location.hash !== "#transcript") { tfilter = "all"; filterTranscript(); } }
   function filterTranscript() {
     transcriptEntries().forEach(function (entry) {
       var kind = entry.getAttribute("data-kind");
@@ -5882,7 +5936,7 @@ ${FIT_JS}
       transcriptTimers();
       failedCount();
       fillRunSlots();
-      if (atBottom) tbox.scrollTop = tbox.scrollHeight;
+      if (atBottom && !thold) tbox.scrollTop = tbox.scrollHeight;
       followingState();
       quietCheck();
       tmark("live", "on");
@@ -5907,11 +5961,14 @@ ${FIT_JS}
       // The page stream stays open: its panels still change after the transcript ends.
     });
     tbox.addEventListener("scroll", followingState);
+    if (typeof window === "object" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", filterEnds);
     document.addEventListener("click", function (ev) {
       var filter = ev.target && ev.target.closest ? ev.target.closest("[data-transcript-filter]") : null;
       if (filter) { tfilter = filter.getAttribute("data-transcript-filter"); filterTranscript(); }
+      var hold = ev.target && ev.target.closest ? ev.target.closest("[data-transcript-hold]") : null;
+      if (hold) { thold = hold.getAttribute("data-transcript-hold") === "1"; holdState(); if (!thold) { tbox.scrollTop = tbox.scrollHeight; followingState(); } }
       var newest = ev.target && ev.target.closest ? ev.target.closest("[data-transcript-newest]") : null;
-      if (newest) { tbox.scrollTop = tbox.scrollHeight; followingState(); }
+      if (newest) { thold = false; holdState(); tbox.scrollTop = tbox.scrollHeight; followingState(); }
       var failedJump = ev.target && ev.target.closest ? ev.target.closest("[data-transcript-failed]") : null;
       if (failedJump) nextFailed();
     });

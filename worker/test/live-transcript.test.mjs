@@ -731,6 +731,35 @@ test("an oversize line still being written is said once, when it starts, and hol
 	assert.deepEqual(redis.writes.map((w) => w.text ?? w.kind), ["skipped", "next", "end"]);
 });
 
+test("a resumed session's earlier calls are marked prior, a recovery's own are not, and nothing is after a reset (#1713)", async () => {
+	const call = (id) => msg({ role: "assistant", content: [{ type: "toolCall", id, name: "edit", arguments: { path: `${id}.md` } }] });
+	const marks = (redis) => redis.writes.filter((w) => w.kind !== "note").map((w) => `${w.kind}:${w.prior ?? "-"}`);
+	for (const [opts, first] of [[{}, "1"], [{ onParsed: () => {} }, "1"], [{ priorOf: "own" }, "-"], [{ priorOf: "either" }, "?"]]) {
+		const { pub, redis, append, file } = fakeSetup(opts);
+		append(header("s1") + msg({ role: "user", content: "before" }) + call("a"));
+		pub.start();
+		append(call("b"));
+		await pub.poll();
+		assert.deepEqual(marks(redis), ["user:-", `tool-call:${first}`, "tool-call:-"], JSON.stringify(Object.keys(opts)));
+		writeFileSync(file, header("s2") + call("c"));
+		await pub.finish("completed");
+		assert.deepEqual(marks(redis).slice(3), ["reset:-", "tool-call:-", "end:-"], "which run a line is of is not known in a file written anew");
+	}
+});
+
+test("the opener hands on whose the earlier lines are (#1713)", async () => {
+	for (const [priorOf, mark] of [[undefined, "1"], ["own", undefined], ["either", "?"]]) {
+		const dir = tempDir("pi-live-prior-");
+		const file = join(dir, "current.jsonl");
+		writeFileSync(file, header("s1") + msg({ role: "assistant", content: [{ type: "toolCall", id: "a", name: "edit", arguments: { path: "a.md" } }] }));
+		const redis = fakeRedis();
+		const pub = makeLiveTranscriptOpener({ redis, pollMs: 3_600_000, now: () => Date.parse(AT) })({ file, jobId: "prior-1", redact: (t) => t, ...(priorOf === undefined ? {} : { priorOf }) });
+		pub.start();
+		await pub.finish("completed");
+		assert.equal(redis.writes.find((w) => w.kind === "tool-call").prior, mark, String(priorOf));
+	}
+});
+
 test("a NEW INODE at the same path, same first line and larger, is a reset and a reread (#643)", async () => {
 	const { pub, redis, append, file } = fakeSetup();
 	append(header("s1") + msg({ role: "user", content: "old" }));

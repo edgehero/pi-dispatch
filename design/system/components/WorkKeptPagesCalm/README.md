@@ -1,6 +1,6 @@
 Runs > Kept pages, calm: what did pi make, and where is it?
 
-**Planned (#1675).** Not built. It takes the place of WorkKeptPages once it is, on the same address, and that card goes.
+**Built (#1713, part of #1675).** It took the place of WorkKeptPages, on the same address.
 
 **How a person uses it.**
 - **Each file** has a small picture of itself, who made it, and until when it is kept. An image shows itself. A page shows its first screen without its scripts.
@@ -10,7 +10,7 @@ Runs > Kept pages, calm: what did pi make, and where is it?
 
 **Panels.** `p-wklc-grid`, `p-wklc-away`, `p-wklc-rest`, `p-wklc-xpins`, `p-wklc-xtable`, `p-wklc-xhosts`.
 
-**The server provides.** What WorkKeptPages has today (#1271). New are the small pictures.
+**The server provides.** As before: every file a run or an always-on automation kept, read from each machine that is up (#1271). New here: the small pictures.
 
 **Why it works this way.** It was a table of seven columns, and a person had to open a file to know which one it is.
 

@@ -73,8 +73,8 @@ test("run page has one fixed panel set and static transcript inside the page gri
   const got = await renderPage("run", ctx);
   assert.doesNotMatch(String(got.html), /class="legacy"/);
   assert.match(String(got.html), /<span aria-current="page">Attempt repeat:/);
-  assert.match(String(got.html), /<section id="p-transcript" data-panel>[\s\S]*?<\/section><details id="transcript"/);
-  assert.match(String(got.html), /class="wf-cols wf-cols--task"/);
+  assert.match(String(got.html), /<section id="p-transcript" data-panel>[\s\S]*?<\/section><div id="transcript"/);
+  assert.match(String(got.html), /class="calm"/);
   const panels = await pagePanels("run", ctx);
   assert.ok(panels.some((p) => p.id === "p-headline"));
   assert.ok(panels.every((p) => !p.html.includes('id="transcript"')));
@@ -115,8 +115,9 @@ test("a refusal keeps the static transcript outside swaps but its empty state pa
   const panels = await pagePanels("run", ctx);
   assert.equal(panels.find((p) => p.id === "p-transcript").html, "");
   const page = String((await renderPage("run", ctx)).html);
-  assert.match(page, /<section id="p-transcript" data-panel><\/section><details id="transcript"/);
+  assert.match(page, /<section id="p-transcript" data-panel><\/section><div id="transcript"/);
   assert.match(RUN_CSS, /#p-transcript:empty \+ #transcript, #p-transcript:has\(\[data-tx-none\]\) \+ #transcript \{ display: none; \}/);
+  assert.match(RUN_CSS, /\.run-did:has\(> #p-transcript:empty\):has\(> #p-chat:empty\),/, "and the card around it, where no chat is in it either");
 });
 
 test("run outcome actions get a full wrapping row so a refused re-run explanation cannot widen a phone", async () => {
@@ -129,17 +130,17 @@ test("the table of a run's tool calls has its lines and its room in the card it 
   const { RUN_CSS } = await import("../src/console/run-css.mjs");
   const progress = { turns: 2, steps: 3, failed: 0, interrupted: 0, toolMs: 9_000, longestStepMs: 4_000, phasesDeclared: 0, tools: { bash: 2, read: 1 } };
   const page = String((await renderPage("run", { query: { id: "gh-pulse" }, session: { name: "ops", role: "operator" }, data: { now: AT, run: { record: record({ progress }) } } })).html);
-  assert.match(page, /<div class="wf-card run-did"><section id="p-wr-did"(?:(?!class="card")[^])*?<table class="grid"/, "the table stands in a card of the one layout");
+  assert.match(page, /<section id="p-wr-did" data-panel><div class="wf-card">(?:(?!class="card")[^])*?<table class="grid"/, "the table stands in a card of the one layout");
   assert.match(RUN_CSS, /\n:is\(\.card, \.wf-card\) \.grid :is\(th, td\) \{ padding: 8px; border-bottom: 1px solid var\(--line\);/);
 });
 
 test("the parked question leads the main column while live steering stands after the transcript", async () => {
   const ctx = (mode) => ({ session: { role: "operator" }, query: { id: "gh-pulse" }, data: { now: AT, run: { record: record({ reason: mode === "reply" ? "awaiting-input" : null }) }, chat: { state: mode === "reply" ? "parked" : "active", mode, jobState: mode === "reply" ? "completed" : "active" }, transcript: { exists: true } } });
   const parked = String((await renderPage("run", ctx("reply"))).html);
-  assert.match(parked, /class="wf-stack run-main"><section id="p-chat" data-panel>/);
+  assert.match(parked, /<section id="p-wrl-state" data-panel><\/section><section id="p-chat" data-panel><(?!\/section)/, "in front of all that is drawn");
   assert.equal((parked.match(/id="p-chat"/g) ?? []).length, 1);
   const live = String((await renderPage("run", ctx("live"))).html);
-  assert.match(live, /class="wf-stack run-main"><section id="p-wrl-state" data-panel>/);
+  assert.match(live, /<section id="p-wrl-state" data-panel><(?!\/section)/);
   assert.ok(live.indexOf('id="p-chat"') > live.indexOf('id="transcript"'));
 });
 

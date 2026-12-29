@@ -29,7 +29,7 @@ import {
   runsAsksModel,
   runsFiltersModel,
   runsFind,
-  runsList,
+  runsAll, runsDay,
   runsShowModel,
   runsSourceText,
   runsSummaryModel,
@@ -39,7 +39,7 @@ import {
 import { RUN_FILTER_FIELDS, parseRunFilter, triggerFilterValueOf } from "../src/run-filter.mjs";
 import { NO_EXPLANATION, NO_REASON_FAILED, OUTCOME_KEYS, OUTCOME_KEY_WORDS, shortSentence } from "../src/words.mjs";
 
-// Issue #1360: the runs screen's panels (the WorkRuns card) and the outcome cell of the run page's chain, whose words the
+// Issue #1360: the runs screen's panels (the WorkRunsCalm card) and the outcome cell of the run page's chain, whose words the
 // runs table says too. Each panel is a pure model (the arguments it hands the kit) and its
 // drawing, so these tests read the models; the pages' goldens hold the markup they draw.
 
@@ -110,7 +110,7 @@ test("the runs page's sentences are pinned, word for word", () => {
   assert.equal(RUNS_MIRROR_DEGRADED, "Other hosts' runs could not be read; showing this host's.");
   assert.equal(runsTruncatedText(2000), "Stopped after examining 2,000 runs; the next page continues from there.");
   assert.equal(RUNS_EMPTY, "No run matches.");
-  assert.equal(RUNS_WINDOW_TEXT, "Counts are of the runs that ended in the last 24 hours.");
+  assert.equal(RUNS_WINDOW_TEXT, "newest first, counts of the last 24 hours");
   assert.equal(runsSourceText({ mirror: "ok", runs: [{ host: "mini1" }, { host: "mini2" }, { host: "build3" }, { host: "mini1" }] }), "read from 3 hosts through the fleet's run mirror");
   assert.equal(runsSourceText({ mirror: "ok", runs: [{ host: "mini1" }] }), "read from 1 host through the fleet's run mirror");
   for (const page of [{ mirror: "off", runs: [{ host: "a" }] }, { mirror: "unreachable: x", runs: [{ host: "a" }] }, { mirror: "ok", runs: [{}] }, { mirror: "ok", runs: [] }, null]) assert.equal(runsSourceText(page), null, JSON.stringify(page));
@@ -162,7 +162,7 @@ test("outcomeCell prints a reason only when it is a token: free text, markup and
   assert.ok(!String(outcomeCell({ ...base, outcome: "completed", reason: "<img src=x>" })).includes("img"));
 });
 
-// ---- p-wrs-find -------------------------------------------------------------------------------------------------------
+// ---- p-wrsn-find -------------------------------------------------------------------------------------------------------
 
 test("the filters: the search pill, the project chips with their counts, a closed list per field and the repository, in the card's order", () => {
   const m = runsFiltersModel(viewOf({ data: { runsWindow: WINDOW } }));
@@ -235,27 +235,31 @@ test("the applied filters are chips, each linking to the query without that fiel
   assert.equal(lost.selects.find((s) => s.select.name === "kind").select.options.length, RUN_KINDS.length + 1);
 });
 
-// ---- the day, in p-wrs-list -------------------------------------------------------------------------------------------------------
+// ---- the day, in p-wrsn-all -------------------------------------------------------------------------------------------------------
 
 test("the summary: the five outcome counts of the window, each a link to those runs, the settled spend, and what it counts", () => {
   const m = runsSummaryModel(viewOf({ data: { runsWindow: WINDOW } }));
   assert.deepEqual(m.strip.items, [
-    { n: 23, label: "completed", status: "ok", href: "/runs?outcome=completed", floor: false },
-    { n: 1, label: "refused", status: "refused", href: "/runs?outcome=refused", floor: false },
-    { n: 2, label: "failed", status: "failed", href: "/runs?outcome=failed", floor: false },
-    { n: 1, label: "awaiting input", status: "parked", href: "/runs?outcome=awaiting-input", floor: false },
-    { n: 0, label: "awaiting approval", status: "parked", href: "/runs?outcome=awaiting-approval", floor: false },
-    { n: 1, label: "cancelled", status: "cancelled", href: "/runs?outcome=cancelled", floor: false },
+    { key: "completed", n: 23, label: "completed", status: "ok", href: "/runs?outcome=completed", floor: false },
+    { key: "refused", n: 1, label: "refused", status: "refused", href: "/runs?outcome=refused", floor: false },
+    { key: "failed", n: 2, label: "failed", status: "failed", href: "/runs?outcome=failed", floor: false },
+    { key: "awaiting-input", n: 1, label: "awaiting input", status: "parked", href: "/runs?outcome=awaiting-input", floor: false },
+    { key: "awaiting-approval", n: 0, label: "awaiting approval", status: "parked", href: "/runs?outcome=awaiting-approval", floor: false },
+    { key: "cancelled", n: 1, label: "cancelled", status: "cancelled", href: "/runs?outcome=cancelled", floor: false },
   ]);
   for (const it of m.strip.items) runsLink(it.href);
   assert.ok(m.strip.label);
   assert.deepEqual([m.spentMicros, m.unpriced], [6_130_000, 2]);
-  assert.equal(m.notes, RUNS_WINDOW_TEXT);
-  // Drawn over the list as tiles: a count that asks for a look in its status's tone, the settled spend beside them.
-  const drawn = String(runsList(viewOf({ data: { runsWindow: WINDOW } })));
-  assert.match(drawn, /<a class="wf-stat" href="\/runs\?outcome=completed"><span>completed<\/span><b>23<\/b><\/a><a class="wf-stat tone-refused" href="\/runs\?outcome=refused"><span>refused<\/span><b>1<\/b><\/a><a class="wf-stat tone-failed"/);
-  assert.match(drawn, /<a class="wf-stat" href="\/runs\?outcome=awaiting-approval"><span>awaiting approval<\/span><b>0<\/b><\/a>/, "nothing to look at, no tone");
-  assert.match(drawn, /<div class="wf-stat"><span>settled spend<\/span><b><span title="\$6\.13">\$6\.13<\/span><\/b><small>2 with no settled amount<\/small><\/div>/);
+  assert.deepEqual(m.notes, []);
+  // Drawn as one bar, a part for each that is not zero, as wide as its share and never narrower than its words; the spend beside its title.
+  const drawn = String(runsDay(viewOf({ data: { runsWindow: WINDOW } })));
+  assert.deepEqual([...drawn.matchAll(/<a href="([^"]+)" class="bc--([a-z]+) bc--w(\d+)">.*?<b>(\d+)<\/b><span>([^<]+)<\/span><\/a>/g)].map((x) => x.slice(1)), [
+    ["/runs?outcome=completed", "ok", "20", "23", "completed"], ["/runs?outcome=awaiting-input", "you", "3", "1", "ask you"], ["/runs?outcome=failed", "bad", "3", "2", "failed"],
+    ["/runs?outcome=refused", "no", "3", "1", "refused"], ["/runs?outcome=cancelled", "no", "3", "1", "cancelled"],
+  ]);
+  assert.match(drawn, /aria-label="What became of 28 runs"/);
+  assert.match(drawn, /<b><span title="\$6\.13">\$6\.13<\/span><\/b> paid/);
+  assert.match(drawn, /What 2 runs cost/);
   assert.ok(!drawn.includes("at least"), "whole counts are said whole");
 });
 
@@ -266,27 +270,27 @@ test("the summary keeps the chosen project in its links and counts that project'
   // A project the window names every project of, and not this one, ran nothing in it.
   const none = runsSummaryModel(viewOf({ qs: "project=ops", data: { runsWindow: WINDOW } }));
   assert.ok(none.strip.items.every((i) => i.n === 0));
-  assert.deepEqual([none.spentMicros, none.unpriced, none.notes], [0, 0, RUNS_WINDOW_TEXT]);
+  assert.deepEqual([none.spentMicros, none.unpriced, none.notes], [0, 0, []]);
   // More projects ran than the window counts one by one: the whole counts, said so.
   const many = runsSummaryModel(viewOf({ qs: "project=ops", data: { runsWindow: { ...WINDOW, projectsMore: 3 } } }));
   assert.deepEqual(many.strip.items.map((i) => i.n), [23, 1, 2, 1, 0, 1]);
   assert.equal(many.spentMicros, WINDOW.spentMicros);
-  assert.equal(many.notes, `${RUNS_WINDOW_TEXT} ${RUNS_WINDOW_EVERY_PROJECT}`);
+  assert.deepEqual(many.notes, [RUNS_WINDOW_EVERY_PROJECT]);
   // A floor: every count says at least; a partial window too, and why.
   assert.ok(runsSummaryModel(viewOf({ data: { runsWindow: { ...WINDOW, floor: true } } })).strip.items.every((i) => i.floor === true));
   const partial = runsSummaryModel(viewOf({ data: { runsWindow: { ...WINDOW, partial: true } } }));
   assert.ok(partial.strip.items.every((i) => i.floor === true));
-  assert.equal(partial.notes, `${RUNS_WINDOW_TEXT} ${RUNS_WINDOW_PARTIAL}`);
+  assert.deepEqual(partial.notes, [RUNS_WINDOW_PARTIAL]);
   // An outcome this release does not know is counted, as a failure, with no link (no filter names it).
   const odd = runsSummaryModel(viewOf({ data: { runsWindow: { ...WINDOW, byOutcome: { ...WINDOW.byOutcome, other: 4 } } } }));
-  assert.deepEqual(odd.strip.items.at(-1), { n: 4, label: "outcome not known", status: "failed", href: null, floor: false });
+  assert.deepEqual(odd.strip.items.at(-1), { key: null, n: 4, label: "outcome not known", status: "failed", href: null, floor: false });
   // An unread window is said, not drawn as zeros; a spend that is no amount is none.
   assert.equal(runsSummaryModel(viewOf({ data: { runsWindow: null } })), null);
-  const unread = String(runsList(viewOf({ data: { runsWindow: null } })));
-  assert.ok(unread.includes(RUNS_WINDOW_UNREAD) && !unread.includes("wf-stat"));
-  // Drawn, a floor says so on every count and on the spend, but on no spend that is no amount.
-  const least = (w) => String(runsList(viewOf({ data: { runsWindow: { ...WINDOW, ...w } } }))).split("<small>at least</small>").length - 1;
-  assert.deepEqual([least({}), least({ floor: true }), least({ partial: true }), least({ partial: true, spentMicros: null })], [0, 7, 7, 6]);
+  const unread = String(runsDay(viewOf({ data: { runsWindow: null } })));
+  assert.ok(unread.includes(RUNS_WINDOW_UNREAD) && !unread.includes("bc--"));
+  // Drawn, a floor is said of what the bar adds up to and of the spend, but of no spend that is no amount.
+  const least = (w) => String(runsDay(viewOf({ data: { runsWindow: { ...WINDOW, ...w } } }))).split("at least ").length - 1;
+  assert.deepEqual([least({}), least({ floor: true }), least({ partial: true }) > 2, least({ floor: true, spentMicros: null })], [0, 2, true, 1]);
   assert.equal(runsSummaryModel(viewOf({ data: { runsWindow: { ...WINDOW, spentMicros: null, unpriced: -1 } } })).spentMicros, null);
 });
 
@@ -304,7 +308,7 @@ test("the list's head: All, Awaiting input, Failed and Only problems, each keepi
   assert.deepEqual(show("problems=1").map((s) => s.on), [false, false, false, true]);
   assert.deepEqual(show("problems=1&outcome=failed").map((s) => s.on), [false, false, false, true], "both at once is said by the narrower one");
   assert.deepEqual(show("outcome=refused").map((s) => s.on), [false, false, false, false]);
-  assert.match(String(runsList(viewOf({ qs: "problems=1", data: { runsWindow: WINDOW } }))), /role="group" aria-label="Show">.*<a href="\/runs\?problems=1" aria-current="page">Only problems<\/a>/);
+  assert.match(String(runsAll(viewOf({ qs: "problems=1", data: { runsWindow: WINDOW } }))), /role="group" aria-label="Show">.*<a href="\/runs\?problems=1#p-wrsn-all" aria-current="page">Only problems<\/a>/);
 });
 
 test("the filter form: one GET form a browser sends with no script, its folded fields inside it, what is no control carried hidden, and the chips under it (#1360)", () => {
@@ -328,7 +332,7 @@ test("the filter form: one GET form a browser sends with no script, its folded f
   assert.ok(!String(runsFind(viewOf({ data: { runsWindow: WINDOW } }))).includes("Clear filters"), "no filter, nothing to clear");
 });
 
-// ---- the runs, in p-wrs-list and a project's p-runs ----------------------------------------------------------------------------------------------------------
+// ---- the runs, in p-wrsn-all and a project's p-runs ----------------------------------------------------------------------------------------------------------
 
 /** A page of runs as `readRunsPage` answers. */
 const pageOf = (runs, extra = {}) => ({ runs, next: null, mirror: "ok", truncated: false, examined: runs.length, ...extra });
@@ -365,7 +369,7 @@ test("the runs table: its eight columns, and what each says of a run: the task w
   const [blank] = rowsOf(viewOf({ data: { runsPage: pageOf([{ ...base, jobId: "gh-3", outcome: "completed", flow: "", host: "", model: "", startedAt: "2026-10-08T15:30:00Z" }]) } }));
   assert.deepEqual([blank["Started by"], blank.Host, blank.Took], ['<span class="wt__r">-</span>', '<span class="wt__r">-<small>local</small></span>', "-"]);
   // Drawn: each cell carries the class a phone's stacked row places it by, and the money is at the right.
-  const drawn = String(runsList(v));
+  const drawn = String(runsAll(v));
   const classes = [...drawn.slice(drawn.indexOf("gh-1")  - 300).matchAll(/<td(?: class="([^"]*)")?>/g)].slice(0, 8).map((m) => m[1] ?? "");
   assert.deepEqual(classes, RUNS_TABLE_HEADS.map((h) => h[1]));
   assert.match(drawn, /<th scope="col"><span class="sr">Status<\/span><\/th><th scope="col">Run<\/th>.*<th scope="col" class="num">Paid, or the plan<\/th>/);
@@ -479,10 +483,10 @@ test("the table's foot says each sentence when its condition holds, and only the
   // The pager: Newest only below the top, Older where the page has a cursor, both keeping the filter.
   const pager = (page, qs = "") => runsTableModel(viewOf({ qs, data: { runsPage: page } })).pager;
   assert.deepEqual(pager(pageOf(two)), { newer: null, older: null, newerLabel: "Newest" });
-  assert.deepEqual(pager(pageOf(two, { next: 1760000000000 }), "outcome=failed&before=1760000099999"), { newer: "/runs?outcome=failed", older: "/runs?outcome=failed&before=1760000000000", newerLabel: "Newest" });
-  assert.deepEqual(pager(null, "before=5"), { newer: "/runs", older: null, newerLabel: "Newest" }, "an unread page below the top still leads back to it");
+  assert.deepEqual(pager(pageOf(two, { next: 1760000000000 }), "outcome=failed&before=1760000099999"), { newer: "/runs?outcome=failed#p-wrsn-all", older: "/runs?outcome=failed&before=1760000000000#p-wrsn-all", newerLabel: "Newest" });
+  assert.deepEqual(pager(null, "before=5"), { newer: "/runs#p-wrsn-all", older: null, newerLabel: "Newest" }, "an unread page below the top still leads back to it");
   assert.equal(runsTableModel(viewOf({ data: { runsPage: pageOf([]) } })).rows, null, "no table with no run");
-  assert.ok(!String(runsList(viewOf({ data: { runsPage: pageOf([]) } }))).includes("<table"));
+  assert.ok(!String(runsAll(viewOf({ data: { runsPage: pageOf([]) } }))).includes("<table"));
 });
 
 test("the runs list is the same for both roles, and neither is shown a job's failure text or a reason that is no token", () => {
@@ -496,7 +500,7 @@ test("the runs list is the same for both roles, and neither is shown a job's fai
   const model = (role) => runsTableModel(viewOf({ role, data: { runsPage: pageOf(runs) } }));
   assert.equal(plain(model("viewer")), plain(model("operator")));
   // As the page draws it, where every value is escaped.
-  const out = String(runsList(viewOf({ role: "viewer", data: { runsPage: pageOf(runs) } })));
+  const out = String(runsAll(viewOf({ role: "viewer", data: { runsPage: pageOf(runs) } })));
   for (const bad of ["Bad credentials", "secret", "FREE-TEXT", "trace", "<img", "onerror", "LONGzz", "<script>", "<u>"]) assert.ok(!out.includes(bad), `no ${bad}`);
   assert.ok(out.includes(shortSentence(REASONS["container-never-started"].sentence).replace(/'/g, "&#39;")), "a token's catalog sentence is shown");
   assert.equal(out.split(NO_REASON_SHORT).length - 1, 3, "each reason that is no token says none was recorded");
@@ -603,6 +607,6 @@ test("issue #1360: the question groups beside the runs are read for an operator'
   // A live tick leaves the panel the page was opened with where it is.
   const tick = await load({ role: "operator", live: true }, read);
   const ids = (await pagePanels("runs", { session: { id: "s", name: "ops", role: "operator" }, query: parsePageQuery("runs", new URLSearchParams()).query, data: tick, readOnly: false })).map((p) => p.id);
-  assert.ok(ids.includes("p-wrs-list") && !ids.includes("p-wrs-asks"));
+  assert.ok(ids.includes("p-wrsn-all") && !ids.includes("p-wrsn-asks"));
   assert.equal((await load({ role: "operator" }, async () => { throw new Error("ECONNREFUSED"); })).zeroTouch.state, "unavailable");
 });

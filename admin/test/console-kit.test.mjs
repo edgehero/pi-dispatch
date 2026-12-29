@@ -954,10 +954,10 @@ test("actForm: a write's form, its hidden fields typed as the script reads them,
 
 // ---- filters and summaries ----------------------------------------------------------------------------------------------------
 
-test("searchPill: the WorkRuns card's search pill", () => {
+test("searchPill: the WorkRunsCalm card's search pill", () => {
   // The card's pill, its name "Search runs" as hidden words, with the field's id, name and value, and
   // its search left to the person (no autocomplete, no spell check).
-  const card = onCard("WorkRuns", `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>`);
+  const card = onCard("WorkRunsCalm", `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input type="search" placeholder="Repository, target or job id" aria-label="Search runs"></label>`);
   const want = fromCard(card).replace(`<input type="search"`, `<span class="sr">Search runs</span><input id="q" type="search" name="q" value="gh-2f6a"`).replace(` aria-label="Search runs">`, ` autocomplete="off" spellcheck="false">`);
   assert.equal(out(ui.searchPill({ id: ui.SEARCH_ID, name: "q", value: "gh-2f6a" })), want);
   assert.equal(out(ui.searchPill({ id: "au-q", name: "q", label: "Search the log", placeholder: null })), `<label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><span class="sr">Search the log</span><input id="au-q" type="search" name="q" autocomplete="off" spellcheck="false"></label>`, "any kit id, no value and no placeholder");
@@ -967,7 +967,7 @@ test("searchPill: the WorkRuns card's search pill", () => {
   assert.throws(() => ui.searchPill({ id: "s", name: "q", label: "" }), TypeError, "a search field is named");
 });
 
-test("fpill and fchip: a filter's pill and the WorkRuns card's applied filters, as links a page opens without the script", () => {
+test("fpill and fchip: a filter's pill and the WorkRunsCalm card's applied filters, as links a page opens without the script", () => {
   // Each pill is a link to the page filtered to it, the current one marked by `aria-current` as well as its fill.
   assert.equal(out(ui.fpill({ label: "All", count: 27, href: "/runs", on: true })), `<a class="fpill fpill--on" href="/runs" aria-current="page">All <b>27</b></a>`);
   assert.equal(out(ui.fpill({ label: ui.ptag("billing"), count: 1204, href: "/runs?project=billing" })), `<a class="fpill" href="/runs?project=billing"><span class="ptag">billing</span> <b>1,204</b></a>`);

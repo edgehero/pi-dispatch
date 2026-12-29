@@ -3237,7 +3237,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   No amount, renewal, day or word of a person is filled in. **Acceptance**: `admin/test/logins-view.test.mjs`, `admin/test/login-reach.test.mjs`, `admin/test/login-reach-worker.test.mjs` (over each choice, list, mark, limit and set of models, against the worker's own functions), the goldens of `admin/test/helpers/logins-goldens.mjs`.
 
 - **AMENDED 2026-12-24 (#1360), what a person can do to a run, from its card.** On a run's page, at work or ended, the four
-  panels `p-chat`, `p-inbox`, `p-question` and `p-actions` shall draw the WorkRunActions card's six parts: Message pi
+  panels `p-chat`, `p-inbox`, `p-question` (`p-wrnc-question` once it is settled, since #1713) and `p-actions` shall draw six parts: Message pi
   (`p-wra-chat`), Inbox (`p-wra-inbox`), Its question (`p-wra-question`), Run again (`p-wra-rerun`), Fork (`p-wra-fork`) and When
   these are not offered (`p-wra-states`). Each is an action the console had, with its one preview, ticket and budget check. A
   part shall offer an action exactly where that action's planner takes it, and say the planner's reason where it does not
@@ -3245,7 +3245,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   answer that waits in line with who sent it and its Withdraw, and the way to the task where it is answered. A part whose read
   failed says so and hides nothing that would work. The Inbox lists no message's text. Reserves says what the preview says, in
   its words (`reserveText`, `leftText`). A run that waits for a person is not said to have ended. Acceptance:
-  `admin/test/console-run-actions.integration.test.mjs`, the goldens `run-actions-*` and the WorkRunActions card's ledger.
+  `admin/test/console-run-actions.integration.test.mjs`, the goldens `run-actions-*` and the ledgers of the WorkRunCalm and WorkRunLiveCalm cards.
 - **AMENDED 2026-12-24 (#1603), what a run's page did not say.** To an operator alone it shall say who sent each message and when pi
   read it, while the run works and for as long as its record is listed, and what a run at work has spent so far against its limit: "at least"
   where that is not known whole, the list price for what a plan paid. To every role it shall say, beside a declared step that is not
@@ -3258,11 +3258,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   release without the copy shall be named, so that no list reads as "it did nothing". A message shall be shown from sent to answered,
   across machines. The filtered list can be exported, and the file says what is not in it. Acceptance: `admin/test/audit-all.test.mjs`.
 - **AMENDED 2026-12-24 (#1360), the page of a run that still goes on, from its card.** At a run's one address, a run that has not
-  ended (`runEnded`) shall be drawn as the WorkRunLive card draws it. IT OPENS WITH ITS STATE: one title, one sentence and the one
+  ended (`runEnded`) shall be drawn as its card draws it (since #1713 WorkRunLiveCalm). Where it is not at work IT OPENS WITH ITS STATE: one title, one sentence and the one
   thing that moves it on (`p-wrl-state`), from ONE TABLE (`run-states.mjs`) that holds every state the page can be in, every
   reason a job waits for in the worker's list, and every family of refusal, each with its sentence and its action; a test
-  fails when the worker, the queue or the catalog gains one the table does not have. A run at work leads with Progress
-  (`p-wrl-progress`), one that asks with its request, one refused before it started with why (`p-wrl-refused`: the reason, the
+  fails when the worker, the queue or the catalog gains one the table does not have. A run at work leads with the step it is on
+  (`p-wrlc-now`, with Progress, `p-wrl-progress`, behind its link), one that asks with its request, one refused before it started with why (`p-wrl-refused`: the reason, the
   rule, how often it refused in a day, its machine, queue, doctor and venue floor, for every role) and with who moves each step on
   (`p-wrl-journey`). About this attempt is `p-wrl-facts` while no record is written, and the ended page's own once an earlier try left one. No state
   shall show two solid buttons. NOTHING IS SAID THAT IS NOT HELD: what is only written at an end says so, an earlier try's facts are said
@@ -3282,10 +3282,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   run asked of its host (`needs`), and which label the host that refused it did not hold, stand with its facts. Acceptance: `admin/test/console-run-states.test.mjs`,
   `console-run-paused.test.mjs` (each of those, by the page's own load),
   `console-run-live.test.mjs`, `console-run-ended.test.mjs` (the swap from every live state, for both roles),
-  `console-pill.test.mjs`, `console-absent.test.mjs`, `console-addresses.test.mjs`, the goldens `run-live*` and the WorkRunLive card's ledger.
+  `console-pill.test.mjs`, `console-absent.test.mjs`, `console-addresses.test.mjs`, the goldens `run-live*` and the WorkRunLiveCalm card's ledger.
 
 - **AMENDED 2026-12-24 (#1360), an ended run's page from its card.** At a run's one address, a run that has ended and of whose
-  job nothing goes on shall be drawn as the WorkRun card draws it: Outcome (`p-wr-outcome`), The review and This work, What pi did
+  job nothing goes on shall be drawn as its card draws it (since #1713 WorkRunCalm, whose order the amendment above has; the parts named here open from its lines): Outcome (`p-wr-outcome`), The review and This work, What pi did
   (`p-wr-did`) with the failed tool calls, the terminal's chat command and the transcript folded, for an operator What the agent could read (`p-wr-could`) with its
   sandbox folded, Kept files (`p-artifacts`), and About this attempt (`p-wr-props`) with tokens and dollars, the limits it ran
   under, memory and size, related runs, Under the hood and what it loaded folded. A run at work, one that asked a person, one
@@ -3300,11 +3300,11 @@ writes retain their existing interactive confirmation. This adds no unattended p
   AMENDED 2026-12-26 (#1311): what the agent could read shall name each credential the attempt was handed and what it was, the key itself or a token that ended with the job, how the forge token ended,
   and the relay's count beside the meter's; an operator reads the secrets' names and a viewer how many. Acceptance: `admin/test/console-run-ended.test.mjs`, `console-run-pulse.test.mjs`,
   `console-run-outcome.test.mjs`, `console-loaded.test.mjs`, `console-addresses.test.mjs`, `console-page-deadline.test.mjs`,
-  the goldens `run-ended*` and the WorkRun card's ledger.
+  the goldens `run-ended*` and the WorkRunCalm card's ledger.
 
 - **NEW 2026-12-24 (#1308), what became of the work.** Every page counts with the one reader (`REQ-RUN-OUTCOMES`), so a number is the same on each.
-  - **`/runs/outcomes`**, a tab of Runs drawn as the WorkOutcomes card draws it, viewer-readable and not live: what the runs of 7 (the default), 30 or 90 days delivered (`p-wo-numbers`), what those numbers miss
-    (`p-wo-states`), the split by project, repository, automation, skill, model or forge (`p-wo-by`), the runs behind the number that was opened, 25 a page (`p-wo-list`), and a tile each for #1572 and #1327. A name of a split
+  - **`/runs/outcomes`**, a tab of Runs drawn as its card draws it (since #1713 WorkOutcomesCalm), viewer-readable and not live: what the runs of 7 (the default), 30 or 90 days delivered (`p-woc-table`), what those numbers miss
+    (`p-woc-missed`), the split by project, repository, automation, skill, model or forge (in `p-woc-table`), the runs behind the number that was opened, 25 a page (`p-woc-list`). A name of a split
     narrows the whole page. Each share shall say how many it is of. Paid and plan use at list price shall never be one sum.
   - **A number nobody can vouch for is none.** Where a run may be missing (a record trimmed, lost or newer, a run nobody followed, a short run history) a count reads "≥" and a zero reads "not known". A window that begins where the records do is whole from there on, and says from when. Records that could not be read, following not started, switched
     off, and nothing in the window are four sentences, with no number under the first three. An automation's name is of the same reading of the triggers file as the numbers beside it, and every confirm drops both (2026-12-25). A machine that follows none of its own runs is said beside the others' numbers.
@@ -3312,9 +3312,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **An ended run** says in Outcome what it did to its branch, whether it was merged as the run left it, what followed the merge and that it changed CI or review files. An empty field is "not read yet" while a look is still to come and "not known" after. A run nobody followed says why. A completed run that left its branch as it was shall read "Completed, no
     change" on its page and in every list of runs; where its record was not read it reads "Completed".
     AMENDED 2026-12-25: the Timeline's list is one of them. A run that changed something and then stopped to ask a person shows the same rows after its request, and its state keeps its own words. A folder's run says that it opens no pull request.
-  - **Runs** (7 days, `p-wrs-delivered`), **Home** (merges by day, `p-whc-week`) and **an automation** (30 days, `p-wa1-delivered`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
+  - **Runs** (7 days, `p-wrsn-out`), **Home** (merges by day, `p-whc-week`) and **an automation** (30 days, `p-wa1-delivered`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
   - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
-  - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomes card's ledger.
+  - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomesCalm card's ledger.
 
 - **AMENDED 2026-12-27 (#1668) and 2026-12-29 (#1708), a project's Progress**: `/projects/<id>/progress`, the tab after Overview, drawn as the WorkProgressCalm card draws it, viewer-readable: this week in one sentence (`p-wpgc-now`), each part's state over 10 weeks or a year (`p-wpgc-weeks`, `?range=year`), and over all of them
   what broke, was fixed and was decided (`p-wpgc-story`), where the work went (`p-wpgc-took`), how it looked (`p-wpgc-looked`) and how often it asked a person (`p-wpgc-asked`), an operator's, in whose place one week stands in full (`p-wpgc-week`, `?week=<Monday>`). A form of the parts has the
@@ -3344,31 +3344,63 @@ writes retain their existing interactive confirmation. This adds no unattended p
     unchanged. The error pages (400, 404, 421, 503) say what was asked, what happened and the way back.
   - **Every address and every anchor of the pages before still opens** what took its part (`OLD_PAGE_ANCHORS`); triggers, projects and what a
     job loads have pages of their own and left Settings.
-- **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as the WorkSandboxes card draws it;
+- **AMENDED 2026-12-23 (#1360), Sandboxes from its card.** `/runs/sandboxes` shall be drawn as its card draws it (since #1713 WorkSandboxesCalm);
   what it holds, and the port a person may publish from it, are `REQ-SANDBOX-FROM-THE-CONSOLE`'s. The pill shall also be Not
   live where the terminal targets' own read failed or the browser terminals' did not answer, by a mark of the read and never by its words.
 
-- **AMENDED 2026-12-23 (#1360, #1271), Runs, the kept pages and a kept page from their cards.** `/runs` shall be drawn as the
-  WorkRuns card draws it, live, in four panels: the filters (`p-wrs-find`), every attempt (`p-wrs-list`), what was delivered
-  (`p-wrs-delivered`: AMENDED 2026-12-24, "what became of the work" below) and the questions runs keep asking (`p-wrs-asks`). Every filter, query
-  key, paging link, count and source sentence it had shall stay (clause (b)). `p-wrs-asks` draws, for an operator alone, the
+- **AMENDED 2026-12-23 (#1360, #1271), Runs, the kept pages and a kept page from their cards.** `/runs` shall be drawn as its
+  card draws it (since #1713 WorkRunsCalm), live, with four parts: the filters (`p-wrsn-find`), every attempt (`p-wrsn-all`), what was delivered
+  (`p-wrsn-out`: AMENDED 2026-12-24, "what became of the work" below) and the questions runs keep asking (`p-wrsn-asks`). Every filter, query
+  key, paging link, count and source sentence it had shall stay (clause (b)). `p-wrsn-asks` draws, for an operator alone, the
   groups of `REQ-ZERO-TOUCH-RATE` whose runs in the last 7 days asked the most questions, three of them and how many more, each
   with its runs and its questions, every question of one set counted (#1566); it says grouping that is off, history that has not
   started, counts held back until actions are settled, a read in part ("at least") and one that failed apart from each other,
   and never as no question. It is read when the page is opened and kept by a live update. A viewer reads that it is for
   operators, with a link to Zero touch for the rates, and holds nothing of a group.
-  **Runs > Kept pages** (`/runs/kept-pages`, the WorkKeptPages card, `p-wkl-list` and `p-wkl-hosts`) shall list every file the
+  **Runs > Kept pages** (`/runs/kept-pages`, since #1713 the WorkKeptPagesCalm card, `p-wklc-xtable` and `p-wklc-xhosts` behind its pictures) shall list every file the
   hosts keep (`REQ-FORGE-JOB-ARTIFACTS`), newest first and 50 to a page: whose it is, its host, its size, when it was kept, until
   when, and Open. Each host that was to be read is named with what came of it, and "nothing is kept" is said only where every
   host was read whole and every file asked for, so never to a viewer. An operator and a viewer read it; an
   agent token is refused the page, by the page, its read and
-  `dispatch_page`. **A kept page** (`/runs/kept`, the WorkKeptPage card) has four panels: the page (`p-wkp-page`), what a button
-  on it may send (`p-wkp-ask`), its facts with Pin or Unpin, Download, what is kept with it and, folded, the two settings and the
-  frame (`p-wkp-side`), and every state around it (`p-wkp-states`). The frame, its policies and the ask's shapes are unchanged. A
+  `dispatch_page`. **A kept page** (`/runs/kept`, since #1713 the WorkKeptPageCalm card) has the page (`p-wkpc-page`), what a button
+  on it may send (`p-wkpc-xask`), its facts with Pin or Unpin (`p-wkpc-about`), what is kept with it (`p-wkpc-also`), the two settings and the
+  frame (`p-wkpc-xside`), and every state around it (`p-wkpc-xstates`). The frame, its policies and the ask's shapes are unchanged. A
   file a run's request named (#1405) is in the list, and beside another file of its run, for an operator alone; a viewer's page
   holds neither its name, its digest nor how many there are. A link to an old panel by its anchor shall land on what took its part.
   Acceptance: `admin/test/console-runs.test.mjs`, `console-kept-pages.test.mjs`, `console-artifact-page.test.mjs`,
-  `console-page-deadline.test.mjs`, `console-addresses.test.mjs`, the goldens and the three cards' ledgers.
+  `console-page-deadline.test.mjs`, `console-addresses.test.mjs`, the goldens and the three calm cards' ledgers.
+- **AMENDED 2026-12-28 (#1713, part of #1675), the run pages, calm.** `/runs`, `/runs/<id>`, `/runs/outcomes`, `/runs/zero-touch`,
+  `/runs/kept-pages`, `/runs/kept` and `/runs/sandboxes` shall be drawn as the WorkRunsCalm, WorkRunCalm and WorkRunLiveCalm (one address, by
+  whether the run has ended), WorkOutcomesCalm, WorkZeroTouchCalm, WorkKeptPagesCalm, WorkKeptPageCalm and WorkSandboxesCalm cards draw them, at the
+  addresses they had. What the amendments of 2026-12-12 to 27 below ask of these pages holds; what this one changes is where it stands and in which panel:
+  - Every part of the old page that does not lead stands behind a line of The rest of it, drawn while the address names it. A line stands only
+    where its part has something to say, so none opens an empty one. No function, count, refusal or sentence for a failed read goes with the old form.
+  - **Runs**: the last 24 hours as one bar (`p-wrsn-day`), a line a run (`p-wrsn-list`) and the ways on (`p-wrsn-rest`), which open the filters
+    (`p-wrsn-find`), the table (`p-wrsn-all`), what was delivered (`p-wrsn-out`) and what runs keep asking (`p-wrsn-asks`). A run that did not complete
+    has its reason in its line, in words, for an operator; a viewer's line says how it ended, and the table has the reason for both. The runs at work
+    are six lines at most and the faults three, with a line to the others.
+  - **An ended run**: What came out (`p-wrnc-out`), How it looks (`p-wrnc-look`), What pi did with a bar a step (`p-wrnc-did`), What the review found
+    (`p-wrnc-review`, an operator's), What it took (`p-wrnc-cost`), The rest of it (`p-wrnc-rest`). What was paid and what a plan carried at list price
+    shall never be one sum. A step whose time is not known says so and has no bar, nor has one after it, whose place is then not known.
+  - **A run that goes on**: its state where it is not at work, its question before everything else while it is open, the step it is on (`p-wrlc-now`),
+    what pi does now, and beside it Changed so far (`p-wrlc-made`) and What it uses (`p-wrlc-use`). **Changed so far** is counted from the edits in
+    the live transcript, on the page of whoever may read that transcript and of nobody else, and says "at least" where an edit was cut, a line left out or
+    the stream no longer starts at the run's start. It counts the try at work alone: no edit of an earlier try, and none of an earlier run the session
+    goes on from, and says "at least" where nobody knows which of the two made one. A plan's calls stand at list price in a line with no limit, since the run's cap counts what is billed.
+    A message half typed as the run ends stays in sight until it is sent or dropped.
+  - **Outcomes**: the pull requests as one drawing where a part's width is its count (`p-woc-held`), at most three things to change (`p-woc-change`),
+    three numbers by week (`p-woc-better`), what it was for (`p-woc-for`), the split (`p-woc-split`), the newest runs (`p-woc-runs`). **A week that the
+    records do not cover whole shall not be drawn, a week with no merge is a gap and not a zero, and a line needs three weeks.** Under 10 pull requests no
+    percentage is drawn.
+  - **Zero touch**: the question that came most with its draft (`p-wzc-ask`), then the rate by week, the newest fixes before and after, the projects and the causes.
+  - **Kept pages**: a small picture of each file (`p-wklc-grid`), loaded when it is in sight. A page's is drawn in the sealed frame of `/runs/kept`
+    without its scripts, whatever the settings say, and an address that a role may not open is not asked for. The hosts a list may be short of stand under it (`p-wklc-away`).
+  - **Sandboxes**: Open now, Kept, Waiting for your answer and A fresh one, a line each; a workspace that was opened stands alone until it is closed (`p-wsbc-one`).
+  - A link to a panel of an older form of these pages, by its anchor, shall land on what took its part (`OLD_PANEL_ANCHORS`).
+  - What is not built is not on the page and nothing says so: when a run will be done (#1699), what a run that was cut short cost (#1734).
+  - Acceptance: `admin/test/console-runs.test.mjs`, `console-run-ended.test.mjs`, `console-run-live.test.mjs`, `console-outcomes.test.mjs`,
+    `console-zero-touch.test.mjs`, `console-kept-pages.test.mjs`, `console-artifact-page.test.mjs`, `console-sandboxes.test.mjs`,
+    `console-addresses.test.mjs`, `changed-lines.test.mjs`, `worker/test/outcomes.test.mjs`, the goldens and the eight cards' ledgers.
 - **AMENDED 2026-12-28 (#1714, part of #1675), System and Fleet's pages, calm.** `/system`, `/fleet`, `/fleet/jobs`, `/fleet/locks`,
   `/fleet/venues` and `/fleet/network` shall be drawn as the WorkSystemCalm, WorkFleetCalm, WorkJobsCalm, WorkLocksCalm, WorkVenuesCalm and
   WorkNetworkCalm cards draw them, at the addresses they had. What the amendments of 2026-12-23 to 25 below ask of these pages holds; what this one
@@ -4017,13 +4049,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   three notes and what holds a panel are UNCHANGED, checked.
 - **AMENDED 2026-12-12 (#1309), This work on the run page**: a run on an issue or a pull request shall show, below its
   Outcome panel, for every role, while it runs (its item read from the live job's kind and target) and after, This work
-  (`p-wr-work`, the WorkRun card's), from its item's work record
+  (`p-wr-work`, behind a line of the WorkRunCalm card's since #1713), from its item's work record
   (`INT-WORK-RECORD`): the task's pull request and whether it is the job's own, with a link on its forge, its head's
   checks, its review, whether it merges cleanly, what every run on the task cost, each run with its cause in plain words
   and how it ended, the page's own run marked, and when the task was last looked at or the state that stands instead. No
   check name reaches the console. A record that could not be read is said and marks the page; a run on no item, or an
   item with no record, draws nothing. Tests: `admin/test/work-view.test.mjs`, the panel goldens `run-work.operator`,
-  `run-work-unmeasured.viewer` and `run-work-unread.operator`, `admin/test/console-ledger.test.mjs` (WorkRun).
+  `run-work-unmeasured.viewer` and `run-work-unread.operator`, `admin/test/console-ledger.test.mjs` (WorkRunCalm).
 - **AMENDED 2026-12-12 (#1356), the run timeline's own page**: the overview's run timeline shall be a live,
   viewer-readable page of its own, `/timeline`, in Home's section, in the WorkRunTimeline card's words: the card's line
   under its title, titled with its window in UTC, rows by project or machine, 1h, 3h and 24h, Earlier, Later, Zoom in,
@@ -4985,7 +5017,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     is Valkey's measure where the reader had it, the host's own beat time only where not"),
     `worker/test/host-registry.test.mjs` ("a member or a row name no worker can have is no host: ..."),
     `admin/test/console-client-states.test.mjs` ("a bar's times are shown as the page's are: ...").
-  - (b) **Runs** (`/runs`). **REWRITTEN 2026-12-23 (#1360): the runs page from the WorkRuns card** (the RunsScreen and
+  - (b) **Runs** (`/runs`). **REWRITTEN 2026-12-23 (#1360): the runs page from its card** (WorkRunsCalm since 2026-12-28, #1713; the RunsScreen and
     RunsPhone cards of #737 PR 4a before it; the revision history keeps what each said). It keeps every fact they pinned, in
     the panel that holds it now. The filters and the list are the same for both roles, since the runs list holds no free text
     and no action (`PAGE_PANELS.runs`, `admin/src/console/panels/runs.mjs`). Each part is a pure model (`runsFiltersModel`,
@@ -5041,7 +5073,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       given the mirror unreachable, the page shows this host's runs and says so; given a mirror read, nothing in Valkey
       is written (no prune). Tests: `admin/test/read-model-pages.test.mjs` (the `readRunsPage` tests),
       `worker/test/run-mirror.test.mjs`, `worker/test/run-mirror.integration.test.mjs`.
-    - (b3) **The filters** (`p-wrs-find`, `runsFind`), the first panel: a plain GET form to `/runs` (`form.filterbar`,
+    - (b3) **The filters** (`p-wrsn-find`, `runsFind`), behind More filters since #1713: a plain GET form to `/runs` (`form.filterbar`,
       `role="search"`), so a filtered view is a link and needs no script. In order: the search pill (`ui.searchPill`, the field
       `#q` named `q`, "Search runs"); the project chips (links: All with the window's total, then each project the last 24 hours
       count, the most runs first, at most `RUNS_WINDOW_PROJECTS_MAX` (24), then the query's own project where the window does
@@ -5060,7 +5092,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       script ((j)). Tests: `admin/test/console-runs.test.mjs` ("the filters: ...", "the filters keep the query's values: ...",
       "the applied filters are chips: ...", "the filter form: ..."), `admin/test/console-kit.test.mjs` ("searchPill: ...",
       "fpill and fchip: ..."), `admin/test/console-client-states.test.mjs`, `admin/test/console-stylesheet.test.mjs`.
-    - (b4) **The last 24 hours** (over the list in `p-wrs-list`, `runsSummaryModel`): the fleet reader's `runsWindow()`
+    - (b4) **The last 24 hours** (`p-wrsn-day`, `runsSummaryModel`): the fleet reader's `runsWindow()`
       (`INT-CONSOLE-STATE-API` is unchanged by it; `admin/src/read-model.mjs`), a fold of the same cached wide window
       `parkedCount` and the snapshot's `failures24h` read (`DOLLAR_RECORDS_TTL_MS`, 15 s), so it costs no read of its
       own, over the records whose `endedAt` (else `startedAt`) is in the 24 hours up to the reader's clock: a count per
@@ -5088,7 +5120,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
       read, and null when it cannot be read (#737)", "createFleetReader: runsWindow names at most 24 projects and 50
       values per list, the most runs first, and counts the projects left out (#737)") and the bundle's rules
       (`admin/test/console-stylesheet.test.mjs`).
-    - (b5) **The runs** (in `p-wrs-list`, and `p-runs` on a project's Runs tab): Every attempt, newest first, 50 a page, with
+    - (b5) **The runs** (in `p-wrsn-all`, and `p-runs` on a project's Runs tab): Every attempt, newest first, 50 a page, with
       All, Awaiting input, Failed and Only problems (`problems=1`) in its head, each keeping the rest of the filter and
       starting at the newest runs. A group row before each UTC day's first run ("2026-10-08 UTC", `scope="rowgroup"`;
       `RUNS_DAY_UNKNOWN` for runs whose record names no instant the page can draw, a year past 9999 or before 1970 included).
@@ -5155,8 +5187,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     ("the Progress panel of an attempt whose run continues as a recovery (issue #662): its own record's progress and a
     link, never the recovery's live key"), `admin/test/read-model-progress.test.mjs` ("readRunProgress reads the key
     by the RUN id and says when the attempt's run continues as a recovery (#662)"), `admin/test/console-server.test.mjs`.
-    **What it loaded** (issue #800, for both roles; its own card `p-loaded` until #1360, and since then a fold of `p-wr-props`,
-    the WorkRun card's About this attempt). Given a run with a record, `runLoaded` draws `loadedVerdict`'s top line, one line per kind
+    **What it loaded** (issue #800, for both roles; its own card `p-loaded` until #1360, then a fold of `p-wr-props`,
+    and since #1713 a part of its own again, `p-wrnc-loaded`). Given a run with a record, `runLoaded` draws `loadedVerdict`'s top line, one line per kind
     (`loadedRows`: pi and its image, the model, extensions, skills, MCP and tools, plus prompt-addition source
     hashes when recorded) and, in a `<details>`, what no top line
     mentions (`loadedFold`: the image's id, each extension and where it came from, the failed and dropped rows, the skill
@@ -6518,7 +6550,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the way back, with nothing read; given a write method, 405. Signed out, a short link goes to sign-in with it as `next`
   and lands on the run it opens. `/run?id=` and every id it takes are unchanged. No Copy button: the page offers one
   for commands only. A forge comment carries no console link. Tests: `admin/test/console-run-path.test.mjs`,
-  `admin/test/console-ledger.test.mjs` (WorkRun, WorkRunLive and ErrorPage), the panel goldens
+  `admin/test/console-ledger.test.mjs` (WorkRunCalm, WorkRunLiveCalm and ErrorPage), the panel goldens
   `run-path-not-found.operator` and `run-path-unknown.operator`, the page goldens `run.operator` and `run.viewer`, and
   `.github/scripts/console-width-check.mjs --require`.
 
@@ -8535,7 +8567,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 ## REQ-ZERO-TOUCH-RATE
 
 - **Status**: Implemented in issue #770. Its design is `DES-TOUCH-RATE-FROM-RECORDS-AND-AUDIT`; its card is
-  `WorkZeroTouch`, which took the place of `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone` (#1360).
+  `WorkZeroTouchCalm` since #1713, after `WorkZeroTouch`, which took the place of `ZeroTouchScreen`, `ZeroTouchViewer` and `ZeroTouchPhone` (#1360).
 - **AMENDED 2026-12-27 (#1650)**: the command that tries a sentence shall be shown in a deployment with limits, pause windows or a machine budget, and for an automation that
   brings its own skills. The page shall say why there is none only where the canary refuses the deployment whole. A replay that a full limit refused shall count in no trial.
 - **AMENDED 2026-12-26 (#1314), a fix that is drafted, tried and judged**: a person shall be able to have pi draft the sentence that answers a group, as one paid
@@ -8546,16 +8578,16 @@ writes retain their existing interactive confirmation. This adds no unattended p
   turns drafting off by a cap of 0 and a project by `fix-drafts` in its `optOut`. A drafted fix, a grouping and every canary's replay shall be in history and
   spend and in no rate, and a replay's record, which has no touch tracking, shall not end the covered window. Acceptance: `worker/test/zero-touch.test.mjs`,
   `worker/test/fix-draft.test.mjs`, `admin/test/console-zero-touch.test.mjs`, and the "#1314" tests of `admin/test/console-actions.test.mjs`.
-- **AMENDED 2026-12-23 (#1360), the page from its card**: `/runs/zero-touch` shall draw five panels in the card's order: the
-  numbers (`p-wzt-numbers`: the window's choice, its cover, touches per 10 attempts with the change, the weekly line over the
+- **AMENDED 2026-12-23 (#1360), the page from its card**: `/runs/zero-touch` shall have five parts (since #1713 behind the lines of
+  WorkZeroTouchCalm, whose order `REQ-OPERATOR-CONSOLE-SCREENS` has): the numbers (`p-wzc-nums`: the window's choice, its cover, touches per 10 attempts with the change, the weekly line over the
   5% goal and a word, attempts with no person, questions, approvals, the streak, the wait for a person, the drafts); the
-  questions runs keep asking (`p-wzt-asks`, an operator's: the groups, their name, Add to instructions, the paid grouping
-  job, a fixed group with "none since"); each project (`p-wzt-projects`: a meter with the goal's tick, the change, the days
-  since the last touch, its most common cause, its repositories, Open as runs); the fixes (`p-wzt-fixed`: each before and
-  after over equal spans, and its undo); and what counts as a touch (`p-wzt-rules`: the six causes on one scale, each with a
+  questions runs keep asking (`p-wzc-asks`, an operator's: the groups, their name, Add to instructions, the paid grouping
+  job, a fixed group with "none since"); each project (`p-wzc-projs`: a meter with the goal's tick, the change, the days
+  since the last touch, its most common cause, its repositories, Open as runs); the fixes (`p-wzc-fixed`: each before and
+  after over equal spans, and its undo); and what counts as a touch (`p-wzc-rules`: the six causes on one scale, each with a
   link to its fix, and by project in a fold, each project's counts in words under its bar). Under Goal is below 5%, High is from 30%. Why a window is covered in part shall be said in words, never
   as the report's code. With nothing to count the numbers panel shall stand alone and say why once. The counting rules, the actions and what each role reads are UNCHANGED. Acceptance:
-  `admin/test/console-zero-touch.test.mjs`, the goldens and the WorkZeroTouch ledger.
+  `admin/test/console-zero-touch.test.mjs`, the goldens and the WorkZeroTouchCalm ledger.
 - **Statement**: Runs has a second, Zero touch tab over 7, 30 or 90 days, per project and repository or local folder.
   It shows the share of ended workload runs that needed a person, the weekly trend, zero-touch streaks, hours waiting
   for a person, causes, operator-only question groups and explicitly linked fixes.
@@ -13829,10 +13861,10 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 ## REQ-SANDBOX-FROM-THE-CONSOLE
 
-- **AMENDED 2026-12-23 (#1360), Sandboxes from its card, and a port from the console.** `/runs/sandboxes` shall be drawn as the
-  WorkSandboxes card draws it, live and for operators alone, in six panels: the workspace that was opened (`p-wsb-one`),
-  every kept one (`p-wsb-kept`), a fresh one (`p-wsb-fresh`), the shells open now (`p-wsb-open`), the sandboxes that wait for an
-  answer (`p-wsb-paused`) and how one opens (`p-wsb-how`). Every action, address, query key, count and source sentence it had shall stay. A workspace is of an id AND a
+- **AMENDED 2026-12-23 (#1360), Sandboxes from its card, and a port from the console.** `/runs/sandboxes` shall be drawn as its
+  card draws it (since #1713 WorkSandboxesCalm), live and for operators alone, with six parts: the workspace that was opened (`p-wsbc-one`),
+  every kept one (`p-wsbc-kept`, and in full `p-wsbc-all`), a fresh one (`p-wsbc-fresh`), the shells open now (`p-wsbc-open`, `p-wsbc-now`), the sandboxes that wait for an
+  answer (`p-wsbc-wait`, `p-wsbc-paused`) and how one opens (`p-wsbc-how`). Every action, address, query key, count and source sentence it had shall stay. A workspace is of an id AND a
   host: an address that names only the id, where two hosts keep one, opens neither and names both. A workspace a shell stands
   on is attached to, never opened a second time; one past its window offers Pin and no opener link. "None is kept" is said
   only where every host's list was read whole.
@@ -13888,7 +13920,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
 
 - **Status**: **BUILT** (2026-10-30, issue #771). The CLI, worker control transport, opener and operator-only console
   implement the acceptance surface below. The design is `DES-SANDBOX-OPENS-IN-THE-OPERATORS-TERMINAL`; the card is
-  `design/system/components/WorkSandboxes` since #1360 (the SandboxesScreen card before, deleted with its page).
+  `design/system/components/WorkSandboxesCalm` since #1713 (the WorkSandboxes card of #1360 and the SandboxesScreen card before, deleted with its page).
 - **Statement**: An operator shall be able to open, from the console, a kept run's sandbox and a sandbox prepared for
   a repository with no run, **in their own terminal**. The console itself neither starts a container nor opens a
   shell. It hands the command to an opener on the operator's computer, which types the command into a terminal and
@@ -18338,6 +18370,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1683, #1687, shared model pools) | **`REQ-MODEL-POLICY` AMENDED**, NEW bullet "Shared pools": a pool with a name, read when a job starts, that allows its own models. **`REQ-DELEGATED-MERGE` AMENDED**: a review may draw from a pool of its own, and the review of an automation with a pool runs. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Models is a calm page, a shared pool has a page of its own, and an automation says where its model comes from. |
 | 2026-12-28 (#1706, the phone's tab bar) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, "the one shell": a phone's bar is Home, Goals, Tasks, Ask pi and Menu, and Menu has the sections without a tab. |
 | 2026-12-28 (#1706, a preview asks one question) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a preview asks one question": a question, at most four lines, a button that says it again with the most it may pay, always whether there is an Undo, and the rest under Every detail, for every action. |
+| 2026-12-28 (#1713, the run pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Runs, a run, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes from their calm cards, the old parts behind lines of the same page; three numbers by week, and the lines a run at work changed. **`REQ-ZERO-TOUCH-RATE` and `REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**: their panels' names; no rule of theirs changed. |
 | 2026-12-28 (#1714, System and Fleet's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: System, Fleet, Jobs, Locks, Venues and Network from their calm cards, the old parts behind lines of the same page; a slot is drawn free only where every job of its machine is known. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home, Tasks, Needs you and a task's page REWRITTEN from the WorkHomeCalm, WorkTasksCalm and WorkTaskCalm cards, with the limits every calm page keeps to; a filter by goal, a search that narrows as one types, One press beside Your attention, time worked and waited, what pi read, and passing a request to someone. A goal's decisions are answered in Needs you and on the goal's page (`REQ-GOAL-DECISIONS`). |
 | 2026-12-28 (#1706, where a draft's words are read) | **`REQ-CONSOLE-SECURITY` AMENDED** and the answer rule's "Where it shows" with it: an operator reads a drafted answer on the question's task and in the request that is open in Needs you too. Every other role, the fleet chat and every line of a list hold none of it, as before. |

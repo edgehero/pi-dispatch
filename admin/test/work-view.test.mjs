@@ -38,7 +38,7 @@ test("issue #1309: the record a page or a tool shows has no check name and no ET
   assert.deepEqual(workForAgent(null), { work: null, why: "not on an item" });
 });
 
-test("issue #1309: This work's words, the WorkRun card's, for every state the record holds", () => {
+test("issue #1309: This work's words, the WorkRunCalm card's, for every state the record holds", () => {
   assert.deepEqual(workChecksText({ state: "passed", passed: 9, failed: 0, pending: 0 }), { text: "9 of 9 passed at the head", mark: "ready" });
   assert.deepEqual(workChecksText({ state: "pending", passed: 2, failed: 0, pending: 3 }), { text: "3 of 5 still running", mark: null });
   assert.deepEqual(workChecksText({ state: "pending", passed: null, failed: null, pending: null }), { text: "still running", mark: null }, "a forge that gave no counts");

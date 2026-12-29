@@ -7,7 +7,7 @@ import { readerOf } from "./draw-as.mjs";
 import { goalsDeps } from "./goal-reads.mjs";
 import assert from "node:assert/strict";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
-import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
+import { computeOutcomes, outcomesByWeek } from "@edgehero/pi-dispatch/outcomes";
 import { cleanOutcome } from "@edgehero/pi-dispatch/outcome-record";
 import { weekOf } from "@edgehero/pi-dispatch/week-record";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -67,9 +67,10 @@ export function outcomeWorld({ rows = [...ROWS, ...PLAIN, ...OLD], extra = [], n
   return { records: [...records, ...extra], outcomes, events, now };
 }
 /** The report as `readOutcomes` gives it over `world`; `fromMs` where the records begin, `reasons` what the store said of them. */
-export function outcomeReport(world, { days = 7, filters = {}, fromMs = world.now - 91 * DAY, reasons = [], state = "ready", followedHere = true } = {}) {
+export function outcomeReport(world, { days = 7, filters = {}, fromMs = world.now - 91 * DAY, reasons = [], state = "ready", followedHere = true, weeks = false } = {}) {
   const report = computeOutcomes({ outcomes: state === "ready" ? world.outcomes : [], records: state === "ready" ? world.records : [], events: world.events, nowMs: world.now, windowDays: days, filters, coverage: { fromMs, touchFromMs: fromMs, reasons } });
-  return { ...report, state, followedHere };
+  if (weeks && state === "ready") report.weeks = outcomeReport(world, { days: 90, filters, fromMs, reasons }).byWeek;
+  return { ...report, state, followedHere, byWeek: days === 90 ? outcomesByWeek(report) : null };
 }
 /** A run record nobody followed, `days` ago. */
 export const missedRun = (days, over = {}, now = NOW) => ({ jobId: `gh-missed-${String(days).replace(".", "-")}`, kind: "github", target: "acme/web#990", project: "web", flow: "frontend-fix", triggerIndex: 0, provider: "anthropic", model: "claude-sonnet-5-5", outcome: "completed", exitCode: 0, host: "mini2", startedAt: iso(now - days * DAY - HOUR), endedAt: iso(now - days * DAY), dollars: { settledMicros: 100_000 }, tokens: { cost: 0.1 }, ...over });
@@ -126,7 +127,7 @@ export async function drawOutcomes(query = "", { role = "operator", readOnly = f
     weeks: { read: async (asked) => { if (week instanceof Error) throw week; return typeof week === "function" ? week(asked) : { ...week, project: asked.project.id }; } },
     learned: async () => { if (learned instanceof Error) throw learned; return learned; },
     roadmap: { decisions: async (ids) => ({ rows: ids.map((project) => ({ project, open: decisions })) }) },
-    outcomes: async ({ days, filters }) => { if (read instanceof Error) throw read; return { report: read === undefined ? outcomeReport(world, { days, filters, ...options }) : read, names }; },
+    outcomes: async ({ days, filters }) => { if (read instanceof Error) throw read; return { report: read === undefined ? outcomeReport(world, { days, filters, weeks: true, ...options }) : read, names }; },
   };
   const data = await loadPageData("outcomes", parsed.query, deps, { role });
   const page = await renderPage("outcomes", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
@@ -140,7 +141,7 @@ export const missedWorld = () => outcomeWorld({ rows: [UNREAD, ...ROWS, ...PLAIN
 /** Too little was followed to say any zero: one closed pull request, and a run nobody followed. */
 export const fewWorld = () => outcomeWorld({ rows: [["web", 1, { delivery: "closed", checks: { state: "unreadable" }, usd: null }]], extra: [missedRun(0.5)] });
 
-/** The week and What it learned in their states (the WorkWeek card), each narrowed to api. */
+/** The week and What it learned in their states (the WorkOutcomesCalm card), each narrowed to api. */
 export const WEEK_DRAW = Object.freeze({
   "outcomes-week.operator": () => drawOutcomes("project=api"),
   "outcomes-week.viewer": () => drawOutcomes("project=api", { role: "viewer" }),

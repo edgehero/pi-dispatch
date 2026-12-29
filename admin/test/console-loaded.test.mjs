@@ -32,13 +32,11 @@ const lineOf = (v) => [v.lead, v.bold, v.rest, ...v.then.flatMap((part) => [part
 const loadedRecordWithTools = () => ({ ...S.extensionFailed(), loaded: loadedField({ sources: [source("package", { name: "pi-lint", version: "1.4.2", extensions: 1, failed: 1, tools: 1, toolNames: ["ignore-all-previous"] }), source("overlay"), source("repository"), source("trigger"), source("other")], problems: { failed: 1, dropped: 0, mcp: 0 } }) });
 
 /** The whole run page around a record, as a person would read it. */
-/** An ended run's What it loaded: its fold in About this attempt (issue #1360), to the end of that panel, where it stands last. */
+/** An ended run's What it loaded: a part of its own behind a line (issue #1713), to the end of that panel. */
 const loadedPart = (page) => {
-  const from = page.indexOf('id="p-wr-props" data-panel');
-  const end = page.indexOf("</section>", from);
-  const at = page.lastIndexOf("<details", page.indexOf("<b>What it loaded</b>", from));
-  assert.ok(from > 0 && at > from && at < end, "the fold is there");
-  return page.slice(at, end);
+  const from = page.indexOf('id="p-wrnc-loaded" data-panel'), end = page.indexOf("</section>", from);
+  assert.ok(from > 0 && page.slice(from, end).includes("What it loaded"), "the part is there");
+  return page.slice(from, end);
 };
 const outcomeOf = (page) => {
   const at = page.indexOf('id="p-wr-outcome" data-panel');
@@ -232,9 +230,9 @@ test("reading a record leaves its lists alone: the rebuild copies each, and only
   });
 });
 
-test("the fold is a details element, the card's words, and an ended run's page draws it last in About this attempt for both roles", async () => {
+test("the part has the card's words, each item under its own fold, and an ended run's page draws it once for both roles", async () => {
   const page = await pageOf(S.everything());
-  assert.ok(loadedPart(page).includes(LOADED_WORDS.foot) && page.split(LOADED_WORDS.foot).length === 2, "in the fold, and not a second time on the page");
+  assert.ok(loadedPart(page).includes(LOADED_WORDS.foot) && page.split(LOADED_WORDS.foot).length === 2, "in the part, and not a second time on the page");
   assert.match(page, /<details class="ld-more"><summary>Each item, and where it came from<\/summary>/);
   assert.ok(page.includes(LOADED_WORDS.foot));
   assert.ok(page.includes(`href="https://github.com/acme/web/commit/${BASE_SHA}"`), "Read them there opens the commit the run was at");
@@ -484,7 +482,7 @@ test("the page CSS is the exact published generator source, served on the pages 
   const css = /\nLOADED_CSS = """([\s\S]*?)"""/.exec(generator)?.[1];
   assert.equal(LOADED_CSS, css);
   assert.equal(LOADED_CSS_SHA256, createHash("sha256").update(css).digest("hex"));
-  assert.ok(PAGE_CSS.run.endsWith(LOADED_CSS));
+  assert.ok(PAGE_CSS.run.includes(LOADED_CSS));
   assert.ok(!(PAGE_CSS.project ?? "").includes(LOADED_CSS) && !(PAGE_CSS["project-runs"] ?? "").includes(LOADED_CSS), "a project's own pages draw with the design system's own rules (issue #1363)");
   assert.doesNotMatch(LOADED_CSS, /\.c2-/, "nothing of the sample pages' stylesheet: the console ships none of it");
 });

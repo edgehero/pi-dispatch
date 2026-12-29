@@ -36,7 +36,7 @@ import { windowFloor } from "./runs.mjs";
 import { titleOf } from "./tasks.mjs";
 
 /**
- * The run page of a run that has not ended (issue #1360, the WorkRunLive card): at work, in line, asking a person, answered,
+ * The run page of a run that has not ended (issue #1360, the WorkRunLiveCalm card): at work, in line, asking a person, answered,
  * recovering, refused before it started, or not known; and the parts it shares with an ended run's page (`run-ended.mjs`): the
  * workspace, the recovery, the merge gate and who moves a failure on.
  *
@@ -69,7 +69,7 @@ const cancelledBeforeStart = (r) => outcomeWord(r.outcome, recordReason(r)).word
  * The progress of the recovery a lost attempt goes on as, or null. A recovery writes under its RUN's key, where the lost attempt's own
  * last word stands until it does, so only a key that began after the lost attempt's record ended is the recovery's.
  */
-function recoveryKey(view, r) {
+export function recoveryKey(view, r) {
   const g = view.data?.recoveryProgress?.progress ?? (view.data?.progressContinues ? view.data?.progress : null);
   if (!isProgressSnapshot(g)) return null;
   // Its host's clock may be behind the lost one's: where the queue names it at work, its own start, by that same clock, says it.
@@ -91,7 +91,7 @@ function goesOnAs(view, r) {
 }
 
 /** The live snapshot of the attempt after the one whose record is here: an infra retry keeps the job id, so the key is a later attempt's when it began after that record ended. */
-function laterProgress(view, r) {
+export function laterProgress(view, r) {
   const g = view.data?.progress;
   return isProgressSnapshot(g) && !view.data?.progressContinues && g.startedAt > msOf(r.endedAt) ? g : null;
 }
@@ -106,7 +106,7 @@ function answerRefusedHere(view) {
 /** The states of a run that works, or goes on by itself: at work or in line again under its own id, or as a recovery. */
 const GOES_ON = Object.freeze(["working", "quiet", "working-again", "queued-again", "waits-machine", "recovering", "recovery-queued"]);
 
-const quietOf = (g, now) => (isProgressSnapshot(g) ? progressStaleFor(g, now) : null);
+export const quietOf = (g, now) => (isProgressSnapshot(g) ? progressStaleFor(g, now) : null);
 
 /** What `pause-part.mjs` takes beside the wait of the page's run: the question, whether it is answered, and whether it is a set. That
  * pi-dispatch is paused is the worker's own word here (`hold`), once it looks at an answer: this page reads no queue's state for it. */
@@ -116,10 +116,10 @@ function pauseFacts(view, pause) {
   return { id: pause.id ?? null, answered, ended, several: asks && Array.isArray(q.set) && q.set.length > 1 };
 }
 /** Whether a run of this state stands still in a sandbox that waits: nothing of it runs, so no clock of its work goes on. */
-const standsStill = (s) => s !== null && s.pause !== undefined;
+export const standsStill = (s) => s !== null && s.pause !== undefined;
 
 /** The job of this run in the waiting list, or null: it started, or the list was cut before it, or not read. */
-function waitingRow(view) {
+export function waitingRow(view) {
   const jobId = typeof view.query?.id === "string" ? view.query.id : null;
   const rows = Array.isArray(view.data?.waiting?.rows) ? view.data.waiting.rows : [];
   return jobId === null ? null : rows.find((x) => x?.jobId === jobId) ?? null;
@@ -360,7 +360,7 @@ export function runUntoldText(unread) {
 const factsOf = (view) => recordOf(view) ?? view.data?.activeRun ?? null;
 
 /** The machine the run works on now, by its live facts alone: a record beside a run at work is an earlier try's, whose machine may be another. */
-const workingOn = (view) => (typeof view.data?.activeRun?.host === "string" && view.data.activeRun.host !== "" ? view.data.activeRun.host : null);
+export const workingOn = (view) => (typeof view.data?.activeRun?.host === "string" && view.data.activeRun.host !== "" ? view.data.activeRun.host : null);
 
 /** A run's title before it has ended: its task's title for an operator, its task's reference else; null for one on no task (its id is its title). */
 export function runLiveTitle(view) {
@@ -483,11 +483,14 @@ export function runLiveProgress(view) {
  * without a reload. A viewer reads that it is an operator's. `data-tx-none` hides the box alone.
  */
 export function runTranscriptState(view) {
-  if (runEnded(view)) return endedTranscriptLine(view);
+  // An ended run's is opened from What pi did, whose part says why where there is none.
+  if (runEnded(view)) return operatorOf(view) && view.data?.transcript?.exists && !fromNewerRelease(recordOf(view)) ? html`<div class="wf-card__h" data-tx-over><h2>Transcript</h2><span class="wf-card__end"><a class="link" href="#p-wrnc-did">Close</a></span></div>${endedTranscriptLine(view)}` : html``;
   const s = runStateOf(view), r = recordOf(view), meta = view.data?.transcript;
   if (s.id === "refused" || s.id === "cancelled" || (r === null && !["working", "quiet"].includes(s.id) && !standsStill(s) && meta?.exists !== true)) return html``;
   const live = ["working", "working-again", "quiet"].includes(s.id);
-  const head = html`<div class="wf-card__h"><h2>${live ? "Live" : "Transcript"}</h2></div>`;
+  // Issue #1713: Follow and Hold say whether the lines move as pi works; the script keeps which over an update of this panel. Transcript opens the box whole.
+  const whole = meta?.exists ? html`<span class="wf-card__end">${live ? html`<div class="seg" role="group" aria-label="The live view"><button type="button" data-transcript-hold="0" aria-pressed="true">Follow</button><button type="button" data-transcript-hold="1" aria-pressed="false">Hold</button></div>` : null}<a class="link run-whole" href="#transcript">Transcript</a><a class="link run-short" href="#p-transcript">In short</a></span>` : null;
+  const head = html`<div class="wf-card__h"><h2>${live ? "What pi does now" : "What pi did"}</h2>${operatorOf(view) ? whole : null}</div>`;
   if (!operatorOf(view)) return html`${head}<p class="wf-sys__l" data-tx-none>Transcripts are shown to operators only. The run's messages, tool calls and results stay with operators.</p>`;
   // The try that works now may be on another machine than the one its earlier try's record names.
   const host = workingOn(view) ?? "its worker";
@@ -518,7 +521,7 @@ function starterHtml(view, record, facts) {
  * What a run at work has spent so far (issue #1603), an operator's: against its own cap, a plan's at list price, and "at least"
  * where it is not known whole. What the credit of its login's plan pays (issue #1606) is said as that, never as billed. For reading alone: its worker settles it from its last line, and its container holds it to the cap.
  */
-function spentSoFar(view) {
+export function spentSoFar(view) {
   const s = view.data?.runSpent ?? null;
   if (s === null) return "said when it ends";
   if (s.unreachable) return "could not be read now";
@@ -935,12 +938,12 @@ export function runWorkspace(view) {
 }
 
 /** What a viewer's page of an ended run leaves out, every part of it, and what of money and files it does not (issue #1360). */
-const ENDED_VIEWER_TEXT = "Operators only, for this attempt: its tokens and how its cost is made up, its dollar and time limits, its memory, its transcript and failed tool calls, phase names and pi's notes, its chat, the secrets it could read, its sandbox and workspace, its session and plan, its parent and child runs, its raw log, the task's title and every action. What each run of the task cost, this one too, stands under This work, and the files the run kept are shown to you too, where there are any.";
+const ENDED_VIEWER_TEXT = "An operator also sees what this attempt cost in detail, its transcript and pi's notes, what it could read, its limits, its machine's memory, and every action. What each run of the task cost is under Every run on its task.";
 const viewerBanner = (body) => ui.banner({ status: "idle", sm: true, icon: "shield", title: "Signed in as a viewer", body });
 
 /** The line every page of a run opens with for a reader who is no operator. */
 export function runViewer(view) {
   // Where a record is drawn, its outcome and reason stand at the side for a viewer too.
   const kept = recordOf(view) === null ? ", failure reasons" : "";
-  return operatorOf(view) ? html`` : runEnded(view) ? viewerBanner(ENDED_VIEWER_TEXT) : viewerBanner(["refused", "cancelled"].includes(runStateOf(view)?.id) ? "Why it did not start is shown to you too. The task's title and every action are shown to operators only." : `Transcripts, chat, phase names, the run's note${kept} and every action are shown to operators only. The files a run kept are shown to you too.`);
+  return operatorOf(view) ? html`` : runEnded(view) ? viewerBanner(ENDED_VIEWER_TEXT) : viewerBanner(["refused", "cancelled"].includes(runStateOf(view)?.id) ? "Why it did not start is shown to you too. The task's title and every action are shown to operators only." : `The transcript, messages, phase names, notes${kept} and every action are shown to operators only.`);
 }

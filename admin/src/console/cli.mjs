@@ -1111,7 +1111,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     const triggersStamp = () => { try { const st = fs.statSync(side.paths.triggersPath); return `${st.ino}:${st.size}:${st.mtimeMs}`; } catch { return null; } };
     const outcomesOf = cachedPerWindow((asked, { env, within }) => {
       const [windowDays, filters] = JSON.parse(asked);
-      return m.readModel.readDeliveredByName({ url: side.paths.valkeyUrl, env, windowDays, filters, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
+      return m.readModel.readDeliveredByName({ url: side.paths.valkeyUrl, env, windowDays, filters, weeks: true, triggersPath: side.paths.triggersPath, now, fs, ...(within ? { timeoutMs: within(OUTCOMES_READ_MS) } : {}) });
     }, { now, failed: ({ report }) => report === null || report.state === "unavailable", failedMs });
     const deliveredIn = (days, filters = {}, within = undefined) => { const env = outcomesEnv(); return outcomesOf(JSON.stringify([days, filters, env.PI_OUTCOMES ?? null, triggersStamp()]), { env, within }); };
     const triggerHistory = cachedFor(() => m.readModel.scanRunRecords({ logsDir: side.paths.logsDir, sinceMs: now() - 30 * 86400_000, nowMs: now(), fs }), { now, ttlMs: INSIGHTS_CACHE_MS, failed: (got) => !Array.isArray(got), failedMs });

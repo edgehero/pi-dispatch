@@ -170,8 +170,8 @@ A flow is a short text file of instructions in your project, such as `.pi/skills
 [`examples/`](examples/) folder has one to copy.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-run-live.png?v=2026-12-24" alt="A running job in the console: its progress through the phases of its plan, the note that three of ten tables are migrated, what pi does live with one failed call, the message sent to it, and its limits beside it">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-live-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-run-live.png?v=2026-12-28" alt="A running job in the console: the phases of its plan with the one it is on, what pi does now line by line, the message sent to it, the lines it changed so far, and what it uses">
 </picture>
 
 ### 2. Near the loop: it comes to you when it needs you
@@ -188,8 +188,8 @@ in the form, so you can also tell its jobs what to do while they work. To let a 
 to the rule in `triggers.json`, which is a job for your technical person.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-question-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-question.png?v=2026-12-24" alt="A run that stopped to ask: the question in its own words, what it suggests and why, what waits on it, and the answers to pick from, each with what it does, or your own words">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-question-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-question.png?v=2026-12-28" alt="A run that stopped to ask: the question in its own words, what it suggests and why, what waits on it, and the answers to pick from, each with what it does, or your own words">
 </picture>
 
 ### 3. Out of the loop: you review what comes back
@@ -219,8 +219,8 @@ back. You are out of the loop for that work, and still in charge of what ships.
 <sub>Sample data. Nothing moves a project for you: the number tells you, and you decide.</sub>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-zero-touch.png?v=2026-12-25" alt="The Zero touch page: how often runs needed a person, how long they waited for one, the questions they keep asking, and whether each fix helps">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-zero-touch-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-zero-touch.png?v=2026-12-28" alt="The Zero touch page: the question runs keep asking with the line pi wrote to answer it, how often a run needed a person, whether the last fixes helped, and why they needed one">
 </picture>
 
 Out of the loop does not mean out of control. The spending limits hold with nobody watching and every job stays in its
@@ -393,8 +393,8 @@ you send it ([answer rules](docs/answer-rules.md)).
 instead of paying for everything again ([durable runs](docs/durable-runs.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-recovery-dark.png?v=2026-12-24">
-  <img src="docs/images/console/console-recovery.png?v=2026-12-24" alt="A run that lost its first attempt and goes on as a recovery job: the marks of the checkpoints it had written, the attempt that failed and what it cost, and the recovery at work">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-recovery-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-recovery.png?v=2026-12-28" alt="A run that lost its first attempt and goes on as a recovery job: the marks of the checkpoints it had written, the attempt that failed and what it cost, and the recovery at work">
 </picture>
 
 **Trying it yourself:** reopen a finished job's workspace in a fresh box with no keys, or prepare one from scratch, and open it in your
@@ -402,8 +402,8 @@ own terminal or your browser. The page says what pi can load there, which is onl
 ([sandboxes](docs/sandbox.md), [browser terminal](docs/sandbox-gateway.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-sandboxes-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-sandboxes.png?v=2026-12-25" alt="The Sandboxes page: one kept workspace opened up, with its image, its network and how long it is kept, a button to attach in your terminal, a port to publish, and the other workspaces each host still keeps">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-sandboxes-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-sandboxes.png?v=2026-12-28" alt="The Sandboxes page: one kept workspace opened up, with its image, its network and how long it is kept, a button to attach in your terminal, and a port to publish">
 </picture>
 
 **Updates:** which version of pi and which extensions your jobs run, what is newer, a capped trial on a real job, and Adopt. Nothing
@@ -481,8 +481,8 @@ two jobs of one trigger can start differently.
 can check a job you did not watch before you accept its work.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-25">
-  <img src="docs/images/console/console-run-loaded.png?v=2026-12-25" alt="What it loaded, on the page of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each" width="480">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-run-loaded-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-run-loaded.png?v=2026-12-28" alt="What it loaded, on the page of a finished run that had no flow: it says so at the top, with buttons to where it is fixed, then pi, the model, extensions, skills, outside systems and tools, one line each" width="480">
 </picture>
 
 **A clean finish can still be missing something:** a job that finishes without its instructions reads **Completed, without

@@ -22,7 +22,7 @@ import { END_WORDS } from "../task-end-part.mjs";
 import { followUpAsksEnd } from "../../follow-up-words.mjs";
 import { workPull } from "./run-parts.mjs";
 export { refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT, startedNowHtml, REASON_FIXES, queuedText } from "./run-parts.mjs";
-export { roleChoiceText, capChargeMicros, notionalRows, floorCountText, settlementText, runCostPanel, runResources, runSession, roadmapUpdateText, viewProposalText, childSearchText, runChain, skillsUsedRow, runSecrets, mainCredentialText, runModels, ARTIFACT_STATES, artifactHref, runArtifacts, runNoLimit, runLoaded, runCould, runDid, runEndedActs, runEndedCrumbs, runEndedOutcome, runEndedProps, runEndedTitle } from "./run-ended.mjs";
+export { runLimits, runLoadedPart, runMoney, runRelated, runTerminal, roleChoiceText, capChargeMicros, notionalRows, floorCountText, settlementText, runCostPanel, runResources, runSession, roadmapUpdateText, viewProposalText, childSearchText, runChain, skillsUsedRow, runSecrets, mainCredentialText, runModels, ARTIFACT_STATES, artifactHref, runArtifacts, runNoLimit, runLoaded, runCould, runDid, runEndedActs, runEndedCrumbs, runEndedOutcome, runEndedProps, runEndedTitle } from "./run-ended.mjs";
 export { INBOX_NOT_OPEN, runInbox, CHAT_ANSWERED_WORDS, chatAnsweredNow, runChat, QUESTION_STATE_WORDS, QUESTION_ANSWERED_STOP, QUESTION_LOST_STOP, TODO_REPORTED_STOP, TODO_LOST_STOP, runQuestion, runActionsPanel } from "./run-actions.mjs";
 
 /** An amount as the side of the page says it: under a cent is no `$0.00`. Every digit on hover, as `moneyHtml` has it. */
@@ -31,7 +31,7 @@ const paidHtml = (micros) => (Number.isSafeInteger(micros) && micros > 0 && micr
 // ---- this work (issue #1309) -----------------------------------------------------------------------------------------
 
 /**
- * This work (the WorkRun card's `p-wr-work`): the run's task across every run on it, from the item's work record. The
+ * This work (the WorkRunCalm card's `p-wr-work`): the run's task across every run on it, from the item's work record. The
  * task's pull request and whether it is the job's own, its head's checks, its review and whether it merges cleanly, what
  * every run on the task cost, each run with its cause and how it ended, and when the task was last looked at. Every role
  * reads the same: the record the console reads holds no check name and no text (work-view.mjs `workShown`). A run on no
@@ -85,7 +85,7 @@ export function workBody(r, view, { runId = null, heading = null, now = null, as
 }
 
 /**
- * The review (the WorkRun card's `p-wr-review`): a second agent's verdict on the head this run pushed, once its checks had passed,
+ * The review (the WorkRunCalm card's `p-wr-review`): a second agent's verdict on the head this run pushed, once its checks had passed,
  * with when, its own run and what it cost against its cap, and what it found, a key and one line each, for an operator alone. A
  * rejection says where its findings went: back to the job as a follow-up with the cause review, or, the same keys twice, to a
  * person. An older job image's verdict names none; one that never came back is no rejection. Before a verdict, on an automation that

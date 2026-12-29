@@ -93,7 +93,7 @@ these shapes:
 | `{"open": "page", "id": "spend"}` | Goes to one of `overview`, `runs`, `parked`, `fleet`, `spend`, `triggers`, `models`. |
 | `{"action": "<name>", "body": {...}}` | Opens that action's own preview above the page, as its own form would, any action's but a setup one's. |
 
-Anything else is dropped, never acted on, and the strip counts it for as long as the page is open. A preview a page
+Anything else is dropped, never acted on, and The rest of it counts it for as long as the page is open. A preview a page
 asked for names the page as its first line, in the attention colour; it is the action's own preview, with its own
 checks, its five-minute ticket and its role rules, and a person confirms it; one ask is open at a time.
 

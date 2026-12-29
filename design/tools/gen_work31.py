@@ -5,6 +5,7 @@ are one drawing now: each row is a part of the row above it, so a share is a wid
 WorkNewTaskCalm: what should pi do? The dialog had 374 words before its button. The words of a person lead, pi's draft stands in the fields, and what
 was a paragraph on the automation, the model and the limit is a line each that opens."""
 from gen_work30 import *
+from gen_work25 import BCD
 from gen_work29 import PCD
 from gen_work_spend import wt as plain_wt
 from poolmix import _bar
@@ -198,15 +199,15 @@ README31 = {
                            "- **Six numbers** under it: first time right, without you, time to merge, paid each, on plans each, and runs that changed nothing. Paid and list price are never one sum.\n"
                            "- **What to change**: what pi learned, with its proposal; an automation that makes work for itself; and runs that are in no number. At most 3, each with one button. It is not there when there is nothing.\n"
                            "- **Does it get better?** draws the last 8 weeks of three numbers, with now and then in words. A line needs 3 weeks.\n"
-                           "- **What it was for** (#1572): the finished tasks of 4 weeks, by product, upkeep, the pipeline itself and not sorted, with what each product task cost. The week opens WorkWeek, with earlier weeks and this one.\n"
+                           "- **What it was for** (#1572): the finished tasks of 4 weeks, by product, upkeep, the pipeline itself and not sorted, with what each product task cost. The week opens a part with earlier weeks and this one.\n"
                            "- **Where it goes well**: a line for each project, repository, automation, skill, model or forge: its merged, open and closed as a bar, first time right with its count, time to merge, paid each. A line narrows the page to it.\n"
-                           "- **The runs behind it**: the newest five, on a phone four, with how each ended. All opens the list with the run, the checks, the review, what followed and what it paid.\n"
+                           "- **The runs behind it**: the newest four, with how each ended. All opens the list with the run, the checks, the review, what followed and what it paid.\n"
                            "- **Every number** opens the table of today. **The rest of it** has what the numbers miss, the kinds of work, what the words mean, and whether a machine follows what its runs deliver.\n"
                            "- **Nothing is a zero that nobody can vouch for.** What could not be read is not drawn. Under 10 pull requests there are counts and no percentage.\n"
                            "- **Its other states** stand under the page on this card, never on it.",
                            ["p-woc-held", "p-woc-change", "p-woc-better", "p-woc-for", "p-woc-split", "p-woc-runs", "p-woc-rest", "p-woc-table", "p-woc-missed", "p-woc-learned", "p-woc-words", "p-woc-states"],
-                           "What Outcomes has today (WorkOutcomes, WorkWeek). New is the same numbers by week, for the last 8 weeks, from the same outcome records.",
-                           "Twelve numbers in a grid say twelve things and no story. A person asks: did it hold, does it get better, and what should I change? The first is a drawing where every part belongs to the one above it.\n\n" + BOUND, PCD("WorkOutcomes")),
+                           "As before: the outcome records, and the week a worker counts once. New here: the same numbers by week, for the last 8 weeks, from the same outcome records.",
+                           "Twelve numbers in a grid say twelve things and no story. A person asks: did it hold, does it get better, and what should I change? The first is a drawing where every part belongs to the one above it.\n\n" + BOUND, BCD("WorkOutcomes and WorkWeek", 1713, "All opens the list, `p-woc-list`, and The week opens `p-woc-week`. A part too narrow for its word is named under the drawing.")),
     "WorkNewTaskCalm": rd("New task, calm: your words, pi's draft in fields, and what happens, on one screen.",
                           "- **What should pi do?** One field, in your own words, with the project beside it. **Draft it** lets pi write the task, **Write it yourself** opens the same fields empty. A draft costs up to $0.05, and the button says so.\n"
                           "- **Pictures** (#1697): paste, drop or pick up to 4, with a line under each on what it shows. pi gets them as files, and they stand on the task's page. The forge's issue says that they are there.\n"

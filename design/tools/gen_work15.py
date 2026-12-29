@@ -149,14 +149,6 @@ def week_page():
     return wshell("Runs", ["System", "Runs", "Outcomes"], head("Runs", "Every attempt, what it delivered, and how often it needed a person.") + subtabs(RUNS_TABS_W, "Outcomes", "Runs views") + week_panel() + learn_panel() + week_states() + learn_states())
 
 
-README_WEEK = rd("Two panels of System > Runs > Outcomes: the week's result, and what the runs taught.",
-                 "- **The week** (#1572), for one project and one week, Monday to Sunday: one sentence, the product tasks finished, what each one cost in paid dollars and in plan use, never as one sum, the pipeline's own tasks, and how far the goal moved. Then the last four weeks as bars by what the tasks were for, and at most two things to change, each with a button. Fixed rules pick those from the counts: the automation most of the pipeline's own tasks came from, and the open decision that holds up the most of the goal. A task no rule covers is not sorted, and is never counted as product.\n"
-                 "- **What it learned** (#1327): two or more pull requests of one automation that went wrong in one folder within 30 days, and the change that leaves that folder to a person, previewed first. Not now hides it for 30 days.",
-                 ["p-wo-week", "p-wo-learn", "p-wo-week-states", "p-wo-learn-states"],
-                 "The week's record with each finished task's kind (#1572), the learning loop over the outcome records (#1327).",
-                 "The loop closes when a lesson becomes a previewed change. The week is the one number a person can act on.\n\n"
-                 "**Moved out of WorkOutcomes on 24 Dec, unchanged**, when #1308 built that page: until #1572 each was a tile there that named its issue.\n\n**Changed for #1572.** What to change names the automation or the decision, and never says what to do about it: counts cannot know that. This week is a third choice.",
-                 "**Built (#1572, #1327).** In the console at System > Runs > Outcomes, light and dark. A worker counts each week once and keeps it for a year.")
 
 CSS15 = """
 .wkr { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; margin: 8px 0 4px; }
@@ -203,7 +195,7 @@ README15 = {
 
 CARDS15 = [
     ("WorkApproveChange", 2600, 1440, "A change to a protected file, approved and applied in one press", "Approve a change", approve_page, README15["WorkApproveChange"]),
-    ("WorkWeek", 1100, 1440, "Outcomes: the week's result, and what it learned", "Outcomes", week_page, README_WEEK),
+    ("WorkWeek", 1100, 1440, "Outcomes: the week's result, and what it learned", "Outcomes", week_page, None),
 ]
 
 if __name__ == "__main__":

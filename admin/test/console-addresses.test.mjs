@@ -236,7 +236,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360, of #1714 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), ...Object.values(OLD_PANELS_1713).flatMap(Object.keys), "p-question", "zt-counting", "p-wco-list", "p-wa1-classes", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))].sort(), "and those of #1360, of #1713, of #1714 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -332,10 +332,10 @@ const OLD_PANELS_1706 = Object.freeze([
 /** The panels System, Runs, Runs > Zero touch and a kept page drew before issue #1360, each the id a link named it by, and the one that took its part. */
 const OLD_PANELS_1360 = Object.freeze({
   system: { "p-waiting": "p-wsc-queues", "p-active": "p-wsc-machines", "p-caps": "p-wsc-all", "p-waitlists": "p-wsc-queues", "p-hosts": "p-wsc-health" },
-  runs: { "p-filters": "p-wrs-find", "p-summary": "p-wrs-list", "p-runs": "p-wrs-list" },
-  artifact: { "p-artifact": "p-wkp-page" },
-  sandboxes: { "p-sb-run": "p-wsb-kept", "p-sb-new": "p-wsb-fresh", "p-sb-open": "p-wsb-open", "p-sb-kept": "p-wsb-kept", "p-sb-browser": "p-wsb-how" },
-  "zero-touch": { "p-zt-rate": "p-wzt-numbers", "p-zt-streak": "p-wzt-numbers", "p-zt-wait": "p-wzt-numbers", "p-zt-handled": "p-wzt-numbers", "p-zt-projects": "p-wzt-projects", "p-zt-causes": "p-wzt-rules", "p-zt-questions": "p-wzt-asks", "p-zt-fixes": "p-wzt-fixed" },
+  runs: { "p-filters": "p-wrsn-find", "p-summary": "p-wrsn-day", "p-runs": "p-wrsn-all" },
+  artifact: { "p-artifact": "p-wkpc-page" },
+  sandboxes: { "p-sb-run": "p-wsbc-all", "p-sb-new": "p-wsbc-fresh", "p-sb-open": "p-wsbc-now", "p-sb-kept": "p-wsbc-all", "p-sb-browser": "p-wsbc-how" },
+  "zero-touch": { "p-zt-rate": "p-wzc-nums", "p-zt-streak": "p-wzc-nums", "p-zt-wait": "p-wzc-nums", "p-zt-handled": "p-wzc-nums", "p-zt-projects": "p-wzc-projs", "p-zt-causes": "p-wzc-rules", "p-zt-questions": "p-wzc-asks", "p-zt-fixes": "p-wzc-fixed" },
 });
 
 /** The panels System and Fleet's pages drew before issue #1714, each with the one that took its part. */
@@ -348,14 +348,25 @@ const OLD_PANELS_1714 = Object.freeze({
   network: { "p-wnet-refused": "p-wnc-all", "p-wnet-suggest": "p-wnc-suggest", "p-wnet-lists": "p-wnc-listall", "p-wnet-edit": "p-wnc-edit", "p-wnet-reach": "p-wnc-rule", "p-wnet-inbound": "p-wnc-inbound", "p-wnet-states": "p-wnc-states" },
 });
 
+/** The panels Runs, Outcomes, Zero touch, Kept pages and Sandboxes drew before issue #1713, each with the one that took its part. */
+const OLD_PANELS_1713 = Object.freeze({
+  runs: { "p-wrs-find": "p-wrsn-find", "p-wrs-list": "p-wrsn-all", "p-wrs-delivered": "p-wrsn-out", "p-wrs-asks": "p-wrsn-asks" },
+  outcomes: { "p-wo-numbers": "p-woc-table", "p-wo-states": "p-woc-missed", "p-wo-by": "p-woc-table", "p-wo-list": "p-woc-list", "p-wo-week": "p-woc-week", "p-wo-learn": "p-woc-learned" },
+  "zero-touch": { "p-wzt-numbers": "p-wzc-nums", "p-wzt-asks": "p-wzc-asks", "p-wzt-projects": "p-wzc-projs", "p-wzt-fixed": "p-wzc-fixed", "p-wzt-rules": "p-wzc-rules" },
+  "kept-pages": { "p-wkl-list": "p-wklc-xtable", "p-wkl-hosts": "p-wklc-xhosts" },
+  artifact: { "p-wkp-page": "p-wkpc-page", "p-wkp-ask": "p-wkpc-xask", "p-wkp-side": "p-wkpc-about", "p-wkp-states": "p-wkpc-xstates" },
+  sandboxes: { "p-wsb-one": "p-wsbc-one", "p-wsb-kept": "p-wsbc-all", "p-wsb-fresh": "p-wsbc-fresh", "p-wsb-open": "p-wsbc-now", "p-wsb-paused": "p-wsbc-paused", "p-wsb-how": "p-wsbc-how" },
+});
+
 /** The panels a run's page still has and leaves empty while the run is in line, where each drew a line of its own before issue #1360. */
 const IN_LINE_PANELS = Object.freeze(["p-chat", "p-transcript", "p-workspace"]);
 
 /** The panels a run's page drew before issue #1360, each with what took its part on an ended run's page, and on that of one at work (null: nothing it draws). */
 const OLD_RUN_PANELS = Object.freeze({
   "p-outcome": ["p-wr-outcome", "p-wrl-progress"], "p-why": ["p-wr-outcome", null], "p-host": ["p-wr-props", "p-wrl-facts"], "p-progress": ["p-wr-did", "p-wrl-progress"], "p-chat": ["p-wr-did", null],
-  "p-terminal": ["p-wr-did", "p-wrl-facts"], "p-tail": ["p-wr-did", "p-transcript"], "p-secrets": ["p-wr-could", "p-wrl-facts"], "p-sandbox": ["p-wr-could", "p-wrl-facts"],
-  ...Object.fromEntries(["p-record", "p-rest", "p-run", "p-loaded", "p-cost", "p-models", "p-resources", "p-session", "p-chain"].map((id) => [id, ["p-wr-props", "p-wrl-facts"]])),
+  "p-terminal": ["p-wrnc-term", "p-wrl-facts"], "p-tail": ["p-wr-did", "p-transcript"], "p-secrets": ["p-wr-could", "p-wrl-facts"], "p-sandbox": ["p-wr-could", "p-wrl-facts"],
+  "p-loaded": ["p-wrnc-loaded", "p-wrl-facts"], "p-cost": ["p-wrnc-money", "p-wrl-facts"], "p-models": ["p-wrnc-money", "p-wrl-facts"], "p-chain": ["p-wrnc-related", "p-wrl-facts"],
+  ...Object.fromEntries(["p-record", "p-rest", "p-run", "p-resources", "p-session"].map((id) => [id, ["p-wr-props", "p-wrl-facts"]])),
 });
 
 test("issue #1360: a run's old panel anchors land on what took their part on the page its state has, and a part a reader has none of moves nowhere", async () => {
@@ -369,7 +380,9 @@ test("issue #1360: a run's old panel anchors land on what took their part on the
     assert.ok(ended.includes(`<section id="${now}" data-panel><`), `${id}: ${now} is drawn`);
     assert.equal(lands(ended, id), `#${now}`, id);
     assert.equal(lands(live, id), `#${atWork ?? id}`, `${id}: a run at work`);
-    assert.equal(lands(viewer, id), now === "p-wr-could" ? `#${id}` : `#${now}`, `${id}: a viewer's page, which has no What the agent could read`);
+    // A viewer's page has no What the agent could read; of its money and its terminal it lands on what that page does say.
+    const seen = { "p-wr-could": id, "p-wrnc-money": "p-wr-props", "p-wrnc-term": "p-wr-did" }[now] ?? now;
+    assert.equal(lands(viewer, id), `#${seen}`, `${id}: a viewer's page`);
   }
   // Why a run was refused, and its host, were two cards and are one.
   for (const id of ["p-outcome", "p-why", "p-host"]) assert.equal(lands(refused, id), "#p-wrl-refused", id);
@@ -382,13 +395,13 @@ test("issue #1360: a run's old panel anchors land on what took their part on the
   for (const id of ["p-artifacts", "p-workspace", "p-actions"]) assert.equal(lands(ended, id), `#${id}`);
 });
 
-test("issue #1714: each panel System and Fleet's pages drew before lands on what took its part, for an operator and a viewer", async () => {
+test("issues #1713 and #1714: each panel these pages drew before lands on what took its part, for an operator and a viewer", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
-  for (const [name, moved] of Object.entries(OLD_PANELS_1714)) {
+  for (const [name, moved] of [...Object.entries(OLD_PANELS_1714), ...Object.entries(OLD_PANELS_1713)]) {
     const page = drawnWhole(name);
     for (const [id, now] of Object.entries(moved)) {
-      assert.equal(OLD_PANEL_ANCHORS[id], now, id);
+      assert.equal([OLD_PANEL_ANCHORS[id]].flat()[0], now, id);
       assert.ok(STORED.panels.get(name).has(now), `${name}: ${now} is drawn`);
       assert.ok(!STORED.panels.get(name).has(id), `${name}: and nothing of ${id}`);
       assert.equal(runConsoleScript(CONSOLE_SCRIPT, page, { url: `${hrefOf(name)}#${id}` }).location.hash, `#${now}`, `${name}: ${id}`);
@@ -413,7 +426,7 @@ test("issue #1360: System, Runs, Zero touch, Sandboxes and a kept page keep thei
   }
   // Zero touch before there is anything to count draws its first card alone, and every old link lands there.
   const early = readFileSync(new URL("./fixtures/console/panels/zero-touch-not-started.operator.html", import.meta.url), "utf8");
-  for (const id of [...Object.keys(OLD_PANELS_1360["zero-touch"]), "zt-counting"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, early, { url: `/runs/zero-touch#${id}` }).location.hash, "#p-wzt-numbers", id);
+  for (const id of [...Object.keys(OLD_PANELS_1360["zero-touch"]), "zt-counting"]) assert.equal(runConsoleScript(CONSOLE_SCRIPT, early, { url: `/runs/zero-touch#${id}` }).location.hash, "#p-wzc-nums", id);
   const fleet = readFileSync(new URL("./fixtures/console/fleet.operator.html", import.meta.url), "utf8");
   assert.equal(runConsoleScript(CONSOLE_SCRIPT, fleet, { url: "/fleet#p-hosts" }).location.hash, "#p-wfc-machines", "Fleet's own, never System's");
   assert.deepEqual([OLD_PAGE_ANCHORS["/fleet"]["p-active"], OLD_PAGE_ANCHORS["/fleet"]["p-hosts"]], ["/fleet/jobs#p-wjc-active", "#p-wfc-machines"]);

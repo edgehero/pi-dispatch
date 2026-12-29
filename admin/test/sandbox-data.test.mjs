@@ -223,7 +223,7 @@ test("gateway selector preserves only matching host browser links and cannot pre
   assert.match(markup, /data-query="gatewaySelect=1&amp;host=mini1"/);
   const browser = markup.match(/<a[^>]+data-sandbox-kind="drive"[^>]+>/)?.[0];
   assert.match(browser, /host=mini1&amp;id=gh-9575/); assert.match(browser, /target="_self"/);
-  assert.doesNotMatch(markup, /gh-other|sandbox-prepare|sandbox-pin|sandbox-end|name="repo"|name="publish"|#p-wsb-fresh/);
+  assert.doesNotMatch(markup, /gh-other|sandbox-prepare|sandbox-pin|sandbox-end|name="repo"|name="publish"|#p-wsbc-fresh/);
   assert.equal(s.queued.length, 0); assert.equal(s.ended.length, 0);
 });
 
@@ -268,7 +268,7 @@ test("real manifest telemetry survives durable inventory and the service: per-wo
     const query = { id, host: "mini1" };
     const data = await loadPageData("sandboxes", query, { now: () => NOW, fleet: s.fleet, sandboxes: s.service }, { role: "operator" });
     const page = String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html);
-    const section = page.split('id="p-wsb-one" data-panel>')[1].split("</section>")[0];
+    const section = page.split('id="p-wsbc-one" data-panel>')[1].split("</section>")[0];
     assert.ok(section.includes(image), `${id}: selected image survives the real writer and reader`);
     assert.ok(section.includes(workspace), `${id}: selected workspace kind determines the facts`);
     assert.equal(section.includes(id === "local-folder" ? "its retained clone" : "its original host folder"), false);

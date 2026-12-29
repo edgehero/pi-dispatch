@@ -12,7 +12,7 @@ import { LIVE_ID, LIVE_WORLDS, asked, atWork, inLine, liveData, liveFacts, liveP
 import { flush, runConsoleScript } from "./helpers/script-dom.mjs";
 
 /**
- * Issue #1360, the WorkRunLive card: what the page of a run that has not ended says and to whom, over the page's own load. The
+ * Issue #1360, the WorkRunLiveCalm card: what the page of a run that has not ended says and to whom, over the page's own load. The
  * states themselves are `console-run-states.test.mjs`'s, and the change into the ended run's page is `console-run-ended.test.mjs`'s.
  */
 const NOTE = "WORDS-PI-WROTE", PHASE = "PHASE-PI-NAMED", TITLE = "Sort exports by date", MODEL_TEXT = "ASKED-IN-PIS-WORDS";
@@ -112,7 +112,7 @@ test("Cancel stands in the head only where there is a job of this id to stop, an
 });
 
 test("a request leads the page the moment the run asks, and steps back when it is answered: the live page's order is a reload's", async () => {
-  const order = (w) => [...w.document.querySelector(".run-main").children].map((el) => el.id || el.className);
+  const order = (w) => [...w.document.querySelector(".calm").children].filter((el) => el.innerHTML !== "").map((el) => el.id || el.className);
   const open = async (world) => runConsoleScript(CONSOLE_SCRIPT, await page(world), { url: `/run?id=${LIVE_ID}` });
   const w = await open(LIVE_WORLDS.working());
   const [stream] = w.EventSource.streams;
@@ -137,7 +137,7 @@ test("an old link to a part of the run page lands on the part that says it now, 
   assert.equal(await land("p-run", LIVE_WORLDS.working()), "p-wrl-facts");
   assert.equal(await land("p-run", ended()), "p-wr-props");
   const drawn = new Set(Object.keys(await livePanels(LIVE_WORLDS.working())));
-  for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to) && !from.startsWith("p-zt-")) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
+  for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to) && !/^p-(?:w?zt|wo|wrs2)-/.test(from)) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
 });
 
 test("a try whose progress key has ended marks no step as the one it is on, for either role", async () => {
@@ -384,17 +384,18 @@ test("a link to the chat of a page that has none lands on its state, which says 
   assert.equal(await land({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID }) }), "#p-wr-did");
 });
 
-test("a page open on an ended run that goes to work again opens its transcript, once, and a person's own fold then stands", async () => {
-  const w = runConsoleScript(CONSOLE_SCRIPT, await page({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED }) }), { url: `/run?id=${LIVE_ID}` });
-  const box = w.document.getElementById("transcript"), [stream] = w.EventSource.streams;
+test("a page open on an ended run keeps its transcript behind its line, and brings it to the front once the run goes to work again", async () => {
+  const over = (more = {}) => ({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED, ...more }), fleet: { transcriptMeta: async () => ({ exists: true, ended: true, outcome: "failed", length: 9, lastId: "9-0" }) } });
+  const w = runConsoleScript(CONSOLE_SCRIPT, await page(over()), { url: `/run?id=${LIVE_ID}` });
+  const head = w.document.getElementById("p-transcript"), [stream] = w.EventSource.streams;
   stream.emit("open");
-  assert.equal(box.hasAttribute("open"), false, "an ended run's stands closed");
+  const behind = () => head.innerHTML.includes("data-tx-over");
+  const { RUN_CSS } = await import("../src/console/run-css.mjs");
+  assert.ok(RUN_CSS.includes(".run-did:has([data-tx-over]):not(:has(#transcript:target), :has(> #p-chat > .held)) { display: none; }"), "the mark is what the stylesheet hides it by, until its link is followed");
+  assert.equal(behind(), true, "an ended run's");
   const send = async (world) => { for (const [id, html] of Object.entries(await livePanels(world))) stream.emit("panel", { id, html }); await flush(); };
-  await send({ id: LIVE_ID, record: endedRecord({ jobId: LIVE_ID, ...FAILED, turns: 3 }) });
-  assert.equal(box.hasAttribute("open"), false, "an update of an ended run opens nothing");
+  await send(over({ turns: 3 }));
+  assert.equal(behind(), true, "an update of an ended run brings nothing forward");
   await send(LIVE_WORLDS["working-again"]());
-  assert.equal(box.hasAttribute("open"), true);
-  box.removeAttribute("open");
-  await send(LIVE_WORLDS["working-again"]());
-  assert.equal(box.hasAttribute("open"), false, "the next update leaves it as the person has it");
+  assert.equal(behind(), false);
 });

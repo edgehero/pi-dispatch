@@ -13,6 +13,9 @@ export const OUTCOME_DAYS = Object.freeze([7, 30, 90]);
 export const OUTCOME_SPLITS = Object.freeze([["project", "Project"], ["repository", "Repository"], ["trigger", "Automation"], ["flow", "Skill"], ["model", "Model"], ["forge", "Forge"]]);
 /** How many runs one page of the list draws. */
 export const OUTCOME_ROWS = 25;
+/** How many of the newest runs the page itself names. */
+export const OUTCOMES_NEWEST = 4;
+const newestFirst = (a, b) => b.endedAt - a.endedAt || (a.runId < b.runId ? -1 : 1);
 
 const merged = (p) => p?.delivery === "merged";
 /** Whether a run, by its record, completed and left its branch as it was. One that stopped to ask did not complete, and a change nobody read is not no change. */
@@ -48,7 +51,7 @@ const nothing = (state, { days, followedHere }) => ({ state, days, followedHere,
  * `{ state, days, followedHere, coverage, short, totals, names, onPulls, by, list }`. `state` is the reader's (`ready`, `off`, `not-started`,
  * `unavailable`), or `withheld` (`outcomesWithheld`); any but `ready` has no number at all. `short` says that a run may be missing from every count. `by` is
  * `{ dimension, rows }`, `rows` null for a reader who may not have that split, and a row of `recorded` false the runs whose record is gone; `list` the runs behind one number (`query.show`) or
- * all of them, newest first, `{ show, runs, pulls, part, parts, rows }`, each row with its pull request's own facts. With `dashboard`
+ * all of them, newest first, `weeks` is the last weeks' (`outcomesByWeek`) or null, and `newest` the last runs whatever number is open. `list` is `{ show, runs, pulls, part, parts, rows }`, each row with its pull request's own facts. With `dashboard`
  * (`GET /api/outcomes`) it gives `splits`, every split's rows but the repositories', and no run and no name.
  */
 export function outcomesView(report, { query = {}, role = "viewer", names = [], dashboard = false } = {}) {
@@ -82,6 +85,8 @@ export function outcomesView(report, { query = {}, role = "viewer", names = [], 
     ...whole,
     names: names.map(({ key, label: words, index }) => ({ key, label: words, index })),
     by: { dimension: split, rows: groups },
+    weeks: report.weeks ?? null,
+    newest: [...report.rows].sort(newestFirst).slice(0, OUTCOMES_NEWEST).map((row) => rowOf(row, row.pull === null ? null : pulls.get(row.pull) ?? null, agent)),
     list: {
       show, runs: behind.length, pulls: new Set(behind.map(({ row }) => row.pull).filter((key) => key !== null)).size, part, parts,
       rows: behind.slice((part - 1) * OUTCOME_ROWS, part * OUTCOME_ROWS).map(({ row, pull }) => rowOf(row, pull, agent)),

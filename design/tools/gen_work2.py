@@ -564,17 +564,17 @@ ISSUES = [
     (1266, "Talk to a resident from the console", "WorkResident (Messages), WorkAutomations (Message it)"),
     (1267, "The four setup cards' own pages", "WorkFirstRun: setup becomes three steps on Home"),
     (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchCalm (What it may start, What it started, pi suggests, Wakes only for), WorkAutomationEdit (its list), WorkHomeCalm (pi suggests)"),
-    (1271, "Runs: a Kept pages tab", "WorkKeptPages"),
+    (1271, "Runs: a Kept pages tab", "WorkKeptPagesCalm"),
     (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettings, WorkDefaultsCalm (switches, not variables), WorkFleetCalm (Upgrade)"),
     (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
-    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomes, WorkRun (Outcome), WorkRuns, WorkSpend, WorkProjectCalm"),
+    (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomesCalm, WorkRunCalm (Outcome), WorkRunsCalm, WorkSpend, WorkProjectCalm"),
     (1309, "Work items: a board of work in flight, follow-ups", "WorkTasksCalm, WorkHomeCalm, WorkTaskCalm, WorkShell (lanes), WorkAutomation and WorkAutomationEdit (Follow-ups)"),
-    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoalTasksCalm, WorkRoadmapCalm (from a plan), WorkRun and WorkTasksCalm (what a second agent found), WorkAutomation and WorkAutomationEdit (The chain)"),
-    (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRun (What the agent could read), WorkAutomation"),
+    (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoalTasksCalm, WorkRoadmapCalm (from a plan), WorkRunCalm and WorkTasksCalm (what a second agent found), WorkAutomation and WorkAutomationEdit (The chain)"),
+    (1311, "Credentials: a model relay, tokens that end with the job", "WorkCredentials, WorkRunCalm (What the agent could read), WorkAutomation"),
     (1312, "Metrics for outside dashboards", "WorkSpend (For your dashboards)"),
     (1313, "Models compared by delivered work, with advice", "WorkModels"),
-    (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouch, WorkRuns (Questions runs keep asking)"),
+    (1314, "Zero touch: a drafted fix, tried on kept runs", "WorkZeroTouchCalm, WorkRunsCalm (Questions runs keep asking)"),
     (1315, "Merge grants: risk classes from the changed paths", "WorkMerging; WorkAutomation (the Merging tab) keeps its place"),
     (1316, "Watch: health targets per project", "WorkProjectCalm (Health), WorkProjectSettingsCalm (Health targets), WorkProjectsCalm"),
     (1317, "Project knowledge: answers with sources, notes to adopt", "WorkKnowledgeCalm, WorkProjectCalm (What api knows)"),
@@ -587,7 +587,7 @@ ISSUES = [
     (1324, "Starters: upgrade and roll back", "WorkAutomations (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomation (What applies to its jobs), WorkEventCheckCalm (Every check), WorkAutomations (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettings (Notifications)"),
-    (1327, "Delivered work, the loop", "WorkWeek (What it learned), WorkSpend, WorkProjectCalm"),
+    (1327, "Delivered work, the loop", "WorkOutcomesCalm (What it learned), WorkSpend, WorkProjectCalm"),
     (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProjectCalm (Views, its tabs)"),
     (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProjectCalm (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
     (1336, "Start now for a dated or held job", "WorkTasksCalm (Tidy the site folder), WorkFleetCalm"),
@@ -595,25 +595,25 @@ ISSUES = [
     (1338, "size-never-fits: the size and the limit", "WorkFleetCalm (In line)"),
     (1339, "newer-release: what is newer", "WorkFleetCalm (mini2)"),
     (1352, "Work first", "Every card"),
-    (1355, "Steps a skill declares in its SKILL.md", "WorkSkillsCalm, WorkAutomation (Inside Build), WorkTaskCalm, WorkRun, WorkFlowsMapCalm (possible calls), WorkProjectCalm"),
+    (1355, "Steps a skill declares in its SKILL.md", "WorkSkillsCalm, WorkAutomation (Inside Build), WorkTaskCalm, WorkRunCalm, WorkFlowsMapCalm (possible calls), WorkProjectCalm"),
     (1356, "Build 1: the one shell and Home", "WorkShell, WorkConfirmCalm, WorkLive, WorkNeedsYou, WorkHomeCalm, WorkRunTimeline, WorkMap"),
     (1357, "Build 2: Tasks, the task page and the council", "WorkTasksCalm, WorkTaskCalm, WorkCouncilCalm"),
     (1358, "Build 3: New task, on any forge or none", "WorkNewTaskCalm"),
     (1359, "Build 4: Automations", "WorkAutomations, WorkEventCheckCalm, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident, WorkResidentEdit, WorkWatchCalm, WorkFlowsMapCalm"),
-    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRuns, WorkRun, WorkRunLive, WorkRunActions, WorkKeptPages, WorkKeptPage, WorkSandboxes"),
+    (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRunsCalm, WorkRunCalm, WorkRunLiveCalm, WorkRunLiveCalm, WorkKeptPagesCalm, WorkKeptPageCalm, WorkSandboxesCalm"),
     (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHost, WorkHostSettings, WorkHostAdd, WorkHostRetire, WorkUpgrade, WorkSpend, WorkSpendViews, WorkModels, WorkModelsEdit"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettings, WorkDefaultsCalm, WorkConnectionsEdit, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjectsCalm, WorkProjectCalm, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantPage, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstRun, WorkSetup"),
     (1366, "Build 11: remove the old layout", "the old cards, their tools, tests and code"),
-    (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocksCalm, WorkJobsCalm (Held and delayed), WorkRunLive (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
+    (1394, "Named locks: deploy jobs on one test stack never overlap", "WorkLocksCalm, WorkJobsCalm (Held and delayed), WorkRunLiveCalm (Waiting for a lock), WorkAutomationEdit (One at a time with)"),
     (1405, "Requests show images the attempt kept, inside their details", "WorkNeedsYou (More from pi), WorkTaskCalm (Details)"),
     (1416, "Network: see what the egress proxy refused, and allow or block a host per scope", "WorkNetworkCalm, WorkAutomationEdit (May reach), WorkProjectSettingsCalm (Network), WorkConnectionsEdit"),
     (1382, "The audit log shows what always-on automations did, from every machine", "WorkAuditLogCalm"),
     (1422, "Disk: keep free space by itself, and stop before it is full", "WorkDisk"),
-    (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEdit (Limits, and No limit in the Confirm), WorkConfirmCalm (No limit), WorkNewTaskCalm, WorkRun (With No limit), WorkDefaultsCalm (Turns)"),
-    (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirmCalm, WorkRunActions, WorkHomeCalm, WorkTasksCalm, WorkTaskCalm, WorkRun"),
+    (1456, "No limit: an automation&#39;s own turn limit and dollar cap lifted, a mixed pool included", "WorkAutomationEdit (Limits, and No limit in the Confirm), WorkConfirmCalm (No limit), WorkNewTaskCalm, WorkRunCalm (With No limit), WorkDefaultsCalm (Turns)"),
+    (1457, "Costs in a mixed model pool: paid and plan use apart, the pool before its draw", "WorkModels, WorkModelsEdit, WorkSpend, WorkSpendViews, WorkConfirmCalm, WorkRunLiveCalm, WorkHomeCalm, WorkTasksCalm, WorkTaskCalm, WorkRunCalm"),
     (1462, "Needs you on automation pages: the same items, filtered, one home each", "WorkAutomation (Needs you), WorkAutomations, WorkResident, WorkWatchCalm, WorkNeedsYou (Where it shows)"),
     (1470, "To do: what only a person can do outside pi-dispatch, such as buying a part", "WorkNeedsYou (To do), WorkHomeCalm, WorkTasksCalm, WorkTaskCalm (its states), WorkResident"),
     (1476, "Home: the run timeline back on the page, what ran and what is next, per project", "WorkHomeCalm (What ran, and what is next), WorkRunTimeline"),
@@ -623,7 +623,7 @@ ISSUES = [
     (1568, "A task gets a finish line, settled answers and three rounds", "WorkChain, WorkQuestions (How should this task end, Done means)"),
     (1569, "Follow-ups for an automation that holds a secret", "WorkChain (An automation that holds a secret)"),
     (1571, "Approve a change to a protected file, and pi-dispatch adds it to the branch", "WorkApproveChange"),
-    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkWeek (The week), WorkProjectCalm (Delivered), WorkProjectSettingsCalm (What each task was for)"),
+    (1572, "The week: finished tasks by what they were for, and what each product task cost", "WorkOutcomesCalm (The week), WorkProjectCalm (Delivered), WorkProjectSettingsCalm (What each task was for)"),
     (1573, "Needs you in three kinds, and the decisions a goal waits for first", "WorkHomeCalm (What a goal waits for, Needs you), WorkTasksCalm, WorkNeedsYou (What a person does with it), WorkRoadmapCalm (Decisions), WorkProjectCalm (Goal)"),
     (1580, "One fault, one request: hold the jobs that would hit it, and start those tasks again after the fix", "WorkFault"),
     (1581, "After a merge: prove that main still works, hold merges while it fails, and fix that first", "WorkAfterMerge"),
@@ -764,59 +764,6 @@ README2 = {
 **Why it works this way.** A project's page answers "is it on track, and what does it need from me", then where its details are.
 
 {FIX}
-""",
-"WorkRuns": f"""System > Runs: every attempt with one status mark, what was delivered, and the questions runs keep asking.
-
-**Built by #1360, part of #1352.** Delivered and the Outcomes tab by #1308. A group whose fix pi drafted says so and leads to it on Zero touch (#1314).
-
-**How a person uses it.**
-- **Tabs**: Runs, Outcomes (#1308), Zero touch, Kept pages (WorkKeptPages), Sandboxes for an operator.
-- **Find a run**: the filter row of WorkShell on the page's ground. A search by repository, target or job id; the projects with the runs of theirs that ended in the last 24 hours; the outcome; and under More filters the forge, reason, flow, trigger, host, venue, model and repository, each a list of what those runs hold. What is applied stands under it as chips, each to take off, with Clear filters. The address keeps it all.
-- **The last 24 hours**: how many runs ended each way, each a link to them, and what they settled. A count that is not whole says *at least*.
-- **Every attempt**: one status mark (#1325), the run, its task with how it ended and why, what started it and its model, the machine and its venue, how long, what was paid or the plan it ran on with its tokens and cap, and when. A row for each day. A reason this release does not know is shown as itself, *no explanation yet*. All, Awaiting input, Failed, Only problems (everything that did not complete). Newest and Older go by time.
-- **The foot** says where the list was read from and what may be missing.
-- **Delivered, last 7 days** (#1308): merged, with those closed and open beside it, first pass, what one merged cost and reverted, off the same reader as Outcomes, which it opens. Not read, not followed yet and switched off each say so, with no number. A run that ended well and changed nothing reads *Completed, no change* in every list.
-- **Questions runs keep asking**: the groups of Zero touch with the most questions this week, for operators. Each question of a set (#1566) counts on its own.
-
-**Panels.** `p-wrs-find`, `p-wrs-list`, `p-wrs-delivered`, `p-wrs-asks`.
-
-**The server provides.** The run history of this host and the fleet's mirror, the last 24 hours by outcome and project, each run's place in Needs you, Zero touch's question groups, the outcome records (#1308), and where a drafted fix stands (#1314).
-
-**Why it works this way.** Runs is the log for when you want it. Each task's own story is where its attempts usually get read.
-
-{FIX}
-""",
-"WorkRun": f"""One attempt on a task: its outcome, what pi did, what the agent could read, and the machinery folded.
-
-**Built by #1360, part of #1352**, at a run's one address (`/run?id=`, and `/run/<repository>/<number>` for the newest), for an attempt that has ended. One still at work, one that waits for a person and one refused before it started are WorkRunLive's, at the same address. The console lights Runs in the sidebar where the card lights Tasks. Between Outcome and This work it keeps the question, the workspace and the merge gate where a run has them, and Actions after the kept files; Run again leads there. The bar's line stands at 70% of the job's cap, where the agent is warned. The change, the first pass and what followed the merge by #1308. What it was handed, and what the model relay counted, by #1311.
-
-**How a person uses it.**
-- **Outcome** (#1308): the change with its head commit, the pull request, checks at the head with a word where the run changed CI or review files, review, delivery, first pass and what followed the merge, each with "not read yet" or "could not be read" where that is the truth. A run that ended well and changed nothing is *Completed, no change*. Merge is a person's.
-- **The review** (`p-wr-review`, #1310), on an automation that has one: a second agent read the change once its checks had passed, once for each head, so a red build costs no review. Its verdict and the head it was given for; when; its run and its cost against its own cap; and what it found, 10 at most, a key and one line each, which can stand under an approval too. Nothing of it is posted on the forge, and an approval merges nothing. Where the automation holds a merge grant, the grant's review and this one are the same review, once a head: here the skill `review`, at most $0.30, on the Merging tab as WorkMerging draws it.
-- **The review in its other states** (`p-wr-review-states`): rejected, where the findings go back to the job as a follow-up with the cause review, counting toward the same 3 rounds; the same keys twice, where the task asks how it should end; a job image from before findings, whose verdict stands alone and sends nothing back; waiting for its checks, or for two looks at the same head where a repository has none; not reviewed, which is no rejection; follow-ups off; a viewer, who reads the word and how many; no review, with the way to add one.
-- **This work** (#1309): the task's pull request (open, a draft, merged or closed, and whether it is the job's own), its head's checks, its review (approved, changes requested, none, or not known), whether it merges cleanly (clean, a conflict, or not known yet), what every run on the task cost, and each run with why it started and how it ended. A run's cause reads: the first run, an answer, an approval's deadline, a comment, a follow-up, a review (#1310 takes it past the merge grant; today it reads a merge review), the roadmap's drive, the project's council. Under it, when the task was last looked at, or what stands instead, each saying what brings it back: not looked at yet, its forge refused the last look, not followed (as many tasks are followed as the bounds allow), or no longer followed (nothing moved on it for 7 days). Review and merging read not known on this forge yet where a forge's reads were not measured. A work record the console could not read, or one a newer release wrote, says so and marks the page. A viewer sees it as an operator does; the checks' names are never shown. When the attempt's own pull request is the task's, Outcome says the same of it; This work is the task's across every run and pull request.
-- **What pi did**: the steps the skill declares at the commit this run pinned (#1355), each with the skill it calls, which everyone reads, and with pi's own note, which only operators read, and the transcript folded. A skill that declares no steps shows the phases pi names instead, to operators only, and the calls guessed from its text, marked possible.
-- **Failed tool calls and the terminal's chat** (#1201, #647), folded under the steps: the last failed calls with what each asked and its error, kept after the transcript is gone; and `pi-dispatch chat <job id>`, or why this run has no session to go on with.
-- **What the agent could read** (#1311), for operators: the model key's source, and for each provider whether the job held the key or a token for the model relay, with the relay's count beside pi's own; the variables of a secret bundle by name, each its value or a placeholder, and a name the automation's own secret shadowed; the automation's own secrets and what the machine gives every job, by name; the MCP servers its record holds, and which it held an access token for; whose forge token it was and how that ended. A record of an earlier release says what it does not hold. **Its sandbox** is folded there: the venue, an OpenShell policy's mode, providers, placeholders and rule hosts, private endpoints, and why a bundle, the live transcript or steering was skipped.
-- **Kept files** (`p-artifacts`, #920): an image small and opened whole, text opened in the console with the note that it was cleaned of the job's secrets, anything else a download; what was not kept and why; until when; on another machine, that machine and why it cannot be asked now. A viewer opens them too, but for a request's own.
-- **The side**: the task, the attempt, what started it (the person who made the task, a drive, a follow-up and for what, an answer, a recovery, a schedule, pi-dispatch itself, and beside it the automation whose settings it ran with), time, turns taken of its limit, cost, and follow-ups (#1309). Under them, folded: **Tokens and dollars** (calls, tokens and cache for each model with the credential's source, the token split, the job cap's bar, a floor written with ≥ and what it settled on), **Limits it ran under** (turns, dollars and time, what each stood on, the last step and activity, and whether its warning at 70% went out), **Memory and size** (the peak against the size given, pressure, swap and what the machine offered), **Related runs** (parent, children, depth, refused children, replicas, recoveries and forks), **Under the hood** and **What it loaded** (what loaded, what was left out and what went wrong, with versions, sources and the prompt additions' hashes). What it loaded says what it was told of the project: how many standing answers, how many were left out until a person agrees to them again, how many did not fit, or why it was told none; and what it proposed, with what was kept (#1317, #1328).
-- **Let go on by** (#1241), for a run that went on by what its project's council settled: whose council, the vote, that no person answered, and a person's no to it. While the run waits or works the top of the page says it too, with how a person says no: steer or stop it, close the issue, or reply there with the comment phrase and /decline or another /choose.
-- **The raw log**, under Under the hood, for operators: what the run's container printed, read from the machine that captured it and from no other. It is fetched when a person presses, its last 200 lines, drawn as text; it goes to no model, no viewer and no other machine. A run of another machine names that machine; one that captured none says so. What was blanked out or cut is said beside it, never "all of it"; without the deployment's settings file it says that the keys are not known there.
-- **As a viewer**: this attempt's tokens and how its cost is made up, its dollar and time limits, memory, transcript, notes, chat, secrets, sandbox, workspace, session, parent and child runs and raw log are an operator's, and the banner says so. This work is a viewer's too, with what each run of the task cost, this one included.
-- A run whose automation has **No limit** (#1456, `p-wr-nolimit`) shows the turns it took with no "of", and what can still stop it: No limit lifts only the automation's own turn limit and dollar cap, so the deployment's cap for one run (`PI_MAX_COST_USD`) still applies wherever it is set, and the page says so.
-- **Its other states** (`p-wr-states`): drawn on the card only.
-
-**Panels.** `p-wr-outcome`, `p-wr-review`, `p-wr-work`, `p-wr-did`, `p-wr-could`, `p-artifacts`, `p-wr-props`, `p-wr-nolimit`, `p-wr-review-states`, `p-wr-states`.
-
-**The server provides.** The run record, its outcome record (#1308), its credentials key (#1311), the work record (#1309): its runs, pull request, checks, review, whether it merges and its follow-ups; a review's verdict and findings (#1310), which the job image has to declare. The files it kept, what it loaded, its failed calls, and the end of its captured log, asked for by itself.
-
-**Why it works this way.** "Did it deliver?" comes before "how did it run?".
-
-**Added for #1310.** The review, from the carry-over list. It comes after the checks, also under a merge grant, as the owner accepted on 9 Dec and said again on 15 Dec; until then the grant's review runs before them. A rejection with no finding sends nothing back, since nothing in it says what to fix.
-
-**Added for #1456.** Turns on the side, and a run with No limit, in the words the owner decided on 15 Dec: No limit is never "no dollar cap at all" where the deployment sets one.
-
-{FIX} The run gh-4c2e is sample data.
 """,
 "WorkSpend": f"""System > Spend: what pi cost and what it delivered for it, by day and by project.
 

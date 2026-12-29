@@ -193,7 +193,7 @@ test("#1308 a live tick of Runs keeps the numbers the page was opened with, and 
   const [opened, tick] = [await loadPageData("runs", query, deps, { role: "operator" }), await loadPageData("runs", query, deps, { role: "operator", live: true })];
   assert.deepEqual([asked, opened.delivered.state, tick.delivered, tick.deliveredKept], [1, "ready", undefined, true]);
   const ids = (await pagePanels("runs", { session: { id: "s", name: "ops", role: "operator" }, query, data: tick, readOnly: false })).map((p) => p.id);
-  assert.ok(ids.includes("p-wrs-list") && !ids.includes("p-wrs-delivered"), "the panel is not sent, so the open page keeps it");
+  assert.ok(ids.includes("p-wrsn-all") && !ids.includes("p-wrsn-out"), "the panel is not sent, so the open page keeps it");
 });
 
 test("#1308 how many of a day were merged at the first pass, and of how many that is not known, are counted apart", () => {
@@ -238,7 +238,7 @@ test("#1308 a run whose own record is gone is said beside the merges it may be o
 });
 
 test("#1308 the cards that named the issue draw its numbers in the places their addresses named", async () => {
-  for (const [doc, ids] of [[await drawPanelState("runs-full.operator"), ["p-wrs-delivered"]], [await AUTOMATION_DRAW["automation.operator"](), ["p-wa1-delivered"]], [await drawPanelState("overview-week-merged.operator"), ["p-whc-week"]], [await HISTORY_DRAW["automation-history.operator"](), []]]) {
+  for (const [doc, ids] of [[await drawPanelState("runs-full.operator"), ["p-wrsn-out"]], [await AUTOMATION_DRAW["automation.operator"](), ["p-wa1-delivered"]], [await drawPanelState("overview-week-merged.operator"), ["p-whc-week"]], [await HISTORY_DRAW["automation-history.operator"](), []]]) {
     for (const id of ids) assert.ok(panel(doc, id), `#${id} still stands`);
     assert.doesNotMatch(String(doc), /[Ww]aits for #1308/);
   }

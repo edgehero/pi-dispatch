@@ -1,6 +1,6 @@
 A run, calm: what came out, how it looks, what pi did and what it took.
 
-**Planned (#1675).** Not built. It takes the place of WorkRun once it is, on the same address, and that card goes.
+**Built (#1713, part of #1675).** It took the place of WorkRun and WorkRunActions, on the same address. The old parts keep their names and open from The rest of it. What a run took of a plan's 5 hours is not in its record, so the page does not say it. What a run cut short cost comes with #1734.
 
 **How a person uses it.**
 - **What came out** leads: where it stands, what is different now in one or two sentences, the checks, the review, and the one button that comes next.
@@ -12,7 +12,7 @@ A run, calm: what came out, how it looks, what pi did and what it took.
 - **A run that was cut short (#1734)** says so in one line: which machine, for how long, and what the work that was done again cost.
 - **Its other states** stand under the page on this card: at work, it asks you, failed, refused, changed nothing.
 
-**Panels.** `p-wrnc-out`, `p-wrnc-look`, `p-wrnc-did`, `p-wrnc-review`, `p-wrnc-cost`, `p-wrnc-more`, `p-wrnc-states`.
+**Panels.** `p-wrnc-out`, `p-wrnc-look`, `p-wrnc-did`, `p-wrnc-review`, `p-wrnc-cost`, `p-wrnc-rest`, `p-wrnc-states`.
 
 **The server provides.** What a run's page has today, and the time each step took (#1603).
 

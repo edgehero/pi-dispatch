@@ -33,8 +33,8 @@ const draw = async (query, data, role = "operator") => {
 };
 
 /** The page's list of facts about its file, as words. */
-const factsOf = (page) => Object.fromEntries([...page.slice(page.indexOf('id="p-wkp-side"')).matchAll(/<div><dt>([^<]*)<\/dt><dd>(.*?)<\/dd><\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "")]));
-const sideOf = (page) => page.slice(page.indexOf('id="p-wkp-side"'), page.indexOf('id="p-wkp-states"'));
+const factsOf = (page) => Object.fromEntries([...page.slice(page.indexOf('id="p-wkpc-about"')).matchAll(/<div><dt>([^<]*)<\/dt><dd>(.*?)<\/dd><\/div>/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "")]));
+const sideOf = (page) => page.slice(page.indexOf('id="p-wkpc-about"'), page.indexOf('id="p-wkpc-xstates"'));
 
 test("the page: a viewer's, not live, takes /api/artifact's own query and holds each part to its rule before any read (issue #1192)", () => {
   assert.deepEqual(PAGES.artifact, { path: "/runs/kept", auth: "viewer", live: false, title: "Kept file", nav: null, icon: "runs", section: "runs" });
@@ -86,12 +86,13 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
     assert.equal(status, 200, role);
     assert.match(html, /<h1>decisions\.html<\/h1>/);
     assert.match(html, /<a class="back" href="\/run\?id=gh-9575">/);
-    assert.match(html, /<p class="wf-sub">A file gh-9575 kept · <a class="link" href="\/runs\/kept-pages">All kept pages<\/a><\/p>/);
-    assert.deepEqual(factsOf(html), { Whose: "gh-9575, a run", "Kept on": "mini1", Updated: "55m ago", Size: "9 KB", "Kept until": "no end set", Pinned: "not known: the pins could not be read" });
+    assert.match(html, /<a class="btn btn--ghost" href="\/runs\/kept-pages">All kept pages<\/a>/);
+    assert.deepEqual(factsOf(html), { "Made by": "gh-9575, a run", On: "mini1, 9 KB", Updated: "55m ago", Kept: "with no end set", Pinned: "not known: the pins could not be read" });
     // Its address in data-src: the console's script loads it once its message listener is attached.
     assert.match(html, /<iframe class="kp__if" data-src="\/api\/artifact\/frame\?id=gh-9575&amp;name=decisions\.html" sandbox="allow-scripts" referrerpolicy="no-referrer" title="decisions\.html" data-artifact-frame data-asked-by="id=gh-9575&amp;name=decisions\.html"><\/iframe>/);
     assert.doesNotMatch(html, /allow-same-origin/);
-    assert.match(html, /Runs sealed: no cookie, no console, nothing loaded or sent by address\./);
+    assert.match(html, role === "operator" ? /It is sealed\. Its buttons only ask, and you confirm each one here\./ : /It is sealed\. Its buttons only ask, and nothing is sent from here\./);
+    assert.match(html, /no cookie|a frame of no origin|no origin of its own/, "what sealed means is behind Who sees what");
     assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/api\/artifact\?id=gh-9575&amp;name=decisions\.html" download="decisions\.html">Download<\/a>/);
     assert.match(html, /<a class="btn btn--sm btn--ghost" href="\/runs\/kept\?id=gh-9575&amp;name=decisions\.html">[\s\S]*?Reload<\/a>/, "Reload keeps the query");
   }
@@ -105,24 +106,23 @@ test("drawn: the console's header, Back to whose it is, the strip and a frame sa
   const pages = { state: "kept", host: "mini2", readAt: "x", maxFiles: 20, files: [{ name: "decisions.html", size: 9216, type: "text/plain", changedAt: "2026-12-03T09:30:00.000Z", leftAt: null, keepUntil: null }], dropped: {} };
   const resident = await draw(residentQuery, await load(residentQuery, fleetOf({ pages })));
   assert.match(resident.html, /<a class="back" href="\/automation\/residents\/triage">/);
-  assert.match(resident.html, /<p class="wf-sub">A page triage keeps · /);
   const facts = factsOf(resident.html);
-  assert.deepEqual([facts.Whose, facts["Kept on"], facts["Kept until"]], ["triage, always on", "mini2", "while it is there"]);
+  assert.deepEqual([facts["Made by"], facts.On, facts.Kept], ["triage, always on", "mini2, 9 KB", "for as long as triage keeps it"]);
   assert.match(resident.html, /data-src="\/api\/artifact\/frame\?resident=triage&amp;name=decisions\.html&amp;host=mini2"/);
   const missing = await draw({ ...query, name: "gone.txt" }, await load({ ...query, name: "gone.txt" }));
   assert.match(missing.html, /No longer kept: this host keeps no file of this name for gh-9575\./);
   assert.doesNotMatch(missing.html, /download="|Open alone/, "no way to a file that is not there");
-  assert.deepEqual(factsOf(missing.html), { Whose: "gh-9575, a run" }, "and nothing said of a size, an end or a pin");
+  assert.deepEqual(factsOf(missing.html), { "Made by": "gh-9575, a run" }, "and nothing said of a size, an end or a pin");
   const agent = await draw(query, {}, "agent");
   assert.equal(agent.status, 403);
   assert.doesNotMatch(agent.html, /<iframe/);
 });
 
 test("the strip says what this console's two settings allow, in their own words (issue #1192)", () => {
-  assert.match(String(artifactStrip({ renderHtml: true, scripts: true })), /Runs sealed: no cookie, no console, nothing loaded or sent by address\..*own scripts run here, in a frame with no origin of its own/);
-  assert.match(String(artifactStrip({ renderHtml: true, scripts: false })), /Drawn as a page with no scripts, forms or loads\..*Turning on a kept page&#39;s scripts, on Settings/);
-  assert.match(String(artifactStrip({ renderHtml: false, scripts: false })), /Shown as its text\..*Turning on kept HTML pages as pages, on Settings/);
-  assert.match(String(artifactStrip(undefined)), /Shown as its text\./, "settings that were not read are the default");
+  assert.match(String(artifactStrip({ renderHtml: true, scripts: true })), /It is sealed\. Its buttons only ask, and you confirm each one here\./);
+  assert.match(String(artifactStrip({ renderHtml: true, scripts: false })), /It is sealed, and drawn without its scripts\./);
+  assert.match(String(artifactStrip({ renderHtml: false, scripts: false })), /It is shown as its text\. Settings can have pages drawn as pages\./);
+  assert.match(String(artifactStrip(undefined)), /It is shown as its text\./, "settings that were not read are the default");
 });
 
 test("the console may frame its own frame route and nothing else: frame-src 'self', every other answer still frame-ancestors 'none' and DENY (issue #1192)", () => {
@@ -141,8 +141,8 @@ test("PI_ARTIFACTS_SCRIPTS: 1 beside PI_ARTIFACTS_RENDER_HTML=1, refused alone o
   for (const key of ["PI_ARTIFACTS_RENDER_HTML", "PI_ARTIFACTS_SCRIPTS"]) assert.ok(CONSOLE_ENV_KEYS.includes(key), `${key}: a .env line reaches the console`);
 });
 
-test("the page has no rules of its own any more: the WorkKeptPage card's are bundle.css's, which every page is served (issue #1360)", () => {
-  assert.ok(!Object.hasOwn(PAGE_CSS, "artifact"));
+test("the frame's rules are bundle.css's, which every page is served, and the page's own are the Runs pages' shared ones (issues #1360, #1713)", () => {
+  assert.equal(PAGE_CSS.artifact, PAGE_CSS["kept-pages"]);
   assert.match(PULSE_CSS, /\n\.kp__if \{[^}]*border: 0;/, "the frame has no edge of the browser's own");
   assert.match(PULSE_CSS, /\n\.kp__img \{[^}]*max-width: 100%;/, "an image never passes the card");
 });
@@ -150,7 +150,7 @@ test("the page has no rules of its own any more: the WorkKeptPage card's are bun
 test("the page is not live, so its panel is drawn once and never swapped by the stream (issue #1192)", async () => {
   const data = await load({ id: "gh-9575", name: "decisions.html", host: null });
   const panels = await pagePanels("artifact", { query: { id: "gh-9575", name: "decisions.html", host: null }, data, session: { role: "viewer" } });
-  assert.deepEqual(panels.map((p) => p.id), ["p-wkp-page", "p-wkp-ask", "p-wkp-side", "p-wkp-states"]);
+  assert.deepEqual(panels.map((p) => p.id), ["p-wkpc-page", "p-wkpc-about", "p-wkpc-also", "p-wkpc-rest", "p-wkpc-xask", "p-wkpc-xside", "p-wkpc-xstates"]);
 });
 
 test("a manifest read that never answers is cut at the page's deadline: the page is drawn, saying the file was not read (issue #1192)", async () => {
@@ -191,7 +191,7 @@ test("what is kept with it: this run's other files, as the reader may see them; 
   assert.deepEqual(names(operator), ["after.png", "trace.zip", "customer-list.png"]);
   const page = (await draw(query, operator)).html;
   assert.match(sideOf(page), /customer-list\.png<\/a><small>58 KB, named by its request: operators only<\/small>/);
-  assert.equal(factsOf(page)["Kept until"], "2027-03-03 09:10 UTC");
+  assert.equal(factsOf(page).Kept, "until 2027-03-03 09:10 UTC");
   // A viewer, a viewer's live tick (which holds no session of its own) and a chat of an operator's: no name, no count.
   for (const who of [{ role: "viewer" }, { role: "viewer", live: true }, { role: "operator", chat: true }]) {
     const data = await load(query, fleetOf({ artifacts }), who);
@@ -231,7 +231,7 @@ test("what is kept with it stops at a number and says how many more, with the wa
   const html = (await draw(resident, await load(resident, fleetOf({ pages })))).html;
   assert.match(sideOf(html), /href="\/runs\/kept\?resident=triage&amp;name=old\.html&amp;host=mini2">old\.html<\/a><small>1 KB, left its \/pages <time[^>]*>yesterday 09:30 UTC<\/time>, kept until <time[^>]*>2026-12-15 09:30 UTC<\/time><\/small>/);
   const old = (await draw({ ...resident, name: "old.html" }, await load({ ...resident, name: "old.html" }, fleetOf({ pages })))).html;
-  assert.equal(factsOf(old)["Kept until"], "2026-12-15 09:30 UTC");
+  assert.equal(factsOf(old).Kept, "until 2026-12-15 09:30 UTC");
   assert.match(sideOf(old), />a\.html<\/a><small>9 KB, <time[^>]*>30m ago<\/time><\/small>/, "one still in its folder says when it was updated");
 });
 
@@ -260,7 +260,7 @@ test("what a button may send is said where a page's own scripts run here, and no
   const ask = async (settings, { role = "operator", readOnly = false, name = query.name } = {}) => {
     const q = { ...query, name };
     const html = String((await renderPage("artifact", { session: { name: role, role }, query: q, data: await load(q, fleetOf(), { role }, settings), readOnly })).html);
-    return html.slice(html.indexOf('id="p-wkp-ask"'), html.indexOf('id="p-wkp-side"'));
+    return html.slice(html.indexOf('id="p-wkpc-xask"'), html.indexOf('id="p-wkpc-xside"'));
   };
   const on = { renderHtml: true, scripts: true };
   const operator = await ask(on);

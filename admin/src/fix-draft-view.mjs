@@ -6,6 +6,7 @@
  * A DRAFT IS TEXT A MODEL WROTE. It fills a field a person reads; it is never an instruction to this console, and only an operator's
  * copy of the page holds one.
  */
+import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { FIX_DRAFT_EXCERPTS, FIX_DRAFT_ROOM_MIN, FIX_DRAFT_STATES, FIX_DRAFT_WHY, fixDraftJobId, fixDraftUnusable, isFixDraftId, roomLeft, triggerDigestOf } from "@edgehero/pi-dispatch/fix-draft";
 import { roleMapFor } from "@edgehero/pi-dispatch/model-roles";
 import { fixDraftTerms } from "@edgehero/pi-dispatch/question-groups";
@@ -64,6 +65,7 @@ export function groupDraft({ group, drafts, config, entries, projects }) {
   const entry = entries?.[group.triggerIndex];
   return {
     draftNot: ask.not ?? null,
+    called: entry === undefined || entry === null ? null : automationName(entry, group.triggerIndex, () => `trigger ${group.triggerIndex + 1}`),
     room: takesInstructions(entry) ? roomLeft(entry.run?.instructions) : null,
     ...(draft !== null && { draft: { ...draft, unusable: fixDraftUnusable(draft, entries?.[draft.index]) } }),
   };

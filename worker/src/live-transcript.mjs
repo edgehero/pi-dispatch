@@ -32,6 +32,10 @@ import { makeRoadmapMoves } from "./roadmap-edit.mjs";
 
 /** The stream key's prefix; the key is this plus the sanitized job id, as `runs:rec:` is (run-mirror.mjs). */
 export const LIVE_KEY_PREFIX = "run:live:";
+/** What marks a call from before this attempt: `1` an earlier run of the session made it, `?` that run or this one did. */
+export const LIVE_PRIORS = Object.freeze(["1", "?"]);
+/** The first entry of a session file in the stream. A stream that begins with another no longer holds its start (`LIVE_MAX_ENTRIES`). */
+export const SESSION_STARTED = "session started";
 /** The stream's cap, `XADD ... MAXLEN ~`: approximate, so Valkey trims whole nodes and the bound is a floor. */
 export const LIVE_MAX_ENTRIES = 2000;
 /** The key's lifetime while the run is live, set at the first write: a crashed worker cannot leave it forever. */
@@ -325,7 +329,7 @@ export function lineOf(name, args) {
 export function entriesOf(line, ts) {
 	switch (line?.type) {
 		case "session":
-			return [{ kind: "note", ts, text: "session started" }];
+			return [{ kind: "note", ts, text: SESSION_STARTED }];
 		case "message": {
 			const message = line.message ?? {};
 			switch (message.role) {
@@ -454,7 +458,7 @@ export const outcomeOf = (outcome) => (LIVE_OUTCOMES.includes(outcome) ? outcome
  * implies a reset whose record was lost: it is applied, with the last end as its size. The timer only flushes;
  * `finish` flushes what was pushed and publishes `end`. A line pushed once `finish` began is not taken.
  */
-export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(t ?? ""), now = () => Date.now(), pollMs = 500, log = () => {}, fs = { open: fsOpen, lstat: fsLstat, lstatSync: fsLstatSync }, timeoutMs = OP_TIMEOUT_MS, finishTimeoutMs = FINISH_TIMEOUT_MS, lineMaxBytes = LIVE_LINE_MAX_BYTES, pendingMax = PENDING_MAX, pendingMaxBytes = PENDING_MAX_BYTES, finalReadMaxBytes = LIVE_FINAL_READ_MAX_BYTES, readChunkBytes = READ_CHUNK_BYTES, stream = true, onParsed = null, onReset = null, onBaseline = null, source = "file" } = {}) {
+export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(t ?? ""), now = () => Date.now(), pollMs = 500, log = () => {}, fs = { open: fsOpen, lstat: fsLstat, lstatSync: fsLstatSync }, timeoutMs = OP_TIMEOUT_MS, finishTimeoutMs = FINISH_TIMEOUT_MS, lineMaxBytes = LIVE_LINE_MAX_BYTES, pendingMax = PENDING_MAX, pendingMaxBytes = PENDING_MAX_BYTES, finalReadMaxBytes = LIVE_FINAL_READ_MAX_BYTES, readChunkBytes = READ_CHUNK_BYTES, stream = true, onParsed = null, onReset = null, onBaseline = null, source = "file", priorOf = "earlier" } = {}) {
 	const stdio = source === "stdio";
 	const key = liveKeyFor(jobId);
 	const id = sanitizeJobId(jobId);
@@ -495,8 +499,9 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
 	};
 
 	/**
-	 * The baseline, once: the file's size before anything of this attempt was read. Never rejects. Only `onParsed` reads
-	 * it, so without one no `lstat` is added and the stream reads the file exactly as it did before issue #644.
+	 * The baseline, once: the file's size before anything of this attempt was read. Never rejects. The stream reads
+	 * it for its calls' `prior` (issue #1713) and `onParsed` for its lines'. The
+	 * stream alone never waits for it: with no consumer it is taken at once or not at all.
 	 *
 	 * SYNCHRONOUS when it can be. `start` runs at spawn, before pi can write a line; an awaited `lstat` resolves a tick
 	 * later, and a line pi (or a fast test writer) appended in between would be taken as an earlier run's and counted
@@ -505,7 +510,7 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
 	const takeBaseline = () => {
 		// Issue #686: a pushed source has no file and no earlier content; its baseline is 0 by construction.
 		if (stdio) return undefined;
-		if (typeof onParsed !== "function" && typeof onBaseline !== "function") return undefined;
+		if (typeof onParsed !== "function" && typeof onBaseline !== "function" && !(stream && typeof fs.lstatSync === "function")) return undefined;
 		if (baselineTaken === null && typeof fs.lstatSync === "function") {
 			try {
 				const info = fs.lstatSync(file);
@@ -565,6 +570,7 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
 				const line = clip(escapeText(headOf(shortLineOf(String(redact(entry.line))) ?? "", 2 * LIVE_LINE_MAX + 2)), LIVE_LINE_MAX).text;
 				if (line !== "") fields.push("line", line);
 			}
+			if (entry.kind === "tool-call" && LIVE_PRIORS.includes(entry.prior)) fields.push("prior", entry.prior);
 		} catch {
 			return null;
 		}
@@ -615,7 +621,11 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
 			} catch {}
 		}
 		if (!stream) return;
-		for (const entry of entriesOf(parsed, entryTs)) enqueue(entry);
+		// Issue #1713: a call an earlier run of this session made, so that what this run changed is not counted with it. `priorOf` says whose the
+		// lines before this attempt are: an "earlier" run's; the run's "own", a recovery's or a woken run's, which are not marked; or "either",
+		// where such a run also resumed a session. After a reset nobody knows which a line was, and it is not marked.
+		const prior = priorOf !== "own" && replayUntil === null && end <= baseline ? (priorOf === "either" ? "?" : "1") : null;
+		for (const entry of entriesOf(parsed, entryTs)) enqueue(prior !== null && entry.kind === "tool-call" ? { ...entry, prior } : entry);
 	};
 
 	/** Split `chunk` (appended bytes, the first at file position `base`) into lines, holding a partial tail and skipping oversize lines. */
@@ -947,7 +957,7 @@ export function makeLiveTranscript({ file, jobId, redis, redact = (t) => String(
  *     is NOT closed here: runContainer closes it, so it can stop new live checkpoints before this final read.
  *   - `progressSummary()` is the record's `progress` (run-history.mjs `recordedProgress`), or null with progress off.
  *   - `skillSteps` (issue #1355) is the attempt's declared steps as the processor read them (skill-steps.mjs's shape), and
- *     `carrySteps` a recovery's word that the prior lines are this run's own; `skillSteps()` on the handle is the same
+ *     `carrySteps` a recovery's word that the prior lines are this run's own (`priorOf` says it to the stream, issue #1713); `skillSteps()` on the handle is the same
  *     facts with what the run reported, or null with progress off.
  *   - `toolLogTtlMs` (issue #1201): the lifetime of the run's tool log key (run-tool-log.mjs), the record mirror's
  *     window. With the stream on and a lifetime given, each attempt's failed calls are kept and written at its `finish`,
@@ -969,7 +979,7 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 	const streamOn = Boolean(redis) && transcripts;
 	const progressOn = Boolean(redis) && progress;
 	if (!streamOn && !progressOn && typeof checkpoint !== "function" && steer !== true && roadmapEdits !== true) return null;
-	return ({ file, jobId, redact, job = null, checkpoint: checkpointArgs = null, steer: steerAck = null, source = "file", skillSteps = null, carrySteps = false }) => {
+	return ({ file, jobId, redact, job = null, checkpoint: checkpointArgs = null, steer: steerAck = null, source = "file", skillSteps = null, carrySteps = false, priorOf = "earlier" }) => {
 		const stdio = source === "stdio";
 		let handle = null;
 		if (!stdio && typeof checkpoint === "function" && checkpointArgs && typeof checkpointArgs === "object") {
@@ -1032,7 +1042,7 @@ export function makeLiveTranscriptOpener({ redis, log = () => {}, now = () => Da
 					}
 				: {};
 		if (steerAck && typeof steerAck.onBaseline === "function") consumers.onBaseline = () => steerAck.onBaseline();
-		const live = makeLiveTranscript({ file: stdio ? null : file, jobId, redis, redact, now, pollMs, log, stream: streamOn, ...consumers, ...(stdio ? { source: "stdio" } : {}) });
+		const live = makeLiveTranscript({ file: stdio ? null : file, jobId, redis, redact, now, pollMs, log, stream: streamOn, priorOf, ...consumers, ...(stdio ? { source: "stdio" } : {}) });
 		let finishing = null;
 		return {
 			...(stdio ? { setBaseline: live.setBaseline, push: live.push, skip: live.skip, reset: live.reset } : {}),

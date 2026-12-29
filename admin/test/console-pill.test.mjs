@@ -68,9 +68,9 @@ test("each read of these pages that fails is said by a panel and by the pill, in
   const mirrorDown = () => failing(healthy(HOST), ["zrevrangebyscore"]);
   const cases = [
     // /runs: the mirror is on and does not answer, so the page and the day's window are this host's alone.
-    ["runs", "", "viewer", () => ({ redis: mirrorDown(), records: [RUN] }), [/p-wrs-list: .*Other hosts' runs could not be read/, /p-wrs-list: Part of the run history could not be read/], (d) => [/unreachable/.test(d.runsPage.mirror), d.runsWindow.partial]],
+    ["runs", "", "viewer", () => ({ redis: mirrorDown(), records: [RUN] }), [/p-wrsn-all: .*Other hosts' runs could not be read/, /p-wrsn-day: Part of the run history could not be read/], (d) => [/unreachable/.test(d.runsPage.mirror), d.runsWindow.partial]],
     // This host's run files, which no mirror stands in for.
-    ["runs", "", "viewer", () => ({ redis: healthy(HOST), logs: "file" }), [/p-wrs-list: .*This host's run history could not be read/, /p-wrs-list: Part of the run history could not be read/], (d) => [typeof d.runsPage.unreachable === "string", d.runsPage.mirror === "off", d.runsWindow.partial]],
+    ["runs", "", "viewer", () => ({ redis: healthy(HOST), logs: "file" }), [/p-wrsn-all: .*This host's run history could not be read/, /p-wrsn-day: Part of the run history could not be read/], (d) => [typeof d.runsPage.unreachable === "string", d.runsPage.mirror === "off", d.runsWindow.partial]],
     // A run's page: the record this host does not hold, behind a mirror that did not answer.
     ["run", "id=gh-far", "viewer", () => ({ redis: failing(healthy(HOST), ["get"]) }), [/p-wrl-state: .*The fleet's run mirror could not be read/, /p-wrl-progress: .*The run's progress could not be read/], (d) => [typeof d.run.unreadable, Boolean(d.progress.unreachable)]],
     // The transcript's state.
@@ -78,7 +78,7 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // The queue's lookup of the job: the chat and the inbox.
     ["run", "id=gh-1", "viewer", () => ({ redis: healthy(HOST), queue: failingQueue(["getJob"]), records: [RUN] }), [/p-wr-outcome: .*The queue could not be read/, /p-inbox: .*The run's inbox could not be read/], (d) => [d.chat.unreachable, d.inbox.unreachable]],
     // The search for its children, through the same mirror.
-    ["run", "id=gh-1", "operator", () => ({ redis: mirrorDown(), records: [RUN] }), [/p-wr-props: .*The search for child runs was incomplete: part of the run history could not be read/], (d) => [d.childrenIncomplete]],
+    ["run", "id=gh-1", "operator", () => ({ redis: mirrorDown(), records: [RUN] }), [/p-wrnc-related: .*The search for child runs was incomplete: part of the run history could not be read/], (d) => [d.childrenIncomplete]],
     // The open shells behind an operator's Workspace row.
     ["run", "id=gh-1", "operator", () => ({ redis: failing(healthy(HOST), ["time"]), records: [RUN] }), [/p-workspace: .*Some shell or browser status could not be read/], (d) => [d.workspace.sessionsUnknown]],
     // A run refused before it started draws the snapshot too: the hosts, behind a registry that did not answer.
@@ -86,15 +86,15 @@ test("each read of these pages that fails is said by a panel and by the pill, in
     // And its doctor results, behind the same card.
     ["run", "id=gh-2", "operator", () => ({ redis: failing(healthy(HOST), ["mget"]), records: [REFUSED] }), [/p-wrl-refused: .*Its doctor could not be read/], (d) => [Boolean(d.snapshot.doctor.unreachable)]],
     // Sandboxes: the report arrived, its open shells did not.
-    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["time"]) }), [/p-wsb-open: .*Open shells could not be read/], (d) => [d.sandboxes.sessionsUnavailable]],
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["time"]) }), [/p-wsbc-now: .*Open shells could not be read/], (d) => [d.sandboxes.sessionsUnavailable]],
     // Issue #1567: the sandboxes that wait for an answer: the hosts' rows, which name such a job, the open questions, and both.
-    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["hgetall"]) }), [/p-wsb-paused: .*The jobs of one host or more could not be read/], (d) => [d.pausedSandboxes.hostsUnread]],
-    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["zrevrange"]) }), [/p-wsb-paused: .*The open questions could not be read/], (d) => [d.pausedSandboxes.questionsUnread]],
-    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["get"]) }), [/p-wsb-paused: .*Which sandboxes wait for an answer could not be read/], (d) => [d.pausedSandboxes.unread]],
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["hgetall"]) }), [/p-wsbc-paused: .*The jobs of one host or more could not be read/], (d) => [d.pausedSandboxes.hostsUnread]],
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["zrevrange"]) }), [/p-wsbc-paused: .*The open questions could not be read/], (d) => [d.pausedSandboxes.questionsUnread]],
+    ["sandboxes", "", "operator", () => ({ redis: failing(healthy(HOST), ["get"]) }), [/p-wsbc-paused: .*Which sandboxes wait for an answer could not be read/], (d) => [d.pausedSandboxes.unread]],
     // The browser terminals, where the console's read of them threw.
-    ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), gateway: async () => { throw new Error("Command timed out"); } }), [/p-wsb-how: .*Browser-terminal information could not be read/], (d) => [/could not be read/.test(d.browserGateways.problem)]],
+    ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), gateway: async () => { throw new Error("Command timed out"); } }), [/p-wsbc-how: .*Browser-terminal information could not be read/], (d) => [/could not be read/.test(d.browserGateways.problem)]],
     // Issue #1360: the terminal targets, in a file that was half written, which the reader answers in words of its own.
-    ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" } }), [/p-wsb-how: .*The terminal targets could not be read/], (d) => [d.sandboxHostsUnread, /could not be used/.test(d.sandboxHostsProblem)]],
+    ["sandboxes", "", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" } }), [/p-wsbc-how: .*The terminal targets could not be read/], (d) => [d.sandboxHostsUnread, /could not be used/.test(d.sandboxHostsProblem)]],
     // The same file on a host's own page, whose editor and commands an operator alone is drawn.
     ["host", "name=build3", "operator", () => ({ redis: healthy(HOST), files: { hosts: "invalid" }, records: [RUN] }), [/The terminal targets could not be read/], (d) => [d.sandboxHostsUnread]],
     // A host with no row: its run records are all that can say when it was last seen, and the mirror did not answer.

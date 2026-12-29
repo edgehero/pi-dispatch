@@ -14,12 +14,13 @@
  * entry, only the empty `[data-transcript]` element the browser script fills, and a viewer gets a sentence instead.
  * Nothing here reaches `/api/state`, a hub panel or a list.
  */
-import { LIVE_CALL_RE, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE } from "@edgehero/pi-dispatch/live-transcript";
+import { LIVE_CALL_RE, LIVE_MS_MAX, LIVE_OUTCOMES, LIVE_PRIORS, LIVE_SKILL_NAME_RE, LIVE_SKILL_TIERS, LIVE_TOOL_RE, SESSION_STARTED } from "@edgehero/pi-dispatch/live-transcript";
 import { PROGRESS_STALE_MS, TRANSCRIPT_ID_RE, transcriptAbsentText } from "../read-model.mjs";
 import { html } from "./html.mjs";
 import { icon, mark } from "./kit.mjs";
 import { hrefOf } from "./addresses.mjs";
 import { outcomeWord } from "../words.mjs";
+import { changedLinesOf } from "../changed-lines.mjs";
 
 /** The kinds that carry text worth folding: a tool call's arguments and a tool's result go in a `<details>`. */
 const FOLDED = Object.freeze({ "tool-call": "arguments", "tool-result": "result" });
@@ -53,6 +54,24 @@ function timeOf(ts) {
 export function preText(text) {
   const parts = String(text ?? "").split(/(\n|\t)/);
   return parts.map((p) => (p === "\n" ? html`\n` : p === "\t" ? html`\t` : html`${p}`));
+}
+
+/** What a call of one of pi's own tools did, as a line of its story (issue #1713); any other tool is named. */
+const CALL_SAYS = Object.freeze({ read: "Read a file", bash: "Ran a command", edit: "Changed a file", write: "Wrote a file", grep: "Searched the files", find: "Looked for files", ls: "Listed a folder" });
+const linesText = (n) => `${n} ${n === 1 ? "line" : "lines"}`;
+/** `12 lines added, 4 taken out`: what one call changed, or null where its lines are not known. */
+const changeText = (c) => (c === null || c.added === null ? null : `${linesText(c.added)} added${c.removed === null ? "" : `, ${c.removed} taken out`}`);
+
+/**
+ * A tool call as the page of a run at work says it, in one line: what it did, and to what. `html` alone writes the values. A change's
+ * lines stand under it out of sight, `data-change` with their counts, for "Changed so far" (`script.mjs` `fillMade`): agent-written text
+ * stays inside its own entry, and a count that is not known has no number.
+ */
+function sayHtml(e, line) {
+  const change = changedLinesOf(e), said = [line, changeText(change)].filter((x) => x !== null).join(", ");
+  const tool = typeof e.tool === "string" ? e.tool : "a tool";
+  const lines = change === null ? null : html`<div data-change data-path="${change.path ?? ""}"${change.added === null ? null : html` data-added="${change.added}"`}${change.removed === null ? null : html` data-removed="${change.removed}"`} hidden><pre class="lvd"><span class="lvd-h">${change.path ?? "a file"}</span>${change.lines.map((l) => html`<span class="lvd-${l.sign === "+" ? "p" : "m"}">${l.sign} ${preText(l.text)}</span>`)}</pre></div>`;
+  return html`<p class="tx__say"><b>${Object.hasOwn(CALL_SAYS, tool) ? CALL_SAYS[tool] : `Used ${tool}`}</b>${said === "" ? null : html`<small>${said}</small>`}</p>${lines}`;
 }
 
 /** A live stream's end outcome in the console's words (words.mjs, #710 round 2): `policy` reads "refused", "unknown" and any other value as itself. */
@@ -91,7 +110,8 @@ export function transcriptEntryHtml(entry, options = {}) {
   else if (typeof e.text !== "string") body = null;
   else if (Object.hasOwn(FOLDED, kind)) body = html`${line !== null ? html`<p class="tx__line">${line}</p>` : null}${kind === "tool-call" && call !== null ? html`<p class="tx__outcome" data-call-outcome></p>` : null}<details${e.error ? html` open` : null}${kind === "tool-result" ? html` data-tool-result` : html` data-tool-args`}><summary>${FOLDED[kind]}</summary><pre>${preText(e.text)}</pre></details>${kind === "tool-call" && call !== null ? html`<div data-call-result></div>` : null}`;
   else body = html`<pre>${preText(e.text)}</pre>`;
-  return html`<article class="tx__e tx__entry tx__e--${kind === "reset" ? "restart" : kind}${e.error ? " tx__e--error" : ""}" data-kind="${kind}" data-entry-id="${typeof e.id === "string" && TRANSCRIPT_ID_RE.test(e.id) ? e.id : ""}"${typeof e.tool === "string" ? html` data-tool="${e.tool}"` : null}${call !== null ? html` data-call="${call}"` : null}${kind === "tool-result" && e.error ? html` data-error="1"` : null}${ms !== null ? html` data-ms="${ms}"` : null}${time ? html` data-ts="${e.ts}"` : null}>${header}<div class="tx__b tx__body">${body}${e.truncated ? html`<span class="tx__trunc">truncated</span>` : null}${kind === "tool-call" ? html`<span data-tool-timer></span>` : null}</div>${time ? html`<time class="tx__t" datetime="${time.iso}" data-time="exact" title="${time.title}">${time.text}</time>` : null}</article>`;
+  const say = kind === "tool-call" ? sayHtml(e, line) : null;
+  return html`<article class="tx__e tx__entry tx__e--${kind === "reset" ? "restart" : kind}${e.error ? " tx__e--error" : ""}" data-kind="${kind}"${kind === "note" && e.text === SESSION_STARTED ? html` data-session-start` : null} data-entry-id="${typeof e.id === "string" && TRANSCRIPT_ID_RE.test(e.id) ? e.id : ""}"${typeof e.tool === "string" ? html` data-tool="${e.tool}"` : null}${call !== null ? html` data-call="${call}"` : null}${kind === "tool-call" && LIVE_PRIORS.includes(e.prior) ? html` data-prior="${e.prior}"` : null}${kind === "tool-result" && e.error ? html` data-error="1"` : null}${ms !== null ? html` data-ms="${ms}"` : null}${time ? html` data-ts="${e.ts}"` : null}>${header}${time ? html`<time class="tx__at" datetime="${time.iso}" data-time="clock" title="${time.title}">${time.text.slice(0, 5)}</time>` : null}<div class="tx__b tx__body">${say}${body}${e.truncated ? html`<span class="tx__trunc">truncated</span>` : null}${kind === "tool-call" ? html`<span data-tool-timer></span>` : null}</div>${time ? html`<time class="tx__t" datetime="${time.iso}" data-time="exact" title="${time.title}">${time.text}</time>` : null}</article>`;
 }
 
 /** The formats `/api/transcript` writes an entry in: the run page's HTML, or the structured entry (issue #647). */
@@ -166,7 +186,7 @@ export function quietText(host) {
  * while that panel is empty. A viewer gets a locked sentence and no browser attachment hook.
  */
 export function runTranscriptSection(view) {
-  if (view?.role !== "operator") return html`<div class="card"><p>Transcripts are shown to operators only. The run's messages, tool calls and results stay with operators. Its numbers are above.</p></div>`;
+  if (view?.role !== "operator") return html`<div class="card"><p>Transcripts are shown to operators only. The run's messages, tool calls and results stay with operators. Its numbers are on this page.</p></div>`;
   const id = view?.query?.id;
   if (typeof id !== "string" || id === "") return html``;
   // The Stale tile only for a run not known to be over: one with a record has ended, and so has a job the queue holds as

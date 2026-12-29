@@ -1,5 +1,5 @@
 /**
- * Issue #1271: Runs > Kept pages, drawn by the production page table over what `fleet.keptFiles` answers: the WorkKeptPages
+ * Issue #1271: Runs > Kept pages, drawn by the production page table over what `fleet.keptFiles` answers: the WorkKeptPagesCalm
  * card's own rows, and each thing the page says of a host or a store that was not read whole.
  */
 import { NOW } from "../../../launch/fixture-deployment.mjs";

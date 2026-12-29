@@ -1,6 +1,6 @@
 Zero touch, calm: what do runs keep asking, and did the last fix help?
 
-**Planned (#1675).** Not built. It takes the place of WorkZeroTouch once it is, on the same address, and that card goes.
+**Built (#1713, part of #1675).** It took the place of WorkZeroTouch, on the same address. There is no Not now: nothing keeps that a question was put off.
 
 **How a person uses it.**
 - **The question they keep asking** leads, with the line pi wrote for the instructions and what it did on runs that were kept. Add to instructions opens its preview.
@@ -11,7 +11,7 @@ Zero touch, calm: what do runs keep asking, and did the last fix help?
 
 **Panels.** `p-wzc-ask`, `p-wzc-score`, `p-wzc-fix`, `p-wzc-proj`, `p-wzc-why`, `p-wzc-nums`, `p-wzc-asks`, `p-wzc-projs`, `p-wzc-fixed`, `p-wzc-rules`.
 
-**The server provides.** What WorkZeroTouch has today.
+**The server provides.** As before: the runs that needed a person, why, the goal, and each fix with the times it was asked before and after.
 
 **Why it works this way.** Eight numbers stood before the one thing to do.
 

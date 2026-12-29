@@ -26,7 +26,7 @@ const JOB = { kind: "github", repo: "o/r", target: { type: "issue", number: 7 },
 const WAIT = "ab".repeat(16);
 const FACTS = { code: 0, reason: "awaiting-input", turns: 3, askDigest: "c".repeat(64), replaySafe: false };
 
-function attempt({ over = {}, pausing = {}, bag = {}, kills = 0 } = {}) {
+function attempt({ over = {}, pausing = {}, bag = {}, kills = 0, session = null } = {}) {
 	const dir = tempDir("run-container-pause-");
 	const jobDir = join(dir, "job-x1");
 	mkdirSync(join(jobDir, "session"), { recursive: true });
@@ -56,7 +56,7 @@ function attempt({ over = {}, pausing = {}, bag = {}, kills = 0 } = {}) {
 	const verb = (name) => async () => (w.did.push(name), w[`${name}Says`] ?? { ok: true });
 	const run = mod.makeRunContainer({ image: "pi-job:x", hostEnv: { ANTHROPIC_API_KEY: "sk-real" }, spawnFn, log: (event, fields) => w.logs.push([event, fields?.reason]), openJobLog: makeLogSink({ logsDir: join(dir, "logs"), enabled: false }), checkpointStopTimeoutMs: 50, ...over });
 	w.result = run({
-		job: JOB, prepared: { workspace: join(jobDir, "ws"), jobDir, live: { hostDir: join(jobDir, "session") } }, name: "pi-job-x1", signal: new AbortController().signal, jobId: "x1", exitAuth: true, binds: true,
+		job: JOB, prepared: { workspace: join(jobDir, "ws"), jobDir, live: { hostDir: join(jobDir, "session") }, ...(session === null ? {} : { session: { hostDir: join(jobDir, "session"), ...session } }) }, name: "pi-job-x1", signal: new AbortController().signal, jobId: "x1", exitAuth: true, binds: true,
 		pause: verb("pause"), unpause: verb("unpause"),
 		pausing: pausing === null ? null : { expiring: false, onAnswered: (wait) => w.answered.push(wait), onWaiting: (line, box) => w.heard({ line, box }), skipped: (why) => w.skipped.push(why), ...pausing }, ...bag,
 	});
@@ -278,6 +278,15 @@ test("issue #1567: a woken container finds its answer before its first instructi
 	assert.deepEqual([env.PI_QUESTION_PAUSE, env.PI_WAKE], ["1", "1"]);
 	w.child.emit("close", 0);
 	await w.result.catch(() => {});
+	// Issue #1713: what stood in its session before it woke is its run's own, or an earlier run's too where it goes on from a session.
+	for (const [resume, priorOf] of [[false, "own"], [true, "either"]]) { // the setting alone finds no session
+		let opened = null;
+		const again = attempt({ over: { openLiveTranscript: (options) => ((opened = options), { start() {}, finish: async () => {} }) }, bag: { waking, job: { ...JOB, resume: true } }, session: { resume } });
+		await again.started;
+		assert.equal(opened.priorOf, priorOf);
+		again.child.emit("close", 0);
+		await again.result.catch(() => {});
+	}
 	const never = attempt({ bag: { waking: { ...waking, text: "x".repeat(300_000) } } });
 	await assert.rejects(never.result, { reason: "container-never-started" });
 	const nowhere = attempt({ bag: { waking, unpause: undefined } });

@@ -56,7 +56,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkHost: 1361, WorkHostSettings: 1361, WorkDisk: 1422,
   // Issue #1363: the old roadmap cards (#1254's and the central lists', after #1332) and the old project cards (#1259, #751,
   // #800) went with their pages; the Work cards' ledgers below account for every part of them.
-  // Issue #1360: a run's old cards went with their page; WorkRun's ledger accounts for the ended ones and WorkRunLive's for the rest.
+  // Issue #1360: a run's old cards went with their page; WorkRunCalm's ledger accounts for the ended ones and WorkRunLiveCalm's for the rest.
   Transcript: 5, FactsAndLevels: 5,
   // Issue #1356: the one shell every page is drawn in, and the map of the redesign.
   WorkShell: 1356, WorkMap: 1356, WorkLive: 1356, WorkNeedsYou: 1356, WorkRunTimeline: 1356,
@@ -74,12 +74,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkNewTaskCalm: 1707, WorkGoalTasksCalm: 1707,
   // Issue #1359: the Automations list, which replaced Automation's All, the Triggers list and the starters' page.
   WorkAutomations: 1359,
-  // Issue #1360: an ended run's page, the WorkRun card, which took the RunEnded and RunSandboxed cards.
-  WorkRun: 1360,
-  // Issue #1360: what a person can do to a run, on its page.
-  WorkRunActions: 1360,
-  // Issue #1360: the page of a run that has not ended, in each of its states, the WorkRunLive card.
-  WorkRunLive: 1360,
   // Issue #1309 part 3: the follow-up settings of an automation and a project's opt-out, each a built
   // panel of its card until #1359 and #1363 redraw the pages; and issue #1242: a project's council and an automation's switch for it, on the same two.
   // Issue #1709, part of #1675: a project's Settings with a page for each section, its council's settings, and a council's run. They took
@@ -134,13 +128,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkSpend: 1361, WorkSpendViews: 1361, WorkSpendDetail: 1361, WorkSpendSplit: 1361, WorkModels: 1361, WorkModelsEdit: 1361, WorkSpendCapacity: 1361, WorkSpendBreakdown: 1361,
   // Issue #1683: Models with shared pools, the page of one, a pool on an automation, and the drawing they share.
   WorkPools: 1683, WorkPool: 1683, WorkPoolPick: 1683, WorkPoolMix: 1683,
-  // Issue #1360: Runs > Zero touch, the WorkZeroTouch card, which took the ZeroTouch cards (#777).
-  WorkZeroTouch: 1360,
-  // Issue #1308, in the round of #1361: Runs > Outcomes; issue #1572: its week and what it learned, the WorkWeek card.
-  WorkOutcomes: 1361, WorkWeek: 1572,
+  // Issue #1713: Runs, a run, a run at work, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes, calm, which took the cards of
+  // #1360, #1308 and #1572.
+  WorkRunsCalm: 1713, WorkRunCalm: 1713, WorkRunLiveCalm: 1713, WorkOutcomesCalm: 1713, WorkZeroTouchCalm: 1713, WorkKeptPagesCalm: 1713, WorkKeptPageCalm: 1713, WorkSandboxesCalm: 1713,
   WorkFault: 1580,
-  // Issue #1360: Runs, its Kept pages list (#1271) and a kept page, which took the Runs and Artifact cards (#737, #1192).
-  WorkRuns: 1360, WorkSandboxes: 1360, WorkKeptPages: 1360, WorkKeptPage: 1360,
   Status: 1,
   ConfirmStates: 2,
   LiveStates: 2,

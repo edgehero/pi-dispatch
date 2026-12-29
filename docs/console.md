@@ -960,13 +960,13 @@ opens the page it pointed at.
 | `/timeline` | The run timeline ([The run timeline](#the-run-timeline)), live: what ran and runs left of now and what is in line right of it, by project or machine, with its zoom, window, history and a run's preview. Spend today's "Timeline" link opens it. `?rows=`, `?zoom=`, `?project=` and `?anchor=` choose how it is drawn. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
 | `/setup` | Set up pi-dispatch: what is ready and what is not, each with its button, the services, a model, a first automation, a viewer and the GitHub App ([First run](#first-run)). |
-| `/runs` | Every run this host and the fleet's run mirror know of, newest first, grouped by the day they ended (UTC), with paging. The filters stand first: one search for a repository, a target or a job id, a chip per project, the outcome, and the other lists under **More filters** ([Finding runs](#finding-runs)). Then **Every attempt**: the last 24 hours counted by outcome, each count a link to those runs, with the spend they settled; All, Awaiting input, Failed and Only problems; and a row per run with [its mark](#marks-and-the-help-button), its id, what it worked on with how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), what started it and its model, its host and venue, how long it took, what was paid with its tokens and cap, and how long ago it ended. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). Under the list the page says where it was read from. Beside it **Questions runs keep asking**, for operators ([Zero touch](#zero-touch)), and what the runs of the last 7 days delivered ([Outcomes](#outcomes)). On a phone each run is a block of its own. |
-| `/runs/outcomes` | What the runs of the last 7, 30 or 90 days delivered: pull requests, merges, the first pass, what one merged cost and whether it held, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn, `?week=` a week by its Monday (or `now`) and `?of=` whose; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
+| `/runs` | Every run this host and the fleet's run mirror know of, newest first. The last 24 hours stand first as one bar, each part a link to those runs, with what they paid. Then a line a run: [its mark](#marks-and-the-help-button), its project and task, how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), how long it took, what it cost and when; the runs at work stand on top. All, Ask you, Failed, Refused and the projects narrow it. **More filters** opens the search and every other filter ([Finding runs](#finding-runs)), and the last line opens **Every attempt**, a table grouped by the day the runs ended (UTC), with paging. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). The rest of it leads to what the runs of the last 7 days delivered ([Outcomes](#outcomes)) and what runs keep asking, for operators ([Zero touch](#zero-touch)). On a phone each run is a block of its own. |
+| `/runs/outcomes` | What became of the work of the last 7, 30 or 90 days: its pull requests as one drawing, whether it held, what to change, three numbers by week, and where it goes well, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn, `?week=` a week by its Monday (or `now`) and `?of=` whose; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
-| `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the numbers, the questions runs keep asking, each project, the fixes and what counts as a touch ([Zero touch](#zero-touch)). |
+| `/runs/zero-touch` | How often workload runs needed a person over 7, 30 or 90 days, against the 5% goal: the question they keep asking, the rate by week, whether the last fixes helped, each project and why ([Zero touch](#zero-touch)). |
 | `/run?id=<job id>` | One run, at one address from start to end: [while it goes on](#the-page-of-a-run-that-still-goes-on), waits for a person or was refused before it started, and [once it ended](#the-page-of-an-ended-run). It updates by itself on one connection, transcript included. Its short link stands with its id in About this attempt ([A run's short link](#a-runs-short-link)). Operators get Cancel, the answer, re-run and terminal actions through previews; viewers see states, steps, times and the files a run kept, with a line saying what is hidden. |
-| `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` for the file of that host and no other; without it, this console's host is looked at first. Text and HTML pages are drawn in a sealed frame under a strip that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
-| `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
+| `/runs/kept?id=<job id>&name=<file>` | One kept file inside the console ([A kept file inside the console](#a-kept-file-inside-the-console)): a run's (`?id=`) or a resident's page (`?resident=<name>`), with `&host=<host>` for the file of that host and no other; without it, this console's host is looked at first. Text and HTML pages are drawn in a sealed frame, over a line that says what the frame allows; an image is drawn whole; anything else is a Download. A person's page: an agent token is refused it. |
+| `/runs/kept-pages` | Every page and file a run or an always-on automation kept, newest first, each with a small picture of itself, whichever host keeps it ([Every kept page and file](#every-kept-page-and-file)). A person's page: an agent token is refused it. `?before=<ms>&name=<file>` with `&id=<job id>` or `&resident=<name>` is the page behind that file, as Older writes it. |
 | `/parked` | Tasks' Needs you: everything that waits for a person, what holds up the most [goals](goals.md) first, then the most urgent, in one list: questions, approvals, an always-on automation's questions, roadmaps, failed jobs, machines, subscriptions and the board's own Needs you tasks, 20 to a page (`?part=2` is the next). A row's reference opens its task, where every way to answer is ([Needs you](#needs-you)). |
 | `/parked/fault?id=<id>` | One fault behind several stopped runs: what they share, what waits for it, what was tried, and what changed just before ([One fault, one request](#one-fault-one-request)). Without an id, the fault that is open longest. |
 | `/parked/rules` | Operators only: each [answer rule](answer-rules.md) with what it drafts, how its drafts did in 30 days, how much it may do, today's answers sent from a draft and the rule as `triggers.json` holds it; and the standing answers. A person changes, narrows, adds or deletes a rule here, and adds a standing answer, each through a preview. Needs you links it where it says how a request reaches you. |
@@ -2498,7 +2498,7 @@ When there is no draft, the page says why, what that cost and what you can do, a
 ### Pinned
 
 The kept files and pages someone pinned (issue #1192): at most 8, the same on
-every console, for every operator and viewer. Home draws the first five, each a small picture with its name, and [every kept page and file](#every-kept-page-and-file) starts with all of them. An operator pins from a run's Kept files, a resident's Pages card or
+every console, for every operator and viewer. Home draws the first five, each a small picture with its name, and [every kept page and file](#every-kept-page-and-file) has all of them behind **Pinned on Home**. An operator pins from a run's Kept files, a resident's Pages card or
 a kept file's own page (Pin beside the file, Pinned once it is), an agent through `dispatch_artifact_pin`, and a
 resident its own pages through its `pin_page` tool ([residents](residents.md#its-pins)). There each pin says who pinned it, its host and how long it stays, and has **Unpin**. On Home that is on hover. A page or text is
 drawn small in the sealed frame of [A kept file inside the console](#a-kept-file-inside-the-console), an image as itself, and anything else is a download. A
@@ -3211,27 +3211,32 @@ of its own, while always-on automations, reviews and follow-ups use 30 turns.
 A run's page has one address from start to end. While the run is at work, waits for a person or was refused before it
 started, it has [the page of a run that still goes on](#the-page-of-a-run-that-still-goes-on). Once the run has ended and nothing of its job goes on (no
 retry in line under the same id, no recovery at work), the page draws what an attempt left behind, and a page that was open
-meanwhile turns into it by itself:
+meanwhile turns into it by itself. In sight stands what came out of it, and every other part is a line under The rest of it (issue #1713,
+the WorkRunCalm card):
 
-- **The title** is the task's, with Tasks and the task in the line above it, for an operator; a viewer reads the task's
-  short name. A run on no issue or pull request is titled with its id. **Open the task** and **Run again** stand beside it; the second leads to
-  the Run again card below, where the preview says what it costs before anything starts.
-- **Outcome**: why it ended and what to do where it did not complete, then the pull request, its checks at the head, its
-  review and whether it is merged, from the task's [work record](work.md). What the run did to its branch, whether it was
-  merged as the run left it, what followed the merge, and that it changed CI or review files, come from its
-  [outcome record](outcomes.md): "not read yet" while a look is still to come, "not known" or "could not be read" after it, and on a
-  run nobody followed why there is none. A run that ended well and left its branch as it was reads **Completed, no
-  change**, here and in every list of runs. **Merge** opens the pull request on its forge: a
-  person merges it there.
-- **This work** and **The review**, as below.
-- **What pi did**: the steps its skill declares, or the phases pi named, then folded the calls and turns, the failed tool
-  calls kept after the transcript is gone, and the `pi-dispatch chat` command that goes on with its session (or why there is
-  none). **Transcript** stands under it, for as long as it is kept ([The live transcript](#the-live-transcript)).
-- **What happens next**, on a run that failed or was refused: what stopped it, the cause, putting it right and running it
-  again, with who moves each one on.
-- **Workspace**, an operator's: open what the run left in a terminal, before you merge ([the sandbox
-  commands](#opening-a-sandbox)). **Recovery** says whether the run was lost and continued ([durable
-  runs](durable-runs.md)), and **Merge gate** what the gate decided ([merge grants](merge-grant.md)).
+- **The title** is the task's, with Runs and its project in the line above it, for an operator; a viewer reads the task's
+  short name. A run on no issue or pull request is titled with its id. **Run again** and **Open the task** stand beside it.
+- **What came out** leads: where the change stands, then its checks, its review and whether it merges, a line each, and the one
+  button that comes next. **Merge** opens the pull request on its forge: a person merges it there. A run that did not complete
+  says why, and what to do. While pi's transcript is kept, an operator also reads its last words here. **In full** opens
+  Outcome: what the run did to its branch, whether it was merged as the run left it, what followed the merge, and that it changed CI
+  or review files, from its [outcome record](outcomes.md) and the task's [work record](work.md). It says "not read yet" while a look is
+  still to come, "not known" or "could not be read" after it, and on a run nobody followed why there is none. A run that ended
+  well and left its branch as it was reads **It changed nothing**, and **Completed, no change** in every list of runs.
+- **How it looks**: the first two pictures the run kept. Where it kept none, its first three files stand here, as **What it kept**.
+- **What pi did**: each step its skill declares, with pi's note, how long it took, and a bar that shows when. A skill without steps
+  has the phases pi named, without times. **Transcript** opens under it, for as long as it is kept
+  ([The live transcript](#the-live-transcript)).
+- **What the review found**: a line for each of the first three findings, an operator's.
+- **What it took**: what it paid and, apart from that and never in one sum, what plans carried at list price; then its turns, dollars
+  and time against their limits. Turns and dollars have a mark at 70%, where the agent is warned. A viewer reads the time and the turns.
+
+**The rest of it** has a line for each other part this run has, with what stands in it now. A line opens its part under the page,
+and a link to a part does the same:
+
+- **Its automation**, and **Tool calls**: the calls and turns, the failed ones kept after the transcript is gone, and every phase.
+- **Every run on its task** and **The review**, as below.
+- **Related runs**: its parent and children, how deep it stands, refused children, replicas, forks and recoveries.
 - **What the agent could read**, an operator's: where the model key came from and, for each provider, whether the job held the key
   itself or a token for the [model relay](model-relay.md), with what the relay counted beside pi's own count; the variables of a secret bundle by name,
   each its value or, on OpenShell, a placeholder where the record tells, the name the automation's own secret took from the bundle; the automation's own secrets and
@@ -3242,23 +3247,28 @@ meanwhile turns into it by itself:
   The MCP servers its record holds are named, with those the job held an access token for
   ([Sign-in to a server](mcp.md#sign-in-to-a-server)). A record an earlier release wrote says what it does not tell.
   A run refused before its container started could read nothing: it says so, and offers no workspace, shell or chat.
-- **Kept files**, as [A run's artifacts](#a-runs-artifacts) says.
-- **Run again** and **Fork**, an operator's: start new work from this run ([Re-running a run](#re-running-a-run),
-  [Forking](#forking-a-retained-completed-issue-run)). **When these are not offered** says why one is missing. **Inbox** lists the
-  messages it was sent, for an hour.
-- **About this attempt**, at the side: the task, the attempt, what started it (the person who made the task, a roadmap's drive, a follow-up and
+- **What it loaded**, as [What a run loaded](#what-a-run-loaded) says.
+- **Limits it ran under**: turns, dollars and time, what the time limits stood on (idle, stall, a ceiling), the last step
+  and the last activity seen, and whether each 70% warning went out ([job limits](job-limits.md)).
+- **What it cost, in full**, from What it took: calls, tokens and cache for each model, where the credential came from, the token
+  split, the job's cap, and what the cost settled on. A floor is written with ≥.
+- **Model, machine and memory**, which opens About this attempt: the task, the attempt, what started it (the person who made the task, a roadmap's drive, a follow-up and
   what it went back for, an answer or a decision, a recovery, another run, its schedule by name, the console, pi-dispatch itself, or its
-  automation alone; the automation whose settings it ran with stands beside the others; "not recorded" where neither the record nor the run's id says), how long it took, turns, model and cost, and
-  folded under them:
-  - **Tokens and dollars**: calls, tokens and cache for each model, where the credential came from, the token split, the
-    job's cap with a line at 70%, where the agent is warned, and what the cost settled on. A floor is written with ≥.
-  - **Limits it ran under**: turns, dollars and time, what the time limits stood on (idle, stall, a ceiling), the last step
-    and the last activity seen, and whether each 70% warning went out ([job limits](job-limits.md)).
-  - **Memory and size**: the peak against the size given, memory pressure, swap and what the host offered.
-  - **Related runs**: its parent and children, how deep it stands, refused children, replicas, forks and recoveries.
-  - **Under the hood**: ids, host, times, exit code, session and plan, what each model role took and which were left out,
-    and the raw log.
-  - **What it loaded**, as [What a run loaded](#what-a-run-loaded) says.
+  automation alone; the automation whose settings it ran with stands beside the others; "not recorded" where neither the record nor the run's id says), how long it took, turns, model and cost. Folded
+  under them are the memory's peak against the size given, memory pressure, swap and what the host offered, and **Under the hood**: ids, host, times, exit
+  code, session and plan, what each model role took and which were left out, and the raw log.
+- **Its sandbox**, an operator's: open what the run left in a terminal, before you merge ([the sandbox
+  commands](#opening-a-sandbox)).
+- **Kept files**, as [A run's artifacts](#a-runs-artifacts) says, and **Merge gate**: what the gate decided ([merge grants](merge-grant.md)).
+- **Hosts it was refused**: each host the network proxy refused, with how often, and **Allow** where the console may change the list.
+- **What pi was told**: the messages it was sent and when it read each. **Its question**: what it asked and what came of that.
+- **Recovery**: whether the run was lost and continued ([durable runs](durable-runs.md)). **What happens next**, on a run that failed or was
+  refused: what stopped it, the cause, putting it right and running it again, with who moves each one on.
+- **Go on in your own terminal**: the `pi-dispatch chat` command that goes on with its session, or why there is none.
+- **Fork**, an operator's, beside Run again: both start new work from this run ([Re-running a run](#re-running-a-run),
+  [Forking](#forking-a-retained-completed-issue-run)). Where one is missing the line opens **When these are not offered**, which says why.
+
+A part this run does not have has no line, so nothing opens an empty one.
 
 A viewer's page has nothing of this attempt's tokens and how its cost is made up, its dollar and time limits, its memory, its transcript and
 failed tool calls, phase names and pi's notes, its chat, the secrets it could read, its sandbox and workspace, its session and plan,
@@ -3290,14 +3300,17 @@ the file a worker writes where `PI_CAPTURE_JOB_LOGS=1` is set there (off by defa
 
 ### The page of a run that still goes on
 
-A run that is in line, at work, waiting for a person, recovering, or was refused before it started has this page. One card
-at the top says which state it is in, in one sentence, with the button that moves it on where there is one. Everything on it
-updates by itself.
+A run that is in line, at work, waiting for a person, recovering, or was refused before it started has this page (issue #1713, the
+WorkRunLiveCalm card). Everything on it updates by itself. A run at work opens with the step it is on; in any other state one card
+at the top says which it is, in one sentence, with the button that moves it on where there is one.
 
-- **At work.** **Progress** leads: the skill's step or pi's phase, turns against the limit, the tool that runs now and the last
-  steps ([Run progress](#run-progress)). **Live** under it is the transcript ([The live transcript](#the-live-transcript)), an
-  operator's, and below it the chat with this run and its inbox. **Cancel** stands in the head, for an operator, with the
-  same checks as on Fleet.
+- **At work.** The step it is on leads, with its skill's steps in a row: done, now and to come, each done one with how long it took. A
+  skill without steps has the phases pi named. **What pi does now** under it is the transcript
+  ([The live transcript](#the-live-transcript)), an operator's, a line for each thing and growing at the end; **Hold** stops it from
+  moving. **Message pi** stands under it, and says whether this run takes messages. Beside them, for an operator, **Changed so
+  far** has the lines of the last file pi changed and how many lines it changed in all, read from the transcript; a long change is cut
+  there, so the count is then "at least". **What it uses** has the turns and the cost so far against their limits, its model, its
+  machine and its tool calls. **Cancel** stands in the head, for an operator, with the same checks as on Fleet.
 - **In line.** The card says why it waits, in the words the System page has ([In line](#in-line)): the lock it
   needs, a limit that is full, a pause, a model or a sign-in that is not there now. The one button is what takes it on where
   something does (Start now, or the page of the limit), and other ways stand beside it. A viewer reads where an operator
@@ -3332,13 +3345,17 @@ updates by itself.
 - **Cancelled before it started** says only that, and what ran: nothing.
 - **What happens next**, on a refused run's page, is as on [an ended one's](#the-page-of-an-ended-run).
 
-**About this attempt**, at the side, holds what is known while no record is written: its task, id, machine, model, when it
-started and how long it stood in line, and its limit. An operator also sees **Spent**, what the run has spent so far (#1603): "$0.42 of at
+**The rest of it** has a line for each other part, as on [an ended run's page](#the-page-of-an-ended-run): its task, its automation, every
+run on its task, what the agent could read, what pi was told and when it read it, and its sandbox. A line stands there only where the run has the part.
+**In full**, at the step, opens **Progress**: turns against the limit, the tool that runs now and the last steps ([Run progress](#run-progress)).
+
+**About this attempt**, behind its line, holds what is known while no record is written: its task, id, machine, model, when it
+started and how long it stood in line, and its limit. In **What it uses** an operator also sees what the run has spent so far (#1603): "$0.42 of at
 most $5.00 so far", with "at least" where not all of it is known, as for a call without a price that no plan paid: the run may then be booked at its full cap. It is renewed at most every ten seconds, after a call's
 answer, and it is for reading alone: the run settles from its own last line. A run on an older job image says it when it ends.
 What nobody knows until it ends says that, such as what started it. The rest of an attempt's facts are written when it ends.
 
-**Workspace**, an operator's, says that a shell can be opened once the run ends or while it waits for you, and what to do
+**Its sandbox**, an operator's, says that a shell can be opened once the run ends or while it waits for you, and what to do
 until then.
 
 A viewer sees the states, the steps, the counts and the times, and no word pi or a person wrote: no transcript, chat, phase name, note, cost or
@@ -3389,7 +3406,7 @@ marks the page, never as no work.
 ### The review
 
 On an automation with a review ([a review after the checks](triggers.md#a-review-after-the-checks), issue #1310), its own or its
-merge grant's, a run page has **The review** above This work, as the card draws it: the second agent's verdict on the head that run pushed, at which
+merge grant's, a run page has **The review** behind its line, as the card draws it: the second agent's verdict on the head that run pushed, at which
 head, when, its own run (a link to its page) and what it cost against its cap, and what it found, a key and one line each, at most
 10. The findings are an operator's: the worker scrubbed each line of secrets, and the page escapes it. A rejection says where its
 findings went: back to the job as a follow-up of the cause `review` ("round 1 of 3"), or, the same findings twice, to a person,
@@ -3602,18 +3619,17 @@ and send nothing ([artifacts](artifacts.md#on-the-console)). A resident's pages 
 
 ### A kept file inside the console
 
-A text file a run kept, and a resident's page, open at `/runs/kept` (issue #1192, laid out by #1360): the file's name as
-the title, with a way back to the run or the automation. Beside the file stand whose it is, the host that keeps it, its
-size, when an automation's page was updated, until when it is kept, whether it is pinned with **Pin** or **Unpin from
-Home**, **Download** for the bare file, and **Kept with it**: the first 8 other files of the same run or automation.
-An automation's files each say when they were updated, or when they left its folder and until when they are kept.
-Folded under those: how a page is drawn by the two settings below and which are on, and what the frame allows and who
-sees what. Under the file, **When the page asks** says what a button on the page may send, and **Around a kept page**
-names every state a kept page can be in. A file a request named ([artifacts](artifacts.md#a-file-a-request-shows)) is in
+A text file a run kept, and a resident's page, open at `/runs/kept` (issue #1192; calm since #1713, the WorkKeptPageCalm card): the
+file's name as the title, with a way back to Runs and Kept pages, **Download** for the bare file and **Pin**. The file has the
+most room, with one line under it that says what the frame allows. Beside it stand **About it**, which is who made it, the host that
+keeps it, its size, when it was kept or updated, until when it is kept and whether it is pinned, and **Kept with it**: the first
+8 other files of the same run or automation. An automation's files each say when they were updated, or when they left its
+folder and until when they are kept. **The rest of it** opens how a page is drawn by the two settings below and which are on, what the
+frame allows and who sees what; **What its buttons may ask**, which is what a button on the page may send; and **Every state it can be in**. A file a request named ([artifacts](artifacts.md#a-file-a-request-shows)) is in
 Kept with it for an operator alone.
 
 The file itself is drawn in a frame the console never draws into, from
-`/api/artifact/frame`, which takes `/api/artifact`'s own query and serves text alone. A strip above it says what the
+`/api/artifact/frame`, which takes `/api/artifact`'s own query and serves text alone. The line under it says what the
 frame allows on this console:
 
 - `PI_ARTIFACTS_RENDER_HTML` unset: an HTML page is shown as its text.
@@ -3637,12 +3653,12 @@ page, or open an action's own preview above the page, any action's but a setup o
 asked as its first line, Confirm is ready a second after it opens and takes a press once the pointer moved, the page is put away while the preview is open,
 one ask is open at a time, and the audit row of what
 you confirm says which page asked (`asked`, [The audit log](#the-audit-log)). A viewer, or an operator on a read-only
-console, sees what the page asked for and that nothing was sent. A message of any other shape is dropped and counted in
-the strip.
+console, sees what the page asked for and that nothing was sent. A message of any other shape is dropped, and The rest
+of it says how many were.
 
 | State | The page says | What to do |
 |---|---|---|
-| `kept` | The strip and the frame for text, the image drawn whole, or a line saying Download gives the file. | Nothing. |
+| `kept` | The frame for text with its line, the image drawn whole, or a line saying Download gives the file. | Nothing. |
 | `missing` | No longer kept: the host keeps no file of this name for that run or resident. | The file was never kept under that name, or a resident's retention removed it; open the run or the resident for what it keeps now. |
 | `expired` | No longer kept: the host removed the run's files after its retention. | Nothing brings them back; `PI_ARTIFACTS_RETENTION_DAYS` keeps the next run's longer. |
 | `elsewhere` | The host that keeps it is not running, did not answer, is busy, or runs an earlier version. | Reload once the host runs, or once it has sent its other files. |
@@ -3652,13 +3668,17 @@ the strip.
 
 ### Every kept page and file
 
-**Runs > Kept pages** (`/runs/kept-pages`, issue #1271) starts with what is [pinned on Home](#pinned), with who pinned each and **Unpin**. Under it stands what every host keeps, newest first, 50 to a page: the file
-and its kind, whose it is (a run or an always-on automation), the host, its size, when it was kept, until when, and
-**Open**, which draws that host's file as above. Nothing about the files is stored for it. This console reads its own host's store, and
+**Runs > Kept pages** (`/runs/kept-pages`, issue #1271; calm since #1713, the WorkKeptPagesCalm card) shows what every host keeps,
+newest first, 50 to a page. Each file has a small picture of itself, its name, whose it is, when it was kept and until when, and
+opens that host's file as above. An image shows itself. A page shows its first screen, drawn without its scripts, and a text its first
+lines; each is loaded only once it is in sight. All, Pages, Pictures and Files narrow the list, and so does a project. **As a table** has the
+same files with their kind, host and size. **Pinned on Home**, behind its line, lists what is [pinned](#pinned), with who pinned each and
+**Unpin**. Nothing about the files is stored for it. This console reads its own host's store, and
 asks every other running host for its list over the deployment's own Valkey, as it does for one file, each time the page is
 opened; reload to ask again.
 
-So a list can be short of a host, and it says so. **Where they are** has a line for each host:
+So a list can be short of a host, and then **Not in this list** stands under the files with that host's name. **Who sees what, and where
+they are**, behind its line in The rest of it, has a line for each host:
 
 | The line says | What to do |
 |---|---|
@@ -3788,26 +3808,36 @@ The `/dispatch` panel's live tail (`l`) reads the same transcript.
 
 ## Finding runs
 
-The runs page starts with its filters (issue #1360, the WorkRuns card), a plain form that works without JavaScript.
-First the search, which finds a run by any part of its target or its job id, ignoring case (`web#12`, `acme/api`,
-`gh-2f6a`). It takes letters, digits, spaces between words and `. _ : / # ! -`, and says so before it sends anything
-else. The [search in the top line](#the-search) opens a run by its whole id, and Tasks leads here with the same words. An
-address ending in `#q` opens the page with the cursor there. Then a chip per project (All, then the projects that ran in the last 24 hours, the busiest first), the outcome,
-and Apply. **More filters** folds the rest and says how many of them are on: a list for forge, reason, flow, trigger,
+The runs page opens with **The last 24 hours** as one bar (issue #1713, the WorkRunsCalm card): how many runs completed, ask you, failed,
+were refused and were cancelled, each part a link to those runs, with what they paid in dollars beside it. With a project chosen the
+counts are that project's. A count says "at least" when the console could not read every run of the day (a busy day past the
+newest 1,000 runs, or a host's history it could not read).
+
+**Every run** has a line for each: a mark for what became of it, its project and task, what it did in short, how long it took, what it
+cost, and when it ended. The runs at work stand first, six at most, with a line to the others on Jobs. A run that did not complete has
+its reason under its task, in plain words. A viewer's line says how it ended, and the reason is in the table and on the run's page. All, Ask you, Failed and Refused narrow the list, and so does a project (All projects, then the
+projects that ran in the last 24 hours, the busiest first). The list has the first 10 that ended; the line under it opens
+**Every attempt**, the table with every column and 50 runs to a page. The counts are of the runs that ended in the last 24 hours; the list goes back through the
+whole history.
+
+**More filters** opens a plain form that works without JavaScript. First the search, which finds a run by any part
+of its target or its job id, ignoring case (`web#12`, `acme/api`, `gh-2f6a`). It takes letters, digits, spaces between words and
+`. _ : / # ! -`, and says so before it sends anything else. The [search in the top line](#the-search) opens a run by its whole id,
+and Tasks leads here with the same words. An address ending in `#q` opens the page with the cursor there. Then the project, the
+outcome and Apply. **More filters** in the form folds the rest and says how many of them are on: a list for forge, reason, flow, trigger,
 host, venue and model, and the repository as text (the outcome and forge lists name every value, the others the values
 the last 24 hours' runs carry, and each keeps the one you chose). With JavaScript the address Apply opens names only the
 filters you set (`/runs?outcome=failed`); without it every field is sent, and an empty one means no filter. The filters
-you applied show under the form as chips, each with a link that removes it, and Clear filters removes them all.
+you applied show as chips, each with a link that removes it, and Clear filters removes them all.
 
-Over the list, the last 24 hours: how many runs completed, were refused, failed, are awaiting input, are awaiting
-approval and were cancelled, each number a link to those runs, and what they settled in dollars. With a project chosen
-the counts are that project's. A count says "at least" when the console could not read every run of the day (a busy day
-past the newest 1,000 runs, or a host's history it could not read). **All**, **Awaiting input** and **Failed** are the
-same list filtered, the other filters kept, and **Only problems** lists every run the page does not call completed: the
+**Only problems**, over the table, lists every run the page does not call completed: the
 refused, failed and cancelled runs, the runs awaiting input (which wait on you, though their record says completed) and
 any outcome this console does not know. It also lists a completed run that lacked its flow or an extension, whose record
-still says completed, so `outcome=completed` finds it too ([What a run loaded](#what-a-run-loaded)). The counts are of
-the runs that ended in the last 24 hours; the list below them goes back through the whole history.
+still says completed, so `outcome=completed` finds it too ([What a run loaded](#what-a-run-loaded)).
+
+**The rest of it** leads to [Outcomes](#outcomes), what runs keep asking ([Zero touch](#zero-touch)), the
+[timeline](#the-run-timeline), [Kept pages](#every-kept-page-and-file), [Sandboxes](#opening-a-sandbox) and goals over several
+repositories, each with its count where this page already reads it.
 
 The same filters can be written in the query string. Each one is matched exactly, except `q`:
 
@@ -4367,7 +4397,7 @@ names Models' Cooling down card.
 
 ### Steering a running job
 
-An operator sends a message to a running job from the **Message pi** card on its page, once its automation has `steer`
+An operator sends a message to a running job from **Message pi** on its page, under what pi does now, once its automation has `steer`
 ([steering.md](steering.md)):
 
 1. Choose **Steer**, which pi reads after its current tool calls, or **Follow up**, which it reads when it would otherwise
@@ -4381,7 +4411,7 @@ text, one above 8 KiB, and a Confirm after the run finished. Nothing is sent the
 says why in the form's place: its automation takes none, it has not started its loop, its inbox has closed, its venue
 cannot deliver, or its inbox is full. Where the inbox could not be read, it says that it cannot tell.
 
-**Inbox**, under it, lists every message of the run for both roles: whether it is a steer or a follow-up, where it came
+**Inbox**, behind **What pi was told** in The rest of it, lists every message of the run for both roles: whether it is a steer or a follow-up, where it came
 from, its size, when it was sent, the start of its id and its state. It never shows a message's text. An operator also sees who
 sent it, by the name of their token or, for a comment, the person's user number on the forge, and when pi read it (#1603). Two meters show how
 full the inbox is, 16 messages and 64 KB, and a withdrawn message still counts. **Late** means that the run ended before pi
@@ -4410,7 +4440,7 @@ What a person can say to a run depends on where it stands. The console and `pi-d
 - **Its question was answered.** **Its question** says how often it was asked, its state, and for a set of questions
   whether each one stands in the answer. While the run that takes the answer waits in line, it says who answered and offers
   **Withdraw**.
-- **It ended.** **What pi did** has **Go on in your own terminal**: the command `pi-dispatch chat <job id>`, to run on the
+- **It ended.** The rest of it has **Go on in your own terminal**: the command `pi-dispatch chat <job id>`, to run on the
   host that keeps the sessions. It opens the run's conversation in your own pi, as a fork. Where no session was kept, or
   the record cannot name it (a pull request's), it says why: a task on a folder never keeps one, so there you run it again or answer
   it. Where a later run continued the session, it links that run and
@@ -4454,19 +4484,21 @@ Two limits, so that you can judge them. A package has no lockfile, so its depend
 The **Sandboxes** tab under Runs (`/runs/sandboxes`) is for operators only. Viewers cannot open the tab, its event stream
 or the opener configuration export. Private inventory and shell registrations do not join `/api/state`. It has:
 
-- **Kept workspaces**: what every host still keeps, with whose it is, its host and venue, and until when. Each has **Open in
-  Terminal**, **Attach in Terminal** where a shell is open on it, or **Preview pin** where its window has passed. A list that
-  is old, cannot be read or is cut short is said by host, and "none" is said only where every list was read whole.
-- **One workspace**, when you click its name: its run and that run's task, its image, network and deadline, what is in the
+- **Open now**: a line for each shell, with who opened it, on which host and when, who drives and watches it in the browser, **Attach** and
+  **End**.
+- **Kept**: a line for each workspace a host still keeps, with whose it is, its host and until when. Each has **Open in
+  Terminal**, or **Pin it** where its window has passed. A list that is old, cannot be read or is cut short is said by host, and
+  "none" is said only where every list was read whole.
+- **Waiting for your answer**: every [sandbox that waits](questions.md#a-sandbox-that-waits), over all hosts, the one that closes first on
+  top. A line opens its task. You cannot open a shell in one: answer it on its task, or on its run's page.
+- **A fresh one**: a clone prepared from nothing, below.
+- **One workspace**, which stands alone on the page once you click its name, until **Close**: its run and that run's task, its image, network and deadline, what is in the
   shell, Pin, the command to copy, and **Publish a port**. Two hosts can keep a workspace of one id (a run tried again on
   another host): an address that names only the id opens neither and asks which host you mean.
-- **A fresh one, without an attempt**: a clone prepared from nothing, below.
-- **Open now**: who opened each shell, on which host and when, who drives and watches it in the browser, Attach, and End.
-- **Waiting for an answer**: every [sandbox that waits](questions.md#a-sandbox-that-waits), over all hosts, the one that closes first on
-  top. Each says its task, its host, the memory it keeps, the lock it holds and how long it waits yet, with **Keep a day longer** and
-  **Free it now**. You cannot open a shell in one: answer it on its task, or on its run's page. What could not be read is said, and so is
-  how many were not looked at where more than 50 questions are open.
-- **How it opens**: the opener with its install, how each host is reached, and the browser gateway.
+- **The rest of it**, each line with its part behind it: every kept workspace with its venue; the shells with their
+  commands to copy; the sandboxes that wait, each with its host, the memory it keeps, the lock it holds and how long it waits yet, with
+  **Keep a day longer** and **Free it now**, and how many were not looked at where more than 50 questions are open; and **How it opens**: the
+  opener with its install, how each host is reached, and the browser gateway.
 
 **What is in the shell** says what pi can load there. A shell has no overlay, so
 pi started there loads only the workspace's own `.pi/`, whatever the run loaded. The line says that first, then what the
@@ -4559,8 +4591,8 @@ with a repository-scoped credential, drops it and keeps an `sb-` workspace. No c
 are spent and no run slot is taken. The request page reports pending, preparing, ready, refused, failed or unknown;
 refresh an unknown result before trying again. Open a ready workspace from your terminal.
 
-**Preview pin** binds the workspace's manifest generation and current deadline, then requests that host's configured
-pin window. A replacement workspace is refused. **Preview End**, then **End this shell**, binds the exact registered
+**Pin it** previews the pin, which binds the workspace's manifest generation and current deadline, then requests that host's configured
+pin window. A replacement workspace is refused. **End**, then **End this shell**, binds the exact registered
 container and shell nonce; the terminal process closes it and acknowledges. The workspace remains kept. A missing
 acknowledgement is explicitly ambiguous and asks you to refresh before retrying. The short shell registration expires
 if its terminal stops answering; expiry alone does not prove the container stopped. Runtime-read failures and kept-network/cleanup failures appear as actionable host inspection notices, with an explicit warning if those notices could not be read. The console neither asks Docker for its list nor observes what is typed.
@@ -6507,25 +6539,39 @@ person has Decide now, and not on a read-only console.
 
 ## Outcomes
 
-Runs has a second tab, **Outcomes** (issue #1308, the WorkOutcomes card): what the runs of the last 7, 30 or 90 days delivered.
-It draws what pi-dispatch [wrote down about each run](outcomes.md), and changes nothing. Its panels, in order:
+Runs has a second tab, **Outcomes** (issue #1308; calm since #1713, the WorkOutcomesCalm card): what became of the work of the last 7,
+30 or 90 days, whether it gets better, and what to change. It draws what pi-dispatch [wrote down about each run](outcomes.md), and
+changes nothing. In sight, in order:
 
-- **What the runs delivered**: pull requests; merged, with those closed and open beside it; merge share, first pass and time to
-  merge; what one merged pull request cost, every run on it counted, and what plans carried for it at list price, never in one
-  sum; merged with no touch; completed with no change; and, of the merged ones, reverted, checks failed after the merge and
-  stable. Each share says how many it is of. A number is a link to the runs behind it.
-- **What these numbers miss**: runs on a forge nobody follows yet (GitLab, Azure DevOps), left out of every number and share;
+- **What became of it**, as one drawing. The first row is every pull request of these days, the second how they stand (merged, open,
+  closed), and the third stands under the merged ones: held for 7 days, still watched, reverted, checks failed after the merge. A
+  width is a count, and each part leads to its runs. A part too narrow for its word is named under the drawing. Six numbers
+  follow: first time right, without you, time to merge, paid for each merged one, on plans for each at list price, and runs that changed
+  nothing. Each share says how many it is of, and what was paid is never in one sum with list price. Under 10 pull requests there
+  are counts and no percentage.
+- **What to change**, only where there is something: at most three lines, each with one button. A folder in which pull requests of one
+  automation went wrong twice or more, with the change that leaves it to a person ([what it learned](outcomes.md#what-it-learned)); an
+  automation that makes work for itself; and runs that are in no number.
+- **Does it get better?**: first time right, without you and paid for each, by week over the last 8 weeks, with now and then in words. A
+  line needs 3 whole weeks, and a week with no merge is a gap and not a zero. How far back it goes depends on how long runs are kept
+  (`PI_LOG_RETENTION_DAYS`, 30 by default).
+- **What it was for**: the finished tasks of the last weeks by kind, and what each product task cost, in paid dollars and apart from
+  that at list price. **The week** opens one project's week in full, with **Earlier**, **Last week** and **This week**
+  ([what a week came to](outcomes.md#what-a-week-came-to)).
+- **Where it goes well**: a line for each project, repository, automation, skill, model or forge: its merged, open and closed as a bar,
+  first time right, time to merge and paid for each. A name narrows the whole page to it, and stands as a chip that takes it off again. Runs
+  whose own record is gone are "not recorded", a line with no link.
+- **The runs behind it**: the newest four, each with what became of its work.
+
+And behind a line:
+
+- **All** has the runs, 25 a page: the task, the run and how it ended, its pull request and how that ended, the checks at
+  its head, the review, what followed the merge, and what it was paid. A part of the drawing and a number open the same table with their runs alone.
+- **Every number** has the numbers with their counts and the split as a table.
+- **What the numbers miss**: runs on a forge nobody follows yet (GitLab, Azure DevOps), left out of every number and share;
   runs nobody followed and since when; runs whose own record is gone; records that were trimmed, lost or written by a newer
   release; a machine whose `PI_OUTCOMES` is 0. While something may be missing a count reads "≥", and a zero reads "not known".
-- **Split** by project, repository, automation, skill, model or forge. A name narrows the whole page to it, and stands as a
-  chip that takes it off again. Runs whose own record is gone are "not recorded", a row with no link.
-- **The runs behind them**, 25 a page: the task, the run and how it ended, its pull request and how that ended, the checks at
-  its head, the review, what followed the merge, and what it was paid.
-- **The week**: one project's product tasks, what each one cost in paid dollars and in plan use, the last four weeks as bars, and at most two things to
-  change ([what a week came to](outcomes.md#what-a-week-came-to)). **Earlier**, **Last week** and **This week** choose the week. Where the
-  page is not narrowed to a project, a chip chooses whose week it is.
-- **What it learned**: a folder in which pull requests of one automation went wrong twice or more, and the change that leaves it to a person
-  ([what it learned](outcomes.md#what-it-learned)). An operator's: a viewer reads that it is there, without a name.
+- **What it learned**, an operator's (a viewer reads that it is there, without a name), and **The words**, which says what each word means.
 
 Records that could not be read, following that has not started, following that is switched off, and nothing in these days are
 four sentences of their own, with no number under them. Where a machine's setting is off, an operator on a writable console
@@ -6535,27 +6581,36 @@ number is the same there.
 
 ## Zero touch
 
-Runs has a third tab, **Zero touch** (issue #1360, the WorkZeroTouch card): how often a run needed a person over 7, 30 or 90
-days, against a goal of 5%, and what would lower it. Its panels, in order:
+Runs has a third tab, **Zero touch** (issue #1360; calm since #1713, the WorkZeroTouchCalm card): what runs keep asking, how often a run
+needed a person over 7, 30 or 90 days against a goal of 5%, and whether the last fix helped. In sight, in order:
 
-- **The numbers**: touches per 10 attempts with the change against the interval before, a line week by week over the goal and a
-  word (Under goal below 5%, High from 30%, Above goal between); attempts with no person; questions; approvals; the zero-touch
+- **The question they keep asking**, for operators: the group of similar questions with the most runs and, where pi
+  [drafted a fix](zero-touch.md#let-pi-draft-the-fix), the line it wrote for the instructions with what that did on kept runs. **Add to instructions** opens
+  the exact change to the triggers file; **Edit first** and **Try on kept runs**, which holds
+  [a command to copy](zero-touch.md#try-it-on-kept-runs), stand beside it. The page never quotes a question.
+- **How often a run needed a person**: the share with the interval before it, week by week over the goal's line.
+- **Did the last fixes help?**: how often each of the newest fixes was asked before and after, over equal spans, with **Undo** of the
+  last one.
+- **By project** and **Why they needed one**: a bar each, the longest first. A project narrows the page to it, and a cause
+  opens what counts as one and what lowers it.
+
+And behind a line:
+
+- **Every number**: touches per 10 attempts with the change, and a word (Under goal below 5%, High from 30%, Above goal between);
+  attempts with no person; questions; approvals; the zero-touch
   streak and whose it is, where 30 days make a zero-touch project; the hours runs waited for a person, the median and what waits
   now; and what was answered from a draft. A window covered in part says from when, and why.
-- **A question runs keep asking**, for operators: each group of similar questions with its runs, **Name this group**, and **Add
-  to instructions**, whose preview is the exact change to the triggers file. A fixed group stays, with "none since" where no
-  question came back. **Preview grouping job** starts the small paid job that groups a question. The page never quotes one.
-  **Draft a fix** has pi write the sentence, as a paid job you confirm ([how](zero-touch.md#let-pi-draft-the-fix)). A ready one shows with why, the room left and what it
-  was tried on, and with **Add to instructions**, **Edit first** and **Try on kept runs**, which holds
-  [a command to copy](zero-touch.md#try-it-on-kept-runs). **Questions and drafts** sets what is kept, which model groups and drafts, and what each may cost.
-- **By project**: a meter with the goal's tick, the change against the interval before, the days since the last touch and the
+- **Every question runs keep asking**: each group with its runs, **Name this group**, its draft and **Add
+  to instructions**. A fixed group stays, with "none since" where no question came back. **Group it** starts the small paid job that groups a
+  question, and **Draft a fix** has pi write the sentence, as a paid job you confirm. **Questions and drafts** sets what is kept, which model groups and drafts, and what each may cost.
+- **Every project**: a meter with the goal's tick, the change against the interval before, the days since the last touch and the
   most common cause. A project opens to its repositories and folders, and **Open as runs** lists the touched runs.
-- **Fixes and how they do**: each fix with its count before and after over equal spans, [a word for how it does](zero-touch.md#see-whether-a-fix-helps), and **Undo**.
+- **Every fix**, each with [a word for how it does](zero-touch.md#see-whether-a-fix-helps), and **Undo**.
 - **What counts as a touch**: the six causes as one bar for every project, each with its count and a link to its fix, and by
   project in a fold, with each project's counts in words under its bar.
 
 A viewer reads the numbers, projects, causes and fixes, with no question groups, no person and no instruction text, and no
-Sandboxes tab. Until tracking has started, or when the report could not be read, only the first panel stands, and says so. All
+Sandboxes tab. Until tracking has started, or when the report could not be read, one panel stands, and says so. All
 writes are for operators, and grouping and drafting are capped jobs a person confirms, not a page-load model call. Read
 [Zero touch](zero-touch.md) for counting rules, opt-in private capture, retention, source-linked fixes and settling
 incomplete accounting.
@@ -6574,8 +6629,8 @@ and when its record ends.
 Opening the Zero touch page, or the touched runs list, writes nothing (2026-11-25, #1076). When an earlier write left
 accounting unfinished on this host (an action that ran and whose touch was not recorded, or a fix whose change landed
 and whose completion was lost), the page says how many wait. Where that is all that keeps the touch rate from being
-counted, the rate card alone says so: "Zero touch is waiting for 2 actions to be settled". An operator on a writable
-console settles them with **Preview settling**, then the preview's button: the preview lists what it records, and the press
+counted, the rate's panel alone says so: "Zero touch is waiting for 2 actions to be settled". An operator on a writable
+console settles them with **Settle them**, then the preview's button: the preview lists what it records, and the press
 records each once and never runs an action again. Settling twice records nothing twice, and the worker's daily sweep
 also records unfinished touches on a host that shares the logs folder. A viewer, and an operator on a read-only
 console, see who can settle. An action interrupted before it said whether it ran stays unknown: a settle cannot prove

@@ -1,6 +1,6 @@
 /**
  * What a run was told of its project and what it proposed for it (issues #1317, #1328), for What it loaded on an ended run's page (the
- * WorkRun card's `p-wr-props`). Each row is counts and closed words of the run's record (`knowledge`, `notes`, `viewProposal`): a note's or
+ * WorkRunCalm card's `p-wr-props`). Each row is counts and closed words of the run's record (`knowledge`, `notes`, `viewProposal`): a note's or
  * a view's own words are on the project's pages, for an operator, and never here.
  */
 import { KNOWLEDGE_SKIPPED, NOTES_WHY } from "@edgehero/pi-dispatch/knowledge-record";

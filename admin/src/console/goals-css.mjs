@@ -79,7 +79,7 @@ export const ROADMAP_CSS = `
 .wf-cols--even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .rg-two > .wf-stack > section, .rg-two > .wf-stack > section > .wf-card { height: 100%; box-sizing: border-box; align-content: start; }
 .rg-two:has(> .wf-stack > section:empty) { grid-template-columns: minmax(0, 1fr); } .rg-two > .wf-stack:has(> section:empty) { display: none; }
-.rg-part { display: contents; } .rg-part > section:not(:target):not(:has(:target)) { display: none; } .rg-part > section { scroll-margin-top: 12px; }
+.rg-part { display: contents; } .rg-part > section:not(:target):not(:has(:target)):not([data-part-open]) { display: none; } .rg-part > section { scroll-margin-top: 12px; }
  .ways span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .ways .ic { flex: none; margin-top: 1px; color: var(--ink-muted); }
 .rg-g > a:hover b, .rg-h a:hover, a.rg-i:hover > span { text-decoration: underline; text-underline-offset: 3px; }
   .gl-m--line { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--tone-ink); }

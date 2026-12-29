@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "4af84c0c11470f0bd68d0257c26b5f70ab0a4d6626a3c3131c26b65593ce3369";
+export const PULSE_CSS_SHA256 = "3af76bb1c69cbca862420697b766271f8034341d718b2c3170eeed34f4f6b601";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1921,14 +1921,14 @@ input.cst-n { width: 76px; }
 .projseg a[aria-current="page"] b { color: var(--on-primary); opacity: .75; }
 /* find a run: the filter row on the page's ground, its other filters in a fold, what is applied under it */
 .wr { min-width: 0; }  /* a row of projects scrolls inside itself and widens nothing */
-#p-wrs-list .wf-card__end { min-width: 0; max-width: 100%; }
-#p-wrs-list .wf-card__end .seg { min-width: 0; overflow-x: auto; scrollbar-width: none; }  /* four choices on a phone scroll in their pill */
-#p-wo-by .wf-card__end { min-width: 0; max-width: 100%; }
-#p-wo-by .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
+#p-wrsn-all .wf-card__end { min-width: 0; max-width: 100%; }
+#p-wrsn-all .wf-card__end .seg { min-width: 0; overflow-x: auto; scrollbar-width: none; }  /* four choices on a phone scroll in their pill */
+#p-woc-table .wf-card__end { min-width: 0; max-width: 100%; }
+#p-woc-table .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 /* Its list: a long repository breaks in its own cell, and a short run id stands on one line. */
-#p-wo-by th, #p-wse-notify th { white-space: normal; }
-#p-wo-list td:nth-child(2) { min-width: 160px; overflow-wrap: anywhere; }
-#p-wo-list td:nth-child(3) { min-width: 92px; }
+#p-woc-table th, #p-wse-notify th { white-space: normal; }
+#p-woc-list td:nth-child(2) { min-width: 160px; overflow-wrap: anywhere; }
+#p-woc-list td:nth-child(3) { min-width: 92px; }
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .wr-find > .search { flex: 1 1 260px; }
 .wr-find > .search:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }  /* the field in it draws no ring of its own */

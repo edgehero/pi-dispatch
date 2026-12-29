@@ -1,5 +1,5 @@
 /**
- * What a person can do to a run (issue #1360, the WorkRunActions card), on the run page as it is drawn: while it runs, once it
+ * What a person can do to a run (issue #1360, the WorkRunCalm card), on the run page as it is drawn: while it runs, once it
  * ended, and each reason something is not offered. An ended run is loaded by the page's own reads (`run-ended-goldens.mjs`), and
  * what the queue, the triggers file and the session store say of it stands in the data as the real readers answer it.
  */

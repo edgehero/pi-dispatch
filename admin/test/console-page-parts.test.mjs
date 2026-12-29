@@ -365,13 +365,13 @@ const LONG_SUBS = [
   [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoalTasksCalm card's words beside Close plan: what it does not undo"],
   // Issue #1363: the WorkTimeline card's own line under its legend.
   [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimeline card's words under its legend: what an amber arrow and a list's band are"],
-  // Issue #1310: the WorkRun card's own line under The review.
-  [/^A second agent read the change, with no token and nothing it can write to\. /, "the WorkRun card's words under The review: what the reviewer could touch, who reads its words, and that none of it is on the pull request"],
+  // Issue #1310: the WorkRunCalm card's own line under The review.
+  [/^A second agent read the change, with no token and nothing it can write to\. /, "the WorkRunCalm card's words under The review: what the reviewer could touch, who reads its words, and that none of it is on the pull request"],
   // Issue #1361: the WorkModels card's own lines under its two tables.
   [/^A run draws its model once, when it starts, by these shares among the models that can run then\. /, "the WorkModels card's words under the pools: when a model is drawn, and what a full plan never does"],
   [/^A pull request counts for the model that opened it, with every run on it, in the cost too\. /, "the WorkModels card's words under the comparison: what each number counts, without which it misleads"],
   [/^Not authorized for paid overage: its calls bill nothing, /, "what a plan's calls count against without a paid credit, in the fold of that plan: Connections says it in the same words"],
-  // Issue #1360: the WorkRunActions card's parts.
+  // Issue #1360: the WorkRunCalm card's parts.
   [/^The run is not accepting messages: /, "a refusal's sentence"],
   // Issue #1315: a grant with classes needs version 25 of the triggers file, on the WorkMerging card's pages.
   [/ reads? this file only below version \d+, so /, "which machines hold the file's jobs until they are upgraded, by name"],
@@ -423,7 +423,7 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-wo-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows", "p-wah-runs"],
+  tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows", "p-wah-runs"],
   li: ["p-wecc-never", "p-wfc-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;

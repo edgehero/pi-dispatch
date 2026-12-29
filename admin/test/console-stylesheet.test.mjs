@@ -60,14 +60,14 @@ test("no class sets again what one of its kinds before it set: the kind would lo
 });
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "4af84c0c11470f0bd68d0257c26b5f70ab0a4d6626a3c3131c26b65593ce3369", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "3af76bb1c69cbca862420697b766271f8034341d718b2c3170eeed34f4f6b601", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
 });
 
 /** Classes a page draws that no rule names: a test, the script or a colour of its parent's reads each. One that gains a rule comes off. */
-const NO_RULE = new Set("as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done transcript undo up-look vwc__strip wl__do wt--ven".split(" "));
+const NO_RULE = new Set("fr-t--n fr-t--u sp__s--done as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done transcript undo up-look vwc__strip wl__do wt--ven".split(" "));
 test("every class a recorded page draws has a rule in the stylesheet, so a join or a clean-up that drops a block of them shows (#1366)", () => {
   const GOLDENS = new URL("./fixtures/console/", import.meta.url);
   const ruled = new Set([...[CONSOLE_CSS, ...Object.values(PAGE_CSS)].join("\n").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
@@ -127,17 +127,14 @@ test("the shell and configuration declarations hold no colour literal: every col
 
 test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR 3: the overview), each served only under its own body", () => {
   assert.ok(Object.isFrozen(PAGE_CSS));
-  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "secrets", "devices", "updates", "settings-defaults", "overview", "system", "fleet", "jobs", "locks", "venues", "network", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal", "automation-map", "trigger-check", "watch", "watch-board", "dispatchers", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories", "council"]);
+  assert.deepEqual(Object.keys(PAGE_CSS), ["models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "secrets", "devices", "updates", "settings-defaults", "overview", "system", "fleet", "jobs", "locks", "venues", "network", "runs", "kept-pages", "artifact", "sandboxes", "zero-touch", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "goal", "automation-map", "trigger-check", "watch", "watch-board", "dispatchers", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories", "council"]);
   for (const name of ["host", "host-settings", "host-retire", "host-add", "upgrade"]) assert.equal(Object.hasOwn(PAGE_CSS, name), false, "a machine's pages and those that change the fleet (issue #1361) are drawn with the bundle's rules alone");
-  assert.equal(Object.hasOwn(PAGE_CSS, "runs"), false, "Runs (issue #1360, the WorkRuns card) is drawn with the bundle's rules alone");
-  assert.equal(Object.hasOwn(PAGE_CSS, "artifact"), false, "and so is a kept page (issue #1360, the WorkKeptPage card)");
   for (const page of ["insights", "insights-budget-split", "insights-capacity", "insights-breakdown"]) assert.equal(Object.hasOwn(PAGE_CSS, page), false, `${page} (issue #1361) is drawn with the bundle's rules alone`);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   // Issue #1709: a project's Settings, each section of it and a council's run share one set of rules.
   for (const page of PROJECT_SETTINGS_PAGES) assert.equal(PAGE_CSS[page], PAGE_CSS.project, `${page} is drawn with the rules of Settings`);
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
   assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkLists card) is drawn with the bundle's rules alone, its drag's included");
-  assert.equal(Object.hasOwn(PAGE_CSS, "zero-touch"), false, "Runs > Zero touch (issue #1360, the WorkZeroTouch card) too");
   assert.equal(Object.hasOwn(PAGE_CSS, "chat"), false, "the Assistant (issue #1364) is drawn with the bundle's rules alone, on its page and beside every other");
   assert.ok(PAGE_CSS.models.includes(PAGE_CSS["task-new"]) && PAGE_CSS["task-new"].includes(".mx__b "), "New task draws a pool's mix with the rules of the pools (#1707)");
   assert.equal(PAGE_CSS["answer-rules"], ANSWERER_CSS);
@@ -147,7 +144,7 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   const served = pageCss();
   assert.ok(CONSOLE_CSS.includes(shellMedia(served)));
   // One page's rules carry its own attribute; pages with the same rules share one copy, confined to those pages alone.
-  const PAGE = /^\[data-page="(?:models|model-pool|task-new|automation-map|trigger-check|watch|watch-board|dispatchers|trigger|outcomes|project|project-(?:council|answers|health|money|kinds|secrets|repositories)|council|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|secrets|devices|updates|settings-defaults|overview|system|fleet|jobs|locks|venues|network|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\]$/;
+  const PAGE = /^\[data-page="(?:models|model-pool|task-new|automation-map|trigger-check|watch|watch-board|dispatchers|trigger|outcomes|project|project-(?:council|answers|health|money|kinds|secrets|repositories)|council|project-home|project-progress|projects|project-roadmap|task|projects-timeline|projects-lists|trigger-history|trigger-edit|sandbox-gateway|setup|login|login-code|error|audit|secrets|devices|updates|settings-defaults|overview|system|fleet|jobs|locks|venues|network|runs|kept-pages|artifact|sandboxes|zero-touch|timeline|run|runs|artifact|chat|starters|starter|parked|answer-rules|fleet|residents|resident|host|venue|goals|goal)"\]$/;
   for (const sel of selectorsOf(served)) {
     const pages = /^body(?:(\[[^\]]+\])|:is\(([^()]+)\))(?:$|[ >])/.exec(sel);
     assert.ok(pages !== null && (pages[1] ? [pages[1]] : pages[2].split(",")).every((one) => PAGE.test(one)), sel);

@@ -203,7 +203,7 @@ test("the trigger tools take a whole number or the word for maxTurns, refuse 0 a
   }
 });
 
-// ---- issue #1359 row 5: what still stops a run, said where No limit shows (the WorkAutomationEdit, WorkConfirmCalm and WorkRun cards) ----
+// ---- issue #1359 row 5: what still stops a run, said where No limit shows (the WorkAutomationEdit, WorkConfirmCalm and WorkRunCalm cards) ----
 
 test("what still stops a run is listed from the deployment's facts, and a fact not read is said as not known, never as none", async () => {
   const { noLimitFacts, noLimitStopItems, noLimitConfirmLines } = await import("../src/no-limit-words.mjs");

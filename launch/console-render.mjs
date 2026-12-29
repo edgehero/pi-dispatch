@@ -86,9 +86,10 @@ export function servePages({ docs, css, script, applyHeaders, frames }) {
 
 /** What to capture on the loaded page: one element's box, the top `height` px, or the whole page. */
 async function clipOf(page, shot) {
-	if (shot.selector) {
-		const box = await page.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(shot.selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height }; })()`);
-		if (!box || !box.width || !box.height) throw new Error(`${shot.file}: ${shot.selector} is not on ${shot.key}, or draws nothing`);
+	const selector = shot.part ? `#${shot.part}` : shot.selector;
+	if (selector) {
+		const box = await page.evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height }; })()`);
+		if (!box || !box.width || !box.height) throw new Error(`${shot.file}: ${selector} is not on ${shot.key}, or draws nothing`);
 		return { ...box, scale: 1 };
 	}
 	const { cssContentSize } = await page.t.send("Page.getLayoutMetrics");
@@ -121,7 +122,7 @@ export async function renderConsole({ chrome, shots, out, work, children, Refusa
 				const page = await widthCheck.openPage({
 					browser,
 					key: shot.file,
-					url: `${server.origin}${widthCheck.goldenUrl(doc)}`,
+					url: `${server.origin}${widthCheck.goldenUrl(doc)}${shot.part ? `#${shot.part}` : ""}`,
 					metrics: { width: shot.width, height: 900, deviceScaleFactor: shot.scale ?? (shot.width <= PHONE_MAX ? 2 : 1), mobile: shot.width <= PHONE_MAX },
 					emulated: shot.theme,
 					clockMs,

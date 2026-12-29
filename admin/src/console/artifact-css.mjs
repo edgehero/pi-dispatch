@@ -1,6 +1,6 @@
 /**
  * Issue #1192: a file's pin beside it on a run's page and a resident's. The page that shows a kept file (`/runs/kept`) is
- * the WorkKeptPage card's since issue #1360, whose rules are bundle.css's.
+ * the WorkKeptPageCalm card's since issue #1360, whose rules are bundle.css's.
  */
 
 /** Pinned and Pin beside a file on a run's page and a resident's (issue #1192). */

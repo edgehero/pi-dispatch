@@ -42,15 +42,15 @@ test("native opener, authenticated driver and watcher are distinct, with exact l
 });
 
 test("a browser chooser for a host with no enabled gateway says so, rather than drawing an empty list", async () => {
-  const { sandboxOpen } = await import("../src/console/panels/sandboxes.mjs");
+  const { sandboxNow } = await import("../src/console/panels/sandboxes.mjs");
   const query = parsePageQuery("sandboxes", "gatewaySelect=1&host=mini1").query;
   const shell = { host: "mini1", id: "gh-9575", containerId: "c".repeat(64), nonce: "n".repeat(32), by: "ops", since: 1 };
   const view = browserGateways => ({ role: "operator", name: "ops", query, data: { browserGateways, sandboxes: { sessions: [shell] } } });
-  const refused = String(sandboxOpen(view({ enabledHosts: ["build3"], sessions: [] })));
+  const refused = String(sandboxNow(view({ enabledHosts: ["build3"], sessions: [] })));
   assert.match(refused, /role="status"[^>]*>The browser gateway is not enabled for mini1/);
   assert.doesNotMatch(refused, /Choose an already-open shell/);
   assert.doesNotMatch(refused, /sandbox-browser/);
-  assert.match(String(sandboxOpen(view({ enabledHosts: ["mini1"], sessions: [shell] }))), /Choose an already-open shell on mini1/);
+  assert.match(String(sandboxNow(view({ enabledHosts: ["mini1"], sessions: [shell] }))), /Choose an already-open shell on mini1/);
 });
 
 test("viewer has no workspace facts; read-only workspace offers selectable commands only", () => {
@@ -68,15 +68,16 @@ test("a read-only console offers neither Steer nor Prepare; a writable one offer
   }
 });
 
-test("complete run layout keeps Workspace and Actions in the main column with the attempt's facts beside them", async () => {
+test("the run's Workspace, Actions and facts stand behind their lines, each line there while its part is; a parked answer leads the page (issue #1713)", async () => {
   const document = parseDocument(await WORKSPACE_DRAW["run-workspace-open.operator"]());
-  const main = document.querySelector(".run-main"), side = document.querySelector(".run-side");
-  assert.ok(main.querySelector("#p-workspace")); assert.ok(main.querySelector("#p-actions"));
-  assert.equal(main.querySelector("#p-wr-props"), null); assert.ok(side.querySelector("#p-wr-props")); assert.ok(side.querySelector("#p-wrl-facts"));
-  const panels = main.querySelectorAll("[data-panel]").map((panel) => panel.id);
-  assert.ok(panels.indexOf("p-workspace") < panels.indexOf("p-actions"));
+  const behind = document.querySelector(".rg-part"), ways = document.querySelector("#p-wrnc-rest").querySelectorAll("a").map((a) => a.attrs.get("href"));
+  for (const id of ["p-workspace", "p-actions", "p-wr-props"]) {
+    assert.ok(behind.querySelector(`#${id}`), id);
+    assert.ok(ways.includes(`#${id}`) || (id === "p-actions" && ways.includes("#run-fork")), `${id}: ${ways}`);
+  }
+  assert.ok(behind.querySelector("#p-wrl-facts") && !ways.includes("#p-wrl-facts"), "an ended run's facts are not a live one's");
   const parked = parseDocument(await WORKSPACE_DRAW["run-workspace-awaiting.operator"]());
-  assert.equal(parked.querySelector(".run-main").querySelectorAll("[data-panel]")[0].id, "p-chat", "the parked answer still leads its main column");
+  assert.equal(parked.querySelector(".calm").querySelectorAll("[data-panel]").map((panel) => panel.id).filter((id) => !["p-viewer", "p-wrl-state"].includes(id))[0], "p-chat", "the parked answer still leads the page");
 });
 
 test("the finding links use the current trigger chooser and the actual retained fork message form", () => {
@@ -112,7 +113,7 @@ test("real live-panel rendering keeps selector links scoped through cache sharin
   const subscribe = (res, q) => hub.subscribe({ res, sessionId: "session", session: { name: "ops", role: "operator" }, page: "sandboxes", query: q });
   subscribe(normal, parsePageQuery("sandboxes", "host=mini1").query); subscribe(selected, query); const close = subscribe(same, parsePageQuery("sandboxes", "host=mini1&gatewaySelect=1").query);
   await hub.tick(); await new Promise((resolve) => setImmediate(resolve));
-  const open = (res) => [...res.text().matchAll(/event: panel\ndata: (.+)\n/g)].map((m) => JSON.parse(m[1])).filter((p) => p.id === "p-wsb-open").at(-1)?.html;
+  const open = (res) => [...res.text().matchAll(/event: panel\ndata: (.+)\n/g)].map((m) => JSON.parse(m[1])).filter((p) => p.id === "p-wsbc-now").at(-1)?.html;
   assert.ok(open(normal), normal.text());
   assert.match(open(normal), /other-host-shell/); assert.match(open(normal), /target="_blank"/);
   assert.doesNotMatch(open(selected), /other-host-shell/); assert.match(open(selected), /target="_self"/);

@@ -401,7 +401,7 @@ test("what a sandbox's trigger leaves out comes from the file, and the drawn pag
     nodeFs.writeFileSync(paths.triggersPath, JSON.stringify({ version: 2, triggers: [{ on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", ...(excludeExtensions ? { excludeExtensions } : {}) } }] }));
     const data = await loadPageData("sandboxes", query, { now: () => NOW, sandboxes: service, hostLoads: async () => hostLoads }, { role: "operator" });
     const page = String((await renderPage("sandboxes", { data, query, session: { role: "operator", name: "ops" } })).html);
-    return page.split('id="p-wsb-fresh" data-panel>')[1].split("</section>")[0].replace(/<[^>]+>/g, "");
+    return page.split('id="p-wsbc-fresh" data-panel>')[1].split("</section>")[0].replace(/<[^>]+>/g, "");
   };
   assert.match(await loads(null), /would load pi-lint 1\.4\.2, pi-test-runner 0\.9\.0, git-guard\.ts and other, from/);
   assert.match(await loads(["pi-lint", "git-guard"]), /would load pi-test-runner 0\.9\.0 and other, from/);

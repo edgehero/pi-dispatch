@@ -56,7 +56,7 @@ import { rerunRefusal } from "./run-actions.mjs";
 import { ASKING, COUNCIL_VOTES, SANDBOX_KEPT_TEXT, TRANSCRIPT_UNREAD_TEXT, command, councilHrefOf, councilLink, letGoOnBy, facts, fixActions, neededText, hiddenRecord, kindLabel, nestedText, phaseBody, possibleCalls, queuedChildrenHtml, reasonHtml, recordOf, recordProgressBody, recordSteps, refusedBeforeStart, runEnded, runIdOf, runningWithoutRecord, startedNowHtml, titled, withRun, workPull } from "./run-parts.mjs";
 
 /**
- * What the run page draws of a run's record once the run has ended (issue #1360, the WorkRun card), split out of `run.mjs`:
+ * What the run page draws of a run's record once the run has ended (issue #1360, the WorkRunCalm card), split out of `run.mjs`:
  * its facts, tokens and dollars, limits and resources, session, lineage, the files it kept and the variables it received.
  * The rules every panel keeps are in `../panels.mjs`'s header.
  */
@@ -267,7 +267,7 @@ const creditRows = (c) => [
 const usedText = (cost) => (cost?.class === "plan-credit" ? `On the plan's included credit, $${(cost.credit ?? 0).toFixed(2)}` : costText(cost));
 
 /** What a run cost, as the Tokens and dollars card and the ended run's fold both say it: `{ cost, attempts, meter, pairs }`. */
-function costParts(r, view) {
+export function costParts(r, view) {
   const t = r.tokens ?? null;
   const d = r.dollars ?? null;
   const subscriptions = Array.isArray(view.data.subscriptions) ? view.data.subscriptions : [];
@@ -585,7 +585,7 @@ export function runLoaded(view) {
  * What the Loaded card and the ended run's What it loaded both say, `{ verdict, body }`, or null for no card. `narrow` draws the
  * fold's table as a list, for the page's side, which is too narrow for its four columns (issue #1360).
  */
-function loadedParts(view, { narrow = false } = {}) {
+export function loadedParts(view, { narrow = false } = {}) {
   if (view.role === "agent") return null;
   const r = recordOf(view);
   if (!r && !runningWithoutRecord(view)) return null;
@@ -687,7 +687,7 @@ function artifactsBody(r, a, view = null, { list = false } = {}) {
 }
 
 /**
- * A run with No limit (issue #1456, the WorkRun card's `p-wr-nolimit`): its turns as taken and what it paid, then what could still
+ * A run with No limit (issue #1456, the WorkRunCalm card's `p-wr-nolimit`): its turns as taken and what it paid, then what could still
  * stop it, from its record: the deployment's cap for one run where the record holds one, the idle, stall and time limits it ran
  * under, a plan's window, and Stop. Drawn for a run whose record says its turns had no limit; a record holds no word for a lifted
  * dollar cap of its own, so a run that lifted only that reads the cap it ran under in its cost.
@@ -717,7 +717,7 @@ export function runNoLimit(view) {
   return ui.card({ title: "A run with No limit", body: html`<dl class="wf-props"><div><dt>Turns</dt><dd>${turnsWords}</dd></div><div><dt>Paid</dt><dd>${paid}${dollars ? ", No limit of its own" : ""}</dd></div></dl><h3 class="wf-h4">${NO_LIMIT_WORDS.runTitle}</h3><ul class="ny__list">${stops.map(([b, rest]) => html`<li><b>${b}</b>: ${rest}</li>`)}</ul><p class="wf-sys__l">${NO_LIMIT_WORDS.lifts}</p>` });
 }
 
-// ---- the page of an ended run (issue #1360, the WorkRun card) ----------------------------------------------------------
+// ---- the page of an ended run (issue #1360, the WorkRunCalm card) ----------------------------------------------------------
 
 /** Pairs as the card's `wf-props`, those with no value left out; null where none has one. */
 function props(pairs) {
@@ -861,7 +861,7 @@ const PLACED = "The agent saw a placeholder, which its venue swapped for the rea
 const variablesHtml = (names, more = 0) => html`${names.map((name, i) => html`${i === 0 ? "" : ", "}<span class="code">${name}</span>`)}${more > 0 ? ` and ${count(more)} more` : ""}`;
 
 /** How long it took, or null where its record has no two times. */
-function tookText(r) {
+export function tookText(r) {
   const started = msOf(r.startedAt), ended = msOf(r.endedAt);
   return Number.isFinite(started) && Number.isFinite(ended) && ended >= started ? ageText(ended - started) : null;
 }
@@ -870,7 +870,7 @@ function tookText(r) {
 const left = (r, view) => leftNoChange({ outcome: r.outcome, reason: recordReason(r) }, view.data?.outcome?.change);
 
 /** Its outcome in one word, or the sentence of a run that lacked something (issue #800). */
-function endedWord(r, view) {
+export function endedWord(r, view) {
   const note = outcomeNote(r);
   if (note !== null) return note;
   const w = outcomeWord(r.outcome, recordReason(r));
@@ -886,7 +886,7 @@ function endedMark(r) {
 }
 
 /** The task's work record as this page has it: `{ record, pull }`, `pull` its pull request (`workPull`), or `{ state }` where there is none to read. */
-function workOf(view) {
+export function workOf(view) {
   const got = view.data?.work;
   if (got === null || got === undefined || got.none) return { state: "none" };
   if (got.unread) return { state: "unread" };
@@ -913,7 +913,7 @@ function deliveryText(pull) {
 }
 
 /** What the head says of the pull request after how it ended, or null: only what the last look read. */
-function deliveryClause(view) {
+export function deliveryClause(view) {
   const work = workOf(view);
   const pull = work.state === "read" ? work.pull : null;
   if (pull === null || pull.pr.state === null) return null;
@@ -924,8 +924,8 @@ function deliveryClause(view) {
 }
 
 /** Whether a recovery went on from this run, by its record's own reason or the reader's word (issue #662), and as which run where that is known. */
-const goesOn = (r, view) => Boolean(view.data?.progressContinues) || recordReason(r) === "recovery-enqueued";
-const continuedAs = (view) => {
+export const goesOn = (r, view) => Boolean(view.data?.progressContinues) || recordReason(r) === "recovery-enqueued";
+export const continuedAs = (view) => {
   const as = view.data?.progressContinues?.as;
   return typeof as === "string" && RUN_ID_RE.test(as) ? runLink(as) : "a recovery job";
 };
@@ -995,9 +995,10 @@ function afterText(o, pending, view) {
 /**
  * What became of its change, a row each: what it did to its branch, its checks at its own head, the review, whether it was merged as it
  * left it and what followed the merge, from the record a worker kept of this run's work (issue #1308), and the pull request as it is now
- * from the task's work record: `{ pairs, pull, known }`, `known` whether that pull request was looked at.
+ * from the task's work record: `{ pairs, pull, known, checks, review, after }`, `known` whether that pull request was looked at, and the last three
+ * what the short list of the page says of its checks, its review and what followed its merge, each null where there is none.
  */
-function outcomeRows(view, r) {
+export function outcomeRows(view, r) {
   const work = workOf(view);
   const pull = work.state === "read" ? work.pull : null;
   const known = pull !== null && pull.pr.state !== null;
@@ -1041,7 +1042,7 @@ function outcomeRows(view, r) {
     ["First pass", o === null || o.change === "none" ? null : early ? emptyText(f.pending) : outcomeFirstPassText(o, f.pending)],
     ["After the merge", o === null || o.change === "none" || o.delivery === "closed" ? null : merged ? afterText(o, f.pending, view) : early ? emptyText(f.pending) : ["unknown", "none", null].includes(o.delivery) ? null : "not merged yet"],
   ];
-  return { pairs, pull, known };
+  return { pairs, pull, known, checks: headChecks, review, after: o !== null && merged ? afterText(o, f.pending, view) : null };
 }
 
 /**
@@ -1102,7 +1103,7 @@ function failedCallsFold(view) {
 }
 
 /** Go on in your own terminal: the command, or why there is none, as the fold's `{ body, sub }`; null for a reader with no chat. */
-function terminalPart(view) {
+export function terminalPart(view) {
   const r = recordOf(view);
   const chat = view.data?.chat ?? null;
   if (!operatorOf(view) || chat === null || typeof chat !== "object") return null;
@@ -1117,9 +1118,8 @@ function terminalPart(view) {
 }
 
 /**
- * What pi did (the card's `p-wr-did`): the steps its skill declares with pi's notes, or the phases pi named, then folded its tool calls
- * and turns, the ones that failed, and how to go on in a terminal. The transcript follows it in the same frame, a box of its
- * own that no update touches (`runEndedTranscript`, pages.mjs).
+ * What pi did, in full (`p-wr-did`): the steps its skill declares with pi's notes, or the phases pi named, then folded its tool calls
+ * and turns and the ones that failed, and why there is no transcript where there is none.
  */
 export function runDid(view) {
   if (!runEnded(view) || fromNewerRelease(recordOf(view))) return html``;
@@ -1127,15 +1127,11 @@ export function runDid(view) {
   const { body, steps, names, why } = endedProgress(view);
   const p = recordedProgress(r.progress);
   const calls = p === undefined ? null : `${plural(p.steps ?? 0, "call")}${p.failed > 0 ? `, ${count(p.failed)} failed` : ""}`;
-  const terminal = terminalPart(view);
   const lead = steps === null && names === null ? html`<p class="wf-sys__l">${r.skillSteps ? "Its skill's steps were not recorded." : "No steps are recorded."}</p>` : null;
-  return html`<div class="wf-card__h"><h2>What pi did</h2></div><div class="run-did__b" data-live-fold>${steps}${names}${lead}${possibleCalls(view)}${steps !== null && !operatorOf(view) ? html`<p class="wf-sys__l">pi's own note on each step is for operators.</p>` : null}${foldHtml("Tool calls and turns", body ?? html`<p>This run's record holds no progress (${why}).</p>`, { sub: calls ?? "not recorded" })}${failedCallsFold(view)}${terminal === null ? null : foldHtml("Go on in your own terminal", terminal.body, { sub: terminal.sub })}</div>`;
+  return wfCard({ title: "What pi did", sub: tookText(r), body: html`<div class="run-did__b" data-live-fold>${steps}${names}${lead}${possibleCalls(view)}${steps !== null && !operatorOf(view) ? html`<p class="wf-sys__l">pi's own note on each step is for operators.</p>` : null}${foldHtml("Tool calls and turns", body ?? html`<p>This run's record holds no progress (${why}).</p>`, { sub: calls ?? "not recorded" })}${failedCallsFold(view)}</div>${operatorOf(view) && view.data?.transcript?.exists ? null : endedTranscriptLine(view)}` });
 }
 
-/**
- * The transcript's line in an ended run's What pi did: what became of it. `data-tx-none` marks that there is none to open, and the
- * page's stylesheet then leaves the box out.
- */
+/** The transcript's line of an ended run: what became of it. `data-tx-none` marks that there is none to open. */
 export function endedTranscriptLine(view) {
   const r = recordOf(view);
   const meta = view.data?.transcript;
@@ -1262,10 +1258,13 @@ function rawLogPart(view) {
   return html`<h3 class="wf-h3">${RUN_LOG_WORDS.title}</h3><p>${whose} ${RUN_LOG_WORDS.holds}</p><div class="tk__acts"><a class="btn btn--sm" href="${runLogHref(id)}" target="_blank" rel="noopener noreferrer" data-run-log>${ui.icon("eye", { size: "sm" })}${RUN_LOG_WORDS.button}</a></div><p class="wf-sys__l" role="status" data-run-log-said></p><pre class="rs-log" role="region" aria-label="${RUN_LOG_WORDS.title}" tabindex="0" data-run-log-out hidden></pre>`;
 }
 
+/** `23 of 60`, or its turns with no limit on them. */
+export const turnsText = (r) => `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : isNoLimit(r.maxTurns) ? ", No limit" : ""}`;
+
 /**
- * About this attempt (the card's `p-wr-props`): its task, who started it, how long, how many turns, on which model and what that
- * used, then folded its tokens and dollars, the limits it ran under, its memory, its related runs, what is under the hood
- * with the raw log, and what it loaded. A reader who is no operator gets no money, no limits, no memory and no log.
+ * About this attempt (`p-wr-props`): its task, who started it, how long, how many turns, on which model and what that
+ * used, then folded its memory and what is under the hood with the raw log. Its money, its limits, its related runs and what it loaded
+ * are parts of their own (issue #1713). A reader who is no operator gets no money, no memory and no log.
  */
 export function runEndedProps(view) {
   const r = recordOf(view);
@@ -1279,10 +1278,9 @@ export function runEndedProps(view) {
   const task = item === null ? null : hrefTo(view, "task", { item });
   const work = workOf(view);
   const back = work.state === "read" ? followUpFactText(work.record.followUps ?? null) : null;
-  const turns = `${cell(r.turns)}${Number.isSafeInteger(r.maxTurns) ? ` of ${r.maxTurns}` : isNoLimit(r.maxTurns) ? ", No limit" : ""}`;
+  const turns = turnsText(r);
   const role = typeof r.modelRole === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(r.modelRole) ? r.modelRole : null;
   const cost = operator ? costParts(r, view) : null;
-  const lines = operator ? modelLines(r) : null;
   const top = props([
     ["Task", html`${r.project ? html`${ui.ptag(r.project)} ` : null}${task === null ? null : html`<a class="link" href="${task}">${shortRef(item)}</a> `}${targetLink(r, view.env)}`],
     ["Attempt", html`${cell(r.attempt)} · <span class="code">${cell(r.jobId)}</span>${runPathLink(r) === null ? null : html` ${runPathLink(r)}`}`],
@@ -1295,12 +1293,7 @@ export function runEndedProps(view) {
     ["Used", operator ? usedText(cost.cost) : null],
     ["Follow-ups", back],
   ]);
-  const tokens = operator ? foldHtml("Tokens and dollars", html`${lines?.list}${cost.attempts}${cost.meter}${props([["Credential", mainCredentialText(r)], ...(lines?.pairs ?? []), ...saidAs(cost.pairs, r.dollars === undefined ? { Reserved: NOT_RECORDED } : {})])}${lines?.priced}`, { sub: r.tokens ? `${count(r.tokens.total)} tokens, ${costText(cost.cost)}` : "not metered" }) : null;
-  const limits = operator ? foldHtml("Limits it ran under", props([["Turns", turns], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")], ["Dollars", usdText(capMicrosOf(r))], ["Dollar warning", capMicrosOf(r) > 0 ? limitWarningText(r.tokens?.costWarned, "cost cap") : null], ...timePairs(r)]), { sub: "turns, dollars, time" }) : null;
   const memory = operator ? (() => { const { meter, pairs } = resourceParts(r); return foldHtml("Memory and size", html`${meter}${props(pairs)}`, { sub: r.resources ? `${mib(r.resources.memPeak)} at its peak` : "not reported" }); })() : null;
-  const kids = Array.isArray(view.data?.children) ? view.data.children.length : 0;
-  const lineage = lineagePairs(r, view);
-  const relatedSub = goesOn(r, view) ? "it goes on as another run" : !operator ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : r.parentJobId === undefined ? "its parent is not recorded" : "no parent, no child found";
   const hood = foldHtml("Under the hood", html`${props([
     ["Machine", cell(r.host)], ["Its host needs", neededText(r)], [VENUE_LABEL, cell(r.backend)], [kindLabel(r.kind), cell(r.kind)], ["Flow", cell(r.flow)], ["Outcome", outcomeText(r)], ["Reason", recordReason(r)], ["Exit code", cell(r.exitCode)],
     ["Its login", runLoginsHtml(r, view)], ["Model roles", roleChoiceText(r)], ["Agent refusals", modelRolesTelemetryOf(r.modelRoles)?.refusals.length || null], ["Model choice", modelChoiceSentence(r)],
@@ -1311,7 +1304,58 @@ export function runEndedProps(view) {
     ["Stalled re-pick", r.stalledRepick ? "This job was re-picked after its worker stopped reporting." : null],
     ["Started", clockHtml(started, view.now)], ["Ended", clockHtml(ended, view.now)], ["Read from", from],
   ])}${rawLogPart(view)}`, { sub: view.data?.rawLog && operator ? "machine, session, raw log" : "machine, times, record" });
-  const loaded = loadedParts(view, { narrow: true });
-  const loadedSub = loaded === null ? null : loaded.verdict.tone === "attention" || loaded.verdict.tone === "failed" ? "something needs a look" : loaded.verdict.state === "everything" ? "everything it asks for" : loaded.verdict.state === "left-out" ? "some left out on purpose" : ["not-recorded", "absent", "cut", "invalid"].includes(loaded.verdict.state) ? "not recorded" : null;
-  return card(html`${top}${tokens}${limits}${memory}${foldHtml("Related runs", props(lineage), { sub: relatedSub })}${hood}${loaded === null ? null : foldHtml("What it loaded", loaded.body, { open: ["attention", "failed"].includes(loaded.verdict.tone), sub: loadedSub })}`);
+  return card(html`${top}${memory}${hood}`);
+}
+
+/** The record of a run a part of its page tells more of: one that ended, or that asks, was answered or goes on as another; null for none, for one refused before it started and for a newer release's. */
+const partOf = (view) => { const r = recordOf(view); return r === null || typeof r !== "object" || refusedBeforeStart(r) || fromNewerRelease(r) ? null : r; };
+
+/** Tokens and dollars (`p-wrnc-money`), an operator's: each model, each attempt, what was billed and what a plan held, and what priced it. */
+export function runMoney(view) {
+  const r = partOf(view);
+  if (r === null || !operatorOf(view)) return html``;
+  const cost = costParts(r, view), lines = modelLines(r);
+  return wfCard({ title: "Tokens and dollars", sub: r.tokens ? `${count(r.tokens.total)} tokens, ${costText(cost.cost)}` : "not metered", body: html`${lines?.list}${cost.attempts}${cost.meter}${props([["Credential", mainCredentialText(r)], ...(lines?.pairs ?? []), ...saidAs(cost.pairs, r.dollars === undefined ? { Reserved: NOT_RECORDED } : {})])}${lines?.priced}` });
+}
+
+/** Limits it ran under (`p-wrnc-limits`), an operator's: its turns, its dollars and its times. */
+export function runLimits(view) {
+  const r = partOf(view);
+  if (r === null || !operatorOf(view)) return html``;
+  return wfCard({ title: "Limits it ran under", body: props([["Turns", turnsText(r)], ["Turn warning", isNoLimit(r.maxTurns) ? null : limitWarningText(r.tokens?.turnsWarned, "turn limit")], ["Dollars", usdText(capMicrosOf(r))], ["Dollar warning", capMicrosOf(r) > 0 ? limitWarningText(r.tokens?.costWarned, "cost cap") : null], ...timePairs(r)]) });
+}
+
+/** How many runs it is related to, in the words of its line; null where a reader who is no operator has none to read. */
+export function relatedText(view) {
+  const r = partOf(view);
+  if (r === null) return null;
+  const kids = Array.isArray(view.data?.children) ? view.data.children.length : 0;
+  return goesOn(r, view) ? "it goes on as another run" : !operatorOf(view) ? null : kids > 0 ? plural(kids, "child run") : view.data?.childrenIncomplete ? "child runs not known" : r.parentJobId ? "it has a parent" : r.parentJobId === undefined ? "its parent is not recorded" : "no parent, no child found";
+}
+
+/** Related runs (`p-wrnc-related`): its parent and children, replicas, recoveries and fork. */
+export function runRelated(view) {
+  const r = partOf(view);
+  return r === null ? html`` : wfCard({ title: "Related runs", sub: relatedText(view), body: props(lineagePairs(r, view)) });
+}
+
+/** What it loaded, `{ text, look }`: its line's words, and whether something of it needs a look; null for none to say. */
+export function loadedText(view) {
+  const loaded = partOf(view) === null ? null : loadedParts(view, { narrow: true });
+  if (loaded === null) return null;
+  const { tone, state } = loaded.verdict, look = tone === "attention" || tone === "failed";
+  return { look, text: look ? "something needs a look" : state === "everything" ? "everything it asks for" : state === "left-out" ? "some left out on purpose" : ["not-recorded", "absent", "cut", "invalid"].includes(state) ? "not recorded" : null };
+}
+
+/** What it loaded (`p-wrnc-loaded`, issue #800): each kind it had when it started, and what it was told of its project. */
+export function runLoadedPart(view) {
+  const loaded = partOf(view) === null ? null : loadedParts(view, { narrow: true });
+  return loaded === null ? html`` : wfCard({ title: "What it loaded", sub: LOADED_WORDS.sub, body: html`<div class="wf-stack" data-live-fold>${loaded.body}</div>` });
+}
+
+/** Go on in your own terminal (`p-wrnc-term`): the command for an ended run's session, or why there is none. */
+export function runTerminal(view) {
+  if (!runEnded(view) || fromNewerRelease(recordOf(view))) return html``;
+  const terminal = terminalPart(view);
+  return terminal === null ? html`` : wfCard({ title: "Go on in your own terminal", sub: terminal.sub, body: terminal.body });
 }

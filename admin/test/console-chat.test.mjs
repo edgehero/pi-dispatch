@@ -57,10 +57,10 @@ test("Chat panel, live: the steer and follow-up forms MOVE here from the Inbox p
   const data = { chat: chat("active", "live", { activeJobId: "gh-1" }), inbox: OPEN_BOX, transcript: { exists: true } };
   const op = String(runChat(view("operator", data)));
   assert.match(op, /<h2>Message pi<\/h2>/);
-  assert.match(op, /<a class="link" href="#transcript">on this page<\/a>/);
+  assert.doesNotMatch(op, /href="#transcript"/, "the transcript is right above it (issue #1713)");
   assert.equal(count(op, /data-action="steer"/g), 1, "one form, whose kind a person picks");
   assert.match(op, /value="followUp" data-key="mode"/);
-  assert.match(op, /<details class="fallback">[^]*<span>pi-dispatch<\/span> <span>chat<\/span> <span>gh-1<\/span>/, "the terminal's command, folded");
+  assert.doesNotMatch(op, /class="fallback"/, "the terminal's command stands in About this attempt alone");
   const inbox = String(runInbox(view("operator", data)));
   assert.match(inbox, /<h2>Inbox<\/h2>/, "the inbox still lists");
   assert.equal(count(inbox, /data-action="steer"/g), 0, "and draws no message form while the Chat panel does");

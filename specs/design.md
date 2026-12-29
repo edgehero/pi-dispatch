@@ -18734,7 +18734,7 @@ several machines that kept a browser from finishing the job on any other.
 - **AMENDED 2026-12-03 (#1192), a kept file inside the console.** `/runs/kept?id=` or `?resident=`, with `name` and an
   optional `host` (the file route's own query, held to its rules before any read), draws one kept file inside the
   console: its name as the title, whose it is, its host, size and time under it, Back to the run or the resident, and
-  Download for the bare file; one panel, `p-wkp-page` (with three more from the WorkKeptPage card since #1360), a strip saying what this console's two settings allow and the
+  Download for the bare file; one panel, `p-wkpc-page` (with six more from the WorkKeptPageCalm card since #1713), a line saying what this console's two settings allow and the
   frame, or the image, or why there is nothing to draw (`ARTIFACT_PAGE_STATES`). Not live: it reads the manifest once
   (another host asked once, as a run page's first draw does) and no tick asks again. A viewer's page is an operator's;
   an agent token is refused the page as the file. The Artifacts card and the Pages card open text here, an image and
@@ -19807,7 +19807,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     escaped after the control scrub (the run-text rule above: phase names and notes are model text). A finished run
     shows its record's `progress`, re-checked with the worker's `recordedProgress`, labelled "Sum of step durations"
     (`toolMs`, steps of a parallel batch overlapping) and "Longest interrupted step". **AMENDED 2026-12-13 (#1355,
-    `DES-SKILL-STEPS`)**: where the run's skill declares steps, "Step 3 of 5: Change the code" and the WorkRunLive card's
+    `DES-SKILL-STEPS`)**: where the run's skill declares steps, "Step 3 of 5: Change the code" and its card's
     step list stand in the phases' place for BOTH roles, from the run's steps key while it runs and its record after,
     the names being the file's; pi's last note on each step is under it for an operator alone, and the counts of what pi
     did read "Tool calls". The live resume prior is "Earlier
@@ -21065,7 +21065,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     content is the window less fixed parts, which a window query says as well); and page phone layouts kept at 760 px,
     where a window from 761 to 988 px leaves less content than any phone's layout was measured for (the triggers list's
     When column was 80 px wide at 800 px).
-  - **This work on today's run page (AMENDED 2026-12-12, #1309).** The WorkRun card's This work is built on the run page
+  - **This work on today's run page (AMENDED 2026-12-12, #1309).** The This work of its card is built on the run page
     as it is now, below its outcome card, though #1360 redraws the page later: the owner decided on 12 Dec to draw it on
     the card first and build it now, so the work record is read somewhere a person looks. Its frame is the run page's
     card; inside it the card's own facts, list and line (`wf-props`, `wf-att`, `wf-sys__l`, the list moved into
@@ -21105,6 +21105,20 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     limit that is full or past the soft hold stands outside the fold of the others. REJECTED: a second judgement of a host's
     health here; a bar of the reasons' shares over the folds, which each say their count; holding the page still under every
     open fold, which left the machines as they were for as long as one was open.
+  - **The run pages, calm (AMENDED 2026-12-28, #1713, part of #1675).** Seven addresses are drawn from eight calm cards in place of the old
+    ones; a run's address has two, by whether it has ended. ONE LIST OF PARTS FOR BOTH (`panels/run-calm.mjs` `restRows`): a line is drawn only where
+    the part's own renderer draws something, asked of that renderer and not of a second rule beside it, so a line can never open nothing. A PART
+    IS OPEN BY ITS ADDRESS and by nothing else: no script is needed, a link from anywhere lands, and the script marks the open one (`data-part-open`)
+    so that a live update does not shut it. THE WEEKS ARE THE REPORT'S (`worker/src/outcomes.mjs` `outcomesByWeek`): counted from the merges of one read,
+    each in the week it was merged and in no other, so weeks add up, which windows over runs do not. Its numbers are counts; how few are too few for
+    a share is the page's rule. CHANGED SO FAR IS READ FROM THE TRANSCRIPT THE PAGE ALREADY HOLDS (`admin/src/changed-lines.mjs`, from the
+    entries of pi's edit and write calls), so it adds no read and no key, and no role reads it that does not read the transcript. A long call
+    is cut there, so a count may be a floor. A SMALL PICTURE IS THE FILE ITSELF, through the same two routes with the same checks, in a frame without scripts.
+    DEPARTURES from the cards: a run's page has no time when it will be done (#1699), and no share of a plan's 5 hours, which its record does not hold; pi's
+    last words stand only while its transcript is kept; Runs says "refused" in its bar, and gives a viewer no reason; Zero touch has no Not now, since nothing keeps
+    that a question was put off. THE OLD CARDS are no cards any more, but the calm ones take the parts behind their lines from them (`TAKEN_OVER` in
+    `design/tools/paths.py`). REJECTED: a tab for each part of a run (a person who looks for a fault would try several); a rate for each week counted
+    over the runs that ended in it (a pull request merged later would be missing from both weeks).
   - **System and Fleet's pages, calm (AMENDED 2026-12-28, #1714, part of #1675).** The six pages are drawn from their calm cards in place of
     the ones of #1360, #1361 and #1416, over the same reads and with the same actions, so nothing here is a second reading of anything. TWO
     LEVELS, ONE PAGE: a page's lines stand first, and what each stands for in full is drawn under them while the address names it (`:target`), so it needs no
@@ -21115,9 +21129,8 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     refused every night are in nothing the console reads, and are not said. THE OLD CARDS are no cards any more, but the calm ones take the parts
     behind their lines from them, so their generators still draw them, unpublished (`TAKEN_OVER` in `design/tools/paths.py`). REJECTED: a page of its
     own for each full list (a click more for what a person reads together); the lines alone, with the full lists dropped (functions would go).
-  - **Runs, the kept pages and a kept page from their cards (AMENDED 2026-12-23, #1360, #1271).** `panels/runs.mjs` draws the
-    WorkRuns card over the models the page had; `panels/kept.mjs` the WorkKeptPages card; `panels/artifact.mjs` the
-    WorkKeptPage card. Their rules are the bundle's: `runs-css.mjs` and the artifact page's own rules are gone. MORE FILTERS IS A
+  - **Runs, the kept pages and a kept page from their cards (AMENDED 2026-12-23, #1360, #1271).** `panels/runs.mjs` draws
+    Runs over the models the page had, `panels/kept.mjs` the kept pages and `panels/artifact.mjs` one of them (since #1713 from their calm cards). Their rules are the bundle's: `runs-css.mjs` and the artifact page's own rules went (a `runs-css.mjs` is back since #1713, for the calm cards' own rules). MORE FILTERS IS A
     `<details>`: it folds and opens without the script, where the phone's Filters button needed it. ALL EIGHT COLUMNS STAND AT
     EVERY WIDTH, since flow and model, host and venue, and cost, tokens and cap share a cell each, so there is no set of
     columns left out below a breakpoint. THE QUESTION GROUPS BESIDE THE RUNS ARE READ ONCE A PAGE, never on a tick, as a
@@ -21177,7 +21190,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`machineWait`). The row alone says that a person cancelled it, and a machine that is away does not write that down: then the run is
     over, and can go again elsewhere. Run again and Fork are refused while it waits, by the planners too: BOTH started a second paid run beside the
     one that comes by itself, after a line in the preview that a job like it was in line.
-  - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds the WorkRunActions card's parts
+  - **What a person can do to a run (AMENDED 2026-12-24, #1360).** `panels/run-actions.mjs` holds these parts
     and no other module draws one. ONE JUDGEMENT SAYS OFFERED AND REFUSED: `judgeRerun`, `judgeFork`, `steerNotTaken`,
     `steerWithdrawable` and `questionWithdrawRefusalOf` are the planners' own steps, exported, and the page's reads ask them; a list
     of reasons kept beside the page would drift from the planner's. The preview and the confirm judge all of it again, since a page
@@ -21233,7 +21246,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
       alone, in a grep's output, took the whole log away. REJECTED: asking the worker of another machine, which would
       put raw output on Valkey; an audit row, which transcripts and kept files do not write either; refusing it on a read-only
       console, whose promise is that nothing can be changed there.
-  - **Sandboxes from its card (AMENDED 2026-12-23, #1360).** `panels/sandboxes.mjs` draws the WorkSandboxes card with the shared
+  - **Sandboxes from its card (AMENDED 2026-12-23, #1360).** `panels/sandboxes.mjs` draws the page's card (since #1713 WorkSandboxesCalm) with the shared
     stylesheet alone (`sandbox-css.mjs` is gone). WHAT CAN BE DONE WITH A WORKSPACE STANDS IN ONE PLACE, the card its row opens
     (`?id=&host=`): the old page had a picker, and drew each workspace's command and pin in its row as well. The list keeps the
     one act a row is for. A ROW A SHELL STANDS ON SAYS ATTACH, since a second open is refused by the host. THE PORT IS LEFT OUT OF
@@ -22613,7 +22626,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   - **The filters are the first panel, never the title bar.** The card of #737 drew its filters in the page's title
     bar, and the title bar is the frame's static markup (`shell.mjs`), which no live swap reaches, while the project
     chips and the closed lists are drawn from the last 24 hours and change while the page is open. So they are the first panel
-    (`p-wrs-find` since #1360), directly under the title bar. A plain GET form to the page (`form.filterbar`), so a
+    (`p-wrsn-find`; since #1713 behind More filters). A plain GET form to the page (`form.filterbar`), so a
     filtered view is a link and every control works without the script; the script holds it as a form in use while a field is focused,
     typed in or a list is chosen, for either role and on a read-only console, since the panel is swapped whenever its
     counts change, and on a submit leaves out the fields that are empty (each disabled while the browser reads the
@@ -22628,7 +22641,7 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     one for the page, and a viewer's or a read-only console's filter bar has no preview to close. Apply is the controls'
     height, `--control-h`, and the row stands on its bottom edge,
     where bundle.css centred it and drew the button 38 px high, 8 px above the lists' pills.
-  - **The runs table** was the RunsScreen card's, one line a cell with one breakpoint, until #1360 drew the WorkRuns card's
+  - **The runs table** was the RunsScreen card's, one line a cell with one breakpoint, until #1360 drew its own
     ("Runs, the kept pages and a kept page from their cards", above). A value of no fixed length still stands in a box of its
     own, broken inside itself, so a long one grows its own row and no other.
   - **The last 24 hours cost no read** (`runsWindow()`, `runsWindowOf`): one fold of the wide window the fleet reader
@@ -23654,7 +23667,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   own steps are is its own page's. For a skill that declares none, an ended run's page names the skills its text mentions as
   possible calls, marked as a guess, from what was last read of its repository or folder (`DES-SKILLS-PAGE`) and not from
   the run, whose record keeps no text: so it names the commit it read, and says nothing where nothing was read.
-- **On today's run page**: "Step 3 of 5: Change the code", the WorkRunLive card's list with each step done (a later
+- **On today's run page**: "Step 3 of 5: Change the code", its card's list with each step done (a later
   report followed it), now, or not reached, and the file and commit. A skipped step is not called done. An ended run says
   the last step reported, done only when the run completed, since a run that failed on a step did not finish it. Where a
   skill declares steps, readable or not, that panel's counts of what pi did read "Tool calls" and "Recent tool calls": one
@@ -24971,7 +24984,7 @@ file is the last problem, after every one the card orders. No golden draws it: t
   ticket. A narrow console-only append action respects the instruction tool prohibition. The fix stores a typed
   occurrence predicate and safe change metadata, not question or instruction text. Compare equal elapsed spans and
   state coverage and run exposure; untouched refusals and unanswered repeated questions still count.
-- **Presentation**: the on-demand Zero touch tab uses the WorkZeroTouch card (since #1360; the three cards of #770 before),
+- **Presentation**: the on-demand Zero touch tab uses the WorkZeroTouchCalm card (since #1713; WorkZeroTouch since #1360 and the three cards of #770 before),
   one markup for a wide page and a phone, native project disclosure and GET
   window/scope navigation. Viewer projection happens before rendering. No question or model-written name reaches a
   list, panel, generic tool result or state API. #771 and #772 remain separate, with honest deferred dispositions.
@@ -30144,6 +30157,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1683, #1687, shared model pools) | **`DES-MODEL-FAILOVER` AMENDED**, NEW bullet "Shared pools": one place where a name becomes models, what a change does to a job by its stage, the draw id of a review, and the console's one planner. |
 | 2026-12-28 (#1706, a calm page's shared parts) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A calm page's shared parts": the classes and the kit's helpers every page of #1675 is built from, once, and why their phone layout starts at 988 px; the phone's tab bar has Goals and a Menu. |
 | 2026-12-28 (#1706, a preview's words) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A preview's words are one table": an entry an action, what the composer adds by itself, and the rest under Every detail. |
+| 2026-12-28 (#1713, the run pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The run pages, calm": one list of parts for both of a run's pages, a line only where its part draws, the weeks from the worker's one report, and changed lines from the transcript the page already holds. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "A project's Settings is a page a question": why a section is an address and not a fold, why the council's form is one page, where an old anchor may lead, and which switches apply at once. |
 | 2026-12-28 (#1711, the Map, Check an event and Watch, one question a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "The Map, Check an event and Watch are a page a question": lines without a script in place of a zoomed drawing, a check drawn up to its first refusal, and Watch as one page over the reads of two. |
 | 2026-12-28 (#1714, System and Fleet's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "System and Fleet's pages, calm": what leads each page, one rule for a slot, one Allow a host, and which machines are cards. |

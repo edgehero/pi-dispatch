@@ -1079,7 +1079,11 @@ export function makeRunContainer({
 				// `run.recover` before spend). The steer acks ride it as they ride a tailed file (issue #686): the records are
 				// the session's lines, so a delivered message's `custom_message` reaches the ack consumer the same way.
 				const source = stdioArmed ? { source: "stdio", file: null } : { file: join(transcriptDir, LIVE_FILE_NAME) };
-				live = openLiveTranscript({ ...source, jobId, redact, job, ...(skillSteps !== null ? { skillSteps, carrySteps: recovering === true || waking !== null } : {}), ...(checkpointArgs && !stdioArmed ? { checkpoint: checkpointArgs } : {}), ...(steerAck ? { steer: steerAck } : {}) }) ?? null;
+				// Issue #1713: whose the lines before this attempt are, where they are not simply an earlier run's: a recovered or woken run's own, or
+				// also those of the session it went on from. A woken run's preparation knows whether one was found; a recovery's staged file does not say.
+				const wentOn = recovering === true ? job.resume === true || job.fork !== undefined : prepared.session?.resume === true;
+				const priorOf = recovering === true || waking !== null ? (wentOn ? "either" : "own") : null;
+				live = openLiveTranscript({ ...source, jobId, redact, job, ...(skillSteps !== null ? { skillSteps, carrySteps: recovering === true || waking !== null } : {}), ...(priorOf === null ? {} : { priorOf }), ...(checkpointArgs && !stdioArmed ? { checkpoint: checkpointArgs } : {}), ...(steerAck ? { steer: steerAck } : {}) }) ?? null;
 			} catch {
 				live = null;
 			}

@@ -198,34 +198,34 @@ test("a replacement transcript already ended between page loads is caught up too
   r.hub.close();
 });
 
-test("a live swap brings the parked question to the top of the main column and returns live chat under Live without duplicating transcript entries", () => {
-  const layout = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><div class="cols"><div class="stack run-main"><section id="p-wrl-state" data-panel></section><div class="wf-card run-did"><div data-transcript data-job="gh-747"></div></div><section id="p-chat" data-panel><p>Live</p></section><section id="p-actions" data-panel></section></div><div class="stack run-side"></div></div></main></body></html>`;
+test("a live swap brings the parked question to the front of the page and returns the message box under the transcript without duplicating transcript entries", () => {
+  const layout = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><div class="calm"><section id="p-wrl-state" data-panel></section><section id="p-question" data-panel></section><section id="p-answer-draft" data-panel></section><div class="nt run-main"><div class="nt-l"><div class="wf-card run-did"><div data-transcript data-job="gh-747"></div><section id="p-chat" data-panel><p>Live</p></section></div></div></div><section id="p-actions" data-panel></section></div></main></body></html>`;
   const d = runConsoleScript(CONSOLE_SCRIPT, layout);
   const s = d.streams[0], chat = d.document.getElementById("p-chat"), transcript = d.document.querySelector("[data-transcript]");
   s.emit("entry", { html: String(transcriptEntryHtml({ id: "1-0", kind: "assistant", text: "What now?", ts: AT })) }, "1-0");
   s.emit("panel", { id: "p-chat", html: '<div class="wf-card"><div data-run-question></div><div class="ny ny--full"><form><textarea name="text"></textarea></form></div></div>' });
-  assert.equal(chat.parentNode, d.document.querySelector(".run-main"));
-  assert.equal(chat.parentNode.firstChild, chat);
+  assert.equal(chat.parentNode, d.document.querySelector(".calm"));
+  assert.equal(chat.nextSibling, d.document.getElementById("p-question"), "over the question's empty place and the draft of an answer, as a reload draws it");
   assert.equal(d.document.querySelector("[data-run-question]").textContent, "What now?");
   assert.equal(d.document.querySelectorAll('#p-chat').length, 1);
   assert.equal(d.document.querySelector("[data-transcript]"), transcript);
   s.emit("panel", { id: "p-chat", html: '<p>Live again</p>' });
-  assert.equal(chat.parentNode, d.document.querySelector(".run-main"));
-  assert.equal(chat.previousSibling, d.document.querySelector(".run-did"), "after Live, where the page draws it");
+  assert.equal(chat.parentNode, d.document.querySelector(".run-did"));
+  assert.equal(chat, chat.parentNode.lastChild, "under the transcript, where the page draws it");
   assert.equal(d.document.querySelectorAll('[data-transcript] article').length, 1);
 });
 
 
-test("a live swap leaves a question that waits on its record in its own card, its draft answer right under it, and the chat's place empty", () => {
-  const layout = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><div class="cols"><div class="stack run-main"><section id="p-wrl-state" data-panel></section><section id="p-question" data-panel></section><div class="wf-card run-did"><div data-transcript data-job="gh-747"></div></div><section id="p-chat" data-panel><p>Live</p></section><section id="p-answer-draft" data-panel></section><section id="p-actions" data-panel></section></div><div class="stack run-side"></div></div></main></body></html>`;
+test("a live swap leaves a question that waits on its record in its own card, its draft answer right under it, and the message box where it was", () => {
+  const layout = `<html><body data-live="run" data-query="id=gh-747"><main id="main"><div class="calm"><section id="p-wrl-state" data-panel></section><section id="p-question" data-panel></section><section id="p-answer-draft" data-panel></section><div class="nt run-main"><div class="nt-l"><div class="wf-card run-did"><div data-transcript data-job="gh-747"></div><section id="p-chat" data-panel><p>Live</p></section></div></div></div></div></main></body></html>`;
   const d = runConsoleScript(CONSOLE_SCRIPT, layout), s = d.streams[0];
-  const order = () => ["p-wrl-state", "p-question", "p-chat", "p-answer-draft"].map((id) => d.document.getElementById(id)).sort((a, b) => a.parentNode.children.indexOf(a) - b.parentNode.children.indexOf(b)).map((e) => e.id);
-  assert.deepEqual(order(), ["p-wrl-state", "p-question", "p-chat", "p-answer-draft"]);
-  s.emit("panel", { id: "p-chat", html: "" });
-  s.emit("panel", { id: "p-question", html: '<div class="wf-card"><div class="ny ny--full"><form><textarea name="text"></textarea></form></div></div>' });
-  assert.deepEqual(order(), ["p-wrl-state", "p-question", "p-answer-draft", "p-chat"]);
-  s.emit("panel", { id: "p-question", html: "<p>Answered</p>" });
-  assert.deepEqual(order(), ["p-wrl-state", "p-question", "p-chat", "p-answer-draft"], "as the page is drawn");
+  const order = () => [...d.document.querySelector(".calm").children].map((e) => e.id || e.className);
+  const drawn = ["p-wrl-state", "p-question", "p-answer-draft", "nt run-main"], chat = d.document.getElementById("p-chat");
+  for (const [id, html] of [["p-chat", ""], ["p-question", '<div class="wf-card"><div class="ny ny--full"><form><textarea name="text"></textarea></form></div></div>'], ["p-question", "<p>Answered</p>"]]) {
+    s.emit("panel", { id, html });
+    assert.deepEqual(order(), drawn, id);
+    assert.equal(chat.parentNode, d.document.querySelector(".run-did"), id);
+  }
 });
 
 test("a future record outcome remains authoritative over an older transcript's raw exit outcome", async () => {

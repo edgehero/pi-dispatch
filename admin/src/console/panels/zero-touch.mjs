@@ -1,11 +1,13 @@
 /**
- * Zero touch (issue #1360, the WorkZeroTouch card), drawn from text-free facts (#770): how often a run needed a person, where,
- * why, and the one action that lowers it. It took the place of the ZeroTouchScreen, ZeroTouchPhone and ZeroTouchViewer cards;
- * one markup serves a wide page and a phone.
- *
- * THE PANELS: `p-wzt-numbers` (the window, the coverage and the numbers), `p-wzt-asks` (an operator's: the question groups and
- * what groups and answers them), `p-wzt-projects` (each project against the goal, opening to its repositories), `p-wzt-fixed`
- * (each fix, before and after) and `p-wzt-rules` (the six causes, each with its fix, and how touches are counted).
+ * Zero touch (issue #1360; calm since issue #1713: the WorkZeroTouchCalm card), drawn from text-free facts (#770): what runs keep asking, and
+ * whether the last fix helped. In sight:
+ *   - `p-wzc-ask`, an operator's: the question that came most, the sentence pi wrote for it, and the one thing to do next;
+ *   - `p-wzc-score`, how often a run needed a person, by week, against the goal;
+ *   - `p-wzc-fix`, the newest fixes, each with how often it was asked before and after, and Undo of the last one;
+ *   - `p-wzc-proj` and `p-wzc-why`, the same by project and by what a person did, the longest first.
+ * And what their lines open: `p-wzc-nums` (the window, the coverage and every number), `p-wzc-asks` (all question groups and what groups and
+ * answers them), `p-wzc-projs` (each project against the goal, opening to its repositories), `p-wzc-fixed` (each fix, before and
+ * after) and `p-wzc-rules` (the six causes, each with its fix, and how touches are counted).
  *
  * A page with nothing to count (tracking not started, a report that could not be read, touches that wait to be settled) draws
  * the numbers panel alone, which says why once and offers the settle; the other panels are then empty (`zeroTouchLayout`).
@@ -24,6 +26,7 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { zeroTouchView } from "../../zero-touch-view.mjs";
+import { barList, sparkDrawn, sparkList } from "./bars.mjs";
 import { wfCard } from "./frame.mjs";
 import { projectSlot } from "./overview.mjs";
 import { runsTabs } from "./section-tabs.mjs";
@@ -57,10 +60,10 @@ export const ZERO_TOUCH_WORDS = Object.freeze({
 
 /** The six causes: `fix` is what lowers it, `to` where that is (`anchor` on this page, an operator's where `operator`). */
 export const ZERO_TOUCH_CAUSES = Object.freeze([
-  { cause: "question-answer", label: "Questions", short: "questions", icon: "parked", tone: "parked", detail: "A person answered a question a run asked.", fix: "The questions they ask", to: () => "#p-wzt-asks", operator: true },
+  { cause: "question-answer", label: "Questions", short: "questions", icon: "parked", tone: "parked", detail: "A person answered a question a run asked.", fix: "The questions they ask", to: () => "#p-wzc-asks", operator: true },
   { cause: "approval-decision", label: "Approvals", short: "approvals", icon: "shield", tone: "attention", detail: "A person approved or declined a request. One that expired is not counted.", fix: "Raise the limit that asks", to: () => hrefOf("automation") },
-  { cause: "rerun", label: "Failed or refused, then re-run", short: "re-run", icon: "failed", tone: "failed", detail: "A person started a failed or refused run again.", fix: "What failed", to: () => hrefOf("runs", { outcome: "failed" }) },
-  { cause: "config-fix", label: "Refused until config was fixed", short: "config fixed", icon: "refused", tone: "refused", detail: "A person changed the setup because of the refusal.", fix: "The fixes", to: () => "#p-wzt-fixed" },
+  { cause: "rerun", label: "Failed, then run again", short: "re-run", icon: "failed", tone: "failed", detail: "A person started a failed or refused run again.", fix: "What failed", to: () => hrefOf("runs", { outcome: "failed" }) },
+  { cause: "config-fix", label: "Setup was wrong", short: "config fixed", icon: "refused", tone: "refused", detail: "A person changed the setup because of the refusal.", fix: "The fixes", to: () => "#p-wzc-fixed" },
   { cause: "steer", label: "Steered", short: "steered", icon: "steer", tone: "running", detail: "A person's message reached the run while it worked.", fix: "Say it in its instructions", to: () => hrefOf("automation") },
   { cause: "cancel", label: "Cancelled", short: "cancelled", icon: "cancel", tone: "idle", detail: "A person cancelled the run while it worked.", fix: "What was cancelled", to: () => hrefOf("runs", { outcome: "cancelled" }) },
 ]);
@@ -124,7 +127,7 @@ export const zeroTouchTabs = (view) => runsTabs(view);
  * What waits for a settle (issue #1076). A page view reads and never settles, so the accounting an earlier write left
  * pending is said here with the action that records it, for an operator who can act, and with who can for anyone else.
  */
-const settle = (view) => (acts(view) ? guardedForm("zero-touch-settle", { label: "Preview settling", kind: ["sm", "primary"] }) : line(ZERO_TOUCH_WORDS.settleBy));
+const settle = (view) => (acts(view) ? guardedForm("zero-touch-settle", { label: "Settle them", kind: ["sm", "primary"] }) : line(ZERO_TOUCH_WORDS.settleBy));
 function touchesWaiting(m, view) {
   const n = m.waiting.touches;
   if (n === 0) return null;
@@ -287,7 +290,7 @@ export function zeroTouchRules(view) {
 
 function nameForm(g, index) {
   const key = `zt-name-${index}`;
-  return fold(g.name ? "Rename this group" : "Name this group", null, guardedForm("zero-touch-name", { hidden: [["groupId", g.id]], fields: ui.field({ label: "Group name", id: key, control: ui.input({ id: key, name: "name", value: g.name, required: true }), hint: "Write your own name, up to 120 characters. Question text is read only on its run page." }), label: "Preview name" }));
+  return fold(g.name ? "Rename this group" : "Name this group", null, guardedForm("zero-touch-name", { hidden: [["groupId", g.id]], fields: ui.field({ label: "Group name", id: key, control: ui.input({ id: key, name: "name", value: g.name, required: true }), hint: "Write your own name, up to 120 characters. Question text is read only on its run page." }), label: "Name it" }));
 }
 /** The Add to instructions form: empty for a sentence a person writes, or with pi's in it, which they read and change first. */
 function instructionForm(g, index, { draft = null } = {}) {
@@ -295,7 +298,7 @@ function instructionForm(g, index, { draft = null } = {}) {
   const key = `zt-${draft === null ? "sentence" : "draft"}-${index}`;
   const hidden = [["runId", g.runIds[0]], ["groupId", g.id], ["index", g.triggerIndex, "int"], ...(draft === null ? [] : [["draft", draft.id]])];
   const said = draft === null ? null : html`Drafted by run ${link(draft.jobId)}. `;
-  return fold(draft !== null ? "Edit first" : g.draft?.state === "drafted" && g.draft.unusable === null ? "Write your own" : "Add to instructions", `trigger ${g.triggerIndex + 1}`, guardedForm("zero-touch-instruction", { hidden, fields: ui.field({ label: "Sentence to add", id: key, control: ui.textarea({ id: key, name: "sentence", value: draft?.sentence ?? "", required: true, rows: 3, maxlength: 2000 }), hint: html`${said}The preview shows the exact change to triggers.json, then Confirm.${g.room === null ? " The trigger's own instructions count toward the 2,000 characters." : ` ${roomText(g.room)} are left.`}` }), label: `Preview trigger ${g.triggerIndex + 1}`, kind: ["sm", "primary"] }));
+  return fold(draft !== null ? "Edit first" : g.draft?.state === "drafted" && g.draft.unusable === null ? "Write your own" : "Add to instructions", `trigger ${g.triggerIndex + 1}`, guardedForm("zero-touch-instruction", { hidden, fields: ui.field({ label: "Sentence to add", id: key, control: ui.textarea({ id: key, name: "sentence", value: draft?.sentence ?? "", required: true, rows: 3, maxlength: 2000 }), hint: html`${said}The preview shows the exact change to triggers.json, then Confirm.${g.room === null ? " The trigger's own instructions count toward the 2,000 characters." : ` ${roomText(g.room)} are left.`}` }), label: "Add it", kind: ["sm", "primary"] }));
 }
 const roomText = (room) => `${Math.max(0, room).toLocaleString("en-US")} of 2,000 characters`;
 
@@ -343,7 +346,7 @@ function groupRow(m, g, index, view) {
   const fixed = g.status === "fixed";
   const state = fixed ? ui.badge("ok", "Fixed") : ui.badge("parked", `${plural(g.count, "run")}${g.status === "unassigned" ? ", unassigned" : ""}`);
   const asked = g.runIds.length > 0 ? line(html`Asked in ${g.runIds.slice(0, 8).map((id, at) => html`${at ? ", " : ""}${link(id)}`)}${g.count > Math.min(8, g.runIds.length) ? ` and ${g.count - Math.min(8, g.runIds.length)} more` : null}.`) : null;
-  const done = fixed ? line(html`${g.fixedAt === null ? "Fixed" : `Fixed ${date(g.fixedAt)} UTC`}${noneSince(m, g) ? ", none since" : ""}. <a class="link" href="#p-wzt-fixed">See the fix</a>`) : null;
+  const done = fixed ? line(html`${g.fixedAt === null ? "Fixed" : `Fixed ${date(g.fixedAt)} UTC`}${noneSince(m, g) ? ", none since" : ""}. <a class="link" href="#p-wzc-fixed">See the fix</a>`) : null;
   return html`<li><div class="wzt-q__h"><span><b>${g.name ?? `${g.count} similar questions, not named yet`}</b><small>${g.repo ?? g.project ?? "Repository not known"}</small></span>${state}</div>${asked}${done}${fixed || g.status === "unassigned" ? null : draftPart(g, index, view)}${acts(view) ? html`${fixed ? null : instructionForm(g, index)}${nameForm(g, index)}` : null}</li>`;
 }
 
@@ -381,7 +384,7 @@ export function zeroTouchAsks(view) {
   const rows = m.groups.map((x, i) => groupRow(m, x, i, view));
   const list = rows.length > 0 ? html`<ol class="wzt-qs">${rows}</ol>` : unread ? null : html`<p class="wf-say">${ZERO_TOUCH_WORDS.noGroups}</p>`;
   const sources = g.sources.length > 0 ? g.sources : m.ungroupedRunIds.map((runId) => ({ runId, status: "unassigned" }));
-  const ungrouped = sources.length === 0 ? null : fold(`${plural(sources.length, "question")} in no group yet`, null, html`<ul class="wzt-src">${sources.slice(0, 20).map((x) => html`<li data-group-status="${x.status}">${link(x.runId)}<span>${ZERO_TOUCH_SOURCE_WORDS[x.status]}</span>${acts(view) && ["unassigned", "stale", "refused", "failed"].includes(x.status) ? guardedForm("zero-touch-group", { hidden: [["runId", x.runId]], label: "Preview grouping job", kind: ["sm", "paid"] }) : null}</li>`)}</ul>${sources.length > 20 ? line(`And ${sources.length - 20} more.`) : null}${line("A small paid job groups a question by its meaning. You name each group.")}`);
+  const ungrouped = sources.length === 0 ? null : fold(`${plural(sources.length, "question")} in no group yet`, null, html`<ul class="wzt-src">${sources.slice(0, 20).map((x) => html`<li data-group-status="${x.status}">${link(x.runId)}<span>${ZERO_TOUCH_SOURCE_WORDS[x.status]}</span>${acts(view) && ["unassigned", "stale", "refused", "failed"].includes(x.status) ? guardedForm("zero-touch-group", { hidden: [["runId", x.runId]], label: "Group it", kind: ["sm", "paid"] }) : null}</li>`)}</ul>${sources.length > 20 ? line(`And ${sources.length - 20} more.`) : null}${line("A small paid job groups a question by its meaning. You name each group.")}`);
   const pending = g.enabled
     ? `${plural(g.pending, "grouping job")} pending; ${plural(g.unassigned, "question")} unassigned. Expired or unavailable context stays ungrouped.`
     : `No question is kept, so none is grouped or drafted from. Turn it on under ${ZERO_TOUCH_WORDS.settings}.`;
@@ -450,4 +453,111 @@ export function zeroTouchFixed(view) {
   return wfCard({ title: ZERO_TOUCH_WORDS.fixed, sub: m.fixes.length > 0 ? String(m.fixes.length) : null, body: html`${incomplete}${list}` });
 }
 
-export const ZERO_TOUCH_PANELS = Object.freeze([["p-wzt-numbers", zeroTouchNumbers], ["p-wzt-asks", zeroTouchAsks], ["p-wzt-projects", zeroTouchProjects], ["p-wzt-fixed", zeroTouchFixed], ["p-wzt-rules", zeroTouchRules]]);
+// ---- the page itself (issue #1713): a glance each ----------------------------------------------------------------------------------
+
+/** The most lines of a list on the page; the rest are in its part. */
+const FIRST = Object.freeze({ projects: 4, fixes: 3 });
+const more = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
+const button = (href, label) => ui.btn({ kind: "sm", href, label });
+const calledOf = (g) => g.called ?? (g.triggerIndex === null ? "its automation" : `trigger ${g.triggerIndex + 1}`);
+
+/** The group that leads: one whose draft can be used now, else the one asked most. Groups that are fixed or not yet sorted never do. */
+const leads = (m) => {
+  const open = m.groups.filter((g) => g.status === "open").sort((a, b) => b.count - a.count);
+  return open.find((g) => g.draft?.state === "drafted" && g.draft.unusable === null) ?? open[0] ?? null;
+};
+
+/** `p-wzc-ask`: the question that came most, what pi wrote for it, and the one thing to do next. */
+export function zeroTouchAsk(view) {
+  const m = model(view);
+  if (m.state !== "ready") return html``;
+  const title = "The question they keep asking";
+  if (view?.role !== "operator") return wfCard({ title, sub: "for operators", body: line("What runs ask is theirs to read. The numbers are below.") });
+  const all = more("#p-wzc-asks", "All questions");
+  if (["unavailable", "configuration-unavailable"].includes(m.grouping.state)) return wfCard({ title, end: more("#p-wzc-asks", "Why"), body: status("Which question they ask most could not be read.") });
+  const g = leads(m);
+  if (g === null) {
+    // A question in no group yet was not compared with another, so nothing is said of how often it came.
+    const loose = m.grouping.sources.length > 0 ? m.grouping.sources.length : m.ungroupedRunIds.length;
+    const none = !m.grouping.enabled ? "No question is kept, so none can be found." : loose > 0 ? `${plural(loose, "question")} ${loose === 1 ? "is" : "are"} in no group yet, so whether one keeps coming is not known.`
+      : m.grouping.partial || m.grouping.state === "partial" ? "The questions were read in part, so whether one keeps coming is not known." : "No question came up more than once that is not fixed.";
+    return wfCard({ title, end: all, body: html`${line(none)}${m.grouping.enabled || !acts(view) ? null : html`<div class="tk__acts">${button("#zt-settings", "Keep the questions runs ask")}</div>`}` });
+  }
+  const others = m.groups.filter((x) => x.status === "open").length - 1;
+  const d = g.draft;
+  const ready = d?.state === "drafted" && d.unusable === null;
+  const who = `${plural(g.count, "run")}${g.repo ?? g.project ? ` of ${g.repo ?? g.project}` : ""} asked it.`;
+  const body = !ready
+    ? html`<p class="kn-w">${who}</p>${draftPart(g, 0, view)}`
+    : html`<p class="kn-w">${who} pi wrote one line for the instructions of ${calledOf(g)}:</p><blockquote class="kn-b">${d.sentence}</blockquote>${g.trial === null ? null : html`<p class="kn-w">Tried on kept runs: ${trialText(g.trial)}</p>`}${!acts(view) || !g.runIds[0] || g.triggerIndex === null ? null : html`<div class="tk__acts">${guardedForm("zero-touch-instruction", { hidden: [["runId", g.runIds[0]], ["groupId", g.id], ["index", g.triggerIndex, "int"], ["draft", d.id], ["sentence", d.sentence]], label: "Add to instructions", kind: ["sm", "answer"] })}${button("#p-wzc-asks", "Edit first")}${g.trialArgv === null ? null : button("#p-wzc-asks", ZERO_TOUCH_WORDS.tryOn)}</div>`}`;
+  return wfCard({ title, end: others > 0 ? more("#p-wzc-asks", `${others} more ${others === 1 ? "question" : "questions"}`) : all, body: html`<p class="pg-say">${g.name ?? "Similar questions, not named yet"}</p>${m.grouping.draftsUnread && d === null ? line("Whether pi drafted a fix for it could not be read, so look there before you ask for one.") : null}${body}` });
+}
+
+/** `p-wzc-score`: the share of runs that needed a person, by week, against the goal. */
+export function zeroTouchScore(view) {
+  const m = model(view);
+  if (m.state !== "ready") return html``;
+  const t = m.totals;
+  const known = t.runs > 0 && Number.isFinite(t.rate);
+  const values = m.trend.map((r) => (r.partial ? null : r.rate));
+  const only = view?.query?.scope ? "One repository" : view?.query?.project ? (view.query.project === "~" ? "Runs in no project" : view.query.project) : null;
+  const now = known ? pct(t.rate) : "not known";
+  const before = t.previousRate === null ? null : `${pct(t.previousRate)} before`;
+  const drawn = sparkDrawn(values) ? sparkList([{ href: "#p-wzc-nums", title: "Runs that needed one", values, now, before, says: pct }], { one: true }) : html`<p class="wk__tot"><span><b>${now}</b> needed one</span>${before === null ? null : html`<span>${before}</span>`}</p>`;
+  const waits = m.waiting.touches;
+  const notes = [
+    only === null ? null : line(html`${only} only. ${more(pageHref(m), "Every project")}`),
+    m.coverage.partial ? line("Not all of these days are counted.") : null,
+    waits > 0 ? line(html`${plural(waits, "action")} ${waits === 1 ? "is" : "are"} not counted yet. ${more("#p-wzc-nums", acts(view) ? "Settle" : "Why")}`) : null,
+  ];
+  return wfCard({ title: "How often a run needed a person", end: windowSeg(m, view), body: html`${t.runs === 0 ? line(ZERO_TOUCH_WORDS.empty) : html`${drawn}<p class="rn-p"><b>${t.touched}</b> of ${plural(t.runs, "run")}, and the goal is under ${GOAL}%</p>`}${notes}<a class="cl-more" href="#p-wzc-nums">Every number</a>` });
+}
+
+/** What a fix was for, by its reader: a question's name is an operator's. */
+const fixedWhat = (m, f) => (f.reason ? `${f.reason} refusals` : m.groups.find((g) => g.id === f.groupId)?.name ?? "A question runs kept asking");
+/** `p-wzc-fix`: how often each of the newest fixes was asked before and after, and Undo of the last one. */
+export function zeroTouchFix(view) {
+  const m = model(view);
+  if (m.state !== "ready") return html``;
+  const title = "Did the last fixes help?";
+  const end = more("#p-wzc-fixed", "In full");
+  const made = m.fixes.filter((f) => f.undoneAt === null).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  const gap = m.fixesPartial ? line("Not every fix is listed.") : null;
+  if (made.length === 0) return wfCard({ title, end, body: view?.role === "agent" ? line(`Which fixes were made is ${LEFT_OUT_TEXT}.`) : gap ?? line(m.fixes.length > 0 ? "No fix is in use: each one was undone." : "No fix is made yet.") });
+  const said = { helping: "It helps", worse: "It is asked more often", "no-change": "No change", unknown: "Not known in full" };
+  const row = (f) => {
+    const word = f.status === "observing" ? `${plural(f.subsequentRuns, "run")} since` : said[f.status];
+    const tone = f.status === "helping" ? "ok" : ["worse", "no-change"].includes(f.status) ? "no" : null;
+    return html`<li><a href="#p-wzc-fixed"><span>${fixedWhat(m, f)}<small>since ${date(f.at)}. ${word}</small></span><span class="fx"><span class="sr">asked before</span><i>${f.beforeCount ?? "?"}</i>${ui.icon("chev-r", { size: "sm" })}<span class="sr">and after</span><i${tone === null ? null : html` class="fx--${tone}"`}>${f.afterCount ?? "?"}</i></span></a></li>`;
+  };
+  const last = acts(view) ? made.find((f) => f.kind === "instructions") ?? null : null;
+  return wfCard({ title, sub: "times asked, before and after", end, body: html`<ul class="cl cl--say">${made.slice(0, FIRST.fixes).map(row)}</ul>${gap}${last === null ? null : html`<div class="tk__acts">${guardedForm("zero-touch-undo", { hidden: [["fixId", last.id], ["days", m.windowDays, "int"]], label: last === made[0] ? "Undo the last one" : "Undo the last instruction", kind: ["sm"] })}</div>${last === made[0] ? null : line(`It takes back the line for “${fixedWhat(m, last)}”.`)}`}` });
+}
+
+/** `p-wzc-proj`: each project's share of runs that needed a person, the highest first. A name narrows the page to it. */
+export function zeroTouchProj(view) {
+  const m = model(view);
+  if (m.state !== "ready") return html``;
+  const rows = [...m.projects].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1));
+  const most = Math.max(1, ...rows.map((p) => p.rate ?? 0));
+  const small = (p) => (p.rate === null ? "too few runs" : p.rate < GOAL ? "under the goal" : Number.isFinite(p.deltaPoints) ? change(p.deltaPoints) : null);
+  const drawn = rows.slice(0, FIRST.projects).map((p) => ({
+    href: p.project === null ? "#p-wzc-projs" : pageHref(m, { project: p.project }), name: html`<span class="wf-ptag${projectSlot(p.project, view?.data) === null ? "" : ` wf-ptag--${projectSlot(p.project, view?.data)}`}">${p.name}</span>`,
+    small: small(p), share: p.rate === null ? null : p.rate / most, value: p.rate === null ? "?" : pct(p.rate), tone: p.rate === null ? null : p.rate < GOAL ? "ok" : p.rate >= HIGH ? "bad" : null,
+  }));
+  return wfCard({ title: ZERO_TOUCH_WORDS.projects, end: rows.length === 0 ? null : more("#p-wzc-projs", rows.length > FIRST.projects ? `All ${rows.length}` : "In full"), body: rows.length === 0 ? line(ZERO_TOUCH_WORDS.empty) : barList(drawn, { label: "Share of runs that needed a person, by project" }) });
+}
+
+/** `p-wzc-why`: what a person did, the most often first. Each opens what counts and what lowers it. */
+export function zeroTouchWhy(view) {
+  const m = model(view);
+  if (m.state !== "ready") return html``;
+  const rows = causeCounts(m.causes).filter((c) => c.count > 0).sort((a, b) => b.count - a.count);
+  const most = Math.max(1, ...rows.map((c) => c.count));
+  return wfCard({ title: "Why they needed one", end: more("#p-wzc-rules", "What counts"), body: rows.length === 0 ? line(m.totals.runs === 0 ? ZERO_TOUCH_WORDS.empty : m.waiting.touches > 0 ? `None is counted yet: ${plural(m.waiting.touches, "action")} ${m.waiting.touches === 1 ? "waits" : "wait"} to be settled.` : m.coverage.partial ? "None is known: not all of these days are counted." : "No run needed a person.") : barList(rows.map((c) => ({ href: "#p-wzc-rules", name: c.label, small: null, share: c.count / most, value: String(c.count), tone: c.cause === "question-answer" ? "you" : null })), { label: "What a person did" }) });
+}
+
+export const ZERO_TOUCH_PANELS = Object.freeze([
+  ["p-wzc-ask", zeroTouchAsk], ["p-wzc-score", zeroTouchScore], ["p-wzc-fix", zeroTouchFix], ["p-wzc-proj", zeroTouchProj], ["p-wzc-why", zeroTouchWhy],
+  ["p-wzc-nums", zeroTouchNumbers], ["p-wzc-asks", zeroTouchAsks], ["p-wzc-projs", zeroTouchProjects], ["p-wzc-fixed", zeroTouchFixed], ["p-wzc-rules", zeroTouchRules],
+]);

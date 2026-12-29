@@ -1,14 +1,19 @@
 /**
- * Runs > Sandboxes (issue #771; in the one layout since issue #1360: the WorkSandboxes card), `/runs/sandboxes`, an
- * operator's page: private facts and confirmed control requests, never a browser shell. Six panels:
- *   - `p-wsb-one`, the workspace its row opened (`?id=&host=`): whose it is, its image and network, what is in the shell,
+ * Runs > Sandboxes (issue #771; calm since issue #1713: the WorkSandboxesCalm card), `/runs/sandboxes`, an operator's page: private facts and
+ * confirmed control requests, never a browser shell. In sight:
+ *   - `p-wsbc-one`, the workspace its row opened (`?id=&host=`): whose it is, its image and network, what is in the shell,
  *     Pin, the command and Publish a port; and what became of a preparation (`?request=`). Empty until one is opened;
- *   - `p-wsb-kept`, every workspace the hosts published, and what stands in the way of a whole list, by host;
- *   - `p-wsb-fresh`, a clone prepared without a run: its settings, what they come to, and Prepare;
- *   - `p-wsb-open`, the shells open now, who drives and watches each, Attach, the browser's route and End;
- *   - `p-wsb-paused`, every sandbox that waits for a person's answer (#1567), over all hosts, in the words its question has on its
- *     task's page, with Keep a day longer and Free it now. Nobody can open a shell in one, so none is a kept workspace;
- *   - `p-wsb-how`, the opener and its install, how each host is reached, and the gateway.
+ *   - `p-wsbc-open`, a line a shell that is open now, with Attach, the browser's route and End;
+ *   - `p-wsbc-kept`, a line a workspace that is kept, with Open in Terminal or Pin it;
+ *   - `p-wsbc-wait`, a line a sandbox that waits for a person's answer (#1567), which opens its task;
+ *   - `p-wsbc-fresh`, a clone prepared without a run: its settings, what they come to, and Prepare it;
+ *   - `p-wsbc-rest`, the ways on.
+ * And what their lines open:
+ *   - `p-wsbc-now`, the shells open now with who drives and watches each and the command to copy, and what a cleanup left;
+ *   - `p-wsbc-all`, every workspace the hosts published, and what stands in the way of a whole list, by host;
+ *   - `p-wsbc-paused`, every sandbox that waits, over all hosts, in the words its question has on its task's page, with Keep a day longer
+ *     and Free it now. Nobody can open a shell in one, so none is a kept workspace;
+ *   - `p-wsbc-how`, the opener and its install, how each host is reached, and the gateway.
  *
  * TWO HOSTS CAN KEEP A WORKSPACE OF ONE ID (a retry that moved). Every link, form and refusal here is of an id AND its host;
  * an address that names only the id opens neither and says who keeps one.
@@ -23,13 +28,14 @@ import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { hrefOf } from "../addresses.mjs";
 import { quoteSandboxArg } from "@edgehero/pi-dispatch/sandbox-hosts";
 import { openerInstallFold, sandboxBrowserLink, sandboxCopy, sandboxDriverText, sandboxNativeLink } from "../sandbox-links.mjs";
-import { SHELLS_SHOWN, ageText, exactTimeHtml, hostLoadsOf, noticesShort, shellsShort, targetLink } from "./common.mjs";
+import { SHELLS_SHOWN, ageText, exactTimeHtml, plural, hostLoadsOf, noticesShort, shellsShort, targetLink } from "./common.mjs";
 import { LOADED_WORDS, hostLoadsRow, hostPiFor, sandboxPreparedLine, sandboxRunLine } from "../../loaded-words.mjs";
 import { wordsHtml } from "./loaded-parts.mjs";
 import { sandboxFreshRows } from "../../trigger-gets-view.mjs";
 import { sandboxPort } from "../../sandbox-port.mjs";
 import { foldHtml } from "../needs-you.mjs";
-import { PAUSE_WORDS, pauseLineHtml } from "../pause-part.mjs";
+import { PAUSE_WORDS, pauseLineHtml, pauseStandsAs } from "../pause-part.mjs";
+import { jobTitle, moreLink } from "./fleet-parts.mjs";
 import { shortRef } from "../../words.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { wfCard } from "./frame.mjs";
@@ -93,7 +99,7 @@ const shellOn = (v, r) => (report(v)?.sessions ?? []).some((s) => s.host === r.h
 const goLink = (v, r, kind) => sandboxNativeLink({ icon: "terminal", id: rowId(r), host: r.host, kind, ...(shellOn(v, r) ? { verb: "attach", label: "Attach in Terminal" } : {}) });
 /** Until when, and how long that is: a pin said as one, and a window that has passed as what must come first. */
 const until = (r, now) => html`${!Number.isFinite(r.until) ? "not published" : html`${exactTimeHtml(r.until)}, ${past(r, now) ? "past its window: pin it to open it" : `${ageText(r.until - now)} left`}`}${r.pin && !past(r, now) ? ", pinned" : null}`;
-const pinForm = (v, r, kind = ["sm"], icon = null) => (acts(v) && canOpen(r) ? ui.actForm({ action: "sandbox-pin", hidden: [["host", r.host], ["id", rowId(r)]], label: "Preview pin", kind, ...(icon === null ? {} : { icon }) }) : null);
+const pinForm = (v, r, kind = ["sm"], icon = null) => (acts(v) && canOpen(r) ? ui.actForm({ action: "sandbox-pin", hidden: [["host", r.host], ["id", rowId(r)]], label: "Pin it", kind, ...(icon === null ? {} : { icon }) }) : null);
 const notReady = (title, sub = null) => wfCard({ title, sub, body: line(SANDBOX_WORDS.unavailable, true) });
 
 // ---- the workspace that was opened -------------------------------------------------------------------------------------
@@ -183,11 +189,11 @@ function workspace(v, r) {
 export function sandboxOne(v) {
   if (!allowed(v) || v.query?.gatewaySelect) return null;
   const id = v.query?.id ?? null, asked = requestState(v);
-  if (id === null && asked === null) return null;
   const close = html`<a class="link" href="${hrefOf("sandboxes")}">Close</a>`;
-  if (id === null) return wfCard({ title: "The sandbox you asked for", end: close, body: asked });
-  // With no report the kept list says it, once, for the page.
-  if (!report(v)) return null;
+  if (id === null && asked === null && typeof v.query?.request !== "string") return null;
+  if (id === null) return wfCard({ title: "The sandbox you asked for", end: close, body: asked ?? line(report(v) ? "This address does not say on which machine it was asked for. If it is ready, it stands under Kept." : SANDBOX_WORDS.unavailable, true) });
+  // This part stands alone on the page it was opened on, so it says itself that nothing could be read.
+  if (!report(v)) return wfCard({ title: html`<span class="code">${id}</span>`, end: close, body: line(SANDBOX_WORDS.unavailable, true) });
   const found = rows(v).filter((r) => rowId(r) === id && (!v.query?.host || r.host === v.query.host));
   if (found.length === 1) return wfCard({ title: html`${found[0].prepared ? "A prepared workspace" : id} on ${found[0].host}`, sub: found[0].prepared ? null : "the image, workspace and isolation the run kept", end: close, body: html`${asked}${found[0].prepared ? line(html`<span class="code">${id}</span>`) : null}${workspace(v, found[0])}` });
   const whole = !(report(v).more > 0) && hostsOf(v).every((h) => !h.stale && !h.unreadable && !(h.more > 0));
@@ -214,10 +220,10 @@ function keptRow(v, r) {
   return html`<tr><td>${ui.icon("box", { size: "sm" })}</td><td class="kl-file"><span class="wt__t"><b><a class="sk-name code" href="${oneHref(r)}">${rowId(r)}</a></b><small>${r.prepared ? "prepared, without a run" : "a run’s"}</small></span></td><td class="kl-host"><span class="wt__r">${r.host}<small>${venueOf(r)}</small></span></td><td class="kl-until">${until(r, v.now)}</td><td class="kl-open">${act}</td></tr>`;
 }
 
-export function sandboxKept(v) {
+export function sandboxAll(v) {
   if (!allowed(v) || v.query?.gatewaySelect) return null;
   const data = report(v);
-  if (!data) return notReady("Kept workspaces");
+  if (!data) return null;
   const all = rows(v);
   const read = hostsOf(v).filter((h) => !h.unreadable && !h.stale && Number.isFinite(h.ageMs));
   const table = all.length === 0 ? null : html`<div class="wt-wrap"><table class="wt wt--kept" aria-label="Kept workspaces"><thead><tr><th scope="col"><span class="sr">Kind</span></th><th scope="col">Workspace</th><th scope="col">Host</th><th scope="col">Kept until</th><th scope="col"><span class="sr">Open</span></th></tr></thead><tbody>${all.map((r) => keptRow(v, r))}</tbody></table></div>`;
@@ -225,7 +231,7 @@ export function sandboxKept(v) {
   const whole = !(data.more > 0) && hostsOf(v).every((h) => !h.unreadable && !h.stale && !(h.more > 0));
   const none = all.length > 0 ? null : line(whole ? SANDBOX_WORDS.empty : "No kept workspace is in what was read. What the hosts above keep is not known.");
   const ages = read.length === 0 ? null : line(`Published: ${read.map((h) => `${h.name} ${h.ageMs < 60_000 ? "just now" : `${ageText(h.ageMs)} ago`}`).join(", ")}.`);
-  return wfCard({ title: "Kept workspaces", sub: "what each host still keeps", body: html`${publications(data)}${table}${all.length > 0 ? line(SANDBOX_WORDS.rows) : none}${ages}` });
+  return wfCard({ title: "Kept, as a table", sub: "what each machine still keeps", body: html`${publications(data)}${table}${all.length > 0 ? line(SANDBOX_WORDS.rows) : none}${ages}` });
 }
 
 // ---- a fresh one -------------------------------------------------------------------------------------------------------
@@ -244,22 +250,23 @@ function sourceNote(data) {
 
 export function sandboxNew(v) {
   if (!allowed(v) || v.query?.gatewaySelect) return null;
-  const title = "A fresh one, without an attempt", sub = "a fresh clone, with a trigger’s image and a job’s isolation";
+  const title = "A fresh one", sub = null;
   // Issue #844: with no report the triggers and hosts to choose from are not known, so no form offers an empty choice.
   if (!report(v)) return notReady(title, sub);
   const s = selected(v), data = report(v), options = data.options ?? [];
   const hostOptions = hostsOf(v).filter((h) => !h.unreadable && !h.stale && h.settings && (!data.eligibleHosts || data.eligibleHosts.includes(h.name))).map((h) => ({ value: h.name, label: `${h.name}, ${h.settings.defaultBackend ?? "venue not published"}` }));
   const fields = [
     ui.field({ label: "Repository", id: "sb-repo", control: ui.input({ id: "sb-repo", name: "repo", value: s.repo ?? "", placeholder: "owner/repository", required: true, autocomplete: "off", spellcheck: false }) }),
-    ui.field({ label: "As the jobs of", id: "sb-trigger", control: ui.select({ id: "sb-trigger", name: "index", value: s.index === undefined ? "" : String(s.index), options: [{ value: "", label: "Choose a trigger" }, ...options.map((o) => ({ value: String(o.index), label: o.label }))] }), hint: "Its image, size and network come with it, and are shown below." }),
-    ui.field({ label: "Start from", id: "sb-ref", control: ui.input({ id: "sb-ref", name: "ref", value: s.ref ?? "HEAD", code: true, required: true, autocomplete: "off", spellcheck: false }), hint: "HEAD means the default branch. Enter a branch, tag, full commit SHA, or pr:42 for a pull request." }),
-    ui.field({ label: "Host", id: "sb-host", control: ui.select({ id: "sb-host", name: "host", value: s.host ?? "", options: [{ value: "", label: "Choose a host" }, ...hostOptions] }), hint: "The worker checks the trigger and its own policy again before cloning." }),
-    ui.field({ label: "Keep it", id: "sb-pin", control: ui.select({ id: "sb-pin", name: "pin", value: s.pin ? "1" : "0", options: [{ value: "0", label: "Host's retention window" }, { value: "1", label: "Host's pin window" }] }) }),
+    ui.field({ label: "As the jobs of", id: "sb-trigger", control: ui.select({ id: "sb-trigger", name: "index", value: s.index === undefined ? "" : String(s.index), options: [{ value: "", label: "Choose an automation" }, ...options.map((o) => ({ value: String(o.index), label: o.label }))] }) }),
+    ui.field({ label: "Start from", id: "sb-ref", control: ui.input({ id: "sb-ref", name: "ref", value: s.ref ?? "HEAD", code: true, required: true, autocomplete: "off", spellcheck: false }), hint: "HEAD is the default branch. Or a branch, a tag, a commit, or pr:42." }),
+    ui.field({ label: "Machine", id: "sb-host", control: ui.select({ id: "sb-host", name: "host", value: s.host ?? "", options: [{ value: "", label: "Choose a machine" }, ...hostOptions] }) }),
+    ui.field({ label: "Keep it", id: "sb-pin", control: ui.select({ id: "sb-pin", name: "pin", value: s.pin ? "1" : "0", options: [{ value: "0", label: "as long as the machine keeps one" }, { value: "1", label: "pinned" }] }) }),
   ];
   const plan = data.plan;
-  const form = html`${sourceNote(data)}<form method="get" action="${hrefOf("sandboxes")}" class="wf-cardform" data-live-hold>${data.fromRun ? html`<input type="hidden" name="fromRun" value="${data.fromRun}">` : null}<div class="wf-fields">${fields}</div><div class="tk__acts">${ui.btn({ type: "submit", label: "Review settings", kind: "sm" })}</div></form>`;
+  const end = v.query?.repo || v.query?.fromRun ? html`<a class="link" href="${hrefOf("sandboxes")}">Close</a>` : null;
+  const form = html`${sourceNote(data)}<form method="get" action="${hrefOf("sandboxes")}" class="wf-cardform" data-live-hold>${data.fromRun ? html`<input type="hidden" name="fromRun" value="${data.fromRun}">` : null}<div class="ew-f">${fields}</div><div class="tk__acts">${ui.btn({ type: "submit", label: "Review settings", kind: "sm" })}</div></form>`;
   const noscript = html`<noscript>${line(SANDBOX_WORDS.noScript)}</noscript>`;
-  if (!plan) return wfCard({ title, sub, body: html`${form}${line(data.refusal ?? "Choose a repository, its trigger, a ref and a host, then review their settings.", true)}${noscript}` });
+  if (!plan) return wfCard({ title, sub, end, body: html`${form}${line(data.refusal ?? "It shows what you get first. Nothing starts yet.", true)}${noscript}` });
   const facts = props([
     ["Image", html`<span class="code">${plan.image ?? "not published"}</span>`],
     ["Size", plan.size ? `${plan.size.memMiB} MiB, ${plan.size.cpuCenti / 100} CPU` : "not published"],
@@ -271,9 +278,9 @@ export function sandboxNew(v) {
   const cli = ui.fallback([prepareArgv(s)], { host: asIndexText(v, s) });
   const costs = html`${line(`The worker clones on ${plan.host} with a credential for this repository, then drops it.`)}${line("No container starts, no model runs, no dollars are spent and no run slot is taken.")}`;
   const act = acts(v)
-    ? html`<div class="tk__acts">${ui.actForm({ action: "sandbox-prepare", hidden: [["repo", s.repo], ["index", s.index, "int"], ["ref", s.ref], ["host", s.host], ["pin", Boolean(s.pin), "json"]], label: "Preview preparation", kind: ["sm", "primary"], icon: "plus" })}</div>`
+    ? html`<div class="tk__acts">${ui.actForm({ action: "sandbox-prepare", hidden: [["repo", s.repo], ["index", s.index, "int"], ["ref", s.ref], ["host", s.host], ["pin", Boolean(s.pin), "json"]], label: "Prepare it", kind: ["sm", "primary"], icon: "plus" })}</div>`
     : line("This console is read-only, so it prepares nothing.");
-  return wfCard({ title, sub, body: html`${form}<h3 class="wf-h3">Given by the trigger, not chosen here</h3>${facts}${loads}${costs}${act}${cli}${noscript}` });
+  return wfCard({ title, sub, end, body: html`${form}<h3 class="wf-h3">What you get, as its jobs do</h3>${facts}${loads}${costs}${act}${cli}${noscript}` });
 }
 
 // ---- open now ----------------------------------------------------------------------------------------------------------
@@ -293,17 +300,19 @@ const NOTICE_WHY = Object.freeze({
   "runtime-unreadable": "The runtime could not be read. An expired shell registration does not prove the container stopped. Inspect this host before reopening or cleaning it.",
 });
 
+const endForm = (v, s, kind = ["sm", "ghost"]) => (acts(v) && !v.query?.gatewaySelect ? ui.actForm({ action: "sandbox-end", hidden: [["host", s.host], ["id", s.id], ["nonce", s.nonce], ["containerId", s.containerId]], label: "End", kind }) : null);
+
 function shellItem(v, s) {
   const driver = sandboxDriverText(v, s);
-  const end = acts(v) && !v.query?.gatewaySelect ? ui.actForm({ action: "sandbox-end", hidden: [["host", s.host], ["id", s.id], ["nonce", s.nonce], ["containerId", s.containerId]], label: "Preview End", kind: ["sm", "danger"] }) : null;
+  const end = endForm(v, s, ["sm", "danger"]);
   return html`<li>${ui.icon("terminal", { size: "sm" })}<span><b><span class="code">${s.id}</span> on ${s.host}</b><small>Opened by ${s.by ?? "the terminal operator"} on ${s.venue}. Open since ${Number.isFinite(s.since) ? exactTimeHtml(s.since) : "not published"}${Number.isFinite(s.since) && s.since <= v.now ? `, ${ageText(v.now - s.since)}` : null}.</small>${driver === null ? null : html`<small>${driver}</small>`}<div class="tk__acts">${sandboxNativeLink({ icon: "terminal", id: s.id, host: s.host, verb: "attach", label: "Attach in Terminal" })}${sandboxBrowserLink(v, s)}${end}</div>${sandboxCopy({ id: s.id, host: s.host, verb: "attach", ...targetsOf(v), list: true })}</span></li>`;
 }
 
-export function sandboxOpen(v) {
+export function sandboxNow(v) {
   if (!allowed(v)) return null;
   const data = report(v), choosing = v.query?.gatewaySelect === true;
   // Issue #844: no report is no shell list, so neither "0 shown" nor "no shell was registered" is said of it.
-  if (!data) return notReady("Open now");
+  if (!data) return choosing ? notReady("Open now") : null;
   const back = html`<a class="link" href="${hrefOf("sandboxes")}">Return to Sandboxes</a>`;
   // Issue #1360: an enrollment that could not be read is not a gateway that is off.
   if (choosing && v.data?.browserGateways?.problem) return wfCard({ title: "Open now", body: html`${attention(v.data.browserGateways.problem)}${line(html`Whether the browser gateway is enabled for ${v.query.host} is not known. ${back}.`, true)}` });
@@ -379,4 +388,88 @@ export function sandboxHow(v) {
   return wfCard({ title: "How it opens", body: html`<ul class="wf-next">${way("terminal", "In your own terminal", SANDBOX_WORDS.terminal)}${way("globe", "In the browser, through the gateway", SANDBOX_WORDS.gateway)}</ul>${stands}${!gateway?.problem && shellsShort({ browserGateways: gateway }) === "unread" ? attention("Who drives or watches a shell in the browser could not be read.") : null}${v.data?.sandboxHostsProblem ? attention(html`<b>The terminal targets could not be read</b>: ${v.data.sandboxHostsProblem}`) : null}${v.readOnly ? line("This console is read-only, so browser attachment is unavailable.") : null}${foldHtml("Install the opener", install)}${foldHtml("How each host is reached", reach(v))}${foldHtml("The gateway", html`<p>${SANDBOX_WORDS.browser}</p><p>${SANDBOX_WORDS.browserStart}</p>`)}` });
 }
 
-export const SANDBOX_PANELS = Object.freeze([["p-wsb-one", sandboxOne], ["p-wsb-kept", sandboxKept], ["p-wsb-fresh", sandboxNew], ["p-wsb-open", sandboxOpen], ["p-wsb-paused", sandboxPaused], ["p-wsb-how", sandboxHow]]);
+// ---- the page itself (issue #1713): a line each -----------------------------------------------------------------------------------
+
+/** The most lines of a list on the page; the rest are in its part. */
+export const SANDBOXES_FIRST = 5;
+/** The runs whose workspaces and shells the page names, for the one read of their records (`pages.mjs`). */
+export const sandboxRunIds = (data) => [...new Set([...(data?.hosts ?? []).flatMap((h) => h.rows ?? []).filter((r) => !r.prepared).map(rowId), ...(data?.sessions ?? []).map((s) => s.id)])].filter((id) => typeof id === "string").slice(0, 24);
+/** A workspace by its task where its run's record was read, else by its run, or that a person prepared it. */
+const nameOf = (v, id, prepared) => { const record = v.data?.runNames?.[id] ?? null; return prepared ? "One you prepared" : record === null ? html`<span class="code">${id}</span>` : jobTitle(v, record); };
+const allLink = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
+
+/** `p-wsbc-open`: a line a shell that is open now. What a cleanup left, or that the list is not whole, stands over them. */
+export function sandboxOpen(v) {
+  if (!allowed(v) || v.query?.gatewaySelect) return null;
+  const data = report(v);
+  if (!data) return notReady("Open now");
+  const sessions = data.sessions ?? [], notices = data.notices ?? [];
+  const short = data.sessionsMore > 0 || data.sessionsUnreadable > 0, why = noticesShort(data);
+  const look = notices.length > 0 ? `${plural(notices.length, "sandbox")} did not close cleanly, on ${[...new Set(notices.map((n) => n.host))].join(", ")}.` : why !== null ? "What did not close cleanly is not known in full." : null;
+  const published = rows(v);
+  const shells = sessions.map((s) => {
+    const driver = v.data?.browserGateways?.drivers?.find((d) => d.host === s.host && d.id === s.id && d.nonce === s.nonce) ?? null;
+    const since = Number.isFinite(s.since) && s.since <= v.now ? ` ${ageText(v.now - s.since)} ago` : "";
+    const row = published.find((r) => rowId(r) === s.id && r.host === s.host);
+    return {
+      mark: "terminal", href: oneHref({ id: s.id, host: s.host }), title: nameOf(v, s.id, row?.prepared === true), small: `on ${s.host}. ${s.by ?? "The terminal's operator"} opened it${since}${driver === null ? "" : `, ${driver.by} drives`}`,
+      button: html`<span class="cl-b">${sandboxNativeLink({ icon: "terminal", id: s.id, host: s.host, verb: "attach", label: "Attach" })}${sandboxBrowserLink(v, s)}${endForm(v, s)}</span>`,
+    };
+  });
+  const body = html`${look === null ? null : attention(html`${look} ${allLink("#p-wsbc-now", "Look at it")}`)}${data.sessionsUnavailable ? attention(SANDBOX_WORDS.shellsUnread) : shells.length > 0 ? ui.lineList(shells.slice(0, SANDBOXES_FIRST), { say: true, above: true }) : line(short ? SANDBOX_WORDS.noneReadable : "No shell is open.")}${short ? line("The list is not whole.") : null}${moreLink(shells.length - SANDBOXES_FIRST, "#p-wsbc-now")}`;
+  return wfCard({ title: "Open now", sub: data.sessionsUnavailable || shells.length === 0 ? null : `${short ? "at least " : ""}${shells.length}`, end: allLink("#p-wsbc-now", "In full"), body });
+}
+
+/** `p-wsbc-kept`: a line a workspace that is kept, until when, and how it is opened, or why it cannot be. */
+export function sandboxKept(v) {
+  if (!allowed(v) || v.query?.gatewaySelect) return null;
+  const data = report(v);
+  if (!data) return notReady("Kept");
+  const all = rows(v);
+  const open = (r) => canOpen(r) && !past(r, v.now);
+  const small = (r) => (!canOpen(r) ? `${r.host}, on ${venueOf(r) ?? "a venue"}, which has no shell` : past(r, v.now) ? `${r.host}, past its time` : html`${r.host}, ${r.pin ? "pinned " : ""}${Number.isFinite(r.until) ? html`until ${exactTimeHtml(r.until)}, ${ageText(r.until - v.now)} left` : "until when is not known"}`);
+  const sorted = [...all].sort((a, b) => Number(open(b)) - Number(open(a)));
+  const lines_ = sorted.slice(0, SANDBOXES_FIRST).map((r) => ({
+    mark: !canOpen(r) ? "minus" : past(r, v.now) ? "hourglass" : "box", href: oneHref(r), title: nameOf(v, rowId(r), r.prepared === true), small: small(r),
+    button: !canOpen(r) ? ui.btn({ kind: ["sm", "ghost"], label: "Why", href: oneHref(r) }) : past(r, v.now) ? pinForm(v, r) : goLink(v, r, "sm"),
+  }));
+  const gaps = [...hostsOf(v).filter((h) => h.unreadable || h.stale || h.more > 0).map((h) => h.name), ...(data.more > 0 ? ["other machines"] : [])];
+  const body = html`${lines_.length === 0 ? line(gaps.length === 0 ? "Nothing is kept." : "Nothing that was read is kept.") : ui.lineList(lines_, { say: true, above: true })}${moreLink(all.length - SANDBOXES_FIRST, "#p-wsbc-all")}${gaps.length === 0 ? null : attention(html`What ${gaps.join(", ")} ${gaps.length === 1 && !(data.more > 0) ? "keeps" : "keep"} is not known in full. ${allLink("#p-wsbc-all", "Why")}`)}`;
+  return wfCard({ title: "Kept", sub: all.length === 0 ? null : `${gaps.length === 0 ? "" : "at least "}${all.length}`, end: allLink("#p-wsbc-all", "In full"), body });
+}
+
+/** What is left of a wait, as its line says it. */
+function waitSmall(v, r) {
+  const left = Number.isSafeInteger(r.pause.until) && r.pause.until > v.now ? ` for ${ageText(r.pause.until - v.now)}` : "";
+  const at = r.host === null ? "" : `on ${r.host}, `;
+  const state = pauseStandsAs(r.pause, { answered: r.answered, held: v.data?.pausedSandboxes?.held, ended: r.ended === true });
+  return `${at}${{ lock: `holds a lock${left}`, sent: "answered, and it goes on in a moment", waking: "it goes on now", ending: "its question is closed", asleep: `sleeps, and keeps its place${left}` }[state] ?? `keeps its place${left}`}`;
+}
+
+/** `p-wsbc-wait`: a line a sandbox that waits for an answer, which opens its task; nothing where none does and all were read. */
+export function sandboxWait(v) {
+  const d = v.data?.pausedSandboxes;
+  if (!allowed(v) || v.query?.gatewaySelect || d === undefined) return null;
+  const title = "Waiting for your answer", end = allLink("#p-wsbc-paused", "In full");
+  if (!Array.isArray(d?.rows)) return wfCard({ title, body: attention(SANDBOX_WORDS.pausedUnread) });
+  const gaps = pausedGaps(d);
+  if (d.rows.length === 0 && d.silent.length === 0 && gaps.length === 0) return null;
+  const list = d.rows.map((r) => { const item = workItemOfRun(r); return { mark: ui.mark("ask", { you: true }), href: (item === null ? null : hrefTo(v, "task", { item })) ?? runHref(r.jobId), title: jobTitle(v, r), small: waitSmall(v, r) }; });
+  return wfCard({ title, sub: list.length === 0 ? null : `${gaps.length > 0 ? "at least " : ""}${list.length}`, end, body: html`${list.length === 0 ? null : ui.lineList(list.slice(0, SANDBOXES_FIRST), { say: true })}${moreLink(list.length - SANDBOXES_FIRST, "#p-wsbc-paused")}${gaps.length + d.silent.length === 0 ? null : line(SANDBOX_WORDS.pausedPart)}` });
+}
+
+/** `p-wsbc-rest`: the ways on. */
+export function sandboxRest(v) {
+  if (!allowed(v) || v.query?.gatewaySelect) return null;
+  const gateway = v.data?.browserGateways, enrolled = gateway?.enabledHosts ?? [];
+  const config = v.data?.sandboxHosts?.hosts;
+  const names = config ? new Set([...hostsOf(v).map((h) => h.name), ...Object.keys(config)]).size : null;
+  const how = "#p-wsbc-how";
+  return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+    { icon: "terminal", title: "Install the opener", small: "once, on your computer", href: how },
+    { icon: "globe", title: "Open it in the browser", small: gateway?.problem || !gateway ? "not known" : enrolled.length === 0 ? "off" : `on for ${plural(enrolled.length, "machine")}`, href: how },
+    { icon: "plug", title: "How each machine is reached", small: names === null ? "not known" : String(names), href: how },
+  ]) });
+}
+
+export const SANDBOX_PANELS = Object.freeze([["p-wsbc-one", sandboxOne], ["p-wsbc-open", sandboxOpen], ["p-wsbc-kept", sandboxKept], ["p-wsbc-wait", sandboxWait], ["p-wsbc-fresh", sandboxNew], ["p-wsbc-rest", sandboxRest], ["p-wsbc-now", sandboxNow], ["p-wsbc-all", sandboxAll], ["p-wsbc-paused", sandboxPaused], ["p-wsbc-how", sandboxHow]]);

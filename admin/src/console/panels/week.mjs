@@ -1,5 +1,5 @@
 /**
- * The week and What it learned on Outcomes, and last week's sentence on a project's Overview (issue #1572, epic #1327; the WorkWeek card).
+ * The week and What it learned on Outcomes, and last week's sentence on a project's Overview (issue #1572, epic #1327; the WorkOutcomesCalm card).
  * PURE, over `weekShown` and `learned` (week-view.mjs): nothing is counted here.
  *
  * TWO COSTS, NEVER ONE SUM. What was paid and what plans carried at list price stand side by side, and no number on the panel is both.
@@ -133,7 +133,7 @@ function change(view, w) {
 const weekHref = (view, over) => {
   const q = view.query ?? {};
   const all = { ...Object.fromEntries(Object.entries(q).filter(([, v]) => v !== null && v !== undefined)), ...over };
-  return `${hrefOf("outcomes", Object.fromEntries(Object.entries(all).filter(([, v]) => v !== null).map(([k, v]) => [k, String(v)])))}#p-wo-week`;
+  return `${hrefOf("outcomes", Object.fromEntries(Object.entries(all).filter(([, v]) => v !== null).map(([k, v]) => [k, String(v)])))}#p-woc-week`;
 };
 function weekEnd(view, w) {
   const at = (week) => weekHref(view, { week: week === w.last ? null : week === w.now ? "now" : week });
@@ -166,6 +166,50 @@ export function weekPanel(view) {
   return card(html`${projectsOf(view, w)}<p class="wq-q">${weekSentence(w)}</p>${numbers(w)}${why}
 <div class="wkr${right === null ? " wkr--one" : ""}"><div>${bars(w)}</div>${right === null ? null : html`<div>${right}</div>`}</div>
 ${sorted === null ? null : note(sorted)}${w.closed ? null : note(w.isNow ? WEEK_WORDS.now : WEEK_WORDS.open)}`, sub, weekEnd(view, w));
+}
+
+/** `p-woc-for` (issue #1713, the WorkOutcomesCalm card): what the last weeks were for, a line each with what a product task cost. */
+export function weekFor(view) {
+  const w = view.data?.week ?? { state: "unread" };
+  const title = "What it was for";
+  const end = html`<a class="link" href="#p-woc-week">The week</a>`;
+  if (w.state === "no-project") return html``;
+  if (w.state !== "ready") return wfCard({ title, end, body: note(w.state === "unread" ? "The week could not be read." : w.state === "newer" ? WEEK_WORDS.newer : "Nothing is known of this week.") });
+  const names = { product: "product", upkeep: "upkeep", self: "the pipeline itself", none: "not sorted" };
+  const cls = { product: "p", upkeep: "u", self: "o", none: "n" };
+  const most = Math.max(1, ...w.weeks.map((x) => x.record?.total ?? 0));
+  const row = ({ week, record }) => {
+    if (record === null) return html`<li><small>${dayText(week)}</small><span class="muted">not known</span><b></b></li>`;
+    const parts = WEEK_KINDS.map((kind) => [kind, record.finished[kind]]).filter(([, n]) => n > 0);
+    let x = 0;
+    const drawn = parts.map(([kind, n]) => {
+      const at = (100 * x) / most, width = (100 * n) / most;
+      x += n;
+      return html`<rect class="fr--${cls[kind]}" x="${ui.svgNum(at + 0.3, 0, 100)}%" y="1" width="${ui.svgNum(width - 0.8, 0, 100)}%" height="18" rx="4"/><text x="${ui.svgNum(at + width / 2, 0, 100)}%" y="14.5" text-anchor="middle" class="fr-t--${cls[kind]}">${n}</text>`;
+    });
+    const paid = record.each === null ? "" : eachText(record, "paidMicros", { least: "≥", about: "≈" }) ?? "?";
+    return html`<li><small>${dayText(week)}</small><svg height="20" width="100%" role="img" aria-label="Week of ${dayText(week)}: ${parts.length === 0 ? "no finished task" : parts.map(([kind, n]) => `${n} ${names[kind]}`).join(", ")}">${drawn}</svg><b>${paid}</b></li>`;
+  };
+  return wfCard({ title, sub: `${w.project}, paid for each product task`, end, body: html`<p class="pg-say">${weekSentence(w)}</p><ul class="fr">${[...w.weeks].reverse().map(row)}</ul><p class="ice-k">${Object.entries(names).map(([kind, words]) => html`<span><i class="fr--${cls[kind]}"></i>${words}</span>`)}</p>${w.why.length === 0 ? null : note("Some of it is not counted.")}` });
+}
+
+/** What the week and the runs ask a person to change, as lines of `p-woc-change`: what to do, the count behind it, and its button. */
+export function changeLines(view) {
+  const w = view.data?.week, l = view.data?.learned;
+  const learnt = (view.role === "operator" && Array.isArray(l?.list) ? l.list : []).filter((one) => one.answer === "propose").map((one) => ({
+    mark: "flag", href: "#p-woc-learned", title: html`Let a person review changes to <span class="code">${one.folder}</span>`, small: `${one.called ?? "A deleted automation"}: ${wrongText(one.pulls)} in 30 days.`,
+    button: changesOffered(view) ? ui.actForm({ action: "merge-grant-person", hidden: [["index", one.index, "int"], ["pageDigest", one.pageDigest], ["folder", one.folder]], label: "Preview the change", kind: ["sm"] }) : null,
+  }));
+  const asked = (w?.state === "ready" && w.change !== undefined ? w.change : []).map((s) => {
+    if (s.rule === "self-from") {
+      const row = (view.data?.snapshot?.triggers?.triggers ?? []).find((t) => t.name === s.automation || t.id === s.automation) ?? null;
+      const href = row === null ? hrefOf("triggers") : hrefOf("trigger", { index: row.index });
+      return { mark: "bolt", href, title: `Look at ${s.automation}`, small: `${s.n} of the pipeline's ${s.of} own tasks`, button: ui.btn({ href, kind: ["sm"], label: "Open it" }) };
+    }
+    const href = hrefOf("project-roadmap", { id: w.project });
+    return { mark: "flag", href, title: (view.data?.weekDecisions ?? []).find((d) => d.id === s.id)?.question ?? "Decide what these tasks wait for", small: `It holds ${plural(s.holds, "task")}.`, button: ui.btn({ href, kind: ["sm"], label: "Decide" }) };
+  });
+  return [...learnt, ...asked];
 }
 
 // ---- what it learned -----------------------------------------------------------------------------------------------------------------

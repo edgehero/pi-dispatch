@@ -116,7 +116,7 @@ The owner asked on 28 Dec to walk through the design as he would use it. Of the 
 
 ## Sandbox gateway
 
-The gateway is a separate app (#754), not a page of the console, so its cards keep their own group. In the one layout, Sandboxes and Zero touch are tabs of System > Runs (WorkRunLive, WorkZeroTouch).
+The gateway is a separate app (#754), not a page of the console, so its cards keep their own group. In the one layout, Sandboxes and Zero touch are tabs of System > Runs (WorkRunLiveCalm, WorkZeroTouchCalm).
 
 | Route | Cards |
 |---|---|

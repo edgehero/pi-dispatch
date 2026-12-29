@@ -1,7 +1,7 @@
 {
   "card": "WorkMap",
   "pr": 1356,
-  "words": "a42933095b0e21470d3fa3b7960c4a3985a31590d8a52f0fab26624e3a6c499d",
+  "words": "7b4efe8200b80f98d90d6442e0a7834e74d6b5492134906a86808046a7b329c3",
   "elements": [
     {
       "el": "p-wm-loop",
@@ -102,7 +102,7 @@
       "el": "One status mark per row",
       "kind": "readme",
       "status": "new",
-      "panel": "p-wrs-list",
+      "panel": "p-wrsn-all",
       "source": "admin/src/console/kit.mjs#mark",
       "golden": [
         "runs.operator",

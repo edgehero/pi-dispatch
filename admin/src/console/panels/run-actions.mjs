@@ -31,7 +31,7 @@ import { ASKING, recordOf, refusedBeforeStart, runEnded, TRANSCRIPT_UNREAD_TEXT 
 import { terminalChat } from "./run-ended.mjs";
 
 /**
- * What a person does to a run, on its page (issue #1360, the WorkRunActions card): message pi and its inbox, the question it
+ * What a person does to a run, on its page (issue #1360, the WorkRunCalm card): message pi and its inbox, the question it
  * asked, Run again and Fork, and why each is not offered. Each is an action the console had, with its own preview and Confirm;
  * nothing here is a second way to one. The rules every panel keeps are stated once, in `../panels.mjs`'s header.
  *
@@ -104,7 +104,7 @@ export function runInbox(view) {
   // here, so the page holds one, never two copies of the same action.
   const form = act && why === null && !chatDrawsSteer(view) ? messageForm(jobId) : null;
   const cont = next !== null ? note(html`This job is ${cell(box.state)}; its run continues as ${runLink(next)}, and a message sent here goes to that job.`) : null;
-  return part("p-wra-inbox", "Inbox", html`${cont}${status === null ? null : note(status)}${list}${meters}${entries?.some((e) => e.state === "late") ? note("Late: the run ended before the message arrived, so the agent never saw it.") : null}${form}${act ? note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it.") : null}${note(`A message over ${sizeText(STEER_MESSAGE_MAX)} is refused with its size. Its text is never listed: the run reads it, and the audit log keeps its sha256.`)}`);
+  return part("p-wra-inbox", "Inbox", html`${cont}${status === null ? null : note(status)}${list}${meters}${entries?.some((e) => e.state === "late") ? note("Late: the run ended before the message arrived, so the agent never saw it.") : null}${form}${act ? note("Withdraw is sure while a message is queued, and best effort once written: pi may already have read it. What a message costs comes out of what this run holds.") : null}${note(`A message over ${sizeText(STEER_MESSAGE_MAX)} is refused with its size. Its text is never listed: the run reads it, and the audit log keeps its sha256.`)}`);
 }
 
 /** How many messages an ended run's record counts, however each ended. */
@@ -245,9 +245,9 @@ export function runChat(view) {
   const readOnly = view.readOnly ? tile(...READ_ONLY) : null;
   if (chat.mode === "live") {
     const active = typeof chat.activeJobId === "string" && RUN_ID_RE.test(chat.activeJobId) ? chat.activeJobId : jobId;
-    const via = active !== jobId ? note(html`The run goes on as ${runLink(active)}; its transcript is on that job's page, and a message sent here reaches it.`) : note(html`Its live transcript is <a class="link" href="#transcript">on this page</a>.`);
+    const via = active !== jobId ? note(html`The run goes on as ${runLink(active)}; its transcript is on that job's page, and a message sent here reaches it.`) : null;
     const why = messageNotTaken(view);
-    const send = !canAct(view) ? null : why === null ? html`${messageForm(jobId)}${ui.fallback([["pi-dispatch", "chat", active]], { host: "Reply from your own pi: it signs in to this console." })}` : why === "unread" ? unread("The run's inbox could not be read (is Valkey reachable?), so whether it takes a message is unknown. The next refresh tries again.") : tile(...MESSAGE_WHY[why]);
+    const send = !canAct(view) ? null : why === null ? messageForm(jobId) : why === "unread" ? unread("The run's inbox could not be read (is Valkey reachable?), so whether it takes a message is unknown. The next refresh tries again.") : tile(...MESSAGE_WHY[why]);
     return titled("Message pi", html`${chatAnsweredLine(view, view.data?.chatAnswered?.run, "run")}${send}${readOnly}${via}`);
   }
   if (chat.mode === "reply") {
@@ -436,10 +436,8 @@ export const READ_ONLY = Object.freeze(["Read-only", "This console is read-only,
  */
 function messageForm(jobId) {
   const kind = (value, label, on) => html`<label><input type="radio" name="steer-kind" value="${value}" data-key="mode"${on ? html` checked` : null}>${label}</label>`;
-  return formHtml(html`<form class="act" data-action="steer" autocomplete="off">${ui.hiddenFields([["jobId", jobId]])}<div class="seg" role="radiogroup" aria-label="Kind">${kind("steer", "Steer", true)}${kind("followUp", "Follow up", false)}</div>
-    <p class="wf-hint">Steer is read after pi's current tool calls. Follow up is read once pi would otherwise stop. Both spend from this run's reservation.</p>
-    ${ui.field({ label: "Your message", id: "steer-text", control: ui.textarea({ id: "steer-text", name: "text", rows: 3, required: true, maxlength: STEER_MESSAGE_MAX }) })}
-    <div class="tk__acts">${ui.btn({ type: "submit", kind: "primary", icon: "steer", label: "Preview the message" })}</div></form>`);
+  return formHtml(html`<form class="act" data-action="steer" autocomplete="off">${ui.hiddenFields([["jobId", jobId]])}<div class="mg-b"><textarea class="textarea" id="steer-text" name="text" rows="1" required maxlength="${STEER_MESSAGE_MAX}" aria-label="A message to pi" placeholder="Message pi"></textarea>${ui.btn({ type: "submit", kind: "answer", icon: "comment", label: "Send" })}</div>
+    <div class="mg-k"><span class="wf-hint">pi reads it</span><div class="seg" role="radiogroup" aria-label="When pi reads it">${kind("steer", "after its tool calls now", true)}${kind("followUp", "when it would stop", false)}</div></div></form>`);
 }
 
 /** Whether the Chat panel draws the message form (so the Inbox panel does not): a live run an operator can steer now. */

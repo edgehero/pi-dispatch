@@ -373,13 +373,52 @@ export function outcomes30dOf(numbers, coverage) {
 	};
 }
 
+/** How many weeks back `outcomesByWeek` goes at most. */
+export const OUTCOME_WEEKS = 8;
+
+/**
+ * What was merged in each of the last weeks (issue #1713), oldest first, from a report of `computeOutcomes` that covers them: a line
+ * says whether a number gets better, which one number over the whole window cannot. PURE.
+ *
+ * A week is seven days that end when the report does, or a whole number of weeks before that, so the newest is always a whole one. A
+ * pull request stands in the week it was MERGED in and in no other, so weeks add up, which windows over runs do not. A week that
+ * begins before the report's own records (`coverage.fromMs`) is left out: some of its merges are gone, and a short count
+ * would draw as a bad week. Its numbers are counts and never shares: how few are too few for a share is the reader's rule.
+ *
+ * `{ fromMs, weeks: [{ fromMs, toMs, merged, firstPass, firstPassKnown, noTouch, touchKnown, billedMicros, priced, costInDoubt }], undated }`.
+ * Each number says of how many it is known; `billedMicros` is null where no cost is. `undated` counts the merged ones whose moment
+ * no record says, which are in no week.
+ */
+export function outcomesByWeek(report, { weeks = OUTCOME_WEEKS } = {}) {
+	if (!Number.isSafeInteger(weeks) || weeks < 1) throw new TypeError("weeks must be a whole number of 1 or more");
+	const { fromMs, toMs } = report.coverage;
+	const merged = report.pulls.filter((p) => p.delivery === "merged");
+	const out = [];
+	for (let i = weeks - 1; i >= 0; i -= 1) {
+		const end = toMs - i * 7 * DAY;
+		const start = end - 7 * DAY;
+		if (start < fromMs) continue;
+		const of = merged.filter((p) => p.mergedAt !== null && p.mergedAt > start && p.mergedAt <= end);
+		const priced = of.filter((p) => p.billedMicros !== null);
+		out.push({
+			fromMs: start, toMs: end, merged: of.length,
+			firstPass: of.filter((p) => p.firstPass === true).length, firstPassKnown: of.filter((p) => p.firstPass !== null).length,
+			noTouch: of.filter((p) => p.touched === false).length, touchKnown: of.filter((p) => p.touched !== null).length,
+			billedMicros: priced.length > 0 ? priced.reduce((n, p) => n + p.billedMicros, 0) : null, priced: priced.length,
+			costInDoubt: priced.filter((p) => p.costInDoubt).length,
+		});
+	}
+	return { fromMs, weeks: out, undated: merged.filter((p) => p.mergedAt === null).length };
+}
+
 /**
  * Read and count. `state` is `ready`; `off` where this machine follows nothing (`enabled` false) and nothing is kept; `not-started`
  * when no worker has followed a run yet; or `unavailable` when the outcome store did not answer. Only `ready` has numbers to
- * show. Each machine has its own `PI_OUTCOMES`, so one that is off still shows what the others followed; `followedHere` is this one's. `yielding` reads this host's files without holding the event loop, for a caller inside a running worker. Never throws
+ * show. Each machine has its own `PI_OUTCOMES`, so one that is off still shows what the others followed; `followedHere` is this one's. `yielding` reads this host's files without holding the event loop, for a caller inside a running worker. With
+ * `weeks`, a ready report also holds the last weeks (`outcomesByWeek`), counted from the same read over its own 90 days. Never throws
  * for a store or a history that cannot be read.
  */
-export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, localHost = null, now = Date.now, windowDays = 30, filters = {}, fs, timeoutMs, indexMax, enabled = true, yielding = false, triggerOf } = {}) {
+export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, localHost = null, now = Date.now, windowDays = 30, filters = {}, fs, timeoutMs, indexMax, enabled = true, yielding = false, triggerOf, weeks = false } = {}) {
 	const nowMs = now();
 	const nothing = (state, reasons) => ({ ...computeOutcomes({ nowMs, windowDays, filters, coverage: { fromMs: nowMs, reasons } }), state, followedHere: enabled });
 	if (redis === null) return nothing("unavailable", ["outcomes-unavailable"]);
@@ -403,9 +442,9 @@ export async function readOutcomes({ redis = null, logsDir, retentionDays = 30, 
 	// This host's runs are whole in its own files, so a young mirror hides nothing unless another host is named.
 	const own = localHost === null ? runs.coverage.localHosts : [localHost];
 	const others = local === null || [...runs.coverage.localHosts, ...(mirror?.hosts ?? [])].some((host) => !own.includes(host));
-	const report = computeOutcomes({
-		outcomes: kept.records, records: runs.records, events: touches.events, nowMs, windowDays, filters, triggerOf,
+	const facts = {
+		outcomes: kept.records, records: runs.records, events: touches.events, nowMs, filters, triggerOf,
 		coverage: { fromMs: Math.max(kept.coverage.fromMs, historyFrom === Infinity ? 0 : historyFrom), touchFromMs: touches.coverage.fromMs, ...(mirror?.truncated && others ? { mirrorFromMs: mirror.fromMs } : {}), reasons },
-	});
-	return { ...report, state: "ready", followedHere: enabled };
+	};
+	return { ...computeOutcomes({ ...facts, windowDays }), state: "ready", followedHere: enabled, ...(weeks ? { weeks: outcomesByWeek(computeOutcomes({ ...facts, windowDays: 90 })) } : {}) };
 }
