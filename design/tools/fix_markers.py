@@ -7,8 +7,8 @@ from playwright.sync_api import sync_playwright
 
 from paths import COMPONENTS as ROOT
 GROUPS = {
-    "Start here": ["WorkMap", "WorkShell", "WorkConfirmCalm", "WorkLive", "WorkNeedsYou", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHomeCalm", "WorkTasksCalm", "WorkTaskCalm", "WorkSetupCalm", "WorkFirstRunCalm", "WorkRunTimelineCalm", "WorkRunTimeline", "WorkChain", "WorkQuestionsCalm", "WorkQuestions", "WorkApproveChangeCalm", "WorkApproveChange", "WorkFaultCalm", "WorkFault", "WorkNewTaskCalm", "WorkNewTask", "WorkGoalTasksCalm", "WorkGoal", "WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkEventCheckCalm", "WorkFlowsMapCalm", "WorkResidentEditCalm", "WorkCouncilCalm", "WorkHostRetireCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkSandboxesCalm", "WorkConnectionsCalm", "WorkAssistantCalm", "WorkHostAddCalm", "WorkUpgradeCalm", "WorkHostSettingsCalm", "WorkResidentCalm", "WorkResidentMessagesCalm", "WorkResidentHistoryCalm", "WorkSystemCalm", "WorkSettingsCalm", "WorkFleetCalm", "WorkRunsCalm", "WorkRunLiveCalm", "WorkAutomationHistoryCalm", "WorkKnowledgeCalm", "WorkZeroTouchCalm", "WorkNetworkCalm", "WorkWatchCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
+    "Start here": ["WorkMap", "WorkShell", "WorkConfirmCalm", "WorkLive", "WorkNeedsYou", "WorkTodo", "WorkIssues", "ConceptMap", "SampleStory"],
+    "Work": ["WorkHomeCalm", "WorkTasksCalm", "WorkTaskCalm", "WorkTodoCalm", "WorkSetupCalm", "WorkFirstRunCalm", "WorkRunTimelineCalm", "WorkRunTimeline", "WorkChain", "WorkQuestionsCalm", "WorkQuestions", "WorkApproveChangeCalm", "WorkApproveChange", "WorkFaultCalm", "WorkFault", "WorkNewTaskCalm", "WorkNewTask", "WorkGoalTasksCalm", "WorkGoal", "WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkEventCheckCalm", "WorkFlowsMapCalm", "WorkResidentEditCalm", "WorkCouncilCalm", "WorkHostRetireCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkSandboxesCalm", "WorkConnectionsCalm", "WorkAssistantCalm", "WorkHostAddCalm", "WorkUpgradeCalm", "WorkHostSettingsCalm", "WorkResidentCalm", "WorkResidentMessagesCalm", "WorkResidentHistoryCalm", "WorkSystemCalm", "WorkSettingsCalm", "WorkFleetCalm", "WorkRunsCalm", "WorkRunLiveCalm", "WorkAutomationHistoryCalm", "WorkKnowledgeCalm", "WorkZeroTouchCalm", "WorkNetworkCalm", "WorkWatchCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
     "Projects": ["WorkGoals", "WorkGoalPage", "WorkGoalDone", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProjects", "WorkProject", "WorkProgressCalm", "WorkProgress", "WorkAfterMergeCalm", "WorkAfterMerge", "WorkRoadmapItemCalm", "WorkRoadmapItem", "WorkRoadmapRunCalm", "WorkRoadmapRun", "WorkTimelineCalm", "WorkTimeline", "WorkListsCalm", "WorkLists", "WorkViewsCalm", "WorkViews", "WorkKnowledge", "WorkSkillsCalm", "WorkSkills", "WorkCouncil", "WorkProjectSettingsCalm", "WorkProjectCouncilCalm", "WorkProjectSettings"],
     "Automations": ["WorkAutomationsCalm", "WorkAutomationCalm", "WorkAutomationEditCalm", "WorkQuietHours", "WorkAutomations", "WorkEventCheck", "WorkAutomation", "WorkMergingCalm", "WorkMerging", "WorkAutomationHistory", "WorkAutomationNewCalm", "WorkAutomationEdit", "WorkResident", "WorkResidentEdit", "WorkWatchLearn", "WorkFlowsMap"],
     "System": ["WorkSystem", "WorkRuns", "WorkRunCalm", "WorkRun", "WorkRunLive", "WorkRunActions", "WorkOutcomesCalm", "WorkOutcomes", "WorkWeek", "WorkZeroTouch", "WorkKeptPagesCalm", "WorkKeptPages", "WorkKeptPageCalm", "WorkKeptPage", "WorkSandboxes", "WorkFleet", "WorkJobs", "WorkLocks", "WorkVenues", "WorkNetwork", "WorkHostCalm", "WorkHost", "WorkDiskCalm", "WorkDisk", "WorkHostSettings", "WorkHostAdd", "WorkHostRetire", "WorkUpgrade", "WorkSpend", "WorkSpendDetail", "WorkPlanCredit", "WorkSpendViews", "WorkSpendSplit", "WorkSpendCapacityCalm", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkPoolMix", "WorkPools", "WorkPool", "WorkPoolPick", "WorkModelsCalm", "WorkModels", "WorkModelsEditCalm", "WorkModelsEdit"],
@@ -107,8 +107,8 @@ STATUS = {
     "WorkGoalDone": (PLANNED, "#1723. A goal whose work is done: when it was completed, whether it holds, and when it is proven, with its subgoals."),
     "WorkRoadmapCalm": (PLANNED, "#1723: goals above their subgoals, both days of each, and which goal a task is for. The rest is built (#1674)."),
     "WorkHomeCalm": (PLANNED, "#1724: the night, on Today in the morning; and a goal that is completed or proven, by #1723. The rest is built (#1706)."),
-    "WorkTasksCalm": (BUILT, "Built by #1706, part of #1675: what needs you, with the first request in full, and the board under it, on /tasks and /parked."),
-    "WorkTaskCalm": (PLANNED, "#1724, #1699, #1734: Start it and Tell me when it is done, the time it takes from here, and a task that waits for something that is not you. The rest is built (#1706)."),
+    "WorkTasksCalm": (PLANNED, "#1743, #1745: the steps of a To do, and I don't agree with it. The rest is built (#1706): what needs you, with the first request in full, and the board under it, on /tasks and /parked."),
+    "WorkTaskCalm": (PLANNED, "#1724, #1699, #1734, #1743, #1745: the steps of a To do, and I don't agree with it; Start it and Tell me when it is done, the time it takes from here, and a task that waits for something that is not you. The rest is built (#1706)."),
     "WorkAutomationsCalm": (PLANNED, "#1675. What needs a look, what starts pi, which pools it draws from (#1683), and the next 7 days. It replaces WorkAutomations once it is built."),
     "WorkAutomationCalm": (PLANNED, "#1675. Does it do its job, which models do it (#1683), when it may run and its limits, its steps and its latest tasks. It replaces the Overview of WorkAutomation once it is built."),
     "WorkAutomationEditCalm": (PLANNED, "#1675. Every setting an automation can have, a line each with its value, and when it may run. It replaces the Edit tab of WorkAutomationEdit once it is built."),
@@ -141,6 +141,8 @@ STATUS = {
     "WorkKeptPagesCalm": (PLANNED, "#1675. Runs, Kept pages: what pi made and kept, with a small picture of each. It replaces WorkKeptPages once it is built."),
     "WorkKeptPageCalm": (PLANNED, "#1675. One kept page: the page itself, whose it is, and what is kept with it. It replaces WorkKeptPage once it is built."),
     "WorkSecretsCalm": (PLANNED, "#1675. Settings, Secrets: what can't be read, who uses which, and where a value is. It replaces the section Secrets of WorkSecurity once it is built."),
+    "WorkTodoCalm": (PLANNED, "#1745. A To do on its task, and what you can do when you don't agree: let pi read a site, another way, or not at all."),
+    "WorkTodo": (PLANNED, "#1743. The steps of a To do: each says where, and holds its command with Copy or a button that opens the page."),
     "WorkViewerCalm": (PLANNED, "#1734. Home, Tasks and a task for someone who may look and not change anything, and the link they come in by."),
     "WorkAccessCalm": (PLANNED, "#1675. Settings, Access: who can get in, and what each may do. It replaces the section Access of WorkSecurity once it is built."),
     "WorkUpdatesCalm": (PLANNED, "#1675. Settings, Updates: what is newer, and the next step for each. It replaces the section Updates of WorkSecurity once it is built."),
@@ -306,7 +308,7 @@ if TABLE_START not in text:
     text = text[:m.start()] + f"{TABLE_START}\n{TABLE_END}\n" + text[m.end():]
 a, b = text.index(TABLE_START) + len(TABLE_START), text.index(TABLE_END)
 readme.write_text(text[:a] + "\n" + groups_table() + "\n" + text[b:])
-# the ten routes, from routes.py, which check.py walks
+# the twelve routes, from routes.py, which check.py walks
 import routes
 text = readme.read_text()
 a, b = text.index("<!-- routes:start") , text.index("<!-- routes:end -->")

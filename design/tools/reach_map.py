@@ -190,6 +190,6 @@ NO_CALM_PAGE = {
     "WorkShell": "the frame around every page: each calm page draws it", "WorkLive": "the pill in the top line, and what every page says when a read fails",
     "WorkNeedsYou": "the parts of a request (needs_full.py), which each page with one draws", "WorkAssistantChanges": "the cards inside the Assistant's conversation",
     "WorkPoolMix": "a part of Models and of an automation, drawn for #1683", "WorkPoolPick": "what Use another pool opens, built by #1683",
-    "WorkQuietHours": "what Quiet hours opens, drawn for #1693", "WorkSignIn": "one card with one button, before there is a page",
+    "WorkQuietHours": "what Quiet hours opens, drawn for #1693", "WorkTodo": "the steps of a To do (step_ in needs_full.py), which each page with one draws, for #1743", "WorkSignIn": "one card with one button, before there is a page",
     "WorkIntegrations": "one dialog with one button: what it adds, and what it may reach",
 }
