@@ -211,7 +211,7 @@ console and the worker resolve `PI_PAUSE_WINDOWS_FILE` to the same path** (see [
    dialogs. Editing re-prompts each field with its current value, so a blank answer keeps it and you only
    re-type what changes. The **PAUSE WINDOWS** section shows each window as `●` paused (with a resume
    countdown) or `○` open.
-3. **In the console.** Under **Settings**, the **Pause windows** card adds, edits and deletes a window, each with a
+3. **In the console.** Under **Settings**, **Defaults for every job** has the windows under **When nothing starts**. **Pause windows** below it adds, edits and deletes one, each with a
    preview and a Confirm ([console](console.md#actions)). **System** says which windows are on now, until when,
    and when the next one starts ([System](console.md#system)).
 4. **From an agent, human-gated.** The model tools `dispatch_pause_add` / `dispatch_pause_edit` /

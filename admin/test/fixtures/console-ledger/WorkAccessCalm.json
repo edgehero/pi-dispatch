@@ -1,0 +1,27 @@
+{
+  "card": "WorkAccessCalm",
+  "pr": 1722,
+  "words": "f5ec92efd9c5af775c192065f6e24c5b21d21f57bfa763661c3644e084a7a7ae",
+  "elements": [
+    {"el":"p-wacs-who","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessWho","golden":["panels/settings-access.operator"],"shows":["Who can get in","changes things","looks along","an agent"]},
+    {"el":"p-wacs-may","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessMay","golden":["panels/settings-access.operator"],"shows":["What each may do","Answer and approve"]},
+    {"el":"p-wacs-agents","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessAgents","golden":["panels/settings-access.operator"],"shows":["Limits for agents","Only a person changes these."]},
+    {"el":"p-wacs-rest","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessRest","golden":["panels/settings-access.operator"],"shows":["Browsers that stay signed in","Sign everyone out"]},
+    {"el":"p-wacs-inv","kind":"panel","status":"illustrative","reason":"The link that works a day, and taking it back, come with #1734. Until then Invite someone opens p-dev-invite, whose link works once, for 60 seconds."},
+    {"el":"p-wacs-rev","kind":"panel","status":"illustrative","reason":"Revoke from the browser comes with #1734. Until then the button opens the command, which ends a token where it was made."},
+    {"el":"p-wacs-xwho","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#accessPeople","golden":["panels/settings-access.operator"],"shows":["operator","viewer","agent"]},
+    {"el":"p-wacs-xag","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#agentLimits","golden":["panels/settings-access.operator"],"shows":"What agent tokens may do"},
+    {"el":"p-wacs-xbr","kind":"panel","status":"new","source":"admin/src/console/panels/devices.mjs#devicesList","golden":["panels/devices-remembered.operator"]},
+    {"el":"**Who can get in**: people and agents, with their role in words, and when they were last here","kind":"readme","status":"new","panel":"p-wacs-who","source":"admin/src/console/panels/devices.mjs#accessWho","golden":["panels/settings-access.operator"],"shows":["you, now","changes things","1 change today, the last at"],"reason":"When each was last here is read from the audit log's newest 500 rows, so a name that is not among them is not seen lately."},
+    {"el":"**What each may do** is a table of ticks, with the names of your own people and not of roles","kind":"readme","status":"new","panel":"p-wacs-may","source":"admin/src/console/panels/devices.mjs#accessMay","golden":["panels/settings-access.operator"],"shows":["ci-agent","6 an hour","you confirm","aria-label=\"Yes\"","aria-label=\"No\""]},
+    {"el":"**Limits for agents**: only a person changes them","kind":"readme","status":"new","panel":"p-wacs-agents","source":"admin/src/console/panels/devices.mjs#accessAgents","golden":["panels/settings-access.operator"],"shows":["Folders it may work in","Tasks an hour","Changes with nobody there"]},
+    {"el":"**The rest of it**: browsers that stay signed in, and signing everyone out","kind":"readme","status":"new","panel":"p-wacs-rest","source":"admin/src/console/panels/devices.mjs#accessRest","golden":["panels/settings-access.operator"],"shows":["it says who first","What each role sees"]},
+    {"el":"What a viewer sees of who can get in","kind":"state","status":"new","panel":"p-wacs-who","source":"admin/src/console/panels/devices.mjs#accessWho","golden":["panels/devices-remembered.viewer"],"shows":"for a person who changes things to see"},
+    {"el":"Who has access could not be read","kind":"state","status":"new","panel":"p-wacs-who","source":"admin/src/console/panels/devices.mjs#accessWho","golden":["devices.operator"],"shows":"Who has access could not be read."},
+    {"el":"Access: each token with its role, and when its person last signed in","kind":"readme","status":"new","panel":"p-wacs-xwho","source":"admin/src/console/panels/devices.mjs#accessPeople","golden":["panels/settings-access.operator"],"shows":["ci-agent","Sign"]},
+    {"el":"Add, renew and end a token: each its command on the console's machine, a viewer's link from here","kind":"readme","status":"new","panel":"p-wacs-xwho","source":"admin/src/console/panels/devices.mjs#accessPeople","golden":["panels/settings-access.operator"],"shows":["pi-dispatch-console token"],"reason":"A console token is made where the console runs, so its value never crosses a page; the card draws buttons."},
+    {"el":"What agent tokens may do: the folders, the runs an hour, and writes with nobody there, a person's alone","kind":"readme","status":"new","panel":"p-wacs-xag","source":"admin/src/console/panels/devices.mjs#agentLimits","golden":["panels/settings-access.operator"],"shows":["Folders an agent may start a run in","Runs an agent may start an hour","nobody at it"]},
+    {"el":"Limits that could not be read are not known","kind":"readme","status":"new","panel":"p-wacs-xag","source":"admin/src/console/panels/devices.mjs#agentLimits","golden":["panels/settings-access-unread.operator"],"shows":["not known"]},
+    {"el":"Card sample names, dates, amounts and counts","kind":"sample","status":"illustrative","reason":"the card draws the December story; the console draws its own fixture, whose facts the goldens show"}
+  ]
+}

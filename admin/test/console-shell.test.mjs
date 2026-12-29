@@ -202,7 +202,7 @@ test("the head and the crumbs: the page's title, its section and System above it
   const refused = (await draw("audit", { role: "viewer" })).html;
   assert.match(refused, /<h1>Audit log<\/h1><\/div><\/div>\n/);
   assert.ok(refused.includes(String(forbiddenContent())), "the operators-only card");
-  for (const absent of ['class="legacy"', 'id="p-audit', 'class="wf-head__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
+  for (const absent of ['class="legacy"', 'id="p-walc-xtable', 'class="wf-head__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
   // The run detail: its crumbs go back to Runs, and its head names the run.
   const run = (await draw("run")).html;
   assert.equal(crumbs(run), `<div id="p-wr-crumbs" data-panel><span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">gh-1</span></div>`, "a panel: they change as the run ends");

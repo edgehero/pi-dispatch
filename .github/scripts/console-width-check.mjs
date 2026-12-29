@@ -201,6 +201,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2700, phone: 3700 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3150 }),
 	// Home before the first task is the first run's page, its steps written out.
 	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3200 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3200 }),
+	// Defaults with a whole form open in it, and its preview under that.
+	"panels.confirm-preview-long-line.operator": Object.freeze({ wide: 2150 }), "panels.confirm-preview-widening.operator": Object.freeze({ wide: 2150 }), "panels.settings-defaults-limit.operator": Object.freeze({ wide: 2150 }),
 	// The preview of a plan names each of its tasks, on the page it is of (#1707).
 	"panels.plan-create-drive-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }), "panels.plan-create-preview.operator": Object.freeze({ wide: 2150, phone: 3100 }),
 	// Every part of a product with what is wrong in it, and pi's guess of what works with each part it names (#1708).
@@ -1736,8 +1738,8 @@ export function measureSource(width, slack) {
 	const wordsOf = (el) => el.innerText.trim().split(/\\s+/).filter(Boolean).length;
 	const calm = main === null ? null : {
 		words: wordsOf(main) - [...main.querySelectorAll("[data-ask], #p-wprc-view")].filter((el) => !el.parentElement.closest("[data-ask]")).reduce((sum, el) => sum + wordsOf(el), 0),
-		// A card: a panel that draws something, and not Home's one line to type in.
-		panels: [...main.querySelectorAll("section[data-panel]")].filter((el) => el.id !== "p-wprc-view" && el.innerText.trim() !== "" && el.querySelector(":scope > form.nxt-w") === null).length,
+		// A card: a panel that draws something, and not Home's one line to type in. One behind a line of the page (rg-part) is not drawn until its address names it, and innerText has its words all the same.
+		panels: [...main.querySelectorAll("section[data-panel]")].filter((el) => el.id !== "p-wprc-view" && el.getClientRects().length > 0 && el.innerText.trim() !== "" && el.querySelector(":scope > form.nxt-w") === null).length,
 		end: Math.round(main.getBoundingClientRect().bottom + scrollY - [...main.querySelectorAll("[data-full], #p-wprc-view")].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)),
 	};
 	return { updateActions, calm, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };

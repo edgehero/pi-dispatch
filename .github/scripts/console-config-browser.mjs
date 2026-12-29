@@ -76,9 +76,25 @@ export async function checkConfigBrowser({
         async ({ evaluate }) => {
           ensure(
             await evaluate(
-              `(()=>{const nav=[...document.querySelectorAll('.st__nav a')],cards=[...document.querySelectorAll('main .wf-card')],btn=document.querySelector('main .wf-card .btn');const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return nav.length===10&&nav.filter(e=>e.getAttribute('aria-current')==='page').length===1&&cards.length>=4&&cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10&&e.getBoundingClientRect().width>=(${width}<760?inner*.8:260))&&btn&&getComputedStyle(btn).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+              `(()=>{const nav=[...document.querySelectorAll('.st__nav a')],cards=[...document.querySelectorAll('main .wf-card')];const main=document.querySelector('main'),ms=getComputedStyle(main),inner=main.clientWidth-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight);return nav.length===11&&nav.filter(e=>e.getAttribute('aria-current')==='page').length===1&&cards.length>=1&&cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10&&e.getBoundingClientRect().width>=(${width}<760?inner*.8:260))&&document.scrollingElement.scrollWidth<=${width};})()`,
             ),
             "The Settings sections, cards or responsive layout is absent",
+          );
+        },
+        { width, theme },
+      );
+  // Defaults for every job stands beside no list of sections: its cards fill the frame, and nothing is wider than the window (issue #1722).
+  for (const width of [390, 800, 1440])
+    for (const theme of ["light", "dark"])
+      await run(
+        `paint-settings-defaults-${width}-${theme}`,
+        "settings-defaults",
+        async ({ evaluate }) => {
+          ensure(
+            await evaluate(
+              `(()=>{const cards=[...document.querySelectorAll('main .wf-card')].filter(e=>e.getClientRects().length>0),btn=document.querySelector('main .wf-card .btn');return document.querySelector('.st__nav')===null&&cards.length>=4&&cards.every(e=>parseFloat(getComputedStyle(e).borderRadius)>=10&&e.getBoundingClientRect().width>=260)&&!!btn&&getComputedStyle(btn).fontFamily!=='Times New Roman'&&document.scrollingElement.scrollWidth<=${width};})()`,
+            ),
+            "The cards of Defaults for every job or its responsive layout is absent",
           );
         },
         { width, theme },
@@ -166,14 +182,25 @@ export async function checkConfigBrowser({
       ensure(out.outside.length === 0 && out.wide, `an answer's box stands out of sight: ${JSON.stringify(out)}`);
     }, { width, docOverride: docs.find((d) => d.file.endsWith("automation-new-learning-shadow.operator.html")) });
   await run(
-    "facts-without-javascript",
+    "sections-without-javascript",
     "config",
     async ({ evaluate }) => {
       ensure(
+        await evaluate(`!!document.querySelector('.st__nav a[href="/settings/notifications"]')&&!!document.querySelector('.st__nav a[href="/settings/defaults"]')&&document.querySelector('[data-theme-toggle]').hidden`),
+        "Without a script the sections of Settings are gone, or a switch shows that only a script can work",
+      );
+    },
+    { noScript: true },
+  );
+  await run(
+    "facts-without-javascript",
+    "settings-defaults",
+    async ({ evaluate }) => {
+      ensure(
         await evaluate(
-          `document.querySelectorAll('#p-wse2-settings tbody tr').length>=14&&!!document.querySelector('.st__nav a[href="/settings/notifications"]')&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('main form[data-action]')].every(f=>!f.hasAttribute('action')&&!f.hasAttribute('method'))`,
+          `document.querySelectorAll('#p-wdfc-xall tbody tr').length>=14&&document.querySelector('[data-theme-toggle]').hidden&&[...document.querySelectorAll('main form[data-action]')].every(f=>!f.hasAttribute('action')&&!f.hasAttribute('method'))`,
         ),
-        "Without a script the settings or their sections are gone, or a form would send something",
+        "Without a script the settings are gone, or a form would send something",
       );
     },
     { noScript: true },

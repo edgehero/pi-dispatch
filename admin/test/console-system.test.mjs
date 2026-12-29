@@ -103,7 +103,7 @@ test("the state: a pause window over everything leads, with the words and the en
     assert.equal(draw(systemNow, calm(list)), "");
   }
   // Nothing on this page lifts a pause window: the button leads to where it is set, for one who may change it.
-  const settings = /<a class="btn btn--sm" href="\/settings[^"]*#p-wse2-windows">Change the pause<\/a>/;
+  const settings = /<a class="btn btn--sm" href="\/settings\/defaults[^"]*#p-wdfc-xwin">Change the pause<\/a>/;
   assert.match(draw(systemNow, calm([all])), settings);
   for (const opts of [{ role: "viewer" }, { readOnly: true }]) assert.doesNotMatch(draw(systemNow, calm([all]), opts), settings);
 });

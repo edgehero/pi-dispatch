@@ -454,6 +454,13 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **Upgrade the job image with the workers.** An older image is refused before it spends anything (`job-image-goals-draft-unsupported`), and an older worker leaves the job alone.
 - **Each look counts in your budgets**, with its whole cap held before it starts. Where a budget is full there is no look that day.
 
+### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
+
+- **The settings of a job moved to a page of their own**, [Defaults for every job](console.md#defaults-for-every-job) (`/settings/defaults`): every setting, the `.env` file, the pause windows and
+  the scoped limits. General keeps this browser's times and the three switches. Old links and bookmarks open the new page, with the form they opened.
+- **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
+- **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
+
 ### Goals have subgoals and a page of their own (#1674)
 
 [Goals](goals.md) is a new page in the sidebar, and each goal has one too: its subgoals, its tasks, its slack from day to day and what happened to it.

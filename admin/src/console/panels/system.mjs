@@ -213,11 +213,11 @@ export function systemNow(view) {
     ? html`${none || state.window !== true ? html`${pausedNowWords(window)} ${pauseEndHtml(window)}. ` : null}${SYSTEM_WORDS.windowHolds}`
     : pauses.read ? null : s.pauseWindows?.invalid ? SYSTEM_WORDS.windowsInvalid : SYSTEM_WORDS.windowsUnread;
   const fleet = hrefTo(view, "fleet");
-  const settings = window === null || !canAct(view) ? null : hrefTo(view, "config");
+  const settings = window === null || !canAct(view) ? null : hrefTo(view, "settings-defaults");
   const acts = [
     resume && canAct(view) ? resumeForm(["paid"]) : null,
     none && fleet !== null ? ui.btn({ kind: ["sm"], label: "Open Fleet", href: fleet }) : null,
-    settings === null ? null : ui.btn({ kind: ["sm"], label: "Change the pause", href: `${settings}#p-wse2-windows` }),
+    settings === null ? null : ui.btn({ kind: ["sm"], label: "Change the pause", href: `${settings}#p-wdfc-xwin` }),
   ].filter((x) => x !== null);
   return ui.banner({
     status: none ? "failed" : "attention", icon: state.full === true || none ? null : "pause", title: lead, block: true,

@@ -10,7 +10,8 @@
  *   - `exactTimeHtml`, an instant somebody compares or acts on: a log's, an audit row's, a schedule, a deadline, "held
  *     until", a window's two ends. The date, the time and the zone ("2026-10-08 17:39 UTC+2");
  *   - `clockHtml`, the same where a column or a lane's card is narrow: the time alone on the reader's own day ("17:39"),
- *     the day with it on any other ("6 Oct 15:01").
+ *     the day with it on any other ("6 Oct 15:01");
+ *   - `hourHtml`, the time alone whatever the day is, for a line that stands under its day (the audit log's).
  *
  * Every form is a `<time datetime>` with the instant in UTC, whose `title` says it whole in UTC, after what it is the time of
  * where the caller gives a word ("Asked 2026-10-08 15:13 UTC"). What a page says without the script names its zone: the
@@ -23,7 +24,7 @@ import { DEFER_TIME_MAX_MS } from "@edgehero/pi-dispatch/defer-reasons";
 import { html } from "./html.mjs";
 
 /** The forms, as `data-time` names each but the first, which is every `<time>` that names none. */
-export const TIME_FORMS = Object.freeze(["ago", "exact", "clock"]);
+export const TIME_FORMS = Object.freeze(["ago", "exact", "clock", "hour"]);
 
 /**
  * A `<time>`'s text: `form` one of `TIME_FORMS`, `ms` the instant, `now` the clock it is read on, `utc` whether the zone is
@@ -50,6 +51,7 @@ export function timeWords(form, ms, now, utc) {
   const dayOf = (t) => Date.UTC(part(t, "FullYear"), part(t, "Month"), part(t, "Date")) / DAY;
   const days = dayOf(now) - dayOf(ms);
   const dated = part(ms, "Date") + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][part(ms, "Month")] + (part(ms, "FullYear") === part(now, "FullYear") ? "" : " " + part(ms, "FullYear")) + " " + clock + zone;
+  if (form === "hour") return clock + zone;
   if (form === "clock") return days === 0 ? clock + zone : dated;
   if (!(age >= -MIN)) return null;
   if (age < MIN) return "now";
@@ -101,3 +103,7 @@ export const exactTimeHtml = (ms, { since = null } = {}) => timeOf("exact", ms, 
 
 /** An instant whole where there is little room for it (see the header). */
 export const clockHtml = (ms, now = null) => timeOf("clock", ms, now, null, null);
+
+/** An instant's time alone, on a line that stands under its day. */
+export const hourHtml = (ms, now = null) => timeOf("hour", ms, now, null, null);
+

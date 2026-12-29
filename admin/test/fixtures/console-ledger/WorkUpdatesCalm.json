@@ -1,0 +1,21 @@
+{
+  "card": "WorkUpdatesCalm",
+  "pr": 1722,
+  "words": "a32b179fe9e7de4cf15f82f811fc33520ed5ce21e54a77a2f0421455f96e93a2",
+  "elements": [
+    {"el":"p-wupc-list","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesList","golden":["panels/updates-newer-available.operator"],"shows":["2 updates","Run a canary"]},
+    {"el":"p-wupc-way","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesWay","golden":["panels/updates-newer-available.operator"],"shows":"How an update gets in"},
+    {"el":"p-wupc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesRest","golden":["panels/updates-newer-available.operator"],"shows":["Look for updates daily","pi-dispatch itself"]},
+    {"el":"p-wupc-xall","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesJobs","golden":["panels/updates-newer-available.operator","panels/updates-canary-completed.operator","panels/updates-canary-completed.viewer"]},
+    {"el":"p-up-problems","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesProblems","golden":["panels/updates-checks-failing.operator","panels/updates-partial.operator"],"reason":"What could not be read or needs a person stands above the updates, as it did."},
+    {"el":"p-wupc-xhosts","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesHosts","golden":["panels/updates-checks-failing.operator","panels/updates-host-probes.operator"],"reason":"The card draws this part behind its lines; it is the old section whole."},
+    {"el":"p-wupc-xhow","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesHow","golden":["panels/updates-newer-available.operator","panels/updates-not-looking.operator"],"reason":"The card draws this part behind its lines; it is the old section whole."},
+    {"el":"p-wupc-xrecent","kind":"panel","status":"new","source":"admin/src/console/panels/updates.mjs#updatesRecent","golden":["panels/updates-recent.operator"],"reason":"The card draws this part behind its lines; it is the old section whole."},
+    {"el":"**Each update** is a line with one button: the next step for it","kind":"readme","status":"new","panel":"p-wupc-list","source":"admin/src/console/panels/updates.mjs#updatesList","golden":["panels/updates-canary-completed.operator"],"shows":["one job tried it, for $0.19, and it went well","Adopt","1.4.3","Run a canary"]},
+    {"el":"What fails our own checks stands at the end, since you can do nothing there","kind":"readme","status":"new","panel":"p-wupc-list","source":"admin/src/console/panels/updates.mjs#updatesList","golden":["panels/updates-checks-failing.operator"],"shows":["our own checks fail with it","The bump pull request"]},
+    {"el":"**How an update gets in** is drawn in four steps","kind":"readme","status":"new","panel":"p-wupc-way","source":"admin/src/console/panels/updates.mjs#updatesWay","golden":["panels/updates-newer-available.operator"],"shows":["We test it","One job tries it","You adopt it","Every machine takes it","A job never updates anything by itself."]},
+    {"el":"**The rest of it**: the job that tried it, looking daily, and pi-dispatch itself, which is on Fleet","kind":"readme","status":"new","panel":"p-wupc-rest","source":"admin/src/console/panels/updates.mjs#updatesRest","golden":["panels/updates-canary-completed.operator"],"shows":["The job that tried pi-lint","Look for updates daily","on Fleet"]},
+    {"el":"Nothing is newer","kind":"state","status":"new","panel":"p-wupc-list","source":"admin/src/console/panels/updates.mjs#updatesList","golden":["panels/updates-nothing-newer.operator"],"shows":["Everything is up to date","Looked"]},
+    {"el":"Card sample names, dates, amounts and counts","kind":"sample","status":"illustrative","reason":"the card draws the December story; the console draws its own fixture, whose facts the goldens show"}
+  ]
+}

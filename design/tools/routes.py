@@ -8,13 +8,13 @@ machine stops, a subscription is full or signed out, a protected file has to cha
 what only a person can do said in which file to look, and there was no way to say that pi can do it itself.
 
 So a route is a list of steps. Each is a card, what a person has to see there, and what they press to go on. PAGE is the page as it
-opens. PART is a part of the card that stands on the page only then: what a press opens, or a state. Both have to be on the card, and
+opens. PART is a part of the card that stands on the page only then: what a press opens, or a state. CARD is a card that is a part by itself, with no page around it. Both have to be on the card, and
 what is pressed has to be a control. The next step says where it leads. check.py runs this, and the README's table comes from it."""
 import re
 from paths import COMPONENTS
 from reach import norm
 
-PAGE, PART = "[data-calm]", ".offpage"
+PAGE, PART, CARD = "[data-calm]", ".offpage", "#main"
 # what a person does, card, where, what they see, what they press
 ROUTES = {
     "A message on my phone, until the task is done": [
@@ -86,6 +86,7 @@ ROUTES = {
     "A subscription is full, or signed out": [
         ("The task says when it goes on by itself", "WorkTaskCalm", PART, r"it waits for a plan.*goes on by itself at 17:10.*waiting costs nothing", "Open Subscriptions"),
         ("Each login, how full it is, and what happens then", "WorkLoginsCalm", PAGE, r"full until 17:10.*when one is full", "Go on with the next login"),
+        ("New work goes on meanwhile, on the credit that came with the plan", "WorkLoginsCalm", PAGE, r"its credit.*61\.90 left.*works on the credit", "Shorter names for exports"),
         ("Signed out: the task asks for a sign-in", "WorkTaskCalm", PART, r"it waits for a sign-in.*signed out since 15:31", "Sign in again"),
         ("Signing in, in three steps", "WorkLoginsCalm", PART, r"sign in again opens this.*bring back the code", "Hand it over"),
         ("It works, and what waited goes on", "WorkLoginsCalm", PART, r"works again, and 3 tasks go on", "Exports fail in Safari"),
@@ -123,6 +124,13 @@ ROUTES = {
         ("pi goes on, and I sent nothing", "WorkTodoCalm", PART, r"then pi goes on, without you.*it found the days", "Tell me when it is done"),
         ("The next run looks before it asks", "WorkTodoCalm", PART, r"and it stays that way.*ask for the site", "Take it back"),
     ],
+    "A sign-in ends soon, and I renew it before": [
+        ("The message, days before", "WorkSignInAgain", CARD, r"sign in before thursday", None),
+        ("System says it too, with the button", "WorkSystemCalm", PAGE, r"claude, own ends between thu and sun", "Sign in now"),
+        ("Each login says until when, and which one is next", "WorkLoginsCalm", PAGE, r"signed in until 2 jan.*sign in before thu 10 dec", "Sign in now"),
+        ("The steps, while the old sign-in works on", "WorkSignInAgain", CARD, r"goes on working while you do this.*change nothing", "Hand it over"),
+        ("It is done, and nothing waited", "WorkSignInAgain", CARD, r"is signed in until 8 jan.*nothing waited", None),
+    ],
 }
 JS = """(sel) => { const root = document.querySelector(sel); if (!root) return null; const say = (e) => [e.getAttribute('aria-label') || '', ...(e.innerText || '').split('\\n')];
   const names = [...root.querySelectorAll('a,button,summary,[role=switch]')].flatMap(say); return [names, root.innerText]; }"""
@@ -140,7 +148,7 @@ def problems(open_card):
             if (card, where) not in seen:
                 seen[card, where] = open_card(card).evaluate(JS, where) or [[], ""]
             names, text = seen[card, where]
-            place = "on the page of" if where == PAGE else "on a part of"
+            place = {PAGE: "on the page of", PART: "on a part of", CARD: "on"}[where]
             if not re.search(words, re.sub(r"\s+", " ", text).lower()):
                 out.append(f"{at}: {words!r} is not {place} {card}")
             if press and norm(press) not in {norm(n) for n in names if n.strip()}:

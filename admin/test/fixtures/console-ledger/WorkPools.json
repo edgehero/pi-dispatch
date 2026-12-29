@@ -1,7 +1,7 @@
 {
   "card": "WorkPools",
   "pr": 1683,
-  "words": "e598605b6b7b4b30099f350c2a1e2082a3d848a9f1ccfe5a17f177533852ce8b",
+  "words": "26f45d5eb19f5d7d3b6a68279019e7ca880e5523402b32db73b7a31482396cfd",
   "elements": [
     {"el":"p-wpls-look","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsLook","golden":["panels/pools-populated.operator","panels/pools-populated.viewer"],"shows":["Needs a look","needs signing in again"]},
     {"el":"p-wpls-tips","kind":"panel","status":"new","source":"admin/src/console/panels/pools.mjs#poolsTips","golden":["panels/pools-populated.operator"],"shows":["pi suggests","Give Fix api issues a Strong of its own","Open the copy"]},

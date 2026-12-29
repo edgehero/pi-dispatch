@@ -93,6 +93,7 @@
         "panels/sandboxes-readonly",
         "panels/sandboxes-waiting-readonly",
         "panels/secrets-readonly",
+        "panels/settings-defaults-readonly",
         "panels/settings-general-readonly",
         "panels/setup-readonly",
         "panels/spend-breakdown-read-only",

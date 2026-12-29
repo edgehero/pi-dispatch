@@ -91,7 +91,7 @@ test("General holds no form of another section, its sections link to them, and a
   for (const href of ["/automation", "/projects", "/settings/secrets", "/settings/connections"]) assert.ok(config.includes(`href="${href}"`), href);
   const secrets = String((await render("secrets", { snapshot, secrets: secretsView({ snapshot }) })).html);
   const connections = String((await render("connections", { snapshot, connections: await readConnections({ now: AT, snapshot, reads: { environment: () => ({ env: {} }), allowlist: () => [], endpoints: () => [] } }) })).html);
-  for (const [href, page] of [["/settings/secrets#p-secret-profiles", secrets], ["/settings/secrets#p-secret-bundles", secrets], ["/settings/connections#p-mcp", connections], ["/settings/connections#p-packages", connections]]) {
+  for (const [href, page] of [["/settings/secrets#p-wscc-xall", secrets], ["/settings/secrets#p-secret-bundles", secrets], ["/settings/connections#p-mcp", connections], ["/settings/connections#p-packages", connections]]) {
     assert.ok(page.includes(`id="${href.split("#")[1]}"`), href);
   }
 });

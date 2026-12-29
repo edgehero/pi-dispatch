@@ -11,14 +11,14 @@ const snapshot = { doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostReque
 const view = (over = {}) => ({ role: "operator", readOnly: false, query: {}, data: { snapshot }, ...over });
 const text = (h) => String(h).replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
 /** The Change form a page draws, whole. */
-const changeOf = (page) => { const at = page.indexOf('id="p-wse2-change"'); return at === -1 ? "" : page.slice(at, page.indexOf("</section>", at)); };
+const changeOf = (page) => { const at = page.indexOf('id="p-wdfc-xchange"'); return at === -1 ? "" : page.slice(at, page.indexOf("</section>", at)); };
 
 test("the hosts a settings form names: this console's own first, then each registry row", () => {
   assert.deepEqual(settingHosts(view()), ["mini1", "mini2", "old1"]);
 });
 
 test("Change on this console's own host: a remote and a local key get their form, a secret a write-only one, a never key its reason", async () => {
-  const change = async (key, host = null) => String(changeOf(await drawSettings("config", `${host === null ? "" : `host=${host}&`}change=${key}`)));
+  const change = async (key, host = null) => String(changeOf(await drawSettings("settings-defaults", `${host === null ? "" : `host=${host}&`}change=${key}`)));
   const jobs = await change("PI_LOG_RETENTION_DAYS");
   assert.match(jobs, /<form class="act" data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_LOG_RETENTION_DAYS">/);
   assert.match(await change("PI_SECRET_RESOLVER_ROOTS"), /data-action="host-env-set"[^>]*><input type="hidden" name="host" value="mini1"><input type="hidden" name="key" value="PI_SECRET_RESOLVER_ROOTS">/, "a local key on its own host");
@@ -37,7 +37,7 @@ test("Change on this console's own host: a remote and a local key get their form
 });
 
 test("Change on another host: a local key has its reason and no form, a remote one and a secret name that host", async () => {
-  const change = async (key, answers) => String(changeOf(await drawSettings("config", `host=build3&change=${key}`, { answers })));
+  const change = async (key, answers) => String(changeOf(await drawSettings("settings-defaults", `host=build3&change=${key}`, { answers })));
   assert.match(await change("PI_LOG_RETENTION_DAYS", {}), /data-action="host-env-set"[^>]*><input type="hidden" name="host" value="build3"><input type="hidden" name="key" value="PI_LOG_RETENTION_DAYS">/);
   const local = await change("PI_SECRET_RESOLVER_ROOTS", {});
   assert.match(text(local), /PI_SECRET_RESOLVER_ROOTS is changed on its own machine alone: the bound on which scripts the console may declare/);
@@ -49,7 +49,7 @@ test("Change on another host: a local key has its reason and no form, a remote o
   // A host whose worker takes no requests says so in the form's place.
   const rows = { doctorSelf: "mini1", hostBudgets: [{ name: "mini1", hostRequests: 1 }, { name: "old1", hostRequests: null, version: "5.6.1" }] };
   assert.match(text(hostSettingForm({ role: "operator", readOnly: false, query: {}, data: { snapshot: rows } }, { id: "x", key: "PI_EGRESS", host: "old1", label: "Egress" })), /old1's worker \(version 5\.6\.1\) takes no requests from the console/);
-  assert.ok(!String(changeOf(await drawSettings("config", "change=PI_EGRESS", { role: "viewer" }))).includes("data-action"), "a viewer gets no form");
+  assert.ok(!String(changeOf(await drawSettings("settings-defaults", "change=PI_EGRESS", { role: "viewer" }))).includes("data-action"), "a viewer gets no form");
 });
 
 test("a secret's form says why where it cannot be offered: a host with no seal key, one that takes no requests, read-only (#1293 PR 5)", () => {

@@ -56,9 +56,8 @@ test("/settings/secrets with no snapshot draws the declarations from the files a
   assert.deepEqual(data.secrets.profiles.map((p) => `${p.name}:${p.source}`), ["default:env", "prod:overlay"]);
   assert.deepEqual(data.secrets.bundles.map((b) => `${b.id}:${b.declared}`), ["shop:overlay"]);
   assert.deepEqual(data.secrets.bundleResolvers.map((r) => r.name), ["env-bundle", "shop"]);
-  for (const never of ["The deployment could not be read", "Secret declarations are unknown", "Declarations and their state could not be read", "no run in view", "no live host", "No live host advertises", "No secret profiles are declared"]) assert.ok(!words.includes(never), never);
+  for (const never of ["The deployment could not be read", "Secret declarations are unknown", "no run in view", "no live host", "No live host advertises", "No secret profiles are declared"]) assert.ok(!words.includes(never), never);
   assert.ok(words.includes(SECRETS_FILES_ONLY_TITLE) && words.includes(SECRETS_FILES_ONLY_TEXT), "the page says what it is drawn from");
-  assert.ok(words.includes("Run and host facts could not be read."), "under the title");
   assert.ok(words.includes(SECRETS_RUN_UNREAD), "a last resolve and a last received are not known, never none");
   assert.ok(words.includes("the host registry could not be read"), "who serves a profile is not known");
   assert.ok(words.includes("2 in view") && words.includes("1 bound to a project"), "the files were read: whole counts");
@@ -72,7 +71,7 @@ test("/settings/secrets over a read snapshot keeps its sentences: no run in view
   const { data, html, words } = await secretsPage({ snapshot: async () => snapshot, parkedCount: async () => 0 });
   assert.deepEqual({ filesKnown: data.secrets.filesKnown, fleetKnown: data.secrets.fleetKnown }, { filesKnown: true, fleetKnown: true });
   assert.ok(words.includes("no run in view") && !words.includes(SECRETS_RUN_UNREAD));
-  assert.ok(!words.includes(SECRETS_FILES_ONLY_TITLE) && !words.includes("Run and host facts could not be read"));
+  assert.ok(!words.includes(SECRETS_FILES_ONLY_TITLE));
   assert.ok(words.includes("mini1") && !words.includes("the host registry could not be read"));
   assert.ok(html.includes("secret-profile-remove") && html.includes("secret-profile-add"), "an operator's forms");
 });
@@ -80,7 +79,7 @@ test("/settings/secrets over a read snapshot keeps its sentences: no run in view
 test("/settings/secrets with neither a snapshot nor file views still says the declarations are unknown; the model's read stays unavailable without a snapshot", async () => {
   const { data, words } = await secretsPage(noSnapshotFleet({ fileViews: () => { throw new Error("no files"); } }));
   assert.deepEqual({ filesKnown: data.secrets.filesKnown, fleetKnown: data.secrets.fleetKnown }, { filesKnown: false, fleetKnown: false });
-  assert.ok(words.includes("Secret declarations are unknown") && words.includes("Declarations and their state could not be read."));
+  assert.ok(words.includes("Secret declarations are unknown"));
   assert.ok(!words.includes(SECRETS_FILES_ONLY_TITLE));
   assert.equal(modelSecrets(secretsView({ snapshot: null, files: secretFiles(), env: ENV, fs })).available, false, "a files-only view holds no run or host fact for a model to reason from");
   assert.equal(modelSecrets(secretsView({ snapshot: secretFiles(), env: ENV, fs })).available, true);
