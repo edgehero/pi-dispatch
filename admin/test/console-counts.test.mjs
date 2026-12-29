@@ -28,15 +28,14 @@ test("/automation, a trigger's page and a project's page count every run of a ru
       const list = await drawn("automation", "", deps, "operator");
       assert.deepEqual([list.data.snapshot.recordsWhole, list.data.snapshot.recordDetails.size, list.data.snapshot.runs.length], [true, n + local, Math.min(50, n + local)], `${where}: the window holds them all, and the newest list 50 at most`);
       assert.deepEqual([list.data.triggerList.rows[0].stats.runs30d, list.data.triggerList.rows[0].stats.incomplete, list.data.triggerList.rows[0].stats.unread], [n + local, false, false], where);
-      // Issue #1359: the Automations list says each rule's week and 30 days in its row, and the whole list's week under the filters.
+      // Issue #1710: the Automations list says each rule's week and 30 days on its opened line.
       assert.ok(list.words.includes(`This week ${n + local} starts, $${usd(n + local)} paid`) && list.words.includes(`30 days ${n + local} runs`), `${where}: ${list.words.match(/This week [^.]{0,60}/)?.[0]}`);
-      assert.ok(list.words.includes(`This week: ${n + local} started, $${usd(n + local)} paid.`), where);
       assert.ok(!/at least|lower bounds|not known/.test(list.words), `${where}: nothing is a floor`);
       // The trigger's own page counts the same window: every one of them ran inside the last 24 hours (its History tab, issue #1359).
       const page = await drawn("trigger-history", "index=0", deps, "operator");
       assert.equal(page.data.triggerDetail.count24h, n + local, where);
-      // Its day's four numbers are the sum of the runs it lists under them (the WorkAutomationHistory card's `p-wah-day`).
-      assert.ok(page.words.includes(`Last 24 hours ${n + local} runs started`) && page.words.includes(`Paid $${usd(n + local)}`), `${where}: ${page.words.match(/Last 24 hours.{0,120}/)?.[0]}`);
+      // Its day is the sum of the runs it lists (the WorkAutomationHistoryCalm card's `p-wahc-day`).
+      assert.ok(page.words.includes(`The last 24 hours $${usd(n + local)} paid ${n + local} completed`), `${where}: ${page.words.match(/The last 24 hours.{0,120}/)?.[0]}`);
       assert.ok(!page.words.includes("at least") && page.data.triggerDetail.historyIncomplete === false, where);
       // And so does the project's page, over its own read of the fleet's day.
       const project = await drawn("project-runs", "id=web", deps, "operator");
@@ -56,13 +55,13 @@ test("at the window's bound a count is a floor and says why; one run below it th
     const where = `${n} in the mirror, ${local} of this host`;
     assert.deepEqual([cut.data.snapshot.recordsWhole, cut.data.triggerList.rows[0].stats.incomplete, cut.data.triggerList.rows[0].stats.unread], [false, true, false], where);
     assert.ok(cut.words.includes(`30 days at least ${WIDE_RUNS} runs`), where);
-    const week = cut.words.match(/This week: [^:]*: ([^.]*)\./);
-    assert.equal(week?.[1], WIDE_RUNS_CUT_TEXT, `${where}: the one clause that names the cause`);
+    const cause = cut.words.match(/A run may be missing from the dots and the counts: ([^.]*)\./);
+    assert.equal(cause?.[1], WIDE_RUNS_CUT_TEXT, `${where}: the one clause that names the cause`);
   }
   // A mirror that did not answer is the other way of being short, and says so: a count is a floor, a zero not known.
   const unread = await drawn("automation", "", consoleOn({ redis: failing(mirroring(far(60)), ["zrevrangebyscore"]), records: near(5) }), "operator");
   assert.deepEqual([unread.data.triggerList.rows[0].stats.runs30d, unread.data.triggerList.rows[0].stats.unread], [5, true]);
-  assert.ok(unread.words.includes("30 days at least 5 runs") && /This week: at least 5 started, [^:]*: a side of the fleet's run records could not be read\./.test(unread.words));
+  assert.ok(unread.words.includes("30 days at least 5 runs") && /This week at least 5 starts, .*A run may be missing from the dots and the counts: a side of the fleet's run records could not be read\./.test(unread.words));
   const none = await drawn("automation", "", consoleOn({ redis: failing(mirroring(far(60)), ["zrevrangebyscore"]) }), "operator");
   assert.ok(none.words.includes("30 days not known") && !none.words.includes("30 days 0 runs"));
   // Read whole and holding none: 0, on a single host and on a fleet.

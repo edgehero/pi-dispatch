@@ -75,6 +75,7 @@ import { PROJECT_SETTINGS_PAGES } from "./addresses.mjs";
 import { FLEET_CSS } from "./fleet-css.mjs";
 import { RUNS_CSS } from "./runs-css.mjs";
 import { MIX_BAR_CSS, POOL_CSS } from "./pool-css.mjs";
+import { SETTING_EDIT_CSS } from "./setting-edit-css.mjs";
 import { LINES_CSS } from "./lines-css.mjs";
 import { PROJECT_CSS } from "./project-css.mjs";
 import { PROGRESS_CSS, PROGRESS_PAGE_CSS } from "./progress-css.mjs";
@@ -772,7 +773,27 @@ const TASK_CSS = `
 /** Issue #1668: a long name breaks, and a reader who may not read the parts has one card in the last row, which then takes the row instead of half of it. */
 const PROGRESS_READER_CSS = ".wq-lines li>span:nth-child(2){overflow-wrap:anywhere}\n";
 /** Each page's own rules, by page name, unscoped as written; `pageCss()` confines them. */
-export const PAGE_CSS = Object.freeze({ models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${SETTINGS_CALM_CSS}${ERROR_CSS}`, secrets: SETTINGS_CALM_CSS, devices: SETTINGS_CALM_CSS, updates: SETTINGS_CALM_CSS, "settings-defaults": SETTINGS_CALM_CSS, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: `${OVERVIEW_CSS}${FLEET_CSS}`, fleet: FLEET_CSS, jobs: FLEET_CSS, locks: FLEET_CSS, venues: FLEET_CSS, network: FLEET_CSS, runs: RUNS_CSS, "kept-pages": RUNS_CSS, artifact: RUNS_CSS, sandboxes: RUNS_CSS, "zero-touch": RUNS_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}${RUNS_CSS}`, "trigger-history": LOADED_CSS, trigger: POOL_CSS, "trigger-edit": `${LOADED_CSS}${POOL_CSS}`, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, task: TASK_CSS, outcomes: `${WEEK_CSS}${RUNS_CSS}`, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, "automation-map": LINES_CSS, "trigger-check": LINES_CSS, watch: LINES_CSS, "watch-board": LINES_CSS, dispatchers: LINES_CSS, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${LINES_CSS}${PROJECT_CSS}`])) });
+/** One automation (issue #1710): its card's own rules, by its panels. */
+const AUTOMATION_CSS = `
+#p-wa1c-tasks .cl a > span > small { display: block; font-size: 12.5px; line-height: 17px; font-weight: 400; }
+#p-wa1c-models .mr + .wf-say { margin-top: 14px; }
+#p-wa1c-models .wf-card__end { flex-wrap: wrap; }
+#p-wa1c-models .wf-card__sub, #p-wa1c-steps .sp__s > * { min-width: 0; overflow-wrap: anywhere; }
+.hr li > b { white-space: nowrap; }
+@media (min-width: 761px) {
+  #p-wa1c-rest .ways { grid-template-columns: minmax(0, 1fr); }
+  #p-wa1c-rest .ways > li + li { border-top: 1px solid var(--line); }
+}
+@media (max-width: 760px) {
+  #p-wa1c-tasks .cl li:nth-child(n + 4) { display: none; }
+  #p-wa1c-rest .ways > li > a small, #p-wa1c-rest .ways > li > .cl-o > summary small { display: none; }
+  #p-wa1c-tasks .cl a { padding-block: 9px; }
+  #p-wa1c-steps .sp { gap: 4px; }
+  #p-wa1c-models .wf-card__h .btn { padding: 0 11px; font-size: 12px; }
+  #p-wa1c-models .wf-card__h .btn .ic { display: none; }
+}
+`;
+export const PAGE_CSS = Object.freeze({ models: POOL_CSS, "model-pool": POOL_CSS, "task-new": MIX_BAR_CSS, "sandbox-gateway": GATEWAY_CONSOLE_CSS, login: SIGN_IN_CSS, "login-code": SIGN_IN_CSS, error: ERROR_CSS, audit: `${AUDIT_CSS}${SETTINGS_CALM_CSS}${ERROR_CSS}`, secrets: SETTINGS_CALM_CSS, devices: SETTINGS_CALM_CSS, updates: SETTINGS_CALM_CSS, "settings-defaults": SETTINGS_CALM_CSS, overview: `${OVERVIEW_CSS}${HOME_CSS}${PROGRESS_CSS}`, system: `${OVERVIEW_CSS}${FLEET_CSS}`, fleet: FLEET_CSS, jobs: FLEET_CSS, locks: FLEET_CSS, venues: FLEET_CSS, network: FLEET_CSS, runs: RUNS_CSS, "kept-pages": RUNS_CSS, artifact: RUNS_CSS, sandboxes: RUNS_CSS, "zero-touch": RUNS_CSS, timeline: `${OVERVIEW_CSS}${HISTORY_CSS}${TIMELINE_PAGE_CSS}`, run: `${POOL_CSS}${RUN_CSS}${ANSWERER_CSS}${PINNED_CSS}${LOADED_CSS}${RUNS_CSS}`, "trigger-history": `${LOADED_CSS}${LINES_CSS}`, trigger: `${POOL_CSS}${LINES_CSS}${AUTOMATION_CSS}`, "trigger-edit": `${LOADED_CSS}${POOL_CSS}${LINES_CSS}${SETTING_EDIT_CSS}`, "answer-rules": ANSWERER_CSS, resident: PINNED_CSS, task: TASK_CSS, outcomes: `${WEEK_CSS}${RUNS_CSS}`, "project-progress": `${PROGRESS_CSS}${PROGRESS_PAGE_CSS}${PROGRESS_READER_CSS}`, "project-home": PROGRESS_CSS, projects: PROGRESS_CSS, goals: GOALS_CSS, "project-roadmap": ROADMAP_CSS, goal: `${PROGRESS_CSS}${GOALS_CSS}`, automation: `${POOL_CSS}${LINES_CSS}`, "automation-map": LINES_CSS, "trigger-add": `${LINES_CSS}${SETTING_EDIT_CSS}`, "trigger-check": LINES_CSS, watch: LINES_CSS, "trigger-merging": LINES_CSS, "watch-board": LINES_CSS, dispatchers: LINES_CSS, ...Object.fromEntries([...PROJECT_SETTINGS_PAGES, "council"].map((page) => [page, `${POOL_CSS}${LINES_CSS}${PROJECT_CSS}`])) });
 
 /**
  * Every page's rules, each confined to `body[data-page="<page>"]`, in the table's order. Pages with the same rules share one copy, confined

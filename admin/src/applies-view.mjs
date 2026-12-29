@@ -429,6 +429,16 @@ function overChosen(worlds, tell) {
 const asRow = ({ state, bound = null, on, until }, fallback) => ({ ...(on ? { on } : {}), ...(until !== undefined ? { until } : {}), stopped: state === "holds" || state === "refuses" ? { [bound ?? fallback]: state } : {} });
 
 /**
+ * What one run may cost and how many turns it takes, as values (issue #1710), for the page that draws each as a line: `{ run: { micros, turns } }`,
+ * null for no limit, and nothing where the settings were not read. The dollars are the smaller of its own and the deployment's, as the worker's are.
+ */
+function runLimits(settings, run) {
+  if (settings === null) return {};
+  const turns = run.maxTurns ?? settings.maxTurns ?? null;
+  return { run: { micros: effectiveCostCapMicros(run.maxCostUsd, settings.maxCostUsd), turns: typeof turns === "number" ? turns : null } };
+}
+
+/**
  * The rows for the trigger at `index`, or null where the file holds no such trigger or it starts nothing (a spent one-shot).
  * `event` is `{ kind, repo, type, number, matched, flow, command, deferredStart }` for an event the trigger matched, `place`
  * the repository a page asks a label rule for (`{ kind, repo }`), `reads` `readAppliesNow`'s answer, null for none, and
@@ -439,7 +449,7 @@ const asRow = ({ state, bound = null, on, until }, fallback) => ({ ...(on ? { on
  *
  * Answers `{ index, name, off, scope, repository, project, rows, groups, first, bound, verdict, unread, depends, later, without, aside, pool,
  * plans, at, recent? }`:
- *   - each row `{ key, group, name, says, state, bounds, setIn, on?, until?, own? }`, `on` what a `depends` row turns on;
+ *   - each row `{ key, group, name, says, state, bounds, setIn, on?, until?, own?, run? }`, `on` what a `depends` row turns on;
  *   - `groups`: each heading with what it comes to now in a word, `{ key, name, word, state }`;
  *   - `first`, the key of the row that would stop a job first among those that were read, and `bound`, its name in the worker's
  *     list: a row in `unread` that the worker asks earlier may stop it for a reason of its own;
@@ -469,7 +479,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   };
   const skip = (key, why) => aside.push({ key, why });
   if (subject.off) {
-    add("off", ["automation-off"], "Switched off", "it starts nothing until a person switches it on; what it began goes on", "refuses", here);
+    add("off", ["automation-off"], "Switched off", "it starts nothing until a person switches it on; what it began goes on", "refuses", here, runLimits(facts.settings, run));
     for (const key of Object.keys(APPLIES_ROWS)) if (key !== "off") skip(key, "it is switched off, so no new job asks this");
     return { index, name: subject.name, off: true, scope: null, repository: subject.repository, project, rows, groups: PICKUP_BOUND_GROUPS.map((key) => (key === "when" ? { key, name: APPLIES_GROUPS[key], word: "switched off", state: "refuses" } : { key, name: APPLIES_GROUPS[key], word: "not asked", state: "clear" })), first: "off", bound: "automation-off", verdict: "refuses", unread: [], depends: [], later: [], without, aside, pool: null, plans: [], at: now, ...(event === null ? {} : { recent: null }) };
   }
@@ -1142,7 +1152,7 @@ function moneyRows({ facts, subject, worlds, add, without, skip, here }) {
     // A dollar window needs a limit a run to hold in it: without one the worker refuses the job as configured wrong.
     const told = settings === null ? { state: "unknown" } : amount !== null ? { state: "clear" } : overChosen(worlds, (w) => (set || w.reserve.rows.length > 0 ? { state: "refuses", bound: "job-cap" } : { state: "clear" }));
     const says = settings === null ? unread : amount !== null ? `${usd(amount)} a run${plan}${spell}` : `${told.state === "refuses" ? "no limit of its own, and a dollar window cannot hold a run without one" : "no dollar limit"}${plan}${spell}`;
-    add("one-run", ["job-cap"], "One run", says, told.state === "later" ? "clear" : told.state, here, asRow(told, "job-cap"));
+    add("one-run", ["job-cap"], "One run", says, told.state === "later" ? "clear" : told.state, here, { ...asRow(told, "job-cap"), ...runLimits(settings, run) });
   }
 }
 
@@ -1156,7 +1166,7 @@ function moneyRows({ facts, subject, worlds, add, without, skip, here }) {
 export function appliesForRole(view, role) {
   if (view === null || view === undefined) return null;
   const { rows, ...rest } = view;
-  return { ...rest, rows: rows.map(({ key, group, name, says, state, bounds, setIn, on, ref, until, own }) => ({ key, group, name, says, state, bounds: [...bounds], setIn: { ...setIn }, ...(on !== undefined ? { on: [...on] } : {}), ...(ref !== undefined ? { ref } : {}), ...(until !== undefined ? { until } : {}), ...(role === "operator" && own !== undefined ? { own: { ...own } } : {}) })) };
+  return { ...rest, rows: rows.map(({ key, group, name, says, state, bounds, setIn, on, ref, until, own, run }) => ({ key, group, name, says, state, bounds: [...bounds], setIn: { ...setIn }, ...(on !== undefined ? { on: [...on] } : {}), ...(ref !== undefined ? { ref } : {}), ...(until !== undefined ? { until } : {}), ...(run !== undefined ? { run: { ...run } } : {}), ...(role === "operator" && own !== undefined ? { own: { ...own } } : {}) })) };
 }
 
 /**

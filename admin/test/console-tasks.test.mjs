@@ -437,7 +437,7 @@ test("a running row carries when its job was asked for (a retry's first queue ti
     { id: "gh-answer", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(14, { questionContinuation: { id: "q" } }) },
     { id: "gh-reply", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(15, { replyReceivedAt: ago(3 * MIN) }) },
     { id: "gh-close", timestamp: ago(2 * MIN), processedOn: ago(MIN), attemptsMade: 0, data: data(16, { trigger: { matched: { type: "issue", action: "closed", index: 0 } } }) },
-    { id: "gh-untimed", processedOn: ago(MIN), data: data(17) },
+    { id: "gh-untimed", processedOn: ago(MIN), data: data(17, { trigger: { matched: { type: "Issue <b>", index: 0 } } }) },
   ];
   const base = keyedRedis({});
   const queue = () => ({ name: "pi-jobs", isPaused: async () => false, getJobCounts: async () => ({}), getWorkers: async () => [], getJobSchedulers: async () => [], getActive: async () => jobs, getFailed: async () => [], getJobs: async () => [], async close() {} });
@@ -446,6 +446,9 @@ test("a running row carries when its job was asked for (a retry's first queue ti
     const snapshot = await fleet.snapshot({ work: "cards" });
     const rows = Object.fromEntries(snapshot.active.map((r) => [r.jobId, [r.askedAt, r.closeExempt ?? null]]));
     assert.deepEqual(rows, { "gh-fresh": [at, null], "gh-retry": [at, null], "gh-retry-late": [ago(2 * MIN), null], "gh-run.r1": [ago(2 * MIN), "started"], "gh-base.r1": [ago(40 * MIN), null], "gh-answer": [ago(2 * MIN), "answer"], "gh-reply": [ago(2 * MIN), "answer"], "gh-close": [ago(2 * MIN), "close"], "gh-untimed": [null, null] });
+    // Issue #1710: the row that queued a job and that row's type, for its automation's page; a type that is no closed word is left out, with its row.
+    const madeBy = Object.fromEntries(snapshot.active.filter((r) => "triggerIndex" in r || "triggerType" in r).map((r) => [r.jobId, [r.triggerIndex, r.triggerType]]));
+    assert.deepEqual(madeBy, { "gh-close": [0, "issue"] });
     const cards = Object.fromEntries(snapshot.work.cards.work.map((c) => [c.item, c.runAsked]));
     const item = (n) => `github:acme/web#${n}`;
     assert.deepEqual(cards[item(11)], { at, resumed: false, forClose: false });

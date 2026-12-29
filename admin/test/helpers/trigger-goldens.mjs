@@ -69,6 +69,7 @@ export async function triggerGolden({
       // Issue #834: what the merge gate's journal read answers for a trigger that holds a grant.
       ...(mergeGate ? { mergeGate } : {}),
       triggerEditor: () => ({
+        limits: { idleMinutes: 15, stallMinutes: null, maxMinutes: null, capUsd: null, dayJobs: null, dayTokens: null, dayUsd: null },
         backends: [
           {
             name: "local",
@@ -114,7 +115,7 @@ async function triggerNoSnapshot(name = "trigger-edit") {
   const data = await loadPageData(name, query, {
     now: () => NOW, env: {}, fleet: noSnapshotFleet({ fileViews }), hostLoads: down,
     paths: { triggersPath: "/deployment/triggers.json" }, fs: { readFileSync: () => text },
-    triggerEditor: () => ({ backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [{ name: "tidy", tier: "repository" }], defaults: { backend: "local", maxTurns: 30 } }),
+    triggerEditor: () => ({ limits: { idleMinutes: 15, stallMinutes: null, maxMinutes: null, capUsd: null, dayJobs: null, dayTokens: null, dayUsd: null }, backends: [{ name: "local", serves: { liveTranscript: "yes", steering: "yes", recovery: "yes", sandboxShell: "yes" } }], forges: ["github"], flows: [{ name: "tidy", tier: "repository" }], defaults: { backend: "local", maxTurns: 30 } }),
   }, { role: "operator" });
   return (await renderPage(name, { query, session: { name: "ops", role: "operator" }, data })).html;
 }
@@ -207,10 +208,10 @@ export const TRIGGER_DRAW = {
     let page = String(await triggerGolden({ editor: true }));
     // Issue #1359: New automation's own planner refuses a turn limit that is none, in the card's words, under its field.
     const error = `${TURNS_REFUSED}.`;
-    // Issue #1359: New automation's Limits part, opened, as a refusal under its field opens it (the script's `fieldErrors`).
-    const limits = /<details class="ae-part" data-entry-part="limits"/g;
-    assert.equal([...page.matchAll(limits)].length, 1, "one Limits part to open");
-    page = page.replace(limits, '<details class="ae-part" data-entry-part="limits" open');
+    // Issue #1710: New automation's Turns line, opened, as a refusal under its field opens it (the script's `fieldErrors`).
+    const limits = /<details id="wanc-turns" data-setting/g;
+    assert.equal([...page.matchAll(limits)].length, 1, "one Turns line to open");
+    page = page.replace(limits, '$& open');
     const control = /<input\b[^>]*name="maxTurns"[^>]*>/g;
     assert.equal([...page.matchAll(control)].length, 1, "one maxTurns control to refuse");
     page = page.replace(control, tag => tag.replace(/value="[^"]*"/, 'value="0"').replace(/<input/, '<input aria-invalid="true" aria-describedby="trigger-turns-error"'));

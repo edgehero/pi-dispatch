@@ -17,8 +17,8 @@ function said({ change = () => {}, t = {}, projects = NO_PROJECTS, defaults, edi
   const part = automationLoginPart(view, row, { index: 0, pageDigest: "a".repeat(64), slot: "x" });
   const { type, forge, folder, repository, runKind, ...run } = row;
   const reach = loginReach({ status, on: { type }, run: { ...run, kind: runKind ?? forge, folder, repository }, projects: projects.projects ?? (projects.missing ? [] : null), deployment: defaults && Object.keys(editor ?? {}).length === 0 ? { ...defaults, allowedModels: defaults.models } : null });
-  const body = text(part?.body ?? ""), at = body.indexOf("Use the included credit when the plan is full");
-  return { reach, row: at < 0 ? "" : body.slice(at), html: String(part?.body ?? ""), line: automationCreditLine(view, row), on: creditMarkLines(reach, true).join("\n"), off: creditMarkLines(reach, false).join("\n") };
+  const drawn = `${part?.login.body ?? ""}${part?.credit?.body ?? ""}`, body = text(drawn), at = body.indexOf("Use the included credit when the plan is full");
+  return { reach, row: at < 0 ? "" : body.slice(at), html: drawn, line: automationCreditLine(view, row), on: creditMarkLines(reach, true).join("\n"), off: creditMarkLines(reach, false).join("\n") };
 }
 const usedBy = (team, mine) => (s, { row }) => { row("claude-team").credit.usedBy = team; row("claude-own").credit.usedBy = mine; };
 const listOn = (s) => { s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; s.hosts.mini1.next = { anthropic: ["claude-own", "claude-team"] }; };

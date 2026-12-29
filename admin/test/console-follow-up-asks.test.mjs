@@ -436,7 +436,7 @@ test("a task's page says where its follow-ups stand, once, with a person's acts 
   assert.match(textOf(chainOf(held)), /Build now: round 2 of 3 Test sent it back: 2 of 9 failed .*Goes back to pi for 2 failed checks on PR #802\. It came back twice\..* Cost, at list price \$0\.40 of \$6\.00/);
   assert.doesNotMatch(textOf(statesOf(held)), /Following up/, "the steps say it, once");
   const shadow = await TASK_DRAW["task-follow-shadow.operator"]();
-  assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#p-wa1-follow">Turn on, on its automation's page<\/a>/);
+  assert.match(statesOf(shadow), /<a class="link" href="\/automation\/triggers\/\d+#wa1c-follow">Turn on, on its automation's page<\/a>/);
   assert.equal(textOf(shadow).split("one would go back to pi now").length, 2, "said once");
 });
 

@@ -130,7 +130,7 @@ test("a size an automation sets is not called the project's: Given says so, and 
   p.sizing.sizedBy = [ownSize(3, { flow: "review", memMiB: 6144, cpuCenti: 100 })];
   assert.match(fact(projectMoney(view(p)), "Given"), /from the project row, unless its automation sets its own$/);
   assert.match(words(projectMoney(view(p))), /Flow review: 6 GiB and 1 CPU a job, set on its automation\. Its runs suggest 4\.0 GiB of memory: p95 peak 2\.0 GiB, largest 3\.0 GiB, over 24 runs\. Change its automation/);
-  assert.match(String(projectMoney(view(p))), /href="\/automation\/triggers\/4\/edit#p-wae-limits"/);
+  assert.match(String(projectMoney(view(p))), /href="\/automation\/triggers\/4\/edit#wae-size"/);
   assert.doesNotMatch(String(projectMoney(view(p, { role: "viewer" }))), /Change its automation/);
   // Nobody could look at the triggers file, or at any run: whether an automation sets one is not known, so it is said there too.
   for (const change of [(s) => { s.sizing.flows = undefined; s.sizing.flowsUnread = true; }, (s) => { s.sizing = null; }]) {

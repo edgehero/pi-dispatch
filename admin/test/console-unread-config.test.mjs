@@ -173,25 +173,25 @@ async function triggerPage(deps) {
 test("/config/trigger with no snapshot names the trigger's bundle from the files; with no files either it is not known; read and none declared stays none", async () => {
   const fromFiles = await triggerPage({ fleet: noSnapshotFleet({ fileViews: () => BOUND }) });
   assert.equal(fromFiles.data.snapshot, null);
-  assert.ok(fromFiles.words.includes("Bundle: shop."), fromFiles.words.match(/Bundle:[^.]*\./)?.[0]);
-  assert.ok(!fromFiles.words.includes("no declared project bundle") && !fromFiles.words.includes(BUNDLE_UNREAD));
+  assert.ok(fromFiles.words.includes("Keys shop, its project's"), fromFiles.words.match(/Keys.{0,60}/)?.[0]);
+  assert.ok(!fromFiles.words.includes("no project has any") && !fromFiles.words.includes(BUNDLE_UNREAD));
   // Its schedule too: what the queue publishes was not read, which is not "not published".
   // The stall cap is a deployment setting the file views hold, as the Triggers page counts it.
-  // Issue #1359 row 4: said on History's Its schedule (the WorkAutomationHistory card's `p-wah-schedule`), each fact under its label.
-  assert.ok(fromFiles.words.includes(`Health ${SCHEDULE_UNREAD}`) && fromFiles.words.includes("Stalls not known of 5") && !fromFiles.words.includes("not published") && !fromFiles.words.includes(STALL_CAP_UNREAD), fromFiles.words.match(/Health.{0,120}/)?.[0]);
+  // Issue #1359 row 4: said on History's Its schedule (behind Schedule and Fire now), each fact under its label.
+  assert.ok(fromFiles.words.includes(`Health ${SCHEDULE_UNREAD}`) && fromFiles.words.includes("Stalls not known of 5") && !fromFiles.words.includes("not published") && !fromFiles.words.includes(STALL_CAP_UNREAD), `${fromFiles.words.match(/Health.{0,120}/)?.[0]} | ${fromFiles.words.match(/.{0,60}not published.{0,20}/)?.[0]}`);
   // The file itself binds none: the page draws from its one reading of the file (issue #988), so the file says it.
   const none = await triggerPage({ paths: { triggersPath: triggerFolder({ bundle: false }) }, fleet: noSnapshotFleet({ fileViews: () => ({ ...BOUND, triggers: { triggers: BOUND.triggers.triggers, secretBundles: [] } }) }) });
-  assert.ok(none.words.includes("Bundle: no declared project bundle."), "the file was read and binds none");
+  assert.ok(/Keys (?:no project has any|its project's, of)/.test(none.words), none.words.match(/Keys.{0,60}/)?.[0]);
   const neither = await triggerPage({ fleet: noSnapshotFleet({ fileViews: () => { throw new Error("no files"); } }) });
-  assert.ok(neither.words.includes(`Bundle: ${BUNDLE_UNREAD}.`) && !neither.words.includes("no declared project bundle"), neither.words.match(/Bundle:[^.]*\./)?.[0]);
+  assert.ok(neither.words.includes(`Keys ${BUNDLE_UNREAD}`) && !neither.words.includes("no project has any"), neither.words.match(/Keys.{0,60}/)?.[0]);
   assert.ok(neither.words.includes(`Stalls not known of ${STALL_CAP_UNREAD}`), "neither a snapshot nor the files hold the cap");
   // Nobody could read the file: the views say so, and so does the load's own reading of it.
   const unreadFile = await triggerPage({ fs: { readFileSync: () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); }, existsSync: () => true }, fleet: noSnapshotFleet({ fileViews: () => ({ ...BOUND, triggers: { unreadable: "EACCES" } }) }) });
-  assert.ok(unreadFile.words.includes("No such row The triggers file cannot be read (EACCES).") && !unreadFile.words.includes("no declared project bundle") && !unreadFile.words.includes("Bundle: shop"), "a triggers file nobody could read gives no row, and nothing is said of its bundles");
+  assert.ok(unreadFile.words.includes("No such row The triggers file cannot be read (EACCES).") && !unreadFile.words.includes("Keys"), "a triggers file nobody could read gives no row, and nothing is said of its bundles");
   // A snapshot that was read answers for itself, whatever the files would say.
   const snapshot = { readAt: NOW, triggers: { triggers: BOUND.triggers.triggers }, runs: [], waiting: { rows: [] }, schedulers: [], settings: { overlay: {} }, secretBundles: null };
   const read = await triggerPage({ fleet: { snapshot: async () => snapshot } });
-  assert.ok(read.words.includes("Bundle: no declared project bundle.") && !read.words.includes(BUNDLE_UNREAD));
+  assert.ok(read.words.includes("Keys no project has any") && !read.words.includes(BUNDLE_UNREAD));
   assert.ok(read.words.includes("Health not known (schedule not published)") && !read.words.includes(SCHEDULE_UNREAD) && !read.words.includes(STALL_CAP_UNREAD), "a snapshot with no scheduler row for it");
 });
 

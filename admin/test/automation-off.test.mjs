@@ -31,7 +31,8 @@ import { planTriggerFire } from "../src/trigger-fire.mjs";
 import { scheduleOffInstalledText, triggerListOf } from "../src/trigger-list.mjs";
 import { createTriggerEnvironmentActions } from "../src/trigger-environment-plans.mjs";
 import { loadPageData, PAGES, pageOfPath, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { automationsList, automationsOf } from "../src/console/panels/automation.mjs";
+import { automationsOf } from "../src/console/panels/automation.mjs";
+import { automationsList } from "../src/console/panels/automations-calm.mjs";
 import { COMMENTS_OFF_TEXT, SWITCHED_OFF_TEXT, triggerOn } from "../src/console/panels/trigger.mjs";
 import { dispatcherLearn } from "../src/console/panels/dispatchers.mjs";
 import { roadmapRoad } from "../src/console/panels/roadmap-goals.mjs";
@@ -104,16 +105,16 @@ test("the Automations list says off and spent, never on, of one that starts noth
   // Off at once with its Undo, on through its preview: each the switch of #1484, held to the entry the page drew.
   assert.match(list, /data-action="trigger-on" data-at-once autocomplete="off"><input type="hidden" name="index" value="0" data-type="int"><input type="hidden" name="pageDigest" value="a{64}"><button class="wf-sw" type="submit" role="switch" aria-checked="false" aria-label="Nightly triage">/);
   assert.match(list, /data-action="trigger-off" data-at-once autocomplete="off"><input type="hidden" name="index" value="2" data-type="int"><input type="hidden" name="pageDigest" value="c{64}"><button class="wf-sw wf-sw--on" type="submit" role="switch" aria-checked="true"/);
-  assert.match(text(list), /Nightly triage .* Off .* Next nothing: it is off/);
+  assert.match(text(list), /Nightly triage .*Nothing starts this one until it is switched on\./);
   // A viewer reads the same state with no form, and a page that could not draw the entry's digest offers none.
-  // A viewer reads the same state as a word and its glyph, with no switch drawn, and a page that could not draw the entry's
+  // Its switch says how it stands and can't be pressed (the WorkAutomationsCalm card), and a page that could not draw the entry's
   // digest offers none either.
   const viewerList = String(automationsList({ ...view, role: "viewer" }));
-  assert.match(viewerList, /<span class="wf-auto__x tone-idle"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-pause"><\/use><\/svg><small>Off<\/small><\/span>/);
-  assert.ok(!viewerList.includes('class="wf-sw'));
+  assert.match(viewerList, /<span class="au-k"><small>Off<\/small><\/span><details class="au-o" data-live-fold><summary><b>Nightly triage<\/b>/, "a word, since what looks like a switch is pressed");
+  assert.doesNotMatch(viewerList, /role="switch"|<form/);
   const undrawn = String(automationsList({ ...view, data: { ...view.data, triggerDigests: null } }));
   assert.doesNotMatch(undrawn, /data-action="trigger-o/);
-  assert.ok(!undrawn.includes('class="wf-sw'));
+  assert.doesNotMatch(undrawn, /role="switch"/);
 });
 
 test("a trigger's page says nothing starts it only where nothing does, and what a comment still does", () => {

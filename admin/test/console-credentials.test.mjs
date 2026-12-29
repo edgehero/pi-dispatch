@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { jobsHold, modelHeldOn } from "../src/console/held-by-jobs.mjs";
 import { credentialsForge, credentialsLog, credentialsRelay, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
 import { machineProblems } from "../src/console/panels/fleet.mjs";
-import { automationHold } from "../src/console/panels/automation-page.mjs";
+import { holdBody } from "../src/console/panels/automation-page.mjs";
 import { settingsMay } from "../src/console/panels/project-settings-home.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
@@ -161,12 +161,11 @@ test("a project's Settings switch its relay, on unless it opted out", () => {
 
 test("an automation's card says what its jobs would hold and what its last run held, with no name of a secret", () => {
   const snapshot = credentialsSnapshot();
-  const card = (history) => String(automationHold({ role: "operator", readOnly: false, now: NOW, page: "trigger", query: { index: 0 }, data: { snapshot, triggerDetail: { trigger: snapshot.triggers.triggers[0], history } } }) ?? "");
+  const card = (history) => String(holdBody({ role: "operator", readOnly: false, now: NOW, page: "trigger", query: { index: 0 }, data: { snapshot, triggerDetail: { trigger: snapshot.triggers.triggers[0], history } } }, snapshot.triggers.triggers[0]).body);
   const said = wordsOf(card([{ jobId: "gh-old" }, ...snapshot.runs]));
   assert.match(said, /Model a token of its own, for the model relay Forge a token of the GitHub App.* Secrets 2 secrets of its own/);
   assert.match(said, /What its last run held a relay token; a forge token, the GitHub App's, for this repository; 1 secret, /);
-  assert.match(said, /Shows here with #1320/);
-  assert.doesNotMatch(said, /1311|PORTAL_TOKEN/);
+  assert.doesNotMatch(said, /1311|1320|PORTAL_TOKEN/);
   assert.doesNotMatch(wordsOf(card([{ jobId: "gh-old" }])), /What its last run held/);
 });
 

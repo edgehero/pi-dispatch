@@ -64,7 +64,7 @@ test("the drawn pages: the Residents tab and its summary, Automation's All leave
   assert.match(text(overview), /fleet-chat Assistant refused Refused at its start/, "its need is in Needs you, named as the Assistant's");
   const auto = await RESIDENTS_DRAW["automation-fleet-chat.operator"]();
   assert.doesNotMatch(auto, /\/automation\/residents\/fleet-chat/, "the Automations list lists no Assistant");
-  assert.match(text(auto), /Always on All of them .*\btriage\b.* Running .*\blabeler\b.* Running/, "its two always-on automations");
+  assert.match(text(auto), /Always on 2 .*\btriage\b.* Running .*\blabeler\b.* Running/, "its two always-on automations");
   assert.match(text(await RESIDENTS_DRAW["host-fleet-chat.operator"]()), /3 residents reserve 2\.5 GiB and 1\.25 cores[^]* fleet-chat on this machine is the Assistant, the console's own helper: counted among them while it runs, and in no resident list\./);
   const page = await RESIDENTS_DRAW["resident-fleet-chat.operator"]();
   assert.match(page, /<h1>fleet-chat<\/h1>/, "its own page keeps working");
@@ -197,7 +197,8 @@ test("a new automation's proposal is a card that fills New automation's form, on
 
 test("New automation opened from a proposal draws its fields filled, as a draft, and writes nothing", async () => {
   const { TRIGGER_ADD_FIELDS } = await import("../src/write-plans.mjs");
-  const { DRAFT_FIELDS, EDIT_WORDS, newParts } = await import("../src/console/panels/automation-edit.mjs");
+  const { DRAFT_FIELDS, EDIT_WORDS } = await import("../src/console/panels/automation-edit.mjs");
+  const { newSay, newSettings } = await import("../src/console/panels/automation-new-calm.mjs");
   const { parsePageQuery } = await import("../src/console/pages.mjs");
   assert.deepEqual([...DRAFT_FIELDS].sort(), [...new Set(Object.values(TRIGGER_ADD_FIELDS).flat())].sort(), "a draft fills what the add takes, and nothing else");
   const trigger = { kind: "comment", forge: "gitlab", phrase: "@pi please", flow: "fix", model: "claude-haiku-4-5", provider: "anthropic", maxTurns: "none", progress: true };
@@ -205,7 +206,7 @@ test("New automation opened from a proposal draws its fields filled, as a draft,
   assert.deepEqual(parsed.query.draft, trigger);
   for (const bad of [JSON.stringify({ name: "a person's" }), "{", JSON.stringify(["kind"]), JSON.stringify({ kind: { nested: true } })]) assert.match(parsePageQuery("trigger-add", new URLSearchParams({ draft: bad })).refusal, /^draft must be/, bad);
   const view = { role: "operator", query: parsed.query, data: { triggerEditor: { forges: ["github", "gitlab"], backends: ["local"], flows: ["fix"], defaults: { maxTurns: 30 } }, snapshot: {} } };
-  const markup = String(newParts(view));
+  const markup = `${newSay(view)}${newSettings(view)}`;
   // No card read back: a link's fields, filled in all the same.
   assert.ok(markup.includes(EDIT_WORDS.linked.replace(/'/g, "&#39;")));
   assert.match(markup, /<option value="gitlab" selected>/);
@@ -213,8 +214,9 @@ test("New automation opened from a proposal draws its fields filled, as a draft,
   assert.match(markup, /name="phrase" aria-label="Phrase" value="@pi please"/);
   assert.match(markup, /name="flow" aria-label="Skill"[^>]*value="fix"/);
   assert.match(markup, /name="model" aria-label="Model" value="claude-haiku-4-5"/);
-  assert.match(markup, /name="maxTurnsNone" checked/);
-  assert.match(markup, /name="progress" aria-label="Say its steps" checked/);
+  // What it filled in is said on its closed line, in the bold of a value set here.
+  assert.match(markup, /name="maxTurnsNone"[^>]* checked/);
+  assert.match(markup, /name="progress" aria-label="Say its steps"[^>]* checked/);
   // A form, never a write: its Save previews it, and the person's Confirm writes it.
   assert.match(markup, /<form class="act" id="wae-new" data-action="automation-add"/);
 });
@@ -222,7 +224,9 @@ test("New automation opened from a proposal draws its fields filled, as a draft,
 test("a new automation's card counts the fields past its line, and the page calls a draft the Assistant's only where the person's own card proposed it", async () => {
   const { fillLine, draftCardHolds } = await import("../src/console/chat-parts.mjs");
   const { loadPageData, parsePageQuery } = await import("../src/console/pages.mjs");
-  const { EDIT_WORDS, newParts } = await import("../src/console/panels/automation-edit.mjs");
+  const { EDIT_WORDS } = await import("../src/console/panels/automation-edit.mjs");
+  const { newSay, newSettings } = await import("../src/console/panels/automation-new-calm.mjs");
+  const both = (view) => `${newSay(view)}${newSettings(view)}`;
   assert.equal(fillLine({ kind: "label", flow: "fix" }), "kind label, flow fix");
   const long = { kind: "cron", id: "docs-links", pattern: "0 2 * * *", folder: "/srv/docs", task: "Look for broken links in docs/ and fix them. Change nothing else, and say what you changed.", flow: "fix", model: "claude-haiku-4-5", provider: "anthropic", progress: true };
   const said = fillLine(long);
@@ -240,7 +244,7 @@ test("a new automation's card counts the fields past its line, and the page call
   const deps = { fleetChat: { conversation: async (person, id) => { reads.push([person, id]); return id === "conv1abcd" ? conversation : null; } } };
   const drawn = async (q) => {
     const data = await loadPageData("trigger-add", q, deps, { role: "operator", person: "ops" });
-    return String(newParts({ role: "operator", query: q, data: { ...data, triggerEditor: { forges: ["github"], backends: ["local"], flows: ["fix"], defaults: { maxTurns: 30, maxCostUsd: "8.00" } }, snapshot: {} } }));
+    return both({ role: "operator", query: q, data: { ...data, triggerEditor: { forges: ["github"], backends: ["local"], flows: ["fix"], defaults: { maxTurns: 30, maxCostUsd: "8.00" }, limits: { capUsd: "8.00" } }, snapshot: {} } });
   };
   const esc = (t) => t.replace(/'/g, "&#39;");
   const fromCard = await drawn(query("conv1abcd:c1"));
@@ -250,13 +254,13 @@ test("a new automation's card counts the fields past its line, and the page call
     const page = await drawn(q);
     assert.ok(page.includes(esc(EDIT_WORDS.linked)) && !page.includes(esc(EDIT_WORDS.drafted)), "a link's fields, from no card of the person's");
   }
-  // Each part says what the draft set, and the Limits part it sets a limit in is open.
-  const part = (page, key) => page.slice(page.indexOf(`data-entry-part="${key}"`), page.indexOf("</summary>", page.indexOf(`data-entry-part="${key}"`)));
-  assert.match(part(fromCard, "start"), /<span>an issue gets pi:fix on GitHub<\/span>/);
-  assert.match(part(fromCard, "runs"), /<span>the skill fix<\/span>/);
-  assert.match(part(fromCard, "limits"), /<span>the deployment&#39;s \$8\.00 a run; 60 turns<\/span>/);
-  assert.match(part(fromCard, "limits"), /^data-entry-part="limits" data-gets-part open>/);
-  assert.doesNotMatch(part(fromCard, "start"), / open>/, "a filled part is closed, as the card draws one");
+  // Each line says what the draft set, in bold as a value of its own, and is closed.
+  const line = (page, key) => page.slice(page.indexOf(`<details id="wanc-${key}"`), page.indexOf("</summary>", page.indexOf(`<details id="wanc-${key}"`)));
+  assert.match(line(fromCard, "starts"), /<b[^>]*>an issue gets pi:fix on GitHub<\/b>/);
+  assert.match(line(fromCard, "does"), /<b[^>]*>the skill fix<\/b>/);
+  assert.match(line(fromCard, "turns"), /<b[^>]*>60<\/b>/);
+  assert.match(line(fromCard, "paid"), /<small[^>]*>\$8\.00<\/small>/, "the deployment's, in grey");
+  assert.doesNotMatch(fromCard, /<details id="wanc-[a-z]+"[^>]* open>/, "a filled line is closed, as the card draws one");
   const lifted = parsePageQuery("trigger-add", new URLSearchParams({ draft: JSON.stringify({ ...trigger, maxTurns: "none" }) })).query;
-  assert.match(part(String(newParts({ role: "operator", query: lifted, data: { triggerEditor: { forges: ["github"], defaults: { maxCostUsd: "8.00" } }, snapshot: {} } })), "limits"), /; no turn limit<\/span>/);
+  assert.match(line(both({ role: "operator", query: lifted, data: { triggerEditor: { forges: ["github"], defaults: { maxCostUsd: "8.00" } }, snapshot: {} } }), "turns"), /<b[^>]*>no limit<\/b>/);
 });

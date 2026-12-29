@@ -3194,7 +3194,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     keeps, with the ordinary form of `project-view-adopt`, which the person presses in their own session. The conversation gives
     names alone, and the form shall name no conversation. A proposal that changed, was adopted, went away or was not read has no form and says
     which. At most the newest two of a conversation are drawn; the others are a link.
-  - **The lines of these on other pages** (ADDED 2026-12-25, #1316, #1317, #1328). An automation's Edit tab (`p-wae-knows`) has `run.knowledge`,
+  - **The lines of these on other pages** (ADDED 2026-12-25, #1316, #1317, #1328). An automation's Edit tab (its line What web knows in `p-waec-gets`, and May propose in `p-waec-where`; `p-wae-knows` until #1710) has `run.knowledge`,
     `run.proposeNotes`, `run.proposeViews` and `run.healthRepair`, each by `trigger-run-set`, and where one cannot be had, why, in the
     loader's own cases. What it loaded, on an ended run, says from its record's counts what it was told, what was held back, what did
     not fit or why none, and what it proposed and was kept, or why not, in words that stay true once a person settled it. The preview of a switch
@@ -3312,7 +3312,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **An ended run** says in Outcome what it did to its branch, whether it was merged as the run left it, what followed the merge and that it changed CI or review files. An empty field is "not read yet" while a look is still to come and "not known" after. A run nobody followed says why. A completed run that left its branch as it was shall read "Completed, no
     change" on its page and in every list of runs; where its record was not read it reads "Completed".
     AMENDED 2026-12-25: the Timeline's list is one of them. A run that changed something and then stopped to ask a person shows the same rows after its request, and its state keeps its own words. A folder's run says that it opens no pull request.
-  - **Runs** (7 days, `p-wrsn-out`), **Home** (merges by day, `p-whc-week`) and **an automation** (30 days, `p-wa1-delivered`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
+  - **Runs** (7 days, `p-wrsn-out`), **Home** (merges by day, `p-whc-week`) and **an automation** (30 days, `p-wa1c-did`, beside what its runs were paid) each show their part under the same rules and lead to Outcomes. An automation on a folder opens no pull request and shall say so in place of numbers.
   - Home and an ended run's page shall be Not live while what was delivered could not be read, for every role. Runs reads it once, says "on this load", and its pill says nothing of it.
   - Acceptance: `admin/test/console-outcomes.test.mjs`, `console-outcomes-elsewhere.test.mjs`, `outcomes-view.test.mjs`, `outcomes-wired.test.mjs` (a real console over real records), the goldens `outcomes*` and the WorkOutcomesCalm card's ledger.
 
@@ -3434,7 +3434,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     row says that it is not known, and neither an Allow for an automation nor a proposal is drawn.
   - How many hosts a question lost because a part of one may be a secret (`held.hosts`) is said beside the hosts it asks for, on its request and in Needs
     you, and never which.
-  - An automation's own list on its Edit tab (`p-wae-reach`), a project's on its Settings, Secrets and network (`p-wpsc-secret`), a run's refused hosts on its page
+  - An automation's own list on its Edit tab (the line May reach in `p-waec-gets`), a project's on its Settings, Secrets and network (`p-wpsc-secret`), a run's refused hosts on its page
     (`p-wr-hosts`) and the hosts a question asks for above its answer.
   - Where Valkey does not answer, or the page's deadline cuts the read (`REFUSED_READ_MS`), the refused hosts are said as not read and the lists, which are files,
     still show. A page that could not read the deployment offers no change to a list and says so, as every page that changes a file. A run's page is Not live
@@ -3464,6 +3464,34 @@ writes retain their existing interactive confirmation. This adds no unattended p
   five old panels by its anchor shall land on what took its part (`OLD_PANEL_ANCHORS`). Acceptance:
   `admin/test/console-system.test.mjs`, `console-panels.test.mjs`, `console-unread-fleet.test.mjs`,
   `console-addresses.test.mjs`, `worker/test/pause-windows.test.mjs`, the goldens and the ledger.
+- **AMENDED 2026-12-28 (#1710, part of #1675), the automations, one question a page.** The bullets of #1359 below hold for what each page reads, who reads
+  it and what a person may press; where a part stands, this bullet says.
+  - **Automations** (`/automation`, WorkAutomationsCalm) shall lead, only where something does, with what needs a look (`p-wac-look`), each with its reason and the
+    one button that helps: what waits for a person (#1462), a schedule that slipped, a pool that is gone, what never takes effect (#1325), and what could not be read. Then one list
+    of every kind (`p-wac-list`), the ones used last on top, each line its switch, its sentence, its project, what it draws from and the outcome of its last 7 runs, with the kinds
+    and the projects as a filter; what else a row said shall open in place. Beside it the pools they draw from (`p-wac-pools`, #1683), the next 7 days with the quiet hours as 24 hours a day
+    (`p-wac-week`), a sentence for the Assistant (`p-wac-new`) and the ways on (`p-wac-rest`).
+  - **One automation** (`/automation/triggers/<row>`, WorkAutomationCalm) shall say on top why it does not start now, only where it does not (`p-wa1c-state`); then what needs a person
+    (`p-wa1c-you`), its 30 days as what merged, first time right and the cost of each (`p-wa1c-did`), its models (`p-wa1c-models`), its week and limits (`p-wa1c-limits`), its
+    steps (`p-wa1c-steps`), its latest four tasks (`p-wa1c-tasks`) and a line for the rest (`p-wa1c-rest`). **What a model merged shall be counted for this automation alone**, by the rules of
+    Outcomes, and under 10 pull requests drawn as a dot each with no percentage. A quiet hour shall be drawn over it only where the worker holds its jobs then; hours that were not read are
+    said and never drawn as open. A limit shall be the one that counts, the smaller of its own and the deployment's. Its weights shall be changed for this one, which makes a copy, or for everyone who draws
+    from the pool, each by a button that says which, over the actions of #1683.
+  - **Edit** (`/edit`, WorkAutomationEditCalm) shall have a line for every setting that kind of automation can have (`p-waec-when` to `p-waec-where`), with its value: bold where the file sets it, grey where it comes
+    from its project or the deployment, and then the value that holds, never only that it is not set. A setting of `run` in `docs/triggers.md` without a line shall fail a test. A line opens its fields where it
+    stands; what one planner takes together shall be counted by one bar (`p-waec-bar`) with one preview, and a setting only a person sets keeps a preview of its own. **The pool of its review** shall be a
+    choice here (#1683), also where the review is its merge grant's, since no other page has it.
+  - **New automation** (`/automation/triggers/new`, WorkAutomationNewCalm) shall ask for a sentence (`p-wanc-say`), say what the automation will do in four steps that follow the form as it is typed in
+    (`p-wanc-does`), have a line for each setting a new one can have (`p-wanc-set`), and beside them what saving it does with Save, whose preview opens under it (`p-wanc-save`). Something not filled in shall be said as
+    not said yet, never as a default. The other kinds (`p-wanc-kinds`), pasted lines at `?starts=json` (`p-wanc-json`), watching, learning and After a merge keep their forms.
+  - **Merging** (`/merging`, WorkMergingCalm) shall draw a line for each class of change with its newest ten decisions as marks (`p-wmgc-may`), then what the gate chose beside what a person did (`p-wmgc-did`), the
+    floor (`p-wmgc-floor`), the reviewer (`p-wmgc-rev`) and the rest (`p-wmgc-rest`). A merge nobody read back yet, or a pull request still open, shall have no tick.
+  - **History** (`/history`, WorkAutomationHistoryCalm) shall lead with its day as one bar (`p-wahc-day`) and its runs with what it has at work now on top (`p-wahc-runs`), then what is in line and how it starts
+    (`p-wahc-line`), what its jobs get as a line a machine (`p-wahc-gets`), and the rest (`p-wahc-rest`): a schedule with Fire now, what a change does to a job in line, and Delete.
+  - A viewer, an agent's token and a read-only console read and press what they did. Every anchor of the pages before shall open the part that took its place (`OLD_PANEL_ANCHORS`). Each page shall keep the bounds of a
+    calm page. A pause until a time and quiet hours for one automation (#1693), and an automation's first days and a change of it (#1724), are not drawn.
+  - Acceptance: `admin/test/automation-calm.test.mjs`, `automation-edit-calm.test.mjs`, `automation-new-calm.test.mjs`, `merging-calm.test.mjs`, `automation-history.test.mjs`, `setting-edit.test.mjs`,
+    `console-trigger-list-panels.test.mjs`, `console-addresses.test.mjs`, the goldens, the six cards' ledgers and `.github/scripts/console-config-browser.mjs`.
 - **AMENDED 2026-12-28 (#1711, part of #1675), the Map, Check an event and Watch, one question a page each.** **Map**
   (`/automation/map`, WorkFlowsMapCalm) shall lead with what it found, at most three, each with its button and the rest behind how
   many more (`p-wfmc-look`), then draw a line a rule from what starts it to its skill and what that chained to, with its runs and
@@ -3477,7 +3505,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   what one rule found (the opened one, else the first), the rules with their sources, what pi suggests (at most one) and who decides, and behind a line
   each the models, the workflows, what they may start, the issue a finding keeps, the day and how it decides. `/automation/dispatchers`
   with no dispatcher named shall lead to Who decides on it in one redirect; a rule's board and one dispatcher shall keep their addresses. The section's
-  views are All, Map, Check an event, Watch, Always on and Starters. No read, no judgement and no action changed: a viewer reads a
+  pages are Automations, Map, Check an event, Watch, Always on and Starters, led to from The rest of it on Automations. No read, no judgement and no action changed: a viewer reads a
   finding by its fingerprint and no word a person wrote for a dispatcher; an agent's copy is as it was; a read that failed is said
   and never drawn as nothing. Each page shall keep the bounds of a calm page. Acceptance: `admin/test/automation-map.test.mjs`,
   `console-event-check.test.mjs`, `console-watch.test.mjs`, `console-dispatchers.test.mjs`, `console-addresses.test.mjs` (the old
@@ -3640,9 +3668,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/console-residents.test.mjs` and `admin/test/console-design-completeness.test.mjs`.
 - **AMENDED 2026-12-21 (#1359, its last part), the Automations section done.** Every page of the section shall be drawn from
   its Work card (WorkAutomations, WorkEventCheck, WorkAutomation, WorkAutomationHistory, WorkAutomationEdit, WorkResident,
-  WorkResidentEdit, WorkWatchLearn and WorkFlowsMap; WorkEventCheck and the last two gave way to calm cards with #1711), and the old layout's cards they replaced, with their ledgers and the
+  WorkResidentEdit, WorkWatchLearn and WorkFlowsMap; WorkEventCheck and the last two gave way to calm cards with #1711, the first of them and an automation's own three with #1710), and the old layout's cards they replaced, with their ledgers and the
   stylesheets pasted from them, are gone (`design/legacy/README.md` named where each went, until #1366 deleted it). The section's views shall be All,
-  Map, Check an event, Watch, Dispatchers (part of Watch since #1711), Always on and Starters: the tab and the title of `/automation/residents` say Always
+  Map, Check an event, Watch, Dispatchers (part of Watch since #1711), Always on and Starters (lines of Automations' The rest of it since #1710): the tab and the title of `/automation/residents` say Always
   on, as the cards do, and so does every link that names it (Home's "+N in Always on", a resident's 404). Every address the
   section answered on before #1534, with the queries its pages took then, shall answer 308 to its page now in one redirect,
   its query kept as that page takes it, and a sign-in's `next` shall return there: a resident's message drawn whole
@@ -3651,7 +3679,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   the browser where it ends, never by a count of characters. Acceptance: `admin/test/console-addresses.test.mjs` and
   `console-server.test.mjs` (the table in `helpers/automation-addresses.mjs`), `console-trigger-list-panels.test.mjs`, the
   goldens and the ledgers.
-- **AMENDED 2026-12-20 (#1359), one automation's own page.** An automation shall have a page at
+- **AMENDED 2026-12-20 (#1359), one automation's own page** (drawn as the WorkAutomationCalm card since #1710). An automation shall have a page at
   `/automation/triggers/<row>` with five tabs, each at its own address: Overview, Tasks (`/tasks`, with `show` and `as`), Edit
   (`/edit`), Merging (`/merging`) and History (`/history`). Every tab shall keep a run's `becauseRun`. The Overview shall say
   what the automation does in one sentence with where it has run, and give a person its On switch: Off at once with an Undo,
@@ -3668,7 +3696,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   may hold, #1320) shall be a tile that names its issue, never a number.
 
 - **AMENDED 2026-12-20 (#1359, row 4), an automation's History tab.** History shall be drawn from the WorkAutomationHistory
-  card: the last 24 hours as the sum of the runs listed under them, and a history not read said as not known, never none; its
+  card (WorkAutomationHistoryCalm since #1710): the last 24 hours as the sum of the runs listed under them, and a history not read said as not known, never none; its
   runs with their task, outcome, start and what they paid or which plan carried them, a viewer reading no reason code or title;
   the jobs in line with the worker's own sentence for each, a job a change already refuses named with its word; how it starts,
   a schedule with its pattern, machine, next fires, health and stalls and Fire now with Run after; a one-shot with Arm again
@@ -3687,7 +3715,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   added, and the tool and the fleet chat shall delete nothing and say where a person does. Start now on a schedule another machine serves, and
   pasting a deleted automation's lines on New automation, shall be tiles that name #1359's work on other machines and #1456.
 - **AMENDED 2026-12-20 (#1359, row 5), New automation and an automation's Edit tab.** Both shall be drawn from the
-  WorkAutomationEdit card, each part a line with what it holds and Change, which opens it in place. On the Edit tab, Called,
+  WorkAutomationEdit card (WorkAutomationNewCalm and WorkAutomationEditCalm since #1710, whose bullet above says where each part stands), each part a line with what it holds and Change, which opens it in place. On the Edit tab, Called,
   Starts when, Runs, Limits, Its chain and Its jobs get shall be one form over the person's planner (`trigger-environment-edit`),
   which takes the automation's name, its venue, its turn limit and the four run options beside the fields it took, holds the
   digest of the entry the page drew and refuses a page out of date at the preview; one bar shall count what is changed and not
@@ -4083,7 +4111,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   every role's; the frontmatter's text and the commit's author an operator's alone; an agent's copy shall hold no step's
   name and no text. Only an operator's page shall set a read going; a viewer's with nothing read yet shall say so. Where nothing
   is listed the reason shall come first, with what to do where no other try mends it. A trigger's page shall open its skill's steps with the file and the
-  commit, in up to 5 of the places its jobs run (Inside Build on its chain, `p-wa1-chain`, since #1359), and the run page shall name the skill a step calls
+  commit, in up to 5 of the places its jobs run (Inside Build, under In full of its steps, `p-wa1c-steps`, since #1710), and the run page shall name the skill a step calls
   under it, and a skill's possible calls, marked as a guess, where it declares no steps. Given a hostile `SKILL.md`, a
   repository that is too large, slow, gone, redirecting or refusing, a credential that must not leave, a folder only, no
   skill, a stopped worker and a Valkey that does not answer, each has a test: `worker/test/repository-skills.test.mjs`,
@@ -4101,7 +4129,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     lead there (`OLD_PANEL_ANCHORS`).
   - A read behind a panel that failed is said there and marks the pill. A viewer reads the same panels without titles, words, suggestions or forms.
   - **The limits of every calm page**, over whatever data it draws: 330 words, 7 panels, 2,000 px high at 1440 px and 2,900 px at 390 px. A request in full (`data-ask`) is not counted in the words and a list opened whole (`data-full`) in neither. What
-    does not fit is a line that opens or a page of its own, never left out.
+    does not fit is a line that opens or a page of its own, never left out. `CALM_HELD` in the width check names the pages of #1709, #1710 and
+    #1711 that are held to them as they are read each day; Edit has 8 panels, one for each group of its settings.
   Tests: `admin/test/console-overview.test.mjs`, `admin/test/console-pages.test.mjs`, `admin/test/console-panel-goldens.test.mjs`, the WorkHomeCalm ledger (`admin/test/console-ledger.test.mjs`),
   `admin/test/console-resident-asks.test.mjs`, `admin/test/console-home-runs.test.mjs`, `admin/test/console-pins.test.mjs`.
 - **AMENDED 2026-12-28 (#1706), Tasks** (the WorkTasksCalm card; first landed 2026-12-13 as #1357's board): `/tasks` (viewer, live) shall be what needs a person, with the first request open, over every task in flight, an
@@ -4308,7 +4337,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   preview its page opens (`question-answer`), pi's suggestion first and solid; a free-text question keeps Answer, which opens
   its page. Tests: `admin/test/console-home-resident-words.test.mjs`, the panel goldens
   `overview-question-resident-request.operator` and `resident-page-request.operator`.
-- **Starters (2026-12-05, #1193)**: `/automation/starters` (since #1359 the WorkAutomations card's starters page: applied here with Undo, the nine, a starter from a
+- **Starters (2026-12-05, #1193)**: `/automation/starters` (since #1359 the starters page of the WorkAutomations card, which #1710 took over as it is: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
   operator's. Their data is the release's own starters and the ledgers on this computer, never a ledger's answers.
@@ -5636,7 +5665,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     page"). `p-trigger-on`, `p-trigger-run` and `p-trigger-edit` are on its Edit tab (`trigger-edit`), with every run field and
     its fallback in `p-wae-settings` and the trust model in `p-wae-trust`, which replaces `p-trigger-trust`; `p-trigger-runs`,
     `p-trigger-gets`, `p-trigger-gets-how`, `p-trigger-kinds` and `p-trigger-change` are on its History tab (`trigger-history`),
-    until those tabs' own cards are built.
+    until those tabs' own cards are built. Since #1710 each part stands where the bullet "the automations, one question a page" says.
     **AMENDED 2026-11-28 (#1078)**: and its pool refusals: Before you change it (`p-trigger-change`) also names a job in line the
     worker's own pool check refuses on the file as it stands, as `model-selection-policy-changed (its model pool)`, where it read
     "trigger changed" for a row with no field. Golden: `trigger-pool-refused.operator`.
@@ -5726,7 +5755,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     The preview shows added lines, who may fire, per-run reserve, destination and Undo. Inline refusals change nothing.
     Read-only operators see forms are off; viewers cannot open the editor. Existing overview page-name links resolve.
   - (g3) **Automations** (`/automation`, page `automation`, viewer, not live; #750's Triggers list, AMENDED 2026-12-20 by
-    #1359, the WorkAutomations card). Everything that makes pi start on its own, in one list, each as one sentence (what
+    #1359, the WorkAutomations card; since #1710 the WorkAutomationsCalm card, whose bullet above wins where they differ). Everything that makes pi start on its own, in one list, each as one sentence (what
     starts it, then the skill it runs), grouped by what starts it: a group per forge, on a schedule, always on, watching and
     learning (the dispatchers, a roadmap that drives, a council, a merge grant). The Triggers list it replaced answers 308
     there (`/automation/triggers`, and `/triggers` before #1259), its kinds read as the list's. By kind counts and narrows
@@ -5738,7 +5767,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     next start and whether it slipped, its runs in 30 days, what its options add and where its forge would surprise a
     person. Counts and spend distinguish complete, bounded and unreadable history, as before. A rule's switch writes its
     `off` (#1484): off at once with its Undo, on through its preview, held to the digest of the entry the page drew; an
-    always-on or learning automation has no switch. What can never take effect stands only where the files prove it
+    always-on automation's switch pauses and resumes it (#1710), and a learning one has none. What can never take effect stands only where the files prove it
     (#1325). The seven-day strip starts at UTC midnight today: a lane a schedule and a lane a pause window, observed runs,
     starts to come in the worker's cron semantics and its published zone, starts that will be refused, and a start a
     window holds where the window ends; quiet intervals keep the worker's window evaluator and scopes, as before. Three
@@ -10387,7 +10416,7 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
 - **What cannot be read starts nothing**, and the record says what: whose push it was, whether the author may write, whether a
   person is asked, the queues, the triggers file.
 - **No model-callable tool** writes `run.followUp`, the opt-out, or any of a person's asks.
-- **A person sets them on the console (AMENDED 2026-12-13, #1309)**, in the WorkAutomation, WorkAutomationEdit and
+- **A person sets them on the console (AMENDED 2026-12-13, #1309)**, in the WorkAutomationCalm, WorkAutomationEditCalm and
   WorkProjectSettingsCalm cards' words. A label trigger's page shall say what its follow-ups are by the worker's own rule
   (`followUpPolicyOf`): the mode that holds, the causes, the rounds, what each may cost (the smallest of its own cap, the trigger's
   and the deployment's, and whose it is, "not known" where the deployment's could not be read and "no limit" where there is none), what
@@ -17439,6 +17468,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-28 (#1710, the automations, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Automations, one automation with its tabs Edit, Merging and History, and New automation as the six calm cards; a line for every setting with the value that holds; what a model merged for one automation alone; the pool of a review also under a merge grant. (g1), (g3) and the bullets of #1359 name the new cards. UNCHANGED, checked: `REQ-WHAT-APPLIES`, `REQ-DELEGATED-MERGE`, `REQ-FOLLOW-UPS`, `REQ-MODEL-POLICY`, `REQ-STARTERS`, `REQ-CONSOLE-SECURITY` (what each role is told and may press). |
 | 2026-12-28 (#1711, the Map, Check an event and Watch, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: the three pages as the WorkFlowsMapCalm, WorkEventCheckCalm and WorkWatchCalm cards, every dispatcher on Watch, and the drawn map without zoom. (g4), (g5) and the dispatchers' bullet name the new cards. UNCHANGED, checked: `REQ-WATCH-DECISION-STEP`, `REQ-DISPATCHERS`, `REQ-TOPOLOGY-GRAPH`, `REQ-WHAT-APPLIES` (their reads and what each role is told), `REQ-CONSOLE-SECURITY`. |
 | 2026-12-28 (#1709, a project's Settings and its council, one question a page) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings as the WorkProjectSettingsCalm card with an address for each section, the council's settings as WorkProjectCouncilCalm, a council's run as WorkCouncilCalm, and what its runs load on the tab Runs. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: a project's merge shadow and custom views are turned off at once. UNCHANGED, checked: `REQ-PROJECT-COUNCIL` (one form, one validator, one judgement of what narrows), `REQ-CONSOLE-SECURITY` (who reads and presses what), `REQ-FOLLOW-UPS`, `REQ-SETTLED-ANSWERS`. |
 | 2026-12-28 (#1722, five pages of Settings, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Secrets, Access, Updates and the audit log from their calm cards, NEW page `/settings/defaults`, and where the panels of items (g5), (g8), (g9), (h) and the ConfigScreen item stand now. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: who was last here is an operator's to read, as the log it comes from is. |

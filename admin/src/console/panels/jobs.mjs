@@ -606,7 +606,7 @@ function schedulesApart(s, v) {
     const installed = Array.isArray(s?.schedulers) && s.schedulers.some((x) => x?.key === t.id);
     const serves = Array.isArray(zones?.[t.id]?.hosts) ? zones[t.id].hosts.filter((h) => typeof h === "string" && h !== self) : [];
     if (!installed && whole && copy === null) lines.push(html`<li>${ui.icon("attention", { size: "sm" })}<span><b>${SCHEDULES_APART_WORDS.unserved}</b><small><a class="link" href="${hrefOf("trigger", { index: t.index })}">${named(t)}</a>: ${SCHEDULES_APART_WORDS.unservedText}</small></span></li>`);
-    else if (installed && serves.length > 0 && !(zones[t.id].hosts ?? []).includes(self)) lines.push(html`<li>${ui.icon("fleet", { size: "sm" })}<span><b>${SCHEDULES_APART_WORDS.elsewhere}</b><small><a class="link" href="${hrefOf("trigger-history", { index: t.index })}#p-wah-elsewhere">${named(t)}</a>: ${SCHEDULES_APART_WORDS.elsewhereText(listedNames(serves))}</small></span></li>`);
+    else if (installed && serves.length > 0 && !(zones[t.id].hosts ?? []).includes(self)) lines.push(html`<li>${ui.icon("fleet", { size: "sm" })}<span><b>${SCHEDULES_APART_WORDS.elsewhere}</b><small><a class="link" href="${hrefOf("trigger-history", { index: t.index })}#wahc-schedule">${named(t)}</a>: ${SCHEDULES_APART_WORDS.elsewhereText(listedNames(serves))}</small></span></li>`);
   }
   // A machine whose file is a copy a console made, its own kept: Put back, here too.
   const back = putBackActs(v);

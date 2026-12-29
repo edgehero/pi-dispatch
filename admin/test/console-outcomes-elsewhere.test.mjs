@@ -18,6 +18,7 @@ import { outcomeReport, outcomeWorld, outcomesOver } from "./helpers/outcome-gol
 import { drawPanelState, overviewSnapshot } from "./helpers/panel-goldens.mjs";
 import { drawEnded, endedData, endedOutcome, endedPanels, endedRecord, endedWork, mergedOutcome } from "./helpers/run-ended-goldens.mjs";
 import { LIVE_ID, asked, atWork, liveData, livePanels, refused, stopped } from "./helpers/run-live-goldens.mjs";
+import { openedPart } from "./helpers/opened-part.mjs";
 
 const text = (markup) => cardText(String(markup)).replace(/&#39;/g, "'").replace(/ +([.,;:)])/g, "$1");
 const panel = (doc, id) => { const d = cardDocument(String(doc)); return d.byId.has(id) ? String(d.within(d.byId.get(id))) : ""; };
@@ -120,18 +121,18 @@ test("#1308 an automation's Delivered is of its own runs of 30 days, by its own 
   const asked = [];
   const doc = await drawAutomation({ outcomes: async (q) => { asked.push([q.days, q.filters]); return outcomesOver()(q); } });
   assert.deepEqual(asked, [[30, { trigger: "rule:1" }]]);
-  const card = panel(doc, "p-wa1-delivered");
+  const card = openedPart(doc, "wa1c-delivered");
   const link = /href="([^"]*\/runs\/outcomes[^"]*)"/.exec(card)[1].replaceAll("&amp;", "&");
   assert.deepEqual(parsePageQuery("outcomes", new URLSearchParams(link.split("?")[1])).query, { days: 30, trigger: "rule:1" });
   assert.match(rowOf(card, "Paid, all its runs"), /^\$24\.80, 41 runs$/);
   assert.match(rowOf(card, "On plans, all its runs"), /^\$9\.40 at list price, not paid$/, "a plan's use is no money paid");
   assert.ok(rowOf(card, "Merged"));
   // Neither failure takes the other, and neither is a zero.
-  const unread = panel(await AUTOMATION_DRAW["automation-delivered-unread.viewer"](), "p-wa1-delivered");
+  const unread = openedPart(await AUTOMATION_DRAW["automation-delivered-unread.viewer"](), "wa1c-delivered");
   assert.match(text(unread), /No number is drawn, nor a zero/);
   assert.equal(rowOf(unread, "Paid, all its runs"), "could not be read");
   assert.equal(rowOf(unread, "Merged"), null);
-  const early = panel(await AUTOMATION_DRAW["automation-delivered-not-started.operator"](), "p-wa1-delivered");
+  const early = openedPart(await AUTOMATION_DRAW["automation-delivered-not-started.operator"](), "wa1c-delivered");
   assert.match(text(early), /Not followed yet/);
   assert.match(rowOf(early, "Paid, all its runs"), /^\$24\.80/);
 });
@@ -139,7 +140,7 @@ test("#1308 an automation's Delivered is of its own runs of 30 days, by its own 
 test("#1308 an automation on a folder is asked nothing of the forge, and its card says why it counts nothing", async () => {
   let asked = 0;
   const doc = await drawAutomation({ index: 0, outcomes: async (q) => { asked += 1; return outcomesOver()(q); } });
-  const card = text(panel(doc, "p-wa1-delivered"));
+  const card = text(openedPart(doc, "wa1c-delivered"));
   assert.equal(asked, 0);
   assert.match(card, /Its runs work in a folder, not on a forge/);
   assert.doesNotMatch(card, /Merged/);
@@ -218,7 +219,7 @@ test("#1308 an automation's page and one project's Runs say that they may miss a
   const gone = { ...world, records: world.records.filter((r) => r.jobId !== lost) };
   for (const [over, merged] of [[world, /^\d+/], [gone, /^≥\d+/]]) {
     // Another automation's run, as the test knows it; the page cannot.
-    assert.match(rowOf(panel(await drawAutomation({ outcomes: outcomesOver(over) }), "p-wa1-delivered"), "Merged"), merged);
+    assert.match(rowOf(openedPart(await drawAutomation({ outcomes: outcomesOver(over) }), "wa1c-delivered"), "Merged"), merged);
     const { query } = parsePageQuery("runs", new URLSearchParams({ project: "docs" }));
     const data = await loadPageData("runs", query, { fleet: { snapshot: async () => null }, now: () => NOW, outcomes: outcomesOver(over) }, { role: "viewer" });
     assert.match(countText(data.delivered.totals.merged, data.delivered.short), merged);
@@ -238,7 +239,7 @@ test("#1308 a run whose own record is gone is said beside the merges it may be o
 });
 
 test("#1308 the cards that named the issue draw its numbers in the places their addresses named", async () => {
-  for (const [doc, ids] of [[await drawPanelState("runs-full.operator"), ["p-wrsn-out"]], [await AUTOMATION_DRAW["automation.operator"](), ["p-wa1-delivered"]], [await drawPanelState("overview-week-merged.operator"), ["p-whc-week"]], [await HISTORY_DRAW["automation-history.operator"](), []]]) {
+  for (const [doc, ids] of [[await drawPanelState("runs-full.operator"), ["p-wrsn-out"]], [await AUTOMATION_DRAW["automation.operator"](), ["p-wa1c-did"]], [await drawPanelState("overview-week-merged.operator"), ["p-whc-week"]], [await HISTORY_DRAW["automation-history.operator"](), []]]) {
     for (const id of ids) assert.ok(panel(doc, id), `#${id} still stands`);
     assert.doesNotMatch(String(doc), /[Ww]aits for #1308/);
   }

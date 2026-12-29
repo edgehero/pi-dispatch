@@ -58,11 +58,11 @@ export function usersOf(view, pool) {
   const n = reviews === uses.length ? plural(reviews, "review") : reviews === 0 ? plural(uses.length, "automation") : `${plural(uses.length - reviews, "automation")}, ${plural(reviews, "review")}`;
   return { n, who: `${reviews === uses.length ? "of " : ""}${names.slice(0, USERS_SHOWN).join(", ")}${more > 0 ? `, ${more} more` : ""}` };
 }
-const lineHref = (pool) => (pool.shared === false ? `${hrefOf("trigger-edit", { index: pool.index })}#p-wae-it` : poolHref(pool));
+const lineHref = (pool) => (pool.shared === false ? `${hrefOf("trigger-edit", { index: pool.index })}#wae-draws` : poolHref(pool));
 
 // ---- the pools -------------------------------------------------------------------------------------------------------------------
 
-function poolLine(view, m, pool) {
+export function poolLine(view, m, pool) {
   const parts = partsOf(m, pool), title = poolTitle(view, pool), split = splitWords(parts), { n, who } = usersOf(view, pool);
   return html`<li><a href="${lineHref(pool)}"><span class="pl__n"><b>${title}</b><small>${pool.shared === false ? "one automation" : scopeTag(pool.scope)}</small></span><span class="pl__m">${mixNow(parts, title)}<small>${split}${split === null ? null : ". "}${outWords(m, pool, parts)}${pool.differs ? " It differs by automation, since their logins do." : null}</small></span><span class="pl__u"><b>${n}</b><small>${who}</small></span></a></li>`;
 }

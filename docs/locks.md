@@ -101,7 +101,7 @@ A lock that protects nothing shared and only makes jobs take turns can be given 
 
 `"whilePaused": "keep"` is what a bare name means. The run takes the lock again before it goes on, and stands in line for it as
 long as its sandbox may wait: `PI_LOCK_WAIT_MAX_MS` does not end that wait. The lock of a `run.repositoryLock` is always given back. A run that
-names both kinds follows the first rule. In the browser it is the box **Given back while it waits** on the automation's Edit tab. An
+names both kinds follows the first rule. In the browser it is the box **Given back while it waits** under Shares a lock on the automation's Edit tab. An
 entry written as an object needs triggers file version 24.
 
 ## When a job's container does not stop

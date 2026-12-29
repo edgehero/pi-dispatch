@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parsePauseWindows, windowEndAt } from "@edgehero/pi-dispatch/pause-windows";
+import { activeMatchesTrigger } from "../src/trigger-match.mjs";
 import { triggerListOf, recordMatchesTrigger, scheduledOccurrences, quietIntervals, TRIGGER_LIST_LIMITS } from "../src/trigger-list.mjs";
 import { attributeRunsToTriggers, joinRunsToTriggers } from "../src/read-model.mjs";
 import { parseRunFilter, runMatches, triggerFilterValueOf } from "../src/run-filter.mjs";
@@ -324,7 +325,10 @@ test("fractional reviewed dollar caps survive projection while invalid money is 
   assert.equal(got.rows[0].trigger.maxCostUsd, 0.25);
   assert.equal(got.rows[0].trigger.gateBudgetRaiseUsd, 0.5);
   assert.ok(got.rows[0].chips.some(chip => chip.kind === "narrows"));
-  for (const value of [-0.5, Infinity, NaN, "0.5"]) {
+  // Issue #1710: the file's reader hands every amount over as text, and a cap that was dropped here read as no cap at all.
+  const written = build({ snapshot: snapshot([rule({ maxCostUsd: "2.00", maxSubscriptionUsd: "20", gateBudgetRaiseUsd: "0.5" })]) }).rows[0].trigger;
+  assert.deepEqual([written.maxCostUsd, written.maxSubscriptionUsd, written.gateBudgetRaiseUsd], [2, 20, 0.5]);
+  for (const value of [-0.5, Infinity, NaN, "-0.5", "1e3", "half", ""]) {
     const invalid = build({ snapshot: snapshot([rule({ maxCostUsd: value, gateBudgetRaiseUsd: value })]) });
     assert.ok(!Object.hasOwn(invalid.rows[0].trigger, "maxCostUsd"));
     assert.ok(!Object.hasOwn(invalid.rows[0].trigger, "gateBudgetRaiseUsd"));
@@ -367,4 +371,20 @@ test("issue #1008: a run on a subscription alone billed an exact $0, so the week
   assert.equal(got.stats.weekCostMicros, 0);
   assert.equal(got.stats.costIncomplete, false, "no run of unknown cost");
   assert.equal(got.stats.weekCost.class, "subscription");
+});
+
+// Issue #1710: a job at work has no record yet; its row of the board says which automation queued it.
+test("a job at work is an automation's by the row and the type it was queued with, and a schedule's by its id", () => {
+  const label = { index: 1, type: "label", forge: "github" };
+  const row = { jobId: "gh-1", kind: "github", target: "acme/web#1", triggerIndex: 1, triggerType: "label" };
+  assert.equal(activeMatchesTrigger(row, label), true);
+  for (const over of [{ triggerIndex: 2 }, { triggerType: "comment" }, { kind: "gitlab" }, { triggerIndex: undefined, triggerType: undefined }]) assert.equal(activeMatchesTrigger({ ...row, ...over }, label), false, JSON.stringify(over));
+  const nightly = { index: 0, type: "cron", id: "nightly", runKind: "local" };
+  assert.equal(activeMatchesTrigger({ jobId: "repeat:nightly:1764900000000" }, nightly), true);
+  assert.equal(activeMatchesTrigger({ jobId: "repeat:weekly:1764900000000" }, nightly), false);
+  assert.equal(activeMatchesTrigger({ jobId: "repeat:nightly:1764900000000" }, { ...nightly, forge: "github", repository: "acme/web" }), true, "a schedule on a repository");
+  // A command's job is found by its own generation, so a row number alone never claims one.
+  assert.equal(activeMatchesTrigger({ jobId: "local-1", triggerIndex: 1, triggerType: "label" }, { ...label, runKind: "local" }), false);
+  for (const nothing of [null, undefined]) assert.equal(activeMatchesTrigger(nothing, label), false);
+  assert.equal(activeMatchesTrigger(row, null), false);
 });

@@ -179,6 +179,8 @@ export function newWatch(view, at) {
   return watchCard(view, { forms, source, mode: "source", at });
 }
 
+/** Whether this watch rule's form is drawn, with what it holds: for who may change it, where its rule was read. */
+export const watchFormShown = (view) => automationOf(view)?.type === "watch" && canAct(view) && changesOffered(view) && formsOf(view)?.watchRules?.some((r) => r.index === view.query?.index) === true;
 /** `p-wae-watch` on a watch rule's Edit tab: its source and itself, filled in. */
 export function editWatch(view, at) {
   const t = automationOf(view);

@@ -290,7 +290,7 @@ test("What a job gets says what the trigger's page does: the card by its name, t
   for (const stumble of ["for free", "the one you set for everything", "Nothing is written", "as before", "would get the same", "has not reported", "in one bar", "on this machine", "says no here", "the model a job starts on", "even if you would confirm"]) assert.ok(!words.includes(stumble), stumble);
   assert.ok(section.includes("console/console-trigger-change.png"), "the section shows the preview it describes");
   // The card itself is shown where the READMEs list the console's pages, and the line there sends a reader here.
-  const item = ROOT.slice(ROOT.indexOf("**A trigger:**"), ROOT.indexOf("**Your phone:**"));
+  const item = ROOT.slice(ROOT.indexOf("**An automation:**"), ROOT.indexOf("**Your phone:**"));
   assert.ok(item.includes("console/console-trigger.png") && item.includes("(#what-a-job-gets)"));
   // A plain name for each row a person changes on the image. A row added to the card fails here until the section says it.
   const plain = { Model: "the model", "Job cap": "its job cap", "Flow and skills": "the flow", Extensions: "your packages", "MCP servers": "the outside systems", Tools: "the tools" };
@@ -310,13 +310,16 @@ test("What a job gets says what the trigger's page does: the card by its name, t
   assert.ok(!words.includes("your extensions',"), "a possessive with nothing after it");
   assert.ok(words.includes("which tools its jobs lose (pi's own or those your extensions add)") && words.includes("A command that tries is refused, and you are never asked to confirm it."));
   assert.ok(section.includes("(docs/upgrading.md#what-a-fleet-needs-before-a-trigger-leaves-something-out)"));
-  // The picture says each switch by the words a reader sees it under, and the golden it is drawn from holds that switch.
+  // The picture is an automation's page (issue #1710): its text names parts the golden it is drawn from has, by the words a reader sees.
   const golden = read(`admin/test/fixtures/console/${CONSOLE_PICKS.find((pick) => pick.name === "console-trigger").golden}.html`);
   const alt = /<img src="docs\/images\/console\/console-trigger\.png[^"]*" alt="([^"]*)"/.exec(ROOT)?.[1];
-  for (const [list, said] of [["excludeExtensions", "one for each of your extensions"], ["excludeExtensionTools", "a switch for each tool the newest run that says what it loaded lists"]]) {
-    assert.ok(golden.includes(`data-gets-list="${list}"`), list);
+  for (const [shown, said] of [["Needs you", "waits for a person"], ["18</b> merged", "18 pull requests merged in 30 days"], ["Its models", "with what each model merged"], ["When it may run, and its limits", "its week with its limits"]]) {
+    assert.ok(golden.includes(shown), shown);
     assert.ok(alt.includes(said), said);
   }
+  // The switches the section names stand on that automation's Edit tab, one for each extension and one for each tool.
+  const edit = read("admin/test/fixtures/console/panels/trigger-gets-changed.operator.html");
+  for (const list of ["excludeExtensions", "excludeExtensionTools"]) assert.ok(edit.includes(`data-gets-list="${list}"`), list);
 });
 
 // Issue #1186: the admin README is the npm page of @edgehero/pi-dispatch-admin, where a link relative to the repository

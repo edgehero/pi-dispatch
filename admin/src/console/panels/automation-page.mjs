@@ -1,21 +1,9 @@
 /**
- * One automation's page (issue #1359, the WorkAutomation card): its head, with what it does in a sentence and whether it is
- * on, and three of its five tabs. The Overview answers what it does, whether it is on and what needs you, then its chain,
- * what applies to its jobs, its follow-ups and its merging in short; the Tasks tab draws its tasks by lane; the Merging tab
- * its merge grant, the gate's decisions, Stop all merging, the branch rules and the floor. The Edit and History tabs draw
- * today's trigger page's parts until their cards are built (WorkAutomationEdit, WorkAutomationHistory).
- *
- *   p-wa1-held       a schedule held because the machines' triggers files differ, the machine that differs named;
- *   p-wa1-unserved   the other ways a schedule does not fire: another time zone, no machine that serves it, another one;
- *   p-wa1-you        Needs you (#1462): the same items Home and the board draw, filtered to this automation, at most 3;
- *   p-wa1-chain      its chain (#1310), each stage set or the field that would set it, and the steps its skill declares;
- *   p-wa1-applies    what applies to its jobs (#1325), in the order the worker checks them, the first that stops a job marked;
- *   p-wa1-follow     its follow-ups (#1309), `trigger-follow.mjs`;
- *   p-wa1-merge      its merging in short, with the Merging tab; `p-wah-merge` on History, without its decisions;
- *   p-wa1-delivered  what its runs of 30 days delivered, beside what they paid (#1308);   p-wa1-hold  what its jobs hold (#1311), and a tile until #1320;
- *   p-wa1-tasks      the Tasks tab: the board's lanes, its tasks alone;
- *   p-wa1-grant, p-wa1-decisions, p-wa1-stop, p-wa1-branch, p-wa1-floor   the Merging tab, with the classes, the reviewer, who may switch
- *                    what and what stands around the grant (p-wmg-*, automation-merging.mjs).
+ * One automation, what its pages share (issue #1359): its row, its head with what it does in a sentence and its switch, its Tasks tab
+ * (`p-wa1-tasks`, the board's lanes with its tasks alone), and the parts its first page (automation-calm.mjs, issue #1710) opens behind its
+ * lines: its chain with every count (#1310), what applies to its jobs (#1325) in the order the worker checks them, every number of what it
+ * delivered (#1308), what its jobs hold (#1311), and why a schedule does not fire. Its Merging tab is merging-calm.mjs, its Edit tab
+ * automation-edit.mjs and its History history-calm.mjs.
  *
  * NOTHING HERE DECIDES: every fact is a read the page's load made (the trigger's row, its runs, the requests that wait, the
  * bounds the worker's own functions judge, the gate's journal and stop, doctor's results), and a read that did not answer is
@@ -31,7 +19,6 @@ import { chainBuildOf } from "../../chain-view.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { APPLIES_GROUPS, APPLIES_ON_WORDS, APPLIES_STATE_WORDS } from "../../applies-view.mjs";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
-import { MERGE_FLOOR_LINES, MERGE_GATE_FACT_WORDS, MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
 import { recordMatchesTrigger } from "../../trigger-match.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { listed } from "../../words.mjs";
@@ -40,13 +27,14 @@ import { hrefOf } from "../addresses.mjs";
 import { heldInShort } from "../credential-words.mjs";
 import { jobsHold } from "../held-by-jobs.mjs";
 import { poolTitleOf } from "../pool-mix.mjs";
-import { poolNamedRows, rowPoolTitle } from "../pool-named.mjs";
+import { rowPoolTitle } from "../pool-named.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { foldHtml, needItemHtml } from "../needs-you.mjs";
-import { classLines, classesCard, countsCell, grantBadge, grantNow, floorForm, ownFloor, reviewCard, statesCard, togetherText, whoCard } from "./automation-merging.mjs";
+import { foldHtml } from "../needs-you.mjs";
+import { editLineIds } from "./automation-edit-calm.mjs";
+import { grantNow } from "./automation-merging.mjs";
 import { boardOf } from "../task-board.mjs";
-import { canAct, changesOffered, count, exactTimeHtml, noChangeText, plural, runCost, runLink, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
+import { canAct, changesOffered, count, exactTimeHtml, plural, runCost, runLink, schedulesShort, shownPath, snapshotMissingText } from "./common.mjs";
 import { ELSEWHERE_WORDS, copyActs, putBackActs } from "./elsewhere-parts.mjs";
 import { ruleSentence } from "./automation.mjs";
 import { fileTrouble } from "./config.mjs";
@@ -54,6 +42,7 @@ import { mainAutomationCard } from "./main-check.mjs";
 import { needsItemsOf, needsOf, projectSlot, projectsByJob } from "./overview.mjs";
 import { triggerStepsParts } from "./skills.mjs";
 import { tasksBoard } from "./tasks.mjs";
+import { wfCard } from "./frame.mjs";
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const AUTOMATION_WORDS = Object.freeze({
@@ -92,11 +81,9 @@ export const AUTOMATION_WORDS = Object.freeze({
   holdTile: "What its agent guarantees",
   holdText: "Shows here with #1320.",
   offTitle: "Turned off",
-  heldTitle: "Schedules held by a disagreement",
   heldHelp: Object.freeze({ what: "Held by a disagreement", body: "A schedule belongs to every machine at once, so pi-dispatch installs none while two machines read different files or different time zones. It names the machine that differs and never picks a file itself.", docs: "docs/multi-host.md#2-divergent-triggers-files-freeze-cron-rather-than-fighting-over-it" }),
   heldBanner: "No schedule is added, changed or removed",
   decisionsUnread: "Valkey could not be read, so the gate's decisions are not known. The next refresh tries again.",
-  unservedTitle: "The other ways a schedule does not fire",
   tasksTitle: "Its tasks, by lane",
   tasksNone: "Nothing of it is in flight",
   tasksNoneText: "No task this automation worked on stands in a lane now. A task shows here once a run of it has ended on it, while a job of it waits in line, or while it asks a person.",
@@ -124,12 +111,12 @@ export const AUTOMATION_WORDS = Object.freeze({
   never: "It never ran",
 });
 
+const list = (v) => (Array.isArray(v) ? v : []);
 const operatorOf = (view) => view?.role === "operator";
 const agentOf = (view) => view?.role === "agent";
 const code = (text) => html`<code class="wf-mono">${text}</code>`;
 const span = (text) => html`<span class="code">${text}</span>`;
-/** A card in the WorkAutomation card's frame: its head (title, its ?, a sub line, an end) and its body. */
-export const wfCard = ({ title, help = null, sub = null, end = null, body }) => html`<div class="wf-card"><div class="wf-card__h"><h2>${title}</h2>${help === null ? null : ui.tip(help)}${sub === null ? null : html`<span class="wf-card__sub">${sub}</span>`}${end === null ? null : html`<span class="wf-card__end">${end}</span>`}</div>${body}</div>`;
+export { wfCard };
 /** A state tile: its mark, its word and its sentence, and what may follow it. */
 export const tile = (title, text, mark = ui.mark(), more = null) => html`<article class="stt">${mark}<div><b>${title}</b><p>${text}</p>${more}</div></article>`;
 export const props = (rows) => html`<dl class="wf-props">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
@@ -174,18 +161,18 @@ function ranIn(view) {
   return [...new Set(runs.map((r) => r?.project).filter((p) => typeof p === "string" && p !== ""))].slice(0, 4);
 }
 
-/** The line under its name: its sentence, and where it has run. */
-export function automationDescription(view) {
+/** The line under its name: its sentence, where it has run, and `now`, what its quiet hours do now. */
+export function automationDescription(view, now = null) {
   const t = automationOf(view);
   if (t === null) return null;
   const projects = agentOf(view) ? [] : ranIn(view);
   const s = view?.data?.snapshot ?? null;
-  const tags = projects.map((p, i) => { const slot = projectSlot(p, s); return html`${i > 0 ? " " : null}<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}">${p}</span>`; });
-  return html`${automationSentence(t, view?.data?.scheduleZone?.zone ?? null)}${projects.length === 0 ? null : html` Has run in ${tags}`}`;
+  const tags = projects.map((p, i) => { const slot = projectSlot(p, s); return html`${i > 0 ? " " : null}<span class="wf-ptag${slot === null ? "" : ` wf-ptag--${slot}`}" title="It has run in ${p}">${p}</span>`; });
+  return html`${projects.length === 0 ? null : html`${tags} `}${automationSentence(t, view?.data?.scheduleZone?.zone ?? null)}${now === null ? null : html` ${now}`}`;
 }
 
 /** Whether a person may press its switch here: an operator, on a console that takes changes, over the entry the page drew. */
-const mayPress = (view) => changesOffered(view) && Number.isSafeInteger(view?.query?.index) && typeof view?.data?.triggerGets?.pageDigest === "string";
+export const mayPress = (view) => changesOffered(view) && Number.isSafeInteger(view?.query?.index) && typeof view?.data?.triggerGets?.pageDigest === "string";
 const hiddenOf = (view) => html`<input type="hidden" name="index" value="${String(view.query.index)}" data-type="int"><input type="hidden" name="pageDigest" value="${view.data.triggerGets.pageDigest}">`;
 
 /**
@@ -204,7 +191,7 @@ export function automationHeadEnd(view) {
     ? html`<form class="act" data-action="${on ? "trigger-off" : "trigger-on"}"${on ? html` data-at-once` : null} autocomplete="off">${hiddenOf(view)}<button class="btn btn--sm wf-onoff" type="submit" role="switch" aria-checked="${on ? "true" : "false"}" aria-label="${`${word}: ${name}`}">${sw}${word}</button></form>`
     : ui.badge(on ? "ok" : "idle", word);
   const because = typeof view.query?.becauseRun === "string" ? { becauseRun: view.query.becauseRun } : {};
-  const edit = canAct(view) && changesOffered(view) && view.page !== "trigger-edit" ? ui.btn({ kind: ["sm"], icon: "edit", label: "Edit", href: hrefOf("trigger-edit", { index: view.query.index, ...because }) }) : null;
+  const edit = canAct(view) && changesOffered(view) && !["trigger-edit", "trigger-merging"].includes(view.page) ? ui.btn({ kind: ["sm"], icon: "edit", label: "Edit", href: hrefOf("trigger-edit", { index: view.query.index, ...because }) }) : null;
   return html`${button}${edit}`;
 }
 
@@ -325,21 +312,6 @@ export function automationRequestIds(snapshot, index, { now, triggerDetail = nul
 
 // ---- the Overview -------------------------------------------------------------------------------------------------------------
 
-/** `p-wa1-you`: what waits for a person from this automation, as Home draws it, the most urgent first; nothing where nothing waits. */
-export function automationYou(view) {
-  const t = automationOf(view);
-  if (t === null) return null;
-  const s = view?.data?.snapshot ?? null;
-  const end = html`<a class="link" href="${automationTabHref(view, "trigger-tasks")}">${AUTOMATION_WORDS.itsTasks}</a>`;
-  if (s === null) return null;
-  const { known, atLeast, items } = automationNeeds(view, t);
-  if (!known && items.length === 0) return wfCard({ title: AUTOMATION_WORDS.youTitle, help: AUTOMATION_WORDS.youHelp, end, body: html`<p class="wf-sys__l">${AUTOMATION_WORDS.youUnread}</p>` });
-  if (items.length === 0) return null;
-  const shown = items.slice(0, AUTOMATION_NEEDS_SHOWN);
-  const sub = `${items.length > shown.length ? `${count(shown.length)} of ` : ""}${atLeast ? "at least " : ""}${count(items.length)}, ${AUTOMATION_WORDS.youSub}`;
-  return wfCard({ title: AUTOMATION_WORDS.youTitle, help: AUTOMATION_WORDS.youHelp, sub, end, body: html`<ul class="nys">${shown.map((it, i) => needItemHtml(it, { now: view.now, viewer: !operatorOf(view), solid: i === 0 }))}</ul>` });
-}
-
 /** The shared pool a review draws from, where it has one (issue #1683). */
 const onPool = (review) => (typeof review.pool === "string" ? html`, a model from ${poolSaid(poolTitleOf(review.pool))}` : null);
 /** A pool's name in a sentence: the longest one breaks, and the words around it stay whole. */
@@ -444,19 +416,16 @@ function mainChain(view, t) {
     m.fix ? box({ icon: "rerun", name: "Fix", small: html`one task with the label ${code(m.fix)}, first in line, for at most ${count(MAIN_ROUNDS_MAX)} rounds` }) : box({ icon: "rerun", name: "Fix", small: "Not set: a person fixes main", under: span("run.main.fix"), off: true }),
     m.fix ? box({ icon: "parked", name: operatorOf(view) ? "You" : "A person", small: "asked only after its rounds: take the merge out, one more round, or let merges go on" }) : null,
   ];
-  const none = canAct(view) && !changesOffered(view) ? html`<p class="wf-sys__l">${noChangeText(view)}</p>` : null;
-  return wfCard({ title: AUTOMATION_WORDS.mainTitle, help: AUTOMATION_WORDS.mainHelp, sub: checks ? null : "last 30 days", body: html`${none}<ol class="chs">${boxes}</ol>${checks ? null : insideBuild(view, "Test")}` });
+  return { title: AUTOMATION_WORDS.mainTitle, help: AUTOMATION_WORDS.mainHelp, body: html`<ol class="chs">${boxes}</ol>${checks ? null : insideBuild(view, "Test")}` };
 }
 
 /**
- * `p-wa1-chain`: Plan, Build, Checks, Review, Repair, Land (#1310), each as this automation's fields set it, one that is not
+ * Its chain in full, behind Its steps: Plan, Build, Checks, Review, Repair, Land (#1310), each as this automation's fields set it, one that is not
  * set dashed with the field that would set it. On a schedule in a folder, the four that need a repository say so and name no
  * field. Under each box its counts over 30 days (`chainUnder`, issue #1310): how many passed it, how many went to a person there and
  * what was paid. Review is its merge grant's second agent or its own (`run.review`), counted from the verdicts on the work records.
  */
-export function automationChain(view) {
-  const t = automationOf(view);
-  if (t === null) return noRowCard(view);
+export function chainBody(view, t) {
   if (t.type === "after_merge") return mainChain(view, t);
   const you = operatorOf(view) ? "you" : "a person";
   const folder = t.type === "cron" && typeof t.repository !== "string";
@@ -480,7 +449,10 @@ export function automationChain(view) {
       ? box({ icon: "rerun", name: "Repair", small: "follow-ups in shadow: what they would send is recorded, and nothing is sent", under: span("run.followUp"), off: true })
       : box({ icon: "rerun", name: "Repair", small: "Not set: no follow-up goes back to a pull request", under: span("run.followUp"), off: true });
   const lands = grantNow(grant, { kind: t.forge ?? t.runKind, record: view.data?.mergeRecord ?? null });
-  const land = ["merges", "unknown"].includes(lands.state)
+  const stopped = grant === null ? null : view.data?.mergeGateStop?.unreadable ? "for now: whether all merging is stopped could not be read" : view.data?.mergeGateStop?.row ? "since all merging is stopped" : null;
+  const land = stopped !== null
+    ? box({ icon: "pr", name: "Land", small: `${you === "you" ? "you merge" : "a person merges"} ${stopped}`, under: chainUnder(view, t, "land") })
+    : ["merges", "unknown"].includes(lands.state)
     ? box({ icon: "pr", name: "Land", small: `its merge grant merges${lands.part === null ? "" : ` ${lands.part} changes`}, once ${lands.state === "unknown" ? "its record allows it and " : ""}every condition holds${lands.part === null ? "" : `; ${you === "you" ? "you merge" : "a person merges"} the rest`}`, under: chainUnder(view, t, "land") })
     : grant !== null
       ? box({ icon: "pr", name: "Land", small: `${you === "you" ? "you merge" : "a person merges"}; the merge grant is in shadow${lands.state === "bar" ? " until its bar" : ""}`, under: chainUnder(view, t, "land") })
@@ -495,19 +467,9 @@ export function automationChain(view) {
     folder ? needs("rerun", "Repair") : repair,
     folder ? needs("pr", "Land") : land,
   ];
-  const fold = insideBuild(view);
-  // A page that could not read the deployment offers no change (issue #988), its switch among them: said once, at its head's card.
-  const none = canAct(view) && !changesOffered(view) ? html`<p class="wf-sys__l">${noChangeText(view)}</p>` : null;
-  return wfCard({ title: AUTOMATION_WORDS.chainTitle, help: AUTOMATION_WORDS.chainHelp, sub: "last 30 days", body: html`${none}<ol class="chs">${boxes}</ol>${fold}` });
+  return { title: AUTOMATION_WORDS.chainTitle, help: AUTOMATION_WORDS.chainHelp, body: html`<p class="wf-sys__l">Last 30 days.</p><ol class="chs">${boxes}</ol>${insideBuild(view)}` };
 }
 
-/** `p-wa1-pool` (issue #1683): the shared pools its work and its review draw from, each a line that opens the pool. Nothing where it names none. */
-export function automationPools(view) {
-  const t = automationOf(view), rows = t === null ? null : poolNamedRows(view, t);
-  return rows === null ? html`` : wfCard({ title: "Its models", body: rows });
-}
-
-/** The page of a row the file does not hold: the card's "No such row", with the way back to Automations. */
 /**
  * Whether the page's row is past the end of a triggers file that loaded: then every tab says so in one card (`noRowCard`), and
  * History draws none of the trigger page's cards, which would speak of no row.
@@ -537,22 +499,26 @@ export function noRowCard(view) {
  */
 const RULE_FORMS = Object.freeze({
   off: null,
-  // Issue #1359: a one-shot's Arm again on History (`p-wah-other`); its limits, its runs and what its jobs get each a part of the
-  // Edit tab (row 5), opened where the address names it.
-  once: ["trigger-history", "p-wah-other"], "one-run": ["trigger-edit", "p-wae-limits"], image: ["trigger-edit", "p-wae-it"], secrets: ["trigger-edit", "p-wae-jobs"],
-  venue: ["trigger-edit", "p-wae-it"],
+  // Issue #1359: a one-shot's Arm again on History (`p-wahc-line`); its limits, its runs and what its jobs get each a part of the
+  // Edit tab, each its line there (issue #1710), opened where the address names it.
+  once: ["trigger-history", "p-wahc-line"],
+  ...Object.fromEntries(Object.entries({ "one-run": "paid", image: "venue", venue: "venue", secrets: "keys", waits: "waits", locks: "locks", gates: "raise", questions: "ask", labels: "machine", "private-endpoints": "devices", egress: "reach", target: "target", allowed: "draws" }).map(([key, line]) => [key, ["trigger-edit", `wae-${line}`]])),
 });
-function setInHtml(view, setIn, key = null) {
+export function setInHtml(view, setIn, key = null, { label = null } = {}) {
+  // Issue #1710: with a `label` it is the one button of a line, and what has no form of its own has none.
+  const setLink = (href) => (label === null ? html`<a class="link" href="${href}">${setIn.label}</a>` : ui.btn({ label, href, kind: ["sm"] }));
   if (!setIn || typeof setIn.label !== "string") return null;
   if (!operatorOf(view) || setIn.page === null || setIn.page === undefined) return setIn.label;
   if (setIn.page === "trigger") {
-    const to = Object.hasOwn(RULE_FORMS, key) ? RULE_FORMS[key] : ["trigger-edit", "p-wae-it"];
-    if (to === null) return setIn.label;
+    const to = Object.hasOwn(RULE_FORMS, key) ? RULE_FORMS[key] : ["trigger-edit", "p-waec-top"];
+    if (to === null) return label === null ? setIn.label : null;
+    // A setting its kind cannot have has no line on Edit, so nothing leads there.
+    if (to[0] === "trigger-edit" && to[1].startsWith("wae-") && !editLineIds(view).has(to[1])) return label === null ? setIn.label : null;
     const href = hrefOf(to[0], setIn.query ?? null);
-    return href === null ? setIn.label : html`<a class="link" href="${href}#${to[1]}">${setIn.label}</a>`;
+    return href === null ? setIn.label : setLink(`${href}#${to[1]}`);
   }
   const href = hrefOf(setIn.page, setIn.query ?? null);
-  return href === null ? setIn.label : html`<a class="link" href="${href}${setIn.anchor ? `#${setIn.anchor}` : ""}">${setIn.label}</a>`;
+  return href === null ? setIn.label : setLink(`${href}${setIn.anchor ? `#${setIn.anchor}` : ""}`);
 }
 
 /** A row's state badge, in the card's words: Would wait, Would refuse, Not known, Depends, Asked when a run starts. */
@@ -592,90 +558,42 @@ function appliesTable(view, rows, mark = () => ({})) {
   return html`<div class="wt-wrap"><table class="wt wt--rows wt--groups"><tbody>${groups.map((g) => html`<tr class="wt__g"><th scope="colgroup" colspan="3">${APPLIES_GROUPS[g.key] ?? g.key}</th></tr>${g.rows.map((row) => appliesRow(view, row, mark(row)))}`)}</tbody></table></div>`;
 }
 
-/**
- * `p-wa1-applies`: what applies to its jobs (#1325). While nothing holds a job it is one closed line with how many bounds apply;
- * opened, every row in the worker's order, in its groups, each with where it is changed. While a row would hold or refuse a
- * job, or could not be read, its group stands open with that row marked, and the rest is one closed fold, since it is checked
- * again then. A merge grant acts after a run, so it is no row here.
- */
-export function automationApplies(view) {
-  const t = automationOf(view);
-  if (t === null) return null;
+/** The first limit that would refuse or hold its next job, or null: what the page says on top. */
+export function appliesFirst(view) {
   const a = view?.data?.applies;
-  const head = { title: AUTOMATION_WORDS.appliesTitle, help: AUTOMATION_WORDS.appliesHelp };
-  if (a === null || a === undefined || !Array.isArray(a.rows)) return wfCard({ ...head, body: html`<p class="wf-sys__l">${a?.unavailable === true || a === undefined ? AUTOMATION_WORDS.appliesUnread : AUTOMATION_WORDS.appliesUnread}</p>` });
-  if (a.off === true) return wfCard({ ...head, body: html`<p class="wf-say"><span>${AUTOMATION_WORDS.appliesOff}: what it began goes on, and those jobs are judged by the worker that has them.</span></p>` });
+  return a && a.off !== true && typeof a.first === "string" ? list(a.rows).find((r) => r.key === a.first) ?? null : null;
+}
+
+/**
+ * What applies to its jobs (#1325), behind its line: `{ small, wrong, body }`. Every bound in the worker's order, in its groups, each with where it is
+ * changed. While a row would hold or refuse a job, or could not be read, its group stands on top with that row marked, and the rest is one closed
+ * fold, since it is checked again then. A merge grant acts after a run, so it is no row here.
+ */
+export function appliesBody(view) {
+  const a = view?.data?.applies;
+  const lead = (words) => html`<div class="wf-card__h"><p class="wf-sys__l">${words}</p>${ui.tip(AUTOMATION_WORDS.appliesHelp)}</div>`;
+  if (a === null || a === undefined || !Array.isArray(a.rows)) return { small: "not known now", wrong: true, body: lead(AUTOMATION_WORDS.appliesUnread) };
+  if (a.off === true) return { small: "it is switched off", wrong: false, body: lead(`${AUTOMATION_WORDS.appliesOff}: what it began goes on, and those jobs are judged by the worker that has them.`) };
   const rows = a.rows;
   const stop = typeof a.first === "string" ? rows.findIndex((r) => r.key === a.first) : -1;
-  const unread = Array.isArray(a.unread) ? a.unread : [];
+  const unread = list(a.unread);
   const firstUnread = unread.length === 0 ? -1 : rows.findIndex((r) => unread.includes(r.key));
   const at = stop >= 0 ? stop : firstUnread;
   if (at < 0) {
-    const depends = Array.isArray(a.depends) ? a.depends : [];
-    const lead = depends.length === 0 ? html`${ui.mark("ready")} ${AUTOMATION_WORDS.appliesClear}` : AUTOMATION_WORDS.appliesDepends;
-    const sub = `${plural(rows.length, "limit")} apply${depends.length === 0 ? "" : `; ${count(depends.length)} ${depends.length === 1 ? "depends" : "depend"} on ${listed([...new Set(depends.flatMap((d) => d.on))].map((on) => APPLIES_ON_WORDS[on].short))}`}`;
-    return wfCard({ ...head, body: foldHtml(lead, appliesTable(view, rows), { sub }) });
+    const depends = list(a.depends);
+    const on = depends.length === 0 ? "" : `; ${count(depends.length)} ${depends.length === 1 ? "depends" : "depend"} on ${listed([...new Set(depends.flatMap((d) => d.on))].map((one) => APPLIES_ON_WORDS[one].short))}`;
+    return { small: depends.length === 0 ? "nothing holds a job now" : "nothing read here holds a job now", wrong: false, body: html`${lead(`${depends.length === 0 ? AUTOMATION_WORDS.appliesClear : AUTOMATION_WORDS.appliesDepends}. ${plural(rows.length, "limit")} apply${on}.`)}${appliesTable(view, rows)}` };
   }
   const marked = rows[at];
-  const group = rows.filter((r) => r.group === marked.group);
   const others = rows.filter((r) => r.group !== marked.group);
-  const opened = appliesTable(view, group, (row) => (row === marked ? { marked: true } : { after: rows.indexOf(row) > at }));
-  const lead = stop >= 0
-    ? (marked.state === "refuses" ? html`${ui.mark("fix")} ${marked.name} would refuse a job` : html`${marked.name} ${marked.name.endsWith("s") ? "hold" : "holds"} a job${Number.isFinite(marked.until) ? html` until ${exactTimeHtml(marked.until)}` : null}`)
-    : html`${ui.mark("fix")} ${plural(unread.length, "limit")} could not be read`;
+  const opened = appliesTable(view, rows.filter((r) => r.group === marked.group), (row) => (row === marked ? { marked: true } : { after: rows.indexOf(row) > at }));
+  const small = stop >= 0 ? `${marked.name} ${marked.state === "refuses" ? "would refuse" : marked.name.endsWith("s") ? "hold" : "holds"} a job` : `${plural(unread.length, "limit")} could not be read`;
   const rest = others.length === 0 ? null : foldHtml(`The other ${count(others.length)}`, stop >= 0 ? html`<p class="wf-sys__l">${AUTOMATION_WORDS.appliesAgain}</p>` : appliesTable(view, others), { sub: stop >= 0 ? AUTOMATION_WORDS.appliesNotReached : listed([...new Set(others.map((r) => (APPLIES_GROUPS[r.group] ?? r.group).toLowerCase()))]) });
-  return wfCard({ ...head, sub: a.at && Number.isFinite(a.at) ? html`at ${exactTimeHtml(a.at)}` : null, body: html`${foldHtml(lead, opened, { open: true })}${rest}` });
+  return { small, wrong: stop < 0 || marked.state === "refuses", body: html`${lead(html`${small.charAt(0).toUpperCase()}${small.slice(1)}${Number.isFinite(marked.until) && stop >= 0 ? html` until ${exactTimeHtml(marked.until)}` : null}.${Number.isFinite(a.at) ? html` As read at ${exactTimeHtml(a.at)}.` : null}`)}${opened}${rest}` };
 }
 
 /** Whether an automation's jobs open no pull request of their own: a schedule in a folder, a command a forge event starts, or a test of main. */
 export const opensNoPullRequest = (t) => t.type === "after_merge" || t.runKind === "local" || (t.type === "cron" && typeof t.repository !== "string");
-
-/** What its grant does now, then a line for each class where it sorts its changes (issue #1315): the Overview's card and History's say the same. */
-function grantLines(view, t, grant, line) {
-  const person = operatorOf(view) ? "you" : "a person";
-  const kind = t.forge ?? t.runKind;
-  const now = grantNow(grant, { kind, record: view.data?.mergeRecord ?? null });
-  const theirs = person === "you" ? "you still merge" : "a person still merges";
-  const says = {
-    shadow: ["eye", "In shadow", `the gate records what it would do, and ${theirs}`],
-    forge: ["eye", "In shadow, on this forge", `a grant cannot merge there yet, so ${theirs}`],
-    bar: ["eye", "In shadow, until its bar", `it asks to merge, and its record does not allow it yet, so ${theirs}`],
-    unknown: ["pr", `Merges${now.part === null ? "" : ` ${now.part} changes`} once its record allows it`, "its record against the bar is not known here"],
-    merges: now.part === null ? ["pr", "Merges", "the worker merges once every condition holds"] : ["pr", `Merges ${now.part} changes`, `once every condition holds; the rest is in shadow, so ${person === "you" ? "you merge" : "a person merges"} it`],
-  }[now.state];
-  return [line(...says), ...(agentOf(view) ? [] : classLines({ grant, kind, record: view.data?.mergeRecord ?? null })).map(([cls, mode, record]) => line("layers", `${cls}: ${mode}`, record))];
-}
-
-/** `p-wah-merge`: on History, how its pull requests merge as of now, with the tab that has every decision; null where it holds no grant. */
-export function automationMergeNow(view) {
-  const t = automationOf(view);
-  const grant = grantOf(view);
-  if (t === null || grant === null) return null;
-  const line = (icon, b, small) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${b}</b><small>${small}</small></span></li>`;
-  return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end: html`<a class="link" href="${automationTabHref(view, "trigger-merging")}">${AUTOMATION_WORDS.mergeTab}</a>`, body: html`<ul class="wf-next">${grantLines(view, t, grant, line)}</ul>` });
-}
-
-/** `p-wa1-merge`: its merging in short, with the Merging tab: the grant's mode, and how often a person agreed with the gate. */
-export function automationMergeShort(view) {
-  const t = automationOf(view);
-  if (t === null) return null;
-  const end = html`<a class="link" href="${automationTabHref(view, "trigger-merging")}">${AUTOMATION_WORDS.mergeTab}</a>`;
-  const grant = t.mergeGrant && typeof t.mergeGrant === "object" ? t.mergeGrant : null;
-  const person = operatorOf(view) ? "you" : "a person";
-  const line = (icon, b, small) => html`<li>${typeof icon === "string" ? ui.icon(icon, { size: "sm" }) : icon}<span><b>${b}</b><small>${small}</small></span></li>`;
-  if (grant === null && opensNoPullRequest(t)) return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${line("pr", AUTOMATION_WORDS.grantNone, t.type === "after_merge" ? AUTOMATION_WORDS.mergeNotMain : AUTOMATION_WORDS.mergeNotHere)}</ul>` });
-  if (grant === null) return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${line("pr", AUTOMATION_WORDS.grantNone, `${person === "you" ? "you merge" : "a person merges"} each pull request, on the forge`)}</ul>` });
-  const stop = view.data?.mergeGateStop;
-  const c = view.data?.mergeGateJournal?.counts;
-  const decided = c ? c.agreed + c.disagreed : 0;
-  const how = grantLines(view, t, grant, line);
-  const lines = [
-    stop?.row ? line(ui.mark("fix"), "All merging is stopped", "on every worker, until a person resumes it") : null,
-    ...how,
-    view.data?.mergeGateJournal?.unread ? line("info", "Its decisions are not known", "Valkey did not answer") : c && decided > 0 ? line("done", `${count(c.agreed)} of the last ${count(decided)} agreed`, `what it would have merged against what ${person === "you" ? "you" : "a person"} did`) : line("info", "No decision yet", "no run of it has been through the gate"),
-  ];
-  return wfCard({ title: AUTOMATION_WORDS.mergeTitle, end, body: html`<ul class="wf-next">${lines}</ul>` });
-}
 
 /** `p-wam-main` on its own page (issue #1581): how main stands, for an automation that tests it. */
 export function automationMain(view) {
@@ -693,41 +611,22 @@ function deliveredSpend(view) {
   const plans = listText(got.row);
   return [["Paid, all its runs", `${paidText(got.row)}, ${plural(got.row.runs, "run")}${got.row.notPriced > 0 ? `, ${got.row.notPriced} not priced` : ""}`], plans === "" ? null : ["On plans, all its runs", plans === NOT_KNOWN ? plans : `${plans} at list price, not paid`]];
 }
-/** `p-wa1-delivered`: what its runs of 30 days delivered, off the reader Outcomes draws, beside what they cost (issue #1308). */
-export function automationDelivered(view) {
-  const t = automationOf(view);
-  if (t === null) return null;
-  const o = view.data?.delivered;
-  const end = html`<a class="link" href="${hrefOf("outcomes", { days: "30", trigger: outcomeKeyOf(t) })}">The runs behind them</a>`;
-  const about = (n, one) => `Of the ${n} pull request${one === 1 ? "" : "s"} its runs worked on. What it paid is every run of these 30 days; what one merged cost is every run on it, of any automation.`;
+/** Every number of what its runs of 30 days delivered, off the reader Outcomes draws, beside what they cost (issue #1308): behind In full. */
+export function deliveredBody(view, t) {
   const more = deliveredSpend(view);
   // A run in a folder is on no forge, so nothing follows it: its spend alone, and why.
-  if (opensNoPullRequest(t)) return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, body: html`${facts(more)}<p class="wf-sys__l">${t.type === "after_merge" ? AUTOMATION_WORDS.deliveredMain : AUTOMATION_WORDS.deliveredFolder}</p>` });
-  return wfCard({ title: AUTOMATION_WORDS.deliveredTitle, end, body: outcomeCardBody(o, ["merged", "pass", "touch", "reverted", "none", "paid", "plans"], { about, more }) });
+  if (opensNoPullRequest(t)) return html`${facts(more)}<p class="wf-sys__l">${t.type === "after_merge" ? AUTOMATION_WORDS.deliveredMain : AUTOMATION_WORDS.deliveredFolder}</p>`;
+  const about = (n, one) => `Of the ${n} pull request${one === 1 ? "" : "s"} its runs worked on. What it paid is every run of these 30 days; what one merged cost is every run on it, of any automation.`;
+  return html`${outcomeCardBody(view.data?.delivered, ["merged", "pass", "touch", "reverted", "none", "paid", "plans"], { about, more })}<p class="wf-sys__l"><a class="link" href="${hrefOf("outcomes", { days: "30", trigger: outcomeKeyOf(t) })}">The runs behind them</a></p>`;
 }
 
-/** `p-wa1-hold`: what a job of it would hold now (issue #1311), its newest run that says what it held, and a tile until #1320. */
-export function automationHold(view) {
-  const t = automationOf(view);
-  if (t === null) return null;
+/** What a job of it would hold now (issue #1311), and its newest run that says what it held, behind its line. */
+export function holdBody(view, t) {
   const w = AUTOMATION_WORDS;
   const holds = jobsHold({ ...t, index: view.query.index }, view.data?.snapshot);
-  const last = (Array.isArray(view.data?.triggerDetail?.history) ? view.data.triggerDetail.history : []).find((r) => countedCredentials(r?.credentials) !== null);
+  const last = list(view.data?.triggerDetail?.history).find((r) => countedCredentials(r?.credentials) !== null);
   const rows = [["Model", holds.model ?? w.holdUnknown], ["Forge", holds.forge ?? w.holdUnknown], ["Secrets", holds.secrets], ...(last ? [[w.holdLast, html`${heldInShort(countedCredentials(last.credentials))}, ${runLink(last.jobId)}`]] : [])];
-  return wfCard({ title: w.holdTitle, end: html`<a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`, body: html`${facts(rows)}<p class="wf-sys__l">${w.holdNote}</p>${tile(w.holdTile, w.holdText)}` });
-}
-
-/**
- * `p-wa1-off`: while it is off, what that does (the card's "Turned off"): nothing new starts, and what it queued goes on. The head's
- * Off is the press that opens the preview of switching it on.
- */
-export function automationOff(view) {
-  const t = automationOf(view);
-  if (t === null || t.off !== true) return null;
-  const queued = view.data?.triggerDetail?.queued;
-  const line = Array.isArray(queued) && queued.length > 0 ? `${plural(queued.length, "task")} in line still ${queued.length === 1 ? "runs" : "run"}` : "Jobs it queued before still run";
-  const still = t.type === "cron" && view.data?.triggerDetail?.cron?.next != null ? " Its schedule is still installed, so a machine whose file has it on can still start a run." : "";
-  return wfCard({ title: AUTOMATION_WORDS.offTitle, sub: operatorOf(view) && mayPress(view) ? "Off in the head switches it on, after a preview" : null, body: html`<p class="wf-say"><span><b>Off.</b> Nothing new starts. ${line}; questions, approvals and follow-ups go on.${still}</span></p>` });
+  return { small: holds.model === null || holds.model === undefined ? "not known now" : holds.secrets, body: html`${facts(rows)}<p class="wf-sys__l">${w.holdNote} <a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a></p>` };
 }
 
 // ---- a schedule's machines ----------------------------------------------------------------------------------------------------
@@ -756,19 +655,19 @@ const cronCountText = (h) => (Number.isSafeInteger(h.cronCount) ? plural(h.cronC
 const zoneText = (h) => (typeof h.tz === "string" && h.tz !== "" ? h.tz : "not published");
 
 /**
- * `p-wa1-held`: on a schedule's page, while the machines' triggers files differ: no schedule is added, changed or removed
+ * On a schedule's page, while the machines' triggers files differ: no schedule is added, changed or removed
  * (`reconcileGated`, worker/src/cron.mjs), the machine that differs is named, and Copy the triggers file settles it (issue #1359
  * row 11, `triggers-copy`): this console's file, previewed as the change on that machine's file and written there by its worker.
- * A machine on another clock is told what to set instead: no copy changes a clock.
+ * A machine on another clock is told what to set instead: no copy changes a clock. `{ line, help, acts, full }`, or null.
  */
-export function automationSchedulesHeld(view) {
+export function schedulesHeld(view) {
   const t = automationOf(view);
   if (t === null || t.type !== "cron") return null;
   const d = disagreement(view);
   // Once the machines agree, a copy that settled it still has its way back: a machine whose file is a copy, its own kept.
   if (d === null) {
     const back = putBackActs(view);
-    return back === null ? null : wfCard({ title: ELSEWHERE_WORDS.putBackTitle, body: back });
+    return back === null ? null : { line: { mark: ui.mark(), title: ELSEWHERE_WORDS.putBackTitle }, help: null, acts: back, full: null };
   }
   const counts = (hs) => [...new Set(hs.map(cronCountText))].join(" or ");
   // The worker's fingerprint takes in its clock (`cronFingerprint`), so a machine on another clock differs whatever its file
@@ -784,23 +683,25 @@ export function automationSchedulesHeld(view) {
     const file = byFile.includes(h), late = byClock.includes(h);
     return html`<tr><td>${file || late ? html`<b>${h.name}</b>` : h.name}</td><td>${file ? html`${ui.badge("attention", "differs")} ` : null}${i > 0 && !file && !late ? "the same" : cronCountText(h)}</td><td>${late ? html`${ui.badge("attention", "differs")} ` : null}${zoneText(h)}</td></tr>`;
   });
-  return wfCard({
-    title: AUTOMATION_WORDS.heldTitle,
+  return {
+    line: { mark: ui.mark("fix"), title: AUTOMATION_WORDS.heldBanner, small: body },
     help: AUTOMATION_WORDS.heldHelp,
-    body: html`${ui.banner({ status: "attention", sm: true, title: AUTOMATION_WORDS.heldBanner, body })}<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Machine</th><th scope="col">Triggers file</th><th scope="col">Clock</th></tr></thead><tbody>${rows}</tbody></table></div>${copyActs(view)}${putBackActs(view)}`,
-  });
+    acts: html`${copyActs(view)}${putBackActs(view)}`,
+    full: html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Machine</th><th scope="col">Triggers file</th><th scope="col">Clock</th></tr></thead><tbody>${rows}</tbody></table></div>`,
+  };
 }
 
 /**
- * `p-wa1-unserved`: the other ways a schedule does not fire (the card's three): the machines read the file on other clocks, no
+ * The other ways a schedule does not fire, a line each (the card's three): the machines read the file on other clocks, no
  * live machine serves it, or another machine does. Each only where the page read it; nothing where none of them holds.
  */
-export function automationUnserved(view) {
+export function unservedLines(view) {
   const t = automationOf(view);
-  if (t === null || t.type !== "cron" || t.off === true) return null;
+  if (t === null || t.type !== "cron" || t.off === true) return [];
   const s = view?.data?.snapshot ?? null;
-  if (s === null) return null;
-  const tiles = [];
+  if (s === null) return [];
+  const lines = [];
+  const line = (title, small, mark, act) => lines.push({ mark, title, small, act });
   const hosts = scheduleHosts(view);
   const zones = [...new Set(hosts.map((h) => h.tz).filter((z) => typeof z === "string" && z !== ""))];
   if (zones.length > 1) {
@@ -809,7 +710,7 @@ export function automationUnserved(view) {
     const ranked = [...byZone.entries()].sort((a, b) => b[1].length - a[1].length);
     const odd = ranked.slice(1).flatMap(([, names]) => names);
     const pattern = t.pattern ?? "its pattern";
-    tiles.push(tile("Another time zone", html`${listed(odd)}'s clock reads ${listed(ranked.slice(1).map(([z]) => z))}, the others ${ranked[0][0]}, so ${code(pattern)} is two times. Set the zone on the machine, then restart its worker.`, ui.mark("fix"), html`<div class="tk__acts">${odd.slice(0, 2).map((name) => ui.btn({ kind: ["sm"], icon: "chev-r", label: `Open ${name}`, href: hrefOf("host", { name }) }))}</div>`));
+    line("Another time zone", html`${listed(odd)}'s clock reads ${listed(ranked.slice(1).map(([z]) => z))}, the others ${ranked[0][0]}, so ${code(pattern)} is two times. Set the zone on the machine, then restart its worker.`, ui.mark("fix"), html`${odd.slice(0, 2).map((name) => ui.btn({ kind: ["sm"], icon: "chev-r", label: `Open ${name}`, href: hrefOf("host", { name }) }))}`);
   }
   const installed = Array.isArray(s.schedulers) && s.schedulers.some((sc) => sc?.key === t.id);
   const whole = Array.isArray(s.schedulers) && !schedulesShort(s) && s.schedulersUnread !== true;
@@ -818,15 +719,14 @@ export function automationUnserved(view) {
   if (!installed && whole && disagreement(view) === null) {
     const last = (view.data?.triggerDetail?.lastRuns ?? []).find((r) => typeof r?.host === "string") ?? null;
     const at = last === null ? null : Date.parse(last.endedAt ?? last.startedAt ?? "");
-    tiles.push(tile("No machine serves it", html`${folder === null ? "It " : html`Its folder, ${folder}, `}is on no machine that is up. It never fires until one ${folder === null ? "that serves it" : "with the folder"} starts.${last === null ? "" : html` ${last.host} had it last${Number.isFinite(at) ? html`, ${exactTimeHtml(at)}` : null}.`}`, ui.mark("fix"), last === null ? null : html`<div class="tk__acts">${ui.btn({ kind: ["sm"], icon: "chev-r", label: `Open ${last.host}`, href: hrefOf("host", { name: last.host }) })}</div>`));
+    line("No machine serves it", html`${folder === null ? "It " : html`Its folder, ${folder}, `}is on no machine that is up. It never fires until one ${folder === null ? "that serves it" : "with the folder"} starts.${last === null ? "" : html` ${last.host} had it last${Number.isFinite(at) ? html`, ${exactTimeHtml(at)}` : null}.`}`, ui.mark("fix"), last === null ? null : ui.btn({ kind: ["sm"], icon: "chev-r", label: `Open ${last.host}`, href: hrefOf("host", { name: last.host }) }));
   }
   const elsewhere = view.data?.triggerFireCheck?.why === "elsewhere";
   if (installed && elsewhere) {
     const names = Array.isArray(zone?.hosts) ? zone.hosts : [];
-    tiles.push(tile("Another machine serves it", html`${folder === null ? "It" : html`Its folder, ${folder},`} is on ${names.length > 0 ? listed(names) : "another machine"}, so it runs there. Fire now asks ${names.length > 0 ? listed(names.map((n) => `${n}'s`)) : "that machine's"} worker.`, ui.mark(), html`<div class="tk__acts"><a class="link" href="${hrefOf("trigger-history", { index: view.query.index })}">Its History</a></div>`));
+    line("Another machine serves it", html`${folder === null ? "It" : html`Its folder, ${folder},`} is on ${names.length > 0 ? listed(names) : "another machine"}, so it runs there. Fire now asks ${names.length > 0 ? listed(names.map((n) => `${n}'s`)) : "that machine's"} worker.`, ui.mark(), html`<a class="link" href="${hrefOf("trigger-history", { index: view.query.index })}">Its History</a>`);
   }
-  if (tiles.length === 0) return null;
-  return wfCard({ title: AUTOMATION_WORDS.unservedTitle, body: html`<div class="stts">${tiles}</div>` });
+  return lines;
 }
 
 // ---- the Tasks tab ------------------------------------------------------------------------------------------------------------
@@ -880,209 +780,5 @@ export function automationTasks(view) {
 
 // ---- the Merging tab ----------------------------------------------------------------------------------------------------------
 
-const grantOf = (view) => { const t = automationOf(view); return t?.mergeGrant && typeof t.mergeGrant === "object" ? t.mergeGrant : null; };
-const mayGrant = (view) => operatorOf(view) && mayPress(view);
-
-/**
- * Doctor's word on each worker's merge identity, by its named checks (`merge.identity`, `merge.identity-none`, issue #1359):
- * `{ host, state, label }`, `state` `set`, `none`, `refused`, or null where its published run says neither (a doctor of an
- * earlier release). Null where doctor's results were not read.
- */
-function identityRows(view) {
-  const doctor = view?.data?.snapshot?.doctor;
-  if (!Array.isArray(doctor?.hosts)) return null;
-  return doctor.hosts.filter((h) => typeof h?.name === "string").map((h) => {
-    const checks = Array.isArray(h.checks) ? h.checks : [];
-    const set = checks.find((c) => c?.id === "merge.identity") ?? null;
-    const none = checks.find((c) => c?.id === "merge.identity-none") ?? null;
-    const state = set !== null ? (set.level === "ok" ? "set" : "refused") : none !== null ? "none" : null;
-    return { host: h.name, state, label: (set ?? none)?.label ?? null };
-  });
-}
-
-/** What the table says of a worker whose last doctor run said nothing of it. */
-const IDENTITY_UNSAID = "not in its last doctor run";
-
-/**
- * Doctor's merge identity per worker, as a table: a mark, the machine, what doctor says (the card's, beside Turn shadow off). For a
- * GitHub grant alone: the named lines are the GitHub identity's, and a Forgejo grant's token has none.
- */
-function identityTable(view) {
-  const rows = identityRows(view);
-  if (rows === null) return html`<p class="wf-sys__l">Doctor's results could not be read, so whether each worker has a merge identity is not known.</p>`;
-  if (rows.length === 0) return html`<p class="wf-sys__l">No worker has published a doctor run yet, so whether each has a merge identity is not known.</p>`;
-  // A check that passed is published by its id and level alone (`INT-DOCTOR-RESULTS-KEY`), so a set identity is said by its id;
-  // a refused one carries doctor's own words.
-  const said = (r) => (r.state === "none" ? html`none. Its runs are left as ${span("merge-identity-missing")}` : r.state === "set" ? "merge identity set" : r.state === "refused" ? r.label ?? "refused: the worker refuses to start" : IDENTITY_UNSAID);
-  return html`<h3 class="wf-h4">${AUTOMATION_WORDS.identityTitle}</h3><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col"></th><th scope="col">Machine</th><th scope="col">Doctor says</th></tr></thead><tbody>${rows.map((r) => html`<tr><td>${r.state === "set" ? ui.mark("ready") : r.state === null ? ui.mark() : ui.mark("fix")}</td><td>${r.host}</td><td>${said(r)}</td></tr>`)}</tbody></table></div>`;
-}
-
-/**
- * `p-wa1-grant`: its merge grant (`REQ-DELEGATED-MERGE`): its mode, what it covers, its paths and limits, what it merges with and
- * its second agent's review, then Turn shadow off (a danger preview, a person's) or Back to shadow, and Change the grant on the
- * Edit tab. An agent token reads the mode and the counts, and sets nothing. With no grant, what that means and where one is set.
- */
-export function automationGrant(view) {
-  const t = automationOf(view);
-  if (t === null) return noRowCard(view);
-  const g = grantOf(view);
-  const head = { title: AUTOMATION_WORDS.grantTitle, help: AUTOMATION_WORDS.grantHelp };
-  const change = mayGrant(view) ? ui.btn({ kind: ["sm"], icon: "edit", label: "Change the grant", href: `${automationTabHref(view, "trigger-edit")}#p-wae-it` }) : null;
-  if (g === null && opensNoPullRequest(t)) return wfCard({ ...head, body: tile(AUTOMATION_WORDS.grantNone, `${t.type === "after_merge" ? "It opens no pull request" : `${AUTOMATION_WORDS.mergeNotHere[0].toUpperCase()}${AUTOMATION_WORDS.mergeNotHere.slice(1)}`}: a merge grant covers the pull requests a job on a repository opens.`) });
-  if (g === null) {
-    return wfCard({ ...head, body: html`${tile(AUTOMATION_WORDS.grantNone, `${operatorOf(view) ? "You merge" : "A person merges"} each pull request it opens, on the forge. A grant lets the worker merge them under conditions it checks itself; a person writes one in its fields (run.mergeGrant), in shadow first.`)}${change === null ? null : html`<div class="tk__acts">${change}</div>`}` });
-  }
-  const mode = grantBadge(grantNow(g, { kind: t.forge ?? t.runKind, record: view.data?.mergeRecord ?? null }));
-  if (agentOf(view)) return wfCard({ ...head, body: props([["Mode", mode], ["Covers", Array.isArray(g.from) ? g.from.join(", ") : "not in an agent's read"]]) });
-  // Issue #1315: shadow is turned off a class at a time, in the classes' own table; here the whole grant goes back at once.
-  const press = mayGrant(view) && g.mode === "merge"
-    ? ui.actForm({ action: "merge-grant-shadow", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest]], label: "Back to shadow", kind: ["sm"] })
-    : null;
-  // Issue #1319: the switch for a change that spans repositories. A schedule's run has no issue, so no change of its own to be a part of.
-  const parts = mayGrant(view) && t.type !== "cron"
-    ? ui.actForm({ action: "trigger-run-set", hidden: [["index", view.query.index, "int"], ["pageDigest", view.data.triggerGets.pageDigest], ["key", "mergeGrant"], ["together", g.together === true ? "false" : "true", "json"]], label: g.together === true ? "Let each part merge by itself" : "Merge its parts together", kind: ["sm", "ghost"] })
-    : null;
-  const covers = (Array.isArray(g.from) ? g.from : []).map((k) => (k === "cron" ? "runs its schedule starts" : k === "label" ? "runs its label starts" : k === "issue" ? "runs an issue starts" : `${k} runs`));
-  return wfCard({
-    ...head,
-    body: html`${props([
-      ["Mode", mode],
-      ["Covers", covers.length > 0 ? listed(covers) : "not said"],
-      ["Paths", html`${(g.paths ?? []).map((p, i) => html`${i > 0 ? " " : null}${span(p)}`)}`],
-      ["At most", `${plural(g.maxFiles, "file")} and ${plural(g.maxLines, "line")}`],
-      ["Manifests and lockfiles", g.allowManifests ? "allowed by this grant" : "never: on the floor"],
-      ["Across repositories", togetherText(g)],
-      ["Merges with", g.method ? `the method ${g.method}` : "the repository's default"],
-      ["Waits for checks", `up to ${plural(g.checksWaitMinutes, "minute")}`],
-      ["A second agent's review", g.review ? html`the skill ${g.review.flow}, read only${onPool(g.review)}${g.review.maxCostUsd ? `, up to $${g.review.maxCostUsd}` : ""}` : "none in this grant"],
-    ])}${press === null && parts === null && change === null ? null : html`<div class="tk__acts">${press}${parts}${change}</div>`}<p class="wf-sys__l">${AUTOMATION_WORDS.grantFoot}</p>${operatorOf(view) && g.mode !== "merge" && (t.forge ?? t.runKind) === "github" ? identityTable(view) : null}`,
-  });
-}
-
-/** What the gate did with a pull request, in a cell: waits, would merge, merged, or left with its reason's word. */
-function gateCell(d, note = null) {
-  if (d.outcome === "waiting" && d.facts?.set !== undefined) return "waits for its other parts";
-  if (d.outcome === "waiting" && d.facts?.main !== undefined) return "waits for main";
-  if (d.outcome === "waiting") return d.facts?.checks === "pending" ? "waits for checks" : "waits";
-  if (d.outcome === "would-merge") return "would merge";
-  if (d.outcome === "merged") return "merged it";
-  return html`left: ${span(d.reason ?? "unknown")}${typeof note === "string" ? html`, "${note}"` : null}`;
-}
-
-/** The class a change had, where its grant or the deployment sorts them: `normal` for one from before there were classes. */
-const classCell = (d) => d.facts?.files?.class ?? (d.facts?.files === undefined ? "" : "normal");
-
-/** What a person did, against it: merged it, closed it, or nothing yet. */
-function personCell(d, viewer) {
-  const p = d.agreement?.person;
-  const who = viewer ? "a person " : "";
-  if (d.outcome === "waiting" || d.outcome === "merged") return null;
-  if (p === "merged") return `${who}merged it${d.outcome === "would-merge" ? ": agreed" : ""}`;
-  if (p === "closed") return `${who}closed it${d.outcome === "left" ? ": agreed" : ""}`;
-  if (p === "moved") return "merged at another head";
-  return "not merged yet";
-}
-
-/** `p-wa1-decisions`: the gate's decisions on its runs, with how often a person agreed: four numbers and the newest rows. */
-export function automationDecisions(view) {
-  if (grantOf(view) === null) return null;
-  const journal = view.data?.mergeGateJournal;
-  const title = AUTOMATION_WORDS.decisionsTitle;
-  // The journal is read for the grant the snapshot names: with no snapshot it was not read, which is not that none went through.
-  if ((journal === undefined || journal === null) && (view.data?.snapshot ?? null) === null) return wfCard({ title, body: html`<p class="wf-sys__l">${AUTOMATION_WORDS.decisionsUnread}</p>` });
-  if (journal === undefined || journal === null) return wfCard({ title, body: html`<p class="wf-sys__l">No run of it has been through the gate yet.</p>` });
-  if (journal.unread) return wfCard({ title, body: html`<p class="wf-sys__l">${AUTOMATION_WORDS.decisionsUnread}</p>` });
-  const c = journal.counts;
-  const decided = c.agreed + c.disagreed;
-  if (c.wouldMerge + (c.merged ?? 0) + c.left + c.waiting === 0) return wfCard({ title, body: html`<p class="wf-sys__l">No run of it has been through the gate yet.</p>` });
-  const viewer = !operatorOf(view);
-  const stat = (label, n, small, tone = null) => html`<div class="${`wf-stat${tone === null ? "" : ` tone-${tone}`}`}"><span>${label}</span><b>${count(n)}</b><small>${small}</small></div>`;
-  const stats = html`<div class="wf-stats">${(c.merged ?? 0) > 0 ? stat("Merged", c.merged, "by the worker") : stat("Would merge", c.wouldMerge, grantOf(view).mode === "merge" ? "at the time" : "in shadow")}${stat(viewer ? "A person agreed" : "You agreed", c.agreed, `of the ${count(decided)} ${viewer ? "a person" : "you"} decided`, "ok")}${stat(viewer ? "Left to a person" : "Left to you", c.left, "with the reason named")}${stat("Waiting", c.waiting, "for its checks")}</div>`;
-  // An agent token reads the counts; its copy keeps no reason and no person's verdict, so no row would say what the gate did.
-  const rows = (agentOf(view) ? [] : journal.decisions ?? []).slice(0, 10).map((d) => {
-    const pr = Number.isSafeInteger(d.pullRequest) ? d.pullRequest : Number.isSafeInteger(d.pullRequest?.number) ? d.pullRequest.number : null;
-    const run = typeof d.runId === "string" ? html`<a class="link" href="${hrefOf("run", { id: d.runId })}">${pr === null ? d.runId : `#${pr}`}</a>` : pr === null ? "-" : `#${pr}`;
-    return html`<tr><td>${run}</td><td>${classCell(d)}</td><td>${gateCell(d, viewer ? null : view.data?.mergeNotes?.[d.runId])}</td><td>${personCell(d, viewer)}</td><td>${countsCell(d, view.data?.mergeRecord)}</td></tr>`;
-  });
-  return wfCard({ title, body: html`${stats}${rows.length === 0 ? null : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Pull request</th><th scope="col">Class</th><th scope="col">The gate</th><th scope="col">${viewer ? "A person" : "You"}</th><th scope="col">Counts</th></tr></thead><tbody>${rows}</tbody></table></div><p class="wf-sys__l">${AUTOMATION_WORDS.decisionsFoot}</p>`}` });
-}
-
-/**
- * `p-wa1-stop`: Stop all merging (#1228), on every automation's Merging tab: an operator or an agent token may stop it; while it
- * holds, the banner names who stopped it and when, and Resume merging is a person's. A stop Valkey did not answer is not known.
- */
-export function automationStop(view) {
-  if (automationOf(view) === null) return null;
-  const s = view.data?.mergeGateStop;
-  if (s === undefined || s === null) return null;
-  if (s.unreadable) return wfCard({ title: AUTOMATION_WORDS.stopTitle, body: tile("Not known", AUTOMATION_WORDS.stopUnread, ui.mark("fix")) });
-  if (s.row) {
-    const banner = ui.banner({ status: "attention", sm: true, icon: "pause", title: AUTOMATION_WORDS.stoppedTitle, body: html`Stopped${typeof s.row.by === "string" && s.row.by !== "" ? ` by ${s.row.by}` : null}${Number.isFinite(s.row.at) ? html` at ${exactTimeHtml(s.row.at)}` : null}. The gate merges nothing and asks for no review until a person resumes it.` });
-    const resume = changesOffered(view) && operatorOf(view) ? html`<div class="tk__acts">${ui.actForm({ action: "merge-gate-resume", hidden: [], label: "Resume merging", kind: ["sm", "primary"], icon: "play" })}</div>` : null;
-    return wfCard({ title: AUTOMATION_WORDS.stopTitle, body: html`${banner}${resume}<p class="wf-sys__l">${AUTOMATION_WORDS.stopWho}</p>` });
-  }
-  return wfCard({ title: AUTOMATION_WORDS.stopTitle, body: html`<p class="wf-say"><span>${AUTOMATION_WORDS.stopSay}</span></p>${changesOffered(view) ? html`<div class="tk__acts">${ui.actForm({ action: "merge-gate-stop", hidden: [], label: "Stop all merging", kind: ["sm", "danger"], icon: "pause" })}</div>` : null}${agentOf(view) ? html`<p class="wf-sys__l">${AUTOMATION_WORDS.stopWho}</p>` : null}` });
-}
-
-/** The branch rules the gate stands on, each with its word from the newest decision that read the branch. */
-const BRANCH_RULES = Object.freeze([
-  ["A merge identity", "a second App, or a second account, that no job holds", null],
-  ["One approving review", "which only that identity gives", "no-review"],
-  ["Old approvals dropped on a push", "so it approves what it read", "stale-kept"],
-  ["The checks its default branch names", "all required", "no-checks"],
-  ["No code owner's review asked for", "the identity is no code owner, so a branch that asks for one is not ready", "code-owners"],
-]);
-
-/**
- * `p-wa1-branch`: what merging stands on, folded: the branch rules, judged by the newest decision whose gate read the branch
- * (`facts.branch`). A branch one rule short is not ready, and every pull request is left to a person (`branch-not-ready`).
- */
-export function automationBranch(view) {
-  const t = automationOf(view);
-  if (grantOf(view) === null || agentOf(view)) return null;
-  const decisions = view.data?.mergeGateJournal?.decisions ?? [];
-  // Issue #1571: `last-push` is of one pull request, whose head the merge identity pushed: the branch itself is ready.
-  const word = decisions.map((d) => (d?.facts?.branch === "last-push" ? "ready" : d?.facts?.branch)).find((w) => typeof w === "string") ?? null;
-  const repo = typeof t.repository === "string" ? t.repository : null;
-  const where = repo === null ? "Its default branch" : `${repo}'s default branch`;
-  const head = { title: AUTOMATION_WORDS.branchTitle, help: AUTOMATION_WORDS.branchHelp };
-  if (word !== null && word !== "ready" && word !== "unknown") {
-    const said = MERGE_GATE_FACT_WORDS.branch[word] ?? MERGE_GATE_REASON_WORDS["branch-not-ready"];
-    return wfCard({ ...head, body: tile(`${where} is not ready`, html`${said}. Every pull request is left as ${span("branch-not-ready")}, whatever it touches. Change the branch's rules on the forge, or merge yourself.`, ui.mark("fix")) });
-  }
-  const mark = (rule) => (word === "ready" ? ui.mark("ready") : ui.mark());
-  const items = BRANCH_RULES.map(([b, small, rule]) => html`<li>${mark(rule)}<span><b>${b}</b><small>${small}</small></span></li>`);
-  const lead = word === "ready" ? html`${ui.mark("ready")} ${where} is ready for it` : `${where}: read before every merge`;
-  return wfCard({ ...head, body: foldHtml(lead, html`<ul class="wf-next">${items}</ul>${word === null ? html`<p class="wf-sys__l">No decision has read the branch yet, so whether it is ready is not said here.</p>` : null}`, { sub: plural(BRANCH_RULES.length, "rule") }) });
-}
-
-/** `p-wa1-floor`: the files no grant merges, folded. */
-export function automationFloor(view) {
-  const g = grantOf(view);
-  if (g === null) return null;
-  // The gate's own lines (`MERGE_FLOOR_LINES`), each its kind before the colon and its files after, with the card's icons.
-  const icons = ["shield", "git", "layers"];
-  const lines = MERGE_FLOOR_LINES.map((line, i) => {
-    const at = line.indexOf(": ");
-    return { icon: icons[i] ?? "shield", b: at < 0 ? line : line.slice(0, at), small: at < 0 ? "git counts no lines for them" : line.slice(at + 2) };
-  });
-  if (!g.allowManifests) lines.push({ icon: "box", b: "Manifests and lockfiles", small: "package.json, package-lock.json and their kind, unless the grant allows them" });
-  // Issue #1315: the deployment's own part, which every grant and every proposed change to a protected file reads.
-  const own = view.data?.mergeFloor;
-  const ours = agentOf(view) ? null : html`${props([["This deployment's", Array.isArray(own) ? ownFloor(own) : "not known now"]])}`;
-  return wfCard({ title: AUTOMATION_WORDS.floorTitle, help: AUTOMATION_WORDS.floorHelp, body: html`${foldHtml("The floor", html`<ul class="wf-next">${lines.map((l) => html`<li>${ui.icon(l.icon, { size: "sm" })}<span><b>${l.b}</b><small>${l.small}</small></span></li>`)}</ul>`, { sub: plural(lines.length, "kind of file", "kinds of file") })}${ours}${mayGrant(view) ? floorForm() : null}<p class="wf-sys__l">${AUTOMATION_WORDS.floorOwnFoot}</p>` });
-}
-
-/** The Merging tab's parts of issue #1315 (automation-merging.mjs), each null without a grant; an agent's copy names no path, so it has none of them. */
-const mergingOf = (view) => {
-  const g = grantOf(view);
-  if (g === null || agentOf(view) || !Array.isArray(g.paths)) return null;
-  const t = automationOf(view);
-  return { grant: g, kind: t.forge ?? t.runKind, record: view.data?.mergeRecord ?? null, decisions: view.data?.mergeGateJournal?.decisions ?? [], press: mayGrant(view) ? { index: view.query.index, pageDigest: view.data.triggerGets.pageDigest } : null };
-};
-const part = (draw) => (view) => { const m = mergingOf(view); return m === null ? null : draw(m); };
-export const automationClasses = part(classesCard);
-export const automationReviewer = part(reviewCard);
-export const automationMergingStates = part(statesCard);
-/** `p-wmg-who`: who may switch what, also for an agent, whom it tells what it may do itself. */
-export const automationWho = (view) => (grantOf(view) === null ? null : whoCard({ kept: view.data?.mergeShadowKept === true }));
+export const grantOf = (view) => { const t = automationOf(view); return t?.mergeGrant && typeof t.mergeGrant === "object" ? t.mergeGrant : null; };
+export const mayGrant = (view) => operatorOf(view) && mayPress(view);

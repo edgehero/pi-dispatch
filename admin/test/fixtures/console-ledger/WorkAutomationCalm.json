@@ -1,0 +1,663 @@
+{
+  "card": "WorkAutomationCalm",
+  "pr": 1710,
+  "words": "ed9ebcda4fd700c884dd219317ea0727ad4cf66b97a94406791deb5b1e4cccc7",
+  "elements": [
+    {
+      "el": "p-wa1c-you",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationNeedsYou",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "Needs you"
+      ]
+    },
+    {
+      "el": "p-wa1c-did",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationDid",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "Last 30 days"
+      ]
+    },
+    {
+      "el": "p-wa1c-models",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationModels",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "Its models"
+      ]
+    },
+    {
+      "el": "p-wa1c-weights",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationWeights",
+      "golden": [
+        "panels/automation-ran-weights.operator"
+      ],
+      "shows": [
+        "Change the weights"
+      ]
+    },
+    {
+      "el": "p-wa1c-another",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationAnother",
+      "golden": [
+        "panels/automation-ran-another.operator"
+      ],
+      "shows": [
+        "Use another pool"
+      ]
+    },
+    {
+      "el": "p-wa1c-steps",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationStepsLine",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "Its steps"
+      ]
+    },
+    {
+      "el": "p-wa1c-tasks",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationLatest",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "Latest tasks"
+      ]
+    },
+    {
+      "el": "p-wa1c-limits",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationLimits",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "When it may run, and its limits"
+      ]
+    },
+    {
+      "el": "p-wa1c-more",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the card's own line over the parts that a press opens"
+    },
+    {
+      "el": "p-wa1c-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wa1c-state",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationState",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "reason": "the card lays the states side by side; the page says the one it is in, on top"
+    },
+    {
+      "el": "p-wa1c-rest",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationRest",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "The rest of it",
+        "What applies to its jobs"
+      ]
+    },
+    {
+      "el": "p-wa1c-just",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "How a new automation opens comes with #1724, which has its rules and its pictures; no code draws it yet"
+    },
+    {
+      "el": "p-wa1c-first",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "What its first run came to comes with #1724, which has its rules and its pictures; no code draws it yet"
+    },
+    {
+      "el": "p-wa1c-changed",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The runs before and since a change comes with #1724, which has its rules and its pictures; no code draws it yet"
+    },
+    {
+      "el": "p-wa1c-follow",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wa1c-rest",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationRest",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": [
+        "Follow-ups",
+        "rounds"
+      ],
+      "reason": "opens in place, on its own line"
+    },
+    {
+      "el": "p-wa1c-applies",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wa1c-rest",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationRest",
+      "golden": [
+        "panels/automation.operator",
+        "panels/automation.viewer"
+      ],
+      "shows": [
+        "What applies to its jobs",
+        "limits apply"
+      ],
+      "reason": "opens in place, on its own line"
+    },
+    {
+      "el": "The tab Tasks: the board's lanes, for the tasks its runs worked on",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wa1-tasks",
+      "source": "admin/src/console/panels/automation-page.mjs#automationTasks",
+      "golden": [
+        "panels/automation-tasks.operator",
+        "panels/automation-tasks.viewer"
+      ],
+      "shows": "Started, waiting its turn",
+      "reason": "the board's own lanes (`tasksBoard`), kept to the tasks its runs worked on; Open and All, Lanes and List are links with their own address. A first run still working is not tied to its automation until its record is written"
+    },
+    {
+      "el": "The head: its name, its sentence, and On or Off beside its switch",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationState",
+      "golden": [
+        "panels/automation.operator"
+      ],
+      "shows": "role=\"switch\"",
+      "reason": "the sentence is the Automations list's; Off applies at once with an Undo, On opens its preview; a viewer, an agent token and a read-only console read the word"
+    },
+    {
+      "el": "Needs you (#1462): only when something waits, the most urgent first, at most 3, then Its tasks",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-you",
+      "source": "admin/src/console/panels/automation-page.mjs#automationNeeds",
+      "golden": [
+        "panels/automation.operator"
+      ],
+      "shows": [
+        "Its tasks"
+      ]
+    },
+    {
+      "el": "Its chain (#1310): Plan, Build, Checks, Review, Repair, Land, and Inside Build folded",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-steps",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationStepsLine",
+      "golden": [
+        "panels/automation.operator",
+        "panels/automation-chain-plans.operator"
+      ],
+      "shows": [
+        "Inside Build",
+        "3 started",
+        "passed first time",
+        "merged"
+      ],
+      "reason": "Build counts the automation's own runs over 30 days from its history (a schedule's make no work record), the rest the work records of the items its runs worked on (`chainTotals`, admin/src/chain-view.mjs), a merge review by its item; what went to a person opens the Tasks tab; Plan counts the plans of the project whose goals it works on"
+    },
+    {
+      "el": "Its chain on a schedule on a repository (#1310)",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wa1c-steps",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationStepsLine",
+      "golden": [
+        "panels/automation-chain-schedule.operator"
+      ],
+      "shows": [
+        "1 started",
+        "not counted for a schedule"
+      ],
+      "reason": "a schedule's runs start on no issue, so no work record ties a pull request to it: Build counts its runs, Checks says why the rest is not counted, and Review and Land stand blank"
+    },
+    {
+      "el": "A stage that is not set is dashed and names the field that would set it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-steps",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationStepsLine",
+      "golden": [
+        "panels/automation-unset.operator"
+      ],
+      "shows": [
+        "ch--off",
+        "run.followUp"
+      ]
+    },
+    {
+      "el": "What applies to its jobs (#1325): one line while nothing holds one; opened, every bound in the worker's order, each linked where it is changed",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationRest",
+      "golden": [
+        "panels/automation.operator"
+      ],
+      "shows": [
+        "Nothing holds a job now"
+      ],
+      "reason": "a person's link only: a viewer and an agent token read where it is set, unlinked"
+    },
+    {
+      "el": "Merging tab: the grant and its facts, the gate's decisions against yours, Stop all merging, the floor and the branch rules",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wmgc-rest",
+      "source": "admin/src/console/panels/automation-merging.mjs#whoList",
+      "golden": [
+        "panels/automation-merging.operator"
+      ],
+      "shows": [
+        "Turn shadow off"
+      ]
+    },
+    {
+      "el": "On a schedule's page: the banner when machines disagree, the machine that differs named, and Copy the triggers file",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-state",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationState",
+      "golden": [
+        "panels/automation-schedule-held.operator"
+      ],
+      "shows": [
+        "No schedule is added, changed or removed",
+        "Copy the triggers file to build3",
+        "A copy does not change a clock: set TZ=Europe/Amsterdam in mini2's .env"
+      ],
+      "reason": "Copy the triggers file (#1359 row 11), to each machine on this console's clock whose file differs from this console's machine; the card's See the difference is the preview itself: the other machine's plan never carries its file's values, only which rows and blocks differ, so the preview is the one place the difference can be said"
+    },
+    {
+      "el": "Copy the triggers file with its preview",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/elsewhere-actions.mjs#copyLines",
+      "golden": [
+        "panels/automation-schedule-held-preview.operator"
+      ],
+      "shows": [
+        "Replace build3's triggers file with mini1's",
+        "build3 goes from 0 schedules to 1: Tidy the site folder comes in",
+        "Audited as triggers-copy, with your name",
+        "Replace the automations of build3 with those of mini1?"
+      ],
+      "reason": "the jobs in line on that machine are its plan's count, each of which may be refused as trigger-skew when it starts; the card's Undo is Put back, the file kept beside it on that machine (triggers.json.before-copy and its digest), since this console never holds another machine's file"
+    },
+    {
+      "el": "Copy's way back: Put build3's own file back",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/elsewhere-actions.mjs#putBackLines",
+      "golden": [
+        "panels/automation-schedule-held-put-back.operator"
+      ],
+      "shows": [
+        "Put build3's own triggers file back",
+        "Only while build3's file is still that copy",
+        "Put the automations of build3 back?"
+      ],
+      "reason": "the banner's Undo after a copy (triggers-put-back), decided by the round's coordinator: the card's Undo line as a button"
+    },
+    {
+      "el": "Put back where a person looks later: a machine whose file is still a copy, its own kept",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wa1c-state",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#putBackActs",
+      "golden": [
+        "panels/automation-schedule-put-back-offered.operator",
+        "panels/automation-schedule-put-back-offered.viewer"
+      ],
+      "shows": [
+        "A copy of the triggers file",
+        "mini2's triggers file is a copy a console made",
+        "Put back writes it back"
+      ],
+      "reason": "#1359 row 11 recheck: Put back reachable beyond the banner's Undo, on the Overview whenever a machine's registry row says its file is still the copy that kept its own (putBack), an operator's button, a viewer told who can"
+    },
+    {
+      "el": "Put back where a person looks later: the operator's button, the viewer told who can",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wa1c-state",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#putBackActs",
+      "golden": [
+        "panels/automation-schedule-put-back-offered.operator"
+      ],
+      "shows": [
+        "Put mini2's own file back"
+      ],
+      "reason": "#1359 row 11 recheck: the same triggers-put-back request, preview and Confirm as the banner's Undo; a viewer's page says an operator puts it back instead"
+    },
+    {
+      "el": "This console's machine is the one that differs",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-state",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#copyTargetsOf",
+      "golden": [
+        "panels/automation-schedule-held-minority.operator"
+      ],
+      "shows": [
+        "This console's machine, mini1, is the one whose triggers file differs",
+        "so none is offered"
+      ],
+      "reason": "no Copy from the machine whose file differs from the others': it would spread that file over theirs"
+    },
+    {
+      "el": "Not sent, and Not known",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wmgc-rest",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#askLines",
+      "golden": [
+        "panels/automation-merging.operator"
+      ],
+      "shows": [
+        "build3"
+      ],
+      "reason": "a copy never taken in 30 seconds is taken back off its queue and said not sent; one taken late whose answer is gone is not known, with where to look"
+    },
+    {
+      "el": "The same for a time zone",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-state",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#copyActs",
+      "golden": [
+        "panels/automation-schedule-held-done.operator"
+      ],
+      "shows": [
+        "build3's worker wrote the file; schedules install again once every machine agrees",
+        "A copy does not change a clock"
+      ],
+      "reason": "a machine on another clock gets no Copy, and is told what to set"
+    },
+    {
+      "el": "Delivered, 30 days: what its runs merged, first pass, no touch, reverted and no change beside what they paid, plan use apart, with the way to the runs behind them",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-did",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationDid",
+      "golden": [
+        "panels/automation.operator"
+      ],
+      "shows": [
+        "Merged with no touch",
+        "Completed, no change",
+        "Paid, each merged",
+        "Paid, all its runs",
+        "at list price, not paid",
+        "The runs behind them"
+      ]
+    },
+    {
+      "el": "What its jobs hold comes last: what a job would hold now, by machine where they differ, what its last run held, and a tile for its agent's guarantees",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationRest",
+      "golden": [
+        "panels/automation.operator"
+      ],
+      "shows": [
+        "Secrets",
+        "What a job would hold if it started now."
+      ]
+    },
+    {
+      "el": "Who sees what: a viewer reads the same page without the buttons; an agent token reads ids, counts and closed words and cannot set a merge grant",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wmgc-may",
+      "source": "admin/src/console/panels/automation-merging.mjs#classLines",
+      "golden": [
+        "panels/automation-merging-agent.viewer"
+      ],
+      "shows": [
+        "In shadow"
+      ],
+      "reason": "an agent's copy of the page keeps the grant's mode and what it covers, and the gate's counts; its decisions' rows are not in its copy"
+    },
+    {
+      "el": "The requests that wait from its tasks and on it, and its work records",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-page.mjs#automationRequestIds",
+      "golden": [
+        "panels/automation.operator"
+      ]
+    },
+    {
+      "el": "The bounds the worker checks, as one ordered list",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/applies-view.mjs#makeAppliesReader",
+      "golden": [
+        "panels/automation.operator"
+      ]
+    },
+    {
+      "el": "Doctor's merge identity per machine",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wmgc-rest",
+      "source": "worker/src/merge-doctor.mjs#mergeGrantChecks",
+      "holds": "identity-none",
+      "golden": [
+        "panels/automation-merging.operator"
+      ],
+      "shows": [
+        "merge identity set"
+      ],
+      "reason": "doctor's two named checks, merge.identity and merge.identity-none, read per machine from its results"
+    },
+    {
+      "el": "Each machine's triggers file fingerprint and time zone, and which machine serves a schedule's folder",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wahc-gets",
+      "source": "admin/src/console/panels/automation-history.mjs#getsPart",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "differs"
+      ],
+      "reason": "the host registry's rows (`fpCron`, `cronCount`, `tz`), read with the snapshot"
+    },
+    {
+      "el": "Follow-ups (#1309): on unless the project opts out in its Settings",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/console/panels/trigger-follow.mjs#FOLLOW_WORDS",
+      "holds": "as in every project that has not opted out",
+      "golden": [
+        "panels/trigger-follow-up.operator"
+      ],
+      "shows": [
+        "<b>On</b>, as in every project that has not opted out."
+      ],
+      "reason": "a project that did opt out is named, with its Settings linked (panels/trigger-follow-up-shadow.operator)"
+    },
+    {
+      "el": "What on means for a person who never opened the form: each is a paid run that starts by itself, how many at most and what they come to in all",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/follow-up-words.mjs#followUpMostText",
+      "golden": [
+        "panels/trigger-follow-up.operator"
+      ],
+      "shows": [
+        "Each is a paid run that starts by itself: at most 3 runs a pull request, $6.00 in all. A start lost to a crash may cost that again."
+      ],
+      "reason": "nothing of it where none starts: off, in shadow, or a task's limit under the limit of one round, which the card then says in its place; the card keeps it behind the ? of its head, where the console keeps it on the page, since it says what a press starts and costs, and says each runs on the model its task drew and that $6.00 is paid dollars, which is #1457's"
+    },
+    {
+      "el": "What they act on, how many rounds a task gets, what each may cost and what one task may cost in all, what they did in 30 days",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/follow-up-words.mjs#followUpLastText",
+      "golden": [
+        "panels/trigger-follow-up.operator"
+      ],
+      "shows": [
+        "failed checks and merge conflicts",
+        "3 rounds a task",
+        "$2.00, the automation&#39;s limit",
+        "$6.00",
+        "3 sent, 2 turned green",
+        "after the same checks failed again"
+      ],
+      "reason": "each may cost is the smallest of its own limit, the automation's and this deployment's, and says whose it is; with none of them it says so and to set one (panels/trigger-follow-up-unbound.operator); the card says the limit holds only for a run on OpenRouter, and that a run on a plan bills no dollars (#1457)"
+    },
+    {
+      "el": "The four reasons they stop and come to a person, each with the word its record keeps",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/follow-up-words.mjs#followUpStopsList",
+      "golden": [
+        "panels/trigger-follow-up.operator"
+      ],
+      "shows": [
+        "After 3 rounds</b> of one task: checks, conflicts and a review&#39;s findings together. <span class=\"code\">follow-up-cap</span>",
+        "follow-up-repeat",
+        "follow-up-item-spend",
+        "follow-up-head-taken"
+      ],
+      "reason": "the worker's own list and words (FOLLOW_UP_STOP_WORDS), which docs/follow-ups.md's table is held to as well"
+    },
+    {
+      "el": "Change opens the Edit tab; Put in shadow and Turn off apply at once, with an Undo; in shadow or off the button is Turn on, which shows what it may cost first",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/console/panels/automation-calm.mjs#automationRest",
+      "golden": [
+        "panels/trigger-follow-up.operator"
+      ],
+      "shows": [
+        "Change",
+        "data-at-once",
+        "Put in shadow",
+        "Turn off",
+        "Put in shadow and Turn off apply at once, with an Undo: they only stop new runs."
+      ],
+      "reason": "Change opens the Edit tab's form (`p-trigger-follow-edit`)"
+    },
+    {
+      "el": "In shadow: what they would have sent",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/follow-up-words.mjs#followUpLastText",
+      "golden": [
+        "panels/trigger-follow-up-shadow.operator"
+      ],
+      "shows": [
+        "3 would have gone in shadow: 2 for failed checks, 1 for a conflict",
+        "Turn on"
+      ]
+    },
+    {
+      "el": "GitHub, Forgejo and GitLab: on Azure DevOps they stay in shadow until its checks are measured",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/console/panels/trigger-follow.mjs#FOLLOW_WORDS",
+      "holds": "until its checks are measured",
+      "golden": [
+        "panels/trigger-follow-up-azure.viewer"
+      ],
+      "shows": [
+        "<b>In shadow</b> on Azure DevOps, whatever this automation says"
+      ],
+      "reason": "the issue that measures them (#1660) is the card's own pointer, so the page names none"
+    },
+    {
+      "el": "An automation that can have none says why",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/follow-up-words.mjs#FOLLOW_UP_NONE_WORDS",
+      "holds": "starts several runs",
+      "golden": [
+        "panels/trigger-follow-up-none.operator"
+      ],
+      "shows": "each event starts several runs",
+      "reason": "a state the card does not draw: a label's automation that runs a command or starts several runs; one another event starts has no card at all"
+    },
+    {
+      "el": "An automation that keeps no session has them off, and says what each would be",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/console/panels/trigger-follow.mjs#FOLLOW_WORDS",
+      "holds": "It keeps no session",
+      "golden": [
+        "panels/trigger-follow-up-fresh.operator",
+        "panels/trigger-follow-up-fresh.viewer"
+      ],
+      "shows": "until a person turns them on",
+      "reason": "a state the card does not draw (issue #1569): without a session each is a new run on the same branch, and only a person turns that on"
+    },
+    {
+      "el": "Build: a model from a pool; What applies: one run's limit per kind and the pool drawn when a run starts, a plan left out until it signs in",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1359 draws the page; the pool and the limit per kind are #1457's"
+    }
+  ]
+}

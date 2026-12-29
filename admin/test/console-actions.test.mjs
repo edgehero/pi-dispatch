@@ -17103,7 +17103,7 @@ test("an envelope write whose Valkey connect got no answer says the deployment's
 
 test("structured allocation fields pack the existing action schemas, including false delegation and zero weights", () => {
   const bodyOf = scriptBodyOf();
-  const field = (name, value, type = null) => ({ name, value, disabled: false, getAttribute: () => type });
+  const field = (name, value, type = null) => ({ name, value, disabled: false, getAttribute: (key) => (key === "data-type" ? type : null) });
   const form = (kind, elements) => ({ elements, getAttribute: () => kind });
   assert.deepEqual(bodyOf(form("priorities", [field("weight:web", "0"), field("weight:_other", "1000"), field("validDays", "3", "int")])), { projects: [{ id: "web", weight: 0 }, { id: "_other", weight: 1000 }], validDays: 3 });
   const got = bodyOf(form("envelope", [field("window", "week"), field("totalUsd", "100"), field("floor:web", "10"), field("weight:web", "3"), field("maxStepPct", "25"), field("minIntervalHours", "0"), field("maxPlanDays", "7")]));

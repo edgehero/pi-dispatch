@@ -1,5 +1,5 @@
 /**
- * An automation's What it knows and proposes (issues #1316, #1317, #1328, the WorkAutomationEdit card's `p-wae-knows`): run.knowledge,
+ * What an automation is told and may propose (issues #1316, #1317, #1328), on two lines of its Edit tab (#1710): run.knowledge,
  * run.proposeNotes, run.proposeViews and run.healthRepair on its Edit tab, each by its own preview, and why one cannot be had where it cannot.
  */
 import assert from "node:assert/strict";
@@ -7,16 +7,18 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { parseTriggersDocument } from "@edgehero/pi-dispatch/triggers";
-import { EDIT_WORDS, knowsLine, knowsNotOffered } from "../src/console/panels/automation-edit.mjs";
+import { EDIT_WORDS, knowsNotOffered } from "../src/console/panels/automation-edit.mjs";
 import { createFileFormActions } from "../src/file-forms.mjs";
 import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { drawAutomation, KNOWS_RUN } from "./helpers/automation-page-goldens.mjs";
+import { lineOf } from "./helpers/edit-lines.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 const WHO = Object.freeze({ surface: "console", role: "operator" });
-const partOf = (page) => { const at = page.indexOf('id="p-wae-knows"'); return at < 0 ? null : page.slice(at, page.indexOf('data-entry-part="', at)); };
+const partOf = (page) => `${lineOf(page, "knows") ?? ""}${lineOf(page, "propose") ?? ""}`;
+const value = (page, name) => /data-setting-value>([^]*?)<\/(?:b|small)>/.exec(lineOf(page, name))[1].replace(/&#39;/g, "'");
 const draw = async (over = {}) => partOf(await drawAutomation({ page: "trigger-edit", ...over, file: { grant: null, ...(over.file ?? {}) } }));
-const formOf = (part, key) => part.match(new RegExp(`<form class="act" data-action="trigger-run-set"(?:(?!</form>).)*name="key" value="${key}".*?</form>`, "s"))?.[0] ?? null;
+const formOf = (part, key) => part.match(new RegExp(`<form class="act wae-own" data-action="trigger-run-set"(?:(?!</form>).)*name="key" value="${key}".*?</form>`, "s"))?.[0] ?? null;
 const KEYS = ["knowledge", "proposeNotes", "proposeViews", "healthRepair"];
 
 test("each of the four has its own form and preview, drawn as the file holds it", async () => {
@@ -28,8 +30,8 @@ test("each of the four has its own form and preview, drawn as the file holds it"
   }
   assert.match(formOf(on, "healthRepair"), /<option value="\{&quot;project&quot;:&quot;web&quot;\}" selected>web<\/option>/);
   assert.match(formOf(off, "healthRepair"), /<option value="">no project<\/option>/);
-  assert.match(on, /told what its project knows; may propose notes and a view; repairs web&#39;s health targets/);
-  assert.match(off, /told nothing of its project&#39;s answers; proposes nothing; repairs no health target/);
+  assert.deepEqual([value(on, "knows"), value(on, "propose")], ["told", "notes, a view and repairs for web"]);
+  assert.deepEqual([value(off, "knows"), value(off, "propose")], ["not told", "nothing"]);
 });
 
 test("a project it repairs for that is there no more is still shown as chosen, and said so", async () => {
@@ -37,16 +39,16 @@ test("a project it repairs for that is there no more is still shown as chosen, a
   assert.match(part, /selected>gone-shop, which is no project any more<\/option>/);
 });
 
-test("where one cannot be had its place says why, in the loader's own cases", async () => {
+test("one that cannot be had is not offered, in the loader's own cases", async () => {
   const label = { type: "label" };
   assert.deepEqual(KEYS.map((k) => knowsNotOffered(label, k)), [null, null, null, null]);
   assert.match(knowsNotOffered({ type: "cron" }, "healthRepair"), /only an issue's label/);
   assert.match(knowsNotOffered({ ...label, replicas: 3 }, "healthRepair"), /starts several/);
   for (const key of KEYS) assert.notEqual(knowsNotOffered({ type: "cron", command: "make" }, key), null, key);
-  // The schedule of the story: three it can have, and the fourth says why it has no form.
+  // The schedule of the story: three it can have, and no word of the fourth.
   const schedule = await draw({ index: 0 });
   assert.ok(formOf(schedule, "knowledge") !== null && formOf(schedule, "healthRepair") === null);
-  assert.match(schedule, /Not here: only an issue&#39;s label starts a repair\./);
+  assert.ok(!schedule.includes(EDIT_WORDS.repairs));
   // One a hand-written file holds all the same, which the worker refuses, keeps its form: switching it off is what mends the file.
   const held = await draw({ file: { run: { replicas: 3, healthRepair: { project: "web" } } } });
   assert.match(held, /<option value="[^"]*" selected>web<\/option>/);
@@ -62,8 +64,9 @@ test("an operator alone changes them: no form for a viewer, an agent or a read-o
   const run = KNOWS_RUN;
   for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) {
     const page = await drawAutomation({ page: "trigger-edit", ...over, file: { grant: null, run } });
-    assert.ok(!page.includes('value="proposeViews"') && partOf(page) === null, JSON.stringify(over));
-    assert.ok(page.includes("run.proposeViews"), "Every field still says what the file holds");
+    assert.ok(!page.includes('value="proposeViews"') && !/<form|<input/.test(partOf(page)), JSON.stringify(over));
+    // An agent token's read has no project of a repair, and the line says that something is missing rather than less.
+    assert.equal(value(page, "propose"), over.role === "agent" ? "notes and a view, part not shown" : "notes, a view and repairs for web", "its line still says what the file holds");
   }
 });
 
@@ -93,7 +96,8 @@ test("what each form sends writes that one key, says what it lets a job do, and 
   assert.deepEqual(read().triggers[0].run, entry.run);
 });
 
-test("the line of the part says each of the four and nothing it was not told", () => {
-  assert.equal(knowsLine({ knowledge: true, proposeNotes: true }), "told what its project knows; may propose notes; repairs no health target");
-  assert.ok(EDIT_WORDS.toldSub.includes("run.knowledge"));
+test("each line says what its file holds and nothing it was not told", async () => {
+  const page = await drawAutomation({ page: "trigger-edit", file: { grant: null, run: { knowledge: true, proposeNotes: true } } });
+  assert.deepEqual([value(page, "knows"), value(page, "propose")], ["told", "notes"]);
+  assert.ok(partOf(page).includes(EDIT_WORDS.told) && partOf(page).includes(EDIT_WORDS.notes));
 });

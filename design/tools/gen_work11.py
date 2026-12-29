@@ -1,7 +1,7 @@
 """Work first (#1352): the Automations section's list, event check, map, and watch and learning pages (#1359).
 
 Cards:
-- WorkAutomations: every automation in one list, the week's schedules, what can never take effect, the starters and a
+- WorkAutomations: taken over by WorkAutomationsCalm (#1710), drawn for what is taken from it. Every automation in one list, the week's schedules, what can never take effect, the starters and a
   starter's own page (apply, upgrade, roll back, #1324) (AutomationScreen, TriggersScreen, TriggersViewer,
   StarterGallery, StarterApply).
 - WorkEventCheck: taken over by WorkEventCheckCalm (#1711), which draws what its lines open from it. Which automation a described event would start, what its task would meet now, and a whole triggers file

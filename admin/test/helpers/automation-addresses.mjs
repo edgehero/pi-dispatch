@@ -75,7 +75,7 @@ export const AUTOMATION_ADDRESSES_BEFORE_1534 = Object.freeze([
 ]);
 
 /**
- * Issue #1711: the panels Automations > Map, Check an event and Watch drew before their calm cards, by the page that drew each, and
+ * Issues #1711 and #1710: the panels Automations > Map, Check an event, Watch and an automation's tabs drew before their calm cards, by the page that drew each, and
  * what took its part there. A viewer's panel of Watch, a rule's board and a dispatcher had one id on three pages, so each page moves its
  * own (`OLD_PAGE_ANCHORS`).
  */
@@ -83,4 +83,13 @@ export const OLD_AUTOMATION_PANELS = Object.freeze({
   "automation-map": Object.freeze({ "p-wfm-find": "p-wfmc-look", "p-wfm-not": "p-wfmc-look", "p-wfm-key": "p-wfmc-map", "p-wfm-list": "p-wfmc-map", "p-wfm-map": "p-wfmc-map", "p-wfm-selected": "p-wfmc-map", "p-wfm-viewer": "p-wfmc-map" }),
   "trigger-check": Object.freeze({ "p-wec-form": "p-wecc-form", "p-wec-viewer": "p-wecc-form", "p-wec-result": "p-wecc-then", "p-wec-meet": "p-wecc-then", "p-wec-others": "p-wecc-others", "p-wec-never": "p-wecc-never", "p-wec-checks": "p-wecc-rest", "p-wec-file": "p-wecc-rest" }),
   "watch": Object.freeze({ "p-wwl-findings": "p-wwc-found", "p-wwl-rules": "p-wwc-rules", "p-wwl-sources": "p-wwc-rules", "p-wwl-count": "p-wwc-disp", "p-wwl-each": "p-wwc-disp", "p-wwl-today": "p-wwc-rest", "p-wwl-meet": "p-wwc-rest" }),
+  // Issue #1710: an automation's History and Merging.
+  "trigger-history": Object.freeze({ "p-wah-day": "p-wahc-day", "p-wah-runs": "p-wahc-runs", "p-wah-line": "p-wahc-line", "p-wah-other": "p-wahc-line", "p-wah-fire": "wahc-start", "p-wah-schedule": "wahc-schedule", "p-wah-fire-now": "wahc-schedule", "p-wah-elsewhere": "wahc-schedule", "p-wah-before": "wahc-before", "p-wah-merge": "p-wahc-rest", "p-wah-gets": "wahc-gets", "p-wah-delete": "wahc-delete" }),
+  // One automation: a panel of before that stands behind a line now leads to that line, open.
+  "trigger": Object.freeze({ "p-wa1-off": "p-wa1c-state", "p-wa1-held": "p-wa1c-state", "p-wa1-unserved": "p-wa1c-state", "p-wa1-you": "p-wa1c-you", "p-wa1-chain": "wa1c-chain", "p-wa1-pool": "p-wa1c-models", "p-wa1-applies": "wa1c-applies", "p-wa1-follow": "wa1c-follow", "p-wa1-merge": "p-wa1c-rest", "p-wa1-delivered": "wa1c-delivered", "p-wa1-hold": "wa1c-hold" }),
+  "trigger-merging": Object.freeze({ "p-wa1-classes": "p-wmgc-may", "p-wa1-grant": "p-wmgc-may", "p-wa1-decisions": "p-wmgc-did", "p-wa1-stop": "p-wmgc-states", "p-wa1-branch": "wmgc-stands", "p-wa1-floor": "p-wmgc-floor", "p-wmg-classes": "p-wmgc-may", "p-wmg-review": "p-wmgc-rev", "p-wmg-who": "wmgc-who", "p-wmg-states": "p-wmgc-states" }),
+  // Its Edit tab, a line a setting.
+  "trigger-edit": Object.freeze({ "p-wae-reach": "wae-reach", "p-wae-pool": "wae-draws", "p-wae-change": "p-waec-top", "p-wae-it": "p-waec-top", "p-wae-settings": "p-waec-top", "p-wae-who": "p-waec-top", "p-wae-trust": "wae-trust", "p-wae-limits": "wae-paid", "p-wae-jobs": "p-waec-gets", "p-wae-chain": "wae-review", "p-wae-follow": "wae-repairs", "p-wae-council": "wae-council", "p-wae-knows": "wae-knows", "p-wae-steps": "wae-review", "p-wlg-set": "wae-login" }),
+  // New automation; its pasted lines have an address of their own now, which the other ways to start one lead to.
+  "trigger-add": Object.freeze({ "p-wae-labels": "p-wanc-set", "p-wae-parts": "p-wanc-set", "p-wae-paste": "p-wanc-kinds", "p-wae-preview": "p-wanc-save", "p-wae-reach": "p-wanc-set", "p-wae-sentence": "p-wanc-say", "p-wae-sentence-off": "p-wanc-say" }),
 });

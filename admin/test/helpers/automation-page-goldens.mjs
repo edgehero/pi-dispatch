@@ -8,6 +8,7 @@
  * The file is written on first use, and the temp folder helper is loaded then: a module that imports it at its top starts the
  * test runner in a process that only draws.
  */
+import { openedLine } from "./edit-lines.mjs";
 import { loginsFixture } from "./logins-fixture.mjs";
 import { missedRun, outcomeWorld, outcomesOver } from "./outcome-goldens.mjs";
 import assert from "node:assert/strict";
@@ -57,10 +58,10 @@ export const WATCH_FILE = Object.freeze({ watch: true });
 export const WATCH_DRAFT = Object.freeze({ kind: "watch", sourceId: "edge-logs", secretEnv: "WATCH_EDGE_SECRET", pull: "sends", ruleId: "edge-5xx", match: "severity error, service edge", fingerprint: "service, error.type", minCount: "5", window: "10m", cooldown: "1h", perDay: "6", mode: "issue", forge: "github", repo: "acme/web", closeAfter: "6h" });
 
 /** The automations of the card's story, by row: a schedule in a folder, Fix frontend issues, the comment rule, and a label rule with only its skill. */
-const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null, onRepository = false, watch = false, main = null } = {}) => [
+const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once = null, onRepository = false, watch = false, main = null, alike = false, more = [] } = {}) => [
   { name: "Tidy the site folder", on: { type: "cron", id: "tidy-site", pattern: "0 4 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "PRIVATE TASK CANARY" } },
   { name: "Fix frontend issues", ...(off ? { off: true } : {}), on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "frontend-fix", resume: true, awaitInput: true, maxCostUsd: "5.00", instructions: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen.", ...(grant === null ? {} : { mergeGrant: grant }), ...(mayMerge ? { mayMerge: true } : {}), ...run } },
-  { name: "Answer @pi in comments", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true } },
+  { name: "Answer @pi in comments", on: { type: "comment", phrase: "@pi" }, run: { kind: "github", flow: "fix", resume: true, ...(alike ? { modelSelection: { strategy: "random", pool: "strong" }, maxSubscriptionUsd: "20.00", ...(alike === "no-limit" ? {} : { maxCostUsd: "1.00" }) } : {}) } },
   { on: { type: "label", any: ["pi:docs"] }, run: { kind: "github", flow: "docs-fix" } },
   // Issue #1359 row 4: a one-shot of the story, armed or spent, for its History tab.
   // Issue #1310: a schedule on a repository, whose chain counts its runs and no pull request.
@@ -70,6 +71,8 @@ const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once 
   ...(main === null ? [] : [main === "checks" ? { name: "Does main still work", on: { type: "after_merge", id: "web-works", paths: ["src/**", "package.json"] }, run: { kind: "github", repository: "acme/web", main: { proof: "checks" } } } : { name: "Does main still work", on: { type: "after_merge", id: "web-works", paths: ["src/**", "package.json"] }, run: { kind: "github", repository: "acme/web", flow: "smoke", task: "Start the app and pay with a saved card.", maxCostUsd: "1.50", main: { fix: "pi:frontend" } } }]),
   ...(once === null ? [] : [{ name: "Write the release notes", on: { type: "issue", action: ["closed"], number: 40, once: true, ...(once === "spent" ? { disarmed: { jobId: "gh-40a1", at: "2026-10-02T09:00:00.000Z" } } : {}) }, run: { kind: "github", flow: "release-notes" } }]),
   ...(watch ? WATCH_RULES : []),
+  // Issue #1710: whatever rows a test adds, after the story's own.
+  ...more,
 ];
 
 const folders = new Map();
@@ -80,7 +83,7 @@ const folders = new Map();
 function deployment(key, opts) {
   if (folders.has(key)) return folders.get(key);
   const dir = tempDir("pd-automation-golden-");
-  const doc = { ...(opts.watch ? { watchSources: WATCH_SOURCES } : {}), triggers: entries(opts), ...(opts.floor ? { mergeFloor: opts.floor } : {}), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}), ...(opts.pools ? { modelPools: opts.pools } : {}), ...(opts.roles ? { modelRoles: opts.roles } : {}) };
+  const doc = { ...(opts.watch || opts.sources ? { watchSources: { ...(opts.watch ? WATCH_SOURCES : {}), ...opts.sources } } : {}), triggers: entries(opts), ...(opts.floor ? { mergeFloor: opts.floor } : {}), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}), ...(opts.pools ? { modelPools: opts.pools } : {}), ...(opts.roles ? { modelRoles: opts.roles } : {}) };
   writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: triggersFileVersionFor(doc), ...doc }, null, 2)}\n`);
   if (opts.projects) writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 6, projects: opts.projects }));
   const path = join(dir, "triggers.json");
@@ -103,7 +106,7 @@ export const automationTriggersPath = (file = {}) => deployment(JSON.stringify(f
 
 /** A run's record as the history keeps it: Fix frontend issues' runs on web, the schedule's on mini1. */
 const record = (jobId, over = {}) => ({ jobId, kind: "github", target: "acme/web#415", project: "web", flow: "frontend-fix", triggerIndex: 1, triggerType: "label", host: "mini2", outcome: "completed", reason: "ok", startedAt: new Date(ago(40 * MIN)).toISOString(), endedAt: new Date(ago(30 * MIN)).toISOString(), ...over });
-const RECORDS = Object.freeze([
+export const AUTOMATION_RECORDS = Object.freeze([
   record("gh-7b21", { reason: "awaiting-approval", approval: { requestId: "b".repeat(64), action: "budget-raise" }, endedAt: new Date(ago(12 * MIN)).toISOString() }),
   record("gh-512", { target: "acme/web#512", startedAt: new Date(ago(9 * HOUR)).toISOString(), endedAt: new Date(ago(8 * HOUR)).toISOString() }),
   record("gh-516", { target: "acme/web#516", startedAt: new Date(ago(2 * HOUR)).toISOString(), endedAt: new Date(ago(HOUR)).toISOString() }),
@@ -143,8 +146,8 @@ async function snapshotOf(path, { change = null, quiet = false, proxy = "ok", un
     triggers: view,
     triggerInstructions: { 1: "This repo uses pnpm. Run pnpm test:ui before you push.\nNever edit generated files under src/gen." },
     triggerTasks: { 0: "PRIVATE TASK CANARY" },
-    runs: [...(records ?? RECORDS)],
-    recordDetails: new Map((records ?? RECORDS).map((r) => [r.jobId, r])),
+    runs: [...(records ?? AUTOMATION_RECORDS)],
+    recordDetails: new Map((records ?? AUTOMATION_RECORDS).map((r) => [r.jobId, r])),
     // A run mirror that did not answer: the run history is not read (issue #988).
     ...(history ? {} : { runMirror: "unreachable (timeout)" }),
     recordsWhole: true,
@@ -200,8 +203,8 @@ const CLASSED_JOURNAL = Object.freeze({
   counts: { wouldMerge: 10, merged: 12, left: 9, waiting: 0, agreed: 18, disagreed: 1, pending: 4 },
   total: 32,
 });
-const RECORD = Object.freeze({ before: false, classes: { low: { compared: 10, same: 10, met: true, wrong: [], counted: [] }, normal: { compared: 9, same: 8, met: false, wrong: [], counted: ["gh-510", "gh-508"] } } });
-const gate = ({ stopped = false, branch = "ready", classed = false, journal = classed ? CLASSED_JOURNAL : JOURNAL, record = classed ? RECORD : { before: false, classes: { low: { compared: 0, same: 0, met: false, wrong: [], counted: [] }, normal: { compared: 10, same: 9, met: true, wrong: [], counted: ["gh-510"] } } } } = {}) => ({
+const RECORD = Object.freeze({ before: false, classes: { low: { compared: 10, same: 10, marks: Array(10).fill(true), met: true, wrong: [], counted: ["gh-519"] }, normal: { compared: 9, same: 8, marks: [true, false, true, true, true, true, true, true, true], met: false, wrong: [], counted: ["gh-510", "gh-508"] } } });
+const gate = ({ stopped = false, branch = "ready", classed = false, journal = classed ? CLASSED_JOURNAL : JOURNAL, record = classed ? RECORD : { before: false, classes: { low: { compared: 0, same: 0, marks: [], met: false, wrong: [], counted: [] }, normal: { compared: 10, same: 9, marks: [true, false, true, true, true, true, true, true, true, true], met: true, wrong: [], counted: ["gh-510"] } } } } = {}) => ({
   recordsOf: async () => record,
   notesOf: async () => (classed ? { "gh-515": "It changes the public CSV header, which other teams read." } : {}),
   journal: async () => (branch === "ready" ? journal : { ...journal, decisions: journal.decisions.map((d) => ({ ...d, facts: { ...d.facts, branch } })) }),
@@ -322,6 +325,9 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-read-only.operator": () => drawAutomation({ readOnly: true }),
   "automation-turned-off.operator": () => drawAutomation({ file: { off: true } }),
   "automation-held.operator": () => drawAutomation({ state: { quiet: true } }),
+  // Issue #1710: one that never ran, one whose runs were not read, and the test of main with its own steps.
+  "automation-no-runs.operator": () => drawAutomation({ index: 3, state: { records: [] } }),
+  "automation-history-unread.operator": () => drawAutomation({ state: { history: false } }),
   "automation-refused.operator": () => drawAutomation({ state: { proxy: "fail" } }),
   "automation-unread.viewer": () => drawAutomation({ role: "viewer", state: { unread: true } }),
   "automation-unset.operator": () => drawAutomation({ index: 3 }),
@@ -333,9 +339,9 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-merging-agent.viewer": () => drawAutomation({ page: "trigger-merging", role: "agent" }),
   // Issue #1315, the WorkMerging card: the classes of the story for each role, and what can stand around a grant.
   ...Object.fromEntries([["automation-classes.operator", {}], ["automation-classes.viewer", { role: "viewer" }], ["automation-classes-agent.viewer", { role: "agent" }], ["automation-classes-read-only.operator", { readOnly: true }]].map(([name, over]) => [name, () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED, floor: ["infra/**", "migrations/**"] }, merging: { classed: true }, ...over })])),
-  "automation-classes-wrong.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED }, merging: { classed: true, record: { before: false, classes: { low: { compared: 10, same: 9, met: true, wrong: ["gh-519"], counted: ["gh-519"] }, normal: RECORD.classes.normal } } } }),
+  "automation-classes-wrong.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED }, merging: { classed: true, record: { before: false, classes: { low: { compared: 10, same: 9, marks: [true, false, true, true, true, true, true, true, true, true], met: true, wrong: ["gh-519"], counted: ["gh-519"] }, normal: RECORD.classes.normal } } } }),
   "automation-classes-unread.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED }, merging: { classed: true, record: { unread: true } } }),
-  "automation-grant-before.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...GRANT, mode: "merge" } }, merging: { record: { before: true, classes: { low: { compared: 0, same: 0, met: false, wrong: [], counted: [] }, normal: { compared: 3, same: 3, met: false, wrong: [], counted: [] } } } } }),
+  "automation-grant-before.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...GRANT, mode: "merge" } }, merging: { record: { before: true, classes: { low: { compared: 0, same: 0, marks: [], met: false, wrong: [], counted: [] }, normal: { compared: 3, same: 3, marks: Array(3).fill(true), met: false, wrong: [], counted: [] } } } } }),
   "automation-grant-azure.operator": () => drawAutomation({ page: "trigger-merging", index: 4, file: { onRepository: "azure" }, merging: { classed: true } }),
   "automation-grant-kept.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: CLASSED, projects: [{ id: "web", members: ["github:acme/web"], optOut: ["merge-shadow"] }] }, merging: { classed: true } }),
   "automation-merging-stopped.operator": () => drawAutomation({ page: "trigger-merging", merging: { stopped: true, branch: "code-owners" } }),
@@ -362,15 +368,11 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit-login-agent.viewer": () => drawAutomation({ page: "trigger-edit", role: "agent", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
   "automation-edit-labels.operator": () => drawAutomation({ page: "trigger-edit", file: { run: { requires: ["gpu"] } }, state: { labels: LABELS_HELD } }),
   // Issue #1610: its jobs' own size, on the line and in the two boxes.
-  "automation-edit-size.operator": async () => {
-    const page = String(await drawAutomation({ page: "trigger-edit", file: { run: { memory: "6g", cpus: 1.5 } } })), part = '<details class="ae-part" data-entry-part="limits" data-gets-part';
-    if (page.split(part).length !== 2) throw new Error("the Edit tab draws one Limits part");
-    return page.replace(part, `${part} open`);
-  },
+  "automation-edit-size.operator": async () => openedLine(String(await drawAutomation({ page: "trigger-edit", file: { run: { memory: "6g", cpus: 1.5 } } })), "size"),
   "automation-labels-nobody.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD } }),
   "automation-labels-part.operator": () => drawAutomation({ file: { run: { requires: ["arch:amd64"] } }, state: { labels: LABELS_HELD, part: true } }),
   "automation-new-labels.operator": () => drawNew({ state: { labels: LABELS_HELD } }),
-  // Issue #1310: an automation with no grant and a review of its own: Its chain on the Edit tab switches it, with its skill and what one
+  // Issue #1310: an automation with no grant and a review of its own: Review after it on the Edit tab switches it, with its skill and what one
   // may cost; its Overview's chain counts what it reviewed and rejected, and the same findings twice that came to a person.
   "automation-edit-review.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null, run: { review: { flow: "review", maxCostUsd: "0.30" } } } }),
   "automation-edit-no-review.operator": () => drawAutomation({ page: "trigger-edit", file: { grant: null } }),
@@ -400,6 +402,8 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-new-no-assistant.operator": () => drawNew({ chat: false }),
   "automation-new-schedule.operator": () => drawNew({ query: "starts=schedule" }),
   "automation-new-always.operator": () => drawNew({ query: "starts=always" }),
+  "automation-new-phrase.operator": () => drawNew({ query: "starts=phrase" }),
+  "automation-new-json.operator": () => drawNew({ query: "starts=json" }),
   "automation-new-recipe.operator": () => drawNew({ query: "recipe=comment-answer" }),
   "automation-new-read-only.operator": () => drawNew({ readOnly: true }),
   // Issue #1359 row 6: a watch and a learning automation as forms: new, a source and each learning automation changed, a draft of
@@ -425,7 +429,7 @@ export const AUTOMATION_DRAW = Object.freeze({
   // Its project's plans counted on Plan.
   "automation-chain-plans.operator": () => drawAutomation({ chain: CHAIN_STORY, chainPlans: CHAIN_PLANS, followUps: { ...FOLLOW_UP_TOTALS, sent: 1, green: 1, stopped: {} } }),
   // A schedule on a repository: Checks says its pull requests are not counted, Review and Land stand blank.
-  "automation-chain-schedule.operator": () => drawAutomation({ index: 4, file: { onRepository: true }, state: { records: [...RECORDS, record("repeat:deps-web:1759730400000", { target: "acme/web", flow: "deps", triggerIndex: null, triggerType: null, startedAt: new Date(ago(30 * HOUR)).toISOString(), endedAt: new Date(ago(29 * HOUR)).toISOString() })] } }),
+  "automation-chain-schedule.operator": () => drawAutomation({ index: 4, file: { onRepository: true }, state: { records: [...AUTOMATION_RECORDS, record("repeat:deps-web:1759730400000", { target: "acme/web", flow: "deps", triggerIndex: null, triggerType: null, startedAt: new Date(ago(30 * HOUR)).toISOString(), endedAt: new Date(ago(29 * HOUR)).toISOString() })] } }),
   "automation-chain-unread.viewer": () => drawAutomation({ role: "viewer", chain: { unread: true } }),
   "automation-schedule-elsewhere.operator": () => drawAutomation({ index: 0, state: { installed: true }, fire: { refusal: "This cron trigger is served on another host. Fire it from that host's console. Nothing was queued.", why: "elsewhere" }, zone: { zone: "Europe/Amsterdam", hosts: ["mini2"] } }),
 });
@@ -479,7 +483,7 @@ export const HISTORY_DRAW = Object.freeze({
   "automation-history-skew.operator": () => drawHistory({ skew: historySkew([{ jobId: "gh-d4f0", queue: "pi-jobs", field: "mcp" }, { jobId: "gh-e1a2", queue: "pi-jobs", conditions: true }, { jobId: "gh-f3b4", queue: "pi-jobs", reason: "model-selection-policy-changed" }]) }),
   // Issue #1315: a line for each class of the grant, and one that is below its bar never said to merge.
   "automation-history-merging.operator": () => drawHistory({ file: { grant: CLASSED }, merging: { classed: true } }),
-  "automation-merging-below.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...CLASSED, mode: "merge" } }, merging: { classed: true, record: { before: false, classes: { low: { compared: 3, same: 3, met: false, wrong: [], counted: [] }, normal: { compared: 3, same: 3, met: false, wrong: [], counted: [] } } } } }),
+  "automation-merging-below.operator": () => drawAutomation({ page: "trigger-merging", file: { grant: { ...CLASSED, mode: "merge" } }, merging: { classed: true, record: { before: false, classes: { low: { compared: 3, same: 3, marks: Array(3).fill(true), met: false, wrong: [], counted: [] }, normal: { compared: 3, same: 3, marks: Array(3).fill(true), met: false, wrong: [], counted: [] } } } } }),
   "automation-history-never.operator": () => drawHistory({ index: 3, skew: { rows: [], queued: [], incomplete: false } }),
   "automation-history-unread.viewer": () => drawHistory({ role: "viewer", state: { history: false, records: [] } }),
   "automation-history-schedule.operator": () => drawHistory({ index: 0, state: { installed: true }, zone: { zone: "Europe/Amsterdam", hosts: ["mini1"] }, fire: { plan: { index: 0, schedulerId: "tidy-site", queue: "pi-jobs", reserve: { dollarsMicros: 1_000_000 } } } }),

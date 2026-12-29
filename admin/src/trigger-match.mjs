@@ -11,6 +11,16 @@
 import { cronRunOf } from "@edgehero/pi-dispatch/bullmq-internals";
 import { mainRunOf, recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 
+/**
+ * The same rule for a job at work now, whose row (`active`) names the automation that queued it and its type, and of a schedule's or a test
+ * of main its id alone. A command's job is found by its own generation, never here.
+ */
+export function activeMatchesTrigger(row, trigger) {
+  if (trigger === null || typeof trigger !== "object" || trigger.runKind === "local" && trigger.type !== "cron") return false;
+  const byId = trigger.type === "cron" || trigger.type === "after_merge";
+  return recordMatchesTrigger(byId ? { jobId: row?.jobId, kind: typeof trigger.repository === "string" && trigger.forge ? trigger.forge : "local" } : row, trigger);
+}
+
 export function recordMatchesTrigger(record, trigger) {
   if (trigger.type === "cron") {
     const run = cronRunOf(record?.jobId);

@@ -424,12 +424,13 @@ it works toward and by which day, what it merged and what that cost, whether its
   <img src="docs/images/console/console-project.png?v=2026-12-28" alt="One project's Settings: three things that need a look (jobs that hold twice the memory they need, a target that could not be measured, a machine that loads something else), what pi may do here as five switches, what it may spend, what pi does not ask again, and the other settings with how each stands">
 </picture>
 
-**A trigger:** what starts it, what it has cost and [what its jobs get](#what-a-job-gets) on each machine, which you can change right there.
-A schedule also gets a button that fires it now ([triggers](docs/triggers.md)).
+**An automation:** what it did in 30 days and what that cost, what each of its models merged, when it may run and its limits. Its tabs have every
+setting with the value that holds, its runs, what it may merge, and [what its jobs get](#what-a-job-gets) on each machine. A schedule also gets a
+button that fires it now ([triggers](docs/triggers.md)).
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-dark.png?v=2026-12-21">
-  <img src="docs/images/console/console-trigger.png?v=2026-12-21" alt="What its jobs get, opened on an automation's Edit tab and marked Changed: what each machine's last check said, each outside system with the machines that have it and a switch (linear switched on, one not on every machine), pi's own tools with bash off and a switch for each tool the newest run that says what it loaded lists, a switch for the staged packages and one for each of your extensions, and its secrets">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-trigger-dark.png?v=2026-12-28">
+  <img src="docs/images/console/console-trigger.png?v=2026-12-28" alt="One automation: an approval that waits for a person with what pi suggests, 18 pull requests merged in 30 days with what each cost and a bar for each week, the pool it draws its models from as it is set and as it draws now with what each model merged, and its week with its limits">
 </picture>
 
 **Your phone:** every page fits, for answering a question from wherever you are. The console listens only on its own machine

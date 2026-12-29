@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { chainBuildOf, sumChain } from "../src/chain-view.mjs";
 import { chainProjectOf, plansWithin } from "../src/goal-view.mjs";
 
-// An automation's chain, counted (issue #1310, WorkAutomation's `p-wa1-chain`): what passed each stage over 30 days, what went to a
+// An automation's chain, counted (issue #1310, behind Its steps, `wa1c-chain`): what passed each stage over 30 days, what went to a
 // person there and what was paid. Build from the automation's own runs (its history), the rest from the work records of the items
 // those runs worked on, as the worker writes them (`mergeWorkRun`: ms times, `settledMicros`, a cause, and no trigger on a merge
 // review), and Plan from the plans of the project whose goals it works on.
@@ -66,7 +66,7 @@ test("Plan: the plans of the project whose goals the automation works on, over 3
 
 test("on the page: Build says not known where the history was not read, and at least where the window of runs is not whole", async () => {
   const { drawAutomation } = await import("./helpers/automation-page-goldens.mjs");
-  const build = (page) => /<b>Build<\/b>.*?<\/li>/s.exec(page.slice(page.indexOf('id="p-wa1-chain"')))?.[0].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") ?? "";
+  const build = (page) => /<b>Build<\/b>.*?<\/li>/s.exec(page.slice(page.indexOf('id="wa1c-chain"')))?.[0].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ") ?? "";
   assert.match(build(await drawAutomation()), /3 started/);
   assert.match(build(await drawAutomation({ state: { history: false } })), /not known now/);
   assert.doesNotMatch(build(await drawAutomation({ state: { history: false } })), /started/);

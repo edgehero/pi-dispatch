@@ -1,5 +1,5 @@
 /**
- * An automation's follow-ups as its page draws them (issue #1309 part 3, the WorkAutomation card's `p-wa1-follow`): what its
+ * An automation's follow-ups as its page draws them (issue #1309 part 3, behind the line `wa1c-follow`): what its
  * settings come to now, by the worker's own rule (`followUpPolicyOf`), and what its follow-ups did, summed over the work
  * records of the items its runs worked on. Read only.
  *

@@ -4,34 +4,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { triggerCheckAnswer, triggerListGolden } from "./helpers/trigger-list-goldens.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
+import { POOLS_ENTRIES } from "./helpers/pools-goldens.mjs";
+import { automationsStory } from "./helpers/automations-goldens.mjs";
 import { cronWords } from "../src/console/panels/automation.mjs";
 
-// The Triggers list (#750), since issue #1359 the Automations list (the WorkAutomations card): its rules' rows, the week and the
-// line under the filters, over the real page loader, the Triggers list's own reader (`triggerListOf`) and the event checker.
+// Automations (#750, #1359, since issue #1710 the WorkAutomationsCalm card): what needs a look, the one list, what they draw from, the
+// week and a new one, over the real page loader, the list's own reader (`triggerListOf`) and the event checker.
 
 const text = (markup) => cardText(markup);
 const panel = (page, id) => { const doc = cardDocument(page); return doc.within(doc.byId.get(id)); };
-/** The groups of the list, by their heading, each its markup up to the next. */
-const group = (page, heading) => {
-  const list = panel(page, "p-wau-list");
-  const at = list.indexOf(`<h3 class="wf-h3">${heading}</h3>`);
-  if (at < 0) return "";
-  const next = list.indexOf('<div class="wf-autog">', at);
-  return list.slice(at, next < 0 ? list.length : next);
-};
+const EMPTY = (id) => `<section id="${id}" data-panel></section>`;
+/** The lines of the list, each its markup, in the order they stand. */
+const lines = (page) => panel(page, "p-wac-list").split(/<li(?: class="au--off")?>/).slice(1).filter((l) => l.includes('class="au-o"'));
+const line = (page, name) => lines(page).find((l) => l.includes(`<b>${name}</b>`)) ?? "";
+const names = (page) => lines(page).map((l) => /<summary><b>([^<]*)</.exec(l)[1]);
+const dots = (l) => /aria-label="Last 7 runs: ([^"]*)"/.exec(l)?.[1].split(", ") ?? null;
+/** The days of one line of the week, in words. */
+const days = (page, name) => [...(panel(page, "p-wac-week").split("<li").find((l) => l.includes(`<span>${name}</span>`)) ?? "").matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]);
 
-test("list uses actual schedule and saved-row facts, not the card's sample totals", async () => {
-  const page = await triggerListGolden();
-  const github = group(page, "On GitHub");
-  assert.match(github, /\/automation\/triggers\/2"/);
-  assert.match(github, /\/automation\/triggers\/3"/);
-  assert.match(text(github), /This week at least 1 start/);
-  assert.match(text(github), /gh-list completed/);
-  assert.match(text(panel(page, "p-wau-count")), /4 can start work ?, 0 cannot now\. Next: tidy \(Trigger 1\), .* This week: at least 1 started/);
+test("a line is its switch, its sentence, its project, what it draws from and its last seven runs, and opens in place", async () => {
+  const page = await triggerListGolden({ whole: true });
+  const fix = line(page, "fix (Trigger 2)");
+  assert.match(text(fix), /^fix \(Trigger 2\) When an issue is labelled go , pi runs fix/);
+  assert.deepEqual(dots(fix), ["went well", ...Array(6).fill("no run")]);
+  assert.match(text(fix), /Starts When an issue is labelled go Does pi runs fix Draws from The usual model May cost the deployment's limit, if it has one Who may start it .* Where any machine This week 1 start, \$0\.01 paid Last run .*, went well 30 days 1 run .*Rule 2 /);
+  for (const [label, href] of [["Open", "/automation/triggers/2"], ["Edit", "/automation/triggers/2/edit#p-waec-top"], ["Start now", "/automation/triggers/2/history#p-wahc-line"]]) assert.ok(fix.includes(`href="${href}"`), label);
+  assert.match(line(page, "tidy (Trigger 1)"), /href="\/automation\/triggers\/1\/history#wahc-schedule"/, "a schedule is started from its own form");
+  assert.equal(names(page)[0], "fix (Trigger 2)", "the one used last stands on top");
   assert.ok(!page.includes("PRIVATE TASK CANARY"));
-  const unknown = await triggerListGolden({ state: "history-unknown", role: "viewer" });
-  assert.match(text(group(unknown, "On GitHub")), /Last run not known: the run history was not read/);
-  assert.ok(!text(group(unknown, "On GitHub")).includes("0 runs"));
+});
+
+test("a history that was not read has no dots, and one that was cut never says a run did not happen", async () => {
+  const unknown = line(await triggerListGolden({ state: "history-unknown", role: "viewer" }), "fix (Trigger 2)");
+  assert.equal(dots(unknown), null);
+  assert.match(text(unknown), /This week not known Last run not known: the run history was not read 30 days not known .*not known$/);
+  const cut = await triggerListGolden();
+  assert.deepEqual(dots(line(cut, "fix (Trigger 2)")), ["went well", ...Array(6).fill("not known")]);
+  assert.match(text(line(cut, "fix (Trigger 3)")), /Last run not known/);
+  assert.match(text(panel(await triggerListGolden({ coverage: { partial: true } }), "p-wac-list")), /A run may be missing from the dots and the counts: [^.]+\./);
+  const whole = await triggerListGolden({ recordsOverride: [], coverage: { whole: true } });
+  assert.deepEqual(dots(line(whole, "fix (Trigger 2)")), Array(7).fill("no run"));
+  assert.match(text(line(whole, "fix (Trigger 2)")), /Last run none in 30 days/);
 });
 
 test("a schedule's sentence is the pattern a person would say, and any other pattern as it is written", () => {
@@ -43,28 +56,29 @@ test("a schedule's sentence is the pattern a person would say, and any other pat
   for (const other of ["*/5 * * * *", "0 3 1 * *", "0 3 * 6 *", "0 3,15 * * *", "15 0 3 * * *", "nonsense"]) assert.equal(cronWords(other, "UTC"), null, other);
 });
 
-test("missing owning zone keeps published next fire but never invents a full set of future dots", async () => {
-  const known = await triggerListGolden();
-  const unknown = await triggerListGolden({ state: "zone-unknown" });
-  const circles = (page) => [...panel(page, "p-wau-week").matchAll(/class="aw-next"/g)].length;
-  assert.ok(circles(known) > circles(unknown));
-  assert.equal(circles(unknown), 1, "one independently published next instant survives, no host zone is guessed");
-  assert.match(text(panel(unknown, "p-wau-week")), /timezone/);
+test("a week without its machine's timezone keeps the one start that was published and says the rest is not known", async () => {
+  const known = days(await triggerListGolden(), "tidy (Trigger 1)"), unknown = await triggerListGolden({ state: "zone-unknown" });
+  assert.equal(known.length, 7);
+  assert.ok(known.filter((d) => /: will start 03:00$/.test(d)).length > 5, known.join("; "));
+  const said = days(unknown, "tidy (Trigger 1)");
+  assert.equal(said.filter((d) => d.includes("will start")).length, 1, "no host zone is guessed");
+  assert.equal(said.filter((d) => d.endsWith(": not known")).length, 6, "and no day is drawn as a day without a start");
+  assert.match(text(panel(unknown, "p-wac-week")), /timezone/);
 });
 
-test("viewer and deployment read-only retain facts/check but cannot add, edit or switch", async () => {
+test("a viewer and a read-only console read every line and can press no switch", async () => {
   for (const opts of [{ role: "viewer" }, { readOnly: true }]) {
-    const page = await triggerListGolden(opts);
+    const page = await triggerListGolden({ ...opts, state: "off", whole: true });
     assert.ok(!page.includes('href="/automation/triggers/new"'), "no New automation and no form to fill in");
-    assert.ok(!/data-action="trigger-(?:add|edit|delete|fire|off|on|arm)"/.test(page));
-    assert.equal(panel(page, "p-wau-ask"), '<section id="p-wau-ask" data-panel></section>', "the sentence box is an operator's on a console that takes changes");
+    assert.ok(!/data-action="(?:trigger|resident)-/.test(page), "no form of any action");
+    assert.ok(!page.includes("data-chat-say"), "and no sentence to draft");
+    assert.equal(lines(page).length, 4);
+    assert.equal([...panel(page, "p-wac-list").matchAll(/role="switch"/g)].length, 0, "what stands there is no control");
     assert.match(page, /href="\/automation\/check"/, "Check an event stays");
-    // The state is read as a word and its glyph, as Spent is: nothing that looks like a switch where none can be pressed.
-    assert.ok(!page.includes('class="wf-sw'), "no switch drawn");
-    assert.match(panel(page, "p-wau-list"), /<span class="wf-auto__x tone-ok"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"><\/use><\/svg><small>On<\/small><\/span>/);
   }
-  assert.match(text(panel(await triggerListGolden({ role: "viewer" }), "p-wau-viewer")), /Viewer\. You read every automation.* Stays every rule .* Held back New automation, the switches/);
-  assert.match(text(panel(await triggerListGolden({ readOnly: true }), "p-wau-viewer")), /On a read-only console Every row, the week and the starters, with no switch, no button and no form\. The event check stays\./);
+  const operator = await triggerListGolden({ state: "off", whole: true });
+  assert.match(line(operator, "Tidy the site folder"), /<form class="act" data-action="trigger-on" data-at-once/);
+  assert.match(line(operator, "Fix frontend issues"), /<form class="act" data-action="trigger-off" data-at-once/);
 });
 
 test("the check's answer comes from the receiver-backed evaluator, including counterexamples and safe refusals", async () => {
@@ -80,92 +94,89 @@ test("the check's answer comes from the receiver-backed evaluator, including cou
   assert.match(text(await triggerCheckAnswer("meets")), /would match/);
 });
 
-test("kind filters change actual rule membership while the line under them stays the whole list's", async () => {
-  const all = await triggerListGolden();
-  const schedules = await triggerListGolden({ kind: "schedule" });
-  const list = panel(schedules, "p-wau-list");
-  assert.match(list, /\/automation\/triggers\/1"/);
-  assert.ok(!list.includes("/automation/triggers/2"));
-  assert.equal(group(schedules, "On GitHub"), "", "no forge group under On a schedule");
-  assert.equal(text(panel(schedules, "p-wau-count")), text(panel(all, "p-wau-count")), "filters narrow the list, never what the line counts");
-  assert.match(schedules, /href="\/automation\?kind=schedule" aria-current="page"/);
-  assert.match(schedules, /href="\/automation\?kind=forge"/);
+test("a filter narrows the list and never what the filters count; a kind that was not read has no number", async () => {
+  const page = await triggerListGolden({ kind: "schedule", whole: true });
+  assert.deepEqual(names(page), ["tidy (Trigger 1)"]);
+  assert.match(text(panel(page, "p-wac-list")), /^What starts pi All 4 Needs you On the forge 3 On a schedule 1 /);
+  assert.match(page, /href="\/automation\?kind=schedule#p-wac-list" aria-current="page"/);
+  assert.match(page, /href="\/automation\?kind=forge#p-wac-list"/);
+  const unread = panel(await triggerListGolden({ state: "residents-unread", whole: true }), "p-wac-list");
+  assert.match(text(unread), /^What starts pi All Needs you On the forge 3 On a schedule 1 Always on Learning /, "All has no number either, and both kinds keep their filter");
+  assert.match(text(unread), /always-on automations could not be read/);
+  assert.match(text(unread), /learning automations could not be read/);
 });
 
-test("rule chips reflect selected capabilities and escape every configured string", async () => {
+test("the projects are a list that goes to the page of one, and keeps the kind that is chosen", async () => {
+  const page = await automationsStory({ query: { kind: "forge" } })();
+  const pick = /<select class="wf-box wf-box--sm" data-goes aria-label="Project">(.*?)<\/select>/.exec(page)[1];
+  assert.match(pick, /<option value="\/automation\?kind=forge">Every project<\/option>/);
+  assert.match(pick, /<option value="\/automation\?kind=forge&amp;project=ops">ops<\/option>/);
+  assert.match(await automationsStory({ query: { project: "ops" } })(), /<option value="\/automation\?project=ops" selected>ops<\/option>/);
+  assert.deepEqual(names(await automationsStory({ query: { project: "ops" } })()), ["Tidy the site folder"]);
+});
+
+test("a line says what a rule may do and escapes every configured string", async () => {
   const page = await triggerListGolden({ extraTriggers: [{ index: 7, type: "comment", forge: "forgejo", phrase: '<img src=x onerror="unsafe">', flow: "safe-flow", model: '<script>unsafe</script>', backend: "openshell", resume: true, steer: true, awaitInput: true, recover: true, secrets: 2, secretBundle: false, mcp: ["search"], instructions: true }] });
-  const forgejo = group(page, "On Forgejo");
+  const forgejo = lines(page).find((l) => l.includes("venue openshell"));
   for (const phrase of ["venue openshell", "keeps a session", "may wait for a person", "takes messages", "recovers a lost run", "2 secret variables", "no project secret bundle", "MCP: search", "standing instructions"]) assert.ok(text(forgejo).includes(phrase), phrase);
-  assert.ok(!forgejo.includes('<img src=x') && !forgejo.includes('<script>unsafe'));
+  assert.ok(!page.includes("<img src=x") && !page.includes("<script>unsafe"));
   assert.ok(text(forgejo).includes('<img src=x onerror="unsafe">'), "configured text remains visible as text");
-  assert.ok(!text(group(page, "On GitHub")).includes("venue openshell"), "capabilities do not bleed between rules");
+  assert.ok(!text(line(page, "fix (Trigger 2)")).includes("venue openshell"), "and no rule shows another's");
 });
 
-test("the week's marks and key tell runs, starts to come, refused starts and the pause windows apart", async () => {
-  const page = await triggerListGolden();
-  const week = panel(page, "p-wau-week");
-  assert.equal([...week.matchAll(/class="aw-ran"/g)].length, 0, "forge history never fabricates schedule runs");
-  assert.ok([...week.matchAll(/class="aw-next"/g)].length > 1);
-  assert.match(week, /class="aw-now"/);
-  assert.match(week, /class="aw-quiet"/);
-  for (const phrase of ["The next 7 days", "ran", "will start", "refused", "quiet", "Quiet: acme/web", "forge tasks only", "rule 1, daily at 03:00"]) assert.ok(text(week).includes(phrase), phrase);
-  assert.match(week, /<title>[A-Z][a-z]{2} 03:00 UTC: will start<\/title>/);
+test("a rule's own cap is what its line says it may cost, however the file writes it", async () => {
+  const page = await automationsStory()();
+  assert.match(text(line(page, "Fix api issues")), /May cost \$2\.00 a run/, "the file holds it as text");
+  assert.match(text(line(page, "Tidy the site folder")), /May cost no limit of its own/);
+  assert.match(text(line(page, "Docs nightly")), /May cost the deployment's limit, if it has one/);
 });
 
-test("a start a pause window holds stands where the window ends, and one held past the week is not drawn", async () => {
-  const week = panel(await triggerListGolden({ state: "held", whole: true }), "p-wau-week");
-  assert.match(week, /<title>[A-Z][a-z]{2} 04:00 UTC, held from 03:00: will start<\/title>/);
-  assert.doesNotMatch(week, /<title>[A-Z][a-z]{2} 03:00 UTC: will start<\/title>/, "no 03:00 start of the folder's schedule stands");
-  assert.match(text(week), /Quiet: \.\.\.\/web schedules in its folder/);
-  // Two windows that together cover every hour: no start of the schedule is in view, and what never takes effect says why.
+test("a start that quiet hours hold stands where they end, and one held past the week is not drawn", async () => {
+  const held = await triggerListGolden({ state: "held", whole: true });
+  assert.ok(days(held, "tidy (Trigger 1)").some((d) => d.endsWith("will start 04:00")));
+  assert.ok(!days(held, "tidy (Trigger 1)").some((d) => d.includes("03:00")), "no 03:00 start of the folder's schedule stands");
+  assert.ok(days(held, ".../web is quiet").every((d) => d.endsWith(": quiet 02:00 to 04:00")));
+  // An agent reads a folder by its last name alone, which two folders may share: whether the window moves the start is not known, and it says so.
+  const agent = await triggerListGolden({ state: "held", whole: true, role: "agent" });
+  assert.ok(days(agent, "tidy (Trigger 1)").every((d) => /: (?:not known .*|nothing)$/.test(d)), days(agent, "tidy (Trigger 1)").join("; "));
+  assert.match(text(panel(agent, "p-wac-week")), /What the quiet hours are over is not in this read, so whether a start waits is not known\./);
+  // Two windows that together cover every hour: no start is in view, and Needs a look says why.
   const never = await triggerListGolden({ state: "no-open-hour", whole: true });
-  assert.equal([...panel(never, "p-wau-week").matchAll(/class="aw-next"/g)].length, 0);
-  assert.match(text(panel(never, "p-wau-never")), /No open hour in the week The folder web starts nothing: its 2 pause windows together cover the whole week\./);
+  assert.ok(days(never, "tidy (Trigger 1)").every((d) => d.endsWith(": nothing")));
+  assert.match(text(panel(never, "p-wac-look")), /The folder web starts nothing: its 2 pause windows together cover the whole week\. .*Change quiet hours/);
+  assert.match(panel(never, "p-wac-look"), /<a class="btn btn--sm" href="\/settings[^"]*#p-wdfc-xwin">Change quiet hours<\/a>/);
+});
+
+test("while quiet hours hold a rule its line says until when, and its switch stays on", async () => {
+  const quiet = await automationsStory({ windows: [{ scope: "*", from: "00:00", to: "23:59", tz: "UTC" }] })();
+  assert.match(text(line(quiet, "Fix api issues")), /^Fix api issues Quiet until .*23:59.*\. When an issue is labelled fix-api/);
+  assert.match(line(quiet, "Fix api issues"), /aria-checked="true"/);
+  assert.doesNotMatch(text(line(quiet, "Docs nightly")), /Quiet until/, "one that is off waits for nothing");
+  assert.doesNotMatch(text(panel(await automationsStory({ windows: [] })(), "p-wac-list")), /Quiet until/);
 });
 
 test("a roadmap that drives is a learning automation, in shadow until its drive switch is on, and not known where it was not read", async () => {
-  const page = await triggerListGolden({ state: "drive", whole: true });
-  assert.match(text(group(page, "Learning")), /1 that learn, or work in steps 1 in shadow web roadmap web When a Now slot on web's roadmap frees, pi would start the next item\. not known Shadow/);
-  assert.match(group(page, "Learning"), /href="\/projects\/web\/roadmap"/);
-  // Its switch on: it starts the next item, and is one of those that can start work.
-  const on = await triggerListGolden({ state: "drive-on", whole: true });
-  assert.match(text(group(on, "Learning")), /1 on web roadmap web When a Now slot on web's roadmap frees, pi starts the next item\. not known On/);
-  assert.match(text(panel(on, "p-wau-count")), /^5 can start work ?, 0 cannot now\./);
-  // Its switch not read: never On, whatever the failed read carried, and not one that can start.
-  const unread = await triggerListGolden({ state: "drive-unread", whole: true });
-  assert.match(text(group(unread, "Learning")), /web roadmap web When a Now slot on web's roadmap frees, pi would start the next item\. not known Not known/);
-  assert.doesNotMatch(text(group(unread, "Learning")), / On /);
-  assert.match(text(panel(unread, "p-wau-count")), /^4 can start work ?, 1 cannot now\./);
+  const at = async (state) => text(line(await triggerListGolden({ state, whole: true }), "web roadmap"));
+  assert.match(await at("drive"), /^web roadmap When a Now slot on web's roadmap frees, pi would start the next item\. .* Shadow$/);
+  assert.match(await at("drive-on"), /pi starts the next item\. .* On$/);
+  assert.match(await at("drive-unread"), /pi would start the next item\. .* Not known$/, "never On, whatever the failed read carried");
+  assert.match(line(await triggerListGolden({ state: "drive", whole: true }), "web roadmap"), /href="\/projects\/web\/roadmap"/);
 });
 
-test("a watch rule's row has the switch every rule has, a form of one press held to the entry the page drew", async () => {
+test("a watch rule has the switch every rule has, a form of one press held to the entry the page drew", async () => {
   const watch = { index: 4, type: "watch", id: "shop-5xx", source: "sentry:shop", flow: "triage", mode: "flow" };
-  const page = await triggerListGolden({ whole: true, extraTriggers: [watch] });
-  const row = group(page, "Watching");
-  assert.match(text(row), /shop-5xx When sentry:shop reports something, pi looks into it with triage \. not known On Rule 5/);
+  const row = line(await triggerListGolden({ whole: true, extraTriggers: [watch] }), "shop-5xx");
+  assert.match(text(row), /^shop-5xx When sentry:shop reports something, pi looks into it with triage/);
   assert.match(row, /<form class="act" data-action="trigger-off" data-at-once autocomplete="off"><input type="hidden" name="index" value="4" data-type="int"><input type="hidden" name="pageDigest" value="[0-9a-f]{64}"><button class="wf-sw wf-sw--on" type="submit" role="switch" aria-checked="true" aria-label="shop-5xx">/);
-  // A viewer reads the same state with nothing to press.
-  const viewer = group(await triggerListGolden({ role: "viewer", whole: true, extraTriggers: [watch] }), "Watching");
-  assert.doesNotMatch(viewer, /<form|wf-sw/);
-  assert.match(text(viewer), /shop-5xx .* On Rule 5/);
+  assert.doesNotMatch(line(await triggerListGolden({ role: "viewer", whole: true, extraTriggers: [watch] }), "shop-5xx"), /<form|role="switch"/);
 });
 
-test("where a schedule runs: its machines, not published where none has published it, and nowhere while it is off", async () => {
-  const where = (page, name) => /Where ([a-z ,]+?) (?:Last run|Who may start it)/.exec(text(group(page, "On a schedule")).slice(text(group(page, "On a schedule")).indexOf(name)))?.[1];
-  assert.equal(where(await triggerListGolden({ whole: true }), "tidy"), "not published");
-  assert.equal(where(await triggerListGolden({ state: "machines-differ", whole: true }), "tidy"), "not published");
-  assert.equal(where(await triggerListGolden({ state: "off", whole: true }), "Tidy the site folder"), "not scheduled on any machine");
-  assert.match(text(group(await triggerListGolden({ whole: true }), "On GitHub")), /Where any machine/, "a forge rule runs on any machine");
-});
-
-test("a council and a merge grant start nothing by themselves: neither can nor cannot start work, and the line says what they are", async () => {
-  const { normalizeTriggerForDisplay } = await import("../src/read-model.mjs");
-  const grant = { mode: "shadow", from: ["label"], paths: ["docs/**"], maxFiles: 5, maxLines: 200 };
-  const merging = { ...normalizeTriggerForDisplay({ on: { type: "label", any: ["ship"] }, run: { kind: "github", flow: "fix", mayMerge: true, mergeGrant: grant } }), index: 4 };
-  assert.equal(merging.mergeGrant?.mode, "shadow", "the display carries the grant");
-  const page = await triggerListGolden({ whole: true, extraTriggers: [merging] });
-  assert.match(text(group(page, "Learning")), /, merging/);
-  assert.match(text(panel(page, "p-wau-count")), /^5 can start work ?, 0 cannot now\. 1 merge grant starts nothing by itself\. Next:/);
+test("one that is always on is paused by its switch, and one that ran its one time has none", async () => {
+  const story = await automationsStory()();
+  assert.match(line(story, "triage"), /<form class="act" data-action="resident-pause"[^>]*><input type="hidden" name="name" value="triage">/);
+  const spent = lines(await triggerListGolden({ state: "spent", whole: true })).find((l) => l.includes('aria-label="It ran once"'));
+  assert.ok(spent, "its line stays");
+  assert.doesNotMatch(spent, /role="switch"/);
 });
 
 test("Triggers stylesheet is byte-identical to its published generator source", () => {
@@ -175,94 +186,121 @@ test("Triggers stylesheet is byte-identical to its published generator source", 
   assert.equal(TRIGGERS_CSS, pasted[1]);
 });
 
-test("an empty history: unknown where a side of it was not read, a floor where it was cut, and 0 where it was read (issue #988)", async () => {
-  // A side of the history unread: a rule's zero is not known, and neither is its spend.
-  const unread = await triggerListGolden({ recordsOverride: [], coverage: { partial: true } });
-  const unreadRules = text(group(unread, "On GitHub"));
-  assert.match(unreadRules, /This week not known/);
-  assert.match(unreadRules, /30 days not known/);
-  assert.ok(!unreadRules.includes("at least 0") && !unreadRules.includes("$0"));
-  assert.match(text(panel(unread, "p-wau-count")), /This week: not known\./);
-  // Read, and cut at a bound: what was kept holds none, which is a floor and not a count.
-  const cut = await triggerListGolden({ recordsOverride: [], coverage: { truncated: true } });
-  assert.match(text(group(cut, "On GitHub")), /This week at least 0 starts, \$0(?:\.00)?, partly metered .* 30 days at least 0 runs/);
-  assert.match(text(panel(cut, "p-wau-count")), /This week: at least 0 started, .*: the run history was not read whole\./);
-  // Read whole, which is the caller's word (`coverage.whole`): a zero is 0.
-  for (const coverage of [{ whole: true }, { whole: true, complete: false }]) {
-    const read = await triggerListGolden({ recordsOverride: [], coverage });
-    assert.match(text(group(read, "On GitHub")), /This week 0 starts, \$0(?:\.00)? paid .* 30 days 0 runs/, JSON.stringify(coverage));
-    assert.ok(!/not known|at least/.test(text(panel(read, "p-wau-count"))), JSON.stringify(coverage));
-  }
-  // One run, and its noun agrees: "at least 1 start", never "1 starts".
-  const one = text(group(await triggerListGolden(), "On GitHub"));
-  assert.match(one, /at least 1 start,/);
-  assert.ok(!/\b1 starts\b/.test(one));
-});
-
 test("label conjunctions remain complete and PR selectors apply only to labeled deliveries", async () => {
   for (const type of ["label", "pull_request"]) {
     const page = await triggerListGolden({ extraTriggers: [{ index: 8, type, forge: "forgejo", flow: "review", any: ["alternative-a"], all: ["required-b"], none: ["excluded-c"], ...(type === "pull_request" ? { action: ["opened", "labeled", "review_submitted"] } : {}) }] });
-    const shown = text(group(page, "On Forgejo"));
+    const shown = text(lines(page).find((l) => l.includes("required-b")));
     assert.match(shown, /labelled alternative-a , and with required-b , and not excluded-c/);
     assert.ok(!shown.includes("alternative-a or required-b"));
-    if (type === "pull_request") {
-      assert.match(shown, /When a pull request opens, is labelled or gets a review \(a label delivery only where it is labelled/);
-    } else assert.match(shown, /When an issue is labelled alternative-a/);
+    assert.match(shown, type === "label" ? /When an issue is labelled alternative-a/ : /When a pull request opens, is labelled or gets a review \(a label delivery only where it is labelled/);
   }
 });
 
-test("long names, labels, phrases and folders wrap in their rows: every word whole, nothing pushed aside", async () => {
+test("long names, labels, phrases and folders are sent whole", async () => {
   const page = await triggerListGolden({ state: "long-names", whole: true });
-  for (const said of ["Tidy every documentation folder before each nightly release", "pi:frontend-design-system-tokens-and-the-components-that-use-them", "@pi-please-look-at-this-comment-and-do-what-it-asks-of-you-today"]) assert.ok(text(panel(page, "p-wau-list")).includes(said), said);
-  // The week's lane label is HTML as wide as its lanes, which the browser cuts where the panel ends (`.aw-lab`): the page sends it
-  // whole, never cut by a count of characters, and says it whole in its title and in the svg's own label.
-  const week = panel(page, "p-wau-week");
-  assert.match(week, /<foreignObject x="0" y="2" width="100%" height="16"><div class="aw-lab" title="Tidy every documentation folder before each nightly release, rule 1, daily at 03:00"><b>Tidy every documentation folder before each nightly release<\/b><span>rule 1, daily at 03:00<\/span><\/div><\/foreignObject>/);
-  assert.doesNotMatch(week, /…/, "nothing is cut on the server");
-  assert.match(week, /aria-label="The next 7 days in UTC\. Tidy every documentation folder before each nightly release, rule 1, daily at 03:00:/);
-  // The second lane sits 42 px under the first, as the card draws them.
-  assert.match(panel(await triggerListGolden({ whole: true }), "p-wau-week"), /<foreignObject x="0" y="2" width="100%" height="16"><div class="aw-lab" title="tidy \(Trigger 1\), rule 1, daily at 03:00"><b>tidy \(Trigger 1\)<\/b><span>rule 1, daily at 03:00<\/span><\/div><\/foreignObject><foreignObject x="0" y="44" /);
+  for (const said of ["Tidy every documentation folder before each nightly release", "pi:frontend-design-system-tokens-and-the-components-that-use-them", "@pi-please-look-at-this-comment-and-do-what-it-asks-of-you-today"]) assert.ok(text(panel(page, "p-wac-list")).includes(said), said);
+  assert.equal(days(page, "Tidy every documentation folder before each nightly release").length, 7);
+  assert.doesNotMatch(panel(page, "p-wac-week"), /…/, "nothing is cut on the server");
 });
 
-test("what never takes effect stands on the list only where the files prove it, with the way to change it", async () => {
+test("what never takes effect stands on top only where the files prove it, with the way to change it", async () => {
   const page = await triggerListGolden({ state: "never", whole: true });
-  assert.match(text(panel(page, "p-wau-never")), /Never takes effect 1 An earlier rule always takes it Rule 5 never starts: rule 2 is earlier and takes every issue labelled go\. Open rule 5/);
-  assert.match(panel(page, "p-wau-list"), /class="mk mk--fix" role="img" aria-label="Needs a fix" title="Needs a fix">.*?fix \(Trigger 5\)/s, "its row says it needs a fix");
-  // Opening a rule changes nothing: its button has no edit glyph.
-  assert.match(panel(page, "p-wau-never"), /<a class="btn btn--sm" href="\/automation\/triggers\/5">Open rule 5<\/a>/);
-  // The rule that causes it, rule 2, does take effect: only the rule a note is about is marked.
-  assert.equal([...panel(page, "p-wau-list").matchAll(/class="mk mk--fix"/g)].length, 1);
-  // A viewer reads the same notes with no way to change them.
-  const viewer = panel(await triggerListGolden({ role: "viewer", state: "never", whole: true }), "p-wau-never");
-  assert.match(text(viewer), /An earlier rule always takes it Rule 5 never starts/);
+  assert.match(text(panel(page, "p-wac-look")), /^Needs a look fix \(Trigger 5\) never starts Rule 5 never starts: rule 2 is earlier and takes every issue labelled go\. Open it$/);
+  assert.match(panel(page, "p-wac-look"), /<a class="btn btn--sm" href="\/automation\/triggers\/5">Open it<\/a>/);
+  const viewer = panel(await triggerListGolden({ role: "viewer", state: "never", whole: true }), "p-wac-look");
+  assert.match(text(viewer), /Rule 5 never starts/);
   assert.doesNotMatch(viewer, /class="btn|<form/);
-  assert.equal(panel(await triggerListGolden({ whole: true }), "p-wau-never"), '<section id="p-wau-never" data-panel></section>', "nothing proven, no card");
+  assert.equal(panel(await triggerListGolden({ whole: true }), "p-wac-look"), EMPTY("p-wac-look"), "nothing proven, no panel");
+  assert.equal([...(await triggerListGolden({ state: "closed-week", whole: true })).matchAll(/together cover the whole week/g)].length, 1, "one note for every rule it holds");
 });
 
-test("pause windows over everything that cover the whole week: every rule says it never takes effect, and none is next (#1325)", async () => {
-  const page = await triggerListGolden({ state: "closed-week", whole: true });
-  assert.match(text(panel(page, "p-wau-never")), /No open hour in the week Nothing starts anywhere: the 2 pause windows together cover the whole week\./);
-  const list = panel(page, "p-wau-list");
-  assert.equal([...list.matchAll(/class="wf-auto[ "]/g)].length, 4);
-  assert.equal([...list.matchAll(/class="mk mk--fix"/g)].length, 4, "every rule of the scope is marked, not its first alone");
-  assert.equal(text(panel(page, "p-wau-count")), "0 can start work , 4 cannot now. This week: 1 started, $0.01 paid.");
+test("a triggers file that can't be read, and machines whose files differ, are said first and never as nothing to do", async () => {
+  assert.match(text(panel(await triggerListGolden({ state: "unreadable" }), "p-wac-look")), /The triggers file could not be read/);
+  assert.match(text(panel(await triggerListGolden({ state: "refused" }), "p-wac-look")), /The triggers file does not load/);
+  assert.match(text(panel(await triggerListGolden({ state: "machines-differ", whole: true }), "p-wac-look")), /Machines differ build3 and mini1: .*Open build3/);
+  assert.match(text(panel(await triggerListGolden({ state: "slipped", whole: true }), "p-wac-look")), /tidy \(Trigger 1\) did not start on time .*See why/);
 });
 
-test("what waits for a person is counted on the automation it came from, and Needs you narrows the list to them (#1462)", async () => {
+test("what waits for a person stands on top with the way to answer, and Needs you narrows the list to it (#1462)", async () => {
   const page = await triggerListGolden({ state: "needs", kind: "needs", whole: true });
-  assert.match(text(panel(page, "p-wau-kinds")), /Needs you 1 All 4/);
-  const list = panel(page, "p-wau-list");
-  assert.match(text(list), /fix \(Trigger 2\) 1 needs you When an issue is labelled go/);
-  assert.equal([...list.matchAll(/class="wf-auto[ "]/g)].length, 1, "Needs you holds the one that waits");
-  assert.match(list, /class="mk mk--ask" role="img" aria-label="Asks you"/);
-  assert.match(list, /class="badge tone-parked" href="\/parked"/);
+  assert.deepEqual(names(page), ["fix (Trigger 2)"]);
+  assert.match(text(panel(page, "p-wac-list")), /All 4 Needs you 1 /);
+  const look = panel(page, "p-wac-look");
+  assert.match(text(look), /fix \(Trigger 2\) asks a question web#12, .* Answer$/);
+  assert.match(look, /class="mk mk--ask"/);
+  // A viewer reads that a person is asked, and has no button to answer.
+  const viewer = await triggerListGolden({ state: "needs", whole: true, role: "viewer" });
+  assert.match(text(panel(viewer, "p-wac-list")), /Needs a person 1 /);
+  assert.doesNotMatch(panel(viewer, "p-wac-look"), /class="btn/);
   // A wait check that answers unreadably names its rule by its row and holds no run: it is counted on that rule.
-  const unclear = await triggerListGolden({ state: "wait-unclear", whole: true });
-  assert.match(text(panel(unclear, "p-wau-kinds")), /Needs you 1 All 4/);
-  assert.match(text(group(unclear, "On GitHub")), /fix \(Trigger 2\) 1 needs you When an issue is labelled go/);
-  // An always-on automation's question is counted on it, by its name.
+  assert.match(text(panel(await triggerListGolden({ state: "wait-unclear", whole: true }), "p-wac-list")), /All 4 Needs you 1 /);
   const asks = await triggerListGolden({ state: "resident-asks", whole: true });
-  assert.match(text(panel(asks, "p-wau-kinds")), /Needs you 1 All 5 .* Always on 1/);
-  assert.match(text(group(asks, "Always on")), /triage 1 needs you Always on: Sorts new issues/);
-  assert.match(group(asks, "Always on"), /class="mk mk--ask"/);
+  assert.match(text(panel(asks, "p-wac-list")), /All 5 Needs you 1 .*Always on 1/);
+  assert.match(text(panel(asks, "p-wac-look")), /triage asks a question .* Answer$/);
+});
+
+test("a pool is a bar with who pays for it, one that is gone needs a look, and models not read draw no bar", async () => {
+  const page = await automationsStory()();
+  assert.match(line(page, "Fix api issues"), /<a class="au-p" href="\/spend\/models\/pool\?name=strong&amp;scope=default"><b>Strong<\/b><svg[^>]*aria-label="Strong, who draws now: [^"]*50%/);
+  assert.match(text(line(page, "Docs nightly")), /deepseek-v3\.2 no pool/);
+  assert.match(text(panel(page, "p-wac-pools")), /What they draw from .*the other one has one model .*Strong every project .*3 automations/);
+  const gone = await automationsStory({ entries: [{ ...POOLS_ENTRIES[0], run: { ...POOLS_ENTRIES[0].run, modelSelection: { strategy: "random", pool: "gonepool" } } }, ...POOLS_ENTRIES.slice(1)] })();
+  assert.match(text(panel(gone, "p-wac-look")), /Fix api issues asks for a pool that is gone Gonepool is not in the file, so it starts nothing until it has a pool or a model\. Choose a pool$/);
+  const unread = await automationsStory({ change: (m) => Object.assign(m, { state: "unreadable", sharedPools: [], randomPools: [] }) })();
+  assert.match(text(panel(unread, "p-wac-pools")), /The models could not be read, so who draws now is not known\./);
+  assert.doesNotMatch(panel(unread, "p-wac-list"), /who draws now/);
+  assert.equal(panel(await triggerListGolden({ whole: true }), "p-wac-pools"), EMPTY("p-wac-pools"), "no pool has a name: no panel");
+});
+
+test("seven lines stand, the rest one press away, and none is left out", async () => {
+  const many = Array.from({ length: 24 }, (_, i) => ({ ...POOLS_ENTRIES[i % 4], name: `Rule ${i + 1}` }));
+  const page = await automationsStory({ entries: many, chat: false })();
+  assert.equal(lines(page).length, 25, "24 rules and one that is always on");
+  const [first, more] = panel(page, "p-wac-list").split('<details class="cl-f"');
+  assert.equal([...first.matchAll(/class="au-o"/g)].length, 7);
+  assert.match(text(`<details${more}`), /18 more/);
+});
+
+test("with none yet, saying what you want leads; without an Assistant the form asks the same", async () => {
+  const empty = await triggerListGolden({ state: "empty", whole: true });
+  assert.ok(empty.indexOf('id="p-wac-new"') < empty.indexOf('id="p-wac-list"'));
+  assert.match(text(panel(empty, "p-wac-new")), /This deployment has no Assistant to read a sentence\. The form asks the same things\. Fill in the form Set up the Assistant/);
+  const story = panel(await automationsStory()(), "p-wac-new");
+  assert.match(story, /<input type="text" id="wac-say" maxlength="2000"/);
+  assert.match(story, /data-chat-say="[^"]+" data-chat-say-field="wac-say">Draft it<\/button>/);
+});
+
+test("a choice of the project list goes to its page, and never to an address that is not this console's", async () => {
+  const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
+  const { Event, runConsoleScript } = await import("./helpers/script-dom.mjs");
+  const went = (value, hook = " data-goes") => {
+    const w = runConsoleScript(CONSOLE_SCRIPT, `<!doctype html><html><body data-page="automation"><main><select${hook}><option value="${value}">x</option></select></main></body></html>`, { url: "/automation" });
+    const pick = w.document.querySelector("select");
+    pick.dispatchEvent(new Event("change", { bubbles: true }));
+    return w.location.assigned;
+  };
+  assert.deepEqual(went("/automation?project=ops"), ["/automation?project=ops"]);
+  for (const other of ["//evil.example", "https://evil.example", "javascript:alert(1)", "/\\evil.example", "ops", ""]) assert.deepEqual(went(other), [], other);
+  assert.deepEqual(went("/automation?project=ops", ""), [], "a list without the hook goes nowhere");
+});
+
+test("one that is always on has the way to message it where it takes messages, for a person who may", async () => {
+  const link = 'href="/automation/residents/triage/messages"';
+  const messages = { people: true };
+  assert.ok(panel(await automationsStory({ messages })(), "p-wac-list").includes(link));
+  assert.ok(!panel(await automationsStory({ messages, role: "viewer" })(), "p-wac-list").includes(link));
+  assert.ok(!panel(await automationsStory()(), "p-wac-list").includes(link), "one whose worker delivers none has no box to write in");
+});
+
+test("what a rule may cost never reads as more than the deployment allows, and a pool none of whose models can run says so", async () => {
+  const entries = [{ ...POOLS_ENTRIES[0], run: { ...POOLS_ENTRIES[0].run, maxCostUsd: "50.00" } }, ...POOLS_ENTRIES.slice(1)];
+  assert.match(text(panel(await automationsStory({ entries })(), "p-wac-list")), /\$50\.00 a run, or the deployment's limit where that is lower/);
+  const stop = (m) => { for (const pool of [...m.sharedPools, ...m.randomPools]) for (const c of pool.candidates) Object.assign(c, { state: "cooling-down", stoppedBy: "Cooling down", stoppedCode: "cooling-down", shareNow: 0, stoppedUntil: null }); };
+  assert.match(text(panel(await automationsStory({ change: stop })(), "p-wac-list")), /none can run now/);
+  assert.doesNotMatch(text(panel(await automationsStory()(), "p-wac-list")), /none can run/);
+});
+
+test("a viewer's list says what is an operator's and what is held back", async () => {
+  assert.match(text(panel(await automationsStory({ role: "viewer" })(), "p-wac-list")), /Changing an automation is an operator's\..* are held back\./);
+  assert.doesNotMatch(text(panel(await automationsStory()(), "p-wac-list")), /held back/);
 });

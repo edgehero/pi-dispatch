@@ -2592,11 +2592,17 @@ ${FIT_JS}
   function refusalLine(message) {
     return message + (/[.!?]$/.test(message) ? "" : ".") + (/${SAYS_NOTHING_CHANGED.source}/i.test(message) ? "" : " Nothing was changed.");
   }
-  // The controls a form holds that match \`selector\`, as a list.
+  // What a form holds that matches \`selector\`, as a list. A form that names a place (\`data-fields-in\`, an id; issue #1710: an automation's
+  // Edit tab, whose settings stand in panels with forms of their own between them) has its controls there by their \`form\` attribute, so
+  // it is asked too, but for what stands inside a form, which is that form's.
   function inForm(form, selector) {
     var out = [];
     var inside = typeof form.querySelectorAll === "function" ? form.querySelectorAll(selector) : [];
     for (var i = 0; i < inside.length; i++) out.push(inside[i]);
+    var id = typeof form.getAttribute === "function" ? form.getAttribute("data-fields-in") : null;
+    var place = id ? document.getElementById(id) : null;
+    var there = place ? place.querySelectorAll(selector) : [];
+    for (var t = 0; t < there.length; t++) if (!closestOf(there[t], "form")) out.push(there[t]);
     return out;
   }
   // \`field\` (issue #1359): the control the planner named, by its key, said there and nowhere else, never found from the words.
@@ -2627,9 +2633,11 @@ ${FIT_JS}
       var applies = active && targets.indexOf(key.toLowerCase()) >= 0;
       slots[i].textContent = applies ? refusalLine(message) : "";
       slots[i].hidden = !applies;
-      // Issue #1359: a refusal said under a field of a closed group (an always-on automation's entry) opens that group.
+      // Issue #1359: a refusal said under a field of a closed group (an always-on automation's entry) opens that group. Issue #1710: one
+      // under a line the page's chips or its Find a setting hid shows every line again.
       var group = applies ? closestOf(slots[i], "details") : null;
       if (group) group.open = true;
+      if (applies && closestOf(slots[i], "[data-line][hidden]")) linesAll();
       if (slots[i].parentElement.classList) {
         if (applies) slots[i].parentElement.classList.add("field--err");
         else slots[i].parentElement.classList.remove("field--err");
@@ -2909,9 +2917,10 @@ ${FIT_JS}
     // Of this form, not of its panel (issue #1359): on an automation's Edit tab the job image's own form stands in the same panel.
     if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
   }
-  // The gets form a control belongs to: the one around it.
+  // The gets form a control belongs to: the one around it, or the one its \`form\` attribute names.
   function getsFormOf(el) {
-    return el && typeof el.closest === "function" ? el.closest(GETS_FORM) : null;
+    var form = el ? el.form || closestOf(el, "form") : null;
+    return form && typeof form.matches === "function" && form.matches(GETS_FORM) ? form : null;
   }
   // ---- a form whose one press stands there once something is not saved (data-when-changed, issue #1709) ----
   // Its fields stand all over the page, so the press at the foot says that something changed. What a browser put back into the
@@ -2936,6 +2945,9 @@ ${FIT_JS}
   function getsMoved(ev) {
     var form = getsFormOf(ev.target);
     if (!form) return;
+    // A limit typed beside its ticked No limit is the limit that is meant: the tick goes, else what was typed is never sent.
+    var lifted = ev.type === "input" && ev.target.name && String(ev.target.value).trim() !== "" ? getsNoLimit(form, ev.target.name) : null;
+    if (lifted) lifted.checked = false;
     getsRefresh(form);
     getsPreviewGone(form);
   }
@@ -3113,11 +3125,220 @@ ${FIT_JS}
     later(function () { entryRefresh(form); }, 0);
     if (slot && !slot.hidden && !slotConfirming && slotForm === form) closeSlot();
   });
-  // Issue #1359: an address that names a part of an automation's Edit tab (#p-wae-limits) opens that part.
-  (function openNamedPart() {
+  // An address that names a setting's line (#wae-paid, issue #1712) opens the line, also when it was followed on the page itself; so
+  // does one that names a part of New automation (#1359).
+  function openNamedLine() {
     var id = typeof location === "object" && location && typeof location.hash === "string" ? location.hash.slice(1) : "";
     var el = id !== "" && /^[a-z0-9-]{1,64}$/.test(id) && typeof document.getElementById === "function" ? document.getElementById(id) : null;
-    if (el && el.tagName === "DETAILS" && typeof el.hasAttribute === "function" && el.hasAttribute("data-entry-part")) el.open = true;
+    if (el && el.tagName === "DETAILS" && typeof el.hasAttribute === "function" && (el.hasAttribute("data-entry-part") || el.hasAttribute("data-setting"))) el.open = true;
+  }
+  openNamedLine();
+  if (typeof window === "object" && window && typeof window.addEventListener === "function") window.addEventListener("hashchange", openNamedLine);
+  // ---- settings that open where they stand (issues #1712 and #1710, \`panels/setting-edit.mjs\`) ----
+  // What changed is said from the fields alone: a control is as the server drew it until it differs from its own default, its value is
+  // said as the control says it is (\`data-say\`), and a line's name is the words that stand on it. A secret is never said back.
+  function controlLabel(el) {
+    var label = closestOf(el, "label"), words = label && typeof label.querySelector === "function" ? label.querySelector(".field__label") : null;
+    return el.getAttribute("aria-label") || (words ? words.textContent.trim() : "");
+  }
+  function settingSaid(el, drawn) {
+    if (el.hasAttribute("data-say-never")) return null;
+    if (el.type === "checkbox") return (drawn ? el.defaultChecked : el.checked) ? el.getAttribute("data-say-on") || "yes" : el.getAttribute("data-say-off") || "no";
+    if (el.type === "radio") { var of = closestOf(el, "label"); return of ? of.textContent.trim() : el.value; }
+    var v;
+    if (el.options) {
+      v = "";
+      for (var i = 0; i < el.options.length; i++) if (drawn ? el.options[i].defaultSelected : el.options[i].selected) { v = el.options[i].textContent.trim(); break; }
+      // A list that marks no option shows its first one.
+      if (v === "" && drawn && el.options.length > 0) v = el.options[0].textContent.trim();
+      return v;
+    }
+    v = String(drawn ? el.defaultValue : el.value).trim();
+    if (v === "") return el.getAttribute("data-say-none") || el.getAttribute("placeholder") || "none";
+    if (v.length > 48 || /\\n/.test(v)) return null;
+    var as = el.getAttribute("data-say");
+    if (!as) return v;
+    // A person may type the dollar sign too, and a word is no number of dollars.
+    if (as.charAt(0) === "$") { v = v.replace(/^\\$\\s*/, ""); if (!/^[0-9.,]+$/.test(v)) return v; }
+    return as.split("%").join(v);
+  }
+  // A list says what came and what went, since the whole of it says neither.
+  function listSaid(el) {
+    var words = function (v) { return String(v).split(/[\\s,]+/).filter(function (w) { return w !== ""; }); };
+    var was = words(el.defaultValue), now = words(el.value);
+    var came = now.filter(function (w) { return was.indexOf(w) < 0; }), went = was.filter(function (w) { return now.indexOf(w) < 0; });
+    var of = function (l, then) { return l.length === 0 ? "" : (l.length > 2 ? l.length + " " : l.join(", ") + " ") + then; };
+    return [of(came, "added"), of(went, "taken out")].filter(function (w) { return w !== ""; }).join(", ") || "in another order";
+  }
+  // One control's move, or null. What a gets form says for itself (\`data-gets-*\`) is said in its own words: a name that goes on or off a
+  // list, one typed to add to it, and a limit together with the No limit beside it, which are one value.
+  function settingMove(form, el) {
+    var words = el.type === "checkbox" && el.hasAttribute("data-gets-on") && !el.hasAttribute("data-say-on") ? el.getAttribute(el.checked ? "data-gets-on" : "data-gets-off") : null;
+    if (words !== null) return entryMoved(el) ? { label: "", list: words } : null;
+    if (el.hasAttribute("data-gets-add")) {
+      var into = getsLists(form)[el.getAttribute("data-gets-add")];
+      return into && into.added ? { label: "", list: el.value.trim().split(/[\\s,]+/).filter(function (w, at, all) { return w !== "" && all.indexOf(w) === at; }).join(", ") + " added to " + (el.getAttribute("data-gets-into") || "the list") } : null;
+    }
+    var tick = el.name ? getsNoLimit(form, el.name) : null;
+    if (tick) {
+      var none = tick.getAttribute("data-gets-nolimit-sends") === "null", no = tick.getAttribute("data-say-on") || "no limit";
+      var was = tick.defaultChecked || (none && el.defaultValue.trim() === "") ? no : settingSaid(el, true), now = tick.checked || (none && el.value.trim() === "") ? no : settingSaid(el, false);
+      return was === now || (!tick.checked && !tick.defaultChecked && !getsTextMoved(el)) ? null : { label: controlLabel(el), was: was, now: now };
+    }
+    if (!(el.type !== "checkbox" && el.hasAttribute("data-gets-word") ? getsTextMoved(el) : entryMoved(el))) return null;
+    if (el.getAttribute("data-entry-type") === "list") return { label: controlLabel(el), list: listSaid(el) };
+    return { label: controlLabel(el), was: settingSaid(el, true), now: settingSaid(el, false) };
+  }
+  // What moved in one line: each control once, a group of radios as the one that is picked now. A control of another form (one with a
+  // preview of its own, in the same line) is that form's to say.
+  function settingMoves(form, line) {
+    var controls = line.querySelectorAll("input, select, textarea"), out = [], fields = 0, radios = {}, held = [];
+    for (var i = 0; i < controls.length; i++) {
+      var el = controls[i];
+      if (el.type === "hidden" || el.type === "submit" || el.type === "button") continue;
+      if ((el.form || closestOf(el, "form")) !== form || el.hasAttribute("data-gets-nolimit") || closestOf(el, "[data-trigger-kind][hidden]")) continue;
+      if (el.type === "radio") {
+        var key = "r:" + el.name;
+        if (!radios[key]) { radios[key] = { was: null, now: null }; fields++; }
+        if (el.defaultChecked) radios[key].was = el;
+        if (el.checked) radios[key].now = el;
+        continue;
+      }
+      fields++;
+      // No limit beside a number is what is sent, so the number is not said while it is ticked (New automation's two limits).
+      var none = el.name && el.type !== "checkbox" ? line.querySelector('[name="' + el.name + 'None"]') : null;
+      if (none && none.checked) continue;
+      var move = settingMove(form, el);
+      if (move) out.push(move);
+      if (el.type === "checkbox" ? el.checked : String(el.value).trim() !== "") held.push(settingSaid(el, false) || "written");
+    }
+    for (var k in radios) if (radios[k].was !== radios[k].now) out.push({ label: "", was: radios[k].was ? settingSaid(radios[k].was, true) : "none", now: radios[k].now ? settingSaid(radios[k].now, false) : "none" });
+    return { moves: out, fields: fields, held: held };
+  }
+  // All that a line holds, not only what moved: a line that said the one half would read as if the other were gone. With nothing left in it, what
+  // moved says how it stands now.
+  function newSaid(got) {
+    var words = got.held.slice();
+    for (var i = 0; words.length === 0 && i < got.moves.length; i++) if (got.moves[i].now) words.push(got.moves[i].now);
+    return words.length > 4 ? words.slice(0, 3).join(", ") + " and " + (words.length - 3) + " more" : words.length === 0 ? "none" : words.join(", ");
+  }
+  // Words elsewhere on the page that say what a field of the form holds (issue #1710, New automation's steps): \`data-new-of\` names the
+  // field, \`data-new-say\` is the sentence with % for its value and \`data-new-none\` the one for none; \`data-new-is\` draws its piece only
+  // while the field holds that value, "1" for a box that is ticked.
+  function newSays(form) {
+    var els = document.querySelectorAll("[data-new-of]"), all = form.querySelectorAll("[name]");
+    for (var i = 0; i < els.length; i++) {
+      var key = els[i].getAttribute("data-new-of"), held = "";
+      for (var c = 0; c < all.length; c++) if (all[c].name === key && !all[c].disabled) held = all[c].type === "checkbox" ? (all[c].checked ? "1" : "") : String(all[c].value).trim();
+      if (els[i].hasAttribute("data-new-is")) { els[i].hidden = held !== els[i].getAttribute("data-new-is"); continue; }
+      var words = held.split(/[\\s,]+/);
+      if (key === "labels" || key === "action") held = words.filter(function (w) { return w !== ""; }).join(" or ");
+      var say = els[i].getAttribute("data-new-say");
+      if (say.indexOf("$%") >= 0) { held = held.replace(/^\\$\\s*/, ""); if (!/^[0-9.,]*$/.test(held)) say = say.split("$%").join("%"); }
+      els[i].textContent = held === "" ? els[i].getAttribute("data-new-none") : say.split("%").join(held);
+    }
+  }
+  function settingRefresh(form) {
+    if (form.hasAttribute("data-setting-new")) newSays(form);
+    var lines = inForm(form, "[data-setting]"), said = [];
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i], got = settingMoves(form, line), moves = got.moves, words = [];
+      var name = line.querySelector("[data-setting-name]"), value = line.querySelector("[data-setting-value]"), now = line.querySelector("[data-setting-now]");
+      for (var m = 0; m < moves.length; m++) {
+        var one = moves[m], head = got.fields > 1 && one.label !== "" ? one.label + " " : "";
+        words.push(head + (one.list ? one.list : one.now === null ? "changed" : (one.was === null ? "" : one.was + " to ") + one.now));
+      }
+      if (moves.length > 0) line.setAttribute("data-setting-moved", ""); else line.removeAttribute("data-setting-moved");
+      if (value) value.hidden = moves.length > 0;
+      if (now) {
+        now.hidden = moves.length === 0;
+        // A form that makes something new (\`data-setting-new\`) had no value before, so a line says what it holds now.
+        if (form.hasAttribute("data-setting-new")) now.textContent = moves.length === 0 ? "" : newSaid(got);
+        else now.textContent = moves.length !== 1 ? (moves.length === 0 ? "" : moves.length + " changes") : moves[0].list || (moves[0].now === null ? "changed" : (got.fields > 1 && moves[0].label !== "" ? moves[0].label + " " : "") + moves[0].now + (moves[0].was === null ? "" : ", was " + moves[0].was));
+      }
+      if (words.length > 0) said.push((name ? name.textContent.trim() + ": " : "") + words.join(", ") + ".");
+    }
+    var bar = inForm(form, "[data-setting-bar]")[0];
+    if (!bar) return;
+    bar.hidden = said.length === 0;
+    var count = bar.querySelector("[data-setting-count]"), list = bar.querySelector("[data-setting-words]"), then = bar.querySelector("[data-setting-then]");
+    if (count) count.textContent = said.length === 1 ? "1 change." : said.length + " changes.";
+    if (list) list.textContent = said.slice(0, 4).join(" ") + (said.length > 4 ? " And " + (said.length - 4) + " more." : "");
+    if (then) then.hidden = said.length === 0;
+    // In order with no second model is one model still, so there is nothing to preview yet: the bar says what is missing.
+    var mode = inForm(form, "[data-gets-mode]")[0], preview = bar.querySelector("button[type=submit]");
+    if (!mode || !preview) return;
+    var needs = mode.value === "fallback" && mode.getAttribute("data-gets-was") !== "fallback" && getsLists(form).fallbackModels.now.length === 0;
+    if (needs && list) list.textContent = mode.getAttribute("data-gets-order-needs");
+    if (needs && then) then.hidden = true;
+    if (needs) { preview.disabled = true; preview.setAttribute("data-setting-needs", ""); }
+    else if (preview.hasAttribute("data-setting-needs")) { preview.disabled = false; preview.removeAttribute("data-setting-needs"); }
+  }
+  function settingForm(el) {
+    var form = el ? el.form || closestOf(el, "form") : null;
+    return form && typeof form.hasAttribute === "function" && form.hasAttribute("data-setting-form") ? form : null;
+  }
+  function settingEvent(ev) { var form = settingForm(ev.target); if (form) settingRefresh(form); }
+  document.addEventListener("input", settingEvent);
+  document.addEventListener("change", settingEvent);
+  document.addEventListener("reset", function (ev) { var form = settingForm(ev.target) || (ev.target && typeof ev.target.hasAttribute === "function" && ev.target.hasAttribute("data-setting-form") ? ev.target : null); if (form) later(function () { settingRefresh(form); }, 0); });
+  // ---- which of a page's lines are shown (issue #1710): its chips, and Find a setting ----
+  // Each line says whether the file sets it (\`data-line\`) and the fields it is of (\`data-find\`); its name and value are what it shows. A
+  // panel left with no line is not shown either. What changed in a hidden line is still counted by the bar.
+  var linesTop = typeof document.querySelector === "function" ? document.querySelector("[data-lines-top]") : null, linesShow = "all";
+  function linesDraw() {
+    var box = linesTop.querySelector("input[type=search]"), asked = box ? box.value.trim().toLowerCase() : "";
+    var lines = document.querySelectorAll("[data-line]"), panels = [], shown = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i], panel = closestOf(line, "section[data-panel]"), head = line.querySelector("summary") || line;
+      var hit = (linesShow === "all" || line.getAttribute("data-line") === linesShow) && (asked === "" || (head.textContent + " " + line.getAttribute("data-find")).toLowerCase().indexOf(asked) >= 0);
+      line.hidden = !hit;
+      if (hit) shown++;
+      var at = -1;
+      for (var p = 0; p < panels.length; p++) if (panels[p].el === panel) at = p;
+      if (panel && at < 0) { panels.push({ el: panel, any: false }); at = panels.length - 1; }
+      if (panel && hit) panels[at].any = true;
+    }
+    for (var q = 0; q < panels.length; q++) panels[q].el.hidden = !panels[q].any;
+    var chips = linesTop.querySelectorAll("[data-lines-show]"), none = linesTop.querySelector("[data-lines-none]");
+    for (var c = 0; c < chips.length; c++) {
+      var on = chips[c].getAttribute("data-lines-show") === linesShow;
+      chips[c].setAttribute("aria-pressed", on ? "true" : "false");
+      chips[c].setAttribute("class", on ? "chip chip--on" : "chip");
+    }
+    if (none) none.hidden = shown > 0;
+  }
+  function linesAll() {
+    if (!linesTop) return;
+    var box = linesTop.querySelector("input[type=search]");
+    linesShow = "all";
+    if (box) box.value = "";
+    linesDraw();
+  }
+  if (linesTop) {
+    linesTop.hidden = false;
+    linesTop.addEventListener("click", function (ev) {
+      var chip = ev.target ? closestOf(ev.target, "[data-lines-show]") : null;
+      if (chip) { linesShow = chip.getAttribute("data-lines-show"); linesDraw(); }
+    });
+    linesTop.addEventListener("input", linesDraw);
+    linesDraw();
+  }
+  // Done closes the line, and the keyboard goes on from there.
+  document.addEventListener("click", function (ev) {
+    var done = ev.target ? closestOf(ev.target, "[data-setting-done]") : null, line = done ? closestOf(done, "details") : null;
+    if (!line) return;
+    line.open = false;
+    var head = line.querySelector("summary");
+    if (head && typeof head.focus === "function") head.focus();
+  });
+  (function settingsStart() {
+    var forms = typeof document.querySelectorAll === "function" ? document.querySelectorAll("form[data-setting-form]") : [];
+    for (var f = 0; f < forms.length; f++) {
+      var done = inForm(forms[f], "[data-setting-done]");
+      for (var d = 0; d < done.length; d++) done[d].hidden = false;
+      settingRefresh(forms[f]);
+    }
   })();
   // A group's own link says what a press on its line does: Change to open it, Close to close it.
   document.addEventListener("toggle", function (ev) {
@@ -3247,6 +3468,8 @@ ${FIT_JS}
       var el = els[i];
       if (!el.name || el.disabled || (typeof el.closest === "function" && el.closest("fieldset[disabled]"))) continue;
       if (el.type === "submit" && opener && el !== opener) continue;
+      // Issue #1710: of a form with two ends, what only one of them sends (\`data-for-op\`) goes with that button alone.
+      if (el.getAttribute("data-for-op") !== null && (!opener || el.getAttribute("data-for-op") !== opener.value)) continue;
       // Issue #1359 row 6: a chip of a list (\`data-in-list\`) is sent in one list of the ticked chips' values, empty where none is
       // ticked, so a list emptied is said; a list of a choice not picked (\`data-with\`) is not sent at all.
       if (el.type === "checkbox" && el.getAttribute("data-in-list")) {
@@ -4515,6 +4738,12 @@ ${FIT_JS}
       if (typeof goalForm.requestSubmit === "function") goalForm.requestSubmit(goalForm.querySelector("[data-enter]") || undefined);
     });
   }
+  // A list that narrows its page (issue #1710): each choice holds the address of the page with that choice, one of this console's own.
+  document.addEventListener("change", function (ev) {
+    var pick = ev && ev.target;
+    if (!pick || typeof pick.hasAttribute !== "function" || !pick.hasAttribute("data-goes") || !/^\\/(?![\\/\\\\])/.test(pick.value)) return;
+    location.assign(pick.value);
+  });
   document.addEventListener("change", function (ev) {
     var list = ev && ev.target && typeof ev.target.getAttribute === "function" ? ev.target : null;
     if (!list || list.getAttribute("data-goal-go") !== "project" || list.value === "") return;

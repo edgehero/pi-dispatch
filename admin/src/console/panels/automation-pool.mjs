@@ -11,7 +11,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { mixLine, poolTitleOf } from "../pool-mix.mjs";
-import { automationPickHref, namedParts, reviewOfRow, rowPoolTitle } from "../pool-named.mjs";
+import { automationPickHref, namedParts, reviewOfRow } from "../pool-named.mjs";
 import { automationOf } from "./automation-page.mjs";
 import { canAct, changesOffered, plural } from "./common.mjs";
 import { limitRows, mixes } from "./pool.mjs";
@@ -73,8 +73,8 @@ function forWhom(view, t) {
 
 function ownBody(view, t) {
   if (t.modelPool !== undefined) return forWhom(view, t);
-  if (t.modelSelection === undefined) return html`${say("It has no pool of its own.")}${note(html`Choose Drawn from a pool under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#p-wae-it`}">Runs</a>, and name its models there.`)}`;
-  return html`<p class="pk-mx">${mixLine(namedParts(view, t.modelSelection))}</p>${note(html`Its models and weights are under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#p-wae-it`}">Runs</a>.`)}<p class="pk-l">Share it</p><form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hidden("op", "share")}${hidden("scope", "default")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}<div class="pk-f">${field("Its name", html`<input class="input" name="name" type="text" maxlength="32" placeholder="shop" spellcheck="false">`, { hint: "Lowercase letters, digits, - and _" })}</div>${mixes(view, namedParts(view, t.modelSelection)) && dollarsIn(t.maxCostUsd) === "" && !isNoLimit(t.maxCostUsd) ? limitRows(view, [{ index: view.query.index, name: nameOf(view, t), part: "work", limited: false }]) : null}<div class="tk__acts">${preview("Share it")}</div></form>${note(`${nameOf(view, t)} draws from it by its name from now on, and others can pick it.`)}`;
+  if (t.modelSelection === undefined) return html`${say("It has no pool of its own.")}${note(html`Choose A pool of its own under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#wae-draws`}">Draws from</a>, and name its models there.`)}`;
+  return html`<p class="pk-mx">${mixLine(namedParts(view, t.modelSelection))}</p>${note(html`Its models and weights are under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#wae-draws`}">Draws from</a>.`)}<p class="pk-l">Share it</p><form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hidden("op", "share")}${hidden("scope", "default")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}<div class="pk-f">${field("Its name", html`<input class="input" name="name" type="text" maxlength="32" placeholder="shop" spellcheck="false">`, { hint: "Lowercase letters, digits, - and _" })}</div>${mixes(view, namedParts(view, t.modelSelection)) && dollarsIn(t.maxCostUsd) === "" && !isNoLimit(t.maxCostUsd) ? limitRows(view, [{ index: view.query.index, name: nameOf(view, t), part: "work", limited: false }]) : null}<div class="tk__acts">${preview("Share it")}</div></form>${note(`${nameOf(view, t)} draws from it by its name from now on, and others can pick it.`)}`;
 }
 
 function roleBody(view, t) {
@@ -87,22 +87,25 @@ function roleBody(view, t) {
 /** `p-wae-pool`: where its model comes from. */
 export function automationPool(view) {
   const t = automationOf(view);
-  if (!offered(view, t)) return null;
+  // Drawn while somebody chooses (Use another pool, or a pool's own page that offers it): the line Draws from has what it is now.
+  if (!offered(view, t) || (view.query?.pick === undefined && view.query?.pool === undefined && t.modelPool?.missing !== true)) return null;
   const now = pickOf(t), pick = PICKS.some(([key]) => key === view.query?.pick) ? view.query.pick : view.query?.pool !== undefined ? "shared" : now;
   const seg = ui.seg(PICKS.map(([key, label]) => ({ label, href: automationPickHref(view.query.index, key), on: key === pick })), { label: "Where its model comes from" });
   const body = view.data?.models?.state === "unreadable" ? say("The pools and roles could not be read now, so none is offered here. Reload the page.", "attention")
     : pick === "shared" ? html`${sharedBody(view, t)}${now === "shared" && t.modelPool.missing !== true ? forWhom(view, t) : null}` : pick === "own" ? ownBody(view, t) : pick === "role" ? roleBody(view, t)
-      : note(html`${now === "one" ? "Its model is" : "Choose its one model"} under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#p-wae-it`}">Runs</a>.`);
+      : note(html`${now === "one" ? "Its model is" : "Choose its one model"} under <a class="link" href="${`${hrefOf("trigger-edit", { index: view.query.index })}#wae-draws`}">Draws from</a>.`);
   return card("Its model", html`${seg}${body}`, { sub: nameOf(view, t) });
 }
 
-/** `p-wae-steps`: the pool of the work, one for its review, and what a repair goes on with. Only where it has a review. */
-export function automationSteps(view) {
+/** The pool its review draws from, on the review's line of the Edit tab: a form of its own, since it is another action's. */
+export function reviewPoolBody(view) {
   const t = automationOf(view), review = reviewOfRow(t);
   if (!offered(view, t) || review === null) return null;
-  const m = view.data?.models ?? {}, pools = poolsFor(view, t), work = rowPoolTitle(t);
+  const m = view.data?.models ?? {}, pools = poolsFor(view, t);
   const held = typeof review.pool === "string" ? review.pool : "", names = [...new Set([...pools.map((p) => p.name), ...(held === "" ? [] : [held])])];
+  if (names.length === 0) return note("It draws from what the work draws from.");
   const cap = dollarsIn(review.maxCostUsd), chosen = pools.find((p) => p.name === held);
-  const pickPool = names.length === 0 ? html`<span class="wt-n">the pool of the work</span>` : html`<select class="wf-box wf-box--sm" name="name" data-type="json" aria-label="Pool for its review"><option value="null"${held === "" ? html` selected` : null}>As the work does</option>${names.map((name) => html`<option value="${JSON.stringify(name)}"${name === held ? html` selected` : null}>${poolTitleOf(name)}</option>`)}</select>`;
-  return card("Several pools in one automation", html`<form class="act" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hidden("op", "use")}${hidden("part", "review")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}<ul class="setl"><li class="setr"><span><b>The work</b><small>${t.flow ?? "its skill"}</small></span><span class="wt-n">${work ?? (t.modelSelection !== undefined ? "a pool of its own" : "one model")}</span></li><li class="setr"><span><b>Its review</b><small>a second agent${cap === "" ? "" : `, at most $${cap}`}</small></span>${pickPool}</li>${cap === "" && names.length > 0 ? html`<li class="setr"><span><b>What its review may cost</b><small>on an API key; it has no number of its own</small></span><input class="wf-box wf-box--sm ae-n" type="text" inputmode="decimal" data-pool-limit="${view.query.index}:review" aria-label="Most its review may cost, in dollars" placeholder="$"></li>` : null}<li class="setr"><span><b>A repair</b><small>goes on in the run it repairs</small></span><span class="wt-n">the model it drew</span></li></ul>${names.length === 0 ? null : html`<div class="tk__acts">${preview()}${chosen === undefined ? null : ui.btn({ label: `Open ${poolTitleOf(chosen.name)}`, href: poolHref(chosen), kind: ["sm", "ghost"], icon: "layers" })}</div>`}</form>${chosen === undefined ? null : mixLine(partsOf(m, chosen))}${note("Without a pool of its own, a review runs on what the work runs on.")}`, { sub: nameOf(view, t) });
+  const pick = html`<select class="select" name="name" data-type="json" aria-label="Pool for its review"><option value="null"${held === "" ? html` selected` : null}>As the work does</option>${names.map((name) => html`<option value="${JSON.stringify(name)}"${name === held ? html` selected` : null}>${poolTitleOf(name)}</option>`)}</select>`;
+  const most = cap !== "" ? null : field("What a review may cost, on an API key", html`<input class="input" type="text" inputmode="decimal" data-pool-limit="${view.query.index}:review" aria-label="Most its review may cost, in dollars" placeholder="$">`, { hint: "It has no number of its own yet." });
+  return html`<div data-slot-here><form class="act wae-own" data-action="model-pool-edit" data-structured="pool" autocomplete="off">${hidden("op", "use")}${hidden("part", "review")}${hidden("index", String(view.query.index), "int")}${hidden("pageDigest", digestOf(view))}${field("It draws from", pick)}${most}<div class="tk__acts">${preview("Preview")}${chosen === undefined ? null : ui.btn({ label: "Open its pool", href: poolHref(chosen), kind: ["sm", "ghost"], icon: "layers" })}</div></form></div>${chosen === undefined ? null : mixLine(partsOf(m, chosen))}`;
 }

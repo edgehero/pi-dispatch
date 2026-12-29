@@ -1,5 +1,5 @@
 /**
- * What an automation's jobs get, on each machine (issue #1359, the WorkAutomationHistory card's `p-wah-gets`): one row per kind
+ * What an automation's jobs get, on each machine (issue #1359, an automation's History, `p-wahc-gets`): one row per kind
  * (pi and the image, the model, the skill, extensions, MCP servers, tools, secrets, its sandbox), what the triggers file says, each
  * machine's own answer with its mark, and what its newest run that kept a record had. The line above the table says whether a
  * machine would refuse its jobs, whether one differs, or that they are the same.
@@ -37,7 +37,7 @@ export const MACHINES_WORDS = Object.freeze({
   repositoryDecides: "the repository decides",
   sameOn: "The same on",
   kinds: "kinds",
-  // The marks, as the card's table of them says each (`p-wah-gets-states`).
+  // The marks, as the card's table of them says each (the WorkAutomationHistory card).
   marks: Object.freeze({
     same: "as the machine beside it",
     only: "this machine alone has it, so a job gets it here and nowhere else",

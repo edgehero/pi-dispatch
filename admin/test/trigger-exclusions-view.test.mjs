@@ -22,6 +22,7 @@ import { recordThroughPipeline } from "./helpers/loaded-pipeline.mjs";
 import { LOADED_SAMPLES as S, loadedField, loadedRecord, source } from "./helpers/loaded-samples.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { makeSandboxService } from "../src/sandbox-data.mjs";
+import { editOf } from "./helpers/edit-lines.mjs";
 import { sandboxFixture } from "./helpers/sandbox-goldens.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -37,7 +38,7 @@ const panelOf = (page, id) => {
 };
 const textOf = (markup) => markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const withRun = (over) => ({ ...GETS_ENTRY, run: { ...GETS_ENTRY.run, ...over } });
-const card = async (over = {}, options = {}) => panelOf(await triggerGetsPage({ entry: withRun(over), ...options }), "p-wae-it");
+const card = async (over = {}, options = {}) => editOf(await triggerGetsPage({ entry: withRun(over), ...options }));
 const PI_LINT = Object.freeze({ name: "pi-lint", version: "1.4.2" });
 const GUARD = Object.freeze({ name: "git-guard.ts", kind: "file" });
 
@@ -136,7 +137,7 @@ test("under the file's false a package has no switch of its own, an overlay entr
   const off = await card({ packages: false, excludeExtensions: ["pi-lint"] });
   // Issue #1359: the Edit tab's Its jobs get draws each as a switch; a box by its value, whatever the order of its words.
   const boxOf = (markup, value) => new RegExp(`<input [^>]*data-gets-list="excludeExtensions" data-gets-value="${value}"[^>]*>`).exec(markup)?.[0] ?? null;
-  assert.match(boxOf(off, "pi-lint") ?? "", /^<input type="checkbox" disabled /, "named and moot: its box stays, disabled and off, with no mark the script enables");
+  assert.match(boxOf(off, "pi-lint") ?? "", /^<input type="checkbox" form="wae-edit" disabled aria-label/, "named and moot: its box stays, disabled and off, with no mark the script enables");
   assert.ok(!/ checked/.test(boxOf(off, "pi-lint")));
   assert.ok(!off.includes('data-gets-value="pi-test-runner"'), "not named and moot: nothing to send, and no switch");
   assert.match(boxOf(off, "git-guard") ?? "", / checked/, "the overlay is another switch");
@@ -165,9 +166,9 @@ const REFUSED_FILES = [
 const REFUSED = "The triggers file does not load; run pi-dispatch doctor for the reason.";
 /**
  * Issue #1359 row 4: what the page says of the file, which Before you change it said beside the card: History's runs say what is
- * wrong with it (`p-wah-runs`), and the card, on the Edit tab, says whose rows they are (`W.fileSays`, `W.fileRefused`).
+ * wrong with it (`p-wahc-runs`), and the card, on the Edit tab, says whose rows they are (`W.fileSays`, `W.fileRefused`).
  */
-const fileLine = async (options) => textOf(panelOf(await triggerGetsPage({ ...options, page: "trigger-history" }), "p-wah-runs"));
+const fileLine = async (options) => textOf(panelOf(await triggerGetsPage({ ...options, page: "trigger-history" }), "p-wahc-runs"));
 
 test("the card asks of its one read, so a file the worker refuses says so with the rest of the page unread, and a good file adds no key anywhere", () => {
   const [[, refused]] = REFUSED_FILES;
@@ -187,7 +188,7 @@ const ISSUE = Object.freeze({ kind: "local", mode: "issue", issue: { kind: "gith
 const GOT = ["pi-lint", "git-guard", "linear", "Staged packages", "the same", "the only", "Open Updates", "Doctor’s answer", "as a job of trigger"];
 
 test("a row the file did not give back draws no switch", async () => {
-  const gone = panelOf(await triggerGetsPage({ deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }), "p-wae-it");
+  const gone = editOf(await triggerGetsPage({ deps: { fs: { readFileSync: () => { throw new Error("gone"); } } } }));
   assert.doesNotMatch(gone, /data-gets-list/);
 });
 
@@ -226,7 +227,7 @@ test("what the file would refuse is shown and not switched, and one name has one
   assert.deepEqual(second.chips.map((chip) => [chip.name, chip.switched]), [["shared_tool", false]]);
   // Drawn so: a box only where one is switched, for an operator's form.
   return triggerGetsPage({ records: [record] }).then((page) => {
-    const panel = panelOf(page, "p-wae-it");
+    const panel = editOf(page);
     assert.ok(panel.includes('data-gets-list="excludeExtensionTools" data-gets-value="shared_tool"'));
     assert.equal(panel.split('data-gets-list="excludeExtensionTools" data-gets-value="shared_tool"').length, 2, "one box for one name");
     assert.ok(!panel.includes('data-gets-list="excludeExtensionTools" data-gets-value="read"'));
@@ -273,9 +274,10 @@ async function form(over = {}, options = {}) {
   const service = createTriggerEnvironmentActions({ paths, env: { PI_PROVIDER: "anthropic", PI_MODEL: "claude-sonnet-5-5", PI_EGRESS: "0" }, now: () => NOW, deploymentDir: dir, readHosts: async () => ({ hosts: ["build3", "mini1", "mini2"].map((name) => ({ name, triggersVersion: "2", jobDataVersion: "3" })) }), readHostLoads: async () => getsHostLoads(), readRunRecords: async () => [S.everything()] });
   const w = runConsoleScript(CONSOLE_SCRIPT, await triggerGetsPage({ entry, ...options }));
   const element = w.document.querySelector('form[data-action="trigger-environment-edit"]');
+  const main = w.document.getElementById("main"); // its fields stand in the lines, outside the form that sends them
   const operator = { surface: "console", role: "operator", name: "ops" };
   const toggle = (selector, checked) => {
-    const box = element.querySelector(selector);
+    const box = main.querySelector(selector);
     assert.ok(box, selector);
     box.checked = checked;
     box.dispatchEvent(new Event("change", { bubbles: true }));
@@ -283,10 +285,10 @@ async function form(over = {}, options = {}) {
   };
   const send = () => { w.submit(element); return w.fetch.calls.at(-1).body; };
   const read = () => nodeFs.readFileSync(paths.triggersPath, "utf8");
-  return { w, form: element, toggle, send, read, service, operator };
+  return { w, main, form: element, toggle, send, read, service, operator };
 }
-const barOf = (f) => f.form.querySelector("[data-gets-bar]");
-const barWords = (f) => [barOf(f).querySelector("[data-gets-count]").textContent, barOf(f).querySelector("[data-gets-words]").textContent];
+const barOf = (f) => f.form.querySelector("[data-setting-bar]");
+const barWords = (f) => [barOf(f).querySelector("[data-setting-count]").textContent, barOf(f).querySelector("[data-setting-words]").textContent];
 
 test("a switch off sends the name, the bar says it, Preview judges it, Confirm writes it and Undo puts the bytes back", async () => {
   const f = await form();
@@ -294,7 +296,7 @@ test("a switch off sends the name, the bar says it, Preview judges it, Confirm w
   assert.equal(barOf(f).hidden, true);
   f.toggle('[data-gets-list="excludeExtensions"][data-gets-value="pi-lint"]', false);
   assert.equal(barOf(f).hidden, false);
-  assert.deepEqual(barWords(f), ["1 change, not written yet:", "pi-lint left out."]);
+  assert.deepEqual(barWords(f), ["1 change.", "Extensions: pi-lint left out."]);
   const body = f.send();
   assert.deepEqual(Object.keys(body).sort(), ["excludeExtensions", "index", "pageDigest"], "only what moved");
   assert.deepEqual(body.excludeExtensions, ["pi-lint"]);
@@ -312,7 +314,7 @@ test("a chip off the same way, and a chip for each list goes to its own key", as
   const f = await form();
   f.toggle('[data-gets-list="excludeExtensionTools"][data-gets-value="lint_file"]', false);
   f.toggle('[data-gets-list="excludeTools"][data-gets-value="bash"]', false);
-  assert.deepEqual(barWords(f), ["2 changes, not written yet:", "bash off, lint_file off."]);
+  assert.deepEqual(barWords(f), ["1 change.", "Tools: bash off, lint_file off."]);
   const body = f.send();
   assert.deepEqual(body.excludeExtensionTools, ["lint_file"]);
   assert.deepEqual(body.excludeTools, ["bash"]);
@@ -323,7 +325,7 @@ test("a chip off the same way, and a chip for each list goes to its own key", as
 
 test("turning the last one back on removes the key, a name left in the list keeps its spelling, and one no host shows can be turned back on", async () => {
   const f = await form({ excludeExtensions: ["ghost", "git-guard"], excludeExtensionTools: ["gone_tool"] });
-  assert.equal(f.form.querySelector('[data-gets-value="ghost"]').checked, false);
+  assert.equal(f.main.querySelector('[data-gets-value="ghost"]').checked, false);
   f.toggle('[data-gets-value="ghost"]', true);
   assert.deepEqual(f.send().excludeExtensions, ["git-guard"], "the other name stays, and an unsent list is not sent");
   assert.equal(f.send().excludeExtensionTools, undefined);
@@ -359,11 +361,11 @@ test("a moot package's name stays in the list an edit of the rest sends, and the
 test("any move of a new control closes an open preview, Discard clears the bar and the mark, and a stale page is refused", async () => {
   const f = await form();
   const box = f.toggle('[data-gets-list="excludeExtensions"][data-gets-value="pi-lint"]', false);
-  // Issue #1359: the part it stands in says Changed while a control in it differs from how the page drew it.
-  const mark = box.closest("[data-gets-part]").querySelector("[data-gets-changed]");
-  assert.equal(mark.hidden, false);
+  // Issue #1359: the line it stands in says so while a control in it differs from how the page drew it.
+  const line = box.closest("[data-setting]"), now = line.querySelector("[data-setting-now]");
+  assert.deepEqual([line.hasAttribute("data-setting-moved"), now.hidden, now.textContent], [true, false, "pi-lint left out"]);
   f.toggle('[data-gets-list="excludeExtensions"][data-gets-value="pi-lint"]', true);
-  assert.equal(mark.hidden, true);
+  assert.deepEqual([line.hasAttribute("data-setting-moved"), now.hidden], [false, true]);
   assert.equal(barOf(f).hidden, true, "back as drawn");
   f.toggle('[data-gets-list="excludeExtensions"][data-gets-value="pi-lint"]', false);
   const body = f.send();

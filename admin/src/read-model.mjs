@@ -226,6 +226,7 @@ import { BUNDLE_SKIPPED_TEXT, LIVE_SKIPPED_TEXT, STEER_SKIPPED_TEXT } from "@edg
 // import-free leaf), else null. The one door: no reader here hands out a record's reason another way.
 import { erroredReadWords, OUTCOME_KEYS, OUTCOME_WORDS, outcomeKey, outcomeWord, recordReason, rowNumber, SWITCH_READ_UNKNOWN } from "./words.mjs";
 import { outcomeNote } from "./loaded-words.mjs";
+import { noLimitFacts } from "./no-limit-words.mjs";
 
 // Re-exported so the command layer reaches the key contract through the admin's single worker-coupling
 // funnel, never re-deriving the five known keys.
@@ -4298,14 +4299,23 @@ export function readModelsEnv({ env = {}, deploymentDir, platform = process.plat
   return read.unreadable || read.untrusted || read.hazardSkipped.length > 0 || read.unread.length > 0 ? null : read.env;
 }
 
+/** What `noLimitFacts` and the turns of a run read from the service's environment. */
+const LIMIT_ENV_KEYS = Object.freeze(["PI_MAX_TURNS", "PI_MAX_COST_USD", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", "PI_DAILY_CAP", "PI_DAILY_TOKEN_CAP", "PI_DAILY_COST_USD"]);
 /** Editor hints are advisory reads, never authorization, and carry no secret values or prompt text. */
 export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDir = null, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs, folderSkillsFn = readFolderSkills, overlaySkillsFn = readOverlaySkills, stagedSkillsFn = readStagedSkillsList } = {}) {
   const settings = readSettingsView({ settingsFile: paths.settingsFile, fs });
   const overlay = settings.overlay ?? {};
   // These are display facts only. In particular, this never resolves PI_BACKENDS or paid-start grants from .env.
   // Credentials are read only to decide endpoint presence and are projected to forge names before leaving here.
-  const metadata = deploymentDir === null ? null : deploymentServiceEnv({ env, dir: deploymentDir, keys: ["WEBHOOK_SECRET", "GITHUB_INGEST", "GITHUB_AUTH_SOURCE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_WEBHOOK_SECRET", "AZURE_WEBHOOK_SECRET", "PI_MODEL", "PI_PROVIDER", "PI_MAX_TURNS", "PI_RUN_PROGRESS", "PI_JOB_IMAGE", "PI_ALLOWED_MODELS", "PI_MAX_COST_USD", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES"], platform, fs, uid });
+  const metadata = deploymentDir === null ? null : deploymentServiceEnv({ env, dir: deploymentDir, keys: ["WEBHOOK_SECRET", "GITHUB_INGEST", "GITHUB_AUTH_SOURCE", "GITLAB_WEBHOOK_SECRET", "FORGEJO_WEBHOOK_SECRET", "AZURE_WEBHOOK_SECRET", "PI_MODEL", "PI_PROVIDER", "PI_MAX_TURNS", "PI_RUN_PROGRESS", "PI_JOB_IMAGE", "PI_ALLOWED_MODELS", "PI_MAX_COST_USD", "PI_JOB_IDLE_MINUTES", "PI_JOB_STALL_MINUTES", "PI_JOB_MAX_MINUTES", "PI_DAILY_CAP", "PI_DAILY_TOKEN_CAP", "PI_DAILY_COST_USD"], platform, fs, uid });
   const hints = metadata?.env ?? env;
+  // Issue #1710: the limits every run has here, whoever starts it. Left out where the settings or the .env were not read whole: a page then says
+  // they are not known, and never that there is none. So too where this shell and the file set one of them differently: the service runs the file's.
+  const envWhole = metadata === null || !(metadata.unreadable || metadata.untrusted || metadata.hazardSkipped.length > 0 || metadata.unread.length > 0 || metadata.disagreements.some(({ key }) => LIMIT_ENV_KEYS.includes(key)));
+  // A PI_MAX_TURNS that is no number keeps the worker from starting, so 30 is not what a run gets.
+  let turnsSaid = overlay.maxTurns !== undefined;
+  if (!turnsSaid) try { maxTurnsFrom(hints); turnsSaid = true; } catch { /* Said as not known. */ }
+  const limits = envWhole && turnsSaid && !settings.invalid && !settings.unreadable ? noLimitFacts(hints, overlay) : undefined;
   let backends = [];
   let venueProblem = null;
   try { backends = parseBackendList(env.PI_BACKENDS).map((name) => ({ name, serves: servesOf(name) })); } catch { venueProblem = "The deployment's blessed venues do not load."; }
@@ -4356,6 +4366,7 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
     defaults: { flow: "required by the trigger", kind: "selected by the trigger kind", folder: "required for cron", task: "required for cron", repository: "forge routing", backend: backends[0]?.name ?? null, provider, model, image, models: models ?? "unrestricted", maxCostUsd: overlay.maxCostUsd ?? hints.PI_MAX_COST_USD ?? "no per-job dollar cap", packages: true, github: false, replicas: 1, resume: false, awaitInput: false, secrets: "none", secretFiles: "none", secretsProfile: "none", secretBundle: "project default", waitFor: "none", skillsDir: "none", instructions: "none", mayMerge: false, privateEndpoints: "none", locks: "none", command: "none", portfolio: false, fallbackModels: "none", auxiliaryModels: "none", modelSelection: "fixed or ordered fallback", excludeTools: "none", excludeExtensions: "none", excludeExtensionTools: "none", mcp: "none unless named by the trigger", memory: "its project's", cpus: "its project's", gates: "none", gateTimeout: "no trigger expiry override", gateBudgetRaiseUsd: "none", maxTurns: overlay.maxTurns ?? (isNoLimit(hints.PI_MAX_TURNS?.trim?.()) ? NO_LIMIT : parseNonNegInt(hints.PI_MAX_TURNS, DEFAULT_MAX_TURNS)), progress: false, statusComment: false, recover: false, steer: false,
       // Issue #888: the deployment's job limits, as its service env says them (the worker's own defaults when unset).
       idleTimeoutMinutes: parseNonNegInt(hints.PI_JOB_IDLE_MINUTES, JOB_IDLE_MINUTES_DEFAULT), stallTimeoutMinutes: parseNonNegInt(hints.PI_JOB_STALL_MINUTES, JOB_STALL_MINUTES_DEFAULT), maxMinutes: hints.PI_JOB_MAX_MINUTES ? parseNonNegInt(hints.PI_JOB_MAX_MINUTES, null) : "none" },
+    ...(limits === undefined ? {} : { limits }),
     ...readTriggerEgress({ deploymentDir, env, fs }),
     backends, venueProblem, forges, githubRestart, settingsProblem: settings.invalid ?? null, progressAvailable: hints.PI_RUN_PROGRESS !== "0", forgeProblem: metadata && (metadata.unreadable || metadata.untrusted || metadata.hazardSkipped.length || metadata.unread.length) ? "The deployment metadata could not be read completely; configured webhook endpoints may be missing." : ingestProblem,
     flows: tiers.flatMap((t) => (t.skills ?? []).filter((s) => !s.isSub).map((s) => ({ name: s.name, tier: t.tier }))),
@@ -4931,6 +4942,8 @@ function displayByKind(entry) {
     ...(loginsAskedOf({ loginsAsked: run.logins }) && { logins: { ...loginsAskedOf({ loginsAsked: run.logins }) } }),
     // Issue #1606: whether it is marked for the credit its login's plan includes.
     ...(run.planCredit === true && { planCredit: true }),
+    // Issue #1008: whether its jobs start while their plan is at its reserve.
+    ...(run.quotaReserve === true && { quotaReserve: true }),
     ...(Array.isArray(run.egress?.allow) && run.egress.allow.length > 0 && { egress: { allow: run.egress.allow.length } }),
     // Expose the possible names, never the private repository map.
     ...repositoryLockDisplay(entry),
@@ -7917,6 +7930,10 @@ export function createFleetReader(
           // Issue #1309: and the trigger it goes back for, so that turning those off can say that this one goes on.
           const madeBy = j?.data?.trigger?.matched?.index;
           if (followUp !== null) row.followUp = { ...followUp, ...(Number.isSafeInteger(madeBy) && madeBy >= 0 ? { triggerIndex: madeBy } : {}) };
+          // Issue #1710: the row that queued it and that row's type, as its run record will say them (`triggerIndex`, `triggerType`), so an
+          // automation's page can show what it has at work before a record exists. A number and a closed word.
+          const byType = j?.data?.trigger?.matched?.type;
+          if (Number.isSafeInteger(madeBy) && madeBy >= 0 && typeof byType === "string" && /^[a-z_]{1,32}$/.test(byType)) Object.assign(row, { triggerIndex: madeBy, triggerType: byType });
           if (j?.data?.steer === true && row.jobId !== null) steerRows.push({ row, runId: runIdOf(j) });
           const runId = row.jobId === null ? null : runIdOf(j);
           runIds.push(typeof runId === "string" ? runId : runId === null || runId === undefined ? null : String(runId));

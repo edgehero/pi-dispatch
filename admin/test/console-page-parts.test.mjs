@@ -12,7 +12,8 @@ import { countNeeds } from "../src/console/pages.mjs";
 import { jobsFailed, jobsHeld } from "../src/console/panels/jobs.mjs";
 import { overviewYou } from "../src/console/panels/project-overview.mjs";
 import { projectsList } from "../src/console/panels/projects.mjs";
-import { automationsList } from "../src/console/panels/automation.mjs";
+import { automationsOf } from "../src/console/panels/automation.mjs";
+import { lookLines } from "../src/console/panels/automations-calm.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { shellHtml } from "../src/console/shell.mjs";
 import { NEEDS_NOW, raisedSnapshot } from "./helpers/needs-goldens.mjs";
@@ -84,10 +85,12 @@ test("today's lists mark a row by what waits for a person, for an operator, a vi
     const rule = (index, over = {}) => ({ index, group: "github", trigger: { type: "comment", index }, stats: {}, lastRun: null, nextFire: null, chips: [], unknown: [], ...over });
     const last = (jobId) => ({ lastRun: { jobId, outcome: "completed", endedAt: new Date(NOW).toISOString() } });
     const rows = [rule(0, last("gh-ask")), rule(1, last("gh-raise")), rule(2, last("gh-done")), rule(3, { nextFire: { at: NOW + 1, health: "on-time", problem: "Two hosts disagree." } }), rule(4, { nextFire: { at: NOW + 1, health: "stalled", problem: null } }), rule(5, { nextFire: { at: NOW + 1, health: "on-time", problem: null } })];
-    // Issue #1359: on the Automations list, each rule by its row's link, whatever place its mark gives it in its group.
-    const drawn = String(automationsList({ ...view, page: "automation", data: { ...view.data, triggerList: { rows, groups: [], problems: [], now: NOW } } }));
-    const marked = Object.fromEntries([...drawn.matchAll(/<li class="wf-auto[^"]*" data-slot-here>\s*<span class="mk(?: mk--([a-z]+))?"[^]*?href="\/automation\/triggers\/(\d+)"/g)].map((m) => [Number(m[2]) - 1, m[1] ?? null]));
-    assert.deepEqual(marked, { 0: "ask", 1: "decide", 2: null, 3: "fix", 4: "fix", 5: null }, role);
+    // Issue #1710: Automations says it on top, a line a rule that waits for a person or did not start on time, and none for the rest.
+    const page = { ...view, page: "automation", data: { ...view.data, snapshot: { ...WAITS, triggers: { triggers: rows.map((r) => r.trigger) } }, triggerList: { rows, groups: [], problems: [], now: NOW } } };
+    // Each line begins with its rule's name, the longest first where one name begins another's.
+    const named = automationsOf(page).rows.toSorted((a, b) => b.name.length - a.name.length);
+    const marked = Object.fromEntries(lookLines(page).map((l) => [named.find((r) => String(l.title).startsWith(r.name)).index, /mk--([a-z]+)/.exec(String(l.mark))[1]]));
+    assert.deepEqual(marked, { 0: "ask", 1: "decide", 3: "fix", 4: "fix" }, role);
   }
 });
 
@@ -143,7 +146,8 @@ test("a To do has the mark of what only a person can do, wherever it stands, and
 test("a mark names its reader only to one who can act on it: a viewer and an agent read a person (#1325)", () => {
   const row = (index, jobId) => ({ index, group: "github", trigger: { type: "comment", index }, stats: {}, lastRun: { jobId, outcome: "completed", endedAt: new Date(NOW).toISOString() }, nextFire: null, chips: [], unknown: [] });
   const rows = [row(0, "gh-ask"), row(1, "gh-raise"), row(2, "gh-old")];
-  const said = (role) => [...new Set([...String(automationsList({ role, now: NOW, page: "automation", query: {}, data: { snapshot: WAITS, now: NOW, parkedCount: KEPT, triggerList: { rows, groups: [], problems: [], now: NOW } } })).matchAll(/class="mk mk--[^>]*aria-label="([^"]+)" title="([^"]+)"/g)].flatMap((m) => [m[1], m[2]]))].sort();
+  const page = (role) => ({ role, now: NOW, page: "automation", query: {}, data: { snapshot: { ...WAITS, triggers: { triggers: rows.map((r) => r.trigger) } }, now: NOW, parkedCount: KEPT, triggerList: { rows, groups: [], problems: [], now: NOW } } });
+  const said = (role) => [...new Set(lookLines(page(role)).flatMap((l) => [...String(l.mark).matchAll(/class="mk mk--[^>]*aria-label="([^"]+)" title="([^"]+)"/g)].flatMap((m) => [m[1], m[2]])))].sort();
   assert.deepEqual(said("operator"), ["Asks you", "Needs a fix", "Yours to decide"]);
   for (const role of ["viewer", "agent"]) assert.deepEqual(said(role), ["A person&#39;s to decide", "Asks a person", "Needs a fix"], role);
   // Over every page drawn for a viewer.
@@ -423,8 +427,8 @@ test("over every golden: no row of a list shows three chips, no card's line is l
  * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows", "p-wah-runs"],
-  li: ["p-wecc-never", "p-wfc-state", "p-wau-never", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed", "p-wa1-branch"],
+  tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows"],
+  li: ["p-wecc-never", "p-wfc-state", "p-wac-look", "p-who-now", "p-who-probes", "p-who-week", "p-whs-requests", "p-wm2-plans", "p-wrs2-messages", "p-wse-notify", "p-wup-after", "p-wv-proposed"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;
 const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<\/main>|$)/g)];

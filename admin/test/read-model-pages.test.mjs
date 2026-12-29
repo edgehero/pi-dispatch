@@ -733,7 +733,9 @@ test("createFleetReader: a run of a task pi-dispatch keeps itself names the task
   const logsDir = tempDir("pd-1358-fleet-");
   try {
     const data = { kind: "local", folder: "/srv/SECRET", flow: "tidy" };
-    const lists = { "pi-jobs": [{ id: "run-enqueue-1", processedOn: TASKS_NOW - 3 * MIN, data }], [WORKING.queue]: [{ id: WORKING.jobId, processedOn: WORKING.startedAt, data: { ...data, folderTask: { item: WORKING.target, n: 1 } } }] };
+    // Issue #1710: a job that a row of the triggers file queued names that row and its type; one whose type is no closed word names neither.
+    const matched = (id, trigger) => ({ id, processedOn: TASKS_NOW - 3 * MIN, data: { ...data, trigger: { text: "SECRET words", matched: trigger } } });
+    const lists = { "pi-jobs": [{ id: "run-enqueue-1", processedOn: TASKS_NOW - 3 * MIN, data }, matched("gh-row", { index: 3, type: "label" }), matched("gh-odd", { index: 3, type: "SECRET!" }), matched("gh-less", { index: -1, type: "label" })], [WORKING.queue]: [{ id: WORKING.jobId, processedOn: WORKING.startedAt, data: { ...data, folderTask: { item: WORKING.target, n: 1 } } }] };
     const mk = (_c, opts) => ({
       name: opts?.name ?? "pi-jobs", async isPaused() { return false; }, async getJobCounts() { return { waiting: 0, active: 1, paused: 0, delayed: 0, failed: 0 }; }, async getWorkers() { return []; },
       async getJobSchedulers() { return []; }, async getActive() { return lists[opts?.name ?? "pi-jobs"] ?? []; }, async getFailed() { return []; }, async close() {},
@@ -748,6 +750,8 @@ test("createFleetReader: a run of a task pi-dispatch keeps itself names the task
     const snap = await reader.snapshot({ work: "cards" });
     const [inFolder, ofTask] = [snap.active.find((r) => r.jobId === "run-enqueue-1"), snap.active.find((r) => r.jobId === WORKING.jobId)];
     assert.deepEqual(ofTask, { ...WORKING, size: null, progress: null });
+    const row = (id) => { const r = snap.active.find((x) => x.jobId === id); return [r.triggerIndex, r.triggerType]; };
+    assert.deepEqual([row("gh-row"), row("gh-odd"), row("gh-less"), row("run-enqueue-1")], [[3, "label"], [undefined, undefined], [undefined, undefined], [undefined, undefined]]);
     assert.deepEqual([inFolder.kind, inFolder.target, JSON.stringify(snap.active).includes("SECRET")], [undefined, undefined, false]);
     assert.deepEqual([snap.work.lanes.work.count, snap.work.cards.work.map((c) => [c.item, c.jobs]), snap.work.lanes.line.count], [1, [[WORKING.target, [WORKING.jobId]]], 0]);
   } finally {

@@ -29,7 +29,7 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-fleet", golden: "fleet.operator", height: 1000 },
 	{ name: "console-resident", golden: "panels/resident-page.operator", height: 1640 },
 	{ name: "console-residents", golden: "panels/residents-question.operator" },
-	{ name: "console-trigger", golden: "panels/trigger-gets-changed.operator", selector: "#p-wae-jobs" },
+	{ name: "console-trigger", golden: "panels/automation-steady.operator", height: 1320 },
 	{ name: "console-trigger-change", golden: "panels/trigger-gets-preview.operator", selector: "#confirm-slot" },
 	{ name: "console-budget-split", golden: "panels/spend-split-fleet.operator", height: 1000 },
 	{ name: "console-capacity", golden: "insights-capacity.operator", height: 1000 },

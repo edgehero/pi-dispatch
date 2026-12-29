@@ -6,7 +6,7 @@ Cards:
   appears where jobs and automations already are: here, on Jobs, on a run, and in an automation's form.
 - WorkVenues (#1361): System > Fleet > Venues: the four venues compared, which machines allow each, and one in full. It
   keeps the old Fleet matrix and VenueDetail whole.
-- WorkMerging (#1315): an automation's Merging tab: risk classes from the changed paths, the floor, the reviewer, each
+- WorkMerging (#1315): taken over by WorkMergingCalm (#1710), drawn for what is taken from it. An automation's Merging tab: risk classes from the changed paths, the floor, the reviewer, each
   class's shadow record against the bar, and the decisions; Stop all merging. One place for everything a merge grant
   is, so Overview and History only summarise it."""
 from gen_work7 import *

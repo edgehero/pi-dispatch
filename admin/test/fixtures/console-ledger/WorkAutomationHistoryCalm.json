@@ -1,0 +1,515 @@
+{
+  "card": "WorkAutomationHistoryCalm",
+  "pr": 1710,
+  "words": "93381e56395520774e761e4ba1597701525811174ed08e06f3cd4c7dbcdbf68e",
+  "elements": [
+    {
+      "el": "p-wahc-day",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "The last 24 hours"
+      ]
+    },
+    {
+      "el": "p-wahc-runs",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-history.mjs#listedRuns",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "Its runs"
+      ]
+    },
+    {
+      "el": "p-wahc-line",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-history.mjs#otherLines",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "In line"
+      ]
+    },
+    {
+      "el": "p-wahc-gets",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-history.mjs#getsPart",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "What its jobs get"
+      ]
+    },
+    {
+      "el": "p-wahc-rest",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "The rest of it"
+      ]
+    },
+    {
+      "el": "p-wahc-fire",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-line",
+      "source": "admin/src/console/panels/automation-history.mjs#otherLines",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "Start it on an issue"
+      ],
+      "reason": "opens in place, on its own line"
+    },
+    {
+      "el": "p-wahc-all",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-gets",
+      "source": "admin/src/console/panels/automation-history.mjs#getsPart",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "The file says"
+      ],
+      "reason": "every kind, on each machine, opens at the foot of the same card"
+    },
+    {
+      "el": "p-wahc-gstates",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-gets",
+      "source": "admin/src/console/panels/automation-history.mjs#getsPart",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "every staged package",
+        "only here"
+      ],
+      "reason": "a row says its own state"
+    },
+    {
+      "el": "p-wahc-grefused",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-gets",
+      "source": "admin/src/console/panels/automation-history.mjs#getsPart",
+      "golden": [
+        "panels/automation-history-labels-nobody.operator"
+      ],
+      "shows": [
+        "would refuse"
+      ],
+      "reason": "the refusal stands first in the same card"
+    },
+    {
+      "el": "p-wahc-schedule",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history-elsewhere-no-answer.operator",
+        "panels/automation-history-elsewhere.viewer"
+      ],
+      "shows": [
+        "Pattern",
+        "Runs on"
+      ],
+      "reason": "a schedule's line opens in place"
+    },
+    {
+      "el": "p-wahc-firenow",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history-elsewhere-no-answer.operator",
+        "panels/automation-history-elsewhere.viewer"
+      ],
+      "shows": [
+        "Fire now"
+      ],
+      "reason": "opens in place with the schedule"
+    },
+    {
+      "el": "p-wahc-fireconf",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the preview of today, in the look of part 1 (#1706); its words are held by the statement on Fire now"
+    },
+    {
+      "el": "p-wahc-health",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history-elsewhere-no-answer.operator",
+        "panels/automation-history-elsewhere.viewer"
+      ],
+      "shows": [
+        "Health"
+      ],
+      "reason": "the schedule's line says it"
+    },
+    {
+      "el": "p-wahc-other",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-line",
+      "source": "admin/src/console/panels/automation-history.mjs#otherLines",
+      "golden": [
+        "panels/automation-history-one-shot.operator"
+      ],
+      "shows": [
+        "Arm again"
+      ],
+      "reason": "a one-shot and a command stand where the line does"
+    },
+    {
+      "el": "p-wahc-else",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history-elsewhere-no-answer.operator",
+        "panels/automation-history-elsewhere.viewer"
+      ],
+      "shows": [
+        "mini2"
+      ],
+      "reason": "the schedule's line says where its folder is, and how the request went"
+    },
+    {
+      "el": "p-wahc-merge",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "Merging, and its record"
+      ],
+      "reason": "a line that leads to the Merging tab"
+    },
+    {
+      "el": "p-wahc-before",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history.operator",
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "Before you change it"
+      ],
+      "reason": "opens in place, on its own line"
+    },
+    {
+      "el": "p-wahc-delete",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history.operator"
+      ],
+      "shows": [
+        "Delete it"
+      ],
+      "reason": "opens in place, on its own line"
+    },
+    {
+      "el": "p-wahc-delconf",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "the preview of today, in the look of part 1 (#1706); its words are held by the statement on Delete"
+    },
+    {
+      "el": "p-wahc-back",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history.operator"
+      ],
+      "shows": [
+        "href=\"/automation/triggers/new?starts=json\""
+      ],
+      "reason": "stands with Delete, and leads to the pasted lines"
+    },
+    {
+      "el": "p-wahc-viewer",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history.viewer"
+      ],
+      "shows": [
+        "The rest of it"
+      ],
+      "reason": "what a viewer may not do is not drawn"
+    },
+    {
+      "el": "p-wahc-agent",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-runs",
+      "source": "admin/src/console/panels/automation-history.mjs#listedRuns",
+      "golden": [
+        "panels/automation-history-agent.viewer"
+      ],
+      "shows": [
+        "awaiting-approval"
+      ],
+      "reason": "an agent token reads ids, outcomes, times and counts; what it may do and ask for is the action policy's, and the page says none of it"
+    },
+    {
+      "el": "p-wahc-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wahc-runs",
+      "source": "admin/src/console/panels/automation-history.mjs#listedRuns",
+      "golden": [
+        "panels/automation-history-never.operator"
+      ],
+      "shows": [
+        "Its runs"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of"
+    },
+    {
+      "el": "Sent: where its request is",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-rest",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#askLines",
+      "golden": [
+        "panels/automation-history-elsewhere-sent.operator"
+      ],
+      "shows": [
+        "<b>Sent</b>",
+        "waiting for mini2's worker"
+      ],
+      "reason": "the card draws the five as a list; the page draws the one the last request is in, with what came before it. Done is said once its run shows in its runs or among the running jobs"
+    },
+    {
+      "el": "Taken: where its request is",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-rest",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#askLines",
+      "golden": [
+        "panels/automation-history-elsewhere-taken.operator"
+      ],
+      "shows": [
+        "<b>Taken</b>",
+        "mini2 queued it on pi-jobs@mini2"
+      ],
+      "reason": "the card draws the five as a list; the page draws the one the last request is in, with what came before it. Done is said once its run shows in its runs or among the running jobs"
+    },
+    {
+      "el": "Refused: where its request is",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-rest",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#askLines",
+      "golden": [
+        "panels/automation-history-elsewhere-refused.operator"
+      ],
+      "shows": [
+        "<b>Refused</b>",
+        "with mini2's own reason: Its folder on mini2 has uncommitted changes"
+      ],
+      "reason": "the card draws the five as a list; the page draws the one the last request is in, with what came before it. Done is said once its run shows in its runs or among the running jobs"
+    },
+    {
+      "el": "No answer: where its request is",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-rest",
+      "source": "admin/src/console/panels/elsewhere-parts.mjs#askLines",
+      "golden": [
+        "panels/automation-history-elsewhere-no-answer.operator"
+      ],
+      "shows": [
+        "<b>No answer</b>",
+        "mini2 did not take it within 2 minutes; nothing was started"
+      ],
+      "reason": "the card draws the five as a list; the page draws the one the last request is in, with what came before it. Done is said once its run shows in its runs or among the running jobs"
+    },
+    {
+      "el": "Fire now on another machine's schedule, its preview",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/elsewhere-actions.mjs#fireElsewhereLines",
+      "golden": [
+        "panels/automation-history-elsewhere-preview.operator"
+      ],
+      "shows": [
+        "Fire Tidy the site folder once, now",
+        "asked of mini2's worker as a request",
+        "Audited as trigger-fire-elsewhere, with your name",
+        "Run now, up to $2.00"
+      ],
+      "reason": "the card's line on the model it draws is said by the reserve line under the list"
+    },
+    {
+      "el": "Its last runs and the last 24 hours, newest first",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-runs",
+      "source": "admin/src/console/panels/automation-history.mjs#listedRuns",
+      "golden": [
+        "panels/automation-history.operator"
+      ],
+      "shows": "Its runs"
+    },
+    {
+      "el": "In line: what waits and why; Start it on an issue: New task",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-line",
+      "source": "admin/src/console/panels/automation-history.mjs#otherLines",
+      "golden": [
+        "panels/automation-history.operator"
+      ],
+      "shows": "In line"
+    },
+    {
+      "el": "What its jobs get, one line that opens the table, a machine that would refuse said before the fold",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history-refused.operator"
+      ],
+      "shows": "would refuse"
+    },
+    {
+      "el": "Delete at the foot, no Undo, its preview holding every line it deletes",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-history.mjs#deletePart",
+      "golden": [
+        "panels/automation-history-delete.operator"
+      ],
+      "shows": "Cancels the task in line"
+    },
+    {
+      "el": "A schedule's History: its pattern, machine, next fires, health and stalls, and Fire now with Run after",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-rest",
+      "source": "admin/src/console/panels/automation-history.mjs#HISTORY_WORDS",
+      "golden": [
+        "panels/automation-history-schedule.operator"
+      ],
+      "shows": "Then"
+    },
+    {
+      "el": "Who sees what: a viewer without buttons, an agent token ids and counts",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wahc-runs",
+      "source": "admin/src/console/panels/automation-history.mjs#listedRuns",
+      "golden": [
+        "panels/automation-history.viewer"
+      ],
+      "shows": "Its runs"
+    },
+    {
+      "el": "The runs matched to the automation and their spend, the queue",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wa1c-did",
+      "source": "admin/src/read-model.mjs#triggerDetailOf",
+      "golden": [
+        "panels/automation-ran.operator",
+        "panels/automation-ran.viewer"
+      ],
+      "shows": "Paid"
+    },
+    {
+      "el": "Each machine's last doctor run, the loaded record of the newest run",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wahc-gets",
+      "source": "admin/src/trigger-machines-view.mjs#triggerMachinesOf",
+      "golden": [
+        "panels/automation-history.operator"
+      ],
+      "shows": "Its last run"
+    },
+    {
+      "el": "The scheduler and which machine serves the folder",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wmgc-rev",
+      "source": "admin/src/console/panels/automation-merging.mjs#reviewAnswers",
+      "golden": [
+        "panels/automation-merging.operator",
+        "panels/automation-merging.viewer"
+      ],
+      "shows": "Runs on"
+    },
+    {
+      "el": "The requests a worker takes: Start now on another machine's schedule",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wahc-rest",
+      "source": "worker/src/host-elsewhere.mjs#makeCronFire",
+      "golden": [
+        "panels/automation-history-elsewhere-taken.operator"
+      ],
+      "shows": [
+        "mini2 queued it on pi-jobs@mini2"
+      ],
+      "reason": "the host request `cron-fire` (INT-HOST-REQUESTS): that machine's plan over its own file, then the schedule's own job on its queue"
+    },
+    {
+      "el": "Ten fields out of every dispatch tool's reach",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "the WorkAutomation card's agent part draws them on the Edit tab's Every field; History reads no field of an agent's"
+    }
+  ]
+}

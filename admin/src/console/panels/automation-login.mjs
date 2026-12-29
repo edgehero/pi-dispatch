@@ -145,7 +145,7 @@ export function automationLoginPart(view, t, { index, pageDigest, slot }) {
   if (view?.role !== "operator" || runsNoModel(automationOfRow(t))) return null;
   const m = loginsOf(view);
   const chosen = Object.entries(t.logins ?? {});
-  if (m.unread) return chosen.length === 0 && t.planCredit !== true ? null : { says: chosen.length === 0 ? "its included credit" : listed(chosen.map(([, id]) => id)), body: note(W.unread) };
+  if (m.unread) return { login: { names: chosen.map(([, id]) => id), body: note(W.unread) }, credit: t.planCredit === true ? { says: null, body: note(W.unread) } : null };
   const providers = providersOf(m, t);
   const form = (action, fields, extra = null) => html`<form class="act" data-action="${action}" data-slot-to="${slot}" autocomplete="off"><input type="hidden" name="index" value="${String(index)}" data-type="int"><input type="hidden" name="pageDigest" value="${pageDigest}">${extra}${fields}</form>`;
   const credit = creditRow(view, m, t, form);
@@ -156,6 +156,5 @@ export function automationLoginPart(view, t, { index, pageDigest, slot }) {
     return form("login-choose", html`${ui.field({ label, id: at, hint, control: ui.select({ id: at, name: "login", options, value: id, sendsEmpty: true }) })}${lost}<button class="btn btn--sm" type="submit">${ofWhat("Preview", `the login of ${label}`)}</button>`, html`<input type="hidden" name="level" value="automation"><input type="hidden" name="provider" value="${provider}">`);
   };
   const names = chosen.map(([provider, id]) => titleNamed(m, provider, id));
-  const says = [names.length === 0 ? "the same login as everyone" : `runs on ${listed(names)}`, automationCreditLine(view, t)].filter(Boolean).join(", ");
-  return { says, body: html`${providers.length === 0 ? null : html`<div class="lgn-f">${providers.map(pick)}</div>${note(W.wins)}`}${credit}` };
+  return { login: { names, body: providers.length === 0 ? null : html`<div class="lgn-f">${providers.map(pick)}</div>${note(W.wins)}` }, credit: credit === null ? null : { says: automationCreditLine(view, t), body: credit } };
 }

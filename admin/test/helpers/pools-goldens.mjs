@@ -3,7 +3,7 @@
  * over a triggers file with shared pools, so a page here shows what the readers make of a file and never a shape a test made up.
  */
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
-import { GRANT, drawAutomation } from "./automation-page-goldens.mjs";
+import { AUTOMATION_RECORDS, GRANT, drawAutomation } from "./automation-page-goldens.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { renderPage } from "../../src/console/pages.mjs";
@@ -12,6 +12,7 @@ import { collectModelPolicies, comparedPools, modelsForAgent, modelsViewOf } fro
 import { readTriggers } from "../../src/read-model.mjs";
 import { followed } from "./comparison-fixture.mjs";
 import { readerOf } from "./draw-as.mjs";
+import { outcomesOver } from "./outcome-goldens.mjs";
 import { drawEnded, endedRecord } from "./run-ended-goldens.mjs";
 import { inLine, liveFacts } from "./run-live-goldens.mjs";
 import { consoleSubscriptionFixture } from "./subscription-auth-fixture.mjs";
@@ -109,7 +110,20 @@ const unread = (m) => { Object.assign(m, { state: "unreadable", partial: true, c
 const SHARED = Object.freeze({ modelSelection: { strategy: "random", pool: "strong" }, provider: undefined, model: undefined, models: undefined, maxCostUsd: "2.00", maxSubscriptionUsd: "20.00" });
 const REVIEWED = Object.freeze({ ...SHARED, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: "reviewers" } } });
 const longAutomation = drawPoolAutomation({ query: "", file: { pools: { default: { ...POOLS_FILE.default, [LONG]: LONG_POOL } }, run: { ...SHARED, modelSelection: { strategy: "random", pool: LONG }, mergeGrant: { ...GRANT, review: { ...GRANT.review, pool: LONG } } } } });
-const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { run } })(page);
+const edit = (query, run, over = {}, page = "trigger-edit") => drawPoolAutomation({ query, ...over, file: { ...over.file, run } })(page);
+
+/** Fix frontend issues after a month of draws from Strong: what each model merged for it alone (issue #1710), and another automation that draws from the same pool. */
+const RAN = followed([[SONNET, "first", 8], [SONNET, "closed", 1], [SOL, "first", 5], [SOL, "closed", 2], [GEMINI, "first", 2], [GEMINI, "closed", 1], [QWEN, "first", 3], [QWEN, "closed", 1]], { now: NOW, prices: { [SONNET]: 1.1, [SOL]: 0.96, [GEMINI]: 0.84, [QWEN]: 1.87 }, plan: [SONNET, SOL, GEMINI], over: { triggerIndex: 1, flow: "frontend-fix", modelWhy: "random" } });
+const ran = (query = "", over = {}) => edit(query, REVIEWED, { file: { alike: true }, outcomes: outcomesOver({ ...RAN, events: [], now: NOW }), state: { records: [...AUTOMATION_RECORDS, ...RAN.records] }, ...over }, "trigger");
+
+/** Every machine reads the file, so nothing keeps a job of it: the page as it stands on an ordinary day. */
+const upToDate = (s) => { for (const h of s.hostBudgets) Object.assign(h, { triggersVersion: "99", jobDataVersion: "99" }); };
+/** Its first run's request `n` times more, each of a run of its own. */
+const asksMore = (n) => {
+  const ids = Array.from({ length: n }, (_, i) => `gh-7b2${i + 2}`), again = (jobId, i) => ({ jobId, target: `acme/web#${520 + i}` });
+  const records = [...AUTOMATION_RECORDS, ...RAN.records, ...ids.map((id, i) => ({ ...AUTOMATION_RECORDS[0], ...again(id, i) }))];
+  return { records, change: (s) => { upToDate(s); const first = s.parked.find((p) => p.jobId === "gh-7b21"); s.parked = [...s.parked, ...ids.map((id, i) => ({ ...first, ...again(id, i) }))]; } };
+};
 
 /** Models with shared pools, the page of one, and an automation that draws from one (the WorkPools, WorkPool and WorkPoolPick cards). */
 export const POOLS_DRAW = Object.freeze({
@@ -141,14 +155,26 @@ export const POOLS_DRAW = Object.freeze({
   "pool-new.operator": () => drawPools("model-pool", { query: { new: "1" } }),
   "pool-new.viewer": () => drawPools("model-pool", { role: "viewer", query: { new: "1" } }),
   "pool-new-from.operator": () => drawPools("model-pool", { query: { new: "1", from: "light" } }),
-  "automation-pool-shared.operator": () => edit("", REVIEWED),
+  "automation-pool-shared.operator": () => edit("pick=shared", REVIEWED),
+  // The tab itself: its pool stands on top of Its models, and leads to the page where it is changed.
+  "automation-edit-draws.operator": () => edit("", REVIEWED),
   "automation-pool-pick.operator": () => edit("pick=shared&pool=light", {}),
   "automation-pool-role.operator": () => edit("pick=role", {}),
-  "automation-pool-own.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", candidates: [SOL, QWEN] }, models: [SOL, QWEN] }),
+  "automation-pool-own.operator": () => edit("pick=own", { ...SHARED, modelSelection: { strategy: "random", candidates: [SOL, QWEN] }, models: [SOL, QWEN] }),
   "automation-pool-gone.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", pool: "nobody" } }),
   "automation-pool-long.operator": () => longAutomation("trigger-edit"),
   "automation-draws-long.operator": () => longAutomation("trigger"),
   "automation-draws.operator": () => edit("", REVIEWED, {}, "trigger"),
+  "automation-ran.operator": () => ran(),
+  "automation-steady.operator": () => ran("", { state: { records: [...AUTOMATION_RECORDS, ...RAN.records], change: upToDate } }),
+  "automation-steady.viewer": () => ran("", { role: "viewer", state: { records: [...AUTOMATION_RECORDS, ...RAN.records], change: upToDate } }),
+  "automation-asks.operator": () => ran("", { state: asksMore(3) }),
+  "automation-ran.viewer": () => ran("", { role: "viewer" }),
+  "automation-ran-agent.viewer": () => ran("", { role: "agent" }),
+  "automation-ran-weights.operator": () => ran("change=weights"),
+  "automation-ran-another.operator": () => ran("change=pool"),
+  "automation-draws-own.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", candidates: [SOL, QWEN] }, models: [SOL, QWEN] }, {}, "trigger"),
+  "automation-draws-gone.operator": () => edit("", { ...SHARED, modelSelection: { strategy: "random", pool: "nobody" } }, {}, "trigger"),
   "automation-draws.viewer": () => edit("", REVIEWED, { role: "viewer" }, "trigger"),
 });
 

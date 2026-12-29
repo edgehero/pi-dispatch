@@ -1,0 +1,517 @@
+{
+  "card": "WorkAutomationEditCalm",
+  "pr": 1710,
+  "words": "c21a4ef096e13d4dac59b9a18c4480891a906d849c1a65afe5f2e577dbd3a934",
+  "elements": [
+    {
+      "el": "p-waec-when",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editWhen",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "When it may run",
+        "Quiet hours"
+      ]
+    },
+    {
+      "el": "p-waec-does",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editDoes",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "What it does",
+        "Starts when"
+      ]
+    },
+    {
+      "el": "p-waec-spend",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editSpend",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "What it may spend",
+        "A run, paid"
+      ]
+    },
+    {
+      "el": "p-waec-asks",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editAsks",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "When it needs you"
+      ]
+    },
+    {
+      "el": "p-waec-gets",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editGets",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "What its jobs get"
+      ]
+    },
+    {
+      "el": "p-waec-model",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editModel",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "Its models"
+      ]
+    },
+    {
+      "el": "p-waec-where",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editWhere",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "Where it runs",
+        "Memory and CPUs"
+      ]
+    },
+    {
+      "el": "p-waec-bar",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editBar",
+      "golden": [
+        "panels/automation-edit.operator"
+      ],
+      "shows": [
+        "Preview the change",
+        "Discard"
+      ]
+    },
+    {
+      "el": "p-waec-room",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-waec-where",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editWhere",
+      "golden": [
+        "panels/automation-edit.operator"
+      ],
+      "shows": [
+        "Memory and CPUs",
+        "name=\"memory\""
+      ],
+      "reason": "a line opens its fields where it stands"
+    },
+    {
+      "el": "p-waec-credit",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-waec-spend",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editSpend",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "extra credit"
+      ],
+      "reason": "a line opens its fields where it stands"
+    },
+    {
+      "el": "p-waec-time",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-waec-spend",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editSpend",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "A run takes",
+        "No sign of life"
+      ],
+      "reason": "each of the three limits is a line of its own, which opens where it stands"
+    },
+    {
+      "el": "p-waec-lock",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-waec-when",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editWhen",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "Shares a lock"
+      ],
+      "reason": "a line opens its fields where it stands"
+    },
+    {
+      "el": "p-waec-kinds",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-waec-does",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editDoes",
+      "golden": [
+        "panels/automation-edit-schedule.operator",
+        "panels/automation-edit-watch.viewer"
+      ],
+      "shows": [
+        "Its task"
+      ],
+      "reason": "each kind draws the lines it can have, in the groups they belong to"
+    },
+    {
+      "el": "p-waec-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-waec-top",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editTop",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": [
+        "All",
+        "Set here"
+      ],
+      "reason": "the filters and Find stand on top; a refusal stands on its line, and Saved is the banner of every page"
+    },
+    {
+      "el": "p-waec-secret",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "a follow-up that starts again without the earlier conversation is #1569's, on its line Repairs"
+    },
+    {
+      "el": "May reach where the file with the lists was not read",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-waec-gets",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editGets",
+      "golden": [
+        "panels/automation-edit-reach-unread.operator"
+      ],
+      "shows": [
+        "could not be read, so which hosts are on it is not known"
+      ]
+    },
+    {
+      "el": "p-wae-labels-held",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-waec-where",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editWhere",
+      "golden": [
+        "panels/automation-edit-labels.operator"
+      ],
+      "shows": "Held now: gpu (mini2), arch:arm64 (mini1, mini2)."
+    },
+    {
+      "el": "A widening of a watch rule: a higher dollar limit and a higher day, each on its own line",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wae-change",
+      "source": "admin/src/file-forms.mjs#createFileFormActions",
+      "golden": [
+        "panels/watch-rule-preview.operator"
+      ],
+      "shows": [
+        "Change watch rule shop-5xx",
+        "may start a paid investigation, up to $0.80 a job.",
+        "A higher cap: it admits up to 20 findings a day, where it admitted 12."
+      ]
+    },
+    {
+      "el": "A watch rule's page out of date: refused",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-wae-change",
+      "source": "admin/src/file-forms.mjs#createFileFormActions",
+      "golden": [
+        "panels/automation-watch-stale.operator"
+      ],
+      "shows": [
+        "Watch rule shop-5xx changed since its page was drawn; reload the page and look again. Nothing was changed"
+      ]
+    },
+    {
+      "el": "A change of a source or a learning automation: titled Change and its name, its Delete",
+      "kind": "state",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit.mjs#EDIT_WORDS",
+      "golden": [
+        "panels/automation-new-watch-source.operator"
+      ],
+      "shows": [
+        "Change prod-alerts",
+        "Change it in its form; you see the change before it is saved."
+      ],
+      "reason": "the Delete Watch's forms of JSON offered, kept on the form: a rule's on its Edit tab, a source's on its change page, each its own action (watch-rule-set, watch-source-set) with a red preview whose diff holds the lines to put back"
+    },
+    {
+      "el": "A watch rule's Edit tab as a viewer and on a read-only console: its lines, no form",
+      "kind": "state",
+      "status": "new",
+      "panel": "p-waec-top",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editTop",
+      "golden": [
+        "panels/automation-edit.operator",
+        "panels/automation-edit.viewer"
+      ],
+      "shows": "Set here",
+      "reason": "an agent token's tab draws Who may and no form, which admin/test/watch-learn-forms.test.mjs holds"
+    },
+    {
+      "el": "A page out of date is refused at the preview, and nothing is written",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-bar",
+      "source": "admin/src/trigger-environment-plans.mjs#createTriggerEnvironmentActions",
+      "golden": [
+        "panels/automation-edit-stale.operator"
+      ],
+      "shows": "This trigger changed since the page drew it"
+    },
+    {
+      "el": "The page when the file does not load, and a file the worker refuses",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-top",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editTop",
+      "golden": [
+        "panels/trigger-gets-file-refused.operator"
+      ],
+      "shows": [
+        "The worker refuses this triggers file as it stands"
+      ],
+      "reason": "above the form, which a change can mend it with"
+    },
+    {
+      "el": "Change follow-ups (#1309): on, in shadow or off; for failed checks, merge conflicts or both; rounds a task, what each may cost, what one task may cost in all, amounts with their sign",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-does",
+      "source": "admin/src/console/panels/trigger-follow.mjs#triggerFollowUpForm",
+      "golden": [
+        "panels/trigger-follow-up-shadow-edit.operator"
+      ],
+      "shows": [
+        "Shadow</label>",
+        "Failed checks",
+        "Merge conflicts",
+        "name=\"maxTries\"",
+        "name=\"maxCostUsd\"",
+        "name=\"maxItemUsd\"",
+        "kept, which follow-ups need"
+      ],
+      "reason": "the card's note says a follow-up keeps the model its task drew and what each may hold per kind, and its button is Turn follow-ups on, which is #1457's"
+    },
+    {
+      "el": "The four reasons they stop and come to you",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wa1c-rest",
+      "source": "admin/src/follow-up-words.mjs#followUpStopsList",
+      "golden": [
+        "panels/automation-ran.operator"
+      ],
+      "shows": [
+        "When it stops and comes to you",
+        "The same checks fail again."
+      ]
+    },
+    {
+      "el": "The preview when only this changes on an automation you have, yellow because it spends",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/follow-up-words.mjs#followUpCostText",
+      "golden": [
+        "panels/trigger-follow-up-preview.operator"
+      ],
+      "reason": "it opens under the Overview's Follow-ups, whose Turn on was pressed (issue #1359)"
+    },
+    {
+      "el": "When it asks (#1567): whether it may stop and ask, how many hours its sandbox waits paused, its locks and which it gives back meanwhile",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/file-form-fields.mjs#locksWritten",
+      "golden": [
+        "panels/automation-new.operator",
+        "panels/automation-edit.operator"
+      ],
+      "shows": [
+        "Hours its sandbox waits",
+        "Given back while it waits"
+      ],
+      "reason": "on New automation in When it asks; on the Edit tab beside the locks, under Image, skills folder, waiting, locks, each its own preview"
+    },
+    {
+      "el": "When it asks (#1242): whether the project's council looks at this automation's requests first",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-asks",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editAsks",
+      "golden": [
+        "panels/trigger-council.operator"
+      ],
+      "shows": "looks first"
+    },
+    {
+      "el": "Off sends every one straight to the person",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-asks",
+      "source": "admin/src/console/panels/trigger-council.mjs#TRIGGER_COUNCIL_WORDS",
+      "golden": [
+        "panels/trigger-council.operator"
+      ],
+      "shows": "Off: every request of this automation comes straight to you."
+    },
+    {
+      "el": "The switch off, and pressed on again by a preview",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-spend",
+      "source": "admin/src/console/panels/trigger-council.mjs#triggerCouncil",
+      "golden": [
+        "panels/automation-edit-login-default.operator"
+      ],
+      "shows": "aria-checked=\"false\""
+    },
+    {
+      "el": "The trigger file writer with its refusals, the audit log",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/trigger-environment-plans.mjs#createTriggerEnvironmentActions",
+      "holds": "field",
+      "reason": "the person's planner previews the Edit tab's one change and New automation's add through the file's own funnel, audited as trigger-edit and trigger-add"
+    },
+    {
+      "el": "The trigger kinds and each forge's words, the skills a repository declares (#1355)",
+      "kind": "provides",
+      "status": "new",
+      "source": "admin/src/console/panels/automation-edit.mjs#NEW_KINDS",
+      "holds": "schedule",
+      "reason": "the kinds and each forge's pull request words from `PR_ACTIONS`; the skills offered are the editor's read (`readTriggerEditor`), not a repository's declared steps"
+    },
+    {
+      "el": "The December story: exports across api, web and billing, and the billing launch",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "sample data"
+    },
+    {
+      "el": "Runs: Model as one model, in order or drawn from a pool; the pool's shares; a limit on OpenRouter, a list-price limit on a plan and a turn limit, each with No limit",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-model",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editModel",
+      "golden": [
+        "panels/automation-edit-pool.operator"
+      ],
+      "shows": [
+        "Weight",
+        "Share"
+      ],
+      "reason": "the dollar limit is said of an API key, as the cap holds for any key, where the card names OpenRouter"
+    },
+    {
+      "el": "An agent token's part (the carry-over): it may propose a skill, a venue, a model, turns and the four run options, and the nine fields only a person sets are out of every dispatch_* tool's reach",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-top",
+      "source": "admin/src/console/panels/automation-edit-calm.mjs#editTop",
+      "golden": [
+        "panels/automation-edit-agent.viewer"
+      ],
+      "shows": "An agent may propose"
+    },
+    {
+      "el": "The bar collects the changes, with Preview the change and Discard",
+      "kind": "state",
+      "status": "real",
+      "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+      "holds": "function getsRefresh(form)",
+      "reason": "moved here from the TriggerEnvironment ledger, whose card went with its page (#1359): the bar of an automation's Edit tab, which this card draws"
+    },
+    {
+      "el": "Discard is the form's reset, and takes a preview of it away",
+      "kind": "state",
+      "status": "real",
+      "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+      "holds": "Discard is the form's own reset",
+      "reason": "moved here from the TriggerEnvironment ledger, whose card went with its page (#1359): the bar of an automation's Edit tab, which this card draws"
+    },
+    {
+      "el": "Each change is sent, and nothing else",
+      "kind": "state",
+      "status": "real",
+      "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+      "holds": "function getsBody(form)",
+      "reason": "moved here from the TriggerEnvironment ledger, whose card went with its page (#1359): the bar of an automation's Edit tab, which this card draws"
+    },
+    {
+      "el": "Any move of a control closes a preview it no longer matches",
+      "kind": "state",
+      "status": "real",
+      "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+      "holds": "getsPreviewGone",
+      "reason": "moved here from the TriggerEnvironment ledger, whose card went with its page (#1359): the bar of an automation's Edit tab, which this card draws"
+    },
+    {
+      "el": "Nothing to preview, and a refusal under no field",
+      "kind": "state",
+      "status": "real",
+      "source": "admin/src/console/script.mjs#CONSOLE_SCRIPT",
+      "holds": "lists[addsTo].added",
+      "reason": "moved here from the TriggerEnvironment ledger, whose card went with its page (#1359): the bar of an automation's Edit tab, which this card draws"
+    },
+    {
+      "el": "The pool its review draws from, also where the review is its merge grant's (#1683)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-waec-does",
+      "source": "admin/src/console/panels/automation-pool.mjs#reviewPoolBody",
+      "golden": [
+        "panels/automation-edit-draws.operator"
+      ],
+      "shows": [
+        "Its merge grant",
+        "As the work does"
+      ]
+    },
+    {
+      "el": "A plan's extra credit is on from the start for an automation with a limit in dollars, and goes before the plan of the next login",
+      "kind": "readme",
+      "status": "illustrative",
+      "reason": "#1751 builds it: as built the credit pays when every plan in the list is full, and only for an automation that says so"
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
+import { lineOf } from "./helpers/edit-lines.mjs";
 import { cardDocument, cardText } from "./helpers/card-structure.mjs";
 import { NETWORK_DRAW, NETWORK_EVERYONE, NETWORK_PROJECTS, NETWORK_ROWS, drawNetwork, networkReads } from "./helpers/network-goldens.mjs";
 import { projectSettingsPage, REFUSED } from "./helpers/project-settings-goldens.mjs";
@@ -14,6 +15,8 @@ const said = (page, id) => { const d = cardDocument(String(page)); return cardTe
 // Not .github.com, which a run's page links to.
 const HOSTS = [...NETWORK_ROWS.map((row) => row.host), ...NETWORK_EVERYONE.allow, ...NETWORK_EVERYONE.block, ...NETWORK_PROJECTS.flatMap((p) => [...(p.egress?.allow ?? []), ...(p.egress?.block ?? [])])].filter((host) => host !== ".github.com");
 const hostIn = (text) => HOSTS.find((host) => String(text).includes(host)) ?? null;
+/** One line of an automation's Edit tab, as somebody reads it. */
+const lineText = (page, name) => lineOf(page, name).replace(/^[^>]*>/, "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").replace(/&#39;/g, "'").trim();
 
 test("a host is an operator's to read: no viewer's page or data, no agent's document and no chat load holds one, and no address of any page does", async () => {
   for (const [name, draw] of Object.entries(NETWORK_DRAW)) {
@@ -96,8 +99,8 @@ test("a run's page and an automation's own list say it where nothing could be re
   assert.match(said(await drawPanelState("run-refused-hosts.operator"), "p-wr-hosts"), /registry\.yarnpkg\.com on no list 3m ago Allow or block on Fleet > Network/);
   assert.match(said(await drawPanelState("run-refused-hosts.viewer"), "p-wr-hosts"), /refused 1 host to this run\. Which is an operator's to read/);
   assert.doesNotMatch(await drawPanelState("run-asks.operator"), /Hosts it was refused|Hosts it asks to reach/);
-  assert.match(said(await drawPanelState("automation-edit-reach-unread.operator"), "p-wae-reach"), /could not be read/);
-  assert.match(said(await drawPanelState("automation-edit-reach.operator"), "p-wae-reach"), /May reach 2 hosts .*storybook\.js\.org Take off/);
+  assert.match(lineText(await drawPanelState("automation-edit-reach-unread.operator"), "reach"), /could not be read/);
+  assert.match(lineText(await drawPanelState("automation-edit-reach.operator"), "reach"), /May reach everyone's list, and 2 hosts of its own .*storybook\.js\.org Take off/);
   assert.match(said(await drawPanelState("run-asks-hosts.operator"), "p-chat"), /Hosts it asks to reach registry\.yarnpkg\.com \.files\.example\.com and every name under it 1 host it asked to reach left out: a part of it may be a secret\. Allow and answer/);
   assert.doesNotMatch(await drawPanelState("run-asks-hosts-read-only.operator"), /data-action="egress-answer"/);
 });

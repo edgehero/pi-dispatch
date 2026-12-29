@@ -1,6 +1,6 @@
 One automation, calm: does it do its job, which models do it, its steps, its latest tasks and its limits.
 
-**Planned (#1675).** Not built. It takes the place of WorkAutomation once it is, on the same address, and that card goes.
+**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>`, its tab Tasks included. It took the place of the card of #1359. Where the console differs: Just made, After its first run and After a change wait for #1724, and Pause until for #1693; machines that load another triggers file, and one that is off or cannot start anything, are said on top.
 
 **How a person uses it.**
 - **Its first days, and a change (#1724)**: a new automation opens with Start it on an issue, Check an event and the most a first run may cost, and then says what that run came to. After a change of its models, limits or instructions the runs before stand beside the runs since, with Put it back. Under 10 runs it draws no conclusion.
@@ -16,7 +16,7 @@ One automation, calm: does it do its job, which models do it, its steps, its lat
 
 **Panels.** `p-wa1c-you`, `p-wa1c-did`, `p-wa1c-models`, `p-wa1c-weights`, `p-wa1c-another`, `p-wa1c-steps`, `p-wa1c-tasks`, `p-wa1c-limits`, `p-wa1c-more`, `p-wa1c-states`.
 
-**The server provides.** What an automation's page has today.
+**The server provides.** The triggers file, its runs and requests (#1359, #1462), its pool with who draws now (#1683), and what each model merged for this automation, from the records Outcomes reads (#1308).
 
 **Why it works this way.** The Overview had seven panels and about 600 words. A person asks one thing of an automation: does it do its job? Which models do it is a part of that answer, and it stood behind one line until the owner missed it. The tabs Tasks, Edit, Merging and History keep the rest, and a panel under the page names where.
 
