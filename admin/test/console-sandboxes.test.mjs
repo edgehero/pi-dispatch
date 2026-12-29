@@ -81,6 +81,13 @@ test("on the page of one sandbox a list of shells that was not read whole is nev
     const card = draw(change, query);
     assert.match(card, /could not be read|not whole|not known in full/, JSON.stringify(change)); assert.match(card, /href="#p-wsbc-now"/);
   }
+  // Another sandbox's shell is open: the sentence is of this one, and the shell of the same id on another machine is not its own.
+  const elsewhere = sandboxFixture(NOW).sessions; assert.equal(elsewhere[0].host, "mini1");
+  assert.equal(draw({ sessions: elsewhere }, { id: elsewhere[0].id, host: "build3" }), "");
+  assert.match(draw({ sessions: elsewhere }), /sandbox-end|Attach/);
+  assert.match(draw({ sessions: elsewhere, noticesUnavailable: true, noticesUnread: true }, { id: "gh-ebd7", host: "build3" }), /No shell is open on it\./);
+  const cut = draw({ sessions: elsewhere, sessionsMore: 3 }, { id: "gh-ebd7", host: "build3" });
+  assert.match(cut, /Whether a shell is open on it is not known\./); assert.doesNotMatch(cut, /No shell|No readable shell/);
 });
 
 test("browser attachment is offered only for the exact live incarnation on an enrolled host; native routes remain", async () => {

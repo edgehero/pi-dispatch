@@ -421,7 +421,7 @@ export function sandboxOpen(v) {
       button: html`<span class="cl-b">${sandboxNativeLink({ icon: "terminal", id: s.id, host: s.host, verb: "attach", label: "Attach" })}${sandboxBrowserLink(v, s)}${endForm(v, s)}</span>`,
     };
   });
-  const body = html`${look === null ? null : attention(html`${look} ${allLink("#p-wsbc-now", "Look at it")}`)}${data.sessionsUnavailable ? attention(SANDBOX_WORDS.shellsUnread) : shells.length > 0 ? ui.lineList(shells.slice(0, SANDBOXES_FIRST), { say: true, above: true }) : line(short ? SANDBOX_WORDS.noneReadable : "No shell is open.")}${short ? line("The list is not whole.") : null}${moreLink(shells.length - SANDBOXES_FIRST, "#p-wsbc-now")}`;
+  const body = html`${look === null ? null : attention(html`${look} ${allLink("#p-wsbc-now", "Look at it")}`)}${data.sessionsUnavailable ? attention(SANDBOX_WORDS.shellsUnread) : shells.length > 0 ? ui.lineList(shells.slice(0, SANDBOXES_FIRST), { say: true, above: true }) : line(id !== null ? (short ? "Whether a shell is open on it is not known." : "No shell is open on it.") : short ? SANDBOX_WORDS.noneReadable : "No shell is open.")}${short ? line("The list is not whole.") : null}${moreLink(shells.length - SANDBOXES_FIRST, "#p-wsbc-now")}`;
   return wfCard({ title: "Open now", sub: data.sessionsUnavailable || shells.length === 0 ? null : `${short ? "at least " : ""}${shells.length}`, end: allLink("#p-wsbc-now", "In full"), body });
 }
 
