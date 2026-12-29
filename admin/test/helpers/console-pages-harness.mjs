@@ -993,6 +993,12 @@ export function assertOwnReferences(key, html) {
     const own = /^#([a-z][a-z0-9-]*)$/.exec(ref);
     if (own) assert.ok(ids.has(own[1]), `${key}: ${ref} names an element this page holds`);
     else if (/^\/(?![/\\])/.test(ref)) continue;
+    else if (ref.startsWith("mailto:")) {
+      // Issue #1743: a To do's message opens in the person's own mail. A link they press, whose words are all encoded, and no other element's.
+      assert.equal(attr, "href", `${key}: a mail address belongs only to a link`);
+      assert.match(tag, /^<a [^>]*href="mailto:/, `${key}: a mail address belongs only to a link`);
+      assert.match(ref, /^mailto:[A-Za-z0-9%@.,_~!'()*-]+\?(?:[a-z]+=[A-Za-z0-9%._~!'()*-]*(?:&|&amp;)?)+$/, `${key}: every word of a mail link is encoded`);
+    }
     else if (ref.startsWith("pi-dispatch-open:")) {
       assert.equal(attr, "href", `${key}: opener schemes belong only to anchor links`);
       assert.match(tag, /^<a [^>]*href="[^"]+" rel="noreferrer noopener" target="_blank">$/, `${key}: opener anchor uses the protected outbound shape`);
@@ -1042,7 +1048,9 @@ export function assertClean(key, html) {
   const terminalPaths = /<aside data-sandbox-(?:command|target)>[\s\S]*?<\/aside>/g;
   if (/<aside data-sandbox-(?:command|target)>/.test(html)) assert.ok(/\.operator(?:$| |\.html)/.test(key) && /<body[^>]*data-page="(?:run|host|sandboxes)"/.test(html), `${key}: absolute terminal paths belong only to declared operator command/configuration regions`);
   assert.doesNotMatch(html.replace(terminalPaths, ""), HOST_PATH_RE, `${key} names no path outside a declared terminal command or mapping`);
-  assert.doesNotMatch(html, EMAIL_RE, `${key} holds no email address`);
+  // Issue #1743: whom a To do's message goes to, which an operator alone reads. A sample's is in the domain that is nobody's (RFC 2606).
+  const written = /\.operator(?:$| |\.html)/.test(key) ? html.replace(/[\w.]+@[\w.-]+\.example\b/g, "") : html;
+  assert.doesNotMatch(written, EMAIL_RE, `${key} holds no email address`);
   assert.doesNotMatch(html, ACTIVE_MARKUP_RE, `${key} carries no inline script, style, handler or javascript: link`);
   const host = hostname().split(".")[0];
   if (host.length >= 3) assert.ok(!html.toLowerCase().includes(host.toLowerCase()), `${key} does not name this machine`);

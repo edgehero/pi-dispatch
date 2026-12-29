@@ -19,10 +19,11 @@ import { TaskRefused } from "./new-task-view.mjs";
  * What a draft is made with here, as the deployment's settings have it now: `{ capMicros, provider, model }`, `capMicros` 0 where
  * drafts are off and null where the setting does not read, so none is offered.
  */
-export const draftTermsOf = (from) => termsOf(taskDraftCap, from);
+export const draftTermsOf = (from) => capTermsOf(taskDraftCap, from);
 /** The same of a look at the goals (issue #1674), which has a cap of its own: `setting` and `noun` what `draftShortSaid` calls it. */
-export const goalsTermsOf = (from) => ({ ...termsOf(goalsLookCap, from), setting: "PI_GOALS_LOOK_COST_USD", noun: "look" });
-function termsOf(capOf, { env = {}, overlay = {} } = {}) {
+export const goalsTermsOf = (from) => ({ ...capTermsOf(goalsLookCap, from), setting: "PI_GOALS_LOOK_COST_USD", noun: "look" });
+/** The same with `capOf(env)` as what one may spend. */
+export function capTermsOf(capOf, { env = {}, overlay = {} } = {}) {
   let capMicros;
   try {
     capMicros = capOf(env);

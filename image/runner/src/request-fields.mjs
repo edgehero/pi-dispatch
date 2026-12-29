@@ -9,7 +9,7 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_READ_FOUND_MAX, REQUEST_READ_MAX, REQUEST_READ_PATH_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_READ_FOUND_MAX, REQUEST_READ_MAX, REQUEST_READ_PATH_MAX, REQUEST_STEP_COMMAND_LINES, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_FILES_MAX, REQUEST_STEP_KINDS, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_PARTS_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEPS_TOTAL, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
@@ -24,11 +24,16 @@ const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
  * (PI_REQUEST_QUESTIONS), first of all, since it is how a run asks everything it needs at once. Issue #1568: `changed` when
  * `settled` is offered (PI_REQUEST_SETTLED), on a question and on one of a set. Issue #1416: `egressHosts` when `egress` is offered
  * (PI_REQUEST_EGRESS). Issue #1475: a To do's report asks for a photo when `photo` is offered (PI_REQUEST_PHOTO). Issue #1474: `local` is
- * the project of a task on a folder, whose tasks a block then names, or null. Issue #1706: `read` when `read` is offered (PI_REQUEST_READ).
+ * the project of a task on a folder, whose tasks a block then names, or null. Issue #1706: `read` when `read` is offered (PI_REQUEST_READ). Issue #1743: a To do's step
+ * is an object as well as a line when `steps` is offered (PI_REQUEST_STEPS).
  */
-export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false, steps = false }) {
 	const approval = kind === "approval";
 	const named = photo === true ? "reference, date and photo, each true or what it is called, such as the order number, the day they went in or the label on the old battery" : "reference and date, each true or what it is called, such as the order number or the day they went in";
+	const stepWords = steps === true
+		? `steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} and ${n(REQUEST_TODO_STEPS_TOTAL)} characters together, each a line of ${REQUEST_TODO_STEP_MAX} characters or, wherever there is something to run, open or send, an object: do, one line that begins with a verb (${REQUEST_TODO_STEP_MAX} at most); where, its kind (${REQUEST_STEP_KINDS.join(", ")}) and its name, such as Terminal, or mini2, in Terminal where it is another machine than theirs, github.com, your own mail or the UPS beside mini1 (${REQUEST_STEP_WHERE_MAX} at most); command, for computer, the whole command (${REQUEST_STEP_COMMAND_LINES} lines and ${n(REQUEST_STEP_COMMAND_MAX)} characters at most); open, for page, the exact https address in url and the words of its button in label, such as Open the secrets of acme/web (${REQUEST_STEP_OPEN_LABEL_MAX} at most); message, for message, to, subject, the whole text (${n(REQUEST_STEP_MESSAGE_MAX)} at most)${images === true ? ` and files, up to ${REQUEST_STEP_FILES_MAX} names of files you saved in /artifacts` : ""}; parts, for place, the small steps by hand (${REQUEST_STEP_PARTS_MAX} of ${REQUEST_STEP_PART_MAX} at most); and where they help value, what this step shows and a later command needs, a name and a label (${REQUEST_STEP_VALUE_MAX} at most), its place held there as {name}, outside quotes; over, the words of the button for when it is over already, which ends the steps after it (${REQUEST_STEP_OVER_MAX} at most); deletes, what it deletes or cannot take back, and changes, what it changes (${REQUEST_STEP_NOTE_MAX} each at most); then, what a person sees when it worked (${REQUEST_STEP_THEN_MAX} at most)`
+		: `steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} lines of ${REQUEST_TODO_STEP_MAX} characters`;
+	const stepShape = { type: "object", properties: { do: text, where: { type: "object", properties: { kind: text, name: text } }, command: text, open: { type: "object", properties: { url: text, label: text } }, message: { type: "object", properties: { to: text, subject: text, text, ...(images === true ? { files: { type: "array", items: text } } : {}) } }, parts: { type: "array", items: text }, value: { type: "object", properties: { name: text, label: text } }, over: text, deletes: text, changes: text, then: text } };
 	const shown = images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {};
 	return {
 		...(questions === true && !approval
@@ -62,9 +67,9 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 			? {
 					todo: {
 						type: "object",
-						description: `With options todo only, what a person needs to do it, every part optional: steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} lines of ${REQUEST_TODO_STEP_MAX} characters; neededBy, a date written YYYY-MM-DD and one line why (${REQUEST_WHY_MAX} at most); outsideCost, your estimate of what it costs outside pi-dispatch, an amount in digits such as 38 or 12.50, a currency's three letter code and a note if it needs one, such as a month or the shop it is from (${REQUEST_TODO_COST_NOTE_MAX} at most); report, what you need back once it is done: ${named} (${REQUEST_TODO_REPORT_NAME_MAX} at most), and note, true; for, the one person it is for (${REQUEST_TODO_FOR_MAX} at most), left out when anyone on the project can do it; effects, what you do once it is done (done) and once it cannot be done (cannot), each one line (${REQUEST_EFFECT_MAX} at most).`,
+						description: `With options todo only, what a person needs to do it, every part optional: ${stepWords}; neededBy, a date written YYYY-MM-DD and one line why (${REQUEST_WHY_MAX} at most); outsideCost, your estimate of what it costs outside pi-dispatch, an amount in digits such as 38 or 12.50, a currency's three letter code and a note if it needs one, such as a month or the shop it is from (${REQUEST_TODO_COST_NOTE_MAX} at most); report, what you need back once it is done: ${named} (${REQUEST_TODO_REPORT_NAME_MAX} at most), and note, true; for, the one person it is for (${REQUEST_TODO_FOR_MAX} at most), left out when anyone on the project can do it; effects, what you do once it is done (done) and once it cannot be done (cannot), each one line (${REQUEST_EFFECT_MAX} at most).`,
 						properties: {
-							steps: { type: "array", items: text },
+							steps: { type: "array", items: steps === true ? { anyOf: [text, stepShape] } : text },
 							neededBy: { type: "object", properties: { date: text, why: text } },
 							outsideCost: { type: "object", properties: { amount: text, currency: text, note: text } },
 							report: { type: "object", properties: { reference: wanted, date: wanted, ...(photo === true ? { photo: wanted } : {}), note: { type: "boolean" } } },
@@ -156,6 +161,20 @@ export const REQUEST_TODO_LOCAL_WORDS = REQUEST_TODO_WORDS.replace(/ A reply to 
 export const REQUEST_PHOTO_WORDS = [
 	"Where one photo says it better than words, such as the label of a part or a meter's reading, ask for it with photo in the",
 	"report and say in a step what has to be readable on it. It is never required: a person can report without one.",
+].join(" ");
+
+/**
+ * The words await_human_input adds when a step may hold the thing itself (issue #1743): that a person does it where it stands, that a
+ * file's name is no step, and what is the run's own to do first. A test pins them, word for word.
+ */
+export const REQUEST_STEPS_WORDS = [
+	"A person does each step where it stands, often on a phone and without this repository open. So never send them to a file, an issue or",
+	"a comment for what to do: put the whole command in command, the exact page in open and the whole message in message, and say in then",
+	"what they see when it worked. Say what a command changes, and in deletes what it takes away or cannot take back. Nothing here runs a",
+	"command or sends a message: a person reads it first. Never put a password, a token or a key in a step: let the command read it from",
+	"where it is kept. Do yourself first what you can read, check or change, so that a To do holds only the steps you cannot do. Once it is",
+	"reported done, look if it is there where you can, and ask again for only the part that is missing. Work for a person is always a To do,",
+	"never a question with a field for words.",
 ].join(" ");
 
 /**

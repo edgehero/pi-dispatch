@@ -125,6 +125,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1706: whether `await_human_input` offers `read`, the files a question rests on, which only a worker that reads them writes
 		// beside PI_REQUEST_FIELDS.
 		requestRead: parseRequestRead(env, "PI_REQUEST_READ", env.PI_REQUEST_FIELDS !== undefined && env.PI_REQUEST_FIELDS !== ""),
+		// Issue #1743: whether a To do's step may be an object with its command, page or message, which only a worker that reads one
+		// writes beside PI_REQUEST_TODO. `false` keeps the tool's schema and words byte for byte what they were.
+		requestSteps: parseRequestSteps(env, "PI_REQUEST_STEPS", env.PI_REQUEST_TODO === "1"),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -446,6 +449,16 @@ function parseRequestRead(env, name, requestFields) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer what a question rests on, or leave it unset)`);
 	if (!requestFields) throw configError(`${name} is set but PI_REQUEST_FIELDS is not: a worker that reads what a question rests on reads a question's request fields too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_STEPS: the worker's own per-job input (issue #1743), "1" or absent. A runner offers a step that is an object only
+// then: a worker of an earlier release takes a step for a line of text alone. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestSteps(env, name, requestTodo) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a step with its command, page or message, or leave it unset)`);
+	if (!requestTodo) throw configError(`${name} is set but PI_REQUEST_TODO is not: a worker that reads such a step reads a To do too`);
 	return true;
 }
 

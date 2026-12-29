@@ -72,10 +72,10 @@ import { goesOf, LOST, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-st
 import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
-import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem } from "./question-todo.mjs";
+import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem, todoStepOf } from "./question-todo.mjs";
 import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
-import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
+import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_STEP_KINDS, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
 import { FORGE_JOB_RETENTION_MS } from "./retention.mjs";
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_TYPES, TODO_PHOTO_UNREPORTED_MS, TODO_PHOTOS_TOTAL_MAX } from "./todo-photo.mjs";
 import { WORKER_NAME_RE } from "./worker-name.mjs";
@@ -84,7 +84,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 5;
+export const QUESTION_RECORD_VERSION = 6;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -129,14 +129,21 @@ export const QUESTION_FOLDER_TASK_VERSION = 5;
  */
 export const QUESTION_PHOTO_VERSION = 5;
 
+/**
+ * The version of a To do with a step that is an object (issue #1743): an older build takes a step for a line of text alone, so it would read
+ * the record as broken, and one broken record fails a console's whole read of the store.
+ */
+export const QUESTION_STEPS_VERSION = 6;
+const holdsSteps = (todo) => Array.isArray(todo?.steps) && todo.steps.some((step) => typeof step !== "string");
+
 /** Whether a To do's object, or an ask's request that holds one, wants a photo back (issue #1475). */
 const asksPhoto = (todo) => todo?.report?.photo !== undefined;
 
-/** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do, a photo, a returned answer and a kept job's lifted limit need, else 1. */
+/** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do, a photo, a step that is an object, a returned answer and a kept job's lifted limit need, else 1. */
 export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
 	const residentOf = resident !== undefined && resident !== null;
-	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1);
+	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -357,7 +364,7 @@ function normalizedPageAsk(ask) {
 	if ((ask.options === "choice") !== (choices !== null) || (ask.options !== "choice" && ask.choices !== undefined)) return null;
 	const text = scrubAnswerText(ask.text);
 	if (!questionTextValid(text)) return null;
-	const out = { resident: subject.resident, key: ask.key, cue: ask.cue, options: ask.options, mode: QUESTION_PAGE_MODE, runId: ask.runId, at: ask.at, text, worker: ask.worker, needed: questionRecordVersionFor({ options: ask.options, resident: subject.resident }) };
+	const out = { resident: subject.resident, key: ask.key, cue: ask.cue, options: ask.options, mode: QUESTION_PAGE_MODE, runId: ask.runId, at: ask.at, text, worker: ask.worker, needed: questionRecordVersionFor({ options: ask.options, resident: subject.resident, request: ask.request }) };
 	if (choices !== null) {
 		out.choices = normalizeChoices(choices.map((choice) => ({ key: choice.key, label: scrubAnswerText(choice.label) })));
 		if (out.choices === null) return null;
@@ -495,10 +502,16 @@ export function askStands(record, generation) {
 	return to === record.generation && Number.isSafeInteger(from) && generation >= from && generation < record.generation;
 }
 
+/** Whether a step's number, as somebody read it at `generation`, is still that step's (issue #1743): not once pi wrote the steps anew since. */
+export const stepsStand = (record, generation) => askStands(record, generation) && !(isObject(record.restepped) && generation < record.restepped.generation);
+
+/** Whether a step is one the record keeps: a line, or an object that says what to do and where (issue #1743), whose every part the contract judged as it was asked. */
+const stepAsked = (step) => (typeof step === "string" ? step !== "" : isObject(step) && typeof step.do === "string" && step.do !== "" && isObject(step.where) && REQUEST_STEP_KINDS.includes(step.where.kind));
+
 /** Whether `value` is a To do's object as the record keeps it: every part optional, its steps at most the contract's. */
 function todoAsked(value) {
 	if (!isObject(value)) return false;
-	return value.steps === undefined || (Array.isArray(value.steps) && value.steps.length >= 1 && value.steps.length <= REQUEST_TODO_STEPS_MAX && value.steps.every((step) => typeof step === "string" && step !== ""));
+	return value.steps === undefined || (Array.isArray(value.steps) && value.steps.length >= 1 && value.steps.length <= REQUEST_TODO_STEPS_MAX && value.steps.every(stepAsked));
 }
 
 /** Whether a question's answer starts a job of its own that the record names (`answer.continuation`): a fresh question's and, in either mode, a To do's (issue #1470). */
@@ -571,6 +584,19 @@ local function sameList(a, b, fields)
  end
  return true
 end
+-- Issue #1743: two steps that say the same, line or object. Where this host found the command is no part of what was asked.
+local function sameStep(a, b)
+ if type(a) ~= 'table' or type(b) ~= 'table' then return a == b end
+ for k, v in pairs(a) do if k ~= 'source' and not sameStep(v, b[k]) then return false end end
+ for k in pairs(b) do if k ~= 'source' and a[k] == nil then return false end end
+ return true
+end
+local function sameSteps(a, b)
+ if type(a) ~= 'table' and type(b) ~= 'table' then return true end
+ if type(a) ~= 'table' or type(b) ~= 'table' or #a ~= #b then return false end
+ for i, x in ipairs(a) do if not sameStep(x, b[i]) then return false end end
+ return true
+end
 local function sameAsk(had, asks)
  if had.options ~= asks.options or had.cue ~= asks.cue then return false end
  local a = type(had.todo) == 'table' and had.todo or {}; local b = type(asks.todo) == 'table' and asks.todo or {}
@@ -580,7 +606,7 @@ local function sameAsk(had, asks)
  if had.options ~= 'todo' then return true end
  local da = type(a.neededBy) == 'table' and a.neededBy.date or nil; local db = type(b.neededBy) == 'table' and b.neededBy.date or nil
  local la = type(had.request) == 'table' and had.request.links or nil; local lb = type(asks.request) == 'table' and asks.request.links or nil
- return da == db and sameList(a.steps, b.steps) and sameList(la, lb, {'label', 'url'})
+ return da == db and sameSteps(a.steps, b.steps) and sameList(la, lb, {'label', 'url'})
 end
 -- askStands in question-record.mjs: the generation a person read, or an earlier one that asked for the same.
 local function stands(rec, g)
@@ -670,7 +696,7 @@ if op == 'publish' then
  if r.version < needed then r.version = needed end
  for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
- if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil; redis.call('DEL', photos .. r.id)
+ if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil; r.restepped = nil; redis.call('DEL', photos .. r.id)
  else
   local from = type(r.same) == 'table' and r.same.to == r.generation - 1 and r.same.from or r.generation - 1
   r.same = {from = from, to = r.generation}
@@ -1001,6 +1027,7 @@ elseif op == 'photo' then
 elseif op == 'tick' then
  local why = todoRefused(r)
  if why then return {'refused', why} end
+ if type(r.restepped) == 'table' and p.generation < r.restepped.generation then return {'refused', 'question-stale'} end
  local count = type(r.todo) == 'table' and type(r.todo.steps) == 'table' and #r.todo.steps or 0
  local marks = {}
  for _, t in ipairs(type(r.ticks) == 'table' and r.ticks or {}) do marks[t.step] = t end
@@ -1008,8 +1035,13 @@ elseif op == 'tick' then
  for _, s in ipairs(p.steps) do
   if s > count then return {'refused', 'question-step-invalid'} end
   -- A step ticked twice keeps who ticked it first and when.
-  if p.done ~= true then if marks[s] then table.insert(changed, s) end; marks[s] = nil
-  elseif not marks[s] then marks[s] = {step = s, at = at, by = p.by}; table.insert(changed, s) end
+  if p.done ~= true then
+   -- Issue #1743: a step that was not over after all brings the steps after it back with it.
+   if marks[s] and marks[s].skip == s then for k = s + 1, count do if marks[k] and marks[k].skip == s then table.insert(changed, k); marks[k] = nil end end end
+   if marks[s] then table.insert(changed, s) end; marks[s] = nil
+  elseif not marks[s] then marks[s] = {step = s, at = at, by = p.by, skip = p.over and s or nil}; table.insert(changed, s) end
+  -- It is over already: nobody has to do what comes after it, and a step somebody did stays theirs.
+  if p.done == true and p.over then for k = s + 1, count do if not marks[k] then marks[k] = {step = k, at = at, by = p.by, skip = s}; table.insert(changed, k) end end end
  end
  local kept = {}
  for s = 1, count do if marks[s] then table.insert(kept, marks[s]) end end
@@ -1017,6 +1049,26 @@ elseif op == 'tick' then
  save(KEYS[1], r, false)
  -- Which of them this move changed, for its own undo: a step somebody else ticked before is theirs.
  return {'ok', cjson.encode(r), table.concat(changed, ',')}
+elseif op == 'restep' then
+ local why = todoRefused(r)
+ if why then return {'refused', why} end
+ if r.generation ~= p.generation then return {'refused', 'question-stale'} end
+ if type(r.todo) ~= 'table' or type(r.todo.steps) ~= 'table' then return {'refused', 'question-step-invalid'} end
+ -- Issue #1743: the steps pi wrote anew. A tick goes with its step, and one of a step that is no more goes with that. The request is the
+ -- same one (\`same\`), so a report or a day given on a page drawn before still counts. Only a tick does not: other steps have those numbers now.
+ local marks = {}
+ for _, t in ipairs(type(r.ticks) == 'table' and r.ticks or {}) do marks[t.step] = t end
+ local to, kept = {}, {}
+ for i, old in ipairs(p.from) do if old > 0 then to[old] = i end end
+ for i, old in ipairs(p.from) do
+  local t = marks[old]
+  if t and (t.skip == nil or to[t.skip]) then t.step = i; if t.skip then t.skip = to[t.skip] end; table.insert(kept, t) end
+ end
+ r.todo.steps = p.steps; r.ticks = #kept > 0 and kept or nil
+ r.same = {from = type(r.same) == 'table' and r.same.to == r.generation and r.same.from or r.generation, to = r.generation + 1}
+ r.generation = r.generation + 1; r.restepped = {at = at, generation = r.generation}
+ if r.version < p.needed then r.version = p.needed end
+ save(KEYS[1], r, false)
 elseif op == 'hold' then
  local why = todoRefused(r)
  if why then return {'refused', why} end
@@ -1085,7 +1137,7 @@ function todoFieldsOk(record) {
 	if ((record.mode === QUESTION_PAGE_MODE && (record.sessionUntil !== undefined || record.version < QUESTION_RESIDENT_TODO_VERSION)) || (record.todo !== undefined && !todoAsked(record.todo)) || (record.sessionUntil !== undefined && !instant(record.sessionUntil))) return false;
 	const count = record.todo?.steps?.length ?? 0;
 	const ticks = record.ticks ?? [];
-	if (!Array.isArray(ticks) || ticks.length > count || ticks.some((t) => !Number.isSafeInteger(t?.step) || t.step < 1 || t.step > count || !instant(t.at) || typeof t.by !== "string" || !BY.test(t.by)) || new Set(ticks.map((t) => t.step)).size !== ticks.length) return false;
+	if (!Array.isArray(ticks) || ticks.length > count || ticks.some((t) => !Number.isSafeInteger(t?.step) || t.step < 1 || t.step > count || (t.skip !== undefined && (!Number.isSafeInteger(t.skip) || t.skip < 1 || t.skip > t.step)) || !instant(t.at) || typeof t.by !== "string" || !BY.test(t.by)) || new Set(ticks.map((t) => t.step)).size !== ticks.length) return false;
 	const hold = record.hold;
 	if (hold !== undefined && (!isObject(hold) || !TODO_HOLD_KINDS.includes(hold.kind) || !instant(hold.until) || !instant(hold.at) || typeof hold.by !== "string" || !BY.test(hold.by) || (hold.noteBy !== undefined && (typeof hold.noteBy !== "string" || !BY.test(hold.noteBy))) || (hold.moved !== undefined && (!instant(hold.moved?.at) || typeof hold.moved.by !== "string" || !BY.test(hold.moved.by))))) return false;
 	return record.answer === undefined || (isObject(record.answer.report) && TODO_OUTCOMES.includes(record.answer.report.outcome) && typeof record.answer.by === "string" && BY.test(record.answer.by));
@@ -1257,11 +1309,24 @@ export function questionReturnedOf(record) {
 const startOf = ({ base }) => (base === undefined ? {} : { start: { folder: base.on === "folder", earlier: base.of !== undefined, uncommitted: base.uncommitted } });
 
 /**
- * A To do's words as an operator reads them (issue #1470), or null for any other record: `{ steps: [{ text, done, by?, at? }],
+ * Where a To do stands, for the links of its steps (issue #1743): `{ forge, repo, run?, host? }`, or null for one of a folder and for an always-on
+ * automation's that names no item. `run` is the run that asked and `host` the machine that keeps its files.
+ */
+function todoStandsAt(record) {
+	const item = record.mode === QUESTION_PAGE_MODE ? /^([a-z]+):(.+)[#!][0-9]+$/.exec(record.item ?? "") : null;
+	const at = item !== null ? { forge: item[1], repo: item[2] } : record.kind === "local" || typeof record.repo !== "string" ? {} : { forge: record.kind, repo: record.repo };
+	const host = record.request?.imagesHost;
+	const out = { ...at, ...(record.mode !== QUESTION_PAGE_MODE && typeof record.askedRunId === "string" ? { run: record.askedRunId, ...(typeof host === "string" ? { host } : {}) } : {}) };
+	return Object.keys(out).length === 0 ? null : out;
+}
+
+/**
+ * A To do's words as an operator reads them (issue #1470), or null for any other record: `{ stands?, steps: [{ text, done, by?, at?, skip? }],
  * neededBy?, outsideCost?, report, for?, effects?, hold?, sessionUntil?, reported?, returned? }`, `report` what pi wants back
  * (`{ reference?, date?, note? }`, each true or what it is called), `reported` what a person said once they did, `{ outcome,
  * reference?, date?, note?, by, at }`, and `returned` the same of a report whose run did not start, with the run's `reason`, `at` when it came
- * back and `reportedAt` when the person sent it. An operator's read only, as `questionRequestOf`
+ * back and `reportedAt` when the person sent it. A step that is an object (issue #1743) has its other parts beside its `text`: `where`,
+ * `command`, `open`, `message`, `parts`, `value`, `over`, `deletes`, `changes`, `then`, and what the worker said of it, `source` and `lost`. An operator's read only, as `questionRequestOf`
  * is: names, steps, a cost, a reference and a note never reach a viewer, an agent's page, a run record or a log.
  */
 export function questionTodoOf(record) {
@@ -1269,8 +1334,11 @@ export function questionTodoOf(record) {
 	const { steps = [], report = {}, ...asked } = isObject(record.todo) ? structuredClone(record.todo) : {};
 	const ticks = new Map((record.ticks ?? []).map((t) => [t.step, t]));
 	const a = record.answer;
+	const stands = todoStandsAt(record);
 	return {
-		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { text, done: t !== undefined, ...(t ? { by: t.by, at: t.at } : {}) }; }),
+		// Issue #1743: what a step's links are built from. Not one a reader follows as it stands: each link is judged where it is drawn.
+		...(steps.length > 0 && stands !== null ? { stands } : {}),
+		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { ...todoStepOf(text), done: t !== undefined, ...(t ? { by: t.by, at: t.at, ...(t.skip !== undefined ? { skip: t.skip } : {}) } : {}) }; }),
 		// In one order whoever draws them: the script's codec keeps none.
 		...asked, report: Object.fromEntries(REQUEST_TODO_REPORT.filter((part) => report[part] !== undefined).map((part) => [part, report[part]])),
 		// Also once it was reported: that it was ordered, by whom and for when, stays true.
@@ -1438,6 +1506,14 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}), ...(base !== null ? { base: normalizedAnswerBase(base) } : {}) });
 		},
 		/**
+		 * Issue #1743: `steps` in place of an open To do's own, as steps-draft-runtime.mjs made and cleaned them, `from` the number each had
+		 * before, or null for a new one. Its ticks go with their steps, and the generation moves. `question-stale` for any other generation.
+		 */
+		restep: ({ id, generation, steps, from } = {}) => {
+			if (!Number.isSafeInteger(generation) || !todoAsked({ steps }) || !Array.isArray(steps) || !Array.isArray(from) || from.length !== steps.length || !from.every((n) => n === null || (Number.isSafeInteger(n) && n >= 1 && n <= REQUEST_TODO_STEPS_MAX))) return Promise.resolve({ refused: "question-step-invalid" });
+			return move("restep", id, { generation, steps, from: from.map((n) => n ?? 0), needed: questionRecordVersionFor({ options: QUESTION_TODO_OPTIONS, todo: { steps } }) });
+		},
+		/**
 		 * Issue #1475: keep `photo` (`readTodoPhoto`'s, todo-photo.mjs) for an open To do that asks for one, in place of the one before it,
 		 * until its report names it (`report.photo`, its digest) or an hour went by. `{ ok, record }`, or `question-photo-unasked`,
 		 * `question-photos-full` (all of them together take `TODO_PHOTOS_TOTAL_MAX`) and what any move on a To do is refused for.
@@ -1459,12 +1535,13 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 		 * Issue #1470: a person ticks steps of an open To do (`done` true) or takes a tick back (false), `steps` their numbers
 		 * from 1, `by` the console token's name. `{ ok, record, changed }`, a step ticked already kept as it was and left out of
 		 * `changed`, the steps this move changed; `question-step-invalid`
-		 * for one it does not have, `question-already-answered` once it was reported, `question-stale` for an older generation.
+		 * for one it does not have. `over` (issue #1743), with one step, says that it is over already, which marks the steps after it
+		 * that nobody ticked too (`skip`, the step it was said at). `question-already-answered` once it was reported, `question-stale` for an older generation.
 		 */
-		tick: ({ id, generation, steps, done = true, by } = {}) => {
+		tick: ({ id, generation, steps, done = true, over = false, by } = {}) => {
 			const listed = Array.isArray(steps) && steps.length >= 1 && steps.length <= REQUEST_TODO_STEPS_MAX && steps.every((s) => Number.isSafeInteger(s) && s >= 1 && s <= REQUEST_TODO_STEPS_MAX);
-			if (!Number.isSafeInteger(generation) || !listed || typeof done !== "boolean" || typeof by !== "string" || !BY.test(by)) return Promise.resolve({ refused: "tick-invalid" });
-			return move("tick", id, { generation, steps: [...new Set(steps)], done, by });
+			if (!Number.isSafeInteger(generation) || !listed || typeof done !== "boolean" || typeof over !== "boolean" || (over && (!done || steps.length !== 1)) || typeof by !== "string" || !BY.test(by)) return Promise.resolve({ refused: "tick-invalid" });
+			return move("tick", id, { generation, steps: [...new Set(steps)], done, over, by });
 		},
 		/**
 		 * Issue #1470: a person holds an open To do until a day: `kind` `ordered` (it is on its way) or `remind`, `until` the

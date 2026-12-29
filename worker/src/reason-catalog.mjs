@@ -139,6 +139,7 @@ const ROWS = [
 	["task-draft-repository-unread", "The repository, or the last commit of the folder, could not be read for the draft, of a task, of a goal's tasks or of a project's parts, so no model was asked. Nothing was spent.", "For a repository, check that this worker's account can read it (Connections). For a folder, check that it has a commit and is under PI_DISPATCH_RUN_ROOTS there. Then ask for the draft again. Writing the task or the parts yourself needs none."],
 	["job-image-goals-draft-unsupported", "Refused: the job image cannot look at the goals and hand back signed what it would change. Nothing was spent.", REBUILD],
 	["job-image-plan-draft-unsupported", "Refused: the job image cannot draft the tasks of a goal and hand them back signed. Nothing was spent.", REBUILD],
+	["job-image-steps-draft-unsupported", "Refused: the job image cannot write a request's steps anew and hand them back signed. Nothing was spent.", REBUILD],
 	["job-image-parts-draft-unsupported", "Refused: the job image cannot propose a project's parts and hand them back signed. Nothing was spent.", REBUILD],
 	["job-image-fix-draft-unsupported", "Refused: the job image cannot draft a fix and hand the draft back signed. Nothing was spent.", REBUILD],
 	["fix-draft-invalid", "Stopped: the queued draft of a fix was malformed, or this worker or its job image cannot read it. No call was made. Not retried.", "Upgrade the worker and the job image together. If it repeats on one release, check what writes to the job queue."],

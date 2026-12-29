@@ -470,6 +470,12 @@ class Element extends Node {
     return this.hasAttribute("checked");
   }
 
+  /** As a browser: the attribute alone, so a box that was pressed keeps what the person chose. */
+  set defaultChecked(v) {
+    if (v) this.setAttribute("checked", "");
+    else this.removeAttribute("checked");
+  }
+
   /** A form's reset as a browser runs it: the event, then (not prevented) each control back as the server drew it. */
   reset() {
     const go = this.dispatchEvent(new Event("reset", { bubbles: true }));
@@ -1005,7 +1011,7 @@ export function fakeStorage() {
  * `state` is the history entry's own, as a page read again finds what the one before it left there, and `scrollY` how far
  * down the reader is.
  */
-export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined, state = null, scrollY = 0, sessionStorage = fakeStorage() } = {}) {
+export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(), timers = fakeTimers(), navigator = {}, secure = false, innerHeight = undefined, state = null, scrollY = 0, sessionStorage = fakeStorage(), matchMedia = undefined } = {}) {
   const document = parseDocument(markup);
   const at = new URL(url, "http://127.0.0.1:4790");
   const location = {
@@ -1049,6 +1055,7 @@ export function runConsoleScript(script, markup, { url = "/", fetch = fakeFetch(
   // The window's own events (the link page's hashchange): listeners by type, fired by `hash` below.
   const windowListeners = new Map();
   const window = {
+    ...(matchMedia === undefined ? {} : { matchMedia }),
     addEventListener(type, fn) {
       if (!windowListeners.has(type)) windowListeners.set(type, []);
       windowListeners.get(type).push(fn);

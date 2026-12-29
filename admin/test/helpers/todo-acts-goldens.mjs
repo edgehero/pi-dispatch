@@ -61,7 +61,37 @@ export const TAKEN_TODO = Object.freeze({ state: "claimed", answer: { decisionId
 /** One with nothing but its words, and one for one named person, which its day makes High. */
 export const BARE = todoRecord({ id: "34".repeat(32), repo: "acme/web", target: { type: "issue", number: 534 }, flow: "fix", askedRunId: "gh-2d7f", askedAt: ago(18 * MIN), openedAt: ago(18 * MIN), runs: ["gh-2d7f"], text: "The card the checkout tests pay with has expired. Can someone put a new one in the test shop?", todo: undefined });
 export const FOR_SAM = todoRecord({ id: "68".repeat(32), repo: "acme/billing", target: { type: "issue", number: 268 }, flow: "fix", askedRunId: "gh-8b20", askedAt: ago(45 * MIN), openedAt: ago(45 * MIN), runs: ["gh-8b20"], text: "The new bank wants its form signed before it opens the test account. Can sam sign it?", todo: { neededBy: { date: "2026-10-09", why: "the bank closes the request after that" }, for: "sam" } });
-export const TODO_TITLES = Object.freeze({ ...TITLES, [DOCS93]: "Find out why the UPS beeps", [gh("web", 534)]: "Pay with the test card again", [gh("billing", 268)]: "Test payouts to the new bank", [gh("docs", 88)]: "Move the changelog" });
+export const TODO_TITLES = Object.freeze({ ...TITLES, [DOCS93]: "Find out why the UPS beeps", [gh("web", 534)]: "Pay with the test card again", [gh("billing", 268)]: "Test payouts to the new bank", [gh("docs", 88)]: "Move the changelog", [gh("web", 552)]: "Test the live shop every night" });
+/**
+ * Issue #1743, the WorkTodo card: a To do whose steps hold the thing itself, one of each kind, with a value that stands in the commands
+ * after it. And one of an earlier release, whose steps name a file and the issue, with a command that held a key.
+ */
+const TERM = Object.freeze({ kind: "computer", name: "Terminal" });
+const MAIN = "4c1e".repeat(10);
+export const SHOP_STEPS = Object.freeze([
+  { do: "Copy the 2 values from 1Password to GitHub", where: TERM, command: "for name in EMAIL PASSWORD; do\n  op read -n \"op://Shop/live-test/$name\" |\n    gh secret set \"SHOP_TEST_$name\" --repo acme/web\ndone\ngh secret list --repo acme/web", changes: "2 secrets of acme/web", then: "At the end you see `SHOP_TEST_EMAIL` and `SHOP_TEST_PASSWORD`", source: { path: "docs/live-test.md", from: 12, to: 16, commit: MAIN } },
+  { do: "See that both names stand there", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/acme/web/settings/secrets/actions", label: "Open the secrets of acme/web" }, then: "No Terminal here? Add both on that page yourself" },
+  { do: "Find the name of the role", where: TERM, command: "aws iam list-roles --query \"Roles[?contains(RoleName,'shop-test-api')].RoleName\" --output text", value: { name: "role", label: "The name you see" }, source: "pi" },
+  { do: "See if the old right is still there", where: TERM, command: "aws iam list-role-policies --role-name {role}", then: "Look for `old-table-access`. Is it not in the list? Then it is gone already", over: "It is not there", source: "pi" },
+  { do: "Delete that one right", where: TERM, command: "aws iam delete-role-policy --role-name {role} --policy-name old-table-access", deletes: "This deletes one right on the test stack. It can't be taken back", then: "It says nothing when it worked", source: "pi" },
+  { do: "Send this mail", where: { kind: "message", name: "your own mail" }, message: { to: "service@parcels.example", subject: "On which days do you deliver?", text: "Hello,\n\nOn which days do you deliver, for each country in the list? A link to a page is enough.\n\nKind regards,\nthe web shop of acme", files: [{ file: "our-countries.csv", size: 2_140 }] }, then: "Paste what they write with Done" },
+  { do: "Swap the batteries", where: { kind: "place", name: "the UPS, beside mini1" }, parts: ["Open the front panel: one screw at the bottom.", "Pull the tray out by its tab.", "Put the new ones in, red lead first."], open: { url: "https://ups-maker.example/manual#page=14", label: "The UPS manual, page 14" }, then: "The UPS no longer says RB" },
+]);
+export const SHOP = (steps = SHOP_STEPS, over = {}) => todoRecord({
+  version: 6, repo: "acme/web", target: { type: "issue", number: 552 }, flow: "fix", askedRunId: "gh-7e52", askedAt: ago(38 * MIN), openedAt: ago(38 * MIN), runs: ["gh-7e52"],
+  text: "The night test signs in with a name and a password, and GitHub has neither yet. They are in your 1Password, and I am not allowed to see them. Can you put them there?",
+  todo: { steps, effects: { done: "pi looks if both names are there, never the values, and starts the test", cannot: "pi leaves the night test switched off" } }, ...over,
+});
+/** Where a command of an earlier release held a key, and steps that send a person elsewhere. */
+export const OLDER_STEPS = Object.freeze([
+  "Run the command from docs/live-test.md",
+  { do: "See that the key still works", where: TERM, command: "curl -H \"Authorization: Bearer [redacted]\" https://api.acme.example/v1/keys", lost: "command" },
+  "Do what this issue says",
+]);
+const ASKED = Object.freeze({ id: "5e".repeat(8), provider: "anthropic", model: "claude-sonnet-5-5", capMicros: 200_000, host: "mini1" });
+const stepsAsked = (draft) => ({ request: null, beside: { stepsDrafts: { terms: () => ({ capMicros: 200_000 }), latest: async () => ({ draft: draft === null ? null : { ...ASKED, ...draft } }) } } });
+const EACH = SHOP_STEPS.map((_, i) => ({ step: i + 1, at: ago((9 - i) * MIN), by: "ops" }));
+
 const LONG = "W".repeat(140);
 const LONGEST = todoRecord({ text: LONG.repeat(3), todo: { steps: Array.from({ length: 8 }, (_, i) => `${i}${"W".repeat(199)}`), neededBy: { date: "2026-10-13", why: LONG }, outsideCost: { amount: "123456789.50", currency: "CHF", basis: "estimate", note: "W".repeat(60) }, report: { reference: "W".repeat(40), date: "W".repeat(40), note: true }, effects: { done: LONG, cannot: LONG }, for: "W".repeat(60) }, ticks: [{ step: 1, at: ago(14 * MIN), by: "o".repeat(32) }] });
 
@@ -133,6 +163,17 @@ export const TODO_ACTS_DRAW = Object.freeze({
   "task-todo-bare.operator": () => drawTodo(BARE, { request: null, check: { ok: true, limitMicros: null } }),
   "task-todo-one.operator": () => drawTodo(FOR_SAM, { request: null }),
   "task-todo-long.operator": () => drawTodo(LONGEST, { query: "do=done", request: { ...REQUEST, links: [{ label: "W".repeat(60), url: `https://batteries.example/${"w".repeat(140)}` }] } }),
+  // Issue #1743: each kind of step; a step that was over already, so the one after it is not needed; and all of them done, so Done is picked.
+  "task-todo-steps.operator": () => drawTodo(SHOP(), { request: null }),
+  "task-todo-steps.viewer": () => drawTodo(SHOP(), { request: null, role: "viewer" }),
+  "task-todo-steps-read-only.operator": () => drawTodo(SHOP(), { request: null, readOnly: true }),
+  "task-todo-steps-over.operator": () => drawTodo(SHOP(SHOP_STEPS, { ticks: [...EACH.slice(0, 3), { ...EACH[3], skip: 4 }, { ...EACH[4], skip: 4 }, { ...EACH[5], skip: 4 }, { ...EACH[6], skip: 4 }] }), { request: null }),
+  "task-todo-steps-ticked.operator": () => drawTodo(SHOP(SHOP_STEPS, { ticks: EACH }), { request: null }),
+  // One of before, whose steps hold nothing to do: to be asked for, asked for, and come back with none.
+  "task-todo-steps-ask.operator": () => drawTodo(SHOP(OLDER_STEPS), stepsAsked(null)),
+  "task-todo-steps-asked.operator": () => drawTodo(SHOP(OLDER_STEPS), stepsAsked({ state: "running" })),
+  "task-todo-steps-none.operator": () => drawTodo(SHOP(OLDER_STEPS), stepsAsked({ state: "failed", why: "no-draft", costMicros: 12_000 })),
+  "needs-todo-steps.operator": () => inList(SHOP()),
   "tasks-todo.operator": () => onBoard(todoRecord()),
   "tasks-todo.viewer": () => onBoard(todoRecord({ ticks: TICKED }), { role: "viewer" }),
   "tasks-todo-open.operator": () => onBoard(todoRecord({ ticks: TICKED }), { query: `${OPEN}&do=done` }),

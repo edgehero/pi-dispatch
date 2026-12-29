@@ -3,11 +3,11 @@
  * folder, which the worker reads beside its other pages (resident-pages.mjs) and judges here, PURE, before it is
  * published for every console (`resident:page:<name>`, resident-state.mjs).
  *
- * THE FORMAT, version 1 or 2 (issue #1462: 2 is 1 and a To do), and every rule is a refusal of the WHOLE page
+ * THE FORMAT, version 1, 2 or 3 (issue #1462: 2 is 1 and a To do; issue #1743: 3 is 2 and a step that is an object), and every rule is a refusal of the WHOLE page
  * (`page-invalid`), the last good page staying:
  *   - the file at most `RESIDENT_PAGE_MAX_BYTES` (64 KiB) and `RESIDENT_PAGE_QUESTION_BYTES` (8 KiB) more for each
  *     `question` block it holds, the page without them at most 64 KiB written compactly (else `page-too-big`), valid
- *     UTF-8 JSON, one object of exactly `version` (1, or 2 where it asks for a To do), `updatedAt`
+ *     UTF-8 JSON, one object of exactly `version` (1, 2 where it asks for a To do, or 3 where a step of one is an object), `updatedAt`
  *     (a UTC time to the second, `...Z`), `tone` (one of `RESIDENT_PAGE_TONES`), `summary` (one line of at most 200
  *     characters) and `blocks` (at most 20 besides its question blocks, which have their own cap);
  *   - a block is `numbers` (1 to 6 items of `label` at most 40 characters, an integer `value` and an optional `tone`),
@@ -22,15 +22,19 @@
  *     job's question's request fields, judged by its contract against the item's forge: `questionBlockOk`). More than
  *     `RESIDENT_PAGE_QUESTIONS_MAX` (50) refuses the page as `page-questions-too-many`;
  *   - a To do (issue #1462) is a `question` block of `cue: "action"` and `options: "todo"`, the two together, on a page of
- *     version 2 alone; its `request` may carry `todo`, a job's To do's object in its bounds (steps, the day it is needed by,
+ *     version 2 or later; its `request` may carry `todo`, a job's To do's object in its bounds (steps, the day it is needed by,
  *     a cost outside, what it wants back, whom it is for, what it does next), and no choice. A version 1 page that holds one
  *     is refused as before, so version 1 means on this worker what it meant on the one before;
+ *   - a step of a To do (issue #1743) is a line of text, or on a page of version 3 an object that holds the command, the page or
+ *     the message itself, in a job's bounds, its `message` with no `files` (a resident keeps none that a console serves). A step
+ *     that only names a file or an address is taken, since nobody writes it anew while a person waits, and the worker's log says
+ *     which one (`resident_todo_points`);
  *   - every key strict (a field no block holds refuses it), no control character but a text block's line breaks.
  *
  * VERSION 2 AND AN OLDER WORKER (issue #1462). A worker before this one takes version 1 alone and refuses any other number
  * as `page-invalid`, keeping the last good page, so a page that asks for a To do is refused WHOLE there, its other questions
  * with it. Its worker therefore says which versions it reads: `PI_RESIDENT_PAGE_VERSION` in the resident's environment
- * (resident-container.mjs) is the newest, 2 here, set beside `PI_RESIDENT_QUESTIONS`; an older worker sets none, which a
+ * (resident-container.mjs) is the newest, 3 here, set beside `PI_RESIDENT_QUESTIONS`; an older worker sets none, which a
  * resident reads as 1 and asks no To do. A resident that writes 2 all the same meets that older worker's refusal, said on its
  * page and its feed like any other, and nothing it asked before is lost: the last good page's questions stay open.
  * REJECTED: a To do in its own file beside page.json, which an older worker never reads, so the To do would be asked of
@@ -71,11 +75,13 @@ export const RESIDENT_PAGE_MAX_BYTES = 65536;
  */
 export const RESIDENT_PAGE_QUESTION_BYTES = 8192;
 /** The newest page version this worker reads (issue #1462), which it tells its residents (`PI_RESIDENT_PAGE_VERSION`). */
-export const RESIDENT_PAGE_VERSION = 2;
+export const RESIDENT_PAGE_VERSION = 3;
 /** The versions a page may declare, each a superset of the one before it. */
-export const RESIDENT_PAGE_VERSIONS = Object.freeze([1, 2]);
+export const RESIDENT_PAGE_VERSIONS = Object.freeze([1, 2, 3]);
 /** The first version a To do may stand on (issue #1462). */
 export const RESIDENT_PAGE_TODO_VERSION = 2;
+/** The first version a step of a To do may be an object on (issue #1743). */
+export const RESIDENT_PAGE_STEPS_VERSION = 3;
 /** A page's tones, and a number's or a status cell's. */
 export const RESIDENT_PAGE_TONES = Object.freeze(["ok", "attention", "failed", "idle"]);
 /**
@@ -208,6 +214,7 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {
 	const choices = b.options === "choice" ? normalizeChoices(b.choices) : null;
 	if ((b.options === "choice") !== (choices !== null) || (b.options !== "choice" && b.choices !== undefined)) return false;
 	if (b.request === undefined) return true;
+	const steps = version >= RESIDENT_PAGE_STEPS_VERSION ? undefined : false;
 	// Issue #1416: a resident asks for no host: what it may reach is its own trigger's, and a person changes that there.
 	if (!isPlainObject(b.request) || b.request.egressHosts !== undefined || b.request.read !== undefined) return false;
 	// A page its worker judged and stored (`stored`): what depends on the item's forge, a block's ref and a link's host, was judged
@@ -231,9 +238,9 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {
 			}
 		};
 		const linkOk = (e) => keysOk(e, ["label", "url"]) && lineOk(e.label, REQUEST_LINK_LABEL_MAX) && urlOk(e.url);
-		return shaped(blocks, REQUEST_BLOCKS_MAX, blockOk) && shaped(links, REQUEST_LINKS_MAX, linkOk) && (Object.keys(rest).length === 0 || requestWireProblems(rest, { kind: "question", options: b.options, choices: choices ?? [], forge: null, images: false, photo: false }).length === 0);
+		return shaped(blocks, REQUEST_BLOCKS_MAX, blockOk) && shaped(links, REQUEST_LINKS_MAX, linkOk) && (Object.keys(rest).length === 0 || requestWireProblems(rest, { kind: "question", options: b.options, choices: choices ?? [], forge: null, images: false, photo: false, steps }).length === 0);
 	}
-	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false, photo: false }).length === 0;
+	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false, photo: false, steps }).length === 0;
 }
 
 /** Why `b` is not a block this release takes on a page of `version`: `page-question-unsupported`, `page-invalid`, or null. */

@@ -247,6 +247,7 @@ import { makeKnowledgeNotes } from "./knowledge-notes.mjs";
 import { makeKnowledgeRuntime } from "./knowledge-runtime.mjs";
 import { makeKnowledgeCheck } from "./knowledge-check.mjs";
 import { readRepositoryFiles } from "./knowledge-git.mjs";
+import { readFolderCommands, readRepositoryCommands } from "./command-source.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { makePauseMarks } from "./pause-marks.mjs";
 import { loadPauseWindows, PAUSE_WINDOWS_VERSION, heldByEverything, pauseHoldOf, pauseHoldOfEverything, pauseUntilMs } from "./pause-windows.mjs";
@@ -326,6 +327,8 @@ import { makePartsDrafts } from "./parts-draft.mjs";
 import { draftsBySubject, makePartsDraftRuntime } from "./parts-draft-runtime.mjs";
 import { makePlanDrafts } from "./plan-draft.mjs";
 import { makePlanDraftRuntime } from "./plan-draft-runtime.mjs";
+import { makeStepsDrafts } from "./steps-draft.mjs";
+import { makeStepsDraftRuntime } from "./steps-draft-runtime.mjs";
 import { makeGoalsDrafts, makeGoalsPi } from "./goals-draft.mjs";
 import { makeGoalsLookClock } from "./goals-draft-clock.mjs";
 import { makeGoalsDraftRuntime } from "./goals-draft-runtime.mjs";
@@ -2991,7 +2994,21 @@ export async function startWorker(
 		remoteUrlFor: cloneUrlFor,
 		redact: publishRedactor(secretValuesIn(env)),
 	});
-	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals, plans: draftedPlans });
+	// Issue #1743: and a To do's steps, from the files they name and the text of its issue. The question store is made further down.
+	const draftedSteps = makeStepsDraftRuntime({
+		drafts: makeStepsDrafts({ redis }), host: config.workerName ?? "worker", capMicros: config.stepsDraftCapMicros, log,
+		questions: { read: (id) => questionStore.read(id), restep: (given) => questionStore.restep(given) },
+		projects: () => projects.current,
+		mint: (repo, kind) => readTokenFor(repo, kind, "a request's steps"),
+		remoteUrlFor: cloneUrlFor,
+		requestFor: async (kind, repo) => {
+			if (!Object.hasOwn(gateForges, kind)) throw new Error("no credential for this forge");
+			return (await gateForges[kind].reads(repo)).request;
+		},
+		sourcesOf: async ({ kind, repo, commit, commands }) => readRepositoryCommands({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a command's source"), commit, commands, env, log }),
+		redact: publishRedactor(secretValuesIn(env)),
+	});
+	taskDrafts = draftsBySubject({ tasks: draftedTasks, parts: draftedParts, goals: lookedGoals, plans: draftedPlans, steps: draftedSteps });
 	// Issue #1314: a drafted fix, from a question group's kept questions. No token is made for it, on this host or in its container.
 	fixDrafts = makeFixDraftRuntime({ readTriggers: () => ({ text: readFileSync(onceTriggersFile, "utf8"), path: onceTriggersFile }),
 		drafts: makeFixDrafts({ redis }), groups: questionGroupStore, host: config.workerName ?? "worker", log,
@@ -3306,6 +3323,12 @@ export async function startWorker(
 	// How this host reads a project's files, for the daily look and for a note a resident proposes: with the read token a clone takes, on a forge it serves.
 	const servesForge = (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind));
 	const readSourceFiles = async ({ kind, repo, paths, known = null, signal }) => readRepositoryFiles({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a standing answer's source"), paths, known, signal, env });
+	// Issue #1743: where a command of a To do comes from, read from the forge or the person's own folder and never from the run's copy.
+	const commandSources = async ({ job, commit, commands }) => {
+		if (job.kind === "local") return readFolderCommands({ folder: job.folder, commit, commands, log });
+		if (commit === null) return null;
+		return readRepositoryCommands({ remoteUrl: cloneUrlFor(job.repo, job.kind), token: await readTokenFor(job.repo, job.kind, "a command's source"), commit, commands, env, log });
+	};
 	const residentNotes = makeResidentNotes({ redis, store: knowledgeNotes, projects: () => projects.current, serves: servesForge, readRepository: readSourceFiles, now, log });
 	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier, fresh: knowledge.fresh,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
@@ -5095,7 +5118,7 @@ export async function startWorker(
 	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: (opened = []) => {
 		startQuestionSweep();
 		// Issue #1326: its name stands where a job's id does.
-		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, jobId: q.name, id: q.id, generation: q.generation });
+		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, steps: q.steps, where: q.where, jobId: q.name, id: q.id, generation: q.generation });
 	}, now, log }) : null;
 	// Issue #1162: a resident's pages, read into the artifacts store under the host's artifacts limits and retention.
 	const residentPages = makeResidentPagesRuntime({ residentsDir: config.residentsDir, storeDir: config.artifactsDir, limits: { maxFiles: config.artifactsMaxFiles, maxFileMb: config.artifactsMaxFileMb, maxRunMb: config.artifactsMaxRunMb }, retentionDays: config.artifactsRetentionDays, now, log });
@@ -5817,6 +5840,7 @@ export async function startWorker(
 			approvalSessionCheck,
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
+			commandSources,
 			...(needsPerson ? { needsPerson: (asked, council) => (council?.decides === true && asked.kind !== null ? needsPerson.hold({ ...asked, council: council.council }) : needsPerson.tell(asked)) } : {}),
 			approvalFirst,
 			questionPauses,

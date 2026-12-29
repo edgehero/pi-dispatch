@@ -106,6 +106,15 @@ export const timeHtml = (ms, now = null, { since = null, cls = null } = {}) => t
 /** An instant whole, whatever the clock says: a log's, a schedule's, a deadline's (see the header). */
 export const exactTimeHtml = (ms, { since = null } = {}) => timeOf("exact", ms, ms, since, null);
 
+/**
+ * `text` with the instant it says as `said` written on the reader's own clock (issue #1743): for a sentence another part made whole, such
+ * as a preview's question or a banner. `clock` is `{ said, at }`, or null; text that does not say it, and markup, stays as it is.
+ */
+export function onClock(text, clock) {
+  if (typeof text !== "string" || !clock || typeof clock.said !== "string" || clock.said === "" || !Number.isSafeInteger(clock.at) || !text.includes(clock.said)) return text;
+  return html`${text.split(clock.said).map((part, i) => html`${i === 0 ? null : exactTimeHtml(clock.at)}${part}`)}`;
+}
+
 /** An instant whole where there is little room for it (see the header). */
 export const clockHtml = (ms, now = null) => timeOf("clock", ms, now, null, null);
 

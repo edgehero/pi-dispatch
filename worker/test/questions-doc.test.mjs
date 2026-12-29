@@ -5,6 +5,12 @@ import { queueKey } from "../src/bullmq-internals.mjs";
 import { FORGE_KINDS } from "../src/forges.mjs";
 import { questionContinuationJobId } from "../src/question-runtime.mjs";
 import { hostQueueName } from "../src/queue.mjs";
+import {
+	REQUEST_STEP_COMMAND_LINES, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_FILES_MAX, REQUEST_STEP_KEYS, REQUEST_STEP_KINDS, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX,
+	REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_PARTS_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEPS_TOTAL,
+} from "../src/request-contract.mjs";
+import { STEPS_DRAFT_FILE_BYTES, STEPS_DRAFT_FILES, STEPS_DRAFTS_DAY, STEPS_DRAFTS_IN_HAND } from "../src/steps-draft.mjs";
+import { stepsDraftCap } from "../src/task-draft-cap.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
 import { SETTLED_MAX, SETTLED_MAX_BYTES, settledEntries, settledForRun } from "../src/settled.mjs";
 import { REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGES_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_KEYS, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICE_KEYS, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_EFFECTS, REQUEST_TODO_FOR_MAX, REQUEST_TODO_KEYS, REQUEST_TODO_REPORT, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_REPORT_NAMED, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_WHY_MAX } from "../src/request-contract.mjs";
@@ -86,7 +92,7 @@ test("issue #1470: the To do's fields and bounds on the page are the contract's"
 	const rows = new Map(tableUnder(page, "## A To do").map(([field, , bounds]) => [field.replaceAll("`", ""), bounds]));
 	assert.deepEqual([...rows.keys()].sort(), [...REQUEST_TODO_KEYS].sort());
 	const says = {
-		steps: [`1 to ${REQUEST_TODO_STEPS_MAX} lines, each at most ${REQUEST_TODO_STEP_MAX} characters`],
+		steps: [`1 to ${REQUEST_TODO_STEPS_MAX} steps, each a line of at most ${REQUEST_TODO_STEP_MAX} characters`],
 		neededBy: [`at most ${REQUEST_WHY_MAX}`],
 		outsideCost: [`at most ${REQUEST_TODO_COST_NOTE_MAX}`],
 		report: [...REQUEST_TODO_REPORT.map((part) => `\`${part}\``), `For ${new Intl.ListFormat("en-GB").format(REQUEST_TODO_REPORT_NAMED.map((part) => `\`${part}\``))} it may be the name`, `at most ${REQUEST_TODO_REPORT_NAME_MAX}`],
@@ -100,6 +106,26 @@ test("issue #1470: the To do's fields and bounds on the page are the contract's"
 		for (const [, n] of text.matchAll(/at most (\d+)/g)) assert.ok(says[field].some((part) => part.includes(`at most ${n}`)), `${field}: at most ${n}`);
 	}
 	assert.match(page, new RegExp(`at\\s+most ${TODO_HOLD_MAX_MS / 86_400_000} days ahead`));
+});
+
+test("issue #1743: a step's fields and bounds on the page are the contract's, and so are those of Ask pi for the steps", () => {
+	const rows = tableUnder(page, "### A step holds the thing itself");
+	const says = {
+		do: [REQUEST_TODO_STEP_MAX], where: [REQUEST_STEP_WHERE_MAX], command: [REQUEST_STEP_COMMAND_LINES, REQUEST_STEP_COMMAND_MAX], open: [REQUEST_STEP_OPEN_LABEL_MAX], message: [REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_FILES_MAX],
+		parts: [REQUEST_STEP_PARTS_MAX, REQUEST_STEP_PART_MAX], value: [24, REQUEST_STEP_VALUE_MAX], over: [REQUEST_STEP_OVER_MAX], deletes: [REQUEST_STEP_NOTE_MAX], changes: [REQUEST_STEP_NOTE_MAX], then: [REQUEST_STEP_THEN_MAX],
+	};
+	const seen = new Set();
+	for (const [names, , bounds] of rows) for (const [, field] of names.matchAll(/`(\w+)`/g)) {
+		seen.add(field);
+		// The bounds of the row, each a number of the contract's and none left out.
+		const said = [...bounds.replaceAll(",", "").matchAll(/\d+/g)].map(([n]) => Number(n)).filter((n) => !(field === "parts" && n === 1));
+		assert.deepEqual(said.sort((a, b) => a - b), [...says[field]].sort((a, b) => a - b), field);
+	}
+	assert.deepEqual([...seen].sort(), [...REQUEST_STEP_KEYS].sort());
+	for (const kind of REQUEST_STEP_KINDS) assert.ok(rows.find(([name]) => name === "`where`")[1].includes("`" + kind + "`"), kind);
+	assert.ok(page.includes(`at most ${REQUEST_TODO_STEPS_TOTAL.toLocaleString("en-US")} characters`));
+	const ask = page.slice(page.indexOf("### Ask pi for the steps"), page.indexOf("### What pi never asks"));
+	for (const part of [`up to ${STEPS_DRAFT_FILES} files`, `at most ${STEPS_DRAFT_FILE_BYTES / 1024} KB each`, `at most $${(stepsDraftCap({}) / 1e6).toFixed(2)}`, `at most ${STEPS_DRAFTS_IN_HAND} at once and ${STEPS_DRAFTS_DAY} a day`]) assert.ok(ask.includes(part), part);
 });
 
 test("issue #1470: the rollback's delete takes an id out of every index an earlier release reads, and its answers' jobs out of the queue, before its record", async () => {

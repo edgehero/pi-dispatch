@@ -116,6 +116,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1713: Runs, a run, a run at work, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes, calm, which took the cards of
   // #1360, #1308 and #1572.
   WorkRunsCalm: 1713, WorkRunCalm: 1713, WorkRunLiveCalm: 1713, WorkOutcomesCalm: 1713, WorkZeroTouchCalm: 1713, WorkKeptPagesCalm: 1713, WorkKeptPageCalm: 1713, WorkSandboxesCalm: 1713,
+  // Issue #1743: the steps of a To do, on its task, in Needs you and on an always-on automation's page.
+  WorkTodo: 1743,
   Status: 1,
   ConfirmStates: 2,
   LiveStates: 2,

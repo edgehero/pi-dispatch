@@ -46,7 +46,7 @@ import { laneFlowOf } from "./new-task-job.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { askStands, QUESTION_CHECKS_PER_TICK, QUESTION_PAGE_MODE, questionAskerOf, questionId, questionItemOf, questionTaskOf } from "./question-record.mjs";
 import { ownWordsIn } from "./question-set.mjs";
-import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText } from "./question-todo.mjs";
+import { isTodo, normalizeTodoReport, todoDayOf, todoRecordHeld, todoReportText, todoStepOf } from "./question-todo.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { todoPhotoPath } from "./todo-photo.mjs";
 import { questionSetText } from "./request-contract.mjs";
@@ -303,11 +303,12 @@ export function questionEventBlock(record, photo = null) {
 /** What a To do's continuation reads of it (issue #1470): `{ todo, report? }`. */
 function todoEventFields(record, photo) {
 	const { steps = [], ...asked } = record.todo ?? {};
-	const ticked = new Set((record.ticks ?? []).map((tick) => tick.step));
+	// Issue #1743: a step that was over already, and those after it, were ticked by nobody.
+	const marks = new Map((record.ticks ?? []).map((tick) => [tick.step, tick]));
 	const hold = record.hold?.kind === "ordered" ? { ordered: { until: todoDayOf(record.hold.until), ...(record.hold.note ? { note: record.hold.note } : {}) } } : {};
 	const { photo: _digest, ...reported } = record.answer?.report ?? {};
 	const report = record.answer?.report ? { report: { ...reported, ...(photo !== null ? { photo: todoPhotoPath(photo.type) } : {}), ...(record.answer.text ? { note: record.answer.text } : {}) } } : {};
-	return { todo: { ...(steps.length > 0 ? { steps: steps.map((text, i) => ({ text, done: ticked.has(i + 1) })) } : {}), ...asked, ...hold }, ...report };
+	return { todo: { ...(steps.length > 0 ? { steps: steps.map((step, i) => { const mark = marks.get(i + 1); return { ...todoStepOf(step), done: mark !== undefined && mark.skip === undefined, ...(mark?.skip !== undefined ? { skip: mark.skip } : {}) }; }) } : {}), ...asked, ...hold }, ...report };
 }
 
 /** The words a continuation reads as the comment that answered its question: the answer's, or a To do's report in words (issue #1470). */

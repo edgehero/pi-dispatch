@@ -26,7 +26,8 @@ import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { FOLDER_ASK_WORDS, inFolder, startFold } from "./folder-question-part.mjs";
 import { canAct, moneyHtml } from "./panels/common.mjs";
-import { timeHtml } from "./when.mjs";
+import { STEP_WORDS, todoAllDone, todoNeedsComputer, todoStepsInner } from "./todo-steps.mjs";
+import { clockHtml, exactTimeHtml, onClock, timeHtml } from "./when.mjs";
 
 const DAY_MS = 86_400_000;
 const WEEKDAYS = Object.freeze(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
@@ -41,6 +42,12 @@ export function todoDayText(at) {
   return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 }
 const dayOf = (day) => todoDayText(Date.parse(`${day}T00:00:00Z`));
+/** Until when one is held: its day, and the time beside it where somebody asked for a time of that day (issue #1743). */
+export const todoUntilText = (at) => `${todoDayText(at)}${at % DAY_MS === 0 ? "" : `, ${new Date(at).toISOString().slice(11, 16)} UTC`}`;
+/** That time for a sentence made whole elsewhere (`onClock`), or null for a day, which has no clock. */
+export const todoClock = (at) => (Number.isSafeInteger(at) && at % DAY_MS !== 0 ? { said: todoUntilText(at), at } : null);
+/** The same on a page: a time is an element that the browser writes on the reader's own clock, as the button that set it says it. */
+export const todoUntilHtml = (at) => (at % DAY_MS === 0 ? todoDayText(at) : exactTimeHtml(at));
 /** What an address may say of the form it opens (`?do=`): a choice picked, a reminder asked for, or another day for one that waits. */
 export const TODO_DO = Object.freeze(["ordered", "done", "cannot", "remind", "day"]);
 /** The id of a To do's form, which the buttons on its rows and cards lead to. */
@@ -114,7 +121,7 @@ function farText(question, now) {
 export function todoHoldText(question, now, by = null) {
   const hold = todoHeld(question, now);
   if (hold === null) return null;
-  const day = todoDayText(hold.until);
+  const day = todoUntilText(hold.until);
   return hold.kind === "ordered" ? `Ordered${by === null ? "" : ` by ${by}`}: it asks again on ${day}` : `${by ?? "A person"} asked to be reminded on ${day}`;
 }
 
@@ -130,9 +137,10 @@ export function todoStory(question, words = null) {
   const done = (outcome) => (outcome === "cannot" ? "as something that cannot be done" : "done");
   const hold = words?.hold ?? question?.todo?.hold ?? null;
   if (hold !== null) {
-    const day = todoDayText(hold.until);
-    out.push([hold.at, hold.kind === "ordered" ? `${who(hold.by)} ordered it${hold.moved ? "" : `, due ${day}`}` : `${who(hold.by)} asked to be reminded${hold.moved ? "" : ` on ${day}`}`, "hourglass"]);
-    if (hold.moved) out.push([hold.moved.at, `${who(hold.moved.by)} moved it to ${day}`, "hourglass"]);
+    const day = todoUntilText(hold.until);
+    const here = (text) => onClock(text, todoClock(hold.until));
+    out.push([hold.at, here(hold.kind === "ordered" ? `${who(hold.by)} ordered it${hold.moved ? "" : `, due ${day}`}` : `${who(hold.by)} asked to be reminded${hold.moved ? "" : ` on ${day}`}`), "hourglass"]);
+    if (hold.moved) out.push([hold.moved.at, here(`${who(hold.moved.by)} moved it to ${day}`), "hourglass"]);
   }
   const back = words?.returned ?? null;
   if (back !== null && Number.isSafeInteger(back.reportedAt)) out.push([back.reportedAt, `${who(back.by)} reported it ${done(back.outcome)}`, "comment"]);
@@ -147,10 +155,10 @@ export function todoStandsText(question, now) {
   if (!isTodo(question)) return null;
   const back = todoCameBack(question, now);
   // An ordered one whose day came asks its question whole, before the rest.
-  const asks = back?.kind === "ordered" ? `Ordered, due ${todoDayText(back.until)}. Did it arrive?` : null;
+  const asks = back?.kind === "ordered" ? `Ordered, due ${todoUntilText(back.until)}. Did it arrive?` : null;
   const said = [
     question.returned ? "reported, but the run of that report did not start" : null,
-    todoHoldText(question, now) ?? (back === null || asks !== null ? null : `Its reminder came on ${todoDayText(back.until)}`),
+    todoHoldText(question, now) ?? (back === null || asks !== null ? null : `Its reminder came on ${todoUntilText(back.until)}`),
     farText(question, now),
   ].filter((x) => x !== null);
   const rest = said.length === 0 ? null : `${said.join("; ").replace(/^./, (c) => c.toUpperCase())}.`;
@@ -164,7 +172,7 @@ export function todoViewerText(question, now) {
   const back = todoCameBack(question, now);
   if (question.returned) return `${asks} It was reported, and the run of that report did not start.`;
   const held = todoHoldText(question, now);
-  return held !== null ? `${held}. ${asks}` : back === null ? asks : `${back.kind === "ordered" ? `Ordered, due ${todoDayText(back.until)}.` : `Its reminder came on ${todoDayText(back.until)}.`} ${asks}`;
+  return held !== null ? `${held}. ${asks}` : back === null ? asks : `${back.kind === "ordered" ? `Ordered, due ${todoUntilText(back.until)}.` : `Its reminder came on ${todoUntilText(back.until)}.`} ${asks}`;
 }
 
 /**
@@ -206,7 +214,7 @@ export function todoReportFacts(report, asks = {}, question = null) {
 /** What a person reported of a settled To do, for an operator: the reference, the date and the note beside the ticks it had. */
 export function todoReportedHtml(todo, now, question = null) {
   const r = todo.reported ?? null;
-  const steps = Array.isArray(todo.steps) && todo.steps.length > 0 ? html`<ul class="plain">${todo.steps.map((step) => html`<li>${step.text}${step.done ? html`, <b>ticked</b> by ${step.by}` : null}</li>`)}</ul>` : null;
+  const steps = Array.isArray(todo.steps) && todo.steps.length > 0 ? html`<ul class="plain">${todo.steps.map((step, i) => html`<li>${step.text}${!step.done ? null : step.skip === undefined ? html`, <b>ticked</b> by ${step.by}` : step.skip === i + 1 ? html`, <b>over already</b>, said ${step.by}` : ", not needed"}</li>`)}</ul>` : null;
   const said = r === null ? null : html`<p class="card__sub">${r.outcome === "done" ? "Reported done" : "Reported as something that cannot be done"} by ${r.by}, ${timeHtml(r.at, now)}${r.reference ? html`, reference ${r.reference}` : null}${r.date ? html`, date ${dayOf(r.date)}` : null}${!r.photo ? null : question === null ? ", with a photo" : html`, <a class="link" href="${photoHref(question, r.photo)}" target="_blank" rel="noopener">with a photo</a>`} (an operator's view only).</p>${r.note ? html`<blockquote class="qcard__body"><p>${r.note}</p></blockquote>` : null}`;
   return html`${steps}${said}`;
 }
@@ -236,32 +244,31 @@ const shortName = (name) => { const chars = [...name]; return chars.length <= NA
 export const todoForOne = (todo) => (typeof todo?.for === "string" ? html`<span class="wf-tag" title="For ${todo.for}; every operator sees it, and any may report it">For ${shortName(todo.for)}</span>` : null);
 
 /**
- * Its steps in order with who ticked each, as boxes a person ticks where `act` says this console takes it, else as they stand. Each box
- * is a form of its own, drawn off until the script has armed it, and what it posts is the step's number and the state the person
- * gave it. `todoStepsHtml` puts it in the one part the script fills again after a tick (`data-todo-steps`), with this module's markup.
+ * Its steps (`todo-steps.mjs`) in the one part the script fills again after a tick (`data-todo-steps`), and on a phone a time to be asked
+ * again where one of them needs a computer (issue #1743): it is this evening on the reader's own clock, which the script puts in.
  */
-export function todoStepsInner(question, todo, { now = null, act = false, full = false, author = null } = {}) {
-  const steps = Array.isArray(todo?.steps) ? todo.steps : [];
-  if (steps.length === 0) return null;
-  const done = steps.filter((step) => step.done).length;
-  const said = `${done} of ${steps.length} done`;
-  const box = (step) => html`<label><input type="checkbox"${step.done ? html` checked` : null}${act ? html` data-answerer-control` : null} disabled><span>${step.text}</span>${step.done && step.by ? html`<small class="ny__after"><span class="sr">ticked by </span>${step.by}${Number.isSafeInteger(step.at) ? html`, ${timeHtml(step.at, now, { since: "Ticked" })}` : null}</small>` : null}</label>`;
-  const row = (step, i) => html`<li${step.done ? html` class="is-done"` : null}>${act ? html`<form class="act" data-action="todo-tick" data-tick autocomplete="off"><input type="hidden" name="questionId" value="${question.id}"><input type="hidden" name="generation" value="${String(question.generation)}" data-type="int"><input type="hidden" name="steps" value="${String(i + 1)}" data-type="int">${box(step)}</form>` : box(step)}</li>`;
-  return html`<ul class="ny__steps" aria-label="Steps, ${said}">${steps.map(row)}</ul><span class="ny__who" data-todo-said>${said}${full ? ` · ${author ?? TODO_WORDS.agent}` : null}</span>${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;
-}
 export function todoStepsHtml(question, todo, opts = {}) {
   const inner = todoStepsInner(question, todo, opts);
-  return inner === null ? null : html`<div data-todo-steps="${question.id}"${opts.full === true ? html` data-todo-full` : null}>${inner}</div>`;
+  if (inner === null) return null;
+  const later = opts.act !== true || typeof opts.href !== "function" || todoNeedsComputer(todo) === 0 || todoHeld(question, opts.now) !== null ? null : laterHtml(question, todo, opts);
+  return html`<div data-todo-steps="${question.id}"${opts.full === true ? html` data-todo-full` : null}>${inner}</div>${later}`;
+}
+/** The next 19:00 UTC at `now` that is at least half an hour away, which the script makes the reader's own. */
+const eveningOf = (now) => { const at = Date.parse(`${todoDayOf(now)}T19:00:00Z`); return at - now >= 1_800_000 ? at : at + DAY_MS; };
+function laterHtml(question, todo, { now, href }) {
+  const at = eveningOf(now);
+  const more = href("remind");
+  return html`<div class="do-rm" data-slot-here><div class="tk__acts"><form class="act" data-action="todo-hold" data-do-evening autocomplete="off">${idsOf(question).map(([k, v, t]) => html`<input type="hidden" name="${k}" value="${String(v)}"${t === undefined ? null : html` data-type="${t}"`}>`)}<input type="hidden" name="hold" value="remind"><input type="hidden" name="until" value="${String(at)}" data-type="int"><button class="btn btn--sm" type="submit" data-answerer-control disabled>${ui.icon("clock", { size: "sm" })}<span data-do-at>${STEP_WORDS.evening} ${clockHtml(at, now)}</span></button></form>${more === null ? null : ui.btn({ href: more, kind: ["sm", "ghost"], label: STEP_WORDS.another })}</div><p class="ny__s">${todo.steps.some((step) => step.done !== true && step.open !== undefined) ? (todoNeedsComputer(todo) > 1 ? STEP_WORDS.phoneSaysMany : STEP_WORDS.phoneSays) : todoNeedsComputer(todo) > 1 ? STEP_WORDS.phoneOnlyMany : STEP_WORDS.phoneOnly}</p></div>`;
 }
 
 /**
  * What a To do says in place of pi suggests, `[[term, value]]`: its steps, the day it is needed by, what it costs outside pi-dispatch
  * and, in full, whom it is for and when it becomes High. What pi left out has no line. `said` marks a part the agent wrote.
  */
-export function todoFacts(question, todo, { now = null, act = false, full = false, project = null, said = (words) => words, author = null } = {}) {
+export function todoFacts(question, todo, { now = null, act = false, full = false, project = null, said = (words) => words, author = null, env = {}, href = null } = {}) {
   // Its words unread: how far it is and by when, which its record's public shape says to everyone.
   if (todo === null || todo === undefined) return [...(question.todo?.steps > 0 ? [["Steps", `${question.todo.ticked ?? 0} of ${question.todo.steps} done`]] : []), ...(question.todo?.neededBy ? [["Needed by", `${dayOf(question.todo.neededBy)}${duePassed(question.todo.neededBy, now) ? ". That day has passed" : ""}`]] : [])];
-  const steps = todoStepsHtml(question, todo, { now, act, full, author });
+  const steps = todoStepsHtml(question, todo, { now, act, full, author, env, href });
   const at = todo.neededBy ? todoDayMs(todo.neededBy.date) : null;
   return [
     ...(steps === null ? [] : [["Steps", steps]]),
@@ -301,7 +308,7 @@ export function todoBackText(question, todo, now) {
   const hold = todoCameBack(question, now);
   if (hold === null) return null;
   const by = todo?.hold?.by ?? "A person";
-  return hold.kind === "ordered" ? html`Did it arrive? Ordered by ${by}, ${timeHtml(hold.at, now)}, for ${todoDayText(hold.until)}.` : html`The reminder for ${todoDayText(hold.until)}, asked by ${by}, ${timeHtml(hold.at, now)}.`;
+  return hold.kind === "ordered" ? html`Did it arrive? Ordered by ${by}, ${timeHtml(hold.at, now)}, for ${todoUntilHtml(hold.until)}.` : html`The reminder for ${todoUntilHtml(hold.until)}, asked by ${by}, ${timeHtml(hold.at, now)}.`;
 }
 const holdNoteText = (todo) => (todo?.hold?.note ? `Note by ${todo.hold.noteBy ?? todo.hold.by}: ${todo.hold.note}` : null);
 /** The note beside a hold, while it waits and on its day, an operator's. */
@@ -437,11 +444,11 @@ const tile = (mark, title, text, acts) => html`<article class="stt">${mark}<div>
 /** One that waits for its day: who said so, when and until which day, their note, and the three ways on (the WorkTaskCalm card's tile). */
 function heldTile(p, todo, hold, { now, at, lands, act }) {
   const by = todo?.hold?.by ?? "A person";
-  const day = todoDayText(hold.until);
+  const day = todoUntilHtml(hold.until);
   const ordered = hold.kind === "ordered";
   const when = timeHtml(hold.at, now);
-  const moved = typeof todo?.hold?.moved?.by === "string" ? `moved to ${day} by ${todo.hold.moved.by}` : null;
-  const says = ordered ? html`Ordered by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}: Did it arrive?` : html`Asked by ${by}, ${when}${moved === null ? "" : `, and ${moved}`}. It asks again on ${day}.`;
+  const moved = typeof todo?.hold?.moved?.by === "string" ? html`moved to ${day} by ${todo.hold.moved.by}` : null;
+  const says = ordered ? html`Ordered by ${by}, ${when}${moved === null ? "" : html`, and ${moved}`}. It asks again on ${day}: Did it arrive?` : html`Asked by ${by}, ${when}${moved === null ? "" : html`, and ${moved}`}. It asks again on ${day}.`;
   const note = holdNoteText(todo);
   const acts = !act ? null : html`${ui.btn({ href: at("done"), kind: ["sm"], icon: "done", label: ordered ? TODO_WORDS.early : TODO_WORDS.more })}${ui.btn({ href: at("day"), kind: ["sm"], icon: "clock", label: TODO_WORDS.another })}${todoReleaseForm(p.question, lands, ordered ? TODO_WORDS.back : TODO_WORDS.show)}`;
   return tile(ui.mark(), ordered ? "Ordered" : "Reminded later", html`${says} ${typeof p.resident === "string" ? TODO_WORDS.waitsHere : inFolder(p) ? TODO_WORDS.waitsFolder : TODO_WORDS.waits}${note === null ? "" : ` ${note}.`}`, acts);
@@ -491,5 +498,5 @@ export function todoWays(p, view, todo, { id, address, stays = false, limits = n
   if (kind !== null && days !== null) return html`${returned}${held}${dayForm(p, view, todo, { id, at, lands, kind, days, hold })}`;
   // One that waits for its day draws its form only where a person pressed for it: It came early opens Done.
   if (hold !== null && wanted === null) return html`${returned}${held}`;
-  return html`${returned}${held}${reportForm(p, view, todo, { id, at, lands, limits, picked: wanted, days, solid, hold, bare })}`;
+  return html`${returned}${held}${reportForm(p, view, todo, { id, at, lands, limits, picked: wanted ?? (hold === null && !q.returned && todoAllDone(todo) ? "done" : null), days, solid, hold, bare })}`;
 }

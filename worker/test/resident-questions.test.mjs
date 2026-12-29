@@ -68,6 +68,10 @@ test("issue #1462: a reported To do's file carries its report, the steps a perso
 	assert.equal(residentAnswerOf(todo({ text: "x", by: "rob", at: AT })), null, "no report, no file: never its note taken for a text answer");
 	const file = JSON.parse(residentAnswerFile(todo(done)).text);
 	assert.deepEqual(file.content, { key: "web-access", generation: 2, answer: { report: { outcome: "done", reference: "acme-labeler", note: "added" }, ticked: [] } });
+	// Issue #1743: steps pi wrote anew are not the page's, so the file says what each number means, and never what a command was.
+	const steps = ["Open the Apps", { do: "Add acme/web", where: { kind: "computer", name: "Terminal" }, command: "gh api /secret-path" }];
+	const anew = residentAnswerOf(todo(done, { todo: { steps }, restepped: { at: AT, generation: 2 }, ticks: [{ step: 1, at: AT, by: "rob" }, { step: 2, at: AT, by: "rob", skip: 1 }] }));
+	assert.deepEqual([anew.ticked, anew.over, anew.steps], [[1], 1, ["Open the Apps", "Add acme/web"]]);
 });
 
 const url = process.env.VALKEY_TEST_URL;

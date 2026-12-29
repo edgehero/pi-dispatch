@@ -5,7 +5,7 @@ itself. WorkTodo draws the three kinds of step, what always stands with a comman
 pages that show a To do draw their steps with the same functions (step_, cmd_ and do_ in needs_full.py)."""
 from gen_work42 import *
 
-TDN = "**Planned (#1743).** Not built. A step is a line of plain text today, of at most 200 characters, and the addresses of a request stand folded under it."
+TDN = "**Built by #1743**, part of #1675, wherever a request with steps stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: a line that says that a command's file changed since. The step links to its lines as they were when pi asked."
 Q = lambda n, t, w: f'<li><i>{n}</i><span><b>{t}</b><small>{w}</small></span></li>'
 
 
@@ -19,7 +19,7 @@ def todo_page():
         step_("Delete that one right", TERM, warn_("This deletes one right on the test stack. It can&#39;t be taken back.") + cmd_(f"aws iam delete-role-policy --role-name {role} --policy-name old-table-access"), "It says nothing when it worked. Do step 2 again to see that it is gone.")]), id_="p-wtd-chain", sub="what you fill in once stands in the next commands")
     has = wcard("What stands with every step", '<ol class="td-q">' + Q(1, "What to do", "It begins with a verb, in one line.") + Q(2, "Where", "On your computer, on which page, or at which thing. So you know from your phone if you can do it now.") + Q(3, "The thing itself", "The whole command with Copy, the whole message, or the button that opens the exact page. Never only the name of a file, and never the words in this issue.") +
                 Q(4, "What it changes", "In words: 2 secrets of acme/web. What deletes or can&#39;t be taken back says so above the command.") + Q(5, "What you see when it worked", "The words or the names to look for.") + Q(6, "Where a command comes from", "The same as in a file on main, with its lines. Or pi wrote it, and then it says so.") + "</ol>", id_="p-wtd-has")
-    own = wcard("When pi wrote the command itself", do_([step_("Free the space that old images take", ("terminal", "On mini2, in Terminal"), cmd_("docker image prune --all --filter until=720h") + f'<p class="do-f do-f--own">{sm("info")}pi wrote this. No file on main has it, so read it before you run it.</p>', "It removes images older than 30 days that no container uses. It asks before it starts, and says at the end how much came free.", tick=False)]), id_="p-wtd-own")
+    own = wcard("When pi wrote the command itself", do_([step_("Free the space that old images take", ("terminal", "On mini2, in Terminal"), cmd_("docker image prune --all --filter until=720h") + f'<p class="do-f do-f--own">{sm("info")}pi wrote this. No file of the project has it, so read it before you run it.</p>', "It removes images older than 30 days that no container uses. It asks before it starts, and says at the end how much came free.", tick=False)]), id_="p-wtd-own")
     phone = wcard("On your phone", do_([step_("Copy the 2 values from 1Password to GitHub", ("terminal", "Needs your computer, in Terminal"), f'<a class="cl-more" href="#">Show the command</a>', tick=False), S_PAGE()], count=False) + acts(btn("Remind me at 19:00", "", "clock"), btn("Another time", "ghost")) + note("A step for a page works here. The one for Terminal waits, and stands on the same page on your computer."), id_="p-wtd-phone")
     less = wcard("When pi only names a file", '<p class="pg-say">Run the command from docs/live-test.md</p><p class="ask1__t">pi can no longer send this: the step goes back to it, and it writes the command or the page. An older request may still have one, and so may an always-on automation. Then the page helps:</p>' +
                  acts(btn("Open docs/live-test.md", "", "globe"), btn("Ask pi for the steps", "", "comment")) + '<p class="ask1__t"><b>Ask pi for the steps opens its preview:</b> one short run, at most $0.20. This request stays, and gets its steps.</p>', id_="p-wtd-less")
@@ -43,7 +43,6 @@ def todo_page():
 CSS43 = """
 .td-3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 30px 36px; align-items: start; }
 .td-q { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; } .td-q li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; } .td-q i { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--surface-3); font-size: 13px; font-style: normal; font-weight: 700; } .td-q b { font-size: 15px; line-height: 22px; } .td-q small { display: block; color: var(--ink-muted); font-size: 13.5px; line-height: 19px; }
-.do .do-f--own { display: flex; gap: 8px; align-items: flex-start; color: var(--ink); } .do-f--own .ic { flex: none; margin-top: 2px; } .do-c--off b { font-weight: 700; } .do-c--off { padding-bottom: 14px; }
 @media (max-width: 860px) { .td-3 { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
 """
 CARDS43 = [("WorkTodo", 2200, 1200, "A To do you can do from where it stands: the command, the page and the place in each step", "The steps of a To do", todo_page)]
@@ -61,7 +60,7 @@ README43 = {
                    "- **On a phone** the steps come before the answer.\n"
                    "- **When all steps are ticked** Done is picked, and the person still sends it.",
                    ["p-wtd-kinds", "p-wtd-chain", "p-wtd-has", "p-wtd-own", "p-wtd-gone", "p-wtd-phone", "p-wtd-less", "p-wtd-states"],
-                   "A To do has up to 8 steps of plain text (`docs/questions.md`, A To do). New are the place, the command, the page and what you see then, for each step, and the refusal of a step that only names a file (#1743).",
+                   "A To do's steps, up to 8 (`docs/questions.md`, A step holds the thing itself): the place, the command, the page, the message or the small steps, what it changes and what you see then, and where the worker found a command. A step that only names a file goes back to the agent.",
                    "WorkTodoCalm has one with a message, and what a person can do when they don't agree. WorkTaskCalm has one in full, with what comes after Done. WorkTasksCalm has one with something to buy, and WorkResidentCalm one of an always-on automation. WorkHostCalm uses the same steps, without boxes, for what to try on a machine. The build stops on a step without a place, and on one that has no command, no page and is no work by hand.", TDN),
 }
 

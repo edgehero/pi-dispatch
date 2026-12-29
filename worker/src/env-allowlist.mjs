@@ -745,6 +745,9 @@ export function buildContainerEnvAndSource({ mainCredential = null, planCredit =
 		// Issue #1706: "1" beside PI_REQUEST_FIELDS says this worker reads what a question rests on (`read`), so the runner offers it. A flag of
 		// its own for PI_REQUEST_SUMMARY's reason.
 		PI_REQUEST_READ: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
+		// Issue #1743: "1" beside PI_REQUEST_TODO says this worker reads a step that is an object, with its command, page or message, so the
+		// runner offers one. A flag of its own for PI_REQUEST_SUMMARY's reason.
+		PI_REQUEST_STEPS: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Issue #1315: the deployment's own protected paths (`mergeFloor`), only for a job that may propose a change to a protected file, so its
 		// tool takes a patch of one. Patterns of the reviewed file, never a secret. An older runner ignores it and takes the ones it knows.

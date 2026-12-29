@@ -122,6 +122,7 @@
 	"job-image-fix-draft-unsupported",
 	"job-image-goals-draft-unsupported",
 	"job-image-plan-draft-unsupported",
+	"job-image-steps-draft-unsupported",
 	"job-image-parts-draft-unsupported",
 	"job-image-merge-review-unsupported",
 	"job-image-model-pool-check-unsupported",

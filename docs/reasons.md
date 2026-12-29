@@ -1090,6 +1090,11 @@ spent, and main keeps the word it had.
 
 What to do: rebuild or replace the image with one declaring `mainVerdict`. See [job images](job-image.md).
 
+### job-image-steps-draft-unsupported
+
+The image does not declare [new steps for a request](questions.md#ask-pi-for-the-steps) (issue #1743), so its runner would run an ordinary agent on an empty prompt.
+Nothing was spent, and the request says so beside its step.
+
 ### job-image-plan-draft-unsupported
 
 The image does not declare [drafts of a goal's tasks](work.md#let-pi-draft-a-goals-tasks) (issue #1707), so its runner would run an ordinary agent on an empty prompt.
