@@ -349,6 +349,7 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   // Issue #1706: Home, Tasks, Needs you and a task's page of before.
   "p-wh-flow": "p-whc-next", "p-wh-runs": "p-whc-today", "p-wh-new": "p-whc-next", "p-wh-goal": "p-whc-goals", "p-wh-you": "p-whc-you", "p-wh-work": "p-whc-work",
   "p-wh-next": "p-whc-goals", "p-wh-suggest": "p-whc-tips", "p-wh-activity": "p-whc-today", "p-wh-pins": "p-whc-pins", "p-wh-week": "p-whc-week",
+  "p-wn-next": "p-wntc-steps", "p-wn-pi": "p-wntc-drafts", "p-wn-draft": "p-wntc-draft",
   "p-wb-board": "p-wtc-board", "p-wb-panel": "p-wtc-one",
   "p-wrq-needs": "p-wtc-you", "p-wrq-checked": "p-wtc-you", "p-wrq-how": "p-wtc-you", "p-wrq-states": "p-wtc-you", "p-wrq-council": "p-wtc-all", "p-wrq-settled": "p-wtc-all",
   "p-wt-ask": "p-wkc-ask", "p-wt-states": "p-wkc-states", "p-wt-set": "p-wkc-set", "p-wt-done": "p-wkc-done", "p-wtc-chain": "p-wkc-done", "p-wt-story": "p-wkc-way",
