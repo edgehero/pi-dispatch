@@ -192,13 +192,17 @@ test("each page of Settings takes only its own parameters, and refuses a value i
 test("Times: Exact is a choice of this browser alone, written once, never read by the script, and it changes the page at once", async () => {
   const html = await drawSettings("config");
   assert.equal(panel(html, "p-wse-general").querySelector("[data-times-choice]").hidden, true, "without the script the row is not there");
-  const w = runConsoleScript(CONSOLE_SCRIPT, html, { url: "/settings" });
+  // One of each beside the row: how long something waits stays a length, whatever is chosen.
+  const waited = '<time id="long" datetime="2026-10-08T06:02:08.000Z" data-time="wait">9h 37m</time><time id="when" datetime="2026-10-08T06:02:08.000Z" data-time="ago">9h ago</time></main>';
+  const w = runConsoleScript(CONSOLE_SCRIPT, html.replace("</main>", () => waited), { url: "/settings" });
   const row = w.document.querySelector("[data-times-choice]");
   assert.equal(row.hidden, false);
   const [ago, exact] = ["ago", "exact"].map((t) => row.querySelector(`[data-times="${t}"]`));
   assert.deepEqual([ago.getAttribute("aria-pressed"), exact.getAttribute("aria-pressed")], ["true", "false"]);
   exact.click();
   assert.deepEqual([ago.getAttribute("aria-pressed"), exact.getAttribute("aria-pressed")], ["false", "true"]);
+  assert.match(w.document.querySelector("#when").textContent, /^2026-10-08 /);
+  assert.doesNotMatch(w.document.querySelector("#long").textContent, /2026|:/);
   ago.click();
   assert.deepEqual(w.document.cookies, [`${TIMES_COOKIE}=exact; Path=/; Max-Age=${THEME_COOKIE_MAX_AGE_SEC}; SameSite=Lax`, `${TIMES_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`]);
 });

@@ -1251,3 +1251,12 @@ test("a banner's block body holds paragraphs without nesting a paragraph inside 
   assert.match(text, /<div class="banner__s"><p>What happened\.<\/p><p>What to do\.<\/p><\/div>/);
   assert.doesNotMatch(text, /<p class="banner__s"><p>/);
 });
+
+test("stepRow: each step has its state's own class and mark, one that is done has none, and a state it does not know is a mark or refused", () => {
+  const out = String(ui.stepRow([{ state: "done", title: "Read" }, { state: "now", title: "Change" }, { state: "you", title: "Answer", small: "it asks you" }, { state: "to", title: "Test" }]));
+  assert.deepEqual([...out.matchAll(/<li class="([^"]+)"/g)].map((m) => m[1]), ["sp__s", "sp__s sp__s--now", "sp__s sp__s--you", "sp__s sp__s--to"]);
+  assert.match(out, /it asks you/);
+  // A step a card sets with a mark of its own: never drawn as one that went well or is still to come.
+  assert.match(String(ui.stepRow([{ state: "git", title: "One commit" }])), /<li class="sp__s sp__s--set"/);
+  assert.throws(() => String(ui.stepRow([{ state: "constructor", title: "Odd" }])), /unknown icon/);
+});

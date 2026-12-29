@@ -107,7 +107,7 @@ test("the overview: unread running jobs are not known in Running, the headline a
   assert.match(lost["p-wsc-machines"], /The running jobs could not be read, so what runs is not known\./);
   assert.ok(!all(lost).toLowerCase().includes(RUNNING_EMPTY.title), "nowhere 'nothing is running'");
   assert.ok(lost["p-headline"].toLowerCase().includes(RUNNING_UNREAD_TITLE), lost["p-headline"]);
-  assert.ok(lost["p-wrt-chart"].includes("The running jobs could not be read, so runs under way may be missing."), "the timeline says its picture may miss runs");
+  assert.ok(lost["p-wrtc-chart"].includes("The running jobs could not be read, so runs under way may be missing."), "the timeline says its picture may miss runs");
   const empty = await homeAndSystemOf(overviewSnapshot({ ...OVERVIEW_CALM, active: [], activeUnreachable: false }));
   assert.ok(empty["p-headline"].toLowerCase().includes(RUNNING_EMPTY.title), empty["p-headline"]);
   assert.match(empty["p-wsc-now"], /Nothing is running,/);
@@ -308,9 +308,9 @@ test("the console hands the models view the page's snapshot as it is: no default
 
 test("the overview's empty timeline says nothing is running only of an active list that was read, and a first run whose list was not read says so in the lanes", async () => {
   const quiet = (over) => overviewSnapshot({ ...OVERVIEW_CALM, runsDay: { runs: [], floor: false, partial: false }, runs: [], parked: [], hostBudgets: overviewSnapshot().hostBudgets.map((h) => ({ ...h, jobs: [] })), waiting: { at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false }, active: [], ...over });
-  const NONE = "No run in this window, and nothing in line.";
-  assert.ok((await panelsOf("timeline", quiet({})))["p-wrt-chart"].includes(NONE), "read whole, and empty");
-  const lost = (await panelsOf("timeline", quiet({ activeUnreachable: true })))["p-wrt-chart"];
+  const NONE = "Nothing ran in these hours, and nothing is in line.";
+  assert.ok((await panelsOf("timeline", quiet({})))["p-wrtc-chart"].includes(NONE), "read whole, and empty");
+  const lost = (await panelsOf("timeline", quiet({ activeUnreachable: true })))["p-wrtc-chart"];
   assert.ok(!lost.includes(NONE) && lost.includes("The running jobs could not be read, so runs under way may be missing."), lost);
   // The first run: no lanes over a list that is read and empty; they stand where a job runs, and where whether one does is not known.
   const first = async (over) => (await panelsOf("overview", { ...firstRun(), active: [], ...over }))["p-whc-work"];
@@ -680,7 +680,7 @@ test("dispatch_cancel plans no cancel of a queued job while the running jobs cou
 test("issue #1356: the first run's steps stand for Home's own panels (#1365), and never for the System page's machinery", async () => {
   const s = { ...firstRun(), active: [] };
   const home = await panelsOf("overview", s);
-  assert.ok(home["p-wfr-steps"].length > 0, "the steps");
+  assert.ok(home["p-wfrc-way"].length > 0, "the steps");
   for (const id of ["p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-week"]) assert.equal(home[id], "", `Home's ${id} waits for the first task`);
   const system = await panelsOf("system", s);
   for (const id of ["p-wsc-now", "p-wsc-look", "p-wsc-line", "p-wsc-limits", "p-wsc-machines", "p-wsc-next", "p-wsc-rest", "p-wsc-health", "p-wsc-queues", "p-wsc-all"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);

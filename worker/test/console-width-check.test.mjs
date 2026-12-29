@@ -969,7 +969,7 @@ test("the bar's numbers are the bundle's: its phone breakpoint and its focus rin
 	const { PULSE_CSS } = await at("admin/src/console/pulse-css.mjs");
 	const { SHELL_LAYOUT } = await at("admin/src/console/page-css.mjs");
 	const { PAGE_PHONE_MAX } = await at("admin/src/console/shell-geometry.mjs");
-	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${SHELL_LAYOUT.rowsMax}px)`, `@media (max-width: ${PHONE_MAX}px)`, `@media (max-width: ${PAGE_PHONE_MAX}px)`, "@media (max-width: 420px)"].sort(), "the phone breakpoint, PHONE_MAX, the one shell's narrow sidebar, where Network's rows become blocks, and where a choice in Settings wraps");
+	assert.deepEqual([...new Set(PULSE_CSS.match(/@media \(max-width: \d+px\)/g))].sort(), [`@media (max-width: ${SHELL_LAYOUT.narrowMax}px)`, `@media (max-width: ${SHELL_LAYOUT.rowsMax}px)`, `@media (max-width: ${PHONE_MAX}px)`, `@media (max-width: ${PAGE_PHONE_MAX}px)`, "@media (max-width: 420px)", "@media (max-width: 340px)"].sort(), "the phone breakpoint, PHONE_MAX, the one shell's narrow sidebar, where Network's rows become blocks, where a choice in Settings wraps, and where the lines of The rest of it stand one under the other");
 	const { NETWORK_WIDTHS } = await at(".github/scripts/console-network-browser.mjs");
 	for (const delta of [0, 1]) assert.ok(NETWORK_WIDTHS.includes(SHELL_LAYOUT.rowsMax + delta), `Network is measured on both sides of it: ${SHELL_LAYOUT.rowsMax + delta}`);
 	const ring = /(?:^|\})\s*:focus-visible \{ outline: (\d+)px solid [^;]+; outline-offset: (\d+)px; \}/.exec(PULSE_CSS);

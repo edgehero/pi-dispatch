@@ -26,6 +26,9 @@ export function parseHistoryQuery(params, now) {
   return { rows, zoom, project, anchor, cursor };
 }
 
+/** A page's rows for `query`, every remote one rebuilt as rigorously as a local one. Times on this internal wire are milliseconds. */
+export const historyRows = (runs, query) => (Array.isArray(runs) ? runs : []).slice(0, 100).map((r) => historyRow({ ...r, startedAt: Number.isSafeInteger(r?.startedAt) && r.startedAt >= 0 && r.startedAt <= 253402300799999 ? new Date(r.startedAt).toISOString() : null, endedAt: Number.isSafeInteger(r?.endedAt) && r.endedAt >= 0 && r.endedAt <= 253402300799999 ? new Date(r.endedAt).toISOString() : null })).filter((r) => r && (query.project === null || r.project === query.project) && (r.startedAt ?? r.endedAt) < query.end && (r.endedAt ?? r.startedAt) >= query.start);
+
 // Continuations bind the source list and the range once. Changes to the live registry cannot shift a cursor past a host.
 // The map holds only cursors and coverage, never an archive or browser-supplied HTML.
 export function makeTimelineReader({ fleet, now = () => Date.now(), random = () => randomBytes(16).toString("hex") }) {
@@ -61,8 +64,7 @@ export function makeTimelineReader({ fleet, now = () => Date.now(), random = () 
       if (!c.cursor) c.source++;
       const done = c.source >= c.hosts.length;
       if (done) cursors.delete(id);
-      // Rebuild every remote row as rigorously as a local row. Times on this internal wire are milliseconds.
-      const runs = (Array.isArray(got.runs) ? got.runs : []).slice(0, 100).map((r) => historyRow({ ...r, startedAt: Number.isSafeInteger(r?.startedAt) && r.startedAt >= 0 && r.startedAt <= 253402300799999 ? new Date(r.startedAt).toISOString() : null, endedAt: Number.isSafeInteger(r?.endedAt) && r.endedAt >= 0 && r.endedAt <= 253402300799999 ? new Date(r.endedAt).toISOString() : null })).filter((r) => r && (query.project === null || r.project === query.project) && (r.startedAt ?? r.endedAt) < query.end && (r.endedAt ?? r.startedAt) >= query.start);
+      const runs = historyRows(got.runs, query);
       if (runs.length !== (got.runs?.length ?? 0)) c.partial = true;
       return { runs, next: done ? null : id, partial: c.partial, olderAt: c.olderAt, unavailable: c.unavailable };
     } finally { c.busy = false; c.at = now(); }

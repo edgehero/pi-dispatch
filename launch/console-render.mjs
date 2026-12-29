@@ -128,7 +128,7 @@ export async function renderConsole({ chrome, shots, out, work, children, Refusa
 					clockMs,
 				});
 				try {
-					if (doc.html.includes("data-timeline-seed")) await page.evaluate(`new Promise((resolve, reject) => { const deadline = performance.now() + 5000; const look = () => document.querySelector('.vis-timeline') && getComputedStyle(document.querySelector('.vis-timeline')).visibility==='visible' && document.querySelector('[data-rt-status]').textContent.includes('Range read') ? requestAnimationFrame(() => requestAnimationFrame(resolve)) : performance.now() > deadline ? reject(new Error('Timeline did not render')) : setTimeout(look, 50); look(); })`, true);
+					if (/id="hr-own"[^>]* open/.test(doc.html)) await page.evaluate(`new Promise((resolve, reject) => { const deadline = performance.now() + 5000; const look = () => document.querySelector('.vis-timeline') && getComputedStyle(document.querySelector('.vis-timeline')).visibility==='visible' && document.querySelector('[data-rt-status]').textContent.includes('Range read') ? requestAnimationFrame(() => requestAnimationFrame(resolve)) : performance.now() > deadline ? reject(new Error('Timeline did not render')) : setTimeout(look, 50); look(); })`, true);
 					// The stream's entries arrive after the page settles, and the status says when the last one landed.
 					if (shot.transcript) await page.evaluate(`new Promise((done) => { const look = () => (document.querySelectorAll("[data-transcript] .tx__entry").length >= ${CONSOLE_TRANSCRIPT[shot.transcript].length} || performance.now() > 5000 ? done() : setTimeout(look, 50)); look(); })`, true);
 					const clip = await clipOf(page, shot);

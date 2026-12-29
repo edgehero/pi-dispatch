@@ -1,6 +1,6 @@
 Home > Timeline, calm: what has been worked on, and what comes next?
 
-**Planned (#1675).** Not built. It takes the place of WorkRunTimeline once it is, on the same address, and that card goes.
+**Built (#1721), by the rules of #1675**, at `/timeline`. It took the place of the card of #1356, whose anchor still opens the chart. Where the console differs: at most 8 lines of projects or machines, each with at most four rows of bars, then a line that says how many more and leads to them; a title is an operator's, and everyone else reads the task's number; a time of your own opens the old browser of all runs in the same place.
 
 **How a person uses it.**
 - **The chart** has a line for each run, by project or by machine, each with its title and never with its id alone. Left of now it ran, right of now it is in line.
@@ -11,10 +11,10 @@ Home > Timeline, calm: what has been worked on, and what comes next?
 
 **Panels.** `p-wrtc-chart`, `p-wrtc-one`, `p-wrtc-wait`, `p-wrtc-rest`, `p-wrtc-xall`, `p-wrtc-xhover`, `p-wrtc-xstates`.
 
-**The server provides.** What WorkRunTimeline has today (#1356), and the summary of it on Home (#1476).
+**The server provides.** The day's runs, what runs, waits and asks from the snapshot, and older runs from each machine's history for a day or 7 (`timeline-window.mjs`).
 
 **Why it works this way.** It had 20 controls above the chart, and its bars named runs by their id.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

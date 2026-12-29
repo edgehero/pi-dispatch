@@ -781,8 +781,9 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1358: what New task says it could not read: the projects, the triggers file, the goals a task may be for, where a draft of pi's
   // stands, and what became of the task or the plan its address names. An operator's alone, as the page is.
   "task-new": (d, operator) => operator && (d.goals?.unreadable !== undefined || d.goal?.unread === true || d.goal?.planUnread === true || Boolean(d.goal?.drafted?.unreadable) || (d.newTask === null || d.newTask?.projects === null || d.newTask?.triggersUnread === true || Boolean(d.newTask?.asked?.unreadable) || Boolean(d.newTask?.drafted?.unreadable))),
-  // Issue #1356: the timeline's notes: the day's runs (unread or read in part), the waiting jobs and their floor.
-  timeline: (d) => partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot) || d.snapshot?.runsDay === null || d.snapshot?.runsDay?.partial === true,
+  // Issue #1356: the timeline's notes: the day's runs (unread or read in part), and since issue #1721 the older ones and the titles too. What runs,
+  // waits and asks is drawn, and said, beside now alone: hours that are over (`hoursPast`) lack nothing by it.
+  timeline: (d, operator) => (d.hoursPast !== true && (partUnread(d.snapshot, ["waiting"]) || waitingFloorMarked(d.snapshot) || d.snapshot?.activeUnreachable === true || Boolean(d.snapshot?.parkedUnreachable))) || d.snapshot?.runsDay === null || d.snapshot?.runsDay?.partial === true || d.hoursWindow?.unread === true || d.hoursWindow?.partial === true || d.hoursWindow?.capped === true || (operator && d.workTitles?.unreachable === true),
   // Issue #1360: the System page: In line (the waiting jobs and their marks, a schedule list read in part), an errored queue,
   // Needs a look (the doctor results) and Limits (the settings overlay), and what `systemUnread` names.
   system: (d) => partUnread(d.snapshot, ["waiting", "doctor"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || overlayUnread(d.snapshot) || systemUnread(d.snapshot),
@@ -949,7 +950,8 @@ const PAGE_PARTS = Object.freeze({
   // Issue #1360: Machines and the state's sentence; the timeline the running jobs, whose read it says when it failed (it says
   // nothing of the registry, so the registry is no mark there).
   system: ["registry", "active"],
-  timeline: ["active"],
+  // Issue #1721: the running jobs are the timeline's own mark (above), since hours that are over draw none.
+  timeline: [],
   // Issue #1357: the running jobs, the parks and a registry that may hide a queue are each the lanes' own mark (above).
   tasks: [],
   task: [],

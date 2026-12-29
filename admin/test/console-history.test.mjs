@@ -128,7 +128,7 @@ test("Amsterdam winter, summer and both clock changes use each instant's offset;
 
 test("the served browser code fetches history, keeps its anchor and refuses a live replacement while browsing", async () => {
   const card = String(historyPageHtml({ query: q(), now: NOW, page: { runs: [row("gh-one")], next: null, partial: false, olderAt: null }, runHref: (id) => "/run?id=" + id }));
-  const markup = `<html><body data-page="timeline" data-live="timeline"><summary class="wf-me" data-name="alice" data-role="viewer"></summary><section data-panel id="p-wrt-chart">${card}</section></body></html>`;
+  const markup = `<html><body data-page="timeline" data-live="timeline"><summary class="wf-me" data-name="alice" data-role="viewer"></summary><section data-panel id="p-wrtc-rest"><details id="hr-own" open>${card}</details></section></body></html>`;
   const w = runConsoleScript(CONSOLE_SCRIPT, markup, { url: "/timeline?anchor=" + NOW, timers: fakeTimers(NOW) });
   assert.equal(w.fetch.calls.length, 1);
   assert.match(w.fetch.calls[0].url, /^\/api\/timeline\?/);
@@ -136,7 +136,7 @@ test("the served browser code fetches history, keeps its anchor and refuses a li
   await flush();
   assert.match(w.location.search, /anchor=/);
   assert.ok(w.document.querySelector(".tl-run"));
-  w.streams[0].emit("panel", { id: "p-wrt-chart", html: "<p>unexpected replacement</p>" });
+  w.streams[0].emit("panel", { id: "p-wrtc-rest", html: "<p>unexpected replacement</p>" });
   assert.ok(w.document.querySelector(".tl-run"), "history was not replaced by the live window");
   w.document.querySelector(".tl-run").focus();
   w.document.querySelector("[data-history-preview] button").click();

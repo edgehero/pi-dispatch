@@ -204,8 +204,6 @@ export const CALM_WIDTH = 1440;
 export const CALM_MORE = Object.freeze({
 	"panels.tasks-list.operator": Object.freeze({ words: 420 }), "panels.tasks-todo-list.operator": Object.freeze({ words: 420 }),
 	"panels.task-finish-long.operator": Object.freeze({ words: 520, wide: 2700, phone: 3700 }), "panels.task-folder-long.operator": Object.freeze({ words: 380, phone: 3150 }),
-	// Home before the first task is the first run's page, its steps written out.
-	"panels.setup-connected.operator": Object.freeze({ words: 430, phone: 3200 }), "panels.setup-unplaced.operator": Object.freeze({ words: 400, phone: 3200 }),
 	// Defaults with a whole form open in it, and its preview under that.
 	"panels.confirm-preview-long-line.operator": Object.freeze({ wide: 2150 }), "panels.confirm-preview-widening.operator": Object.freeze({ wide: 2150 }), "panels.settings-defaults-limit.operator": Object.freeze({ wide: 2150 }),
 	// The preview of a plan names each of its tasks, on the page it is of (#1707).
@@ -1642,11 +1640,11 @@ const WHOAMI_AT_LOAD = "[data-sandbox-gateway-mode]";
  *     the server's first", because the server draws many live goldens in another state already (Live, Reconnecting,
  *     Signed out), and those would be measured in the drawn state or the opened one as the stream was slow or fast.
  *     So every live page is measured with its stream open, in the state the script then shows.
- *   - A fixed `SETTLE_WAIT_MS` more where no event marks the end: a page with `#p-wrt-chart` (the Timeline page loads the
+ *   - A fixed `SETTLE_WAIT_MS` more where no event marks the end: a page with the Timeline's `#hr-own` open (it loads the
  *     timeline's stylesheet and script after its own and draws from them), a sign-in page (`SIGN_IN`: it asks
  *     `/api/whoami` or posts its code as it loads) and a page marked `WHOAMI_AT_LOAD` (the sandbox gateway's, which
  *     asks `/api/whoami` and writes what it learned). On a live page that wait starts after the pill's frame: the
- *     overview is live AND has the timeline, and with the wait alone it was measured at Not live on a slow stream.
+ *     Timeline is live AND loads its library, and with the wait alone it was measured at Not live on a slow stream.
  *     A live page with no pill, or loaded without the probe, has nothing to watch and gets the fixed wait alone.
  */
 export function settleSource() {
@@ -1658,7 +1656,7 @@ export function settleSource() {
 		const seen = window.__pdLive;
 		const live = body.hasAttribute("data-live");
 		const watched = live && seen !== undefined && document.getElementById("live-status") !== null;
-		const fixed = document.getElementById("p-wrt-chart") !== null
+		const fixed = document.querySelector("#hr-own[open]") !== null
 			|| ${JSON.stringify(SIGN_IN.map(([page]) => page))}.includes(body.getAttribute("data-page"))
 			|| document.querySelector(${JSON.stringify(WHOAMI_AT_LOAD)}) !== null
 			|| (live && !watched);
@@ -1704,7 +1702,7 @@ export function measureSource(width, slack) {
 			const ox = getComputedStyle(a).overflowX;
 			// vis overscans axis cells and run bars inside this clipped, interactive viewport. The real-console
 			// timeline check proves its pointer, wheel and touch panning; generic hidden overflow stays an error.
-			const pan = a.matches("#p-wrt-chart.timeline-enhanced [data-rt-chart] > .vis-timeline") && ox === "hidden";
+			const pan = a.matches("#p-wrtc-rest.timeline-enhanced [data-rt-chart] > .vis-timeline") && ox === "hidden";
 			if (ox === "auto" || ox === "scroll" || pan) scrollers.push(Object.assign(name(a), { overflowX: ox, pan, rect: box(a.getBoundingClientRect()) }));
 		}
 		let text = false;

@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 from paths import COMPONENTS as ROOT
 GROUPS = {
     "Start here": ["WorkMap", "WorkShell", "WorkConfirmCalm", "WorkLive", "WorkNeedsYou", "WorkTodo", "WorkIssues", "ConceptMap", "SampleStory"],
-    "Work": ["WorkHomeCalm", "WorkTasksCalm", "WorkTaskCalm", "WorkTodoCalm", "WorkSetupCalm", "WorkFirstRunCalm", "WorkRunTimelineCalm", "WorkRunTimeline", "WorkChain", "WorkQuestionsCalm", "WorkQuestions", "WorkApproveChangeCalm", "WorkApproveChange", "WorkFaultCalm", "WorkFault", "WorkNewTaskCalm", "WorkGoalTasksCalm", "WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkEventCheckCalm", "WorkFlowsMapCalm", "WorkResidentEditCalm", "WorkCouncilCalm", "WorkHostRetireCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkSandboxesCalm", "WorkConnectionsCalm", "WorkAssistantCalm", "WorkHostAddCalm", "WorkUpgradeCalm", "WorkHostSettingsCalm", "WorkResidentCalm", "WorkResidentMessagesCalm", "WorkResidentHistoryCalm", "WorkSystemCalm", "WorkSettingsCalm", "WorkFleetCalm", "WorkRunsCalm", "WorkRunLiveCalm", "WorkAutomationHistoryCalm", "WorkKnowledgeCalm", "WorkZeroTouchCalm", "WorkNetworkCalm", "WorkWatchCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges", "WorkFirstRun", "WorkSetup"],
+    "Work": ["WorkHomeCalm", "WorkTasksCalm", "WorkTaskCalm", "WorkTodoCalm", "WorkSetupCalm", "WorkFirstRunCalm", "WorkSetupSteps", "WorkFirstHome", "WorkRunTimelineCalm", "WorkChain", "WorkQuestionsCalm", "WorkQuestions", "WorkApproveChangeCalm", "WorkApproveChange", "WorkFaultCalm", "WorkFault", "WorkNewTaskCalm", "WorkGoalTasksCalm", "WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkEventCheckCalm", "WorkFlowsMapCalm", "WorkResidentEditCalm", "WorkCouncilCalm", "WorkHostRetireCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkSandboxesCalm", "WorkConnectionsCalm", "WorkAssistantCalm", "WorkHostAddCalm", "WorkUpgradeCalm", "WorkHostSettingsCalm", "WorkResidentCalm", "WorkResidentMessagesCalm", "WorkResidentHistoryCalm", "WorkSystemCalm", "WorkSettingsCalm", "WorkFleetCalm", "WorkRunsCalm", "WorkRunLiveCalm", "WorkAutomationHistoryCalm", "WorkKnowledgeCalm", "WorkZeroTouchCalm", "WorkNetworkCalm", "WorkWatchCalm", "WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges",],
     "Projects": ["WorkGoals", "WorkGoalPage", "WorkGoalDone", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProgressCalm", "WorkAfterMergeCalm", "WorkAfterMerge", "WorkRoadmapItemCalm", "WorkRoadmapItem", "WorkRoadmapRunCalm", "WorkRoadmapRun", "WorkTimelineCalm", "WorkTimeline", "WorkListsCalm", "WorkLists", "WorkViewsCalm", "WorkViews", "WorkSkillsCalm", "WorkProjectSettingsCalm", "WorkProjectCouncilCalm"],
     "Automations": ["WorkAutomationsCalm", "WorkAutomationCalm", "WorkAutomationEditCalm", "WorkQuietHours", "WorkMergingCalm", "WorkAutomationNewCalm"],
     "System": ["WorkRunCalm", "WorkOutcomesCalm", "WorkKeptPagesCalm", "WorkKeptPageCalm", "WorkHostCalm", "WorkDiskCalm", "WorkHostAdd", "WorkPlanCredit", "WorkSpendCapacityCalm", "WorkPoolMix", "WorkPools", "WorkPool", "WorkPoolPick", "WorkModelsCalm", "WorkModels", "WorkModelsEditCalm"],
@@ -24,20 +24,17 @@ BUILT, PLANNED, PROPOSED, DECIDE = "built", "planned", "proposed", "decide"
 WORD = {BUILT: ("ok", "done", "Built"), PLANNED: ("running", "clock", "Planned"), PROPOSED: ("idle", "edit", "Proposed"),
         DECIDE: ("attention", "attention", "Needs a decision")}
 BUILD_1352 = {  # #1352's build issues, each with the cards it builds
-    1356: ["WorkShell", "WorkLive", "WorkNeedsYou", "WorkRunTimeline", "WorkMap"],
+    1356: ["WorkShell", "WorkLive", "WorkNeedsYou", "WorkMap"],
     1359: [],
     1360: ["WorkSandboxes"],
     1361: ["WorkHostAdd", "WorkModels"],
     1362: ["WorkSettings", "WorkConnectionsEdit", "WorkSignIn"],
     1363: ["WorkRoadmapItem", "WorkRoadmapRun", "WorkTimeline", "WorkLists"],
     1364: ["WorkAssistant", "WorkAssistantPage", "WorkAssistantChanges"],
-    1365: ["WorkFirstRun", "WorkSetup"],
 }
 STATUS = {
     "WorkIssues": (PLANNED, "#1352. Every open issue and the card that draws it, for the one layout the owner decided on 9 Dec."),
     **{n: (PLANNED, f"#{i}. Its build issue, part of #1352: the one layout the owner decided on 9 Dec. Built from this card, light and dark.") for i, ns in BUILD_1352.items() for n in ns},
-    "WorkFirstRun": (BUILT, "Built by #1365, part of #1352: Home before the first task, its three steps judged from the deployment, one or more starters turned on in one Confirm, and the Assistant to set up with."),
-    "WorkSetup": (BUILT, "Built by #1365, part of #1352: Setup at /setup, a button on every step, the services with Uninstall and their file before Confirm, a model, a first automation, a viewer's link and the GitHub App."),
     "WorkSettings": (BUILT, "Built by #1362, part of #1352: one Settings page with its nine sections, General, Notifications for failures on each machine (#1326 adds when a person is needed), Integrations (#1323), Connections and Backup. What jobs hold by #1311."),
     "WorkConnectionsEdit": (BUILT, "Built by #1362, part of #1352: a forge connected from one form, provider keys, model servers changed in place, an MCP server of your own, packages, the global files, folders on a machine and the import. Its subscriptions by #1630."),
     "WorkSignIn": (BUILT, "Built by #1362, part of #1352: the sign-in page and every reason it can give, one-time links, the error pages and remembered browsers."),
@@ -51,7 +48,6 @@ STATUS = {
     "WorkAssistantChanges": (BUILT, "Built by #1364, part of #1352: each change's mark, a card with its facts for every change, how a card ends, an answer or a decision on its card, and what stays yours."),
     "WorkShell": (BUILT, "Built by #1356, part of #1352: the one shell every page is drawn in, its sidebar, top bar and head; its status marks and the ? of a card head by #1325; the projects, the health dot and the one search by #1449."),
     "WorkMap": (BUILT, "Built by #1356, part of #1352: every page's address, the old addresses that move to it, and Fewer words."),
-    "WorkRunTimeline": (BUILT, "Built by #1356, part of #1352: the run timeline as a page of its own, from Home."),
     "WorkHostAdd": (BUILT, "Built by #1361, part of #1352: Fleet > Add a machine: where Valkey listens, the step typed on the new machine without its password, its first beat, and what it reports beside the others."),
     "WorkChain": (BUILT, "Built by #1568, part of #1352: where a task is, first on its page. So is a task whose automation was deleted while it waited (#1542). A follow-up beside a secret waits for #1569."),
     "WorkLogins": (BUILT, "Built by #1605, part of #1352: several logins of one subscription provider, on Connections, a project's Settings and an automation's Edit tab."),
@@ -89,9 +85,11 @@ STATUS = {
     "WorkRoadmapRunCalm": (PLANNED, "#1675. An update of a roadmap: what it asks you, what it changed, and what was checked. It replaces WorkRoadmapRun once it is built."),
     "WorkViewsCalm": (PLANNED, "#1675. A view that a project made: what it shows, the other views, and what pi proposes. It replaces WorkViews once it is built."),
     "WorkSpendCapacityCalm": (BUILT, "Built by #1716, part of #1675. Spend, Capacity: is there room, each machine in time, and who used it."),
-    "WorkSetupCalm": (PLANNED, "#1762. Set up: which subscription may pi use? The machine gets ready by itself. It replaces WorkSetup once it is built."),
-    "WorkFirstRunCalm": (PLANNED, "#1762. Set up, the talk: your name, what pi may do, where the work lives, one look, a first task. It replaces WorkFirstRun once it is built."),
-    "WorkRunTimelineCalm": (PLANNED, "#1675. Home, Timeline: what ran, what runs and what is next, each by its title. It replaces WorkRunTimeline once it is built."),
+    "WorkSetupCalm": (PLANNED, "#1762. Set up: which subscription may pi use? The machine gets ready by itself. It replaces WorkSetupSteps once it is built."),
+    "WorkFirstRunCalm": (PLANNED, "#1762. Set up, the talk: your name, what pi may do, where the work lives, one look, a first task. It replaces WorkFirstHome once it is built."),
+    "WorkSetupSteps": (BUILT, "Built by #1721, part of #1675: Set up at /setup: the one step to do next, what is left, what is ready, another model and a viewer's link, with the services, the doctor and the terminal behind a line. It took the place of the card of #1365."),
+    "WorkFirstHome": (BUILT, "Built by #1721, part of #1675: Home before the first task: three steps, what pi may do on its own, what happens to a task, a first task in a sentence and the Assistant. It took the place of the card of #1365."),
+    "WorkRunTimelineCalm": (BUILT, "Built by #1721, part of #1675: Home > Timeline at /timeline: what ran, what runs and what is next, each by its title, in hours or 7 days, with the bar you picked and why the next ones wait. It took the place of the card of #1356."),
     "WorkDiskCalm": (BUILT, "Built by #1715, part of #1675. A machine's disk: what can go, and what it does by itself. A page of its own."),
     "WorkKeptPagesCalm": (BUILT, "Built by #1713, part of #1675. Runs, Kept pages: each file with a small picture of itself, who made it and until when."),
     "WorkKeptPageCalm": (BUILT, "Built by #1713, part of #1675. One kept page: the page itself, whose it is, and what is kept with it."),

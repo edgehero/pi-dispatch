@@ -8431,7 +8431,8 @@ export function createFleetReader(
     /** This reader's held client, local index and clock, for `readRunsPage`/`readRunById` off the same connection. */
     async historySources() {
       const { view } = await fleetRead();
-      return { hosts: view.hosts.map((h) => h.name).filter((h) => h !== doctorSelfName(dollarEnvFn() ?? {})), partial: view.degraded };
+      const self = doctorSelfName(dollarEnvFn() ?? {});
+      return { hosts: view.hosts.map((h) => h.name).filter((h) => h !== self), self, partial: view.degraded };
     },
     async historyPage({ query, cursor = null, host = null, excludeHosts = [] }) {
       if (host === "@mirror") {
@@ -8443,7 +8444,9 @@ export function createFleetReader(
         const next = got.fetched === 100 && got.next ? got.next.before.toString(16).padStart(16, "0") + got.next.offset.toString(16).padStart(16, "0") : null;
         const rows = raw.map(historyRow).filter(Boolean).filter((r) => !excludeHosts.includes(r.host) && (query.project === null || r.project === query.project));
         const older = rows.filter((r) => (r.endedAt ?? r.startedAt) < query.start);
-        return { runs: rows.filter((r) => (r.startedAt ?? r.endedAt) < query.end && (r.endedAt ?? r.startedAt) >= query.start), next, partial: rows.length > 0 || got.partial === true, olderAt: older.length ? Math.max(...older.map((r) => r.endedAt ?? r.startedAt)) : null };
+        // A copy stands in for a machine that was not read itself, which is said where it did, and not of runs of other days.
+        const runs = rows.filter((r) => (r.startedAt ?? r.endedAt) < query.end && (r.endedAt ?? r.startedAt) >= query.start);
+        return { runs, next, partial: runs.length > 0 || got.partial === true, olderAt: older.length ? Math.max(...older.map((r) => r.endedAt ?? r.startedAt)) : null };
       }
       if (host === null) return archive.page(query, cursor);
       return readHostHistory({ redis, host, query, cursor });

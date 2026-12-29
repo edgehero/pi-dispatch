@@ -1,6 +1,3 @@
-import { historyFrame } from "../history-view.mjs";
-import { libraryTimelineHtml } from "../timeline-view.mjs";
-import { timelineSeed } from "../timeline-data.mjs";
 import { loginMachine, partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerson, waitWhy } from "../wait-words.mjs";
 /**
  * The overview screen's panels (issue #737: the OverviewScreen, OverviewAllClear, OverviewPhone,
@@ -12,7 +9,6 @@ import { loginMachine, partsHtml as waitPartsHtml, waitContextOf, waitNeedsPerso
  * THE PANELS, each `(view) -> SafeHtml`:
  *   - the headline (`overviewHeadline`), the shell's `#p-headline` under the title: what needs the person, or "All
  *     clear", or on a first run how many steps stand before the first job (the first run's own panels are `first-run.mjs`'s);
- *   - the Timeline page's chart (`overviewTimeline`), which the overview drew until issue #1356;
  *   - what the System page draws from (issue #1360, `system.mjs`, which took the machinery's cards): the waiting read
  *     (`waitingOf`, `waitingSentence`), a host's slots, clock and queue, and the machinery's problems (`healthOf`);
  *   - what Home draws from (issue #1356, `home.mjs`): Needs you's items and notes (`needsOf`, `needsItemsOf`,
@@ -57,7 +53,6 @@ import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { FORGE_LABELS, outcomeKey, recordReason, shortRef, wholeRef } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
-import { TIMELINE_DEFAULTS, TIMELINE_ROWS, TIMELINE_ZOOMS, timelineLegend, timelineModel } from "../timeline.mjs";
 import { retryAsideText, triggerNameAt, utcText, NEXT_REFRESH_TEXT, snapshotMissingText, unreadCauseOf, unreadText, BEAT_FRESH_MS, WAITING_CUT_TEXT, registryReadInPart, waitBucketOf, waitingFloor, RUN_ID_RE, ageText, dayText, beatFresh, canAct, count, durText, unaskedQueuesText, residentQuestionHref, residentWordsOf, workersOnline, exactTimeHtml, clockHtml, waitingOf, subscriptionsReadFor } from "./common.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { FIRST_RUN_SUB } from "../first-run-words.mjs";
@@ -205,13 +200,10 @@ export const CAPS_EMPTY_TEXT = "The settings overlay sets no cap.";
 /**
  * The fixed sentences of reads that failed, or that were not made whole (a reader's own message can name a host, so
  * none is ever drawn). THE READ RULE, every panel's: a whole count, an empty sentence (`CAPS_EMPTY_TEXT`, "nothing is
- * waiting", "No run in this window, and nothing in line.", Spend today's, the waitlists' calm line) or All clear is
+ * waiting", "Nothing ran in these hours", Spend today's, the waitlists' calm line) or All clear is
  * drawn only over the reads behind it, each made whole; a read that failed or was cut is said here instead, never drawn
  * as nothing.
  */
-/** Issue #1356: the Timeline page's line under its title, the WorkRunTimeline card's. */
-export const TIMELINE_HEADLINE = "What ran, what runs and what waits, on one timeline.";
-
 /** Issue #1356: the Spend today card's way to the runs behind the day, before and as the link (the WorkHomeCalm card's words). */
 export const TIMELINE_LINK_TEXT = Object.freeze(["By project, window and machine on the ", "Timeline"]);
 
@@ -253,7 +245,6 @@ export const UNREAD = Object.freeze({
   runs: "The run history could not be read, so only what runs and waits is drawn.",
   runsPartial: "Some run records could not be read, so runs in this window may be missing.",
   runsFloor: "Only the newest runs are read, so older runs in this window may be missing.",
-  timelineQuiet: "No run in this window, and nothing in line.",
 });
 
 // ---- links ---------------------------------------------------------------------------------------------------------------
@@ -284,7 +275,9 @@ export function hrefTo(view, name, query = null, fallback = null) {
 }
 
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
-export const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
+/** A run's page. `host` is the machine that keeps its record, where that may be another than this console's: without it that machine is not asked. */
+export const runHref = (view, jobId, host = null) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId, historyHost: typeof host === "string" && HISTORY_HOST_RE.test(host) ? host : null }) : null);
+const HISTORY_HOST_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 const failedJobsHref = (view) => `${hrefTo(view, "jobs", null, "jobs")}#p-wjc-fall`;
 
@@ -325,11 +318,13 @@ const setupOf = (view) => firstRunState(view?.data?.snapshot ?? null, { session:
  * One of the overview's eight: the fixed sentence in its card when there is no snapshot, nothing while the first run's
  * checklist stands in for the overview, else `render(snapshot, view)`. `unread(view)` (issue #1035) is what a card
  * draws under that sentence when there is no snapshot: the kill switch's card alone gives one, the kill switch's two forms
- * (`killSwitchUnreadForms`, the one change a page that read nothing still offers); every other card offers none.
+ * (`killSwitchUnreadForms`, the one change a page that read nothing still offers); every other card offers none. `quiet` (issue #1721): a card
+ * beside one that says it already draws nothing then, so a page says once that it read nothing.
  */
-export function overviewPanel(title, render, { unread = null } = {}) {
+export function overviewPanel(title, render, { unread = null, quiet = false } = {}) {
   return (view) => {
     const s = view?.data?.snapshot;
+    if (!s && quiet) return html``;
     if (!s) return ui.card({ title, body: html`<p class="muted">${snapshotMissingText(view)}</p>${typeof unread === "function" ? unread(view) : null}` });
     // The first run's checklist stands in for the overview alone: the System and Timeline pages (#1356) draw theirs
     // whatever.
@@ -1283,90 +1278,6 @@ export function spendTodayFacts(s, view) {
     ...(timeline === null ? [] : [html`${TIMELINE_LINK_TEXT[0]}<a class="link" href="${timeline}">${TIMELINE_LINK_TEXT[1]}</a>.`]),
   ];
   return { amount, hours: past, notes };
-}
-
-// ---- the timeline ----------------------------------------------------------------------------------------------------------
-
-/** The timeline's query as the overview's links write it: a default is left out, so a link is the canonical one. */
-function timelineQuery(view) {
-  const q = view?.query ?? {};
-  return {
-    rows: TIMELINE_ROWS.includes(q.rows) ? q.rows : null,
-    zoom: typeof q.zoom === "string" && Object.hasOwn(TIMELINE_ZOOMS, q.zoom) ? q.zoom : null,
-    project: projectId(q.project),
-    anchor: Number.isSafeInteger(q.anchor) ? q.anchor : null,
-  };
-}
-
-/**
- * The overview's own link with the timeline's query changed by `over`. A default is left out by `TIMELINE_DEFAULTS`
- * itself: the zoom's was a "3h" literal here, which would have kept `/?zoom=3h` canonical and drawn the default's own
- * button as a link to itself with a query once the default moved (issue #896).
- */
-function overviewHref(view, q, over) {
-  const next = { ...q, ...over };
-  return hrefTo(view, "timeline", { rows: next.rows === TIMELINE_DEFAULTS.rows ? null : next.rows, zoom: next.zoom === TIMELINE_DEFAULTS.zoom ? null : next.zoom, project: next.project, anchor: next.anchor });
-}
-
-/**
- * The project chips (the card's title-bar filter, here in the card): All, then each project of the window, as links.
- * All counts every project, the chips the timeline did not draw (`chipsMore`) too, and those are said in one "+N more".
- */
-function chipsHtml(view, q, model) {
-  if (!Array.isArray(model.chips) || model.chips.length === 0) return null;
-  const more = model.chipsMore ?? null;
-  const moreCount = Number.isSafeInteger(more?.count) ? more.count : 0;
-  const all = model.chips.reduce((a, c) => a + (Number.isSafeInteger(c.count) ? c.count : 0), 0) + moreCount;
-  const link = (href, on, inner) => html`<a href="${href}"${on ? html` aria-current="page"` : null}>${inner}</a>`;
-  const rest = Number.isSafeInteger(more?.projects) && more.projects > 0 ? html`<button class="btn btn--sm btn--ghost" type="button" data-history-reveal>+${count(more.projects)} more</button>` : null;
-  return html`<div class="projseg" role="group" aria-label="Project"><span class="projseg__l">Project</span>${link(overviewHref(view, q, { project: null }), model.project === null, html`All<b>${count(all)}</b>`)}${model.chips.map((c) => link(overviewHref(view, q, { project: c.project }), c.on === true, html`${ui.ptag(c.project)}<b>${count(c.count)}</b>`))}${rest}</div>`;
-}
-
-export const overviewTimeline = overviewPanel("Runs", (s, view) => {
-  if (!Number.isFinite(view.now)) return ui.card({ title: "Runs", body: html`<p class="muted">${snapshotMissingText(view)}</p>` });
-  const q = timelineQuery(view);
-  // A parked run's project is its record's (the parked list carries none), as Needs you reads it.
-  const projects = projectsByJob(s);
-  const parked = (Array.isArray(s.parked) ? s.parked : []).map((p) => ({ ...p, project: projectId(p?.project) ?? projects.get(p?.jobId) ?? null }));
-  // The waiting read whole, for every role: the timeline reads no hold's label or answers (the wait check's profiles,
-  // an operator's), so there is nothing in it a viewer may not read.
-  const model = timelineModel({ now: view.now, anchor: q.anchor ?? view.now, zoom: q.zoom, rows: q.rows, project: q.project, runs: s.runsDay ?? [], active: Array.isArray(s.active) ? s.active : [], hostJobs: hostsOf(s), waiting: s.waiting ?? null, parked });
-  // Issue #1356, the WorkRunTimeline card: the title says the window in UTC, which the script keeps as it moves.
-  const title = `Runs, ${utcWindowText(model.start, model.end)}`;
-  const rowsSeg = ui.seg(TIMELINE_ROWS.map((r) => ({ label: r === "host" ? "Machine" : "Project", href: overviewHref(view, q, { rows: r }), on: model.by === r })), { label: "Rows" });
-  const zoomSeg = ui.seg(Object.keys(TIMELINE_ZOOMS).map((z) => ({ label: z, href: overviewHref(view, q, { zoom: z }), on: model.zoom === z })), { label: "Zoom" });
-  // The read rule (`UNREAD`): the empty sentence only over a run history and a waiting read both made whole; each read
-  // that was not says so instead, whether or not the timeline is empty.
-  const runsRead = s.runsDay !== null && typeof s.runsDay === "object" && Array.isArray(s.runsDay.runs);
-  const runsWhole = runsRead && s.runsDay.partial !== true;
-  const w = waitingOf(s);
-  const notes = [
-    runsRead ? null : UNREAD.runs,
-    w === null ? UNREAD.waiting : waitingFloor(w)?.text ?? null,
-    activeUnread(s) ? unaskedQueuesText(s) ?? UNREAD.activeTimeline : null,
-    runsRead && s.runsDay.partial === true ? UNREAD.runsPartial : null,
-    runsRead && s.runsDay.floor ? UNREAD.runsFloor : null,
-    q.anchor === null && model.empty && runsWhole && w !== null && waitingFloor(w) === null && !activeUnread(s) ? UNREAD.timelineQuiet : null,
-  ].filter(Boolean);
-  const seed = { now: view.now, start: model.start, end: model.end, project: q.project, rows: model.by, notes, items: timelineSeed({ now: view.now, start: model.start, runs: s.runsDay ?? [], active: s.active ?? [], hostJobs: hostsOf(s), waiting: s.waiting, parked }) };
-  if (seed.items.length === 2000) seed.notes = [...notes, "The live snapshot reached its 2,000-run limit. Retained history loads separately."];
-  const body = html`${libraryTimelineHtml(seed)}<div data-timeline-fallback><div class="rtl-bar">${rowsSeg}${zoomSeg}</div>${chipsHtml(view, q, model)}${historyFrame({ model, query: q, runHref: (id) => runHref(view, id), note: q.anchor === null ? null : "Reading this window from retained history…" })}<noscript><p class="card__sub">Enable JavaScript to browse retained history here, or open <a href="/runs">Runs</a>.</p></noscript>${notes.map((n) => html`<p class="card__sub">${n}</p>`)}</div>${timelineLegend()}`;
-  // The card's head links to the runs as a list (the Runs page, by project where one is chosen); the rows and zoom of
-  // the page without its script stand over its fallback, since the script's own bar draws them otherwise.
-  const listHref = hrefTo(view, "runs", q.project ? { project: q.project } : null);
-  const list = listHref === null ? null : html`<a class="link" href="${listHref}">Runs as a list</a>`;
-  return ui.card({ title, end: list, body });
-});
-
-/** A window in UTC as the WorkRunTimeline card says it: "13:15 to 16:45 UTC", or with each end's day where they differ. */
-export function utcWindowText(start, end) {
-  const pad = (n) => String(n).padStart(2, "0");
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const at = (ms) => { const d = new Date(ms); return { day: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`, key: d.toISOString().slice(0, 10), time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` }; };
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return "UTC";
-  const a = at(start);
-  const b = at(end);
-  return a.key === b.key ? `${a.time} to ${b.time} UTC` : `${a.day} ${a.time} to ${b.day} ${b.time} UTC`;
 }
 
 // ---- Caps ------------------------------------------------------------------------------------------------------------------

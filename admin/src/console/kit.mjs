@@ -468,13 +468,14 @@ export function lineList(rows, { say = false, cls = null, above = false } = {}) 
  * The ways on, for the card named `REST_TITLE`: `rows` of `{ icon, title, small, href }`, null rows left out. `small` is its value now, so many
  * a line is read and never opened. A row without `href` is a fact, or a way this reader does not have, and then `small` says why. One with a
  * `body` opens here, under its own line and over the whole width, at the id `id` where a link leads to it; `out` is an address elsewhere.
+ * `live` is for a body with buttons and nothing a person types: open, it does not hold its panel's updates back (`script.mjs` `inUse`).
  */
 export function ways(rows) {
   const shown = rows.filter((r) => r !== null && r !== undefined);
   if (shown.length === 0) return null;
-  return html`<ul class="ways">${shown.map(({ icon: glyph, title, small = null, href = null, body = null, id = null, out = null }) => {
+  return html`<ul class="ways">${shown.map(({ icon: glyph, title, small = null, href = null, body = null, id = null, out = null, live = false }) => {
     const inner = html`${lead(glyph)}<span><b>${title}</b>${given(small) ? html`<small>${small}</small>` : null}</span>`;
-    if (body !== null) return html`<li><details class="ways__d"${id === null ? null : html` id="${idOf(id, "ways")}"`}><summary>${inner}</summary><div class="ways__b">${body}</div></details></li>`;
+    if (body !== null) return html`<li><details class="ways__d"${id === null ? null : html` id="${idOf(id, "ways")}"`}${live ? html` data-live-fold` : null}><summary>${inner}</summary><div class="ways__b">${body}</div></details></li>`;
     if (out !== null) return html`<li>${outLink({ href: out, label: inner })}</li>`;
     return html`<li>${href === null ? html`<div>${inner}</div>` : html`<a href="${hrefOf(href, "ways")}">${inner}</a>`}</li>`;
   })}</ul>`;
@@ -522,6 +523,11 @@ export function choicePill({ shown, control, cls = null }) {
 export function headMenu({ label, icon: glyph = null, say = null, body }) {
   return html`<details class="hm"><summary class="btn">${glyph === null ? null : icon(glyph, { size: "sm" })}${label}</summary><div class="hm__b">${say === null ? null : html`<p>${say}</p>`}${body}</div></details>`;
 }
+
+/** How a step of a line stands: done, waiting for a person, now or to come; any other word is a sprite icon, for a step that is none of these. */
+const STEP_STATES = Object.freeze({ done: "done", you: "comment", now: "running", to: "clock" });
+/** A line of steps, left to right, down on a phone: `rows` of `{ state, title, small }`. */
+export const stepRow = (rows) => html`<ol class="sp">${rows.map(({ state, title, small = null }) => { const known = Object.hasOwn(STEP_STATES, state); return html`<li class="sp__s${state === "done" ? "" : ` sp__s--${known ? state : "set"}`}"${state === "now" ? html` aria-current="step"` : null}><i>${icon(known ? STEP_STATES[state] : state, { size: "sm" })}</i><b>${title}</b>${given(small) ? html`<small>${small}</small>` : null}</li>`; })}</ol>`;
 
 /** What a line of a story is marked with: it went well, it went wrong, a person was asked, or a sprite icon for the rest. */
 function storyDot(kind) {

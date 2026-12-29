@@ -9,7 +9,7 @@ export function timelineLocalTime(ms, compact = false) {
 
 // This function is served as code by script.mjs. Keep it self-contained so the browser and tests execute one copy.
 export function historyBrowser({ document, location, history, fetch, render, zooms, time, localTimes, personHeader, person, onAuth, now = () => Date.now() }) {
-  const panel = document.getElementById("p-wrt-chart");
+  const panel = document.getElementById("p-wrtc-rest");
   if (!panel) return null;
   // Issue #1356: the page this timeline is on (the Timeline page's own path), which its addresses keep.
   const base = location.pathname;

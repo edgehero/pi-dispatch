@@ -1,6 +1,6 @@
 Set up, the talk: what would you like pi-dispatch to do for you?
 
-**Planned (#1762).** Not built. It takes the place of WorkFirstRun once it is, on the same address, and that card goes. Home itself is WorkHomeCalm from the first task on.
+**Planned (#1762).** Not built. It takes the place of WorkFirstHome once it is, on the same address, and that card goes. Home itself is WorkHomeCalm from the first task on.
 
 **How a person uses it.**
 - **One question at a time**, five in all: your name, what pi may do, where the work lives, one look, and a first task. The open one is the title of the page. What you said before stands small above it.
