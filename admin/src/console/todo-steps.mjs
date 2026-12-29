@@ -51,6 +51,7 @@ export const STEP_WORDS = Object.freeze({
   evening: "Remind me at",
   another: "Another time",
   phoneSays: "A step for a page works here. The one for your computer waits, and stands on the same page there.",
+  phoneOnly: "The step for your computer waits, and stands on the same page there.",
   folds: Object.freeze({ computer: "Show the command", page: "Show the page", message: "Show the message", place: "Show the step" }),
 });
 
@@ -129,6 +130,8 @@ function openHtml(step, forgeHost) {
   if (step.lost === "open") return html`<p class="do-f">${STEP_WORDS.lostOpen}</p>`;
   const url = step.open === undefined ? null : addressOf(step.open.url);
   if (url === null) return null;
+  // Work by hand is done at the thing: its page is something to read beside it, not the place to go to.
+  if (step.where?.kind === "place" && step.parts !== undefined) return html`<p class="do-f">${ui.outLink({ href: url.href, label: step.open.label })}${url.host === forgeHost ? null : html` <span class="ny__host">${url.host}</span>`}</p>`;
   return html`<div class="tk__acts">${ui.outLink({ href: url.href, label: step.open.label, btn: ["sm"], icon: "globe" })}${url.host === forgeHost ? null : html`<span class="ny__host">${url.host}</span>`}</div>`;
 }
 
@@ -246,9 +249,9 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
       step.deletes === undefined ? null : html`<p class="do-f do-f--warn">${ui.icon("attention", { size: "sm" })}<span>${sentence(step.deletes)}</span></p>`,
       step.command === undefined ? null : commandHtml(step, shown),
       sourceHtml(step, stands, env),
-      openHtml(step, forgeHost),
       step.message === undefined ? null : messageHtml(step, stands),
       step.parts === undefined ? null : html`<ol class="rq-ol">${step.parts.map((part) => html`<li>${codeOf(part)}</li>`)}</ol>`,
+      openHtml(step, forgeHost),
       step.value === undefined ? null : html`<label class="field do-v"><span class="field__l">${step.value.label}</span><input class="input" type="text" data-do-value="${step.value.name}" autocomplete="off" spellcheck="false" maxlength="300"></label>`,
       note === "" ? null : html`<p class="do-n">${codeOf(note)}</p>`,
       elsewhereHtml(step, points, n === firstWanted ? askHtml(question, todo, act) : {}, forgeHost),
@@ -257,7 +260,7 @@ export function todoStepsInner(question, todo, { now = null, act = false, full =
     if (step.value !== undefined) shown.set(step.value.name, { n, label: step.value.label });
     // What a step holds folds away once it is ticked, and on a phone where it needs a computer: the script closes that one there.
     const fold = body.length === 0 ? null : html`<details class="do-d"${step.done ? null : html` open`} data-do-fold="${String(n)}"><summary>${STEP_WORDS.folds[kind] ?? STEP_WORDS.folds.place}</summary><div class="do-b">${body}</div></details>`;
-    return html`<li class="do-s${step.done ? " do-s--done" : ""}${kind === "computer" ? " do-s--pc" : ""}${kind === "place" ? " do-s--hand" : ""}${skipped ? " do-s--no" : ""}">${head}${where}${fold}</li>`;
+    return html`<li class="do-s${step.done ? " do-s--done" : ""}${kind === "computer" ? " do-s--pc" : ""}${skipped ? " do-s--no" : ""}">${head}${where}${fold}</li>`;
   };
   return html`<ol class="do" aria-label="Steps, ${said}">${steps.map(row)}</ol><p class="do-p" data-todo-said${todoAllDone(todo) ? html` data-todo-all` : null}>${said}${full ? ` · ${author ?? "the agent"}` : null}</p>${act ? html`<p class="ny__s" data-todo-why hidden></p>` : null}`;
 }

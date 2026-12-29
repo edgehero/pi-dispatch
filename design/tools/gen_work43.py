@@ -5,7 +5,7 @@ itself. WorkTodo draws the three kinds of step, what always stands with a comman
 pages that show a To do draw their steps with the same functions (step_, cmd_ and do_ in needs_full.py)."""
 from gen_work42 import *
 
-TDN = "**Planned (#1743).** Not built. A step is a line of plain text today, of at most 200 characters, and the addresses of a request stand folded under it."
+TDN = "**Built by #1743**, part of #1675, wherever a request with steps stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: a line that says that a command's file changed since. The step links to its lines as they were when pi asked."
 Q = lambda n, t, w: f'<li><i>{n}</i><span><b>{t}</b><small>{w}</small></span></li>'
 
 
@@ -60,7 +60,7 @@ README43 = {
                    "- **On a phone** the steps come before the answer.\n"
                    "- **When all steps are ticked** Done is picked, and the person still sends it.",
                    ["p-wtd-kinds", "p-wtd-chain", "p-wtd-has", "p-wtd-own", "p-wtd-gone", "p-wtd-phone", "p-wtd-less", "p-wtd-states"],
-                   "A To do has up to 8 steps of plain text (`docs/questions.md`, A To do). New are the place, the command, the page and what you see then, for each step, and the refusal of a step that only names a file (#1743).",
+                   "A To do's steps, up to 8 (`docs/questions.md`, A step holds the thing itself): the place, the command, the page, the message or the small steps, what it changes and what you see then, and where the worker found a command. A step that only names a file goes back to the agent.",
                    "WorkTodoCalm has one with a message, and what a person can do when they don't agree. WorkTaskCalm has one in full, with what comes after Done. WorkTasksCalm has one with something to buy, and WorkResidentCalm one of an always-on automation. WorkHostCalm uses the same steps, without boxes, for what to try on a machine. The build stops on a step without a place, and on one that has no command, no page and is no work by hand.", TDN),
 }
 

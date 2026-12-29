@@ -327,6 +327,12 @@ const TODO_BLOCK = Object.freeze({
 });
 const TODO_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, version: 2, blocks: [...EXAMPLE.page.blocks, TODO_BLOCK] })), { questions: true }).page;
 const TODO_QUESTIONS = residentPageQuestions(TODO_PAGE);
+/** Issue #1743: the same To do on a page of version 3, whose first step holds its page; the second only names a file, as an older one may. */
+const STEPS_BLOCK = Object.freeze({ ...TODO_BLOCK, request: { ...TODO_BLOCK.request, todo: { ...TODO_BLOCK.request.todo, steps: [
+  { do: "Add acme/web to the App's repositories", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/organizations/acme/settings/installations", label: "Open acme's installed Apps" }, changes: "what acme-labeler may read", then: "acme/web stands in the list." },
+  "Run the command from docs/labeler.md",
+] } } });
+const STEPS_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, version: 3, blocks: [...EXAMPLE.page.blocks, STEPS_BLOCK] })), { questions: true }).page;
 const TODO_Q = TODO_QUESTIONS.find((q) => q.options === "todo");
 const TODO_RECORDS = (over = {}) => new Map([[ROUTE.key, record(ROUTE)], [REPRO.key, record(REPRO)], [TODO_Q.key, record(TODO_Q, over)]]);
 /** Its first step ticked by ops, a minute ago. */
@@ -681,6 +687,7 @@ export const RESIDENTS_DRAW = Object.freeze({
   // Issue #1462: triage asks for a To do on its page (version 2), drawn in Needs you as a task's is, with its steps and its form; its
   // first step ticked and Done pressed on a row, which opens the form with Done picked; and reported, in its inbox since.
   "resident-page-todo.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(), TODO_PAGE), kept: 10 }),
+  "resident-page-todo-steps.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, new Map(residentPageQuestions(STEPS_PAGE).map((q) => [q.key, record(q)])), STEPS_PAGE), kept: 10 }),
   "resident-page-todo-ticked.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_TICKED), TODO_PAGE), kept: 10, question: RESIDENT_TODO_ID, todoDo: "done" }),
   "resident-page-todo-reported.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_REPORTED), TODO_PAGE), kept: 10 }),
   // Issue #1263: a resident whose worker reads items for it: What it gets names its repositories (an operator's) and the

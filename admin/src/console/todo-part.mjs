@@ -245,15 +245,15 @@ export const todoForOne = (todo) => (typeof todo?.for === "string" ? html`<span 
 export function todoStepsHtml(question, todo, opts = {}) {
   const inner = todoStepsInner(question, todo, opts);
   if (inner === null) return null;
-  const later = opts.act !== true || typeof opts.href !== "function" || !todoNeedsComputer(todo) || todoHeld(question, opts.now) !== null ? null : laterHtml(question, opts);
+  const later = opts.act !== true || typeof opts.href !== "function" || !todoNeedsComputer(todo) || todoHeld(question, opts.now) !== null ? null : laterHtml(question, todo, opts);
   return html`<div data-todo-steps="${question.id}"${opts.full === true ? html` data-todo-full` : null}>${inner}</div>${later}`;
 }
 /** The next 19:00 UTC at `now` that is at least half an hour away, which the script makes the reader's own. */
 const eveningOf = (now) => { const at = Date.parse(`${todoDayOf(now)}T19:00:00Z`); return at - now >= 1_800_000 ? at : at + DAY_MS; };
-function laterHtml(question, { now, href }) {
+function laterHtml(question, todo, { now, href }) {
   const at = eveningOf(now);
   const more = href("remind");
-  return html`<div class="do-rm" data-slot-here><div class="tk__acts"><form class="act" data-action="todo-hold" data-do-evening autocomplete="off">${idsOf(question).map(([k, v, t]) => html`<input type="hidden" name="${k}" value="${String(v)}"${t === undefined ? null : html` data-type="${t}"`}>`)}<input type="hidden" name="hold" value="remind"><input type="hidden" name="until" value="${String(at)}" data-type="int"><button class="btn btn--sm" type="submit" data-answerer-control disabled>${ui.icon("clock", { size: "sm" })}<span data-do-at>${STEP_WORDS.evening} ${clockHtml(at, now)}</span></button></form>${more === null ? null : ui.btn({ href: more, kind: ["sm", "ghost"], label: STEP_WORDS.another })}</div><p class="ny__s">${STEP_WORDS.phoneSays}</p></div>`;
+  return html`<div class="do-rm" data-slot-here><div class="tk__acts"><form class="act" data-action="todo-hold" data-do-evening autocomplete="off">${idsOf(question).map(([k, v, t]) => html`<input type="hidden" name="${k}" value="${String(v)}"${t === undefined ? null : html` data-type="${t}"`}>`)}<input type="hidden" name="hold" value="remind"><input type="hidden" name="until" value="${String(at)}" data-type="int"><button class="btn btn--sm" type="submit" data-answerer-control disabled>${ui.icon("clock", { size: "sm" })}<span data-do-at>${STEP_WORDS.evening} ${clockHtml(at, now)}</span></button></form>${more === null ? null : ui.btn({ href: more, kind: ["sm", "ghost"], label: STEP_WORDS.another })}</div><p class="ny__s">${todo.steps.some((step) => step.done !== true && step.open !== undefined) ? STEP_WORDS.phoneSays : STEP_WORDS.phoneOnly}</p></div>`;
 }
 
 /**

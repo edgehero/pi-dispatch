@@ -1042,7 +1042,9 @@ export function assertClean(key, html) {
   const terminalPaths = /<aside data-sandbox-(?:command|target)>[\s\S]*?<\/aside>/g;
   if (/<aside data-sandbox-(?:command|target)>/.test(html)) assert.ok(/\.operator(?:$| |\.html)/.test(key) && /<body[^>]*data-page="(?:run|host|sandboxes)"/.test(html), `${key}: absolute terminal paths belong only to declared operator command/configuration regions`);
   assert.doesNotMatch(html.replace(terminalPaths, ""), HOST_PATH_RE, `${key} names no path outside a declared terminal command or mapping`);
-  assert.doesNotMatch(html, EMAIL_RE, `${key} holds no email address`);
+  // Issue #1743: whom a To do's message goes to, which an operator alone reads. A sample's is in the domain that is nobody's (RFC 2606).
+  const written = /\.operator(?:$| |\.html)/.test(key) ? html.replace(/[\w.]+@[\w.-]+\.example\b/g, "") : html;
+  assert.doesNotMatch(written, EMAIL_RE, `${key} holds no email address`);
   assert.doesNotMatch(html, ACTIVE_MARKUP_RE, `${key} carries no inline script, style, handler or javascript: link`);
   const host = hostname().split(".")[0];
   if (host.length >= 3) assert.ok(!html.toLowerCase().includes(host.toLowerCase()), `${key} does not name this machine`);
