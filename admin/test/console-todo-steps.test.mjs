@@ -113,7 +113,7 @@ test("a time to be asked again stands under steps that need a computer, and nowh
 
 const page = async (rec, opts = {}) => {
   const copied = [];
-  const world = runConsoleScript(CONSOLE_SCRIPT, await drawTodo(rec), { url: `/tasks/${encodeURIComponent(DOCS93)}`, secure: true, navigator: { clipboard: { writeText: async (text) => { if (opts.refuse) throw new Error("no"); copied.push(text); } } } });
+  const world = runConsoleScript(CONSOLE_SCRIPT, await drawTodo(rec), { url: `/tasks/${encodeURIComponent(DOCS93)}`, secure: true, ...(opts.phone ? { matchMedia: () => ({ matches: true }) } : {}), navigator: { clipboard: { writeText: async (text) => { if (opts.refuse) throw new Error("no"); copied.push(text); } } } });
   const step = (n) => rows(world.document)[n - 1];
   const copy = async (n) => { const btn = step(n).querySelector("button[data-do-copy]"); btn.dispatchEvent(new Event("click", { bubbles: true })); await new Promise((r) => setImmediate(r)); return btn; };
   const fill = (n, value) => { const field = step(n).querySelector("[data-do-value]"); world.type(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); };
@@ -166,6 +166,25 @@ test("a value stands quoted in each later command, its Copy waits until then, an
   }
   assert.equal(w.fetch.calls?.length ?? 0, before);
   assert.equal(w.document.querySelectorAll("[data-do-value]").filter((el) => el.getAttribute("name") !== null).length, 0, "no form can send it");
+});
+
+test("on a phone a command is folded, and a ticked step whose box a later command waits for is not", async () => {
+  const w = await page(record(STEPS, { ticks: [{ step: 2, at: TASKS_NOW, by: "ops" }] }), { phone: true });
+  const open = (n) => w.step(n).querySelector("details[data-do-fold]").open === true;
+  assert.deepEqual([open(1), open(2), open(3)], [false, true, false]);
+});
+
+test("a value goes with the box that asked for it: steps written anew that ask for something else by the same name start empty", async () => {
+  const w = await page(record(STEPS.slice(1, 3)));
+  w.fill(1, "old-role");
+  const box = w.step(1).querySelector("input[type=checkbox]");
+  box.checked = true;
+  box.dispatchEvent(new Event("change", { bubbles: true }));
+  await w.fetch.open("/api/act/todo-tick/preview").answer(200, { ok: true, ticket: "t", atOnce: true, paid: false });
+  const anew = [{ ...STEPS[1], value: { ...STEPS[1].value, label: "Another name" } }, STEPS[2]], ticks = [{ step: 1, at: TASKS_NOW, by: "ops" }];
+  await w.fetch.open("/api/act/todo-tick/confirm").answer(200, { ok: true, stepsHtml: { row: inner(record(anew, { ticks })), full: inner(record(anew, { ticks }), { full: true }) } });
+  assert.match(linesOf(w.step(2))[0], /--role-name \{role\} --policy/);
+  assert.equal(w.step(1).querySelector("[data-do-value]").value, "");
 });
 
 test("what was filled in and what was opened stay through a tick, and the last tick picks Done, which nothing sends", async () => {

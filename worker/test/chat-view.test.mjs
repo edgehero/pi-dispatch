@@ -817,6 +817,23 @@ test("issue #1743: where the window is too narrow for a command it says so and h
 	assert.equal(narrow[at] + narrow[at + 1].slice(4), command.split("\n")[0], "nothing of it is lost");
 });
 
+test("issue #1743: a wide letter takes two columns of the window, so a command of them is broken and said to be where a narrow one fits", () => {
+	const command = `echo "${"漢".repeat(15)}"`;
+	const lines = (width) => todoLines({ steps: [{ text: "Say it", where: { kind: "computer", name: "Terminal" }, command, done: false }] }, { width }).split("\n");
+	assert.ok(lines(37).includes(command));
+	const narrow = lines(36), at = narrow.findIndex((line) => line.startsWith("echo"));
+	assert.ok(narrow[at - 2].includes("39 columns wide"), narrow[at - 2]);
+	assert.equal(narrow[at] + narrow[at + 1].slice(4), command);
+	assert.equal([...narrow[at]].reduce((n, ch) => n + (ch === "漢" ? 2 : 1), 0), 36);
+});
+
+test("issue #1743: a reminder's time in the terminal is this computer's own, and a day stays a day", () => {
+	const at = Date.parse("2026-12-20T18:00:00Z"), d = new Date(at), two = (n) => String(n).padStart(2, "0");
+	const held = (until) => todoLines({ steps: [], hold: { kind: "remind", by: "ops", at: 1, until } });
+	assert.ok(held(at).includes(`Put off by ops until ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`), held(at));
+	assert.ok(held(Date.parse("2026-12-20T00:00:00Z")).endsWith("Put off by ops until 2026-12-20"));
+});
+
 test("issue #1743: a step in the terminal has its command on lines of its own, with nothing before them", () => {
 	const command = "for name in A B; do\n  op read \"$name\"\ndone";
 	const lines = todoLines({ steps: [

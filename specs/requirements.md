@@ -6936,7 +6936,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   Undo is `answer-withdraw` until that run starts. `todo-tick` (`questionId`, `generation`, `steps`, `done`), `todo-hold` (`questionId`, `generation`, `hold`,
   `day`, `note`) and `todo-release` (`questionId`, `generation`), free, queue nothing and write the record once, by the generation
   the person saw; a tick's Undo takes back the steps it changed and no other, and a hold's is its release. `parked-answer` and `question-answer` shall
-  refuse a To do by name. AMENDED 2026-12-29 (#1743): `todo-tick` takes `over` for one step, `todo-hold` a `remind` at a time of a day, and two more are a person's alone on the pages: `steps-draft` (`questionId`, `generation`, `again`), paid, with its cap in the preview and the button, and
+  refuse a To do by name. AMENDED 2026-12-29 (#1743): `todo-tick` takes `over` for one step, `todo-hold` a `remind` at a time of a day, which its preview, its banner and every page say on the reader's own clock (`onClock`), and two more are a person's alone on the pages: `steps-draft` (`questionId`, `generation`, `again`), paid, with its cap in the preview and the button, and
   `steps-draft-stop`. The console's pages and `pi-dispatch chat` (`REQ-TERMINAL-CHAT`) send the first four. No tool, kept page or agent
   reaches one; the fleet chat may draft `todo-report` and `todo-hold` on its card (`chat-card`, `REQ-FLEET-CHAT`), and never a tick or a release.
   **A tick, both ways, is the third kind of change whose preview the page confirms itself** (after a roadmap's moves and what only stops follow-ups):

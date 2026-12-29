@@ -5020,6 +5020,13 @@ test("issue #1470: a To do's report says the limit of the run it starts, what pi
   const said = async (hold) => (await c.act("todo-hold", { ...at, hold, day: "2026-12-20", note: "two boxes" })).json().summary;
   assert.deepEqual((await said("ordered")).slice(1, 3), ["Your note, for operators, and for pi once the To do is reported: two boxes", "pi reads that day too, once the To do is reported."]);
   assert.equal((await said("remind"))[1], "Your note, for operators: two boxes");
+  // Issue #1743: a time of that day stands on the reader's own clock wherever the preview and the banner say it, and once in Every detail.
+  const timed = await start({ paths, a: { rm: { ...rm, planTodoChange: async (o) => { const got = await rm.planTodoChange(o); return { plan: { ...got.plan, until: Date.parse("2026-12-20T18:00:00Z") } }; } } } });
+  const seen = (await timed.act("todo-hold", { ...at, hold: "remind", day: "2026-12-20", note: "two boxes" })).json();
+  assert.ok(!/UTC/.test(seen.html.replace(/<time[^>]*>[^<]*<\/time>/g, "")), seen.html);
+  assert.equal(seen.html.match(/<time datetime="2026-12-20T18:00:00\.000Z"/g).length, 3, "the question, what it does, and the first line of Every detail");
+  const flash = (await timed.confirm("todo-hold", seen.ticket)).json().change;
+  assert.ok(!/UTC/.test(String(doneBannerHtml(flash)).replace(/<time[^>]*>[^<]*<\/time>/g, "")) && /until <time/.test(String(doneBannerHtml(flash))), flash.summary);
   // Another day for what was said before, and a day past the one pi needs it by.
   const later = async (over) => (await (await start({ paths, a: { rm: { ...rm, planTodoChange: async (o) => { const got = await rm.planTodoChange(o); return { plan: { ...got.plan, ...over } }; } } } })).act("todo-hold", { ...at, hold: "ordered", day: "2026-12-20", note: "two boxes" })).json().summary;
   assert.deepEqual((await later({ first: { by: "sam", at: 1 }, pastNeeded: "2026-12-14" })).slice(0, 4), ["Wait for the To do on ops#16 until Sun 20 Dec", "sam stays the one who ordered it; it says beside that who moved the day.", "pi needs it by Mon 14 Dec, which is before that day.", "The note, for operators, and for pi once the To do is reported: two boxes"]);

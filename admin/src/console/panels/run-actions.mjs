@@ -1,9 +1,10 @@
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { questionStateForRun } from "@edgehero/pi-dispatch/question-record";
-import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoCameBack, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { onClock } from "../when.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { recordAnswered } from "../needs-you.mjs";
-import { returnedHtml, todoReportedHtml, todoStandsText, todoUntilText } from "../todo-part.mjs";
+import { returnedHtml, todoClock, todoReportedHtml, todoStandsText, todoUntilText } from "../todo-part.mjs";
 import { FORGE_JOB_RETENTION_DAYS } from "@edgehero/pi-dispatch/retention";
 import { FORK_THINKING_LEVELS } from "../../run-fork.mjs";
 import { forkArchiveFact } from "@edgehero/pi-dispatch/fork-job";
@@ -320,7 +321,7 @@ const TODO_STATE_WORDS = Object.freeze({
 });
 
 /** An open one's words: while a person holds it, the day it waits for, since nobody is asked to do it before that. */
-const todoOpenWords = (question, now) => { const hold = todoHeld(question, now); return hold === null ? TODO_STATE_WORDS.open() : `waits until ${todoUntilText(hold.until)}`; };
+const todoOpenWords = (question, now) => { const hold = todoHeld(question, now); return hold === null ? TODO_STATE_WORDS.open() : onClock(`waits until ${todoUntilText(hold.until)}`, todoClock(hold.until)); };
 
 /** Beside Withdraw on an answered question: what stops its queued run, and that nobody is asked again after either act. */
 export const QUESTION_ANSWERED_STOP = "To stop the new run this answer queued, withdraw the question, or cancel that run: either ends the question, and nobody is asked again.";
@@ -368,7 +369,7 @@ export function runQuestion(view) {
     // An agent's copy of a record names no question, and its copy of a To do says where that stands and no more (`agentTodo`).
     const stood = isTodo(q) ? (q.state === "open" ? todoOpenWords(q, view.now) : Object.hasOwn(TODO_STATE_WORDS, q.state) ? TODO_STATE_WORDS[q.state](q.answer?.outcome, q.answer?.photo === true) : QUESTION_STATE_WORDS[q.state]) : undefined;
     if (stood === undefined) return inLine === null ? html`` : part("p-wra-question", line.reason === "awaiting-approval" ? "Its approval" : "Its question", inLine, { end: taskButton(view, workItemOfRun(record)) });
-    return part("p-wra-question", "Its question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[todoStandsText(q, view.now), returnedHtml(q, view.now)].filter((s) => s !== null).map(note)}`);
+    return part("p-wra-question", "Its question", html`<p><b>${q.cueWords}</b>: ${stood}.</p>${[onClock(todoStandsText(q, view.now), todoClock((todoHeld(q, view.now) ?? todoCameBack(q, view.now))?.until)), returnedHtml(q, view.now)].filter((s) => s !== null).map(note)}`);
   }
   // The state THIS run reads (`questionStateForRun`): asked again by a later run, its ask is no longer the one waiting.
   const read = got?.unreachable ? "unreachable" : got?.newer ? "newer" : q === null ? "unknown" : questionStateForRun(q, asked);

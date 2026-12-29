@@ -79,7 +79,7 @@ import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { todoRecordHeld, todoReportText } from "@edgehero/pi-dispatch/question-todo";
-import { todoDayText, todoUntilHtml, todoUntilText } from "./todo-part.mjs";
+import { todoClock, todoDayText, todoUntilHtml, todoUntilText } from "./todo-part.mjs";
 import { todoStepsInner } from "./todo-steps.mjs";
 import { outcomeKey, recordReason } from "../words.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
@@ -1929,6 +1929,8 @@ const stepsHtmlOf = async ({ id, generation, resident = null }, todo, ctx) => {
 /** What a hold's lines call its end: a day, or the time somebody asked for (issue #1743). */
 /** A preview's line that names until when one waits: a time of a day stands on the page as the reader's own clock says it. */
 const untilLine = (at, before, after = "") => (at % 86_400_000 === 0 ? `${before}${todoUntilText(at)}${after}` : { text: `${before}${todoUntilText(at)}${after}`, bar: html`${before}${todoUntilHtml(at)}${after}` });
+/** Issue #1743: the one time a To do's sentences name, for its preview and its banner: until when a person asked it to wait. Null for every other action. */
+const holdClock = (action, out) => (/^(?:todo-|answer-withdraw$)/.test(action.name) && out?.payload?.plan ? todoClock(out.payload.plan.until ?? out.payload.plan.heldUntil) : null);
 const untilWord = (p) => (p.until % 86_400_000 === 0 ? "that day" : "then");
 /** Issue #1462: a To do as a preview names it: on its item, or the one an always-on automation asked on its page. */
 const todoNamed = (p) => (typeof p.resident === "string" ? `the To do ${p.resident} asked` : `the To do on ${shortItem(p.target)}`);
@@ -1977,7 +1979,7 @@ const todoChange = (name, change, read, words) => ({
     if (!got.plan) return got;
     // A line with a time in it is `{ text, bar }`: the page's own says it on the reader's clock.
     const lines = [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`];
-    return { target: got.plan.id, payload: { plan: got.plan }, summary: lines.map((l) => (typeof l === "string" ? l : l.text)), ...(lines.some((l) => typeof l !== "string") ? { barLines: lines.map((l) => (typeof l === "string" ? l : l.bar)) } : {}), ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
+    return { target: got.plan.id, payload: { plan: got.plan }, summary: lines.map((l) => (typeof l === "string" ? l : l.text)), ...(lines.some((l) => typeof l !== "string") ? { barLines: lines.slice(1).map((l) => (typeof l === "string" ? l : l.bar)) } : {}), ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
   },
   async apply(entry, ctx) {
     const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now });
@@ -5587,7 +5589,7 @@ export async function previewAction(ctx, action) {
     confirmLabel,
     ask: { title: ask.title, lines: ask.lines, button: ask.go, undoable: meta.undoable },
     undo: meta.undo,
-    html: String(previewBarHtml({ ask, from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
+    html: String(previewBarHtml({ ask, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
   });
 }
 
@@ -5682,6 +5684,8 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
   // Issue #1362: a write asked of several machines says the ones that took it, where not all did.
   if (typeof result?.did === "string" && ctx.session?.role !== "agent") change.summary = result.did;
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;
+  const clock = ctx.session?.role === "agent" ? null : holdClock(action, entry);
+  if (clock !== null) change.clock = clock;
   // Issue #1309: what a change that landed whole leaves as it is, which is no "but": a sentence of the banner's small line.
   if (typeof result?.says === "string" && result.says !== "") change.says = result.says;
   // Issue #1264: what the change leaves for this person to do elsewhere, which leads its banner.

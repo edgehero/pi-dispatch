@@ -44,6 +44,8 @@ export function todoDayText(at) {
 const dayOf = (day) => todoDayText(Date.parse(`${day}T00:00:00Z`));
 /** Until when one is held: its day, and the time beside it where somebody asked for a time of that day (issue #1743). */
 export const todoUntilText = (at) => `${todoDayText(at)}${at % DAY_MS === 0 ? "" : `, ${new Date(at).toISOString().slice(11, 16)} UTC`}`;
+/** That time for a sentence made whole elsewhere (`onClock`), or null for a day, which has no clock. */
+export const todoClock = (at) => (Number.isSafeInteger(at) && at % DAY_MS !== 0 ? { said: todoUntilText(at), at } : null);
 /** The same on a page: a time is an element that the browser writes on the reader's own clock, as the button that set it says it. */
 export const todoUntilHtml = (at) => (at % DAY_MS === 0 ? todoDayText(at) : exactTimeHtml(at));
 /** What an address may say of the form it opens (`?do=`): a choice picked, a reminder asked for, or another day for one that waits. */

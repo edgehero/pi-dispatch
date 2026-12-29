@@ -691,19 +691,38 @@ export async function questionOf({ client, info, who, timeoutMs = QUESTION_TIMEO
  * earlier step showed, it says which step and what to put in its place. A line wider than `width` is broken here and not by the terminal, each
  * part after the first set further in, and what stands above it says so: selected here, it would be two commands.
  */
+/** Until when one is held, as this terminal's own clock says it: a day, or the time of a day somebody asked for. */
+function todoUntilHere(at) {
+	if (at % 86_400_000 === 0) return todoDayOf(at);
+	const d = new Date(at), two = (n) => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
 const BROKEN_IN = "    ";
+/** How many columns a terminal gives one character: two for a wide letter or a picture, none for a mark on the letter before it. */
+const WIDE_RE = /[\p{Emoji_Presentation}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{Script=Yi}\u3000-\u303e\u30fc\uff01-\uff60\uffe0-\uffe6]/u;
+const columnsOf = (ch) => (/[\p{M}\p{Cf}]/u.test(ch) ? 0 : WIDE_RE.test(ch) && !/[\uff61-\uffdc]/u.test(ch) ? 2 : 1);
+const widthOf = (line) => [...line].reduce((n, ch) => n + columnsOf(ch), 0);
+/** `line` in parts that fit: the first `first` columns wide, each after it `rest`, and at least one character in each. */
+function partsOf(line, first, rest) {
+	const out = [];
+	let part = "", used = 0, room = first;
+	for (const ch of line) {
+		const wide = columnsOf(ch);
+		if (part !== "" && used + wide > room) {
+			out.push(part);
+			[part, used, room] = ["", 0, rest];
+		}
+		part += ch;
+		used += wide;
+	}
+	return [...out, part];
+}
 function commandLines(command, width) {
 	const lines = command.split("\n");
-	const widest = Math.max(...lines.map((line) => [...line].length));
+	const widest = Math.max(...lines.map(widthOf));
 	if (widest <= width) return ["", command, ""];
 	const room = Math.max(1, width - BROKEN_IN.length);
-	const broken = lines.flatMap((line) => {
-		const all = [...line];
-		if (all.length <= width) return [line];
-		const out = [all.slice(0, width).join("")];
-		for (let at = width; at < all.length; at += room) out.push(`${BROKEN_IN}${all.slice(at, at + room).join("")}`);
-		return out;
-	});
+	const broken = lines.flatMap((line) => partsOf(line, width, room).map((part, i) => (i === 0 ? part : `${BROKEN_IN}${part}`)));
 	return [`   Do not copy it here: this window is too narrow, so a line goes on below itself, set in. Make it ${widest + 2} columns wide, or copy it on the task's page.`, "", ...broken, ""];
 }
 
@@ -759,7 +778,7 @@ export function todoLines(todo, { width = Number.POSITIVE_INFINITY } = {}) {
 		...(todo.report?.photo ? ["A photo is added in the console, on the task's page. Here it is reported without one."] : []),
 		...(typeof todo.effects?.done === "string" ? [`Once it is done: ${todo.effects.done}`] : []),
 		...(typeof todo.effects?.cannot === "string" ? [`If it cannot be done: ${todo.effects.cannot}`] : []),
-		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoDayOf(hold.until)}${hold.moved ? `, a day ${hold.moved.by} moved it to` : ""}${!hold.note ? "" : hold.noteBy ? `. Note by ${hold.noteBy}: ${hold.note}` : `: ${hold.note}`}`] : []),
+		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoUntilHere(hold.until)}${hold.moved ? `, a day ${hold.moved.by} moved it to` : ""}${!hold.note ? "" : hold.noteBy ? `. Note by ${hold.noteBy}: ${hold.note}` : `: ${hold.note}`}`] : []),
 		...(back ? ["", `${back.by} reported it ${back.outcome === "done" ? "done" : "as something that cannot be done"}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.photo ? ", with a photo" : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
 	].join("\n");
 }
