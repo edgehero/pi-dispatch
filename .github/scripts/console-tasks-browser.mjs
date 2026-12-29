@@ -55,6 +55,10 @@
  *     empty; its REAL previews of a report and of an order open right under it at each size with their Confirm in the window, send those
  *     fields alone, and land on the task without the choice in its address; a live update keeps what is typed; a report in line is taken
  *     back from its own button; and neither page goes sideways on a phone;
+ *   - what a step holds (issue #1743): Copy gives the lines that are seen, also of one that wraps, and waits for the value an earlier step
+ *     shows, which stands in each later command as one word for a shell and is sent nowhere; on a phone what needs a computer is folded
+ *     with its command behind a line; every step ticked picks Done and sends nothing; and Ask pi for the steps opens its preview in the
+ *     step, and the steps it wrote come in without a reload;
  *   - no CSP violation, no page error, and no request the server does not serve.
  */
 import assert from "node:assert/strict";
@@ -70,7 +74,7 @@ import { PAGE_PHONE_MAX } from "../../admin/src/console/shell-geometry.mjs";
 import { doneBannerHtml } from "../../admin/src/console/confirm-view.mjs";
 import { applySecurityHeaders } from "../../admin/src/console/headers.mjs";
 import { answerStatic, STATIC_ASSETS } from "../../admin/src/console/static-assets.mjs";
-import { todoStepsInner } from "../../admin/src/console/todo-part.mjs";
+import { todoStepsInner } from "../../admin/src/console/todo-steps.mjs";
 
 const golden = (state) => readFileSync(new URL(`../../admin/test/fixtures/console/panels/${state}.operator.html`, import.meta.url), "utf8");
 /** One panel of a stored page, whole: a request has sections of its own in it. */
@@ -84,7 +88,11 @@ const panelOf = (state, id) => {
 const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks": "tasks-goals", "/tasks?q=export": "tasks-goals-search", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/tasks?todo": "tasks-todo-open", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
 /** A To do's own page, whose address has no choice in it, and the id its form, its steps and its preview name it by. */
 const TODO = "/tasks/github%3Aacme%2Fdocs%2393";
-const TODO_STEPS = [...golden("task-todo").matchAll(/data-type="int"><label><input type="checkbox"[^>]*><span>([^<]+)<\/span>/g)].map((m) => m[1]);
+const TODO_STEPS = [...golden("task-todo").matchAll(/data-type="int"><label class="do-t"><input type="checkbox"[^>]*><b>([^<]+)<\/b>/g)].map((m) => m[1]);
+/** A To do whose steps hold the command, the page and the message (issue #1743), and an older one that only names a file. */
+const HELD = "/tasks/github%3Aacme%2Fweb%23552", OLDER = `${HELD}?older`;
+/** What stands inside the steps of a stored page. */
+const stepsOf = (state) => /data-todo-full>([^]*?<p class="ny__s" data-todo-why hidden><\/p>)/.exec(golden(state))[1];
 /** A set of questions on its task's own page (issue #1566). */
 const SET_PAGE = "/tasks/github%3Aacme%2Fapi%23131?set";
 const FOLDER_TASK = "/tasks/local%3Aops%2315";
@@ -156,7 +164,8 @@ async function listen() {
 		if (req.method === "GET" && req.url === SET_PAGE) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden("task-set"));
 		// A To do (issue #1470): its page, with the banner of what was just confirmed, and a tick as the console makes one, its steps drawn by its own module.
 		if (req.method === "GET" && req.url === TODO) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(serving.done ? landed({ page: "task-todo-reported" }) : golden("task-todo"));
-		const todo = /^\/api\/act\/(todo-tick|todo-report|todo-hold|answer-withdraw)\/(preview|confirm)$/.exec(url.pathname);
+		if (req.method === "GET" && (req.url === HELD || req.url === OLDER)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(req.url === HELD ? "task-todo-steps" : "task-todo-steps-ask"));
+		const todo = /^\/api\/act\/(steps-draft|todo-tick|todo-report|todo-hold|answer-withdraw)\/(preview|confirm)$/.exec(url.pathname);
 		if (req.method === "POST" && todo !== null) {
 			const chunks = [];
 			req.on("data", (chunk) => chunks.push(chunk));
@@ -165,6 +174,7 @@ async function listen() {
 				if (todo[1] !== "todo-tick") return json(200, todo[2] === "preview" ? { ticket: "t-todo", html: serving.preview } : ((serving.done = true), { ok: true }));
 				if (todo[2] === "preview" && serving.refuseTick) return json(409, { error: "pi asked for this again since the page was drawn" });
 				if (todo[2] === "preview") { serving.tick = entry.body; return json(200, { ticket: "t-tick", atOnce: true, paid: false, html: serving.preview }); }
+				if (serving.held) return json(200, { ok: true, stepsHtml: { row: stepsOf("task-todo-steps-ticked"), full: stepsOf("task-todo-steps-ticked") } });
 				if (serving.tick.done) serving.ticks.add(serving.tick.steps); else serving.ticks.delete(serving.tick.steps);
 				const steps = TODO_STEPS.map((text, i) => (serving.ticks.has(i + 1) ? { text, done: true, at: Date.now(), by: "ops" } : { text, done: false }));
 				const drawn = (full) => String(todoStepsInner({ id: serving.tick.questionId, generation: 1 }, { steps }, { now: Date.now(), act: true, full }));
@@ -868,7 +878,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		assert.ok(TODO_STEPS.length >= 2, "the stored page has steps to tick");
 		const todoForm = "form[data-action='todo-report'][id]";
 		const ticks = () => evaluate("(() => { const f = [...document.querySelectorAll('[data-todo-steps] form')]; return { ticked: f.map((x) => x.querySelector('input[type=checkbox]').checked), on: f.indexOf(document.activeElement.closest('form')), scroll: Math.round(scrollY), slot: document.getElementById('confirm-slot').hidden, banner: document.querySelector('[data-done]') !== null, reads: performance.getEntriesByType('navigation').length }; })()");
-		const ticked = (want) => until(`(() => { const p = document.querySelector('[data-todo-steps]'); return [...p.querySelectorAll('input[type=checkbox]')].map((x) => x.checked).join() === ${JSON.stringify(want.join())} && p.querySelectorAll('.is-done').length === ${want.filter(Boolean).length}; })()`, `the steps ${want.join()}`);
+		const ticked = (want) => until(`(() => { const p = document.querySelector('[data-todo-steps]'); return [...p.querySelectorAll('input[type=checkbox]')].map((x) => x.checked).join() === ${JSON.stringify(want.join())} && p.querySelectorAll('.do-s--done').length === ${want.filter(Boolean).length}; })()`, `the steps ${want.join()}`);
 		const shownFields = () => evaluate(`[...document.querySelectorAll(${JSON.stringify(`${todoForm} .field [name]`)})].filter((e) => e.getClientRects().length > 0).map((e) => e.name)`);
 		const put = (name, value) => evaluate(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(`${todoForm} .field [name="${name}"]`)})].find((x) => x.getClientRects().length > 0); e.focus(); e.value = ${JSON.stringify(value)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
 		const wayOf = (value) => pressed(`${todoForm} input[value="${value}"]`);
@@ -879,7 +889,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				server.serving.ticks = new Set(path === TODO ? [] : [1]); server.serving.done = false;
 				const none = TODO_STEPS.map((_, i) => path !== TODO && i === 0);
 				await open(path, "document.querySelector('[data-todo-steps] input:not([disabled])') !== null", { live: path === TODO });
-				const box = await pressed("[data-todo-steps] li:nth-child(2) label span");
+				const box = await pressed("[data-todo-steps] li:nth-child(2) label b");
 				const before = await ticks();
 				const first = before.ticked.slice();
 				await click(box);
@@ -899,7 +909,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 				if (path === TODO) {
 					const id = await evaluate("document.querySelector('[data-todo-steps]').getAttribute('data-todo-steps')");
 					const steps = TODO_STEPS.map((text, i) => (i === 1 ? { text, done: true, at: Date.now(), by: "ops" } : { text, done: false }));
-					const panel = panelOf("task-todo", "p-wkc-ask").replace(/(data-todo-full>)<ul class="ny__steps"[^]*?<\/ul>[^]*?<p [^>]*data-todo-why[^>]*><\/p>/, (_, open) => `${open}${String(todoStepsInner({ id, generation: 1 }, { steps }, { now: Date.now(), act: true, full: true }))}`);
+					const panel = panelOf("task-todo", "p-wkc-ask").replace(/(data-todo-full>)<ol class="do"[^]*?<\/ol>[^]*?<p [^>]*data-todo-why[^>]*><\/p>/, (_, open) => `${open}${String(todoStepsInner({ id, generation: 1 }, { steps }, { now: Date.now(), act: true, full: true }))}`);
 					server.push("p-wkc-ask", `${panel}<span data-came hidden></span>`);
 					await until("document.querySelector('#p-wkc-ask [data-came]') !== null", `${path} at ${width}x${height}: the update a tick causes, with the focus on its box`);
 					await ticked(one);
@@ -983,6 +993,77 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		}
 		server.serving.done = false;
 
+		// What a step holds (issue #1743): the lines that are copied, the value they wait for, the phone's folds, and pi asked for the steps.
+		const COPIED = "navigator.clipboard.writeText = (t) => { window.__copied = t; return Promise.resolve(); }";
+		const step = (n) => `[data-todo-steps] > ol > li:nth-child(${n})`;
+		const copiedOf = async (n) => { await evaluate("window.__copied = null"); await click(await pressed(`${step(n)} button[data-do-copy]`)); await until("window.__copied !== null", `what Copy of step ${n} gave`); return evaluate("window.__copied"); };
+		/** The command of a step as it is drawn: each of its lines, and how many a person sees it take. */
+		const seenOf = (n) => evaluate(`(() => { const p = document.querySelector(${JSON.stringify(`${step(n)} pre`)}); return { text: [...p.children].map((l) => l.innerText).join("\\n"), lines: p.children.length, drawn: Math.round(p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight)) }; })()`);
+		const held = [];
+		for (const [width, height] of SIZES) {
+			await size(width, height);
+			server.serving.held = true;
+			await open(HELD, `document.querySelector(${JSON.stringify(`${step(1)} button[data-do-copy]:not([disabled])`)}) !== null`);
+			await evaluate(COPIED);
+			const at = `${width}x${height}`, phone = width <= PAGE_PHONE_MAX;
+			const folds = () => evaluate("[...document.querySelectorAll('[data-todo-steps] details[data-do-fold]')].map((d) => d.open).join()");
+			assert.equal(await folds(), [1, 2, 3, 4, 5, 6, 7].map((n) => !phone || ![1, 3, 4, 5].includes(n)).join(), `${at}: on a phone what needs a computer is folded, and nothing else`);
+			if (phone) for (const n of [1, 3, 4, 5]) await click(await pressed(`${step(n)} details[data-do-fold] > summary`));
+			assert.equal(await folds(), Array(7).fill(true).join(), `${at}: and a press opens it`);
+			// Copy: the lines that are seen. The third is one line that wraps, and is copied as one.
+			const seen = await seenOf(1);
+			assert.equal(await copiedOf(1), seen.text, `${at}: what is copied is what is seen`);
+			assert.ok(seen.lines === 5 && seen.text.startsWith("for name in EMAIL PASSWORD; do\n  op read"), JSON.stringify(seen));
+			const wraps = await seenOf(3);
+			assert.ok(wraps.lines === 1 && wraps.drawn > 1, `${at}: a line that wraps: ${JSON.stringify(wraps)}`);
+			assert.deepEqual([await copiedOf(3), wraps.text.includes("\n")], [wraps.text, false], `${at}: copied as the one line it is`);
+			// A value: Copy waits for it, and it stands in each later command as one word for a shell. Nothing of it leaves the page.
+			const waits = () => evaluate(`[4, 5].map((n) => { const s = document.querySelector("[data-todo-steps] > ol > li:nth-child(" + n + ")"); return [s.querySelector("button[data-do-copy]").disabled, s.querySelector("[data-do-waits]").hidden].join("/"); }).join()`);
+			assert.equal(await waits(), "true/false,true/false", `${at}: Copy waits`);
+			const sent = server.requests.length, field = `${step(3)} input[data-do-value]`;
+			const fill = async (text) => { await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(field)}); e.focus(); e.select(); })()`); await tab.send("Input.insertText", { text }); };
+			for (const [typed, word] of [["shop-test-api-9F2", "shop-test-api-9F2"], ["a b", "'a b'"], ["x; rm -rf ~", "'x; rm -rf ~'"], ["it's $(id)", "'it'\\''s $(id)'"]]) {
+				await fill(typed);
+				assert.deepEqual([await waits(), await copiedOf(4)], ["false/true,false/true", `aws iam list-role-policies --role-name ${word}`], `${at}: ${typed}`);
+				assert.ok((await copiedOf(5)).includes(` --role-name ${word} --policy-name old-table-access`), `${at}: and in the next one`);
+			}
+			// What a live update draws again keeps it, and an empty one makes Copy wait again.
+			server.push("p-wkc-ask", `${panelOf("task-todo-steps", "p-wkc-ask")}<span data-came hidden></span>`);
+			await evaluate("document.activeElement.blur()");
+			await until("document.querySelector('#p-wkc-ask [data-came]') !== null", `${at}: a live update`);
+			assert.deepEqual([await evaluate(`document.querySelector(${JSON.stringify(field)}).value`), await waits(), await folds()], ["it's $(id)", "false/true,false/true", Array(7).fill(true).join()], `${at}: what was filled in and opened is kept through it`);
+			await fill(" ");
+			assert.equal(await waits(), "true/false,true/false", `${at}: a space alone is no value`);
+			assert.deepEqual(server.requests.slice(sent).filter((r) => r.method === "POST"), [], `${at}: a value goes nowhere`);
+			// The message: whole in the mail, and copied whole.
+			await evaluate(COPIED);
+			const mail = await evaluate(`(() => { const m = document.querySelector(${JSON.stringify(`${step(6)} .do-m`)}); return { href: m.querySelector('a[href^="mailto:"]').href, text: m.querySelector("[data-do-text]").textContent }; })()`);
+			assert.equal(new URL(mail.href).searchParams.get("body").replaceAll("\r\n", "\n"), mail.text, `${at}: Open in your mail has the whole text`);
+			assert.equal(await copiedOf(6), mail.text, `${at}: and so has Copy the text`);
+			// Every step ticked: Done is picked, and nothing is sent by it.
+			const reports = () => server.requests.filter((r) => r.path.startsWith("/api/act/todo-report/")).length, before = reports();
+			await click(await pressed(`${step(7)} label b`));
+			await until("document.querySelector('form[data-action=\"todo-report\"] input[value=\"_done\"]').checked", `${at}: Done is picked once every step is ticked`);
+			assert.equal(reports(), before, `${at}: and the person still sends it`);
+			// An older request: Ask pi for the steps opens its preview in the step, and what pi wrote comes in on its own.
+			await open(OLDER);
+			server.serving.preview = PREVIEWS.report;
+			await click(await pressed('form[data-action="steps-draft"] button'));
+			await previewed("the preview of Ask pi for the steps");
+			const ask = await evaluate(BAR);
+			inView(ask, `Ask pi for the steps at ${at}: ${JSON.stringify(ask)}`);
+			assert.ok(await evaluate("document.querySelector('[data-todo-steps] > ol > li').contains(document.getElementById('confirm-slot'))"), `${at}: its preview stands in the step`);
+			assert.ok(ask.cut <= 0 && ask.sideways <= 0, `${at}: ${JSON.stringify(ask)}`);
+			held.push(["ask pi for the steps", at, ask.wide, ask.high, ...ask.confirm].join(" "));
+			await click(await pressed("#confirm-slot [data-cancel]"));
+			for (const [state, says] of [["task-todo-steps-asked", "pi writes the steps here now."], ["task-todo-steps", "Copy the 2 values from 1Password to GitHub"]]) {
+				server.push("p-wkc-ask", panelOf(state, "p-wkc-ask"));
+				await until(`document.getElementById('p-wkc-ask').textContent.includes(${JSON.stringify(says)})`, `${at}: ${says}`);
+			}
+			assert.ok(await evaluate("document.documentElement.scrollWidth - innerWidth") <= 0, `${at}: it does not go sideways`);
+		}
+		server.serving.held = false;
+
 		// What became of a press, on every kind of page: pressed far down it, the page read again shows its banner.
 		const lands = [];
 		for (const [width, height] of SIZES) {
@@ -1017,7 +1098,7 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 		assert.deepEqual(await evaluate("window.__csp"), [], "no CSP violation");
 		assert.deepEqual(errors, [], "no page error");
 		assert.deepEqual(server.requests.filter((r) => r.stray && r.path !== "/tasks").map((r) => `${r.method} ${r.path}`), [], "nothing asked that the console does not serve");
-		return { ok: true, open: shown, reader, previews, lands, browser: (await tab.send("Browser.getVersion").catch(() => ({}))).product ?? null };
+		return { ok: true, open: shown, reader, previews, held, lands, browser: (await tab.send("Browser.getVersion").catch(() => ({}))).product ?? null };
 	} finally {
 		try {
 			await browser?.close();

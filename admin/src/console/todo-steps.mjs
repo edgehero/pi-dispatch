@@ -209,7 +209,7 @@ function elsewhereHtml(step, points, { said = null, button: asks = null }, forge
   const url = step.done || points === null || points.href === null ? null : new URL(points.href);
   if (url === null && said === null && asks === null) return null;
   const open = url === null ? null : html`${ui.outLink({ href: points.href, label: points.kind === "file" ? `Open ${points.text}` : "Open that page", btn: ["sm"], icon: "globe" })}${points.kind === "address" && url.host !== forgeHost ? html`<span class="ny__host">${url.host}</span>` : null}`;
-  return html`${said}${open === null && asks === null ? null : html`<div class="tk__acts">${open}${asks}</div>`}`;
+  return html`${said}${open === null && asks === null ? null : html`<div class="tk__acts"${asks === null ? null : html` data-slot-here`}>${open}${asks}</div>`}`;
 }
 
 /** Whether every step is ticked, or was over already: Done is what a person says next. */

@@ -2140,8 +2140,9 @@ ${FIT_JS}
     if (panel.id === "p-wrt-chart" && historyUi && historyUi.held()) return true;
     if (slot && (!slot.hidden || slotQuiet) && slotOwner === panel) return true;
     // A fold marked data-live-fold holds buttons and nothing a person types (issue #1360, the System page's): the swap keeps
-    // it open (foldsIn), so an open one holds nothing back.
-    if (panel.querySelector("details[open]:not([data-live-fold]) form[data-action]")) return true;
+    // it open (foldsIn), so an open one holds nothing back. Nor does what a To do's step holds (issue #1743), which stands open as it is
+    // drawn: a press is all its buttons take, what is filled in is kept (doFill), and a fold a person pressed stays as they left it (doInit).
+    if (panel.querySelector("details[open]:not([data-live-fold]):not([data-do-fold]) form[data-action]")) return true;
     // Issue #1356: a Needs you item's More from pi, opened to read: a swap would fold it shut under the reader. The fold
     // itself, never a detail inside it, whose first one is drawn open while More from pi is shut.
     if (panel.querySelector(".ny__more > details[open]")) return true;
