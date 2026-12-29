@@ -17,7 +17,7 @@ the roadmap against. No goal starts a run. One thing about goals costs money: pi
 | What belongs to it | whole projects, [parts](progress.md) of a project, and a label |
 
 **New goal** on Goals makes one. Everything else is on the goal's own page, under **The rest of it**: change it, let it help another goal,
-give it a task, say that it is reached, or end it. Each shows a preview with what it does to the other goals, waits for your Confirm, is in the audit
+give it a task, say that it is completed, or end it. Each shows a preview with what it does to the other goals, waits for your Confirm, is in the audit
 log and has an Undo. Only a signed-in operator can: no agent, job or page a job made changes a goal. pi can, as far as you
 [let it](#what-pi-may-do), and the Assistant can only ask it to look.
 
@@ -48,7 +48,7 @@ that goal when its labels change. Every task starts without a goal, and may stay
 
 A finished task counts for the goal it was for when it finished, with what it cost, for 400 days.
 
-## Whether it is reached
+## Completed, and then proven
 
 | State | When |
 |---|---|
@@ -56,15 +56,27 @@ A finished task counts for the goal it was for when it finished, with what it co
 | Being worked on | a task or a subgoal of it is under way |
 | Waits for you | a request holds up its next task |
 | Late | its last forecast ends after its day, or its day went by |
-| Reached | every subgoal is reached. A goal without subgoals: every part of it is proven, or you said so |
+| Completed | its work is done. Every part of it works and none of its tasks is open, or you said so. With subgoals: all of them are completed |
+| Proven | it held. It was completed 7 days ago, nothing of it broke since and a test of main passed. With subgoals: all of them are proven |
 
-A goal that waits for you and is late says that it waits, with how late it is beside it. When a part breaks that a reached goal has, that goal
-is not reached any more, and neither is any goal it helps. If it was reached because you said so, that ends there: once the part is repaired you say it again, or its
-parts are proven. While the goal has subgoals, only they say whether it is reached.
+A goal that waits for you and is late says that it waits, with how late it is beside it. Both steps have their day, on every page
+that shows the goal. A goal's own day is the day it has to be completed, and its slack counts to that.
+
+- **Completed has one check, proven has two.** The word stands beside the mark wherever there is room, and is its name for a screen reader.
+- **A test has to pass in the 7 days**, one for each part of the goal, after a [merge on main](triggers.md) or with **Test main now** on the goal's page. If none did, the goal stays completed and says that it waits for a
+  test. It is proven the moment one passes. If nothing tests main in that project, the page says so and leads to where you set that up.
+- **When a part breaks** the goal is open again, and so is every goal it helps. The 7 days start again once the part works. What happened keeps the first time.
+- **A task you give it later** does not take it back: the page says how many came since. **A new subgoal** does, and the preview of the subgoal says so first.
+- **Without a part, only you can say it is completed.** Once all of its tasks are done its page asks you, once: Completed, Not yet, or Give it a part. Nothing waits for your answer, so it does not stand in Needs you. A goal
+  that is completed because you said so never becomes proven by itself, since nothing tests it. Give it a part, and the 7 days start once that works, also while a task of it is still open: you said it is not needed. If one of its parts breaks later your word ends there, and you say it again or its parts do. A part you give it after your word does not end it. Take your word back while a task is still open, and the goal is open again, with the days it began.
+- **A task in Not planned** is no work of its goal any more, whoever put it there. Where you let the flow [drop items by itself](roadmaps.md#what-the-flow-may-do-in-now), dropping the last open task completes the goal.
+- While a goal has subgoals, only they say whether it is completed.
+
+**On a project's Roadmap** a goal stays until it and every goal it helps are proven. After that it is counted in one line under the rows, and it stays on Goals under **Proven**.
 
 ## The path and the slack
 
-**The path** is what a goal still needs: its own open tasks, those of its subgoals that are not reached, and everything one of those waits for by the
+**The path** is what a goal still needs: its own open tasks, those of its subgoals that are not completed, and everything one of those waits for by the
 forge's "blocked by" links, in any project. For a project that belongs to the goal, and where nobody gave a task to a goal yet, every item on Now and Next
 counts.
 
@@ -76,7 +88,7 @@ forecasts the flow wrote count, never the three days a timeline draws for an ite
 |---|---|
 | 7 days of slack, or no slack left | every item on the path has a forecast, and the last one ends in time |
 | 3 days late | the last forecast ends after the goal's day, or the day went by with an item still open |
-| Not reached in time | a task of the goal itself stands in Later, so nothing says when its turn comes |
+| Not in time | a task of the goal itself stands in Later, so nothing says when its turn comes |
 | Slack not known | something is missing, and the page names it: an item without a forecast, one whose forecast went by while it is still open, one whose links were not read whole, a project without a roadmap, or a project of which open items were not read: a repository that did not answer, that this worker has no credentials for, one past the first 10 of the project, or more than 400 open items. With nothing of the goal in Now or Next, also a project that was not read whole for another reason, such as a folder or links that were not read |
 | Nothing in Now or Next | the goal has no open item with a place there |
 | No day | neither the goal nor one it helps has a day |
@@ -86,7 +98,7 @@ A move on the Roadmap [says what it does to each goal](roadmaps.md#what-a-move-d
 
 ## What happened
 
-**What happened** on a goal's page is its story, newest first: made, changed, reached, not reached any more, a part that is proven or broke, its day moved,
+**What happened** on a goal's page is its story, newest first: made, changed, completed, a passed test, proven, not completed any more, a part that is proven or broke, its day moved,
 in time or late, a request that held it up and how long, a task finished. Each line has when, who or which task or pull request did it, the slack before and
 after, and what it did to the goals it helps. On Goals you see the same for all of them.
 
@@ -134,11 +146,11 @@ It does not look by itself while there is no goal at all, where nothing changed,
 | Link a goal to another goal | it asks you | alone |
 | Make, split or join goals | it asks you | alone |
 | Change a name or a day | it asks you | alone |
-| Say that a goal is reached | never | |
+| Say that a goal is completed or proven | never | |
 | End a goal | never. Two goals that pi joins become one, and the one that is empty then is ended | |
 
 A task that you gave a goal keeps it: pi may only propose another, whatever the switches say. The same goes for joining a goal with such a task into another one, and for any
-change that would make a goal reached. Nothing pi does here starts a run or moves a task on the roadmap. What pi did alone stands on Goals for a
+change that would make a goal completed or proven. Nothing pi does here starts a run or moves a task on the roadmap. What pi did alone stands on Goals for a
 day, with one **Undo** for all of it. Every change is in the audit log with who made it, pi or a person.
 
 ### A proposal
@@ -148,7 +160,7 @@ Under them stands what the proposal does to the slack of each goal. The preview 
 Not what you meant? Say what you want in your own words, and pi makes another, which costs a look.
 
 - **It fits or it is out of date.** When a goal or a task in it changed since, nothing of it can be saved, and pi can make it again.
-- **An Undo leaves alone** what somebody changed since, and a goal you said is reached stays reached.
+- **An Undo leaves alone** what somebody changed since, and a goal you said is completed stays completed.
 - **What you leave out stays out.** pi does not propose it again for 30 days. The same goes for what you took back, and for all of it after **Not now**.
 - **A new proposal takes the old one's place.** It keeps what you did not answer yet and what still fits, unless you asked for it in your own words.
 - A look and its proposal are kept for a week.

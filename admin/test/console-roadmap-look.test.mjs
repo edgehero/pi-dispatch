@@ -122,7 +122,7 @@ test("the item reads first: Move and Pin fold behind a small Move under it, with
 
 test("the WorkRoadmapCalm card's layout: the rows, what pi suggests beside what changed, the rest of it, then each part only while the address names it; the timeline alone on its tab", async () => {
   const html = await page("project-roadmap", "id=web", data());
-  assert.match(html, /<div class="calm"><section id="p-wrc-road" data-panel>[\s\S]*?<div class="wf-cols wf-cols--even rg-two"><div class="wf-stack"><section id="p-wrc-tip" data-panel>[\s\S]*?<section id="p-wrc-changed" data-panel>[\s\S]*?<section id="p-wrc-rest" data-panel>[\s\S]*?<div class="rg-part"><section id="p-wrc-more" data-panel>/);
+  assert.match(html, /<section id="p-wrc-road" data-panel>[\s\S]*?<div class="wf-cols wf-cols--even rg-two"><div class="wf-stack"><section id="p-wrc-tip" data-panel>[\s\S]*?<section id="p-wrc-changed" data-panel>[\s\S]*?<section id="p-wrc-rest" data-panel>[\s\S]*?<div class="rg-part"><section id="p-wrc-more" data-panel>/);
   const parts = html.slice(html.indexOf('<div class="rg-part">'));
   assert.deepEqual([...parts.matchAll(/<section id="([a-z-]+)" data-panel>/g)].map((m) => m[1]), ["p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep", "p-wrm-timeline"]);
   assert.match(PAGE, /\.rg-part > section:not\(:target\):not\(:has\(:target\)\):not\(\[data-part-open\]\)\{display: none;?\s*\}/, "a part is drawn while the address names it, or something in it, and stays when an update takes that away");
@@ -132,7 +132,7 @@ test("the WorkRoadmapCalm card's layout: the rows, what pi suggests beside what 
   assert.match(parts, /<section id="p-wrm-timeline" data-panel><div class="wf-card">[\s\S]*?<a class="link" href="\/projects\/web\/roadmap\?view=timeline">Open it<\/a>/, "a link from before finds the way to the timeline");
   const first = await page("project-roadmap", "id=web&view=timeline", data());
   assert.deepEqual([...first.matchAll(/<section id="(p-wr[a-z-]+)" data-panel>/g)].map((m) => m[1]), ["p-wrm-timeline", "p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", "p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep"]);
-  assert.match(first, /<div class="calm"><section id="p-wrm-timeline" data-panel>[\s\S]*?<\/section><div class="rg-part"><section id="p-wrc-road"/, "the timeline alone on its tab, and each other part where a link names it");
+  assert.match(first, /<\/nav>\s*<section id="p-wrm-timeline" data-panel>[\s\S]*?<\/section><div class="rg-part"><section id="p-wrc-road"/, "the timeline alone on its tab, and each other part where a link names it");
   assert.match(PAGE, /@media \(max-width: 760px\) ?\{[\s\S]*\.rg-c--0\{display: none;?\s*\}/, "an empty lane takes no room on a phone");
 });
 

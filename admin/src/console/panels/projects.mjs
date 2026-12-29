@@ -17,9 +17,10 @@ import { RESERVED_PROJECT_IDS, hrefOf } from "../addresses.mjs";
 import { mainRowsFor } from "../../main-check-view.mjs";
 import { setsOnBoard } from "../../work-set-view.mjs";
 import { setName, setSay } from "../set-part.mjs";
-import { datedGoals, dayWords, goalsOfProject, newGoalHref } from "../goal-part.mjs";
+import { datedGoals, dayWords, goalsOfProject, newGoalHref, provenSoon } from "../goal-part.mjs";
 import { goalMark, isLate, stateOf } from "../goals-draw.mjs";
 import { usd2 } from "../../panel.mjs";
+import { dayText } from "../when.mjs";
 import { changesOffered, count, plural, snapshotMissingText, waitingFloor } from "./common.mjs";
 import { fileTrouble } from "./config.mjs";
 import { COUNCILS_UNREAD_TEXT, needsOf, needsUnreadText } from "./overview.mjs";
@@ -211,19 +212,21 @@ export function projectsList(view) {
 /** How many goals are said here before the Timeline's link stands for the rest. */
 export const GOALS_ACROSS = 4;
 
-/** `p-wpc-soon`: the next goals with a day, the earliest first. One that others help is marked as the goal of them all, any other by how it stands. */
+/** `p-wpc-soon`: the next days a goal has, the earliest first: its own, or for one that is completed the day it can be proven (issue #1723). One that others help is marked as the goal of them all, any other by how it stands. */
 export function projectsSoon(view) {
   if (listTrouble(view) !== null || listOf(view.data.snapshot).length === 0) return null;
   const s = view.data.snapshot;
   const end = html`<a class="link" href="${hrefOf("projects-timeline")}">${W.timeline}</a>`;
   if (rowsOfGoals(view) === null) return card({ title: W.soon, end, body: line(W.goalsUnread) });
   const by = new Map(rowsOfGoals(view).map((g) => [g.id, g]));
-  const goals = datedGoals(view.data.goals);
   const today = Math.floor(view.data.now / 86_400_000);
+  const own = datedGoals(view.data.goals).map((d) => ({ ...d, at: Date.parse(d.dates[0]), when: d.dates.map((date) => dayWords(date, today)).join(" or ") }));
+  const proofs = provenSoon(view.data.goals, view.data.now).map((d) => ({ ...d, projects: [], at: d.due, when: `proven from ${dayText(d.due, view.data.now)}` }));
+  const goals = [...own, ...proofs].sort((a, b) => a.at - b.at);
   const rows = goals.slice(0, GOALS_ACROSS).map((d) => {
     const g = by.get(d.id);
     const tag = d.projects.length === 1 ? projectTag(d.projects[0], s) : null;
-    return { mark: g.subgoals.length > 0 ? ui.icon("flag", { size: "sm" }) : goalMark(stateOf(g), operatorOf(view)), title: goalName(view, g), small: html`${tag}<span${isLate(g) ? html` class="tone-attention pcd"` : null}>${d.dates.map((date) => dayWords(date, today)).join(" or ")}</span>`, href: hrefOf("goal", { id: g.id }) };
+    return { mark: g.subgoals.length > 0 ? ui.icon("flag", { size: "sm" }) : goalMark(stateOf(g), operatorOf(view)), title: goalName(view, g), small: html`${tag}<span${isLate(g) ? html` class="tone-attention pcd"` : null}>${d.when}</span>`, href: hrefOf("goal", { id: g.id }) };
   });
   const rest = goals.length - rows.length;
   return card({ title: W.soon, end, body: rows.length === 0 ? line(W.noSoon) : html`${ui.lineList(rows)}${rest > 0 ? html`<a class="cl-more" href="${hrefOf("goals")}">${plural(rest, "more goal")}</a>` : null}` });

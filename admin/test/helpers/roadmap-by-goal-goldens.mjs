@@ -2,7 +2,7 @@
  * A project's Roadmap by goal (issue #1674, the WorkRoadmapCalm card), each state as the whole page, over the goals pages' sample (`goals-goldens.mjs`): what each goal has here, what a move
  * does to it and how each item stands are what the console and the worker's rules make of it.
  */
-import { GOALS, ID, SAMPLE, ago, dayOn, drawGoals, gh, road } from "./goals-goldens.mjs";
+import { ENDS, GOALS, ID, MAIN, SAMPLE, ago, dayOn, drawGoals, gh, road } from "./goals-goldens.mjs";
 
 const sam = { by: "sam", role: "person", at: ago(20) };
 export const PLACED = { now: [131, 158, 159], next: [163, 170], later: [97], blocked: { 163: [131] }, forecast: { 131: [0, 3], 158: [-1, 6], 159: [0, 2], 163: [5, 4], 170: [9, 5], 97: [20, 5] } };
@@ -29,12 +29,17 @@ export const extra = (n, words, day, more = {}) => ({ v: 1, id: `g0000000001${St
 export const FULL = { now: [131, 158], next: [163, 170, 171, 172, 173, 174, 175], later: [97, 98], forecast: { 131: [0, 3], 158: [-1, 6] } };
 export const FULL_SET = { ...SAMPLE.set, ...Object.fromEntries([171, 172, 173, 174, 175].map((n) => [gh("api", n), { goal: ID.exports, ...sam }])), [gh("api", 97)]: { goal: ID.checkout, ...sam }, [gh("api", 98)]: { goal: ID.answers, ...sam } };
 
+export const BROKE = { parts: { ...SAMPLE.parts, "api/rate-limits": { state: "broke", since: ago(1), works: null, passed: null } }, kept: { ...SAMPLE.kept, [ID.exports]: { ...SAMPLE.kept[ID.exports], spans: [["work", ago(50)], ["completed", ago(4)], ["work", ago(1)]] } } };
+export const UNTESTED = { ...ENDS.untested[1], placed: FULL, set: FULL_SET };
+
 export const ROADMAP_BY_GOAL_DRAW = Object.freeze({
   "roadmap-by-goal.operator": draw(), "roadmap-by-goal.viewer": draw({}, { role: "viewer" }), "roadmap-by-goal-read-only.operator": draw({}, { readOnly: true }),
   "roadmap-by-goal-many.operator": draw({ placed: FULL, set: FULL_SET, goals: goalsWith(Array.from({ length: 9 }, (_, i) => extra(i, `Another goal ${i + 1}`, 40 + i))) }),
   "roadmap-by-goal-all.operator": draw({ placed: FULL, set: FULL_SET }, { query: "id=api&rows=all" }),
   "roadmap-by-goal-none.operator": draw({ goals: [], set: {}, kept: {}, done: {}, read: { proposal: null, log: [] } }), "roadmap-by-goal-one.operator": draw({ goals: [extra(1, "Exports are stable", 16)], set: {}, kept: {}, done: {} }),
   "roadmap-by-goal-several.operator": draw({ goals: [extra(1, "Exports are stable", 16), extra(2, "Billing launch", 37)], set: {}, kept: {}, done: {} }),
+  // A part of a goal that was completed broke yesterday; and one whose seven days went by without a passed test of main.
+  "roadmap-by-goal-broke.operator": draw(BROKE), "roadmap-by-goal-untested.operator": draw(UNTESTED, { told: { main: MAIN.works } }),
   "roadmap-by-goal-unknown.operator": draw({ placed: { ...PLACED, forecast: { 131: [0, 3], 158: [-1, 6] } } }),
 });
 /** With the one `panel-goldens.mjs` draws over it: a person's own move, before it is confirmed. */

@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { backOf, byDoor, changeRows, changesOver } from "./goal-changes.mjs";
+import { isOver } from "./goal-steps.mjs";
 import { heldChange } from "./goal-turn.mjs";
 import { GOALS_DRAFT_MINUTES, aboutNow, changesFrom, cutOff, goalsAsk, goalsInput, openProposal, standingChanges, stillStanding, undoKept } from "./goals-draft.mjs";
 import { formatMicros } from "./money.mjs";
@@ -87,15 +88,15 @@ export function makeGoalsDraftRuntime({ drafts, pi, read, store, titlesOf, capMi
 	}
 
 	/**
-	 * What of `changes` pi does alone, `{ did, held, back }`, `back` its Undo: what its switches let it, as far as that stands without the changes that are asked. A set that would make a goal reached, or that no Undo
-	 * could be kept of, goes without its goals made, split and joined, and is asked whole where that is not enough: that a goal is reached is never pi's doing.
+	 * What of `changes` pi does alone, `{ did, held, back }`, `back` its Undo: what its switches let it, as far as that stands without the changes that are asked. A set that would complete a goal, or that no Undo
+	 * could be kept of, goes without its goals made, split and joined, and is asked whole where that is not enough: that a goal is completed is never pi's doing.
 	 */
 	const aloneOver = (goals, changes, switches, who) => {
 		for (const may of [switches, { ...switches, shape: false }]) {
 			const did = standingChanges(byDoor(changes, goals, may).alone, { read: goals, who });
 			if (did.length === 0) return { did, held: null };
 			const held = heldChange(goals, changesOver(goals, did, who), who);
-			if (held.problem !== undefined || [...held.got.after.goals].some(([goal, row]) => row.state === "reached" && held.got.before.goals.get(goal)?.state !== "reached")) continue;
+			if (held.problem !== undefined || [...held.got.after.goals].some(([goal, row]) => isOver(row.state) && !isOver(held.got.before.goals.get(goal)?.state))) continue;
 			const back = backOf(goals, held.change);
 			if (undoKept(back)) return { did, held, back };
 		}

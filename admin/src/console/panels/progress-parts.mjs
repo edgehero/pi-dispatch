@@ -15,7 +15,7 @@ import { plural } from "./common.mjs";
 
 /** Each state by the card's own key: `[key, icon, tone, word]`. `before`, `unknown` and `unread` are a week's, where it has no states. */
 export const PART_LOOKS = Object.freeze({
-  none: ["0", null, null, "Not started"], planned: ["1", "clock", "idle", "Planned"], building: ["2", "running", "running", "Being built"], works: ["3", "done", "ok", "Works"], proven: ["4", "done", "ok", "Proven"],
+  none: ["0", null, null, "Not started"], planned: ["1", "clock", "idle", "Planned"], building: ["2", "running", "running", "Being built"], works: ["3", "done", "ok", "Works"], proven: ["4", "proven", "ok", "Proven"],
   broke: ["x", "failed", "failed", "Broke"], before: ["q", null, null, "Not known"], unknown: ["q", null, null, "Not known"], unread: ["u", null, null, "Could not be read"],
 });
 const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);

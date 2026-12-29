@@ -206,7 +206,7 @@ the page's earlier parts still open them ([console.md](console.md#roadmaps-the-t
   stand under No goal.
 - **A pull request that closes an open issue** is that issue's work: it stands in the issue's row, and gets its goal from it.
 - **An item** shows its state as a mark, its title for an operator and its reference. Its button opens what else is known: the flow's reason, its forecast, what
-  holds it, what it cost so far, where it can go, its goal, and **Pin**. An item whose goal ended or is reached says so and stands under No goal until somebody gives it another.
+  holds it, what it cost so far, where it can go, its goal, and **Pin**. An item whose goal ended, or is proven and has left the Roadmap, says so and stands under No goal until somebody gives it another. So does what a goal still had in Next or Later when you said that it is completed.
   One that the last read no longer found open says Done, and leaves at the next update.
 - **pi suggests**: of the moves the last update asks you for, the one that helps the goals most, with what it does to each. **Move it** and **Not now** are the same as on the request
   itself. A move the council flagged is never suggested. No model is asked for this.
@@ -287,7 +287,7 @@ is worked out from the forecasts the roadmap holds, and no model is asked.
 
 - **Into Now** an item starts today, or once what blocks it ends. **Into Next** it starts after the last forecast in Now. It takes as many days as its forecast said.
 - What waits for the item moves back with it where it has to. Nothing is moved forward: nobody said that it could begin sooner.
-- **In Later** a task has no turn yet, so a goal with a task of its own there is not reached in time.
+- **In Later** a task has no turn yet, so a goal with a task of its own there is not in time.
 - **"Slack not known"** is said where an item has no forecast, with the item named. A move of an item without one gives it none.
 - The forecasts are kept with the move, so the goals' pages say what the preview said. **Undo** puts them back. The flow's next update makes its own.
 

@@ -8,7 +8,7 @@ import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pa
 import { GOAL_FILTERS, goalRows, goalsHolds, holdsOf } from "../src/console/panels/goals-page.mjs";
 import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
-import { DECIDE, dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, ID, LOOK, lookOf, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
+import { DECIDE, ago, dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
 import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
 
 // Issue #1674 (REQ-GOALS): the page Goals and the page of one goal. How a goal stands is the worker's to say and is tested there (`goals.test.mjs`, `goal-turn.test.mjs`); here is
@@ -42,10 +42,10 @@ test("each filter shows its own goals and counts them, and a project's goals are
   const shown = Object.fromEntries(GOAL_FILTERS.map((show) => [show, goalRows(view({ show })).map((r) => r.g.id).sort()]));
   assert.deepEqual(shown, {
     you: [ID.launch, ID.exports, ID.self].sort(), late: [ID.fast], ontime: [ID.launch, ID.exports, ID.invoices, ID.vat, ID.checkout, ID.signin].sort(), noday: [], unknown: [ID.self, ID.answers].sort(),
-    reached: [ID.checkout, ID.signin].sort(), ended: [ID.old],
+    completed: [ID.checkout], proven: [ID.signin], ended: [ID.old],
   });
   const chips = said(panel(await page("goals"), "p-wgl-time"));
-  for (const [words, show] of [["Needs you", "you"], ["Late", "late"], ["On time", "ontime"], ["Not known", "unknown"], ["Reached", "reached"], ["Ended", "ended"]]) assert.match(chips, new RegExp(`${words} ${shown[show].length}\\b`), show);
+  for (const [words, show] of [["Needs you", "you"], ["Late", "late"], ["On time", "ontime"], ["Not known", "unknown"], ["Completed", "completed"], ["Proven", "proven"], ["Ended", "ended"]]) assert.match(chips, new RegExp(`${words} ${shown[show].length}\\b`), show);
   assert.doesNotMatch(chips, /No day/, "a filter with nothing in it is not offered");
   assert.deepEqual(new Set(goalRows(view({ project: "docs" })).map((r) => r.g.id)), new Set([ID.self, ID.answers]));
   assert.match(said(await page("goals", "show=late")), /Pages load in a second/);
@@ -64,7 +64,7 @@ test("forty goals ask for as much as four, and what needs a person or is late st
   assert.ok((await read(4)).includes("goals.shown"));
   const rows = rowNames(await page("goals", "", { sample: { goals: [...goalMany(40), ...GOALS] } }));
   // The first goal is open, so its own subgoals stand between it and the next: nine rows are half a screen.
-  const first = rows.filter((w) => w !== "Reached").slice(0, 9);
+  const first = rows.filter((w) => !["Completed", "Proven"].includes(w)).slice(0, 9);
   for (const id of [ID.launch, ID.self, ID.fast]) assert.ok(first.includes(NAMES[id]), `${NAMES[id]} in ${first.join(", ")}`);
   const many = { sample: { goals: [...goalMany(40), ...GOALS] } };
   assert.match(said(panel(await page("goals", "", many), "p-wgl-time")), /35 more/, "8 of the 43 goals that help no other");
@@ -102,7 +102,7 @@ test("an agent token's copy of an operator's read holds no word a person wrote, 
     const copy = agentReadProjection(Object.fromEntries(["goals", "goalNews", "goalDetail", "goalStory", "goalTitles", "goalParts"].filter((k) => full[k] !== undefined).map((k) => [k, full[k]])));
     const text = JSON.stringify(copy);
     for (const word of ["Exports are stable", "Billing launch", "Export limit", "How many rows", "Pull request #171", "sam", "alice", "speed", "Every export finishes"]) assert.ok(!text.includes(word), `${name}: ${word}`);
-    assert.deepEqual(copy.goals.goals.map((g) => [g.id, g.day, g.state, g.slack, g.helps]), full.goals.goals.map((g) => [g.id, g.day, g.state, g.slack, g.helps]));
+    assert.deepEqual(copy.goals.goals.map((g) => [g.id, g.day, g.state, g.slack, g.helps, g.proof, g.steps?.completed.at, g.steps?.proven?.at]), full.goals.goals.map((g) => [g.id, g.day, g.state, g.slack, g.helps, g.proof, g.steps?.completed.at, g.steps?.proven?.at]));
     const events = full.goalNews?.events ?? full.goalStory.events;
     assert.deepEqual((copy.goalNews ?? copy.goalStory).events.map((e) => [e.at, e.goal, e.k, e.slack]), events.map((e) => [e.at, e.goal, e.k, e.slack]));
     const drawn = await drawGoals(name, { query, deps, role: "agent", live: true });
@@ -143,10 +143,11 @@ test("each kind of event is said in one line: what, why, and what it did to the 
   const ref = "github:acme/api#1";
   const rows = [
     [{ k: "made", ...sam }, "sam made Exports are stable", null, null], [{ k: "ended", ...sam }, "sam ended Exports are stable", null, null], [{ k: "again", ...sam }, "sam went on with Exports are stable", null, null],
-    [{ k: "reached", on: "api/exports" }, "Exports are stable is reached", "Exports is proven", null], [{ k: "reached", ...sam }, "Exports are stable is reached", "sam said so", null], [{ k: "reached", on: ID.checkout }, "Exports are stable is reached", "Checkout works is reached", null],
-    [{ k: "back", on: "api/exports", slack: ["reached", 3], above: [{ goal: ID.launch, count: [1, 4] }] }, "Exports are stable is not reached any more", "Exports broke", "Billing launch: 1 of 4"],
+    [{ k: "completed", on: "api/exports" }, "Exports are stable is completed", "Exports works", null], [{ k: "completed", ref }, "Exports are stable is completed", "Export limit was the last", null], [{ k: "tested", on: "api/exports" }, "A test of main passed", "for Exports are stable", null], [{ k: "proven", on: "api/exports" }, "Exports are stable is proven", "it held for 7 days", null], [{ k: "proven", on: ID.checkout }, "Exports are stable is proven", "Checkout works was the last", null],
+    [{ k: "back", to: "completed", on: ID.checkout }, "Exports are stable is not proven any more", "Checkout works is not", null], [{ k: "completed", ...sam }, "Exports are stable is completed", "sam said so", null], [{ k: "completed", on: ID.checkout }, "Exports are stable is completed", "Checkout works was the last", null],
+    [{ k: "back", on: "api/exports", slack: ["completed", 3], above: [{ goal: ID.launch, count: [1, 4] }] }, "Exports are stable is not completed any more", "Exports broke", "Billing launch: 1 of 4 completed"],
     [{ k: "part", on: "api/exports", to: "broke" }, "Exports broke", "for Exports are stable", null], [{ k: "late", ref, slack: [2, -3] }, "Exports are stable is late", "Export limit", "2 days of slack, then 3 days late"],
-    [{ k: "intime", ref, slack: [-1, 2] }, "Exports are stable is on time again", "Export limit", "1 day late, then 2 days of slack"], [{ k: "slack", ref, slack: [8, 1] }, "Export limit changed its forecast", null, "8 to 1 day"], [{ k: "slack", slack: ["later", 9] }, "Its work changed", null, "not reached in time, then 9 days of slack"], [{ k: "slack", slack: [6, "unknown"] }, "What is known of Exports are stable changed", null, "6 days of slack, then slack not known"],
+    [{ k: "intime", ref, slack: [-1, 2] }, "Exports are stable is on time again", "Export limit", "1 day late, then 2 days of slack"], [{ k: "slack", ref, slack: [8, 1] }, "Export limit changed its forecast", null, "8 to 1 day"], [{ k: "slack", slack: ["later", 9] }, "Its work changed", null, "not in time, then 9 days of slack"], [{ k: "slack", slack: [6, "unknown"] }, "What is known of Exports are stable changed", null, "6 days of slack, then slack not known"],
     [{ k: "day", ...sam, from: dayOn(12), to: dayOn(16), slack: [1, 5] }, "sam moved Exports are stable", "from 20 Oct to 24 Oct", "1 to 5 days"], [{ k: "waits", ref, line: "How many?" }, "Exports are stable waits for you", "How many?", null],
     [{ k: "waited", ref, ms: 3 * 3_600_000 }, "Exports are stable has its answer", "after 3 hours", null], [{ k: "done", ref }, "Export limit is done", null, null],
     [{ k: "helps", on: ID.launch, ...sam }, "sam let Exports are stable help Billing launch", null, null], [{ k: "unhelps", on: ID.launch, ...sam }, "Exports are stable no longer helps Billing launch", null, null], [{ k: "words", ...sam }, "sam changed what Exports are stable says", null, null],
@@ -159,7 +160,7 @@ test("each kind of event is said in one line: what, why, and what it did to the 
     const plain = eventWords(e, { ...ctx, by: new Map(), parts: new Map(), titles: {}, operator: false });
     assert.doesNotMatch(JSON.stringify(plain), /Exports|Billing|Checkout|Export limit|undefined|null of/, event.k);
   }
-  assert.deepEqual(new Set(rows.map(([e]) => e.k)).size, 16, "every kind there is");
+  assert.deepEqual(new Set(rows.map(([e]) => e.k)).size, 18, "every kind there is");
 });
 
 test("a request that holds up two goals stands before one that holds up one, and each is named once", async () => {
@@ -173,9 +174,16 @@ test("a request that holds up two goals stands before one that holds up one, and
 test("what a person can do is one form at a time, and a console that takes no changes, or a goal that is ended, offers what still can be done", async () => {
   const formOf = async (form, id = ID.exports, more = {}) => panel(await page("goal", `id=${id}&form=${form}`, more), "p-wgp-form");
   const actions = (html) => [...new Set([...html.matchAll(/data-action="([^"]+)"/g)].map((m) => m[1]))];
+  // Close goes back to where the form was opened: under The rest of it, or the buttons on top.
+  for (const form of ["belongs", "help", "task", "reached", "end"]) assert.match(await formOf(form), /href="[^"]*#p-wgp-rest"[^>]*>Close/, form);
+  for (const form of ["change", "part"]) assert.doesNotMatch(await formOf(form), /#p-wgp-rest/, form);
+  assert.match(panel(await page("goals", `form=new&helps=${ID.answers}`), "p-wgl-new"), new RegExp(`href="[^"]*${ID.answers}#p-wgd-rest"[^>]*>Close`), "Add a subgoal stands under The rest of it");
+  // The fold of what belongs to it is open where it was asked for, also of a goal that has none of it.
+  const bare = GOALS.find((g) => g.ended === undefined && g.parts.length === 0 && (g.projects ?? []).length === 0 && g.label === undefined)?.id;
+  for (const [form, open] of [["belongs", true], ["part", true], ["change", false]]) assert.equal((await formOf(form, bare)).includes('<details class="wf-fold" open>'), open, `${form} of ${bare}`);
   assert.deepEqual(await Promise.all(["change", "help", "task", "end"].map(async (form) => actions(await formOf(form)))), [["goal-change"], ["goal-help"], ["goal-task"], ["goal-end"]]);
   assert.deepEqual(actions(await formOf("reached", ID.answers)), ["goal-reached"]);
-  assert.equal(await formOf("reached", ID.launch).then(actions).then((a) => a.length), 0, "a goal with subgoals is reached by them alone");
+  assert.equal(await formOf("reached", ID.launch).then(actions).then((a) => a.length), 0, "a goal with subgoals is completed by them alone");
   assert.deepEqual(actions(await formOf("end", ID.old)), ["goal-end"], "an ended goal can go on");
   assert.equal(actions(await formOf("change", ID.old)).length, 0);
   for (const form of GOAL_FORMS) assert.equal((await formOf(form, ID.exports, { readOnly: true })).includes("<form"), false, form);
@@ -206,6 +214,16 @@ test("goals that could not be read are not none: both pages say so, offer no for
   assert.doesNotMatch(said(one.html), /There is no such goal/);
   assert.equal((await drawGoals("goal", { query: "id=g00000000beef" })).status, 404);
   assert.match(said(await page("goals", "", { sample: { unread: ["g0000000000ff"] } })), /1 goal[^.]*newer release/);
+});
+
+test("a task in Later counts once in what is to go, also where the goal's detail did not answer", async () => {
+  const sample = { roadmaps: { ...SAMPLE.roadmaps, docs: road("docs", { later: [7] }) }, set: { ...SAMPLE.set, [gh("docs", 7)]: { goal: ID.answers, by: "sam", role: "person", at: ago(3) } } };
+  for (const detail of [undefined, async () => ({ unreadable: "timeout" })]) {
+    const deps = await goalDepsOf(sample);
+    if (detail !== undefined) deps.goals.detail = detail;
+    const { html } = await drawGoals("goal", { query: `id=${ID.answers}`, deps });
+    assert.match(html.slice(html.indexOf('<section id="p-goal-track"')).replace(/<[^>]+>/g, " "), /\s1 task to go/);
+  }
 });
 
 test("Projects, a project and the Timeline show the same goals, by the same slack", async () => {
@@ -316,11 +334,11 @@ test("what pi did stands a day with one Undo, a look that is under way draws the
   assert.equal(drawn(await page("goals", "", pi([lookOf(empty)])), TIPS), "");
 });
 
-test("what pi may do is a switch for each kind and none for reached and ended, and the press is not offered where no look can be made", async () => {
+test("what pi may do is a switch for each kind and none for completed, proven and ended, and the press is not offered where no look can be made", async () => {
   const html = panel(await GOALS_DRAW["goals-pi-may.operator"](), MAY);
   const knobs = [...html.matchAll(/<form class="act" data-action="goals-may"( data-at-once)? autocomplete="off"><input type="hidden" name="what" value="([a-z]+)"><input type="hidden" name="on" value="(true|false)">/g)].map((m) => [m[2], m[3], m[1] !== undefined]);
   assert.deepEqual(knobs, [["look", "false", true], ["task", "false", true], ["link", "true", false], ["shape", "true", false], ["words", "true", false]], "off is done at once, on is previewed");
-  assert.match(said(html), /Say that a goal is reached never: its parts show it End a goal only you/);
+  assert.match(said(html), /Say that a goal is completed or proven never: its tasks and parts show it End a goal only you/);
   assert.match(said(html), /At most \$0\.40 a time, and 4 a day by itself\./);
   assert.match(html, /data-action="goals-organise"/);
   const off = panel(await page("goals", "form=pi", pi([], { on: { look: false, task: false } })), MAY);

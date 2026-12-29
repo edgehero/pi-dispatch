@@ -302,14 +302,14 @@ export function itemStateWord(m, item, work) {
  * it, and the Move menu. Each item an operator's board draws names itself (`data-ref`) for the board's drag; one closed on the forge is fixed there (`data-fixed`).
  * `more` what stands under its title, `list` the items it stands among, `goal` and `goals` which goal it is for and may be given.
  */
-export function itemHtml(m, item, lane, n, work, { list = m.lanes[lane], more = null, goal = null, goals = [] } = {}) {
+export function itemHtml(m, item, lane, n, work, { list = m.lanes[lane], more = null, goal = null, goals = [], cls = "", tip = null } = {}) {
   const w = work.get(item.ref) ?? null;
   const title = m.operator && typeof m.titles[item.ref] === "string" && m.titles[item.ref] !== "" ? m.titles[item.ref] : null;
   const why = m.operator && typeof item.why === "string" ? html`<p class="wf-sys__l">${ui.icon("edit", { size: "sm" })}<span class="sr">The flow's reason: </span>${item.why}</p>` : null;
   const act = m.act && !item.closed;
   const facts = html`<span class="tk__acts">${laneBadge(item, w)}${itemTags(m, item)}</span>${why}${factsLine(m, item, w)}${answerLine(m, item)}`;
   const fold = html`<details class="wf-fold rm-move"><summary>${ui.icon("chev-r", { size: "sm" })}<b class="sr">${act ? W.move : W.about} ${item.ref}</b></summary><div class="wf-fold__b">${title === null ? null : refHtml(m, item.ref)}${facts}${act ? moveHtml(m, item, lane, n, list, { goal, goals }) : null}</div></details>`;
-  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><a class="rg-i" draggable="false" href="${roadmapItemHref(m.id, item.ref)}" title="${item.ref}">${itemMarkHtml(m, item, w)}<span>${title ?? m.short(item.ref)}${more === null ? null : html`<small>${more}</small>`}</span></a>${fold}</li>`;
+  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><a class="${`rg-i ${cls}`.trim()}" draggable="false" href="${roadmapItemHref(m.id, item.ref)}" title="${item.ref}">${itemMarkHtml(m, item, w)}<span>${title ?? m.short(item.ref)}${more === null ? null : html`<small>${more}</small>`}</span></a>${tip}${fold}</li>`;
 }
 
 /** The items of a lane that stands beside the rows (Not planned), or its empty sentence. */

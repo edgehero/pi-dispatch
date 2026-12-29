@@ -7,12 +7,12 @@
  * WHO SEES WHAT (REQ-CONSOLE-SECURITY). A goal's name, its sentence, a request's line and who did something are an operator's to read. A viewer gets the days, the states, the
  * slack and the counts; the forms are an operator's on a console that takes changes.
  */
-import { GOAL_NAME_MAX, GOAL_SUBGOALS_MAX, GOAL_WHY_MAX } from "@edgehero/pi-dispatch/goals";
+import { GOAL_NAME_MAX, GOAL_SUBGOALS_MAX, GOAL_WHY_MAX, isGoalId } from "@edgehero/pi-dispatch/goals";
 import { GOAL_NEWS_KEPT } from "@edgehero/pi-dispatch/goal-story";
 import { partsOf } from "@edgehero/pi-dispatch/project-parts";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { DAY_MS, STORY_SHOWN, axisOf, axisRow, dayCell, dayLine, goalMark, isLate, lifeSvg, markOf, marksKey, nameOf, stateOf, stateWord, storyList, shortOf } from "../goals-draw.mjs";
+import { DAY_MS, STORY_SHOWN, axisOf, axisRow, countedWords, dayCell, dayLine, goalMark, isDone, isLate, lifeSvg, markOf, marksKey, nameOf, stateOf, stateWord, storyList, shortOf } from "../goals-draw.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
@@ -29,30 +29,33 @@ export const GOALS_WORDS = Object.freeze({
   holds: "What holds them up", holdsNone: "Nothing waits for a person.",
   free: "without a goal", freeSay: "They count for no goal.", freeAct: "Give each one its goal on that goal's page, or say that it needs none.",
   map: "How they hang together", mapNone: "No goal helps another one yet. Open a goal and let it help one.",
-  make: "New goal", when: "When a goal moves", whenFoot: "It goes back when a part of it breaks. A worker looks every 10 minutes.",
+  make: "New goal", when: "When a goal moves", whenFoot: "It goes back when a part of it breaks. Its 7 days start again once the part works. A worker looks every 10 minutes.",
 });
 const W = GOALS_WORDS;
-/** The five rules of a goal's state, for the page, the docs and the tests. */
+/** The rules of a goal's state, for the page, the docs and the tests. */
 export const GOAL_MOVES = Object.freeze([
   ["none", "no task of it has run"], ["work", "a task or a subgoal of it is under way"], ["waits", "a request holds up its next task"], ["late", "its last forecast ends after its day"],
-  ["reached", "every subgoal is reached; without subgoals, its parts are proven, or a person says so"],
+  ["completed", "its tasks are done and its parts work, or a person says so. With subgoals: all of them are completed"],
+  ["proven", "it then worked for 7 days, a test passed and nothing broke. With subgoals: all of them are proven"],
 ]);
 /** The chips over the rows: `[key, word]`. Every goal that is not ended is in one of on time, late, no day and not known; the others count beside them. */
-export const GOAL_FILTERS = Object.freeze(["you", "late", "ontime", "noday", "unknown", "reached", "ended"]);
+export const GOAL_FILTERS = Object.freeze(["you", "late", "ontime", "noday", "unknown", "completed", "proven", "ended"]);
 /** The chips over What happened: which marks each shows. */
-export const NEWS_FILTERS = Object.freeze({ reached: "Reached", moved: "Days moved", back: "Went back", you: "Waited for you" });
+export const NEWS_FILTERS = Object.freeze({ done: "Completed", reached: "Proven", moved: "Days moved", back: "Went back", you: "Waited for you" });
 const NEWS_MORE = 200;
+/** Which lines each of them shows: a goal that was completed or proven, and never an answer or a task that has the same mark. */
+const inNews = { done: (e) => e.k === "completed", reached: (e) => e.k === "proven" || (e.k === "part" && e.to === "proven"), moved: (e) => markOf(e) === "moved", back: (e) => markOf(e) === "back", you: (e) => markOf(e) === "you" };
 
 export const goalsOf = (view) => (Array.isArray(view?.data?.goals?.goals) ? view.data.goals.goals : null);
 export const byId = (goals) => new Map(goals.map((g) => [g.id, g]));
 export const partNames = (goals) => new Map(goals.flatMap((g) => g.parts.filter((p) => p.name !== null).map((p) => [`${p.project}/${p.part}`, p.name])));
 const live = (goals) => goals.filter((g) => g.ended === undefined);
 const inFilter = {
-  you: (g) => g.ended === undefined && g.state === "waits", late: isLate, reached: (g) => g.ended === undefined && g.state === "reached", ended: (g) => g.ended !== undefined,
-  ontime: (g) => g.ended === undefined && (g.state === "reached" || (g.slack.days !== null && g.slack.days >= 0)), noday: (g) => g.ended === undefined && g.state !== "reached" && g.slack.word === "none",
-  unknown: (g) => g.ended === undefined && g.state !== "reached" && ["unknown", "idle", "dates"].includes(g.slack.word),
+  you: (g) => g.ended === undefined && g.state === "waits", late: isLate, completed: (g) => stateOf(g) === "completed", proven: (g) => stateOf(g) === "proven", ended: (g) => g.ended !== undefined,
+  ontime: (g) => g.ended === undefined && (isDone(g) || (g.slack.days !== null && g.slack.days >= 0)), noday: (g) => !isDone(g) && g.slack.word === "none",
+  unknown: (g) => !isDone(g) && ["unknown", "idle", "dates"].includes(g.slack.word),
 };
-const FILTER_WORDS = Object.freeze({ you: "Needs you", late: "Late", ontime: "On time", noday: "No day", unknown: "Not known", reached: "Reached", ended: "Ended" });
+const FILTER_WORDS = Object.freeze({ you: "Needs you", late: "Late", ontime: "On time", noday: "No day", unknown: "Not known", completed: "Completed", proven: "Proven", ended: "Ended" });
 const chipLink = (words, n, href, on) => html`<a class="chip${on ? " chip--on" : ""}" href="${href}"${on ? html` aria-current="true"` : null}>${words}${n === null ? null : ` ${count(n)}`}</a>`;
 /** A query of the goals' pages as an address has it: `open` a list, `all` a 1. */
 export const goalQuery = (q) => Object.fromEntries(Object.entries({ ...q, ...(Array.isArray(q.open) && { open: q.open.length === 0 ? "none" : q.open.join(",") }), ...(q.all === true && { all: "1" }) }).filter(([, v]) => v !== null && v !== undefined && v !== "" && v !== false));
@@ -145,11 +148,13 @@ export function goalsNews(view) {
   const only = view.query?.news;
   const project = view.query?.project;
   const here = new Set(drawnFor(view).map((g) => g.id));
-  const all = got.events.filter((e) => (project === undefined || here.has(e.goal)) && (only === undefined || markOf(e) === only));
-  const max = view.query?.all === true ? NEWS_MORE : STORY_SHOWN;
+  const all = got.events.filter((e) => (project === undefined || here.has(e.goal)) && (only === undefined || inNews[only](e)));
+  // Beside the map, or what pi suggests, two lines are enough to see that something happened.
+  const few = view.query?.view === "map" || goalsPiTips(view) !== null ? 2 : STORY_SHOWN;
+  const max = view.query?.all === true ? NEWS_MORE : few;
   const operator = operatorOf(view);
   const chips = html`<div class="gl-pick" role="group" aria-label="Show">${chipLink("All", null, at(view, { news: null }, "#p-wgl-news"), only === undefined)}${Object.entries(NEWS_FILTERS).map(([key, words]) => chipLink(key === "you" && !operator ? "Waited for a person" : words, null, at(view, { news: key }, "#p-wgl-news"), only === key))}</div>`;
-  const more = all.length <= max ? null : max === STORY_SHOWN ? html`<a class="cl-more" href="${at(view, { all: "1" }, "#p-wgl-news")}">Earlier</a>` : line(`The newest ${count(max)} of ${got.events.length >= GOAL_NEWS_KEPT ? "at least " : ""}${count(all.length)}. A goal's own page has its story.`);
+  const more = all.length <= max ? null : max === few ? html`<a class="cl-more" href="${at(view, { all: "1" }, "#p-wgl-news")}">Earlier</a>` : line(`The newest ${count(max)} of ${got.events.length >= GOAL_NEWS_KEPT ? "at least " : ""}${count(all.length)}. A goal's own page has its story.`);
   return card({ title: W.news, body: html`${chips}${all.length === 0 ? line(only === undefined ? W.newsNone : "Nothing of that kind yet.") : storyList(all.slice(0, max), storyCtx(view))}${more}` });
 }
 
@@ -206,9 +211,9 @@ export function goalsMap(view) {
   const links = order.flatMap((g, i) => linked(g).map((id) => ({ g, i, to: rights.findIndex((r) => r.id === id) })));
   const ends = new Map();
   const y2 = (l) => { const into = links.filter((x) => x.to === l.to); const k = ends.get(l.to) ?? 0; ends.set(l.to, k + 1); return (l.to + (k + 1) / (into.length + 1)) * rightH; };
-  const curve = (l) => { const [a, b] = [leftY(l.i), y2(l)].map((v) => ui.svgNum(v, 0, 1e5)); return html`<path class="gm-l gm-l--${{ waits: "you", late: "late", work: "work", reached: "reached", none: "no" }[l.g.state]}" d="M0 ${a} C 50 ${a}, 50 ${b}, 100 ${b}"/>`; };
+  const curve = (l) => { const [a, b] = [leftY(l.i), y2(l)].map((v) => ui.svgNum(v, 0, 1e5)); return html`<path class="gm-l gm-l--${{ waits: "you", late: "late", work: "work", completed: "done", proven: "reached", none: "no" }[l.g.state]}" d="M0 ${a} C 50 ${a}, 50 ${b}, 100 ${b}"/>`; };
   const subs = (g) => g.subgoals.map((id) => mine.find((x) => x.id === id)).filter((x) => x !== undefined);
-  const box = (g) => html`<a class="gm-g" href="${hrefOf("goal", { id: g.id })}"><b>${name(g)}</b>${g.why === undefined ? null : html`<span class="gm-g__w">${g.why}</span>`}<span>${stateOf(g) === "waits" ? `${stateWord("waits", operator)}. ` : null}${dayLine(g, today)}</span><span>${count(subs(g).filter((x) => x.state === "reached").length)} of ${count(subs(g).length)} reached</span></a>`;
+  const box = (g) => html`<a class="gm-g" href="${hrefOf("goal", { id: g.id })}"><b>${name(g)}</b>${g.why === undefined ? null : html`<span class="gm-g__w">${g.why}</span>`}<span>${stateOf(g) === "waits" ? `${stateWord("waits", operator)}. ` : null}${dayLine(g, today)}</span><span>${countedWords(subs(g))}</span></a>`;
   const node = (g, more = null) => html`<a class="gm-n" href="${hrefOf("goal", { id: g.id })}">${goalMark(stateOf(g), operator)}<span><b>${name(g)}</b><small>${dayLine(g, today, { by: "by" })}${more}</small></span>${more === null ? g.projects.slice(0, 2).map((id) => projectTag(id, s)) : null}</a>`;
   const says = order.map((g) => `${name(g)} helps ${linked(g).map((id) => name(mine.find((x) => x.id === id))).join(" and ")}.`).join(" ");
   const phone = html`<ul class="gm-list">${rights.map((g) => html`<li>${box(g)}<ul>${subs(g).map((x) => { const other = linked(x).filter((id) => id !== g.id); return html`<li>${node(x, other.length === 0 ? "" : `, also helps ${other.map((id) => name(mine.find((y) => y.id === id))).join(" and ")}`)}</li>`; })}</ul></li>`)}</ul>`;
@@ -221,23 +226,23 @@ export function goalsMap(view) {
 const box = (list, value, words, on) => html`<label class="wf-check"><input type="checkbox" data-in-list="${list}" name="${list}" value="${value}"${on ? html` checked` : null}> ${words}</label>`;
 const group = (words, hint, boxes) => (boxes.length === 0 ? null : html`<p class="field__l">${words}</p><div class="ae-tools" role="group" aria-label="${words}">${boxes}</div>${hint === null ? null : html`<p class="field__hint">${hint}</p>`}`);
 /** The fields of a goal, to make one or to change `g`. Every field is sent, and an empty one goes. */
-export function goalForm(view, g = null) {
+export function goalForm(view, g = null, { parts: open = false } = {}) {
   const id = g === null ? "wgn" : "wgc";
   const goals = live(goalsOf(view) ?? []);
   const projects = Array.isArray(view.data.snapshot?.projects?.projects) ? view.data.snapshot.projects.projects : [];
   const { today } = view.data.goals;
-  const given = g ?? { helps: [], parts: [], named: typeof view.query?.project === "string" ? [view.query.project] : [] };
+  const given = g ?? { helps: [], parts: [], named: typeof view.query?.project === "string" ? [view.query.project] : [], ...(isGoalId(view.query?.helps) && { helps: [view.query.helps] }) };
   const field = (key, label, hint, more) => ui.field({ label, id: `${id}-${key}`, hint, control: ui.input({ id: `${id}-${key}`, name: key, sendsEmpty: true, ...(hint === null ? {} : { describedBy: `${id}-${key}-hint` }), ...more }) });
   const helps = goals.filter((x) => x.id !== g?.id && (g === null || !x.helps.includes(g.id)));
   // A part or a project that is gone from projects.json stays on the goal until a person takes it off.
   const parts = [...projects.flatMap((p) => partsOf(p).map((part) => [`${p.id}/${part.id}`, `${part.name} of ${p.id}`])), ...given.parts.filter((p) => !projects.some((x) => x.id === p.project && partsOf(x).some((y) => y.id === p.part))).map((p) => [`${p.project}/${p.part}`, `${p.part} of ${p.project}, which is gone`])];
   const chosen = new Set(given.parts.map((p) => `${p.project}/${p.part}`));
   const own = g === null ? null : html`<input type="hidden" name="goal" value="${g.id}">`;
-  return html`<form class="act wf-cardform" data-action="${g === null ? "goal-make" : "goal-change"}" autocomplete="off">${own}${field("name", "Name", null, { value: g?.name ?? "", maxlength: GOAL_NAME_MAX, required: true })}${field("why", "What it is for", "One sentence. It stands on the goal's page and on the map.", { value: g?.why ?? "", maxlength: GOAL_WHY_MAX })}${field("day", "By", "Leave it empty for a goal with no day.", { type: "date", value: g?.own ?? "", min: g === null ? new Date(today * DAY_MS).toISOString().slice(0, 10) : null })}${group("It helps", `A goal can help several others, and has at most ${GOAL_SUBGOALS_MAX} subgoals. Goals go three levels deep.`, helps.map((x) => box("helps", x.id, x.name, given.helps.includes(x.id))))}<details class="wf-fold"${given.parts.length > 0 || given.named.length > 0 || g?.label !== undefined ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>What belongs to it</b><span>parts, projects or a label; you can also give it a task yourself</span></summary><div class="wf-fold__b">${group("Parts", "It is reached when each of them is proven. A task of a part is for this goal.", parts.map(([key, words]) => box("parts", key, words, chosen.has(key))))}${group("Whole projects", "What is in Now and Next of a project counts for it, until tasks there have a goal of their own.", projects.map((p) => box("projects", p.id, p.id, given.named.includes(p.id))))}${field("label", "Label", "Every open task with this label on the forge is for this goal.", { value: g?.label ?? "", maxlength: 100 })}</div></details><div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], icon: "eye", label: g === null ? "Preview the goal" : "Preview the change" })}</div></form>`;
+  return html`<form class="act wf-cardform" data-action="${g === null ? "goal-make" : "goal-change"}" autocomplete="off">${own}${field("name", "Name", null, { value: g?.name ?? "", maxlength: GOAL_NAME_MAX, required: true })}${field("why", "What it is for", "One sentence. It stands on the goal's page and on the map.", { value: g?.why ?? "", maxlength: GOAL_WHY_MAX })}${field("day", "By", "Leave it empty for a goal with no day.", { type: "date", value: g?.own ?? "", min: g === null ? new Date(today * DAY_MS).toISOString().slice(0, 10) : null })}${group("It helps", `A goal can help several others, and has at most ${GOAL_SUBGOALS_MAX} subgoals. Goals go three levels deep.`, helps.map((x) => box("helps", x.id, x.name, given.helps.includes(x.id))))}<details class="wf-fold"${open || given.parts.length > 0 || given.named.length > 0 || g?.label !== undefined ? html` open` : null}><summary>${ui.icon("chev-r", { size: "sm" })}<b>What belongs to it</b><span>parts, projects or a label; you can also give it a task yourself</span></summary><div class="wf-fold__b">${group("Parts", "It is completed when each of them works and its tasks are done. A task of a part is for this goal.", parts.map(([key, words]) => box("parts", key, words, chosen.has(key))))}${group("Whole projects", "What is in Now and Next of a project counts for it, until tasks there have a goal of their own.", projects.map((p) => box("projects", p.id, p.id, given.named.includes(p.id))))}${field("label", "Label", "Every open task with this label on the forge is for this goal.", { value: g?.label ?? "", maxlength: 100 })}</div></details><div class="tk__acts">${ui.btn({ type: "submit", kind: ["primary", "sm"], icon: "eye", label: g === null ? "Preview the goal" : "Preview the change" })}</div></form>`;
 }
 export function goalsNew(view) {
   if (view.query?.form !== "new" || goalsOf(view) === null || !changesOffered(view)) return null;
-  return card({ title: W.make, end: html`<a class="link" href="${at(view, { form: null })}">Close</a>`, body: goalForm(view) });
+  return card({ title: W.make, end: html`<a class="link" href="${isGoalId(view.query?.helps) ? `${hrefOf("goal", { id: view.query.helps })}#p-wgd-rest` : at(view, { form: null })}">Close</a>`, body: goalForm(view) });
 }
 export function goalsWhen(view) {
   if (goalsOf(view) === null) return null;
@@ -255,5 +260,7 @@ export function goalsHeadline(view) {
   const parts = [you > 0 ? `${count(you)} ${operatorOf(view) ? (you === 1 ? "needs you" : "need you") : you === 1 ? "needs a person" : "need a person"}` : null, late > 0 ? `${count(late)} ${late === 1 ? "is" : "are"} late` : null].filter((w) => w !== null);
   return `${plural(mine.length, "goal")}${parts.length === 0 ? ", none late" : `: ${parts.join(", ")}`}.`;
 }
-export const GOALS_PANELS = Object.freeze([["p-wgl-time", (view) => (view.query?.view === "map" ? null : goalsTime(view))], ["p-wgl-map", (view) => (view.query?.view === "map" ? goalsMap(view) : null)], ["p-wgl-new", goalsNew], ["p-wgl-proposal", goalsPiProposal], ["p-wgl-may", goalsPiMay], ["p-wgl-news", goalsNews], ["p-wgl-holds", goalsHolds], ["p-wgl-tips", goalsPiTips], ["p-wgl-when", goalsWhen]]);
-export const GOALS_LAYOUT = Object.freeze([{ cls: "calm", items: ["p-wgl-time", "p-wgl-map", "p-wgl-new", "p-wgl-proposal", "p-wgl-may", { cls: "gl-2", items: ["p-wgl-news", { cls: "wf-stack", items: ["p-wgl-holds", "p-wgl-tips", "p-wgl-when"] }] }] }]);
+/** With a form open the page has the goals and that form: what happened and what holds them up come back with Close. */
+const beside = (draw) => (view) => (view.query?.form !== undefined && [goalsNew, goalsPiProposal, goalsPiMay].some((form) => form(view) !== null) ? null : draw(view));
+export const GOALS_PANELS = Object.freeze([["p-wgl-time", (view) => (view.query?.view === "map" ? null : goalsTime(view))], ["p-wgl-map", (view) => (view.query?.view === "map" ? goalsMap(view) : null)], ["p-wgl-new", goalsNew], ["p-wgl-proposal", goalsPiProposal], ["p-wgl-may", goalsPiMay], ["p-wgl-news", beside(goalsNews)], ["p-wgl-holds", beside(goalsHolds)], ["p-wgl-tips", beside(goalsPiTips)], ["p-wgl-when", beside(goalsWhen)]]);
+export const GOALS_LAYOUT = Object.freeze(["p-wgl-time", "p-wgl-map", "p-wgl-new", "p-wgl-proposal", "p-wgl-may", { cls: "gl-2", items: ["p-wgl-news", { cls: "wf-stack", items: ["p-wgl-holds", "p-wgl-tips", "p-wgl-when"] }] }]);
