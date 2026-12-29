@@ -152,12 +152,14 @@ export function councilActions({ fileAction, write, text, BadRequest }) {
 }
 
 const undoWords = Object.freeze({ bar: "Set it back, from the banner", after: "Set it back as it was" });
+/** Of one that decided and does no more: that comes back by its own press alone (`councilBack`). */
+const undoRest = Object.freeze({ bar: "Set the rest back, from the banner. It decides again only when you let it", after: "Set the rest back. It decides again only when you let it" });
 const ruleOf = (fields) => Object.freeze({
   fields, danger: false,
   undo: (out) => {
     const { project, before } = out.plan;
     if (before === null) return `Turn ${project}'s council off again`;
-    if (councilBack(out.plan) !== null) return undoWords;
+    if (councilBack(out.plan) !== null) return before.mode === "decide" && out.plan.after.mode !== "decide" ? undoRest : undoWords;
     return before.mode === "decide" && out.plan.after.mode !== "decide" && out.plan.changes.length === 1 ? "Let it decide again on the project's page, once it meets the bar" : "Set it back by hand: what it held looks like a key, which no page writes back";
   },
   inverse: (out) => { const back = councilBack(out.plan); return back === null ? null : { action: "council-settings", body: back }; },
