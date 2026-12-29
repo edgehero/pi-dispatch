@@ -5,11 +5,11 @@ import { makePassedService, NEEDS_PASSED_KEY, PASSED_KEPT_MS } from "../src/need
 
 /**
  * Issue #1706: the one script that passes a request on, against a real Valkey: it compares with what the preview read, and the names go by
- * themselves. The key has a fixed name, so this file takes a database no other test uses. Gated on VALKEY_TEST_URL.
+ * themselves. The key has a fixed name, so this file takes a database where no other test writes it. Gated on VALKEY_TEST_URL.
  */
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("passing a request REQUIRES VALKEY_TEST_URL");
-const redis = url ? makeRedisClient(url.replace(/\/\d+$/, "").concat("/13")) : null;
+const redis = url ? makeRedisClient(url.replace(/\/\d+$/, "").concat("/14")) : null;
 after(async () => { if (redis) { await redis.del(NEEDS_PASSED_KEY); redis.disconnect(); } });
 
 test("two people who pass one request on at once: the first is kept, the second hears of it; the names go after their days", { skip: url ? false : "needs VALKEY_TEST_URL" }, async () => {
