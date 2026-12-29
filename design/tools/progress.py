@@ -10,7 +10,7 @@ gicon = lambda glyph: CHECKS if glyph == "proven" else ic(glyph, "ic ic--sm")
 WEEKS = ["5 Oct", "12 Oct", "19 Oct", "26 Oct", "2 Nov", "9 Nov", "16 Nov", "23 Nov", "30 Nov", "7 Dec"]   # Mondays; the last one is this week so far
 # 0 not started, 1 planned, 2 being built, 3 works, 4 proven, x broke, q not known, u could not be read
 PST = {"0": ("", "", "Not started"), "1": ("clock", "idle", "Planned"), "2": ("running", "running", "Being built"), "3": ("done", "ok", "Works"),
-       "4": ("done", "ok", "Proven"), "x": ("failed", "failed", "Broke"), "q": ("", "", "Not known"), "u": ("", "", "Could not be read")}
+       "4": ("proven", "ok", "Proven"), "x": ("failed", "failed", "Broke"), "q": ("", "", "Not known"), "u": ("", "", "Could not be read")}
 PARTS = {
     "web": [("Sign in", "2344444444"), ("Orders", "1223444444"), ("Search", "0012344444"), ("Checkout", "012234xx34"), ("Exports", "0001122222"), ("Invoices", "0000011122")],
     "api": [("Keys", "4444444444"), ("Orders", "3444444444"), ("Webhooks", "1223444444"), ("Rate limits", "0000112223"), ("Exports", "0012222222")],
