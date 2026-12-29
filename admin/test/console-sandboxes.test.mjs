@@ -63,6 +63,17 @@ test("read-only operators keep terminal commands, but no server write forms; vie
   for (const secret of ["gh-9575", "pi-dispatch-open:", "sandbox-hosts.json", "ops@mini1", "nodePath", "nonce"]) assert.equal(viewer.includes(secret), false, secret);
 });
 
+test("the page of one sandbox has the shell that is open on it in sight: Attach, the browser's route and End, and never another one's (issue #1713)", async () => {
+  // The parts behind a line are hidden until the address names one, so what stands before them is what a person sees.
+  const inSight = (page) => page.split('<div class="rg-part">')[0];
+  const seen = inSight(await SANDBOX_DRAW["sandboxes-browser-enabled.operator"]()), open = panelOf(seen, "p-wsbc-open");
+  assert.match(open, /pi-dispatch-open:/); assert.match(open, /href="\/sandbox\/gateway\/launch\?host=mini1&amp;id=gh-9575"/); assert.match(open, /data-action="sandbox-end"/);
+  assert.match(inSight(await SANDBOX_DRAW["sandboxes-driven.operator"]()), /sandbox-watch/);
+  // The fixture's one shell is gh-9575's: a page of another sandbox says nothing of it, and draws no empty card.
+  const other = inSight(await SANDBOX_DRAW["sandboxes-port.operator"]());
+  assert.equal(panelOf(other, "p-wsbc-open"), ""); assert.doesNotMatch(other, /sandbox-end|sandbox\/gateway\/launch/);
+});
+
 test("browser attachment is offered only for the exact live incarnation on an enrolled host; native routes remain", async () => {
   const filled = await SANDBOX_DRAW["sandboxes-browser-enabled.operator"]();
   const document = filled.split('id="p-wsbc-now" data-panel>')[1].split('</section>')[0];

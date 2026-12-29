@@ -3395,7 +3395,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - **Zero touch**: the question that came most with its draft (`p-wzc-ask`), then the rate by week, the newest fixes before and after, the projects and the causes.
   - **Kept pages**: a small picture of each file (`p-wklc-grid`), loaded when it is in sight. A page's is drawn in the sealed frame of `/runs/kept`
     without its scripts, whatever the settings say, and an address that a role may not open is not asked for. The hosts a list may be short of stand under it (`p-wklc-away`).
-  - **Sandboxes**: Open now, Kept, Waiting for your answer and A fresh one, a line each; a workspace that was opened stands alone until it is closed (`p-wsbc-one`).
+  - **Sandboxes**: Open now, Kept, Waiting for your answer and A fresh one, a line each; a workspace that was opened stands alone with the shell that is open on it, if one is, until it is closed (`p-wsbc-one`).
   - A link to a panel of an older form of these pages, by its anchor, shall land on what took its part (`OLD_PANEL_ANCHORS`).
   - What is not built is not on the page and nothing says so: when a run will be done (#1699), what a run that was cut short cost (#1734).
   - Acceptance: `admin/test/console-runs.test.mjs`, `console-run-ended.test.mjs`, `console-run-live.test.mjs`, `console-outcomes.test.mjs`,

@@ -268,7 +268,8 @@ try {
     let sourceTab = null, sourcePath = null, nativeBefore = null;
     if (ctaLaunches < 2 && kind === "drive" && id === runId || kind === "watch" && watchCtaLaunches < 2 && !expectedRefusal) {
       sourcePath = kind === "watch" ? watchCtaLaunches === 0 ? "/run" : "/runs/sandboxes" : ctaLaunches === 0 ? "/runs/sandboxes" : "/run";
-      await tab.send("Page.navigate", { url: `${consoleOrigin}${sourcePath}?${new URLSearchParams({ id: runId, ...(sourcePath === "/runs/sandboxes" ? { host } : {}) })}` });
+      // A run's page opens its sandbox by the line of that name (#1713); on Sandboxes the shell stands in sight under the one the address names.
+      await tab.send("Page.navigate", { url: `${consoleOrigin}${sourcePath}?${new URLSearchParams({ id: runId, ...(sourcePath === "/runs/sandboxes" ? { host } : {}) })}${sourcePath === "/run" ? "#p-workspace" : ""}` });
       const ctaSelector = kind === "watch" ? ".sandbox-watch" : ".sandbox-browser";
       await until(`document.querySelector(${JSON.stringify(ctaSelector)})?.getClientRects().length`);
       const nativeSnapshot = "JSON.stringify({path:location.pathname,links:[...document.querySelectorAll('a[href^=\"pi-dispatch-open:\"]')].map(a=>a.href),commands:[...document.querySelectorAll('[data-sandbox-command]')].map(e=>e.textContent)})";

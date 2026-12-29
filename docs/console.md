@@ -4493,7 +4493,7 @@ or the opener configuration export. Private inventory and shell registrations do
   top. A line opens its task. You cannot open a shell in one: answer it on its task, or on its run's page.
 - **A fresh one**: a clone prepared from nothing, below.
 - **One workspace**, which stands alone on the page once you click its name, until **Close**: its run and that run's task, its image, network and deadline, what is in the
-  shell, Pin, the command to copy, and **Publish a port**. Two hosts can keep a workspace of one id (a run tried again on
+  shell, Pin, the command to copy, and **Publish a port**. A shell that is open on it has its line of **Open now** right under it. Two hosts can keep a workspace of one id (a run tried again on
   another host): an address that names only the id opens neither and asks which host you mean.
 - **The rest of it**, each line with its part behind it: every kept workspace with its venue; the shells with their
   commands to copy; the sandboxes that wait, each with its host, the memory it keeps, the lock it holds and how long it waits yet, with

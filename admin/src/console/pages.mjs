@@ -4825,10 +4825,10 @@ export const DISPATCHER_LAYOUTS = Object.freeze({
   workflow: Object.freeze([{ cls: "calm", items: ["p-wwl-workflows", { cls: "nt", items: [{ cls: "nt-l", items: ["p-wwl-steps"] }, { cls: "nt-l", items: ["p-wwl-totals"] }] }, "p-wwl-may", "p-wwl-rest", "p-wwl-learn", "p-wwl-journal", "p-wwl-limits"] }]),
 });
 /** Issue #1360: the page the browser gateway sends a person to draws the open shells alone, so they stand first and wide, not beside an empty column. */
-const sandboxesWith = (id) => Object.freeze([{ cls: "calm", items: [id, ...(id === "p-wsbc-now" ? [] : ["p-wsbc-rest"]), { cls: "rg-part", items: SANDBOX_PANELS.map(([panel]) => panel).filter((panel) => panel !== id && (id === "p-wsbc-now" || panel !== "p-wsbc-rest")) }] }]);
+const sandboxesWith = (...first) => { const items = first[0] === "p-wsbc-now" ? first : [...first, "p-wsbc-rest"]; return Object.freeze([{ cls: "calm", items: [...items, { cls: "rg-part", items: SANDBOX_PANELS.map(([panel]) => panel).filter((panel) => !items.includes(panel)) }] }]); };
 export const SANDBOX_CHOOSE_LAYOUT = sandboxesWith("p-wsbc-now");
-/** Issue #1713: one workspace that was opened stands alone, as does a fresh one whose settings are looked at; Close and the page's own tab lead back to the lists. */
-const sandboxesLayout = (q) => (q?.gatewaySelect ? SANDBOX_CHOOSE_LAYOUT : q?.id || q?.request ? sandboxesWith("p-wsbc-one") : q?.repo || q?.fromRun ? sandboxesWith("p-wsbc-fresh") : PAGE_LAYOUT.sandboxes);
+/** Issue #1713: one workspace that was opened stands alone with the shell that is open on it, as does a fresh one whose settings are looked at; Close and the page's own tab lead back to the lists. */
+const sandboxesLayout = (q) => (q?.gatewaySelect ? SANDBOX_CHOOSE_LAYOUT : q?.id ? sandboxesWith("p-wsbc-one", "p-wsbc-open") : q?.request ? sandboxesWith("p-wsbc-one") : q?.repo || q?.fromRun ? sandboxesWith("p-wsbc-fresh") : PAGE_LAYOUT.sandboxes);
 const dispatchersLayout = (view) => DISPATCHER_LAYOUTS[dispatchersPageKind(view)];
 /**
  * Issue #1359 row 6: the watch and learning forms are as wide as the page, as the WorkAutomationEdit card draws them, with the change

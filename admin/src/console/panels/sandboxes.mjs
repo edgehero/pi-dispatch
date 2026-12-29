@@ -398,12 +398,18 @@ export const sandboxRunIds = (data) => [...new Set([...(data?.hosts ?? []).flatM
 const nameOf = (v, id, prepared) => { const record = v.data?.runNames?.[id] ?? null; return prepared ? "One you prepared" : record === null ? html`<span class="code">${id}</span>` : jobTitle(v, record); };
 const allLink = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
 
-/** `p-wsbc-open`: a line a shell that is open now. What a cleanup left, or that the list is not whole, stands over them. */
+/**
+ * `p-wsbc-open`: a line a shell that is open now. What a cleanup left, or that the list is not whole, stands over them. On the page of one
+ * sandbox it is that one's shell alone, under it: Attach, the browser's route and End are nowhere else in sight there. Where it has none
+ * there is no card, and that nobody could tell is said by the sandbox itself (`shellsNote`).
+ */
 export function sandboxOpen(v) {
   if (!allowed(v) || v.query?.gatewaySelect) return null;
-  const data = report(v);
-  if (!data) return notReady("Open now");
-  const sessions = data.sessions ?? [], notices = data.notices ?? [];
+  const data = report(v), id = v.query?.id ?? null;
+  if (!data) return id === null ? notReady("Open now") : null;
+  const here = (x) => id === null || (x.id === id && (!v.query.host || x.host === v.query.host));
+  const sessions = (data.sessions ?? []).filter(here), notices = (data.notices ?? []).filter(here);
+  if (id !== null && sessions.length + notices.length === 0) return null;
   const short = data.sessionsMore > 0 || data.sessionsUnreadable > 0, why = noticesShort(data);
   const look = notices.length > 0 ? `${plural(notices.length, "sandbox")} did not close cleanly, on ${[...new Set(notices.map((n) => n.host))].join(", ")}.` : why !== null ? "What did not close cleanly is not known in full." : null;
   const published = rows(v);
@@ -412,7 +418,7 @@ export function sandboxOpen(v) {
     const since = Number.isFinite(s.since) && s.since <= v.now ? ` ${ageText(v.now - s.since)} ago` : "";
     const row = published.find((r) => rowId(r) === s.id && r.host === s.host);
     return {
-      mark: "terminal", href: oneHref({ id: s.id, host: s.host }), title: nameOf(v, s.id, row?.prepared === true), small: `on ${s.host}. ${s.by ?? "The terminal's operator"} opened it${since}${driver === null ? "" : `, ${driver.by} drives`}`,
+      mark: "terminal", href: id === null ? oneHref({ id: s.id, host: s.host }) : "#p-wsbc-now", title: nameOf(v, s.id, row?.prepared === true), small: `on ${s.host}. ${s.by ?? "The terminal's operator"} opened it${since}${driver === null ? "" : `, ${driver.by} drives`}`,
       button: html`<span class="cl-b">${sandboxNativeLink({ icon: "terminal", id: s.id, host: s.host, verb: "attach", label: "Attach" })}${sandboxBrowserLink(v, s)}${endForm(v, s)}</span>`,
     };
   });
