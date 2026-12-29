@@ -3,11 +3,12 @@ Settings > Connections > Subscriptions, calm: which login has room, and which wo
 **Planned (#1675).** Not built. It takes the place of WorkLogins once it is, on the same address, and that card goes.
 
 **How a person uses it.**
-- **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it, and who uses it. The line on a bar is the reserve: from there only work you marked for it starts.
+- **Each login** is a card: its name, whether it has room, a bar for each of its limits and for the credit that comes with it. Who uses it stands in Which work uses which. The line on a bar is the reserve: from there only work you marked for it starts.
 - **How full it is (#1746)** is the number its provider gave, with the time it was read. A Claude plan can have a limit for one family of models beside its two, and it stands there by its name. ChatGPT has no number and so no has room: it says when it was last full, what ran on it from here, and opens ChatGPT's own page.
+- **Until when it is signed in (#1756)** is the foot of each login, with Sign in again beside it at any time. From 3 days before, 1 for Google, it is yellow and says before which day. ChatGPT renews its own. The old sign-in stays until the new one is checked.
 - **Each in full** opens a login with everything on it: Edit, paid extra usage, another machine, Read usage, Sign out and Remove, as today.
 - **Which work uses which** is drawn from the widest to the narrowest. The lowest line that fits wins. Choose a login opens the form of a project or an automation.
-- **When one is full**: what waits and what goes on, and the switch Go on with the next login. It is off until a person turns it on.
+- **When one is full** (#1751): what pays for the next job, always in the same order. First the credit that came with the plan, since that costs nothing more and is gone at the end of its month. Then the next login, a switch that is off until a person turns it on. A run that began on the plan stays on the plan, so it waits.
 - **The rest of it**: one pool with two logins, paid extra usage, the reserve, where a login is named and how each provider signs in.
 - **A login that is signed out (#1734)** moves to the first place, with how many tasks wait. Sign in again opens three steps, the last of them done by the machine. Then the page says what goes on.
 - **Its other states** stand under the page on this card, never on it.

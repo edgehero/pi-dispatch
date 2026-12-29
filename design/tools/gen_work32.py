@@ -76,7 +76,8 @@ def system_calm():
     look = wcard("Needs a look", lines_act([
         (mark("fix"), "build3&#39;s network proxy is down<small>Jobs that need the internet wait there. billing#260 could not start.</small>", btn("Start the proxy", "", "play")),
         (mark("fix"), "ops-desk stopped<small>5 failures in 10 minutes, at 15:18.</small>", btn("Resume", "", "play")),
-        (mark("fix"), "claude-team is signed out<small>3 scheduled jobs wait for it.</small>", btn("Sign in", "", "key"))]), id_="p-wsc-look")
+        (mark("fix"), "claude-team is signed out<small>3 scheduled jobs wait for it.</small>", btn("Sign in", "", "key")),
+        (sm("clock"), "Claude, own ends between Thu and Sun<small>docs and Nightly tests use it. Sign in now, and nothing waits.</small>", btn("Sign in now", "", "plug"))]), id_="p-wsc-look")
     again = wcard("Once it works again", lines_act([(gmark("ok"), "build3&#39;s network proxy works again<small>Since 15:43. Round refunds to the cent was refused meanwhile, and can run now.</small>", btn("Run it again", "", "rerun")),
         (mark("fix"), "ops-desk stopped<small>5 failures in 10 minutes, at 15:18.</small>", btn("Resume", "", "play"))]) + note("Its line stays in Needs a look until you have seen it, and does not count as a problem."), id_="p-wsc-again")
     gone = wcard("When a machine does not answer", lines_act([(mark("fix"), "build3 does not answer since 14:20<small>1 task stopped at work, and 1 waits for it.</small>", btn("Open build3", "", "chev-r"))]) + '<ul class="mrow">' +
