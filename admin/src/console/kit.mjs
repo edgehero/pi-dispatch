@@ -448,16 +448,17 @@ const lineHref = (href, helper) => (href === null ? null : html` href="${hrefOf(
 /**
  * Lines that open, one under the other: `rows` of `{ mark, title, small, href, end, button }`, null rows left out. `mark` is a sprite icon's
  * name or a mark the page drew (`mark()`, `goalMark()`), `small` what stands at the right, `end` more after it, a picture of a value for
- * one, and `button` a `btn` beside the line. `say` puts `small` under the title, for a sentence rather than a value. Null for no line at all.
+ * one, and `button` a `btn` or a form beside the line. `say` puts `small` under the title, for a sentence rather than a value. With `above` a
+ * button's preview opens above the lines (`slotAnchor`), for a card that is one of many. Null for no line at all.
  */
 /** The search on top of a page: a GET form, so it works with no script. `narrows` marks one that narrows its page as it is typed (issue #1706). */
 export const searchForm = ({ action, placeholder, label, max, value = null, narrows = false, cls = null }) => html`<form class="${classes("wf-search", cls)}" action="${action}" method="get" role="search"${narrows ? html` data-narrow-by` : null}>${icon("search", { size: "sm" })}<input type="search" name="q" placeholder="${placeholder}" aria-label="${label}" maxlength="${max}"${value === null ? null : html` value="${value}"`}></form>`;
 
-export function lineList(rows, { say = false, cls = null } = {}) {
+export function lineList(rows, { say = false, cls = null, above = false } = {}) {
   const shown = rows.filter((r) => r !== null && r !== undefined);
   if (shown.length === 0) return null;
   const acts = shown.some((r) => given(r.button));
-  return html`<ul class="${classes("cl", acts && "cl--act", say && "cl--say", cls)}">${shown.map(({ mark: glyph = null, title, small = null, href = null, end = null, button = null }) => {
+  return html`<ul class="${classes("cl", acts && "cl--act", say && "cl--say", cls)}"${above ? html` data-slot-above` : null}>${shown.map(({ mark: glyph = null, title, small = null, href = null, end = null, button = null }) => {
     const words = given(small) ? html`<small>${small}</small>` : null;
     return html`<li><a${lineHref(href, "lineList")}>${lead(glyph)}<span>${title}${say ? words : null}</span>${say ? null : words}${end}</a>${button}</li>`;
   })}</ul>`;

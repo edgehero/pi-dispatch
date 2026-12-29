@@ -37,7 +37,7 @@ function recentSays(recent) {
 /** The names a row holds for an operator alone: its locks and its checks, as the file writes them. */
 const ownNames = (row) => { const names = row.own?.locks ?? row.own?.checks ?? []; return names.length === 0 ? null : html` (${names.map((name, i) => html`${i > 0 ? ", " : ""}<span class="code">${name}</span>`)})`; };
 
-/** What the matched rule's task would meet now (issue #1325), plainly: WorkEventCheck's own card draws it when its page is built. */
+/** What the matched rule's task would meet now (issue #1325), plainly: WorkEventCheckCalm's own card draws it when its page is built. */
 function meetsHtml(view) {
   if (!view) return null;
   return html`<h4>What it would meet now</h4>

@@ -202,7 +202,7 @@ test("the head and the crumbs: the page's title, its section and System above it
   const refused = (await draw("audit", { role: "viewer" })).html;
   assert.match(refused, /<h1>Audit log<\/h1><\/div><\/div>\n/);
   assert.ok(refused.includes(String(forbiddenContent())), "the operators-only card");
-  for (const absent of ['class="legacy"', 'id="p-audit', 'class="wf-head__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
+  for (const absent of ['class="legacy"', 'id="p-walc-xtable', 'class="wf-head__end"', "Drawn at"]) assert.ok(!refused.includes(absent), absent);
   // The run detail: its crumbs go back to Runs, and its head names the run.
   const run = (await draw("run")).html;
   assert.equal(crumbs(run), `<div id="p-wr-crumbs" data-panel><span>System</span>${sep}<a href="/runs">Runs</a>${sep}<span aria-current="page">gh-1</span></div>`, "a panel: they change as the run ends");
@@ -400,7 +400,7 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     assert.equal(left.length, name === "zero-touch" ? 4 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
-      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wf-head", "p-wj-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
+      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-who-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
       assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
     }
   }

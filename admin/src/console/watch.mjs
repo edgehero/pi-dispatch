@@ -1,7 +1,7 @@
 /**
- * Watch (issue #1359, the WorkWatchLearn card's watch half): `/automation/watch` draws the sources, the watch rules and one
- * rule's findings; `/automation/watch/board?rule=` that rule's board, the issue a finding keeps and its decision models, and with
- * `finding=` one finding opened. These pages are not live: Reload reads them again.
+ * Watch's data and a rule's board (issue #1359, the WorkWatchCalm card's watch half; since #1711 its first page is the WorkWatchCalm
+ * card, `panels/watch-calm.mjs`): `/automation/watch/board?rule=` draws a rule's board, the issue a finding keeps and its decision
+ * models, and with `finding=` one finding opened. These pages are not live: Reload reads them again.
  *
  * WHO SEES WHAT. Summaries are public: a viewer reads the sources, the rules, every count, each finding's checks, its option
  * and the probabilities, and how many blocks, proposals and versions a board has. What a log or a job wrote is an operator's:
@@ -23,34 +23,31 @@ import { forgeLinkOf } from "../read-model.mjs";
 import { FORGE_LABELS } from "../words.mjs";
 import { checkedWords } from "../watch-learn-forms.mjs";
 import { providerPlanOrKey } from "../pool-cost-words.mjs";
+import { opensLine } from "./panels/project-parts.mjs";
 import { ageText, canAct, changesOffered, clockHtml, RUN_ID_RE, timeHtml } from "./panels/common.mjs";
 
 export const WATCH_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const rows = (value) => Array.isArray(value) ? value : [];
+export const rows = (value) => Array.isArray(value) ? value : [];
 const count = (value) => { const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value; return Number.isSafeInteger(n) && n >= 0 ? n : 0; };
-const num = (n) => n.toLocaleString("en-US");
-const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
+export const num = (n) => n.toLocaleString("en-US");
+export const plural = (n, one, many = `${one}s`) => `${num(n)} ${n === 1 ? one : many}`;
 const instant = (value) => Number.isSafeInteger(value) && value > 0 && value <= 8.64e15 ? value : null;
 
 /** The findings the Watch page lists of its rule, the newest first; the decision models count every one kept. */
 export const FINDINGS_SHOWN = 20;
+/** How many of one rule's findings of today the Watch page reads for what became of them; past that its numbers are the least they can be. */
+export const TODAY_READ = 200;
 /** The rules whose counts one page reads; past them a rule's row says its counts are not read. */
 export const RULE_COUNTS_READ = 64;
 
 /** The words of the card the page draws, in one place: the ledger cites them, and a test holds the page to them. */
 export const WATCH_WORDS = Object.freeze({
-  title: "Automations",
-  crumb: "Watch and learning",
-  sub: "What watches, what it found, and what learns in shadow.",
-  sources: "Sources",
   secret: "Whether a source's secret is set is not known here: doctor checks it on the machine that receives it.",
   // The card's tile for what is not counted yet, said once as a line under the sources, where it is about them.
   refused: "What a source refused, unsigned or malformed, is not counted yet: only the receiver's log has it.",
   rules: "Watch rules",
-  ruleHelp: "decides what is a finding: its match, its count, its window, its cooldown and its cap",
+  ruleHelp: "says what is a finding: its match, its count, its window, its cooldown and its cap",
   never: "A finding never chooses the skill, the model, the folder or a permission.",
-  open: "Open a finding for its checks, how sure the decision was, and what it led to.",
-  firstTitle: "Before the first finding",
   noneTitle: "No watch yet",
   none: "A watch turns an alert or a log line into a look, or an issue.",
   storeTitle: "The store could not be read",
@@ -65,9 +62,6 @@ export const WATCH_WORDS = Object.freeze({
   issue: "The issue a finding keeps",
   models: "Decision models",
   modelsFloor: "Counted over the findings kept here, at most 1,000: past that, and where a cost is missing, these are the least it can be.",
-  viewer: "You read what was found and what was decided. The words of a log, and of a job, are an operator's.",
-  stays: "the sources, the rules and every count; each finding's checks, its chosen option and the probabilities; how many blocks, proposals and versions a board has",
-  held: "samples, what a query asked, what the decision model saw, the board's own values and words, an event's fields, response ids, the JSON, and every button",
   uncertainTitle: "Its issue may not have closed",
 });
 
@@ -144,7 +138,14 @@ export async function loadWatchData(store, query, { board = false, privateRead =
     const listed = findings.slice(0, FINDINGS_SHOWN);
     const keepers = [...listed, ...[out.finding, ...findings].filter((f) => f?.id === out.issueFinding)].filter((f) => f && ["issue", "issue-uncertain"].includes(f.status));
     const asks = new Map(keepers.map((f) => [f.fingerprint, issueAsk(rule, f)]).filter(([, ask]) => ask !== null));
+    // Issue #1711: what became of today's findings, over every rule that has one today. The rule shown was read whole above.
+    if (!board) {
+      out.today = selectedRule ? { [selectedRule]: findings } : {};
+      out.todayCut = rules.length > RULE_COUNTS_READ;
+    }
+    const todays = board ? [] : rules.slice(0, RULE_COUNTS_READ).filter((r) => r.id !== selectedRule && count(counts[r.id]?.today) > 0);
     await Promise.all([
+      ...todays.map(async (r) => { const asked = Math.min(TODAY_READ, count(counts[r.id].today)); if (count(counts[r.id].today) > asked) out.todayCut = true; out.today[r.id] = rows(await store.listFindings(r.id, { limit: asked })); }),
       ...(typeof store.readIssue === "function" ? [...asks].map(async ([fingerprint, ask]) => { out.issues[fingerprint] = await store.readIssue(ask); }) : []),
       ...(privateRead ? listed.map(async (f) => { const name = findingName(await store.readFinding(f.id, { private: true }), rule); if (name !== null) out.names[f.id] = name; }) : []),
     ]);
@@ -166,7 +167,7 @@ function findingName(finding, rule) {
 }
 
 /** What names a finding on a page: its fields' values for an operator, else its fingerprint's first twelve characters. */
-const nameOf = (data, f) => data.names?.[f?.id] ?? (typeof f?.fingerprint === "string" && /^[a-f0-9]{12}/.test(f.fingerprint) ? `finding ${f.fingerprint.slice(0, 12)}` : "a finding");
+export const nameOf = (data, f) => data.names?.[f?.id] ?? (typeof f?.fingerprint === "string" && /^[a-f0-9]{12}/.test(f.fingerprint) ? `finding ${f.fingerprint.slice(0, 12)}` : "a finding");
 
 export function cooldownLeft(finding, rule, now) {
   if (!Number.isFinite(finding?.dueAt) || !Number.isFinite(rule?.cooldownMs) || !Number.isFinite(now)) return null;
@@ -213,117 +214,86 @@ const tile = (mark, title, words, acts = null) => html`<article class="stt">${ui
 const tiles = (...items) => html`<div class="stts stts--2">${items}</div>`;
 const watchHref = (rule) => hrefOf("watch", rule ? { rule } : null);
 const boardHref = (rule, finding = null) => hrefOf("watch-board", { rule, ...(finding ? { finding } : {}) });
-/** The anchor of a rule's or a source's form on Watch, the forms row 6 of #1359 turns into the automation's own. */
 /**
  * Issue #1359 row 6: where a row's Change and the lists' Add open their forms (WorkAutomationEdit's `p-wae-watch`): a rule's own
  * Edit tab, at its form, and New automation's watch form, a source filled in where one is named.
  */
 export const watchRuleFormHref = (index) => `${hrefOf("trigger-edit", { index })}#p-wae-watch`;
 export const watchSourceFormHref = (id = null) => `${hrefOf("trigger-add", { starts: "watch", ...(id === null ? {} : { source: id }) })}${id === null ? "" : "#p-wae-watch"}`;
-const ruleOf = (data, id) => rows(data.rules).find((r) => r.id === id) ?? null;
-const fileFormsOf = (view) => (changesOffered(view) && view.data?.fileForms && !view.data.fileForms.unread ? view.data.fileForms : null);
+export const ruleOf = (data, id) => rows(data.rules).find((r) => r.id === id) ?? null;
+export const fileFormsOf = (view) => (changesOffered(view) && view.data?.fileForms && !view.data.fileForms.unread ? view.data.fileForms : null);
 
-/** The whole page's state where nothing of it could be read: the one tile, said once, by the first panel. */
-function unavailableTile(data) {
-  if (data?.triggersFile === "does not load") return tile("fix", WATCH_WORDS.fileTitle, WATCH_WORDS.file);
-  if (data?.triggersFile) return tile("fix", WATCH_WORDS.fileUnreadTitle, WATCH_WORDS.file);
-  return tile("fix", WATCH_WORDS.storeTitle, WATCH_WORDS.store);
+/** Why nothing of it could be read, as a title and its words. */
+export function unavailableWords(data) {
+  if (data?.triggersFile === "does not load") return [WATCH_WORDS.fileTitle, WATCH_WORDS.file];
+  if (data?.triggersFile) return [WATCH_WORDS.fileUnreadTitle, WATCH_WORDS.file];
+  return [WATCH_WORDS.storeTitle, WATCH_WORDS.store];
 }
-const unavailable = (data) => !data || data.unavailable === true;
-const noWatch = (data) => rows(data.rules).length === 0 && rows(data.sources).length === 0;
+const unavailableTile = (data) => tile("fix", ...unavailableWords(data));
+export const unavailable = (data) => !data || data.unavailable === true;
+export const noWatch = (data) => rows(data.rules).length === 0 && rows(data.sources).length === 0;
 
-// ---- /automation/watch -------------------------------------------------------------------------------------------------
+// ---- what the Watch page says of a source, a rule and a finding -------------------------------------------------------------------------------------------------
 
 /** Who sends a vendor's source (issue #1323). */
 const WATCH_SENDERS = Object.freeze({ alertmanager: " by Alertmanager or Grafana", sentry: " by Sentry" });
 /** How a source is read, in the card's words. */
-function sourceHow(source) {
+export function sourceHow(source) {
   if (source.health) return `measured here, ${num(source.health.targets)} ${source.health.targets === 1 ? "target" : "targets"} every ${num(source.health.everyMinutes)} minutes`;
   if (source.pull === "file") return "read from a file on the machine that receives";
   if (source.pull === "journald") return "read from journald on the machine that receives";
   if (source.pull === "loki") return "read from Loki";
   return source.verify ? `sent to us${WATCH_SENDERS[watchFormatOf(source)] ?? ""}, ${checkedWords(source)}` : "not in the triggers file any more";
 }
-const heldBack = (suppressed, capped, leftOut) => { const said = suppressed === 0 && capped === 0 ? null : `${suppressed === 0 ? "none" : num(suppressed)} in a cooldown, ${capped === 0 ? "none" : num(capped)} over a cap`; return leftOut === 0 ? said ?? "none" : html`${said ?? ""}${said ? html`<br>` : null}${num(leftOut)} left out, past ${WATCH_ALERTS_MAX} alerts in one delivery`; };
-
-/** `p-wwl-sources`: each source, how it is signed or read, its last delivery, what it takes a day and what it held back. */
-export function watchSources(view) {
-  const data = view.data?.watch;
-  if (unavailable(data)) return cardHtml({ title: WATCH_WORDS.sources, body: tiles(unavailableTile(data)) });
-  const forms = fileFormsOf(view);
-  const add = forms ? html`<a class="link" href="${watchSourceFormHref()}">Add a source</a>` : null;
-  if (noWatch(data)) return cardHtml({ title: WATCH_WORDS.sources, body: tiles(tile(null, WATCH_WORDS.noneTitle, WATCH_WORDS.none, forms ? html`<div class="tk__acts">${ui.btn({ label: "Add a source", href: watchSourceFormHref(), kind: "sm", icon: "plus" })}</div>` : null)) });
-  const list = sourceSummaries(data);
-  const body = list.map((s) => {
-    const form = forms?.watchSources?.find((x) => x.id === s.id) ?? null;
-    const acts = form ? html`<span class="tk__acts">${ui.btn({ label: "Change", href: watchSourceFormHref(s.id), kind: "sm" })}${ui.actForm({ action: "watch-source-set", hidden: [["id", s.id], ["expectedDigest", form.digest], ["source", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
-    const takes = Number.isSafeInteger(s.maxPerDay) ? s.maxPerDay : s.verify || s.health ? WATCH_SOURCE_MAX_PER_DAY : null;
-    return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b>${s.id}</b><small>${sourceHow(s)}</small></span></td><td>${s.lastDeliveryAt ? timeHtml(s.lastDeliveryAt, view.now) : "none yet"}</td><td>${takes === null ? "not known" : `at most ${num(takes)} a day`}</td><td>${heldBack(s.suppressed, s.capped, count(s.leftOut))}</td><td>${acts}</td></tr>`;
-  });
-  return cardHtml({ title: WATCH_WORDS.sources, sub: num(list.length), end: add, body: html`${tableOf("Sources", [["", "Its state"], ["Source"], ["Last delivery"], ["Takes"], ["Held back so far"], ["", "What you can do"]], body)}${note(WATCH_WORDS.secret)}${note(WATCH_WORDS.refused)}` });
+/** What a source takes a day. */
+export function takesText(source) {
+  const takes = Number.isSafeInteger(source.maxPerDay) ? source.maxPerDay : source.verify || source.health ? WATCH_SOURCE_MAX_PER_DAY : null;
+  return takes === null ? "how much it takes a day is not known" : `at most ${num(takes)} a day`;
 }
-
-/** What a rule starts, in two lines: its flow, then what it does with a finding. */
-function startsOf(rule) {
-  if (rule.mode === "issue") return html`<span class="wt__r">no model<small>keeps an issue in ${rule.issue?.repo ?? "its repository"}</small></span>`;
-  return html`<span class="wt__r">${rule.flow ?? rule.command ?? "its flow"}<small>looks into it, read-only</small></span>`;
-}
+/** What a rule starts, and what it does with a finding. */
+export const startsText = (rule) => (rule.mode === "issue" ? `no model: it keeps an issue in ${rule.issue?.repo ?? "its repository"}` : `${rule.flow ?? rule.command ?? "its flow"}, which looks into it and changes nothing`);
 const leftText = (ms) => (ms > 0 ? ageText(ms) : null);
-
-/** `p-wwl-rules`: each rule, what it starts, its findings today against its cap, its cooldowns and what it held back. */
-export function watchRules(view) {
-  const data = view.data?.watch;
-  if (unavailable(data) || noWatch(data)) return null;
-  const forms = fileFormsOf(view);
-  const help = ui.tip({ what: "a watch rule", body: WATCH_WORDS.ruleHelp, docs: "docs/watch.md#inspect-findings" });
-  const list = rows(data.rules);
-  const body = list.map((r) => {
-    const form = forms?.watchRules?.find((x) => x.id === r.id) ?? null;
-    const c = data.counts?.[r.id];
-    const where = Number.isSafeInteger(r.index) ? `rule ${r.index + 1}${r.name ? `, ${r.id}` : ""}, from ${r.source ?? "no source"}${r.off === true ? ", switched off" : ""}` : `from ${r.source ?? "no source"}, not in the triggers file any more`;
-    const today = c === undefined || c === null ? "not known" : Number.isSafeInteger(r.maxPerDay) ? `${num(c.today)} of ${num(r.maxPerDay)} today` : `${num(c.today)} today`;
-    const longest = c?.coolingUntil ? leftText(c.coolingUntil - view.now) : null;
-    const cooling = c === undefined || c === null ? "not known" : c.cooling === 0 ? "none" : `${num(c.cooling)} running${longest ? c.cooling === 1 ? `, ${longest}` : `, the longest ${longest}` : ""}`;
-    const suppressed = count(r.summary?.suppressed);
-    const capped = count(r.summary?.capped);
-    const held = suppressed === 0 && capped === 0 ? "none" : [suppressed ? `${num(suppressed)} in a cooldown` : null, capped ? `${num(capped)} over its cap` : null].filter(Boolean).join(", ");
-    const acts = form ? html`<span class="tk__acts">${Number.isSafeInteger(form.index) ? ui.btn({ label: "Change", href: watchRuleFormHref(form.index), kind: "sm" }) : null}${ui.actForm({ action: "watch-rule-set", hidden: [["id", r.id], ["expectedDigest", form.digest], ["rule", "null", "json"]], label: "Delete", kind: ["sm", "ghost"] })}</span>` : null;
-    return html`<tr><td>${ui.mark()}</td><td><span class="wt__r"><b><a class="sk-name" href="${watchHref(r.id)}"${r.id === data.selectedRule ? html` aria-current="true"` : null}>${r.name ?? r.id}</a></b><small>${where}</small></span></td><td>${startsOf(r)}</td><td>${today}</td><td>${cooling}</td><td>${held}</td><td>${acts}</td></tr>`;
-  });
-  const add = forms ? html`<a class="link" href="${watchSourceFormHref()}">Add a rule</a>` : null;
-  return cardHtml({ title: WATCH_WORDS.rules, help, sub: num(list.length), end: add, body: html`${tableOf("Watch rules", [["", "Its state"], ["Rule"], ["What it starts"], ["Findings"], ["Cooldowns"], ["Held back so far"], ["", "What you can do"]], body)}${note(WATCH_WORDS.never)}` });
+/** A rule's cooldowns that run now. */
+export function cooldownsText(data, rule, now) {
+  const c = data.counts?.[rule.id];
+  if (c === undefined || c === null) return "not known";
+  if (c.cooling === 0) return "none";
+  const longest = c.coolingUntil ? leftText(c.coolingUntil - now) : null;
+  return `${num(c.cooling)} running${longest ? (c.cooling === 1 ? `, ${longest}` : `, the longest ${longest}`) : ""}`;
 }
-
-/** A finding's decision, in the card's words: the option and how sure, or the rule's own where it asks no model. */
-function decisionText(finding, rule) {
-  const d = finding?.decision;
-  if (d && ACTION_WORDS[d.action]) return `${ACTION_WORDS[d.action]}${Number.isFinite(d.confidence) ? ` (${d.confidence.toFixed(2)})` : ""}${d.shadow ? ", in shadow" : ""}`;
-  if (rule?.decide) return "not decided yet";
-  return rule?.mode === "issue" ? "file an issue, its rule's" : "investigate, its rule's";
+/** What a rule held back so far. */
+export function heldText(rule) {
+  const suppressed = count(rule.summary?.suppressed);
+  const capped = count(rule.summary?.capped);
+  return suppressed === 0 && capped === 0 ? "nothing" : [suppressed ? `${num(suppressed)} in a cooldown` : null, capped ? `${num(capped)} over its cap` : null].filter(Boolean).join(", ");
 }
+/** The findings the page lists of its rule, the newest first. */
+export const findingsRead = (findings) => rows(findings).slice(0, FINDINGS_SHOWN);
 
-/** What a finding led to, in the card's words: its issue, its job, or nothing. */
-function resultHtml(view, data, finding) {
-  const run = typeof finding.runId === "string" && RUN_ID_RE.test(finding.runId) ? html`<a class="link code" href="${hrefOf("run", { id: finding.runId })}">${finding.runId}</a>` : null;
+/** The sprite icon of what a finding led to. */
+export const findingIcon = (finding) => (["issue", "issue-uncertain"].includes(finding.status) ? "issue" : ["ignored", "below-threshold", "capped", "refused"].includes(finding.status) ? "minus" : ["failed", "unavailable"].includes(finding.status) ? "failed" : finding.status === "completed" ? "eye" : "hourglass");
+/** What a finding led to, in a line's few words: its issue, a look, or nothing. */
+export function becameText(data, finding) {
   switch (finding.status) {
-    case "issue": case "issue-uncertain": {
-      const issue = data.issues?.[finding.fingerprint];
-      const link = issueLinkHtml(view, ruleOf(data, finding.ruleId ?? data.selectedRule), issue);
-      if (finding.status === "issue-uncertain") return html`an issue, not known whether it was filed`;
-      return link ?? html`an issue, its number not known`;
+    case "issue": {
+      const id = data.issues?.[finding.fingerprint]?.issueId;
+      const repo = ruleOf(data, finding.ruleId ?? data.selectedRule)?.issue?.repo;
+      return id && repo ? `became ${repo}#${id}` : "became an issue, its number not known";
     }
-    case "ignored": return "nothing";
-    case "below-threshold": return "nothing: too few events";
-    case "capped": return "nothing: over a cap";
+    case "issue-uncertain": return "an issue, not known whether it was filed";
+    case "ignored": return "nothing to do";
+    case "below-threshold": return "too few events";
+    case "capped": return "over a cap, so nothing";
     case "held": return "waits for its window";
-    case "ready": case "decision-pending": case "running": return run ? html`running in ${run}` : "starting";
+    case "ready": case "decision-pending": return "starting";
+    case "running": return "pi looks into it now";
     // The decision's job has started and not answered yet (`watch-runtime.mjs` started()).
-    case "deciding": return run ? html`being decided in ${run}` : "being decided";
+    case "deciding": return "being decided";
     case "decided": return "decided: its action is next";
-    case "completed": return run ?? "completed";
-    case "failed": return run ? html`${run} failed` : "failed";
+    case "completed": return "pi looked into it";
+    case "failed": return "its job failed";
     // The two reasons the worker refuses a finding it took: its automation was switched off, or its rule changed under it.
-    case "refused": return finding.reason === "automation-off" ? "nothing: its automation is off" : "refused: its rule changed";
+    case "refused": return finding.reason === "automation-off" ? "its automation is off, so nothing" : "refused: its rule changed";
     case "unavailable": return "its output could not be read";
     default: return "not known";
   }
@@ -335,35 +305,6 @@ function issueLinkHtml(view, rule, issue) {
   const words = `${rule.issue.repo}#${issue.issueId}`;
   const href = forgeLinkOf({ kind: rule.issue.kind, target: words }, view.env ?? {});
   return href === null ? html`<span class="code">${words}</span>` : ui.outLink({ href, label: words });
-}
-
-/** `p-wwl-findings`: one rule's findings, the newest first, each with its decision, what it led to and its cooldown. */
-export function watchFindings(view) {
-  const data = view.data?.watch;
-  if (unavailable(data) || noWatch(data) || !data.selectedRule) return null;
-  const rule = ruleOf(data, data.selectedRule);
-  const name = rule?.name ?? data.selectedRule;
-  const list = rows(data.findings);
-  const end = html`<a class="link" href="${boardHref(data.selectedRule)}">Its board</a>`;
-  if (list.length === 0) return cardHtml({ title: `${name}: findings`, sub: "none kept", end, body: tiles(tile(null, WATCH_WORDS.firstTitle, `The sources and the rules are here, with what each takes. No finding yet: none was admitted in the 7 days findings are kept.`)) });
-  const shown = list.slice(0, FINDINGS_SHOWN);
-  const today = data.counts?.[data.selectedRule]?.today;
-  const dayStart = Number.isFinite(view.now) ? Math.floor(view.now / 86400000) * 86400000 : null;
-  const shownToday = dayStart === null ? null : shown.filter((f) => (instant(f.createdAt) ?? 0) >= dayStart).length;
-  const sub = Number.isSafeInteger(today) ? `${num(today)} today${shownToday !== null && shownToday < today ? `, ${num(shownToday)} of them here` : ""}` : `${plural(list.length, "finding")} kept`;
-  const body = shown.map((f) => {
-    const left = cooldownLeft(f, rule, view.now);
-    const at = instant(f.createdAt);
-    return html`<tr><td>${ui.mark()}</td><td>${at ? clockHtml(at, view.now) : "not known"}</td><td><span class="wt__t"><b><a class="sk-name" href="${boardHref(data.selectedRule, f.id)}">${nameOf(data, f)}</a></b><small>${f.severity ?? "unknown"}, ${plural(count(f.count), "event")}</small></span></td><td>${decisionText(f, rule)}</td><td>${resultHtml(view, data, f)}</td><td>${left === null ? "not known" : left > 0 ? `${ageText(left)} left` : "over"}</td></tr>`;
-  });
-  const more = list.length > shown.length ? note(`The newest ${num(shown.length)} of ${plural(list.length, "finding")} kept are here; the decision models below count them all.`) : null;
-  return cardHtml({ title: `${name}: findings`, sub, end, body: html`${tableOf(`${name}: findings`, [["", "Its state"], ["When"], ["Finding"], ["Decision"], ["Result"], ["Cooldown"]], body)}${more}${note(WATCH_WORDS.open)}` });
-}
-
-/** `p-wwl-viewer`: on a viewer's page, what is theirs to read and what is an operator's. */
-export function watchViewer(view) {
-  if (view.role === "operator") return null;
-  return cardHtml({ title: "As a viewer", body: html`<p class="wf-say"><span>${ui.icon("eye", { size: "sm" })} <b>Viewer.</b> ${WATCH_WORDS.viewer}</span></p><ul class="wf-next"><li>${ui.icon("done", { size: "sm" })}<span><b>Stays</b><small>${WATCH_WORDS.stays}</small></span></li><li>${ui.icon("slot-held", { size: "sm" })}<span><b>Held back</b><small>${WATCH_WORDS.held}</small></span></li></ul>` });
 }
 
 // ---- /automation/watch/board ---------------------------------------------------------------------------------------------
@@ -426,7 +367,7 @@ function sureHtml(finding, trace, rule) {
   const chosen = decided?.action ?? finding?.decision?.action ?? null;
   const acts = rule?.decide?.act ?? {};
   const cells = options.map((o) => html`<tr><td>${o === chosen ? html`<b>${ACTION_WORDS[o]}</b>` : ACTION_WORDS[o]}</td><td class="num">${probabilities[o].toFixed(2)}</td><td class="num">${Number.isFinite(acts[o]) ? acts[o].toFixed(2) : o === "file_issue" ? "when no other does" : "not known"}</td></tr>`);
-  return html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>How sure it was</b><span>${plural(options.length, "option")} a person wrote</span></summary><div class="wf-fold__b"><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Option</th><th scope="col" class="num">Probability</th><th scope="col" class="num">Acts from</th></tr></thead><tbody>${cells}</tbody></table></div></div></details>`;
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>How sure it was</b><span>${plural(options.length, "option")} a person wrote</span></summary><div class="wf-fold__b"><div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Option</th><th scope="col" class="num">Probability</th><th scope="col" class="num">Acts from</th></tr></thead><tbody>${cells}</tbody></table></div></div></details>`;
 }
 
 /** A value of the private trace as one line of text: `key: value · key: value` for a flat record, else its JSON. */
@@ -444,7 +385,13 @@ function evidenceHtml(view, data) {
   const asked = rows(data.trace).filter((e) => e?.kind === "query" && e.query !== undefined);
   const answered = rows(data.trace).filter((e) => e?.kind === "decide" && typeof e.responseId === "string");
   const block = (label, text) => html`<pre class="sk-yaml" aria-label="${label}"><code>${text}</code></pre>`;
-  return html`<details class="wf-fold" open><summary>${ui.icon("chev-r", { size: "sm" })}<b>Evidence</b><span>operators only</span></summary><div class="wf-fold__b"><h4 class="wf-h4">Samples, with secrets taken out</h4>${samples.length ? samples.map((s) => block("A sample", s)) : html`<p>None was kept.</p>`}${saw ? html`<h4 class="wf-h4">What the decision model saw</h4>${block("Its fields", lineText(saw.state))}` : null}${asked.length ? html`<h4 class="wf-h4">What the job asked</h4>${asked.map((e) => block("Its query", `${lineText(e.query)}${Number.isSafeInteger(e.rows) ? `, ${plural(e.rows, "row")}` : ""}`))}` : null}${answered.length ? html`<h4 class="wf-h4">The provider's id for its answer</h4>${answered.map((e) => block("Its response id", e.responseId))}` : null}<div class="tk__acts">${ui.btn({ label: "Download as JSON", href: `/api/watch-trace?finding=${encodeURIComponent(view.query.finding)}`, kind: "sm", icon: "folder" })}</div><p class="wf-sys__l">${WATCH_WORDS.evidence}</p></div></details>`;
+  return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>Evidence</b><span>operators only</span></summary><div class="wf-fold__b"><h4 class="wf-h4">Samples, with secrets taken out</h4>${samples.length ? samples.map((s) => block("A sample", s)) : html`<p>None was kept.</p>`}${saw ? html`<h4 class="wf-h4">What the decision model saw</h4>${block("Its fields", lineText(saw.state))}` : null}${asked.length ? html`<h4 class="wf-h4">What the job asked</h4>${asked.map((e) => block("Its query", `${lineText(e.query)}${Number.isSafeInteger(e.rows) ? `, ${plural(e.rows, "row")}` : ""}`))}` : null}${answered.length ? html`<h4 class="wf-h4">The provider's id for its answer</h4>${answered.map((e) => block("Its response id", e.responseId))}` : null}<div class="tk__acts">${ui.btn({ label: "Download as JSON", href: `/api/watch-trace?finding=${encodeURIComponent(view.query.finding)}`, kind: "sm", icon: "folder" })}</div><p class="wf-sys__l">${WATCH_WORDS.evidence}</p></div></details>`;
+}
+
+/** How long the same thing is held back after this finding. */
+function cooldownHtml(finding, rule, now) {
+  const left = cooldownLeft(finding, rule, now);
+  return left === null ? null : note(left > 0 ? `The same thing is held back for ${ageText(left)} more.` : "Its cooldown is over: the same thing is a finding again.");
 }
 
 /** `p-wwl-finding`: one finding opened: its story, how sure its decision was, and its evidence for an operator. */
@@ -482,7 +429,7 @@ export function watchFinding(view) {
   const ended = endLine(f, proposed);
   if (ended) lines.push(ended);
   const story = lines.length ? html`<ol class="wf-act">${lines.map((l) => html`<li><span class="wf-act__t">${l.at ? clockHtml(l.at, view.now) : null}</span>${ui.icon(l.icon, { size: "sm" })}<span>${l.words}</span></li>`)}</ol>` : html`<p class="wf-say"><span>Its story is not kept.</span></p>`;
-  return cardHtml({ title: nameOf(data, f), sub: html`a finding of ${rule?.name ?? view.query.rule}${at ? html`, at ${clockHtml(at, view.now)}` : null}`, body: html`${story}${sureHtml(f, data.trace, rule)}${evidenceHtml(view, data)}` });
+  return cardHtml({ title: nameOf(data, f), sub: html`a finding of ${rule?.name ?? view.query.rule}${at ? html`, at ${clockHtml(at, view.now)}` : null}`, body: html`${story}${cooldownHtml(f, rule, view.now)}${sureHtml(f, data.trace, rule)}${evidenceHtml(view, data)}` });
 }
 
 /** One block of a board, inert data drawn in the card's six shapes. Every value is escaped; a line is fixed SVG from numbers. */
@@ -583,20 +530,17 @@ function closeOutcome(rule, data) {
   return null;
 }
 
-/** `p-wwl-issue`: the issue a finding keeps: its number, what it says, when it last heard, when it closes, and how. */
-export function watchIssue(view) {
-  const data = view.data?.watch;
-  if (unavailable(data)) return null;
+/** The issue a finding keeps: its number, what it says, when it last heard, when it closes, and how; `small` is its line's own words. */
+function issueParts(view, data) {
   const rule = ruleOf(data, view.query.rule);
   const forms = fileFormsOf(view);
   const ruleForm = rule ? forms?.watchRules?.find((x) => x.id === rule.id) ?? null : null;
   const end = ruleForm !== null && Number.isSafeInteger(ruleForm.index) ? html`<a class="link" href="${watchRuleFormHref(ruleForm.index)}">Change when it closes</a>` : null;
   const rules = html`<ul class="wf-next"><li>${ui.icon("rerun", { size: "sm" })}<span><b>One issue a finding, however often it comes back</b><small>its count and severity are updated. It holds no sample and no field of the finding</small></span></li><li>${ui.icon("clock", { size: "sm" })}<span><b>Busy is not quiet</b><small>events held back by the cooldown still count as activity</small></span></li><li>${ui.icon("attention", { size: "sm" })}<span><b>If one arrives while it closes</b><small>it opens again at once, and the page says so</small></span></li><li>${ui.icon("slot-held", { size: "sm" })}<span><b>At most ${num(WATCH_ISSUES_PER_SOURCE_MAX)} issues a source</b><small>a new one past that is refused; those there still update</small></span></li></ul>`;
-  if (!rule?.issue) return cardHtml({ title: WATCH_WORDS.issue, body: html`<p class="wf-say"><span>This rule keeps no issue: a finding that is looked into, or ignored, has none.</span></p>` });
+  if (!rule?.issue) return { small: "this rule keeps none", body: html`<p class="wf-say"><span>This rule keeps no issue: a finding that is looked into, or ignored, has none.</span></p>` };
   const finding = [data.finding, ...rows(data.findings)].find((f) => f?.id === data.issueFinding) ?? null;
-  if (!finding) return cardHtml({ title: WATCH_WORDS.issue, end, body: html`<p class="wf-say"><span>No finding of this rule keeps an issue yet: one that files an issue keeps it in ${rule.issue.repo}.</span></p>${closeOutcome(rule, data)}${rules}` });
+  if (!finding) return { small: "none yet", body: html`<p class="wf-say"><span>No finding of this rule keeps an issue yet: one that files an issue keeps it in ${rule.issue.repo}.</span></p>${closeOutcome(rule, data)}${rules}${end}` };
   const issue = data.issues?.[finding.fingerprint] ?? null;
-  const at = instant(finding.createdAt);
   const link = issueLinkHtml(view, rule, issue);
   const props = [
     ["Issue", link ?? "its number is not kept"],
@@ -605,19 +549,36 @@ export function watchIssue(view) {
     ["Closes", closesText(issue, rule)],
     ["Now", issue && ISSUE_NOW[issue.state] ? ISSUE_NOW[issue.state] : "not known"],
   ];
-  return cardHtml({ title: WATCH_WORDS.issue, sub: html`${nameOf(data, finding)}${at ? html`, at ${clockHtml(at, view.now)}` : null}`, end, body: html`<dl class="wf-props">${props.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${closeOutcome(rule, data)}${rules}` });
+  return { small: html`${nameOf(data, finding)}, ${issue && ISSUE_NOW[issue.state] ? (issue.state === "mapped" ? "open" : issue.state === "closed" ? "closed" : "being opened") : "not known whether it is open"}`, body: html`<dl class="wf-props">${props.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>${closeOutcome(rule, data)}${rules}${end}` };
 }
 
 /** A decision model as the card names it: its own name, then the plan or key it runs on ("jev-1.13, on OpenRouter"). */
 const modelText = (ref) => { const [provider, ...rest] = ref.split("/"); return rest.length ? `${rest.at(-1)}, on ${providerPlanOrKey(provider) ?? provider}` : ref; };
 
-/** `p-wwl-models`: the decisions of the findings kept here, by model: what they chose, what they cost, and how many recorded none. */
-export function watchModels(view) {
+/** The decisions of the findings kept here, by model: what they chose, what they cost, and how many recorded none. */
+export function modelsParts(data) {
+  const models = decisionTotals(data.findings);
+  if (!models.length) return { count: 0, body: html`<p class="wf-say"><span>No decision is kept: this rule asks no decision model, or none decided in the 7 days findings are kept.</span></p>` };
+  return { count: models.reduce((sum, m) => sum + m.count, 0), body: html`${models.map((m) => html`<dl class="wf-props"><div><dt>Model</dt><dd><span title="${m.model}">${modelText(m.model)}</span></dd></div><div><dt>Decisions</dt><dd>${num(m.count)}</dd></div><div><dt>They chose</dt><dd>investigate ${num(m.investigate)}, an issue ${num(m.file_issue)}, ignore ${num(m.ignore)}</dd></div><div><dt>Known spend</dt><dd>${usd(m.costUsd) ?? "$0.00"}</dd></div><div><dt>No cost recorded</dt><dd>${num(m.unpriced)} of the ${num(m.count)}</dd></div></dl>`)}${note(WATCH_WORDS.modelsFloor)}` };
+}
+
+/** Where the issue a finding of the rule shown keeps is drawn: its board, at that line. */
+export const issueHref = (data) => (data.selectedRule ? `${boardHref(data.selectedRule)}#p-wwl-issue` : "#p-wwc-rules");
+
+/** `p-wwl-rest`: the issue a finding keeps and the models that decide, each opened in place. */
+export function watchBoardRest(view) {
   const data = view.data?.watch;
   if (unavailable(data)) return null;
-  const models = decisionTotals(data.findings);
-  if (!models.length) return cardHtml({ title: WATCH_WORDS.models, body: html`<p class="wf-say"><span>No decision is kept: this rule asks no decision model, or none decided in the 7 days findings are kept.</span></p>` });
-  return cardHtml({ title: WATCH_WORDS.models, body: html`${models.map((m) => html`<dl class="wf-props"><div><dt>Model</dt><dd><span title="${m.model}">${modelText(m.model)}</span></dd></div><div><dt>Decisions</dt><dd>${num(m.count)}</dd></div><div><dt>They chose</dt><dd>investigate ${num(m.investigate)}, an issue ${num(m.file_issue)}, ignore ${num(m.ignore)}</dd></div><div><dt>Known spend</dt><dd>${usd(m.costUsd) ?? "$0.00"}</dd></div><div><dt>No cost recorded</dt><dd>${num(m.unpriced)} of the ${num(m.count)}</dd></div></dl>`)}${note(WATCH_WORDS.modelsFloor)}` });
+  const issue = issueParts(view, data);
+  const models = modelsParts(data);
+  return cardHtml({ title: ui.REST_TITLE, body: html`<ul class="ways ways--in">${opensLine({ mark: ui.icon("issue", { size: "sm" }), title: WATCH_WORDS.issue, small: issue.small }, issue.body, { id: "p-wwl-issue" })}${opensLine({ mark: ui.icon("box", { size: "sm" }), title: WATCH_WORDS.models, small: models.count === 0 ? "no decision kept" : plural(models.count, "decision") }, models.body, { id: "p-wwl-models" })}</ul>` });
+}
+/** The head of a rule's board: a page under Watch, by its rule or its finding. */
+export function watchBoardHead(view) {
+  const data = view?.data?.watch;
+  const rule = view?.query?.rule ?? null;
+  const name = unavailable(data) ? rule : ruleOf(data, rule)?.name ?? rule;
+  return { title: name };
 }
 
 export async function getWatchTrace(ctx) {

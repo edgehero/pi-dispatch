@@ -176,7 +176,7 @@ function signInEnds(row, now) {
 
 /** The machine's quota reserve, on a plan it can hold: a setting of that machine, so its Change goes to Settings. */
 function reserveSaid(view, row) {
-  const change = row.ownerHost === null || !changesOffered(view) ? null : html` <a class="link" href="${hrefOf("config", { host: row.ownerHost, change: "PI_QUOTA_RESERVE_PERCENT" })}#p-wse2-change">${row.reservePercent === null ? "Set one" : "Change"}</a>`;
+  const change = row.ownerHost === null || !changesOffered(view) ? null : html` <a class="link" href="${hrefOf("settings-defaults", { host: row.ownerHost, change: "PI_QUOTA_RESERVE_PERCENT" })}#p-wdfc-xchange">${row.reservePercent === null ? "Set one" : "Change"}</a>`;
   return row.reservePercent === null ? said("None", html`${row.ownerHost ?? "Its machine"} publishes none.${change}`) : said(`From ${row.reservePercent}% used`, html`only work you marked for it starts.${change}`);
 }
 

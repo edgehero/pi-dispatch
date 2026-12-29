@@ -8,11 +8,11 @@ informs; it changes nothing — no port, no database, no new dependency.
 
 ## Where it renders
 
-![The map: rules down the left wired to the skills they start, grouped by forge and folder, a chain the run records hold drawn thick with how often, a possible call dashed, a step's call to a skill not found here, a skill nothing reaches faint, and each schedule's loop](images/console/console-flows.png?v=2026-12-20)
+![The map: a line for each rule from what starts it to its skill and what that chains to, with its runs and what they paid, in a group for each forge, for the folders and for what is watched](images/console/console-flows.png?v=2026-12-28)
 
-The map is Automations > Map, `/automation/map` on the [operator console](console.md#the-map) (it was Spend's Flows map, and `/spend/flows` answers with it). It draws each rule, the skill it starts, the calls a skill's steps declare, observed chains and possible calls, grouped by forge and folder, with unresolved targets in their own outlines. Its runs and its money are one window, the last 30 days of run records, said beside the map.
+The map is Automations > Map, `/automation/map` on the [operator console](console.md#the-map) (it was Spend's Flows map, and `/spend/flows` answers with it). It says what is missing first, then a line for each rule: the skill it starts and what that one chained to, with its runs and what they paid. **The whole map** (`view=drawn`) draws every skill a folder has, the calls a skill's steps declare, observed chains and possible calls, grouped by forge and folder, with unresolved targets in their own outlines. Its runs and its money are one window, the last 30 days of run records, said beside the map.
 
-Drag to move it; use the zoom buttons and Fit, or Ctrl or Cmd with the wheel. Tab reaches a rule's chip and Enter selects it; Escape lets go. A chip is a link to the same page with `select=<trigger index>`, and the side card is drawn by the server, so Breakdown links and pages with no script select a rule. A spent one-shot links to its run. The map keeps its size on a phone and scrolls inside its card.
+A line is a link to the same page with `select=<trigger index>`, and the server draws that rule under it, so Breakdown links and pages with no script open a rule. A spent one-shot links to its run. The whole map keeps its size and scrolls inside its card.
 
 Choose `view=list` for a server-rendered table over the same graph model, a row a rule with its skill and its state, and what nothing reaches under it, with no script. Viewer paths remain basenames even with `paths=full`. The map names missing inputs, unverifiable skills, unattributed runs and bounded scans instead of inventing edges. Its trigger file is validated by the worker’s loader from the same bytes used for display: an invalid entry refuses the entire map with the loader’s explanation, rather than drawing a plausible partial set. Read failures are named separately from missing files.
 

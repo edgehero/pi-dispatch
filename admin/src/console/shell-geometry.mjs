@@ -80,7 +80,7 @@ function devicesOnly(css, from) {
     else if (css[end] === "}") depth -= 1;
     end += 1;
   }
-  const selectors = [...css.slice(from, end - 1).matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1].split(",").map((s) => s.trim()));
+  const selectors = [...css.slice(from, end - 1).matchAll(/([^{}]+)\{[^{}]*\}/g)].flatMap((m) => m[1].replace(/\([^()]*\)/g, "").split(",").map((s) => s.trim()));
   const device = new RegExp(`\\.(?:${DEVICE_PARTS.join("|")})$`);
   return selectors.length > 0 && selectors.every((s) => device.test(s));
 }

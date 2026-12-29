@@ -271,7 +271,7 @@ test("the checks a run meets are said to be asked when it starts, and only live 
   assert.doesNotMatch(sentence, /enforced when a genuine delivery arrives/);
 });
 
-// Issue #1359: what each other rule says in The others (the WorkEventCheck card's "Why not"): the rule's own label, phrase or
+// Issue #1359: what each other rule says in The others (the WorkEventCheckCalm card's "Why not"): the rule's own label, phrase or
 // forge where that is why, a rule of another kind than the event said with what this is instead, and a comment that names
 // another rule's skill said with that rule.
 test("each rule says why not in a few words of its own, beside the receiver's sentence", () => {

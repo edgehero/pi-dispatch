@@ -258,6 +258,6 @@ export function settingsRest(v) {
   const p = projectOf(v);
   if (p === null) return null;
   const name = new Map(PROJECT_SECTIONS);
-  const rows = REST.filter(([page]) => v.role !== "agent" || !NOT_AGENTS.includes(page)).map(([page, icon, what, value]) => ({ mark: ui.icon(icon, { size: "sm" }), href: page === null ? `${hrefOf("config")}#p-wse2-windows` : sectionHref(p, page), title: page === null ? "Quiet hours" : name.get(page), small: page === "project-health" ? `what has to stay true of ${p.id}` : typeof what === "function" ? what(v) : what, value: value(v, p) }));
+  const rows = REST.filter(([page]) => v.role !== "agent" || !NOT_AGENTS.includes(page)).map(([page, icon, what, value]) => ({ mark: ui.icon(icon, { size: "sm" }), href: page === null ? `${hrefOf("settings-defaults")}#p-wdfc-xwin` : sectionHref(p, page), title: page === null ? "Quiet hours" : name.get(page), small: page === "project-health" ? `what has to stay true of ${p.id}` : typeof what === "function" ? what(v) : what, value: value(v, p) }));
   return card({ title: W.rest, body: says(rows) });
 }

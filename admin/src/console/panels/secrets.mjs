@@ -1,4 +1,8 @@
-/** Settings > Secrets (the WorkSecurity card, #751), with source facts kept separate from browser-only resolver inputs. */
+/**
+ * Settings > Secrets (the WorkSecretsCalm card, #751, #1722), with source facts kept separate from browser-only resolver inputs. On the
+ * page: what needs a look, a line a secret, where a value is, and the ways on. What its lines open, each only while the address names it:
+ * every problem with its button, the profiles and the bundles as tables with every state, trying one, declaring one, and what a run gets.
+ */
 import { PROFILE_SOURCE_TEXT, PROFILE_ROOTS_TEXT, profileHostsText, bundleDeclaredText, bundleEndpointsText } from "../../read-model.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -7,7 +11,7 @@ import { RELOAD_TEXT, canAct, hostAskBlocked, plural, runLink, settingHosts, tim
 import { note, tableOf } from "./fleet-parts.mjs";
 import { says } from "./machine-parts.mjs";
 import { actForm, field } from "./config-ui.mjs";
-import { hrefOf } from "../addresses.mjs";
+import { PAGE_PATHS, hrefOf } from "../addresses.mjs";
 
 const viewOf = (ctx) => ctx.data?.secrets ?? null;
 const cell = (body) => html`<span class="secret-cell">${body}</span>`;
@@ -55,34 +59,16 @@ const acting = (ctx, v) => (filesOnly(v) ? { ...ctx, readOnly: true } : ctx);
 const lastRun = (v) => html`<span class="muted">${v.fleetKnown === true ? "no run in view" : SECRETS_RUN_UNREAD}</span>`;
 const triggerLinks = (view, list, more = 0) => list.length ? html`${list.map((i, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("trigger", { index: i })}">${triggerNameAt(view, i, String(i + 1))}</a>`)}${more ? ` and ${more} more` : null}` : "none";
 /** Issue #1293 (PR 5): where a resolver the host's .env declares is changed: its key's row on Connections, never a file. */
-const envChange = (key) => html`<a class="link faint" href="${hrefOf("config", { change: key })}#p-wse2-change">${key} in Settings</a>`;
+const envChange = (key) => html`<a class="link faint" href="${hrefOf("settings-defaults", { change: key })}#p-wdfc-xchange">${key} in Settings</a>`;
 const remove = (kind, name, ctx, label = "Remove") => canAct(ctx) ? actForm(`secret-${kind}-remove`, { hidden: [["name", name]], label: html`${label}<span class="sr"> ${kind === "profile" ? "profile" : "bundle resolver"} ${name}</span>`, danger: true }) : null;
-
-export function secretsHeadline(ctx) {
-  const v = viewOf(ctx);
-  const categories = [
-    ["malformed-", "declaration that does not parse", "declarations that do not parse"],
-    ["ambiguous-profile-", "profile declared twice", "profiles declared twice"],
-    ["ambiguous-bundle-", "bundle resolver declared twice", "bundle resolvers declared twice"],
-    ["empty-roots", "empty resolver roots list", "empty resolver roots lists"],
-    ["outside-profile-", "profile outside the resolver roots", "profiles outside the resolver roots"],
-    ["outside-bundle-", "bundle resolver outside the roots", "bundle resolvers outside the roots"],
-    ["missing-profile-", "undeclared profile", "undeclared profiles"],
-    ["missing-bundle-", "bundle without a declared resolver", "bundles without a declared resolver"],
-    ["unserved-", "profile no live host serves", "profiles no live host serves"],
-  ];
-  const summary = categories.map(([prefix, one, many]) => { const count = (v?.problems ?? []).filter((p) => p.key.startsWith(prefix)).length; return count ? `${count} ${count === 1 ? one : many}` : null; }).filter(Boolean).join(", ");
-  return html`Names and states only. ${!v?.filesKnown ? "Declarations and their state could not be read." : filesOnly(v) ? "Run and host facts could not be read. " : null}${!v?.filesKnown ? null : v.problems.length ? `${v.problems.length} ${v.problems.length === 1 ? "problem" : "problems"}: ${summary}.` : "No problem found in the facts this console can read."}`;
-}
 
 export function secretsProblems(ctx) {
   const v = viewOf(ctx);
   if (!v?.filesKnown) return ui.banner({ status: "attention", title: "Secret declarations are unknown", body: unread(), block: true });
   const only = filesOnly(v) ? ui.banner({ status: "attention", title: SECRETS_FILES_ONLY_TITLE, body: secretsFilesOnlyText(ctx), block: true }) : null;
-  const p = v.problems[0];
-  if (!p) return html`${only}`;
+  if (v.problems.length === 0) return html`${only}`;
   ctx = acting(ctx, v);
-  return html`${only}${ui.banner({ status: "failed", title: p.title, body: typeof p.sentence === "string" ? `${p.sentence} ${p.fix}` : SECRETS_AGENT_PROBLEM_TEXT, actions: p.action ? remove(p.action.action === "secret-profile-remove" ? "profile" : "bundle", p.action.name, ctx, "Remove from the overlay") : null })}`;
+  return html`${only}${v.problems.map((p) => ui.banner({ status: "failed", title: p.title, body: typeof p.sentence === "string" ? `${p.sentence} ${p.fix}` : SECRETS_AGENT_PROBLEM_TEXT, actions: p.action ? remove(p.action.action === "secret-profile-remove" ? "profile" : "bundle", p.action.name, ctx, "Remove from the overlay") : null }))}`;
 }
 
 // ---- an agent's view (issue #1073) -------------------------------------------------------------------------------------
@@ -204,4 +190,111 @@ export const SECRET_HELP = Object.freeze([
 ]);
 export function secretsHelp() {
   return wfCard({ title: "What a run gets", body: html`<dl class="secret-help">${SECRET_HELP.map(([title, text]) => html`<div><dt>${title}</dt><dd>${text}</dd></div>`)}</dl><p><a class="link" href="${hrefOf("connections")}">Open Connections</a> for forge credentials, provider keys and network egress.</p>` });
+}
+
+// ---- the page itself (issue #1722, the WorkSecretsCalm card) -------------------------------------------------------------
+
+const LOOK_LINES = 4;
+const LIST_LINES = 12;
+/** The page's own words, for the ledger and the tests. */
+export const SECRETS_CALM_WORDS = Object.freeze({
+  sub: "names only, never a value",
+  none: "No secret is named or declared yet.",
+  unread: "Not everything could be read, so there may be more.",
+  agentLast: "not in this view",
+  relay: "the relay on each machine, never a job",
+  relaySome: "the relay on some machines, the job itself on others",
+  inJob: "each job that runs on it",
+});
+/** What each kind of problem is, and what it does to the work, in one line each: `[what, what it stops]`, `n` the name it is about. */
+const PROBLEM_LINES = Object.freeze([
+  ["malformed-PI_SECRET_PROFILES", () => ["The list of secrets in .env can't be read", "The worker does not start while it stands there like this."]],
+  ["malformed-PI_SECRET_BUNDLES", () => ["The list of sets in .env can't be read", "The worker does not start while it stands there like this."]],
+  ["ambiguous-profile-", (n) => [`${n} is declared twice`, "Every job that needs a secret is stopped until one of the two is gone."]],
+  ["ambiguous-bundle-", (n) => [`${n} is declared twice`, "Every job that gets a set of secrets is stopped until one of the two is gone."]],
+  ["empty-roots", () => ["No folder may hold a program that reads secrets", "Every one that is declared here is refused."]],
+  ["outside-profile-", (n) => [`${n} is read by a program outside its folders`, "Every job that needs it is stopped before it spends."]],
+  ["outside-bundle-", (n) => [`${n} is read by a program outside its folders`, "Every job that gets it is stopped before it spends."]],
+  ["missing-profile-", (n) => [`Nothing says how to read ${n}`, "An automation names it, so its jobs are stopped before they spend."]],
+  ["missing-bundle-", (n) => [`Nothing says how to read ${n}`, "A project names it, so its jobs are stopped before they spend."]],
+  ["unserved-", (n) => [`No machine that is on can read ${n}`, "A job that needs it waits."]],
+]);
+/** A problem of the view as its line says it; the view's own title for a kind this list does not have. */
+export function secretProblemLine(problem) {
+  const hit = PROBLEM_LINES.find(([prefix]) => problem.key.startsWith(prefix));
+  return hit ? hit[1](problem.key.slice(hit[0].length)) : [problem.title, null];
+}
+const problemHref = (p) => (p.key.startsWith("malformed-") ? `${hrefOf("settings-defaults", { change: p.key.slice("malformed-".length) })}#p-wdfc-xchange` : p.key === "empty-roots" ? `${hrefOf("settings-defaults", { change: "PI_SECRET_RESOLVER_ROOTS" })}#p-wdfc-xchange` : /^missing-/.test(p.key) ? "#p-secret-add" : "#p-secret-problems");
+const problemButton = (p) => (/^(malformed-|empty-roots)/.test(p.key) ? "Change it" : /^missing-/.test(p.key) ? "Declare it" : "Open it");
+/** Which of the declared names nothing uses, where every file that could name one was read. */
+const unusedOf = (v) => (v.agent === true || !v.triggersKnown ? [] : [
+  ...v.profiles.filter((p) => p.triggers.length === 0 && ["env", "overlay"].includes(p.source)).map((p) => p.name),
+  ...v.bundleResolvers.filter((r) => !v.bundles.some((b) => b.profile === r.name)).map((r) => r.name),
+]);
+/** Where a machine was asked for a set and could not read it, the newest answer for each. */
+const failedTries = (ctx) => (ctx.data?.bundleTries ?? []).filter((t) => t.shown?.state !== "ok");
+
+/** `p-wscc-look`: what cannot be read and what it stops, first, then what nothing uses. Nothing at all where all is well. */
+export function secretsLook(ctx) {
+  const v = viewOf(ctx);
+  if (!v?.filesKnown) return ui.banner({ status: "attention", title: "Secret declarations are unknown", body: unread(), block: true });
+  const only = filesOnly(v) ? ui.banner({ status: "attention", title: SECRETS_FILES_ONLY_TITLE, body: secretsFilesOnlyText(ctx), block: true }) : null;
+  const act = (href, label, ghost = false) => ui.btn({ href, label, kind: ghost ? ["sm", "ghost"] : ["sm"] });
+  const rows = [
+    ...v.problems.map((p) => { const [title, small] = secretProblemLine(p); const href = canAct(acting(ctx, v)) ? problemHref(p) : "#p-secret-problems"; return { mark: ui.mark("fix"), title, small, href, button: canAct(acting(ctx, v)) ? act(href, problemButton(p)) : null }; }),
+    ...failedTries(ctx).map((t) => ({ mark: ui.mark("fix"), title: `${t.host} can't read ${t.bundle}`, small: html`A job there that needs it is stopped before it spends. Tried ${timeHtml(t.at)}.`, href: "#p-wse-try", button: act(hrefOf("host", { name: t.host }), `Open ${t.host}`) })),
+    ...(v.profiles ?? []).filter((p) => p.last?.outcome === "refused" && !v.problems.some((x) => x.key.endsWith(`-${p.name}`))).map((p) => ({ mark: ui.mark("fix"), title: `${p.name} could not be read`, small: html`${p.triggers.length ? triggerNameAt(ctx, p.triggers[0], `Automation ${p.triggers[0] + 1}`) : "A job"} was stopped before it spent${p.last.at ? html`, ${timeHtml(Date.parse(p.last.at))}` : null}.`, href: "#p-wscc-xall", button: p.last.jobId ? act(hrefOf("run", { id: p.last.jobId }), "Open the run") : null })),
+    ...unusedOf(v).map((name) => ({ mark: "key", title: `Nothing uses ${name}`, small: "No job gets it until an automation or a project names it.", href: "#p-wscc-xall", button: act("#p-wscc-xall", "Open it", true) })),
+  ];
+  if (rows.length === 0) return html`${only}`;
+  const more = rows.length - LOOK_LINES;
+  return html`${only}${wfCard({ title: "Needs a look", body: html`${ui.lineList(rows.slice(0, LOOK_LINES), { say: true })}${more > 0 ? html`<a class="cl-more" href="${(v.problems ?? []).length > LOOK_LINES ? "#p-secret-problems" : "#p-wscc-xall"}">and ${more} more</a>` : null}` })}`;
+}
+
+/** The model keys the live machines publish, by name: whose jobs hold it, and whether the machine's relay keeps it. */
+function modelKeys(ctx) {
+  const by = new Map();
+  for (const h of ctx.data?.snapshot?.hostBudgets ?? []) for (const [name, how] of Object.entries(h?.modelRelay?.providers ?? {})) if (how !== "subscription") by.set(name, [...(by.get(name) ?? []), how]);
+  return [...by].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, hows]) => ({ name, uses: hows.every((h) => h === "relay") ? SECRETS_CALM_WORDS.relay : hows.includes("relay") ? SECRETS_CALM_WORDS.relaySome : SECRETS_CALM_WORDS.inJob }));
+}
+const names = (n) => (Number.isSafeInteger(n) ? plural(n, "name") : null);
+const lastWords = (last, v) => (last ? (last.outcome === "refused" ? { bad: true, text: "not read" } : last.outcome === "not-reached" || !last.at ? { text: "not reached" } : { text: html`read ${timeHtml(Date.parse(last.at))}` }) : { text: v.fleetKnown === true ? "no run of late" : "not known" });
+
+/** `p-wscc-all`: a line a secret: its name, what it is, who uses it, and when a job last read it. */
+export function secretsList(ctx) {
+  const v = viewOf(ctx);
+  if (!v?.filesKnown) return html``;
+  const agent = v.agent === true;
+  const uses = (list, more = 0) => list.length === 0 ? null : `${list.slice(0, 2).map((i) => triggerNameAt(ctx, i, `automation ${i + 1}`)).join(", ")}${list.length + more > 2 ? ` and ${list.length + more - 2} more` : ""}`;
+  const none = v.triggersKnown === false ? "not known" : "nothing";
+  const profile = (p) => ({ name: p.name, kind: agent ? "one at a time" : names(Math.max(0, ...(p.uses ?? []).map((u) => u.variables ?? 0)) || null) ?? "read one at a time", uses: uses(p.triggers ?? [], p.triggersMore) ?? none, last: agent ? { text: SECRETS_CALM_WORDS.agentLast } : lastWords(p.last, v), href: "#p-wscc-xall" });
+  const bound = agent ? (v.projects ?? []).filter((p) => p.bundle !== null).map((p) => ({ id: p.bundle, project: p.project, variables: p.variables })) : v.bundles.map((b) => ({ id: b.id, project: b.project, variables: b.last ? b.last.variables.length : null, last: b.last }));
+  const bundle = (b) => ({ name: b.id, kind: names(b.variables) ?? "a set", uses: b.project ? `every job of ${b.project}` : none, last: agent ? { text: SECRETS_CALM_WORDS.agentLast } : lastWords(b.last, v), href: "#p-secret-bundles" });
+  const spare = agent || v.triggersKnown === false ? [] : v.bundleResolvers.filter((r) => !v.bundles.some((b) => b.profile === r.name)).map((r) => ({ name: r.name, kind: "a set of its own", uses: none, last: { text: "never read" }, href: "#p-secret-bundles" }));
+  const keys = agent ? [] : modelKeys(ctx).map((k) => ({ name: k.name, kind: "a model key", uses: k.uses, last: null, href: `${PAGE_PATHS.connections}#p-provider-keys` }));
+  const rows = [...bound.map(bundle), ...(v.profiles ?? []).map(profile), ...keys, ...spare];
+  const more = rows.length - LIST_LINES;
+  const trouble = v.countTrouble?.profiles ?? v.countTrouble?.bundles ?? null;
+  const line = (r) => html`<li><a href="${r.href}">${ui.icon("key", { size: "sm" })}<span class="rn-t"><b>${r.name}</b><small>${r.kind}</small></span><span class="sx-u">${r.uses}</span><span class="rn-a${r.last?.bad ? " sx-bad" : ""}">${r.last?.text ?? null}</span></a></li>`;
+  return wfCard({ title: "Your secrets", sub: SECRETS_CALM_WORDS.sub, body: html`${rows.length === 0 ? note(trouble === null ? SECRETS_CALM_WORDS.none : `Not known: ${trouble}.`) : html`<ul class="rn sx">${rows.slice(0, LIST_LINES).map(line)}</ul>`}${rows.length > 0 && trouble !== null ? note(SECRETS_CALM_WORDS.unread) : null}${more > 0 ? html`<a class="cl-more" href="#p-wscc-xall">and ${more} more, in the table</a>` : null}` });
+}
+
+/** `p-wscc-how`: where a value is, in three steps, since people ask whether the console can see it. */
+export function secretsWhere() {
+  const step = (glyph, title, words) => html`<li><i>${ui.icon(glyph)}</i><b>${title}</b><small>${words}</small></li>`;
+  return wfCard({ title: "Where a value is", body: html`<ol class="mst">${step("key", "It stays where you keep it", "1Password, or a file on the machine")}${step("fleet", "The machine reads it", "when a job that names it starts")}${step("play", "The job gets it", "and nothing here ever shows it")}</ol>` });
+}
+
+/** `p-wscc-rest`: the ways on, each with its value now. */
+export function secretsRest(ctx) {
+  const v = viewOf(ctx);
+  const may = v?.filesKnown === true && canAct(acting(ctx, v));
+  const tries = ctx.role === "operator" && (v?.bundles ?? []).length > 0;
+  return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+    tries ? { icon: "beat", title: "Try one on a machine", small: "can it be read there?", href: "#p-wse-try" } : null,
+    { icon: "shield", title: "What jobs hold", small: "per automation", href: PAGE_PATHS["settings-credentials"] },
+    ctx.role === "operator" ? { icon: "fleet", title: "Sealed to a machine", small: "write a key from here, for that machine alone", href: `${PAGE_PATHS.connections}#p-provider-keys` } : null,
+    may ? { icon: "plus", title: "Declare a new one", small: "the program that reads it", href: "#p-secret-add" } : null,
+    { icon: "info", title: "What a run gets", small: "and when it goes without", href: "#p-secret-help" },
+  ]) });
 }

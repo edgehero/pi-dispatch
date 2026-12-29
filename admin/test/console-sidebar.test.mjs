@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { errorPage } from "../src/console/error-pages.mjs";
 import { PAGES, countNeeds, loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { systemProblems } from "../src/console/panels/system.mjs";
+import { systemHeadline } from "../src/console/panels/system.mjs";
 import { healthOf, sideOf } from "../src/console/panels/overview.mjs";
 import { NAV_HEALTH_ID, NAV_HEALTH_UNREAD, NAV_PROJECTS_ID, NAV_PROJECTS_UNREAD, navHealthHtml, navPanels, navProjectsHtml, navSideOf } from "../src/console/shell.mjs";
 import { openTasksOf, shortBoardOf } from "../src/console/task-board.mjs";
@@ -61,7 +61,7 @@ test("the health dot is the number System lists, opens it, and shows only while 
   assert.ok(n >= 3, `the fleet has problems (${n})`);
   for (const role of ["operator", "viewer"]) {
     assert.equal(healthOf(s, view(role)).problems.length, n, `${role}: the rule reads no role`);
-    assert.match(textOf(systemProblems(view(role))), new RegExp(`^\\s*Needs a look\\s+${n}\\b`), `${role}: System says the same number`);
+    assert.match(textOf(systemHeadline(view(role))), new RegExp(` with ${n} problems\\b`), `${role}: System says the same number`);
   }
   assert.equal(String(navHealthHtml(sideOf(s, TASKS_NOW), "viewer")), `<a class="wf-health tone-attention" href="/system"><span class="dot"></span>${n} problems</a>`);
   const said = (problems, role = "operator") => textOf(navHealthHtml({ projects: [], problems }, role));

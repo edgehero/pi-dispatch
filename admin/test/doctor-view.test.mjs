@@ -65,7 +65,7 @@ test("stale is two of the host's own intervals; an interval of 0 or unknown is n
   assert.equal(doctorStale({ every: null, ageMs: 900 * H }), false);
 });
 
-// Issue #1361: a machine's checks, each with its fix, are on its own page; Fleet's card of it has the counts and its first problem.
+// Issue #1361: a machine's checks, each with its fix, are on its own page; Fleet's card of it is headed by its first problem.
 const onHost = (name, snap, role = "operator") => render((v) => hostDoctor({ ...v, query: { name } }), snap, role).replace(/\s+/g, " ");
 const said = (markup) => cardText(cardDocument(markup).source);
 
@@ -94,26 +94,33 @@ test("a machine's Doctor card: its age, counts and problems with fixes, failing 
   assert.doesNotMatch(viewer, /so it loads|valkey\.2|uid \d/, "a viewer reads that something fails, as on Fleet");
 });
 
-test("Fleet says each machine's counts, its first problem, one that never published, one it cannot read, and a result of a machine that has gone", () => {
+test("Fleet heads each machine with what doctor found: its first failing check, one that never published, one it cannot read, and a result of a machine that has gone", () => {
   const fresh = { staleMs: 2000, ttlAgeMs: 2000 };
-  const snap = snapshot(undefined, { hostBudgets: [{ name: "mini1", ...fresh }, { name: "quiet", ...fresh }, { name: "odd", ...fresh }] });
-  const cards = Object.fromEntries(render(fleetMachines, snap).split('<article class="mc">').slice(1).map((part) => [/name=([a-z0-9]+)"/.exec(part)[1], cardText(cardDocument(part).source)]));
-  assert.match(cards.mini1, /doctor: 1 failing, 1 warning, 40 passing/);
-  assert.match(cards.quiet, /doctor: no result/); assert.match(cards.quiet, /Doctor has not run/);
-  assert.match(cards.odd, /doctor: not readable/); assert.match(cards.odd, /Doctor's result cannot be read/);
-  assert.match(render(fleetMachines, snap), /Doctor results are kept for build3/);
-  const operator = render(fleetMachines, snap, "operator");
-  assert.match(operator, /fix &lt;path&gt; so it loads/, "an operator reads the first fix");
-  assert.doesNotMatch(render(fleetMachines, snap), /so it loads/, "a viewer reads that something fails");
+  const of = (doctor) => snapshot(doctor, { hostBudgets: [{ name: "mini1", ...fresh }, { name: "quiet", ...fresh }, { name: "odd", ...fresh }] });
+  const cards = (snap, role) => Object.fromEntries(render(fleetMachines, snap, role).split('<section class="wf-card mc">').slice(1).map((part) => [/name=([a-z0-9]+)"/.exec(part)[1], part]));
+  // Each machine alone, since the page has room for a card of each only where there are few.
+  const card = (name, role, hosts = ROWS) => cards(snapshot({ hosts, more: 0 }, { hostBudgets: [{ name, ...fresh }] }), role)[name];
+  assert.match(card("mini1"), /<span class="mc-s tone-failed">Doctor: 1 failing<\/span>/);
+  assert.match(card("quiet"), /<span class="mc-s tone-attention">Doctor has not run<\/span>/);
+  assert.match(card("odd"), /<span class="mc-s tone-attention">Doctor&#39;s result cannot be read<\/span>/);
+  assert.match(render(fleetMachines, of()), /Doctor results are kept for build3, which is not registered now/);
+  // Its counts and its fixes are one press away, on the machine's page; the check's words are an operator's.
+  const short = [{ ...ROWS[0], checks: [{ id: "triggers.file", level: "fail", label: "the triggers file does not load", fix: "fix <path> so it loads" }] }];
+  assert.match(card("mini1", "operator", short), /tone-failed">the triggers file does not load<\/span>.*href="\/fleet\/host\?name=mini1#p-who-doctor">How to fix it</s);
+  assert.match(card("mini1", "viewer", short), /Doctor: 1 failing/);
+  assert.doesNotMatch(card("mini1", "viewer", short), /does not load|How to fix it/, "a viewer reads that something fails");
   assert.match(render(fleetMachines, snapshot({ hosts: [], more: 3 })), /3 more doctor results are published and not read here/);
   for (const doctor of [{ unreachable: "timeout" }, null]) {
-    const out = render(fleetMachines, snapshot(doctor));
-    assert.match(out, /doctor: not read/); assert.doesNotMatch(out, /Doctor has not run/);
+    const out = render(fleetMachines, of(doctor));
+    assert.match(out, /The doctor results could not be read/);
+    assert.doesNotMatch(out, /Doctor has not run/);
   }
 });
 
 test("a doctor label that is hostile is escaped and its control bytes scrubbed, on both pages", () => {
-  for (const out of [onHost("mini1", snapshot()), render(fleetMachines, snapshot(), "operator")]) {
+  // Fleet heads a machine with a label that is short enough, so this one is.
+  const short = snapshot({ hosts: [{ ...ROWS[0], checks: [{ id: "triggers.file", level: "fail", label: HOSTILE, fix: "fix it" }] }], more: 0 });
+  for (const out of [onHost("mini1", snapshot()), onHost("mini1", short), render(fleetMachines, short, "operator")]) {
     assert.doesNotMatch(out, /<script>/);
     assert.match(out, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
     assert.doesNotMatch(out, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e]/);

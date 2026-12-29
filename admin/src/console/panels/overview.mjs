@@ -272,6 +272,7 @@ export const OVERVIEW_LINKS = Object.freeze({
   fleet: Object.freeze({ path: "/fleet" }),
   jobs: Object.freeze({ path: "/fleet/jobs" }),
   config: Object.freeze({ path: hrefOf("config") }),
+  "settings-defaults": Object.freeze({ path: hrefOf("settings-defaults") }),
 });
 
 /** A page's link: `name` in the caller's page table, else `fallback`'s (see the header); null for neither. */
@@ -285,7 +286,7 @@ export function hrefTo(view, name, query = null, fallback = null) {
 /** A run's page, for an id `/run?id=` takes (`RUN_ID_RE`); null for any other. */
 export const runHref = (view, jobId) => (typeof jobId === "string" && RUN_ID_RE.test(jobId) ? hrefTo(view, "run", { id: jobId }) : null);
 
-const failedJobsHref = (view) => `${hrefTo(view, "jobs", null, "jobs")}#p-wj-failed`;
+const failedJobsHref = (view) => `${hrefTo(view, "jobs", null, "jobs")}#p-wjc-fall`;
 
 // ---- small words ----------------------------------------------------------------------------------------------------------
 

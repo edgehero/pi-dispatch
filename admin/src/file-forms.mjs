@@ -702,7 +702,7 @@ const PLANNERS = {
     const next = rule === null ? undefined : rule;
     const guard = guardOf("watch rule", id, current, expectedDigest, next);
     if (guard) return guard;
-    // Issue #1359: a rule a dispatcher reads is not deleted from under it, refused in the WorkWatchLearn card's words before the
+    // Issue #1359: a rule a dispatcher reads is not deleted from under it, refused in the WorkWatchCalm card's words before the
     // loader's dry run would refuse the whole file in its own.
     if (next === undefined && current !== undefined) {
       const readers = plain(doc.dispatchers) ? Object.entries(doc.dispatchers).filter(([, d]) => Array.isArray(d?.inputs) && d.inputs.some((input) => input?.watchRule === id)).map(([name]) => name) : [];
@@ -855,7 +855,7 @@ const PLANNERS = {
     const next = source === null ? undefined : source;
     const guard = guardOf("watch source", id, current, expectedDigest, next);
     if (guard) return guard;
-    // Issue #1359: a source a rule still reads is not deleted from under it, refused in the WorkWatchLearn card's words before the
+    // Issue #1359: a source a rule still reads is not deleted from under it, refused in the WorkWatchCalm card's words before the
     // loader's dry run would refuse the whole file in its own.
     if (next === undefined && current !== undefined) {
       const readers = (Array.isArray(doc.triggers) ? doc.triggers : []).filter((t) => t?.on?.type === "watch" && t.on.source === id && typeof t.on.id === "string").map((t) => t.on.id);

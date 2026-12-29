@@ -4,10 +4,10 @@ Cards:
 - WorkAutomations: every automation in one list, the week's schedules, what can never take effect, the starters and a
   starter's own page (apply, upgrade, roll back, #1324) (AutomationScreen, TriggersScreen, TriggersViewer,
   StarterGallery, StarterApply).
-- WorkEventCheck: which automation a described event would start, what its task would meet now, and a whole triggers file
+- WorkEventCheck: taken over by WorkEventCheckCalm (#1711), which draws what its lines open from it. Which automation a described event would start, what its task would meet now, and a whole triggers file
   checked (TriggersScreen, #1325).
-- WorkFlowsMap: what starts which skill and what calls what, as a map and as a list (TopologyScreen).
-- WorkWatchLearn: the watch sources and rules, a finding, its issue and its board, and the dispatchers, in shadow and as
+- WorkFlowsMap: taken over by WorkFlowsMapCalm (#1711). What starts which skill and what calls what, as a map and as a list (TopologyScreen).
+- WorkWatchLearn: taken over by WorkWatchCalm (#1711). The watch sources and rules, a finding, its issue and its board, and the dispatchers, in shadow and as
   a workflow (WatchScreen, WatchBoard, the Dispatcher* cards).
 
 A page comes first, and it is calm (#1352): /automation answers what starts by itself, whether it is on, whether one needs

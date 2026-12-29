@@ -1,6 +1,6 @@
 System > Fleet > Locks, calm: who holds what, and who waits for it?
 
-**Planned (#1675).** Not built. It takes the place of WorkLocks once it is, on the same address, and that card goes.
+**Built (#1714, part of #1675).** It took the place of WorkLocks, on the same address.
 
 **How a person uses it.**
 - **A lock that waits for you** leads, with its question and how long pi still keeps the lock (#1567).
@@ -10,7 +10,7 @@ System > Fleet > Locks, calm: who holds what, and who waits for it?
 
 **Panels.** `p-wlc-asks`, `p-wlc-list`, `p-wlc-how`, `p-wlc-all`, `p-wlc-line`, `p-wlc-held`, `p-wlc-waits`, `p-wlc-set`, `p-wlc-states`.
 
-**The server provides.** What WorkLocks has today.
+**The server provides.** As before: the locks an automation names, who holds each and since when, who waits in what order, and until when a job that asks keeps its lock.
 
 **Why it works this way.** The order was a table on its own, under the list of locks.
 

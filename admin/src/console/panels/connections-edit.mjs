@@ -180,7 +180,7 @@ export function connectionsFolders(view) {
     const got = name === own ? view.data?.ownSettings ?? null : view.data?.machineAnswers?.[name]?.shown ?? null;
     const env = got === null || got.unread?.includes(ROOTS) ? null : got.env?.[ROOTS] ?? (got.set?.includes(ROOTS) ? "set" : "not set");
     const said = env === null || env.startsWith("unknown") ? html`<span class="muted">not read</span>` : env.startsWith("not set") ? html`<span class="muted">none</span>` : ["set", "present"].includes(env) ? "set, not shown" : html`${env.split(":").filter((p) => p !== "").map((p) => html`<span class="code">${p}</span><br>`)}`;
-    const change = may(view) ? link(`${hrefOf("config", { ...(name === own ? {} : { host: name }), change: ROOTS })}#p-wse2-change`, "Change") : null;
+    const change = may(view) ? link(`${hrefOf("settings-defaults", { ...(name === own ? {} : { host: name }), change: ROOTS })}#p-wdfc-xchange`, "Change") : null;
     return [html`<a class="link" href="${hrefOf("host", { name })}">${name}</a>`, said, ...(may(view) ? [change] : [])];
   });
   return wfCard({

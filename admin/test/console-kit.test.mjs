@@ -351,7 +351,7 @@ test("tbl: a row id, held to the kit's id rule, so a link can open the page at a
   const t = out(ui.tbl({ caption: "Audit log", heads: ["Seq", "Who"], rows: [{ cells: [41, "ops"], id: "seq-41" }, { cells: [40, "x"], mark: "failed", id: "line-2026-10-5" }, { cells: [39, "y"], id: null }] }));
   assert.ok(t.includes(`<tbody><tr id="seq-41"><td>41</td><td>ops</td></tr><tr id="line-2026-10-5" class="row--failed"><td>40</td><td>x</td></tr><tr><td>39</td><td>y</td></tr></tbody>`), t);
   // Reserved, family, malformed: each refused like any kit id; and a row option the kit does not know throws.
-  for (const id of ["main", "confirm-slot", "live-note", "held-note", "p-audit", "i-runs", "Seq-1", "a b", "", 7]) {
+  for (const id of ["main", "confirm-slot", "live-note", "held-note", "p-walc-xtable", "i-runs", "Seq-1", "a b", "", 7]) {
     assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], id }] }), RangeError, String(id));
   }
   assert.throws(() => ui.tbl({ label: "t", heads: ["a"], rows: [{ cells: ["x"], klass: "x" }] }), /unknown row option "klass"/);
@@ -758,8 +758,8 @@ const slotsOf = (s, name) => s.replace(/<span class="sls"(?: aria-label="slots")
 test("slots: the Status card's dots, running, held and free in that order, as a named image", () => {
   const status = onCard("Status", `<span class="sls"><i class="sl sl--run"></i><i class="sl sl--hold"></i><i class="sl"></i></span>`);
   assert.equal(out(ui.slots({ run: 1, hold: 1, free: 1 })), slotsOf(status, "1 running, 1 held, 1 free"), "by default the name says the three counts");
-  // A machine's dots, as WorkSystem draws them: named by the machine.
-  const host = onCard("WorkSystem", `<span class="sls" role="img" aria-label="mini1: 2 free"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
+  // A machine's dots, as WorkSystemCalm draws them: named by the machine.
+  const host = onCard("WorkSystemCalm", `<span class="sls" role="img" aria-label="mini1: 2 free"><i class="sl sl--run"></i><i class="sl sl--run"></i><i class="sl"></i><i class="sl"></i></span>`);
   assert.equal(out(ui.slots({ run: 2, free: 2, label: "mini1: 2 free" })), fromCard(host));
   assert.equal(out(ui.slots({ label: "no slots" })), `<span class="sls" role="img" aria-label="no slots"></span>`);
   // At most SLOTS_MAX dots, then the rest as a count; the held are kept first, then the running, then the free.

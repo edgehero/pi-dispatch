@@ -227,9 +227,9 @@ export function homeSuggest(view) {
   };
   if (s === null && list.length === 0) return unread === null ? html`` : wfCard({ title: W.suggestTitle, body: unread });
   const rest = s === null ? list.slice(1) : list;
-  const lines = rest.slice(0, HOME_SUGGESTIONS - 1).map((p) => ({ mark: "clock", title: p.title, href: `${hrefOf("dispatchers", { id: p.dispatcher })}#p-wwl-suggests` }));
+  const lines = rest.slice(0, HOME_SUGGESTIONS - 1).map((p) => ({ mark: "clock", title: p.title, href: `${hrefOf("watch")}#p-wwc-sug` }));
   const more = rest.length - lines.length;
-  return wfCard({ title: W.suggestTitle, body: html`<div class="ask1" data-slot-here>${s === null ? suggestionLead(view, list[0].dispatcher, list[0]) : asks()}</div>${ui.lineList(lines)}${more > 0 ? html`<a class="cl-more" href="${hrefOf("dispatchers")}">${count(more)} more</a>` : null}${unread}` });
+  return wfCard({ title: W.suggestTitle, body: html`<div class="ask1" data-slot-here>${s === null ? suggestionLead(view, list[0].dispatcher, list[0]) : asks()}</div>${ui.lineList(lines)}${more > 0 ? html`<a class="cl-more" href="${hrefOf("watch")}#p-wwc-sug">${count(more)} more</a>` : null}${unread}` });
 }
 
 /** How many pins Home draws; the rest are on All kept pages. */

@@ -112,15 +112,15 @@ test("an agent's /config/secrets draws the projection dispatch_secrets returns, 
   const healthy = await page({ snapshot: async () => ({ parked: [] }), parkedCount: async () => 0 }, async () => consoleSecretsFixture(NOW));
   assert.equal(healthy.data.secrets.agent, true);
   assert.deepEqual({ ...healthy.data.secrets, agent: undefined }, { ...modelSecrets(consoleSecretsFixture(NOW)), agent: undefined }, "the tool's own projection");
-  for (const never of ["Declarations and their state could not be read", "Secret declarations are unknown", "DB_URL", "API_TOKEN", "/srv/resolvers"]) assert.ok(!healthy.words.includes(never), never);
+  for (const never of ["Secret declarations are unknown", "DB_URL", "API_TOKEN", "/srv/resolvers"]) assert.ok(!healthy.words.includes(never), never);
   for (const said of ["default", "prod", "shop", SECRETS_AGENT_TEXT, "2 in the newest run"]) assert.ok(healthy.words.includes(said), said);
   // Over the files alone it says what it lacks, and still names what the files declare.
   const files = await page(noSnapshotFleet({ fileViews: () => secretFilesFixture() }), async (snapshot, f) => secretsView({ snapshot, files: f, env: SECRET_FILES_ENV, fs }));
-  assert.ok(files.words.includes("Run and host facts could not be read.") && files.words.includes("prod") && files.words.includes("not known: the runs could not be read"));
+  assert.ok(files.words.includes("What runs received and which hosts serve a profile are not known") && files.words.includes("prod") && files.words.includes("not known: the runs could not be read"));
   // A view that was not read at all is null in the agent's copy, and the page says so.
   const none = await page(noSnapshotFleet({ fileViews: () => { throw new Error("no files"); } }), async () => { throw new Error("no view"); });
   assert.equal(none.data.secrets, null);
-  assert.ok(none.words.includes("Declarations and their state could not be read."));
+  assert.ok(none.words.includes("Secret declarations are unknown"));
 });
 
 test("dispatch_secrets and dispatch_connections read the file views where the snapshot failed", async () => {

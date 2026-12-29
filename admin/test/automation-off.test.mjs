@@ -22,7 +22,7 @@ import { locksList } from "../src/console/panels/locks.mjs";
 import { modelsPools } from "../src/console/panels/models.mjs";
 import { runsFiltersModel } from "../src/console/panels/runs.mjs";
 import { sandboxFreshLine, wordsText } from "../src/loaded-words.mjs";
-import { listPanel, mapPanel, selectedPanel } from "../src/console/panels/automation-map.mjs";
+import { mapPanel } from "../src/console/panels/automation-map.mjs";
 import { planRunFork } from "../src/run-fork.mjs";
 import { createFileFormActions, fileFormValueDigest } from "../src/file-forms.mjs";
 import { createStarterActions } from "../src/starter-apply.mjs";
@@ -146,7 +146,7 @@ test("a skill, a roadmap and a dispatcher say that what starts, keeps or feeds t
   writeFileSync(path, JSON.stringify({ version: 21, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_SECRET" } }, triggers: [off(watch("disk")), watch("cpu")], dispatchers: { night: { purpose: "Decide each admitted event.", mode: "shadow", inputs: [{ watchRule: "disk" }, { watchRule: "cpu" }], decide, would: { investigate: "start triage" }, limits: { decisionsPerDay: 200, maxUsdPerDay: "0.50" } } } }));
   const { row } = await makeDispatchersService({ redis: null, triggersPath: path, now: () => NOW }).one("night", "viewer");
   assert.deepEqual([row.inputs, row.inputsOff], [["disk", "cpu"], ["disk"]]);
-  // Issue #1359: what it reads stands in its learning card (the WorkWatchLearn card's `p-wwl-learn`), a rule switched off said so.
+  // Issue #1359: what it reads stands in its learning card (the WorkWatchCalm card's `p-wwl-learn`), a rule switched off said so.
   assert.match(text(dispatcherLearn({ pages: PAGES, data: { dispatchers: { one: { row } } } })), /Reads the watch rules disk \(switched off: it admits no event until it is on again\) and cpu/);
 
   const keeper = (entry) => rowsOf([{ name: "Morning plan", ...entry }])[0];
@@ -326,7 +326,9 @@ test("a reply to a parked run is given in the console while the forge's comment 
 test("the map marks an automation that is off and says so, by its name", () => {
   const rows = rowsOf([{ name: "Nightly triage", ...off(label()) }, label()]);
   const graph = buildGraphModel({ triggers: { triggers: rows }, schedulers: [], folderSkills: [], injectedSkills: [], runs: [] });
-  const titles = [...String(mapPanel({ page: "automation-map", role: "operator", now: NOW, query: {}, data: { insights: { graph } } })).matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
+  const mapOf = (query) => String(mapPanel({ page: "automation-map", role: "operator", now: NOW, query, data: { insights: { graph } } }));
+  assert.equal((mapOf({}).match(/switched off/g) ?? []).length, 1, "its line says so");
+  const titles = [...mapOf({ view: "drawn" }).matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
   assert.deepEqual(titles.filter((s) => /, off\./.test(s)).map((s) => s.split(",")[0]), ["Nightly triage"], "the chip of the one that is off, by its name");
 });
 
@@ -335,16 +337,16 @@ test("the map draws whatever a person named an automation or chose as its phrase
   const rows = rowsOf([...names.map((name, i) => ({ name, on: { type: "label", any: [`pi:${i}`] }, run: { kind: "github", flow: "fix" } })), { on: { type: "comment", phrase: "@pi style=brief onload=x" }, run: { kind: "github", flow: "fix" } }, { name: "Deploy $& once", ...spent(), on: { ...spent().on, disarmed: { at: "2026-12-01T00:00:00.000Z", jobId: "gh-9" } } }]);
   const graph = buildGraphModel({ triggers: { triggers: rows }, schedulers: [], folderSkills: [], injectedSkills: [], runs: [] });
   const view = (query) => ({ page: "automation-map", role: "operator", now: NOW, query, data: { insights: { graph } } });
-  const map = String(mapPanel(view({})));
+  const map = String(mapPanel(view({ view: "drawn" })));
   const escaped = (name) => name.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("'", "&#39;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   // A rule's chip says what starts it, and its title its name; the list says each phrase whole.
   const titles = [...map.matchAll(/<title>([^<]*)<\/title>/g)].map((m) => m[1]);
   for (const name of [...names, "Deploy $& once"]) assert.ok(titles.some((t) => t.startsWith(escaped(name))), `${name}: ${titles.join(" | ")}`);
-  assert.ok(String(listPanel(view({ view: "list" }))).includes(escaped("@pi style=brief onload=x in a comment")));
+  assert.ok(String(mapPanel(view({ view: "list" }))).includes(escaped("@pi style=brief onload=x in a comment")));
   const spentAt = rows.findIndex((r) => r.name === "Deploy $& once");
-  const side = String(selectedPanel(view({ select: String(spentAt) })));
+  const side = String(mapPanel(view({ select: String(spentAt) })));
   assert.ok(side.includes('aria-label="Run that spent this one-shot">gh-9</a>'), side);
-  assert.ok(side.includes(`<h2>${escaped("Deploy $& once")}</h2>`));
+  assert.ok(side.includes(`<h4 class="wf-h4">${escaped("Deploy $& once")}<small>`));
   for (const drawn of [map, side]) assert.doesNotMatch(drawn, /<img/);
 });
 

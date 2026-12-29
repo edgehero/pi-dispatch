@@ -9,9 +9,11 @@
 import * as nodeFs from "node:fs";
 import { join } from "node:path";
 import { parseAllowlist } from "@edgehero/pi-dispatch/egress-allowlist";
+import { listProjectsOf } from "@edgehero/pi-dispatch/egress-lists";
 import { EGRESS_LIST_MAX, egressListed, egressNameProblem } from "@edgehero/pi-dispatch/egress-names";
 import { automationCertain, readRefusals, refusalSuggestions } from "@edgehero/pi-dispatch/egress-refusals";
 import { automationMark } from "@edgehero/pi-dispatch/trigger-identity";
+import { projectsOfTrigger } from "@edgehero/pi-dispatch/trigger-projects";
 import { fileFormValueDigest } from "./file-form-fields.mjs";
 
 export const REFUSED_KEEP_MS = 10_000;
@@ -117,12 +119,29 @@ export function everyoneListsOf({ dir, fs = nodeFs }) {
   return { allow: read("egress-allowlist.conf", null), block: read("egress-blocklist.conf", []) };
 }
 
-/** Every list there is, for an operator: everyone's, each project's and each automation's, `null` for the ones whose file was not read. */
+/**
+ * Whose lists the jobs of an automation are held to, `{ one, of: [{ id, allows }] }`, or null where the projects were not read. `one` where the entry
+ * names its repository or its folder: `of` is then what the worker itself holds each job to (`listProjectsOf`, which compares a repository
+ * without case). Else its jobs are of whatever repository an event comes from, and `of` is each project that may be (`projectsOfTrigger`), or none.
+ */
+function projectsHeldTo(entry, projects) {
+  if (projects === null) return null;
+  const run = entry?.run ?? {};
+  const job = run.kind === "local" ? { kind: "local", folder: run.folder } : ["cron", "after_merge"].includes(entry?.on?.type) && typeof run.repository === "string" ? { kind: run.kind, repo: run.repository } : null;
+  return job === null
+    ? { one: false, of: projectsOfTrigger(entry, projects).map((id) => ({ id, allows: true })) }
+    : { one: true, of: listProjectsOf(job, projects).map(({ project, allows }) => ({ id: project.id, allows })) };
+}
+
+/**
+ * Every list there is, for an operator: everyone's, each project's and each automation's, `null` for the ones whose file was not read. Of an automation
+ * also whose lists its jobs are held to (`projectsHeldTo`).
+ */
 export function listsOf({ everyone, projects, entries }) {
   const names = (list) => (Array.isArray(list) ? list.filter((name) => typeof name === "string") : []);
   return {
     everyone,
     projects: projects === null ? null : projects.map((p) => ({ id: p.id, allow: names(p.egress?.allow), block: names(p.egress?.block) })),
-    automations: entries === null ? null : entries.map((entry, index) => ({ index, type: entry?.on?.type ?? null, flow: typeof entry?.run?.flow === "string" ? entry.run.flow : null, pageDigest: fileFormValueDigest(entry), allow: names(entry?.run?.egress?.allow) })),
+    automations: entries === null ? null : entries.map((entry, index) => ({ index, heldTo: projectsHeldTo(entry, projects), type: entry?.on?.type ?? null, flow: typeof entry?.run?.flow === "string" ? entry.run.flow : null, pageDigest: fileFormValueDigest(entry), allow: names(entry?.run?.egress?.allow) })),
   };
 }

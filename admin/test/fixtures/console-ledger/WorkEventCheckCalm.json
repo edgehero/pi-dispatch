@@ -1,0 +1,685 @@
+{
+  "card": "WorkEventCheckCalm",
+  "pr": 1711,
+  "words": "2f9f092c8589f15f50a02ec97dad785f82a7d78bc5af2444b80276beff0a153a",
+  "elements": [
+    {
+      "el": "p-wecc-form",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckForm",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "If this happens",
+        "Nothing is sent and nothing starts."
+      ]
+    },
+    {
+      "el": "p-wecc-others",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/event-check.mjs#othersHtml",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "Why not the others",
+        "takes it first"
+      ]
+    },
+    {
+      "el": "p-wecc-then",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "Then this starts",
+        "It may run now"
+      ]
+    },
+    {
+      "el": "p-wecc-never",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckNever",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "Rule 8 never starts"
+      ]
+    },
+    {
+      "el": "p-wecc-rest",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckRest",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "The rest of it",
+        "Check a whole triggers file"
+      ]
+    },
+    {
+      "el": "p-wecc-formall",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-form",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckForm",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "data-check-field=\"comment\"",
+        "The labels it had before"
+      ],
+      "reason": "a field shows when the event has it"
+    },
+    {
+      "el": "p-wecc-meet",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "Every check",
+        "in its own order"
+      ],
+      "reason": "every check opens under the ones that count"
+    },
+    {
+      "el": "p-wecc-all",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-others",
+      "source": "admin/src/console/panels/event-check.mjs#othersHtml",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "4 more"
+      ],
+      "reason": "the rest stand behind how many"
+    },
+    {
+      "el": "p-wecc-file",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckRest",
+      "golden": [
+        "panels/event-check-file-refused.operator",
+        "panels/event-check-file-taken.viewer"
+      ],
+      "shows": [
+        "data-triggers-file-check"
+      ],
+      "reason": "the check of a whole file opens in place"
+    },
+    {
+      "el": "p-wecc-results",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-none.viewer"
+      ],
+      "shows": [
+        "Nothing starts"
+      ],
+      "reason": "the card lays the answers side by side; the page draws the one it has"
+    },
+    {
+      "el": "p-wecc-checks",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckRest",
+      "golden": [
+        "panels/event-check-match.operator",
+        "panels/event-check-match.viewer"
+      ],
+      "shows": [
+        "What a real one must also pass"
+      ],
+      "reason": "opens in place"
+    },
+    {
+      "el": "p-wecc-states",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-no-file.operator",
+        "panels/event-check-refused.viewer"
+      ],
+      "reason": "the card lays the states side by side; the page draws each in the panel it is of"
+    },
+    {
+      "el": "p-wecc-viewer",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckRest",
+      "golden": [
+        "panels/event-check-file-taken.viewer"
+      ],
+      "shows": [
+        "is an operator&#39;s to see"
+      ],
+      "reason": "what a viewer may not see is said at its place"
+    },
+    {
+      "el": "An event: the forge, the repository, what happens, who does it (taken as you say it), the labels and the number",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-form",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckForm",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "Forge",
+        "Repository",
+        "What happens",
+        "Who does it",
+        "With write access",
+        "Its number"
+      ]
+    },
+    {
+      "el": "A field another event needs shows when it applies, and the closed fold names each",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckRest",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "What other events ask for",
+        "the labels it had before, since those two send both"
+      ],
+      "reason": "the script shows a field when the event asks for it and leaves it out of what is sent when not"
+    },
+    {
+      "el": "Nothing is sent, queued, reserved or spent, and the text is never in an address or a log",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-form",
+      "source": "admin/src/console/panels/event-check.mjs#EVENT_CHECK_WORDS",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "Nothing is sent and nothing starts."
+      ]
+    },
+    {
+      "el": "Which automation would start: its name, its skill, and each check up to the first that says no",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "Fix billing issues, with the skill fix",
+        "Refused before it spends anything"
+      ]
+    },
+    {
+      "el": "The others each say why not",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-others",
+      "source": "admin/src/trigger-check.mjs#matchTriggerEvent",
+      "holds": "whyNotOf",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "a schedule starts it, not an event on a forge",
+        "starts on a comment with @pi, and this is a label",
+        "it is switched off"
+      ],
+      "reason": "in a few words of the rule's own (its label, its phrase, its forge); the receiver's sentence stays the long answer"
+    },
+    {
+      "el": "What it would meet now: seven groups in the order the worker asks, each closed with what it comes to in a word, and the one that stops the task open",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "When it may run",
+        "Slots",
+        "Models",
+        "Room on a machine",
+        "Who must agree",
+        "Money",
+        "class=\"wf-fold wf-meet__g\" open"
+      ]
+    },
+    {
+      "el": "What comes after the marked row is drawn as after it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "class=\"is-after\""
+      ]
+    },
+    {
+      "el": "Behind the ? of What it would meet now: each row is one thing the worker asks before it starts this task",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#EVENT_CHECK_WORDS",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "What the worker asks before it starts this task, in its own order."
+      ]
+    },
+    {
+      "el": "A row that could not be read says not known and why, and is never drawn as passed",
+      "kind": "readme",
+      "status": "real",
+      "panel": "p-wecc-then",
+      "source": "admin/src/applies-view.mjs#APPLIES_STATE_WORDS",
+      "holds": "Not known",
+      "reason": "#1325's reader says it in the row's words; the goldens' fixture reads every row"
+    },
+    {
+      "el": "Live",
+      "kind": "state",
+      "status": "real",
+      "source": "admin/src/console/shell.mjs#shellHtml",
+      "golden": [
+        "trigger-check.operator"
+      ],
+      "shows": [
+        " · not live"
+      ],
+      "reason": "the card's head draws the shell's Live pill; the page is drawn once and answers only when asked, nothing on it changing by itself, so its head says when it was drawn, not live, with Reload, as every page drawn once does"
+    },
+    {
+      "el": "The order: when it may run, slots, models, room on a machine, who must agree, where, and money",
+      "kind": "readme",
+      "status": "real",
+      "panel": "p-wecc-then",
+      "source": "admin/src/applies-view.mjs#APPLIES_GROUPS",
+      "holds": "Room on a machine",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "Who must agree",
+        "Where"
+      ]
+    },
+    {
+      "el": "Never takes effect: this deployment's one",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-never",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckNever",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "Rule 8 never starts: rule 7, Fix billing issues, is earlier and takes every issue labelled pi:fix-billing."
+      ]
+    },
+    {
+      "el": "Check a whole triggers file, folded at the foot of the page with no answer until a person asks, judged by the rules each service loads it by, and writing nothing",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "worker/src/triggers-cli.mjs#judgeDeploymentTriggers",
+      "holds": "inHand",
+      "golden": [
+        "panels/event-check-file-refused.operator"
+      ],
+      "shows": [
+        "Refused by 1 of the 3 services that read it",
+        "The receiver and the poller",
+        "Rule 10&#39;s cap, $9.00, is above this deployment&#39;s $8.00. With this file it would not start again."
+      ],
+      "reason": "by pi-dispatch triggers check's own judge, the text in hand and never written, against this deployment's settings"
+    },
+    {
+      "el": "The whole-file answer when every service takes it: its rules by kind, and that nothing was moved",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#fileAnswerHtml",
+      "golden": [
+        "panels/event-check-file-taken.viewer"
+      ],
+      "shows": [
+        "All 3 services take it",
+        "10 rules: 6 on a forge, 2 on a schedule and 2 switched off."
+      ]
+    },
+    {
+      "el": "A file that does not load is every reader's refusal",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#fileAnswerHtml",
+      "golden": [
+        "panels/event-check-file-invalid.viewer"
+      ],
+      "shows": [
+        "Refused by 3 of the 3 services that read it",
+        "Triggers file is not valid JSON"
+      ]
+    },
+    {
+      "el": "A real delivery must also pass: its signature, who did it, its repository, and that it is not the same one twice",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#DELIVERY_CHECKS",
+      "holds": "the same delivery, and the same task and skill within 10 minutes",
+      "golden": [
+        "trigger-check.operator"
+      ],
+      "shows": [
+        "that it comes from the forge",
+        "the same delivery, and the same task and skill within 10 minutes"
+      ]
+    },
+    {
+      "el": "Other answers: no rule",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#EVENT_CHECK_WORDS",
+      "golden": [
+        "panels/event-check-none.viewer"
+      ],
+      "shows": [
+        "Nothing starts",
+        "No automation takes this event."
+      ],
+      "reason": "New automation for this event is an operator's, and opens Add a trigger"
+    },
+    {
+      "el": "Other answers: a comment that borrows another rule's skill",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-comment.operator"
+      ],
+      "shows": [
+        "The comment names triage, the skill of Triage new api issues, so the task runs that."
+      ]
+    },
+    {
+      "el": "Other answers: a message to the task at work",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#EVENT_CHECK_WORDS",
+      "holds": "the comment goes to that attempt as a message instead",
+      "golden": [
+        "panels/event-check-comment.operator"
+      ],
+      "shows": [
+        "If a task is at work on this item, the comment goes to that attempt as a message instead, or starts one when it ends. It starts no second task."
+      ],
+      "reason": "the check asks no queue, so it says what happens where a task is at work, never that one is (the card names web#520)"
+    },
+    {
+      "el": "Other answers: an answer to a question",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#EVENT_CHECK_WORDS",
+      "holds": "If pi waits for an answer on this item, the comment is that answer",
+      "reason": "said for the receiver's parked routes, where pi waits there or may; the check asks no queue, so it never names the run (the card names api#131 and gh-2f6a); no golden draws a parked route"
+    },
+    {
+      "el": "Other answers: an earlier rule takes it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-others",
+      "source": "admin/src/trigger-check.mjs#matchTriggerEvent",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "rule 7 takes it first"
+      ],
+      "reason": "said on the later rule's row of The others"
+    },
+    {
+      "el": "Other answers: a local command listens too",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#EVENT_CHECK_WORDS",
+      "holds": "a command on a machine waits for the same event",
+      "reason": "no golden's fixture has a command listening on a machine"
+    },
+    {
+      "el": "Other answers: it would wait (a quiet window)",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-wait.operator"
+      ],
+      "shows": [
+        "It is quiet now",
+        "Quiet now, until"
+      ]
+    },
+    {
+      "el": "Other answers: the queue is paused",
+      "kind": "readme",
+      "status": "real",
+      "panel": "p-wecc-then",
+      "source": "admin/src/applies-view.mjs#APPLIES_ROWS",
+      "holds": "queue-pause",
+      "reason": "the queue's row of What it would meet now, from #1325's reader; no golden here draws a paused queue"
+    },
+    {
+      "el": "Other answers: an earlier rule always takes it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-never",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckNever",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "An earlier rule always takes it"
+      ]
+    },
+    {
+      "el": "Other answers: no open hour in the week",
+      "kind": "readme",
+      "status": "real",
+      "panel": "p-wecc-never",
+      "source": "worker/src/never-takes-effect.mjs#neverWords",
+      "holds": "No open hour in the week",
+      "reason": "a note of neverTakesEffect, drawn as every note is; the goldens' fixture has no pause windows that cover the week"
+    },
+    {
+      "el": "Other answers: it could not be checked",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-refused.viewer"
+      ],
+      "shows": [
+        "It could not be checked",
+        "No delivery was sent or queued, and nothing was spent."
+      ],
+      "reason": "the fixture's refusal is a repository with no owner; the card's is a comment over 4,096 characters, which the form's own bound keeps a person from typing"
+    },
+    {
+      "el": "Other answers: the triggers file does not load",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#resultHtml",
+      "golden": [
+        "panels/event-check-no-file.operator"
+      ],
+      "shows": [
+        "The triggers file does not load.",
+        "No automation can be judged until it does."
+      ]
+    },
+    {
+      "el": "Other answers: one that is switched off would take it",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-then",
+      "source": "admin/src/console/panels/event-check.mjs#EVENT_CHECK_WORDS",
+      "golden": [
+        "panels/event-check-off.operator"
+      ],
+      "shows": [
+        "would take it, and is switched off."
+      ]
+    },
+    {
+      "el": "Who sees what: a viewer has the whole page, and the links to change a limit open pages a viewer reads without their buttons",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#fileAnswerHtml",
+      "golden": [
+        "panels/event-check-file-folders.viewer"
+      ],
+      "shows": [
+        "is an operator&#39;s to see"
+      ]
+    },
+    {
+      "el": "A read-only console keeps both checks",
+      "kind": "readme",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckRest",
+      "golden": [
+        "panels/event-check-readonly.operator"
+      ],
+      "shows": [
+        "data-triggers-file-check"
+      ]
+    },
+    {
+      "el": "The page's head, and the section's views with Check an event current",
+      "kind": "readme",
+      "status": "new",
+      "source": "admin/src/console/panels/event-check.mjs#eventCheckHead",
+      "golden": [
+        "trigger-check.operator"
+      ],
+      "shows": [
+        "<h1>Check an event</h1>",
+        "aria-current=\"page\">Check an event</a>"
+      ],
+      "reason": "the views are today's Automation section with Check an event added; All, Map and Check an event alone is the list's (row 1) and the map's (#1359 row 12)"
+    },
+    {
+      "el": "The receiver's own filters over the triggers file, with no delivery (checkTriggerEvent)",
+      "kind": "provides",
+      "status": "real",
+      "panel": "p-wfmc-map",
+      "source": "admin/src/trigger-check.mjs#checkTriggerEvent",
+      "golden": [
+        "panels/automation-map-drawn.operator"
+      ],
+      "shows": [
+        "Fix billing issues"
+      ]
+    },
+    {
+      "el": "The whole-file check (checkTriggersText)",
+      "kind": "provides",
+      "status": "new",
+      "panel": "p-wecc-rest",
+      "source": "worker/src/triggers-cli.mjs#triggersNeverOf",
+      "golden": [
+        "panels/event-check-file-refused.operator"
+      ],
+      "shows": [
+        "This one never runs: An earlier rule always takes it."
+      ],
+      "reason": "checkTriggersText through pi-dispatch triggers check's judge (judgeDeploymentTriggers), with what never takes effect in the file as the command says it"
+    },
+    {
+      "el": "The limits, windows, roles and machines as the files and the fleet say them now; nothing is reserved",
+      "kind": "provides",
+      "status": "real",
+      "panel": "p-wecc-then",
+      "source": "admin/src/applies-view.mjs#makeAppliesReader",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "build3 has room for 4 GiB and 2 CPUs"
+      ]
+    },
+    {
+      "el": "Whether the default branch is protected is asked of the forge when a run starts: the console asks no forge",
+      "kind": "provides",
+      "status": "real",
+      "panel": "p-wecc-then",
+      "source": "admin/src/applies-view.mjs#APPLIES_STATE_WORDS",
+      "golden": [
+        "panels/event-check-match.operator"
+      ],
+      "shows": [
+        "asked of GitHub when a run starts: its default branch must be protected"
+      ]
+    },
+    {
+      "el": "Fixture: the thirteen rules, runs, money, findings, starters' changes and every id",
+      "kind": "sample",
+      "status": "illustrative",
+      "reason": "the card's sample data; the goldens draw nine of the Automations cards' rules through the receiver's filters, #1325's reader and pi-dispatch triggers check's judge over real files"
+    }
+  ]
+}

@@ -95,6 +95,11 @@ export function pauseStandsAs(pause, { answered = false, held = false, ended = f
 /** What is left of a wait, as the card says it: "12 minutes", "19h", "23h 34m". */
 const leftText = (ms) => (ms < 60_000 ? "less than a minute" : ms < 3_600_000 ? plural(Math.floor(ms / 60_000), "minute") : ageText(ms).replace(/ 0[mh]$/, ""));
 
+/** Whether the sandbox that waits for question `id` can be closed now, its question left open: the states whose line has Free it now. */
+export const pauseFreeable = (pause, { answered = false, held = false, ended = false } = {}) => pause !== null && pause !== undefined && !(answered && pause.state === "waking") && !["ending", "sent"].includes(pauseStandsAs(pause, { answered, held, ended })) && ["paused", "turn", "asleep", "lock"].includes(pause.state);
+/** Free it now, or Keep it, for the sandbox that waits for question `id`. */
+export const pauseAct = (pause, id, action, label, kind = ["sm"]) => ui.actForm({ action, hidden: [["questionId", id], ["generation", pause.generation, "int"]], label, kind });
+
 const line = (tag, tone, title, text, act = null) => html`<ul class="wq-lines"><li><span class="wq-pill tone-${tone}">${tag}</span><span><b>${title}</b><small>${text}</small></span>${act}</li></ul>`;
 
 /**
@@ -111,7 +116,7 @@ export function pauseLineHtml(pause, { id = null, now, several = false, you = tr
   const place = `pi keeps its place for ${Number.isSafeInteger(pause.until) ? leftText(pause.until - now) : "a while"}`;
   // Nothing moves its time any more. (One that holds something shared says its own.)
   const last = pause.keep === true || pause.state === "lock" ? "" : ` That is ${PAUSE_TOTAL_MAX_MS / 3_600_000} hours in all, the longest a sandbox may wait. After that ${you ? "your" : "an"} answer starts a new run.`;
-  const act = (action, label) => ui.actForm({ action, hidden: [["questionId", id], ["generation", pause.generation, "int"]], label, kind: ["sm"] });
+  const act = (action, label) => pauseAct(pause, id, action, label);
   const both = acts && id !== null ? html`<span data-slot-here>${pause.keep === true ? act("question-keep", PAUSE_WORDS.keep) : null}${act("question-free", PAUSE_WORDS.free)}</span>` : null;
   if (working || (answered && pause.state === "waking")) {
     if (pause.state !== "waking" && pause.state !== "woken") return null;

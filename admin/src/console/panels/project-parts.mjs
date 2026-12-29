@@ -47,7 +47,7 @@ const valueEnd = (value) => (value === null ? null : html`<small>${value}</small
 const sayLine = ({ mark = null, title, small = null, value = null, href = null, act = null, below = null }) => ({ mark, title, small, href, end: valueEnd(value), button: act === null && below === null ? null : html`${act}${below}` });
 export const says = (rows) => ui.lineList(rows.map(sayLine), { say: true });
 /** A line that opens what it is about under itself, in place of a page of its own: the same line, its arrow turned while it is open. */
-export const opensLine = (row, body, { open = false } = {}) => html`<li><details class="cl-o"${open ? html` open` : null}><summary>${row.mark ?? null}<span>${row.title}${row.small === undefined || row.small === null ? null : html`<small>${row.small}</small>`}</span>${valueEnd(row.value ?? null)}</summary>${body}</details></li>`;
+export const opensLine = (row, body, { open = false, id = null } = {}) => html`<li><details class="cl-o"${id === null ? null : html` id="${id}"`}${open ? html` open` : null}><summary>${row.mark ?? null}<span>${row.title}${row.small === undefined || row.small === null ? null : html`<small>${row.small}</small>`}</span>${valueEnd(row.value ?? null)}</summary>${body}</details></li>`;
 /**
  * What a card's own link at its top right opens, at the card's foot (the calm cards' "In full", "Every check", "All of it"): one control that
  * needs no script, and a page redrawn live keeps it as the reader left it.
