@@ -6,7 +6,7 @@ import { jobsHold, modelHeldOn } from "../src/console/held-by-jobs.mjs";
 import { credentialsForge, credentialsLog, credentialsRelay, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
 import { machineProblems } from "../src/console/panels/fleet.mjs";
 import { automationHold } from "../src/console/panels/automation-page.mjs";
-import { projectDefaults } from "../src/console/panels/project-settings.mjs";
+import { settingsMay } from "../src/console/panels/project-settings-home.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { CREDENTIAL_PAGE_GOLDENS, credentialsSnapshot, relayHosts } from "./helpers/credentials-goldens.mjs";
@@ -149,9 +149,9 @@ test("a machine's Settings say what its relay does and why a key stays in the jo
 });
 
 test("a project's Settings switch its relay, on unless it opted out", () => {
-  const draw = (optOut, role = "operator") => String(projectDefaults({ role, readOnly: false, now: NOW, query: { id: "web" }, data: { projectView: { state: "ready", id: "web", members: [], ...(optOut && { optOut }) }, snapshot: {} } }) ?? "");
+  const draw = (optOut, role = "operator") => String(settingsMay({ role, readOnly: false, now: NOW, query: { id: "web" }, data: { projectView: { state: "ready", id: "web", members: [], ...(optOut && { optOut }) }, snapshot: {} } }) ?? "");
   const on = draw(null);
-  assert.match(wordsOf(on), /The model relay a job holds a token of its own/);
+  assert.match(wordsOf(on), /The model relay a job holds no model key where its machine has the relay/);
   assert.doesNotMatch(on, /Comes with #1311/);
   if (!/project-model-relay/.test(on)) assert.fail(on.slice(0, 1500));
   assert.match(draw(["model-relay"]), /aria-label="The model relay[^"]*"/);

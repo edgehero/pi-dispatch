@@ -1,5 +1,5 @@
 /**
- * A project's Job size, the WorkProjectSettings card's `p-wps-size` (issue #1363): what a job of it is given, what is suggested,
+ * The size of a project's jobs, on its Settings' Money and size (issue #1363, the WorkProjectSettingsCalm card): what a job of it is given, what is suggested,
  * each run's peak memory of the last 30 days against both with a run killed for memory in red, the verdicts in the worker's own
  * words, and the one press that previews the suggested size. The numbers and the words are `project-view.mjs`'s; nothing here
  * works out a size.
@@ -8,6 +8,7 @@
  * confirmed. The same change as a call is a line to copy into the admin tools, which ask for their own Confirm; an operator whose
  * console takes changes reads it, as they alone could press it.
  */
+import { parseMemory } from "@edgehero/pi-dispatch/job-size";
 import { cpusText } from "@edgehero/pi-dispatch/size-suggest";
 import { flowSizesShown } from "../../trigger-size-shown.mjs";
 import { listed } from "../../words.mjs";
@@ -16,7 +17,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
 import { changesOffered, plural } from "./common.mjs";
-import { acts, card, gibText, memoryWords, note, projectOf, props, say, sizeText } from "./project-parts.mjs";
+import { gibText, memoryWords, note, props, say, sizeText } from "./project-parts.mjs";
 
 const DAY = 86_400_000;
 const n = (value) => (Number.isFinite(value) ? Math.round(value * 100) / 100 : 0);
@@ -141,9 +142,11 @@ function flowSizes(v, s, size) {
   return html`${all.slice(0, FLOWS_SHOWN)}${all.length <= FLOWS_SHOWN ? null : foldHtml(plural(all.length - FLOWS_SHOWN, alone.length === 0 ? "more flow" : "more line"), html`${all.slice(FLOWS_SHOWN)}`)}${unread}`;
 }
 
-export function projectSizing(v) {
-  const p = projectOf(v);
-  if (p === null) return null;
+/**
+ * What a job is given and what its runs suggest, for the money section (issue #1709): the props and verdicts behind a fold, and the notes
+ * that say what was not read, which stand in sight. The chart (`projectSizingChart`) and the press (`sizePress`) stand on the section itself.
+ */
+export function sizeInFull(v, p) {
   const { size, sizing: s } = p;
   const cpus = (centi) => (Number.isFinite(centi) ? cpusText(centi) : "CPUs not known");
   const known = size !== null && size !== undefined;
@@ -157,8 +160,16 @@ export function projectSizing(v) {
   // An agent's copy holds none of the worker's sentences, and `true` where one stood: a flag is no sentence to draw.
   const more = [memoryWords(s?.words?.memoryHeld), s?.words?.memoryFact, s?.words?.cpuFact, memoryWords(s?.words?.refusal), s?.words?.memoryCeiling].filter((words) => typeof words === "string" && words !== "");
   const action = changesOffered(v) ? s?.action ?? null : null;
-  return card({
-    title: "Job size", sub: "peak memory a run, last 30 days",
-    body: html`${props([["Given", given, from === null || !others ? from : `${from}, unless its automation sets its own`], ["Suggested", suggested]])}${projectSizingChart(p)}${s ? html`${verdict("Memory", s.memory, s.words?.memory)}${verdict("CPUs", s.cpu, s.words?.cpu)}${more.map((words) => note(words.charAt(0).toUpperCase() + words.slice(1)))}` : note("No size suggestion could be read.")}${flowSizes(v, s, size)}${p.sizingUnreadable ? note("The measurements or scoped limits could not be read completely.") : null}${p.sizingReadInPart === true ? note(notRead.length === 0 ? PROJECT_SIZING_PART : `${PROJECT_SIZING_PART} Not read: ${listed(notRead)}.`) : null}${note(action === null ? "Measured inside the jobs, so it advises." : action.row === null ? `Measured inside the jobs, so it advises. Adds a scoped-limits row for project:${p.id}.` : `Measured inside the jobs, so it advises. Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${action === null ? null : html`${acts(ui.actForm({ action: action.action, hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(action.limit), "json"]], label: "Preview this size", icon: "eye" }))}${foldHtml("The same change as a call", html`<div class="cmd"><code>${sizeCallText(action)}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>${note("For the admin tools, which ask for a Confirm of their own.")}`, { sub: `dispatch_${action.action.replace("-", "_")}` })}`}`,
-  });
+  return html`${props([["Given", given, from === null || !others ? from : `${from}, unless its automation sets its own`], ["Suggested", suggested]])}${s ? html`${verdict("Memory", s.memory, s.words?.memory)}${verdict("CPUs", s.cpu, s.words?.cpu)}${more.map((words) => note(words.charAt(0).toUpperCase() + words.slice(1)))}` : note("No size suggestion could be read.")}${flowSizes(v, s, size)}${p.sizingReadInPart === true ? note(notRead.length === 0 ? PROJECT_SIZING_PART : `${PROJECT_SIZING_PART} Not read: ${listed(notRead)}.`) : null}${note(action === null ? "Measured inside the jobs, so it advises." : action.row === null ? `Measured inside the jobs, so it advises. Adds a scoped-limits row for project:${p.id}.` : `Measured inside the jobs, so it advises. Applies to scoped-limits row ${action.row}, project:${p.id}.`)}${action === null ? null : foldHtml("The same change as a call", html`<div class="cmd"><code>${sizeCallText(action)}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>${note("For the admin tools, which ask for a Confirm of their own.")}`, { sub: `dispatch_${action.action.replace("-", "_")}` })}`;
+}
+
+/** The suggestion's memory in the console's units, or its own word where that is no size a job takes: the preview then says why. */
+const memoryOf = (text) => { try { return sizeText(parseMemory(text)); } catch { return String(text); } };
+/** The press that previews the suggested size, named by what it would set; null where nothing is suggested or this page takes no change. */
+export function sizePress(v, p, { icon = null } = {}) {
+  const action = changesOffered(v) ? p.sizing?.action ?? null : null;
+  if (action === null) return null;
+  const { limit } = action;
+  const words = [limit.memory === undefined ? null : memoryOf(limit.memory), limit.cpus === undefined ? null : plural(Number(limit.cpus), "CPU")].filter((word) => word !== null && word !== "unknown");
+  return ui.actForm({ action: action.action, hidden: [...(action.index === undefined ? [] : [["index", action.index, "int"]]), ["limit", JSON.stringify(limit), "json"]], label: words.length === 0 ? "Preview this size" : `Preview ${words.join(" and ")}`, icon });
 }

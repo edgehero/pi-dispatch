@@ -105,7 +105,6 @@ const agentOf = (view) => view?.role === "agent";
 const declaredOf = (view) => (Array.isArray(view?.data?.snapshot?.projects?.projects) ? view.data.snapshot.projects.projects.find((p) => p?.id === idOf(view)) ?? null : null);
 /** Which automations start work here, and which one keeps its roadmap (`projectStartsOf`): the load's, else read from the page's own snapshot. */
 const startsOf = (view) => (view?.data?.projectStarts !== undefined ? view.data.projectStarts : projectStartsOf(view?.data?.snapshot ?? null, idOf(view)));
-const settingsAt = (view, panel) => `${hrefOf("project", { id: idOf(view) })}#${panel}`;
 const link = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
 const goalLine = (icon, body) => html`<p class="wf-goal">${ui.icon(icon, { size: "sm" })}<span>${body}</span></p>`;
 const start = (href, label, icon = null) => html`<div class="tk__acts">${ui.btn({ href, kind: ["sm"], icon, label })}</div>`;
@@ -413,7 +412,7 @@ function repairHtml(view, r) {
 /** `p-wp-health`: each target against its bound, off ones first, and what a repair would have started. */
 export const overviewHealth = (view) => {
   const got = view.data?.healthByProject ?? null;
-  const at = settingsAt(view, "p-wps-health");
+  const at = hrefOf("project-health", { id: idOf(view) });
   if (got === null || got.state !== "read") return card({ title: "Health", body: line(W.healthUnread) });
   const p = got.projects[idOf(view)] ?? null;
   const targets = p?.targets ?? [];
@@ -461,7 +460,7 @@ function noteHtml(view, n, act) {
 export const overviewCouncil = (view) => {
   const id = idOf(view);
   const p = declaredOf(view);
-  const at = settingsAt(view, "p-wps-council");
+  const at = hrefOf("project-council", { id: idOf(view) });
   if (view.data?.snapshot === null || view.data?.snapshot === undefined || p === null) return card({ title: "Council", body: line(W.unread) });
   const c = p.council ?? null;
   if (c === null) return card({ title: "Council", body: html`${line(operatorOf(view) ? W.councilNone : W.councilNoneViewer)}${changesOffered(view) ? start(at, W.councilStart, "fleet") : null}` });

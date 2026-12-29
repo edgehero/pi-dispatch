@@ -87,7 +87,7 @@ made by hand and merged like that is not seen.
 **Outcomes** shows one project's week: how many product tasks finished, what each one cost, and what to change. A project's Overview says it in
 one sentence. Nothing is asked of a model, and no title is read: you say once what counts, and the rest is counting.
 
-**What a task was for** is a list of rules in the project's Settings, **What tasks were for**
+**What a task was for** is a list of rules in the project's Settings, **Kinds of work**
 ([`taskKinds`](projects.md#the-file)). A rule names a label, or the automation that did the first run on the task, and one of three kinds:
 
 | Kind | Meant for |

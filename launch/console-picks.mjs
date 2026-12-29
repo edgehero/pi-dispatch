@@ -44,7 +44,7 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-recovery", golden: "panels/run-recovering.operator", selector: "#p-recovery" },
 	{ name: "console-sandboxes", golden: "panels/sandbox-loaded-run.operator", height: 1250 },
 	{ name: "console-updates", golden: "panels/updates-newer-available.operator", height: 920 },
-	{ name: "console-project", golden: "panels/project-populated.operator", height: 1470 },
+	{ name: "console-project", golden: "panels/project-settings.operator", height: 1414 },
 ]);
 
 export const CONSOLE_PICKS = Object.freeze(LIGHT_PICKS.flatMap((pick) => [pick, Object.freeze({ ...pick, name: `${pick.name}-dark`, theme: "dark" })]));

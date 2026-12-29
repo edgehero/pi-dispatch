@@ -365,7 +365,7 @@ for _t in T["you"]:
 
 
 # What the council said of a request (#1240): its run, its tally, and each member's role, model, vote in each round, how
-# sure, whether it had enough context, cost and reason. WorkCouncil draws the whole run; a request in full (its task)
+# sure, whether it had enough context, cost and reason. WorkCouncilCalm draws the whole run; a request in full (its task)
 # folds the votes and reasons under Council. Home's row says only why it came to you.
 COUNCIL = {
     "api#131": dict(run="gh-c41e", tally="2 Per API key, 1 Per account", members=[
@@ -2131,12 +2131,19 @@ MAP_PAGES = [
     ("Roadmap", "/projects/:id/roadmap", [], "Projects &gt; a project &gt; Roadmap", "WorkRoadmapCalm"),
     ("Roadmap item", "/projects/:id/roadmap/:item", [], "Projects &gt; a project &gt; Roadmap &gt; an item", "WorkRoadmapItem"),
     ("Roadmap update", "/projects/:id/roadmap/update", [], "Projects &gt; a project &gt; Roadmap &gt; Last update", "WorkRoadmapRun"),
-    ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettings"),
+    ("Project", "/projects/:id/settings", ["/config/project"], "Projects &gt; a project &gt; Settings", "WorkProjectSettingsCalm"),
+    ("Council", "/projects/:id/settings/council", [], "Projects &gt; a project &gt; Settings &gt; Council", "WorkProjectCouncilCalm"),
+    ("Answers", "/projects/:id/settings/answers", [], "Projects &gt; a project &gt; Settings &gt; Answers", "WorkProjectSettingsCalm"),
+    ("Health targets", "/projects/:id/settings/health", [], "Projects &gt; a project &gt; Settings &gt; Health targets", "WorkProjectSettingsCalm"),
+    ("Money and size", "/projects/:id/settings/money", [], "Projects &gt; a project &gt; Settings &gt; Money and size", "WorkProjectSettingsCalm, WorkLogins"),
+    ("Kinds of work", "/projects/:id/settings/kinds", [], "Projects &gt; a project &gt; Settings &gt; Kinds of work", "WorkProjectSettingsCalm"),
+    ("Secrets and network", "/projects/:id/settings/secrets", [], "Projects &gt; a project &gt; Settings &gt; Secrets and network", "WorkProjectSettingsCalm"),
+    ("Repositories", "/projects/:id/settings/repositories", [], "Projects &gt; a project &gt; Settings &gt; Repositories", "WorkProjectSettingsCalm"),
     ("Skills", "/projects/:id/skills", [], "Projects &gt; a project &gt; Skills", "WorkSkills"),
     ("Knowledge", "/projects/:id/knowledge", [], "Projects &gt; a project &gt; Knowledge", "WorkKnowledge"),
     ("Progress", "/projects/:id/progress", [], "Projects &gt; a project &gt; Progress", "WorkProgress"),
     ("Views", "/projects/:id/views", [], "Projects &gt; a project &gt; Views", "WorkViews"),
-    ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncil"),
+    ("Council", "/projects/:id/council", [], "Projects &gt; a project &gt; Council", "WorkCouncilCalm"),
     ("Automations", "/automation", ["/automation/triggers", "/triggers"], "Automations &gt; All", "WorkAutomations"),
     ("Automation", "/automation/triggers/:index", ["/config/trigger"], "Automations &gt; an automation", "WorkAutomation"),
     ("Automation", "/automation/triggers/:index/tasks", [], "Automations &gt; an automation &gt; Tasks", "WorkAutomation"),

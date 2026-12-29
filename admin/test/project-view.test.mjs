@@ -7,7 +7,8 @@ import { readProjectView, projectHolds, projectWindowStart, projectSizeAction, p
 import { paidTables } from "../src/spend-data.mjs";
 import { planProjectEdit, planProjectDelete, planLimitEdit } from "../src/write-plans.mjs";
 import { readTriggers, writeProjects, envelopeRefusal } from "../src/read-model.mjs";
-import { projectMembers, projectDelete, projectBundle, projectRunsHere } from "../src/console/panels/project-settings.mjs";
+import { projectRunsHere } from "../src/console/panels/project-settings.mjs";
+import { projectRepositories, projectSecrets } from "../src/console/panels/project-sections.mjs";
 import { LOADED_SAMPLES } from "./helpers/loaded-samples.mjs";
 
 const NOW = Date.parse("2026-10-30T12:00:00Z");
@@ -174,9 +175,9 @@ test("a member with no runs this week still links its newest retained run from b
   assert.equal(got.members[0].count, 0);
   assert.equal(got.members[0].last.jobId, "gh-last-week");
   assert.equal(got.members[0].last.at, lastAt);
-  const markup = String(projectMembers({ role: "viewer", data: { projectView: got } }));
-  assert.match(markup, /<td class="num">0<\/td>/);
-  assert.match(markup, /href="\/run\?id=gh-last-week"/);
+  const markup = String(projectRepositories({ role: "viewer", data: { projectView: got } }));
+  assert.match(markup, /0 runs this week/);
+  assert.match(markup, /href="[^"]*gh-last-week"/);
   assert.match(markup, /datetime="2026-10-24T12:00:00.000Z"/);
   assert.doesNotMatch(markup, /no run in view/);
 });
@@ -340,9 +341,9 @@ test("hostile malformed triggers never enter project facts, HTML or the agent, a
     assert.equal(actual.bundleKnown, false);
     assert.equal(projectViewForAgent(actual).bundleKnown, false);
     const ctx = { role: "operator", readOnly: false, data: { projectView: actual } };
-    const markup = [projectMembers(ctx), projectDelete(ctx), projectBundle(ctx)].map(String).join("");
+    const markup = [projectRepositories(ctx), projectSecrets(ctx)].map(String).join("");
     assert.match(markup, /whether this project has a secret bundle is unknown/);
-    assert.doesNotMatch(markup, /No secret bundle names/);
+    assert.doesNotMatch(markup, /no secret bundle(?! is unknown)/);
     for (const projected of [JSON.stringify(actual), JSON.stringify(projectViewForAgent(actual)), markup, planProjectEdit({ params: { id: "billing", members: ["github:acme/new"] }, paths, env: {} }).refusal]) {
       for (const forbidden of [ref, value, root]) assert.ok(!projected.includes(forbidden), `no ${forbidden} from ${text}`);
     }
@@ -388,17 +389,17 @@ test("typed preflights name the actual bundle, scoped row or envelope floor with
     assert.match(actual.deleteRefusal, kind === "bundle" ? /secret bundle payments names it/ : kind === "limits" ? /scoped limits row 2 \(project:billing\)/ : /an envelope floor names it/);
     assert.doesNotMatch(actual.deleteRefusal, /rejected:|dispatch_|floorsUsd|Nothing was written|PRIVATE_REFERENCE|\/private\/|\/tmp\//);
     const ctx = { role: "operator", readOnly: false, data: { projectView: actual } };
-    const blocked = String(projectDelete(ctx));
+    const blocked = String(projectRepositories(ctx));
     assert.match(blocked, /class="wf-say tone-attention".*href="#i-attention".*Delete project billing/s);
     assert.match(blocked, /<button[^>]*disabled aria-disabled="true">Delete billing<\/button>/);
     assert.doesNotMatch(blocked, /data-action="project-delete"/);
-    assert.doesNotMatch(String(projectDelete({ ...ctx, readOnly: true })), /<button|aria-disabled/);
-    assert.equal(projectDelete({ ...ctx, role: "viewer" }), null);
+    assert.doesNotMatch(String(projectRepositories({ ...ctx, readOnly: true })), /<button|aria-disabled/);
+    assert.doesNotMatch(String(projectRepositories({ ...ctx, role: "viewer" })), /Delete/);
     if (kind === "bundle") {
       assert.equal(planProjectEdit({ params: { id: "billing", members: ["github:acme/other"] }, paths, env }).blocker.kind, "bundle");
       assert.match(actual.editRefusal, /secret bundle payments names billing/);
-      assert.doesNotMatch(String(projectMembers(ctx)), /name="members"/);
-      assert.match(String(projectMembers(ctx)), /class="wf-say tone-attention".*href="#i-attention".*Members cannot be edited/s);
+      assert.doesNotMatch(String(projectRepositories(ctx)), /name="members"/);
+      assert.match(String(projectRepositories(ctx)), /class="wf-say tone-attention".*href="#i-attention".*Members cannot be edited/s);
     }
   }
 });

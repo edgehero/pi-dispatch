@@ -1,5 +1,5 @@
 /**
- * What the panels of a project's Settings share (issue #1363, the WorkProjectSettings card): the card's frame, a line it says, a
+ * What the panels of a project's Settings share (issue #1709, the WorkProjectSettingsCalm card): the card's frame, a line it says, a
  * table, a button that opens its form, and the words of a size. A LEAF: it draws and reads nothing.
  */
 import { html } from "../html.mjs";
@@ -37,3 +37,19 @@ export const sizeText = (mib) => (Number.isFinite(mib) ? (mib >= 1024 && mib % 2
 export const gibText = (mib) => (Number.isFinite(mib) ? `${(mib / 1024).toFixed(1)} GiB` : "unknown");
 // The worker owns the evidence sentences. Convert only their memory-unit tokens, never a command or reason.
 export const memoryWords = (text) => (typeof text === "string" ? text.replace(/\b(\d+(?:\.\d+)?)(g|m)\b/g, (_all, value, unit) => gibText(Number(value) * (unit === "g" ? 1024 : 1))) : text);
+
+/**
+ * Lines that say what they are about (issue #1709, the calm cards' `says`): a mark or an icon, the name, a sentence under it and its value
+ * at the right, over the kit's own list. One with an `href` opens; one without says a fact alone and has no arrow. `act` is its one button, at
+ * the right end of the line, and `below` a part of it that opens under it.
+ */
+const valueEnd = (value) => (value === null ? null : html`<small>${value}</small>`);
+const sayLine = ({ mark = null, title, small = null, value = null, href = null, act = null, below = null }) => ({ mark, title, small, href, end: valueEnd(value), button: act === null && below === null ? null : html`${act}${below}` });
+export const says = (rows) => ui.lineList(rows.map(sayLine), { say: true });
+/** A line that opens what it is about under itself, in place of a page of its own: the same line, its arrow turned while it is open. */
+export const opensLine = (row, body, { open = false } = {}) => html`<li><details class="cl-o"${open ? html` open` : null}><summary>${row.mark ?? null}<span>${row.title}${row.small === undefined || row.small === null ? null : html`<small>${row.small}</small>`}</span>${valueEnd(row.value ?? null)}</summary>${body}</details></li>`;
+/**
+ * What a card's own link at its top right opens, at the card's foot (the calm cards' "In full", "Every check", "All of it"): one control that
+ * needs no script, and a page redrawn live keeps it as the reader left it.
+ */
+export const opensAtEnd = (id, label, body) => html`<details class="opn" id="${id}" data-live-fold><summary class="link">${label}</summary><div class="opn__b">${body}</div></details>`;

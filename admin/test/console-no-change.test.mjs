@@ -32,11 +32,13 @@ const TRIGGERS = { triggers: [
 ] };
 /** A run the first row started, so a project's page has a trigger to count. */
 const STARTED = { ...RUN, triggerIndex: 0, triggerType: "label" };
+/** The pages of a project's settings (issue #1709), each with the file its sentence names. Its answers change no file. */
+const PROJECT_PAGES = [["project-council", "id=web", "projects file"], ["project-council", "id=web&give=1", "projects file"], ["project-health", "id=web", "triggers file"], ["project-money", "id=web", "scoped-limits file"], ["project-kinds", "id=web", "projects file"], ["project-secrets", "id=web", "triggers file"], ["project-repositories", "id=web", "projects file"]];
 /**
  * The pages that offer a change to the files, each with the file its sentence names. An automation's switch is on each of its
  * tabs, its Overview here, and the forms that change its fields are on its Edit tab (issue #1359).
  */
-const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["network", "list=automation-0", "triggers file"], ["network", "list=project-web", "projects file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"], ["models-all", "", "triggers file"], ["model-pool", "name=strong", "triggers file"], ["model-pool", "new=1", "triggers file"], ["models-edit", "", "triggers file"]];
+const CHANGE_PAGES = [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["trigger-edit", "index=1", "triggers file"], ["trigger-history", "index=0", "triggers file"], ["trigger-history", "index=1", "triggers file"], ["network", "list=automation-0", "triggers file"], ["network", "list=project-web", "projects file"], ["trigger-add", "", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ...PROJECT_PAGES, ["models", "", "triggers file"], ["models-all", "", "triggers file"], ["model-pool", "name=strong", "triggers file"], ["model-pool", "new=1", "triggers file"], ["models-edit", "", "triggers file"]];
 /** What an operator is offered where every read answers: each page's change forms by their action, and the Add button. */
 /**
  * Its Edit tab (#1359 row 5, the WorkAutomationEdit card): its parts as one form (`trigger-environment-edit`), and the job image, the
@@ -49,9 +51,9 @@ const EDIT_FORMS = ["egress-allow", "trigger-environment-edit", "trigger-off", .
 const EDIT_FORMS_REVIEWED = [...EDIT_FORMS, "trigger-follow-up", "trigger-run-set", "trigger-run-set"].sort();
 /** Its History tab: Delete at its foot (the WorkAutomationHistory card), and its switch in the head. */
 const HISTORY_FORMS = ["automation-delete", "trigger-off"];
-const OFFERED = { "trigger?index=0": ["trigger-follow-up", "trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["council-settings", "health-set", "limit-add", "project-custom-views", "project-delete", "project-edit", "project-edit", "project-fix-drafts", "project-follow-ups", "project-merge-shadow", "project-model-relay", "project-task-kinds"], "models?": [], "models-all?": [], "model-pool?name=strong": [], "model-pool?new=1": ["model-pool-edit"], "models-edit?": ["model-role-edit"] };
+const OFFERED = { "trigger?index=0": ["trigger-follow-up", "trigger-off"], "trigger-edit?index=0": EDIT_FORMS_REVIEWED, "trigger-edit?index=1": EDIT_FORMS, "trigger-history?index=0": HISTORY_FORMS, "network?list=automation-0": ["egress-allow"], "network?list=project-web": ["egress-allow", "egress-block"], "trigger-history?index=1": HISTORY_FORMS, "trigger-add?": ["automation-add", "automation-add"], "automation?": ["trigger-off", "trigger-off", "trigger-off"], "project?id=web": ["project-custom-views", "project-fix-drafts", "project-follow-ups", "project-merge-shadow", "project-model-relay"], "project-council?id=web": [], "project-council?id=web&give=1": ["council-settings"], "project-health?id=web": ["health-set"], "project-money?id=web": ["limit-add"], "project-kinds?id=web": ["project-task-kinds"], "project-secrets?id=web": [], "project-repositories?id=web": ["project-delete", "project-edit", "project-edit"], "models?": [], "models-all?": [], "model-pool?name=strong": [], "model-pool?new=1": ["model-pool-edit"], "models-edit?": ["model-role-edit"] };
 /** How often a page says it offers no change: once where each form, or group of forms, would have been. */
-const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, network: 1, "trigger-add": 1, automation: 1, project: 2, models: 1, "models-all": 1, "models-edit": 1, "model-pool": 1 };
+const SAID = { trigger: 1, "trigger-edit": 1, "trigger-history": 1, network: 1, "trigger-add": 1, automation: 1, project: 1, "project-council": 1, "project-health": 1, "project-money": 1, "project-kinds": 1, "project-secrets": 1, "project-repositories": 1, models: 1, "models-all": 1, "models-edit": 1, "model-pool": 1 };
 const between = (words, from, to) => { const at = words.indexOf(from); const end = at < 0 ? -1 : words.indexOf(to, at); return at < 0 ? "" : words.slice(at, end < 0 ? at + 600 : end); };
 const actionsOf = (whole) => [...whole.matchAll(/data-action="([a-z-]+)"/g)].map((m) => m[1]).sort();
 const addButton = (whole) => /<a class="btn btn--primary" href="\/automation\/triggers\/new">/.test(whole);
@@ -177,18 +179,18 @@ test("a run mirror that did not answer makes a trigger's and a project's counts 
   assert.equal(after.data.snapshot.parkedUnreachable ?? null, null, "the fold is the one read before");
   assert.deepEqual([after.data.triggerDetail.historyIncomplete, after.data.triggerDetail.historyUnread], [true, true]);
   assert.match(after.words, /Last 24 hours Not known runs started/);
-  const project = await drawn("project", "id=web", on(MIRROR_ONLY()), "operator");
+  const project = await drawn("project-runs", "id=web", on(MIRROR_ONLY()), "operator");
   assert.equal(project.data.projectView.historyIncomplete, true);
-  // Issue #1363: the WorkProjectSettings card's table, its count under Runs, and its members each with where they are.
+  // Issue #1363: the WorkProjectSettingsCalm card's table, its count under Runs, and its members each with where they are.
   assert.match(project.words, /Trigger 1 label on github, fix at least 1 /);
-  assert.match(project.words, /acme\/web a repository on GitHub at least 1 /, "a member's count is a floor too");
+  assert.match((await drawn("project-repositories", "id=web", on(MIRROR_ONLY()), "operator")).words, /acme\/web on GitHub, last run .{1,20} at least 1 run this week/, "a member's count is a floor too");
   // A mirror that answered, and one that is off: the counts are themselves.
   for (const [name, state] of [["the mirror answered", { redis: mirroring([FAR]) }], ["the mirror is off", { redis: healthy(HOST) }]]) {
     const whole = await drawn("trigger-history", "index=0", on(state), "operator");
     assert.deepEqual([whole.data.triggerDetail.historyIncomplete, whole.data.triggerDetail.historyUnread], [false, false], name);
     assert.match(whole.words, /Last 24 hours 1 run started .*Paid \$0\.00/, name);
     assert.ok(!whole.words.includes(W.historyUnread) && !/Last 24 hours at least/.test(whole.words), name);
-    const page = await drawn("project", "id=web", on(state), "operator");
+    const page = await drawn("project-runs", "id=web", on(state), "operator");
     assert.match(page.words, /Trigger 1 label on github, fix 1 /, name);
     assert.ok(!/Trigger 1 .{0,80}at least/.test(page.words), name);
     const empty = await drawn("trigger-history", "index=1", on(state), "operator");
@@ -246,7 +248,7 @@ const DRAWN_UNREAD = new Map([
 ]);
 /** Every form and action control of a page: a form by its action, else by the attribute that names it. */
 const formsOf = (whole) => [...new Set([...[...whole.matchAll(/<form\b[^>]*>/g)].map(([tag]) => tag.match(/data-action="([^"]+)"/)?.[1] ?? tag.match(/\b(data-[a-z-]+)\b/)?.[1] ?? tag), ...[...whole.matchAll(/data-action="([a-z-]+)"/g)].map(([, action]) => action)])];
-const QUERIES = { run: "id=gh-1", host: "name=build3", "host-settings": "name=build3", "host-retire": "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web", "project-home": "id=web" };
+const QUERIES = { run: "id=gh-1", host: "name=build3", "host-settings": "name=build3", "host-retire": "name=build3", venue: "name=local", trigger: "index=0", "trigger-tasks": "index=0", "trigger-edit": "index=0", "trigger-merging": "index=0", "trigger-history": "index=0", project: "id=web", "project-home": "id=web", ...Object.fromEntries(PROJECT_PAGES.map(([page]) => [page, "id=web"])), "project-council": "id=web&give=1" };
 
 test("no page of the console draws a form that changes something over a deployment it could not read: every page of the page table, in every state", { timeout: 240_000 }, async () => {
   const found = new Map(), offered = new Set();
@@ -314,7 +316,7 @@ test("the sentence is true of its cause: a Valkey that did not answer, one that 
   // (The snapshot answers a quarter of a second on, whole; the page's deadline here is 40 ms.)
   const slow = on({ redis: healthy(HOST) });
   const late = (...args) => new Promise((resolve, reject) => { setTimeout(() => slow.fleet.snapshot(...args).then(resolve, reject), 250); });
-  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ["models", "", "triggers file"], ["models-all", "", "triggers file"], ["model-pool", "new=1", "triggers file"], ["models-edit", "", "triggers file"]]) {
+  for (const [page, qs, file] of [["trigger", "index=0", "triggers file"], ["trigger-edit", "index=0", "triggers file"], ["automation", "", "triggers file"], ["project", "id=web", "projects file"], ...PROJECT_PAGES, ["models", "", "triggers file"], ["models-all", "", "triggers file"], ["model-pool", "new=1", "triggers file"], ["models-edit", "", "triggers file"]]) {
     const query = parsePageQuery(page, new URLSearchParams(qs)).query;
     const data = await loadPageData(page, query, { ...slow, fleet: { ...slow.fleet, snapshot: late, fileViews: slow.fleet.fileViews }, deadline: { ms: 40 } }, { role: "operator" });
     assert.deepEqual([data.snapshot, data.readFailed, data.snapshotFailure, deploymentUnreadWhy({ data })], [null, true, { kind: "late" }, "late"], page);
