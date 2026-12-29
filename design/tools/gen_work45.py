@@ -1,0 +1,75 @@
+"""How full each plan is, as a part (#1746), 29 Dec: for Claude, ChatGPT, Google AI Ultra and an OpenRouter key.
+
+The owner, with a line of Models: will the plans show accurately, and also for OpenAI and Google? Only Anthropic's number is read today.
+Google gives one since December. OpenAI gives an app none, and asks it to open its own page. So this card draws what each says, what
+pi-dispatch knows by itself, and what stands there when a number is old, missing or not given."""
+from gen_work44 import *
+
+PLN46 = "**Planned (#1746).** Not built. Today a Claude plan has its two bars, and ChatGPT and Google AI Ultra say that they report no use."
+
+
+def share_(was, now):
+    return f'<b class="plu-s">{now}</b><small class="wt-n">you gave it {was}</small>'
+
+
+def plan_page():
+    each = wcard("How full each plan is", plans_(True), id_="p-wplu-each", sub="as each provider says it", end=btn("Read again", "ghost", "rerun"))
+    chat = wcard("ChatGPT, opened", '<p class="pg-say">OpenAI gives apps no number, so there is no bar</p>' + plain([
+        ("runs", "pi-dispatch did 53 runs on it in 7 days", "9 of them today"), ("done", "Last worked at 15:38", "A run of Fix api issues"),
+        ("clock", "Last full on 3 Dec, 14:02", "For 2 hours. OpenAI refused a run, and that is how pi-dispatch knows"), ("info", "What you use in ChatGPT yourself", "It counts for the plan too, and pi-dispatch can&#39;t see it")]) +
+        '<h3 class="wf-h3">Keep some of it for yourself</h3><p class="ask1__t">In ChatGPT you can set how much of your week pi-dispatch may take, from 10% to 100%. When that is used up, its runs wait as if the plan were full. OpenAI does not say which of the two it was.</p>' +
+        acts(btn("Open Usage in ChatGPT", "primary", "globe")), id_="p-wplu-chat")
+    goog = wcard("Google AI Ultra, opened", limit_("Month", "resets 1 Jan", GOOGLE_MONTH) + '<h3 class="wf-h3">By model</h3>' + limit_("gemini-4-neon", "", 31) + limit_("gemini-3.5-flash-lite", "", 13) +
+                 plain([("plug", "Sign in again on Mon 14 Dec", "Google asks for it every week"), ("flag", "Until 9 January", "Google calls this a trial, and has not said that it goes on")]) + acts(btn("See what uses it", ""), btn("Sign in again", "ghost", "plug")), id_="p-wplu-google")
+    cell = lambda a, b: f'{a}<small class="wt-n">{b}</small>'
+    rows = [[cell("claude-sonnet-5-5", "Claude Max"), share_("43%", "left out"), cell("Sign in again", "Claude Max is signed out"), cell("48", "")],
+            [cell("gpt-6.2-sol", "ChatGPT Pro"), share_("29%", "50%"), cell("Worked 4 minutes ago", "OpenAI gives no number"), cell("18 or more", "2 today")],
+            [cell("gemini-4-neon", "Google AI Ultra"), share_("14%", "25%"), cell("Worked at 14:10", "44% of its month"), cell("15", "3 today")],
+            [cell("qwen3-coder", "OpenRouter key"), share_("14%", "25%"), cell("Worked at 13:55", "$31.60 of $50 left"), cell("14", "2 today")]]
+    model = wcard("Each model of a pool", plain_wt([("Model", 0), ("Draws now", 0), ("Can it run?", 0), ("Runs in 7 days", 0)], rows) +
+                  '<p class="ask1__t"><b>18 or more</b> stands where a machine has not sent all of its runs yet.</p>', id_="p-wplu-model", sub="Fix api issues")
+    where = wcard("Where only one line fits", plain([("clock", "A task that waits for Claude", "Waits for Claude, work: its 5 hours are full until 17:10"), ("clock", "A task that waits for ChatGPT", "ChatGPT was full at 14:02, and did not say until when. The next try is at 20:02"),
+                                                     ("bolt", "An automation", "Runs on ChatGPT Pro, last worked at 15:38"), ("home", "Home and System", "A plan stands there from 80% used, or when it is full or signed out")]), id_="p-wplu-where")
+    states = wcard("In every state", tile_row(
+        state_tile(None, "The number is old", "After 5 minutes the bar is grey, beside the time it was read. Opening the page asks for a new one.", btn("Read again", "", "rerun")),
+        state_tile("fix", "It could not be read", "The last number stays, grey, also when its machine is off. New runs on Claude wait, and it is tried again by itself.", btn("Try again", "")),
+        state_tile(None, "Never read", "A new login says not read yet. It never says 0%.", ""),
+        state_tile("fix", "ChatGPT is full", "Its line says since when, and until when if OpenAI said so. If it did not, one run tries it again after 6 hours.", btn("Open Usage in ChatGPT", "")),
+        state_tile("fix", "The limit of one family is full", "Its bar is red, by the name that Anthropic gives it. The whole login waits, and the page says so.", ""),
+        state_tile(None, "A limit nobody here knows", "It stands under the provider&#39;s own name, with its bar.", ""),
+        state_tile(None, "Google sends an empty answer", "It says not known, with the time. The bar goes.", btn("Read again", "", "rerun")),
+        state_tile("fix", "A provider stops on a day", "Two weeks before, Needs a look says so, with the pools and automations on it. What has no other model waits.", btn("See what uses it", "")),
+        state_tile("fix", "Signed out", "The last number stays, grey, with its time.", btn("Sign in", "", "plug")),
+        state_tile(None, "A model that never ran", "It says not tried yet, and never that it can&#39;t run.", btn("Try it, one small paid call", "")),
+        state_tile(None, "It started again since", "An old number says nothing after its reset. The bar goes, and it says not known since 17:10.", btn("Read again", "", "rerun")),
+        state_tile(None, "As a viewer", "Each bar with its time. No button, and not whose account it is.", "")), id_="p-wplu-states")
+    body = cols2_(each + goog, chat + where) + model + states
+    return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'
+
+
+CSS45 = """
+.plu-s { display: block; } .plu > li .btn { margin-top: 8px; }
+"""
+CARDS45 = [("WorkPlanUse", 2600, 1200, "How full each plan is: the number its provider gave with its time, and words for ChatGPT, which gives none", "How full each plan is", plan_page)]
+README45 = {
+    "WorkPlanUse": rd("How full each plan is: can work go on on this plan, and how do I know?",
+                      "- **A bar is a number that the provider gave.** pi-dispatch works out none itself, and its own runs are never drawn as a part of a plan.\n"
+                      "- **When it was read** stands beside each plan. A number of more than 5 minutes ago is grey. Opening the page asks for a new one, at most once in 5 minutes for a login, and that costs nothing.\n"
+                      "- **Claude** has 5 hours and a week, and a limit for one family of models where the plan has one. That one stands there by the name Anthropic gives it.\n"
+                      "- **Google AI Ultra** has its month, with the day it starts again as Google says it, and the part of each model.\n"
+                      "- **ChatGPT** has no bar. OpenAI gives apps no number, and asks them to open Usage in ChatGPT. So the line says that, with what ran on it from here, when it last worked and when it was last full. It never says has room.\n"
+                      "- **A full ChatGPT** can be the plan, or the part of it that you gave pi-dispatch in ChatGPT. OpenAI does not say which, and neither does the page.\n"
+                      "- **An OpenRouter key** is in dollars, and stands apart from what was paid and from the plans. They are never one sum.\n"
+                      "- **Each model of a pool** says what it draws now, with the share you gave it under that. Can it run? is answered by its last run that worked, which costs nothing. The paid check is only for a model that never ran.\n"
+                      "- **A provider that stops on a day**, as Google's trial does on 9 January, is in Needs a look two weeks before, with what uses it.",
+                      ["p-wplu-each", "p-wplu-chat", "p-wplu-google", "p-wplu-where", "p-wplu-model", "p-wplu-states"],
+                      "Claude's read (`auth usage`, issue #1340) with its limits for one family of models, which the page leaves out today. New are Google's read, the last run that worked for each model, and when a plan was last full.",
+                      "WorkLoginsCalm, WorkConnectionsCalm, WorkPools and WorkSpendCalm draw their plans with these functions (`planuse.py`), so they can't disagree. The owner, 29 Dec, with a line of Models: look if the plans will show accurately, and also for OpenAI and Google.\n\n" + BOUND, PLN46),
+}
+
+if __name__ == "__main__":
+    for name, h, w, subtitle, title, page in CARDS45:
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), CSS_ALL40 + PLN_CSS + PLU_CSS + CSS45)
+    for name, text in README45.items():
+        readme(name, text)
+    print("work first, how full each plan is, written")

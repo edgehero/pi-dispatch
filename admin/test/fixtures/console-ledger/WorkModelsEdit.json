@@ -1,7 +1,7 @@
 {
   "card": "WorkModelsEdit",
   "pr": 1361,
-  "words": "91a4be7e34f788c4498963cdcc9e168fadba3a930a7c02c724f678cf3f5394ec",
+  "words": "d7f2370dc9d1d73b7f7186bf36ccef367bf54d567429cea9a34890a191677605",
   "elements": [
     {"el":"p-wme-role","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditRole","golden":["panels/models-edit-populated.operator","panels/models-edit-populated.viewer"],"shows":"Change a role"},
     {"el":"p-wme-pools","kind":"panel","status":"new","source":"admin/src/console/panels/models-edit.mjs#modelsEditPools","golden":["panels/models-edit-populated.operator","panels/models-edit-populated.viewer"],"shows":"Can it run"},

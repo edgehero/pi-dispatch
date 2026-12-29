@@ -33,7 +33,7 @@ RANGE = lambda: f'<div class="flt">{seg_(["24 hours", "7 days", "Month to date",
 def spend_calm():
     days = wcard("Paid", '<p class="sp-n"><span><b>$15.04</b> today</span><span><b>$66.64</b> in 7 days</span><span><b>24</b> merged</span></p><p class="rn-p sp-up"><b>$12.10 more</b> than the 7 days before. <a class="link" href="#">Fix billing issues</a> made $9.40 of it.</p>' + day_bars(), id_="p-wspc-days", end='<a class="link" href="#">In numbers</a>')
     lim = wcard("Limits", meterrow("Today", "everything", 15.04 / 25, "$15.04", "$25.00", hold=None) + meterrow("This week", "since Monday", 42.04 / 120, "$42.04", "$120.00", hold=None) + meterrow("This month", "everything", 205.10 / 500, "$205.10", "$500.00", hold=None) + meterrow("api, a week", "its own", 18.20 / 40, "$18.20", "$40.00", hold=None), id_="p-wspc-limits", end='<a class="link" href="#">Change them</a>')
-    plans = wcard("On plans", '<p class="rn-p"><b>148</b> of 214 runs, $188.40 at list price. Nothing of it is paid.</p>' + meterrow("Claude Max", "5 hours", .38, "38%", "100%", hold=None) + meterrow("Claude Max", "week", .61, "61%", "100%", hold=None) + meterrow("Google", "month", .44, "44%", "100%", hold=None) + meterrow("Included credit", "came with Claude Max", .381, "$38.10", "$100", hold=None), id_="p-wspc-plans", end='<a class="link" href="#">Models</a>')
+    plans = wcard("On plans", '<p class="rn-p"><b>148</b> of 214 runs, $188.40 at list price. Nothing of it is paid.</p>' + plans_(wide=True, credit=True), id_="p-wspc-plans", end='<a class="link" href="#">Models</a>')
     most = wcard("Where it went", bars([(ptag("web"), 24.10 / 24.10, "$24", "31 merged, $1.12 each", ""), (ptag("billing"), 21.40 / 24.10, "$21", "9 merged, $2.05 each", ""), (ptag("api"), 18.20 / 24.10, "$18", "23 merged, $1.40 each", ""), (ptag("docs"), 2.19 / 24.10, "$2", "6 merged, $0.48 each", ""), (ptag("ops"), .75 / 24.10, "$1", "", "")], " bz--p", "Paid in 7 days, by project"), id_="p-wspc-where", sub="7 days, merged in 30", end='<a class="link" href="#">Breakdown</a>')
     if_ = wcard("What if", '<p class="pg-say">On kimi-k2 the same 30 runs would have cost about $7.90, not $10.80.</p>' + acts(btn("Try another model", "", "chain")), id_="p-wspc-if", end='<a class="link" href="#">How it is worked out</a>')
     rest = ways("p-wspc-rest", [("spend", "Job sizes", "the largest was $1.62"), ("info", "How these add up", "paid, and held"), ("layers", "For your dashboards", "JSON and Prometheus"), ("rerun", "Check the counters", "after a restore")])
@@ -45,7 +45,7 @@ def spend_calm():
         state_tile(None, "A project is picked", "Every number is that project&#39;s, and its own limits come first.", ""),
         state_tile(None, "As a viewer", "Every number, and no button.", "")), id_="p-wspc-states")
     D = "WorkSpendDetail"
-    return calm("Spend", "Spend", "", RANGE() + f'<div class="nt"><div class="nt-l">{days}{most}</div><div class="nt-l">{lim}{plans}{if_}</div></div>' + rest, crumbs=("System",), tabs=views(SPEND_TABS, "Spend", "Spend views"),
+    return calm("Spend", "Spend", "", RANGE() + f'<div class="nt"><div class="nt-l">{days}{most}</div><div class="nt-l">{lim}{if_}</div></div>' + plans + rest, crumbs=("System",), tabs=views(SPEND_TABS, "Spend", "Spend views"),
                 below=states + below(D, "p-", [("caps", "caps", "Every limit"), ("wsd-restore", "restore"), ("wsp-days", "each", "Each day in numbers"), ("wsp-today", "today", "How these add up"), ("sizes", "sizes"), ("whatif", "whatif", "What if, for any model"), ("plan", "planrows"), ("byflow", "skill"), ("bymodel", "model")], "p-wspc-") + part("WorkSpend", "p-wsp-export", "p-wspc-export"))
 
 
@@ -178,7 +178,7 @@ CARDS35 = [("WorkSpendCalm", 5600, 1440, "Spend, calm: what was paid each day, t
            ("WorkHostRetireCalm", 3600, 1440, "Rename or retire a machine, calm: what holds it, and what happens", "Rename or retire a machine, calm", retire_calm)]
 GUIDES35 = lambda: {
     'WorkSpendCalm': rd('System > Spend, calm: what does pi cost, and is it inside my limits?',
-       '- **More or less than before (#1724)** is one sentence under the numbers, with the automation that made most of the difference. Paid dollars only.\n- **Paid** leads: today, the last 7 days and what merged for it. A bar for each day against the limit of a day, and under it how many merged. A run on a plan is in no bar.\n- **Limits**: a bar for each, today, this week, this month and the ones of a project. Change them opens the form.\n- **On plans**: the runs, what they would have cost at list price, and each plan in its own unit. It is never added to what was paid (#1457).\n- **Where it went**: a bar for each project, with what merged for it and the price of each.\n- **What if** says in one sentence what the same runs would have cost on another model.\n- **The rest of it**: job sizes, how the numbers add up, the addresses for your own dashboards (#1312), and the counters after a restore.\n- **Its other states** stand under the page on this card, never on it.',
+       '- **More or less than before (#1724)** is one sentence under the numbers, with the automation that made most of the difference. Paid dollars only.\n- **Paid** leads: today, the last 7 days and what merged for it. A bar for each day against the limit of a day, and under it how many merged. A run on a plan is in no bar.\n- **Limits**: a bar for each, today, this week, this month and the ones of a project. Change them opens the form.\n- **On plans**: the runs, what they would have cost at list price, and each plan in its own unit, as WorkPlanUse draws it (#1746): the number its provider gave with the time it was read, and words for ChatGPT, which gives none. It is never added to what was paid (#1457).\n- **Where it went**: a bar for each project, with what merged for it and the price of each.\n- **What if** says in one sentence what the same runs would have cost on another model.\n- **The rest of it**: job sizes, how the numbers add up, the addresses for your own dashboards (#1312), and the counters after a restore.\n- **Its other states** stand under the page on this card, never on it.',
        panels_of('WorkSpendCalm'), 'What WorkSpend and WorkSpendDetail have today.',
        'The page had its numbers twice: four in tiles, and again in ten panels below the first screen.' + '\n\n' + BOUND, PCD('WorkSpend')),
     'WorkSpendBreakdownCalm': rd('System > Spend > Breakdown, calm: what did the money go to?',
@@ -213,7 +213,7 @@ GUIDES35 = lambda: {
 
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS35:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35 + (UP_CSS if name in ("WorkSpendCalm", "WorkSpendBreakdownCalm") else ""))
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), ALL_CSS + CSS33 + CSS34 + CSS35 + (PLU_CSS if name == "WorkSpendCalm" else "") + (UP_CSS if name in ("WorkSpendCalm", "WorkSpendBreakdownCalm") else ""))
     for name, text in GUIDES35().items():
         readme(name, text)
     print("work first, the last pages, calm, written")

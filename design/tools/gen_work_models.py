@@ -28,7 +28,7 @@ def models_page():
     def pool_rows(pool, shares_now):
         total = sum(w for *_, w in POOLS[pool])
         now = {"claude": say_cell("fix", "needs signing in again: left out of new draws"), "chatgpt": "can run; reports no window",
-               "ultra": "can run; 44% of its month", "or": "can run; $31.60 of $50.00 left this month"}
+               "ultra": "can run; reports no window", "or": "can run; $31.60 of $50.00 left this month"}
         draws = {"strong": [48, 31, 15, 14], "light": [61, 22, 25, 60]}[pool]
         return [[code(m), PLANS[pl][0], f"{round(100 * w / total)}%", shares_now[k], now[pl], str(draws[k])] for k, (m, pl, w) in enumerate(POOLS[pool])]
     cols = [("Model", 0), ("On", 0), ("Share", 1), ("Share now", 1), ("Now", 0), ("Draws, 7 days", 1)]
@@ -68,7 +68,7 @@ def models_page():
 
     pl = lambda m, name, conn, line: f'<li>{mark(m)}<span><b>{name}</b> {code(conn) if conn else ""}<small>{line}</small></span></li>'
     plans = wcard("Plans and the key", '<ul class="wf-next">' + pl("fix", "Claude Max", "claude-team", "Needs signing in again. Read 15:20: 5 hours 38%, resets 17:10; 7 days 61%, resets Mon 00:00") +
-                  pl(None, "ChatGPT Pro", "chatgpt-main", "Reports no use: a limit shows when one is met. None now") + pl(None, "Google AI Ultra", "ultra-main", "44% of its month, resets 1 Jan") +
+                  pl(None, "ChatGPT Pro", "chatgpt-main", "No limit is met now; its provider reports no use") + pl(None, "Google AI Ultra", "ultra-main", "No limit is met now; its provider reports no use") +
                   pl(None, "OpenRouter key", "", "$31.60 of $50.00 left, resets 1 Jan. Read 15:30 without a call") + "</ul>" +
                   note("Each in its own unit: a plan&#39;s window, the key&#39;s dollars. They are never added up."),
                   id_="p-wm2-plans", end='<a class="link" href="#">Connections</a>')
@@ -132,7 +132,7 @@ def modelsedit_page():
              note("At most 16 tokens from each. A check tells you; it never takes a model out.")), id_="p-wme-pools")
     quota = wcard("Plans", meterrow("Claude Max, 5 hours", "resets 17:10", 0.38, "38%", "100%") + meterrow("Claude Max, 7 days", "resets Mon 00:00", 0.61, "61%", "100%") +
                   props([("Now", "needs signing in again, so no run starts on it"), ("Read", "15:20, on mini1"), ("Extra use", "off")]) +
-                  '<h3 class="wf-h4">ChatGPT Pro</h3>' + note("Reports no use: a limit shows when one is met.") + '<h3 class="wf-h4">Google AI Ultra</h3>' + meterrow("Its month", "resets 1 Jan", 0.44, "44%", "100%") +
+                  '<h3 class="wf-h4">ChatGPT Pro</h3>' + note("Reports no use: a limit shows when one is met.") + '<h3 class="wf-h4">Google AI Ultra</h3>' + note("Reports no use: a limit shows when one is met.") +
                   note("A full plan leaves its models out of new draws. A job that drew it waits, or draws again among the other plans, never onto OpenRouter."), id_="p-wme-quota", end='<a class="link" href="#">Connections</a>')
     watch = wcard("Model lifecycle checks", '<p class="wf-say">Doctor asks a provider which of your roles&#39; models retire, and says so here. Off until you pick one.</p><div class="sp-form">' + check("Ask Anthropic", True) + check("Ask OpenAI") +
                   field("Through this proxy", text("http://127.0.0.1:3128"), "The only way out it takes") + field("Warn this many days before", text(90, "number")) +

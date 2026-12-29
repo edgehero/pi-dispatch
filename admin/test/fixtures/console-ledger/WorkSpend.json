@@ -1,7 +1,7 @@
 {
   "card": "WorkSpend",
   "pr": 1361,
-  "words": "356b2a3d00c426dbf36d3979a4ef069507bcc0bcfee40a4d7d011711102abebd",
+  "words": "74f1241ec565f3dc4abbadab4e9f1004088597abeb98f73168eb97fbcd5c611b",
   "elements": [
     {"el":"p-wsp-top","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendTop","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid today","Merged, 7 days","On plans, 7 days"]},
     {"el":"p-wsp-days","kind":"panel","status":"new","source":"admin/src/console/panels/spend.mjs#spendDays","golden":["panels/spend-populated.operator","panels/spend-populated.viewer"],"shows":["Paid in the last 7 days, by day","day cap $25.00"]},
