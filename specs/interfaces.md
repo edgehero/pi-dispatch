@@ -9044,7 +9044,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 
 - **Status**: **LANDED** (2026-12-05, #1193). A starter is a folder: `starter.json`, `README.md`, `skills/<flow>/SKILL.md`
   and `desk/<skill>/SKILL.md`, regular text files only, at most 200 files, 256 KiB each and 1 MiB in all
-  (`readStarterFolder`, `STARTER_LIMITS`).
+  (`readStarterFolder`, `STARTER_LIMITS`). **AMENDED 2026-12-29 (#1778)**: every skill this repository ships (a starter's, a desk's, an example's and the console's) is loaded
+  by pi's own loader under its folder's name, held by a test: three had a frontmatter that is not valid YAML, and pi left them out.
 - **`starter.json` version 1**: `name` (2 to 24 of a-z, 0-9 and -), `label`, `summary`, `does`, `typicalDayUsd` (within
   the cap), `cap.dayUsd`, `roles` (strong, cheap, explorer), `where` (repo, folder), `needs`, `inputs`, `egressNeeds`,
   `parts` (1 to 16), `residents` (at most 4) and `health` (below). An unknown key refuses it.
@@ -26368,3 +26369,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1717, two switches for what tells a person) | **NEW `INT-NOTIFY-SWITCH`**: `notify:off`, its two kinds, that no answer runs the script, and that nothing is told later. **`INT-ON-FAILURE-HOOK-CONTRACT`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: neither runs while its switch is off. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `notifySwitch`. `INT-HOOK-RUNS-KEY` UNCHANGED, checked: it holds what ran. No job data, trigger or file version changes. |
 | 2026-12-28 (#1719, what each round of the fix came to) | **`INT-MAIN-CHECK-STATE` AMENDED**: `fix.rounds`, additive, no new `v`: an older worker keeps the key as it copies the fix, and an older console does not read it. |
 | 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |
+| 2026-12-29 (#1778, three starter skills pi left out) | **`INT-STARTER-FORMAT` AMENDED**: every shipped skill is loaded by pi's own loader. `state-of-things`, `voice-check` and `compliance-check` had a description with a colon that no quotes held, and the desk skill `support-desk` too, which a desk reads without that loader. `INT-STARTER-LEDGER` UNCHANGED, checked: an applied starter is offered the new copy as any other change. |

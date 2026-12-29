@@ -1,6 +1,6 @@
 ---
 name: state-of-things
-description: Each Monday, read the week's work in the folder and write one page: what moved, what is stuck, and the three decisions needed.
+description: "Each Monday, read the week's work in the folder and write one page: what moved, what is stuck, and the three decisions needed."
 ---
 
 # The state of things

@@ -464,6 +464,14 @@ automation's Edit tab says under **Runs in** what its agent has to do.
 - **`run.agent` is a field of a trigger now**, and takes `"pi"` alone. A file that already holds another value there, or a word close to it such as `agents` or
   `runWith`, was read without a word before and is refused now. The check that says so is this release's own: see step 21 of [Before you start](#before-you-start).
 
+### Three starter skills that pi left out are used now (#1778)
+
+pi could not read the first lines of `state-of-things` (`founder-weekly`), `voice-check` (`marketing`) and `compliance-check` (`sales`), so runs worked without them: the Monday page of `founder-weekly` had only its one-line task to go by.
+
+- **If you use one of these starters**, open its page after the upgrade: it says A newer copy. [Upgrade it](starters.md#upgrading-one) and its next run has the skill.
+- **Its runs may do a little more than before**: `marketing` and `sales` now check each draft before they keep it. Their cost caps stay as they are.
+- **`support` says A newer copy too.** Only the quotes around one description changed there, and nothing it does.
+
 ### Settings has a page for what every job gets, and four pages that lead with what matters (#1722)
 
 - **The settings of a job moved to a page of their own**, [Defaults for every job](console.md#defaults-for-every-job) (`/settings/defaults`): every setting, the `.env` file, the pause windows and
