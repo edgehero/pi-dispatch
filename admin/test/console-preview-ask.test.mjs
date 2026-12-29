@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { planProjectEdit } from "../src/write-plans.mjs";
+import { planProjectDelete, planProjectEdit } from "../src/write-plans.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { ASK_LIMITS, askOf, buttonWords, plainTitle, shortRef } from "../src/console/preview-ask.mjs";
@@ -144,8 +144,12 @@ test("what changes is said, and a sentence that explains is not a change", () =>
   const full = { id: "billing", name: "Billing", members: ["github:acme/billing", "github:acme/old"], egress: { block: ["ads.example.com"] }, logins: { anthropic: "work" } };
   writeFileSync(projectsFile, JSON.stringify({ version: 8, projects: [full, { id: "plain", members: ["github:acme/plain"] }] }));
   const all = (params) => { const { plan, refusal } = planProjectEdit({ params: { id: "billing", ...params }, paths: { projectsFile, scopedLimitsPath: null, triggersPath: null }, env: {} }); assert.equal(refusal, undefined); return said("project-edit", [plan.title, ...plan.summary], { plan }).slice(0, -1); };
-  assert.deepEqual(all({ members: ["github:acme/billing"] }), [["It loses github:acme/old", ""], ["What the project blocks is open to it", "for the runs at work now too"], ["The project's budget holds it no more", "and 1 more, under Every detail"]]);
-  assert.deepEqual(all({ members: [...full.members, "github:acme/new"] }), [["It gets github:acme/new", ""], ["It gets the project's hosts", "the runs at work now too"], ["The project's logins pay for it", "from its next job on"]]);
+  assert.deepEqual(all({ members: ["github:acme/billing"] }), [["It loses github:acme/old", ""], ["What the project blocks may open again for it", "also for the runs at work now"], ["The project's budget holds it no more", "and 1 more, under Every detail"]]);
+  assert.deepEqual(all({ members: [...full.members, "github:acme/new"] }), [["It gets github:acme/new", ""], ["What the project blocks is blocked for it too", "also for the runs at work now"], ["The project's logins pay for it", "from the next job on"]]);
+  assert.deepEqual(all({ members: ["github:acme/billing", "github:acme/new"] }).slice(0, 2), [["It gets github:acme/new", "and loses github:acme/old"], ["What the project blocks may open again for what leaves", "also for the runs at work now"]], "one comes and one goes: each line says which");
+  const gone = planProjectDelete({ id: "billing", paths: { projectsFile, scopedLimitsPath: null, triggersPath: null }, env: {} }).plan;
+  assert.deepEqual(said("project-delete", [gone.title, ...gone.summary], { plan: gone }).slice(0, -1), [["Its repositories, tasks and runs stay", ""], ["What the project blocks may open again for its repositories", "also for the runs at work now"], ["The project's logins pay for its repositories no more", "what the automation names pays, else the machine's default"]]);
+  assert.deepEqual(said("project-delete", ["Delete project billing", "An agent may put merging back in shadow by itself again for github:acme/web: the project kept that for a person"], { plan: { deleted: "billing" } })[1], ["An agent may put merging back in shadow", "by itself, for its repositories: the project kept that for a person"]);
   assert.deepEqual(all({ name: "" })[0], ["Its name was Billing", "it is shown as billing"]);
   assert.deepEqual(said("project-edit", ["Edit project plain"], { plan: { before: { id: "plain" }, after: { id: "plain", name: "Plain" } } })[0], ["It gets a name of its own", ""]);
   // A row's field and the sentence that explains it are one change.
