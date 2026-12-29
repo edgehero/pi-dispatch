@@ -1,7 +1,7 @@
 {
   "card": "WorkTodo",
   "pr": 1743,
-  "words": "b271988dbb346481c97251cc3c2f6814b87f56041e80ff1bbf46e08b33459f71",
+  "words": "c56157d762c6b4f1d48b3236468554d728a12349b7bf38193bd17633f541427d",
   "elements": [
     {"el": "p-wtd-kinds", "kind": "panel", "status": "new", "as": "p-wkc-ask", "source": "admin/src/console/todo-steps.mjs#todoStepsInner", "golden": ["panels/task-todo-steps.operator"], "shows": ["On your computer, in Terminal", "From your own mail", "On github.com", "At the UPS, beside mini1"], "reason": "The steps stand in the request itself, on its task's page."},
     {"el": "p-wtd-chain", "kind": "panel", "status": "new", "as": "p-wkc-ask", "source": "admin/src/console/todo-steps.mjs#todoStepsInner", "golden": ["panels/task-todo-steps.operator"], "shows": ["The name you see", "{role}", "Copy waits for what you fill in at", "It is not there"]},

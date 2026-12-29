@@ -1603,7 +1603,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
     const file = `89abcdef${"0".repeat(56)}`;
     const stray = `01234567${"0".repeat(56)}`;
     const answer = await actionWorld({ rm: { envelopeJobCap: () => null, readEnvelope: () => ({ envelope: { window: "month" }, digest: file, projects: [] }), readAllocations: async () => ({ expected: stray, state: { envelopeDigest: file }, log: [] }) } }).preview("envelope-rebase", {});
-    return openSlotAfter(String(await SPEND_DRAW["spend-split-expected-other.operator"]()), "p-split-states", { inner: answerHtml(answer, 200, "Re-base") });
+    return openSlotAfter(String(await SPEND_DRAW["spend-split-expected-other.operator"]()), "p-wsbs-state", { inner: answerHtml(answer, 200, "Re-base") });
   },
 });
 export const FILE_FORM_CONFIRM_STATES = Object.freeze(Object.keys(FILE_FORM_CONFIRM));
@@ -1632,7 +1632,7 @@ const MODEL_ROLE_CONFIRM = Object.freeze({
   // each by the worker's reason.
   "models-role-preview-jobs.operator": async () => {
     const answer = await actionWorld({ modelRoles: modelRoleWorld() }).preview("model-role-edit", { scope: "default", role: "editor", model: "openai/gpt-5" });
-    return openSlotAfter(String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]()), "p-wme-role", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
+    return openSlotAfter(String(await MODELS_EDIT_DRAW["models-edit-populated.operator"]()), "p-wmec-role", { inner: answerHtml(answer, 200, "a role edit a job in line conflicts with") });
   },
 });
 export const MODEL_ROLE_CONFIRM_STATES = Object.freeze(Object.keys(MODEL_ROLE_CONFIRM));

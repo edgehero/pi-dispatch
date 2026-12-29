@@ -1,6 +1,6 @@
 /** Models and Models > Change in every state (#773, #1361), drawn by the console's own renderer over an injected clock and facts. */
 import { readerOf } from "./draw-as.mjs";
-import { renderPage } from "../../src/console/pages.mjs";
+import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { compareModels } from "../../src/model-comparison.mjs";
 import { modelsForAgent, modelsViewOf } from "../../src/models-view.mjs";
 import { subscriptionAuthView } from "../../src/subscription-auth-view.mjs";
@@ -78,7 +78,7 @@ export function consoleModelsFixture(now) {
       { ref: "example/unpriced", provider: "example", model: "unpriced", known: true, priced: false, state: "unpriced", windows: [] },
     ],
     keyReads: [{ ...read(), host: "mini1", at: now - 12 * 60_000 }], subscriptionAuth: consoleSubscriptionFixture(now),
-    proposals: [{ id: "model-proposal.default.editor.retires", host: "mini1", at: now - 5 * 60000, stale: false, kind: "retirement", scope: "default", role: "editor", model: OPUS, candidate: "anthropic/claude-sonnet-4-5" }],
+    proposals: [{ id: "model-proposal.default.editor.retires", host: "mini1", at: now - 5 * 60000, stale: false, kind: "retirement", scope: "default", role: "editor", model: OPUS, candidate: "anthropic/claude-sonnet-4-5", retires: "2027-03-01" }],
     canaries: [{ id: "sample", digest: "a".repeat(64), role: "editor", candidate: fallback, flow: "fix", count: 2, scopes: ["default", "docs"], partial: false, suggestedCapUsd: "2.00", candidateStats: known(2, { completed: 1, costPerRun: .06, averageTurns: 11.2, averageTokens: 131900 }), sourceStats: known(2, { completed: 2, costPerRun: .19, averageTurns: 9.4, averageTokens: 118400 }), rows: [{ jobId: "canary-c41f", sourceJobId: "gh-c41f", candidate: { outcome: "completed", model: fallback }, source: { outcome: "completed", model: OPUS } }, { jobId: "canary-c42f", sourceJobId: "gh-c42f", candidate: { outcome: "failed", model: fallback }, source: { outcome: "completed", model: OPUS } }] }],
     coverage: { complete: false, partial: true, records: 24, days: 30, notes: [] },
   };
@@ -105,14 +105,19 @@ export async function drawModels(name, { change = () => {}, role = "operator", r
   return (await renderPage(name, { session: { name: role === "operator" ? "ops" : "watcher", role }, data: all, query, readOnly })).html;
 }
 const draw = (over) => drawModels("models-all", over);
-const edit = (over) => drawModels("models-edit", over);
+/** With the address a person gets: one the page refuses draws nothing here either. */
+const edit = (over) => {
+  const parsed = parsePageQuery("models-edit", new URLSearchParams(over?.query ?? {}));
+  if (parsed.refusal) throw new Error(parsed.refusal);
+  return drawModels("models-edit", { ...over, query: parsed.query });
+};
 const auth = (change) => (m) => { m.subscriptionAuth = consoleSubscriptionFixture(NOW, change); };
 const LISTS = ["roles", "models", "cooldowns", "proposals", "canaries", "waiting", "recentFallbacks", "randomPools", "recentRandom", "keyReads"];
 const none = (m) => { for (const k of LISTS) m[k] = []; m.subscriptionAuth = consoleSubscriptionFixture(NOW, (v) => { v.connections = []; }); const w = comparisonWorld(NOW, { pool: [], role: [] }); m.comparison = compareModels({ ...w, pools: [], roles: [], now: NOW, days: 30 }); m.coverage.records = 0; };
 const NOTHING = { snapshot: { waiting: { rows: [] }, triggers: { count: 0, triggers: [] }, hostBudgets: [{ name: "mini1" }], doctorSelf: "mini1" } };
 const unreadable = (m) => { m.state = "unreadable"; m.partial = true; m.configProblem = { file: "triggers file", word: "does not load" }; for (const k of LISTS) m[k] = []; };
 const LONG = `${"p".repeat(64)}/${"m".repeat(64)}`, LONG_TWO = `${"f".repeat(64)}/${"n".repeat(64)}`;
-const longNames = (m) => { m.roles[0].role = "a".repeat(32); m.roles[0].model = LONG; m.roles[0].fallbackModels[0].ref = LONG_TWO; m.models[0].ref = LONG; m.cooldowns[0].ref = LONG; m.randomPools[0].candidates[0].ref = LONG; m.randomPools[0].candidates[1].ref = LONG_TWO; m.randomPools[0].weights = { [LONG]: 2 }; };
+const longNames = (m) => { m.roles[0].role = "a".repeat(32); m.roles[0].model = LONG; for (const p of m.proposals) if (p.role === "editor") Object.assign(p, { role: m.roles[0].role, model: LONG }); m.roles[0].fallbackModels[0].ref = LONG_TWO; m.models[0].ref = LONG; m.cooldowns[0].ref = LONG; m.randomPools[0].candidates[0].ref = LONG; m.randomPools[0].candidates[1].ref = LONG_TWO; m.randomPools[0].weights = { [LONG]: 2 }; };
 /** The advice of `kind` as the fixture's comparison gives it, which an edit is opened from. */
 export const adviceOf = (kind) => modelsComparison(NOW).advice.find((a) => a.kind === kind);
 
@@ -189,7 +194,12 @@ export const MODELS_EDIT_DRAW = Object.freeze({
   "models-edit-plans-unknown.viewer": () => edit({ role: "viewer", change: auth((v) => { v.connections[0].quota = null; }) }),
   // Issue #1046: a ChatGPT connection reads no usage, so the card offers no usage refresh and says how its quota is known.
   "models-edit-plans-chatgpt.operator": () => edit({ change: auth((v) => { Object.assign(v.connections[0], { id: "chatgpt-main", provider: "openai", adapter: "openai-chatgpt" }); Object.assign(v.connections[0].quota, { blockedUnknownReset: true, until: null, trialAvailable: false, retestAt: NOW + 6 * 3_600_000, trialClaimedAt: null }); v.connections[0].quota.windows = [{ id: "provider-error", window: "other", scope: "quota", usedPercent: null, resetAt: null, state: "exhausted" }]; }) }),
-  "models-edit-many.operator": () => edit({ change: (m) => { m.roles = Array.from({ length: 16 }, (_, i) => ({ ...m.roles[0], role: `role-${i + 1}` })); m.randomPools = Array.from({ length: 12 }, (_, i) => ({ ...m.randomPools[0], index: i })); m.proposals = Array.from({ length: 12 }, () => m.proposals[0]); } }),
+  // Issue #1716: what doctor says where a provider names no day, a newer model, a route that may cost less, and a machine that could not ask; and one that retired.
+  "models-edit-said.operator": () => edit({ change: (m) => { const [p] = m.proposals; m.proposals = [{ ...p, retires: undefined, candidate: undefined }, { ...p, kind: "newer-sibling", candidate: "anthropic/claude-opus-6", retires: undefined }, { ...p, kind: "cheaper-route", scope: undefined, role: undefined, candidate: "local/claude-opus-5-5", retires: undefined }, { id: "x", host: "build3", at: NOW, kind: "unavailable" }]; } }),
+  "models-edit-retired.operator": () => edit({ change: (m) => { m.proposals[0].retires = "2026-09-01"; } }),
+  "models-edit-replace.operator": () => edit({ query: { role: "editor", scope: "default", replace: "anthropic/claude-sonnet-4-5" } }),
+  "models-edit-shared.operator": () => edit({ change: (m) => { m.sharedPools = [{ name: "strong", scope: "default", weights: m.randomPools[0].weights, candidates: m.randomPools[0].candidates, uses: [] }, { name: "strong", scope: "docs", weights: null, candidates: m.randomPools[0].candidates.slice(0, 2), uses: [] }]; } }),
+  "models-edit-many.operator": () => edit({ change: (m) => { m.roles = Array.from({ length: 16 }, (_, i) => ({ ...m.roles[0], role: `role-${i + 1}` })); m.randomPools = Array.from({ length: 12 }, (_, i) => ({ ...m.randomPools[0], index: i })); m.proposals = Array.from({ length: 12 }, (_, i) => ({ ...m.proposals[0], role: `role-${i + 1}` })); } }),
   "models-edit-long-names.operator": () => edit({ change: (m) => { longNames(m); m.roles[1] = { ...m.roles[1], role: "e".repeat(32), scope: "w".repeat(32) }; Object.assign(m.canaries[0], { role: "a".repeat(32), candidate: LONG_TWO, flow: "s".repeat(64) }); m.canaries[0].rows[0] = { ...m.canaries[0].rows[0], jobId: `canary-${"candidate".repeat(20)}`, sourceJobId: `gh-${"source".repeat(30)}` }; auth((v) => { Object.assign(v.connections[0], { id: "c".repeat(64), ownerHost: "h".repeat(64) }); })(m); } }),
 });
 export const MODELS_PANEL_STATES = Object.freeze([...Object.keys(MODELS_DRAW), ...Object.keys(MODELS_EDIT_DRAW)]);

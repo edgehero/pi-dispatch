@@ -12,7 +12,7 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { restoreHolders } from "./counter-restore.mjs";
-import { deliveredIn, lostCounters, paidByDay, paidTables, spendPartOf } from "./spend-data.mjs";
+import { cheapestInUse, deliveredIn, lostCounters, paidByDay, paidTables, spendPartOf } from "./spend-data.mjs";
 import { planFieldsOf } from "./subscription-plans.mjs";
 import { recordTypeMatches } from "@edgehero/pi-dispatch/trigger-identity";
 import { basename } from "node:path";
@@ -21,6 +21,7 @@ import {
   readBudget,
   readDollarWindows,
   readSettingsView,
+  readModelsInUse,
   readTriggers,
   readScopedLimits,
   readScopedBudget,
@@ -501,7 +502,11 @@ export function capacityViewOf(report, { consoleDetails = false } = {}) {
     const caveats = [...(f.basis ? [`slots: ${f.basis}`] : []), ...hostCaveats(h.coverage)];
     // The hours by project as numbers too, for the console's bars (issue #1715); the static export keeps the words alone.
     const projectMs = consoleDetails ? { projectMs: [...h.projects.map((p) => ({ project: p.project ?? null, runMs: p.runMs })), ...(h.projects.length > 0 && h.otherProjects ? [{ others: h.otherProjects.count, runMs: h.otherProjects.runMs }] : [])] } : {};
-    return { ...base, facts: { ...f, projects: [...f.projects] }, ...projectMs, caveats, notes: historyNotes(h).join("; ") };
+    // Issue #1716: what its jobs kept and used on average, as numbers beside the words, each of what it is a share of, or null where that is not known.
+    const of = (perMille, whole) => (Number.isSafeInteger(perMille) && Number.isSafeInteger(whole) && whole > 0 ? { value: Math.round((perMille * whole) / 1000), of: whole } : null);
+    const cap = h.capacity ?? {}, cores = Number.isFinite(cap.cpus) ? Math.round(cap.cpus * 100) : null;
+    const kept = consoleDetails ? { kept: { cpuCenti: of(h.promisedCpuPerMille, Number.isSafeInteger(cap.cpuCenti) && cap.cpuCenti > 0 ? cap.cpuCenti : cores), usedCpuCenti: of(h.usedCpuPerMille, cores), memMiB: of(h.promisedMemPerMille, cap.memMiB) } } : {};
+    return { ...base, facts: { ...f, projects: [...f.projects] }, ...projectMs, ...kept, caveats, notes: historyNotes(h).join("; ") };
   });
   // The coverage clauses one by one (the CLI joins them into one line), so a long list of hosts whose history is not here
   // can never push out what follows it: the records no host holds, the jobs running now, why a source was not read.
@@ -622,6 +627,8 @@ export function projectSizing(paths, { hostBudgets = null, projectIds = null, no
 }
 
 const INSIGHTS_DAY_MS = 24 * 60 * 60 * 1000;
+/** Over how many days Spend says what each project's work came to. */
+export const DELIVERED_PROJECT_DAYS = 30;
 export { heldMoneyOf, recordSpendOf, spendChartsOf, spendSummaryOf };
 
 /**
@@ -694,7 +701,7 @@ export function managerOf(view, { projects = null, operator = false } = {}) {
  */
 export async function assembleInsightsView(paths, window, { view = "spend", project = null, role = "viewer", fullPaths = false, pricing, nowMs = Date.now(), envFn = processEnv, reads = {}, within } = {}) {
   needPricing(pricing);
-  const io = { holders: restoreHolders, costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, triggers: readTriggers, ...reads };
+  const io = { holders: restoreHolders, costs: assembleCosts, graph: assembleGraph, budget: assembleBudgetView, allocation: assembleAllocationView, capacity: assembleCapacityView, sizing: assembleSizingView, hosts: readHosts, projects: readProjects, scan: scanRunRecords, subscriptions: readSubscriptions, settings: readSettingsView, schedulers: readSchedulers, triggers: readTriggers, modelsInUse: readModelsInUse, ...reads };
   const opts = { pricing, project, nowMs, envFn, fullPaths: role === "operator" && fullPaths };
   const out = { window, view, project, nowMs };
   const bound = (ownMs) => (typeof within === "function" ? { timeoutMs: within(ownMs) } : {});
@@ -852,7 +859,11 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   const subscriptions = subs?.subscriptions ?? [];
   if (subs?.invalid || subs?.unreadable) out.plansUnread = true;
   paidWith(subscriptions);
-  if (delivered !== undefined) out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
+  if (delivered !== undefined) {
+    out.delivered = deliveredIn(delivered, { sinceMs, nowMs, project: project || null });
+    // Issue #1716: what each project's work came to in 30 days, off the same report, whatever the range is: most work merges days after its run.
+    out.deliveredByProject = Object.fromEntries(out.projects.map(({ id }) => [id, deliveredIn(delivered, { sinceMs: nowMs - DELIVERED_PROJECT_DAYS * INSIGHTS_DAY_MS, nowMs, project: id })]));
+  }
   out.budget = budget;
   // Every machine's runs beside the counters: one that holds less lost what it had (issue #1361). Never by a project: it is the deployment's.
   if (given !== null) out.lostCounters = lostCounters({ records: given, windows: budget?.dollars?.windows, valkey: valkeyEndpointTag(paths.valkeyUrl), nowMs });
@@ -899,6 +910,9 @@ export async function assembleInsightsView(paths, window, { view = "spend", proj
   }
   const recent = Array.isArray(scanned) ? inProject(scanned.filter((r) => recordInstant(r) >= nowMs - INSIGHTS_DAY_MS && recordInstant(r) <= nowMs), project) : [];
   out.recent24h = Array.isArray(scanned) ? foldCosts({ records: recent, subscriptions: subs?.subscriptions ?? [], pricing, nowMs, piAiPin: pricing.piAiVersion(), sinceMs: nowMs - INSIGHTS_DAY_MS }) : null;
+  // Issue #1716: what the last day's paid runs would have cost on the cheapest model a role or a pool has here.
+  const inUse = io.modelsInUse({ triggersPath: paths.triggersPath });
+  out.cheapest = Array.isArray(scanned) && inUse !== null ? cheapestInUse({ refs: inUse, records: recent, pricing, subscriptions }) : { unread: true };
   // The last day's money by model, with what plans carried beside it (issue #1361).
   if (Array.isArray(scanned)) out.paid24h = paidTables(recent, { subscriptions, pricing }).model;
   // The chart follows the project filter even when the headline falls back to deployment windows.

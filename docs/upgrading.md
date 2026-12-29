@@ -510,6 +510,14 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **The days left of a goal are "not known" where open items of one of its projects were not read**: a repository that did not answer, one this worker has no credentials for, or more than 400 open items. Before, the days came from the part that was read, and nothing said so. The goal's page names the project.
 - **Right after the upgrade a goal may say "not known" for about half an hour**, until the worker that keeps the roadmap has looked at the forge again. Where the roadmap's automation is switched off nobody looks, and it stays so until it is on. That is where a read from before the upgrade was cut, on GitLab and Forgejo also where only links were not read. That look costs nothing.
 
+### Spend and Change models say one line a thing (#1716)
+
+Spend, its Breakdown, Budget split and Capacity, and Change models are drawn anew. Every address and link still works, and one to a part of
+the old pages opens what took its place.
+
+- **The day a model retires** is a field of its own in what doctor publishes. A worker of 5.9.0 does not send it, and a console of 5.9.0 passes
+  over it: the page then says that the model retires, and names no day. Nothing has to be changed.
+
 ### A machine's pages say one line a thing (#1715)
 
 A machine's page, its Settings, and the pages that upgrade, rename and retire one are drawn anew. Every address and link still works, and

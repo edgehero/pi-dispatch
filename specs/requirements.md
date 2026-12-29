@@ -3421,6 +3421,23 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - What is not built is not on the page and nothing says so: a repaired fault's line and Run it again (#1724).
   - Acceptance: `admin/test/console-system.test.mjs`, `console-fleet-pages.test.mjs`, `console-network.test.mjs`, `console-unread-fleet.test.mjs`,
     `console-addresses.test.mjs`, the goldens and the six cards' ledgers.
+- **AMENDED 2026-12-28 (#1716, part of #1675), Spend and Change models, calm.** `/spend`, `/spend/breakdown`, `/spend/budget-split`, `/spend/capacity` and
+  `/spend/models/edit` shall be drawn as the WorkSpendCalm, WorkSpendBreakdownCalm, WorkSpendSplitCalm, WorkSpendCapacityCalm and WorkModelsEditCalm cards draw them, at the
+  addresses they had. What item (e) below and the Models bullets ask of these pages holds; what this one changes is where it stands and in which panel, by the same two
+  levels as System and Fleet's pages (a line, and what it stands for behind it):
+  - **Spend**: Paid with a bar a day (`p-wspc-days`), By project (`p-wspc-where`), Limits (`p-wspc-limits`), On plans (`p-wspc-plans`), What if (`p-wspc-if`) and The rest of it
+    (`p-wspc-rest`). Paid and list price shall never be one sum, in a bar neither. What a project merged is counted from the records Outcomes reads. What if shall compare the paid runs of
+    the last 24 hours with the cheapest priced model a role or a pool names, and say so where none has a price. A lost counter leads the page (`p-wspc-state`).
+  - **Breakdown** (`p-wsbk-by`, `p-wsbk-skill`, `p-wsbk-plan`, `p-wsbk-note`, `p-wsbk-rest`) and **Budget split** (`p-wsbs-share`, `p-wsbs-who`, `p-wsbs-hist`, `p-wsbs-why`,
+    `p-wsbs-env`) keep their tables and forms behind those lines; a plan's reasons stay an operator's.
+  - **Capacity**: whether there is room (`p-wcpc-top`), said from the slots in use and from how long half the jobs waited; each machine in at most 45 bars
+    (`p-wcpc-each`), time nobody recorded drawn as no data and never as idle; what jobs keep beside what they use (`p-wcpc-size`); and the hours by project (`p-wcpc-who`).
+  - **Change models**: what is ready to change first (`p-wmec-look`), a retirement by its day, one without a day naming none; the last canary with one sentence (`p-wmec-canary`),
+    which says less or more only where every run on both sides says what it cost; the pools, the roles and two switches (`p-wmec-pools`, `p-wmec-roles`, `p-wmec-retire`). A
+    switch shall send the whole file with its own provider turned, and stand only where a proxy is set. The forms are behind them. A viewer and an agent get no form.
+  - A link to a panel of an older form of these pages, by its anchor, shall land on what took its part (`OLD_PAGE_ANCHORS`).
+  - Acceptance: `admin/test/console-spend.test.mjs`, `console-capacity-front.test.mjs`, `console-models.test.mjs`, `console-spend-goldens.test.mjs`, `console-addresses.test.mjs`,
+    `worker/test/model-proposals.test.mjs`, the goldens and the five cards' ledgers.
 - **AMENDED 2026-12-28 (#1715, part of #1675), a machine's pages, calm.** `/fleet/host`, `/fleet/host/settings`, `/fleet/host/retire` and
   `/fleet/upgrade` shall be drawn as the WorkHostCalm, WorkHostSettingsCalm, WorkHostRetireCalm and WorkUpgradeCalm cards draw them, at the
   addresses they had, and a machine's disk at one of its own, `/fleet/host/disk?name=`, as the WorkDiskCalm card. What item (f) below asks of these pages holds; what this
@@ -4629,7 +4646,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - advice compares only runs that drew from the same set of models, under ten decided pull requests it shows counts and no percentage, and
     it changes nothing by itself;
   - no page says of a plan, a cooldown or a file it could not read that nothing is there.
-- **Models in full, drawn from WorkModels and WorkModelsEdit (AMENDED 2026-12-24, #1361; at `/spend/models/all` since 2026-12-28, #1683)**, both viewer-readable and not live. Where the bullet under
+- **Models in full, drawn from WorkModels (AMENDED 2026-12-24, #1361; at `/spend/models/all` since 2026-12-28, #1683), and Change models (since #1716 the WorkModelsEditCalm card)**, both viewer-readable and not live. Where the bullet under
   this one says otherwise, this one holds. `/spend/models/all` reads only: what needs a look, Pools, Compared by what they delivered, pi's advice, Who does what,
   Cooling down with what waits on a model, Plans and the key, and Models in use. `/spend/models/edit` holds every form: a role, a pool's weights
   and its check, proposals and canaries, plans, and the model lifecycle checks. Each action shall exist once, through the action policy. A waiting job
@@ -5491,8 +5508,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     an unreadable one as long as a good one").
   - (e) **Spend, four views** (#749; AMENDED 2026-12-20 by #1359: its Flows map is Automations > Map, (g5)). `/spend`,
     `/spend/budget-split`, `/spend/capacity` and `/spend/breakdown` are viewer-readable, non-live Pulse pages, all titled Spend.
-    - **AMENDED 2026-12-24 (#1361), drawn from their Work cards**: WorkSpend, and WorkSpendViews with WorkSpendSplit,
-      WorkSpendCapacity, WorkSpendBreakdown and WorkSpendDetail for what stands below it. Where a line under this one says
+    - **AMENDED 2026-12-24 (#1361), drawn from their Work cards**, which since #1716 are the four calm ones of the amendment
+      "Spend and Change models, calm", whose panels it has. Where a line under this one says
       otherwise, this one holds.
       **Ranges**: 24h, 7d (the default), 30d, 90d and mtd on Spend, Capacity and Breakdown; Budget split has none, its
       envelope has its own window. **Whose runs**: every machine's, this host's records and the run mirror. Where they are
@@ -5567,8 +5584,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
       none is kept and when one is (a portfolio job on a worker of this release or later), with a newer worker's copy
       that it was kept by a newer pi-dispatch, and with one that does not decode that it could not be read, and no row says a number. Merged
       pull requests in 30 days and their cost are a sentence naming #1308, which they wait for. This page is the old
-      layout's: the lines are drawn in its own style (`.al-row__e`), and WorkSpendViews, which replaces it (#1361), holds
-      the carry-over box for these columns. Tests: `admin/test/console-spend.test.mjs` (the test named #1318),
+      layout's: the lines are drawn in its own style (`.al-row__e`), and WorkSpendSplitCalm, which replaced it (#1361, #1716), holds
+      these columns behind Who gets what. Tests: `admin/test/console-spend.test.mjs` (the test named #1318),
       `admin/test/console-spend-goldens.test.mjs` and the goldens `spend-split.viewer`, `spend-split-no-snapshot.viewer`
       and `spend-split-snapshot-newer.operator`.
     - Capacity offers 24 hours, 7 days and 30 days, supports carried mtd, and draws the shared capacity report's fleet
@@ -18454,6 +18471,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1706, a preview asks one question) | **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**, NEW bullet "a preview asks one question": a question, at most four lines, a button that says it again with the most it may pay, always whether there is an Undo, and the rest under Every detail, for every action. |
 | 2026-12-28 (#1712, an always-on automation's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: its Overview, Messages, Edit and History from their calm cards, the old parts behind lines of the same page; Edit a line for each setting, its fields opening there, and one bar for what changed; what it hears and sets in motion today, and its week, a count that was not read never drawn as 0. No rule of `REQ-RESIDENT-SERVICES` changed. |
 | 2026-12-28 (#1713, the run pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Runs, a run, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes from their calm cards, the old parts behind lines of the same page; three numbers by week, and the lines a run at work changed. **`REQ-ZERO-TOUCH-RATE` and `REQ-SANDBOX-FROM-THE-CONSOLE` AMENDED**: their panels' names; no rule of theirs changed. |
+| 2026-12-28 (#1716, Spend and Change models, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Spend's four views and Change models from their calm cards. `REQ-OPERATOR-CONSOLE-ACTIONS` UNCHANGED, checked: every button is one that was there. |
 | 2026-12-28 (#1715, a machine's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: a machine, its Settings, Upgrade and Retire from their calm cards, and a machine's disk on a page of its own. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `host-jobs-move`, the jobs in line for a machine given to the others while it stays. |
 | 2026-12-28 (#1714, System and Fleet's pages, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: System, Fleet, Jobs, Locks, Venues and Network from their calm cards, the old parts behind lines of the same page; a slot is drawn free only where every job of its machine is known. |
 | 2026-12-28 (#1706, the calm Home, Tasks and a task) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: Home, Tasks, Needs you and a task's page REWRITTEN from the WorkHomeCalm, WorkTasksCalm and WorkTaskCalm cards, with the limits every calm page keeps to; a filter by goal, a search that narrows as one types, One press beside Your attention, time worked and waited, what pi read, and passing a request to someone. A goal's decisions are answered in Needs you and on the goal's page (`REQ-GOAL-DECISIONS`). |

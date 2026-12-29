@@ -115,8 +115,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkResidentCalm: 1712, WorkResidentMessagesCalm: 1712, WorkResidentHistoryCalm: 1712,
   // Issue #1712: an always-on automation's Edit, calm, which took the card of #1359 with New always-on automation and the Always on list.
   WorkResidentEditCalm: 1712,
-  // Issue #1361: Spend and its views.
-  WorkSpend: 1361, WorkSpendViews: 1361, WorkSpendDetail: 1361, WorkSpendSplit: 1361, WorkModels: 1361, WorkModelsEdit: 1361, WorkSpendCapacity: 1361, WorkSpendBreakdown: 1361,
+  // Issue #1361: Models in full.
+  WorkModels: 1361,
+  // Issue #1716: Spend, its three views and Change models, calm, which took the cards of #1361.
+  WorkSpendCalm: 1716, WorkSpendBreakdownCalm: 1716, WorkSpendSplitCalm: 1716, WorkSpendCapacityCalm: 1716, WorkModelsEditCalm: 1716,
   // Issue #1683: Models with shared pools, the page of one, a pool on an automation, and the drawing they share.
   WorkPools: 1683, WorkPool: 1683, WorkPoolPick: 1683, WorkPoolMix: 1683,
   // Issue #1713: Runs, a run, a run at work, Outcomes, Zero touch, Kept pages, a kept page and Sandboxes, calm, which took the cards of
@@ -418,7 +420,7 @@ test("the reverse check: every panel the screens of the ledgered cards draw is n
 // in its own panel, so an unrelated heading elsewhere on the page cannot make a missing element look complete.
 test("Fleet redesign ledger claims carry visible evidence in the panel they describe", () => collect((expect) => {
   const documents = new Map();
-  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHostCalm", "WorkHostSettingsCalm", "WorkHostAdd", "WorkHostRetireCalm", "WorkUpgradeCalm", "WorkDiskCalm", "WorkSpend", "WorkSpendViews", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown"].includes(card) && ["new", "real"].includes(e.status))) {
+  for (const { card, e } of ELEMENTS.filter(({ card, e }) => ["WorkFleetCalm", "WorkJobsCalm", "WorkLocksCalm", "WorkVenuesCalm", "WorkHostCalm", "WorkHostSettingsCalm", "WorkHostAdd", "WorkHostRetireCalm", "WorkUpgradeCalm", "WorkDiskCalm", "WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkSpendCapacityCalm"].includes(card) && ["new", "real"].includes(e.status))) {
     const w = where(card, e);
     expect(Array.isArray(e.golden) && e.golden.length > 0, `${w}: cite a rendered state, not only an export`);
     expect("shows" in e, `${w}: name the actual visible output proving this claim`);
@@ -444,7 +446,7 @@ test("every Fleet redesign state is evidenced by its card ledger, beyond merely 
 });
 
 test("every Spend state is evidenced by its card ledger with visible state-specific facts", () => {
-  const cards = ["WorkSpend", "WorkSpendDetail", "WorkSpendSplit", "WorkSpendCapacity", "WorkSpendBreakdown", "WorkPlanCredit"];
+  const cards = ["WorkSpendCalm", "WorkSpendBreakdownCalm", "WorkSpendSplitCalm", "WorkSpendCapacityCalm", "WorkPlanCredit"];
   const represented = new Set(ELEMENTS.filter(({ card, e }) => cards.includes(card) && e.kind === "state" && e.shows).flatMap(({ e }) => e.golden ?? []));
   assert.deepEqual(SPEND_PANEL_STATES.filter((key) => !represented.has(`panels/${key}`)), []);
 });

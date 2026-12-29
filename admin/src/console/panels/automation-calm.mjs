@@ -268,7 +268,7 @@ export function automationModels(view) {
   const sub = typeof t.modelPool?.name === "string"
     ? html`drawn from <a class="link" href="${poolHref({ name: t.modelPool.name, scope: t.modelPool.scope ?? "default" })}">${title}</a>${shared === null ? null : others === 0 ? ", which nothing else uses" : `, with ${plural(others, "other automation")}`}`
     : "a pool of its own, which nothing else draws from";
-  const weights = !may || !known ? null : ui.btn({ label: W.weights, href: shared === null ? `${hrefOf("models-edit", { pool: String(t.index) })}#p-wme-pools` : openHref(view, "weights", "p-wa1c-weights"), kind: ["sm"], icon: "edit" });
+  const weights = !may || !known ? null : ui.btn({ label: W.weights, href: shared === null ? `${hrefOf("models-edit", { pool: String(t.index) })}#p-wmec-weights` : openHref(view, "weights", "p-wa1c-weights"), kind: ["sm"], icon: "edit" });
   const share = may && known && shared === null ? ui.btn({ label: "Share it", href: automationPickHref(t.index, "own"), kind: ["sm"] }) : null;
   const unread = parts.some((p) => p.now === null) ? sys("Who draws now could not be read, so its bar is as it was set.") : null;
   return wfCard({ title: W.models, help, sub, end: html`${weights}${another}${share}`, body: html`${mixFull(parts, `${title}, for this automation`, { most: known ? mostText(row) : null })}${unread}${modelRows(view, parts, candidates)}${mixWrong(view, parts, candidates)}` });

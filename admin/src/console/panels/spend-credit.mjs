@@ -1,5 +1,5 @@
 /**
- * The credit that comes with a plan, on Spend (issue #1606, the WorkPlanCredit card's `p-wpc-spend` and `p-wpc-order`), and which login ran
+ * The credit that comes with a plan, on Spend (issue #1606, the WorkPlanCredit card's `p-wpc-spend` and `p-wpc-order`, since #1716 one part, `p-wspc-credit`), and which login ran
  * on its plan (issue #1605). A third number beside what was paid and what plans carried: never added to either, and one login's never to
  * another's.
  *
@@ -15,7 +15,7 @@ import { clockHtml } from "../when.mjs";
 import { plural } from "./common.mjs";
 import { fullestOf, loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
-import { creditLine, creditMeter, creditUntilOf, leftText, spentText } from "./plan-credit-parts.mjs";
+import { creditLine, creditMeter, creditStatus, creditUntilOf, leftText, spentText } from "./plan-credit-parts.mjs";
 import { NOT_KNOWN, card, facts, fold, listText, note, numbersOf, rangeShort, runsWord, say, table, usd } from "./spend-parts.mjs";
 
 const SMALL_CHAINS = 5, METERS = 6;
@@ -163,3 +163,21 @@ export function spendOrder(v) {
   const more = rest.length - SMALL_CHAINS;
   return card("The plan first, then its credit, then wait", html`${chain(first.steps, `What pays for the next job on ${first.name}`, false)}<p class="tc-why"><b>${first.title}</b> ${first.text}</p>${rest.length === 0 ? null : html`<ul class="tcs">${rest.slice(0, SMALL_CHAINS).map((one) => html`<li><div><b>${one.title}</b><p>${one.text}</p></div>${chain(one.steps, `What pays for the next job on ${one.name}`, true)}</li>`)}</ul>`}${more > 0 ? note(`${plural(more, "more login")} with a credit, by the same rule.`) : null}`, { sub: "decided for each job before it starts" });
 }
+
+/** The first screen's row of each login's credit (the WorkSpendCalm card's Included credit), the one work starts on first; the rest open with it. */
+export function creditRowsShort(v) {
+  const m = loginsRead(v), own = withCredit(m);
+  if (own.length === 0) return creditRan(numbersOf(v)) ? html`<a class="cl-more" href="#p-wspc-credit">What included credit paid</a>` : null;
+  return html`${own.slice(0, 1).map((l) => {
+    const { credit } = l, known = credit.left !== null, name = planOf(m, l);
+    const label = known ? `Included credit of ${name}: ${spentText(credit.spent)} of ${spentText(credit.amount)} spent` : `Included credit of ${name}: what was spent is not known`;
+    return html`<div class="meterrow"><span class="meterrow__l">Included credit<small>came with ${name}</small></span>${ui.meter({ value: known ? credit.spent : 0, max: Math.max(1, credit.amount), label, status: creditStatus(credit), height: 10 })}<span class="meterrow__v">${known ? spentText(credit.spent) : NOT_KNOWN} <span>/ ${spentText(credit.amount)}</span></span></div>`;
+  })}<a class="cl-more" href="#p-wspc-credit">${own.length > 1 ? `${own.length - 1} more, and what pays next` : "What pays for the next job"}</a>`;
+}
+/** The line of The rest of it, or null where no login has a credit and none paid for a run. */
+export function creditShort(v) {
+  const own = withCredit(loginsRead(v));
+  return own.length > 0 ? `of ${plural(own.length, "login")}, and what pays next` : creditRan(numbersOf(v)) ? "what it paid" : null;
+}
+/** `p-wspc-credit`: each login's credit in full, and which of its plan, its credit and a wait pays for the next job. */
+export const spendCreditAll = (v) => { const all = String(spendCredit(v)); return all === "" ? html`` : html`<div class="wf-stack">${spendCredit(v)}${spendOrder(v)}</div>`; };

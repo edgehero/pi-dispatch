@@ -204,7 +204,7 @@ import { RESIDENT_NAME_RE } from "@edgehero/pi-dispatch/container-names";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
 import { RUN_ID_RE } from "../read-model.mjs";
 import { SET_WORDS } from "./question-set-part.mjs";
-import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_PROJECT_ANCHORS, PAGE_PATHS, OLD_SPEND_ANCHORS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
+import { BECAUSE_RUN_PATH_SOURCE, OLD_PAGE_ANCHORS, OLD_PANEL_ANCHORS, OLD_PROJECT_ANCHORS, PAGE_PATHS, PAGE_PATTERNS, hrefOf } from "./addresses.mjs";
 import { FIT_JS } from "../text-fit.mjs";
 import { MIX_CHAR, MIX_LABEL, MIX_STEP, MIX_WIDEST } from "./pool-mix.mjs";
 import { AT_ONCE_WAITS, CONFIRM_NO_ANSWER, CONFIRM_SIGNED_OUT, CONFIRM_SLOT_ID } from "./confirm-view.mjs";
@@ -1041,7 +1041,7 @@ export const CONSOLE_SCRIPT = `"use strict";
   // what took its part (addresses.mjs OLD_PANEL_ANCHORS). A fragment never reaches the server, so the page swaps it in place
   // and brings that panel into view, only where the page draws it and nothing of the old id; a fold of the new id would then
   // open below, as for any link to one.
-  var OLD_PANEL_ANCHORS = ${JSON.stringify({ ...Object.fromEntries(Object.entries(OLD_PANEL_ANCHORS).map(([id, to]) => [id, to.includes(" ") ? to.split(" ") : to])), ...Object.fromEntries(Object.entries(OLD_SPEND_ANCHORS).map(([id, to]) => [id, to.split(" ")])) })};
+  var OLD_PANEL_ANCHORS = ${JSON.stringify(Object.fromEntries(Object.entries(OLD_PANEL_ANCHORS).map(([id, to]) => [id, to.includes(" ") ? to.split(" ") : to])))};
   // Issue #1361: and one of Fleet's old page, whose cards are pages of their own now: to the page that has it.
   var OLD_PAGE_ANCHORS = ${JSON.stringify(OLD_PAGE_ANCHORS)};
   // Issue #1709: and one of a project's Settings before each group of them had an address: under the project this page is of.

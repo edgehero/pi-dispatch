@@ -1,5 +1,7 @@
 /** Reviewed suggestions only (#717). Data enters here; no routing or settings writes leave it. */
 
+import { retireDayOf } from "./model-proposal-protocol.mjs";
+
 const REF = /^(?=.{1,256}$)[~@]?[A-Za-z0-9][A-Za-z0-9._:/@_-]*$/;
 export function catalogDiff(before, after, providers) {
 	const index = (rows) => {
@@ -64,7 +66,7 @@ export function roleProposalChecks({ roles, catalogs = {}, replacements = {}, no
 		const model = rows.find((m) => m.id === id);
 		if (!model) continue;
 		const retirement = model.retiresAt === null ? null : Date.parse(model.retiresAt);
-		if (model.deprecated || retirement !== null && retirement - now <= noticeDays * 86400000) checks.push({ proposal: { kind: "retirement", scope, role, model: ref, ...(replacements[ref] ? { candidate: replacements[ref] } : {}) }, ok: false, warn: true, label: `Model role ${scope}/${role}: ${ref} is ${model.retired ? "retired" : "deprecated"}${model.retiresAt ? `; retirement ${model.retiresAt}` : ""}`, fix: replacements[ref] ? `review provider replacement ${replacements[ref]} with a capped canary, then edit modelRoles` : "review the provider's deprecation notice and run a capped canary before editing modelRoles" });
+		if (model.deprecated || retirement !== null && retirement - now <= noticeDays * 86400000) checks.push({ proposal: { kind: "retirement", scope, role, model: ref, ...(replacements[ref] ? { candidate: replacements[ref] } : {}), ...(retireDayOf(model.retiresAt) === null ? {} : { retires: retireDayOf(model.retiresAt) }) }, ok: false, warn: true, label: `Model role ${scope}/${role}: ${ref} is ${model.retired ? "retired" : "deprecated"}${model.retiresAt ? `; retirement ${model.retiresAt}` : ""}`, fix: replacements[ref] ? `review provider replacement ${replacements[ref]} with a capped canary, then edit modelRoles` : "review the provider's deprecation notice and run a capped canary before editing modelRoles" });
 		const siblings = model.line ? rows.filter((m) => m.line === model.line && !m.deprecated && Number.isFinite(Date.parse(m.createdAt)) && Date.parse(m.createdAt) > Date.parse(model.createdAt)) : [];
 		if (siblings.length) {
 			const sibling = siblings.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0].id;

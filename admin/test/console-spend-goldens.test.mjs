@@ -23,7 +23,7 @@ const expected = {
   "spend-breakdown-credit.viewer": ["Runs on its credit", "claude-own"],
   "spend-populated.operator": ["Paid today $11.04", "of $25.00, $4.00 of it held", "≥$43.26", "$22.68 at list price, not paid", "is written on build3 every minute", "If Valkey lost its history"],
   "spend-populated.viewer": ["≥5 $1.30 each, 1 of 5 with no known cost", "Whether 1 more was merged is not known, so it is not counted."],
-  "spend-read-only.operator": ["Paid today $11.04", "Caps"],
+  "spend-read-only.operator": ["Every limit"],
   "spend-project.viewer": ["This project has no daily limit of its own"],
   "spend-not-followed-here.operator": ["This console's own machine does not follow its runs. What some runs since", "delivered was not followed, so more may have been merged."],
   "spend-ninety-days.viewer": ["Paid, 90 days ≥$194.46", "Every machine's runs are here since", "Before that some are missing, so every sum is at least this much (≥)."],
@@ -31,7 +31,9 @@ const expected = {
   "spend-long-names.operator": ["a-very-long-name-of-a-skill", "<script>alert(1)</script>"],
   "spend-lost-counter.operator": ["This week's spend counter was lost", "Put it back"],
   "spend-lost-counter-by-hand.operator": ["This week's spend counter was lost", "This page cannot put it back: vera on mini1 is always on", "docs/costs.md"],
-  "spend-lost-counter.viewer": ["What is missing here This week's spend counter was lost", "until it is put back, in Caps", "so the weekly cap lets too much start"],
+  "spend-faults.operator": ["This week's spend counter was lost", "Not all was read Some machines, the plans file and the projects file. In numbers", "The plans file does not load. Until it does, a run on a plan of its own counts as paid here"],
+  "spend-lost-counters.operator": ["2 spend counters were lost", "so their caps let too much start. In numbers", "Put this week's back", "Put this month's back", "This month's spend counter was lost. Valkey holds $5.20"],
+  "spend-lost-counter.viewer": ["This week's spend counter was lost", "so the weekly cap lets too much start"],
   "spend-metrics-late.operator": ["The metrics file is old", "What the plans and the credit they include have left could not be read."],
   "spend-insights-error.viewer": ["This view could not be read", "The spend history could not be assembled. Nothing is drawn, so nothing here reads as a zero."],
   "spend-costs-unreadable.viewer": ["Paid, 7 days not known the run records could not be read", "On plans, 7 days not known", "The run records were not read", "Every number that needs them is not known, never $0.00", "so no day is drawn"],
@@ -42,11 +44,11 @@ const expected = {
   "spend-split-fleet.operator": ["1 project over its share", "$5.80 of $5.00 over", "≥12", "Its floor, dollars", "Folder it runs in"],
   "spend-split-manager-on.operator": ["Stop the manager", "Stop every plan", "Remove the split", "Mondays 06:00"],
   "spend-split-read-only.operator": ["Portfolio manager", "1 project over its share"],
-  "spend-split.viewer": ["Budget split", "History", "0123456789abcdef", "2 now, 4 next", "$0.61 median, $1.40 p80, in part", "under 5 items closed", "are what the last snapshot gave the portfolio job"],
+  "spend-split.viewer": ["Budget split", "Every plan that was written", "0123456789abcdef", "2 now, 4 next", "$0.61 median, $1.40 p80, in part", "under 5 items closed", "are what the last snapshot gave the portfolio job"],
   "spend-split-no-envelope.viewer": ["names no envelope (PI_ENVELOPE_FILE), so there is no split and nothing is allocated"],
   "spend-split-kept.operator": ["but a split is still stored", "Remove the split"],
   "spend-split-invalid.operator": ["The envelope does not load"],
-  "spend-split-no-plan.viewer": ["Plan none yet the default weights hold", "weight not known"],
+  "spend-split-no-plan.viewer": ["Plan none in force the default weights hold", "its default weight"],
   "spend-split-no-snapshot.viewer": ["and there is none yet: it is written when that job starts"],
   "spend-split-snapshot-newer.operator": ["The last snapshot was written by a newer pi-dispatch. Upgrade this console to read it."],
   "spend-split-mismatch.operator": ["The split was made for another envelope", "refuse (envelope-mismatch)"],
@@ -60,6 +62,9 @@ const expected = {
   "spend-capacity-unreadable.viewer": ["The capacity report could not be read, so nothing is drawn and nothing reads as idle."],
   "spend-capacity-machines-unread.viewer": ["The machines were not read", "How many slots there are is not known; the hours of the records stand."],
   "spend-capacity-truncated.viewer": ["Missing time is no data, never idle."],
+  "spend-capacity-fleet.operator": ["There is room", "At most 8 of 9 ran at once", "Jobs keep more than they use", "Who used it hours of work", "1 always-on automation keeps 1 GiB"],
+  "spend-capacity-many.operator": ["build-machine-in-the-basement-of-the-second-office-on-the-left", "3 more", "others"],
+  "spend-capacity-full.operator": ["Jobs wait for a slot", "91% of your slots were in use."],
   "spend-capacity-residents.viewer": ["1 always-on automation reserves 1 GiB, before any job is admitted."],
   "spend-breakdown-fleet.operator": ["Most fix ≥$20.62", "saves $7.51", "costs $11.55 more", "/srv/work", "Where these numbers come from"],
   "spend-breakdown-read-only.operator": ["Most fix ≥$20.62", "claude-max"],
@@ -93,7 +98,7 @@ test("Budget split exposes escaped plan text and structured writes only to opera
   assert.ok(operator.includes("&lt;img src=x onerror=alert(1)&gt;"));
   assert.ok(operator.includes("\\u{202E}") && operator.includes("\\u{0001}"), "invisible controls are drawn as escaped code points");
   assert.ok(!operator.includes("<img src=x"));
-  assert.ok(!viewer.includes("Needs") && !viewer.includes("onerror=alert") && !viewer.includes("Why the plan says so"), "viewer markup holds none of the operator reason text");
+  assert.ok(!viewer.replaceAll("Needs a fix", "").includes("Needs") && !viewer.includes("onerror=alert") && !viewer.includes("Why the plan says so"), "viewer markup holds none of the operator reason text");
   for (const action of ["priorities-set", "envelope-set", "allocation-revert"]) {
     assert.ok(operator.includes(`data-action="${action}"`), action);
     assert.ok(!viewer.includes(`data-action="${action}"`), `viewer cannot submit ${action}`);
@@ -104,7 +109,7 @@ test("Budget split exposes escaped plan text and structured writes only to opera
 
 test("a model carried by a plan was paid nothing and says so in words, with its list price in a column of its own", async () => {
   const page = cardDocument((await rendered)["spend-plan-model.viewer"]);
-  const panel = page.byId.get("p-plan");
+  const panel = page.byId.get("p-wspc-planrows");
   const row = page.descendants(panel).find((n) => n.tag === "tr" && cardText(page.within(n)).includes("plan-model"));
   assert.ok(row, "the plan's model has its own row");
   assert.match(cardText(page.within(row)), /plan-model row 2 on a plan 1 \$0\.00 \$1\.25/);
@@ -148,7 +153,7 @@ test("all four Spend views enforce the local-path boundary even when a viewer as
 
 test("the split's numbers name what is left, the floors, how long the plan stands and until when", async () => {
   const page = (await rendered)["spend-split.operator"];
-  const panel = cardDocument(page); const top = panel.within(panel.byId.get("p-wsv-split"));
+  const panel = cardDocument(page); const top = panel.within(panel.byId.get("p-wsbs-table"));
   for (const piece of ["$0.00 left; floors $5.00", "24 hours left in force", "written by pm-weekly on acme/model-1"]) assert.ok(cardText(top).includes(piece), piece);
   assert.match(top, /datetime="2026-10-09/);
 });

@@ -138,7 +138,7 @@ export function modelsPools(view) {
       stopOf(c) !== null ? "left out" : m.cooldownsUnread === true || !Number.isSafeInteger(c.shareNow) ? NOT_KNOWN : modelShareText(c.shareNow),
       canRun(c, m), Number.isSafeInteger(c.drawsToday) ? small(drawn(pool, c.ref), `${c.drawsToday} today`) : drawn(pool, c.ref),
     ]);
-    const title = html`<div class="wmd-g"><h3 class="wf-h4">${triggerLink(view, pool)}${pool.shared ? html`${pool.part === "review" ? ", its review" : null} draws from <a class="link" href="${hrefOf("model-pool", { name: pool.shared.name, scope: pool.shared.scope })}">${poolTitleOf(pool.shared.name)}${pool.shared.scope === "default" ? null : ` of ${pool.shared.scope}`}</a>` : null}</h3><p class="wf-sys__l">${poolLine(m, pool)}</p>${editOffered(view) && !pool.shared ? ui.btn({ label: "Change its weights", href: `${editHref({ pool: String(pool.index) })}#p-wme-pools`, kind: "sm", icon: "edit" }) : null}</div>`;
+    const title = html`<div class="wmd-g"><h3 class="wf-h4">${triggerLink(view, pool)}${pool.shared ? html`${pool.part === "review" ? ", its review" : null} draws from <a class="link" href="${hrefOf("model-pool", { name: pool.shared.name, scope: pool.shared.scope })}">${poolTitleOf(pool.shared.name)}${pool.shared.scope === "default" ? null : ` of ${pool.shared.scope}`}</a>` : null}</h3><p class="wf-sys__l">${poolLine(m, pool)}</p>${editOffered(view) && !pool.shared ? ui.btn({ label: "Change its weights", href: `${editHref({ pool: String(pool.index) })}#p-wmec-weights`, kind: "sm", icon: "edit" }) : null}</div>`;
     return html`${title}${tableOf(`The pool of ${poolName(view, pool.index)}`, ["Model", "On", { words: "Share", num: true }, { words: "Share now", num: true }, "Now", { words: "Draws, 7 days", num: true }], rows, { cls: "wt--refs" })}`;
   });
   const last = list(m.recentRandom);
@@ -245,13 +245,13 @@ function adviceItem(view, c, a) {
   const offered = editOffered(view) && typeof a.digest === "string";
   if (a.kind === "role") {
     const where = a.scope === "default" ? "" : ` in ${a.scope}`;
-    return html`<div class="wf-rec">${piMark()}<div><b>Use ${name(to.ref)} for the role ${a.role}${where}.</b> With the skill ${a.flow} it ${paidEach(to)} paid each${andCredit(to)}; the role's own ${name(from.ref)} ${paidEach(from)}${andCredit(from)}. Not randomized.${offered ? acts(ui.btn({ label: "Adopt it", href: `${editHref({ role: a.role, scope: a.scope, days: String(c.days), advice: a.digest })}#p-wme-role`, kind: "sm", icon: "edit" })) : null}</div></div>`;
+    return html`<div class="wf-rec">${piMark()}<div><b>Use ${name(to.ref)} for the role ${a.role}${where}.</b> With the skill ${a.flow} it ${paidEach(to)} paid each${andCredit(to)}; the role's own ${name(from.ref)} ${paidEach(from)}${andCredit(from)}. Not randomized.${offered ? acts(ui.btn({ label: "Adopt it", href: `${editHref({ role: a.role, scope: a.scope, days: String(c.days), advice: a.digest })}#p-wmec-role`, kind: "sm", icon: "edit" })) : null}</div></div>`;
   }
   const refs = g.rows.map((r) => r.ref);
   const pool = list(modelsOf(view).randomPools).find((p) => p.index === a.index);
   const [was, next] = [sharesOf(refs, pool?.weights ?? null), sharesOf(refs, a.weights)];
   const text = `"weights": ${JSON.stringify(a.weights)}`;
-  return html`<div class="wf-rec">${piMark()}<div><b>Draw ${a.moved === from.ref ? `${name(from.ref)} less` : `${name(to.ref)} more`} in ${poolName(view, a.index)}.</b> ${name(to.ref)} ${paidEach(to)} paid each${andCredit(to)}; ${name(from.ref)} ${paidEach(from)}${andCredit(from)}. Randomized.${weightsUnread(pool) || !a.moved ? null : ` Weight ${a.weights[a.moved]} for ${name(a.moved)} takes it from ${was.get(a.moved)} to ${next.get(a.moved)} of the draws.`}${offered ? acts(ui.btn({ label: "Open its weights", href: `${editHref({ pool: String(a.index), days: String(c.days), advice: a.digest })}#p-wme-pools`, kind: "sm", icon: "edit" })) : null}${fold("The weights, to copy", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the weights</button></div>`)}</div></div>`;
+  return html`<div class="wf-rec">${piMark()}<div><b>Draw ${a.moved === from.ref ? `${name(from.ref)} less` : `${name(to.ref)} more`} in ${poolName(view, a.index)}.</b> ${name(to.ref)} ${paidEach(to)} paid each${andCredit(to)}; ${name(from.ref)} ${paidEach(from)}${andCredit(from)}. Randomized.${weightsUnread(pool) || !a.moved ? null : ` Weight ${a.weights[a.moved]} for ${name(a.moved)} takes it from ${was.get(a.moved)} to ${next.get(a.moved)} of the draws.`}${offered ? acts(ui.btn({ label: "Open its weights", href: `${editHref({ pool: String(a.index), days: String(c.days), advice: a.digest })}#p-wmec-weights`, kind: "sm", icon: "edit" })) : null}${fold("The weights, to copy", html`<div class="cmd"><code>${text}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy the weights</button></div>`)}</div></div>`;
 }
 export function modelsAdvice(view) {
   if (!readyOf(view)) return html``;
@@ -300,7 +300,7 @@ export const roleTitle = (role) => (role.scope === "default" ? role.role : `${ro
 export function modelsRoles(view) {
   if (!readyOf(view)) return html``;
   const roles = list(modelsOf(view).roles);
-  const end = editOffered(view) ? ui.btn({ label: roles.length === 0 ? "Add a role" : "Change a role", href: `${editHref(roles.length === 0 ? { add: "1" } : null)}#p-wme-role`, kind: "sm", icon: "edit" }) : null;
+  const end = editOffered(view) ? ui.btn({ label: roles.length === 0 ? "Add a role" : "Change a role", href: `${editHref(roles.length === 0 ? { add: "1" } : null)}#p-wmec-role`, kind: "sm", icon: "edit" }) : null;
   const rows = roles.map((r) => [html`<b>${r.role}</b>${r.scope === "default" ? null : html` <span class="wf-ptag">${r.scope}</span>`}`, roleModels(r), roleUsers(view, r, 3)]);
   return card("Who does what", html`${rows.length === 0 ? say("No role is set, so every automation names its own model or takes the deployment's.") : tableOf("Who does what", ["Role", "Model", "Used by"], rows, { cls: "wt--refs" })}${note("An automation that draws from a pool, or names its own model, has no role. A role that a repository's own agents name is not known here.")}${canAct(view) && !changesOffered(view) ? note(noChangeText(view)) : null}`, { end });
 }

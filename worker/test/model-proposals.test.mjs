@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { catalogDiff, lifecycleModels, roleProposalChecks } from "../src/model-proposals.mjs";
+import { modelProposalOf, retireDayOf } from "../src/model-proposal-protocol.mjs";
 import { cheaperRouteChecks, doctorModelProposalChecks, fetchLifecycle, parseProposalConfig } from "../src/doctor-model-proposals.mjs";
 import { catalogFromArchive, modelProposalReport, registryCatalog } from "../../.github/scripts/model-proposal-report.mjs";
 
@@ -141,4 +142,16 @@ test("catalog proposals and declared routes preserve supported @ and ~ model ref
 	const rows = [{ ...model("@cf/vendor/model"), provider: "cloudflare-workers-ai" }, { ...model("~vendor/model"), provider: "openrouter" }];
 	assert.deepEqual(catalogDiff([], rows, ["cloudflare-workers-ai", "openrouter"]).map((row) => row.ref), ["cloudflare-workers-ai/@cf/vendor/model", "openrouter/~vendor/model"]);
 	assert.equal(parseProposalConfig(JSON.stringify({ version: 1, routes: [{ model: "anthropic/main", alternative: "openrouter/~vendor/model" }] })).routes.length, 1);
+});
+
+test("a model that retires carries its day as a field of its own, and a day that is none is left out while the proposal stays (issue #1716)", () => {
+	const at = (row) => roleProposalChecks({ roles: { default: { editor: "anthropic/old" } }, catalogs: { anthropic: lifecycleModels("anthropic", { data: [{ id: "old", ...row }] }) }, now: now() })[0]?.proposal;
+	assert.equal(at({ lifecycle: "active", retires_at: "2026-01-20T23:30:00Z" }).retires, "2026-01-20");
+	assert.equal(at({ lifecycle: "active", retires_at: "2026-01-20T23:30:00-05:00" }).retires, "2026-01-21", "the day is UTC's");
+	assert.equal("retires" in at({ lifecycle: "deprecated" }), false, "deprecated with no day names none");
+	const said = { kind: "retirement", model: "anthropic/old", scope: "default", role: "editor" };
+	assert.deepEqual(modelProposalOf({ ...said, retires: "2026-01-20" }), { ...said, retires: "2026-01-20" });
+	for (const retires of ["2026-02-30", "2026-1-2", "soon", "2026-01-20T00:00:00Z", 20260120, null, {}]) assert.deepEqual(modelProposalOf({ ...said, retires }), said, String(retires));
+	assert.equal("retires" in modelProposalOf({ kind: "newer-sibling", model: "anthropic/old", candidate: "anthropic/new", scope: "default", role: "editor", retires: "2026-01-20" }), false, "only a retirement has a day");
+	for (const value of [undefined, null, 5, "never", "-000001-01-01T00:00:00Z", "+010000-01-01T00:00:00Z"]) assert.equal(retireDayOf(value), null, String(value));
 });

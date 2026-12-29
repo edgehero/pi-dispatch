@@ -34,7 +34,7 @@ test("a full plan's credit keeps the model in the draw, or its own sentence says
   // Nobody could say whether there is a credit: that, and never that there is none.
   const unsaid = await said("models-logins-unsaid.operator", "p-wm2-pools");
   assert.match(unsaid, /Whether its plan's included credit could pay is not known: mini1 does not say\./);
-  assert.match(await said("models-edit-logins.operator", "p-wme-pools"), /Claude, work\s+/);
+  assert.match(await said("models-edit-logins.operator", "p-wmec-weights"), /Claude, work\s+/);
 });
 
 test("each login's credit stands under its limits in one line, and one nobody could say is not left out in silence", async () => {

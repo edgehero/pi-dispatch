@@ -646,6 +646,8 @@ export function modelsForAgent(view) {
       rows: (row.rows ?? []).map(pair => ({ jobId: safeId(pair.jobId), sourceJobId: safeId(pair.sourceJobId), candidate: { model: model(pair.candidate?.model), outcome: safeId(pair.candidate?.outcome), cost: finite(pair.candidate?.cost), turns: integer(pair.candidate?.turns), tokens: integer(pair.candidate?.tokens) }, source: pair.source ? { model: model(pair.source.model), outcome: safeId(pair.source.outcome), cost: finite(pair.source.cost), turns: integer(pair.source.turns), tokens: integer(pair.source.tokens) } : null })) })),
     waiting: view?.waitingUnread === true ? null : (view?.waiting ?? []).map(row => ({ jobId: safeId(row.jobId), reason: MODEL_WAIT_REASONS.includes(row.reason) ? row.reason : null, resetAt: integer(row.resetAt) })),
     waitingUnread: view?.waitingUnread === true,
+    // Issue #1716: a pool whose cooldowns nobody read has no "can run now" for an agent either.
+    cooldownsUnread: view?.cooldownsUnread === true,
     waitingIncomplete: view?.waitingUnread !== true && waitingMarksFloor(view?.waitingMarks ?? null),
     ...(view?.waitingUnread !== true && view?.waitingMarks ? { waitingMarks: (({ byQueue: _perQueue, ...marks }) => marks)(waitingMarksOf(view.waitingMarks, { max: MODELS_LIMITS.waits })) } : {}),
     recentFallbacks: (view?.recentFallbacks ?? []).map(row => ({ jobId: runId(row.jobId), provider: providerIdProblem(row.provider) === null ? row.provider : null, model: modelIdProblem(row.model) === null ? row.model : null, modelRole: roleValid(row.modelRole) ? row.modelRole : null, modelWhy: MODEL_WHY.includes(row.modelWhy) ? row.modelWhy : null, providerFailure: providerFailureOf(row.providerFailure) })),

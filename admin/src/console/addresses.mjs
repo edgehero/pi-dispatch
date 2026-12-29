@@ -689,6 +689,32 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-venue-fix": "#p-wvc-one",
     "p-venue-compare": "#p-wvc-compare",
   }),
+  // Issues #1361 and #1716: Spend's five pages, each part of the page before its calm card, and of the one before that.
+  [PAGE_PATHS.insights]: Object.freeze({
+    "p-wsp-top": "#p-wspc-days", "p-wsp-days": "#p-wspc-days", "p-over": "#p-wspc-days", "p-wsp-missing": "#p-wspc-days", "p-wpc-spend": "#p-wspc-credit",
+    "p-wpc-order": "#p-wspc-credit", "p-caps": "#p-wspc-caps", "p-wsp-plans": "#p-wspc-planall", "p-wsp-export": "#p-wspc-export", "p-wsp-projects": "#p-wspc-projects",
+    "p-byproject": "#p-wspc-projects", "p-split": "#p-wspc-projects", "p-wsp-today": "#p-wspc-today", "p-week": "#p-wspc-today", "p-today": "#p-wspc-today",
+    "p-tokens": "#p-wspc-today", "p-avg": "#p-wspc-today", "p-sizes": "#p-wspc-sizes", "p-byflow": "#p-wspc-skill", "p-bymodel": "#p-wspc-model",
+    "p-plan": "#p-wspc-planrows", "p-whatif": "#p-wspc-whatif",
+  }),
+  [PAGE_PATHS["insights-budget-split"]]: Object.freeze({
+    "p-wsv-split": "#p-wsbs-share", "p-split": "#p-wsbs-share", "p-env-kpi": "#p-wsbs-share", "p-alloc-kpi": "#p-wsbs-share", "p-spent-kpi": "#p-wsbs-share",
+    "p-plan-kpi": "#p-wsbs-share", "p-split-states": "#p-wsbs-state", "p-split-history": "#p-wsbs-histall", "p-plan-reasons": "#p-wsbs-reasons", "p-priorities": "#p-wsbs-prio",
+    "p-envelope": "#p-wsbs-envall", "p-split-counts": "#p-wsbs-counts", "p-wsv-manager": ["p-wsbs-manager", "p-wsbs-on", "p-wsbs-share"],
+  }),
+  [PAGE_PATHS["insights-capacity"]]: Object.freeze({
+    "p-wsv-capacity": "#p-wcpc-sum", "p-cap-busy": "#p-wcpc-sum", "p-cap-peak": "#p-wcpc-sum", "p-cap-wait": "#p-wcpc-sum", "p-cap-mem": "#p-wcpc-sum",
+    "p-cap-window": "#p-wcpc-sum", "p-cap-states": "#p-wcpc-states", "p-cap-hosts": "#p-wcpc-hosts", "p-cap-key": "#p-wcpc-key", "p-cap-coverage": "#p-wcpc-count",
+  }),
+  [PAGE_PATHS["insights-breakdown"]]: Object.freeze({
+    "p-wsv-breakdown": "#p-wsbk-sums", "p-bk-spend": "#p-wsbk-sums", "p-bk-runs": "#p-wsbk-sums", "p-bk-plans": "#p-wsbk-sums", "p-bk-top": "#p-wsbk-sums",
+    "p-bk-states": "#p-wsbk-state", "p-daily": "#p-wsbk-daily", "p-daily-flow": "#p-wsbk-flowday", "p-breakdown": "#p-wsbk-rows", "p-plans": "#p-wsbk-plans",
+    "p-whatif-flow": "#p-wsbk-ifflow", "p-money-legend": "#p-wsbk-legend", "p-provenance": "#p-wsbk-from",
+  }),
+  [PAGE_PATHS["models-edit"]]: Object.freeze({
+    "p-wme-role": "#p-wmec-role", "p-wme-pools": "#p-wmec-weights", "p-wme-canary": "#p-wmec-try", "p-wme-quota": "#p-wmec-quota", "p-wme-watch": "#p-wmec-watch",
+    "p-wme-states": "#p-wmec-states",
+  }),
   // Models before it was drawn from its card: what changes something stands on Models > Change, and since #1683 every table on Models in full.
   [PAGE_PATHS.models]: Object.freeze({
     ...Object.fromEntries(["p-wm2-states", "p-wm2-pools", "p-wlg-pool", "p-wm2-compare", "p-wm2-advice", "p-wm2-roles", "p-wm2-cool", "p-wm2-plans", "p-wm2-use"].map((id) => [id, `${PAGE_PATHS["models-all"]}#${id}`])),
@@ -697,8 +723,8 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-model-pools": "#p-wpls-pools",
     "p-cooldowns": `${PAGE_PATHS["models-all"]}#p-wm2-cool`,
     "p-models": `${PAGE_PATHS["models-all"]}#p-wm2-use`,
-    "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wme-quota`,
-    "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wme-canary`,
+    "p-subscription-quota": `${PAGE_PATHS["models-edit"]}#p-wmec-quota`,
+    "p-proposals": `${PAGE_PATHS["models-edit"]}#p-wmec-try`,
   }),
   // Issue #1362: Settings in one frame. What General held as sections are cards of their own, and two cards of Connections moved.
   [PAGE_PATHS.config]: Object.freeze({
@@ -750,33 +776,6 @@ export const OLD_PAGE_ANCHORS = Object.freeze({
     "p-chat-about": "#p-wap-about",
     "p-chat-resident": "#p-wap-about",
   }),
-});
-
-/**
- * Issue #1361: the panels of Spend's four pages before they were drawn from their cards, the same way. Two pages had a panel
- * `p-split`: the first of its two the page draws is where it lands.
- */
-export const OLD_SPEND_ANCHORS = Object.freeze({
-  "p-week": "p-wsp-today",
-  "p-today": "p-wsp-today",
-  "p-tokens": "p-wsp-today",
-  "p-avg": "p-wsp-today",
-  "p-over": "p-wsp-days",
-  "p-byproject": "p-wsp-projects",
-  "p-split": "p-wsv-split p-wsp-projects",
-  "p-env-kpi": "p-wsv-split",
-  "p-alloc-kpi": "p-wsv-split",
-  "p-spent-kpi": "p-wsv-split",
-  "p-plan-kpi": "p-wsv-split",
-  "p-cap-busy": "p-wsv-capacity",
-  "p-cap-peak": "p-wsv-capacity",
-  "p-cap-wait": "p-wsv-capacity",
-  "p-cap-mem": "p-wsv-capacity",
-  "p-cap-window": "p-wsv-capacity",
-  "p-bk-spend": "p-wsv-breakdown",
-  "p-bk-runs": "p-wsv-breakdown",
-  "p-bk-plans": "p-wsv-breakdown",
-  "p-bk-top": "p-wsv-breakdown",
 });
 
 /**

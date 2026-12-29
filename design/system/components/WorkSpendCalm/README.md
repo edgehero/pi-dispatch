@@ -1,6 +1,6 @@
 System > Spend, calm: what does pi cost, and is it inside my limits?
 
-**Planned (#1675).** Not built. It takes the place of WorkSpend once it is, on the same address, and that card goes.
+**Built (#1716, part of #1675).** It took the place of WorkSpend, on the same address. It took WorkSpendDetail in too. A range of more than seven days draws as many days as it has. A counter that was lost, and what could not be read, stand on top in `p-wspc-state`. How full each plan is, over the whole width and as WorkPlanUse draws it, comes with #1746.
 
 **How a person uses it.**
 - **More or less than before (#1724)** is one sentence under the numbers, with the automation that made most of the difference. Paid dollars only.
@@ -14,7 +14,7 @@ System > Spend, calm: what does pi cost, and is it inside my limits?
 
 **Panels.** `p-wspc-days`, `p-wspc-where`, `p-wspc-limits`, `p-wspc-if`, `p-wspc-plans`, `p-wspc-rest`, `p-wspc-states`, `p-wspc-caps`, `p-wspc-restore`, `p-wspc-each`, `p-wspc-today`, `p-wspc-sizes`, `p-wspc-whatif`, `p-wspc-planrows`, `p-wspc-skill`, `p-wspc-model`, `p-wspc-export`.
 
-**The server provides.** What WorkSpend and WorkSpendDetail have today.
+**The server provides.** As before: the run records of every machine that is up, the counters and limits in Valkey, the plans file, the logins' own use and what each project's work became. New: merged work by project, and the cheapest model a role or a pool already uses, for What if.
 
 **Why it works this way.** The page had its numbers twice: four in tiles, and again in ten panels below the first screen.
 

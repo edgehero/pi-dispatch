@@ -24,10 +24,10 @@ const models = async ({ role = "operator", change = () => {} } = {}) => {
 };
 
 test("Spend and Models draw each login of a provider with its own limits, by its name for an operator and by its id for the others", async () => {
-  const operator = panel(await spend(), "p-wsp-plans");
+  const operator = panel(await spend(), "p-wspc-planall");
   for (const said of ["Claude, work, 5 hours", "Claude, own, 5 hours", "22% / 100%"]) assert.ok(operator.includes(said), said);
   const viewer = await spend({ role: "viewer" });
-  assert.match(panel(viewer, "p-wsp-plans"), /Claude, claude-own, 5 hours[^%]*22%/);
+  assert.match(panel(viewer, "p-wspc-planall"), /Claude, claude-own, 5 hours[^%]*22%/);
   for (const name of NAMES) assert.ok(!viewer.includes(name), `a viewer's Spend holds no ${name}`);
   assert.match(panel(await models(), "p-wm2-plans"), /Claude, own claude-own/);
   for (const role of ["viewer", "agent"]) {
@@ -38,14 +38,14 @@ test("Spend and Models draw each login of a provider with its own limits, by its
 });
 
 test("one login of a provider goes by the plan's own name, as before there could be two; two of one id also by their machine", async () => {
-  assert.match(panel(await spend(), "p-wsp-plans"), /ChatGPT ?: within limit/);
+  assert.match(panel(await spend(), "p-wspc-planall"), /ChatGPT ?: within limit/);
   const one = (s) => { s.connections = s.connections.filter((row) => row.id === "claude-team"); };
-  assert.match(panel(await spend({ change: one }), "p-wsp-plans"), /Claude, 5 hours/);
+  assert.match(panel(await spend({ change: one }), "p-wspc-planall"), /Claude, 5 hours/);
   // One that is nobody's default and that no work chose is no plan of today's page.
   const spare = (s) => { one(s); s.connections[0].active = false; s.hosts.mini1.bound = {}; };
-  assert.match(panel(await spend({ change: spare }), "p-wsp-plans"), /No plan is signed in/);
+  assert.match(panel(await spend({ change: spare }), "p-wspc-planall"), /No plan is signed in/);
   const twins = (s) => { for (const row of s.connections) if (row.provider === "anthropic") { row.id = "claude"; delete row.name; } s.hosts.mini1.bound.anthropic.id = "claude"; };
-  const both = panel(await spend({ change: twins }), "p-wsp-plans");
+  const both = panel(await spend({ change: twins }), "p-wspc-planall");
   assert.ok(both.includes("Claude, claude on mini1, 5 hours") && both.includes("Claude, claude on mini2, 5 hours"), both);
 });
 

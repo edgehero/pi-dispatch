@@ -211,39 +211,6 @@ def breakdown_page():
 
 
 README_SPEND = {
-    "WorkSpendDetail": rd("Spend below its first screen: the range and projects, every cap, today, job sizes, skills, models, plans, and what another model would have cost.",
-                          "- **A range and a project** scope the whole page. The address keeps both.\n"
-                          "- **Every cap** has its own line, the deployment's and each project's. New job starts stop at the tick.\n"
-                          "- **Put it back** raises a spend counter that Valkey lost to what the machines' own runs come to. Its preview names each machine.\n"
-                          "- **Held money** is dashed on top of today's bar, and comes from the jobs themselves.\n"
-                          "- **What if** prices the same runs on another model, and says how many it could price.",
-                          ["p-wsp-days", "p-caps", "p-wsd-restore", "p-wsp-today", "p-sizes", "p-byflow", "p-bymodel", "p-plan", "p-whatif", "p-wsd-states"],
-                          "The fleet's run records, the caps and their counters, the jobs' own reserves, pi's list prices, and each machine's sum for a lost counter.",
-                          "A cap that is wrong costs money without a sound, so a lost counter stands where the caps are, and the way back is one press. What another model would cost is asked after looking at a day, not before.", BUILT_),
-    "WorkSpendSplit": rd("The budget split: each project's share, what it paid and delivered, who wrote the plan, and the weekly job that can write it.",
-                         "- **Each project's row** shows its share, what it paid, its floor, and what the last snapshot said it delivered.\n"
-                         "- **Set priorities** writes a plan of weights, with a preview. It moves no cap.\n"
-                         "- **History** names who wrote each plan and why one was refused, and goes back to one with a press.\n"
-                         "- **Portfolio manager** is set up from one form: its folder, its floor, what matters, and where its report goes.\n"
-                         "- **Turn it off** in three steps, each its own press: its schedule, every plan, the split.",
-                         ["p-wsv-split", "p-wsv-manager", "p-wss-on", "p-split-history", "p-priorities", "p-envelope", "p-plan-reasons", "p-split-counts", "p-split-states"],
-                         "The envelope, the split in Valkey and its history, the last portfolio snapshot, the automations, and this machine's run records.",
-                         "The numbers a plan was made from stand beside what it gave, so a person can judge it. Nothing in the setup can start before its last step.", BUILT_),
-    "WorkSpendCapacity": rd("Capacity: how busy each machine was, hour by hour, and what it had promised.",
-                            "- **A machine's chart** shows the average and the most jobs at once against its slots. Hatched time has no data.\n"
-                            "- **Its facts** say how often it was full, what it promised, how long jobs waited and for which project it worked.\n"
-                            "- **What it counts** says which runs are in it and which are not.",
-                            ["p-wsv-capacity", "p-cap-hosts", "p-cap-key", "p-cap-coverage", "p-cap-states"],
-                            "The capacity report over the fleet's run records and the machines' rows.",
-                            "Time nobody recorded is not idle time. A machine that looks idle because its history was cut would get work it has no room for.", BUILT_),
-    "WorkSpendBreakdown": rd("Breakdown: what was paid by day, by automation, repository and model, what each plan is worth, and where the numbers come from.",
-                             "- **Two columns of money** in every table: what was paid, and what plans carried at list price. They are never added up.\n"
-                             "- **Plans** are compared with their price for this range, and are added, changed and removed here.\n"
-                             "- **Full paths** shows an operator a folder's whole path. A viewer sees its last part.\n"
-                             "- **Where these numbers come from** counts the runs that could not be priced whole.",
-                             ["p-wsv-breakdown", "p-daily", "p-daily-flow", "p-breakdown", "p-whatif-flow", "p-plans", "p-money-legend", "p-provenance", "p-bk-states"],
-                             "The fleet's run records, the triggers file, projects.json, subscriptions.json and pi's list prices.",
-                             "A total answers what; this page answers why. A plan is worth its price only against the same work at list price, so both stand in one bar.", BUILT_),
 }
 
 CARDS_SPEND = [("WorkSpendDetail", 2700, 1440, "Spend below its first screen: caps, a lost counter, today, sizes, skills, models, what if", "Spend, below its first screen", detail_page),
@@ -254,5 +221,5 @@ CARDS_SPEND = [("WorkSpendDetail", 2700, 1440, "Spend below its first screen: ca
 if __name__ == "__main__":
     for name, h, w, subtitle, title, page in CARDS_SPEND:
         write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17)
-        readme(name, README_SPEND[name])
+        readme(name, README_SPEND.get(name))
     print("work first, Spend below its first screen, written")

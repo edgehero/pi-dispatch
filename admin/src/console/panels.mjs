@@ -53,7 +53,7 @@ export {
   PARKED_CHECKS_MAX, parkedCheckRows, parkedChoiceIds, parkedApprovalIds, parkedResidentIds
 } from "./panels/parked.mjs";
 export {
-  INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, WHATIF_FLOW_RE
+  BREAKDOWN_WAYS, INSIGHTS_RANGES, INSIGHTS_DEFAULT_RANGE, insightsFullPaths, WHATIF_FLOW_RE
 } from "./panels/spend-parts.mjs";
 export {
   fleetAll, fleetFilter, fleetHeadline, fleetLine, fleetMachines, fleetRest, fleetShow, fleetState

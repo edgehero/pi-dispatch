@@ -501,7 +501,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
     // Issue #1683: a pool, and every number of the models, stand under Models, as the WorkPool card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">${name === "models-all" ? "In full" : crumb ?? heading}</span>`);
   } else if (name === "models-edit") {
-    // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEdit card's crumbs say it.
+    // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEditCalm card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);
   } else if (name === "watch-board" || name === "dispatchers") {
     // Issue #1711: a rule's board and a dispatcher stand under Watch, by their own names.

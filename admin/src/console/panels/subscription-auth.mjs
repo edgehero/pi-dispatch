@@ -319,7 +319,7 @@ function quotaWindow(row, window, now) {
   const used = window.usedPercent;
   return html`<div class="meterrow"><span class="meterrow__l">${name}<small>${words}</small></span>${ui.meter({ value: Math.round(used), max: 100, label: `${row.id}, ${name}`, status: window.state === "exhausted" ? "failed" : held ? "attention" : "ok", hold: row.reservePercent, height: 10 })}<span class="meterrow__v">${used}% <span>/ 100%</span></span></div>`;
 }
-/** Models > Change, Plans (the WorkModelsEdit card): every plan with its windows, what a pickup makes of it now, and its own acts. */
+/** Models > Change, Plans (the WorkModelsEditCalm card): every plan with its windows, what a pickup makes of it now, and its own acts. */
 export function modelsSubscriptionQuota(view) {
   const data = source(view, "models");
   const plans = data.connections.map((row) => {
