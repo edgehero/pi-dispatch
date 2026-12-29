@@ -79,7 +79,8 @@ import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { todoRecordHeld, todoReportText } from "@edgehero/pi-dispatch/question-todo";
-import { todoDayText, todoStepsInner } from "./todo-part.mjs";
+import { todoClock, todoDayText, todoUntilHtml, todoUntilText } from "./todo-part.mjs";
+import { todoStepsInner } from "./todo-steps.mjs";
 import { outcomeKey, recordReason } from "../words.mjs";
 import { answeredWords, erroredReadWords, fieldNamed, FORGE_LABELS, queueErrorsLead, queueErrorsOf, shortItem, shortRef, SWITCH_ERRORED_READS, switchAnsweredCodes, switchAnsweredThen, switchErroredQueue, switchShortCause, switchShortNote, switchShortThen, UNNAMED_FIELD } from "../words.mjs";
 import { HOST_SET, hostKey } from "@edgehero/pi-dispatch/host-registry";
@@ -135,6 +136,8 @@ import { GOALS_DRAFT_ACTIONS, GOALS_DRAFT_ACTION_NAMES, goalsDraftWriteRules } f
 import { GOAL_PLACE_ACTIONS, GOAL_PLACE_WRITE_RULES } from "./goal-place.mjs";
 import { PARTS_DRAFT_ACTIONS, PARTS_DRAFT_ACTION_NAMES, partsDraftWriteRules } from "./parts-draft-actions.mjs";
 import { PLAN_DRAFT_ACTIONS, PLAN_DRAFT_ACTION_NAMES, planDraftWriteRules } from "./plan-draft-actions.mjs";
+import { STEPS_DRAFT_ACTIONS, STEPS_DRAFT_ACTION_NAMES, stepsDraftWriteRules } from "./steps-draft-actions.mjs";
+import { stepsAskable, stepsAskedOf } from "../steps-draft-view.mjs";
 import { PART_ACTION_NAMES, PART_WRITE_RULES, partActions } from "./project-part-actions.mjs";
 import { FAULT_ACTIONS, FAULT_ACTION_NAMES, FAULT_WRITE_RULES } from "./fault-actions.mjs";
 import { NOTIFY_ACTIONS, NOTIFY_ACTION_NAMES, NOTIFY_WRITE_RULES } from "./notify-actions.mjs";
@@ -1917,11 +1920,19 @@ function fieldText(v) {
  * back, so the page confirms its own preview, the confirm answers the steps as they now stand (`stepsHtml`), and no banner is kept for
  * the next page (`inPlace`): the box says what was done. A day, and taking one back, move the task to another lane, so they preview.
  */
-const stepsHtmlOf = ({ id, generation, resident = null }, todo, ctx) => {
+const stepsHtmlOf = async ({ id, generation, resident = null }, todo, ctx) => {
+  // Issue #1743: and where pi's new steps stand, which the part it fills again had too.
+  const asked = stepsAskable(todo) && typeof ctx.a.stepsDrafts?.terms === "function" ? { ...todo, asking: await stepsAskedOf({ id, generation }, ctx.a.stepsDrafts) } : todo;
   // Issue #1462: an always-on automation's steps are credited to it, as its page drew them.
-  const steps = (full) => String(todoStepsInner({ id, generation }, todo, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full, author: typeof resident === "string" ? resident : null }) ?? "");
+  const steps = (full) => String(todoStepsInner({ id, generation }, asked, { now: typeof ctx.now === "function" ? ctx.now() : Date.now(), act: true, full, author: typeof resident === "string" ? resident : null, env: ctx.a.env ?? {} }) ?? "");
   return { row: steps(false), full: steps(true) };
 };
+/** What a hold's lines call its end: a day, or the time somebody asked for (issue #1743). */
+/** A preview's line that names until when one waits: a time of a day stands on the page as the reader's own clock says it. */
+const untilLine = (at, before, after = "") => (at % 86_400_000 === 0 ? `${before}${todoUntilText(at)}${after}` : { text: `${before}${todoUntilText(at)}${after}`, bar: html`${before}${todoUntilHtml(at)}${after}` });
+/** Issue #1743: the one time a To do's sentences name, for its preview and its banner: until when a person asked it to wait. Null for every other action. */
+const holdClock = (action, out) => (/^(?:todo-|answer-withdraw$)/.test(action.name) && out?.payload?.plan ? todoClock(out.payload.plan.until ?? out.payload.plan.heldUntil) : null);
+const untilWord = (p) => (p.until % 86_400_000 === 0 ? "that day" : "then");
 /** Issue #1462: a To do as a preview names it: on its item, or the one an always-on automation asked on its page. */
 const todoNamed = (p) => (typeof p.resident === "string" ? `the To do ${p.resident} asked` : `the To do on ${shortItem(p.target)}`);
 const todoOn = (p) => (typeof p.resident === "string" ? `of the To do ${p.resident} asked` : `on ${shortItem(p.target)}`);
@@ -1964,15 +1975,17 @@ const todoChange = (name, change, read, words) => ({
   async preview(body, ctx) {
     const said = await ctx.a.rm.planTodoChange({ url: ctx.a.paths.valkeyUrl, id: str(body, "questionId", { required: true, max: 64 }), generation: Number(body.generation), change, ...read(body), now: ctx.now });
     // A step that is already as it was asked, which somebody else pressed meanwhile: nothing to change, and the steps as they now stand.
-    if (said?.unchanged !== undefined && said.todo) return { unchanged: String(said.unchanged), extra: { stepsHtml: stepsHtmlOf(said, said.todo, ctx) } };
+    if (said?.unchanged !== undefined && said.todo) return { unchanged: String(said.unchanged), extra: { stepsHtml: await stepsHtmlOf(said, said.todo, ctx) } };
     const got = planned(said);
     if (!got.plan) return got;
-    return { target: got.plan.id, payload: { plan: got.plan }, summary: [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`], ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
+    // A line with a time in it is `{ text, bar }`: the page's own says it on the reader's clock.
+    const lines = [...words(got.plan), ...answeredWhere(got.plan), `Audited as ${name}, with your name.`];
+    return { target: got.plan.id, payload: { plan: got.plan }, summary: lines.map((l) => (typeof l === "string" ? l : l.text)), ...(lines.some((l) => typeof l !== "string") ? { barLines: lines.slice(1).map((l) => (typeof l === "string" ? l : l.bar)) } : {}), ...(change === "tick" ? { extra: { atOnce: true } } : {}) };
   },
   async apply(entry, ctx) {
     const res = await ctx.a.rm.changeTodo(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, by: ctx.session.name, now: ctx.now });
     // A tick says which steps it changed, which its Undo takes back and no other, and the steps as every operator now reads them.
-    return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed, ...(res.todo ? { stepsHtml: stepsHtmlOf(entry.payload.plan, res.todo, ctx) } : {}) } : {});
+    return funnelResult(res, Array.isArray(res?.changed) ? { changed: res.changed, ...(res.todo ? { stepsHtml: await stepsHtmlOf(entry.payload.plan, res.todo, ctx) } : {}) } : {});
   },
 });
 
@@ -3058,13 +3071,13 @@ const jobActions = [
   // Issue #1470: the three changes that leave a To do open, each a person's, free, and queuing nothing: a step ticked or not,
   // a hold until a day, and a hold taken off. Issue #1462: a resident's To do the same, named by its automation (`todoNamed`).
   // a hold until a day, and a hold taken off. The record's compare-and-set is the one judge, so a report that came first wins.
-  todoChange("todo-tick", "tick", (body) => ({ steps: (Array.isArray(body.steps) ? body.steps : [body.steps]).map((s) => (typeof s === "number" ? s : typeof s === "string" && /^[1-9]$/.test(s) ? Number(s) : null)), done: body.done === undefined ? true : body.done }), (p) => [
-    `${p.done ? "Tick" : "Take back the tick of"} ${p.steps.length === 1 ? `step ${p.steps[0]} of ${p.of}` : `steps ${p.steps.join(", ")} of ${p.of}`} ${todoOn(p)}`,
+  todoChange("todo-tick", "tick", (body) => ({ steps: (Array.isArray(body.steps) ? body.steps : [body.steps]).map((s) => (typeof s === "number" ? s : typeof s === "string" && /^[1-9]$/.test(s) ? Number(s) : null)), done: body.done === undefined ? true : body.done, ...(body.over === undefined ? {} : { over: body.over }) }), (p) => [
+    p.over === true ? `Say that it is over already at step ${p.steps[0]} of ${p.of} ${todoOn(p)}${p.steps[0] < p.of ? ", so nobody has to do the steps after it" : ""}` : `${p.done ? "Tick" : "Take back the tick of"} ${p.steps.length === 1 ? `step ${p.steps[0]} of ${p.of}` : `steps ${p.steps.join(", ")} of ${p.of}`} ${todoOn(p)}`,
     ...p.words.filter((w) => w !== null).map((w) => `It says: ${w}`),
     `Every operator sees it, with your name, and ${todoReader(p)} reads which steps were ticked once the To do is reported.`,
   ]),
-  todoChange("todo-hold", "hold", (body) => ({ holdKind: str(body, "hold", { required: true, max: 16 }), day: str(body, "day", { required: true, max: 10 }), ...(typeof body.note === "string" ? { note: body.note } : {}) }), (p) => [
-    p.holdKind === "ordered" ? p.first ? `Wait for ${todoNamed(p)} until ${todoDayText(p.until)}` : `Say that ${todoNamed(p)} is ordered, until ${todoDayText(p.until)}` : `Ask again about ${todoNamed(p)} on ${todoDayText(p.until)}`,
+  todoChange("todo-hold", "hold", (body) => ({ holdKind: str(body, "hold", { required: true, max: 16 }), day: str(body, "day", { required: body.until === undefined, max: 10 }) ?? null, ...(body.until === undefined ? {} : { until: typeof body.until === "number" ? body.until : Number.NaN }), ...(typeof body.note === "string" ? { note: body.note } : {}) }), (p) => [
+    untilLine(p.until, p.holdKind === "ordered" ? p.first ? `Wait for ${todoNamed(p)} until ` : `Say that ${todoNamed(p)} is ordered, until ` : `Ask again about ${todoNamed(p)} on `),
     // Another day for what was said before: the order stays the one that was placed, by the person who placed it.
     ...(p.first ? [`${p.first.by} stays the one who ${p.holdKind === "ordered" ? "ordered it" : "asked"}; it says beside that who moved the day.`] : []),
     ...(p.pastNeeded ? [`pi needs it by ${todoDayText(Date.parse(`${p.pastNeeded}T00:00:00Z`))}, which is before that day.`] : []),
@@ -3072,10 +3085,10 @@ const jobActions = [
     ...(p.note === "" ? [] : [`${p.first ? "The" : "Your"} note, for operators${p.holdKind === "ordered" ? `, and for ${todoReader(p)} once the To do is reported` : ""}: ${p.note}`]),
     ...(p.holdKind === "ordered" ? [`${todoReader(p)} reads that day too, once the To do is reported.`] : []),
     ...(typeof p.resident === "string"
-      ? [`Until that day it asks nobody, and nothing starts. On that day it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, `${p.resident} taking it off its page ends it, held or not.`]
-      : [...(p.note === "" ? [] : [`The note never stands in a comment on ${shortItem(p.target)}.`]), `Until that day its task waits in In line and asks nobody: no run starts and no slot is held. On that day it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, "No follow-up goes on the task meanwhile, and its issue or pull request closing ends the To do, as it ends any question."]),
+      ? [`Until ${untilWord(p)} it asks nobody, and nothing starts. ${p.until % 86_400_000 === 0 ? "On that day" : "Then"} it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, `${p.resident} taking it off its page ends it, held or not.`]
+      : [...(p.note === "" ? [] : [`The note never stands in a comment on ${shortItem(p.target)}.`]), `Until ${untilWord(p)} its task waits in In line and asks nobody: no run starts and no slot is held. ${p.until % 86_400_000 === 0 ? "On that day" : "Then"} it asks ${p.holdKind === "ordered" ? "you: Did it arrive?" : "again."}`, "No follow-up goes on the task meanwhile, and its issue or pull request closing ends the To do, as it ends any question."]),
   ]),
-  todoChange("todo-release", "release", () => ({}), (p) => [`Stop waiting for ${todoDayText(p.until)}: ${todoNamed(p)} asks again now`, "Nothing starts: it stands in Needs you, to be reported."]),
+  todoChange("todo-release", "release", () => ({}), (p) => [untilLine(p.until, "Stop waiting for ", `: ${todoNamed(p)} asks again now`), "Nothing starts: it stands in Needs you, to be reported."]),
   {
     // Issue #917, writer 4 of REQ-QUESTION-LIFECYCLE: an operator says an item no longer needs a question. Person-only and
     // audited (the funnel's row); free, and it starts nothing. The record keeps the operator's token name as a digest.
@@ -3160,7 +3173,7 @@ const jobActions = [
           ...(said === null ? [] : [`It says: ${said}`]),
           ...(p.report ? [["Reference", p.report.reference], ["Date", p.report.date === undefined ? undefined : todoDayText(Date.parse(`${p.report.date}T00:00:00Z`))], [p.report.outcome === "cannot" ? "What stops them" : "Note", p.report.note?.replace(/\s+/g, " ")]].filter(([, value]) => value !== undefined).map(([part, value]) => `${part}: ${value}`) : []),
           `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
-          p.waits && p.todo === true ? (Number.isSafeInteger(p.heldUntil) ? `It does not ask again now: the To do goes on waiting for ${todoDayText(p.heldUntil)}, in In line, with its ticks as they are.` : "The To do asks again, with its ticks as they are and the day it expires as it was.") : p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
+          p.waits && p.todo === true ? (Number.isSafeInteger(p.heldUntil) ? `It does not ask again now: the To do goes on waiting for ${todoUntilText(p.heldUntil)}, in In line, with its ticks as they are.` : "The To do asks again, with its ticks as they are and the day it expires as it was.") : p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
           ...(kept === null ? [] : [`It is no longer kept for the whole project ${kept.project} either.`]),
           ...(p.drafted ? ["The draft it came from counts as dropped: the next answer is in your own words."] : []),
           "Audited as answer-withdraw, with your name.",
@@ -3827,7 +3840,7 @@ const toResident = (out) => (out.free === true && out.payload?.plan?.aboutMain =
 const answerUndo = (result, run = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.answer : `Withdraw, until ${run ?? "its run"} starts again: your answer is taken back, and the request waits for you again`);
 
 /** The same of a To do's report (issue #1470). */
-const reportUndo = (result, heldUntil = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.todoReport : `Withdraw, until its run starts: your report is taken back, and the To do ${Number.isSafeInteger(heldUntil) ? `goes on waiting for ${todoDayText(heldUntil)}` : "asks again"}`);
+const reportUndo = (result, heldUntil = null) => (result !== undefined && answerBack(result) === null ? UNDO_SENTENCES.todoReport : `Withdraw, until its run starts: your report is taken back, and the To do ${Number.isSafeInteger(heldUntil) ? `goes on waiting for ${todoUntilText(heldUntil)}` : "asks again"}`);
 
 /** A file's JSON as it was before the change (`beforeText`), or null when it was missing or does not parse. */
 function jsonOf(text) {
@@ -4401,19 +4414,19 @@ const WRITE_RULES = {
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
   "todo-tick": {
-    fields: ["questionId", "generation", "steps", "done"], danger: false, atConfirm: true,
+    fields: ["questionId", "generation", "steps", "done", "over"], danger: false, atConfirm: true,
     undo: (out, body, result) => (result && (result.changed ?? []).length === 0 ? "Nothing to take back: somebody had done it already" : out.payload.plan.done ? "Take the tick back" : "Tick it again"),
-    inverse: (out, body, result) => { const p = out.payload.plan; const steps = result ? result.changed ?? [] : p.steps; return steps.length === 0 ? null : { action: "todo-tick", body: { questionId: p.id, generation: p.generation, steps, done: !p.done } }; },
+    inverse: (out, body, result) => { const p = out.payload.plan; const steps = result ? result.changed ?? [] : p.steps; if (steps.length > 0 && Number.isSafeInteger(p.ended)) return { action: "todo-tick", body: { questionId: p.id, generation: p.generation, steps: [p.ended], done: true, over: true } }; return steps.length === 0 ? null : { action: "todo-tick", body: { questionId: p.id, generation: p.generation, steps, done: !p.done } }; },
     confirmLabel: (out) => (out.payload.plan.done ? "Tick" : "Take it back"),
-    done: (out) => `${out.payload.plan.done ? "Ticked" : "Took back the tick of"} step ${out.payload.plan.steps.join(", ")} ${todoOn(out.payload.plan)}`,
+    done: (out) => out.payload.plan.over === true ? `Said that step ${out.payload.plan.steps[0]} ${todoOn(out.payload.plan)} is over already` : `${out.payload.plan.done ? "Ticked" : "Took back the tick of"} step ${out.payload.plan.steps.join(", ")} ${todoOn(out.payload.plan)}`,
   },
-  "todo-hold": { fields: ["questionId", "generation", "hold", "day", "note"], danger: false, undo: say("Take it back, so that it asks again now"), inverse: (out) => ({ action: "todo-release", body: { questionId: out.payload.plan.id, generation: out.payload.plan.generation } }), confirmLabel: (out) => `Wait until ${todoDayText(out.payload.plan.until)}`, done: (out) => `${todoNamed(out.payload.plan).replace(/^t/, "T")} waits until ${todoDayText(out.payload.plan.until)}` },
+  "todo-hold": { fields: ["questionId", "generation", "hold", "day", "until", "note"], danger: false, undo: say("Take it back, so that it asks again now"), inverse: (out) => ({ action: "todo-release", body: { questionId: out.payload.plan.id, generation: out.payload.plan.generation } }), confirmLabel: (out) => `Wait until ${todoUntilText(out.payload.plan.until)}`, done: (out) => `${todoNamed(out.payload.plan).replace(/^t/, "T")} waits until ${todoUntilText(out.payload.plan.until)}` },
   "todo-release": { fields: ["questionId", "generation"], danger: false, undo: say(UNDO_SENTENCES.todoReleased), inverse: none, confirmLabel: () => "Ask again now", done: (out) => `${todoNamed(out.payload.plan).replace(/^t/, "T")} asks again` },
   "council-take-over": { fields: ["council"], danger: false, undo: say(UNDO_SENTENCES.councilTaken), inverse: none, confirmLabel: () => "Decide now", done: (out) => `You decide ${councilItem(out.payload.plan)} now, in place of ${out.payload.plan.project}'s council` },
   "approval-end": { fields: ["requestId"], danger: false, undo: say(UNDO_SENTENCES.approvalEnded), inverse: none, confirmLabel: () => "End this request", done: (out) => `Ended the request of ${answeredItem(out.payload.plan.target, out.payload.plan.jobId)}` },
   // Issue #1357: an answer's Undo is Withdraw, of the job the confirm queued, until its run starts.
   "parked-answer": { fields: ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], danger: false, atConfirm: true, undo: (out, body, result) => answerUndo(result, out.payload?.says?.run), inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel(out.payload?.says?.confirm ?? "Post and resume", out.reserve), done: (out) => out.payload?.says?.done ?? `Answered ${out.target}` },
-  "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: (out) => (out.payload.plan?.todo === true ? (Number.isSafeInteger(out.payload.plan.heldUntil) ? `It waits in In line until ${todoDayText(out.payload.plan.heldUntil)}, where it can be reported any time.` : UNDO_SENTENCES.reportWithdrawn) : UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the ${out.payload.plan?.todo === true ? "report" : "answer"} on ${out.payload.item}` },
+  "answer-withdraw": { fields: ["jobId", "queue"], danger: false, undo: (out) => (out.payload.plan?.todo === true ? (Number.isSafeInteger(out.payload.plan.heldUntil) ? `It waits in In line until ${todoUntilText(out.payload.plan.heldUntil)}, where it can be reported any time.` : UNDO_SENTENCES.reportWithdrawn) : UNDO_SENTENCES.answerWithdrawn), inverse: none, confirmLabel: () => "Take it back", done: (out) => `Took back the ${out.payload.plan?.todo === true ? "report" : "answer"} on ${out.payload.item}` },
   steer: {
     fields: ["jobId", "mode", "text"],
     danger: false,
@@ -4478,6 +4491,7 @@ const WRITE_RULES = {
   ...PART_WRITE_RULES,
   ...partsDraftWriteRules(paidLabel),
   ...planDraftWriteRules(paidLabel),
+  ...stepsDraftWriteRules(paidLabel),
   ...goalsDraftWriteRules(paidLabel),
   // Destructive by its preview (`optOutEndAction`): where it ends an opt-out of follow-ups it is paid, and no act is both.
   "project-delete": { fields: ["id"], danger: false, undo: say(DELETED), inverse: none, confirmLabel: optOutEndLabel((out) => `Delete project ${out.plan?.deleted}`, "Delete it"), done: (out) => `Deleted project ${out.plan.deleted}` },
@@ -5172,7 +5186,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...NOTIFY_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...STEPS_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...NOTIFY_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose
@@ -5218,7 +5232,7 @@ export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned,
 // Issue #1683: nor a change of a shared pool, which moves the models of every automation that draws from it.
 // Issue #1674: nor a look at the goals by pi, an answer to what it proposed, or what it may do alone.
 // A dispatcher's switch, its marks and its proposals (issue #1268) are a person's judgment of what a model asked for, so no page a job wrote may ask for one.
-export const PAGE_UNASKABLE = Object.freeze(["model-pool-edit", "dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, ...PLAN_DRAFT_ACTION_NAMES, ...GOALS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, PASS_ACTION, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...NOTIFY_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
+export const PAGE_UNASKABLE = Object.freeze(["model-pool-edit", "dispatcher-start-mark", "dispatcher-start-on", "dispatcher-start-off", "dispatcher-starts-stop", "dispatcher-starts-resume", "dispatcher-proposal-dismiss", "task-create", "plan-create", "plan-close", "plan-task-again", "task-draft", "task-draft-stop", ...FIX_DRAFT_ACTIONS.map((a) => a.name), "zero-touch-instruction", "zero-touch-settings", ...FOLDER_TASK_ACTIONS.map((a) => a.name), "merge-gate-resume", "main-test", "main-let-go", "merge-floor-add", "project-merge-shadow", "project-custom-views", "project-task-kinds", ...PART_ACTION_NAMES, ...PARTS_DRAFT_ACTION_NAMES, ...PLAN_DRAFT_ACTION_NAMES, ...STEPS_DRAFT_ACTION_NAMES, ...GOALS_DRAFT_ACTION_NAMES, "learned-later", ...CHANGE_ACTION_NAMES, "roadmap-drive-resume", "fleet-resume-deployment", ...HOST_ACTION_NAMES, ...MACHINE_ACTION_NAMES, ...DISK_ACTION_NAMES, ...SPEND_ACTION_NAMES, ...FLEET_UPGRADE_ACTION_NAMES, ...ELSEWHERE_ACTION_NAMES, ...EGRESS_ACTION_NAMES, ...INTEGRATION_ACTION_NAMES, "egress-answer", ...LOGIN_ACTION_NAMES, ...HOST_SETTING_ACTION_NAMES, SETTING_EVERYWHERE_ACTION, ...HOST_SECRET_ACTION_NAMES, ...HOST_AUTH_ACTION_NAMES, ...HOST_MCP_ACTION_NAMES, ...GITHUB_APP_ACTION_NAMES, ...PROJECT_BUNDLE_ACTION_NAMES, CONSOLE_RESTART_ACTION, ...FILE_FORM_ACTION_NAMES, ...COUNCIL_ACTION_NAMES, ...COUNCIL_DECIDE_ACTION_NAMES, PROJECT_FOLLOW_UPS_ACTION, PROJECT_FIX_DRAFTS_ACTION, ...GOAL_SET_ACTION_NAMES, "roadmap-settings", ...FOLLOW_UP_ASK_ACTION_NAMES, ...SETTLED_ACTION_NAMES, PASS_ACTION, ...DECISION_ACTION_NAMES, ...PAUSE_ACTION_NAMES, ...FAULT_ACTION_NAMES, ...NOTIFY_ACTION_NAMES, ...FINISH_ACTION_NAMES, ...KNOWLEDGE_ACTION_NAMES, ...PROJECT_VIEW_UNASKABLE]);
 export const PAGE_ASKABLE_ACTIONS = Object.freeze(ACTIONS.map((a) => a.name).filter((name) => !name.startsWith("setup-") && !name.startsWith("merge-grant-") && !RESIDENT_ENTRY_ACTIONS.includes(name) && !STARTER_ACTIONS.includes(name) && !PAGE_UNASKABLE.includes(name)));
 
 /** The action named `name`, or null. */
@@ -5578,7 +5592,7 @@ export async function previewAction(ctx, action) {
     confirmLabel,
     ask: { title: ask.title, lines: ask.lines, button: ask.go, undoable: meta.undoable },
     undo: meta.undo,
-    html: String(previewBarHtml({ ask, from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
+    html: String(previewBarHtml({ ask, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
   });
 }
 
@@ -5673,6 +5687,8 @@ function changeOf(ctx, entry, action, { auditSeq, auditLast = null, count, done 
   // Issue #1362: a write asked of several machines says the ones that took it, where not all did.
   if (typeof result?.did === "string" && ctx.session?.role !== "agent") change.summary = result.did;
   if (typeof result?.note === "string" && result.note !== "") change.summary += `, but ${result.note}`;
+  const clock = ctx.session?.role === "agent" ? null : holdClock(action, entry);
+  if (clock !== null) change.clock = clock;
   // Issue #1309: what a change that landed whole leaves as it is, which is no "but": a sentence of the banner's small line.
   if (typeof result?.says === "string" && result.says !== "") change.says = result.says;
   // Issue #1264: what the change leaves for this person to do elsewhere, which leads its banner.

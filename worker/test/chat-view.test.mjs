@@ -481,6 +481,8 @@ test("issue #1470: an open To do is drawn with its steps and takes its own comma
 	assert.deepEqual(acts, [["todo-tick", { ...at, steps: [2], done: true }], ["todo-hold", { ...at, hold: "ordered", day: "2026-12-22", note: "second try" }], ["todo-release", at], ["todo-report", { ...at, outcome: "done", reference: "AB-1234", date: "2026-12-19", note: "Left at the back door." }]]);
 	const { parseTodoInput } = await import("../src/question-todo.mjs");
 	assert.deepEqual(parseTodoInput("/cannot the shop is closed", { id: QID, generation: 2 }), { action: "todo-report", body: { ...at, outcome: "cannot", note: "the shop is closed" } });
+	assert.deepEqual(parseTodoInput("/over 2", { id: QID, generation: 2 }), { action: "todo-tick", body: { ...at, steps: [2], done: true, over: true } });
+	assert.match(parseTodoInput("/over 1 2", { id: QID, generation: 2 }).refusal, /takes the number of one step/);
 	assert.deepEqual(parseTodoInput("/untick 1,2", { id: QID, generation: 2 }).body, { ...at, steps: [1, 2], done: false });
 	assert.deepEqual(parseTodoInput("/done", { id: QID, generation: 2 }).body, { ...at, outcome: "done" });
 });
@@ -800,4 +802,50 @@ test("a note under an order is of who wrote it in the terminal too, whoever gave
 	const said = (over) => /^Ordered .*$/m.exec(todoLines({ steps: [], hold: { ...hold, ...over } }))[0];
 	assert.equal(said({}), "Ordered by ops until 2026-12-20: order BX-2207");
 	assert.equal(said({ moved: { at: 2, by: "sam" }, note: "the shop says Wednesday", noteBy: "sam" }), "Ordered by ops until 2026-12-20, a day sam moved it to. Note by sam: the shop says Wednesday");
+});
+
+test("issue #1743: where the window is too narrow for a command it says so and how wide to make it, and a line that goes on is set in", () => {
+	const command = "rm -rf /srv/shop/releases/2025-11-03 /srv/shop/releases/2025-11-04-canary/tmp/old\nls";
+	const todo = { steps: [{ text: "Clear", where: { kind: "computer", name: "mini2, in Terminal" }, command, done: false }] };
+	const wide = [...command.split("\n")[0]].length;
+	assert.ok(todoLines(todo, { width: wide }).includes(`\n\n${command}\n`));
+	assert.ok(todoLines(todo, { width: wide }).includes("On mini2, in Terminal"));
+	const narrow = todoLines(todo, { width: 50 }).split("\n");
+	const at = narrow.findIndex((line) => line.startsWith("rm -rf"));
+	assert.ok(narrow[at - 2].includes("Do not copy it here") && narrow[at - 2].includes(`${wide + 2} columns wide`), narrow[at - 2]);
+	assert.ok(narrow[at].length === 50 && narrow[at + 1].startsWith("    ") && narrow[at + 2] === "ls", JSON.stringify(narrow.slice(at, at + 3)));
+	assert.equal(narrow[at] + narrow[at + 1].slice(4), command.split("\n")[0], "nothing of it is lost");
+});
+
+test("issue #1743: a wide letter takes two columns of the window, so a command of them is broken and said to be where a narrow one fits", () => {
+	const command = `echo "${"漢".repeat(15)}"`;
+	const lines = (width) => todoLines({ steps: [{ text: "Say it", where: { kind: "computer", name: "Terminal" }, command, done: false }] }, { width, measure: pi.visibleWidth }).split("\n");
+	assert.ok(lines(37).includes(command));
+	const narrow = lines(36), at = narrow.findIndex((line) => line.startsWith("echo"));
+	assert.ok(narrow[at - 2].includes("39 columns wide"), narrow[at - 2]);
+	assert.equal(narrow[at] + narrow[at + 1].slice(4), command);
+	assert.equal([...narrow[at]].reduce((n, ch) => n + (ch === "漢" ? 2 : 1), 0), 36);
+});
+
+test("issue #1743: a reminder's time in the terminal is this computer's own, and a day stays a day", () => {
+	const at = Date.parse("2026-12-20T18:00:00Z"), d = new Date(at), two = (n) => String(n).padStart(2, "0");
+	const held = (until) => todoLines({ steps: [], hold: { kind: "remind", by: "ops", at: 1, until } });
+	assert.ok(held(at).includes(`Put off by ops until ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`), held(at));
+	assert.ok(held(Date.parse("2026-12-20T00:00:00Z")).endsWith("Put off by ops until 2026-12-20"));
+});
+
+test("issue #1743: a step in the terminal has its command on lines of its own, with nothing before them", () => {
+	const command = "for name in A B; do\n  op read \"$name\"\ndone";
+	const lines = todoLines({ steps: [
+		{ text: "Copy both", where: { kind: "computer", name: "Terminal" }, command, source: { path: "docs/live-test.md", from: 12, to: 14 }, changes: "2 secrets", then: "Both names", done: true, by: "ada" },
+		{ text: "Look for it", where: { kind: "computer", name: "AWS CloudShell" }, command: "list", source: "pi", value: { name: "role", label: "The name you see" }, over: "It is not there", done: false },
+		{ text: "Delete it", where: { kind: "computer", name: "AWS CloudShell" }, command: "drop --name {role}", deletes: "One right", done: false },
+		{ text: "Send the mail", where: { kind: "message", name: "your own mail" }, message: { to: "a@b.example", subject: "Days", text: "Hello,\n\nWhich days?", files: ["list.csv"] }, done: false },
+		{ text: "Swap them", where: { kind: "place", name: "the UPS" }, parts: ["Open the panel", "Pull the tray"], open: { url: "https://ups.example/m", label: "The manual" }, done: false },
+		{ text: "Set it", where: { kind: "computer", name: "Terminal" }, command: "x [redacted]", lost: "command", done: false },
+	] }).split("\n");
+	assert.equal(lines.slice(3, 8).join("\n"), `\n${command}\n`);
+	for (const said of ["1. [x] Copy both (ada)", "   On your computer, in Terminal", "   The same as docs/live-test.md, lines 12 to 14", "   pi wrote this. No file of the project has it, so read it before you run it.", '   If "It is not there", type /over 2', "   Put what step 2 showed (The name you see) in place of {role}, inside single quotes.", "drop --name {role}", "   Careful: One right", "   To: a@b.example", "   Subject: Days", "Hello,", "Which days?", "   With list.csv, from the task's page in the console", "   5.2 Pull the tray", "   The manual: https://ups.example/m", "   Changes: 2 secrets", "   Then: Both names", "   It looked like it held a key, so pi-dispatch never kept that part. It would not work like this."]) assert.ok(lines.includes(said), said);
+	const over = todoLines({ steps: [{ text: "Look for it", over: "It is not there", done: true, by: "ops", skip: 1 }, { text: "Delete it", done: true, by: "ops", skip: 1 }] });
+	assert.match(over, /1\. \[-\] Look for it \(ops: It is not there\)\n2\. \[-\] Delete it \(not needed since step 1\)/);
 });

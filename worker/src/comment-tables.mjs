@@ -145,6 +145,14 @@ export const QUESTION_OPEN_CHOICE_COMMENT = "This run asked the question above a
  * ever. Fixed and model-free as the others are: what is asked stands in the agent's own comment above.
  */
 export const QUESTION_OPEN_TODO_COMMENT = "This run ended and left the To do above for a person. A reply here does not report it: an operator ticks its steps, says when an ordered thing arrives, and reports it as done or as something that cannot be done, in the operator console or with `pi-dispatch chat` and the address of this page. A new run then goes on with the report. Any other comment runs as usual.";
+/** Issue #1743: where its steps are done, by the one place they share. The item's readers may be anyone, so it says no more of a step than that. */
+export const TODO_WHERE_COMMENTS = Object.freeze({
+	computer: "It is done on a computer.",
+	page: "It is done on a web page.",
+	message: "It is a message to send.",
+	place: "It is work by hand, at the thing itself.",
+	several: "Its steps are done in more than one place.",
+});
 /** Issue #1581: the question about main, whose words no run posted: they come first, then its choices and how to answer. */
 export const mainAskComment = (record) => [record.text, "", ...(record.choices ?? []).map((c) => `- ${c.label}: \`/choose ${c.key}\``), "", "Reply with this repository's pi-dispatch comment phrase followed by /choose and one of the keys above, or answer in the operator console. To say something else, put your own words after the phrase: a new run then goes on with them."].join("\n");
 /** Issue #1573: the same where the review of the run's change left it, for a test only a person can do. */
@@ -176,10 +184,10 @@ export const QUESTION_ANSWERED_PAUSED_COMMENT = "Answer received. The run that a
  * run, which is what the answer starts where the wait is over, so this says when it does not.
  */
 export const QUESTION_WAITS_COMMENT = "Its sandbox is paused and waits for a while: an answer that comes in time goes to this same run instead of a new one.";
-/** The opening comment for an answer option (`free-text`, `approve-decline`, `choice` or `todo`); `unsaved` for a run whose conversation could not be kept, `set` for one that asked several questions at once (issue #1566). */
-export function questionOpenComment(options, { unsaved = false, waits = false, set = false } = {}) {
+/** The opening comment for an answer option (`free-text`, `approve-decline`, `choice` or `todo`); `unsaved` for a run whose conversation could not be kept, `set` for one that asked several questions at once (issue #1566), `where` the place a To do's steps share (issue #1743). */
+export function questionOpenComment(options, { unsaved = false, waits = false, set = false, where } = {}) {
 	const opening = options === QUESTION_TODO_OPTIONS ? QUESTION_OPEN_TODO_COMMENT : options === "approve-decline" ? QUESTION_OPEN_DECISION_COMMENT : options === "choice" ? QUESTION_OPEN_CHOICE_COMMENT : QUESTION_OPEN_COMMENT;
-	const text = set && options === "free-text" ? `${opening} ${QUESTION_SET_COMMENT}` : opening;
+	const text = set && options === "free-text" ? `${opening} ${QUESTION_SET_COMMENT}` : options === QUESTION_TODO_OPTIONS && Object.hasOwn(TODO_WHERE_COMMENTS, where ?? "") ? `${opening} ${TODO_WHERE_COMMENTS[where]}` : opening;
 	return unsaved ? `${text} ${QUESTION_UNSAVED_COMMENT}` : waits ? `${text.replace(" and ended.", " and waits.")} ${QUESTION_WAITS_COMMENT}` : text;
 }
 

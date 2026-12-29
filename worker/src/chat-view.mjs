@@ -39,7 +39,8 @@
  * closed each have their own sentence (`editorAvailability`), so a missing box is never mistaken for a broken one.
  */
 import { ownWordsIn, parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
-import { isTodo, parseTodoInput, TODO_COMMANDS, todoDayOf } from "./question-todo.mjs";
+import { requestCommandPlaces } from "./request-contract.mjs";
+import { isTodo, parseTodoInput, TODO_COMMANDS, todoUntilHere, todoWhereText } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
 export const ENTRY_MAX_BYTES = 64 * 1024;
@@ -343,7 +344,9 @@ export function makeChatScreen({ pi, terminal, theme = chatTheme(), onSubmit = (
 		}
 	};
 
-	const plainBody = (v) => new pi.Text(v.tool ? toolBody(v.body, expanded) : v.body, 1, 0);
+	// Issue #1743: a body that is a function is written for the width it is drawn at, since a command that breaks is not the command.
+	const fitted = (body) => ({ render: (width) => new pi.Text(body(Math.max(1, width - 2)), 1, 0).render(width), invalidate() {}, setText() {} });
+	const plainBody = (v) => typeof v.body === "function" ? fitted(v.body) : new pi.Text(v.tool ? toolBody(v.body, expanded) : v.body, 1, 0);
 	const blockOf = (v) => {
 		const plan = v.markdown ? markdownPlan(v.body) : null;
 		const plainNote = plan && !plan.markdown ? "  plain text (nested too deeply for markdown)" : "";
@@ -462,7 +465,7 @@ export function makeChatScreen({ pi, terminal, theme = chatTheme(), onSubmit = (
 		},
 		/** A plain block that is not a transcript entry (the reply view's question, a pointer to the forge). */
 		addBlock(header, body, { markdown = false } = {}) {
-			entries.push(blockOf({ id: null, kind: "note", header: scrubForTerminal(header, { maxBytes: 1024 }), body: scrubForTerminal(body), markdown, tool: false }));
+			entries.push(blockOf({ id: null, kind: "note", header: scrubForTerminal(header, { maxBytes: 1024 }), body: typeof body === "function" ? (width) => scrubForTerminal(body(width)) : scrubForTerminal(body), markdown, tool: false }));
 			tui.requestRender();
 		},
 		setStatus(text) {
@@ -683,11 +686,74 @@ export async function questionOf({ client, info, who, timeoutMs = QUESTION_TIMEO
 }
 
 /**
+ * Issue #1743: one step as the terminal draws it. Its command stands on lines of its own with nothing before them, so that what a
+ * person selects is what they run, and so does the text of a message. Nothing is filled in here: where a command needs what an
+ * earlier step showed, it says which step and what to put in its place. A line wider than `width` is broken here and not by the terminal, each
+ * part after the first set further in, and what stands above it says so: selected here, it would be two commands.
+ */
+const BROKEN_IN = "    ";
+/** One character as a person sees it, with the marks on it. */
+const SEEN = new Intl.Segmenter("en", { granularity: "grapheme" });
+/** `line` in parts that fit: the first `first` columns wide, each after it `rest`, and at least one character in each. */
+function partsOf(line, first, rest, measure) {
+	const out = [];
+	let part = "", used = 0, room = first;
+	for (const { segment } of SEEN.segment(line)) {
+		const wide = measure(segment);
+		if (part !== "" && used + wide > room) {
+			out.push(part);
+			[part, used, room] = ["", 0, rest];
+		}
+		part += segment;
+		used += wide;
+	}
+	return [...out, part];
+}
+function commandLines(command, width, measure) {
+	const lines = command.split("\n");
+	const widest = Math.max(...lines.map(measure));
+	if (widest <= width) return ["", command, ""];
+	const room = Math.max(1, width - BROKEN_IN.length);
+	const broken = lines.flatMap((line) => partsOf(line, width, room, measure).map((part, i) => (i === 0 ? part : `${BROKEN_IN}${part}`)));
+	return [`   Do not copy it here: this window is too narrow, so a line goes on below itself, set in. Make it ${widest + 2} columns wide, or copy it on the task's page.`, "", ...broken, ""];
+}
+
+function stepLines(step, i, steps, width, measure) {
+	const n = i + 1;
+	const over = typeof step.over === "string" ? step.over : "it is over already";
+	const mark = step.skip !== undefined ? "-" : step.done === true ? "x" : " ";
+	const said = step.skip === n ? ` (${step.by}: ${over})` : step.skip !== undefined ? ` (not needed since step ${step.skip})` : step.done === true ? ` (${step.by})` : "";
+	const out = [`${n}. [${mark}] ${step.text}${said}`];
+	if (step.where !== undefined) out.push(`   ${todoWhereText(step.where)}`);
+	for (const [k, part] of (step.parts ?? []).entries()) out.push(`   ${n}.${k + 1} ${part}`);
+	if (typeof step.deletes === "string") out.push(`   Careful: ${step.deletes}`);
+	if (typeof step.command === "string") {
+		const shown = new Map(steps.slice(0, i).flatMap((s, k) => (s.value !== undefined ? [[s.value.name, { n: k + 1, label: s.value.label }]] : [])));
+		for (const name of new Set(requestCommandPlaces(step.command, [...shown.keys()]).map((place) => place.name))) out.push(`   Put what step ${shown.get(name).n} showed (${shown.get(name).label}) in place of {${name}}, inside single quotes.`);
+		out.push(...commandLines(step.command, width, measure));
+		if (step.lost === "command") out.push("   It looked like it held a key, so pi-dispatch never kept that part. It would not work like this.");
+		else if (step.source === "pi") out.push("   pi wrote this. No file of the project has it, so read it before you run it.");
+		else if (step.source !== undefined) out.push(`   The same as ${step.source.path}, ${step.source.from === step.source.to ? `line ${step.source.from}` : `lines ${step.source.from} to ${step.source.to}`}`);
+	}
+	if (step.open !== undefined) out.push(`   ${step.open.label}: ${step.open.url}`);
+	else if (step.lost === "open") out.push("   Its address held a key, so pi-dispatch never kept it.");
+	if (step.message !== undefined) {
+		const { to, subject, text, files = [] } = step.message;
+		out.push(`   To: ${to}`, ...(subject !== undefined ? [`   Subject: ${subject}`] : []), "", text, "", ...(files.length > 0 ? [`   With ${files.map((file) => (typeof file === "string" ? file : file.file)).join(", ")}, from the task's page in the console`] : []));
+		if (step.lost === "message") out.push("   A part of it looked like a key, so pi-dispatch never kept that. Read it before you send it.");
+	}
+	if (typeof step.changes === "string") out.push(`   Changes: ${step.changes}`);
+	if (typeof step.then === "string") out.push(`   Then: ${step.then}`);
+	if (typeof step.over === "string" && step.done !== true) out.push(`   If "${step.over}", type /over ${n}`);
+	return out;
+}
+
+/**
  * Issue #1470: a To do's words as the reply view draws them, from an operator's run document (`info.todo`): what is asked, each
  * step with its number and its tick, the day, the cost and that it is an estimate, whom it is for, what pi wants back
- * and does next, the hold it is under, and a report whose run did not start. Empty for a role that is handed none.
+ * and does next, the hold it is under, and a report whose run did not start. Empty for a role that is handed none. `width` is the columns there are, and `measure` how many of them a text takes.
  */
-export function todoLines(todo) {
+export function todoLines(todo, { width = Number.POSITIVE_INFINITY, measure = (text) => [...text].length } = {}) {
 	if (todo === null || typeof todo !== "object") return "";
 	const steps = Array.isArray(todo.steps) ? todo.steps : [];
 	const hold = todo.hold ?? null;
@@ -696,7 +762,7 @@ export function todoLines(todo) {
 	const wanted = todo.report !== null && typeof todo.report === "object" ? Object.entries(todo.report).map(([part, name]) => (typeof name === "string" ? name : `a ${part}`)) : [];
 	return [
 		...(typeof todo.text === "string" && todo.text !== "" ? [todo.text] : []),
-		...(steps.length > 0 ? ["", ...steps.map((step, i) => `${i + 1}. [${step.done === true ? "x" : " "}] ${step.text}${step.done === true ? ` (${step.by})` : ""}`)] : []),
+		...(steps.length > 0 ? ["", ...steps.flatMap((step, i) => stepLines(step, i, steps, width, measure))] : []),
 		...(todo.neededBy ? ["", `Needed by ${todo.neededBy.date}: ${todo.neededBy.why}`] : []),
 		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi never buys or books; pi-dispatch pays none of it and counts none of it.`] : []),
 		...(typeof todo.for === "string" ? [`For ${todo.for}`] : []),
@@ -704,7 +770,7 @@ export function todoLines(todo) {
 		...(todo.report?.photo ? ["A photo is added in the console, on the task's page. Here it is reported without one."] : []),
 		...(typeof todo.effects?.done === "string" ? [`Once it is done: ${todo.effects.done}`] : []),
 		...(typeof todo.effects?.cannot === "string" ? [`If it cannot be done: ${todo.effects.cannot}`] : []),
-		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoDayOf(hold.until)}${hold.moved ? `, a day ${hold.moved.by} moved it to` : ""}${!hold.note ? "" : hold.noteBy ? `. Note by ${hold.noteBy}: ${hold.note}` : `: ${hold.note}`}`] : []),
+		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoUntilHere(hold.until)}${hold.moved ? `, a day ${hold.moved.by} moved it to` : ""}${!hold.note ? "" : hold.noteBy ? `. Note by ${hold.noteBy}: ${hold.note}` : `: ${hold.note}`}`] : []),
 		...(back ? ["", `${back.by} reported it ${back.outcome === "done" ? "done" : "as something that cannot be done"}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.photo ? ", with a photo" : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
 	].join("\n");
 }
@@ -762,7 +828,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 					const now = await client.run({ id: jobId ?? info?.run?.id }).catch(() => null);
 					const fresh = now?.status === 200 ? now.json : null;
 					if (fresh?.todo) last = fresh.todo.returned ?? null;
-					if (fresh?.todo) screen.addBlock("the To do now", todoLines({ ...fresh.todo, text: null }).trim());
+					if (fresh?.todo) screen.addBlock("the To do now", (width) => todoLines({ ...fresh.todo, text: null }, { width, measure: pi.visibleWidth }).trim());
 					return screen.setNotice(`${got.unchanged ? lines[0] ?? "Nothing was changed" : got.result?.change?.summary ?? "done"}. It is still open: report it once it is done.`, "accent");
 				}
 			}
@@ -821,7 +887,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 	screen.setStatus(statusText(info));
 	const approval = info?.run?.reason === "awaiting-approval" ? info.run.approval : null;
 	if (approval) screen.addBlock("approval gate", `${approval.action}\n${approval.action === "budget-raise" ? "Worker-enforced: the declared cap remains subject to deployment and scoped budgets." : "Advisory: the worker does not enforce this external action."}`);
-	if (todo) screen.addBlock("a To do for a person", todoLines(info.todo) || "Its words could not be read: they are on its issue or pull request, and for an operator alone.");
+	if (todo) screen.addBlock("a To do for a person", todoLines(info.todo) ? (width) => todoLines(info.todo, { width, measure: pi.visibleWidth }) : "Its words could not be read: they are on its issue or pull request, and for an operator alone.");
 	else if (set) screen.addBlock(set.length === 1 ? "the run asked" : `the run asked ${set.length} questions`, setLines(set, given));
 	else if (question?.question) screen.addBlock("the run asked", question.question, { markdown: true });
 	else screen.addBlock("the run asked", question?.pointer ?? "The question could not be read.");

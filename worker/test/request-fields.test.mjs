@@ -242,6 +242,18 @@ test("the longest question request the contract lets through fits the question f
 	assert.ok(Buffer.byteLength(todoFile) <= QUESTION_FILE_MAX_BYTES, `a To do's question file: ${Buffer.byteLength(todoFile)} bytes`);
 	const todoKept = Buffer.byteLength(JSON.stringify({ ...scrubRequest(todoWire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) }));
 	assert.ok(todoKept <= QUESTION_REQUEST_MAX_BYTES, `a To do's private request: ${todoKept} bytes`);
+	// Issue #1743: and one whose steps are objects, all of them together at their own bound.
+	const c0 = await import("../src/request-contract.mjs");
+	const stepped = { ...asked, todo: { ...asked.todo, steps: [{ do: wide(100), where: { kind: "message", name: wide(40) }, message: { to: wide(100), subject: wide(100), text: wide(6000), files: [0, 1, 2, 3].map((n) => `${n}${"a".repeat(63)}`) }, then: wide(100) }, { do: wide(100), where: { kind: "message", name: wide(40) }, message: { to: wide(100), text: wide(4700) } }, { do: wide(60), where: { kind: "page", name: wide(40) }, open: { url: "https://ci.acme.dev/x", label: wide(58) } }] } };
+	const most = c0.REQUEST_TODO_STEPS_TOTAL - JSON.stringify(stepped.todo.steps, (_k, v) => v).replace(/"(?:do|where|kind|name|message|to|subject|text|files|then|open|url|label)":/g, "").replace(/[{}[\],"]/g, "").length;
+	stepped.todo.steps[2].then = wide(Math.min(200, most));
+	assert.deepEqual(requestFieldProblems(stepped, { kind: "question", options: "todo", forge: GITHUB, steps: true }), [], `${most} left`);
+	assert.ok(most >= 0 && most <= 200, `the case stands at the bound: ${most} left`);
+	const stepsWire = pickRequestFields(stepped, { kind: "question" });
+	const stepsFile = Buffer.byteLength(questionFileText({ ask: { key: "ups", cue: "action", options: "todo", question: wide(4000), request: stepsWire } }));
+	assert.ok(stepsFile <= QUESTION_FILE_MAX_BYTES, `its question file: ${stepsFile} bytes`);
+	const stepsKept = Buffer.byteLength(JSON.stringify({ ...scrubRequest(stepsWire, { redact, forge: GITHUB, kind: "question" }), askedRunId: "gh-" + "a".repeat(197) }));
+	assert.ok(stepsKept <= QUESTION_REQUEST_MAX_BYTES, `its private request: ${stepsKept} bytes`);
 	// Issue #1566: and a set's, five questions with every choice, detail and picture the bounds let through.
 	const c = await import("../src/request-contract.mjs");
 	const { details: _details, ...beside } = shared;
@@ -492,6 +504,27 @@ test("issue #1470: every text of a To do is scrubbed as a request's is, and its 
 	assert.deepEqual(emptied.todo, { steps: ["Swap them"] }, "the record takes no empty step, so one left empty is out");
 	assert.deepEqual([got.todo.neededBy.date, got.todo.outsideCost, got.todo.report, got.todo.effects], ["2026-12-20", { amount: "38", currency: "EUR", note: "from [redacted]", basis: "estimate" }, { reference: "its [redacted]", note: true }, { done: "It signs in with [redacted]." }]);
 	assert.equal("todo" in (scrubRequest({ todo: { steps: ["x"] } }, { forge: GITHUB, kind: "approval" }) ?? {}), false);
+});
+
+test("issue #1743: every part of a step is scrubbed, and a command, a page or a message that held a secret is one nobody can copy, open or send", () => {
+	const step = (over) => ({ do: "Do it", where: { kind: "computer", name: "Terminal" }, ...over });
+	const kept = (steps, by = redact) => scrubRequest({ todo: { steps } }, { redact: by, forge: GITHUB, kind: "question" }).todo.steps;
+	const good = { do: "Copy both", where: { kind: "computer", name: "Terminal" }, command: "a\n  b \"$x\" |\nc", value: { name: "role", label: "The name" }, over: "It is not there", deletes: "One right", changes: "2 secrets", then: "Both names" };
+	assert.deepEqual(kept([good]), [good], "one with nothing to take out is kept to the letter, its indentation too");
+	const [leaky] = kept([step({ command: `curl -H "Authorization: Bearer ${SECRET}" x` })]);
+	assert.deepEqual([leaky.command, leaky.lost], ['curl -H "Authorization: Bearer [redacted]" x', "command"]);
+	const [page] = kept([step({ where: { kind: "page", name: "ci.acme.dev" }, open: { url: `https://ci.acme.dev/?t=${SECRET}`, label: "Open the run" } })]);
+	assert.deepEqual([page.open, page.lost], [undefined, "open"], "an address goes whole");
+	const [mail] = kept([step({ where: { kind: "message", name: "your own mail" }, message: { to: "a@b.example", subject: "Hello", text: `The key is ${SECRET}`, files: ["list.csv"] } })]);
+	assert.deepEqual([mail.message, mail.lost], [{ to: "a@b.example", subject: "Hello", text: "The key is [redacted]", files: ["list.csv"] }, "message"]);
+	const [tabbed] = kept([step({ where: { kind: "message", name: "mail" }, message: { to: "a@b.example", text: "Days:\n\tMon\u00ad day" } })]);
+	assert.equal(tabbed.lost, undefined, "a tab is no secret, so the message can still be sent");
+	const [named] = kept([step({ where: { kind: "message", name: "mail" }, message: { to: "a@b.example", text: "Hi", files: [`k-${SECRET}.csv`] } })]);
+	assert.deepEqual([named.message.files, named.lost], [undefined, "message"], "nor is a file whose name held one offered");
+	const every = kept([step({ do: `Do ${SECRET}`, where: { kind: "place", name: `At ${SECRET}` }, parts: [`Pull ${SECRET}`, "Push"], value: { name: "x", label: `L ${SECRET}` }, over: `O ${SECRET}`, deletes: `D ${SECRET}`, changes: `C ${SECRET}`, then: `T ${SECRET}` })]);
+	assert.equal(JSON.stringify(every).includes(SECRET), false);
+	assert.equal(every[0].lost, undefined, "words that held one are still words");
+	assert.deepEqual(kept([step({ do: "gone" }), "Swap them"], (text) => (text === "gone" ? "" : text)), ["Swap them"]);
 });
 
 test("a host a question asks to reach is kept as it was written or not at all, whatever spelling of a secret it carries (issue #1416)", () => {

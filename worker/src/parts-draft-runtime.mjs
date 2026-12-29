@@ -22,7 +22,7 @@ import { labelNamesOf, readPartsRepository } from "./parts-draft-read.mjs";
 import { PARTS_MAX, partsOf } from "./project-parts.mjs";
 import { memberRepo } from "./roadmap-items.mjs";
 import { draftCostOf, draftNeverRan, draftWhyOf } from "./task-draft-runtime.mjs";
-import { TASK_DRAFT_KIND, isGoalsDraft, isPartsDraft, isPlanDraft, isTaskDraftId } from "./task-draft-ref.mjs";
+import { TASK_DRAFT_KIND, isGoalsDraft, isPartsDraft, isPlanDraft, isStepsDraft, isTaskDraftId } from "./task-draft-ref.mjs";
 import { redactAsRead } from "./unseen.mjs";
 import { readWatchOutput } from "./watch-runtime.mjs";
 
@@ -142,9 +142,9 @@ export function makePartsDraftRuntime({ drafts, projects, capMicros, mint, remot
 	return { resolve, prepare, begin, collect, refused };
 }
 
-/** The subjects of a draft's job behind the one runtime that the worker asks: `tasks` for a task, `parts` for a project's parts, `goals` for the goals and `plans` for the tasks of a goal. */
-export function draftsBySubject({ tasks, parts, goals, plans }) {
-	const of = (data) => (isPlanDraft(data) ? plans : isGoalsDraft(data) ? goals : isPartsDraft(data) ? parts : tasks);
+/** The subjects of a draft's job behind the one runtime that the worker asks: `tasks` for a task, `parts` for a project's parts, `goals` for the goals, `plans` for the tasks of a goal and `steps` for a To do's steps. */
+export function draftsBySubject({ tasks, parts, goals, plans, steps }) {
+	const of = (data) => (isStepsDraft(data) ? steps : isPlanDraft(data) ? plans : isGoalsDraft(data) ? goals : isPartsDraft(data) ? parts : tasks);
 	return {
 		resolve: (data) => of(data).resolve(data), prepare: (job, at) => of(job).prepare(job, at), begin: (job) => of(job).begin(job),
 		collect: (ended) => of(ended.job).collect(ended), refused: (data, result) => of(data).refused(data, result),

@@ -486,6 +486,16 @@ deployment.** It begins only where there is a goal, so also where `projects.json
 - **On a phone** the bar is Home, Goals, Tasks, Ask pi and Menu. Menu has the other sections.
 - **Unpin** moved from Home to [every kept page and file](console.md#every-kept-page-and-file), and the agents' writes from Home to [the audit log](console.md#the-audit-log).
 
+### A To do holds the command, the page or the message itself (#1743)
+
+- **[A step](questions.md#a-step-holds-the-thing-itself)** says where it is done and has the command with Copy, the page to open, the message to send or the work by hand. pi gets a step back that only names a file.
+- **[Ask pi for the steps](questions.md#ask-pi-for-the-steps)** is new and is paid, for a request that is open already: up to $0.20 a press. Nothing asks for it by itself. `PI_TASK_DRAFT_COST_USD` is its cap where you set that, and 0 turns it off with the drafts.
+- **Upgrade the job image with the workers.** An older image writes steps as lines, as before, and is refused before it spends anything where a person asks pi for the steps (`job-image-steps-draft-unsupported`).
+- **Upgrade the workers and the consoles together.** A request with such a step is a question record of version 6, which an older worker or console leaves alone and says it cannot read. One whose steps are all lines keeps its version. An ask for steps is a job at data version 33, which an older worker leaves for one that reads it.
+- **An always-on automation** writes such a step on a page of version 3, and only where its worker says that it reads one (`PI_RESIDENT_PAGE_VERSION=3`).
+- **Your script for what waits for you** gets [two more arguments](notifications.md#pi_on_needs_person-when-something-waits-for-you) for such a To do, behind the priority. One that reads the first five goes on as it is.
+- **Going back to 5.9.0**: finish or withdraw the requests that have such a step first, on this release. 5.9.0 shows none of them, and their runs wait.
+
 ### New task is a page, and pi can draft a goal's tasks (#1707)
 
 - **[New task](console.md#new-task)** is a page of its own in place of a window over the board. Its address, its options and N are as they were. **Escape no longer leaves it.** It closes an open preview.

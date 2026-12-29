@@ -893,7 +893,7 @@ function shape(i, { by, now, start, nowX, xOf }) {
   const own = (label) => placement(label, x0, x1);
   if (i.kind === "ok") {
     s.variants = [own(inner(12 + labelPx(id) + 8) ? { text: id, sub: null, side: "in" } : null)];
-    s.title = () => `${i.jobId}${target}: ${i.answered ? `asked a question at ${whenText(i.endAt, now)} UTC, answered since` : i.heldUntil ? `asked for a To do at ${whenText(i.endAt, now)} UTC, held until ${todoDayOf(i.heldUntil)}` : `${i.word}, ${whenText(i.startAt, now)} to ${whenText(i.endAt, now)} UTC`}`;
+    s.title = () => `${i.jobId}${target}: ${i.answered ? `asked a question at ${whenText(i.endAt, now)} UTC, answered since` : i.heldUntil ? `asked for a To do at ${whenText(i.endAt, now)} UTC, held until ${todoDayOf(i.heldUntil)}${i.heldUntil % 86_400_000 === 0 ? "" : ` ${new Date(i.heldUntil).toISOString().slice(11, 16)} UTC`}` : `${i.word}, ${whenText(i.startAt, now)} to ${whenText(i.endAt, now)} UTC`}`;
   } else if (i.kind === "failed") {
     const lw = pct(8 + labelPx(id, i.word, 6));
     s.variants = [];

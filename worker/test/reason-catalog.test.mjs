@@ -76,8 +76,13 @@ const COLLIDING_NOT_REASONS = new Map([
 	["HOST_WAIT_COMMENTS", "how a wait for the machine ended (issue #1422): a cancel's record says operator-cancel for every other cancel too"],
 ]);
 
+/** A table that serves no reason: its rows are parts of a comment that opens a request, and no run ends with one. */
+const NOT_OF_A_REASON = new Map([
+	["TODO_WHERE_COMMENTS", "where the steps of a To do are done (issue #1743), said in the comment that opens it"],
+]);
+
 /** Every plain-object export of comment-tables.mjs keyed by reason tokens: wherever one has a row, that row IS the catalog's sentence. */
-const KEYED = Object.fromEntries(Object.entries(tables).filter(([name, value]) => isPlainTable(value) && !CAUSE_KEYED.has(name) && !COLLIDING_NOT_REASONS.has(name)));
+const KEYED = Object.fromEntries(Object.entries(tables).filter(([name, value]) => isPlainTable(value) && !CAUSE_KEYED.has(name) && !COLLIDING_NOT_REASONS.has(name) && !NOT_OF_A_REASON.has(name)));
 
 test("the spec enum parses to bare tokens: no leading space, no trailing ..., no duplicate", () => {
 	assert.ok(ENUM.length > 100, `${ENUM.length} tokens`);
@@ -163,13 +168,13 @@ test("every plain-object export of comment-tables.mjs is classified: keyed by re
 			assert.ok(reasons.length > 0, `${name} is excluded as colliding with reason tokens, so it must collide`);
 			continue;
 		}
-		if (CAUSE_KEYED.has(name)) {
-			assert.deepEqual(reasons, [], `${name} is cause-keyed (${CAUSE_KEYED.get(name).keys}), so no key may be a reason token; if one is, list it in COLLIDING_NOT_REASONS or move it`);
+		if (CAUSE_KEYED.has(name) || NOT_OF_A_REASON.has(name)) {
+			assert.deepEqual(reasons, [], `${name} is keyed by ${CAUSE_KEYED.get(name)?.keys ?? NOT_OF_A_REASON.get(name)}, so no key may be a reason token; if one is, list it in COLLIDING_NOT_REASONS or move it`);
 			continue;
 		}
 		assert.deepEqual(reasons, keys, `${name}: every key a reason token (a catalog source), or classify the table in CAUSE_KEYED`);
 	}
-	for (const name of [...CAUSE_KEYED.keys(), ...COLLIDING_NOT_REASONS.keys()]) assert.ok(isPlainTable(tables[name]), `${name} is still a table of the leaf`);
+	for (const name of [...CAUSE_KEYED.keys(), ...COLLIDING_NOT_REASONS.keys(), ...NOT_OF_A_REASON.keys()]) assert.ok(isPlainTable(tables[name]), `${name} is still a table of the leaf`);
 	// A cause-keyed table serves a reason the record cannot tell its rows apart for: that reason is AMBIGUOUS, and its
 	// `posts` name every row but the ones a `why` picks, so the catalog's general sentence is none of them.
 	for (const [name, { reason, keys, whyKeys = [] }] of CAUSE_KEYED) {

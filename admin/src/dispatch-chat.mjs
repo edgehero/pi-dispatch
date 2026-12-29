@@ -34,7 +34,7 @@ import { createHash } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import { SESSION_KEY_PATTERN } from "@edgehero/pi-dispatch/session-key";
 import * as chatFork from "@edgehero/pi-dispatch/chat-fork";
-import { isTodo, todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoHeld, todoUntilHere } from "@edgehero/pi-dispatch/question-todo";
 import { resolveRunChat } from "./console/run-api.mjs";
 import { reserveText, runFieldsLines } from "./console/actions.mjs";
 import { FORGE_URL_MAX } from "./read-model.mjs";
@@ -327,7 +327,7 @@ async function chatOf(arg, io) {
   // Issue #1470: a run that left a To do, in either mode: nothing typed here could settle it, so no answer is asked for.
   if (isTodo(doc.question) && doc.question.state === "open") {
     const hold = todoHeld(doc.question, Date.now());
-    const day = hold === null ? "" : ` It is held until ${todoDayOf(hold.until)}.`;
+    const day = hold === null ? "" : ` It is held until ${todoUntilHere(hold.until)}.`;
     notify(`chat: run ${id} left a To do for a person.${day} Report it in the operator console, or with pi-dispatch chat ${id}`, "info");
     return;
   }

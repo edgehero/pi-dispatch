@@ -22,6 +22,7 @@ import { capitalised, plural, SAYS_NOTHING_CHANGED, stopped } from "../words.mjs
 import { hasControls } from "../panel.mjs";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
+import { onClock } from "./when.mjs";
 import { PAGES } from "./pages.mjs";
 import { resolverPathShown } from "./secrets-privacy.mjs";
 
@@ -130,7 +131,8 @@ export function countdownText(ms) {
  *   - `waits`, hidden until the button is pressed: what its answer then waits for, where that can take seconds;
  *   - Every detail, shut: everything the action itself says, whole. Its `title`, `about`, its `lines` (a string, or a
  *     fragment for a line with markup), who may do it (`policy`), the reserve sentence, the `diff` (a fragment from
- *     `diffHtmlOf` or `textHtml`) and the Undo sentence.
+ *     `diffHtmlOf` or `textHtml`) and the Undo sentence;
+ *   - `clock`, the one time its sentences name, which stands on the reader's own clock wherever they say it (`onClock`).
  *
  * THE FRAME: 2px black for what may pay or lets a job do more, 2px red for what is gone after it, a line for the rest.
  *
@@ -139,13 +141,13 @@ export function countdownText(ms) {
  * (a tunnel from a laptop) still counts the same five minutes. The script disables the button at 0:00; the server
  * refuses an expired ticket whatever the page says.
  */
-export function previewBarHtml({ ask, from = null, policy = null, title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, look = null, waits = null, paid = false, danger = false, widens = false, expiresAt = null, now = null, wayOut = "Cancel" }) {
+export function previewBarHtml({ ask, from = null, policy = null, title, about = null, lines = [], reserve = null, diff = null, undo = null, undoable = true, look = null, waits = null, paid = false, danger = false, widens = false, expiresAt = null, now = null, wayOut = "Cancel", clock = null }) {
   if (paid && danger) throw new RangeError("confirm-view: an act is paid or destructive, never both");
   const kind = danger ? "wf-card pv pv--stop" : paid || widens ? "wf-card pv pv--pay" : "wf-card pv pv--set";
   // Never two buttons that say cancel: the way out of a preview whose act is a cancel keeps what it would end.
   const out = wayOut === "Cancel" && /^Cancel\b/.test(ask.go) ? "Keep it" : wayOut;
   const left = Number.isFinite(expiresAt) && Number.isFinite(now) ? Math.max(0, expiresAt - now) : null;
-  return html`<div class="${kind}"><h2>${ask.title}</h2>${ask.about === null ? null : html`<p class="pv-on">${ask.about}</p>`}${from === null ? null : html`<p class="pv-on">${from}</p>`}${ask.change === null ? null : html`<p class="pv-v"><i>${ask.change[0]}</i>${ui.icon("chev-r", { size: "sm" })}<i class="pv-to">${ask.change[1]}</i></p>`}<ol class="nt-s">${ask.lines.map((l) => html`<li><i class="st-i">${ui.icon(l.icon, { size: "sm" })}</i><span><b>${l.words}</b>${l.small === "" ? null : html`<small>${l.small}</small>`}</span></li>`)}</ol>${look}${waits === null ? null : html`<p class="pv-on" data-waits hidden>${waits}</p>`}<div class="pv-b">${actBtn({ kind: danger ? "danger" : "primary", attr: "data-confirm", label: ask.go })}${actBtn({ kind: "ghost", attr: "data-cancel", label: out })}${left === null ? null : html`<small>open for <b data-expires="${String(left)}">${countdownText(left)}</b></small>`}</div><details class="pv-d"><summary>Every detail</summary><div class="pv-all"><p class="confirm__h">${title}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${l}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(undo, undoable) : null}${policy === null ? null : html`<p class="confirm__note">${policy}</p>`}</div></details></div>`;
+  return html`<div class="${kind}"><h2>${onClock(ask.title, clock)}</h2>${ask.about === null ? null : html`<p class="pv-on">${ask.about}</p>`}${from === null ? null : html`<p class="pv-on">${from}</p>`}${ask.change === null ? null : html`<p class="pv-v"><i>${ask.change[0]}</i>${ui.icon("chev-r", { size: "sm" })}<i class="pv-to">${ask.change[1]}</i></p>`}<ol class="nt-s">${ask.lines.map((l) => html`<li><i class="st-i">${ui.icon(l.icon, { size: "sm" })}</i><span><b>${onClock(l.words, clock)}</b>${l.small === "" ? null : html`<small>${onClock(l.small, clock)}</small>`}</span></li>`)}</ol>${look}${waits === null ? null : html`<p class="pv-on" data-waits hidden>${waits}</p>`}<div class="pv-b">${actBtn({ kind: danger ? "danger" : "primary", attr: "data-confirm", label: ask.go })}${actBtn({ kind: "ghost", attr: "data-cancel", label: out })}${left === null ? null : html`<small>open for <b data-expires="${String(left)}">${countdownText(left)}</b></small>`}</div><details class="pv-d"><summary>Every detail</summary><div class="pv-all"><p class="confirm__h">${clock === null ? title : html`<span>${onClock(title, clock)}</span>`}</p>${about === null ? null : html`<p class="confirm__note">${about}</p>`}${lines.length > 0 ? html`<ul class="confirm__list">${lines.map((l) => html`<li>${onClock(l, clock)}</li>`)}</ul>` : null}${reserve ? html`<p class="confirm__note">${reserve}</p>` : null}${diff ?? null}${undo ? undoLineHtml(onClock(undo, clock), undoable) : null}${policy === null ? null : html`<p class="confirm__note">${policy}</p>`}</div></details></div>`;
 }
 
 /**
@@ -342,7 +344,7 @@ export function doneBannerHtml(change) {
   const inverse = c.inverse && typeof c.inverse === "object" && typeof c.inverse.action === "string" && /^[a-z0-9-]{1,40}$/.test(c.inverse.action) ? c.inverse : null;
   // The Undo is the banner's last sentence, so it ends with its full stop as the CardsAndBanners card's does ("<b>Undo:</b>
   // set maxTurns back to 30."); an act's words ("Resume everything") are a sentence here, where the bar's are a button's.
-  const undo = c.undo ? (inverse || c.undoElsewhere === true ? html` <b>Undo:</b> ${stopped(String(c.undo))}` : html` No undo: ${stopped(String(c.undo))}`) : null;
+  const undo = c.undo ? (inverse || c.undoElsewhere === true ? html` <b>Undo:</b> ${onClock(stopped(String(c.undo)), c.clock)}` : html` No undo: ${onClock(stopped(String(c.undo)), c.clock)}`) : null;
   const did = (Array.isArray(c.lines) ? c.lines : []).map((line) => html`${stopped(capitalised(String(line)))} `);
   const todo = typeof c.todo === "string" && c.todo !== "" ? c.todo : null;
   const body = html`${todo === null ? null : html`<b>${stopped(todo)}</b> `}${did}Changed by ${String(c.by ?? "an operator")}. ${auditRowsHtml(c.auditSeq, c.count)}.${typeof c.says === "string" && c.says !== "" ? html` ${stopped(c.says)}` : null}${undo}`;
@@ -352,7 +354,7 @@ export function doneBannerHtml(change) {
   // Where the change left the next step to this person (a request they took over): the way to it, beside the Undo.
   const open = typeof c.open?.href === "string" && /^\/(?!\/)/.test(c.open.href) ? ui.btn({ href: c.open.href, kind: ["sm"], label: String(c.open.label) }) : null;
   const partial = Number.isSafeInteger(c.done) && Number.isSafeInteger(c.count) && c.done < c.count;
-  return ui.banner({ status: partial || todo !== null ? "attention" : ASKS.has(c.kind) ? "idle" : "ok", ...(ASKS.has(c.kind) && { icon: "hourglass" }), title: String(c.summary ?? "Changed"), body, actions: open === null ? form : html`${open}${form}`, done: true });
+  return ui.banner({ status: partial || todo !== null ? "attention" : ASKS.has(c.kind) ? "idle" : "ok", ...(ASKS.has(c.kind) && { icon: "hourglass" }), title: onClock(String(c.summary ?? "Changed"), c.clock), body, actions: open === null ? form : html`${open}${form}`, done: true });
 }
 
 const ASKS = new Set(["folder-task-apply", "folder-task-put-back"]);

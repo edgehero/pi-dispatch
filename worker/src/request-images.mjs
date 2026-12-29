@@ -19,8 +19,11 @@ import { readApprovalHandoff } from "./request-fields.mjs";
 /** Where the runner left the request it parked with: the session folder of the job, by whichever name its venue gave it. */
 export const requestHandoffDir = (prepared) => prepared?.session?.hostDir ?? prepared?.live?.hostDir ?? join(prepared?.jobDir ?? "", "session");
 
+// Issue #1743: the files that go with a message of a To do's step, each a name, or what this made of one.
+const stepsOf = (request) => (Array.isArray(request?.todo?.steps) ? request.todo.steps : []);
+const messageFilesOf = (request) => stepsOf(request).flatMap((step) => (Array.isArray(step?.message?.files) ? step.message.files : []));
 // Issue #1566: a set's images stand in the details of its questions.
-const namesOf = (request) => requestDetailsOf(request).flatMap((detail) => (Array.isArray(detail?.images) ? detail.images : []).map((image) => image?.file)).filter((name) => typeof name === "string");
+const namesOf = (request) => [...requestDetailsOf(request).flatMap((detail) => (Array.isArray(detail?.images) ? detail.images : []).map((image) => image?.file)), ...messageFilesOf(request)].filter((name) => typeof name === "string");
 
 /**
  * What the request of the attempt that ended with `result` names of its files: `{ names, every, why? }`. The question file
@@ -58,6 +61,8 @@ export function requestedFiles({ result, prepared }) {
  * one that is not gains `held`, why, and is counted by that word in the request's `held.images`. Where any is shown the
  * request gains `imagesHost`, this worker's name, so a console on another host knows whom to ask for the file: the record
  * of a question that starts a new run names no host. A request that names no image comes back as it is.
+ *
+ * Issue #1743: a message's files are kept files of any type, each to be downloaded: `{ file, size }`, or `{ file, held }` where it was not kept.
  */
 export function settleRequestImages(request, { kept = null, host = null } = {}) {
 	if (namesOf(request).length === 0) return request;
@@ -74,7 +79,14 @@ export function settleRequestImages(request, { kept = null, host = null } = {}) 
 		return { file: image.file, caption: image.caption, size: file.size };
 	};
 	const settled = (holder) => (Array.isArray(holder.details) ? { ...holder, details: holder.details.map((detail) => (Array.isArray(detail.images) ? { ...detail, images: detail.images.map(settle) } : detail)) } : holder);
-	const out = { ...settled(request), ...(Array.isArray(request.questions) ? { questions: request.questions.map(settled) } : {}) };
+	const sent = (name) => {
+		const file = kept === null ? null : kept.files.find((f) => f.name === name && f.requested === true) ?? null;
+		if (file === null) return { file: name, held: kept === null ? "off" : "not-kept" };
+		shown += 1;
+		return { file: name, size: file.size };
+	};
+	const todo = messageFilesOf(request).length === 0 ? {} : { todo: { ...request.todo, steps: stepsOf(request).map((step) => (Array.isArray(step?.message?.files) ? { ...step, message: { ...step.message, files: step.message.files.map(sent) } } : step)) } };
+	const out = { ...settled(request), ...todo, ...(Array.isArray(request.questions) ? { questions: request.questions.map(settled) } : {}) };
 	if (shown > 0 && typeof host === "string" && host !== "") out.imagesHost = host;
 	if (Object.keys(heldImages).length > 0) out.held = { secrets: 0, links: 0, ...(request.held ?? {}), images: heldImages };
 	return out;

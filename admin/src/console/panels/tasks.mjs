@@ -17,6 +17,7 @@
  */
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { onClock } from "../when.mjs";
 import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { ITEM_CLOSE_SKEW_MS } from "@edgehero/pi-dispatch/item-closed";
 import { MERGE_GATE_REASON_WORDS } from "../../merge-gate-view.mjs";
@@ -33,7 +34,7 @@ import { findingsCount, foundCount, keptFindings, rejectionShort, reviewOfAutoma
 import { END_WORDS } from "../task-end-part.mjs";
 import { NEED_FLAGGED, NEED_GROUPS, NEED_WHY, groupedWordOf, itemMark, itemWordOf, needItemHtml, recordAnswered, taskHoldId } from "../needs-you.mjs";
 import { folderEnded, folderFacts, folderNeed, folderSaid } from "./folder-task.mjs";
-import { TODO_WORDS, todoDayText, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoReturnedHtml, todoStory, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WORDS, todoHoldText, todoListText, todoPlace, todoReleaseForm, todoReportedText, todoClock, todoReturnedHtml, todoStory, todoUntilText, todoWordsOf } from "../todo-part.mjs";
 import { COUNCIL_LANE_WORDS, TASK_LANE_ALL, asksNobodyNow, boardOf, cardAsks, cardQuestions, raisedKindOf, requestsOf, residentQuestionIdOf, withCouncilText } from "../task-board.mjs";
 import { taskMatcher } from "../search.mjs";
 import { explainWait, partsHtml, waitActionsOf, waitContextOf } from "../wait-words.mjs";
@@ -350,7 +351,7 @@ export function heldOf(card, view) {
   if (hold === null) return null;
   const question = (Array.isArray(view.data?.snapshot?.parked) ? view.data.snapshot.parked : []).find((p) => p?.jobId === hold.jobId)?.question ?? null;
   const by = operatorOf(view) ? todoWordsOf(view, question?.id)?.hold?.by ?? null : null;
-  return { hold, question, text: (question === null ? null : todoHoldText(question, view.now, by)) ?? `${hold.kind === "ordered" ? "Ordered: it asks" : "It asks"} again on ${todoDayText(hold.until)}` };
+  return { hold, question, clock: todoClock(hold.until), text: (question === null ? null : todoHoldText(question, view.now, by)) ?? `${hold.kind === "ordered" ? "Ordered: it asks" : "It asks"} again on ${todoUntilText(hold.until)}` };
 }
 
 /** The To do whose report the first job in line of a task carries (issue #1470), or null. Withdraw takes that job back; a Cancel of it would end the To do. */
@@ -373,7 +374,7 @@ export function waitLine(card, view) {
   // Issue #1470: a To do a person ordered or put off, with no job in line: what it waits for is its day, whatever else is
   // wrong on the task, since the follow-ups wait for the same.
   const held = heldOf(card, view);
-  if (held !== null) return { icon: held.hold.kind === "ordered" ? "hourglass" : "clock", text: held.text, held, row: null, ex: null };
+  if (held !== null) return { icon: held.hold.kind === "ordered" ? "hourglass" : "clock", text: onClock(held.text, held.clock), held, row: null, ex: null };
   const row = waitingRow(view, card.waits[0]);
   // Issue #1470: the job a person's report of a To do waits in, which says that, and who sent it to an operator.
   const reported = reportedOf(card, view);

@@ -46,7 +46,7 @@ import { approvalActor } from "./approval-policy.mjs";
 import { SENT_BACK_BY, approvalCarried } from "./approval-state.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { auxiliaryModelsProblem } from "./model-ref.mjs";
-import { askedEventOf } from "./needs-person-events.mjs";
+import { askedEventOf, todoPlaceOf } from "./needs-person-events.mjs";
 import { credentialRoutes } from "./provider-key.mjs";
 import { pickupModelGates } from "./model-catalog.mjs";
 import { ALLOCATION_CAP_REASON, ENVELOPE_MISMATCH_REASON } from "./allocation.mjs";
@@ -73,6 +73,7 @@ import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
 import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, FAILED_COMMENT_BY_REASON, QUESTION_ANSWERED_PAUSED_COMMENT, PLAN_CREDIT_AFTER_TOOLS, QUESTION_COMMENTS, ENDED_AFTER_TOOLS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, questionOpenComment } from "./comment-tables.mjs";
+import { commandsOf, withCommandSources } from "./command-source.mjs";
 import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff, savedAnswerQuestion } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
 import { readApprovalHandoff } from "./request-fields.mjs";
@@ -4073,12 +4074,12 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (job.kind !== "local") await Promise.resolve().then(() => releaseParkedWindow(answeredBy)).catch(() => {});
 				const taken = keepsTalk ? await Promise.resolve().then(takeHeldReplies).catch(() => null) : null;
 				if (taken?.taken === "here" || taken?.taken === "other") await comment(job, HELD_TAKEN_COMMENT);
-				else if (facted.opened && job.kind !== "local") await comment(job, questionOpenComment(facted.opened.options, { waits: true, set: several }));
+				else if (facted.opened && job.kind !== "local") await comment(job, questionOpenComment(facted.opened.options, { waits: true, set: several, where: todoPlaceOf(handoff.ask.request)?.where }));
 				// Issue #1474: a folder's task has no default branch that moves, no window and no comment, and only a person answers it.
 				if (job.kind !== "local") tipThen = pausePlan.tip(job).catch(() => null);
 				const council = deps.councilRuntime && job.kind !== "local" ? await deps.councilRuntime.afterPark({ job, project: pickupProject ?? null, baseSha: prepared.sha ?? null, request: { kind: "question", id: facted.question.id, generation: facted.question.generation }, taken: Boolean(taken?.taken) }) : null;
 				// Issue #1326: said as it starts to wait, and never again when its sandbox sleeps, wakes or is closed.
-				if (deps.needsPerson && !taken?.taken && (facted.opened || keepsTalk)) deps.needsPerson({ ...askedEventOf(handoff.ask), priority: waited.request?.priority ?? null, jobId: String(deps.queueJobId ?? sourceRunId ?? ""), id: facted.question.id, generation: facted.question.generation, kind: "question" }, council);
+				if (deps.needsPerson && !taken?.taken && (facted.opened || keepsTalk)) deps.needsPerson({ ...askedEventOf(handoff.ask), priority: waited.request?.priority ?? null, ...todoPlaceOf(handoff.ask.request), jobId: String(deps.queueJobId ?? sourceRunId ?? ""), id: facted.question.id, generation: facted.question.generation, kind: "question" }, council);
 				return { question: facted.question, closing: { question: facted.question, provider: job.provider ?? null, model: job.model ?? null } };
 			},
 			async settle({ tokens, usage }) {
@@ -4629,6 +4630,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				let askedSet = false;
 				if (job.awaitInput === true && deps.questionRuntime) {
 					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
+					// Issue #1743: whether each command of a To do stands in a file of the commit this run began with, which this host looks up itself.
+					if (asksTodo && typeof deps.commandSources === "function" && commandsOf(handoff.ask.request).length > 0) handoff.ask.request = withCommandSources(handoff.ask.request, await deps.commandSources({ job, commit: prepared.sha ?? null, commands: commandsOf(handoff.ask.request) }).catch(() => null), prepared.sha ?? null);
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
 					askedQuestions = Array.isArray(handoff?.ask?.request?.questions);
 					// Issue #1416: a rule drafts no answer to a question that asks to reach a host either: only a person can open one.
@@ -4654,7 +4657,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// So is that of the reply a run queued for an answer went on with: kept, it would swallow the next answer for ten minutes (issue #1567).
 				if (freshAsked && !wasWaiting && questionFacts?.question && job.kind !== "local") {
 					await Promise.resolve().then(() => releaseParkedWindow(deps.questionTaken?.record.answer?.decisionId ?? null)).catch(() => {});
-					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet }));
+					if (questionFacts.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet, where: todoPlaceOf(handoffRequest?.request)?.where }));
 				}
 				// THE PARK SEQUENCE (issue #638 reordered it): promote, marker ON, release the window, take the held replies,
 				// then the comment. Every step closes a gap the one before it leaves open:
@@ -4689,7 +4692,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				if (deps.needsPerson && !wasWaiting && changeAsked !== "sent-back" && !(taken?.taken || Number(taken?.resumed) > 0) && (approvalParked ? parked : (parked && !asksTodo) || Boolean(questionFacts?.opened))) {
 					const said = approvalParked ? { event: "approval", cue: changeAsked === "asked" ? "change" : "approval" } : askedEventOf({ cue: handoff?.ask?.cue ?? questionFacts?.question?.cue, options: handoff?.ask?.options });
 					const jobId = String(deps.queueJobId ?? sourceRunId ?? "");
-					deps.needsPerson({ ...said, priority: requestFacts?.priority ?? null, jobId, id: asked?.id ?? jobId, generation: asked?.generation ?? 0, kind: asked?.kind ?? null }, council);
+					deps.needsPerson({ ...said, priority: requestFacts?.priority ?? null, ...todoPlaceOf(handoffRequest?.request), jobId, id: asked?.id ?? jobId, generation: asked?.generation ?? 0, kind: asked?.kind ?? null }, council);
 				}
 				// The council takes the draft job's place: one request is never both voted on and drafted for.
 				if (council === null && parked && !approvalParked && !asksTodo && promoted?.promoted === true && deps.answerDraftRuntime && sourceRunId) {
@@ -4700,7 +4703,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// Issue #1470: a To do's one comment says that a reply does not report it, so it is posted when the record opens and not
 				// again by a run that asks for the same.
 				if (parked && asksTodo) {
-					if (questionFacts?.opened) await comment(job, questionOpenComment(questionFacts.opened.options));
+					if (questionFacts?.opened) await comment(job, questionOpenComment(questionFacts.opened.options, { where: todoPlaceOf(handoffRequest?.request)?.where }));
 				} else if (parked && changeAsked === "sent-back") {
 					// Nobody is asked anything, so its item hears nothing. The run goes on with its patch back now, and by the host's own
 					// minute where this could not queue it.

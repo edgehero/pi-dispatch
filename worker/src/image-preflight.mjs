@@ -569,7 +569,17 @@ export const CAPABILITY_GATES = Object.freeze([	// REQ-REPLICA-RUNS: an image bu
 		reason: "job-image-plan-draft-unsupported",
 		event: "refused_image_plan_draft_unsupported",
 		comment: (image, declared) => `Refused: the job image "${image}" does not declare drafting a goal's tasks, which takes both \`planDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not draft them and hand them back signed. Rebuild the image from a version that has this feature. Not run.`,
+	}),	// Issue #1743: and one that writes a To do's steps anew, for the same reason.
+	Object.freeze({
+		token: "stepsDraft",
+		also: Object.freeze(["exitAuth"]),
+		needed: (job) => job?.taskDraft?.steps === true,
+		result: "stepsDraftUnsupported",
+		reason: "job-image-steps-draft-unsupported",
+		event: "refused_image_steps_draft_unsupported",
+		comment: (image, declared) => `Refused: the job image "${image}" does not declare writing a request's steps anew, which takes both \`stepsDraft\` and \`exitAuth\` (\`dev.pi-dispatch.capabilities\` ${declared}), so it could not write them and hand them back signed. Rebuild the image from a version that has this feature. Not run.`,
 	}),
+
 ]);
 
 /**

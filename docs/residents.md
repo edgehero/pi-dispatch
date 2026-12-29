@@ -643,12 +643,24 @@ its `request`, each optional:
       "links": [{ "label": "acme's installed Apps", "url": "https://github.com/organizations/acme/settings/installations" }] } }] }
 ```
 
-`todo` takes `steps` (1 to 8 lines), `neededBy`, `outsideCost` (its `basis`, `estimate`, may be left out: the worker writes
+`todo` takes `steps` (1 to 8), `neededBy`, `outsideCost` (its `basis`, `estimate`, may be left out: the worker writes
 it), `report`, `for` and `effects`, in the bounds of a job's ([questions](questions.md#a-to-do)). A version 2 page is a
 version 1 page that may hold a To do; a version 1 page that holds one is refused, as before.
 
-**Which version its worker reads.** A worker of this release sets `PI_RESIDENT_PAGE_VERSION=2` beside
-`PI_RESIDENT_QUESTIONS=1`. A worker of an earlier release sets none, so a resident reads that as 1 and asks for no To do
+**A step holds the thing itself.** On a page that says `"version": 3` a step may be an object with the command, the page, the message
+or the work by hand in it, as a job's ([the fields](questions.md#a-step-holds-the-thing-itself)), without a message's `files`:
+
+```json
+{ "do": "Add acme/web to its repositories", "where": { "kind": "page", "name": "github.com" },
+  "open": { "url": "https://github.com/organizations/acme/settings/installations", "label": "Open acme's installed Apps" },
+  "then": "acme/web stands in the list." }
+```
+
+A line that only names a file still asks, since nobody is there to give it back to. The worker's log says so (`resident_todo_points`), and the
+person can [ask pi for the steps](questions.md#ask-pi-for-the-steps) where the block names an item of a repository.
+
+**Which version its worker reads.** A worker of this release sets `PI_RESIDENT_PAGE_VERSION=3` beside
+`PI_RESIDENT_QUESTIONS=1`, one of 5.8.0 to 5.9.0 sets 2, and there a step is a line. A worker of an earlier release sets none, so a resident reads that as 1 and asks for no To do
 there: such a worker takes version 1 alone and refuses any other number as `page-invalid`, the whole page, keeping the
 last good page and its questions as they were. A resident that writes 2 all the same sees that refusal on its page and in
 its feed, and loses nothing it asked before.
@@ -669,7 +681,7 @@ the steps a person ticked and the order they said stands:
 ```
 
 `outcome` is `done` (with `reference`, `date` and `note` as the person gave them) or `cannot` (with `note`, why). `ticked`
-lists the steps from 1; `ordered` is there only where a person said it was ordered until a day and reported it after; a
+lists the steps from 1. `over` is there where a person said that it was over already at that step: nobody did the ones after it. `steps` is there only where [pi wrote them anew](questions.md#ask-pi-for-the-steps): what each says to do, in the order the numbers count. `ordered` is there only where a person said it was ordered until a day and reported it after; a
 reminder's day and note are the person's own and never reach the resident. A To do a person holds stays when its entry
 stops asking, until its day; taking it off the page ends it at once.
 

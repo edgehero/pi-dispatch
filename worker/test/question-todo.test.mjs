@@ -156,6 +156,34 @@ test("ticks: which step, by whom and when, kept once, taken back, and only on th
 	for (const move of [() => store.tick({ id: question.record.id, generation: 1, steps: [1], by: "rob" }), () => store.hold({ id: question.record.id, generation: 1, kind: "remind", until: AT + DAY, by: "rob" }), () => store.release({ id: question.record.id, generation: 1 })]) assert.deepEqual(await move(), { refused: "question-options" });
 });
 
+test("issue #1743: steps with their command keep their ticks through a run that asks the same, wherever the command was found", { skip }, async () => {
+	const { store, repo } = await setup();
+	const command = { do: "List them", where: { kind: "computer", name: "Terminal" }, command: "a\nb", over: "It is not there" };
+	const steps = [command, { do: "Delete it", where: { kind: "computer", name: "Terminal" }, command: "c" }, "Say it is gone"];
+	const asks = (over, list = steps) => ask(repo, { request: { todo: { ...TODO, steps: list } }, ...over });
+	const { record } = await store.publish(asks({}));
+	assert.equal(record.version, 6, "an older build leaves it alone, and does not take it for a broken one");
+	assert.equal((await store.tick({ id: record.id, generation: 1, steps: [1], by: "ops" })).ok, true);
+	const again = await store.publish(asks({ runId: "run-2" }, [{ ...command, source: { path: "docs/a.md", from: 1, to: 2 } }, ...steps.slice(1)]));
+	assert.deepEqual([again.record.generation, again.record.ticks?.map((t) => t.step)], [2, [1]], "where it was found is no part of what was asked");
+	const other = await store.publish(asks({ runId: "run-3" }, [{ ...command, command: "a\nB" }, ...steps.slice(1)]));
+	assert.equal(other.record.ticks, undefined, "another command is another step");
+});
+
+test("issue #1743: a step that is over already ends the steps after it, says so to pi, and is taken back whole", { skip }, async () => {
+	const { store, repo } = await setup();
+	const { record: { id } } = await store.publish(ask(repo, { request: { todo: { ...TODO, steps: ["List them", { do: "Look for it", where: { kind: "computer", name: "Terminal" }, command: "b", over: "It is not there" }, "Delete it", "Look again"] } } }));
+	await store.tick({ id, generation: 1, steps: [4], by: "sam" });
+	const over = await store.tick({ id, generation: 1, steps: [2], over: true, by: "ops" });
+	assert.deepEqual([over.changed, over.record.ticks.map((t) => [t.step, t.by, t.skip])], [[2, 3], [[2, "ops", 2], [3, "ops", 2], [4, "sam", undefined]]], "what somebody did stays theirs");
+	const { record } = await store.read(id);
+	assert.deepEqual(questionTodoOf(record).steps.map((s) => [s.text, s.done, s.skip, s.command]), [["List them", false, undefined, undefined], ["Look for it", true, 2, "b"], ["Delete it", true, 2, undefined], ["Look again", true, undefined, undefined]]);
+	assert.equal(todoReportText({ outcome: "done" }, { steps: record.todo.steps, ticks: record.ticks }), ["Done.", "", "Steps, 1 of 4 ticked:", "1. [ ] List them", "2. [-] Look for it (over already, a person said: It is not there)", "3. [-] Delete it (not needed, since step 2 was over already)", "4. [x] Look again"].join("\n"));
+	const back = await store.tick({ id, generation: 1, steps: [2], done: false, by: "ops" });
+	assert.deepEqual([back.changed.sort(), back.record.ticks.map((t) => t.step)], [[2, 3], [4]]);
+	for (const bad of [{ steps: [1, 2], over: true }, { steps: [1], over: true, done: false }, { steps: [1], over: "yes" }]) assert.deepEqual(await store.tick({ id, generation: 1, by: "ops", ...bad }), { refused: "tick-invalid" });
+});
+
 test("a hold of 45 days: the sweep of every day leaves it, it asks again on its day with no job queued for it, and it expires 30 days after that", { skip }, async () => {
 	const { store, keys, clock, runtime, queued, repo } = await setup();
 	const { record } = await store.publish(ask(repo));
