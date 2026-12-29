@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "4abd23dbce1171982573d1cf90e519d1a39d06db830ab67e41a0b152d6624081";
+export const PULSE_CSS_SHA256 = "aace28ceb4cc7eacca43fab5995482875cf7575a410588a3bc840a7f0cfcb17b";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3124,16 +3124,14 @@ a.pn__n:hover { text-decoration: underline; }
   .ten { gap: 5px; }
   .ten i { width: 26px; height: 26px; }
 }
-/* An automation's settings as lines: its name, its value, an arrow. Bold is set here, grey comes from elsewhere. */
-.sets { margin: 0; padding: 0; list-style: none; }
-.sets li + li { border-top: 1px solid var(--line); }
-.sets a, .sets div { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
-.sets a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
-.sets a > span, .sets div > span { flex: none; max-width: 60%; }
-.sets b { font-weight: 650; text-align: right; }
-.sets small { color: var(--ink-muted); font-size: 13.5px; text-align: right; }
-.sets a:hover span { text-decoration: underline; text-underline-offset: 3px; }
+/* A page's settings as lines: its name, its value, an arrow. Only a list's own lines: New task's open in place (.sets-b). */
+.sets > li + li { border-top: 1px solid var(--line); }
+.sets > li > :is(a, div) { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
+.sets > li > a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
+.sets > li > :is(a, div) > span:first-child { flex: none; max-width: 60%; }
+.sets > li > :is(a, div) > :is(b, small) { text-align: right; }
+.sets > li > a:hover > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 760px) {
-  .sets a, .sets div { padding-block: 6px; }
+  .sets > li > :is(a, div) { padding-block: 6px; }
 }
 `;

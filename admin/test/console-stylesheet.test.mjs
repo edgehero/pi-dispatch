@@ -41,8 +41,13 @@ const read = (css) => new Set([...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) =
 /** `css`'s declarations with every attribute selector's value dropped, so a `[fill="#58a6ff"]` is not a colour. */
 const declarationsOf = (css) => cssBlocks(css).flatMap(({ prelude, body }) => (prelude.startsWith("@") ? declarationsOf(body) : [body]));
 
+test("the lines of a list of settings are drawn by direct child, so what opens in one keeps its own shape", () => {
+  const wide = cssBlocks(PULSE_CSS).flatMap(({ prelude, body }) => (prelude.startsWith("@media") ? cssBlocks(body).map((b) => b.prelude) : [prelude])).flatMap((p) => p.split(",")).map((p) => p.trim()).filter((p) => /^\.sets (?:a|div|li)\b/.test(p));
+  assert.deepEqual(wide, []);
+});
+
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "4abd23dbce1171982573d1cf90e519d1a39d06db830ab67e41a0b152d6624081", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "aace28ceb4cc7eacca43fab5995482875cf7575a410588a3bc840a7f0cfcb17b", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
