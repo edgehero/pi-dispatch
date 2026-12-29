@@ -19,17 +19,6 @@ export const FLEET_CSS = `
   .mslot { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .mslot a, .mslot__f { min-height: 0; padding: 11px 14px; }
 }
-.sets { margin: 0; padding: 0; list-style: none; }
-.sets li + li { border-top: 1px solid var(--line); }
-.sets a { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 20px 9px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
-.sets a::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); }
-.sets a > span { flex: none; max-width: 60%; }
-.sets b { font-weight: 650; text-align: right; }
-.sets small { color: var(--ink-muted); font-size: 13.5px; text-align: right; }
-.sets a:hover span { text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 760px) {
-  .sets a { padding-block: 6px; }
-}
 .mrow { margin: 0; padding: 0; list-style: none; }
 .mrow a:not(.btn) { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 0; color: var(--ink); font-size: 15px; text-decoration: none; }
 .mrow li + li { border-top: 1px solid var(--line); }

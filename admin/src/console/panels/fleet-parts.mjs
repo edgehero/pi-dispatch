@@ -137,7 +137,7 @@ export function slotJobs(snapshot, h, total) {
 // ---- the lines of a calm page (issue #1714) ----------------------------------------------------------------------------------------
 
 /** Settings as lines, `[name, value, href]`: each opens where it is set or told in full. */
-export const setLines = (rows) => html`<ul class="sets">${rows.map(([name, value, href]) => html`<li><a href="${href}"><span>${name}</span><small>${value}</small></a></li>`)}</ul>`;
+export const setLines = (rows) => ui.setLines(rows.map(([name, value, href]) => ({ name, value, href })));
 /** The way to what a list left out, on the same page. */
 export const moreLink = (n, href) => (n > 0 ? html`<a class="cl-more" href="${href}">${String(n)} more</a>` : null);
 

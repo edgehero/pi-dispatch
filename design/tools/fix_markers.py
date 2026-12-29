@@ -138,7 +138,7 @@ STATUS = {
     "WorkAuditLogCalm": (BUILT, "Built by #1722, part of #1675. Settings, Audit log: who did what, in sentences."),
     "WorkDefaultsCalm": (BUILT, "Built by #1722, part of #1675. Settings, Defaults for every job, on /settings/defaults: what a job gets, and when nothing starts."),
     "WorkConfirmCalm": (BUILT, "Built by #1706, part of #1675: the preview before every change, with one question, at most four lines and whether there is an Undo."),
-    "WorkSystemCalm": (BUILT, "Built by #1714, part of #1675. System: what is wrong, the line, the limits, and the machines at a glance. The line of a fault that is over comes with #1724."),
+    "WorkSystemCalm": (BUILT, "Built by #1714, part of #1675. System: what is wrong, the line, the limits, and the machines at a glance. The line of a fault that is over comes with #1724, and that of a sign-in that ends soon with #1756."),
     "WorkSettingsCalm": (PLANNED, "#1675. Settings: what is connected, when it tells you, and what keeps it safe. It replaces WorkSettings once it is built."),
     "WorkFleetCalm": (BUILT, "Built by #1714, part of #1675. Fleet: each machine with its slots drawn and the job in each, and what would start each job in line."),
     "WorkRunsCalm": (PLANNED, "#1675. Runs: what became of them, and each run on a line. It replaces WorkRuns once it is built."),
