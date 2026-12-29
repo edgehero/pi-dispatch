@@ -4048,6 +4048,7 @@ ${FIT_JS}
     if (part) doOpen[part.getAttribute("data-todo-steps") + ":" + details.getAttribute("data-do-fold") + (closestOf(details, "li").classList.contains("do-s--done") ? ":done" : "")] = !details.open;
   });
   // Every step ticked picks Done, which the person still sends; taking one back lets go of it again, where the person had picked nothing.
+  // It is what the server draws for the same steps (\`defaultChecked\`), not a choice of theirs, so it holds no update back (changedIn).
   function doPick(part) {
     var form = document.getElementById("todo-" + part.getAttribute("data-todo-steps").slice(0, 12));
     var done = form ? form.querySelector('input[type=radio][value="_done"]') : null;
@@ -4055,8 +4056,8 @@ ${FIT_JS}
     var all = part.querySelector("[data-todo-all]") !== null;
     var rows = form.querySelectorAll("input[type=radio]"), some = false;
     for (var i = 0; i < rows.length; i++) if (rows[i].checked) some = true;
-    if (all && !some) { done.checked = true; form.setAttribute("data-do-picked", ""); }
-    else if (!all && done.checked && form.hasAttribute("data-do-picked")) { done.checked = false; form.removeAttribute("data-do-picked"); }
+    if (all && !some) { done.defaultChecked = true; done.checked = true; form.setAttribute("data-do-picked", ""); }
+    else if (!all && done.checked && form.hasAttribute("data-do-picked")) { done.defaultChecked = false; done.checked = false; form.removeAttribute("data-do-picked"); }
     else return;
     needBoxes(form);
   }

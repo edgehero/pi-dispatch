@@ -1045,6 +1045,8 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await click(await pressed(`${step(7)} label b`));
 			await until("document.querySelector('form[data-action=\"todo-report\"] input[value=\"_done\"]').checked", `${at}: Done is picked once every step is ticked`);
 			assert.equal(reports(), before, `${at}: and the person still sends it`);
+			server.push("p-wkc-ask", `${panelOf("task-todo-steps-ticked", "p-wkc-ask")}<span data-picked hidden></span>`);
+			await until("document.querySelector('#p-wkc-ask [data-picked]') !== null", `${at}: a Done that picked itself is no edit of the person's, so the page goes on`);
 			// An older request: Ask pi for the steps opens its preview in the step, and what pi wrote comes in on its own.
 			await open(OLDER);
 			server.serving.preview = PREVIEWS.report;
