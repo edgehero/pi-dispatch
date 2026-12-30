@@ -7,7 +7,7 @@ import { PROFILE_SOURCE_TEXT, PROFILE_ROOTS_TEXT, profileHostsText, bundleDeclar
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { RELOAD_TEXT, canAct, hostAskBlocked, plural, runLink, settingHosts, timeHtml, triggerNameAt, unreadText, exactTimeHtml } from "./common.mjs";
+import { RELOAD_TEXT, canAct, changesOffered, hostAskBlocked, plural, runLink, settingHosts, timeHtml, triggerNameAt, unreadText, exactTimeHtml } from "./common.mjs";
 import { note, tableOf } from "./fleet-parts.mjs";
 import { says } from "./machine-parts.mjs";
 import { actForm, field } from "./config-ui.mjs";
@@ -58,8 +58,8 @@ const bundleResolverText = (v, b) => (b.declared === "overlay-unread" ? `not dec
 const acting = (ctx, v) => (filesOnly(v) ? { ...ctx, readOnly: true } : ctx);
 const lastRun = (v) => html`<span class="muted">${v.fleetKnown === true ? "no run in view" : SECRETS_RUN_UNREAD}</span>`;
 const triggerLinks = (view, list, more = 0) => list.length ? html`${list.map((i, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("trigger", { index: i })}">${triggerNameAt(view, i, String(i + 1))}</a>`)}${more ? ` and ${more} more` : null}` : "none";
-/** Issue #1293 (PR 5): where a resolver the host's .env declares is changed: its key's row on Connections, never a file. */
-const envChange = (key) => html`<a class="link faint" href="${hrefOf("settings-defaults", { change: key })}#p-wdfc-xchange">${key} in Settings</a>`;
+/** Issue #1293 (PR 5): where a resolver the host's .env declares is changed: its key on Defaults for every job. Who may change nothing gets its value there, never the form, which is empty for them (issue #1772). */
+const envChange = (view, key) => html`<a class="link faint" href="${changesOffered(view) ? `${hrefOf("settings-defaults", { change: key })}#p-wdfc-xchange` : `${hrefOf("settings-defaults")}#p-wdfc-xall`}">${key} in Settings</a>`;
 const remove = (kind, name, ctx, label = "Remove") => canAct(ctx) ? actForm(`secret-${kind}-remove`, { hidden: [["name", name]], label: html`${label}<span class="sr"> ${kind === "profile" ? "profile" : "bundle resolver"} ${name}</span>`, danger: true }) : null;
 
 export function secretsProblems(ctx) {
@@ -129,7 +129,7 @@ export function secretsProfiles(ctx) {
     cell(html`${p.projects.map((id, n) => html`${n ? ", " : ""}<a class="link" href="${hrefOf("project", { id: id })}">${id}</a>`)}${p.projectsMore ? ` and ${p.projectsMore} more` : null}${p.anyRepo ? html`<small>any (a webhook trigger)</small>` : p.projects.length ? null : !v.triggersKnown ? SECRETS_CELL_UNREAD : v.projectsKnown === false ? `not known: projects.json ${v.unread?.projects ?? "could not be read"}` : "none in view"}`),
     { html: cell(html`${p.last ? html`${state(p.last.outcome === "refused" ? `refused (${p.last.reason ?? "reason unknown"}${p.last.bundled ? "; profile or bundle" : ""})` : p.last.outcome === "resolved" ? "resolved" : "not reached, the run ended before a container", p.last.outcome === "refused", p.last.outcome === "resolved")}<small>${runLink(p.last.jobId, { pulse: true })} · ${timeHtml(Date.parse(p.last.at ?? ""))}</small>` : lastRun(v)}${p.refused ? p.cron.map((c) => html`<small class="secret-refusal">${triggerNameAt(ctx, c.index, `Trigger ${c.index + 1}`)}${c.id ? ` (${c.id})` : ""}: ${c.at === null ? "next fire unknown" : html`next ${exactTimeHtml(c.at)}`}; its run will be refused.</small>`) : null}`), wide: true },
     { html: cell(profileHostsText(p, v.profileState).replace(/^served by: /, "")), wide: true },
-    { html: p.inOverlay ? remove("profile", p.name, ctx) : p.source === "env" ? envChange("PI_SECRET_PROFILES") : html`<span class="faint">${p.source === "undeclared" ? "no declaration in view" : "source unknown"}</span>`, act: true },
+    { html: p.inOverlay ? remove("profile", p.name, ctx) : p.source === "env" ? envChange(ctx, "PI_SECRET_PROFILES") : html`<span class="faint">${p.source === "undeclared" ? "no declaration in view" : "source unknown"}</span>`, act: true },
   ] }));
   const table = ui.tbl({ caption: "Secret profiles", heads: ["Profile", "Source", "Resolver roots", "Triggers", "Projects", "Last resolve", "Served by", { label: "Actions", l: null }], rows, stack: true, empty: trouble === null ? "No secret profiles are declared or named by the triggers in view." : secretsProfilesUnreadText(trouble) });
   return wfCard({ title: "Secret profiles", sub: `${trouble === null ? `${rows.length} in view` : rows.length ? `at least ${rows.length} in view` : `${SECRETS_COUNT_UNREAD}: ${trouble}`} · names only`, end: "Resolver paths and references stay in their source files", body: html`${!v.settingsKnown ? html`<p class="secret-note">The settings overlay ${v.unread?.settings ?? "could not be read"}; its profile declarations are unknown.</p>` : null}${v.profileState.envSeen === false ? html`<p class="secret-note">PI_SECRET_PROFILES is not visible here; the worker's environment declarations are unknown.</p>` : null}${!v.triggersKnown ? html`<p class="secret-note">The triggers file ${v.unread?.triggers ?? "could not be read"}; profile usage is unknown.</p>` : null}${table}` });
@@ -140,7 +140,7 @@ export function secretsBundles(ctx) {
   if (!v?.filesKnown) return wfCard({ title: "Secret bundles", body: unread() });
   if (v.agent === true) return agentBundles(ctx, v);
   ctx = acting(ctx, v);
-  const resolvers = v.bundleResolvers.length ? html`<ul class="secret-resolvers">${v.bundleResolvers.map((r) => html`<li>${code(r.name)} <span class="muted">(${r.format ?? "format unknown"}, ${resolverSource(v, r)})</span>${r.roots ? html`<small>${PROFILE_ROOTS_TEXT[r.roots]}</small>` : null}${r.inOverlay ? remove("bundle", r.name, ctx) : envChange("PI_SECRET_BUNDLES")}</li>`)}</ul>` : v.settingsKnown === false ? html`<p class="secret-note">No bundle resolver is declared in PI_SECRET_BUNDLES; whether the settings overlay declares one is not known: it ${v.unread?.settings ?? "could not be read"}.</p>` : html`<p class="secret-note">No bundle resolver is declared in the sources this console can read.</p>`;
+  const resolvers = v.bundleResolvers.length ? html`<ul class="secret-resolvers">${v.bundleResolvers.map((r) => html`<li>${code(r.name)} <span class="muted">(${r.format ?? "format unknown"}, ${resolverSource(v, r)})</span>${r.roots ? html`<small>${PROFILE_ROOTS_TEXT[r.roots]}</small>` : null}${r.inOverlay ? remove("bundle", r.name, ctx) : envChange(ctx, "PI_SECRET_BUNDLES")}</li>`)}</ul>` : v.settingsKnown === false ? html`<p class="secret-note">No bundle resolver is declared in PI_SECRET_BUNDLES; whether the settings overlay declares one is not known: it ${v.unread?.settings ?? "could not be read"}.</p>` : html`<p class="secret-note">No bundle resolver is declared in the sources this console can read.</p>`;
   const rows = v.bundles.map((b) => ({ mark: b.refused ? "failed" : b.projectKnown === false ? "attention" : null, cells: [
     { html: code(b.id), id: true },
     cell(html`${b.project ? html`<a class="link" href="${hrefOf("project", { id: b.project })}">${b.project}</a>` : "project unknown"}${b.projectKnown === false ? html`<small>not in projects.json</small>` : b.projectKnown === null ? projectsNote(v, b) : null}`),

@@ -60,7 +60,7 @@ test("no class sets again what one of its kinds before it set: the kind would lo
 });
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "3a915a7d65cbba0df681cbdc778e2bc2b7eda6177556fb66da385d40b1081196", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "5d19fde650e101b395a535e98ffb03d58015ddadd2d06f55042a4ebd99510d08", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
@@ -130,7 +130,9 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.ok(Object.isFrozen(PAGE_CSS));
   assert.deepEqual(Object.keys(PAGE_CSS), ["setup", "setup-talk", "chat", "config", "settings-credentials", "connections", "connections-mcp", "connections-subscriptions", "connections-sign-in", "insights", "insights-breakdown", "insights-budget-split", "insights-capacity", "models-edit", "models", "model-pool", "task-new", "sandbox-gateway", "login", "login-code", "error", "audit", "secrets", "devices", "updates", "settings-defaults", "overview", "system", "fleet", "jobs", "locks", "venues", "network", "host", "host-disk", "host-settings", "host-retire", "upgrade", "runs", "kept-pages", "artifact", "sandboxes", "zero-touch", "timeline", "run", "trigger-history", "trigger", "trigger-edit", "answer-rules", "resident", "resident-messages", "resident-history", "resident-edit", "task", "outcomes", "project-progress", "project-home", "projects", "goals", "project-roadmap", "projects-timeline", "goal", "automation", "automation-map", "trigger-add", "trigger-check", "watch", "trigger-merging", "watch-board", "dispatchers", "project", "project-council", "project-answers", "project-health", "project-money", "project-kinds", "project-secrets", "project-repositories", "council"]);
   assert.equal(Object.hasOwn(PAGE_CSS, "host-add"), false, "Add a machine (issue #1361) is drawn with the bundle's rules alone");
-  for (const rule of ["#p-wspc-state .banner__act { flex-wrap: wrap; }", "#p-wspc-state .banner__act:has(> :nth-child(2)) { grid-column: 1 / -1; }"]) assert.ok(PAGE_CSS.insights.includes(rule), `${rule}: the buttons of more than one lost counter fit a phone and leave the text its width`);
+  // Issue #1771: a banner's text keeps its width, and buttons that do not fit beside it stand under it, on every page.
+  for (const rule of [".banner { display: flex; flex-wrap: wrap;", ".banner > div { flex: 1 1 min(340px, calc(100% - 64px)); min-width: 0; }", ".banner > .banner__act { display: flex; flex: 0 1 auto; flex-wrap: wrap;"]) assert.ok(PULSE_CSS.includes(rule), rule);
+  for (const [page, css] of Object.entries(PAGE_CSS)) assert.doesNotMatch(css, /\.banner(?:__act)?[^{}]*\{[^}]*grid-/, `${page} sets a banner's columns, which it has none of`);
   for (const page of ["insights-breakdown", "insights-budget-split", "insights-capacity"]) assert.equal(PAGE_CSS[page], PAGE_CSS.insights, `${page} (issue #1716) is drawn with Spend's own rules`);
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   // Issue #1709: a project's Settings, each section of it and a council's run share one set of rules.

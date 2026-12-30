@@ -122,7 +122,10 @@ test("a refusal keeps the static transcript outside swaps but its empty state pa
 
 test("run outcome actions get a full wrapping row so a refused re-run explanation cannot widen a phone", async () => {
   const { RUN_CSS } = await import("../src/console/run-css.mjs");
-  assert.match(RUN_CSS, /\.banner__act \{[^}]*grid-column: 1 \/ -1;[^}]*flex-wrap: wrap;/);
+  // The banner's own rule since #1771: its buttons wrap, and are never wider than it.
+  const { PULSE_CSS } = await import("../src/console/pulse-css.mjs");
+  assert.match(PULSE_CSS, /\.banner > \.banner__act \{[^}]*flex-wrap: wrap;[^}]*max-width: 100%;/);
+  assert.match(RUN_CSS, /\.banner__act > \* \{ min-width: 0; max-width: 100%; \}/);
   assert.match(RUN_CSS, /\.banner__act \.card__sub \{ flex-basis: 100%; overflow-wrap: anywhere; \}/);
 });
 

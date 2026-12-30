@@ -322,13 +322,15 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .hostrow__x .tinted { font-weight: 600; }
 
 /* ============ outcome banner and banners ============ */
-.banner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px var(--space-4); align-items: center; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--tone-tint); }
+.banner { display: flex; flex-wrap: wrap; gap: 4px var(--space-4); align-items: center; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); background: var(--tone-tint); }
 .banner .tile { background: var(--surface); }
 .banner__t { font-size: 15px; font-weight: 700; color: var(--ink); }
 .banner__s { font-size: 13px; color: var(--ink-muted); }
 .banner__s b { color: var(--ink); font-weight: 600; }
 .banner__s .code, .wf-lines .code { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }  /* whole on the next line where it fits one, and only what is longer than a line breaks inside itself */
-.banner__act { display: flex; gap: 6px; align-items: center; }
+.banner > .tile { flex: none; }
+.banner > div { flex: 1 1 min(340px, calc(100% - 64px)); min-width: 0; }  /* its text keeps 340px, or what a phone has beside the tile: buttons that do not fit beside that stand under it (#1771) */
+.banner > .banner__act { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 100%; }
 .banner--sm { padding: 10px 14px; border-radius: var(--radius-md); }
 .banner--sm .tile { width: 28px; height: 28px; border-radius: 9px; }
 .outcome { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-5); align-items: center; padding: var(--space-6); border-radius: var(--radius-lg); background: var(--tone-tint); }
@@ -460,8 +462,6 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
   .outcome__mark { width: 48px; height: 48px; border-radius: 16px; }
   .outcome__t { font-size: 20px; line-height: 26px; }
   .outcome__act { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
-  .banner { grid-template-columns: auto minmax(0, 1fr); }
-  .banner__act { grid-column: 1 / -1; }
   /* tables become stacked rows; each cell names itself. A time may wrap there: a whole instant ran over the cell beside it (#1325) */
   .tbl--stack thead { display: none; }
   .tbl--stack, .tbl--stack tbody { display: block; }
@@ -1946,6 +1946,8 @@ input.cst-n { width: 76px; }
 #p-wrsn-all .wf-card__end .seg { min-width: 0; overflow-x: auto; scrollbar-width: none; }  /* four choices on a phone scroll in their pill */
 #p-whc-today .wf-card__end { flex-wrap: wrap; justify-content: flex-end; }  /* the range and the way to Timeline, on the narrowest phone one under the other */
 #p-woc-table .wf-card__end { min-width: 0; max-width: 100%; }
+#p-wnc-ref .wf-card__end, #p-wnc-all .wf-card__end { min-width: 0; max-width: 100%; }
+#p-wnc-ref .wf-card__end .seg, #p-wnc-all .wf-card__end .seg { flex-wrap: wrap; }  /* three choices are 3px wider than the narrowest phone (#1786) */
 #p-woc-table .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 /* Its list: a long repository breaks in its own cell, and a short run id stands on one line. */
 #p-woc-table th, #p-wse-notify th { white-space: normal; }

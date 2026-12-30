@@ -17,8 +17,8 @@ export const RUN_CSS = `${QCARD_CSS}
 .wf-sub [data-panel] { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .wf-sub .act { margin-left: auto; }
 .card { min-width: 0; }
-.banner { min-width: 0; grid-template-columns: auto minmax(0, 1fr); }
-.banner__act { grid-column: 1 / -1; min-width: 0; max-width: 100%; flex-wrap: wrap; }
+.banner { min-width: 0; }
+.banner__act { min-width: 0; }
 .banner__act > * { min-width: 0; max-width: 100%; }
 .banner__act form.act { margin: 0; }
 .banner__act .card__sub { flex-basis: 100%; overflow-wrap: anywhere; }

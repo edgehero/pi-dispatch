@@ -12303,7 +12303,9 @@ export function renderBundleProfiles(bundles) {
  *   - `last`: the newest run in `runs` that recorded this bundle, `{ jobId, variables }` (names, rebuilt by the
  *     worker's `recordedBundle`), or null. Never resolved here: the names are what a run already held.
  * `byIndex` maps a trigger's raw index to `{ id, optedOut }`: the bundle a cron trigger's jobs hold (id null for a
- * trigger outside every bundled project or a webhook trigger, which belongs to no project until a repo does).
+ * trigger outside every bundled project or a webhook trigger, which belongs to no project until a repo does). Such a
+ * webhook trigger has `maybe`: the bundles its jobs can get, by the repository of the event (issue #1742), which are those of
+ * the projects with a repository on its forge, and none where it opted out.
  */
 export function secretBundlesView({ triggers, settings = null, env = {}, projects = null, runs = [], fs = nodeFs } = {}) {
   const list = Array.isArray(triggers?.secretBundles) ? triggers.secretBundles : [];
@@ -12330,7 +12332,12 @@ export function secretBundlesView({ triggers, settings = null, env = {}, project
     const id = project !== null ? (byProject.get(project) ?? null) : null;
     // An opt-out is said only where it decides something (review L5): a cron trigger in a bundled project, or a webhook
     // trigger, whose jobs may land in any bundled project; a cron trigger outside every bundled project opts out of nothing.
-    byIndex[t.index] = { id, optedOut: t.secretBundle === false && ((!OWN_START_TYPES.includes(t.type) && t.runKind !== "local") || id !== null), cron: OWN_START_TYPES.includes(t.type) || t.runKind === "local" };
+    // Issue #1742: the bundles a job on a forge's event can get by its repository. None for what a watch rule starts (the worker gives a job with
+    // no event of a forge no bundle), nor for a resumable run, which it refuses one; and with no projects file no repository is in a project.
+    const byEvent = !OWN_START_TYPES.includes(t.type) && t.type !== "watch" && t.runKind !== "local" && t.resume !== true;
+    const maybe = !byEvent || t.secretBundle === false ? [] : list.filter((b) => b.project !== null
+      && (projectList ?? []).some((p) => p?.id === b.project && Array.isArray(p.members) && p.members.some((m) => typeof m === "string" && m.startsWith(`${t.forge ?? "github"}:`)))).map((b) => b.id);
+    byIndex[t.index] = { id, ...(maybe.length > 0 && { maybe }), optedOut: t.secretBundle === false && ((!OWN_START_TYPES.includes(t.type) && t.runKind !== "local") || id !== null), cron: OWN_START_TYPES.includes(t.type) || t.runKind === "local" };
   }
   const recorded = (Array.isArray(runs) ? runs : [])
     .map((r) => ({ r, b: r && typeof r === "object" ? recordedBundle(r.bundle) : null }))

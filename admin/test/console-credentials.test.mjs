@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { jobsHold, jobsHoldShort, modelHeldOn } from "../src/console/held-by-jobs.mjs";
-import { credentialsForge, credentialsLog, credentialsRelay, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
+import { secretBundlesView } from "../src/read-model.mjs";
+import { credentialsAutomations, credentialsForge, credentialsLog, credentialsRelay, relayModeText, relayStateText } from "../src/console/panels/credentials.mjs";
 import { credentialsEnded, credentialsHold, credentialsKeys, credentialsLook, credentialsRest } from "../src/console/panels/credentials-front.mjs";
 import { machineProblems } from "../src/console/panels/fleet.mjs";
 import { holdBody } from "../src/console/panels/automation-page.mjs";
@@ -294,6 +295,28 @@ test("the last day's tokens are counted from the runs, and what was not read is 
   assert.match(unread.rest.words, /Calls through the relay could not be read/);
   const away = frontOf({ hostBudgets: [], queue: { fleetDegraded: "registry" }, hostsReadAt: null });
   for (const part of ["look", "keys"]) assert.match(away[part].words, /The machines could not be read/);
+});
+
+test("issue #1742: jobs that start on an event may get the bundle of their repository's project, and the pages name it", () => {
+  const triggers = { triggers: [{ index: 0, type: "label", name: "Fix", flow: "fix" }, { index: 1, type: "label", name: "Out", flow: "fix", secretBundle: false }, { index: 2, type: "comment", name: "Two", flow: "fix", secrets: 2 }, { index: 3, type: "label", name: "Lab", flow: "fix", forge: "gitlab" }], secretBundles: [{ id: "vault", project: "web", profile: "op", forkReviews: false, endpoints: [] }] };
+  const projects = { projects: [{ id: "web", members: ["github:acme/web"] }, { id: "ops", members: ["/srv/ops"] }] };
+  const at = (list) => ({ ...credentialsSnapshot(), ...onHosts([{}]), projects, triggers: { ...triggers, secretBundles: list }, secretBundles: secretBundlesView({ triggers: { ...triggers, secretBundles: list }, projects }) });
+  const one = at(triggers.secretBundles), says = (snapshot) => triggers.triggers.map((t) => jobsHold(t, snapshot).secrets);
+  assert.deepEqual(says(one), ["the bundle vault, if the repository is in its project", "none", "2 secrets of its own and the bundle vault, if the repository is in its project", "none"]);
+  assert.deepEqual(triggers.triggers.map((t) => jobsHoldShort(t, one).secrets.title), ["maybe a bundle", "none", "2, maybe more", "none"]);
+  assert.deepEqual(says(at([])), ["none", "none", "2 secrets of its own", "none"], "no bundle anywhere is none");
+  // Several are named up to three, and with the projects not read none is, since nobody knows whose they are.
+  const many = (n) => { const list = Array.from({ length: n }, (_, i) => ({ id: `b${i + 1}`, project: `p${i + 1}`, profile: "op", forkReviews: false, endpoints: [] })), of = { projects: list.map((b) => ({ id: b.project, members: ["github:acme/web"] })) }; return { ...at(list), projects: of, secretBundles: secretBundlesView({ triggers: { ...triggers, secretBundles: list }, projects: of }) }; };
+  assert.equal(says(many(2))[0], "the bundle of its repository's project, if it has one: b1 or b2");
+  assert.equal(says(many(5))[0], "the bundle of its repository's project, if it has one: b1, b2, b3 or 2 others");
+  const unread = { ...one, projects: { unreadable: "EACCES" } };
+  assert.match(says(unread)[0], /not known|not read/); assert.doesNotMatch(says(unread)[0], /vault/);
+  // Both pages draw it.
+  const view = { page: "settings-credentials", role: "operator", now: Date.now(), query: { index: 0 }, data: { snapshot: one } };
+  const words = (html) => String(html).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  assert.match(words(credentialsAutomations(view)), /Fix .*the bundle vault, if the repository is in its project/);
+  assert.match(words(holdBody(view, triggers.triggers[0]).body), /Secrets the bundle vault, if the repository is in its project/);
+  assert.match(words(holdBody({ ...view, query: { index: 1 } }, triggers.triggers[1]).body), /Secrets none/);
 });
 
 test("with the projects file unread, an opt-out and a bundle are not known: never a token of its own, and never none", () => {

@@ -309,7 +309,8 @@ function drawer(view, t, bare = false) {
 function whenLines(view, t, d, quiet) {
   const p = projectOf(view), limits = view.data?.snapshot?.scopedLimits ?? null, limitsRead = limits !== null && !limits.unreadable && !limits.invalid, limit = p === null ? null : list(limits?.limits).find((l) => l?.scope === `project:${p.id}`)?.concurrent;
   const hours = !quiet.known ? null : quiet.windows.length === 0 ? noHours(quiet) : quiet.windows.map((w) => `${windowText(w)}${w.scope === "*" ? ", for everything" : ""}`).join("; ");
-  const waits = list(t.waitFor).map((w) => (w.after ? html`until ${clockHtml(Date.parse(w.after), view.now)}` : `the check ${w.profile}`));
+  // An agent's copy keeps how many it waits for and not what (issue #1773).
+  const waits = list(t.waitFor).some((w) => !w?.after && !w?.profile) ? [UNREAD_BY_AGENT] : list(t.waitFor).map((w) => (w.after ? html`until ${clockHtml(Date.parse(w.after), view.now)}` : `the check ${w.profile}`));
   const others = [...new Set(list(view.data?.snapshot?.triggers?.triggers).filter((row) => row?.index !== t.index).flatMap((row) => list(row?.locks)))].filter((name) => !list(t.locks).includes(name)).sort();
   return [
     d.line("hours", "Quiet hours", [], { value: hours, href: `${hrefOf("settings-defaults")}#p-wdfc-xwin` }),
@@ -413,15 +414,15 @@ function askLines(view, t, d) {
     d.line("ask", "May ask you", ["awaitInput"], { value: t.awaitInput === true ? "yes" : "no", one: true, fields: () => ownSwitch(view, "awaitInput", EDIT_WORDS.asks, "It stops at its question, and goes on after your answer.", t.awaitInput === true) }),
     council === null ? null : d.line("council", "Council first", ["council"], { value: t.council === false ? "no" : council.line, one: true, fields: () => html`<div data-slot-here>${council.body}</div>` }),
     d.line("pause", "Waits for an answer", ["pauseHours"], { value: t.awaitInput !== true ? "it does not ask" : Number.isSafeInteger(t.pauseHours) ? `${t.pauseHours}h, paused` : "its run ends", one: true, fields: () => (t.awaitInput === true ? own(view, "pauseHours", ownText(EDIT_WORDS.pauseHours, t.pauseHours, { type: "int", placeholder: "its run ends" }), { label: "Hours", hint: EDIT_WORDS.pauseHint }) : note("It does not stop to ask, so nothing waits. Turn on May ask you first.")) }),
-    d.line("raise", "A raise", ["gates", "gateTimeout", "gateBudgetRaiseUsd"], { value: asked.length === 0 ? "it asks for none" : `${asked.join(", and ")}${days}`, own: gates.length > 0, one: true, fields: () => html`${raise ? own(view, "gateBudgetRaiseUsd", ownText("A run may be raised to", t.gateBudgetRaiseUsd), { label: "A run may be raised to, in dollars" }) : fileLines('"gates": ["budget-raise"], "gateBudgetRaiseUsd": "8.00"', W.raise)}${gates.length > 0 ? own(view, "gateTimeout", ownText("Days it waits", t.gateTimeout, { type: "int", placeholder: "no end" }), { label: "Days it waits for you" }) : null}${own(view, "gates", ownText("What it may ask for", gates.join(", "), { type: "list", placeholder: "nothing" }), { label: "What it may ask for", hint: typeof t.forge === "string" ? gatesSay(protectedChangeOff(t.forge)) : null })}` }),
+    d.line("raise", "A raise", ["gates", "gateTimeout", "gateBudgetRaiseUsd"], { value: agentOf(view) ? UNREAD_BY_AGENT : asked.length === 0 ? "it asks for none" : `${asked.join(", and ")}${days}`, own: gates.length > 0, one: true, fields: () => html`${raise ? own(view, "gateBudgetRaiseUsd", ownText("A run may be raised to", t.gateBudgetRaiseUsd), { label: "A run may be raised to, in dollars" }) : fileLines('"gates": ["budget-raise"], "gateBudgetRaiseUsd": "8.00"', W.raise)}${gates.length > 0 ? own(view, "gateTimeout", ownText("Days it waits", t.gateTimeout, { type: "int", placeholder: "no end" }), { label: "Days it waits for you" }) : null}${own(view, "gates", ownText("What it may ask for", gates.join(", "), { type: "list", placeholder: "nothing" }), { label: "What it may ask for", hint: typeof t.forge === "string" ? gatesSay(protectedChangeOff(t.forge)) : null })}` }),
     d.line("resume", "Keeps its session", ["resume"], { value: t.resume === true ? plural(AUTOMATION_SESSION_DAYS, "day") : "no", one: true, fields: () => ownSwitch(view, "resume", "Keeps its session", `The next run on the same issue goes on where the last one stopped, within ${AUTOMATION_SESSION_DAYS} days unless a machine says another number.`, t.resume === true) }),
     d.line("steer", "Hears your comments", ["steer"], { value: heard === undefined ? null : heard ? "yes" : "no", fields: () => switches([option(view, t, "steer", "Hears your comments", "You can message it while it runs.")]) }),
   ];
 }
 
-/** `p-waec-gets`: what its jobs get. No key's name on any page. */
+/** `p-waec-gets`: what its jobs get. No key's name on any page. The row's `secrets` counts its keys and its key files (read-model.mjs), so the files are not added to it (issue #1773). */
 function getsLines(view, t, d) {
-  const keys = (Number.isSafeInteger(t.secrets) ? t.secrets : list(t.secrets).length) + (Number.isSafeInteger(t.secretFiles) ? t.secretFiles : 0), bundle = bundleWord(t, view);
+  const keys = Number.isSafeInteger(t.secrets) ? t.secrets : list(t.secrets).length, bundle = bundleWord(t, view);
   const off = list(t.excludeTools), left = [...list(t.excludeExtensions), ...list(t.excludeExtensionTools)], hosts = t.egress?.allow ?? 0, k = kindOf(t);
   const secret = (key, name) => own(view, key, ownArea(name, "", { type: "json", rows: 2, placeholder: '{"STRIPE_KEY": "op://ci-vault/stripe/api-key"}' }), { label: name, hint: "Written here and never shown back. Empty takes them away." });
   const what = `What ${itsProject(view)} knows`;
