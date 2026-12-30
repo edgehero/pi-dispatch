@@ -792,8 +792,9 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 		 * with the question and the answer as its input, and the record says so (`asker.unsaved`). `sessionUntil` is when a kept one
 		 * goes (the session store's), which a To do's hold may not pass. `waits` (issue #1567): the run waits paused in its sandbox, so its
 		 * question is one an answer starts a run for, in either mode: that run is queued as ever, and takes the answer where the sandbox does not.
+		 * `closedSites` (issue #1745) are the sites that were closed to a To do's task (`makeClosedSites`), left out for none.
 		 */
-		async afterRun({ job, rawJob = job, runId, startedAt, handoff = null, parked = false, verified = false, sessionKey = null, saved = true, waits = false, sessionUntil = null, queue = null } = {}) {
+		async afterRun({ job, rawJob = job, runId, startedAt, handoff = null, parked = false, verified = false, sessionKey = null, saved = true, waits = false, sessionUntil = null, queue = null, closedSites } = {}) {
 			const out = { question: null, opened: null, superseded: [], withdrawn: [], failed: null };
 			const asks = askModeOf(job);
 			const unsaved = asks === "resume" && saved === false;
@@ -824,6 +825,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 					...(typeof ask.question === "string" ? { text: ask.question } : {}),
 					// Issue #1238: the ask's request fields, scrubbed by readQuestionHandoff; absent clears an earlier ask's.
 					...(ask.request ? { request: ask.request } : {}),
+					...(todo && closedSites !== undefined ? { closedSites } : {}),
 					...(ask.questionCommentId !== undefined ? { commentId: ask.questionCommentId } : {}),
 					...(Number.isSafeInteger(matched?.index) ? { triggerIndex: matched.index, configDigest: questionConfigDigest({ type: matchedEventType(job), kind: job.kind, flow: job.flow, mode: asks }) } : {}),
 					...(Number.isSafeInteger(matched?.index) || unsaved ? { asker: { flow: laneFlowOf(job), ...(Number.isSafeInteger(matched?.index) ? { matched } : {}), ...(run !== undefined ? { run } : {}), ...(unsaved ? { unsaved } : {}) } } : {}),
@@ -892,7 +894,7 @@ export function makeQuestionRuntime({ store, onOpened = () => {}, checkPolicy, c
 			const none = { own: null, entries: [] };
 			const of = (record, answer) => ({ own: { id: record.id, generation: record.generation }, entries: settledEntries(record, answer) });
 			try {
-				if (taken !== null) return taken.answer ? of(taken, { words: taken.answer.text ?? "", decision: taken.answer.decision ?? null, choice: chosenOf(taken), at: taken.answer.at, by: taken.answer.actor?.kind }) : none;
+				if (taken !== null) return taken.answer ? of(taken, { words: taken.answer.text ?? "", decision: taken.answer.decision ?? null, choice: chosenOf(taken), report: taken.answer.report ?? null, at: taken.answer.at, by: taken.answer.actor?.kind }) : none;
 				const source = session?.resume === true && session.parkedSource?.todo !== true ? session.parkedSource : undefined;
 				const body = job?.trigger?.comment?.body;
 				if (!source || typeof body !== "string") return none;

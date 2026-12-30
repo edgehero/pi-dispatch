@@ -9,7 +9,7 @@ import { EXIT_POLICY } from "../src/outcome.mjs";
 import { askDigestOf, parseQuestionFile } from "../src/question-contract.mjs";
 import { APPROVAL_DESCRIPTION, APPROVAL_REQUEST_DESCRIPTION, APPROVAL_TOOL, approvalTerminal, createRequestApproval, writeApprovalFile } from "../src/request-approval.mjs";
 import { APPROVAL_FILE, parseApprovalFile } from "../src/request-contract.mjs";
-import { REQUEST_EGRESS_WORDS, REQUEST_READ_WORDS, REQUEST_STEPS_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
+import { REQUEST_EGRESS_WORDS, REQUEST_READ_WORDS, REQUEST_STEPS_WORDS, REQUEST_TRIED_WORDS, REQUEST_FIELD_WORDS, REQUEST_IMAGE_WORDS, REQUEST_PHOTO_WORDS, REQUEST_QUESTIONS_WORDS, REQUEST_SUMMARY_WORDS, REQUEST_TODO_WORDS, requestProperties, requestRefusalText } from "../src/request-fields.mjs";
 import { RESIDENT_REFUSED_ENV } from "../src/resident.mjs";
 import { readSettled, REQUEST_SETTLED_WORDS } from "../src/settled.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
@@ -474,6 +474,52 @@ test("a To do: one refusal names every broken bound and both missing halves, and
 	tool.factories[0].factory(api);
 	assert.equal((await api.tools[0].execute("q1", { questionCommentId: "4242", key: "k", cue: "action", options: "todo", question: "Reset the router by hand?" })).terminate, true);
 	assert.deepEqual(tool.state.ask, { questionCommentId: "4242", key: "k", cue: "action", options: "todo", question: "Reset the router by hand?" });
+});
+
+test("PI_REQUEST_TRIED: absent is off, 1 beside PI_REQUEST_TODO is on, anything else is a config error (issue #1745)", () => {
+	const armed = { ...BASE, PI_AWAIT_INPUT: "1", PI_QUESTION_CHOICE: "1", PI_REQUEST_FIELDS: JSON.stringify(FORGE), PI_REQUEST_TODO: "1" };
+	assert.equal(parseRunnerEnv(armed).requestTried, false);
+	assert.equal(parseRunnerEnv({ ...armed, PI_REQUEST_TRIED: "1" }).requestTried, true);
+	const refused = (env, words) => assert.throws(() => parseRunnerEnv(env), words);
+	for (const bad of ["0", "true", " 1"]) refused({ ...armed, PI_REQUEST_TRIED: bad }, /invalid PI_REQUEST_TRIED/);
+	refused({ ...armed, PI_REQUEST_TODO: undefined, PI_REQUEST_TRIED: "1" }, /PI_REQUEST_TODO is not/);
+	assert.ok(RESIDENT_REFUSED_ENV.includes("PI_REQUEST_TRIED"), "an always-on automation writes its page by hand");
+});
+
+test("a To do says what was tried first, names its closed site and is held to a no a person gave (issue #1745)", async () => {
+	const made = (over = {}) => {
+		const tool = createAwaitInput({ mode: "fresh", choice: true, request: FORGE, summary: true, images: true, todo: true, egress: true, settled: [], ...over });
+		const api = fakeApi();
+		tool.factories[0].factory(api);
+		return { tool, ask: api.tools[0] };
+	};
+	const off = made();
+	const on = made({ tried: true });
+	assert.equal(on.ask.description, `${off.ask.description} ${REQUEST_TRIED_WORDS}`);
+	const { todo: before, ...rest } = off.ask.parameters.properties;
+	const { todo, ...same } = on.ask.parameters.properties;
+	assert.deepEqual(Object.keys(same), Object.keys(rest));
+	assert.deepEqual(Object.keys(todo.properties).filter((key) => !(key in before.properties)), ["tried"]);
+	const call = { key: "carrier", cue: "action", options: "todo", question: "Write to the carrier and ask what a parcel to Norway costs", todo: { tried: [{ did: " Looked on the shop's own API ", ended: "It has no prices" }] }, egressHosts: ["parcels.example"] };
+	assert.equal((await on.ask.execute("q1", call)).terminate, true);
+	assert.deepEqual(on.tool.state.ask.request.todo.tried, [{ did: "Looked on the shop's own API", ended: "It has no prices" }]);
+	assert.deepEqual(on.tool.state.ask.request.egressHosts, ["parcels.example"]);
+	const refused = await off.ask.execute("q2", call);
+	assert.equal(refused.isError, true, "a worker of an earlier release is sent none");
+	assert.match(refused.content[0].text, /todo is \{ steps, neededBy, outsideCost, report, for, effects \}\. egressHosts comes with options free-text, and only with it\./);
+	for (const tried of [[{ did: "x" }], [{ did: "x", ended: "y", more: 1 }], Array(4).fill({ did: "x", ended: "y" }), "x"]) assert.equal((await made({ tried: true }).ask.execute("q3", { ...call, todo: { tried } })).isError, true, JSON.stringify(tried));
+	// A person said no to it: the same To do comes back only with what changed, in whatever words its key is asked again.
+	const no = { key: "carrier", question: "Write to the carrier and ask what a parcel to Norway costs", answer: "Look it up yourself, on parcels.example", answered: "2026-12-29", todo: true };
+	const again = async (over, settled = [no]) => { const { ask, tool } = made({ tried: true, settled }); const got = await ask.execute("q4", { ...call, ...over }); return { parked: got.terminate === true, text: got.content[0].text, changed: tool.state.ask?.request?.changed }; };
+	const back = await again({ question: "Please mail the carrier" });
+	assert.equal(back.parked, false);
+	assert.match(back.text, /\n- the To do: "Write to the carrier[^"]*" was answered on 2026-12-29: Look it up yourself, on parcels\.example\n/);
+	assert.deepEqual([(await again({ key: "other", question: "Mail the shop's owner about prices" })).parked, (await again({ changed: "Its page says to ask by mail" })).parked], [true, true]);
+	assert.equal((await again({ changed: "Its page says to ask by mail" })).changed, "Its page says to ask by mail");
+	// A no to work is no answer to a question, a question's answer none to work, and a person's rule refuses nothing.
+	assert.equal((await again({ cue: "input", options: "free-text", todo: undefined })).parked, true, "the question the no asked for");
+	assert.equal((await again({}, [{ ...no, todo: undefined }])).parked, true);
+	assert.equal((await again({}, [{ ...no, rule: true }])).parked, true);
 });
 
 // Issue #1566: a set of questions, offered only where the worker reads one.

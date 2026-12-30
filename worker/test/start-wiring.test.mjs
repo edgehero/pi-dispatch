@@ -9108,6 +9108,24 @@ test("issue #908: the wired merge policy gate reads the configured file on every
 	assert.deepEqual(await captured.deps.checkMergePolicy(unflagged), { ok: true });
 });
 
+test("issue #1745: the wired look at a site's name asks the forge who opened the issue, and one of pi's own vouches for nothing", { skip }, async (t) => {
+	// No token to read the files with, so nothing here goes out to clone a repository.
+	const reads = [], mintToken = async (ask) => { reads.push(ask); if (ask?.permissions?.issues === undefined) throw new Error("no token"); return "tok"; };
+	const { captured } = await runStart({ makeAuth: async () => ({ mintToken, selfId: 9, source: "gh" }), makeHost: () => fakeHost() });
+	const real = globalThis.fetch;
+	t.after(() => { globalThis.fetch = real; });
+	const from = async (id) => {
+		globalThis.fetch = async (url) => {
+			const { pathname } = new URL(typeof url === "string" ? url : url.url);
+			const body = pathname.includes("/collaborators/") ? { permission: "write", role_name: "write", user: { id, login: "rob" } } : { number: 7, title: "Parcels", body: "See https://parcels.example/days", user: { id, login: "rob" }, author_association: "COLLABORATOR" };
+			return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+		};
+		return (await captured.deps.closedSites({ item: "github:acme/web#7", named: ["parcels.example"] }))?.[0].from;
+	};
+	assert.deepEqual([await from(7), await from(9)], [{ kind: "issue", by: "rob", writes: true }, { kind: "issue", by: "rob", writes: null, self: true }]);
+	assert.equal(reads.at(-1)?.permissions?.issues, undefined, "the files were looked at last, and had no token");
+});
+
 test("each runtime's container start gets its own grant folder, and the boot sweep reads both after the reaper (#918)", () => {
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	assert.equal((src.match(/grantsDir: grantsDirOf\(process\.cwd\(\), "podman"\)/g) ?? []).length, 1, "the rootless Podman venue's");

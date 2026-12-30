@@ -59,9 +59,9 @@ const pastBound = (error) => error?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
 
 /**
  * Each command's file in `commit`: a Map from the command to `{ path, from, to }`, null where no file has it, and nothing at all where that was
- * not looked at to the end. `ask(args)` lists by what a line holds; `read(args, options)` says what the commit holds there.
+ * not looked at to the end. `find(text, command)` says where a file has it. `ask(args)` lists by what a line holds; `read(args, options)` says what the commit holds there.
  */
-async function sourcesAt(ask, read, commit, commands, { cut = async () => false } = {}) {
+async function sourcesAt(ask, read, commit, commands, { find = linesIn, cut = async () => false } = {}) {
 	const out = new Map();
 	let missed = null;
 	for (const command of commands) {
@@ -83,7 +83,7 @@ async function sourcesAt(ask, read, commit, commands, { cut = async () => false 
 			if (oid === undefined) continue;
 			const text = await read(["cat-file", "blob", oid], { maxBuffer: COMMAND_FILE_BYTES }).catch((error) => { if (pastBound(error)) return null; throw error; });
 			if (text === null) { whole = false; continue; }
-			const at = linesIn(text, command);
+			const at = find(text, command);
 			if (at === null) continue;
 			found = { path, ...at };
 			break;
@@ -112,9 +112,12 @@ async function leftOut(read, commit) {
 	}
 }
 
-/** The commands of one repository's `commit`: a Map as `sourcesAt` makes it, or null where the commit could not be read. Never throws. */
-export async function readRepositoryCommands({ remoteUrl, token = null, commit, commands, git = boundedGit, askpass = createAskpassHelper, env = process.env, platform = process.platform, tmp = tmpdir(), limits = REPOSITORY_SKILLS_LIMITS, signal, now = Date.now, log = () => {} }) {
-	if (!COMMIT_RE.test(commit ?? "")) return null;
+/**
+ * The commands of one repository's `commit`, or of its default branch as it is now for `HEAD`: a Map as `sourcesAt` makes it, or null where the commit
+ * could not be read. Never throws.
+ */
+export async function readRepositoryCommands({ remoteUrl, token = null, commit, commands, find = linesIn, git = boundedGit, askpass = createAskpassHelper, env = process.env, platform = process.platform, tmp = tmpdir(), limits = REPOSITORY_SKILLS_LIMITS, signal, now = Date.now, log = () => {} }) {
+	if (commit !== "HEAD" && !COMMIT_RE.test(commit ?? "")) return null;
 	let dir = null;
 	const ended = AbortSignal.timeout(limits.totalMs);
 	const stop = signal ? AbortSignal.any([signal, ended]) : ended;
@@ -135,11 +138,12 @@ export async function readRepositoryCommands({ remoteUrl, token = null, commit, 
 		await run(dir, ["init", "--bare", "-q", "repo.git"]);
 		await run(gitDir, ["remote", "add", "origin", remoteUrl]);
 		// The files too, since what they say is what is asked, but none a person would not read a command in.
-		await run(gitDir, ["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", `--filter=blob:limit=${COMMAND_FILE_BYTES}`, "--depth=1", "origin", commit], { env: token === null ? clean : { ...clean, GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token }, fileBytes: limits.treeBytes });
+		await run(gitDir, ["fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", `--filter=blob:limit=${COMMAND_FILE_BYTES}`, "--depth=1", "origin", commit === "HEAD" ? "+HEAD:refs/heads/pi-dispatch-read" : commit], { env: token === null ? clean : { ...clean, GIT_ASKPASS: helper.path, GIT_ASKPASS_TOKEN: token }, fileBytes: limits.treeBytes });
 		// A file past the filter is one this host has not: asked for, git would fetch it by itself with the token's helper gone.
 		for (const key of ["promisor", "partialclonefilter"]) await run(gitDir, ["config", "--unset-all", `remote.origin.${key}`]).catch(() => {});
 		const ask = (args, over) => run(gitDir, args, over);
-		return await sourcesAt(ask, ask, commit, commands, { cut: () => leftOut(ask, commit) });
+		const at = commit === "HEAD" ? String(await ask(["rev-parse", "--verify", "refs/heads/pi-dispatch-read^{commit}"])).trim() : commit;
+		return COMMIT_RE.test(at) ? await sourcesAt(ask, ask, at, commands, { find, cut: () => leftOut(ask, at) }) : null;
 	} catch (error) {
 		log("command_source_unread", { why: ended.aborted ? "timeout" : fetchFault(error) });
 		return null;

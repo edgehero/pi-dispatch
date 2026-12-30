@@ -203,6 +203,7 @@
     "./question-record": "./src/question-record.mjs",
     "./todo-photo": "./src/todo-photo.mjs",
     "./question-todo": "./src/question-todo.mjs",
+    "./closed-sites": "./src/closed-sites.mjs",
     "./question-set": "./src/question-set.mjs",
     "./settled": "./src/settled.mjs",
     "./person-tests": "./src/person-tests.mjs",
