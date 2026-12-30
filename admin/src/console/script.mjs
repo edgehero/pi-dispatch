@@ -2259,16 +2259,17 @@ ${FIT_JS}
   // .ny__acc on the run page). There alone: elsewhere a fold's state can be the server's to say.
   function foldsIn(el) {
     var out = [];
-    // A line that opens (.ways__d), the rest of a list (.cl-d, issue #1719) and a head's own menu (.hm, issue #1706) are always the reader's, on any page.
-    var lines = el.querySelectorAll("details.ways__d, details.hm, details.cl-d, details[data-live-fold]");
+    // A line that opens (.ways__d), the rest of a list (.cl-d, issue #1719; data-keep, its own name, issue #1720) and a head's own menu (.hm, issue #1706) are always the reader's, on any page.
+    var lines = el.querySelectorAll("details.ways__d, details.hm, details.cl-d, details[data-keep], details[data-live-fold]");
     var scoped = typeof el.closest === "function" && (el.closest(".wf-panel") || /^p-(?:wt|wkc|wtc)-/.test(String(el.id)) || el.querySelector(".ny__acc, .rq"));
-    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm, details.cl-d, details[data-live-fold]") : lines;
+    var folds = scoped ? el.querySelectorAll("details.wf-fold, details.ways__d, details.hm, details.cl-d, details[data-keep], details[data-live-fold]") : lines;
     var seen = Object.create(null);
     for (var i = 0; i < folds.length; i++) {
       var title = folds[i].querySelector("summary b") || folds[i].querySelector("summary");
       var name = title ? String(title.textContent) : "";
       // "4 more" is the same list when it is "3 more".
       if (folds[i].classList.contains("cl-d")) name = name.replace(/[0-9]+/g, "#");
+      if (folds[i].hasAttribute("data-keep")) name = "keep:" + folds[i].getAttribute("data-keep");
       seen[name] = (seen[name] || 0) + 1;
       out.push({ fold: folds[i], name: name, nth: seen[name], open: folds[i].hasAttribute("open") });
     }
@@ -2369,6 +2370,7 @@ ${FIT_JS}
   // "4 more" is the same opener when it is "3 more" (foldsIn).
   function openerName(s) {
     var name = s.getAttribute("aria-label") || s.textContent, of = typeof s.closest === "function" ? s.closest("details") : null;
+    if (of && of.hasAttribute("data-keep")) return "keep:" + of.getAttribute("data-keep");
     return of && of.classList.contains("cl-d") ? String(name).replace(/[0-9]+/g, "#") : name;
   }
   function openerKey(el, summary) {
@@ -4177,7 +4179,7 @@ ${FIT_JS}
   function boardPanel() {
     var root = document.querySelector("[data-roadmap-board]");
     var at = root && typeof root.closest === "function" ? root.closest("[data-panel]") : null;
-    return at || document.getElementById("p-wrc-road") || document.getElementById("p-wl-board") || document.getElementById("p-wrm-timeline");
+    return at || document.getElementById("p-wrc-road") || document.getElementById("p-wlc-board") || document.getElementById("p-wrm-timeline");
   }
   function boardElement() {
     return document.querySelector("[data-roadmap-board]") || document.querySelector("[data-list-board]");
@@ -4319,6 +4321,10 @@ ${FIT_JS}
       if (items[i].getAttribute("data-ref") !== ref) continue;
       var fold = items[i].querySelector("details.rm-move");
       if (!fold) return;
+      // One moved past what its lane shows is behind that lane's line (issue #1720), which opens: what was pressed is never gone.
+      var lane = typeof items[i].closest === "function" ? items[i].closest(".ll-c") : null;
+      var rest = lane ? lane.querySelector("details.ll-more") : null;
+      if (rest && !rest.open && items[i].offsetParent === null) rest.open = true;
       fold.open = true;
       var buttons = fold.querySelectorAll("button[type=submit]");
       var to = null;
@@ -4336,7 +4342,7 @@ ${FIT_JS}
   // A move past the Now limit: the slot's own preview, from the answer already in hand, over a hidden form of the move
   // so Preview again and the confirm go as any form's do (a confirm reloads the page).
   function boardPreview(body, b, action) {
-    var host = document.getElementById(action === "list-move" ? "p-wl-board" : "p-wrc-road");
+    var host = document.getElementById(action === "list-move" ? "p-wlc-board" : "p-wrc-road");
     if (action !== "list-move" && (!host || !host.querySelector("[data-roadmap-board]"))) host = document.getElementById("p-wrm-timeline");
     if (!host || typeof document.createElement !== "function") return;
     var form = document.createElement("form");
@@ -6699,7 +6705,7 @@ ${FIT_JS}
   function itemAsksWatch() {
     if (typeof document.querySelector !== "function" || !document.querySelector("[data-roadmap-asks-pending],[data-parts-draft-pending],[data-goals-draft-pending]")) return;
     later(function () {
-      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wri-item input, #p-wri-item textarea, #p-wri-off input, #p-wri-off textarea, #p-wpgc-parts input, #p-wpgc-parts textarea, #p-wpgc-parts select, #p-wpgc-rest input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
+      var boxes = typeof document.querySelectorAll === "function" ? document.querySelectorAll("#p-wric-where input, #p-wric-where textarea, #wri-off input, #wri-off textarea, #p-wpgc-parts input, #p-wpgc-parts textarea, #p-wpgc-parts select, #p-wpgc-rest input, #p-wgl-new input, #p-wgl-new textarea, #p-wgl-new select, #p-wgl-may textarea, #p-wgl-proposal input") : [];
       var written = false;
       for (var i = 0; i < boxes.length; i++) if (asksBoxMoved(boxes[i])) written = true;
       if (written || slotForm !== null || slotTicket !== null) { itemAsksWatch(); return; }

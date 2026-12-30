@@ -1,61 +1,74 @@
 /**
- * Projects > Timeline as the WorkTimeline card draws it (issue #1363, `/projects/timeline`): every project on one timeline with
- * what waits on what across projects, the path to a goal, what needs a person and what each holds up, and what is blocked and for
- * how long. Every read is the page's from before (issue #1254): each project's roadmap from pi-dispatch's store, the central
- * lists, what each item is doing from the snapshot, and for an operator a resident's question that names an item and the titles
- * pi-dispatch keeps of the items it worked on.
+ * Projects > Timeline as the WorkTimelineCalm card draws it (issue #1720, `/projects/timeline`): when is what done, and what does it wait
+ * for. Every read is the page's from before: each project's roadmap from pi-dispatch's store, the central lists, the goals, what each item
+ * is doing from the snapshot, and for an operator a resident's question that names an item, the titles pi-dispatch keeps of the items it
+ * worked on, and what the open requests ask.
  *
- * THE CHART (`p-wtl-chart`) is drawn by the server (`roadmap-gantt.mjs` `fleetGanttSvg`), in the marks a project's own Roadmap
- * tab draws: a band a project with its Now, Next and Later, each central list's band under them with its items drawn again as
- * their projects' bars, and Done (14 days) at the foot, every project's items closed in the last 14 days with a check, or a cross
- * where one was closed as not planned. An arrow runs from what an item waits on, across projects too: solid from the forge's
- * blocked-by, dashed where only a roadmap's flow named it, in the attention tone from an item that is stuck. Over it the project
- * filter and Only what is blocked or parked (`?project=`, `?only=stuck`), each a link, so nothing needs a script; under it the
- * legend, what was left to the table, and the same facts as a table, folded, with the central lists' own.
+ * THE CHART (`p-wtlc-chart`): the goals with a day, then at most four tasks of a project by title (`timeline-bars.mjs`), those that need a
+ * person or lead to a goal first, each with what it waits for in words behind its bar. Over it the weeks (`?range=`); a project's "more" and
+ * One project alone draw one project whole (`?project=`).
  *
- * WHAT IT HOLDS UP. An item a person is waited on for (a run's question, approval or To do, a resident's question, the flow's
- * wait for you) holds up everything that waits on it, however far down and in whichever project: the page follows every arrow
- * from it (`heldUp`), and Needs you lists the one that holds up most first, with Decide where the console takes the answer.
- * Blocked is what the forge says is blocked by an open item, in any project, and how long the person it waits on has waited, up
- * the chain of what it waits on (`waitedSince`): blocked by an item that is itself behind a parked one waits as long as that.
+ * YOUR ANSWER MOVES THESE (`p-wtlc-you`): each task a person is waited on for (a run's question, approval or To do, a resident's question,
+ * the flow's wait for you), by what it asks. It holds up everything that waits on it, however far down and in whichever project: the page
+ * follows every arrow from it (`heldUp`), and the one that holds up most stands first.
  *
- * THE GOALS (`goal-part.mjs`): each goal the projects name in projects.json, one for every name they share, as a diamond at its day
- * under the last of its projects, the bars on its path outlined, and beside it its slack: the days between the last forecast on
- * its path and its day, or that it is not known and which item keeps it so. `p-wtl-path` says each goal's path in words, and
- * Needs you whether a parked item is on one. An estimate the drawing makes is never counted.
+ * WILL THE GOALS MAKE IT? (`p-wtlc-goals`): each open goal with its slack as goals-service.mjs worked it out (`goal-part.mjs`), or that it is
+ * not known and which task keeps it so. An estimate the drawing makes is never counted.
  *
- * WHO SEES WHAT. As the Roadmap tab: an operator reads the titles pi-dispatch keeps and whom the flow says an item waits for in
- * its words, and a resident's question parks its item for an operator alone; a viewer reads references, bars, arrows and
- * "a person". Decide is an operator's, on a console that takes changes.
+ * THE REST OF IT (`p-wtlc-rest`), a line each. Every link between tasks is the drawing with every arrow (`roadmap-gantt.mjs` `fleetGanttSvg`:
+ * solid from the forge's blocked-by, dashed where only a roadmap's flow named it, in the attention tone from an item that is stuck), Only
+ * what is blocked or parked (`?only=stuck`), the path to each goal, and the same facts as tables. The central lists in time, what was done
+ * in 14 days, and one project alone are the others.
+ *
+ * WHO SEES WHAT. As the Roadmap tab: an operator reads titles, a goal's name, what a request asks and whom the flow says an item waits for;
+ * a resident's question parks its item for an operator alone. A viewer reads references, days, bars, arrows and "a person".
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { dayText, residentQuestionHref } from "./common.mjs";
-import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
+import { forecastEnd } from "@edgehero/pi-dispatch/goal-path";
+import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL, itemStatuses } from "../roadmap-status.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, listTimelineRows, roadmapDoneRows, roadmapModel, roadmapTimelineRows } from "./roadmap.mjs";
-import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_TO_GOAL, GANTT_WEEKS_MAX, councilDrawnText, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend } from "./roadmap-gantt.mjs";
-import { ROADMAP_PARTS } from "./roadmap-tab.mjs";
-import { NOT_YET, itsCouncilLink, youOf } from "./project-list-parts.mjs";
+import { FLEET_BAND_ROWS, FLEET_ROWS_MAX, GANTT_RANGES, GANTT_WEEKS_MAX, councilDrawnText, fleetDoneNote, fleetGanttSvg, fleetNote, ganttLegend, ganttWindow } from "./roadmap-gantt.mjs";
+import { ROADMAP_PARTS, roadmapItemHref } from "./roadmap-tab.mjs";
+import { itsCouncilLink, projectTag } from "./project-list-parts.mjs";
 import { COUNCILS_UNREAD_TEXT } from "./overview.mjs";
-import { datedGoals, goalLines, goalLink, goalOnGantt, goalDays, goalSaid } from "../goal-part.mjs";
+import { GOAL_DATE_WORDS, datedGoals, goalDays, goalLines, goalLink, goalOnGantt, missingWords, slackWords } from "../goal-part.mjs";
 import { fromPlanTag } from "./goal.mjs";
+import { BAR_KINDS, barsHtml, barsKey } from "./timeline-bars.mjs";
+import { askedIn } from "../needs-calm.mjs";
+import { holdIdOf, markOfItem, requestKindOf } from "../needs-you.mjs";
+import { isTodo } from "@edgehero/pi-dispatch/question-todo";
 
 /** The page's own words, exported for the ledger and the tests. */
 export const TIMELINE_WORDS = Object.freeze({
-  title: "Projects",
-  sub: "Every project on one timeline: what waits on what, across projects.",
+  title: "Timeline",
   chartTitle: "Every project",
+  how: "How far",
   ranges: Object.freeze({ "2w": "2 weeks", all: "To the end" }),
-  everyProject: (count) => `All ${count} project${count === 1 ? "" : "s"}`,
-  everything: "Every item",
+  toGoal: "To the last goal",
+  goals: "Goals",
+  whole: "Show every project",
+  everything: "Every task",
   onlyStuck: "Only what is blocked or parked",
   unreadable: "The roadmaps could not be read; nothing is drawn rather than an empty timeline.",
   none: "Nothing on a roadmap yet",
-  noneBody: "A project's items appear here once its roadmap is on and has kept an update.",
+  noneBody: "A project's tasks appear here once its roadmap is on and has kept an update.",
   noneStuck: "Nothing is blocked or parked",
-  noneStuckBody: "No item on these roadmaps waits for a person, for its council or for an open item the forge says blocks it.",
-  noneInRange: (range, weeks) => (range === "2w" ? "Nothing in these weeks" : `Nothing in the ${weeks} weeks drawn`),
+  noneStuckBody: "No task on these roadmaps waits for a person, for its council or for an open task the forge says blocks it.",
+  noneInRange: "Nothing in these weeks",
+  youTitle: "Your answer moves these",
+  youTitleElse: "A person's answer moves these",
+  youNone: "Nothing on these roadmaps waits for you.",
+  youNoneElse: "Nothing on these roadmaps waits for a person.",
+  youUnread: "What waits for a person could not be read, so it is not known.",
+  youPart: "What waits could not be read whole, so more may wait.",
+  goalsTitle: "Will the goals make it?",
+  goalsNone: "No open goal here has a day.",
+  links: "Every link between tasks",
+  linksSay: "from the issues, and from the roadmaps",
+  alone: "One project alone",
   howDrawn: "How the bars are drawn",
   stalls: "A parked task stalls everything after it until it is answered: its arrows turn amber.",
   councilDrawn: "An item with its council is no person's yet, so its bar is grey. Until the council settles it, it is not finished and may hold up others.",
@@ -63,14 +76,6 @@ export const TIMELINE_WORDS = Object.freeze({
   foot: "Each project's items as its Roadmap tab draws them: a forecast, or an estimate in its order. Neither is a promise.",
   asTable: "The same, as a table",
   listsTable: "The central lists, as a table",
-  pathTitle: "The path to a goal",
-  pathsTitle: "The paths to the goals",
-  pathNone: "No project here has a goal with a day. One is set on a project's Roadmap, under Goal.",
-  parkedTitle: (you) => `${you === "you" ? "Needs you" : "Needs a person"}, and what each holds up`,
-  parkedNone: "Nothing on these roadmaps waits for a person.",
-  decide: "Decide",
-  blockedTitle: "Blocked",
-  blockedNone: "Nothing on these roadmaps is blocked.",
 });
 const W = TIMELINE_WORDS;
 
@@ -78,7 +83,7 @@ const DAY_MS = 86_400_000;
 const laneLabel = (lane) => ROADMAP_LANE_LABELS[lane] ?? (lane === null || lane === undefined ? "no lane" : String(lane));
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 // The card's parts as the roadmap's other pages draw them (row C's tab, an item's and an update's pages), one way for all.
-const { card, note, fold, nextRow } = ROADMAP_PARTS;
+const { card, note, fold } = ROADMAP_PARTS;
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 /** A list of references in words, the first three and how many more. */
 const refsWords = (refs) => (refs.length <= 3 ? refs.join(", ") : `${refs.slice(0, 3).join(", ")} and ${refs.length - 3} more`);
@@ -164,39 +169,6 @@ export function timelineModel(view) {
   const labels = new Map([...rows, ...doneAll].map((r) => [r.ref, r.label]));
   const short = (ref) => labels.get(ref) ?? projects.map(({ m }) => m.short(ref)).find((s) => s !== ref) ?? ref;
   for (const r of rows) r.short = short;
-  // How long a person has been waited on, up the chain of what an item waits on: the earliest day an item above it began to wait.
-  const rowsOf = new Map();
-  for (const r of rows) rowsOf.set(r.ref, [...(rowsOf.get(r.ref) ?? []), r]);
-  const waitedSince = (refs) => {
-    const seen = new Set();
-    const stack = [...refs];
-    let from = null;
-    while (stack.length > 0) {
-      const ref = stack.pop();
-      if (seen.has(ref)) continue;
-      seen.add(ref);
-      for (const o of rowsOf.get(ref) ?? []) {
-        if (o.status === "parked" && Number.isFinite(o.parkedFrom)) from = from === null ? o.parkedFrom : Math.min(from, o.parkedFrom);
-        stack.push(...o.edges);
-      }
-    }
-    return from;
-  };
-  // Whether one of `refs`, or what those wait on, is with its council: what waits on it waits on no person yet.
-  const councilAbove = (refs) => {
-    const seen = new Set();
-    const stack = [...refs];
-    while (stack.length > 0) {
-      const ref = stack.pop();
-      if (seen.has(ref)) continue;
-      seen.add(ref);
-      for (const o of rowsOf.get(ref) ?? []) {
-        if (o.status === "council") return true;
-        stack.push(...o.edges);
-      }
-    }
-    return false;
-  };
   const done = doneAll.sort((a, b) => b.end - a.end).slice(0, ROADMAP_DONE_MAX);
   const goals = datedGoals(view?.data?.goals ?? null);
   const lists = listTimelineRows(view?.data?.centralLists ?? null, rows);
@@ -205,7 +177,7 @@ export function timelineModel(view) {
   const project = typeof query.project === "string" ? query.project : null;
   const only = query.only === "stuck";
   const range = GANTT_RANGES.includes(query.range) ? query.range : "all";
-  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, goals, heldUp, waitedSince, councilAbove, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
+  const model = { operator, act: operator && view?.readOnly !== true, now, got, projects, shownIds, unread, rows, done, doneAll, doneCut, doneUnread, lists, goals, heldUp, short, project, only, range, titles, listsRead: view?.data?.centralLists ?? null };
   if (view) models.set(view, model);
   return model;
 }
@@ -221,12 +193,8 @@ function hereHref(t, change) {
   return hrefOf("projects-timeline", Object.fromEntries(Object.entries(q).filter(([, v]) => v !== null && v !== undefined)));
 }
 
-/** The project filter and Only what is blocked or parked, each a choice of links (the Runs page's Only problems is drawn so). */
-function toolsHtml(t) {
-  const projects = t.shownIds.length > 1 || (t.project !== null && !t.shownIds.includes(t.project)) ? ui.seg([{ label: W.everyProject(t.shownIds.length), href: hereHref(t, { project: null }), on: t.project === null }, ...t.shownIds.map((id) => ({ label: id, href: hereHref(t, { project: id }), on: t.project === id }))], { label: "Projects" }) : null;
-  const show = ui.seg([{ label: W.everything, href: hereHref(t, { only: null }), on: !t.only }, { label: W.onlyStuck, href: hereHref(t, { only: "stuck" }), on: t.only }], { label: "Show" });
-  return html`<div class="wf-tools"><div class="wf-tools__f">${projects}${show}</div></div>`;
-}
+/** Only what is blocked or parked, or every item, as a choice of links over the drawing with every link. */
+const showSeg = (t) => ui.seg([{ label: W.everything, href: `${hereHref(t, { only: null })}#${LINKS_ID}`, on: !t.only }, { label: W.onlyStuck, href: `${hereHref(t, { only: "stuck" })}#${LINKS_ID}`, on: t.only }], { label: "Show" });
 
 /** A row's note on a central list's band: its project and its lane on the list, in the tone of its bar. */
 const listNoteKind = (r) => (r.closed ? "fin" : r.status === "parked" ? "parked" : r.status === "council" ? "council" : r.blocked ? "blocked" : r.status === "running" ? "now" : "plan");
@@ -236,10 +204,7 @@ const kept = (t, r) => inFilter(t, r.project) && (!t.only || stuck(r));
 
 /** The goals the page draws under its project filter: with one project chosen, the ones it is part of. */
 const goalsShown = (t) => t.goals.filter((g) => t.project === null || g.projects.includes(t.project));
-/** The most goals the path panel says in words; the rest are counted. */
-export const GOALS_SAID_MAX = 6;
-
-/** The bands the chart draws, under the page's filters: a project each, each central list, then Done (14 days). */
+/** The bands the drawing with every link has, under the page's filters: a project each, each central list, then Done (14 days). */
 function bandsOf(t) {
   const keep = (r) => kept(t, r);
   // A note names what holds a bar by the short name of the project that holds it (`t.short`), across projects too.
@@ -270,15 +235,128 @@ function bandsOf(t) {
   return bands;
 }
 
+/** The id of the fold with every link, of the projects one by one, of what is done, and of a central list in time. */
+export const LINKS_ID = "wtl-links";
+export const ALONE_ID = "wtl-alone";
+export const DONE_ID = "wtl-done";
+export const LISTS_ID = "wtl-lists";
+/** The most tasks of a project the chart draws, of all of them together, and of one project drawn alone; and the most projects and goals. */
+export const PROJECT_ROWS = 4;
+export const CHART_ROWS = 16;
+export const ALONE_ROWS = 12;
+export const CHART_PROJECTS = 8;
+export const CHART_GOALS = 3;
+/** The most requests and goals the two cards under the chart name. */
+export const MOVES_ROWS = 5;
+export const GOAL_ROWS = 4;
+
+const lower = (text) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+/** A task by its title, an operator's; by its short reference to every other reader, and where pi-dispatch keeps none. */
+const nameOf = (t, ref) => (t.operator && typeof t.titles[ref] === "string" && t.titles[ref].trim() !== "" ? t.titles[ref] : t.short(ref));
+/** A goal by its name, an operator's; by its day to every other reader. */
+const goalName = (t, g) => (t.operator && g.name !== null ? g.name : `The goal on ${goalDays(g, t.now)}`);
+
+/** What kind of bar a task has (`BAR_KINDS`), and the words behind it: what it waits for, never a sentence. */
+function barOf(t, r) {
+  const after = (refs) => `after ${nameOf(t, refs[0])}${refs.length > 1 ? ` and ${refs.length - 1} more` : ""}`;
+  if (r.closed) return { kind: "plan", words: "closed on the forge" };
+  if (r.status === "parked") return { kind: "you", words: r.parkedBy === "wait" && r.parkedWho !== "you" ? `waits for ${r.parkedWho}` : t.operator ? "needs you" : "needs a person" };
+  // Its council looks first: no person's yet, so it is not drawn as one a person holds up.
+  if (r.status === "council") return { kind: r.estimated ? "guess" : "plan", words: WITH_COUNCIL };
+  if (r.blocked) return { kind: "hold", words: after(r.blockedBy) };
+  if (r.status === "running") return { kind: "work", words: null };
+  if (r.pull) return { kind: "work", words: "in review" };
+  if (r.status === "held") return { kind: r.estimated ? "guess" : "plan", words: Number.isFinite(r.heldUntil) ? `held until ${dayText(r.heldUntil, t.now)}` : "held" };
+  const waits = r.after.map((a) => a.ref);
+  if (r.afterWaits) return { kind: "hold", words: after([r.afterWaits.ref, ...waits.filter((ref) => ref !== r.afterWaits.ref)]) };
+  return { kind: r.estimated ? "guess" : "plan", words: waits.length > 0 ? after(waits) : null };
+}
+
+/** A task's row in the chart, `goal` where it is on the way to one of the goals drawn. */
+function rowOf(t, r, goal) {
+  const { kind, words } = barOf(t, r);
+  const title = nameOf(t, r.ref);
+  const said = [kind === "you" ? words : [kind === "hold" || kind === "plan" ? null : BAR_KINDS[kind], words].filter(Boolean).join(", ") || BAR_KINDS[kind], `${dayText(r.waiting && Number.isFinite(r.since) ? r.since : r.start, t.now)} to ${dayText(r.end - 1, t.now)}`, goal ? BAR_KINDS.goal : null].filter(Boolean).join(", ");
+  return { title, href: roadmapItemHref(r.project, r.ref), kind, words, goal, start: r.start, end: r.end, say: `${title}: ${said}` };
+}
+
+/** Which tasks of a project come first where not all are drawn: what needs a person, what leads to a goal, what is worked, what waits. */
+const RANK = Object.freeze({ you: 0, work: 2, hold: 3 });
+const rankOf = (r) => (r.kind === "you" ? 0 : r.goal ? 1 : RANK[r.kind] ?? 4);
+
+/** What the chart draws under the page's filters: `{ win, groups, rows, goals, hidden, bands }`, `rows` every task drawn, `bands` what stands under them. */
+function chartOf(t) {
+  const goals = goalsShown(t);
+  const onPath = new Set(goals.flatMap((g) => (g.got?.path ?? []).map((row) => row.ref)));
+  const all = t.rows.filter((r) => kept(t, r) && Number.isFinite(r.start) && Number.isFinite(r.end));
+  const ends = goals.flatMap((g) => goalOnGantt(g, { now: t.now, operator: t.operator }).at);
+  const win = ganttWindow([...all, ...ends.map((ms) => ({ start: ms, end: ms + 7 * DAY_MS }))], t.now, t.range);
+  const inside = all.filter((r) => r.end > win.from && r.start < win.to);
+  const per = new Map(t.shownIds.map((id) => [id, inside.filter((r) => r.project === id).map((r) => rowOf(t, r, onPath.has(r.ref))).map((r, i) => ({ r, i })).sort((a, b) => rankOf(a.r) - rankOf(b.r) || a.i - b.i).map(({ r }) => r)]));
+  const totals = new Map(t.shownIds.map((id) => [id, all.filter((r) => r.project === id).length]));
+  const busy = t.shownIds.filter((id) => totals.get(id) > 0);
+  // Of many projects the ones with something that needs a person or leads to a goal are drawn, in the order they are declared.
+  const picked = new Set([...busy].sort((a, b) => rankOf(per.get(a)[0] ?? {}) - rankOf(per.get(b)[0] ?? {})).slice(0, CHART_PROJECTS));
+  const drawn = busy.filter((id) => picked.has(id));
+  const each = t.project !== null ? ALONE_ROWS : Math.min(PROJECT_ROWS, Math.max(1, Math.floor(CHART_ROWS / Math.max(1, drawn.length))));
+  return { win, goals, ends, all, inside, per, totals, drawn, each, hidden: busy.length - drawn.length };
+}
+
+/** The page's filter in a line, with the way out of it; null for none. */
+function filterLine(t) {
+  if (t.project === null && !t.only) return null;
+  const said = t.project === null ? "Only what is blocked or parked" : `Only ${t.project}${t.only ? ", and of it what is blocked or parked" : ""}`;
+  return html`<p class="wf-sys__l">${said}. <a class="link" href="${hereHref(t, { project: null, only: null })}">${W.whole}</a></p>`;
+}
+
+/** What the chart could not read or leaves out, a sentence each: never an empty chart without a word. */
+function missingLines(t, c) {
+  const listsRead = t.listsRead;
+  return [
+    t.unread.length > 0 ? `${t.unread.join(", ")}: the roadmap could not be read.` : null,
+    Number.isSafeInteger(t.got.more) && t.got.more > 0 ? `${plural(t.got.more, "more project")} with a roadmap ${t.got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${t.got.rows.length}.` : null,
+    listsRead?.unreadable ? "The central lists could not be read, so none is drawn." : null,
+    t.lists.undecoded.length > 0 ? `${t.lists.undecoded.length === 1 ? "The list" : "The lists"} ${t.lists.undecoded.join(", ")} did not decode, so ${t.lists.undecoded.length === 1 ? "it is" : "they are"} not drawn.` : null,
+    t.project !== null && !t.shownIds.includes(t.project) ? `${t.project} keeps no roadmap drawn here: it has none, or its roadmap is off or could not be read.` : null,
+    c !== null && c.win.cut ? `The chart ends on ${dayText(c.win.to - DAY_MS, t.now)}, after ${GANTT_WEEKS_MAX} weeks. What is planned later is under ${W.links}.` : null,
+  ].filter(Boolean);
+}
+
 /**
- * `p-wtl-chart`: every project on one timeline, what waits on what across projects, each central list's band and Done (14 days),
- * with the project filter, Only what is blocked or parked and the range over it, and the legend, what was left out and the same
- * facts as tables under it.
+ * `p-wtlc-chart`: when is what done. The goals with a day, then at most `PROJECT_ROWS` tasks of each project by title, those that need a
+ * person or lead to a goal first, each with what it waits for behind its bar, and the way to the rest of them.
  */
 export function timelineChart(view) {
   const t = timelineModel(view);
   if (t === null) return card({ title: W.chartTitle, body: note(W.unreadable) });
-  const seg = ui.seg(GANTT_RANGES.map((r) => ({ label: r === "all" && goalsShown(t).length > 0 ? GANTT_TO_GOAL : W.ranges[r], href: hereHref(t, { range: r === "all" ? null : r }), on: r === t.range })), { label: "Range" });
+  const c = chartOf(t);
+  const seg = ui.seg(GANTT_RANGES.map((r) => ({ label: r === "all" && c.goals.length > 0 ? W.toGoal : W.ranges[r], href: hereHref(t, { range: r === "all" ? null : r }), on: r === t.range })), { label: W.how });
+  const top = html`${filterLine(t)}${missingLines(t, c).map(note)}`;
+  const inWeeks = c.goals.filter((g) => goalOnGantt(g, { now: t.now, operator: t.operator }).at.some((ms) => ms >= c.win.from && ms < c.win.to));
+  if (c.inside.length === 0 && inWeeks.length === 0) {
+    const empty = c.all.length > 0
+      ? ui.empty({ status: "idle", icon: "clock", title: W.noneInRange, body: `${plural(c.all.length, "task")} ${c.all.length === 1 ? "stands" : "stand"} outside ${dayText(c.win.from, t.now)} to ${dayText(c.win.to - DAY_MS, t.now)}.` })
+      : t.only && t.rows.length > 0 ? ui.empty({ status: "ok", icon: "done", title: W.noneStuck, body: W.noneStuckBody }) : ui.empty({ status: "idle", icon: "folder", title: W.none, body: W.noneBody });
+    return card({ title: W.chartTitle, end: seg, body: html`${top}${empty}` });
+  }
+  const goals = inWeeks.slice(0, CHART_GOALS);
+  const goalRows = goals.map((g) => ({ title: goalName(t, g), href: hrefOf("goal", { id: g.id }), at: goalOnGantt(g, { now: t.now, operator: t.operator }).at, words: goalDays(g, t.now) }));
+  const more = (n, href) => (n > 0 ? html`<a class="cl-more" href="${href}">${n} more</a>` : null);
+  const groups = [
+    ...(goalRows.length === 0 ? [] : [{ head: html`<h3>${W.goals}${more(c.goals.length - goals.length, hrefOf("goals"))}</h3>`, goals: goalRows }]),
+    ...c.drawn.map((id) => {
+      const rows = c.per.get(id).slice(0, c.each);
+      const rest = t.project === id ? hrefOf("project-roadmap", { id, view: "timeline" }) : hereHref(t, { project: id });
+      return { head: html`<h3>${projectTag(id, view.data?.snapshot)}${more(c.totals.get(id) - rows.length, rest)}</h3>`, rows };
+    }),
+  ];
+  const drawn = groups.flatMap((g) => g.rows ?? []);
+  const others = c.hidden > 0 ? html`<p class="tl9-n"><a class="cl-more" href="#${ALONE_ID}">${plural(c.hidden, "more project")}</a></p>` : null;
+  return card({ title: W.chartTitle, end: seg, body: html`${top}${barsHtml({ groups, win: c.win, now: t.now, day: (ms) => dayText(ms, t.now).replace(/ \d{4}$/, "") })}${others}${barsKey(drawn, t)}` });
+}
+
+/** The drawing with every arrow, what it leaves out and how it is drawn, the path to each goal, and the same facts as tables. */
+function linksBody(t) {
   const bands = bandsOf(t);
   const label = `Every project's roadmap, ${t.range === "2w" ? "two weeks around today" : "to the end of each"}, with what closed in ${ROADMAP_DONE_DAYS} days`;
   const drawn = fleetGanttSvg({ bands, now: t.now, range: t.range, label });
@@ -291,24 +369,8 @@ export function timelineChart(view) {
   const estimated = projectRows.filter((r) => r.estimated && !r.waiting).length;
   const waiting = projectRows.filter((r) => r.waiting && r.status !== "council").length;
   const council = projectRows.filter((r) => r.waiting && r.status === "council").length;
-  const more = Number.isSafeInteger(t.got.more) && t.got.more > 0 ? `${plural(t.got.more, "more project")} with a roadmap ${t.got.more === 1 ? "is" : "are"} not drawn: the timeline reads the first ${t.got.rows.length}.` : null;
-  const listsRead = t.listsRead;
-  const notes = [
-    t.unread.length > 0 ? `${t.unread.join(", ")}: the roadmap could not be read.` : null,
-    more,
-    listsRead?.unreadable ? "The central lists could not be read, so none is drawn." : null,
-    t.lists.undecoded.length > 0 ? `${t.lists.undecoded.length === 1 ? "The list" : "The lists"} ${t.lists.undecoded.join(", ")} did not decode, so ${t.lists.undecoded.length === 1 ? "it is" : "they are"} not drawn.` : null,
-    t.project !== null && !t.shownIds.includes(t.project) ? `${t.project} keeps no roadmap drawn here: it has none, or its roadmap is off or could not be read.` : null,
-  ].filter(Boolean);
   const tables = tablesHtml(t, projectRows, doneRows, listed, unbarred);
-  if (drawn.svg === null) {
-    // Rows to draw, every one outside the weeks drawn: the range is named, and where they are; never "nothing on a roadmap".
-    const outOfRange = bands.length > 0 ? ui.empty({ status: "idle", icon: "clock", title: W.noneInRange(t.range, weeksOf(drawn)), body: `${plural(drawn.outside, "item")} ${drawn.outside === 1 ? "lies" : "lie"} outside ${t.range === "2w" ? "them" : "the weeks drawn"}, ${dayText(drawn.from, t.now)} to ${dayText(drawn.to, t.now)}, and ${drawn.outside === 1 ? "is" : "are"} in the table below${t.range === "2w" ? "; To the end draws every roadmap whole" : ""}.` }) : null;
-    const empty = outOfRange ?? (t.only && t.rows.length > 0 ? ui.empty({ status: "ok", icon: "done", title: W.noneStuck, body: W.noneStuckBody }) : ui.empty({ status: "idle", icon: "folder", title: W.none, body: W.noneBody }));
-    return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${empty}${notes.map(note)}${tables}` });
-  }
-  // Under the legend the card's one line, what its arrows and a list's band say, after what the drawing leaves out whenever it does
-  // (each part a line of its own, said every time). How an estimate and a wait are drawn, and that neither is a promise, fold under it.
+  if (drawn.svg === null) return html`${showSeg(t)}${tables}`;
   const lines = [...leftWords(t, drawn), ...doneWords(t), [W.stalls, bands.some((b) => b.kind === "list") ? W.listsDrawn : null].filter(Boolean).join(" "), ...(projectRows.some((r) => r.status === "council") ? [W.councilDrawn] : [])];
   const how = [
     estimated > 0 ? `${plural(estimated, "item")} ${estimated === 1 ? "has" : "have"} no forecast yet: drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in its roadmap's order, after what ${estimated === 1 ? "it depends" : "each depends"} on.` : null,
@@ -316,7 +378,49 @@ export function timelineChart(view) {
     councilDrawnText(council),
     W.foot,
   ].filter(Boolean);
-  return card({ title: W.chartTitle, end: seg, body: html`${toolsHtml(t)}${drawn.svg}${ganttLegend({ goals: bands.some((b) => (b.goals ?? []).length > 0) })}${notes.map(note)}${lines.map(note)}${fold(W.howDrawn, null, how.map(note))}${tables}` });
+  const waits = new Set(t.rows.filter((r) => r.status === "parked").map((r) => r.ref));
+  const withCouncil = new Set(t.rows.filter((r) => r.status === "council").map((r) => r.ref));
+  const paths = goalsShown(t).map((g) => fold(`The path to ${lower(goalName(t, g)) === `the goal on ${goalDays(g, t.now)}` ? lower(goalName(t, g)) : goalName(t, g)}`, null, goalLines(g, { now: t.now, short: t.short, waits, council: withCouncil, operator: t.operator, parts: ROADMAP_PARTS })));
+  return html`${showSeg(t)}${drawn.svg}${ganttLegend({ goals: bands.some((b) => (b.goals ?? []).length > 0) })}${lines.map(note)}${fold(W.howDrawn, null, how.map(note))}${paths}${tables}`;
+}
+
+/** Each central list's tasks as bars by title, over the weeks of the chart, with its way to the list. */
+function listsBody(t, view) {
+  const { win } = chartOf(t);
+  const groups = t.lists.groups.flatMap((group) => {
+    const id = group.id.slice("list:".length);
+    const rows = t.lists.rows.filter((r) => r.list === id && kept(t, r) && Number.isFinite(r.start) && Number.isFinite(r.end)).map((r) => ({ ...t.rows.find((o) => o.ref === r.ref && o.project === r.project), ...r }));
+    if (rows.length === 0) return [];
+    const shown = rows.slice(0, ALONE_ROWS).map((r) => rowOf(t, r, false));
+    const more = rows.length - shown.length;
+    return [{ head: html`<h3><a class="link" href="${hrefOf("projects-lists", { id })}">${rows[0].listName}</a>${more > 0 ? html`<a class="cl-more" href="${hrefOf("projects-lists", { id })}">${more} more</a>` : null}</h3>`, rows: shown }];
+  });
+  if (groups.length === 0) return null;
+  const off = t.only || t.project !== null ? 0 : t.lists.unbarred.length;
+  return { count: t.lists.rows.filter((r) => kept(t, r)).length, name: groups.length === 1 ? t.lists.rows.find((r) => kept(t, r))?.listName ?? null : null, body: html`${barsHtml({ groups, win, now: t.now, day: (ms) => dayText(ms, t.now).replace(/ \d{4}$/, "") })}${off > 0 ? note(`${plural(off, "task")} of ${groups.length === 1 ? "it" : "them"} ${off === 1 ? "is" : "are"} not planned in a project, so ${off === 1 ? "it has" : "they have"} no bar.`) : null}`, view };
+}
+
+/** `p-wtlc-rest`: every link between tasks, each central list in time, what was done in 14 days, and one project alone. */
+export function timelineRest(view) {
+  const t = timelineModel(view);
+  if (t === null || (t.projects.length === 0 && t.lists.rows.length === 0 && t.lists.unbarred.length === 0)) return null;
+  const lists = listsBody(t, view);
+  const done = t.only ? [] : t.done.filter((d) => inFilter(t, d.project));
+  const doneNotes = doneWords(t);
+  const links = { icon: "chain", title: W.links, small: W.linksSay, id: LINKS_ID, body: linksBody(t) };
+  const alone = t.shownIds.length < 2 ? null : {
+    icon: "folder", title: W.alone, small: t.shownIds.length <= 5 ? t.shownIds.join(", ") : `${t.shownIds.length} projects`, id: ALONE_ID,
+    body: html`<p class="tk__acts">${t.shownIds.map((id) => projectTag(id, view.data?.snapshot, hereHref(t, { project: id })))}</p>`,
+  };
+  return card({
+    title: ui.REST_TITLE,
+    body: ui.ways([
+      links,
+      lists === null ? null : { icon: "layers", title: lists.name === null ? "The lists, in time" : `The list ${lists.name}, in time`, small: plural(lists.count, "task"), id: LISTS_ID, body: lists.body },
+      done.length === 0 && doneNotes.length === 0 ? null : { icon: "done", title: `Done in ${ROADMAP_DONE_DAYS} days`, small: `${done.length}${t.doneCut || t.doneUnread > 0 || t.doneAll.length > t.done.length ? " or more" : ""}`, id: DONE_ID, body: html`${ui.lineList(done.map((d) => ({ mark: d.reason === "not-planned" ? "cancel" : "done", title: nameOf(t, d.ref), small: `${DONE_WORDS[d.reason] ?? "closed"}, ${dayText(d.end, t.now)}`, href: hrefOf("task", { item: d.ref }), end: projectTag(d.project, view.data?.snapshot) })), { say: true })}${doneNotes.map(note)}` },
+      alone,
+    ]),
+  });
 }
 
 const weeksOf = (d) => Math.round((d.to - d.from) / (7 * DAY_MS));
@@ -337,7 +441,7 @@ function leftWords(t, d) {
     const tail = cut !== null && lies !== null ? `${cut}, and ${lies}.` : cut !== null ? `${cut}; the table below says where ${d.clipped === 1 ? "it ends" : "each ends"}.` : `${lies}.`;
     out.push(`The timeline draws ${span}: ${tail}`);
   }
-  if (d.goalsOutside > 0) out.push(`${plural(d.goalsOutside, "goal")} ${d.goalsOutside === 1 ? "has its day" : "have their days"} outside the weeks drawn; ${d.goalsOutside === 1 ? "it is" : "they are"} under the path below.`);
+  if (d.goalsOutside > 0) out.push(`${plural(d.goalsOutside, "goal")} ${d.goalsOutside === 1 ? "has its day" : "have their days"} outside the weeks drawn; ${d.goalsOutside === 1 ? "it is" : "they are"} under Will the goals make it?`);
   if (d.left > 0) out.push(`It draws at most ${FLEET_BAND_ROWS} items a band and ${FLEET_ROWS_MAX} in all: ${plural(d.left, "more item")} ${d.left === 1 ? "is" : "are"} in the table below.`);
   return out;
 }
@@ -379,95 +483,146 @@ function tablesHtml(t, rows, done, listed, unbarred) {
   return html`${table}${lists}`;
 }
 
-/**
- * `p-wtl-path`: each goal's path and its slack, the earliest day first: how many days are left between the last forecast on the
- * path and its day, how many it is late, or that this is not known and which item keeps it so. A viewer reads no goal's name.
- */
-export function timelinePath(view) {
-  const t = timelineModel(view);
-  if (t === null) return null;
-  const goals = goalsShown(t);
-  if (goals.length === 0) return card({ title: W.pathTitle, body: note(W.pathNone) });
-  const waits = new Set(t.rows.filter((r) => r.status === "parked").map((r) => r.ref));
-  const council = new Set(t.rows.filter((r) => r.status === "council").map((r) => r.ref));
-  const lines = (g) => goalLines(g, { now: t.now, short: t.short, waits, council, operator: t.operator, parts: ROADMAP_PARTS });
-  const named = (g) => (t.operator && g.name !== null ? g.name : `the goal on ${goalDays(g, t.now)}`);
-  if (goals.length === 1) return card({ title: `The path to ${named(goals[0])}`, body: lines(goals[0]) });
-  const said = goals.slice(0, GOALS_SAID_MAX);
-  const more = goals.length - said.length;
-  return card({ title: W.pathsTitle, sub: String(goals.length), body: html`${said.map((g) => html`<h3 class="wf-h4">${named(g).replace(/^the goal/, "The goal")}</h3>${lines(g)}`)}${more > 0 ? note(`and ${plural(more, "more goal")}, each on its project's Roadmap.`) : null}` });
-}
-
-/** The goals whose path an item is on, as Needs you says it: "the path to Billing launch"; a viewer reads no name. */
-function pathsOf(t, ref) {
-  const on = goalsShown(t).filter((g) => (g.got?.path ?? []).some((row) => row.ref === ref));
-  if (on.length === 0) return null;
-  return on.length === 1 ? `the path to ${goalSaid(on[0], t)}` : `the paths to ${on.length} goals`;
-}
-
-/** What a parked item waits for, in the reader's words: whose answer, approval or hand, a resident's question, the flow's wait. */
-function waitsWords(t, r, p) {
-  if (!t.operator) return "waits for a person";
-  if (p.by === "approval") return `waits for your approval${p.action ? ` of ${p.action}` : ""}`;
-  if (p.by === "resident") return `${p.resident} asks: ${(p.cueWords ?? "Awaiting input").toLowerCase()}`;
-  if (p.by === "wait") return `waits for ${r.parkedWho ?? "you"} since ${dayText(p.since, t.now)}`;
-  return p.todo === true ? "waits for you to do it" : "waits for your answer";
-}
-
-/** Where a person decides what an item waits for: its task's page, or the resident's question; none for the flow's own wait. */
+/** Where a person decides what a task waits for: the resident's question, or its task's page; none for the flow's own wait. */
 function decideHref(r, p) {
   if (p.by === "resident") return typeof p.questionId === "string" ? residentQuestionHref(p.resident, p.questionId) : null;
-  if (p.by === "wait") return null;
+  if (p.by === "wait") return roadmapItemHref(r.project, r.ref);
   return hrefOf("task", { item: r.ref });
 }
 
-/**
- * `p-wtl-parked`: every item on these roadmaps that waits for a person, the one that holds up most first, each with what it holds
- * up (followed down every arrow, across projects) and Decide where the console takes the answer. The items with their council come after,
- * in no count, with no Decide: what each holds up is said, and that no person has to decide it yet.
- */
-export function timelineParked(view) {
-  const t = timelineModel(view);
-  if (t === null) return null;
-  const seen = new Set();
-  const parked = t.rows.filter((r) => r.status === "parked" && inFilter(t, r.project) && !seen.has(r.ref) && seen.add(r.ref)).map((r) => ({ r, held: t.heldUp(r.ref) }));
-  const council = t.rows.filter((r) => r.status === "council" && inFilter(t, r.project) && !seen.has(r.ref) && seen.add(r.ref)).map((r) => ({ r, held: t.heldUp(r.ref) }));
-  const most = (a, b) => b.held.length - a.held.length || (a.r.parkedFrom ?? Infinity) - (b.r.parkedFrom ?? Infinity) || a.r.ref.localeCompare(b.r.ref);
-  const holds = (r, held) => {
-    const path = pathsOf(t, r.ref);
-    const held3 = held.length === 0 ? null : refsWords(held.map(t.short));
-    // A goal without its name has no path worked out (an agent's copy), so whether this item is on it is not known.
-    const unknown = goalsShown(t).some((g) => g.got === null && g.projects.includes(r.project)) ? "; whether its goal waits on it is not known" : "";
-    return `${held3 === null && path === null ? "holds up nothing" : `holds up ${[held3, path].filter(Boolean).join(", and ")}`}${unknown}`;
-  };
-  const later = council.length === 0 ? null : html`<ul class="wf-next">${council.sort(most).map(({ r, held }) => nextRow("fleet", `${r.label}: ${WITH_COUNCIL}`, html`${holds(r, held)}. ${NOT_YET} ${itsCouncilLink()}`))}</ul>`;
-  if (parked.length === 0) return card({ title: W.parkedTitle(youOf(view)), body: html`${note(W.parkedNone)}${later}` });
-  parked.sort(most);
-  const rows = parked.map(({ r, held }) => {
-    const p = r.item?.status?.parked?.[0] ?? { by: "question" };
-    const href = t.act ? decideHref(r, p) : null;
-    const small = holds(r, held);
-    const act = href === null ? null : html`<span class="tk__acts">${ui.btn({ href, label: W.decide, kind: ["sm"], icon: "parked" })}</span>`;
-    return nextRow("parked", `${r.label}: ${waitsWords(t, r, p)}`, small, act);
-  });
-  return card({ title: W.parkedTitle(youOf(view)), sub: rows.length === 1 && council.length === 0 ? null : String(rows.length), body: html`<ul class="wf-next">${rows}</ul>${later}${view.data?.snapshot?.councilsUnreachable === true ? note(COUNCILS_UNREAD_TEXT) : null}` });
+/** What a task waits for in a few words, for a line whose title is the task's own. */
+function waitsWords(t, r, p) {
+  if (!t.operator) return "waits for a person";
+  if (p.by === "approval") return "waits for your approval";
+  if (p.by === "resident") return `${p.resident} asks: ${(p.cueWords ?? "Awaiting input").toLowerCase()}`;
+  if (p.by === "wait") return r.parkedWho === "you" || r.parkedWho === undefined ? "waits for you" : `waits for ${r.parkedWho}`;
+  return p.todo === true ? "waits for you to do it" : "waits for your answer";
 }
 
 /**
- * `p-wtl-blocked`: every item the forge says is blocked by an open item, in any project, by what, and how long the person its
- * blocker waits on has waited; the longest first. Where none has and something up its chain is with its council, that is said in its place.
+ * The requests whose words the page draws, for its load to read: those that park an item on Now, Next or Later of these roadmaps, by the
+ * rule that parks its bar (`itemStatuses`), and no other request of the deployment. `{ questions, approvals }`, as `requestTexts` takes them.
  */
-export function timelineBlocked(view) {
-  const t = timelineModel(view);
-  if (t === null) return null;
+export function timelineRequestIds({ snapshot = null, roadmaps = null, residentItems = null, now = null }) {
+  const projects = Array.isArray(snapshot?.projects?.projects) ? snapshot.projects.projects : [];
+  const waits = Array.isArray(snapshot?.parked) ? snapshot.parked : [];
+  const [questions, approvals] = [new Set(), new Set()];
+  for (const { project, read } of Array.isArray(roadmaps?.rows) ? roadmaps.rows : []) {
+    const lanes = read?.current?.roadmap?.lanes;
+    const on = new Set(["now", "next", "later"].flatMap((lane) => (Array.isArray(lanes?.[lane]) ? lanes[lane] : [])));
+    if (on.size === 0) continue;
+    const statuses = itemStatuses(snapshot, projects.find((p) => p.id === project)?.members ?? [], project, residentItems, now, (ref) => on.has(ref));
+    for (const ref of on) for (const p of statuses.get(ref)?.parked ?? []) {
+      const q = requestIn(waits, p);
+      const id = q === null ? null : holdIdOf(q);
+      if (typeof id === "string") (p.by === "approval" ? approvals : questions).add(id);
+    }
+  }
+  return { questions: [...questions], approvals: [...approvals] };
+}
+
+/** The request a parked task has in the snapshot: its run's, or the resident's question that names it. */
+const requestIn = (waits, p) => waits.find((q) => (p.by === "resident" ? q?.question?.id === p.questionId : typeof p.jobId === "string" && q?.jobId === p.jobId && q.answered !== true)) ?? null;
+const requestOf = (view, p) => requestIn(Array.isArray(view.data?.snapshot?.parked) ? view.data.snapshot.parked : [], p);
+
+/** What a request asks in one short sentence, an operator's to read; null where it has none, or its words were not read. */
+function askedOf(t, view, request) {
+  const id = request === null ? null : holdIdOf(request);
+  const texts = t.operator ? view.data?.requestTexts?.texts ?? null : null;
+  const text = texts !== null && typeof id === "string" && Object.hasOwn(texts, id) ? texts[id]?.text : null;
+  return request === null || isTodo(request.question) ? null : askedIn(text).title;
+}
+
+/** The mark of what a task waits for, the same as on every other page. */
+const markFor = (t, p, request) => ui.mark(request === null ? (p.by === "approval" ? "decide" : "ask") : markOfItem({ kind: requestKindOf(request), request }), { you: t.operator });
+
+/**
+ * Whether the last day of a goal's path hangs on `ref`: each day it waits is then a day less. It does where its forecast has begun and
+ * no room lies between it and the last day: from the task that ends last back over those that end as the next one begins. One that ends
+ * before the next one begins, beside a longer one, holds that up and costs the goal nothing yet.
+ */
+function drives(t, g, ref) {
+  const path = g.got?.path ?? [];
+  if (path.length === 0 || path.some((row) => row.end === null)) return false;
+  const by = new Map(path.map((row) => [row.ref, row]));
+  /** The day its forecast begins, by its number: of the forecast its end is from, where two projects hold it. */
+  const begins = (row) => {
+    const forecast = t.projects.map(({ m }) => m.roadmap?.forecast?.[row.ref]).find((f) => forecastEnd(f) === row.end);
+    return forecast === undefined ? null : row.end - forecast.days;
+  };
+  const own = by.get(ref);
+  const from = own === undefined ? null : begins(own);
+  if (from === null || from > Math.floor(t.now / DAY_MS)) return false;
+  const end = Math.max(...path.map((row) => row.end));
   const seen = new Set();
-  const blocked = t.rows.filter((r) => r.blocked && inFilter(t, r.project) && !seen.has(r.ref) && seen.add(r.ref));
-  if (blocked.length === 0) return card({ title: W.blockedTitle, body: note(W.blockedNone) });
-  const rows = blocked.map((r) => {
-    const from = t.waitedSince(r.blockedBy);
-    return { r, days: from === null ? null : Math.max(0, Math.floor((t.now - from) / DAY_MS)) };
+  const stack = path.filter((row) => row.end === end);
+  while (stack.length > 0) {
+    const at = stack.pop();
+    if (seen.has(at.ref)) continue;
+    seen.add(at.ref);
+    if (at.ref === ref) return true;
+    const start = begins(at);
+    if (start !== null) stack.push(...at.after.map((r) => by.get(r)).filter((row) => row !== undefined && row.end >= start));
+  }
+  return false;
+}
+
+/**
+ * `p-wtlc-you`: every task on these roadmaps that waits for a person, the one that holds up most first, each by what it asks, with what it
+ * holds up (followed down every arrow, across projects) and for how long; the line opens where it is answered. What is with its council
+ * is no person's yet: a line of its own, in no count.
+ */
+export function timelineYou(view) {
+  const t = timelineModel(view);
+  if (t === null || t.projects.length === 0) return null;
+  const seen = new Set();
+  const once = (status) => t.rows.filter((r) => r.status === status && inFilter(t, r.project) && !seen.has(r.ref) && seen.add(r.ref));
+  const parked = once("parked").map((r) => ({ r, held: t.heldUp(r.ref) }));
+  const council = once("council");
+  parked.sort((a, b) => b.held.length - a.held.length || (a.r.parkedFrom ?? Infinity) - (b.r.parkedFrom ?? Infinity) || a.r.ref.localeCompare(b.r.ref));
+  const holds = (r, held) => {
+    const on = goalsShown(t).filter((g) => (g.got?.path ?? []).some((row) => row.ref === r.ref));
+    const goal = on.length === 0 ? null : on.length === 1 ? (t.operator && on[0].name !== null ? on[0].name : "a goal") : `${on.length} goals`;
+    const tasks = held.length === 0 ? null : held.length === 1 ? nameOf(t, held[0]) : `${held.length} tasks`;
+    return tasks === null && goal === null ? "holds up nothing else" : `holds up ${[tasks, goal].filter(Boolean).join(" and ")}`;
+  };
+  const rows = parked.slice(0, MOVES_ROWS).map(({ r, held }) => {
+    const p = r.item?.status?.parked?.[0] ?? { by: "question" };
+    const request = requestOf(view, p);
+    const asked = askedOf(t, view, request);
+    const days = r.parkedFrom === null ? 0 : Math.floor((t.now - r.parkedFrom) / DAY_MS);
+    const says = [asked === null ? waitsWords(t, r, p) : null, `${holds(r, held)}${days > 0 ? `, for ${plural(days, "day")}` : ""}`].filter(Boolean).join(", ");
+    return { mark: markFor(t, p, request), title: asked ?? nameOf(t, r.ref), small: says, href: decideHref(r, p), end: projectTag(r.project, view.data?.snapshot) };
   });
-  rows.sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || a.r.ref.localeCompare(b.r.ref));
-  const list = rows.map(({ r, days }) => nextRow("attention", r.label, `by ${refsWords(r.blockedBy.map(t.short))}${days !== null ? `, waiting ${plural(days, "day")}` : t.councilAbove(r.blockedBy) ? `, ${WITH_COUNCIL}` : ""}`));
-  return card({ title: W.blockedTitle, sub: rows.length === 1 ? null : String(rows.length), body: html`<ul class="wf-next">${list}</ul>` });
+  const more = parked.length - rows.length;
+  const stalled = new Set(council.flatMap((r) => t.heldUp(r.ref))).size;
+  // What waits was not read, or in part: that is said, and never that nothing waits.
+  const unread = Boolean(view.data?.snapshot?.parkedUnreachable);
+  const none = unread ? null : note(t.operator ? W.youNone : W.youNoneElse);
+  const foot = [
+    unread ? note(rows.length === 0 ? W.youUnread : W.youPart) : null,
+    more > 0 ? html`<p><a class="cl-more" href="${hrefOf("parked")}">${more} more</a></p>` : null,
+    council.length > 0 ? html`<p class="wf-sys__l">${plural(council.length, "task")} ${council.length === 1 ? "is" : "are"} with ${council.length === 1 ? "its" : "their"} council first${stalled > 0 ? `, and ${council.length === 1 ? "holds" : "hold"} up ${plural(stalled, "task")}` : ""}. ${itsCouncilLink()}</p>` : null,
+    view.data?.snapshot?.councilsUnreachable === true ? note(COUNCILS_UNREAD_TEXT) : null,
+  ];
+  return card({ title: t.operator ? W.youTitle : W.youTitleElse, body: html`${rows.length === 0 ? none : ui.lineList(rows, { say: true })}${foot}` });
+}
+
+/** `p-wtlc-goals`: each goal with its slack, the earliest day first, and what keeps it unknown. A viewer reads no goal's name. */
+export function timelineGoals(view) {
+  const t = timelineModel(view);
+  if (t === null || t.projects.length === 0) return null;
+  if (!Array.isArray(view.data?.goals?.goals)) return card({ title: W.goalsTitle, body: note(GOAL_DATE_WORDS.unread) });
+  const goals = goalsShown(t);
+  if (goals.length === 0) return card({ title: W.goalsTitle, body: html`<p class="wf-sys__l">${W.goalsNone} <a class="link" href="${hrefOf("goals")}">${W.goals}</a></p>` });
+  const shown = goals.slice(0, GOAL_ROWS);
+  const more = goals.length - shown.length;
+  const rows = shown.map((g) => {
+    const why = g.got.state === "unknown" ? missingWords(g, (ref) => nameOf(t, ref))[0] ?? null : null;
+    return { mark: g.got.state === "late" || g.got.state === "past" ? "attention" : "flag", title: why === null ? goalName(t, g) : html`${goalName(t, g)}<small>${why}</small>`, small: slackWords(g), href: hrefOf("goal", { id: g.id }) };
+  });
+  // One a person holds up, where it is known that the goals end later for it: the last day of each hangs on it.
+  const waits = t.rows.filter((r) => r.status === "parked").map((r) => ({ r, moves: shown.filter((g) => ["slack", "late"].includes(g.got.state) && drives(t, g, r.ref)) })).sort((a, b) => b.moves.length - a.moves.length)[0];
+  const costs = waits === undefined || waits.moves.length === 0 ? null : `Each day that ${nameOf(t, waits.r.ref)} waits takes one from ${waits.moves.length === shown.length ? (shown.length === 1 ? "it" : shown.length === 2 ? "both" : "each of them") : waits.moves.map((g) => goalName(t, g)).join(" and ")}.`;
+  return card({ title: W.goalsTitle, body: html`${ui.lineList(rows)}${more > 0 ? html`<p><a class="cl-more" href="${hrefOf("goals")}">${more} more</a></p>` : null}${costs === null ? null : note(costs)}` });
 }

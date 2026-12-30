@@ -9,11 +9,12 @@ import { stateOf } from "../src/console/live.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { ROADMAP_DRAW } from "./helpers/roadmap-goldens.mjs";
 import { TIMELINE_DRAW } from "./helpers/timeline-goldens.mjs";
+import { panelOf } from "./helpers/panel-of.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
 
 // Issue #1363: a project's goal drawn: its day, the path of items it still needs and the days of slack, on Projects > Timeline
-// (`p-wtl-path`, the diamonds, Needs you) and on the project's own timeline (its diamond). A project's Roadmap has it as a row (console-roadmap-goals.test.mjs, #1674). What each number is
+// (`p-wtlc-goals`, the day over the chart, the path under Every link between tasks, the diamonds, what an answer moves) and on the project's own timeline (its diamond). A project's Roadmap has it as a row (console-roadmap-goals.test.mjs, #1674). What each number is
 // from is the worker's (`goal-path.test.mjs`); here is what a person reads, and that nobody but an operator reads a goal's name.
 
 const NOW = Date.UTC(2026, 9, 8, 12);
@@ -45,11 +46,13 @@ const both = (goalA, goalW, api = API(), web = WEB()) => ({ projects: [project("
 const panel = (html, id) => html.slice(html.indexOf(`<section id="${id}"`), html.indexOf("</section>", html.indexOf(`<section id="${id}"`)));
 const said = (html) => html.replace(/<title>[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
 const timeline = async (input) => draw("projects-timeline", { query: "", ...input });
-const path = async (input) => panel(await timeline(input), "p-wtl-path");
+/** The path to a goal, whole, as Every link between tasks has it. */
+const pathOf = (html) => { const rest = panelOf(html, "p-wtlc-rest"), at = rest.indexOf("<b>The path to "); return at < 0 ? "" : rest.slice(at, rest.indexOf("<b>The same, as a table</b>")); };
+const path = async (input) => pathOf(await timeline(input));
 
 test("a goal's path says the goal and its day, the slack and the items across the projects that share it, in one line", async () => {
   const html = await path(both(GOAL(), GOAL()));
-  assert.match(html, /<h2>The path to Billing launch<\/h2>/);
+  assert.match(html, /<b>The path to Billing launch<\/b>/);
   assert.match(said(html), /8 days of slack\. api#1, web#5, then Billing launch on 27 Oct\./);
   assert.match(said(html), /Its last day[^]*api#1 api 11 Oct -[^]*web#5 web 19 Oct api#1/, "the whole path says each item's last day, not the day after it");
   assert.match(html, /<b>The whole path<\/b><span>2 items<\/span>/);
@@ -127,7 +130,7 @@ test("two days for one shared goal: both are said, and none is picked", async ()
   assert.equal(html.split('class="gt-ms"').length, 3, "a diamond at each day");
   assert.match(html, />27 Oct and 3 Nov: no one day<\/text>/);
   assert.equal(html.split("gt-dep--crit").length, 2, "one link of the path, api#1 to web#5, and no arrow that says which day it is");
-  assert.doesNotMatch(said(panel(html, "p-wtl-path")), /days? of slack|days? late/);
+  assert.doesNotMatch(said(pathOf(html)), /days? of slack|days? late/);
 });
 
 test("Projects > Timeline: a diamond under the last of the goal's projects, its path outlined, and Needs you says which parked item is on it", async () => {
@@ -143,16 +146,40 @@ test("Projects > Timeline: a diamond under the last of the goal's projects, its 
   assert.match(rowOf(W(5)), /gt-b--crit/);
   assert.doesNotMatch(rowOf(W(9)), /gt-b--crit/);
   assert.match(html, /on the path to a goal date/);
-  assert.match(html, /aria-current="page">To the goal<\/a>/);
-  const path = panel(html, "p-wtl-path");
-  assert.match(path, /<h2>The path to Billing launch<\/h2>/);
+  assert.match(html, /aria-current="page">To the last goal<\/a>/);
+  const path = pathOf(html);
+  assert.match(path, /<b>The path to Billing launch<\/b>/);
   assert.match(said(path), /8 days of slack\. api#1 \(needs you\), web#5, then Billing launch on 27 Oct\./);
-  assert.match(said(panel(html, "p-wtl-parked")), /holds up web#5, and the path to Billing launch/);
+  assert.match(said(panel(html, "p-wtlc-you")), /api#1 waits for your answer, holds up web#5 and Billing launch, for 1 day/);
+  // The two cards that lead: the goal over the chart with its day, and whether it makes it.
+  assert.match(panel(html, "p-wtlc-chart"), /<li class="tl9-goal"><a href="\/goals\/[^"]+"><span>Billing launch<\/span>/);
+  assert.match(said(panel(html, "p-wtlc-goals")), /Billing launch 8 days of slack Each day that api#1 waits takes one from it\./);
   // Where no goal is on it, neither the flag nor the marks: an item off the path holds up what waits for it alone.
   const none = await timeline({ ...both(null, null), parked });
-  assert.match(said(panel(none, "p-wtl-parked")), /holds up web#5 Decide/);
-  assert.match(said(panel(none, "p-wtl-path")), /No project here has a goal with a day\./);
+  assert.match(said(panel(none, "p-wtlc-you")), /holds up web#5, for 1 day/);
+  assert.equal(pathOf(none), "");
   assert.doesNotMatch(none, /gt-ms|gt-b--crit|gt-k--ms|To the goal/);
+});
+
+test("a wait costs a goal a day only where the goal's last day hangs on that task now", async () => {
+  const parked = [{ kind: "github", target: "acme/api#1", jobId: "gh-1", answered: false, question: { state: "open" }, parkedAt: NOW - 86_400_000 }];
+  const goals = async (api, web = WEB(), date = "2026-11-20") => said(panel(await timeline({ ...both(GOAL(date), GOAL(date), api, web), parked }), "p-wtlc-goals"));
+  const costs = /Each day that/;
+  // web#5 comes after api#1 and after api#2, which takes longer: api#1 can take 1, 5 or 9 days and the goal ends the same day.
+  const beside = (count) => read("api", { now: [A(1), A(2)], forecast: { [A(1)]: days("2026-10-08", count), [A(2)]: days("2026-10-08", 10) }, items: [fact(A(1), { blocks: [W(5)] }), fact(A(2), { blocks: [W(5)] })] });
+  const last = read("web", { now: [W(5)], forecast: { [W(5)]: days("2026-10-18", 8) }, items: [fact(W(5), { blockedBy: [A(1), A(2)] })] });
+  for (const count of [1, 5, 9]) assert.match(await goals(beside(count), last), /26 days of slack$/, String(count));
+  // The moment it ends as late as the longer one, the last day hangs on it too.
+  assert.match(await goals(beside(10), last), /Each day that api#1 waits takes one from it\./);
+  // Room between its end and what comes after it, a forecast that has not begun, and a day gone by: no day is lost by waiting.
+  assert.doesNotMatch(await goals(API({ [A(1)]: days("2026-10-08", 3) })), costs, "a day of room");
+  assert.match(await goals(API({ [A(1)]: days("2026-10-08", 4) })), costs, "none");
+  assert.doesNotMatch(await goals(API({ [A(1)]: days("2026-10-09", 3) })), costs, "it begins tomorrow");
+  assert.doesNotMatch(await goals(API(), WEB(), "2026-10-07"), costs, "its day went by");
+  // Two that end last: either one moves the goal's last day, also the one the path names second.
+  const ends = read("api", { now: [A(2), A(1)], forecast: { [A(1)]: days("2026-10-08", 14), [A(2)]: days("2026-10-08", 14) }, items: [fact(A(1)), fact(A(2))] });
+  const apart = read("web", { now: [W(5)], forecast: { [W(5)]: days("2026-10-12", 8) }, items: [fact(W(5))] });
+  for (const lanes of [[A(2), A(1)], [A(1), A(2)]]) { ends.current.roadmap.lanes.now = lanes; assert.match(await goals(ends, apart), costs, lanes.join()); }
 });
 
 test("two weeks of the timeline that do not reach the goal's day draw no diamond, and say so", async () => {
@@ -172,13 +199,13 @@ test("two weeks of the timeline that do not reach the goal's day draw no diamond
 test("a viewer reads a goal's day, slack and path, and its name nowhere on either page; an agent's copy holds what a viewer reads", async () => {
   const input = both(GOAL(), GOAL());
   const goal = await path({ ...input, role: "viewer" });
-  assert.match(goal, /<h2>The path to the goal on 27 Oct<\/h2>/);
+  assert.match(goal, /<b>The path to the goal on 27 Oct<\/b>/);
   assert.match(said(goal), /8 days of slack\. api#1, web#5, then the goal on 27 Oct\./);
   for (const html of [await draw("project-roadmap", { query: "id=web", ...input, role: "viewer" }), await timeline({ ...input, role: "viewer" }), await ROADMAP_DRAW["roadmap-goal.viewer"](), await ROADMAP_DRAW["roadmap-goal-unknown.viewer"](), await TIMELINE_DRAW["projects-timeline-goals.viewer"]()]) {
     assert.doesNotMatch(html, /Billing launch|New checkout(?! tests)/i);
     assert.doesNotMatch(html, /project-goal/, "nor any form of it");
   }
-  assert.match(await timeline({ ...input, role: "viewer" }), /<h2>The path to the goal on 27 Oct<\/h2>/);
+  assert.match(await timeline({ ...input, role: "viewer" }), /<b>The path to the goal on 27 Oct<\/b>/);
   // An operator whose console takes no changes reads it and has no form.
   const closed = await path({ ...input, readOnly: true });
   assert.match(closed, /The path to Billing launch/);

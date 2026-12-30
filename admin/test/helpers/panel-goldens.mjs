@@ -2085,9 +2085,9 @@ const DRAW = {
   },
   ...MARKS_DRAW,
   ...ROADMAP_DRAW,
-  // Issue #1363: the newest update of a roadmap on its own page (the WorkRoadmapRun card), in its states.
+  // Issue #1363: the newest update of a roadmap on its own page (the WorkRoadmapRunCalm card), in its states.
   ...ROADMAP_UPDATE_DRAW,
-  // Issue #1363: Projects > Timeline, the WorkTimeline card, in its states.
+  // Issue #1363: Projects > Timeline, the WorkTimelineCalm card, in its states.
   ...TIMELINE_DRAW,
   ...HOURS_DRAW,
   ...SKILLS_DRAW,
@@ -2180,7 +2180,7 @@ const DRAW = {
   // Issue #1329: a page somebody drew, looked at with the numbers of now before a person adopts it.
   "project-view-adopt-custom-preview.operator": async () => {
     const answer = await customViewWorld().preview("project-view-adopt", { project: "web", proposal: CUSTOM_VIEWS.proposals[0].key });
-    return openSlotAfter((await drawViews({ query: `&proposal=${CUSTOM_VIEWS.proposals[0].key}`, views: CUSTOM_VIEWS })).html, "p-wv-view", { inner: answerHtml(answer, 200, "a custom view adopted") });
+    return openSlotAfter((await drawViews({ query: `&proposal=${CUSTOM_VIEWS.proposals[0].key}`, views: CUSTOM_VIEWS })).html, "p-wvc-view", { inner: answerHtml(answer, 200, "a custom view adopted") });
   },
   "workflow-cancel-preview.operator": async () => {
     const answer = await actionWorld({ dispatchers: dispatchersFixture(NOW).service }).preview("workflow-cancel", { id: "release-watch", wf: WORKFLOW_ID });

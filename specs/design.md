@@ -21104,6 +21104,11 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     sentences and the live pill (`PAGE_UNREAD.timeline`) ask the same facts, and hours that ended before now ask nothing of what runs or waits now.
     REJECTED: dropping the library (its history back to the oldest record, its keys and its touch panning have no other place); drawing the calm
     chart with it (a large script before the first bar, and nothing without it); a bar a person can drag.
+  - **A task by its title, in time (NEW 2026-12-29, #1720).** `timeline-bars.mjs` draws the first chart of Projects > Timeline: a row for a task with its title, its bar and what it waits for in words, and no arrow. Twenty-one bars with arrows crossed
+    each other and their words, so the arrows stay with the drawing of `roadmap-gantt.mjs`, behind one line. Both are drawn from the same rows, so their days can not disagree. Which tasks stand there is worked out from who is waited on and what leads to a goal, never from a
+    title. Rejected: scheduling the estimates again for the shorter chart, which would give one task two days on one page.
+  - **One view a page, its first rows first (NEW 2026-12-29, #1720).** `project-views.mjs` draws the first rows of the view the address names and reads the records of that view alone; `rows=all` draws the rest. What is short is held whatever the project has in it: `VIEW_SHOWN` for rows, `VIEW_CUT` for a board's cards and lanes and a matrix's columns, and `residentFirstBlocks` for an always-on automation's page; the newest days stand, and a list of rows by day starts with the newest. The tiles beside it are drawings of a shape, not of the data, so twelve views cost one read.
+    Rejected: a table as a list of tasks, as the card draws it: its columns are the choice of who made the view.
   - **main of a project (NEW 2026-12-28, #1719).** `panels/project-main.mjs` draws `/projects/<id>/main` from the facts Home's line and the automation's own page are drawn from
     (`main-check-view.mjs` `mainFacts`), and its question from the same request its task has, through `requestParts`: one answer, one action, wherever it is given. `mainShown` picks the repository that needs a person most. A switch posts
     the automation's own form with one box changed and the entry's digest, so it plans, previews and refuses as that form does. The setup's form stays with the automation. REJECTED: the whole card on the Overview, which said in full
@@ -28519,7 +28524,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
   is named on its bar and in the table. The seed carries no reason or text, so one drawing serves every role.
 - **Every roadmap's timeline is the server's (AMENDED 2026-12-21, #1363).** The one layout's cards draw a timeline as a
   picture of a few dozen bars and their arrows, in bundle.css's marks (`.gt`), which the server knows whole: a project's own
-  (WorkRoadmap; since 2026-12-28 a tab of its own beside WorkRoadmapCalm, #1674) and every project's (WorkTimeline, `/projects/timeline`) are drawn by `roadmap-gantt.mjs` from the same rows,
+  (WorkRoadmap; since 2026-12-28 a tab of its own beside WorkRoadmapCalm, #1674) and every project's (WorkTimeline, `/projects/timeline`; since 2026-12-29 the line Every link between tasks of WorkTimelineCalm, #1720) are drawn by `roadmap-gantt.mjs` from the same rows,
   every position an SVG attribute, so the same roadmaps on the same day draw the same bytes, with no script and no second
   stylesheet; the library above draws the run timeline alone. Every project's adds a band a project, each central list's band
   with its items drawn again as their projects' bars, and arrows across projects, from a roadmap's `dependsOn` and from the
@@ -30240,3 +30245,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
 | 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |
+| 2026-12-29 (#1720, a task by its title in time, and one view a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names, and the roadmaps' timeline bullet names where the drawing with every arrow stands. |

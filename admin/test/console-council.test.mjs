@@ -568,7 +568,7 @@ test("what was flagged stands nowhere else on the roadmap: the update keeps the 
     assert.ok((await draw(page, params, { flagged: 0 })).includes(WHY), `${at}: nobody flagged it, so it is read`);
     assert.ok(!(await draw(page, params)).includes(WHY), at);
   }
-  // Every project's timeline draws no flow's reason at all (the WorkTimeline card draws an item's title beside it), flagged or not.
+  // Every project's timeline draws no flow's reason at all (the WorkTimelineCalm card draws an item's title beside it), flagged or not.
   for (const flagged of [0, 1]) assert.ok(!(await draw("projects-timeline", {}, { flagged })).includes(WHY), `projects-timeline, flagged ${flagged}`);
   // Each lane is a section of its own, so the panel ends where the next one begins.
   const lanesOf = async (over) => { const html = await draw("project-roadmap", { id: "api" }, over); return html.slice(html.indexOf('<section id="p-wrc-road"'), html.indexOf('<section id="p-wrc-tip"')); };

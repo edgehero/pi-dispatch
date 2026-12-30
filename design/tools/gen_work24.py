@@ -462,7 +462,7 @@ README24 = {
                            "- **Coming up**: the next days that a goal has, its own or the day it is proven.\n"
                            "- **Merged**: one bar for each project, over 30 days.\n"
                            "- **New project** opens a page of its own.\n"
-                           "- **Its tabs**: Projects, Timeline and Lists (WorkTimeline, WorkLists), as today.\n"
+                           "- **Its tabs**: Projects, Timeline and Lists (WorkTimelineCalm, WorkListsCalm), as today.\n"
                            "- **On a phone** the goals leave the line; they stand on the project.\n"
                            "- **Its other states** stand under the page on this card, never on it.",
                            ["p-wpc-list", "p-wpc-soon", "p-wpc-merged", "p-wpc-states"], "What Projects had on 28 December 2026, with the goals of #1674 and the parts of #1668.",
@@ -475,7 +475,7 @@ README24 = {
                           "- **Now, Next, Later** are the lanes of today, with the same limit and the same order. Dragging an item sideways moves it to another lane, and to another row gives it another goal. Each item also has a Move menu.\n"
                           "- **A move says what it does to the goals** before it is confirmed: each goal's slack before and after. A goal without a change is not named.\n"
                           "- **pi suggests** one move, the one that helps the goals most, with the same effect beside it. It never moves what a person placed.\n"
-                          "- **Changed today**: each move of the roadmap's flow with the goal it was for. All, with Undo, opens the last update (WorkRoadmapRun).\n"
+                          "- **Changed today**: each move of the roadmap's flow with the goal it was for. All, with Undo, opens the last update (WorkRoadmapRunCalm).\n"
                           "- **The rest of it** is a line each: how the roadmap is kept (Off, Advise, Keep, Drive), its last update, Edit goals, its plans, the open decisions, and what the council flagged. Update now stands on top.\n"
                           "- **Its other states** stand under the page on this card, never on it.",
                           ["p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", "p-wrc-own", "p-wrc-plan", "p-wrc-kept", "p-wrc-decisions", "p-wrc-states"],

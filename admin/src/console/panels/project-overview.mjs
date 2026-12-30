@@ -350,7 +350,7 @@ function viewWays(view) {
   const proposals = Array.isArray(state?.proposals) ? state.proposals : [];
   const asked = proposals.length === 0 ? null : { icon: ui.mark("decide", { you: operatorOf(view) }), title: proposals.length === 1 ? "A view waits to be adopted" : `${count(proposals.length)} views wait to be adopted`, small: viewName(proposals[0], view), href: hrefOf("project-views", { id, proposal: proposals[0].key }) };
   if (!act || !readable) return [opens, asked];
-  const href = `${hrefOf("project-views", { id, form: VIEW_FORM_FIRST })}#p-wv-form`;
+  const href = `${hrefOf("project-views", { id, form: VIEW_FORM_FIRST })}#p-wvc-form`;
   // Where no Assistant is switched on, nothing on this page would take the words with it, as on Automations.
   if ((listedResidentsOf(view)?.fleetChat ?? null) === null) return [opens, asked, { icon: "plus", title: W.viewsNew, small: "a board, a table or counts", href }];
   const ask = html`<a class="btn btn--sm btn--ghost" href="${hrefOf("chat")}" data-chat-say="${`Propose a view of the project ${id}: `}">${W.viewsAsk}</a>`;

@@ -126,6 +126,8 @@ async function listen() {
 				if (req.method === "GET" && url.pathname === ITEM_PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(ITEM_GOLDEN));
 				// A central list's board: its golden page, and its move planned by the worker's own planner over its lanes.
 				if (req.method === "GET" && url.pathname === LIST_PAGE && url.search === "") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(readFileSync(LIST_GOLDEN));
+				// And the same page over the lanes as they are now, for a lane longer than it shows at once.
+				if (req.method === "GET" && url.pathname === LIST_PAGE && url.search === "?id=launch") return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(String((await renderPage("projects-lists", listsContext(listLanes))).html));
 				if (req.method === "POST" && url.pathname === "/api/act/list-move/preview") {
 					const b = entry.body ?? {};
 					if (b.list !== "launch" || "project" in b) return json(400, { error: "list must name a list" });
@@ -157,7 +159,7 @@ async function listen() {
 		});
 	});
 	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-	return { origin: `http://127.0.0.1:${server.address().port}`, requests, lanes: () => lanes, listLanes: () => listLanes, close: () => new Promise((resolve) => server.close(resolve)) };
+	return { origin: `http://127.0.0.1:${server.address().port}`, requests, lanes: () => lanes, listLanes: () => listLanes, setListLanes: (next) => { listLanes = structuredClone(next); }, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GITHUB_ACTIONS !== "true" } = {}) {
@@ -202,9 +204,9 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		await until("document.querySelector('.rm-lanes.rm-lanes--board') !== null", "the board's drag to mount");
 		await evaluate("window.__notReloaded = 1");
 		const order = (lane) => evaluate(`[...document.querySelectorAll('.rm-items[data-lane="${lane}"] > li.rm-item')].map((li) => li.getAttribute('data-ref'))`);
-		// The middle of an item's link to its own page, which since #1674 is the item and is dragged by it (`.rg-i`), else of a list's item's
-		// reference (`.tk__ref`, the WorkLists card's, no link since #1363), or a point `dy` below an item's top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
-		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = (li.querySelector(':scope > .rg-i') || li.querySelector(':scope > .tk__ref')).getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
+		// The middle of an item's link to its own page, which since #1674 is the item and is dragged by it (`.rg-i`; on a list's board
+		// `.ll-i`, since #1720), or a point `dy` below an item's top edge. Both measured after the lanes are brought into view once, so neither point moves under the other.
+		const point = (ref, dy = 0) => evaluate(`(() => { const li = [...document.querySelectorAll('li.rm-item[data-ref]')].find((x) => x.getAttribute('data-ref') === ${JSON.stringify(ref)}); const r = (li.querySelector(':scope > .rg-i') || li.querySelector(':scope > .ll-i')).getBoundingClientRect(); const box = li.getBoundingClientRect(); return { x: r.x + r.width / 2, y: (${dy} === 0 ? r.y + r.height / 2 : box.y + ${dy}) }; })()`);
 		const drag = async (ref, onto, dy) => {
 			await evaluate("document.querySelector('.rm-lanes').scrollIntoView({ block: 'start' })");
 			const a = await point(ref);
@@ -347,6 +349,35 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		assert.deepEqual(await said(), { text: `Moved ${R(21)} to Next on the list's lanes, 2 of 3.`, undo: true });
 		assert.equal(await evaluate("window.__notReloaded"), 3, "the Lists tab was never reloaded");
 
+		// Issue #1720: a lane longer than it shows at once. What the reader opened stays open when a move draws the board again, and the
+		// button that was pressed keeps the focus, also where its task went behind the line of a lane that was closed.
+		const down = async (ref, want, what) => {
+			await evaluate(`(() => { const li = document.querySelector('li.rm-item[data-ref="${ref}"]'); li.querySelector('details.rm-move').open = true; const button = [...li.querySelectorAll('details.rm-move button')].find((b) => b.textContent.trim() === "Down"); button.focus(); button.click(); return true; })()`);
+			await until(`JSON.stringify([...document.querySelectorAll('.rm-items[data-lane="later"] > li.rm-item')].map((li) => li.dataset.ref)) === ${JSON.stringify(JSON.stringify(want))} && !document.querySelector('[data-list-board]').hasAttribute('aria-busy')`, what);
+			return evaluate(`(() => { const li = document.querySelector('li.rm-item[data-ref="${ref}"]'); const on = document.activeElement; return { open: document.querySelector('.ll-c[data-lane="later"] details.ll-more').open, shown: li.offsetParent !== null, focus: on?.closest('li.rm-item')?.dataset.ref ?? on?.localName }; })()`);
+		};
+		// A move between two other lanes: nothing of the opened lane is asked for, and it stays as the reader left it.
+		server.setListLanes({ now: [], next: [R(12)], later: [LIST_A99, R(21), LIST_A3, R(15), R(30), "github:acme/api#4"], notPlanned: [] });
+		const elsewhereLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the long list's first load", 20_000);
+		await tab.send("Page.navigate", { url: `${server.origin}${LIST_PAGE}?id=launch` });
+		await elsewhereLoaded;
+		await until("document.querySelector('.rm-lanes.rm-lanes--board[data-list-board]') !== null", "the long list's drag to mount");
+		await evaluate(`(() => { document.querySelector('.ll-c[data-lane="later"] details.ll-more > summary').click(); const li = document.querySelector('li.rm-item[data-ref="${R(12)}"]'); li.querySelector('details.rm-move').open = true; [...li.querySelectorAll('details.rm-move button')].find((b) => b.textContent.trim() === "To Now").click(); return true; })()`);
+		await until(`document.querySelector('.rm-items[data-lane="now"] > li.rm-item[data-ref="${R(12)}"]') !== null && !document.querySelector('[data-list-board]').hasAttribute('aria-busy')`, "the task in Now");
+		assert.equal(await evaluate(`document.querySelector('.ll-c[data-lane="later"] details.ll-more').open`), true, "another lane that was opened stays open");
+		const long = [LIST_A99, R(21), LIST_A3, R(15), R(30), "github:acme/api#4"];
+		const swapped = [LIST_A99, R(21), LIST_A3, R(30), R(15), "github:acme/api#4"];
+		for (const opened of [true, false]) {
+			server.setListLanes({ now: [R(12)], next: [], later: long, notPlanned: [] });
+			const longLoaded = browser.event((m) => m.sessionId === tab.sessionId && m.method === "Page.loadEventFired", "the long list's load", 20_000);
+			await tab.send("Page.navigate", { url: `${server.origin}${LIST_PAGE}?id=launch` });
+			await longLoaded;
+			await until("document.querySelector('.rm-lanes.rm-lanes--board[data-list-board]') !== null", "the long list's drag to mount");
+			assert.equal(await evaluate(`document.querySelector('li.rm-item[data-ref="${R(30)}"]').offsetParent === null`), true, "the fifth task of a lane is behind its line");
+			if (opened) await evaluate(`document.querySelector('.ll-c[data-lane="later"] details.ll-more > summary').click()`);
+			assert.deepEqual(await down(R(15), swapped, "the task one place down"), { open: true, shown: true, focus: R(15) }, opened ? "an opened lane stays open" : "a closed lane opens for the task that went behind its line");
+		}
+
 		// Issue #1363: a roadmap item's page, an ask of the host still waiting (being added). It has no board to draw again, so it
 		// reads itself again every few seconds while nobody has written in its boxes, and not once one holds what a person wrote.
 		const itemLoads = () => server.requests.filter((r) => r.method === "GET" && r.path === ITEM_PAGE).length;
@@ -365,7 +396,7 @@ export async function checkRoadmapDragBrowser({ chrome, sandbox = process.env.GI
 		};
 		await settle("the item's page to read itself again", `document.readyState === "complete" && window.__notReloaded === undefined`);
 		assert.equal(itemLoads(), 2, "read again once, a few seconds on");
-		await evaluate("(() => { const box = document.querySelector('#p-wri-off input[name=item]'); box.value = 'github:acme/web#45'; window.__notReloaded = 5; return true; })()");
+		await evaluate("(() => { const box = document.querySelector('#wri-off input[name=item]'); box.value = 'github:acme/web#45'; window.__notReloaded = 5; return true; })()");
 		await new Promise((resolve) => setTimeout(resolve, 7_000));
 		assert.equal(itemLoads(), 2, "not read again while a box holds what a person wrote");
 		assert.equal(await evaluate("window.__notReloaded"), 5, "the item's page kept what was written");

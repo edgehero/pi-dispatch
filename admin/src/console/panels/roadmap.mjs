@@ -1,7 +1,7 @@
 /**
  * A project's roadmap as the console reads it (issue #1254): the model every roadmap page draws from (`roadmapModel`), and
  * the parts the projects' Timeline, the central lists and a project's Overview share. A project's own Roadmap tab is drawn by
- * `roadmap-tab.mjs` (issue #1363, the WorkRoadmapCalm card), every project's timeline by `projects-timeline.mjs` (the WorkTimeline card). The roadmap is pi-dispatch's own store (`roadmap-view.mjs`); the
+ * `roadmap-tab.mjs` (issue #1363, the WorkRoadmapCalm card), every project's timeline by `projects-timeline.mjs` (the WorkTimelineCalm card). The roadmap is pi-dispatch's own store (`roadmap-view.mjs`); the
  * settings are projects.json's, read from the snapshot.
  *
  * WHO SEES WHAT. Operators read the flow's one-line reasons and the goals, escaped. Viewers read references, lanes,

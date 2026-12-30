@@ -1,10 +1,10 @@
 /**
- * A project's Views page (issue #1328, the WorkViews card), each state as the whole page. The views, the proposals and the repository's
+ * A project's Views page (issue #1328, the WorkViewsCalm card), each state as the whole page. The views, the proposals and the repository's
  * files are the drawing goldens' own (`project-view-goldens.mjs`), read by the page's loader from a deployment those hold too.
  */
 import { projectViewDigest } from "@edgehero/pi-dispatch/project-view-store";
 import { drawProjectPage } from "./project-page-goldens.mjs";
-import { VIEWS_NOW, VIEW_SPECS, VIEW_STATE, entry, viewDeps } from "./project-view-goldens.mjs";
+import { VIEWS_NOW, VIEW_SPECS, VIEW_STATE, entry, run, viewDeps } from "./project-view-goldens.mjs";
 
 const HOUR = 3_600_000;
 const iso = (ago) => new Date(VIEWS_NOW - ago).toISOString();
@@ -32,6 +32,22 @@ export const MANY_VIEWS = Object.freeze({
   views: [...many(12, (i) => own(i)), ...many(8, (i) => own(i + 12, { by: { kind: "repository" }, commit: "4e1a9c2".padEnd(40, "0"), repository: "github:acme/web" }))],
   proposals: many(20, (i) => ({ ...own(i), key: `${i}`.padStart(16, "c"), id: `asked-${i + 1}`, spec: { ...own(i).spec, id: `asked-${i + 1}`, title: `Asked ${i + 1}` }, by: { kind: "job", name: `gh-${i}` } })),
 });
+
+/** A project with a lot in it: 240 runs of twelve skills over 25 days, and an always-on automation whose page has every kind of block, each long. */
+const LINE = "Ask who owns the export page before the next release, since nobody answered yet.";
+export const BUSY = Object.freeze({
+  runs: many(240, (i) => run(i + 1, { flow: `skill-number-${i % 12}`, outcome: ["completed", "failed", "policy"][i % 3], ...(i % 3 === 0 ? {} : { reason: ["container-exit", "budget-exceeded"][(i % 3) - 1] }), startedAt: iso((i * 2.5 + 0.4) * HOUR), endedAt: iso(i * 2.5 * HOUR) })),
+  page: {
+    v: 1, updatedAt: iso(0.2 * HOUR), tone: "attention", summary: "Two support issues wait for an owner since this morning. The rest is sorted.",
+    blocks: [
+      { type: "numbers", items: many(6, (i) => ({ label: `Issues of kind ${i + 1}`, value: 14 * i, tone: "ok" })) },
+      { type: "table", title: "Waiting", columns: ["Issue", "Since", "State"], rows: many(20, (i) => [{ item: `github:acme/web#${88 + i}` }, { time: iso((3 + i) * HOUR) }, { status: "attention", text: "two owners" }]) },
+      { type: "list", title: "Next", items: many(10, () => LINE) }, { type: "text", text: many(20, () => LINE).join(" ") },
+    ],
+  },
+});
+const busyView = (id, over) => { const v = entry(id, { source: "runs", ...over }); return { ...VIEWS, default: id, views: [v, ...VIEWS.views.slice(1)] }; };
+export const BUSY_VIEWS = Object.freeze({ board: busyView("by-skill", { layout: "board", groupBy: "flow" }), days: busyView("by-day", { layout: "matrix", rows: "flow", cols: "day" }), counts: busyView("days-counted", { layout: "counts", groupBy: "day" }) });
 
 /** What this console draws of a page somebody made (issue #1329): both script settings and custom views on, as `serve` hands it. */
 export const PAGES_ON = Object.freeze({ renderHtml: true, scripts: true, customViews: true });
@@ -68,6 +84,13 @@ export const PROJECT_VIEWS_DRAW = Object.freeze({
   ...both("project-views-timeline", { query: "&view=task-time" }),
   ...both("project-views-counts", { query: "&view=lanes" }),
   ...both("project-views-resident", { query: "&view=its-page" }),
+  // One of each source the views above are not of, in its widest layout: the sheets of all of them (`views-*`) are no page, so these are what a page's length is measured on.
+  ...Object.fromEntries(["runs-table", "plan-table", "spend-matrix", "outcome-table"].map((id) => [`project-views-${id}.operator`, draw({ query: `&view=${id}`, views: { ...VIEWS, views: [named(id), ...VIEWS.views.slice(1)] } })])),
+  // A project with a lot in it: what a page's length is worth is what it is then. The last is every row of one, which a person asked for.
+  ...both("project-views-busy-board", { ...BUSY, views: BUSY_VIEWS.board }),
+  "project-views-busy-days.operator": draw({ ...BUSY, views: BUSY_VIEWS.days }),
+  "project-views-busy-resident.operator": draw({ ...BUSY, query: "&view=its-page" }),
+  "project-views-busy-all.operator": draw({ ...BUSY, views: BUSY_VIEWS.board, query: "&rows=all" }),
   "project-views-built-in.operator": draw({ query: "&view=work-board" }),
   "project-views-file.operator": draw({ query: "&view=runs-by-outcome" }),
   "project-views-gone.operator": draw({ query: "&view=no-such-view" }),

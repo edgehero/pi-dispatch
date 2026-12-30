@@ -25,3 +25,11 @@ test("the board script is a static file of the console's own, and nothing in it 
   assert.equal(asset.body.toString("utf8"), BOARD_SCRIPT);
   for (const bad of [/createElement\(["']style["']\)/, /\beval\(/, /new Function\(/, /setAttribute\(["']style["']/]) assert.doesNotMatch(BOARD_SCRIPT, bad);
 });
+
+test("what starts no drag is a list SortableJS can split at its commas, and holds back no item's own link", () => {
+  const source = readFileSync(new URL("../src/console/board-client.mjs", import.meta.url), "utf8");
+  const parts = /const NOT_A_HANDLE = "([^"]+)";/.exec(source)[1].split(",").map((part) => part.trim());
+  // A selector cut in two is closed by the browser where it ends: `a:not(.rg-i` holds back every other link, a list's tasks with it.
+  for (const part of parts) assert.equal(part.split("(").length, part.split(")").length, `${part} is a whole selector`);
+  assert.ok(parts.includes("a:not(.rg-i):not(.ll-i)"), "an item of a roadmap and one of a list are dragged by their links");
+});

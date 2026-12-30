@@ -23,8 +23,8 @@
  */
 import Sortable from "sortablejs/modular/sortable.complete.esm.js";
 
-/** What a pointer down on these starts no drag from: links, controls, the Move fold, what an item depends on. */
-const NOT_A_HANDLE = "a:not(.rg-i), button, summary, select, input, textarea, label, details.rm-move, .rm-deps, [data-fixed]";
+/** What a pointer down on these starts no drag from: links, controls, the Move fold, what an item depends on. SortableJS splits it at each comma, so no selector here holds one. */
+const NOT_A_HANDLE = "a:not(.rg-i):not(.ll-i), button, summary, select, input, textarea, label, details.rm-move, .rm-deps, [data-fixed]";
 
 /** The click a browser makes where a drag that began on an item's link ends: not a press on the link. */
 const noClick = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
