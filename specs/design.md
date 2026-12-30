@@ -23938,7 +23938,8 @@ file is the last problem, after every one the card orders. No golden draws it: t
 - **The fetch is the risk, so it is bounded before anything in it is believed** (`worker/src/repository-skills.mjs`). A
   hostile repository meets: a bare scratch repository with no checkout, hook, filter or submodule and an environment made
   from nothing, as the merge gate's change set read has; a kernel limit on every file git writes (64 MiB for the commit's
-  folders, 16 MiB for its skills) and on one allocation (128 MiB), held to what arrives and not to what the server says; a
+  folders, 16 MiB for its skills; on a Mac on git itself, which Apple's `xcrun` is asked for once, since `/usr/bin/git` is `xcrun`
+  and writes a list of its own that grew with every read's home folder: CORRECTED 2026-12-30, #1812) and on one allocation (128 MiB), held to what arrives and not to what the server says; a
   request for no file at all and then for `.pi/skills`' alone, whose later lazy fetches are switched off, so git asks the
   forge for nothing this did not name; at most 1024 entries; and 20 seconds a command, 45 for all of it. A command is ended with its process group: git's own
   `git-remote-https` outlives a git that is killed, with the token in its environment (measured), and one that outlives the worker
@@ -30571,3 +30572,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1778, the login with the most room) | **`DES-LOGIN-LIMITS` AMENDED**: room is an order of the list of next logins, all or none of the readings, the hours of a pause window, and why a login was taken is kept where it was. |
 | 2026-12-30 (#1778, which agent runs a model) | **NEW `DES-AGENT-OF-A-MODEL`**: one line for a provider, a split beside the candidates, and a switch that is no setting. UNCHANGED, checked: `DES-MODEL-FAILOVER`, whose draw gets a pool without the closed lines, and `DES-AGENT-TABLE`: pi is its only row. |
 | 2026-12-30 (#1778, the agent on a task) | **NEW `DES-AGENT-ON-A-TASK`**: pi is said by saying nothing, Let pi go on is a re-run with one more field, and a refused tool is not done. |
+| 2026-12-30 (#1812, git's limit on a Mac) | **`DES-SKILLS-PAGE` CORRECTED**: the limit on what git writes was also on Apple's `xcrun`, whose list of what it found passed it on a long used machine, so a small repository was `too-large`. It is on git alone. UNCHANGED, checked: the limits and the words. |

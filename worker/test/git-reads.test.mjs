@@ -36,6 +36,9 @@ function gitCalls(source) {
 	});
 }
 
+/** Each place that takes a program from `makeGitProgram` (issue #1812): on a Mac git itself, elsewhere the word, so it hands a process a git as well. */
+const foundGits = (source) => [...source.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?<!function )\bmakeGitProgram\(/g)].map(() => "makeGitProgram(");
+
 /** The gits that are no such read: each fetches, or works in a repository pi-dispatch just made, under an environment of its own. */
 const OWN = {
 	"worker/src/host-clone.mjs": "a clone: `hostCloneEnvironment`",
@@ -55,7 +58,8 @@ test("every git that is started is one of the reads, with their flags, their env
 	let reads = 0;
 	for (const path of SOURCES.flatMap((dir) => filesUnder(join(ROOT, dir)))) {
 		const file = relative(ROOT, path).split(sep).join("/");
-		for (const call of gitCalls(readFileSync(path, "utf8"))) {
+		const source = readFileSync(path, "utf8");
+		for (const call of [...gitCalls(source), ...foundGits(source)]) {
 			if (Object.hasOwn(OWN, file)) own[file] = (own[file] ?? 0) + 1;
 			else if (/\bgit(?:Read|Folder)Env\(/.test(call) && /\[\.\.\.GIT_READ_FLAGS,/.test(call) && ENDS.some((end) => end.test(`${file}: ${call}`))) reads += 1;
 			else wrong.push(`${file}: ${call.replace(/\s+/g, " ").slice(0, 120)}`);
@@ -67,6 +71,7 @@ test("every git that is started is one of the reads, with their flags, their env
 	// The scan sees what it is meant to, in both spellings and over lines.
 	for (const bare of ['exec("git", ["status"], { env })', "spawn('git', args)", 'spawn(win ? "git.exe" : "git", args)', 'exec(\n\t"git",\n\t[...GIT_READ_FLAGS, "-C", folder], { stdio })']) assert.equal(gitCalls(bare).filter((call) => !call.includes("gitReadEnv(")).length, 1, bare);
 	assert.deepEqual(gitCalls('({ icon: "git", items })'), []);
+	assert.equal(foundGits("/** `makeGitProgram()` */\nexport function makeGitProgram() {}\nconst git = makeGitProgram();").length, 1);
 });
 
 /**
