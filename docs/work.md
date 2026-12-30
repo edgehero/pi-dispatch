@@ -278,7 +278,7 @@ of this deployment, or something shaped like a token, are refused and sent nowhe
 preview shows you all that is sent.
 
 **What it costs.** The whole cap is held in your [dollar windows](costs.md) before the first call and given back down to what it
-used. `PI_TASK_DRAFT_COST_USD` changes the cap, up to $1.00, and 0 turns drafts off. Set it for the worker and the console: the
+used. `PI_TASK_DRAFT_COST_USD` changes the cap, up to $1.00, and 0 turns drafts off, with [new steps for a request](questions.md#ask-pi-for-the-steps). Set it for the worker and the console: the
 console says it, and where they differ the lower one holds. It counts on the project and on the repository it reads, as a run of theirs does:
 on their dollars, and as one of their runs a day and of the deployment's. Their [pause windows](pause-windows.md) hold it too. How many run at once there does
 not, since you are waiting for it.

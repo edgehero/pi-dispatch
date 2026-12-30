@@ -42,10 +42,12 @@ import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
+import { todoPlaceOf } from "./needs-person-events.mjs";
 import { residentQuestionId } from "./question-record.mjs";
 import { residentRequestForge } from "./resident-page.mjs";
 import { scrubRequest } from "./request-fields.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
+import { requestStepDo, requestStepPoints } from "./request-contract.mjs";
 import { isTodo, normalizeTodoReport, todoDayOf, todoHoldStands } from "./question-todo.mjs";
 import { residentPaths } from "./residents.mjs";
 
@@ -204,10 +206,15 @@ function residentTodoAnswerOf(record, bounded) {
 	if (note === null) return null;
 	const report = normalizeTodoReport({ ...(a.report ?? {}), ...(note.trim() !== "" ? { note } : {}) });
 	if (report === null) return null;
-	const ticked = (Array.isArray(record.ticks) ? record.ticks : []).map((t) => t?.step).filter((step) => Number.isSafeInteger(step)).sort((x, y) => x - y);
+	const marks = Array.isArray(record.ticks) ? record.ticks : [];
+	// Issue #1743: the step a person said was over already, where one was; those after it were ticked by nobody.
+	const over = marks.find((t) => Number.isSafeInteger(t?.skip))?.skip;
+	const ticked = marks.filter((t) => t?.skip === undefined).map((t) => t?.step).filter((step) => Number.isSafeInteger(step)).sort((x, y) => x - y);
 	const hold = record.hold;
 	const ordered = hold && hold.kind === "ordered" && todoHoldStands(record) && Number.isSafeInteger(hold.until) ? { day: todoDayOf(hold.until), ...(typeof hold.note === "string" && hold.note !== "" ? { note: hold.note } : {}) } : null;
-	return { report, ticked, ...(ordered !== null ? { ordered } : {}) };
+	// Issue #1743: steps pi wrote anew are not the page's own, and the numbers are of these. What each says to do, never its command: the resident wrote none of it.
+	const steps = record.restepped && Array.isArray(record.todo?.steps) ? record.todo.steps.map(requestStepDo) : null;
+	return { report, ticked, ...(over !== undefined ? { over } : {}), ...(steps !== null ? { steps } : {}), ...(ordered !== null ? { ordered } : {}) };
 }
 
 /** The file of an answered record: `{ id, text }` (its bytes, one JSON line), or null where `residentAnswerOf` has none. */
@@ -332,7 +339,12 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, on
 				} else if (out.role === "opened" || out.role === "reopened") {
 					counts.opened++;
 					asked = true;
-					opened.push({ name, id: out.record.id, generation: out.record.generation, cue: q.cue, options: q.options, priority: request?.priority ?? null });
+					// Issue #1743: a step that names a file and holds nothing to do still asks, and whoever writes the automation reads why it can't be done from there.
+					for (const [i, step] of (request?.todo?.steps ?? []).entries()) {
+						const points = requestStepPoints(step);
+						if (points !== null) log("resident_todo_points", { name, key: q.key, step: i + 1, names: points.kind });
+					}
+					opened.push({ name, id: out.record.id, generation: out.record.generation, cue: q.cue, options: q.options, priority: request?.priority ?? null, ...todoPlaceOf(request) });
 				} else if (out.role === "re-asked") {
 					counts.asked++;
 					asked = true;

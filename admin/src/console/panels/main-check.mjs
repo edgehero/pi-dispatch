@@ -88,6 +88,7 @@ export function testing(r, view) {
   return r.notBefore !== null && r.notBefore > view.now ? html`Its last test gave no answer. It is tested again at ${clockHtml(r.notBefore, view.now)}.` : "A test of its newest commit is asked for.";
 }
 
+/** The button that asks for a test of main, or null where a test comes already or none can. A goal that waits for its proof has it too (issue #1723). */
 export const testNow = (r, view, label = r.proof === "checks" ? "Read its checks again" : "Test main now", kind = ["sm", "ghost"]) => (!changesOffered(view) || r.off || r.seen === null || testComes({ run: r.run, want: r.wanted ? true : null, notBefore: r.notBefore }, view.now) ? null : ui.actForm({ action: "main-test", hidden: [["id", r.id]], label, kind, icon: r.proof === "checks" ? "rerun" : "play" }));
 export const goOn = (r, view, on, label = on ? "Let them go on" : "Hold them again") => (changesOffered(view) ? ui.actForm({ action: "main-let-go", hidden: [["id", r.id], ["on", on, "json"]], label, kind: on ? ["sm"] : ["sm", "ghost"] }) : null);
 

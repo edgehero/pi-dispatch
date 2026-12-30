@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { roadmapId } from "@edgehero/pi-dispatch/roadmap-plan";
 import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 
-// Issue #1363: the newest update of a project's roadmap on its own page (the WorkRoadmapRun card), in the states no seeded
+// Issue #1363: the newest update of a project's roadmap on its own page (the WorkRoadmapRunCalm card), in the states no seeded
 // deployment holds at once: a keep update with a change of each result, the same as a viewer reads it, an advise update that
 // waits whole, refused updates (a rule broken, a stale plan, no plan), the first update running, a roadmap that is off, drive held
 // by the budget split, a console that takes no changes, a Valkey that did not answer, and an update of many changes. Each is a
@@ -69,7 +70,8 @@ const advised = () => kept({
   log: EARLIER,
   last: { ...LAST, outcome: "proposed" },
   proposal: {
-    basis: ID_BEFORE,
+    // The very roadmap it was made on, so that its preview would apply it.
+    basis: roadmapId(ROADMAP),
     roadmap: { ...ROADMAP, lanes: { ...ROADMAP.lanes, now: [R(15)], next: [R(12), R(31), R(33), R(9)] }, why: { ...ROADMAP.why, [R(15)]: "The launch needs it first.", [R(12)]: "It waits on a decision." } },
     goalsProposal: "Stable exports first, then the billing launch.",
     changes: [{ ref: R(15), from: "next", to: "now", kind: "into-now", outcome: "proposed" }, { ref: R(12), from: "now", to: "next", kind: "out-of-now", outcome: "proposed" }, { ref: R(9), from: "next", to: "later", kind: "next-later", outcome: "pinned" }],

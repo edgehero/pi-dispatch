@@ -21,6 +21,9 @@ export const isGoalsDraft = (data) => isTaskDraft(data) && data.taskDraft?.goals
 /** And of the tasks pi drafts for a goal (issue #1707, plan-draft-runtime.mjs), which is a draft of several tasks at once. */
 export const planDraftJobId = (id) => `plan-draft-${id}`;
 export const isPlanDraft = (data) => isTaskDraft(data) && data.taskDraft?.plan === true;
+/** And of a To do's steps, written anew (issue #1743, steps-draft-runtime.mjs), which is a draft about a request that waits for a person. */
+export const stepsDraftJobId = (id) => `steps-draft-${id}`;
+export const isStepsDraft = (data) => isTaskDraft(data) && data.taskDraft?.steps === true;
 /**
  * What a draft's resolved job is about, a drafted fix (issue #1314) as a draft of a task, as a job on it names its own: `{ kind, repo }` of a repository, `{ kind: "local", folder }` of a folder, or
  * null for any other job. The draft runs in no folder and on no item, so this is what its pause windows and the limits of its repository or

@@ -14,7 +14,7 @@
  *
  * WHY THE SERVER DRAWS IT. The card's timeline is a picture of a few dozen bars and their arrows, which the server knows whole.
  * Drawn here, a timeline is the same bytes for the same roadmap and the same day, reads without a script and needs no second
- * stylesheet. Every project's timeline (Projects > Timeline, the WorkTimeline card) is drawn by the same parts (`fleetGanttSvg`):
+ * stylesheet. Every project's timeline (Projects > Timeline, the WorkTimelineCalm card) is drawn by the same parts (`fleetGanttSvg`):
  * a band a project, each central list's band under them, and Done (14 days) at the foot, with arrows across projects. It once
  * drew with the browser's timeline library; that library now draws the run timeline alone.
  *
@@ -357,7 +357,7 @@ const GRP_PX = 8;
 const GRP_MAX = 60;
 
 /**
- * Every project on one timeline (the WorkTimeline card's `p-wtl-chart`): `{ svg, left, outside, clipped, from, to, cut }`, `svg`
+ * Every project on one timeline (Every link between tasks, a line of the WorkTimelineCalm card's `p-wtlc-rest`): `{ svg, left, outside, clipped, from, to, cut }`, `svg`
  * null where nothing is drawn; `from` and `to` the weeks drawn, `cut` where the whole was cut at `GANTT_WEEKS_MAX` weeks, and
  * `clipped` how many bars drawn run on past them and are cut at their edge, so the page can say every part it leaves out. `bands` in order, each `{ words, kind, rows }` (`kind` "project", "list" or "done"); each row:
  *   - `ref`, `label` (its reference as its project draws it short) and `title` (an operator's, else null);

@@ -78,6 +78,17 @@ export function goalsDraftRequestBytes({ words = null } = {}) {
 	return GOALS_DRAFT_FIXED_BYTES + 150 + bytes(JSON.stringify(words)) + 2 * fence;
 }
 
+/** The runner's `STEPS_DRAFT_MAX_TOKENS`: several whole commands. */
+export const STEPS_DRAFT_MAX_TOKENS = 4096;
+/** The same of the job that writes a request's steps anew (issue #1743): its rules, its form and the least view of three files, the issue and the request, all of them long. */
+export const STEPS_DRAFT_FIXED_BYTES = 10_100;
+/** The bytes of the request that asks for a To do's steps, at the least view of what it reads: `steps` as the request has them. */
+export function stepsDraftRequestBytes({ steps }) {
+	const said = steps.map((step, i) => `${i + 1}. ${typeof step === "string" ? step : JSON.stringify(step)}`).join("\n");
+	const fence = (said.match(/`+/g) ?? []).reduce((most, run) => Math.max(most, run.length), 0);
+	return STEPS_DRAFT_FIXED_BYTES + bytes(JSON.stringify(said)) + 2 * fence;
+}
+
 /**
  * The most the call that writes a draft can cost on `model`, a request of `request` bytes and an answer of `maxTokens` at most, in micro-dollars: `taskDraftCostBound`'s rule for a
  * call that names its cap and thinks the least the model can. 0 for a model that costs nothing, Infinity where the runner can bound no

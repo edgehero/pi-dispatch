@@ -343,6 +343,14 @@ else
 				[ "$ld_code" = 0 ] && echo "$ld_out" | grep -q '^plan draft capability holds$' \
 					|| fail "the image declares 'planDraft' but its offline proof failed (exit $ld_code): $ld_out"
 				;;
+			stepsDraft)
+				# Issue #1743. And for a request's steps: the baked runner reads the file a step names, asks one model once and writes the step with
+				# its command whole and its digest signed. A file that gives orders stands in a fence.
+				rs_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/steps-draft-smoke.mjs 2>&1) && rs_code=0 || rs_code=$?
+				[ "$rs_code" = 0 ] && echo "$rs_out" | grep -q '^steps draft capability holds$' \
+					|| fail "the image declares 'stepsDraft' but its offline proof failed (exit $rs_code): $rs_out"
+				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string
 				# only the command classification emits. A runner without it would run a PI_COMMAND job to

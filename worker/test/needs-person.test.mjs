@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { FAULT_CAUSES } from "../src/fault-reasons.mjs";
 import { HOOK_KINDS, buildNeedsRun, hookRunsView, makeHookRunsPublisher, parseNeedsRun, readHookRuns } from "../src/hook-runs.mjs";
 import { NEEDS_COUNCIL_SETTLE_MS, NEEDS_HELD_KEY, NEEDS_HELD_MAX_MS, NEEDS_TOLD_PREFIX, makeNeedsPerson, makeOnNeedsPerson } from "../src/needs-person.mjs";
-import { NEEDS_PERSON_EVENTS, askedEventOf, needsPersonOf } from "../src/needs-person-events.mjs";
+import { NEEDS_PERSON_EVENTS, askedEventOf, needsPersonOf, todoPlaceOf } from "../src/needs-person-events.mjs";
 import { QUESTION_CUES } from "../src/question-contract.mjs";
 
 // Issue #1326: the operator's script for what waits for a person. Its arguments, the once of each request, and a council that may answer first.
@@ -60,6 +60,22 @@ test("which event a question is: a yes or no is an approval, a To do is one whoe
 	assert.deepEqual(askedEventOf({ cue: "decision", options: "choice", resident: true }), { event: "resident-question", cue: "page" });
 	assert.deepEqual(askedEventOf({ cue: "decision", options: "choice", asker: { flow: "fix", main: "main-shop" } }), { event: "main", cue: "question" });
 	assert.deepEqual(askedEventOf({ cue: "action", options: "todo", asker: { flow: "fix", review: true } }), { event: "todo", cue: "action" });
+});
+
+test("issue #1743: a To do says how many steps it has and where, in a count and a closed word, and what a step says never leaves", async () => {
+	const step = (kind) => ({ do: "Copy the customer table", where: { kind, name: "the vault" }, command: "op read op://customer" });
+	const place = (...steps) => todoPlaceOf({ todo: { steps } });
+	assert.deepEqual([place(step("computer"), step("computer")), place(step("computer"), step("page")), place(step("place"), "Close it"), place("Close it"), todoPlaceOf(null), todoPlaceOf({ todo: {} })], [{ steps: 2, where: "computer" }, { steps: 2, where: "several" }, { steps: 2, where: "several" }, null, null, null]);
+	const { fire, seen } = script();
+	const todo = { event: "todo", cue: "action", priority: null };
+	fire({ jobId: "gh-1", ...todo, ...place(step("computer"), step("computer")) });
+	fire({ jobId: "gh-2", ...todo, priority: "high", steps: 1, where: "the vault" });
+	fire({ jobId: "gh-3", ...todo, event: "question", cue: "decision", steps: 1, where: "page" });
+	await flush();
+	// By their place: a priority stands before the two, also where the request has none.
+	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "todo", "action", "mini", "normal", "2", "computer"], ["gh-2", "todo", "action", "mini", "high"], ["gh-3", "question", "decision", "mini"]]);
+	assert.equal(JSON.stringify([seen.runs, seen.logs, seen.kept]).includes("customer"), false);
+	assert.deepEqual(parseNeedsRun(JSON.stringify(buildNeedsRun(seen.kept[0], 5))).where, "computer");
 });
 
 test("a script that cannot run, hangs or ends badly throws nothing and is one line with why", async () => {

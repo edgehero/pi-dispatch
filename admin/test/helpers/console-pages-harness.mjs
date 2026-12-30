@@ -201,7 +201,7 @@ export const SHOTS = Object.freeze([
   ["project-roadmap-none", "project-roadmap", "id=api"],
   // The same roadmap as a timeline: its forecasts and what each waits on, with the table beside the chart.
   ["project-roadmap-timeline", "project-roadmap", "id=billing&view=timeline"],
-  // Issue #1363: one item of billing's roadmap, its own page (the WorkRoadmapItem card): #44, which the flow added to Next,
+  // Issue #1363: one item of billing's roadmap, its own page (the WorkRoadmapItemCalm card): #44, which the flow added to Next,
   // alice moved to Later and a job put into Now, so its history has three rows; no portfolio snapshot has measured billing.
   ["project-roadmap-item", "project-roadmap-item", "id=billing&item=github%3Aacme%2Fbilling%2344"],
   // Issue #1363: billing's newest update, from the same store: its changes, its requests, its checks and the failed mirror.
@@ -993,6 +993,12 @@ export function assertOwnReferences(key, html) {
     const own = /^#([a-z][a-z0-9-]*)$/.exec(ref);
     if (own) assert.ok(ids.has(own[1]), `${key}: ${ref} names an element this page holds`);
     else if (/^\/(?![/\\])/.test(ref)) continue;
+    else if (ref.startsWith("mailto:")) {
+      // Issue #1743: a To do's message opens in the person's own mail. A link they press, whose words are all encoded, and no other element's.
+      assert.equal(attr, "href", `${key}: a mail address belongs only to a link`);
+      assert.match(tag, /^<a [^>]*href="mailto:/, `${key}: a mail address belongs only to a link`);
+      assert.match(ref, /^mailto:[A-Za-z0-9%@.,_~!'()*-]+\?(?:[a-z]+=[A-Za-z0-9%._~!'()*-]*(?:&|&amp;)?)+$/, `${key}: every word of a mail link is encoded`);
+    }
     else if (ref.startsWith("pi-dispatch-open:")) {
       assert.equal(attr, "href", `${key}: opener schemes belong only to anchor links`);
       assert.match(tag, /^<a [^>]*href="[^"]+" rel="noreferrer noopener" target="_blank">$/, `${key}: opener anchor uses the protected outbound shape`);
@@ -1042,7 +1048,9 @@ export function assertClean(key, html) {
   const terminalPaths = /<aside data-sandbox-(?:command|target)>[\s\S]*?<\/aside>/g;
   if (/<aside data-sandbox-(?:command|target)>/.test(html)) assert.ok(/\.operator(?:$| |\.html)/.test(key) && /<body[^>]*data-page="(?:run|host|sandboxes)"/.test(html), `${key}: absolute terminal paths belong only to declared operator command/configuration regions`);
   assert.doesNotMatch(html.replace(terminalPaths, ""), HOST_PATH_RE, `${key} names no path outside a declared terminal command or mapping`);
-  assert.doesNotMatch(html, EMAIL_RE, `${key} holds no email address`);
+  // Issue #1743: whom a To do's message goes to, which an operator alone reads. A sample's is in the domain that is nobody's (RFC 2606).
+  const written = /\.operator(?:$| |\.html)/.test(key) ? html.replace(/[\w.]+@[\w.-]+\.example\b/g, "") : html;
+  assert.doesNotMatch(written, EMAIL_RE, `${key} holds no email address`);
   assert.doesNotMatch(html, ACTIVE_MARKUP_RE, `${key} carries no inline script, style, handler or javascript: link`);
   const host = hostname().split(".")[0];
   if (host.length >= 3) assert.ok(!html.toLowerCase().includes(host.toLowerCase()), `${key} does not name this machine`);
@@ -1060,7 +1068,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

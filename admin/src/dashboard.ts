@@ -27,7 +27,7 @@
  */
 import { OWN_START_TYPES } from "@edgehero/pi-dispatch/triggers";
 import { windowState } from "@edgehero/pi-dispatch/budget";
-import { isTodo, todoDayOf, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoHeld, todoUntilHere } from "@edgehero/pi-dispatch/question-todo";
 import { recordedProgress } from "@edgehero/pi-dispatch/run-history";
 import { ranBefore } from "@edgehero/pi-dispatch/cancel-state";
 import { windowEndAt } from "@edgehero/pi-dispatch/pause-windows";
@@ -2404,7 +2404,7 @@ const parkedSubject = (r: any): string => cellOf(r?.target ?? (typeof r?.residen
 function waitBits(r: any, now: number): string[] {
   const hold = todoHeld(r?.question, now);
   const chain = `chain ${chainText(r?.chainCount)}`;
-  return hold !== null ? [`To do, held until ${todoDayOf(hold.until)}`, chain] : [`waiting ${fmtDuration(r?.ageMs)}`, chain, ...(isTodo(r?.question) ? ["To do"] : [])];
+  return hold !== null ? [`To do, held until ${todoUntilHere(hold.until)}`, chain] : [`waiting ${fmtDuration(r?.ageMs)}`, chain, ...(isTodo(r?.question) ? ["To do"] : [])];
 }
 
 function parkedRow(r: any, inView: boolean, sel: boolean, inner: number, styler: any, now: number): string {

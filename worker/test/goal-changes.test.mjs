@@ -23,7 +23,7 @@ function after(read, made, who = PI) {
 const goalAt = (read, n) => [...standing(read).tasks].find(([r]) => r === ref(n))?.[1].goal ?? null;
 const taken = (read, changes) => changesOver(read, changes, PI).taken.map((x) => x.k);
 
-test("a stored change is rebuilt from its fields; one of another kind, or that says a goal is reached or over, is none", () => {
+test("a stored change is rebuilt from its fields; one of another kind, or that says a goal is completed or over, is none", () => {
 	for (const good of [task(1, 1, "It is about it."), task(1, null), c("help", 1, 2), c("join", 1, 2), c("new", 3, "Billing"), c("name", 1, "Refunds"), c("day", 1, "2027-01-15")]) assert.deepEqual(goalChangeOf({ ...good, extra: 1 }), good);
 	for (const bad of [null, "task", { k: "reached", goal: id(1) }, { k: "ended", goal: id(1) }, { k: "end", goal: id(1) }, { k: "lane", ref: ref(1), to: "now" }, c("help", 1, 1), c("day", 1, "2027-02-30"), c("name", 1, ""), c("new", 3, "a\nb"), { ...task(1, 1), ref: "x" }, { ...task(1, 1), goal: undefined }, task(1, 1, ""), task(1, 1, "a".repeat(201)), task(1, 1, "a\nb"), { ...c("name", 1, "x"), goal: "../x" }]) assert.equal(goalChangeOf(bad), null, JSON.stringify(bad));
 });
@@ -46,7 +46,7 @@ test("a set of changes is made goals first, then links, then tasks, each held to
 	assert.deepEqual(taken(wide, [c("help", 20, 1)]), []);
 });
 
-test("nothing is changed of a goal that is over or reached, and nothing said is said again", () => {
+test("nothing is changed of a goal that is over or completed, and nothing said is said again", () => {
 	const read = readOf({ goals: [goal(1, { ended: { at: 5, by: "ops", role: "person" } }), goal(2, { reached: { at: 5, by: "ops", role: "person" } }), goal(3)], tasks: { 1: {}, 2: { goal: null }, 3: {} } });
 	assert.deepEqual(taken(read, [task(1, 1), task(1, 2), c("name", 1, "a"), c("name", 2, "b"), c("day", 2, day(3)), c("help", 3, 2), c("help", 3, 1), c("join", 3, 2), c("join", 1, 3)]), []);
 	assert.deepEqual(taken(read, [task(2, null)]), [], "a person said so");
@@ -132,11 +132,13 @@ test("pi does not say twice that a task needs no goal, nor at all where two goal
 	assert.equal(changesOver({ ...over, set: said.set }, none, PI).taken.length, 0);
 });
 
-test("an Undo leaves what a person said since of whether the goal is reached", () => {
+test("an Undo leaves what a person said since of whether the goal is completed", () => {
 	const read = readOf({ goals: [goal(1), goal(2, { reached: OPS })], tasks: { 1: {} } });
 	const made = changesOver(read, [{ k: "name", goal: id(1), name: "Better", why: null }], PI);
 	const back = backOf(read, made);
 	const now = { ...read, goals: new Map([...read.goals, [id(1), { ...read.goals.get(id(1)), name: "Better", reached: OPS }]]) };
 	const undo = undoOver(now, back, OPS);
 	assert.deepEqual([undo.kept, undo.goals.map((g) => [g.name, g.reached])], [0, [["Goal 1", OPS]]]);
+	const later = { ...read, goals: new Map([...read.goals, [id(1), { ...read.goals.get(id(1)), name: "Better", notYet: OPS }]]) };
+	assert.deepEqual(undoOver(later, back, OPS).goals.map((g) => [g.name, g.notYet]), [["Goal 1", OPS]]);
 });

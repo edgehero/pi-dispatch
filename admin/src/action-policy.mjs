@@ -140,6 +140,8 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "task-draft-stop": rule("person", "A person stops the draft they asked for, on New task."),
   "plan-draft": rule("person", "A draft of a goal's tasks sends a person's goal to a model and costs money; only a person asks for one, on New task."),
   "plan-draft-stop": rule("person", "A person stops the draft of a goal's tasks they asked for, on New task."),
+  "steps-draft": rule("person", "New steps for a To do send its request to a model and cost money; only a person asks for them, beside the step."),
+  "steps-draft-stop": rule("person", "A person stops pi writing the steps they asked for, beside the step."),
   // Issue #1310: a goal opens issues recorded as the person's and places them as their moves, and its later items enter Now as their
   // placement, so only a person confirms one: at New task, or on the fleet chat's card, in their own session with the very body
   // the card binds. Closing a plan only stops what would still move by itself. A refused task is tried again by the person.
@@ -232,11 +234,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "notify-off": rule("person", "Whether a person is told of a failure or of what waits is theirs to say, on Settings."),
   "notify-on": rule("person", "Whether a person is told of a failure or of what waits is theirs to say, on Settings."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
-  // Issue #1674: the goals: what pi's work is measured against, so nothing that does the work sets one or says that it is reached.
+  // Issue #1674: the goals: what pi's work is measured against, so nothing that does the work sets one or says that it is completed.
   "goal-make": rule("person", "What everything works toward is a person's to say, on Goals."),
   "goal-change": rule("person", "A goal's name, its day and what belongs to it are a person's to change, on the goal."),
   "goal-help": rule("person", "Which goal helps which is a person's to say, on the goal."),
-  "goal-reached": rule("person", "A goal's subgoals and parts show that it is reached, or a person says so; no tool can."),
+  "goal-reached": rule("person", "A goal's tasks and parts show that it is completed and proven, or a person says that it is completed; no tool can."),
   "goal-end": rule("person", "Ending a goal is a person's to say, on the goal."),
   "goal-task": rule("person", "Which goal a task is for is a person's to say."),
   "goal-place": rule("person", "Which goal a task is for is a person's to say, also where it moves with it."),

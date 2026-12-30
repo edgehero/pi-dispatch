@@ -13,23 +13,21 @@ import progress as pg
 from goals import *
 from goals_time import *
 
-pg.PST["4"] = ("proven", "ok", "Proven")   # two checks, as on a goal (#1723). WorkProgressCalm is built with one, so only the pages from here on have it
 
 GOALS_NO, CALM_NO = "#1674", "#1675"
-PGOL = ("**Built (#1674)**, at `/goals`, but for this. **Planned (#1723)**: completed and proven, in the place of Reached, on the rows, the marks, the filters, What happened and the map. As built, What pi proposes and Organise with pi each open under the rows, by pi suggests or the button in the head, and What pi may do stands under Organise with pi. "
+PGOL = ("**Built (#1674, #1723)**, at `/goals`. As built, What pi proposes and Organise with pi each open under the rows, by pi suggests or the button in the head, and What pi may do stands under Organise with pi. "
         "It has one switch more than the card, first in the table: whether pi looks by itself, which is what costs money. A new goal and what it helps are one line of a proposal, since neither stands without the other.")
-NEW1723 = "**Planned (#1723)**: completed and proven, in the place of Reached"
-PGLP = f"**Built (#1674)**, at `/goals/<id>`, but for this. {NEW1723}: the strip on top, both days, Plan its tasks and Give it a task as lines in sight, and how a new goal opens."
-BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, but for this. **Planned (#1723)**: the goals above their subgoals, When at the end of every row, and a goal that stays until it is proven. As built, a row is a subgoal that names what it helps, and a reached one goes. It took the place of the card of #1363, whose other parts are drawn as they were: each stands on the page only while its line under The rest of it, or a link from before, names it. "
+PGLP = "**Built (#1674, #1723)**, at `/goals/<id>`, but for this. **Planned (#1724)**: Plan its tasks and Give it a task as lines in sight, and how a new goal opens."
+BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, **and completed and proven (#1723)**. As built, a subgoal that helps two goals stands under the one that ends first and names the other. It took the place of the card of #1363, whose other parts are drawn as they were: each stands on the page only while its line under The rest of it, or a link from before, names it. "
         "As built it draws otherwise: a title only where pi-dispatch worked on the item (the roadmap keeps no issue text), else its reference; the first 8 goals and 6 items of a goal in a lane, with a link to the rest; "
         "what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; "
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
 BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
-BHMC = ("**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkHome. "
+BHMC = ("**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. It took the place of WorkHome. "
         "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstHome.")
-BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProjects. "
+BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, **and a goal that is completed with the day it is proven (#1723)**. It took the place of WorkProjects. "
         "As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.")
-BPJC = ("**Built (#1708), by the rules of #1675**, at `/projects/<id>`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProject. "
+BPJC = ("**Built (#1708), by the rules of #1675**, at `/projects/<id>`, **and a goal that is completed or proven (#1723)**. It took the place of WorkProject. "
         "As built, Board stays on Tasks, filtered to the project, and the view a person chose to open the project with stands whole among the six panels.")
 PCLM = f"**Planned ({CALM_NO}).** Not built. It takes the place of {{old}} once it is, on the same address, and that card goes."
 
@@ -464,7 +462,7 @@ README24 = {
                            "- **Coming up**: the next days that a goal has, its own or the day it is proven.\n"
                            "- **Merged**: one bar for each project, over 30 days.\n"
                            "- **New project** opens a page of its own.\n"
-                           "- **Its tabs**: Projects, Timeline and Lists (WorkTimeline, WorkLists), as today.\n"
+                           "- **Its tabs**: Projects, Timeline and Lists (WorkTimelineCalm, WorkListsCalm), as today.\n"
                            "- **On a phone** the goals leave the line; they stand on the project.\n"
                            "- **Its other states** stand under the page on this card, never on it.",
                            ["p-wpc-list", "p-wpc-soon", "p-wpc-merged", "p-wpc-states"], "What Projects had on 28 December 2026, with the goals of #1674 and the parts of #1668.",
@@ -477,7 +475,7 @@ README24 = {
                           "- **Now, Next, Later** are the lanes of today, with the same limit and the same order. Dragging an item sideways moves it to another lane, and to another row gives it another goal. Each item also has a Move menu.\n"
                           "- **A move says what it does to the goals** before it is confirmed: each goal's slack before and after. A goal without a change is not named.\n"
                           "- **pi suggests** one move, the one that helps the goals most, with the same effect beside it. It never moves what a person placed.\n"
-                          "- **Changed today**: each move of the roadmap's flow with the goal it was for. All, with Undo, opens the last update (WorkRoadmapRun).\n"
+                          "- **Changed today**: each move of the roadmap's flow with the goal it was for. All, with Undo, opens the last update (WorkRoadmapRunCalm).\n"
                           "- **The rest of it** is a line each: how the roadmap is kept (Off, Advise, Keep, Drive), its last update, Edit goals, its plans, the open decisions, and what the council flagged. Update now stands on top.\n"
                           "- **Its other states** stand under the page on this card, never on it.",
                           ["p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", "p-wrc-own", "p-wrc-plan", "p-wrc-kept", "p-wrc-decisions", "p-wrc-states"],

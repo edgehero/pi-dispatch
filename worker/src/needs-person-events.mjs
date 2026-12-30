@@ -6,7 +6,7 @@
  * is no event at all, and a priority off its list is left out.
  */
 import { FAULT_CAUSES } from "./fault-reasons.mjs";
-import { REQUEST_PRIORITIES } from "./request-contract.mjs";
+import { REQUEST_PRIORITIES, REQUEST_STEP_KINDS } from "./request-contract.mjs";
 
 export const NEEDS_PERSON_EVENTS = Object.freeze({
 	// A job asked a question.
@@ -23,11 +23,26 @@ export const NEEDS_PERSON_EVENTS = Object.freeze({
 	main: Object.freeze(["question", "take-out"]),
 });
 
-/** `{ event, cue, priority }` in the closed words, or null for what is no event of these. */
+/** Where the steps of a To do are done, in one word: the place they share, or `several` (issue #1743). */
+export const NEEDS_PLACES = Object.freeze([...REQUEST_STEP_KINDS, "several"]);
+
+/**
+ * How many steps a To do has and where they are done, `{ steps, where }`, so a phone can say "2 steps, on your computer" (issue #1743).
+ * Counts and closed words, never what a step says. Null where no step names its place, as each one before that issue: nothing is known then.
+ */
+export function todoPlaceOf(request) {
+	const steps = Array.isArray(request?.todo?.steps) ? request.todo.steps : [];
+	const kinds = new Set(steps.map((step) => (REQUEST_STEP_KINDS.includes(step?.where?.kind) ? step.where.kind : null)));
+	if (steps.length === 0 || (kinds.size === 1 && kinds.has(null))) return null;
+	return { steps: steps.length, where: kinds.size === 1 ? [...kinds][0] : "several" };
+}
+
+/** `{ event, cue, priority }` in the closed words, with a To do's `steps` and `where` where both are known, or null for what is no event of these. */
 export function needsPersonOf(fields) {
-	const { event, cue, priority } = fields ?? {};
+	const { event, cue, priority, steps, where } = fields ?? {};
 	if (typeof event !== "string" || !Object.hasOwn(NEEDS_PERSON_EVENTS, event) || !NEEDS_PERSON_EVENTS[event].includes(cue)) return null;
-	return { event, cue, priority: REQUEST_PRIORITIES.includes(priority) ? priority : null };
+	const placed = event === "todo" && Number.isSafeInteger(steps) && steps > 0 && steps < 100 && NEEDS_PLACES.includes(where);
+	return { event, cue, priority: REQUEST_PRIORITIES.includes(priority) ? priority : null, ...(placed ? { steps, where } : {}) };
 }
 
 /** The event a question's record is, by what it asks for: `{ event, cue }`. `resident` one of an always-on automation, `asker.main` one about main. */
@@ -41,6 +56,6 @@ export function askedEventOf({ cue, options, resident = false, asker = null }) {
 
 /** What is told of a question the store opened itself: a review's To do, or an After a merge automation's question, whose id stands where a job's does. */
 export const openedNeedOf = (record) => ({
-	...askedEventOf(record), priority: record.request?.priority ?? null,
+	...askedEventOf(record), priority: record.request?.priority ?? null, ...todoPlaceOf(record),
 	jobId: String(record.asker?.main ?? record.askedRunId ?? record.id), id: record.id, generation: record.generation,
 });

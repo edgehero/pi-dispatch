@@ -108,10 +108,10 @@ export const PAGE_PATHS = Object.freeze({
   "project-home": "/projects/:id",
   "project-runs": "/projects/:id/runs",
   "project-roadmap": "/projects/:id/roadmap",
-  // Issue #1363: the newest update of a project's roadmap, the WorkRoadmapRun card: what the flow read, each change, the checks.
+  // Issue #1363: the newest update of a project's roadmap (the WorkRoadmapRunCalm card).
   // Before the item's pattern below: patterns are tried in this order, and "update" is never an item's reference.
   "project-roadmap-update": "/projects/:id/roadmap/update",
-  // Issue #1363: one item of a project's roadmap (the WorkRoadmapItem card), the item by its reference, as a task's page
+  // Issue #1363: one item of a project's roadmap (the WorkRoadmapItemCalm card), the item by its reference, as a task's page
   // names it, one segment percent-encoded (`/projects/web/roadmap/github%3Aacme%2Fweb%2312`). Its project is the path's too.
   "project-roadmap-item": "/projects/:id/roadmap/:item",
   "project-skills": "/projects/:id/skills",
@@ -121,7 +121,7 @@ export const PAGE_PATHS = Object.freeze({
   "project-progress": "/projects/:id/progress",
   // Issue #1719: whether its default branch works after a merge (the WorkAfterMergeCalm card), of several repositories the one in its query.
   "project-main": "/projects/:id/main",
-  // Issue #1328: a project's views, one at a time (the WorkViews card), the one, the proposal or the form it has open in its query.
+  // Issue #1328: a project's views, one at a time (the WorkViewsCalm card), the one, the proposal or the form it has open in its query.
   "project-views": "/projects/:id/views",
   council: "/projects/:id/council",
   project: "/projects/:id/settings",
@@ -426,7 +426,6 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   // Issue #1674: the goal and the lanes of a project's Roadmap, before its rows by goal.
   "p-wrm-goal": "p-wrc-road",
   "p-wrm-lanes": "p-wrc-road",
-  "p-projects-timeline": "p-wtl-chart",
   // Issue #1363: the Projects list's cards and a project's Overview's, before the cards of #1363.
   "p-projects-list": "p-wpc-list",
   "p-projects-stuck": "p-wpc-soon",
@@ -438,11 +437,19 @@ export const OLD_PANEL_ANCHORS = Object.freeze({
   "p-project-spend": "p-wprc-done",
   "p-project-runs": "p-wprc-rest",
   "p-project-settings-sum": "p-wprc-rest",
-  "p-lists-state": "p-wl-board",
-  "p-lists": "p-wl-lists",
-  "p-list-lanes": "p-wl-board",
-  "p-list-about": "p-wl-board",
-  "p-list-changes": "p-wl-changed",
+  "p-projects-timeline": "p-wtlc-chart",
+  "p-lists-state": "p-wlc-board",
+  "p-lists": "wl-all",
+  "p-list-lanes": "p-wlc-board",
+  "p-list-about": "wl-about",
+  "p-list-changes": "p-wlc-changed",
+  // Issue #1720: the lists' own cards, a roadmap item's and an update's, drawn calm.
+  "p-wri-item": "p-wric-where", "p-wri-parts": ["p-wric-parts", "wri-parts"], "p-wri-deps": "p-wric-chain", "p-wri-cost": "p-wric-cost", "p-wri-history": "p-wric-way", "p-wri-off": "wri-off",
+  "p-wtl-chart": "p-wtlc-chart", "p-wtl-path": "p-wtlc-goals", "p-wtl-parked": "p-wtlc-you", "p-wtl-blocked": "p-wtlc-chart",
+  "p-wv-view": "p-wvc-view", "p-wv-matrix": "p-wvc-view", "p-wv-timeline": "p-wvc-view", "p-wv-board": "p-wvc-view", "p-wv-counts": "p-wvc-view", "p-wv-resident": "p-wvc-view", "p-wv-custom": "p-wvc-view",
+  "p-wv-shape": "wvr-shape", "p-wv-form": "p-wvc-form", "p-wv-proposed": "p-wvc-new", "p-wv-all": "p-wvc-all", "p-wv-repository": "wvr-repo", "p-wv-numbers": "p-wvc-numbers",
+  "p-wru-changes": "p-wruc-did", "p-wru-read": "p-wruc-read", "p-wru-judge": "p-wruc-ck", "p-wru-states": "wru-states",
+  "p-wl-board": "p-wlc-board", "p-wl-lists": "wl-all", "p-wl-changed": "p-wlc-changed", "p-wl-who": "p-wlc-who",
   // Issue #1360: the System holding page's cards. Fleet draws a `p-active` of its own, where a link to it stays as it is.
   "p-waiting": "p-wsc-queues",
   "p-waitlists": "p-wsc-queues",

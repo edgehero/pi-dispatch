@@ -21,7 +21,7 @@ export const MOVE_WORDS = Object.freeze({
 
 const named = (names) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 /** A slack as an order: what is better is higher. One nobody knows is neither. */
-const worth = ({ word, days }) => (word === "reached" ? Infinity : word === "later" ? -Infinity : days);
+const worth = ({ word, days }) => (word === "completed" ? Infinity : word === "later" ? -Infinity : days);
 export const effectTone = (was, now) => { const [a, b] = [worth(was), worth(now)]; return a === null || b === null || a === b ? "idle" : b < a ? "failed" : "ok"; };
 
 /**

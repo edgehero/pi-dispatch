@@ -133,7 +133,7 @@ export const ROADMAP_PLAN = Object.freeze({ v: 1, id: "0f1e2d3c4b5a6978", projec
 ] });
 
 /**
- * Issue #1363: one item's own page (the WorkRoadmapItem card) as a load hands it: the roadmap read, its log whole, the item's
+ * Issue #1363: one item's own page (the WorkRoadmapItemCalm card) as a load hands it: the roadmap read, its log whole, the item's
  * work record and its project's measured item cost (`roadmapItem`), the titles an operator reads. Sample data.
  */
 async function drawItem({ item, roadmap, role = "operator", readOnly = false, live = {}, residentItems = null, members = MEMBERS, councils = null, titles = ROADMAP_TITLES, work = { record: { item: item.toLowerCase(), spentMicros: 1_870_000, runs: [{ runId: "gh-5c2d" }, { runId: "gh-4b1a" }] } }, cost = ITEM_EVIDENCE(), mode = "keep", own = {} }) {

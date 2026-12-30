@@ -76,7 +76,7 @@ const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(i
 /** The parts above, for the roadmap's other pages (an update's, `roadmap-update.mjs`), so each draws the card's parts one way. */
 export const ROADMAP_PARTS = Object.freeze({ card, say, note, tile, props, fold, nextRow });
 
-/** Issue #1363: an item's own page, under its project's roadmap (the WorkRoadmapItem card), which each item the tab draws links to. */
+/** Issue #1363: an item's own page, under its project's roadmap (the WorkRoadmapItemCalm card), which each item the tab draws links to. */
 export const roadmapItemHref = (id, ref) => hrefOf("project-roadmap-item", { id, item: ref });
 
 /** A reference as the tab draws it: short where the project's members let it be, whole in its title. */
@@ -302,14 +302,14 @@ export function itemStateWord(m, item, work) {
  * it, and the Move menu. Each item an operator's board draws names itself (`data-ref`) for the board's drag; one closed on the forge is fixed there (`data-fixed`).
  * `more` what stands under its title, `list` the items it stands among, `goal` and `goals` which goal it is for and may be given.
  */
-export function itemHtml(m, item, lane, n, work, { list = m.lanes[lane], more = null, goal = null, goals = [] } = {}) {
+export function itemHtml(m, item, lane, n, work, { list = m.lanes[lane], more = null, goal = null, goals = [], cls = "", tip = null } = {}) {
   const w = work.get(item.ref) ?? null;
   const title = m.operator && typeof m.titles[item.ref] === "string" && m.titles[item.ref] !== "" ? m.titles[item.ref] : null;
   const why = m.operator && typeof item.why === "string" ? html`<p class="wf-sys__l">${ui.icon("edit", { size: "sm" })}<span class="sr">The flow's reason: </span>${item.why}</p>` : null;
   const act = m.act && !item.closed;
   const facts = html`<span class="tk__acts">${laneBadge(item, w)}${itemTags(m, item)}</span>${why}${factsLine(m, item, w)}${answerLine(m, item)}`;
   const fold = html`<details class="wf-fold rm-move"><summary>${ui.icon("chev-r", { size: "sm" })}<b class="sr">${act ? W.move : W.about} ${item.ref}</b></summary><div class="wf-fold__b">${title === null ? null : refHtml(m, item.ref)}${facts}${act ? moveHtml(m, item, lane, n, list, { goal, goals }) : null}</div></details>`;
-  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><a class="rg-i" draggable="false" href="${roadmapItemHref(m.id, item.ref)}" title="${item.ref}">${itemMarkHtml(m, item, w)}<span>${title ?? m.short(item.ref)}${more === null ? null : html`<small>${more}</small>`}</span></a>${fold}</li>`;
+  return html`<li class="rm-item"${m.act ? html` data-ref="${item.ref}"` : null}${m.act && item.closed ? html` data-fixed` : null}><a class="${`rg-i ${cls}`.trim()}" draggable="false" href="${roadmapItemHref(m.id, item.ref)}" title="${item.ref}">${itemMarkHtml(m, item, w)}<span>${title ?? m.short(item.ref)}${more === null ? null : html`<small>${more}</small>`}</span></a>${tip}${fold}</li>`;
 }
 
 /** The items of a lane that stands beside the rows (Not planned), or its empty sentence. */
@@ -494,7 +494,7 @@ const doneUnreadOf = (facts) => (Array.isArray(facts?.repos) ? facts.repos.filte
 // ---- what waits for you ----------------------------------------------------------------------------------------------------
 
 /** The council the waiting request `n` was put to, its last; null where none was, or none can have been. */
-const councilAt = (m, n) => (n === null ? null : m.councils?.rows?.[n] ?? null);
+export const councilAt = (m, n) => (n === null ? null : m.councils?.rows?.[n] ?? null);
 const ANSWERS = Object.freeze({ apply: "Apply", keep: "Keep as is" });
 const COUNCIL_UNREAD = "A council was asked about it, and what it came to could not be read: a newer release wrote its record, or the record is damaged.";
 
@@ -867,7 +867,7 @@ export function roadmapKeep(view) {
   const r = m.settings ?? ROADMAP_DEFAULTS;
   const mode = KEEP_MODES_BY[r.mode] ?? KEEP_MODES_BY.off;
   const alone = Array.isArray(r.alone) ? r.alone : [];
-  // Issue #1363: Last update opens the update's own page (the WorkRoadmapRun card), wherever an update has been recorded.
+  // Issue #1363: Last update opens the update's own page (the WorkRoadmapRunCalm card), wherever an update has been recorded.
   const end = m.last === null && lastUpdateRun(m) === null ? null : html`<a class="link" href="${hrefOf("project-roadmap-update", { id: m.id })}">Last update</a>`;
   const runs = [["Runs", runsWords(m)], ["Flow", flowWords(m)], ["Pinned issue", "one issue the flow writes after each update; pi-dispatch records what the flow says and never reads it back"]];
   const never = fold("Never, in any mode", "what no update does", html`<ul class="wf-next">${ROADMAP_NEVER.map((words) => html`<li>${ui.icon("shield", { size: "sm" })}<span>${words}</span></li>`)}</ul>`);

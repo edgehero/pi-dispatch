@@ -358,6 +358,11 @@ test("issue #1462: a resident's To do is ticked, held and reported on its record
   const hold = await planTodoChange({ url: valkeyUrl, id, generation: 1, change: "hold", holdKind: "ordered", day: "2026-12-03", note: "on its way", queueFn, now });
   assert.equal(hold.plan.resident, name, JSON.stringify(hold));
   assert.equal((await changeTodo(hold.plan, { url: valkeyUrl, by: "rob", queueFn, now })).ok, true);
+  // Issue #1743: steps pi wrote anew have other numbers, so a tick from a page drawn before is refused, and the report of that page is not.
+  const anew = await store.restep({ id, generation: 1, steps: ["Open the Apps", { do: "Add acme/web", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/organizations/acme/settings/installations", label: "Open the Apps" } }], from: [1, 2] });
+  assert.equal(anew.ok, true, JSON.stringify(anew));
+  assert.match((await planTodoChange({ url: valkeyUrl, id, generation: 1, change: "tick", steps: [2], queueFn, now })).refusal, /pi wrote its steps anew/);
+  assert.equal((await planTodoChange({ url: valkeyUrl, id, generation: 2, change: "tick", steps: [2], queueFn, now })).refusal, undefined);
   // A question's answer is refused: a To do is reported.
   assert.deepEqual(await planQuestionAnswer({ url: valkeyUrl, id, generation: 1, text: "done", by: "rob", now }), { refusal: RESIDENT_TODO_NO_ANSWER });
   at += 60_000;

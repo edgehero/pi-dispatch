@@ -12,13 +12,13 @@
  * `resident-page.mjs`' rule: its counts of today come from its audit, which is an operator's, so "What it does" is too; a viewer's week has no
  * reason and no crash in it, since why a segment ended is an operator's.
  */
+import { runMark } from "./run-marks.mjs";
 import { artifactPinId } from "@edgehero/pi-dispatch/artifact-pins";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { RESIDENT_READS_HOUR_MAX, RESIDENT_SEGMENTS_MAX } from "@edgehero/pi-dispatch/resident-view";
 import { RESIDENT_KEEPING_STATES, RESIDENT_MESSAGE_COUNTED_STATES, RESIDENT_PAGE_ROWS, residentLastSaid, residentPageState } from "../../residents-view.mjs";
 import { CRASH_REASONS, residentToday, residentWeek } from "../../resident-week.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { goalMark } from "../goals-draw.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { ageText, changesOffered, timeHtml } from "./common.mjs";
@@ -544,7 +544,7 @@ export function historyStarts(view) {
     const last = list(r.segments)[0] ?? null;
     const why = operator && last !== null ? { "restart-asked": "a person restarted it", restart: "it crashed before", crashed: "it crashed before", "missed-heartbeat": "it gave no beat before", "entry-changed": "its settings were changed" }[last.reason] ?? null : null;
     const keyless = r.side === "model" && r.spend?.spent === true;
-    rows.push(row({ mark: goalMark("work"), title: `It runs since ${sameDay(Date.parse(r.segment.startedAt), view.now) ? "" : `${WEEKDAYS[new Date(r.segment.startedAt).getUTCDay()]} `}${hhmm(Date.parse(r.segment.startedAt))}`, small: keyless ? "without its models: its day is spent" : why, cost: r.side !== "model" ? null : Number.isSafeInteger(r.spend?.heldMicros) && r.spend.heldMicros > 0 ? `holds ${usd(r.spend.heldMicros)}` : null, age: ageText(view.now - Date.parse(r.segment.startedAt)), href: operator ? "#p-wrhc-log" : "#p-wrhc-all" }));
+    rows.push(row({ mark: runMark("work"), title: `It runs since ${sameDay(Date.parse(r.segment.startedAt), view.now) ? "" : `${WEEKDAYS[new Date(r.segment.startedAt).getUTCDay()]} `}${hhmm(Date.parse(r.segment.startedAt))}`, small: keyless ? "without its models: its day is spent" : why, cost: r.side !== "model" ? null : Number.isSafeInteger(r.spend?.heldMicros) && r.spend.heldMicros > 0 ? `holds ${usd(r.spend.heldMicros)}` : null, age: ageText(view.now - Date.parse(r.segment.startedAt)), href: operator ? "#p-wrhc-log" : "#p-wrhc-all" }));
   }
   const closed = list(r.segments);
   for (const s of closed.slice(0, SEGS_MAX - rows.length)) {
@@ -553,7 +553,7 @@ export function historyStarts(view) {
     const crashed = CRASH_REASONS.includes(s.reason);
     const why = [operator ? ENDED_WORDS[s.reason] ?? s.reason ?? null : null, keyless ? "without its models: the day was spent" : null, s.basis === "reservation" ? "it counts for all it had reserved" : null].filter(Boolean);
     const words = keyless && s.reason === "segment-end" ? why.slice(1) : why;
-    rows.push(row({ mark: crashed ? ui.mark("fix") : HOLDS_WORDS.includes(s.reason) ? ui.icon("pause", { size: "sm" }) : keyless ? ui.icon("spend", { size: "sm" }) : goalMark("reached"), title: spanWords(from, to, view.now), small: words.length === 0 ? null : words.join(". ").replace(/\. (.)/g, (_, c) => `. ${c.toUpperCase()}`), cost: money(s), age: ageText(to - from), href: logOf(s.segment) }));
+    rows.push(row({ mark: crashed ? ui.mark("fix") : HOLDS_WORDS.includes(s.reason) ? ui.icon("pause", { size: "sm" }) : keyless ? ui.icon("spend", { size: "sm" }) : runMark("done"), title: spanWords(from, to, view.now), small: words.length === 0 ? null : words.join(". ").replace(/\. (.)/g, (_, c) => `. ${c.toUpperCase()}`), cost: money(s), age: ageText(to - from), href: logOf(s.segment) }));
   }
   const left = closed.length + (r.segment && runsNow(view, r) ? 1 : 0) - rows.length;
   const unsure = unsureOf(view, r) ? note("Not known: Valkey did not answer every read, so a start may be missing.") : null;

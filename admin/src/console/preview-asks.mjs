@@ -14,6 +14,15 @@ const NOTHING_RUNS = ["done", "It starts nothing and pays nothing", ""];
 const FILE_COPIES = ["fleet", "A machine with its own copy needs it too", ""];
 const FORGE_STAYS = ["issue", "Nothing changes on the forge", ""];
 const RUNNING_ON = ["running", "What runs now goes on", ""];
+/** The completed goal that a change opens again, which its question does not say, in place of what the change leaves alone. */
+const OPENS_AGAIN = ({ pick }, else_) => { const name = pick(/^(.+) is not (?:completed|proven) any more then$/m); return name === null ? else_ : ["attention", `${cutTo(name, 40)} is not completed any more`, "it has more to do first"]; };
+/** The goals above the one it is about that are completed then, or are not any more: one by its name, more by their number. */
+const GOALS_ABOVE = ({ out }) => {
+  const lines = (out.summary ?? []).slice(1).map((line) => /^(.+) is (?:(completed|proven) then|not (?:completed|proven) any more then)/s.exec(String(line))).filter((m) => m !== null && m[1] !== out.name);
+  const [done, open] = [lines.filter((m) => m[2] !== undefined), lines.filter((m) => m[2] === undefined)];
+  const say = (list, is, are) => (list.length === 1 ? `${cutTo(list[0][1], 40)} ${is}` : `${list.length} goals above it ${are}`);
+  return [open.length === 0 ? null : ["attention", say(open, "is not completed any more", "are not completed any more"), ""], done.length === 0 ? null : ["done", say(done, "is completed with it", "are completed with it"), ""]];
+};
 const LANES_ONLY = ["done", "It starts nothing by itself", ""];
 const READS = ["No Undo needed", "it only reads"];
 const MAYBE_TWICE = ({ has }) => (has(/could not be checked/) ? ["attention", "One like it may run or be in line already", "that could not be checked"] : has(/already queued or running/) ? ["attention", "One like it runs or is in line already", ""] : null);
@@ -136,12 +145,14 @@ export const PREVIEW_ASKS = Object.freeze({
   // ---- questions, approvals, To dos
   "question-answer": ask(null, answerVerb, (a) => mainSays(a) ?? answerSays(a), ["Withdraw takes it back", "until pi goes on"]),
   "egress-answer": ask(({ t }) => (/list already$/.test(t) ? "Answer that it may reach them already" : t), ({ t }) => (/list already$/.test(t) ? "Answer" : "Allow"), ({ t }) => [/list already$/.test(t) ? ["globe", "They are on its list already", ""] : ["globe", "Its jobs may reach them from now on", "no other automation's jobs do"], ["play", "pi goes on with that answer", "it goes on the task too, with your name"]], ["Withdraw takes the answer back", "the addresses stay on its list until a person takes them off"], { wide: true }),
+  "steps-draft": ask("Ask pi for the steps", "Ask pi", [["comment", "This request stays, and gets its steps", ""]], ["No Undo", "what it spent is spent"]),
+  "steps-draft-stop": draftStop("Stop pi writing these steps", "Stop it"),
   "question-withdraw": ask(({ t }) => t.replace(/ \(.*/, ""), null, [["comment", "It no longer waits for you", "and no answer can start a run"], ["runs", "What pi did stays", ""]], ["No Undo", "pi asks again if it still needs to know"]),
   "question-free": ask("Free the machine's place for this question now", "Free it now", [["layers", "Its place is free for the next job", ""], ["comment", "The question stays open", "an answer starts a new run on the same branch"], NOTHING_RUNS], ["No Undo", ""]),
   "question-keep": ask(({ pick, has }) => has(/a day longer/) ? "Keep pi's place a day longer" : `Keep pi's place longer, for ${pick(/for (\d+ hours)/) ?? "as long as it may"} in all`, "Keep it longer", [["hourglass", "Its machine holds pi's work until then", "nothing runs meanwhile"], ["comment", "After that an answer starts a new run", ""]], ["No Undo", "Free it now ends it"]),
   "todo-report": ask(null, "Report", ({ has }) => [["comment", "pi goes on with your word", "pi-dispatch can't check it"], has(/Your report has none/) ? ["attention", "pi asked for something you left empty", ""] : null, has(/(\d+) of its (\d+) steps are ticked/) ? ["done", "It reads which steps you ticked", ""] : null], ["Withdraw takes it back", "until its run starts"]),
   "todo-tick": ask(null, null, [["done", "Everyone here sees it, with your name", "and pi reads it when you report"], NOTHING_RUNS]),
-  "todo-hold": ask(({ t }) => t.replace(/^Ask again about/, "Wait with"), ({ t }) => (/^Say/.test(t) ? "Say it is ordered" : "Wait"), ({ pick }) => [["clock", `It asks nobody until ${pick(/Until that day|until (\w+ \d+ \w+)/i) ?? "that day"}`, "no run starts for it"], ["comment", "Your note is for people here", "it never stands on the task"]]),
+  "todo-hold": ask(({ t }) => t.replace(/^Ask again about/, "Wait with"), ({ t }) => (/^Say/.test(t) ? "Say it is ordered" : "Wait"), ({ pick }) => [["clock", `It asks nobody until ${pick(/Until that day|(?:until|on) (\w+ \d+ \w+(?:, \d\d:\d\d UTC)?)/i) ?? "that day"}`, "no run starts for it"], ["comment", "Your note is for people here", "it never stands on the task"]]),
   "todo-release": ask("Let this To do ask again now", "Ask again now", [["comment", "It is back in Needs you", ""], NOTHING_RUNS], ["No Undo", "you can let it wait again"]),
   "council-take-over": ask(({ pick }) => `Decide ${shortOf(pick(/^Decide (\S+)/)) ?? "this"} yourself now`, "Decide now", [["comment", "The council stops", "its votes so far stay on its page"], ["hourglass", "The request still waits for your answer", ""]], ["No Undo", "it is not asked about this again"]),
   "approval-end": ask(null, "End the request", ({ has }) => [["done", has(/Nothing is approved/) ? "Nothing is approved and nothing starts" : "Nothing starts", ""], FORGE_STAYS], ["No Undo", "the task asks again if it still needs it"]),
@@ -180,10 +191,10 @@ export const PREVIEW_ASKS = Object.freeze({
   "plan-task-again": ask(({ out }) => `Open task ${out.payload?.task ?? ""} of the plan`.replace("  ", " "), null, [["issue", "It opens on the forge", "with pi-dispatch's own account"], LANES_ONLY], ["No Undo", "it stays open on its forge"]),
 
   // ---- goals
-  "goal-make": ask(({ t }) => t.replace(/, (by|with no day).*$/, ""), "Make the goal", ({ pick, has }) => [["fit", pick(/, (by .+)$/m) === null ? "It has no day" : `It is ${pick(/, (by .+)$/m)}`, ""], ["layers", cutTo(pick(/^(It helps .+)$/m) ?? "It helps no other goal", 64), ""], NOTHING_RUNS]),
-  "goal-change": ask(null, "Change the goal", [["fit", "Its tasks stay what they are", ""], NOTHING_RUNS]),
-  "goal-help": ask(({ out, p }) => (p.no ? `Take the link between these goals away` : "Link these goals"), ({ p }) => (p.no ? "Take the link away" : "Link the goals"), ({ p }) => [["fit", p.no ? "One no longer counts for the other" : "One counts for the other from now on", ""], NOTHING_RUNS]),
-  "goal-reached": ask(({ p, t }) => (p.on ? t.replace(/^Say that (.*) is reached$/, "Say it is reached, $1") : t), null, ({ p }) => [["done", p.on ? "It counts as reached" : "Its parts say whether it is reached", p.on ? "until a part of it breaks" : ""], ["issue", "It closes no task", ""]]),
+  "goal-make": ask(({ t }) => t.replace(/, (by|with no day).*$/, ""), "Make the goal", (a) => [["fit", a.pick(/, (by .+)$/m) === null ? "It has no day" : `It is ${a.pick(/, (by .+)$/m)}`, ""], ["layers", cutTo(a.pick(/^(It helps .+)$/m) ?? "It helps no other goal", 64), ""], a.has(/is completed as soon as it is made/) ? ["done", "It is completed as soon as it is made", "all that belongs to it works"] : OPENS_AGAIN(a, NOTHING_RUNS)]),
+  "goal-change": ask(null, "Change the goal", (a) => [["fit", "Its tasks stay what they are", ""], a.has(/^Nobody could read .* is open again if it does not work$/m) ? ["attention", "A part of it could not be read yet", "it is open again if that one does not work"] : OPENS_AGAIN(a, NOTHING_RUNS)]),
+  "goal-help": ask(({ out, p }) => (p.no ? `Take the link between these goals away` : "Link these goals"), ({ p }) => (p.no ? "Take the link away" : "Link the goals"), (a) => [["fit", a.p.no ? "One no longer counts for the other" : "One counts for the other from now on", ""], OPENS_AGAIN(a, NOTHING_RUNS)]),
+  "goal-reached": ask(({ p, t }) => (p.on ? t.replace(/^Say that (.*) is completed$/, "Say it is completed, $1") : t), null, ({ p, has, out }) => [p.later !== undefined ? ["comment", p.later ? "Its page asks no more" : "Its page asks again", ""] : ["done", p.on ? "It counts as completed" : "Its tasks and parts say whether it is", p.on ? (has(/does not become proven/) ? "nothing tests it, so not proven by itself" : "until a part of it breaks") : ""], ...GOALS_ABOVE({ out }), ["issue", "It closes no task", ""]]),
   "goal-end": ask(null, ({ p }) => (p.again ? "Go on" : "End it"), ({ p }) => [["fit", p.again ? "It is back with your other goals" : "It is no longer one of your goals", ""], ["issue", "It closes no task", ""]]),
   "goal-task": ask(({ out, p }) => (out.name ? `Change its goal to ${out.name}` : "Change its goal"), "Change its goal", [["layers", "Its place on the roadmap stays", ""], NOTHING_RUNS]),
   "goal-place": ask(({ p }) => (p.move === null ? "Change its goal" : p.task === null ? "Move it there" : "Move it and change its goal"), ({ p }) => (p.move === null ? "Change its goal" : p.task === null ? "Move it" : "Move it and change its goal"), [["layers", "The roadmap shows it there at once", ""], LANES_ONLY]),

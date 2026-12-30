@@ -26,6 +26,7 @@ import { LIVE_OUTCOMES } from "../src/live-transcript.mjs";
 import { MCP_REFUSAL_COMMENT, mcpRefusalComment } from "../src/mcp-preflight.mjs";
 import { fitsShape, isOwnComment, OWN_SHAPES } from "../src/own-comments.mjs";
 import { QUESTION_OPTIONS } from "../src/question-contract.mjs";
+
 import { TODO_OUTCOMES, todoTrailComment } from "../src/question-todo.mjs";
 import { REASONS } from "../src/reason-catalog.mjs";
 import { refusalNetText } from "../src/refusal-net.mjs";
@@ -34,6 +35,8 @@ import { renderStatusText, STATUS_RETRYING } from "../src/status-comment.mjs";
 import { endedReceipt, terminalReceipt } from "../src/terminal-receipt.mjs";
 
 const SRC = new URL("../src/", import.meta.url);
+/** Where the steps of a To do can be done, and a To do that says nothing of it (issue #1743). */
+const TODO_PLACES = [undefined, ...Object.keys(tables.TODO_WHERE_COMMENTS)];
 /** A module's text with its comments taken out, strings and templates left whole. */
 const codeOf = (name) => {
 	const text = readFileSync(new URL(name, SRC), "utf8");
@@ -89,9 +92,9 @@ const NAMED = {
 	// A change to a protected file that goes before a run on its item (approval-first.mjs), and what the refusal says without one.
 	"processor.mjs: asked.first ? replyFirstText(asked.first, \"answer\", { typed: job.console === undefined }) : asked.refused === \"council-uncapped\" ? COUNCIL_UNCAPPED_COMMENTS.open : QUESTION_COMMENTS[asked.refused] ?? QUESTION_COMMENTS[\"question-state-unavailable\"]": [...approvalFirstComments(), tables.COUNCIL_UNCAPPED_COMMENTS.open, ...stringsOf(tables.QUESTION_COMMENTS)],
 	"processor.mjs: answerTrailComment(by, job.trigger?.comment?.body, job.console?.draftRunId)": PERSON,
-	"processor.mjs: questionOpenComment(questionFacts.opened.options)": QUESTION_OPTIONS.map((options) => tables.questionOpenComment(options)),
-	"processor.mjs: questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet })": QUESTION_OPTIONS.flatMap((options) => [false, true].flatMap((unsaved) => [false, true].map((set) => tables.questionOpenComment(options, { unsaved, set })))),
-	"processor.mjs: questionOpenComment(facted.opened.options, { waits: true, set: several })": QUESTION_OPTIONS.flatMap((options) => [false, true].map((set) => tables.questionOpenComment(options, { waits: true, set }))),
+	"processor.mjs: questionOpenComment(questionFacts.opened.options, { where: todoPlaceOf(handoffRequest?.request)?.where })": QUESTION_OPTIONS.flatMap((options) => TODO_PLACES.map((where) => tables.questionOpenComment(options, { where }))),
+	"processor.mjs: questionOpenComment(questionFacts.opened.options, { unsaved, set: askedSet, where: todoPlaceOf(handoffRequest?.request)?.where })": QUESTION_OPTIONS.flatMap((options) => [false, true].flatMap((unsaved) => [false, true].flatMap((set) => TODO_PLACES.map((where) => tables.questionOpenComment(options, { unsaved, set, where }))))),
+	"processor.mjs: questionOpenComment(facted.opened.options, { waits: true, set: several, where: todoPlaceOf(handoff.ask.request)?.where })": QUESTION_OPTIONS.flatMap((options) => [false, true].flatMap((set) => TODO_PLACES.map((where) => tables.questionOpenComment(options, { waits: true, set, where })))),
 	"index.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	"question-runtime.mjs: given.say": [tables.TODO_GIVEN_BACK_COMMENT, tables.QUESTION_GIVEN_BACK_COMMENT, tables.COUNCIL_GIVEN_BACK_COMMENT],
 	// The trail of a console's answer holds a person's words; a To do's report holds a name and fixed words, and is told apart from it.

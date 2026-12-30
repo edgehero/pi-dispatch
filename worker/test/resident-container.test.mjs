@@ -414,7 +414,7 @@ test("the Assistant's container: stdin-frames and PI_FLEET_CHAT in its env, its 
 	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, questions: true }).PI_RESIDENT_QUESTIONS, "1", "a page that may ask (#1193)");
 	assert.equal(env().PI_RESIDENT_QUESTIONS, undefined);
 	// Issue #1462: and the newest page version its worker reads, 2, which may ask for a To do; none where its page asks nothing.
-	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, questions: true }).PI_RESIDENT_PAGE_VERSION, "2");
+	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, questions: true }).PI_RESIDENT_PAGE_VERSION, "3");
 	assert.equal(env().PI_RESIDENT_PAGE_VERSION, undefined);
 	// Issue #1266: an entry that declares messages tells its runner so, and one without says nothing.
 	assert.equal(residentEnv({ name: "triage", command: "/desk board", heartbeat: { missedAfterSeconds: 60 }, segmentEndMs: SEGMENT_END, maxTurns: 30, messages: true }).PI_RESIDENT_MESSAGES, "1");

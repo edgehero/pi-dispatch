@@ -477,7 +477,7 @@ question says what is needed, and that is all a To do must have. The rest goes i
 
 | Field | What the agent writes | Bounds |
 |---|---|---|
-| `steps` | What to do, in order | 1 to 8 lines, each at most 200 characters |
+| `steps` | What to do, in order | 1 to 8 steps, each a line of at most 200 characters or [a step with the thing itself in it](#a-step-holds-the-thing-itself) |
 | `neededBy` | The day it is needed by, and why | `date` written `YYYY-MM-DD`; `why` one line, at most 140 |
 | `outsideCost` | What it costs outside pi-dispatch, as the agent's estimate | `amount` digits with at most two decimals, such as `38` or `12.50`; `currency` a three letter code; `note` what the amount is, such as `a month, from batteries.example`, at most 60 |
 | `report` | What pi wants back once it is done | any of `reference`, `date`, `photo` and `note`, each `true`. For `reference`, `date` and `photo` it may be the name of the thing instead, such as `the order number`, at most 40 |
@@ -486,6 +486,58 @@ question says what is needed, and that is all a To do must have. The rest goes i
 
 Where to buy or book goes in the request's `links`, and the request fields above go with a To do as with any question. A
 call that breaks a bound is refused whole, with one sentence per broken bound.
+
+### A step holds the thing itself
+
+A person does a To do from where they read it (issue #1743). So a step holds the command, the page, the message or the work by
+hand, and never only the name of a file or "as the issue says". It is an object then, of which `do` and `where` are always needed:
+
+| Field | What the agent writes | Bounds |
+|---|---|---|
+| `do` | What to do, starting with a verb | one line, at most 200 |
+| `where` | Where it is done: `kind` is `computer`, `page`, `message` or `place`, and `name` says which, such as `Terminal`, `github.com` or `the UPS` | `name` at most 60 |
+| `command` | With `computer`: the whole command | at most 30 lines and 4,000 characters |
+| `open` | With `page`, and with `place` where it helps: `url` the exact page, `label` the words on its button | an `https` address without a user or a password; `label` at most 60 |
+| `message` | With `message`: `to`, `subject`, `text` and `files`, names of files in `/artifacts` | `text` at most 6,000; at most 4 files. An always-on automation keeps no files, so it names none |
+| `parts` | With `place`: the small steps of the work | 1 to 8 lines, each at most 140 |
+| `value` | One thing the person finds here that a later command needs: `name` and `label`. The later command says `{name}`, outside any quotes | `name` lower case, at most 24; `label` at most 40 |
+| `over` | The words of the button that says it is over already here, such as `It works again` | at most 40 |
+| `deletes`, `changes` | What it takes away or changes that cannot be undone | one line each, at most 140 |
+| `then` | How the person sees that it worked | one line, at most 200 |
+
+All steps together hold at most 12,000 characters. A step may still be a line of text, for something that needs no more.
+
+**A step that only points is given back.** Where a line names a file, an address or another text and holds nothing to do, the
+agent gets the call back and is told which step it is and what to put in it. The same goes for a To do that asks for work in a field that holds words alone. Its next call has the command or the page.
+
+**What pi-dispatch says of a command itself.** `The same as deploy/secrets.sh, lines 3 to 9` stands there, with a link to those lines, only where the worker found
+them in that file, at the commit the run began with. It is never the agent's word. A command that no file has says so: read it before you run it.
+A command, a page or a message that held a key says that too, and has no Copy, since it would not work. A command with a character nobody sees is refused.
+
+**On the page** each step says where it is done and has its own button: Copy, the page, or Open in your mail with **Copy the text** beside it, since
+some mail programs cut a long message. A message's files are there to download; pi-dispatch sends nothing. A value you fill in goes into each later command, quoted
+for the shell, and Copy waits for it. It never leaves the page: it is not sent, kept or logged. **It is over already** at a step ends the steps after it, which pi reads as not needed.
+When every step is ticked, Done is chosen for you.
+
+**On a phone** a step for a computer says so, folds its command, and offers a time of today to be reminded. The steps for a page work there.
+
+It needs a worker of this release, which writes `PI_REQUEST_STEPS`, and a job image and a console of this release. Without one of them an agent writes lines, as before.
+
+### Ask pi for the steps
+
+A step of an older request may still only name a file or its issue, and a command may have held a key. The step says so. Where it names a file of the
+repository, a button opens that file. **Ask pi for the steps** has pi write what is missing, for all such steps at once. It is a paid press, so a preview goes first with the most it may cost.
+
+- **What pi reads**: the request, up to 3 files the steps name, at the newest commit, of at most 64 KB each, and the issue or pull request where a step points at it. A name that two files have is not guessed: neither is read.
+- **What it may do**: answer once, and once more where its answer could not be used. It has no tool and no session, and changes nothing in the repository.
+- **What changes**: only the steps that held nothing. The request stays open with its day and its cost, and your ticks stay with their steps. Read a command pi wrote before you run it: the page says whether a file on main has it.
+- **What it costs**: at most $0.20, or `PI_TASK_DRAFT_COST_USD` where you set that ([costs](costs.md)), which also turns this off with 0. The whole cap is held in your dollar windows first and given back down to what it used.
+- **How often**: one at a time for a request, at most 4 at once and 20 a day for the deployment. Where it ended with nothing, the page says why and offers to ask again.
+- **Not for** a request that stands in no repository, such as a task on a folder.
+
+It needs a worker and a [job image](job-image.md) of this release (`stepsDraft`).
+
+### What pi never asks, and what a reply does
 
 **pi never buys or books anything, and never asks how to pay.** The tool says so to the model, and there is no field for a
 card, an account or a password. pi-dispatch cannot check that a thing was done: it takes the person's word.

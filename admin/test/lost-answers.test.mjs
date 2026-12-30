@@ -117,6 +117,7 @@ const SAYS_NOTHING = {
   "file-form-actions.mjs": 1, // the preview's read of the split
   "parts-draft-actions.mjs": 1, // an add that never left, its record taken back
   "plan-draft-actions.mjs": 1, // the same of a draft of a goal's tasks (issue #1707)
+  "steps-draft-actions.mjs": 1, // and of the steps of a To do (issue #1743)
   "goals-draft-actions.mjs": 1, // the same of a look at the goals (issue #1674)
   "fix-draft-actions.mjs": 1, // the stop's own read of the draft (issue #1314), before its one write; a write left unanswered says "may or may not be stopped"
 };

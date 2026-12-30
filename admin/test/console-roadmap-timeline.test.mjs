@@ -45,7 +45,7 @@ test("the timeline: references, lanes and dates alone, every item a bar (its for
   // Nothing the flow or the person wrote: references, lanes and dates. The flow's reason is the lane's, an operator's.
   for (const secret of ["secret drop reason", "secret goals", "secret flow reason"]) assert.ok(!svg.includes(secret), `${secret} never reaches the timeline`);
   assert.match(html, /\d{4}-\d\d-\d\d \(estimated\)/, "an item with no forecast is drawn as an estimate, and the table says so");
-  assert.ok(/<div class="calm"><section id="p-wrm-timeline" data-panel><div class="wf-card">/.test(html), "a tab of its own (#1674)");
+  assert.ok(/<\/nav>\s*<section id="p-wrm-timeline" data-panel><div class="wf-card">/.test(html), "a tab of its own (#1674)");
   for (const bad of ["view=gantt", "view=Timeline"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /view must be lanes or timeline/);
   for (const bad of ["range=1w", "range=All"]) assert.match(parsePageQuery("project-roadmap", new URLSearchParams(`id=web&${bad}`)).refusal, /range must be 2w or all/);
 });
@@ -169,7 +169,7 @@ test("the Roadmap tab opens with the project's default first, the lanes or the t
     const d = data();
     return String((await renderPage("project-roadmap", { query: parsed.query, session: { name: "ops", role }, data: { ...d, roadmap: { ...d.roadmap, view } }, readOnly: false, theme: null, maxStreams: 4 })).html);
   };
-  const first = (html) => (html.includes('<div class="calm"><section id="p-wrm-timeline"') ? "timeline" : "lanes");
+  const first = (html) => (/<\/nav>\s*<section id="p-wrm-timeline"/.test(html) ? "timeline" : "lanes");
   assert.equal(first(await render("id=web", "timeline")), "timeline", "the default is the timeline: it opens on it");
   assert.equal(first(await render("id=web&view=lanes", "timeline")), "lanes", "an address that names the lanes wins");
   assert.equal(first(await render("id=web&view=timeline", "lanes")), "timeline");

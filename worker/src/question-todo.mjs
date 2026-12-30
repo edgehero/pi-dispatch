@@ -14,7 +14,7 @@
  */
 import { consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
 import { QUESTION_TODO_OPTIONS } from "./question-contract.mjs";
-import { REQUEST_PRIORITIES, requestDayValid } from "./request-contract.mjs";
+import { REQUEST_PRIORITIES, requestDayValid, requestStepDo } from "./request-contract.mjs";
 import { outOfSight } from "./unseen.mjs";
 
 const DAY_MS = 86_400_000;
@@ -45,6 +45,13 @@ export function todoDayMs(day) {
 
 /** An instant's calendar day, `YYYY-MM-DD` in UTC. */
 export const todoDayOf = (at) => new Date(at).toISOString().slice(0, 10);
+
+/** Until when one is held, as a terminal's own clock says it (issue #1743): a day, or the time of a day somebody asked for. */
+export function todoUntilHere(at) {
+	if (at % DAY_MS === 0) return todoDayOf(at);
+	const d = new Date(at), two = (n) => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
+}
 
 /**
  * One text a person wrote for a To do, cleaned as every console answer is and bounded: the text, "" for none, or null where
@@ -101,20 +108,40 @@ export function normalizeTodoReport(report) {
 	return { outcome: report.outcome, ...(reference !== "" ? { reference } : {}), ...(report.date !== undefined ? { date: report.date } : {}), ...(report.photo !== undefined ? { photo: report.photo } : {}), ...(note !== "" ? { note } : {}) };
 }
 
+/** A step as its readers have it, `{ text, ...its other parts }`, from either form it is kept in (issue #1743). */
+export function todoStepOf(step) {
+	if (typeof step === "string") return { text: step };
+	const { do: text, ...parts } = step;
+	return { ...parts, text };
+}
+
+/** The words of a step's place (issue #1743), one rule for the console and the terminal: "On your computer, in Terminal", "On github.com", "From your own mail", "At the UPS"; and "On mini2, in Terminal" where it names the machine. */
+export function todoWhereText(where) {
+	const name = where.name.replace(/^(?:on|at|in|from)\s+(?=\S)/i, "");
+	if (where.kind === "computer" && /^[^\s,]+, in \S/.test(name)) return `On ${name}`;
+	return `${{ computer: "On your computer, in", page: "On", message: "From" }[where.kind] ?? "At"} ${name}`;
+}
+
 /**
  * The report as the run reads it, in place of the comment an answered question has: what came of it, what was sent back, and
- * each step with whether a person ticked it. `steps` are the To do's and `ticks` the record's (`[{ step }]`, from 1). `photo` (issue
+ * each step with whether a person ticked it, by what it says to do (issue #1743). `steps` are the To do's and `ticks` the record's (`[{ step }]`, from 1). `photo` (issue
  * #1475) is where the run finds the report's photo, or null where it could not be put there.
  */
 export function todoReportText(report, { steps = [], ticks = [], photo = null } = {}) {
-	const done = new Set((Array.isArray(ticks) ? ticks : []).map((tick) => tick?.step));
+	const marks = new Map((Array.isArray(ticks) ? ticks : []).map((tick) => [tick?.step, tick]));
+	const done = new Set([...marks].filter(([, tick]) => tick?.skip === undefined).map(([step]) => step));
+	// Issue #1743: a step a person said is over already, and the steps after it, which nobody had to do then.
+	const said = (step, i) => {
+		const over = marks.get(i + 1)?.skip;
+		return `${i + 1}. [${done.has(i + 1) ? "x" : over === undefined ? " " : "-"}] ${requestStepDo(step)}${over === undefined ? "" : over === i + 1 ? ` (over already, a person said: ${typeof step?.over === "string" ? step.over : "it is over"})` : ` (not needed, since step ${over} was over already)`}`;
+	};
 	const lines = [report.outcome === "done" ? "Done." : "This cannot be done."];
 	if (report.reference !== undefined) lines.push(`Reference: ${report.reference}`);
 	if (report.date !== undefined) lines.push(`Date: ${report.date}`);
 	if (report.photo !== undefined) lines.push(photo === null ? "Photo: a person added one, and it is no longer kept. Ask for it again where you need it." : `Photo: ${photo}. Open it with the read tool. If you cannot see images, say so and ask in words for what it shows.`);
 	if (report.note !== undefined) lines.push(report.outcome === "done" ? `Note: ${report.note}` : `Why: ${report.note}`);
 	const list = Array.isArray(steps) ? steps : [];
-	if (list.length > 0) lines.push("", `Steps, ${list.filter((_, i) => done.has(i + 1)).length} of ${list.length} ticked:`, ...list.map((step, i) => `${i + 1}. [${done.has(i + 1) ? "x" : " "}] ${step}`));
+	if (list.length > 0) lines.push("", `Steps, ${list.filter((_, i) => done.has(i + 1)).length} of ${list.length} ticked:`, ...list.map(said));
 	return lines.join("\n");
 }
 
@@ -184,6 +211,7 @@ export function todoTrailComment(by, outcome) {
 /** What `pi-dispatch chat` takes for a To do, one line each, as its screen says them. */
 export const TODO_COMMANDS = Object.freeze([
 	"/tick 1 3 ticks steps, /untick 1 takes a tick back",
+	"/over 2 says that it is over already at step 2, so the steps after it are not needed",
 	"/ordered 2026-12-20 [note] says that it arrives that day, /remind 2026-12-20 [note] asks again then, /now takes either off",
 	"/done [note] reports it; lines that start with reference: or date: are sent as those",
 	"/cannot why says that it cannot be done",
@@ -206,6 +234,7 @@ export function parseTodoInput(text, { id, generation, last = null }) {
 		if (steps.length === 0 || steps.some((s) => !/^[1-9]$/.test(s))) return { refusal: `/${name} takes the numbers of the steps, such as /${name} 1 3.` };
 		return { action: "todo-tick", body: { ...at, steps: steps.map(Number), done: name === "tick" } };
 	}
+	if (name === "over") return /^[1-9]$/.test(words) ? { action: "todo-tick", body: { ...at, steps: [Number(words)], done: true, over: true } } : { refusal: "/over takes the number of one step, such as /over 2." };
 	if (name === "ordered" || name === "remind") {
 		const [day = "", ...note] = words.split(/\s+/);
 		if (!requestDayValid(day)) return { refusal: `/${name} takes a day written YYYY-MM-DD, such as /${name} 2026-12-20, and a note if you want one.` };
@@ -230,5 +259,5 @@ export function parseTodoInput(text, { id, generation, last = null }) {
 		const left = note.join("\n").trim();
 		return { action: "todo-report", body: { ...at, outcome: "done", ...report, ...(left !== "" ? { note: left } : {}) } };
 	}
-	return { refusal: "A To do is reported with a command: /tick, /ordered, /remind, /done, /cannot or /again." };
+	return { refusal: "A To do is reported with a command: /tick, /over, /ordered, /remind, /done, /cannot or /again." };
 }

@@ -169,7 +169,7 @@ test("the goal that fits is the one whose label goes on, then a part's label, th
   assert.equal(forWeb([part, other], ["pi:frontend"]).fit, null);
   assert.equal(forWeb([named, goalRow("e", { named: ["web"] })]).fit, null, "two name the project");
   assert.equal(forWeb([label, goalRow("e", { label: "pi:frontend" }), named], ["pi:frontend"]).fit, null, "two have the label, and the weaker rule is not asked");
-  assert.deepEqual(forWeb([other, named, goalRow("f", { state: "reached", named: ["web"] }), goalRow("g", { ended: { at: 1 } })]).goals.map((g) => g.id), ["c", "d"], "the project's own first, and none that is over");
+  assert.deepEqual(forWeb([other, named, goalRow("f", { state: "completed", named: ["web"] }), goalRow("h", { state: "proven", named: ["web"] }), goalRow("g", { ended: { at: 1 } })]).goals.map((g) => g.id), ["c", "d"], "the project's own first, and none that is over");
   assert.deepEqual(forWeb(null), { fit: null, goals: [] });
 });
 

@@ -1,5 +1,5 @@
 /**
- * The form a person makes and changes a project's view with (issue #1328, the WorkViews card's `p-wv-form`), and what is made of what it
+ * The form a person makes and changes a project's view with (issue #1328, the WorkViewsCalm card's `p-wvc-form`), and what is made of what it
  * sends. PURE: it reads nothing.
  *
  * DRAWN FROM THE SOURCES' OWN TABLE (`PROJECT_VIEW_SOURCES`). What a view shows and its shape are chosen first, by a link each, and the
@@ -119,7 +119,7 @@ ${ui.field({ label: "Its machine", id: idFor("pageHost"), control: ui.input({ id
 /** The two choices the fields follow from, each value a link to its own form. */
 function choices(view, { source, layout, entry }) {
   const id = view.query.id;
-  const at = (s, l) => `${hrefOf("project-views", { id, ...(entry === null ? {} : { view: entry.id }), form: viewFormKey(s, l) })}#p-wv-form`;
+  const at = (s, l) => `${hrefOf("project-views", { id, ...(entry === null ? {} : { view: entry.id }), form: viewFormKey(s, l) })}#p-wvc-form`;
   const seg = (label, items) => block(label, html`<div class="seg">${items.map(([href, words, on]) => html`<a href="${href}"${on ? html` aria-current="page"` : null}>${words}</a>`)}</div>`);
   return html`${seg("What it shows", PROJECT_VIEW_SOURCE_IDS.map((s) => [at(s, PROJECT_VIEW_SOURCES[s].layouts.includes(layout) ? layout : PROJECT_VIEW_SOURCES[s].layouts[0]), PROJECT_VIEW_SOURCES[s].label, s === source]))}${seg("Its shape", PROJECT_VIEW_LAYOUTS.filter((l) => PROJECT_VIEW_SOURCES[source].layouts.includes(l)).map((l) => [at(source, l), LAYOUT_WORDS[l], l === layout]))}`;
 }

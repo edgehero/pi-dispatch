@@ -653,6 +653,13 @@ test("issue #1470: a To do parks in either mode with its one comment: no label, 
 		assert.deepEqual(comments(d.calls), []);
 	}
 	assert.match(QUESTION_OPEN_TODO_COMMENT, /A reply here does not report it/);
+	// Issue #1743: where its steps are done, and never what they say or run.
+	const d = await deployment();
+	const step = { do: "Copy the key to the vault", where: { kind: "computer", name: "Terminal" }, command: "op read op://ops/key" };
+	d.setExit({ reason: "awaiting-input", file: { ask: { ...TODO_ASK.ask, request: { priority: "normal", todo: { steps: [step] } } }, withdraw: [] } });
+	const told = [];
+	await runJob(review(d.repo), d.deps({ needsPerson: (asked) => told.push([asked.event, asked.steps, asked.where]), prepareWorkspace: async () => { const jobDir = tempDir("processor-todo-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, live: { hostDir: join(jobDir, "session") } }; } }));
+	assert.deepEqual([comments(d.calls), told], [[`${QUESTION_OPEN_TODO_COMMENT} It is done on a computer.`], [["todo", 1, "computer"]]]);
 	assert.equal(questionOpenComment("todo"), QUESTION_OPEN_TODO_COMMENT);
 });
 

@@ -67,6 +67,7 @@ TAKEN_OVER = {
     "WorkSettings": "WorkSettingsCalm",
     "WorkAssistantPage": "WorkAssistantCalm",
     "WorkQuestions": "WorkQuestionsCalm", "WorkApproveChange": "WorkApproveChangeCalm", "WorkFault": "WorkFaultCalm", "WorkAfterMerge": "WorkAfterMergeCalm",  # 1719
+    "WorkTimeline": "WorkTimelineCalm", "WorkLists": "WorkListsCalm", "WorkRoadmapItem": "WorkRoadmapItemCalm", "WorkRoadmapRun": "WorkRoadmapRunCalm", "WorkViews": "WorkViewsCalm",  # 1720
 }
 
 

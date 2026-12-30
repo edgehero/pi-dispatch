@@ -144,7 +144,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
     beside, item.fold ?? null,
     picture,
   ].filter((x) => x !== null);
-  const todos = todo === null || item.answered === true ? [] : todoFacts(todo.question, todo.words, { now, act: todo.act, full: true, project: item.project, author: typeof todo.resident === "string" ? todo.resident : null });
+  const todos = todo === null || item.answered === true ? [] : todoFacts(todo.question, todo.words, { now, act: todo.act, full: true, project: item.project, author: typeof todo.resident === "string" ? todo.resident : null, env: todo.env, href: todo.href });
   const small = (said) => (said === null ? null : [html`<p class="ny__s">${said}</p>`]);
   const links = linksHtml(bits.links);
   const found = [

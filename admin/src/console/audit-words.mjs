@@ -97,7 +97,7 @@ goal-end: ended a goal
 goal-help: changed whether two goals are linked
 goal-make: made a goal
 goal-place: moved a task on the roadmap
-goal-reached: said whether a goal is reached
+goal-reached: said whether a goal is completed
 goal-task: changed which goal a task is for
 goal-unmake: took a goal out
 goals-keep: kept changes that pi proposed to the goals
@@ -212,6 +212,8 @@ plan-create: made a plan
 plan-credit-use: changed whether an automation uses a plan's credit
 plan-draft: let pi draft a goal's tasks
 plan-draft-stop: stopped a draft of a goal's tasks
+steps-draft: asked pi for the steps of a To do
+steps-draft-stop: stopped pi writing the steps of a To do
 plan-remove: removed a plan
 plan-save: saved a plan
 plan-task-again: opened a task of a plan again

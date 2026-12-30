@@ -88,6 +88,8 @@ const OBJECT_READERS = {
 	"worker/src/project-view-files.mjs": "the same clone, for how a page is drawn: a file there starts and allows nothing",
 	"worker/src/council-runtime.mjs": "a clone this worker just made, for what a council reads",
 	"worker/src/knowledge-git.mjs": "which blob id a path has, held against an id a person agreed to: it starts no job, and a folder whose objects were altered is one whose files could be changed as well",
+	"worker/src/command-source.mjs": "ids",
+	"worker/src/steps-draft-read.mjs": "a clone this worker just made, for the files a To do's steps name, handed to a run that only writes text for a person",
 	"worker/src/commit-files.mjs": "the same of a job's commit, before its container starts, for a note a person reads before anything uses it",
 	"worker/src/workspace-checkpoint.mjs": "the worker's own store, whose objects carry a digest of their own",
 	"worker/src/protected-patch.mjs": "a scratch repository of this worker's own, whose objects git itself named as it fetched them; what is shown is rebuilt and compared with the blob it stands for",

@@ -41,7 +41,8 @@ import { takeCouncilOver } from "@edgehero/pi-dispatch/council-end";
 import { councilCounts } from "@edgehero/pi-dispatch/council-count";
 import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { RUN_ASKS_TEXT, makeQuestionPauseStore, runAsks } from "@edgehero/pi-dispatch/question-pause";
-import { askStands, goesOnFrom, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf } from "@edgehero/pi-dispatch/question-record";
+import { requestStepDo } from "@edgehero/pi-dispatch/request-contract";
+import { askStands, goesOnFrom, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf, stepsStand } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
 import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
@@ -3219,6 +3220,21 @@ async function openTodo({ redis, id, generation, now, timeoutMs }) {
   return { record };
 }
 
+/** Issue #1743: why a tick from a page drawn before pi wrote the steps anew does nothing: other steps have those numbers now. */
+const STEPS_ANEW = "pi wrote its steps anew since the page was drawn; reload it and tick the step there. Nothing was changed";
+
+/** The same for a press that is planned elsewhere (`steps-draft-actions.mjs`, issue #1743), over a client of its own: `{ record }` or `{ refusal }`, never thrown. */
+export async function readOpenTodo({ url, id, generation, redisFn = makeRedisClient, now = () => Date.now(), timeoutMs = 2500 }) {
+  const redis = boundedClient(redisFn, url);
+  try {
+    return await openTodo({ redis, id, generation, now, timeoutMs });
+  } catch {
+    return { refusal: QUESTION_UNREAD };
+  } finally {
+    dropClient(redis);
+  }
+}
+
 /**
  * Read a To do's record again at confirm (issue #1490): `{ record }` where it still stands at `generation` (carrying any newer
  * `generation` and `same` pi published meanwhile), `{ invalid }` where it moved, closed or was reported already, or `{}` where
@@ -3412,11 +3428,11 @@ function dropClient(redis) {
 
 /**
  * Plan a change of an open To do that leaves it open (issue #1470), each a person's own and free: `change` is `tick` (`steps`,
- * their numbers, and `done`, false to take a tick back), `hold` (`holdKind` `ordered` or `remind`, `day` written YYYY-MM-DD,
- * `note`, left out to keep the one a hold of that kind has) or `release`, which takes a hold off. No day is taken while a report of it waits in line. `{ plan }` or `{ refusal }`, judged by the store's own rules, so that the
+ * their numbers, and `done`, false to take a tick back; `over` true, with one step, says that it is over already there, issue #1743), `hold`
+ * (`holdKind` `ordered` or `remind`, `day` written YYYY-MM-DD or, for a reminder, `until`, an instant, `note`, left out to keep the one a hold of that kind has) or `release`, which takes a hold off. No day is taken while a report of it waits in line. `{ plan }` or `{ refusal }`, judged by the store's own rules, so that the
  * preview refuses what the confirm would.
  */
-export async function planTodoChange({ url, id, generation, change, steps = null, done = true, holdKind = null, day = null, note, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planTodoChange({ url, id, generation, change, steps = null, done = true, over = false, holdKind = null, day = null, until: instant = null, note, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   if (!["tick", "hold", "release"].includes(change)) return { refusal: "a To do is ticked, held or released here" };
   const redis = boundedClient(redisFn, url);
   try {
@@ -3427,8 +3443,10 @@ export async function planTodoChange({ url, id, generation, change, steps = null
     const resident = record.mode === "page" ? record.resident : null;
     const base = { kind: `todo-${change}`, change, id, generation, forge: record.kind, target: resident === null ? targetFor(record.kind, record) : null, ...(resident !== null ? { resident } : {}), askedRunId: record.askedRunId };
     if (change === "tick") {
+      // Issue #1743: pi wrote its steps anew since the page was drawn, so its numbers are other steps'.
+      if (!stepsStand(record, generation)) return { refusal: askStands(record, generation) ? STEPS_ANEW : TODO_REFUSED["question-stale"] };
       const listed = Array.isArray(steps) ? [...new Set(steps)] : [];
-      if (listed.length === 0 || listed.some((s) => !Number.isSafeInteger(s) || s < 1) || typeof done !== "boolean") return { refusal: TODO_REFUSED["tick-invalid"] };
+      if (listed.length === 0 || listed.some((s) => !Number.isSafeInteger(s) || s < 1) || typeof done !== "boolean" || typeof over !== "boolean" || (over && (!done || listed.length !== 1))) return { refusal: TODO_REFUSED["tick-invalid"] };
       const all = record.todo?.steps ?? [];
       if (listed.some((s) => s > all.length)) return { refusal: TODO_REFUSED["question-step-invalid"] };
       // Only the steps it changes: one somebody else ticked before is theirs, in what the preview says and in its undo.
@@ -3436,15 +3454,19 @@ export async function planTodoChange({ url, id, generation, change, steps = null
       const changes = listed.filter((s) => had.has(s) !== done);
       // Somebody else pressed it meanwhile: it is as it was asked, so nothing is refused, and who asked gets the steps as they now stand.
       if (changes.length === 0) return { unchanged: `${listed.length === 1 ? "That step is" : "Those steps are"} ${done ? "ticked already" : "not ticked"}; nothing was changed`, todo: questionTodoOf(record), id, generation, ...(resident !== null ? { resident } : {}) };
-      return { plan: { ...base, steps: changes, done, words: changes.map((s) => oneLine(all[s - 1])), of: all.length } };
+      // Issue #1743: a step that was over already ends the ones after it, so what takes it back says so, and its undo is that press again.
+      const ended = done ? null : changes.find((s) => (record.ticks ?? []).some((t) => t.step === s && t.skip === s)) ?? null;
+      return { plan: { ...base, steps: changes, done, ...(over ? { over: true } : {}), ...(ended === null ? {} : { ended }), words: changes.map((s) => oneLine(requestStepDo(all[s - 1]))), of: all.length } };
     }
     if (change === "release") return record.hold === undefined ? { refusal: "this To do is not held; nothing was changed" } : { plan: { ...base, until: record.hold.until } };
     const unseen = todoUnseen({ note });
     if (unseen !== null) return { refusal: `the note holds ${unseen.why}. Nothing was changed` };
-    const until = todoDayMs(day);
+    // Issue #1743: a reminder may be a time of a day too, since a step that needs a computer waits for this evening and not for a day.
+    const until = instant !== null && holdKind === "remind" && day === null ? instant : todoDayMs(day);
     const inLine = resident !== null || record.kind === "local" ? {} : await reportInLine(record, { url, queueFn, parseConnectionFn, timeoutMs });
     if (inLine.refusal) return { refusal: inLine.refusal };
     const why = todoHoldProblem({ kind: TODO_HOLD_KINDS.includes(holdKind) ? holdKind : null, until, note, now: now(), sessionUntil: record.sessionUntil ?? null });
+    if (why === "question-hold-past" && instant !== null) return { refusal: "that time has passed; pick a later one. Nothing was changed" };
     if (why !== null) return { refusal: why === "question-hold-session" ? sessionEndRefusal(record) : TODO_REFUSED[why] };
     // Another day for a hold of this kind that stands keeps who said it first, and its note where no other is given.
     const had = todoHoldStands(record) && record.hold.kind === holdKind ? record.hold : null;
@@ -3481,7 +3503,7 @@ export async function changeTodo(plan, { url, by, redisFn = makeRedisClient, que
     const at = { id: plan.id, generation: plan.generation, by: who };
     const out = await storeWrite(redis, timeoutMs, { what: "The To do", done: "changed", asked: "the change", next: "Look at it again before you change it once more." }, (client) => {
       const store = makeQuestionStore({ redis: client, now });
-      return plan.change === "tick" ? store.tick({ ...at, steps: plan.steps, done: plan.done }) : plan.change === "hold" ? store.hold({ ...at, kind: plan.holdKind, until: plan.until, note: plan.note }) : store.release(at);
+      return plan.change === "tick" ? store.tick({ ...at, steps: plan.steps, done: plan.done, ...(plan.over === true ? { over: true } : {}) }) : plan.change === "hold" ? store.hold({ ...at, kind: plan.holdKind, until: plan.until, note: plan.note }) : store.release(at);
     });
     if (out.ok) return { ok: true, ...(plan.change === "tick" ? { changed: out.changed ?? [], todo: questionTodoOf(out.record) } : {}) };
     if (out.silent) return out.silent;

@@ -45,6 +45,15 @@
  *
  * WHAT PI READ (issue #1706) is `read`: up to eight files a question rests on, each with what the run found there in a few words, sent
  * only under PI_REQUEST_READ. Model text like the rest: an operator reads it beside the question, and no record or log has any of it.
+ *
+ * A STEP A PERSON CAN DO WHERE IT STANDS (issue #1743). A To do's step is a line of text, or an object that holds the thing itself: the
+ * whole command, the exact page, the whole message, or the small steps of work by hand, sent only under PI_REQUEST_STEPS. A command is
+ * text for a person and nothing here or anywhere runs one, so it is held to what a person can read: a character nobody sees, one that
+ * turns the direction of the text and a space that only looks like one refuse it, since what is copied would not be what was read. Under
+ * the same flag a step that names a file or "this issue" and holds nothing to do there is given back (`requestStepPoints`), and so is
+ * work for a person that is asked with a field for words (`requestAsksForWork`): there nobody could say Done. Both are the agent's to
+ * mend in the same run, so only the tool judges them. What was asked already, and an always-on automation's page, is never refused for
+ * either: a console helps the reader there.
  */
 
 /** The fields this contract adds, in the order a refusal names them. */
@@ -129,6 +138,33 @@ export const REQUEST_TODO_EFFECTS = Object.freeze(["done", "cannot"]);
 export const REQUEST_TODO_FOR_MAX = 60;
 
 /**
+ * A step a person can do where it stands (issue #1743): what to do, where (`computer`, `page`, `message` or `place`, with its name), and
+ * the thing itself. `value` is what this step shows and a later command needs: that command holds its place as `{name}`, on its own and
+ * outside quotes, since what a person fills in is quoted for the shell. `over` is the words of the button for when the step is over
+ * already, which ends the steps after it. `deletes`, `changes` and `then` say what it takes away, what it changes and what a person sees
+ * when it worked. Every text of all steps together is at most REQUEST_TODO_STEPS_TOTAL characters, so that a request with the longest of
+ * everything stays inside the question file and the record's private request.
+ */
+export const REQUEST_STEP_KEYS = Object.freeze(["do", "where", "command", "open", "message", "parts", "value", "over", "deletes", "changes", "then"]);
+export const REQUEST_STEP_KINDS = Object.freeze(["computer", "page", "message", "place"]);
+export const REQUEST_STEP_WHERE_MAX = 60;
+export const REQUEST_STEP_COMMAND_LINES = 30;
+export const REQUEST_STEP_COMMAND_MAX = 4000;
+export const REQUEST_STEP_OPEN_LABEL_MAX = 60;
+export const REQUEST_STEP_MESSAGE_KEYS = Object.freeze(["to", "subject", "text", "files"]);
+export const REQUEST_STEP_TO_MAX = 200;
+export const REQUEST_STEP_SUBJECT_MAX = 200;
+export const REQUEST_STEP_MESSAGE_MAX = 6000;
+export const REQUEST_STEP_FILES_MAX = 4;
+export const REQUEST_STEP_PARTS_MAX = 8;
+export const REQUEST_STEP_PART_MAX = 140;
+export const REQUEST_STEP_VALUE_MAX = 40;
+export const REQUEST_STEP_OVER_MAX = 40;
+export const REQUEST_STEP_NOTE_MAX = 140;
+export const REQUEST_STEP_THEN_MAX = 200;
+export const REQUEST_TODO_STEPS_TOTAL = 12_000;
+
+/**
  * A set (issue #1566): 1 to 5 questions a person answers together. Each has a name for its tab, the question in one line, a text
  * and details of its own, and up to 4 choices beside a person's own words, which every question takes. A choice says one line
  * about itself (`note`), why a person would take it (`why`), what pi does next (`effect`) and what to do if it is wrong
@@ -190,6 +226,9 @@ const NUMBER = "[1-9][0-9]{0,9}";
 const SEGMENT = "[A-Za-z0-9_.-]{1,100}";
 // What takes no place on a page (Unicode's default ignorable characters): a text of them alone says nothing to a person.
 const UNSEEN_RE = /\p{Default_Ignorable_Code_Point}/gu;
+// What a person cannot see in a command, or sees as something else: whatever draws nothing or turns the text's direction, every control
+// but a line break, private and half characters, and each space that is not the space bar's.
+const COMMAND_REFUSED_RE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\p{Co}\p{Cs}\p{Noncharacter_Code_Point}\p{Zl}\p{Zp}\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2800\ufffc]|(?! )\p{Zs}/u;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const count = (n) => n.toLocaleString("en-US");
 const wellFormed = (text) => typeof text.isWellFormed !== "function" || text.isWellFormed();
@@ -219,8 +258,248 @@ export function requestDayValid(text) {
 	return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === text;
 }
 
+/** What a step says to do, in either form (issue #1743): a line of text, or an object's `do`. */
+export const requestStepDo = (step) => (typeof step === "string" ? step : typeof step?.do === "string" ? step.do : "");
+/** Whether a step holds the thing itself: a command, a page, a message or the small steps of work by hand. */
+export const requestStepHolds = (step) => isObject(step) && (step.command !== undefined || step.open !== undefined || step.message !== undefined || (Array.isArray(step.parts) && step.parts.length > 0));
+
+// A product whose name ends as a script does is no file, and neither is one to install.
+const NAMES_JS = "(?!(?:node|next|nuxt|vue|react|express|ember|three|chart|d3|alpine)\\.js\\b)(?!(?<=\\b(?:install|upgrade|update|add)\\s)[\\w-]+\\.js\\b)";
+const FILE_ENDS = "js|ts|jsx|tsx|go|java|php|lua|md|mdx|markdown|txt|rst|adoc|sh|bash|zsh|fish|ps1|bat|py|rb|pl|sql|ya?ml|json|toml|ini|cfg|conf|env|csv|tsv|pdf|docx?|xlsx?|html?|log|mjs|cjs|tf|diff|patch";
+/** The ways a step names another place, the most exact first: an address, a file by its path or its name, an item, and words for one of them. */
+const POINTS = Object.freeze([
+	["address", /https?:\/\/\S+/iu],
+	["file", /(?<![\w./@-])(?:\.{0,2}\/)?(?:[\w.@-]+\/)+[\w.@-]*\.[A-Za-z][A-Za-z0-9]{0,7}(?![\w/])/u],
+	["file", new RegExp(`(?<![\\w./@-])${NAMES_JS}[\\w-][\\w.-]*\\.(?:${FILE_ENDS})(?![\\w/])`, "iu")],
+	["file", /(?<![\w./-])(?:README|RUNBOOK|CHANGELOG|CONTRIBUTING|Makefile|Dockerfile|\.env)(?![\w/])/u],
+	["file", /(?<![\w./@-])\.{1,2}\/[\w@-][\w.@-]*(?![\w/])/u],
+	["folder", /(?<![\w./@-])(?:\.{0,2}\/)?(?:docs?|scripts?|bin|tools|runbooks?|\.github)\/(?:[\w.-]+\/?)*(?![\w])/u],
+	["item", /(?<![\w/&])(?:[\w.-]+\/[\w.-]+)?[#!][1-9][0-9]{0,9}\b/u],
+	["item", /\b(?:this|the|that|its|same|linked)\s+(?:issue|ticket|pull request|merge request|PR|MR|discussion|thread|comment|description)\b/iu],
+	["item", /\b(?:issue|pull request|merge request|PR|discussion|comment)\s+(?:no\.?\s*|number\s+)?[1-9][0-9]{0,9}\b/iu],
+	// A ticket is also a slip from a machine, and an MR a device: with a number they are an item where the step sends there.
+	["item", /\b(?:see|what|in|of|from|on|to|at|per|read|open|follow)\s+(?:ticket|MR)\s+(?:no\.?\s*|number\s+)?[1-9][0-9]{0,9}\b/iu],
+	["words", /\b(?:the|this|that|its|our|same)\s+(?:[\w-]+\s+)?(?:file|docs?|documentation|readme|runbook|guide|manual|wiki|instructions|script|section|chapter|heading|paragraph|code block)\b/iu],
+	["words", /\b(?:steps?|commands?|lines?|text|instructions|list)\s+(?:above|below|there|in question|in details)\b/iu],
+]);
+
+/**
+ * Where a step sends its reader in place of saying what to do (issue #1743), or null: `{ kind, text }`, `kind` "address", "file",
+ * "folder", "item" or "words" and `text` the words that name it. Null for a step that holds the thing itself, whatever it names beside it.
+ */
+export function requestStepPoints(step) {
+	if (requestStepHolds(step)) return null;
+	const line = requestStepDo(step);
+	for (const [kind, re] of POINTS) {
+		const found = re.exec(line);
+		if (found !== null) return { kind, text: found[0].replace(/[.,;:)\]]+$/, "") };
+	}
+	return null;
+}
+
+const WORK = "run|execute|send|mail|e-mail|email|buy|order|book|install|uninstall|swap|replace|call|phone|restart|reboot|plug|unplug|copy|create|add|delete|remove|rotate|renew|upload|download|register|pay|pick up|print|sign in|log in|turn on|turn off|switch on|switch off";
+const ASKED_RE = new RegExp(`^(?:please|(?:can|could|would|will) (?:you|somebody|someone|a person)(?: please)?|(?:you|somebody|someone|a person) (?:must|should|needs? to|has to|have to)|(?:i|we) need (?:you|somebody|someone|a person) to|(?:i|we) need (?:you|somebody|someone|a person) who can)\\s+(?:${WORK})\\b`, "iu");
+// Nearly each of these words also names a thing ("Email to use for the invoices", "Restart policy for the service", "Order in the list"), so one
+// is an order only where what it is done to follows: a word such as "the", a number of things, a program, a path or an
+// address, or a name with a number in it ("mini1").
+const TO_IT = "the|a|an|this|these|those|your|our|my|its|his|her|their|it|them|me|us|all|both|each|every|another|some|somebody|someone|\\d+\\s+[a-z]+|two|three|four|five|npm|npx|git|gh|docker|make";
+const ORDERED_RE = new RegExp(`^(?:${WORK})\\s+(?:(?:${TO_IT})\\b|\\W?\\S*\\w[./]\\w|[\\w-]*[a-z]-?\\d+\\b)[^?]*$`, "iu");
+
+/**
+ * Whether a question's line asks a person for work and not for an answer (issue #1743): it begins with a verb of work, or with please, can
+ * you or somebody must before one. A line that begins with the verb and ends as a question ("Add a table, or reuse the old one?") asks
+ * for a choice, and so does one that gives some ("by date or by name", "newest first: yes, no"). English alone: a line this does not know passes, as every one did before
+ * it, since a real question taken for work leaves the person no field to answer in.
+ */
+export function requestAsksForWork(line) {
+	const text = questionLine(line);
+	return ASKED_RE.test(text) || (ORDERED_RE.test(text) && !/\bor\b|:[^:]*,/iu.test(text));
+}
+
+/** A step as an asker writes one, without what a worker said of it (`lost`, `source`) and without the files of its message, which only the run that kept them can name. */
+export function requestStepAsked(step) {
+	if (!isObject(step)) return step;
+	const out = Object.fromEntries(REQUEST_STEP_KEYS.filter((key) => step[key] !== undefined).map((key) => [key, step[key]]));
+	if (isObject(out.message)) out.message = Object.fromEntries(Object.entries(out.message).filter(([key]) => key !== "files"));
+	return out;
+}
+
+/**
+ * A To do's `steps` with new ones in place of the `wanted` (their numbers from 1), `said` the new ones as a model wrote them, `[{ for, step }]`:
+ * `{ steps, from, problems }`, `from` the number each step had, or null for a new one. Each wanted step gets one or more, each an object that holds
+ * the thing itself, and the list as a whole is held to every bound of a request's (`steps-draft.mjs`, both halves of it).
+ */
+export function requestStepsWith(steps, wanted, said) {
+	const problems = [];
+	const fresh = new Map(wanted.map((n) => [n, []]));
+	if (!Array.isArray(said) || said.length === 0 || !said.every((row) => isObject(row) && !unknownKeys(row, ["for", "step"]) && fresh.has(row.for))) return { steps: [], from: [], problems: [`Each step says for which it is: ${wanted.join(", ")}.`] };
+	for (const row of said) fresh.get(row.for).push(row.step);
+	const out = [];
+	const from = [];
+	steps.forEach((step, i) => {
+		const next = fresh.get(i + 1);
+		if (next === undefined) { out.push(requestStepAsked(step)); from.push(i + 1); return; }
+		if (next.length === 0) problems.push(`Step ${i + 1} got no new one.`);
+		for (const one of next) {
+			const at = out.length + 1;
+			if (!isObject(one)) problems.push(`The new step ${at} is an object.`);
+			else if (!requestStepHolds(one)) problems.push(`The new step ${at} holds nothing to do: put the whole command, the page, the message or the small steps in it.`);
+			else if (isObject(one.message) && one.message.files !== undefined) problems.push(`The new step ${at} names a file for its message, and there is none to send.`);
+			out.push(isObject(one) ? pickStep(one) : one);
+			from.push(null);
+		}
+	});
+	if (out.length > REQUEST_TODO_STEPS_MAX) problems.push(`There may be ${REQUEST_TODO_STEPS_MAX} steps together, and these are ${out.length}.`);
+	if (problems.length === 0) problems.push(...todoProblems({ steps: out }, { wire: true }));
+	return { steps: out, from, problems };
+}
+
+/**
+ * Where `{name}` stands in a command, `[{ name, at, quoted, comment? }]`, `quoted` where a shell reads it inside quotes. A `${name}` is the
+ * shell's own. TWO SHELLS READ A `#`: bash skips to the end of its line, and the zsh a Mac opens by itself takes it for a word when a person
+ * pastes it, so a quote after it opens there and what is filled in further on would stand outside its own quotes and run. A place is quoted
+ * where either reads it so, and `comment` says that it is for the second reason alone. Both take a `!` with more
+ * behind it for a command typed before: that zsh takes a `!"` out and that bash the whole line, and a quote that stood there is gone. So every
+ * place after one is `quoted` too, and `bang` says so.
+ */
+export function requestCommandPlaces(command, names) {
+	const pasted = new Set(placesRead(command, names, false).filter((place) => place.quoted).map((place) => place.at));
+	const bang = command.search(/![^\s=(]/);
+	return placesRead(command, names, true).map((place) => (bang !== -1 && place.at > bang ? { ...place, quoted: true, bang: true } : place.quoted || !pasted.has(place.at) ? place : { ...place, quoted: true, comment: true }));
+}
+
+function placesRead(command, names, comments) {
+	const out = [];
+	let quote = null;
+	const place = (i, quoted) => {
+		if (command[i] !== "{" || command[i - 1] === "$") return;
+		const name = /^\{([a-z][a-z0-9-]{0,23})\}/.exec(command.slice(i, i + 26))?.[1];
+		if (name !== undefined && names.includes(name)) out.push({ name, at: i, quoted });
+	};
+	for (let i = 0; i < command.length; i += 1) {
+		const c = command[i];
+		place(i, quote !== null);
+		if (quote === "'") quote = c === "'" ? null : quote;
+		// What a backslash stands before is passed over, and a place there would be filled in beside it.
+		else if (c === "\\") place(i += 1, true);
+		else if (quote !== null) quote = c === (quote === "$'" ? "'" : quote) ? null : quote;
+		else if (c === "'" || c === '"' || c === "`") quote = c === "'" && command[i - 1] === "$" ? "$'" : c;
+		else if (comments && c === "#" && (i === 0 || /[\s;&|(]/.test(command[i - 1]))) while (i + 1 < command.length && command[i + 1] !== "\n") i += 1;
+	}
+	return out;
+}
+
+/** The problem with a step's command, or null: its lines and length, and every character a person would not see for what it is. */
+function commandProblem(path, command) {
+	if (typeof command !== "string") return `${path} is text.`;
+	const text = command.replace(/\n+$/, "");
+	if (text.trim() === "") return `${path} is empty.`;
+	if (!wellFormed(text)) return `${path} is not well formed.`;
+	if (text.length > REQUEST_STEP_COMMAND_MAX) return `${path} is longer than ${count(REQUEST_STEP_COMMAND_MAX)} characters.`;
+	if (text.split("\n").length > REQUEST_STEP_COMMAND_LINES) return `${path} holds at most ${REQUEST_STEP_COMMAND_LINES} lines.`;
+	if (COMMAND_REFUSED_RE.test(text)) return `${path} holds a character a person cannot see or tell from another: use plain spaces and line breaks alone.`;
+	return / (?:\n|$)/.test(text) ? `${path} ends a line with a space nobody sees.` : null;
+}
+
+/** The problem with the address of a step's page, or null: https alone, with no user or password in it. */
+function stepUrlProblem(path, value) {
+	if (typeof value !== "string") return value === undefined ? `${path} is missing.` : `${path} is text.`;
+	if (value.length > REQUEST_LINK_URL_MAX) return `${path} is longer than ${count(REQUEST_LINK_URL_MAX)} characters.`;
+	let url;
+	try {
+		url = new URL(value);
+	} catch {
+		return `${path} is not an address.`;
+	}
+	if (/[^\x21-\x7e]/.test(value) || url.protocol !== "https:") return `${path} is an https address, written with plain characters.`;
+	return url.username || url.password ? `${path} holds a user or a password.` : null;
+}
+
+/** The problems with one step that is an object (issue #1743). `files` false is an asker that keeps no files; `wire` the form handed over, which a missing thing does not refuse. */
+function stepProblems(at, step, { wire, files }) {
+	if (!isObject(step)) return [`${at} is a line of text, or ${shape(REQUEST_STEP_KEYS)}.`];
+	const out = unknownKeys(step, REQUEST_STEP_KEYS) ? [`${at} is a line of text, or ${shape(REQUEST_STEP_KEYS)}.`] : [];
+	const say = (problem) => { if (problem) out.push(problem); };
+	say(textProblem(`${at}.do`, step.do, { max: REQUEST_TODO_STEP_MAX }));
+	const kind = isObject(step.where) && !unknownKeys(step.where, ["kind", "name"]) && REQUEST_STEP_KINDS.includes(step.where.kind) ? step.where.kind : null;
+	if (kind === null) out.push(`${at}.where is ${shape(["kind", "name"])}, its kind one of ${REQUEST_STEP_KINDS.join(", ")}.`);
+	else say(textProblem(`${at}.where.name`, step.where.name, { max: REQUEST_STEP_WHERE_MAX }));
+	const only = (field, kinds) => { if (step[field] !== undefined && kind !== null && !kinds.includes(kind)) out.push(`${at}.${field} goes with where ${kinds.join(" or ")}.`); };
+	only("command", ["computer"]);
+	only("open", ["page", "place"]);
+	only("message", ["message"]);
+	only("parts", ["place"]);
+	if (step.command !== undefined) say(commandProblem(`${at}.command`, step.command));
+	else if (kind === "computer" && !wire) out.push(`${at}.command is missing: put the whole command in it.`);
+	if (step.open !== undefined) {
+		if (!isObject(step.open) || unknownKeys(step.open, ["url", "label"])) out.push(`${at}.open is ${shape(["url", "label"])}.`);
+		else {
+			say(stepUrlProblem(`${at}.open.url`, step.open.url));
+			say(textProblem(`${at}.open.label`, step.open.label, { max: REQUEST_STEP_OPEN_LABEL_MAX }));
+		}
+	} else if (kind === "page" && !wire) out.push(`${at}.open is missing: put the exact page and the words on its button in it.`);
+	if (step.message !== undefined) {
+		const keys = files ? REQUEST_STEP_MESSAGE_KEYS : REQUEST_STEP_MESSAGE_KEYS.filter((key) => key !== "files");
+		if (!isObject(step.message) || unknownKeys(step.message, keys)) out.push(`${at}.message is ${shape(keys)}.`);
+		else {
+			say(textProblem(`${at}.message.to`, step.message.to, { max: REQUEST_STEP_TO_MAX }));
+			say(textProblem(`${at}.message.subject`, step.message.subject, { max: REQUEST_STEP_SUBJECT_MAX, required: false }));
+			say(textProblem(`${at}.message.text`, step.message.text, { max: REQUEST_STEP_MESSAGE_MAX, body: true }));
+			const list = step.message.files;
+			if (list !== undefined) {
+				if (!Array.isArray(list) || list.length > REQUEST_STEP_FILES_MAX) out.push(`${at}.message.files is a list of at most ${REQUEST_STEP_FILES_MAX}.`);
+				else {
+					if (list.some((file) => typeof file !== "string" || !REQUEST_IMAGE_FILE_RE.test(file))) out.push(`${at}.message.files are names of files in /artifacts, with no path or address.`);
+					if (new Set(list).size !== list.length) out.push(`${at}.message.files names a file twice.`);
+				}
+			}
+		}
+	} else if (kind === "message" && !wire) out.push(`${at}.message is missing: put to whom and the whole text in it.`);
+	if (step.parts !== undefined) {
+		if (!Array.isArray(step.parts)) out.push(`${at}.parts is a list.`);
+		else {
+			if (step.parts.length > REQUEST_STEP_PARTS_MAX) out.push(`${at}.parts holds at most ${REQUEST_STEP_PARTS_MAX}.`);
+			step.parts.slice(0, REQUEST_STEP_PARTS_MAX).forEach((part, i) => say(textProblem(`${at}.parts[${i}]`, part, { max: REQUEST_STEP_PART_MAX })));
+		}
+	}
+	if (step.value !== undefined) {
+		if (!isObject(step.value) || unknownKeys(step.value, ["name", "label"])) out.push(`${at}.value is ${shape(["name", "label"])}.`);
+		else {
+			if (typeof step.value.name !== "string" || !REQUEST_CHOICE_KEY_RE.test(step.value.name)) out.push(`${at}.value.name is lower case letters, digits and dashes, starting with a letter, 24 at most.`);
+			say(textProblem(`${at}.value.label`, step.value.label, { max: REQUEST_STEP_VALUE_MAX }));
+		}
+	}
+	for (const [field, max] of [["over", REQUEST_STEP_OVER_MAX], ["deletes", REQUEST_STEP_NOTE_MAX], ["changes", REQUEST_STEP_NOTE_MAX], ["then", REQUEST_STEP_THEN_MAX]]) say(textProblem(`${at}.${field}`, step[field], { max, required: false }));
+	return out;
+}
+
+/** How many characters every text of a list of steps holds together. */
+const stepsLength = (value) => (typeof value === "string" ? value.length : value !== null && typeof value === "object" ? Object.values(value).reduce((sum, part) => sum + stepsLength(part), 0) : 0);
+
+/** The problems of steps with each other: a value nobody uses, uses too early or inside quotes, one name twice, and the length of them all. */
+function stepsTogether(steps) {
+	const out = [];
+	if (stepsLength(steps) > REQUEST_TODO_STEPS_TOTAL) out.push(`todo.steps hold at most ${count(REQUEST_TODO_STEPS_TOTAL)} characters together: ask for the first part now, and for the rest once it is done.`);
+	const named = steps.map((step) => (isObject(step) && typeof step.value?.name === "string" ? step.value.name : null));
+	const names = named.filter((name) => name !== null);
+	if (new Set(names).size !== names.length) out.push("todo.steps give one value name twice.");
+	const used = new Set();
+	steps.forEach((step, i) => {
+		if (typeof step?.command !== "string") return;
+		const places = requestCommandPlaces(step.command, names);
+		if (places.length > 0 && /<<-?\s*['"\\]?\w/.test(step.command.replaceAll("<<<", ""))) out.push(`todo.steps[${i}].command has a value's place and a here document: use one of the two.`);
+		else if (places.some((place) => place.bang)) out.push(`todo.steps[${i}].command has a ! before a value's place: a shell takes it for a command typed before and can leave a quote open, so leave the ! out.`);
+		else if (places.some((place) => place.comment)) out.push(`todo.steps[${i}].command has a quote in a # comment before a value's place: a Mac's shell reads on inside that quote, so leave it out of the comment.`);
+		else if (places.some((place) => place.quoted)) out.push(`todo.steps[${i}].command has a value's place inside quotes: let it stand outside them, since what is filled in is quoted.`);
+		if (places.some((place) => named.indexOf(place.name) >= i)) out.push(`todo.steps[${i}].command needs a value that only a later step shows.`);
+		for (const place of places) used.add(place.name);
+	});
+	named.forEach((name, i) => { if (name !== null && REQUEST_CHOICE_KEY_RE.test(name) && !used.has(name)) out.push(`todo.steps[${i}].value is used by no later command: hold its place there as {${name}}, or leave it out.`); });
+	return out;
+}
+
 /** The problems with a To do's own object (issue #1470), as sentences, in field order. `wire` is the form a runner hands over; `photo` false is a worker that reads no photo in a report (issue #1475). */
-function todoProblems(todo, { wire = false, photo = true } = {}) {
+function todoProblems(todo, { wire = false, photo = true, steps = undefined, files = true } = {}) {
 	const parts = photo ? REQUEST_TODO_REPORT : REQUEST_TODO_REPORT.filter((part) => part !== "photo");
 	if (!isObject(todo) || unknownKeys(todo, REQUEST_TODO_KEYS)) return [`todo is ${shape(REQUEST_TODO_KEYS)}.`];
 	const out = [];
@@ -229,9 +508,15 @@ function todoProblems(todo, { wire = false, photo = true } = {}) {
 		else {
 			if (todo.steps.length > REQUEST_TODO_STEPS_MAX) out.push(`todo.steps holds at most ${REQUEST_TODO_STEPS_MAX}.`);
 			todo.steps.slice(0, REQUEST_TODO_STEPS_MAX).forEach((step, i) => {
-				const problem = textProblem(`todo.steps[${i}]`, step, { max: REQUEST_TODO_STEP_MAX });
-				if (problem) out.push(problem);
+				if (steps !== false && isObject(step)) out.push(...stepProblems(`todo.steps[${i}]`, step, { wire, files }));
+				else {
+					const problem = textProblem(`todo.steps[${i}]`, step, { max: REQUEST_TODO_STEP_MAX });
+					if (problem) return void out.push(problem);
+				}
+				const points = steps === true && !wire ? requestStepPoints(step) : null;
+				if (points !== null) out.push(`todo.steps[${i}] sends a person to ${{ address: "an address", file: "a file", folder: "a folder", item: "an issue or a comment", words: "another text" }[points.kind]} and holds nothing to do: put the command itself in command, or the page and its line in open.`);
 			});
+			if (steps !== false) out.push(...stepsTogether(todo.steps.slice(0, REQUEST_TODO_STEPS_MAX)));
 		}
 	}
 	if (todo.neededBy !== undefined) {
@@ -453,7 +738,8 @@ function imageProblems(path, images) {
  * may name choices, and `forge` is the worker's `{ kind, base, repo }`. Fields this contract does not add are not judged
  * here (the tool's schema and the question contract judge those). `images` false (issue #1405) is a runner whose worker did
  * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is, and so is a report
- * that asks for a photo with `photo` false (issue #1475). A To do's object (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
+ * that asks for a photo with `photo` false (issue #1475). `steps` (issue #1743) is true where the runner offers a step that is an object, and
+ * then judges what a step points at; false refuses one that is not a line of text; left out it takes both and gives nothing back. A To do's object (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
  */
 export function requestFieldProblems(args, ctx = {}) {
 	const out = [];
@@ -473,7 +759,14 @@ export function requestFieldProblems(args, ctx = {}) {
 	// Issue #1470: whether the runner offers a To do at all is its tool's to say (PI_REQUEST_TODO); here it is judged.
 	if (args.todo !== undefined) {
 		if (approval || options !== "todo") out.push("todo comes with options todo, and only with it.");
-		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true, photo: ctx.photo !== false }));
+		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true, photo: ctx.photo !== false, steps: ctx.steps, files: ctx.images !== false }));
+	}
+
+	// Issue #1743: work for a person is a To do. Asked with a field for words, nobody can say Done.
+	if (ctx.steps === true && ctx.wire !== true && !approval && options === "free-text" && args.egressHosts === undefined) {
+		const work = "asks a person for work, and nobody can say Done in a field for words: ask for a To do, cue action with options todo.";
+		if (Array.isArray(args.questions)) args.questions.slice(0, REQUEST_QUESTIONS_MAX).forEach((q, i) => { if (typeof q?.question === "string" && !(Array.isArray(q.choices) && q.choices.length > 0) && requestAsksForWork(q.question)) out.push(`questions[${i}] ${work}`); });
+		else if (typeof args.question === "string" && requestAsksForWork(args.question)) out.push(`question ${work}`);
 	}
 
 	// Issue #1568: what changed since a settled answer. In a set it stands with the question that asks again.
@@ -599,6 +892,15 @@ export function requestFieldProblems(args, ctx = {}) {
 	return out;
 }
 
+/** One step as sent (issue #1743): a line as it is, an object with an empty list left out and no line break after its command. */
+function pickStep(step) {
+	if (!isObject(step)) return step;
+	const out = Object.fromEntries(REQUEST_STEP_KEYS.filter((key) => step[key] !== undefined && !(Array.isArray(step[key]) && step[key].length === 0)).map((key) => [key, step[key]]));
+	if (out.command !== undefined) out.command = out.command.replace(/\n+$/, "");
+	if (Array.isArray(out.message?.files) && out.message.files.length === 0) out.message = Object.fromEntries(Object.entries(out.message).filter(([key]) => key !== "files"));
+	return out;
+}
+
 /**
  * A To do's object as the runner hands it over (issue #1470), or null when the call sent nothing in it: the parts sent alone,
  * an empty list as none, and its cost marked as the estimate it is.
@@ -606,7 +908,7 @@ export function requestFieldProblems(args, ctx = {}) {
 function pickTodo(todo) {
 	if (!isObject(todo)) return null;
 	const out = {};
-	if (Array.isArray(todo.steps) && todo.steps.length > 0) out.steps = [...todo.steps];
+	if (Array.isArray(todo.steps) && todo.steps.length > 0) out.steps = todo.steps.map(pickStep);
 	if (todo.neededBy !== undefined) out.neededBy = { date: todo.neededBy.date, why: todo.neededBy.why };
 	if (todo.outsideCost !== undefined) out.outsideCost = { amount: todo.outsideCost.amount, currency: todo.outsideCost.currency, ...(todo.outsideCost.note !== undefined ? { note: todo.outsideCost.note } : {}), basis: REQUEST_TODO_BASIS };
 	const sent = (value, keys) => Object.fromEntries(keys.filter((key) => value?.[key] !== undefined && value[key] !== false).map((key) => [key, value[key]]));
@@ -696,6 +998,7 @@ export function pickRequestFields(args, { kind } = {}) {
 // terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS. Issue #1568:
 // and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED. Issue #1416: and `egressHosts`, only under PI_REQUEST_EGRESS.
 // Issue #1475: and a photo in a To do's report, only under PI_REQUEST_PHOTO. Issue #1706: and `read`, only under PI_REQUEST_READ.
+// Issue #1743: and a step that is an object, only under PI_REQUEST_STEPS.
 const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "egressHosts", "read", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
@@ -716,6 +1019,7 @@ export function requestWireProblems(request, ctx = {}) {
 	if (isObject(request.todo)) {
 		if (Object.keys(request.todo).length === 0) empty.push("todo");
 		if (Array.isArray(request.todo.steps) && request.todo.steps.length === 0) empty.push("todo.steps");
+		if (Array.isArray(request.todo.steps)) request.todo.steps.forEach((step, i) => { for (const [field, list] of [["parts", step?.parts], ["message.files", step?.message?.files]]) if (Array.isArray(list) && list.length === 0) empty.push(`todo.steps[${i}].${field}`); });
 		for (const part of ["report", "effects"]) if (isObject(request.todo[part]) && Object.keys(request.todo[part]).length === 0) empty.push(`todo.${part}`);
 	}
 	if (empty.length > 0) return empty.map((field) => `request.${field} is empty.`);

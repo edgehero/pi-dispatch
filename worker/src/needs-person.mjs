@@ -2,8 +2,8 @@
  * The operator's script for what waits for a person (issue #1326, `PI_ON_NEEDS_PERSON`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT`).
  *
  * `makeOnNeedsPerson` runs it, as the failure script is run (`runHookScript`, on-failure.mjs): one absolute path, an argv array, no
- * shell, no stdio, a deadline, and never a throw. Its arguments are `<id> <event> <cue> <host> [priority]`, each an id, a reviewed name
- * or a closed word (needs-person-events.mjs). Never a question's text, a title or a choice.
+ * shell, no stdio, a deadline, and never a throw. Its arguments are `<id> <event> <cue> <host> [priority [steps where]]`, each an id, a
+ * reviewed name, a count or a closed word (needs-person-events.mjs). Never a question's text, a title or a choice.
  *
  * `makeNeedsPerson` decides when. ONCE PER REQUEST: a request's token is its event, its id and its generation, claimed with one
  * `SET NX` in Valkey, so a park seen twice, a worker that starts again and two workers that see one fault run the script once. Where the
@@ -23,6 +23,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { needsPersonOf } from "./needs-person-events.mjs";
 import { runHookScript } from "./on-failure.mjs";
+import { REQUEST_DEFAULT_PRIORITY } from "./request-contract.mjs";
 import { WORK_KEPT_MS } from "./retention.mjs";
 
 export const NEEDS_TOLD_PREFIX = "needs:told:";
@@ -35,14 +36,17 @@ export const NEEDS_HELD_MAX_MS = 24 * 3_600_000;
 const HELD_READ_MAX = 500;
 const COMMAND_MS = 5_000;
 
-/** `fire({ jobId, event, cue, priority })` -> void. `publish` is the history's (`makeHookRunsPublisher`, `kind: "needs"`). */
+/** Arguments are read by their place, so a To do whose steps are counted says a priority too: `normal` where it has none. */
+const argvOf = (jobId, said, host) => [jobId, said.event, said.cue, host, ...(said.steps !== undefined ? [said.priority ?? REQUEST_DEFAULT_PRIORITY, String(said.steps), said.where] : said.priority === null ? [] : [said.priority])];
+
+/** `fire({ jobId, event, cue, priority, steps?, where? })` -> void. `publish` is the history's (`makeHookRunsPublisher`, `kind: "needs"`). */
 export function makeOnNeedsPerson({ command, timeoutMs = 10_000, spawnFn = spawn, realExecutablePath, hostEnv = process.env, host = "", log = () => {}, publish = () => {} }) {
 	return function fire(fields) {
 		const said = needsPersonOf(fields);
 		if (said === null) return;
 		const jobId = typeof fields.jobId === "string" ? fields.jobId : null;
 		runHookScript({
-			command, argv: [jobId, said.event, said.cue, host, ...(said.priority === null ? [] : [said.priority])], needed: 3, timeoutMs, spawnFn, hostEnv,
+			command, argv: argvOf(jobId, said, host), needed: 3, timeoutMs, spawnFn, hostEnv,
 			...(realExecutablePath ? { realExecutablePath } : {}),
 			done: (code, detail) => {
 				try { log("on_needs_person", { jobId, event: said.event, code, detail }); } catch { /* a sink that throws changes nothing */ }

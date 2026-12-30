@@ -4,8 +4,8 @@ import { loadPageData, pageQueryString, parsePageQuery } from "../src/console/pa
 import { CELL_DRAWN, ROADMAP_GOALS_WORDS, ROWS_DRAWN, roadRows, roadmapTipPanel } from "../src/console/panels/roadmap-goals.mjs";
 import { moveEffects } from "../src/console/goal-moves.mjs";
 import { TIPS_WEIGHED, roadmapTip } from "../src/console/roadmap-tip.mjs";
-import { GOALS, ID, SAMPLE, ago, dayOn, drawGoals, gh, goalDepsOf } from "./helpers/goals-goldens.mjs";
-import { FULL, FULL_SET, PLACED, PROPOSAL, extra, sampleOf } from "./helpers/roadmap-by-goal-goldens.mjs";
+import { GOALS, ID, MAIN, SAMPLE, ago, dayOn, drawGoals, gh, goalDepsOf } from "./helpers/goals-goldens.mjs";
+import { BROKE, FULL, FULL_SET, PLACED, PROPOSAL, UNTESTED, extra, sampleOf } from "./helpers/roadmap-by-goal-goldens.mjs";
 
 // Issue #1674 (REQ-GOALS), the WorkRoadmapCalm card: a project's Roadmap by goal. Which goal an item is for, and each goal's slack, are the worker's rules (`goals.test.mjs`); here is what
 // a row holds, who reads whose words, and which move pi suggests.
@@ -17,9 +17,9 @@ const panel = (html, id) => { const from = html.indexOf(`<section id="${id}"`); 
 const said = (html) => html.replace(/<title>[\s\S]*?<\/title>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").replace(/ ([.,])/g, "$1").trim();
 const draw = async (sample = {}, { query = "id=api", ...more } = {}) => (await drawGoals("project-roadmap", { query, sample: sampleOf(sample), ...more })).html;
 /** The rows as a reader sees them: the goal's words and the items of each lane, by number. */
-const rowsOf = (html) => panel(html, "p-wrc-road").split('<div class="rg-r">').slice(1).map((row) => ({
+const rowsOf = (html) => panel(html, "p-wrc-road").split(/<div class="rg-r(?: (?!rg-r--)[^"]*)?">/).slice(1).map((row) => ({
   name: /<b>([^<]*)<\/b>/.exec(row)[1], says: said(row.slice(0, row.indexOf('<div class="rg-c'))),
-  lanes: Object.fromEntries(LANES.map(([lane, words]) => { const at = row.indexOf(`<span class="rg-l">${words}</span>`); const cell = row.slice(at, row.indexOf("</ul>", at)); return [lane, [...cell.matchAll(/class="rg-i"[^>]*title="[^"#]*#(\d+)"/g)].map((m) => Number(m[1]))]; })),
+  lanes: Object.fromEntries(LANES.map(([lane, words]) => { const at = row.indexOf(`<span class="rg-l">${words}</span>`); const cell = row.slice(at, row.indexOf("</ul>", at)); return [lane, [...cell.matchAll(/class="rg-i[ "][^>]*title="[^"#]*#(\d+)"/g)].map((m) => Number(m[1]))]; })),
 }));
 const of = (html, name) => rowsOf(html).find((r) => r.name === name);
 
@@ -27,7 +27,7 @@ test("a row for each goal this project works on, the one that ends first on top,
   const rows = rowsOf(await draw());
   assert.deepEqual(rows.map((r) => r.name), ["Exports are stable", "No goal"], "the goals above it hold nothing of their own here, and web's are not api's");
   assert.deepEqual(rows.map((r) => r.lanes), [{ now: [131, 158], next: [163, 170], later: [] }, { now: [159], next: [], later: [97] }]);
-  assert.match(rows[0].says, /by \d+ [A-Z][a-z]{2}, 3 days of slack Helps Billing launch Customers help themselves/);
+  assert.match(rows[0].says, /^Exports are stable 3 days of slack Also helps Customers help themselves$/);
   const later = await draw({ goals: [...GOALS, extra(1, "Ends first", 3), extra(2, "No day yet", null), extra(3, "Ends last", 60)] });
   assert.deepEqual(rowsOf(later).map((r) => r.name), ["Ends first", "Exports are stable", "Ends last", "No day yet", "No goal"], "no day after every day");
   assert.match(of(later, "Ends first").says, /Nothing of it is in Now\./, "the first to end with nothing begun says so");
@@ -45,7 +45,7 @@ test("each item of the roadmap stands in one row and one lane, whatever its goal
     const html = await draw(sample, { query: "id=api&rows=all" });
     const placed = sample.placed ?? PLACED;
     for (const [lane, words] of LANES) {
-      const drawn = panel(html, "p-wrc-road").split(`<span class="rg-l">${words}</span>`).slice(1).flatMap((c) => [...c.slice(0, c.indexOf("</ul>")).matchAll(/class="rg-i"[^>]*title="[^"#]*#(\d+)"/g)].map((m) => Number(m[1])));
+      const drawn = panel(html, "p-wrc-road").split(`<span class="rg-l">${words}</span>`).slice(1).flatMap((c) => [...c.slice(0, c.indexOf("</ul>")).matchAll(/class="rg-i[ "][^>]*title="[^"#]*#(\d+)"/g)].map((m) => Number(m[1])));
       assert.deepEqual(drawn.sort(), [...placed[lane]].sort(), `${name}: ${lane}`);
     }
   }
@@ -55,9 +55,55 @@ test("a goal of another project says which, and what was for a goal that is over
   const html = await draw({ placed: FULL, set: FULL_SET }, { query: "id=api&rows=all" });
   assert.deepEqual(of(html, "Customers find the answer").lanes, { now: [], next: [], later: [98] });
   assert.match(panel(html, "p-wrc-road"), /<b>Customers find the answer<\/b><\/a><span class="wf-ptag">docs<\/span>/);
-  assert.match(html, /<span>api#97<small>was for Checkout works, which is reached<\/small><\/span>/);
+  assert.deepEqual(of(html, "Checkout works").lanes, { now: [], next: [], later: [97] }, "completed, and what it got since stands in its row");
+  const word = { at: ago(2), by: "sam", role: "person" };
+  const called = await draw({ placed: FULL, set: FULL_SET, goals: GOALS.map((g) => (g.id === ID.checkout ? { ...g, reached: word } : g)), kept: { ...SAMPLE.kept, [ID.checkout]: { ...SAMPLE.kept[ID.checkout], steps: { completed: word, from: null, tested: null, proven: null } } } }, { query: "id=api&rows=all" });
+  assert.deepEqual(of(called, "Checkout works").lanes, { now: [], next: [], later: [] }, "a person called it completed: what it had in Later is not needed for it");
+  assert.match(called, /<span>api#97<small>for Checkout works, which is completed<\/small><\/span>/);
+  const gone = await draw({ placed: FULL, set: FULL_SET, goals: GOALS.map((g) => (g.id === ID.checkout ? { ...g, helps: [] } : g)), parts: { ...SAMPLE.parts, "web/checkout": { state: "proven", since: ago(20), works: ago(30), passed: ago(1) } }, kept: { ...SAMPLE.kept, [ID.checkout]: { ...SAMPLE.kept[ID.checkout], state: "proven", steps: { completed: { at: ago(30) }, from: ago(30), tested: ago(28), proven: { at: ago(23) } } } } });
+  assert.equal(of(gone, "Checkout works"), undefined, "proven, and it helps nothing: it has left the roadmap");
+  assert.match(gone, /<span>api#97<small>for Checkout works, which is proven<\/small><\/span>/);
+  assert.match(said(panel(gone, "p-wrc-road")), /1 proven goal$/);
   assert.match(await draw({ placed: FULL, set: { ...FULL_SET, [R(97)]: { goal: ID.old, by: "sam", role: "person", at: ago(20) } } }), /was for The old importer is gone, which ended/);
-  assert.match(await draw({ placed: FULL, set: FULL_SET }, { role: "viewer" }), /was for a goal, which is reached/);
+  assert.match(await draw({ placed: FULL, set: FULL_SET }, { role: "viewer" }), /api#97/);
+});
+
+test("a part that broke, and seven days without a test, stand over the rows with what to do; a viewer reads neither a name nor a button", async () => {
+  const broke = said(panel(await draw(BROKE), "p-wrc-road"));
+  assert.match(broke, /Rate limits broke on 7 Oct Exports are stable is open again, and its days start again Open the part/);
+  const never = said(panel(await draw({ parts: BROKE.parts }), "p-wrc-road"));
+  assert.match(never, /Rate limits broke on 7 Oct Exports are stable waits for it/, "one that was never completed is not open again");
+  const waits = await draw(UNTESTED, { told: { main: MAIN.works } });
+  assert.match(said(panel(waits, "p-wrc-road")), /7 days, and no test passed Checkout works waits for a test of main\. Nothing else is missing Test main now/);
+  assert.match(panel(waits, "p-wrc-road"), /data-action="main-check[^"]*"|data-action="main-[^"]*"/);
+  for (const [sample, more] of [[BROKE, {}], [UNTESTED, { told: { main: MAIN.works } }]]) {
+    const viewer = panel(await draw(sample, { ...more, role: "viewer" }), "p-wrc-road");
+    assert.doesNotMatch(viewer, /Exports are stable|Checkout works|data-action="main-/);
+  }
+  assert.doesNotMatch(said(panel(await draw(), "p-wrc-road")), /broke on|no test passed/);
+});
+
+test("a proven goal stays on the Roadmap while one of the goals it helps is open", async () => {
+  const proven = { completed: { at: ago(30) }, from: ago(30), tested: ago(28), proven: { at: ago(23) } };
+  const sample = (helps) => ({ placed: FULL, set: FULL_SET, goals: GOALS.map((g) => (g.id === ID.checkout ? { ...g, helps } : g)), parts: { ...SAMPLE.parts, "web/checkout": { state: "proven", since: ago(20), works: ago(30), passed: ago(1) } }, kept: { ...SAMPLE.kept, [ID.checkout]: { ...SAMPLE.kept[ID.checkout], state: "proven", steps: proven } } });
+  const signin = ID.signin;
+  assert.ok(of(await draw(sample([signin, ID.launch])), "Checkout works"), "sign-in is proven, the launch is open");
+  assert.equal(of(await draw(sample([])), "Checkout works"), undefined);
+  // The sign-in has left too: the launch alone keeps it, wherever that stands among the ones it helps.
+  const left = (helps) => { const s = sample(helps); return { ...s, goals: s.goals.map((g) => (g.id === signin ? { ...g, helps: [] } : g)) }; };
+  assert.equal(of(await draw(left([signin])), "Checkout works"), undefined);
+  for (const helps of [[signin, ID.launch], [ID.launch, signin]]) assert.ok(of(await draw(left(helps)), "Checkout works"), "one of the two is open");
+});
+
+test("a goal that is pointed at keeps all that it helps and all that helps it, however many levels away", async () => {
+  const road = panel((await drawGoals("project-roadmap", { query: "id=billing", sample: { set: { ...SAMPLE.set, [gh("billing", 270)]: { goal: ID.launch, by: "sam", role: "person", at: ago(3) } } } })).html, "p-wrc-road");
+  const names = ["Billing launch", "Invoices are right", "Every invoice has its VAT"];
+  const number = (name) => Number(new RegExp(`<a class="gof-o(\\d+)"[^>]*>(?:(?!</a>)[\\s\\S])*<b>${name}</b>`).exec(road)?.[1]);
+  const kept = (name) => [...road.matchAll(/<div class="rg-(?:r|h1) (gof-u[^"]*)">((?:(?!<div class="rg-[rh])[\s\S])*)/g)].filter((m) => m[2].includes(`<b>${name}</b>`)).map((m) => m[1]);
+  for (const on of names) for (const row of names) {
+    assert.ok(Number.isInteger(number(on)) && kept(row).length > 0, `${on} and ${row} are drawn`);
+    for (const cls of kept(row)) assert.ok(cls.split(" ").includes(`gof-k${number(on)}`), `${row} stays while ${on} is pointed at`);
+  }
 });
 
 test("where no task here has a goal yet, one goal has all of Now and Next in its row and says why; with several they stand in the last row", async () => {
@@ -89,13 +135,13 @@ test("many goals and many items: the first of each, and the rest behind a link t
   const goals = [...GOALS, ...Array.from({ length: 9 }, (_, i) => extra(i, `Another goal ${i + 1}`, 40 + i))];
   const first = await draw({ placed: FULL, set: FULL_SET, goals });
   assert.equal(rowsOf(first).length, ROWS_DRAWN + 1);
-  assert.match(panel(first, "p-wrc-road"), /href="\/projects\/api\/roadmap\?rows=all#p-wrc-road">3 more goals</);
+  assert.match(panel(first, "p-wrc-road"), /href="\/projects\/api\/roadmap\?rows=all#p-wrc-road">4 more goals</, "Checkout works too: it is completed, and has a task here");
   assert.equal(of(first, "Exports are stable").lanes.next.length, CELL_DRAWN);
   assert.match(panel(first, "p-wrc-road"), />and 1 more</);
   // A project whose Roadmap opens on the timeline: the link keeps the lanes that this address asked for.
   assert.match(panel(await draw({ placed: FULL, set: FULL_SET, goals, read: { view: "timeline" } }, { query: "id=api&view=lanes" }), "p-wrc-road"), /href="\/projects\/api\/roadmap\?(?:view=lanes&amp;rows=all|rows=all&amp;view=lanes)#p-wrc-road"/);
   const all = await draw({ placed: FULL, set: FULL_SET, goals }, { query: "id=api&rows=all" });
-  assert.equal(rowsOf(all).length, ROWS_DRAWN + 3 + 1);
+  assert.equal(rowsOf(all).length, ROWS_DRAWN + 4 + 1);
   assert.equal(of(all, "Exports are stable").lanes.next.length, 7);
   assert.doesNotMatch(panel(all, "p-wrc-road"), /more goals?<|>and \d+ more</);
   // The last goal by day holds an item, so it is drawn before one that holds none, still in its place by day.
@@ -111,7 +157,7 @@ test("many goals and many items: the first of each, and the rest behind a link t
 
 test("an operator who may change it gives an item a goal of the page from its Move menu, and drops one on another row; nobody else is offered either", async () => {
   const road = panel(await draw(), "p-wrc-road");
-  assert.match(road, /<div class="rg rm-lanes" data-roadmap-board="api">/);
+  assert.match(road, /<div class="rg rm-lanes gof" data-roadmap-board="api">/);
   const item = (n) => { const at = road.indexOf(`<li class="rm-item" data-ref="${R(n)}"`); return road.slice(at, road.indexOf("</li>", at)); };
   const form = (n) => /<form class="act" data-action="goal-place"[\s\S]*?<\/form>/.exec(item(n))[0];
   assert.match(form(159), new RegExp(`name="ref" value="${R(159)}"[\\s\\S]*name="lane" value="now"[\\s\\S]*<select [^>]*name="goal"><option value="${ID.exports}" selected>Exports are stable</option></select>`));
@@ -137,7 +183,7 @@ test("a pull request that closes an open issue stands in that issue's row, and i
 test("a viewer reads the rows by day and slack and the items by reference: no goal's name, no title and nothing the flow wrote", async () => {
   const html = await draw({ placed: FULL, set: FULL_SET }, { role: "viewer", query: "id=api&rows=all" });
   for (const words of [...GOALS.map((g) => g.name), "Export limit", "Rate limit docs page", "It ends the goal's path."]) assert.ok(!html.includes(words), words);
-  assert.match(said(panel(html, "p-wrc-road")), /A goal by \d+ [A-Z][a-z]{2},/);
+  assert.match(said(panel(html, "p-wrc-road")), /A goal (?:\d+ days of slack|slack not known) .*Completed by \d+ [A-Z][a-z]{2}/);
   assert.equal(panel(html, "p-wrc-tip").replace(/<section[^>]*>/, ""), "", "what pi suggests is an operator's to decide");
 });
 

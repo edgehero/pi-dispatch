@@ -155,6 +155,26 @@ test("a viewer, an agent and the state document read counts, days and closed wor
   for (const secret of SECRETS) assert.ok(!home("viewer").includes(secret), secret);
 });
 
+test("issue #1743: a reminder at a time of a day stands on the reader's own clock on every page and for every role, while it waits and once it came", async () => {
+  const at = until + 19 * 3_600_000;
+  // What the browser writes anew is a <time>: beside those no page may say a zone, or show one as text.
+  const beside = (html, where) => { const rest = html.replace(/<time [^>]*>[^<]*<\/time>/g, "").replace(/ title="[^"]*"/g, ""); assert.ok(!/UTC|&lt;time/.test(rest), `${where}: ${/.{0,120}(?:UTC|&lt;time).{0,40}/.exec(rest)?.[0]}`); return html; };
+  const asked = { id: QID, generation: 2, role: "ask", mode: "fresh", cue: "action" };
+  const run = { v: 1, jobId: "gh-ups1", kind: "github", target: "acme/ops#16", project: "ops", outcome: "completed", reason: "awaiting-input", startedAt: new Date(TASKS_NOW - 40 * MIN).toISOString(), endedAt: new Date(TASKS_NOW - 30 * MIN).toISOString(), question: asked };
+  for (const kind of ["remind", "ordered"]) for (const moved of [undefined, { by: "rob-token", at: TASKS_NOW - MIN }]) for (const now of [TASKS_NOW, at]) {
+    const r = record({ hold: { ...HOLD, kind, until: at, ...(moved ? { moved } : {}) } });
+    const s = await tasksSnapshot({ parked: [rowOf(r)], now });
+    for (const role of ["operator", "viewer", "agent"]) {
+      const where = `${kind}, ${role}, ${now === at ? "come" : "waits"}`;
+      beside(await drawTask(OPS16, { snapshot: s, role, now, fleet: fleetWith(r) }), `${where}: task`);
+      beside(await drawNeeds({ snapshot: s, role, now, fleet: fleetWith(r)(s) }), `${where}: Needs you`);
+      beside(await drawTasks({ snapshot: s, role, now, fleet: fleetWith(r)(s) }), `${where}: Tasks`);
+      const drawn = beside(String(runQuestion({ page: "run", role, readOnly: false, query: { id: "gh-ups1" }, env: {}, now, pages: PAGES, data: { now, snapshot: s, run: { record: run }, question: { question: questionViewOf(publicQuestion(r)), todo: questionTodoOf(r), text: r.text } } })), `${where}: its run`);
+      if (now !== at) assert.ok(drawn.includes(new Date(at).toISOString()), `${where}: its run says when`);
+    }
+  }
+});
+
 test("the run that asked: its page draws the To do once, says what was reported to an operator alone, and its next step names no reply", () => {
   const asked = { id: QID, generation: 2, role: "ask", mode: "resume", cue: "action" };
   const run = { v: 1, jobId: "gh-ups1", kind: "github", target: "acme/ops#16", project: "ops", outcome: "completed", reason: "awaiting-input", startedAt: new Date(TASKS_NOW - 40 * MIN).toISOString(), endedAt: new Date(TASKS_NOW - 30 * MIN).toISOString(), question: asked };
