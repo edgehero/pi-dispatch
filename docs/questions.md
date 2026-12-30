@@ -330,7 +330,7 @@ Since issue #1704 a detail of either tool's request may hold a table in place of
 |---|---|
 | `columns` | 1 to 6 names, each one line of at most 40 characters |
 | `rows` | 1 to 20, each with as many cells as there are columns |
-| A cell | A text of at most 80 characters, which may be empty; a whole number; `{ "item": "github:owner/name#12" }`; `{ "job": "<run id>" }`; `{ "time": "2026-12-30T08:10:00Z" }`; or `{ "status": "ok", "text": "passed" }`, the status one of `ok`, `attention`, `failed` or `idle` |
+| A cell | A text of at most 80 characters, which may be empty; a whole number; `{ "item": "github:owner/name#12" }`; `{ "job": "<run id>" }`; `{ "time": "2026-12-30T08:10:00Z" }`; or `{ "status": "ok", "text": "passed" }`, the status one of `ok`, `attention`, `failed` or `idle`, drawn as a mark with the text and without a colour |
 | All together | 4 tables a request, with 6,000 characters in them |
 
 Every cell is text: nothing in it is run or fetched. An item is a link where the request is about its repository or one of your projects has it. A run is a link where this console knows it. A table wider

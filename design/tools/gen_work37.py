@@ -31,9 +31,10 @@ def week_pic():
             '<p class="sl-k"><span><i class="rwk-k1"></i>runs</span><span><i class="rwk-k2"></i>without its models</span><span><i class="rwk-k3"></i>paused</span><span><i class="rwk-k4"></i>asks you</span><span><i class="rwk-k6"></i>asked, and answered</span><span><i class="rwk-k5"></i>crashed</span></p>')
 
 
-# The widest table a request may hold (#1704): six columns, in a frame of its own that scrolls.
-SIX = ('<div class="rqt-w" role="region" aria-label="The last export issues" tabindex="0"><table class="rqt"><thead><tr>' + "".join(f'<th scope="col">{h}</th>' for h in ("Issue", "Label", "It went to", "Fixed in", "Waited", "Came back")) + "</tr></thead><tbody>" +
-       "".join(f'<tr><td><a class="link" href="#">{i}</a></td>' + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for i, *r in [("web#531", "bug", "web", "api", "4h", "no"), ("web#524", "bug", "api", "api", "2h", "no"), ("web#519", "feature", "web", "web", "1 day", "once")]) + "</tbody></table></div>")
+# The widest table a request may hold (#1704): six columns, in a frame of its own that scrolls. A state is its mark and its word.
+now_ = lambda i, w: f'<span class="badge">{ic(i)}{w}</span>'
+SIX = ('<div class="rqt-w" role="region" aria-label="The last export issues" tabindex="0"><table class="rqt"><thead><tr>' + "".join(f'<th scope="col">{h}</th>' for h in ("Issue", "Label", "It went to", "Fixed in", "Waited", "Now")) + "</tr></thead><tbody>" +
+       "".join(f'<tr><td><a class="link" href="#">{i}</a></td>' + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for i, *r in [("web#531", "bug", "web", "api", "4h", now_("done", "fixed")), ("web#524", "bug", "api", "api", "2h", now_("done", "fixed")), ("web#519", "feature", "web", "web", "1 day", now_("rerun", "came back"))]) + "</tbody></table></div>")
 
 
 # ---------------------------------------------------------------- Overview
@@ -65,7 +66,7 @@ def resident_calm():
         state_tile(None, "It asks for an approval", "Approve is the filled button, with what it costs. Decline says what it leaves you with.", ""),
         state_tile(None, "A picture that is not there", "It says why in the picture's place, and your answer works as always.", "",
                    f'<figure class="rq-f"><figcaption>acme-labeler&#39;s settings, with acme/web not chosen</figcaption><p class="ny__s">{ic("attention", "ic ic--sm")}The file was not there when triage asked.</p></figure>'),
-        state_tile(None, "A table of six columns", "It scrolls sideways by itself, on a phone too.", "", SIX),
+        state_tile(None, "A table of six columns", "It scrolls sideways by itself, on a phone too. A state is a mark and a word, without a colour.", "", SIX),
         state_tile(None, "You report a To do", "Done asks for the number, the day, a note, and a photo where triage asks for one (#1653).", btn("Add a photo", "", "plus")),
         state_tile(None, "It asked about an issue", "The request stands on that task too. One record: an answer anywhere settles it everywhere.", ""),
         state_tile(None, "Its first week", "A day before it began has no line.", ""),

@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "4f6ce9e903cdc2372e71b671709e2a3e8053fe2d4a8ee1326dce8898f7ca4c49";
+export const PULSE_CSS_SHA256 = "7d35a0f5ef95c17f176bae7e1252cd84429dcab67c2ba091ae9a0c6105871741";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3658,6 +3658,8 @@ button.op.op--on { background: var(--parked-tint); }
 .rqt { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
 .rqt th { padding: 0 12px 6px 0; color: var(--ink-muted); font-size: 13px; font-weight: 500; text-align: left; overflow-wrap: normal; }  /* a heading is our own word, so its column is as wide as it */
 .rqt td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.rqt .badge { height: 20px; padding: 0; background: none; color: var(--ink); font-size: inherit; font-weight: inherit; }  /* a state has its mark and its word: a table has no colour but the marks of its projects */
+.rqt .badge .ic { color: var(--ink-muted); }
 .rqt-w .rqt th, .rqt-w .rqt td { min-width: 80px; overflow-wrap: break-word; }  /* a word stays whole: three columns fit a phone, and six scroll */
 @media (max-width: 760px) {
   .mln { grid-auto-flow: row; }
