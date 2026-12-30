@@ -100,9 +100,10 @@ test("every form a machine's pages and those that change the fleet draw is sent 
   // The acts these pages are for are all among what was sent, so a page that drew none of them did not pass for one that works.
   const actions = new Set([...sent.keys()].map((what) => what.split(" ")[0]));
   assert.deepEqual([...actions].sort(), [
-    "cancel-active", "cancel-held", "cancel-queued", "console-restart", "egress-start", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-end", "fleet-upgrade-go-on", "fleet-upgrade-rerun", "fleet-upgrade-start", "fleet-upgrade-stop", "host-disk-clean", "host-doctor", "host-env-set", "host-image-adopt", "host-image-list", "host-image-pull", "host-jobs-move", "host-leftover-remove", "host-log-read",
-    "host-metrics-timer", "host-proxy-reload", "host-proxy-rules", "host-rename", "host-restart", "host-retire", "host-retire-gone", "host-setting-set", "host-upgrade", "host-venue-check", "queue-pause", "queue-resume", "receiver-restart", "sandbox-host-set",
-    "sandbox-pin", "start-elsewhere", "start-now", "triggers-copy", "valkey-listen",
+    "cancel-active", "cancel-held", "cancel-queued", "console-restart", "egress-start", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-end", "fleet-upgrade-go-on", "fleet-upgrade-rerun", "fleet-upgrade-start", "fleet-upgrade-stop",
+    "host-auth-add", "host-disk-clean", "host-doctor", "host-env-set", "host-image-adopt", "host-image-list", "host-image-pull", "host-jobs-move", "host-join-drop", "host-join-line", "host-key-send", "host-leftover-remove",
+    "host-log-read", "host-metrics-timer", "host-own-password", "host-proxy-reload", "host-proxy-rules", "host-rename", "host-restart", "host-retire", "host-retire-gone", "host-setting-set", "host-upgrade", "host-venue-check",
+    "queue-pause", "queue-resume", "receiver-restart", "sandbox-host-set", "sandbox-pin", "start-elsewhere", "start-now", "triggers-copy", "valkey-listen",
   ]);
 }));
 

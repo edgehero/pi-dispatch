@@ -498,6 +498,8 @@ test("an old roadmap panel's anchor is swapped by the page's script for what too
 const OLD_FLEET_ANCHORS = Object.freeze({
   "/fleet": { "p-fleetbar": "/fleet/jobs#p-wjc-pause", "p-queues": "/fleet/jobs#p-wjc-qall", "p-active": "/fleet/jobs#p-wjc-active", "p-held": "/fleet/jobs#p-wjc-hall", "p-failed": "/fleet/jobs#p-wjc-fall", "p-delayed": "/fleet/jobs#p-wjc-hall", "p-schedules": "/fleet/jobs#p-wjc-schedall", "p-hosts": "/fleet#p-wfc-machines", "p-doctor": "/fleet#p-wfc-machines", "p-venues": "/fleet/venues#p-wvc-all" },
   "/fleet/venue?name=podman": { "p-venue": "/fleet/venues?name=podman#p-wvc-all", "p-venue-serves": "/fleet/venues?name=podman#p-wvc-serves", "p-venue-hosts": "/fleet/venues?name=podman#p-wvc-gw", "p-venue-props": "/fleet/venues?name=podman#p-wvc-one", "p-venue-fix": "/fleet/venues?name=podman#p-wvc-one", "p-venue-compare": "/fleet/venues?name=podman#p-wvc-compare" },
+  // Issue #1762: Add a machine is one line, and the four steps it had are behind Do it by hand.
+  "/fleet/add": { "p-wha-valkey": "/fleet/add?by=hand#p-whac-s1", "p-wha-install": "/fleet/add?by=hand#p-whac-s2", "p-wha-wait": "/fleet/add?by=hand#p-whac-s3", "p-wha-checks": "/fleet/add?by=hand#p-whac-s4" },
   // A machine's page, whose buttons stand in its Settings now: another address, with the machine's name kept.
   "/fleet/host?name=build3": { "p-hoststate": "/fleet/host?name=build3#p-whc-look", "p-hostjobs": "/fleet/host?name=build3#p-whc-list", "p-hostsandboxes": "/fleet/host?name=build3#p-whc-kept", "p-hostbudget": "/fleet/host?name=build3#p-whc-room", "p-hostcap": "/fleet/host?name=build3#p-whc-week", "p-hostrow": "/fleet/host?name=build3#p-whc-labels", "p-hostdoctor": "/fleet/host?name=build3#p-whc-doctor", "p-hostops": "/fleet/host/settings?name=build3#p-whsc-run",
     // Issue #1715: and the panels that page had until it was drawn calm.
@@ -511,12 +513,12 @@ const OLD_FLEET_ANCHORS = Object.freeze({
 test("every anchor of the old Fleet and venue pages opens what took its part, on its own page or another (#1361)", async () => {
   const { CONSOLE_SCRIPT } = await import("../src/console/script.mjs");
   const { runConsoleScript } = await import("./helpers/script-dom.mjs");
-  const drawn = Object.fromEntries([["fleet", "/fleet"], ["jobs", "/fleet/jobs"], ["venues", "/fleet/venues"], ["host", "/fleet/host"], ["host-settings", "/fleet/host/settings"], ["host-disk", "/fleet/host/disk"], ["host-retire", "/fleet/host/retire"], ["upgrade", "/fleet/upgrade"]].map(([shot, at]) => [at, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
+  const drawn = Object.fromEntries([["fleet", "/fleet"], ["jobs", "/fleet/jobs"], ["venues", "/fleet/venues"], ["host", "/fleet/host"], ["host-settings", "/fleet/host/settings"], ["host-disk", "/fleet/host/disk"], ["host-retire", "/fleet/host/retire"], ["upgrade", "/fleet/upgrade"], ["panels/host-add-hand", "/fleet/add"]].map(([shot, at]) => [at, readFileSync(new URL(`./fixtures/console/${shot}.operator.html`, import.meta.url), "utf8")]));
   // Automations' own by the walk of #1711 below, Models' with its two pages (`console-models.test.mjs`), the Assistant's, Settings', Setup's and Home's by the walk over release 5.8.1 below.
   const anchorsOfFleet = Object.fromEntries(Object.entries(OLD_PAGE_ANCHORS).filter(([at]) => !at.startsWith("/spend") && at !== "/chat" && at !== "/" && at !== "/setup" && !at.startsWith("/settings") && !at.startsWith("/automation")));
   assert.deepEqual(anchorsOfFleet, Object.fromEntries(Object.entries(OLD_FLEET_ANCHORS).map(([from, anchors]) => {
     const at = new URL(landOf(from).at, "http://x").pathname;
-    return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at ? url.hash : to.replace(/\?name=build3#/, "?#")]; }))];
+    return [at, Object.fromEntries(Object.entries(anchors).map(([id, to]) => { const url = new URL(to, "http://x"); return [id, url.pathname === at && url.search === new URL(landOf(from).at, "http://x").search ? url.hash : to.replace(/\?name=build3#/, "?#").replace("?by=hand#", "?by=hand&#")]; }))];
   })));
   for (const [from, anchors] of Object.entries(OLD_FLEET_ANCHORS)) {
     const at = landOf(from).at;

@@ -28,6 +28,8 @@ ended* and *It waits for the plan's limit*, each saying what to do.
 - **What it may use.** The tools the console offers it, and pi's reads (`read`, `grep`, `glob`, `ls`) of the docs and
   skills it was given. Never a write, an edit or a shell: its files are an emulated shell over an in-memory folder,
   with no network and no file of the host.
+- **What only you do.** It cannot make a line that lets a machine in, take a machine off or send one a key. Those buttons are
+  yours, on [Add a machine](console.md#add-a-machine).
 - **What it never holds.** No console token, no forge token and no key a job uses. Its worker holds its console token
   and makes every console call for it, so what each tool may do is decided by the console's own marks.
 - **How it talks to its worker.** Over its container's own stdin and stderr, the way a job's steering and live

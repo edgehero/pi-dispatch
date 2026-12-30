@@ -3373,6 +3373,8 @@ adversarial passes did.
   refused. A decision that accepts the residual instead says so here and in `REQ-CONSOLE-SECURITY`.
 - **Traces**: `DES-BROWSER-MANAGED-DEPLOYMENT`, `INT-HOST-REQUESTS`, `INT-HOST-SEAL-KEY`, `INT-CONSOLE-SETUP-HOST`,
   `INT-HOST-REGISTRY-CONTRACT`, `REQ-CONSOLE-SECURITY`, `DES-HOST-REGISTRY`, `OQ-008`.
+- **AMENDED 2026-12-30 (#1762)**, still OPEN: a machine can have a password of its own (`INT-VALKEY-MACHINES`). It narrows who is a writer of Valkey, since one machine can be taken off
+  without the others. It does not narrow what a writer can do: such a machine still writes every key, so it can ask any host for any operation and publish another's seal key, as with the shared password.
 
 ## OQ-064: What only a live Google AI Ultra account shows
 
@@ -3697,3 +3699,4 @@ adversarial passes did.
 | 2026-12-29 (#1756, signing in again before it ends) | NEW **`OQ-065`**, what only a live sign-in at Claude and ChatGPT shows. **`OQ-064` AMENDED**, words only: a mark of the account is kept, not its subject. |
 | 2026-12-30 (#1320, try an agent) | **NEW `OQ-066`**, OPEN: whether an agent's sign-in can be kept from what it runs. **`OQ-063` AMENDED**: what a writer of Valkey gets from `agent-try`. |
 | 2026-12-30 (#1778, how full Antigravity is) | **`OQ-066` AMENDED**, still OPEN: what `agy usage --json` answers on a signed-in account is not recorded, so no number is shown. |
+| 2026-12-30 (#1762, a machine with one line) | **`OQ-063` AMENDED**, still OPEN: a password for each machine narrows who can write, not what a writer can do. |

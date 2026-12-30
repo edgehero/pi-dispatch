@@ -258,12 +258,12 @@ test("Upgrade, Retire and Add a machine say of the fleet what was read, and no m
 
   const same = { version: "5.9.0", tz: "UTC", credProviders: ["anthropic"] };
   const added = (rows, more) => drawFleetPage("host-add", { name: "build3", consoleVersion: "5.9.0", elsewhere: [], snap: at([["build3", same], ...rows], more), changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) } });
-  const whole = await added([["mini1", same]]); assert.match(card(whole, "p-wha-checks").text, /the same/); assert.doesNotMatch(card(whole, "p-wha-checks").text, /where it was read|not every machine was read/);
-  const cut = await added([["mini1", same]], part); assert.match(card(cut, "p-wha-checks").text, /the same where it was read.*not every machine was read/);
-  const alone = card(await added([]), "p-wha-checks").text, unknown = card(await added([], part), "p-wha-checks").text;
+  const whole = await added([["mini1", same]]); assert.match(card(whole, "p-whac-s4").text, /the same/); assert.doesNotMatch(card(whole, "p-whac-s4").text, /where it was read|not every machine was read/);
+  const cut = await added([["mini1", same]], part); assert.match(card(cut, "p-whac-s4").text, /the same where it was read.*not every machine was read/);
+  const alone = card(await added([]), "p-whac-s4").text, unknown = card(await added([], part), "p-whac-s4").text;
   assert.match(alone, /no other machine/); assert.match(unknown, /the others were not read/);
   // A read in part that names the new machine alone read every other one there is.
-  const itself = (name) => added([], { queue: { ...part.queue, unreadHosts: [{ name }] } }); assert.match(card(await itself("build3"), "p-wha-checks").text, /no other machine/); assert.match(card(await itself("mini1"), "p-wha-checks").text, /the others were not read/); assert.doesNotMatch(unknown, /no other machine/);
+  const itself = (name) => added([], { queue: { ...part.queue, unreadHosts: [{ name }] } }); assert.match(card(await itself("build3"), "p-whac-s4").text, /no other machine/); assert.match(card(await itself("mini1"), "p-whac-s4").text, /the others were not read/); assert.doesNotMatch(unknown, /no other machine/);
 });
 
 test("three missed heartbeats: who takes the shared jobs and what waits for this machine alone is said, and at a beat less nothing is", async () => {

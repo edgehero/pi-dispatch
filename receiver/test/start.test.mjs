@@ -1130,3 +1130,16 @@ test("issue #1136: a PI_LOG_RETENTION_DAYS the worker would refuse keeps the fee
 	assert.doesNotMatch(text, /thirty/);
 	for (const c of closers) c.close?.();
 });
+
+test("#1762: the receiver hands its log to the look at Valkey, so a machine's own password that is not back yet is waited for", async () => {
+	const lines = [];
+	await assert.rejects(startReceiverReal(baseEnv(), { write: (line) => lines.push(JSON.parse(line)), closers: [], judgeValkey: async (_url, opts) => { opts.log("valkey_own_password_refused", { user: "machine-0a1b2c3d" }); throw new Error("enough"); }, makeAuth: okAuth }), /enough/);
+	assert.ok(lines.some((l) => l.event === "valkey_own_password_refused" && l.user === "machine-0a1b2c3d"));
+});
+
+test("#1762: a machine's own password that Valkey does not know yet is asked again, by the receiver's own look and not only by one a test gives it", { skip: process.env.VALKEY_TEST_URL ? false : "no VALKEY_TEST_URL" }, async () => {
+	const lines = [], at = new URL(process.env.VALKEY_TEST_URL), enough = new Error("enough");
+	const env = { VALKEY_URL: `redis://machine-0a1b2c3d@${at.host}`, VALKEY_PASSWORD: "nobody-has-this" };
+	await assert.rejects(startReceiverReal(baseEnv(env), { write: (line) => lines.push(JSON.parse(line)), closers: [], sleep: async () => { throw enough; }, makeAuth: okAuth }), (e) => e === enough);
+	assert.ok(lines.some((l) => l.event === "valkey_own_password_refused"), JSON.stringify(lines));
+});

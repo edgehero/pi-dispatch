@@ -535,6 +535,8 @@ export function makeFleetUpgradeService({ redis, fleet, hostRequests, readRows, 
       if (rows === null) return null;
       return Promise.all(rows.map(async (h) => ({
         name: h.name, version: h.version, backends: h.backends ?? null,
+        // Whose password it uses for Valkey and since when, for who is shut out by a release that knows no such list (#1762, `own-passwords.mjs`).
+        valkeyUser: h.valkeyUser ?? null, startedAt: h.startedAt ?? null,
         reads: Object.fromEntries(Object.entries(STORE_FIELDS).flatMap(([store_, field]) => (/^\d{1,6}$/.test(String(h[field] ?? "")) ? [[store_, Number(h[field])]] : []))),
         failing: ((await doctor(h.name))?.failing ?? []).map((f) => f.key),
         // Its running jobs, for the sandboxes among them that wait: its restart closes those, and every preview of one says so.

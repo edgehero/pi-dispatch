@@ -181,7 +181,7 @@ test("Valkey's address: only on its own machine, by a console that may set it up
   const closed = await card("p-whsc-f10", { machine: { self: "build3", finished: "closed" } });
   assert.match(closed.text, /Valkey listens on 127\.0\.0\.1 alone\. The change did not finish, so it was closed again: Valkey did not come back on the address\./);
   assert.match(closed.text, /Now127\.0\.0\.1 alone/);
-  assert.match((await card("p-whsc-f10", { machine: { self: "build3", finished: "unguarded" } })).text, /the password in \.env is no good password/);
+  assert.match((await card("p-whsc-f10", { machine: { self: "build3", finished: "unguarded" } })).text, /the password in \.env is no good\. Run pi-dispatch up here/);
   assert.match((await card("p-whsc-f10")).text, /Now127\.0\.0\.1 and 10\.0\.0\.5/);
   // The password never leaves the reader.
   const reads = makeMachineReads({ self: () => "build3", readEnv: () => ({ env: { VALKEY_URL: "redis://:CANARY@127.0.0.1:6379" }, unread: [] }), hostSetup: () => true });

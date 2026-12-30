@@ -220,6 +220,36 @@ nothing. The refusal is conditional on the forge's own token being set, because 
 when it is not, so `GITLAB_AUTH_SOURCE=app` with no `GITLAB_TOKEN` is the one case where the variable really
 is ignored.
 
+### A password for each machine
+
+A machine that joins with the line of [Add a machine](multi-host.md#add-a-machine) gets a password of its own for Valkey, 32 random bytes that only its own `.env` holds. Valkey knows it as
+a user, `machine-` and eight characters, which stands in that machine's `VALKEY_URL`. Valkey's machine keeps a hash of each in `valkey-machines.json`
+([backup](backup.md)), since Valkey forgets its users when it restarts.
+
+- **Taking one machine off ends one password.** A new one on all the others is not needed.
+- **It opens the whole queue**, as the shared one does: read every job, start jobs that cost money. What it cannot do is add or remove users, change Valkey's settings, stop or
+  pause it, cut another machine's connection, or empty it at once or copy it whole. So a machine you take off cannot let itself in again.
+- **Nothing on the way is encrypted**, unless your Valkey is at a `rediss://` or `valkeys://` address. Whoever records the network while a machine joins gets the password as it is used, and could try to
+  guess the code of the line: that is 40 bits behind a slow function (scrypt, 128 MB for each guess). Use a network you trust, or a VPN.
+
+### End the shared password
+
+Do this once every other machine has a password of its own; the [Settings](console.md#a-machines-settings) of the machine that has Valkey say when. The shared one then opens the queue for
+this machine alone, and copies of it on the others still do too, so give it a new value. On that machine, in the deployment folder:
+
+1. Write a new `VALKEY_PASSWORD` in `.env`, for example what `openssl rand -hex 32` prints.
+2. Remove the container and start it again. The queue is in the volume and stays:
+
+```bash
+docker stop pi-dispatch-valkey && docker rm pi-dispatch-valkey
+npx pi-dispatch up
+```
+
+3. Restart the worker, the receiver and the console there.
+
+The other machines lose Valkey for that moment and come back by themselves once this machine's worker or console runs. One that starts before that waits, and its log says `valkey_own_password_refused`. A Valkey that compose or systemd runs starts again with the new
+value in its own way ([service.md](service.md)).
+
 ## The rule that governs all of it
 
 **Your manager's credential is a host credential, and it never goes into a job container.** The container

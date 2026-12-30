@@ -2441,8 +2441,9 @@ test("the poller judges VALKEY_URL before building its own Valkey clients, and a
 		...base,
 		makeQueueFn: () => (queues++, { close: async () => {} }),
 		makeRedisFn: () => (queues++, fakeRedis()),
-		judgeValkey: async (url) => {
+		judgeValkey: async (url, opts) => {
 			assert.equal(url, "redis://localhost:16583");
+			assert.equal(typeof opts.log, "function", "a machine's own password that is not back yet is waited for (issue #1762)");
 			throw refusal;
 		},
 	}).then(
@@ -2795,4 +2796,11 @@ test("a polled `labeled` entry on an item with a date label queues the dated job
 	assertNoRepoFailure(out);
 	assert.equal(queued.length, 1);
 	assert.deepEqual(queued[0].deferredStart, { at: Date.UTC(2026, 11, 1), source: "label", label: "pi:after:2026-12-01", requires: { any: ["pi:fix"] } });
+});
+
+test("#1762: a machine's own password that Valkey does not know yet is asked again, by the poller's own look and not only by one a test gives it", { skip: process.env.VALKEY_TEST_URL ? false : "no VALKEY_TEST_URL" }, async () => {
+	const lines = [], at = new URL(process.env.VALKEY_TEST_URL), enough = new Error("enough");
+	const env = { VALKEY_URL: `redis://machine-0a1b2c3d@${at.host}`, VALKEY_PASSWORD: "nobody-has-this" };
+	await assert.rejects(startPollerReal({ POLL_REPOS: "o/r", ...env }, { fetchFn: fakeFetch(EMPTY_POLL_ROUTES()), out: (line) => lines.push(typeof line === "string" ? JSON.parse(line) : line), now: () => NOW, random: () => 0.5, selfIdFn: async () => SELF, tokenFn: async () => "poll-token", fsDeps: FS, signals: false, sleep: async () => { throw enough; } }), (e) => e === enough);
+	assert.ok(lines.some((l) => l.event === "valkey_own_password_refused"), JSON.stringify(lines));
 });

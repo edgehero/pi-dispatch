@@ -355,6 +355,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-retire": rule("person", "A retired machine is out of the fleet for good; only a person decides that."),
   "host-name": rule("person", "A machine's name is where its queue and its work are found; only a person gives it one."),
   "valkey-listen": rule("person", "Opening the queue to a network is a decision made by a person at Valkey's own machine."),
+  // Issue #1762: who is let into the fleet, with which password and which keys.
+  "host-join-line": rule("person", "A line lets a computer into the fleet, where it gets the queue's work; no agent, tool or chat ever makes one."),
+  "host-join-drop": rule("person", "It shuts a machine out at once; only a person decides that."),
+  "host-own-password": rule("person", "A machine's password is made and given by a person, at the machine that has the queue."),
+  "host-key-send": rule("person", "It gives another machine a key that costs money or opens repositories; only a person sends one."),
   "host-retire-gone": rule("person", "Giving up what a gone machine had begun cannot be taken back; only a person decides that."),
   "host-jobs-move": rule("person", "Which machine does work that waits for one is a person's to change; it may start there at once."),
   "host-image-pull": rule("person", "Pulling a job image changes what every job of a machine runs in; only a person asks for it."),

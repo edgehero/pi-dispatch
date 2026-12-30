@@ -382,6 +382,23 @@ test("a client refused for its password is a configError naming VALKEY_PASSWORD 
 	// The worker's boot: the same refusal as a configError, from its judged address and its own context.
 	await assert.rejects(refuseValkeyAuth({ url, servername: null, rootRefused: false }, {}, { cwd: tempDir("boot-"), authState: async () => ({ state: "noauth" }) }), (err) => err.piDispatchConfig === true && /requires a password, and this deployment sets none/.test(err.message));
 	await refuseValkeyAuth({ url, servername: null, rootRefused: false }, {}, { cwd: tempDir("boot-"), authState: async () => ({ state: "ok" }) });
+	// Issue #1762: a machine with a password of its own. Valkey knows it again once pi-dispatch runs on Valkey's machine, so its refusal is asked
+	// again however long that takes, and said once an hour. A refused shared password is final at once.
+	const own = "redis://machine-0a1b2c3d@127.0.0.1:6379", boots = async (address, states) => {
+		let asked = 0, slept = 0;
+		const said = [], done = refuseValkeyAuth({ url: address, servername: null, rootRefused: false }, { VALKEY_PASSWORD: "x" }, { cwd: tempDir("boot-"), authState: async () => ({ state: states[Math.min(asked++, states.length - 1)] }), log: (event, fields) => said.push([event, fields.user]), sleep: async (ms) => { slept += ms; } });
+		return { refused: await done.then(() => false, (err) => err.piDispatchConfig === true), slept, said };
+	};
+	const line = ["valkey_own_password_refused", "machine-0a1b2c3d"];
+	assert.deepEqual(await boots(own, ["wrongpass", "wrongpass", "ok"]), { refused: false, slept: 6000, said: [line] });
+	assert.deepEqual(await boots(own, [...Array(60 + 114 + 1).fill("wrongpass"), "ok"]), { refused: false, slept: 180_000 + 115 * 30_000, said: [line, line] }, "an hour later it is said again, and it still waits");
+	assert.deepEqual(await boots(own, ["noauth"]), { refused: true, slept: 0, said: [] });
+	assert.deepEqual(await boots(url, ["wrongpass"]), { refused: true, slept: 0, said: [] });
+	// The receiver and the poller too. A command a person runs says it at once: they hand no log.
+	const states = ["wrongpass", "wrongpass", "ok"], checkAuth = async () => ({ state: states.shift() }), said = [];
+	await judgeValkeyAtStart(own, ctx({ environment: "x" }), { judge, checkAuth, log: (event) => said.push(event), sleep: async () => {} });
+	assert.deepEqual([states, said], [[], ["valkey_own_password_refused"]]);
+	await assert.rejects(judgeValkeyAtStart(own, ctx({ environment: "x" }), { judge, checkAuth: async () => ({ state: "wrongpass" }) }), (err) => err.valkeyAuth === "wrongpass");
 	// Gate round 2 of PR #478: a database the server does not have is the same kind of refusal, in its own words, at both
 	// starts (the worker exits 2 on it, the CLI and the receiver say it and stop).
 	const range = "VALKEY_URL redis://127.0.0.1:6379/16 names database 16, which that Valkey does not have: it has 16";

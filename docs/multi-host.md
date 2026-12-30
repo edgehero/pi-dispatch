@@ -234,13 +234,62 @@ refused the whole worker, taking every unrelated trigger down with it.
 
 ## Add a machine
 
-**Fleet > Add a machine** in the console ([the page](console.md#add-a-machine)) takes you through it and watches for the new machine:
+Press **Make the line** on **Fleet > Add a machine** ([the page](console.md#add-a-machine)), and paste it in a terminal on the new machine:
+
+```bash
+curl -fsSL https://github.com/edgehero/pi-dispatch/releases/download/v<release>/install.sh | sh -s -- 10.0.0.5 K7QX-9M2D-4TFA
+```
+
+It needs Linux or a Mac with Docker or Podman, `curl`, and a network on which it reaches Valkey's machine. On Windows, use WSL 2 with Docker Desktop, or do it [by hand](#add-a-machine-by-hand).
+It asks nothing, needs no root and opens no console there. In this order it
+
+1. looks whether Docker or Podman answers, before it uses anything of the line;
+2. makes one folder, `~/pi-dispatch` (`PI_DISPATCH_HOME` names another), and installs the release that your console runs. Where there is no Node.js 22.19 or newer it
+   puts one in that folder, held to a checksum that is in the script, and leaves yours alone;
+3. gets the settings with the code: the triggers file, the projects, the limits and pause windows, the model and the caps, and a password of its own. It gets no key, no
+   label and no path of the other machine;
+4. fetches the job image, starts the network proxy and installs the worker as a service, and says once it reports.
+
+**When something is missing it says what, and takes away what it made.** Where pi-dispatch starts and ends again it prints the last lines of its log, which say why. A job that began meanwhile it names, with the command that ends it, since another worker of yours can have begun it. Run the same line again after a refusal that came before the code was used: no Docker, no way to the other
+machine, or a folder that is there already. After that, make a new line. The script is a file of the release, with its SHA-256 in the release's notes. **Read the script
+first** opens it.
+
+**The code works once, for an hour.** Used, too old and wrong get the same answer. The line holds no password: half of the code opens one encrypted box in
+Valkey for one read, and the other half, which never leaves the two machines, decrypts it. No more than five lines wait at once, and an unused one is taken back on the page. Only a
+person can make one, never an agent, a tool or the Assistant.
+
+**The machine takes its own name**, with a number behind it where another live machine has that name. `--name <name>` at the end of the line picks one. One that was here before and comes back gets its name
+again, and its labels from you.
+
+**Then the page asks what it may use.** A sign-in of its own on one of your plans, or a key or git account that Valkey's machine sends it,
+[sealed to its key](#a-secret-per-host-sealed-to-its-key). Until it has one it takes only work that needs no model. GitHub's `gh` login is a person's whole account, so it
+is not sent.
+
+A line can be made on the machine that has Valkey, in a console started with `--host-setup`, where `pi-dispatch up` or `service install` started that Valkey. Elsewhere, and on a
+Valkey that lets nobody add users, the page says so and has the steps by hand.
+
+**A machine is not kept the same after that.** When its triggers file, projects or limits differ from the others, the page of its steps says it, with
+what fixes it.
+
+### Take a machine off
+
+**Take it off** on Add a machine, or **Take it off now** in the machine's [Settings](console.md#a-machines-settings), ends its password at once: it is out, also in the middle of a job, and
+no other machine notices. Use it for a line that somebody else used, or a machine you lost. To let it finish its jobs first,
+[retire it](#rename-or-retire-a-machine): its password ends with that. pi-dispatch stays installed on it. To take it away there, or to let that
+machine join again with a new line, run `npx pi-dispatch service uninstall` in its folder and then remove the folder.
+
+A machine that joined before 5.10.0 or by hand uses the password that all share. **Give it its own** in its Settings makes one, sends it sealed and tries it there before
+anything is written. The machine starts again with it once its jobs are done. When every other machine has one, [the shared one can end](secrets.md#end-the-shared-password).
+
+### Add a machine by hand
+
+**Do it by hand** on the same page takes you through it and watches for the new machine:
 
 1. **Valkey gets an address the new machine can reach** ([below](#let-another-machine-reach-valkey)).
 2. **You type one step on the new machine**, which has nothing of pi-dispatch yet. The page prints it with the release this console runs. It
    makes a folder, installs the package and writes a `.env`, in which you then set the name, the address and the password. The page never
    shows the password: it says which file holds it. Write it between single quotes, `VALKEY_PASSWORD='...'`: bare, one with a `#` is cut short. One that
-   has a single quote in it goes between double quotes, and then it may not have `$`, a backquote, a double quote or a backslash in it.
+   has a single quote in it goes between double quotes, and may then not have `$`, a backquote, a double quote or a backslash in it.
 3. **It joins with its first beat**, within about 15 seconds of its worker's start. A worker that Valkey refuses, or that cannot reach it, writes
    nothing the console can see, so the page says what to look at on the machine itself. In a terminal there, in that folder, run
    `npx pi-dispatch doctor`. It asks Valkey with the address and the password of the folder's `.env`, as the worker's service does. An address
@@ -256,7 +305,7 @@ The Valkey that `pi-dispatch up` or `service install` started listens on 127.0.0
 `--host-setup`, can add one address of the machine on a private network (`PI_VALKEY_LISTEN`), and take it off again. Valkey starts again for it,
 which takes a few seconds, and keeps its queue. It has to have a good password (16 characters or more). If `VALKEY_PASSWORD` is gone from `.env` or no good one
 the next time Valkey is started, it listens on 127.0.0.1 alone, and `pi-dispatch up` says why.
-You find it on Add a machine, and on that machine's [Settings](console.md#a-machines-settings), under Valkey's address.
+You find it on Add a machine, which asks it the first time, and on that machine's [Settings](console.md#a-machines-settings), under Valkey's address.
 
 Whoever reaches that address with the password can read every job, start jobs that cost money and change the fleet, and nothing on the way is
 encrypted: this Valkey speaks no TLS. One of your own at a `rediss://` or `valkeys://` address does. Use a network you trust, or a VPN. Give the machine a fixed address: Valkey does not start on one that is gone. A Valkey that docker
@@ -269,7 +318,7 @@ If the change is cut short (a power cut, a killed console), the console's next s
 pi-dispatch setup-host --finish
 ```
 
-On the other machine, set `VALKEY_URL=redis://<address>:6379` (the port Valkey listens on, where yours is another) and the same `VALKEY_PASSWORD` ([Add a machine](#add-a-machine)).
+On the other machine, set `VALKEY_URL=redis://<address>:6379` (the port Valkey listens on, where yours is another) and the same `VALKEY_PASSWORD` ([by hand](#add-a-machine-by-hand)); the line of [Add a machine](#add-a-machine) does it for you.
 
 ## A machine that does not answer
 

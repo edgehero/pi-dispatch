@@ -238,3 +238,12 @@ test("a lease request Valkey answers with an error is said once per streak and i
 	assert.deepEqual(polled, [0, 8_000, 14_000]);
 	assert.deepEqual(lines.map(line => line.event === "watch_pull_failed" ? `failed ${line.reason}` : line.event), ["watch_pull_cycle", "failed valkey-unavailable-cursor-retained", "watch_pull_cycle", "failed valkey-unavailable-cursor-retained", "watch_pull_cycle"]);
 });
+
+test("#1762: the collector hands its log to the look at Valkey, so a machine's own password that is not back yet is waited for", async () => {
+	const deps = setup(), lines = [], refusal = new Error("enough");
+	await assert.rejects(startWatchPuller({}, { ...deps, redis: undefined, loadConfig: () => deps.cfg, fsDeps: { fileExists: () => false, readFile: () => "" }, signals: false, out: (line) => lines.push(line), judgeValkey: async (_url, _context, opts) => {
+		opts.log("valkey_own_password_refused", { user: "machine-0a1b2c3d" });
+		throw refusal;
+	} }), (e) => e === refusal);
+	assert.deepEqual(lines, [{ event: "valkey_own_password_refused", user: "machine-0a1b2c3d" }]);
+});

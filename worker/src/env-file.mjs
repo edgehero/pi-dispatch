@@ -1042,12 +1042,18 @@ export function updateEnvFile(path, key, value, deps = {}) {
 	// and the cmd wrapper kept the quotes, making the path the worker loads wrong behind a ✓ on the key
 	// that decides forge auth. A rendering rule that every writer of this file must remember is a rule one
 	// of them will forget.
-	const { fs = ENV_WRITER_FS, overwrite = false, platform = process.platform, narrow = false, unset = false } = deps;
+	const { fs = ENV_WRITER_FS, overwrite = false, platform = process.platform, narrow = false, unset = false, also = [] } = deps;
 	// Every refusal is `planEnvEdit`'s (bytes first, never clobber, read back), made before anything is written.
 	const plan = planEnvEdit(fs.readFileSync(path), path, key, value, { overwrite, platform, verify: deps.verify, unset });
 	if (plan.error) throw new Error(plan.error);
-	if (!plan.changed) return { changed: false };
-	const { next } = plan;
+	let { changed, next } = plan;
+	// Lines that belong together go in one write (issue #1762: a user and its password), so no crash leaves the one without the other.
+	for (const [other, its] of also) {
+		const more = planEnvEdit(Buffer.from(changed ? next : fs.readFileSync(path)), path, other, its, { overwrite, platform, verify: deps.verify });
+		if (more.error) throw new Error(more.error);
+		if (more.changed) ({ changed, next } = more);
+	}
+	if (!changed) return { changed: false };
 	// Through the SYMLINK, not over it. A deployment whose `.env` points at a shared env file is an
 	// ordinary layout, and rename-over-the-link replaces it with a regular file: every later edit to the
 	// shared file, a rotated WEBHOOK_SECRET included, silently stops reaching this deployment. Resolving

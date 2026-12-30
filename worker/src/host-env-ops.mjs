@@ -59,9 +59,11 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
 	const naming = origin === "child" && key === "PI_WORKER_NAME" && op === "env-set";
 	// And where Valkey listens: its own plan (valkey-listen.mjs), in the setup child alone.
 	const listen = origin === "valkey-listen" && key === "PI_VALKEY_LISTEN";
-	if (entry.class === "never" && !rename && !naming && !listen) return refused("key-never");
+	// Issue #1762: and the two that hold this machine's own way into Valkey, by `valkey-own.mjs` alone, which tried them first.
+	const own = origin === "valkey-own" && op === "env-set" && (key === "VALKEY_URL" || key === "VALKEY_PASSWORD");
+	if (entry.class === "never" && !rename && !naming && !listen && !own) return refused("key-never");
 	if (entry.secret && !secret) return refused("key-secret");
-	if (secret && (!entry.secret || origin !== "queue" || op !== "env-set")) return refused("key-not-secret");
+	if (secret && (!entry.secret || (origin !== "queue" && !own) || op !== "env-set")) return refused("key-not-secret");
 	const unset = op === "env-unset";
 	// A secret's plan has no value yet (it comes sealed with the apply alone): its slot is read, and nothing judged of it.
 	const slotOnly = secret && value === null;
@@ -135,7 +137,7 @@ export function planEnvChange({ op, key, value, dir, fs = nodeFs, uid = process.
  * Write a planned `.env` change, the judged bytes re-checked at the read and again at the rename (`plan-stale` when the
  * file moved since), as the setup child writes a provider key: `{ state, reason }`.
  */
-export function writeEnvChange(planned, { dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform }) {
+export function writeEnvChange(planned, { dir, fs = nodeFs, uid = process.geteuid?.(), platform = process.platform, also = [] }) {
 	const before = planned.read;
 	const expected = () => {
 		const now = privateEnv(dir, { fs, uid });
@@ -151,10 +153,12 @@ export function writeEnvChange(planned, { dir, fs = nodeFs, uid = process.geteui
 		fs.renameSync(from, to);
 	} };
 	try {
-		const saved = updateEnvFile(before.path, planned.key, planned.after ?? "", { fs: guarded, platform, narrow: true, overwrite: true, unset: planned.unset });
+		const saved = updateEnvFile(before.path, planned.key, planned.after ?? "", { fs: guarded, platform, narrow: true, overwrite: true, unset: planned.unset, also });
 		return saved.changed ? { state: "applied", reason: "ready" } : { state: "unchanged", reason: "ready" };
 	} catch (error) {
-		return error?.code === "SETUP_STALE" ? { state: "refused", reason: "plan-stale" } : { state: "unknown", reason: "process-failed" };
+		if (error?.code === "SETUP_STALE") return { state: "refused", reason: "plan-stale" };
+		// A write that failed, as on a full disk, and a file that is as it was: that is no change, and is said as one.
+		try { expected(); return { state: "refused", reason: "process-failed" }; } catch { return { state: "unknown", reason: "process-failed" }; }
 	}
 }
 

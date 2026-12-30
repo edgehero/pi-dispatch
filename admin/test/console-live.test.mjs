@@ -2519,7 +2519,7 @@ test("setup progress is re-read at the two-second boundary through the existing 
 });
 
 
-for (const page of ["setup", "setup-talk"]) test(`a fresh document of ${page} cannot be overwritten by a warm view from before a confirmed write`, async () => {
+for (const page of ["setup", "setup-talk", "host-add"]) test(`a fresh document of ${page} cannot be overwritten by a warm view from before a confirmed write`, async () => {
   let value = "Not yet", reads = 0;
   const h = hubOn({ pageMinMs: { [page]: 2000 }, load: async () => { reads++; return { value }; }, pagePanels: async (_page, { data }) => [{ id: "p-setup", html: data.value }] });
   try {

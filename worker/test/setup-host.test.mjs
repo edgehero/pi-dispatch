@@ -164,6 +164,29 @@ test("service confirm rechecks the actual plan and serializes concurrent effects
 	assert.equal((await runSetupHost(apply, deps)).reason, "plan-stale");
 });
 
+test("on a Mac a service is given a moment to run, and one that ends at once is not said to run", async () => {
+	for (const [platform, runsAt, state, waits] of [["darwin", 3, "applied", 3], ["darwin", Infinity, "unknown", 20], ["linux", 3, "unknown", 0]]) {
+		const deps = host(), slept = [];
+		let installed = false, looks = 0;
+		Object.assign(deps, { platform, sleep: async (ms) => { slept.push(ms); }, runService: async () => { installed = true; return 0; }, servicePlan: async () => ({ effects: ["start-worker"], before: installed ? "unit" : null, active: installed && looks++ >= runsAt }) });
+		const p = await runSetupHost(request("setup-worker-install"), deps);
+		const got = await runSetupHost(request("setup-worker-install", "apply", { expected: p.plan.digest }), deps);
+		assert.deepEqual([got.state, got.reason, slept.length], [state, state === "applied" ? "ready" : "readback-unavailable", waits], platform);
+		assert.ok(slept.reduce((a, b) => a + b, 0) <= 5000);
+	}
+});
+
+test("a start that failed and a stop are looked at once, also on a Mac", async () => {
+	for (const [operation, code, active, state] of [["setup-worker-start", 1, false, "unknown"], ["setup-worker-stop", 0, true, "applied"]]) {
+		const deps = host(), slept = [];
+		let done = false;
+		Object.assign(deps, { platform: "darwin", sleep: async (ms) => { slept.push(ms); }, runService: async () => { done = true; return code; }, servicePlan: async () => ({ effects: ["x"], before: "unit", active: done ? false : active }) });
+		const p = await runSetupHost(request(operation), deps);
+		assert.equal((await runSetupHost(request(operation, "apply", { expected: p.plan.digest }), deps)).state, state);
+		assert.deepEqual(slept, [], operation);
+	}
+});
+
 test("lost service readback reports uncertainty instead of a false no-change/success", async () => {
 	const deps = host();
 	let dispatched = false;

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { settingsPassword } from "../src/console/panels/host-settings.mjs";
 import { hostSecretForm, hostSettingForm, settingHosts, webhookSecretForm } from "../src/console/panels/common.mjs";
 import { restartBannerHtml } from "../src/console/shell.mjs";
 import { RESTART_TITLE } from "../src/console/restart-notice.mjs";
@@ -81,4 +82,19 @@ test("the restart banner: Restart the console where a manager runs it, the comma
   assert.match(unmanaged, /<details class="fallback">/, "the command folded below");
   assert.ok(!String(restartBannerHtml({ ...notice, managed: true }, { operator: false })).includes("data-action"), "a viewer");
   assert.ok(!String(restartBannerHtml({ ...notice, managed: true }, { operator: true, readOnly: true })).includes("data-action"), "a read-only console");
+});
+
+test("a machine's own password for the queue: the button while it has none, none while it still has to start with it, and again where it started without it", () => {
+  const draw = (row, passwords, more = {}) => text(settingsPassword(view({ query: { name: "mini2" }, now: 5000, data: { snapshot: { ...snapshot, hostBudgets: [{ name: "mini2", hostRequests: 1, startedAt: 2000, ...row }] }, ownPasswords: { cannot: null, words: null, own: {}, since: {}, ...passwords } }, ...more })));
+  const given = { own: { mini2: "machine-0a1b2c3d" } };
+  assert.match(draw({ valkeyUser: "" }), /mini2 uses the password that machines share\..*Give it its own/);
+  const waits = draw({ valkeyUser: "" }, { ...given, since: { mini2: 3000 } });
+  assert.match(waits, /It has one already, and uses it once its worker starts again\./);
+  assert.ok(!waits.includes("Give it its own"));
+  assert.match(draw({ valkeyUser: "" }, { ...given, since: { mini2: 1000 } }), /Give it its own/, "it started since and still has the shared one");
+  assert.match(draw({ valkeyUser: "machine-0a1b2c3d" }, given), /a password of its own\..*Take it off now/);
+  assert.match(draw({ valkeyUser: null }), /uses the password that machines share\. Its release can have none of its own: upgrade it first\./);
+  assert.ok(!draw({ valkeyUser: null }).includes("Give it its own"));
+  assert.match(draw({ valkeyUser: null }, given), /has a password of its own\. Its release does not say whether it uses it\..*Take it off now/, "one that went back to an earlier release can still be taken off");
+  assert.ok(!draw({ valkeyUser: "" }, { cannot: "refused", words: "This Valkey makes no users." }).includes("Give it its own"));
 });

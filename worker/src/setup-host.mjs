@@ -260,13 +260,18 @@ export async function runSetupHost(request, deps = {}) {
 			return answer(result.state, result.reason, { effects: result.effects ?? [] });
 		}
 		const code = await ctx.runService(plan.service.argv, { ...serviceDeps, setupExpected: plan.service.planned, keepStack: true, out: () => {}, err: () => {} });
-		const readback = await ctx.servicePlan(["start", ...(plan.component === "receiver" ? ["--receiver"] : [])], serviceDeps);
+		const read = () => ctx.servicePlan(["start", ...(plan.component === "receiver" ? ["--receiver"] : [])], serviceDeps);
+		let readback = await read();
 		// Issue #1365: an uninstall is read back as the unit being gone, which a start's plan says as `missing-service`.
 		if (plan.service.argv[0] === "uninstall") {
 			if (readback?.refusal === "missing-service") return answer(code === 0 ? "applied" : "partial", code === 0 ? "ready" : "process-failed", { effects: plan.effects });
 			return answer("unknown", code === 0 ? "readback-unavailable" : "process-failed", { effects: plan.effects });
 		}
 		const wanted = plan.service.argv[0] !== "stop";
+		// launchd answers before what it loaded runs (measured on macOS 15: "running" some tens of milliseconds later), so one look
+		// calls a service that starts well not running. A worker that refuses its settings ends at once and stays not running.
+		const sleep = deps.sleep ?? ((ms) => new Promise((done) => setTimeout(done, ms)));
+		for (let looks = 0; platform === "darwin" && wanted && code === 0 && !readback?.refusal && !readback?.active && looks < 20; looks++) { await sleep(250); readback = await read(); }
 		if (!readback?.refusal && Boolean(readback.active) === wanted) return answer(code === 0 ? "applied" : "partial", code === 0 ? "ready" : "process-failed", { effects: plan.effects });
 		return answer("unknown", code === 0 ? "readback-unavailable" : "process-failed", { effects: plan.effects });
 	} catch { return answer(request.phase === "apply" ? "unknown" : "refused", "unavailable"); }

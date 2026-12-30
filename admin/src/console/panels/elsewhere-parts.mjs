@@ -17,7 +17,7 @@ import { changesOffered } from "./common.mjs";
 export const ELSEWHERE_WORDS = Object.freeze({
   copyLabel: (host) => `Copy the triggers file to ${host}`,
   copyClock: (hosts, clock) => `A copy does not change a clock: set TZ=${clock} in ${hosts}'s .env, then restart ${hosts.includes(" and ") ? "their workers" : "its worker"}.`,
-  copyFrom: (from) => `The copy is ${from}'s file, the one this console edits, written by the other machine's own worker after a preview of the change.`,
+  copyFrom: (from) => `The copy is ${from}'s file, the one this console edits.`,
   copyViewer: "An operator copies the triggers file to the machine that differs from this page, after a preview of the change.",
   copyNone: "No machine's file differs from this console's: what keeps the schedules apart is a clock, set on the machine.",
   // Three lines, each within a card line's 160 characters.

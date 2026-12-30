@@ -57,6 +57,7 @@ with at least one commit, and `run` refuses any other folder before it queues an
 | `relay` | run the [model relay](https://github.com/edgehero/pi-dispatch/blob/main/docs/model-relay.md) in a terminal, which keeps the model key out of the jobs; `service install` runs it as a service |
 | `backup <folder> [--drain] [--yes] [--with-sessions] [--deadline-ms <n>] [--report] \| --check [--json]` | stop the writers in order, copy the Valkey volume (on the host that runs it) and every stateful file with its timestamps and checksums into a new folder, and start everything again ([backup](https://github.com/edgehero/pi-dispatch/blob/main/docs/backup.md)); `--check` changes nothing and says what would stop, how much it copies and which entries are secret. The console's Back up now runs it for you |
 | `restore <folder> --check [--json] \| [--drain] [--yes] [--files-only] [--deadline-ms <n>] [--report]` | `--check` changes nothing and says what the backup brings back (one-shots that fire again, spend windows that under-count, held jobs, newer run records); without it, put the backup back and run doctor. The console's Restore runs it for you |
+| `join <address> <code>` | join this machine to a fleet with the code of a line from **Fleet > Add a machine**; `install.sh` runs it for you |
 | `machine finish` | finish a rename or a retirement of this machine that was cut short, in its deployment folder |
 | `setup github` | create a GitHub App in one browser click |
 | `auth` | manage host owned subscription authentication: `status`, `login`, `logout`, `usage`, `trial` |

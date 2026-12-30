@@ -10,9 +10,9 @@ from gen_work40 import *
 from signin import in_steps
 
 RELEASE = "https://github.com/edgehero/pi-dispatch/releases/download/v5.9.0/install.sh"
-BSU = "**Built (#1762), by the rules of #1675**, at `/setup`, but for this. The one line in a terminal that installs comes with the second half of #1762. The download says that it is over a gigabyte, not how far it is. It took the place of WorkSetupSteps, whose anchors still open what took their part."
+BSU = "**Built (#1762), by the rules of #1675**, at `/setup`, but for this. The download says that it is over a gigabyte, not how far it is. It took the place of WorkSetupSteps, whose anchors still open what took their part."
 BFR = "**Built (#1762), by the rules of #1675**, at `/setup/talk`, but for this. The one look is a little shorter, so that it stays within 80 words with the names of a real deployment. What a folder asks more, and the steps for GitLab, Forgejo and Azure DevOps, are questions of their own. Let another machine help opens Add a machine. It took the place of WorkFirstHome. Home itself is WorkHomeCalm from the first task on."
-STA = lambda old, more="": f"**Planned (#1762).** Not built. It takes the place of {old} once it is, on the same address, and that card goes.{more}"
+BHA = "**Built (#1762), by the rules of #1675**, at `/fleet/add`, but for this. A line is made by a press, so the page first has Make the line: opening it lets nobody in. A machine is not kept the same by itself: once a file differs the page says it, with Copy it. The page is an operator's; a viewer sees the machines on Fleet and no way to a line. It took the place of WorkHostAdd, whose anchors still open what took their part."
 
 
 def quiet(inner, below="", end="", way=0):
@@ -174,8 +174,8 @@ GUIDES47 = lambda: {
                           "- **The first time** it asks whether other machines may reach this one, since that opens an address. Its queue starts again, which takes a few seconds. For a server somewhere else both stand on one VPN, and the address there is the one to choose.\n"
                           "- **When it does not come** the page has the three reasons, and a new line.\n"
                           "- **Do it by hand** is still there, for Windows and for who wants it.",
-                          panels_of("WorkHostAddCalm"), "What WorkHostAdd has today, and secrets that are sealed to a machine's own key. New are the code, the script, and the settings that a new machine gets by it.",
-                          "The owner on 29 Dec: adding a host should be extremely simple, like a Git runner, just a script that runs on another computer or server. It had four steps, a form, and a file to edit with a password in it.\n\n" + BOUND, STA("WorkHostAdd")),
+                          panels_of("WorkHostAddCalm"), "What Add a machine had before it (#1361), and secrets that are sealed to a machine's own key. New are the code, the script, and the settings that a new machine gets by it.",
+                          "The owner on 29 Dec: adding a host should be extremely simple, like a Git runner, just a script that runs on another computer or server. It had four steps, a form, and a file to edit with a password in it.\n\n" + BUILT_BOUND, BHA),
 }
 
 if __name__ == "__main__":

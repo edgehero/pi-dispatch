@@ -6,6 +6,7 @@
 import { createHash } from "node:crypto";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
+import { ownPasswordsBefore } from "./own-passwords.mjs";
 import { FLEET_UPGRADE_LIMITS, backProblem, goOn, leftImage, machinesFor, newFleetUpgrade, oldImages, pastConsole, pausesAgain, putBack } from "../fleet-upgrade.mjs";
 import { plural } from "../words.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
@@ -245,6 +246,8 @@ const back = change("fleet-upgrade-back", async (r, host, ctx) => {
   if (asked && asked.state !== "planned") return { refusal: `${hostReasonWords(asked.reason ?? "unavailable", { host, op: "upgrade" })} Nothing was changed.` };
   const cannot = row.version === m.from ? null : backProblem(m, asked?.plan?.stores ?? null);
   if (cannot) return { refusal: cannot.unread.length > 0 ? `Whether ${m.from} can read ${cannot.unread.map((s) => STORES[s]).join(" and ")} could not be told, so ${host} is not put back. Nothing was changed.` : `${host} cannot go back to ${m.from}: ${cannot.stores.map((s) => STORES[s]).join(" and ")} ${cannot.stores.length === 1 ? "was" : "were"} written with something ${m.from} does not read, and its worker would not start on it. Take that out first, or put the backup back. Nothing was changed.` };
+  const own = ownPasswordsBefore({ joinLines: ctx.a.joinLines ?? null, host, to: m.from, rows: await svc.rows().catch(() => null) });
+  if (own?.refusal) return own;
   const older = compareVersions(r.to, m.from) > 0 ? r.machines.filter((x) => x.name !== host && x.state === "done" && !x.back).map((x) => x.name) : [];
   return {
     next: (record) => putBack(record, host, { now: nowOf(ctx) }),
@@ -254,6 +257,7 @@ const back = change("fleet-upgrade-back", async (r, host, ctx) => {
       ...(row.version === m.from ? [] : pausedCloseLines([row], "there")),
       ...(older.length > 0 ? [`${older.join(", ")} ${older.length === 1 ? "stays" : "stay"} on ${r.to}. A job queued there with something new waits until ${host} is upgraded again, or another machine takes it.`] : []),
       ...(m.own || m.console ? [`${svc.self() === host ? "This console runs there and" : `The console on ${host}`} goes on with its newer code until you restart it. End this upgrade first: the older console does not know it.`] : []),
+      ...(own?.line ? [own.line] : []),
       r.resumedAt === null ? "The queues stay paused, and the upgrade stands still again after it." : "Jobs on the other machines go on.",
     ],
   };

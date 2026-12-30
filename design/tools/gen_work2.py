@@ -601,7 +601,7 @@ ISSUES = [
     (1358, "Build 3: New task, on any forge or none", "WorkNewTaskCalm"),
     (1359, "Build 4: Automations", "WorkAutomationsCalm, WorkEventCheckCalm, WorkAutomationCalm, WorkAutomationHistoryCalm, WorkAutomationEditCalm, WorkAutomationNewCalm, WorkResidentCalm, WorkResidentEditCalm, WorkWatchCalm, WorkFlowsMapCalm"),
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRunsCalm, WorkRunCalm, WorkRunLiveCalm, WorkRunLiveCalm, WorkKeptPagesCalm, WorkKeptPageCalm, WorkSandboxesCalm"),
-    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHostCalm, WorkHostSettingsCalm, WorkHostAdd, WorkHostRetireCalm, WorkUpgradeCalm, WorkSpendCalm, WorkSpendSplitCalm, WorkModels, WorkModelsEditCalm"),
+    (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHostCalm, WorkHostSettingsCalm, WorkHostAddCalm, WorkHostRetireCalm, WorkUpgradeCalm, WorkSpendCalm, WorkSpendSplitCalm, WorkModels, WorkModelsEditCalm"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettingsCalm, WorkDefaultsCalm, WorkConnectionsCalm, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
     (1363, "Build 8: Projects, roadmaps and lists", "WorkProjectsCalm, WorkProjectCalm, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItemCalm, WorkRoadmapRunCalm, WorkTimelineCalm, WorkListsCalm"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantCalm, WorkAssistantChanges"),

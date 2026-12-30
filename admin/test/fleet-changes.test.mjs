@@ -320,7 +320,7 @@ test("Add: the address goes to the new machine with its scheme, user, port and d
   const page = String((await renderPage("host-add", { query: { name: "m4" }, session: { name: "ops", role: "operator" }, data, readOnly: false, theme: null, maxStreams: 4 })).html);
   assert.match(page, /VALKEY_URL=rediss:\/\/fleet@valkey\.lan:6399\/2\n/);
   assert.doesNotMatch(page, /s3cret/);
-  assert.match(step, /What goes over the network to it is encrypted\./);
+  assert.match(step, /The way to it is encrypted\./);
   assert.doesNotMatch(step, /Nothing on the way is encrypted/);
   assert.match(step, /It stands in VALKEY_URL, right before the @/);
   const plainly = await say("host-add-step.operator");
@@ -349,8 +349,8 @@ test("Add: the step says how a password is written, on both kinds of address", a
   for (const state of ["host-add-elsewhere.operator", "host-add-step.operator"]) {
     const step = await say(state);
     assert.ok(step.includes("VALKEY_PASSWORD=''"), step);
-    assert.match(step, /Write it between the quotes: there every sign arrives as it is, but a single quote\./);
-    assert.ok(step.includes("goes between double quotes instead, and then it may not have $, `, &quot; or \\ in it."), step);
+    assert.match(step, /Write it between the quotes\./);
+    assert.ok(step.includes("goes between double quotes, and may then not have $, `, &quot; or \\ in it."), step);
   }
 });
 
