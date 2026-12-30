@@ -1,7 +1,7 @@
 {
   "card": "WorkZeroTouchCalm",
   "pr": 1713,
-  "words": "95e6c3d1e053ae5631dda7e6820011c4618c3a9903e0386286a05f53a5dbb0ab",
+  "words": "83f0f1bd15fd811856d73d8497d38e7c27fc56dd602df20c39cfd01ad38fe8e8",
   "elements": [
     {"el":"p-wzc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchAsk","golden":["panels/zero-touch-populated.operator"],"shows":"The question they keep asking"},
     {"el":"p-wzc-score","kind":"panel","status":"new","source":"admin/src/console/panels/zero-touch.mjs#zeroTouchScore","golden":["panels/zero-touch-populated.operator"],"shows":"How often a run needed a person"},

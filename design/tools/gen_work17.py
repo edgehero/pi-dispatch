@@ -96,7 +96,7 @@ def chain6(rows, small=False, label="Where it is"):
     five = chain(rows[:5], small, label)
     state, text = rows[5]
     glyph, tone, word = TC[state]
-    cur = ' aria-current="step"' if state in ("now", "you") else ""
+    cur = ' aria-current="step"' if state in ("now", "you", "wait") else ""
     last = (f'<li class="tc__s tc__s--{state} tone-{tone}"{cur}><span class="tc__m">{ic(glyph, "ic ic--sm") if glyph else ""}</span>'
             f'<b>{STEPS6[5]}</b><span class="sr">{word}:</span><small>{text}</small></li>')
     return five.replace('<ol class="tc', '<ol class="tc tc--6', 1).replace("</ol>", last + "</ol>")

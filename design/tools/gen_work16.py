@@ -17,7 +17,7 @@ PDISK = ("**Built by #1361** (#1422): the disk itself on a machine's page, what 
 # ---------------------------------------------------------------- WorkChain
 # state: (glyph, tone, the word a screen reader hears before the line)
 TC = {"done": ("done", "ok", "done"), "now": ("running", "running", "now"), "you": ("parked", "parked", "waits for you"),
-      "back": ("rerun", "attention", "sent it back"), "later": ("", "idle", "later"), "skip": ("", "idle", "not needed")}
+      "back": ("rerun", "attention", "sent it back"), "wait": ("clock", "attention", "waits"), "later": ("", "idle", "later"), "skip": ("", "idle", "not needed")}
 STEPS = ["Build", "Test", "Review", "You", "Merge"]
 
 
@@ -27,7 +27,7 @@ def chain(rows, small=False, label="Where it is"):
     out = []
     for name, (state, text) in zip(STEPS, rows):
         glyph, tone, word = TC[state]
-        cur = ' aria-current="step"' if state in ("now", "you") else ""
+        cur = ' aria-current="step"' if state in ("now", "you", "wait") else ""
         out.append(f'<li class="tc__s tc__s--{state} tone-{tone}"{cur}><span class="tc__m">{ic(glyph, "ic ic--sm") if glyph else ""}</span>'
                    f'<b>{name}</b><span class="sr">{word}:</span><small>{text}</small></li>')
     return f'<ol class="tc{" tc--sm" if small else ""}" aria-label="{label}">{"".join(out)}</ol>'

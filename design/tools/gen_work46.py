@@ -32,7 +32,7 @@ def sign_page():
                   note("Cancel, a wrong code or 5 minutes without an answer change nothing. The old sign-in stays until it ends.") + acts(btn("Cancel", "ghost")), id_="p-wsia-steps")
     paste = wcard("ChatGPT and Google, from another computer or a phone", '<div class="sia-b" aria-hidden="true"><span>http://127.0.0.1:1455/auth/callback?code=ac_9f…</span><b>This site can&#39;t be reached</b></div>' +
                   '<p class="pg-say">The last page does not open. That is right</p><p class="ask1__t">Copy its whole address, and paste it here. It holds the answer for mini1.</p>' +
-                  '<span class="sayit"><input type="text" placeholder="Paste the address" aria-label="The address of the last page">' + btn("Hand it over", "") + "</span>" + note("In a browser on mini1 itself this step is not there: it goes on by itself."), id_="p-wsia-paste")
+                  '<span class="sayit"><input type="text" placeholder="Paste the address" aria-label="The address of the last page">' + btn("Hand it over", "") + "</span>", id_="p-wsia-paste")
     done_ = wcard("Once it is done", '<p class="pg-say">Claude, own is signed in until 8 Jan</p>' + plain([("done", "Nothing waited", "docs and Nightly tests went on the whole time"), ("play", "Runs at work go on", "They take the new sign-in over by themselves")]), id_="p-wsia-done")
     how = wcard("What each provider asks of you", plain_wt([("Provider", 0), ("A sign-in ends", 0), ("What you do", 0)], [
         ["Claude", "About 30 days after you signed in. Using it does not move that day", "One approval, and one code to paste"],
@@ -69,7 +69,7 @@ README46 = {
                           "- **Before it ends** Home, System and Models say so, and a message goes out in the morning, once for each end. A login that is out says so at once, also when no task waits for it.\n"
                           "- **The old sign-in stays until the new one works.** The machine checks that it is the same account, and swaps them then. Cancel, a wrong code, another account or too long a wait change nothing.\n"
                           "- **No terminal.** Each step is a button or a box on this page. The command stands there only for a machine that takes no sign-in from the console, with Copy.\n"
-                          "- **The last page that does not open**: ChatGPT and Google come back to an address of the machine itself. With the browser on another computer or a phone the page says that this is right, and what to copy.\n"
+                          "- **The last page that does not open**: ChatGPT and Google come back to an address of the machine itself. With the browser on another computer or a phone the page says that this is right, and what to copy. In a browser on the machine itself this step is not there: it goes on by itself.\n"
                           "- **ChatGPT renews itself.** The machine renews it in time, also a login that nothing used, so nobody has to.\n"
                           "- **A day is never made up.** Where a provider does not say it, the page says that it expects one, or that it does not know.",
                           ["p-wsia-when", "p-wsia-before", "p-wsia-msg", "p-wsia-steps", "p-wsia-paste", "p-wsia-done", "p-wsia-how", "p-wsia-states"],

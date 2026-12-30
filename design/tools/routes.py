@@ -77,15 +77,15 @@ ROUTES = {
     ],
     "A machine stops while pi works": [
         ("The message says what waits for it", "WorkHostCalm", PART, r"build3 does not answer.*1 task stopped, 1 waits for it", None),
-        ("Its page: what was on it, what becomes of each, and what to try", "WorkHostCalm", PART, r"no sign of build3 since 14:20.*goes on by itself from 14:19.*what to try", "Look again"),
+        ("Its page: what was on it, what becomes of each, and what to try", "WorkHostCalm", PART, r"no sign of build3 since 14:20.*goes on from 14:19.*start its worker again", "Start again on mini1"),
         ("System leads with it", "WorkSystemCalm", PART, r"build3 does not answer since 14:20", "Open build3"),
-        ("The task says what it waits for, and what is kept", "WorkTaskCalm", PART, r"it waits for its machine.*is kept on build3", "Start again on another machine"),
+        ("The task says what it waits for, and what is kept", "WorkTaskCalm", PART, r"it waits for its machine.*once it is back, pi goes on from 14:19", "Start again on another machine"),
         ("It is back, and its tasks go on", "WorkHostCalm", PART, r"build3 is back since 15:02.*its 2 tasks go on", "Open Usage metering"),
         ("The run goes on where it was, on the same machine", "WorkRunLiveCalm", PART, r"its host was lost.*on mini2 again, once it was back", None),
         ("The result says what the lost part cost", "WorkRunCalm", PART, r"cut short once.*\$0\.04 of the \$0\.71", None),
     ],
     "A subscription is full, or signed out": [
-        ("The task says when it goes on by itself", "WorkTaskCalm", PART, r"it waits for a plan.*goes on by itself at 17:10.*waiting costs nothing", "Open Subscriptions"),
+        ("The task says when it goes on by itself", "WorkTaskCalm", PART, r"it waits for a plan.*goes on by itself at 17:10", "Open Subscriptions"),
         ("Each login, how full it is, and what happens then", "WorkLoginsCalm", PAGE, r"full until 17:10.*when one is full", "Go on with the next login"),
         ("New work goes on meanwhile, on the credit that came with the plan", "WorkLoginsCalm", PAGE, r"its credit.*61\.90 left.*works on the credit", "Shorter names for exports"),
         ("Signed out: the task asks for a sign-in", "WorkTaskCalm", PART, r"it waits for a sign-in.*signed out since 15:31", "Sign in again"),
@@ -98,7 +98,7 @@ ROUTES = {
         ("What happens now, and the next one that waits", "WorkApproveChangeCalm", PART, r"once you approved.*its checks run.*next: which site", "Tell me when it is done"),
         ("I can still take it back", "WorkApproveChangeCalm", PART, r"applied to #184", "Take it back"),
         ("The task is ready, and the merge is mine", "WorkTaskCalm", PART, r"ready now.*done when you merge it", None),
-        ("Or I say no, and pi goes on without it", "WorkApproveChangeCalm", PART, r"once you declined.*pi goes on without it", "Ask for something else"),
+        ("Or I say no, and pi goes on without it", "WorkApproveChangeCalm", PART, r"once you declined.*pi goes on without it", "Withdraw"),
     ],
     "Someone may look, and not change anything": [
         ("Who can get in", "WorkAccessCalm", PAGE, r"who can get in", "Invite someone"),

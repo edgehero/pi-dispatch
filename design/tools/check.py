@@ -18,7 +18,12 @@ panel and 80 words, since the fullest of them takes 69.
 Last, reach.py asks whether every function of a page that is replaced has a way on the new one, and features.py whether what was
 built in the two weeks to 28 Dec is still in sight or one press away. routes.py walks the things a person does, step by step.
 
-A step of a To do says where it is done and holds its command or its page (#1743)."""
+A step of a To do says where it is done and holds its command or its page (#1743).
+
+A part of a calm page, and a part with a headline that takes its place in another state, has at most 25 words in sentences (#1792). A page
+could stay under its 330 words with 60 of them in one paragraph, and the states of a page were not measured at all: the middle one of 344 parts
+on the pages had no sentence, and that of 779 other parts had 30 words. 25 is one sentence of the longest kind, or two short ones; the fullest part on a
+page that a person called right has 25 (27 to 29 Dec)."""
 import html, re, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from shoot import harness
@@ -74,6 +79,17 @@ def plans(pg):
     return out
 
 
+# Sentences of a part (design rule 27): its paragraphs, but for a request, a step, a line, a table, a form, and what is a number or a key of a drawing.
+SAY = 25
+SAY_JS = """() => [...document.querySelectorAll('[data-panel]')].filter((p) => p.closest('[data-calm]') || p.querySelector('.pg-say')).map((p) => ({ id: p.id,
+  words: [...p.querySelectorAll('p')].filter((e) => e.getClientRects().length && !e.querySelector('.btn') && !e.closest('[data-ask], li, .rq, .do, .do-m, table, details, label, form, .st-f') && !e.matches('.pg-say, .ask1__w, .ask1__s, .hs, .hx, .sp-n, .do-p, .mr__h, .mx__k, .wk__tot, .hw-key, .wf-key, .lgc-k, .ice-k'))
+    .map((e) => e.innerText.trim()).filter(Boolean).join(' ').split(/\\s+/).filter(Boolean).length }))"""
+
+
+def says(pg):
+    return [f"{s['id']}: {s['words']} words in sentences, of at most {SAY}" for s in pg.evaluate(SAY_JS) if s["words"] > SAY]
+
+
 LOGIN_JS = """() => [...document.querySelectorAll('[data-login]')].map((l) => ({ text: l.innerText.replace(/\\s+/g, ' '), chat: l.dataset.plan === 'chatgpt', press: [...l.querySelectorAll('.btn, button')].map((b) => b.innerText.trim()) }))"""
 
 
@@ -125,7 +141,7 @@ def main():
                     sw = pg.evaluate("document.documentElement.scrollWidth")
                     sh = pg.evaluate("Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)")
                     calm = pg.evaluate(CALM_JS)
-                    asks_ = asks(pg, titles) + steps(pg) + plans(pg) + signins(pg)
+                    asks_ = asks(pg, titles) + steps(pg) + plans(pg) + signins(pg) + says(pg)
                     pg.close()
                     if calm and theme == "light":
                         one, words, panels, end = calm

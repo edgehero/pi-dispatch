@@ -23,8 +23,8 @@ def task_page():
     keeps = wcard("A task keeps its agent", '<p class="pg-say">One agent can&#39;t read what another said and thought</p>' + plain([
         ("comment", "Your answer, a failed check and your comment", "They go on with the same agent, in the same talk"), ("shield", "A review is a run of its own", "It draws from its own pool. So another agent can look at the work"),
         ("clock", "When its limit is full, the task waits", "Until Thu 09:00, or until you let pi go on with it")]), id_="p-wat-keeps")
-    over = wcard("Let pi go on opens this", '<p class="pg-say">Let pi go on with this task?</p><p class="ask1__t">pi gets the task, the branch as it is, your answers, and a summary of what was done. It does not get the talk, so it reads the code again.</p>' + limit_("Month", "resets 1 Jan", GOOGLE_MONTH) +
-                 acts(btn("Let pi go on", "primary", "play"), btn("Keep waiting", "ghost")) + note("It draws from the month of Google AI Ultra. This task then stays with pi."), id_="p-wat-over", sub="gemini-4-neon")
+    over = wcard("Let pi go on opens this", '<p class="pg-say">Let pi go on with this task?</p><p class="ask1__t">pi gets the task, the branch, your answers and a summary. It reads the code again, and keeps this task.</p>' + limit_("Month", "resets 1 Jan", GOOGLE_MONTH) +
+                 acts(btn("Let pi go on", "primary", "play"), btn("Keep waiting", "ghost")), id_="p-wat-over", sub="gemini-4-neon")
     live = wcard("While it runs", plain_wt([("On the page of a run", 0), ("pi", 0), ("Antigravity", 0)], [[t, says(a, ""), says(b, "", s)] for t, a, b, s in [
         ("Follow what it does", 1, 1, ""), ("Its steps, and Done means", 1, 1, ""), ("Cancel", 1, 1, "its files are kept"), ("Message it", 1, 0, "write a comment: it reads that once it is done"),
         ("What it uses", 1, 1, "in tokens and in % of the plan, without a list price"), ("Pictures, files and its sandbox after", 1, 1, "")]]), id_="p-wat-live")
@@ -40,7 +40,7 @@ def task_page():
     deliv = wcard("What each delivered", plain_wt([("On Keep the docs true", 0), ("Merged", 0), ("Rounds", 0), ("Took", 0)], [
         [cell("gemini-4-neon", "with Antigravity"), "12 of 15", "1.3", "41 min"], [cell("gemini-4-neon", "with pi"), "14 of 18", "1.6", "52 min"], [cell("claude-sonnet-5-5", "with pi"), "31 of 34", "1.2", "38 min"]]) +
         note("The same model with another agent is a line of its own. That shows whether changing it helped."), id_="p-wat-deliv", sub="on Outcomes and Models")
-    box = wcard("To solve first: its sign-in", '<p class="pg-say">Antigravity would have your sign-in in the box of the job</p><p class="ask1__t">With pi it never gets there: mini1 keeps the sign-in, and the job gets a key that ends soon. Antigravity signs in inside its own program, and Google does not allow its sign-in anywhere else. So it would stand beside the code of a repository.</p>' +
+    box = wcard("To solve first: its sign-in", '<p class="pg-say">Antigravity would have your sign-in in the box of the job</p><p class="ask1__t">With pi it never gets there: mini1 keeps the sign-in, and the job gets a key that ends soon.</p>' +
                 plain([("shield", "The trial has to show that a job can&#39;t read it", "Until then no job runs with it"), ("fleet", "It runs on mini1 alone", "The machine that is signed in to it")]), id_="p-wat-box")
     states = wcard("In every state", tile_row(
         state_tile(None, "Two agents on one task", "An urgent task can start twice, once with each. You get two pull requests, and take one.", ""),
@@ -68,7 +68,7 @@ CARDS49 = [("WorkAgentTask", 3600, 1200, "An agent other than pi on a task: who 
 README49 = {
     "WorkAgentTask": rd("An agent other than pi, on a task: who did what, and what of pi-dispatch changes with it?",
                         "- **A task keeps the agent it began with.** Your answer, a check that failed and your comment go on in the same talk, and one agent can't read the talk of another. So when its limit is full the task waits.\n"
-                        "- **Let pi go on** is a person's choice, on one task. pi gets the task, the branch as it is, the answers and a summary, and the task stays with pi from then on.\n"
+                        "- **Let pi go on** is a person's choice, on one task. pi gets the task, the branch as it is, the answers and a summary, and the task stays with pi from then on. It does not get the talk, so it reads the code again, and it draws from the month of Google AI Ultra.\n"
                         "- **A review is a run of its own**, from its own pool. So another agent can look at the work, and that is a reason to have two.\n"
                         "- **The story says who did it by name**: Antigravity began, pi reviewed it. Where nothing depends on the agent, on Home, Goals and Roadmap, its name does not stand.\n"
                         "- **What stands around a job is the same for each agent**: lines, locks, hours, limits of a project, the box, the network, pull requests, merging, goals and messages.\n"

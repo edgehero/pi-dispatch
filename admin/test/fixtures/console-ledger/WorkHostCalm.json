@@ -1,7 +1,7 @@
 {
   "card": "WorkHostCalm",
   "pr": 1715,
-  "words": "889f8580ff32e25e604e8c9080261af8414ec9ba7380f1d33410532f906fb9ff",
+  "words": "a584bb9f398c484db758ce24b1dfccdd5f401d5c0b54763fed2484bbea15b423",
   "elements": [
     {"el":"p-whc-look","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostLook","golden":["panels/host-fresh.operator"],"shows":["Needs a look","Free the slot"]},
     {"el":"p-whc-jobs","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostJobs","golden":["panels/host-fresh.operator","panels/host-fresh.viewer"],"shows":["Jobs on build3","Room for one job"]},
@@ -24,9 +24,10 @@
     {"el":"p-whc-venues","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostVenues","golden":["panels/host-fresh.operator","panels/host-fresh.viewer"],"shows":"Where jobs run here"},
     {"el":"p-whc-pause","kind":"panel","status":"illustrative","reason":"The card draws the button's preview: on the page the one confirm shows it, from the action's own preview."},
     {"el":"p-whc-run","kind":"panel","status":"illustrative","reason":"The card draws the button's preview: on the page the one confirm shows it, from the action's own preview."},
-    {"el":"p-whc-away","kind":"panel","status":"new","source":"admin/src/console/panels/host-away.mjs#hostAway","golden":["panels/host-away.operator","panels/host-away.viewer"],"shows":["No sign of build3 since","What was on it:","It goes on by itself from"]},
+    {"el":"p-whc-away","kind":"panel","status":"new","source":"admin/src/console/panels/host-away.mjs#hostAway","golden":["panels/host-away.operator","panels/host-away.viewer"],"shows":["No sign of build3 since","What was on it:","It goes on by itself from"],"reason":"The page has the text of the first drawing, with three things to try. The card has one command and less text since #1792, which builds that."},
+    {"el":"p-whc-tries","kind":"panel","status":"new","as":"p-whc-away","source":"admin/src/console/panels/host-away.mjs#hostAway","golden":["panels/host-away.operator"],"shows":"What to try, on build3 itself","reason":"All of it stands open on the page. The card puts it one press away since #1792, which builds that."},
     {"el":"p-whc-msg","kind":"panel","status":"new","as":"p-wsec-tell","source":"admin/src/console/panels/settings-front.mjs#settingsTell","golden":["config.operator"],"shows":["When a machine with work goes away","after 10 minutes, and once it is back"],"reason":"The card draws the message; the console has its switch, and the script gets the words (docs/notifications.md)."},
-    {"el":"p-whc-back","kind":"panel","status":"new","source":"admin/src/console/panels/host-away.mjs#hostBack","golden":["panels/host-back.operator","panels/host-back.viewer"],"shows":["is back since","It was away for 42 minutes"]},
+    {"el":"p-whc-back","kind":"panel","status":"new","source":"admin/src/console/panels/host-away.mjs#hostBack","golden":["panels/host-back.operator","panels/host-back.viewer"],"shows":["is back since","It was away for 42 minutes"],"reason":"The card says it in fewer words since #1792."},
     {"el":"**When it does not answer (#1734)** the page opens on that","kind":"readme","status":"new","panel":"p-whc-away","source":"admin/src/console/panels/host-away.mjs#hostAway","golden":["panels/host-away.operator"],"shows":["Start again on another machine","Move billing#261","What to try, on build3 itself","It is gone for good"],"reason":"Start again on another machine names no machine, since any that can run it may take it; it is behind a preview that says the most it may cost."},
     {"el":"p-whc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the goldens below show them."},
     {"el":"p-whc-takers","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostTakers","golden":["panels/host-stale.operator"],"shows":"Who takes its jobs","reason":"The card draws it among what the rest opens, without a name."},

@@ -21,6 +21,16 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkIssues: "Planned by #1352: every open issue and the card that shows it; its ledger arrives when it is built.",
   WorkSetupCalm: "Planned by #1762, in the one layout of #1352: Set up as one page to add a subscription; it takes WorkSetupSteps's ledger over when it is built.",
   WorkFirstRunCalm: "Planned by #1762, in the one layout of #1352: setting up as a talk; it takes WorkFirstHome's ledger over when it is built.",
+  WorkStartersCalm: "Planned by #1792, in the one layout of #1352: Starters, calm; its ledger arrives when it is built.",
+  WorkStarterCalm: "Planned by #1792, in the one layout of #1352: One starter, calm; its ledger arrives when it is built.",
+  WorkBackupCalm: "Planned by #1792, in the one layout of #1352: Backup, calm; its ledger arrives when it is built.",
+  WorkIntegrationsCalm: "Planned by #1792, in the one layout of #1352: Integrations, calm; its ledger arrives when it is built.",
+  WorkNotificationsCalm: "Planned by #1792, in the one layout of #1352: Notifications, calm; its ledger arrives when it is built.",
+  WorkAlwaysOnCalm: "Planned by #1792, in the one layout of #1352: Always on, calm; its ledger arrives when it is built.",
+  WorkAlwaysOnNewCalm: "Planned by #1792, in the one layout of #1352: New always-on automation, calm; its ledger arrives when it is built.",
+  WorkAnswerRulesCalm: "Planned by #1792, in the one layout of #1352: Answer rules, calm; its ledger arrives when it is built.",
+  WorkProjectRunsCalm: "Planned by #1792, in the one layout of #1352: A project's Runs, calm; its ledger arrives when it is built.",
+  WorkProjectTimelineCalm: "Planned by #1792, in the one layout of #1352: A project's Timeline, calm; its ledger arrives when it is built.",
   WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
   WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
   WorkHostAddCalm: "Planned by #1762, in the one layout of #1352: Add a machine with one line to paste; it takes WorkHostAdd's ledger over when it is built.",
@@ -73,6 +83,34 @@ test("the design holds one layout: no card draws the old bar, and no old card is
     const preview = readFileSync(new URL(`${card}/preview.html`, COMPONENTS), "utf8");
     assert.doesNotMatch(preview, /class="(?:pillnav|topbar)"/, `${card}: draws the old pill bar; #1352 decided one layout`);
   }
+});
+
+// Design rule 15 (no page is left out), asked from the console's side (#1792). The design's own check walks the cards, so a page that a calm page
+// only opens by a line, such as Starters, was built as it was for weeks and nothing said that nobody had drawn it.
+const NOT_CALM = Object.freeze({
+  "answer-rules": "Not built yet: #1792 builds it by WorkAnswerRulesCalm.",
+  "error-400": "One sentence and a way back (WorkSignIn).",
+  "error-404": "One sentence and a way back (WorkSignIn).",
+  fault: "One request in full, which has no limit (WorkFaultCalm).",
+  "host-add": "#1762 draws it as one line to paste (WorkHostAddCalm).",
+  "models-all": "Every pool, model and wait in numbers, behind a line of Models (WorkModels).",
+  "project-runs": "Not built yet: #1792 builds it by WorkProjectRunsCalm.",
+  "resident-new": "Not built yet: #1792 builds it by WorkAlwaysOnNewCalm.",
+  residents: "Not built yet: #1792 builds it by WorkAlwaysOnCalm.",
+  "settings-backup": "Not built yet: #1792 builds it by WorkBackupCalm.",
+  "settings-integrations": "Not built yet: #1792 builds it by WorkIntegrationsCalm.",
+  "settings-notifications": "Not built yet: #1792 builds it by WorkNotificationsCalm.",
+  starter: "Not built yet: #1792 builds it by WorkStarterCalm.",
+  starters: "Not built yet: #1792 builds it by WorkStartersCalm.",
+  "trigger-tasks": "The list of an automation's tasks, behind its tab (WorkAutomationCalm).",
+});
+
+test("every page of the console is drawn calm, or is named here with its reason (design rule 15, #1792)", () => {
+  const pages = readdirSync(PAGE_GOLDENS).filter((name) => name.endsWith(".operator.html"));
+  assert.ok(pages.length > 100, `${pages.length} recorded pages`);
+  const calm = (name) => /class="(?:[^"]* )?calm(?: [^"]*)?"/.test(readFileSync(new URL(name, PAGE_GOLDENS), "utf8").match(/<main[\s\S]*<\/main>/)[0]);
+  assert.deepEqual(pages.filter((name) => !calm(name)).map((name) => name.replace(".operator.html", "")).sort(), Object.keys(NOT_CALM).sort(),
+    "a page that is not calm needs a drawing or a reason here, and a page that became calm leaves this list");
 });
 
 /** The recorded pages that stand outside the one shell: nobody is signed in there, or there is no page to draw it around. */
