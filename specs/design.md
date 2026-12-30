@@ -20894,6 +20894,12 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     `PULSE_TOKENS_SHA256`. It holds `bundle.css` to `PULSE_CSS_SHA256` or to exactly one version recorded as waiting
     (`DESIGN_CSS_WAITING_SHA256`), because a change to the look lands in the design first and is pasted by a console
     pull request that measures it on the console's pages. A third version fails until it is pasted or recorded.
+    **AMENDED 2026-12-30 (#1675): the design's rules stand twice.** A merge took one side's `design/system/README.md`,
+    and two rules of the other side were gone from `main` with every check green. `admin/test/design-rules.test.mjs` now
+    holds the numbered rules of *Building a page from its card* and *A calm page* by title, order and number
+    (`DESIGN_RULES`), and the heading of the routes to the rows of its table. A rule's text may change without the test,
+    its title may not. It is a step of `pins are exact`, so it runs on every pull request, where the whole suite runs
+    only for a release.
     - **Pasted with #750, re-measured with #752:** tabular figures on numbers only. `bundle.css` set them on `body`, and
       on running text they widen a hyphen, so an id like gh-2f6a read "gh - 2f6a". The design now sets them only on the
       classes that hold counts, money, times, table figures and the timeline's times (`.kpi b`, `.count`, `.tbl td.num`,
@@ -30417,6 +30423,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
 | 2026-12-29 (#1756, signing in again before it ends) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "Signing in again before it ends": one table of how long a sign-in lasts, the browser step outside the lock, what is noted beside the tokens, a mark in place of an account's id, and when a start needs no confirm. |
 | 2026-12-29 (#1745, a To do a person does not agree with) | **`DES-SETTLED-ANSWERS` AMENDED**, NEW bullet "A no to a To do, and a rule": why both stand in the lists that were there, why the box for every time is never ticked beforehand, why a rule refuses no To do by itself, and why an opened site is no settled answer. |
+| 2026-12-30 (#1675, no rule of the design is lost in a merge) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": `admin/test/design-rules.test.mjs` holds the design's numbered rules by title, order and number, and the heading of the routes to its table, on every pull request. |
 | 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |
 | 2026-12-29 (#1720, a task by its title in time, and one view a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names, and the roadmaps' timeline bullet names where the drawing with every arrow stands. |
 | 2026-12-29 (#1320, what each agent can do) | **NEW `DES-AGENT-TABLE`**: why a table beside the venues', what its words mean, why every `run` field is listed, where a job is judged and why it has a reason of its own. **`DES-CONTAINER-BACKEND-REGISTRY` UNCHANGED, checked**: its table and its words are read, not changed. |

@@ -172,6 +172,13 @@ jobs:
           # worker/test/pi-pin-check.test.mjs.
           node .github/scripts/pi-pin-check.mjs
 
+      - name: No rule of the design is lost
+        run: |
+          # Issue #1675. A merge on 29 December 2026 took one side's design/system/README.md, and two design rules of the
+          # other side were gone from main. The suite, which reads that file, runs only for a release (the scope job
+          # above), so this one test runs here on every pull request. It needs no install and takes about a second.
+          node --test admin/test/design-rules.test.mjs
+
       - name: Base image is pinned by digest
         run: |
           # Same reasoning, different vendor. A floating base tag is the identical silent break.
