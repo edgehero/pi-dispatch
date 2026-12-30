@@ -1,6 +1,6 @@
 A To do on its task, calm: do I have to do this, or is there a better way?
 
-**Planned (#1745).** Not built. Allow and answer opens a site today (#1416), on a question alone. A To do has Done and Can't do this.
+**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says.
 
 **How a person uses it.**
 - **What pi tried first** stands under what it is about: what it did itself, and where it was stopped. pi-dispatch counts the sites that were closed to its runs, so this is there also when pi leaves it out.
@@ -13,7 +13,7 @@ A To do on its task, calm: do I have to do this, or is there a better way?
 
 **Panels.** `p-wtdc-ask`, `p-wtdc-done`, `p-wtdc-rest`, `p-wtdc-no`, `p-wtdc-sure`, `p-wtdc-on`, `p-wtdc-rule`, `p-wtdc-states`.
 
-**The server provides.** Allow and answer of #1416, on a question of a job. A To do has Can't do this, with your words.
+**The server provides.** What the agent tried (`tried`), the sites that were refused to the runs of the task with where each name comes from, the five answers, the preview with its level, and the rule of the project (`docs/questions.md`, When you don't agree).
 
 **Why it works this way.** The owner, 29 Dec: there should be a way to disagree, because most of the time it can't see docs and asks me to email them.
 
