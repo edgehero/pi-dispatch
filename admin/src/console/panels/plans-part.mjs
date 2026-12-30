@@ -23,7 +23,10 @@ const creditLine = (login, now, who) => {
   return planLine({ name: "Included credit", who, usedPercent, level: usedPercent >= 100 ? "full" : usedPercent >= 80 ? "high" : "ok", value: spentText(has.spent), of: ` of ${spentText(has.amount)}`, resets: renews });
 };
 
-/** `{ list, more, none, partial }`: the plans drawn (`most` of them), how many are not, why there are none, and whether one may be missing; null where nobody read them. */
+/**
+ * `{ list, more, bare, none, partial }`: the plans drawn (`most` of them), how many are not, whether there is no plan and no key among them, why, and whether one may be missing; null where nobody read them.
+ * `bare` is apart from the list: an agent of a machine is no plan a job runs on, so it never takes the place of the sentence that there is none.
+ */
 export function plansPart(view, { wide = true, credit = false, keys = [], most = Infinity } = {}) {
   const m = loginsOf(view);
   const unread = m.auth.unread === true || m.auth.state !== "ready", now = m.now, link = view.role === "operator";
@@ -32,5 +35,6 @@ export function plansPart(view, { wide = true, credit = false, keys = [], most =
   for (const at of m.auth.agents ?? []) items.push({ lines: agentHeight(at, now), html: agentItem(at, now) });
   for (const k of keys) if (Number.isSafeInteger(k.limitMicros) && k.limitMicros > 0 && Number.isSafeInteger(k.remainingMicros)) items.push({ lines: 2, html: keyItem({ name: `${k.provider === "openrouter" ? "OpenRouter" : k.provider} key`, usedMicros: Math.max(0, k.limitMicros - k.remainingMicros), limitMicros: k.limitMicros, usd, readAt: Number.isSafeInteger(k.at) ? k.at : null, old: k.stale === true, resetsAt: k.resetsAt, now }) });
   if (unread && items.length === 0) return null;
-  return { list: items.length === 0 ? null : planList(items.slice(0, most), { wide }), more: Math.max(0, items.length - most), unread, none: items.length > 0 ? null : m.auth.partial ? PLAN_MAY_BE_MISSING : m.auth.silent ? NO_PLAN_REPORTED : null, partial: m.auth.partial === true && items.length > 0 };
+  const bare = items.length === (m.auth.agents ?? []).length;
+  return { list: items.length === 0 ? null : planList(items.slice(0, most), { wide }), more: Math.max(0, items.length - most), unread, bare, none: !bare ? null : m.auth.partial ? PLAN_MAY_BE_MISSING : m.auth.silent ? NO_PLAN_REPORTED : null, partial: m.auth.partial === true && !bare };
 }

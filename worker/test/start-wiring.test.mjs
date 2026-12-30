@@ -1423,6 +1423,27 @@ test("run-history: makeLogSink receives config.logsDir and the captureJobLogs ga
 	assert.equal(off.logSinkCalls[0].enabled, false, "enabled must be false when PI_CAPTURE_JOB_LOGS is unset");
 });
 
+test("issue #1778: the worker asks the agent its .env names, for a page that is open, and again while it runs", { skip }, async () => {
+	const { chmodSync } = await import("node:fs");
+	const { AGENT_USE_KEY } = await import("../src/agent-use.mjs");
+	const { PLAN_USE_LOOKED_KEY } = await import("../src/plan-use.mjs");
+	const dir = tempDir("pi-agent-use-"), bin = join(dir, "agy"), host = `agy-${process.pid}`;
+	writeFileSync(bin, "#!/bin/sh\nexit 1\n");
+	chmodSync(bin, 0o755);
+	let said = null;
+	await runStart({
+		env: { PI_WORKER_NAME: host, PI_ANTIGRAVITY_BIN: bin }, makeAuth: async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" }), makeHost: () => fakeHost(),
+		whileRunning: async ({ captured: { redis } }) => {
+			try {
+				// It asked as it started where a page was open then; else its next look, which the closer below ends, does.
+				await redis.set(PLAN_USE_LOOKED_KEY, "1", "PX", 60_000);
+				for (const end = Date.now() + 20_000; said === null && Date.now() < end;) { said = await redis.hget(AGENT_USE_KEY, host); if (said === null || JSON.parse(said).antigravity.state !== "signed-out") { said = null; await new Promise((r) => { setTimeout(r, 200); }); } }
+			} finally { await redis.hdel(AGENT_USE_KEY, host); await redis.del(PLAN_USE_LOOKED_KEY); }
+		},
+	});
+	assert.equal(said === null ? null : JSON.parse(said).antigravity.state, "signed-out", "within its first look at 15 seconds");
+});
+
 test("issue #1746: each record this worker writes of a run that ended is told to what counts a plan's runs", { skip }, () => {
 	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
 	const written = src.match(/^\t+writeRecord\(\w+\);$/gm) ?? [];

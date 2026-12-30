@@ -833,6 +833,10 @@ test("issue #1746: /plans writes what the console says of each plan, scrubbed an
 	assert.equal(text.includes("\u001b"), false);
 	assert.equal(plansText({ plans: Array.from({ length: 99 }, () => ({ name: "a", lines: Array(99).fill("b") })) }).split("\n").length, 32 * 25);
 	assert.match(plansText({ plans: [], partial: false }), /No machine says/); assert.match(plansText({ partial: true }), /not every machine/); assert.match(plansText(null), /No machine/);
+	// Issue #1778: an agent of a machine is no plan a job runs on.
+	const agent = { name: "Antigravity on mini1", agent: true, read: null, lines: ["not read yet"] };
+	assert.match(plansText({ plans: [agent] }), /^No machine says that it has a plan signed in\.\nAntigravity on mini1\n/);
+	assert.doesNotMatch(plansText({ plans: [answer.plans[0], agent] }), /No machine says/);
 });
 
 test("issue #1743: where the window is too narrow for a command it says so and how wide to make it, and a line that goes on is set in", () => {

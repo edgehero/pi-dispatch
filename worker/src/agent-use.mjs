@@ -15,7 +15,7 @@
  * GOOGLE DOES NOT DOCUMENT THE FIELDS of the answer. `normalizeAntigravityUse` takes the shape that was seen, and any other is no number: a page
  * then says "not known", and never that there is room.
  */
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -47,26 +47,58 @@ export function overageOf(text) {
 	} catch { return "unknown"; }
 }
 
-/** `run(bin, args)`: `{ code, stdout }`, code null where it did not run or not end in time. Nothing it says of an error is kept: it may name the account. */
-export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS } = {}) => new Promise((resolve) => {
-	const child = execFile(bin, args, { cwd: "/", env: environmentOf(env), timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: LIMITS.answerBytes, windowsHide: true, encoding: "utf8" },
-		(error, stdout) => resolve({ code: error === null ? 0 : typeof error.code === "number" && !error.killed ? error.code : null, stdout: error === null ? stdout : "" }));
-	// It waits for an answer nobody gives where it asks something, so what it reads is empty from the start.
-	child.stdin?.on("error", () => {});
-	child.stdin?.end();
+/**
+ * `run(bin, args)`: `{ code, stdout }`, code null where it did not run, not end in time or was stopped by `signal`. Never thrown: a path that is no program throws in Node at once.
+ * Nothing it says of an error is kept: it may name the account.
+ *
+ * It leads a process group of its own, which is ended whole however it ended, as a health probe's is (health-probe.mjs): this program starts a server of its own beside it, and
+ * one left behind every five minutes would fill the machine. `exit` is what counts and not `close`, since what it left behind can hold its output open.
+ */
+export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS, signal = null, spawnFn = spawn } = {}) => new Promise((resolve) => {
+	const none = { code: null, stdout: "" };
+	if (signal?.aborted) return resolve(none);
+	let child, bytes = 0, done = false, tail = null;
+	const chunks = [];
+	try { child = spawnFn(bin, args, { cwd: "/", env: environmentOf(env), stdio: ["ignore", "pipe", "ignore"], shell: false, detached: true, windowsHide: true }); } catch { return resolve(none); }
+	const endGroup = () => { try { if (Number.isSafeInteger(child.pid)) process.kill(-child.pid, "SIGKILL"); } catch { /* It is gone, which is what this wants. */ } };
+	const finish = (answer) => {
+		if (done) return;
+		done = true;
+		clearTimeout(timer);
+		clearTimeout(tail);
+		signal?.removeEventListener("abort", stop);
+		endGroup();
+		child.stdout?.destroy();
+		resolve(answer);
+	};
+	const stop = () => finish(none), timer = setTimeout(stop, timeoutMs);
+	signal?.addEventListener("abort", stop, { once: true });
+	child.on("error", stop);
+	child.stdout.on("error", stop);
+	child.stdout.on("data", (chunk) => { bytes += chunk.length; if (bytes > LIMITS.answerBytes) stop(); else chunks.push(chunk); });
+	child.on("exit", (code) => {
+		if (done) return;
+		if (code !== 0) return finish({ code, stdout: "" });
+		endGroup();
+		const answer = () => finish({ code: 0, stdout: Buffer.concat(chunks).toString("utf8") });
+		if (child.stdout.readableEnded) return answer();
+		child.stdout.once("end", answer);
+		// Something it started outside its group may hold the pipe: what is there by then is the answer.
+		tail = setTimeout(answer, 1000);
+	});
 });
 
 /**
  * Ask the program on this machine. `{ state, overage, windows }`, `windows` null for an answer in another shape than the one that was seen, and never thrown.
  */
-export async function readAntigravityUse({ bin, now = Date.now, run = runAgent, env = process.env, readFile = readFileSync }) {
+export async function readAntigravityUse({ bin, now = Date.now, run = runAgent, env = process.env, readFile = readFileSync, signal = null }) {
 	// env-internal HOME: the folder of the account that runs the worker, where Antigravity keeps its own settings.
 	let settings = "";
 	try { settings = readFile(join(env.HOME || homedir(), ".gemini", "antigravity-cli", "settings.json"), "utf8"); } catch { /* It says nothing, so unknown. */ }
-	const overage = overageOf(settings), signed = await run(bin, ["login", "--status"], { env });
+	const overage = overageOf(settings), signed = await run(bin, ["login", "--status"], { env, signal });
 	if (signed.code === 1) return { state: "signed-out", overage, windows: null };
 	if (signed.code !== 0) return { state: "failed", overage, windows: null };
-	const got = await run(bin, ["usage", "--json"], { env });
+	const got = await run(bin, ["usage", "--json"], { env, signal });
 	if (got.code !== 0) return { state: "failed", overage, windows: null };
 	let raw = null;
 	try { raw = JSON.parse(got.stdout); } catch { return { state: "signed-in", overage, windows: null }; }
@@ -103,10 +135,11 @@ export async function readAgentUse(redis, { now = Date.now } = {}) {
 
 /**
  * This machine's word, kept up to date. `tick()` runs beside the published status and asks the program only while somebody looks. A machine without the
- * program takes its old word away, so a page does not show an agent that was removed.
+ * program takes its old word away, so a page does not show an agent that was removed. `close()` ends the program where it is at work, so a worker that stops leaves none behind.
  */
 export function makeAgentUse({ redis, host, bin, read = readAntigravityUse, now = Date.now, log = () => {} }) {
 	if (!SAFE.test(host)) throw new Error("invalid agent use host");
+	const stopping = new AbortController();
 	let row = null, loaded = false, busy = null, written = 0;
 	const recent = (then, at) => then !== null && then <= at && at - then <= PLAN_USE_FRESH_MS;
 	const save = async () => {
@@ -126,11 +159,13 @@ export function makeAgentUse({ redis, host, bin, read = readAntigravityUse, now 
 		// Before the program is asked, so a worker that stops half way does not ask twice.
 		row = { state: "failed", overage: "unknown", reading: null, failedAt: null, ...row, askedAt: at };
 		await save();
-		const got = await read({ bin, now });
+		// Whatever it throws is no answer, and is stored as one: a page would go on saying "not read yet" of a program that can't run.
+		const got = await Promise.resolve().then(() => read({ bin, now, signal: stopping.signal })).catch(() => ({ state: "failed", overage: "unknown", windows: null }));
+		if (stopping.signal.aborted) return;
 		// A signed-out one keeps no number: who signs in next may be somebody else, and the program does not say who.
 		const reading = got.windows !== null ? { observedAt: now(), windows: got.windows, models: [] } : got.state === "signed-out" ? null : row.reading;
 		row = { state: got.state, overage: got.overage, reading, askedAt: at, failedAt: got.state === "failed" || got.state === "signed-in" && got.windows === null ? at : null };
 		await save();
 	}
-	return { tick: () => { busy ??= round().catch(() => log("agent_use_unavailable", {})).finally(() => { busy = null; }); return busy; } };
+	return { close: () => stopping.abort(), tick: () => { if (stopping.signal.aborted) return Promise.resolve(); busy ??= round().catch(() => log("agent_use_unavailable", {})).finally(() => { busy = null; }); return busy; } };
 }

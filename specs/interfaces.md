@@ -20537,7 +20537,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 **The plans (AMENDED 2026-12-29, #1746).** `GET /api/plans` answers `{ version: 1, plans, partial }`, how full each plan is in the words of the pages
 (`planUseText`): each plan `{ name, provider, read, lines }`, `read` null for a number that was never read, `partial` true where a machine's status did
 not arrive whole. Auth viewer, a viewer's copy with the login's id for its name, and 403 for an agent token. No parameters. 503 where no login could be
-read. Asking counts as looking at a page with a plan (`INT-PLAN-USE-KEY`). AMENDED 2026-12-30 (#1778): `plans` also has a row for each machine with Antigravity (`INT-AGENT-USE-KEY`), `provider` `google`, its last line what happens when a limit is full.
+read. Asking counts as looking at a page with a plan (`INT-PLAN-USE-KEY`). AMENDED 2026-12-30 (#1778): `plans` also has a row for each machine with Antigravity (`INT-AGENT-USE-KEY`), `provider` `google` and `agent` true, its last line that no job runs with it and what happens when a limit is full. `/plans` says that no plan is signed in where only such rows are there.
 
 **Spend, Zero touch and Outcomes as JSON (AMENDED 2026-12-25, #1312).** `GET /api/spend?range=&project=`,
 `GET /api/zero-touch?range=&project=` and `GET /api/outcomes?range=&project=` answer the numbers their pages draw, made by the same functions
@@ -23643,8 +23643,8 @@ project's council was asked about.
 - `state` is `signed-in`, `signed-out` or `failed` (not there, over 20 seconds, or an error). `overage` is `on`, `off` or `unknown`, from `useG1Credits` of the agent's own `settings.json`. `reading` is as in `INT-PLAN-USE-KEY`, without `monthly`,
   null where no number was ever read and after a sign-out. `failedAt` is the last answer without a number since the reading.
 - **What is run**: `<PI_ANTIGRAVITY_BIN> login --status` (0 signed in, 1 not) and, signed in, `<PI_ANTIGRAVITY_BIN> usage --json`, in `/`, with no input, at most 20 seconds and 256 KiB each, its updater off, and of the worker's environment only what
-  finds its home, its session and its proxy. Its error output is dropped. The fields of the answer are not known yet (`OQ-066`), so `reading` stays null.
-- It is asked while `dispatch:plan-use-looked` is there and the last question is over five minutes ago. A worker without the setting deletes its field.
+  finds its home, its session and its proxy. It leads a process group, which is ended whole however it ended and when the worker stops. A path that is no program is `failed`. Its error output is dropped. The fields of the answer are not known yet (`OQ-066`), so `reading` stays null.
+- It is asked while `dispatch:plan-use-looked` is there and the last question is over five minutes ago. A worker without the setting deletes its field, and so does a rename or a retirement of the machine.
 - Bounds: 64 KiB a field, 64 machines, 16 limits. Every value is rebuilt field by field; one of another `version` or written over 90 days ago is left out. The key lives 90 days after its last change.
 - **Mixed versions**: the key is new. An older release neither writes nor reads it.
 

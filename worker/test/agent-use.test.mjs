@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { AGENT_USE_KEY, makeAgentUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent } from "../src/agent-use.mjs";
 import { AGENT_OVERAGE_WORDS, AGENT_OVERAGES, agentUseView } from "../src/plan-use-view.mjs";
 import { PLAN_USE_LOOKED_KEY } from "../src/plan-use.mjs";
 import { parseAntigravityBin } from "../src/config.mjs";
+import { readSubscriptionStatus } from "../src/subscription-status.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1778, REQ-AGENT-USE-SHOWN: how full Google's own agent is, asked of the program on its machine and shown alone. No test asks Google anything.
@@ -55,6 +56,76 @@ test("the program gets no key, no input and no updater, and one that hangs is st
 	program("setInterval(() => {}, 1000);");
 	assert.deepEqual(await runAgent(bin, [], { env, timeoutMs: 300 }), { code: null, stdout: "" });
 	assert.deepEqual(await runAgent(join(dir, "gone"), [], { env }), { code: null, stdout: "" });
+});
+
+const until = async (ok, ms = 8000) => { for (const end = Date.now() + ms; !ok() && Date.now() < end;) await new Promise((r) => { setTimeout(r, 20); }); return ok(); };
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+test("nothing it starts is left behind, however it ends, and what holds its output open delays no answer", async () => {
+	const dir = tempDir("agy-"), bin = join(dir, "agy"), kept = join(dir, "pid"), env = { HOME: dir, PATH: "/usr/bin:/bin" };
+	const run = async (end, opts) => {
+		// A server of its own that holds the output open and does not go when asked nicely.
+		writeFileSync(bin, `#!${process.execPath}\nconst c = require("node:child_process").spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)"], { stdio: ["ignore", "inherit", "ignore"] });\nrequire("node:fs").writeFileSync(${JSON.stringify(kept)}, String(c.pid));\nprocess.on("SIGTERM", () => {});\nprocess.stdout.write("said", () => { ${end} });\n`);
+		chmodSync(bin, 0o755);
+		const from = Date.now(), out = await runAgent(bin, [], { env, timeoutMs: 15_000, ...opts }), pid = Number(readFileSync(kept, "utf8"));
+		assert.equal(await until(() => !alive(pid)), true, `${end}: its server is gone`);
+		return { ...out, soon: Date.now() - from < 12_000 };
+	};
+	assert.deepEqual(await run("process.exit(0)"), { code: 0, stdout: "said", soon: true });
+	assert.deepEqual(await run("process.exit(1)"), { code: 1, stdout: "", soon: true }, "signed out is not a failure");
+	assert.deepEqual(await run("setInterval(() => {}, 1000)", { timeoutMs: 1500 }), { code: null, stdout: "", soon: true });
+	assert.deepEqual(await run('setInterval(() => process.stdout.write("x".repeat(65536)), 1)'), { code: null, stdout: "", soon: true }, "more than an answer is none");
+});
+
+test("a worker that stops ends it, writes nothing of it, and asks no more", async () => {
+	const dir = tempDir("agy-"), bin = join(dir, "agy"), kept = join(dir, "pid");
+	writeFileSync(bin, `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(kept)}, String(process.pid)); setInterval(() => {}, 1000);\n`);
+	chmodSync(bin, 0o755);
+	const redis = valkey({ looked: true }), use = makeAgentUse({ redis, host: "mini1", bin, now: () => NOW });
+	const asking = use.tick();
+	assert.equal(await until(() => existsSync(kept) && readFileSync(kept, "utf8") !== ""), true);
+	const pid = Number(readFileSync(kept, "utf8")), before = redis.said.length;
+	use.close();
+	await asking;
+	assert.equal(await until(() => !alive(pid)), true);
+	await use.tick();
+	assert.equal(redis.said.length, before);
+});
+
+test("a path that is no program is no answer, stored with its time, and never a page that waits for one", async () => {
+	const dir = tempDir("agy-"), file = join(dir, "agy");
+	writeFileSync(file, "\u0000not a program");
+	chmodSync(file, 0o755);
+	for (const bin of [join(file, "agy"), file, dir, join(dir, "gone"), `/${"a".repeat(5000)}`]) {
+		assert.deepEqual(await runAgent(bin, [], { env: { HOME: dir } }), { code: null, stdout: "" }, bin.slice(0, 60));
+		// One that worked until it was replaced: the page says what is so now.
+		const redis = valkey({ looked: true, stored: JSON.stringify({ version: 1, at: NOW - HOUR, antigravity: { state: "signed-in", overage: "off", reading: null, askedAt: NOW - HOUR, failedAt: NOW - HOUR } }) });
+		await makeAgentUse({ redis, host: "mini1", bin, now: () => NOW }).tick();
+		const said = parseAgentUse(redis.hash.get("mini1"), { now: NOW });
+		assert.deepEqual([said.state, said.failedAt], ["failed", NOW]);
+	}
+	const redis = valkey({ looked: true });
+	await makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => NOW, read: () => { throw new Error("x"); } }).tick();
+	assert.equal(parseAgentUse(redis.hash.get("mini1"), { now: NOW }).state, "failed");
+});
+
+test("it says that it asks before it asks, and says its word again each hour", async () => {
+	let now = NOW;
+	const redis = valkey({ looked: true }), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { assert.equal(parseAgentUse(redis.hash.get("mini1"), { now }).askedAt, NOW, "a worker that stops half way asks no second time"); return { state: "signed-in", overage: "off", windows: null }; } });
+	await use.tick();
+	redis.looked = false;
+	const said = redis.said.length;
+	now += 59 * MIN; await use.tick();
+	assert.equal(redis.said.length, said);
+	now += 2 * MIN; await use.tick();
+	assert.deepEqual([redis.said.length, JSON.parse(redis.hash.get("mini1")).at], [said + 1, now], "so the word of a machine that runs does not end");
+});
+
+test("the status every page reads carries it, beside the machine that says it", async () => {
+	const word = JSON.stringify({ version: 1, at: NOW, antigravity: { state: "signed-in", overage: "off", reading: null, askedAt: NOW, failedAt: null } });
+	const redis = { get: async () => JSON.stringify({ state: "ready", partial: false, connections: [] }), hgetall: async (key) => (key === AGENT_USE_KEY ? { mini1: word } : {}) };
+	assert.deepEqual((await readSubscriptionStatus(redis, ["mini1"], { now: () => NOW })).agentUse, { mini1: { antigravity: { state: "signed-in", overage: "off", reading: null, askedAt: NOW, failedAt: null } } });
+	assert.equal(Object.hasOwn(await readSubscriptionStatus({ ...redis, hgetall: async () => ({}) }, ["mini1"], { now: () => NOW }), "agentUse"), false);
 });
 
 test("it is asked only while somebody looks, and once in five minutes", async () => {

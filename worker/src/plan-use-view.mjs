@@ -99,6 +99,10 @@ export const agentUseView = (row, now, { away = false } = {}) => planUseView({ p
 export const AGENT_OVERAGES = Object.freeze(["on", "off", "unknown"]);
 /** What came of asking: signed in with an answer, signed out, or no answer (not there, too slow, or an error). */
 export const AGENT_USE_STATES = Object.freeze(["signed-in", "signed-out", "failed"]);
+/** Said wherever it is drawn: a limit among the plans' reads as one that jobs draw from. */
+export const AGENT_NO_JOBS = "No job runs with it yet.";
+/** What came of asking a program that says nobody is signed in: its own word, and of then, since a machine without a network may say the same. */
+export const AGENT_SIGNED_OUT = "It said that nobody is signed in to it there.";
 /** What it does once a limit is full, by its own setting: said always, since it can cost money. */
 export const AGENT_OVERAGE_WORDS = Object.freeze({
 	on: "When a limit is full it goes on with Google AI credits.",

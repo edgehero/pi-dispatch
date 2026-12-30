@@ -364,7 +364,7 @@ export function modelsPlans(view) {
     return html`<li>${bad ? ui.mark("fix") : ui.mark()}<span><b>${providerPlanOrKey(k.provider)} key</b> on ${k.host}<small>${left}. Read ${when(k.at)}, without a call${k.stale ? "; an old reading" : null}</small></span></li>`;
   });
   const missing = data.unread || data.state !== "ready" ? note("What the plans have left could not be read.") : data.partial ? note(PLAN_MAY_BE_MISSING) : null;
-  return card("Plans and the key", html`${(plans?.list ?? null) === null && keys.length === 0 ? (missing === null ? say(data.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.") : null) : html`${plans?.list ?? null}${about.length + keys.length === 0 ? null : html`<ul class="wf-next">${about}${keys}</ul>`}`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
+  return card("Plans and the key", html`${(plans === null || plans.bare) && keys.length === 0 ? (missing === null ? say(data.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.") : null) : null}${plans?.list ?? null}${about.length + keys.length === 0 ? null : html`<ul class="wf-next">${about}${keys}</ul>`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
 }
 
 // ---- every model in use ----------------------------------------------------------------------------------------------------------

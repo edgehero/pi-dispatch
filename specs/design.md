@@ -26000,6 +26000,7 @@ read the row as invalid).
   - **Off until a person names the program** (`PI_ANTIGRAVITY_BIN`, a whole path). **Rejected**: looking for it on `PATH`. A worker would run a program it found, on a machine whose owner never asked for it.
   - **The sign-in is asked first**, and the usage only of one that is signed in. A usage read of a signed-out program could open a browser, on a machine nobody sits at.
   - **No number before an answer was seen.** Google documents what the answer says and not its fields, so `normalizeAntigravityUse` knows no shape yet. **Rejected**: a reader made from the documented words. One that takes "used" for "left" shows room where there is none.
+  - **It is ended with its process group**, as a health probe is. **Rejected**: a time limit on the program alone. It starts a server of its own, and one left behind every five minutes would fill the machine.
   - **Silence about credits is "not known".** The program takes over what the desktop app was set to and writes that nowhere here. What can cost money is never guessed to be off.
 - **Traces**: `REQ-AGENT-USE-SHOWN`, `INT-AGENT-USE-KEY`, `DES-PLAN-USE-SHOWN`, `OQ-066`.
 

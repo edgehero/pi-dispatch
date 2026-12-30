@@ -139,17 +139,17 @@ test("a login's machine that is off keeps its last number, grey, with its time",
 test("REQ-AGENT-USE-SHOWN: Antigravity's limits stand by its machine, apart from every login, on Subscriptions, Models and in the terminal (#1778)", async () => {
   const page = await drawLogins({ logins: agentsUsed() }), own = wordsOf(panel(page, "p-wlgc-agent"));
   assert.match(own, /Antigravity on mini1.*5 hours, Gemini models only.*82%.*Week, Gemini models only.*35%.*it stops: Google AI credits are off/);
-  assert.match(own, /Antigravity on mini2.*It gave no number that could be read, so how much is used is not known\. When a limit is full it goes on with Google AI credits\./);
-  assert.match(own, /Antigravity on mini9.*Nobody is signed in to it there\. Whether it goes on with Google AI credits when a limit is full is not known\./);
-  assert.match(own, /none runs with Antigravity yet/);
+  assert.match(own, /Antigravity on mini2.*It gave no number that could be read, so how much is used is not known\. No job runs with it yet\. When a limit is full it goes on with Google AI credits\./);
+  assert.match(own, /Antigravity on mini9.*asked .*, its machine is off.*It said that nobody is signed in to it there\. No job runs with it yet\. Whether it goes on with Google AI credits when a limit is full is not known\./);
+  assert.equal(own.split("No job runs with it yet.").length, 4);
   assert.equal(bars(panel(page, "p-wlgc-agent")).length, 2, "no bar without a number");
   assert.doesNotMatch(wordsOf(panel(page, "p-wlgc-each")), /Antigravity|82%/, "never in the row of a login");
   const listed = wordsOf(panel(await models("models-all", agentsUsed()), "p-wm2-plans"));
-  for (const words of [/Antigravity on mini1/, /82%/, /Google AI credits are off/]) assert.match(listed, words);
+  for (const words of [/Antigravity on mini1/, /82%/, /No job runs with it yet/, /Google AI credits are off/]) assert.match(listed, words);
   const said = plansApi(data(agentsUsed())).plans.filter((plan) => plan.name.startsWith("Antigravity"));
   assert.deepEqual(said.map((plan) => [plan.name, plan.provider]), [["Antigravity on mini1", "google"], ["Antigravity on mini2", "google"], ["Antigravity on mini9", "google"]]);
-  assert.match(said[0].lines.join("; "), /5 hours, Gemini models only: 82%.*; Week, Gemini models only: 35%.*; When a limit is full it stops/);
-  assert.match(said[2].lines[0], /nobody is signed in/);
+  assert.match(said[0].lines.join("; "), /5 hours, Gemini models only: 82%.*; Week, Gemini models only: 35%.*; No job runs with it yet\. When a limit is full it stops/);
+  assert.match(said[2].lines[0], /nobody is signed in/); assert.equal(said[2].lines[1], "its machine is off");
 });
 
 test("what a machine says of Antigravity today is that it is not known, one without it has no panel, and an agent reads nothing of it", async () => {
@@ -164,4 +164,17 @@ test("what a machine says of Antigravity today is that it is not known, one with
   // A machine whose word is damaged is none, and one that is off is gone after a week, as a login is.
   const odd = subscriptionAuthView({ ...status, agentUse: { mini1: { antigravity: { state: "fine" }, other: { state: "signed-in" } }, "<b>": status.agentUse.mini1, mini9: { antigravity: { ...status.agentUse.mini9.antigravity, askedAt: NOW - 40 * DAY } } } }, { now: NOW });
   assert.equal(odd.agents, undefined);
+});
+
+test("a machine that is off is said to be off without a number too, and Antigravity never stands in for a plan (#1778)", async () => {
+  const off = (more) => (s, tools) => { agentsUsed()(s, tools); s.agentUse = { mini9: { antigravity: { ...s.agentUse.mini2.antigravity, ...more } } }; };
+  assert.match(wordsOf(panel(await drawLogins({ logins: off() }), "p-wlgc-agent")), /Antigravity on mini9 ?could not be read [^.]*, its machine is off/);
+  // With no login at all each page says so, and Antigravity after it.
+  const none = (s, tools) => { agentsUsed()(s, tools); s.connections = []; s.uses = {}; for (const host of Object.values(s.hosts)) if (Array.isArray(host?.connections)) host.connections = []; };
+  const part = plansPart(data(none));
+  assert.deepEqual([part.bare, part.none, part.partial], [true, null, false]); assert.match(wordsOf(String(part.list)), /Antigravity on mini1/);
+  for (const [name, id] of [["models", "p-wpls-plans"], ["models-all", "p-wm2-plans"]]) {
+    const drawn = wordsOf(panel(await models(name, none), id));
+    assert.match(drawn, /No plan is signed in, and no key has a budget to read\..*Antigravity on mini1/, name);
+  }
 });

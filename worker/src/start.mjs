@@ -4530,7 +4530,7 @@ export async function startWorker(
 	void agentUse.tick();
 	const agentTick = setInterval(agentUse.tick, 15_000);
 	agentTick.unref?.();
-	extraClosers.push({ close: () => clearInterval(agentTick) });
+	extraClosers.push({ close: () => { clearInterval(agentTick); agentUse.close(); } });
 	// A first source can arrive through live configuration after boot. Recovery and quiet-close
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));

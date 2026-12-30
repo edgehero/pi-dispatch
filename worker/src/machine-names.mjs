@@ -20,6 +20,7 @@ import { hostLoadsKey } from "./host-loads.mjs";
 import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
 import { onlyThere, placeAway, placeJob } from "./job-placement.mjs";
+import { AGENT_USE_KEY } from "./agent-use.mjs";
 import { moveLooks } from "./knowledge-looks.mjs";
 import { markAuditCopyGone } from "./resident-audit-copy.mjs";
 import { moveClaims } from "./machine-claims.mjs";
@@ -104,7 +105,8 @@ export const NAME_VALUES = Object.freeze({
 	// Issue #1746: a field for each machine with a login. A login holds a rename and a retirement back, and the last one that is taken out
 	// takes the field with it, so an old name is here only of a machine that never came back, until the field is 90 days old.
 	"dispatch:plan-use, a field for each machine": "kept",
-	"dispatch:agent-use, a field for each machine": "kept",
+	// Issue #1778: an agent on a machine is no login and holds nothing back, so its word goes with the name, and the machine says it again under the new one.
+	"dispatch:agent-use, a field for each machine": "removed",
 	// Issue #1606: whose count of a login's credit it is, as in the journal below. The key has the login's id and no machine's name.
 	"dispatch:plan-credit, the machine that counts": "kept",
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
@@ -350,6 +352,7 @@ export async function clearNameKeys(redis, host, { to = null } = {}) {
 	let removed = 0;
 	await markAuditCopyGone(redis, host);
 	if (to !== null) await moveLooks(redis, host, to);
+	await redis.hdel(AGENT_USE_KEY, host);
 	for (const { of, set, fate } of NAME_KEYS) {
 		if (typeof of !== "function") continue;
 		const key = of(host);

@@ -21,8 +21,8 @@ def plan_page():
         acts(btn("Open Usage in ChatGPT", "primary", "globe")), id_="p-wplu-chat")
     goog = wcard("Google AI Ultra, opened", limit_("Month", "resets 1 Jan", GOOGLE_MONTH) + '<h3 class="wf-h3">By model</h3>' + limit_("gemini-4-neon", "", 31) + limit_("gemini-3.5-flash-lite", "", 13) +
                  plain([("info", "What you use in Gemini yourself", "It does not count here. Google keeps this apart, for apps such as pi"), ("plug", "Sign in again on Mon 14 Dec", "Google asks for it every week"), ("flag", "Until 9 January", "Google calls this a pilot, and has not said that it goes on")]) + acts(btn("See what uses it", ""), btn("Sign in again", "ghost", "plug")), id_="p-wplu-google")
-    agent = wcard("Antigravity", '<p class="pg-say">Antigravity on mini1</p>' + limit_("5 hours, Gemini models only", "resets 17:20", 82) + limit_("Week, Gemini models only", "resets Thu", 35) + '<p class="ask1__t">When a limit is full it stops: Google AI credits are off.</p>' +
-                  note("They are apart from the month that pi draws from. pi runs every job: none runs with Antigravity yet."), id_="p-wplu-agent", sub="Google&#39;s own agent, on limits of its own")
+    agent = wcard("Antigravity", '<p class="pg-say">Antigravity on mini1</p>' + limit_("5 hours, Gemini models only", "resets 17:20", 82) + limit_("Week, Gemini models only", "resets Thu", 35) + '<p class="ask1__t">No job runs with it yet. When a limit is full it stops: Google AI credits are off.</p>' +
+                  note("They are apart from the month that pi draws from. pi runs every job."), id_="p-wplu-agent", sub="Google&#39;s own agent, on limits of its own")
     cell = lambda a, b: f'{a}<small class="wt-n">{b}</small>'
     rows = [[cell("claude-sonnet-5-5", "Claude Max"), share_("43%", "left out"), cell("Sign in again", "Claude Max is signed out"), cell("48", "")],
             [cell("gpt-6.2-sol", "ChatGPT Pro"), share_("29%", "50%"), cell("Worked 4 minutes ago", "OpenAI gives no number"), cell("18 or more", "2 today")],
@@ -58,7 +58,7 @@ def plan_page():
         state_tile(None, "A plan without that limit", "No line for it. So it is with the 5 hours, which some plans do not have.", ""),
         state_tile(None, "It started again since", "An old number says nothing after its reset. The bar goes, and it says not known since 17:10.", btn("Read again", "", "rerun")),
         state_tile(None, "Antigravity gives no number that can be read", "It says not known, with the time, and draws no bar. So it is until its answer was seen on a real account.", ""),
-        state_tile(None, "Nobody is signed in to Antigravity", "It says so by its machine. It is asked nothing more there, so no browser opens.", ""),
+        state_tile(None, "Nobody is signed in to Antigravity", "It says that the program said so, by its machine and with the time. It is asked nothing more there, so no browser opens.", ""),
         state_tile(None, "As a viewer", "Each bar with its time. No button, and not whose account it is.", "")), id_="p-wplu-states")
     body = cols2_(each + goog, chat + agent + where) + fam + extra + model + states
     return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'

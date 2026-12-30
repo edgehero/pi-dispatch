@@ -117,7 +117,7 @@ export function spendOnPlans(v, { plans }) {
         : html`<p class="rn-p"><b>${paid.planRuns}</b> of ${plural(paid.runs, "run")}, ${listText(paid)} at list price. Nothing of it is paid.</p>`;
   if (v.role === "agent") return card(title, html`${ran}${small(`What the plans have left is ${LEFT_OUT_TEXT}.`)}`, { end });
   if (plans === null) return card(title, html`${ran}${say("What the plans and the credit they include have left could not be read.")}`, { end });
-  return card(title, html`${ran}${plans.list ?? say(plans.none ?? NO_PLAN_SIGNED_IN)}${moreLink(plans.more, "#p-wspc-planall")}${plans.partial ? small("A plan may be missing: not every machine answered.") : null}${plans.list === null && v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
+  return card(title, html`${ran}${plans.bare ? say(plans.none ?? NO_PLAN_SIGNED_IN) : null}${plans.list}${moreLink(plans.more, "#p-wspc-planall")}${plans.partial ? small("A plan may be missing: not every machine answered.") : null}${plans.bare && v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
 }
 
 // ---- what if ---------------------------------------------------------------------------------------------------------------------

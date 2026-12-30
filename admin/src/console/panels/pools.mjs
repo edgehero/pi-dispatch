@@ -225,7 +225,7 @@ export function poolsPlans(view) {
   const title = "How full each plan is", end = html`<a class="link" href="${hrefOf("connections")}">Connections</a>`;
   const plans = plansPart(view, { keys: list(modelsOf(view).keyReads) });
   if (plans === null) return card(title, say("What the plans have left could not be read."), { end });
-  return card(title, html`${plans.list ?? say(plans.none === null ? "No plan is signed in, and no key has a budget to read." : plans.none === NO_PLAN_REPORTED ? `${plans.none} No key has a budget to read.` : plans.none)}${plans.partial ? note(PLAN_MAY_BE_MISSING) : null}`, { end });
+  return card(title, html`${!plans.bare ? null : say(plans.none === null ? "No plan is signed in, and no key has a budget to read." : plans.none === NO_PLAN_REPORTED ? `${plans.none} No key has a budget to read.` : plans.none)}${plans.list}${plans.partial ? note(PLAN_MAY_BE_MISSING) : null}`, { end });
 }
 
 /** The ways to what is not on the page, each one click. */

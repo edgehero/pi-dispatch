@@ -16379,7 +16379,9 @@ says so in its own words.
   - Whether it goes on with paid credits once a limit is full is said always: on or off by its own settings, and else not known. A setting that is missing is not "off".
   - The program is asked, and no address of Google's: its sign-in may not be used outside of it. Nothing here opens its token, a keyring or its store. It gets no key of the deployment.
   - It is asked only while somebody looks, at most once in five minutes for each machine, and one that is signed out is asked nothing but that.
-  - Old, gone and away mean what they mean of a plan (`REQ-PLAN-USE-SHOWN`). A machine that signs out keeps no number.
+  - Old, gone and away mean what they mean of a plan (`REQ-PLAN-USE-SHOWN`), and a machine that is off is said to be off with or without a number. A machine that signs out keeps no number, and the page says that the program said so, and when.
+  - Wherever it is listed it says that no job runs with it, and it never stands in for the sentence that no plan is signed in.
+  - No process of it is left behind, whether it ends, hangs or the worker stops.
 - **Showing is not acting**: no code that lets a job start reads it, and no job runs with this agent.
 - **Who reads it**: operators and viewers. An agent token gets nothing of it, on no page and in no answer.
 - **Verified by**: `worker/test/agent-use.test.mjs`, `admin/test/plans-on-pages.test.mjs`. What the answer of a signed-in account holds is not measured (`OQ-066`).

@@ -202,8 +202,10 @@ const PLANS_MAX = 32, PLAN_LINES_MAX = 24;
 export function plansText(json) {
 	const said = (v) => typeof v === "string" && v !== "";
 	const plans = (Array.isArray(json?.plans) ? json.plans : []).filter((plan) => said(plan?.name)).slice(0, PLANS_MAX);
-	if (plans.length === 0) return json?.partial === true ? "No plan was read, and not every machine's could be." : "No machine says that it has a plan signed in.";
-	return scrubForTerminal([...plans.flatMap((plan) => [`${plan.name}${said(plan.read) ? `, ${plan.read}` : ""}`, ...(Array.isArray(plan.lines) ? plan.lines : []).filter(said).slice(0, PLAN_LINES_MAX).map((line) => `  ${line}`)]), ...(json.partial === true ? ["Not every machine's plans could be read."] : [])].join("\n"), { maxBytes: 8192 });
+	// Issue #1778: an agent of a machine is no plan a job runs on, so it never takes the place of this sentence.
+	const none = !plans.every((plan) => plan.agent === true) ? null : json?.partial === true ? "No plan was read, and not every machine's could be." : "No machine says that it has a plan signed in.";
+	if (plans.length === 0) return none;
+	return scrubForTerminal([...(none === null ? [] : [none]), ...plans.flatMap((plan) => [`${plan.name}${said(plan.read) ? `, ${plan.read}` : ""}`, ...(Array.isArray(plan.lines) ? plan.lines : []).filter(said).slice(0, PLAN_LINES_MAX).map((line) => `  ${line}`)]), ...(json.partial === true ? ["Not every machine's plans could be read."] : [])].join("\n"), { maxBytes: 8192 });
 }
 
 /**

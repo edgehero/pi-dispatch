@@ -90,7 +90,7 @@ export function loginsEach(view) {
 export function loginsAgent(view) {
   const m = loginsOf(view), agents = m.agent ? [] : m.auth.agents ?? [];
   if (agents.length === 0) return html``;
-  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now))}</ul>${note("They are apart from the month that pi draws from. pi runs every job: none runs with Antigravity yet.")}` });
+  return wfCard({ title: "Antigravity", sub: "Google's own agent, on limits of its own", body: html`<ul class="plu">${agents.map((at) => agentItem(at, m.now))}</ul>${note("They are apart from the month that pi draws from. pi runs every job.")}` });
 }
 
 const ROWS = 4;

@@ -426,7 +426,7 @@ reading. A number is one that the provider gave, with the time it was read. pi-d
 ### Antigravity on a machine
 
 Antigravity is Google's own agent. On a Google AI plan it has limits of its own, five hours and a week, apart from the month that pi draws from. If it is
-installed on a machine that runs a worker, and signed in there, Subscriptions, Models and `/plans` show how full those limits are. No job runs with it: [pi runs every job](agents.md).
+installed on a machine that runs a worker, and signed in there, Subscriptions, Models, Spend and `/plans` show how full those limits are. No job runs with it: [pi runs every job](agents.md).
 
 1. Install Antigravity's command-line program on the machine and sign in with it, as the account that runs the worker.
 2. Set where it is in that machine's `.env`, as a whole path: `PI_ANTIGRAVITY_BIN=/home/me/.local/bin/agy`. Start the worker again.
@@ -436,7 +436,9 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 - **"Not known" is what it says for now.** Google does not document what the answer holds, and no answer of a signed-in account was recorded yet, so no number is taken from it.
 - **What happens when a limit is full** stands beside it: Antigravity stops, or it goes on with Google AI credits, which cost money. pi-dispatch reads that from Antigravity's own settings. Where they do not say, it is
   "not known", since the desktop app can have turned the credits on.
-- **A machine that is signed out** is asked nothing more, so no browser opens on it. Which account is signed in is not said.
+- **A machine that is signed out** is asked nothing more, so no browser opens on it. The page says what the program said, and when. Which account is signed in is not said.
+- **Nothing is left running.** What the program starts beside it is ended with it, also when the worker stops.
+- A machine that gets another name leaves its old answer behind, and gives one under the new name.
 - Take the line out of `.env` to stop it. The worker then takes its last answer away.
 
 ### What a number does
