@@ -941,16 +941,16 @@ not end the grant at Google, which ends at the week's end, or at once from your 
 page.
 
 The refresh token, its key and the client secret stay in the owner host's private store and connections file; a job
-gets only the access token. What a live account would show and nothing has measured (the exact week, Google's error
-answers, its quota answers, whether pi's client is accepted) is in
+gets only the access token. What only a live account shows (the exact week, Google's error
+answers, its quota answers, whether pi's client is accepted), and what of it is measured so far, is in
 [OQ-064](../specs/open-questions.md#oq-064-what-only-a-live-google-ai-ultra-account-shows).
 
 ### The plan's monthly allowance
 
 The plan models share a [third-party coding allowance](https://ai.dev/connect) separate from the Gemini app's
 usage meters. What makes a job wait, this adapter learns from Google's refusals alone. How much of the month is used is
-[read for showing it](#how-full-each-plan-is), from the address Google gives for other apps. That read is not confirmed on a live
-account: an answer in another shape shows as "not known" (one with a field pi-dispatch does not know in place of the share, or with a share above 0 and up to 1, which may
+[read for showing it](#how-full-each-plan-is), from the address Google gives for other apps. A live account confirmed
+that read for a month that was used up, and not yet for one in use. An answer in another shape shows as "not known" (one with a field pi-dispatch does not know in place of the share, or with a share above 0 and up to 1, which may
 be a fraction), and neither a full month nor a read that fails holds a job. A quota id or the exact monthly
 third-party allowance sentence at the start of Google's measured error identifies that limit. A short retry
 hint by itself cannot reopen the plan. A zero quota value still takes priority.
