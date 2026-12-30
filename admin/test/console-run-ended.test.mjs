@@ -12,7 +12,7 @@ import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { dataUnread } from "../src/console/panels/common.mjs";
 import { onAutomation, runSession } from "../src/console/panels/run-ended.mjs";
 import { runEnded } from "../src/console/panels/run-parts.mjs";
-import { endedData, endedDeps, endedPanels, endedRecord } from "./helpers/run-ended-goldens.mjs";
+import { drawEnded, endedData, endedDeps, endedPanels, endedRecord, resourcesOf } from "./helpers/run-ended-goldens.mjs";
 import { LIVE_ID, LIVE_WORLDS } from "./helpers/run-live-goldens.mjs";
 import { flush, runConsoleScript } from "./helpers/script-dom.mjs";
 import { loadedField } from "./helpers/loaded-samples.mjs";
@@ -44,6 +44,13 @@ const snap = (over = {}) => ({ v: 1, turn: 3, steps: 2, failed: 0, interrupted: 
 /** The panels an ended run's page fills, and those a live run's page fills and an ended one leaves empty. */
 const ENDED_ONLY = ["p-wr-outcome", "p-wr-did", "p-wr-could", "p-wr-props"];
 const LIVE_ONLY = ["p-wrl-state", "p-wrl-progress", "p-wrl-facts", "p-wrl-refused"];
+
+test("issue #1800: how often a run's processor was held back is on its page, by the worker's own name for it, and a record without it says nothing", async () => {
+  const drawn = (used) => drawEnded({ record: endedRecord({ resources: resourcesOf(used) }) });
+  assert.match(await drawn({ memPeak: 1, throttled: 12 }), /<dt>Throttled periods<\/dt><dd><span>12<\/span>/);
+  assert.doesNotMatch(await drawn({ memPeak: 1 }), /Throttled periods/);
+  assert.throws(() => resourcesOf({ throttledPeriods: 1 }), /no throttledPeriods/);
+});
 
 test("a run's page is an ended run's only once nothing of its job goes on: each way it can still be going keeps the live page", () => {
   const ended = (record, data = {}) => runEnded(viewOf({ run: { record }, ...data }));

@@ -364,7 +364,7 @@ function resourceParts(r) {
     ["Process limit", x?.pidsRefused > 0 ? `reached: ${count(x.pidsRefused)} ${x.pidsRefused === 1 ? "start" : "starts"} refused, which can make a program hang${morePids(r) ? ". A job with more memory gets more processes" : ""}` : null],
     ["Peak swap", x?.swapPeak != null ? mib(x.swapPeak) : null],
     ["Memory pressure", x ? `${(x.memSomeUsec ?? 0) / 1e6} s some, ${(x.memFullUsec ?? 0) / 1e6} s full` : null],
-    ["Throttled periods", x?.throttledPeriods],
+    ["Throttled periods", x?.throttled],
     ["Host offered at admission", r.capacity ? `${r.capacity.slots ?? "?"} slots, ${r.capacity.memMiB ?? "?"} MiB, ${r.capacity.cpuCenti === "off" ? "CPU budget off" : r.capacity.cpuCenti != null ? coresText(r.capacity.cpuCenti) : "CPU budget unknown"}; ${r.capacity.cpus ?? "?"} physical CPUs` : null],
   ] };
 }

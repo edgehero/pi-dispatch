@@ -38,8 +38,10 @@ for (const role of ["agent", "viewer"]) test(`every state of these pages, drawn 
 
 test("a machine's page tells an agent what its copy leaves out, and never that the machine published none of it", async () => {
   const words = wordsOf(await drawFleetPage("host", { role: "agent" }));
-  assert.match(words, /In use on average Not known not in an agent's read/);
-  assert.match(words, /how long it was full is not in an agent's read/);
+  // The hours are in the copy, so what follows from them is said (issue #1801). The report's words on memory, CPU and the wait are not.
+  assert.match(words, /In use on average [\d.]+ of 3 slots, where history is known Most at once 3 full for [\d.]+% of the time known/);
+  assert.match(words, /Wait for a slot Not known not in an agent's read/);
+  assert.match(words, /Memory not in an agent's read CPU not in an agent's read/);
   assert.match(words, /Labels not in an agent's read pi-dispatch/);
   assert.match(words, /Secret profiles not in an agent's read Wait profiles not in an agent's read/);
   assert.doesNotMatch(words, /not published|no run says it/);

@@ -237,7 +237,7 @@ function cleanBrowser({ settled = () => true, onNavigate = () => {}, noLoad = ()
 						: expression.includes("--canvas") ? "#ffffff"
 						: expression.includes('meta[name="viewport"]') ? { dpr: VIEWPORT.scale, mobile: true, probed: 1234 }
 						: expression.includes("[data-live-word]") || expression.includes("details.wf-menu") ? null
-						: { scrollWidth: VIEWPORT.width, clientWidth: VIEWPORT.width, elements: [], banners: [] };
+						: { scrollWidth: VIEWPORT.width, clientWidth: VIEWPORT.width, elements: [], banners: [], queues: [] };
 					return { result: { value } };
 				},
 				async close() {},

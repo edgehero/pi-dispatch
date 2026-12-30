@@ -3,6 +3,7 @@
  * own reads over a fleet that answers what the real reader answers, and drawn by the real page. What a reader may not have is
  * therefore left out by the load, as on a console, and not by the sample.
  */
+import { RESOURCE_KEYS } from "@edgehero/pi-dispatch/run-history";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { coreRecordOf } from "../../src/read-model.mjs";
@@ -15,6 +16,12 @@ const ID = "gh-4c2e";
 const ITEM = "github:acme/web#516";
 const HEAD = "3f2a1c9".padEnd(40, "0");
 const TITLE = "Sort exports by date";
+
+/** What a run used, by the names a record has them under: a name the worker does not write is no sample of one (issue #1800). */
+export const resourcesOf = (used) => {
+  for (const key of Object.keys(used)) if (!RESOURCE_KEYS.includes(key)) throw new Error(`a run's record has no ${key}`);
+  return Object.fromEntries(RESOURCE_KEYS.map((key) => [key, used[key] ?? null]));
+};
 
 /** The card's run: every part of a record this page draws, as the worker writes it. */
 export const endedRecord = (over = {}) => ({
@@ -30,7 +37,7 @@ export const endedRecord = (over = {}) => ({
   relay: { mode: "count", providers: ["anthropic"], calls: 31, failed: 0, unread: 0, unpriced: 0, costMicros: 710_000, meterCalls: 31, meterMicros: 710_000, unmetered: 0 },
   roleChoice: { main: "anthropic/claude-sonnet-5-5", cls: "api", chosen: { strong: "anthropic/claude-sonnet-5-5" }, omitted: ["cheap"] },
   limits: { basis: "activity", idleMinutes: 15, stallMinutes: 10, maxMinutes: null, lastStepAt: iso(NOW - 53 * MIN), lastActivityAt: iso(NOW - 52 * MIN) },
-  size: { memMiB: 4_096, cpuCenti: 200, source: "trigger" }, resources: { memPeak: 1_310 * 1_048_576, oomKills: 0, cpuUsec: 212_400_000, throttledUsec: 0, throttledPeriods: 0, pidsPeak: 41, swapPeak: 0, memSomeUsec: 400_000, memFullUsec: 0 },
+  size: { memMiB: 4_096, cpuCenti: 200, source: "trigger" }, resources: resourcesOf({ memPeak: 1_310 * 1_048_576, oomKills: 0, cpuUsec: 212_400_000, throttledUsec: 0, throttled: 0, pidsPeak: 41, swapPeak: 0, memSomeUsec: 400_000, memFullUsec: 0 }),
   capacity: { slots: 4, memMiB: 16_384, cpuCenti: 800, cpus: 8 }, session: { resumed: true, bytes: 412_000 },
   bundle: { id: "web-prod", variables: ["EXPORT_API_KEY", "NPM_TOKEN", "SENTRY_DSN"], shadowed: ["NPM_TOKEN"] },
   progress: { turns: 23, steps: 19, failed: 1, toolMs: 212_000, longestStepMs: 42_000, phasesDeclared: 5, lastPhaseIndex: 4, tools: { bash: 11, read: 5, edit: 3 } },
