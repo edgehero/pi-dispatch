@@ -97,7 +97,9 @@ test("a path that is no program is no answer, stored with its time, and never a 
 	writeFileSync(file, "\u0000not a program");
 	chmodSync(file, 0o755);
 	for (const bin of [join(file, "agy"), file, dir, join(dir, "gone"), `/${"a".repeat(5000)}`]) {
-		assert.deepEqual(await runAgent(bin, [], { env: { HOME: dir } }), { code: null, stdout: "" }, bin.slice(0, 60));
+		const got = await runAgent(bin, [], { env: { HOME: dir } });
+		// Linux gives a file that is no program to `sh`, which ends with 127. macOS starts nothing. Neither is 0, an answer, or 1, signed out.
+		assert.deepEqual(got, { code: bin === file && got.code === 127 ? 127 : null, stdout: "" }, bin.slice(0, 60));
 		// One that worked until it was replaced: the page says what is so now.
 		const redis = valkey({ looked: true, stored: JSON.stringify({ version: 1, at: NOW - HOUR, antigravity: { state: "signed-in", overage: "off", reading: null, askedAt: NOW - HOUR, failedAt: NOW - HOUR } }) });
 		await makeAgentUse({ redis, host: "mini1", bin, now: () => NOW }).tick();
