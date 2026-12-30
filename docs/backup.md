@@ -662,6 +662,8 @@ Which [logins](subscription-auth.md#which-work-uses-which-login) each run was st
 
 What was spent of [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) is in `dispatch:plan-credit:*` (issue #1606), in the same family, and the same count is in `plan-credit/` of the private subscription store. The later of the two counts, so restoring one of them gives nothing back. Restoring both from one backup brings back the count of that day. `pi-dispatch restore` therefore closes the credit of each such login until you say what was spent: `pi-dispatch auth credit-count <login> --spent <amount>`, from the provider's own page. Jobs that need the credit wait until then. It does the same with `--files-only` on a machine that has no count of its own yet. Where the count here is the later one, it stays, and so does the credit. **If you put both back by hand, without `pi-dispatch restore`, nothing closes the credit**: it is open again with the count of that day, and what was spent since can be spent once more. Set the count yourself, with that command, before you start the worker.
 
+How full each plan was when it was last read is in `dispatch:plan-use` (issue #1746), a field for each machine, and `dispatch:plan-use-looked` says for a minute that a page with a plan on it is open. Both are for showing alone: no job reads them, and a lost one is written again with the next read.
+
 Random recovery also keeps `cp-N/model-selection.json` with each checkpoint snapshot. Its version-1 annotation binds the exact model and billing identity to the manifest hash. Copy the complete checkpoint directory; its manifest and pointer formats are unchanged.
 
 Session roots, their per-key `forks/` directories, and `.fork-sources` may hold

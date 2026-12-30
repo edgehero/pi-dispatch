@@ -43,6 +43,7 @@ import {
 import { hrefOf } from "../addresses.mjs";
 import { wfCard } from "./frame.mjs";
 import { homePlansLine } from "./home.mjs";
+import { planWatch } from "./plan-watch.mjs";
 import { jobTitle, machineLine, rowSlots, sharedWays, takesJobs, unknownSlotWords, waitIcon } from "./fleet-parts.mjs";
 import {
   BEAT_NOT_READ_WORDS, CAPS_EMPTY_TEXT, COUNT_WINDOWS_UTC_TEXT, FREE_SLOT_TEXT, HOSTS_DOCTOR_UNREAD_TEXT, HOSTS_EMPTY, HOST_NO_EXPIRY_TEXT,
@@ -254,12 +255,15 @@ export function systemLook(view) {
     queueErrorsText(s),
     others.length === 0 ? null : `Not read: ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(", ")} and ${others[others.length - 1]}`}, so a problem may be missing.`,
   ].filter((n) => n !== null);
-  if (problems.length === 0 && notes.length === 0) return null;
+  // Issue #1746: a plan that is nearly full or may stop is no problem yet, so it stands under them and is in no number. One that is signed out and
+  // that a job waits on is a problem above already.
+  const waited = problems.filter((it) => it.kind === "subscription-sign-in"), plans = (s.subscriptionAuth ? planWatch(view) : []).filter((row) => row.kind !== "plan-signed-out" || waited.length === 0);
+  if (problems.length === 0 && notes.length === 0 && plans.length === 0) return null;
   const more = problems.length - LOOK_MAX;
   const all = hrefTo(view, "parked", { kind: "do" });
   return wfCard({
     title: SYSTEM_WORDS.problems,
-    body: html`${problems.length > 0 ? ui.lineList(problems.slice(0, LOOK_MAX).map((it) => problemRow(it, view.role === "operator")), { say: true }) : line(SYSTEM_WORDS.noProblems)}${more <= 0 ? null : all === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${all}">${count(more)} more</a>`}${notes.map(line)}`,
+    body: html`${problems.length > 0 ? ui.lineList(problems.slice(0, LOOK_MAX).map((it) => problemRow(it, view.role === "operator")), { say: true }) : plans.length > 0 ? null : line(SYSTEM_WORDS.noProblems)}${more <= 0 ? null : all === null ? line(`${count(more)} more.`) : html`<a class="cl-more" href="${all}">${count(more)} more</a>`}${plans.length === 0 ? null : ui.lineList(plans.map((row) => ({ mark: ui.icon("clock", { size: "sm" }), title: row.title, small: row.small, href: row.href })), { say: true })}${notes.map(line)}`,
   });
 }
 

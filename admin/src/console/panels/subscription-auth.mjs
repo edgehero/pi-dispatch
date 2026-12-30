@@ -5,10 +5,13 @@ import { PLAN_MAY_BE_MISSING, providerPlanOrKey } from "../../pool-cost-words.mj
 import { hrefOf } from "../addresses.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
+import { planLimitName } from "@edgehero/pi-dispatch/plan-use-view";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { extraUsageOf, pastPlan, planPaysOf } from "../../login-reach.mjs";
 import { GOOGLE_TERMS, PROVIDER_AUTH_GUIDES } from "../../provider-help.mjs";
 import { changesOffered, clockHtml, deploymentUnread, exactTimeHtml, hostRowOf, timeHtml, usdText } from "./common.mjs";
+import { PLAN_USE_WORDS } from "./plan-use.mjs";
+import { plansPart } from "./plans-part.mjs";
 
 export const STATES = Object.freeze({
   connected: ["ok", "Connected"], disconnected: ["idle", "Disconnected"],
@@ -40,7 +43,7 @@ const source = (view, page) => subscriptionAuthView(view.data?.[page]?.subscript
 // to the real adapters by the worker's tests). ChatGPT's has no usage read, so the command could only answer
 // `auth-usage-unsupported`; an adapter the page does not know is offered nothing it cannot vouch for either.
 export const readsUsage = row => row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === true;
-export const NO_USAGE_READ_TEXT = "This connection reports no usage, so its quota is known only from refusals and the automatic retest.";
+export const NO_USAGE_READ_TEXT = "OpenAI gives apps no number, so a full plan is known only from a run that was refused, and room only from a run that worked.";
 
 /**
  * Issue #1193: sign this connection in here, in this browser, where this console has host setup and
@@ -234,12 +237,6 @@ export const connectionNote = (row) => {
 /** What each provider's sign-in asks, and the state of a status that holds no connection, for logins.mjs. */
 export { partial as subscriptionPartial, empty as subscriptionEmpty };
 
-function windowTitle(window) {
-  // Issue #1397: the one allowance every model of a plan shares (the Google AI Ultra plan's), which its refusal writes.
-  if (window.window === "monthly") return "The plan's monthly allowance";
-  return `${window.window === "five-hour" ? "Five-hour" : window.window === "seven-day" ? "Seven-day" : "Other"} ${window.scope === "account" ? "account" : window.scope === "scoped" ? "scoped" : "quota"} window`;
-}
-
 /** The period of the allowance the connection's route shares across its models (issue #1397), or null. */
 const allowanceOf = row => (row.provider === null ? null : subscriptionRoute(row.provider).quota.allowance);
 
@@ -248,16 +245,6 @@ function monitoringFocus(row) {
   if (row.quotaWindows === null) return "Not published; all windows shown";
   if (row.quotaWindows.length === 0) return "None selected";
   return row.quotaWindows.length === 2 ? "Five-hour and seven-day account windows" : row.quotaWindows[0] === "five-hour" ? "Five-hour account window" : "Seven-day account window";
-}
-
-function outsideFocus(row, window) {
-  return row.quotaWindows !== null && window.scope === "account" && ["five-hour", "seven-day"].includes(window.window) && !row.quotaWindows.includes(window.window);
-}
-
-function focusedWindows(row, now) {
-  // A display preference cannot hide a known blocker, the quota reserve's included. Scoped/other windows have no
-  // selectable policy token.
-  return row.quota.windows.filter(window => window.state === "exhausted" || atReserve(row, window, now) || !outsideFocus(row, window));
 }
 
 function quotaState(row, now) {
@@ -295,6 +282,13 @@ export const heldByReserve = (row, now) => row.quota.state !== "exhausted" && ro
  */
 const scopedOnly = (row, now) => row.quota.windows.filter(window => atReserve(row, window, now)).every(window => window.scope === "scoped");
 
+/** The limits that stand at the reserve, by name: the mark on a bar says it to nobody who does not see it. One the machine's file leaves out says why it is shown. */
+function reserveLimits(row, now) {
+  const left = (window) => window.scope === "account" && Array.isArray(row.quotaWindows) && row.quotaWindows.length > 0 && !row.quotaWindows.includes(window.window);
+  const at = row.quota.windows.filter((window) => atReserve(row, window, now)).map((window) => `${planLimitName(window)}${left(window) ? " (the file of its machine leaves it out; it shows here because it holds jobs)" : ""}`);
+  return at.length === 0 ? [] : [["At the reserve", at.join(", ")]];
+}
+
 /** What a pickup makes of this plan now, the old Models panel's sentences: which jobs start on it and which wait, and until when. */
 function pickupWords(row, now) {
   const q = row.quota;
@@ -308,34 +302,23 @@ function pickupWords(row, now) {
   if (heldByReserve(row, now)) return scopedOnly(row, now) ? html`A scoped window is at or above the quota reserve: on the models it applies to, only jobs of triggers with ${code("run.quotaReserve")} start (the reviewed Fable weekly scope does not apply to ${code("anthropic/claude-opus-5-5")})` : html`Only jobs of triggers with ${code("run.quotaReserve")} start while a window is at or above the quota reserve; the others wait`;
   return q.fresh && q.state === "available" ? "Quota observation permits checking other pickup gates" : "Quota availability is not known";
 }
-/** One window: its meter, with the reserve as the mark it stops at, or a line of words where no use was measured. */
-function quotaWindow(row, window, now) {
-  const held = atReserve(row, window, now);
-  const resets = window.resetAt === null ? "Reset unknown" : html`Resets ${exact(window.resetAt)}`;
-  const state = window.state === "exhausted" ? "Observed exhausted." : window.state === "unknown" ? "Window status unknown." : null;
-  const outside = !outsideFocus(row, window) ? null : window.state === "exhausted" ? "Required exhaustion evidence outside the monitoring focus. This choice does not disable the cooldown." : "Outside the monitoring focus, shown because the quota reserve holds jobs on it.";
-  const words = html`${resets}${state === null ? null : html`. ${state}`}${held ? ". At or above the quota reserve." : null}${outside === null ? null : html` ${outside}`}`;
-  const name = windowTitle(window);
-  if (window.usedPercent === null) return html`<p class="wf-sys__l"><b>${name}</b>: usage unknown. ${words}</p>`;
-  // The number as it was read, so 99.6% is never drawn as a full window.
-  const used = window.usedPercent;
-  return html`<div class="meterrow"><span class="meterrow__l">${name}<small>${words}</small></span>${ui.meter({ value: Math.round(used), max: 100, label: `${row.id}, ${name}`, status: window.state === "exhausted" ? "failed" : held ? "attention" : "ok", hold: row.reservePercent, height: 10 })}<span class="meterrow__v">${used}% <span>/ 100%</span></span></div>`;
-}
-/** Models > Change, Plans (the WorkModelsEditCalm card): every plan with its windows, what a pickup makes of it now, and its own acts. */
+/**
+ * Models > Change, How full each plan is (the WorkModelsEditCalm card): the part every page draws a plan with (issue #1746), and of each plan in its own
+ * fold what a pickup makes of it now, its paid extra usage, and its own acts.
+ */
 export function modelsSubscriptionQuota(view) {
-  const data = source(view, "models");
-  const plans = data.connections.map((row) => {
+  const data = source(view, "models"), part = plansPart(view, { wide: true });
+  const more = data.connections.map((row) => {
     const extraUse = row.quota.extraUsage;
     const named = row.provider === null ? row.id : providerPlanOrKey(row.provider, { subscription: true });
     // Two sign-ins of one plan (two machines) are told apart by the connection's own name.
     const plan = row.provider !== null && data.connections.filter((c) => c.provider === row.provider).length > 1 ? `${named}, ${row.id}` : named;
-    return html`<h3 class="wf-h4">${plan} ${ui.badge(...quotaState(row, data.now))}</h3>${focusedWindows(row, data.now).map((window) => quotaWindow(row, window, data.now))}${row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === false ? html`<p class="wf-sys__l">${NO_USAGE_READ_TEXT}</p>` : null}${props([
-      ["Now", pickupWords(row, data.now)],
+    return html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>More about ${plan}</b></summary><div class="wf-fold__b"><p>${ui.badge(...quotaState(row, data.now))}</p>${row.adapter !== null && SUBSCRIPTION_ADAPTERS[row.adapter]?.usage === false ? html`<p class="wf-sys__l">${NO_USAGE_READ_TEXT}</p>` : null}${props([
+      ["Now", pickupWords(row, data.now)], ...reserveLimits(row, data.now),
       ["Read", row.quota.observedAt === null ? "Not published" : html`${row.quota.fresh ? "Fresh" : "Stale or freshness unknown"}, observed ${timeHtml(row.quota.observedAt, data.now)}`],
       ["Extra use", extra(row)],
-    ])}<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>More about ${plan}</b></summary><div class="wf-fold__b">${props([
       ["Connection", html`<span>${code(row.id)}</span>`], ["Machine", owner(row)], ["Monitoring focus", monitoringFocus(row)], ...reserveFacts(row),
     ])}<p class="wf-sys__l">Paid overage ceiling:</p><p class="wf-sys__l">${credit(row)}.</p>${extraUse.usedCredits !== null && extraUse.monthlyLimit !== null ? html`<p class="wf-sys__l">Extra usage: ${extraUse.usedCredits} of ${extraUse.monthlyLimit} provider credit units${extraUse.currency ? ` (${extraUse.currency}, decimal scale ${extraUse.decimalPlaces ?? "unknown"})` : " (currency unknown)"}. This is separate from deployment dollar spend.</p>` : null}${commands(view, row, true)}</div></details>`;
   });
-  return wfCard({ title: "Plans", end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>`, body: html`${partial(data)}${plans}${data.connections.length > 0 ? null : empty(data)}<p class="wf-sys__l">A full plan leaves its models out of new draws. A job that drew it waits, or draws again among the other plans, never onto a key.</p><p class="wf-sys__l">An unknown or old reading is not room left, and the dollar caps still apply.</p>` });
+  return wfCard({ title: PLAN_USE_WORDS.title, end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>`, body: html`${partial(data)}${part?.list ?? null}${data.connections.length > 0 ? null : empty(data)}${more}<p class="wf-sys__l">A full plan leaves its models out of new draws. A job that drew it waits, or draws again among the other plans, never onto a key.</p><p class="wf-sys__l">A number that is old or missing is not room left, and the dollar caps still apply.</p>` });
 }

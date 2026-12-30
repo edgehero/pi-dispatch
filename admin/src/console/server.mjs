@@ -126,6 +126,7 @@ import { gatewayApi, gatewayLanding } from "./gateway.mjs";
 import { ENDED_OF_DEVICE_REASON, REMEMBER_FRESH_MS, bindingFailure } from "./device-trust.mjs";
 import { outcomesApi } from "../outcomes-view.mjs";
 import { spendApi, zeroTouchApi } from "../spend-view.mjs";
+import { plansApi } from "./plans-api.mjs";
 import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { streamEndOf } from "./session-ends.mjs";
 import { MAX_DEVICES_PER_NAME, REMEMBER_ROLES, deviceIdOf, deviceLabelOf } from "@edgehero/pi-dispatch/console-devices";
@@ -1099,7 +1100,7 @@ async function getListBoard(ctx) {
 async function dashboardJson(ctx, name, { keys, query, body, words }) {
   const role = ctx.session.role === "operator" ? "operator" : "viewer";
   const given = [...ctx.searchParams.keys()];
-  if (given.some((key) => !keys.includes(key)) || new Set(given).size !== given.length) return sendJson(ctx.res, 400, { error: `this takes only ${keys.join(" and ")}, each once` });
+  if (given.some((key) => !keys.includes(key)) || new Set(given).size !== given.length) return sendJson(ctx.res, 400, { error: keys.length === 0 ? "this takes no parameter" : `this takes only ${keys.join(" and ")}, each once` });
   const parsed = pageQueryOr400(ctx, name, query(ctx.searchParams), words);
   if (!parsed) return;
   const { pages, pageDeps, config } = ctx.deps;
@@ -1123,6 +1124,12 @@ const getOutcomesApi = (ctx) => dashboardJson(ctx, "outcomes", {
   keys: ["range", "project"], query: rangeAsDays, words: daysAsRange,
   body: (data, _role, asked) => (data.outcomes ? outcomesApi(data.outcomes, { nowMs: data.now, project: asked.project ?? null }) : null),
 });
+
+/** Issue #1746: how full each plan is, for a terminal; an agent token is refused, as its pages leave a person's plans out (`plans-api.mjs`). */
+const getPlansApi = (ctx) => (ctx.session.role === "agent" ? sendJson(ctx.res, 403, { error: "a person's plans are not shown to an agent" }) : dashboardJson(ctx, "connections-subscriptions", {
+  keys: [], query: (given) => given,
+  body: (data, role) => plansApi({ role, now: data.now, data }),
+}));
 
 /**
  * The sign-in page's address for a person who asked for a page and is not signed in (issue #849): why they are here, and where they were
@@ -1467,6 +1474,7 @@ export const ROUTES = Object.freeze([
   { method: "GET", path: "/api/spend", auth: "viewer", write: false, handler: getSpendApi },
   { method: "GET", path: "/api/zero-touch", auth: "viewer", write: false, handler: getZeroTouchApi },
   { method: "GET", path: "/api/outcomes", auth: "viewer", write: false, handler: getOutcomesApi },
+  { method: "GET", path: "/api/plans", auth: "viewer", write: false, handler: getPlansApi },
   // Issue #1136: this host's job lifecycle feed after a cursor (`lifecycle-api.mjs`); a viewer's, since every line is ids,
   // times, counts and closed codes, and an agent's through the agent projection.
   { method: "GET", path: "/api/lifecycle-feed", auth: "viewer", write: false, handler: getLifecycleFeed },

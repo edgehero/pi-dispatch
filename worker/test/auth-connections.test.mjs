@@ -403,6 +403,21 @@ function slowHost({ expires, renewed = instant + 3600_000, at }) {
 	return { calls, read: async () => { await service.login("chatgpt"); measured = true; return service.usage("chatgpt"); } };
 }
 
+test("issue #1746: a usage read that nobody waits for never renews, so a renewal without an answer can't take a login from its jobs", async () => {
+	let clock = instant;
+	const store = createAuthStore({ dir: join(tempDir("dispatch-auth-page-"), "private") }), calls = [];
+	const adapter = { async login() { return { ...fresh(), expires: instant + 3600_000 }; }, async validate() {}, async refresh() { calls.push("refresh"); throw new TypeError("fetch failed"); }, async usage() { calls.push("usage"); return { seen: true }; } };
+	const service = createAuthService({ policy, host: "host-a", now: () => clock, adapters: { "openai-chatgpt": adapter }, store });
+	await service.login("chatgpt");
+	assert.equal((await service.usage("chatgpt", { renew: false })).kind, "observation");
+	clock = instant + 2 * 3600_000;
+	assert.deepEqual(await service.usage("chatgpt", { renew: false }), { kind: "unavailable", reason: "auth-snapshot-too-short" });
+	assert.deepEqual([calls, store.read("chatgpt").state], [["usage"], "connected"]);
+	// A person's own read may, and what it leaves behind is why a page's may not.
+	assert.equal((await service.usage("chatgpt")).kind, "unavailable");
+	assert.deepEqual([calls, store.read("chatgpt").state], [["usage", "refresh"], "refresh-uncertain"]);
+});
+
 test("issue #1639: a usage read on a slow host gives a reading, however long the check, the lock or a renewal took", async () => {
 	const hour = instant + 3600_000;
 	for (const [what, options, calls] of [

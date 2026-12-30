@@ -25,7 +25,8 @@ import { makeQueue } from "@edgehero/pi-dispatch/queue";
 import { parseConnection } from "@edgehero/pi-dispatch/connection";
 import { ACTIONS } from "../src/console/actions.mjs";
 import { runCli } from "../src/console/cli.mjs";
-import { PAGES } from "../src/console/pages.mjs";
+import { PLAN_USE_LOOKED_KEY, PLAN_USE_LOOKED_MS } from "@edgehero/pi-dispatch/plan-use";
+import { PAGES, PLAN_PAGES } from "../src/console/pages.mjs";
 import { cleanTouch, makeTouchStore } from "@edgehero/pi-dispatch/touch-state";
 import { makeZeroTouchFixStore } from "@edgehero/pi-dispatch/zero-touch-fixes";
 import { recordingProxy, scriptCommands } from "./helpers/recording-proxy.mjs";
@@ -1165,6 +1166,11 @@ const wirePreviewBodies = ({ repo, digest }) => ({
  */
 const WIRE_EXCEPTIONS = Object.freeze(["POST /login"]);
 /**
+ * And one thing a page that shows a plan says, on purpose (issue #1746): that somebody looks, so the machine that keeps the login may read
+ * how full the plan is once more. It is this one key with this one life of a minute, on those pages alone; anything else they send is judged.
+ */
+const planLook = (where, c) => PLAN_PAGES.some((id) => where === `GET ${PAGES[id].path}`) && c.name === "SET" && c.args.length === 4 && c.args[0] === PLAN_USE_LOOKED_KEY && /^\d{13}$/.test(c.args[1]) && c.args[2] === "PX" && Number(c.args[3]) === PLAN_USE_LOOKED_MS;
+/**
  * The one write of a console's start (issue #1572): the time zone a week starts and ends in, which the worker that closes a week reads.
  * A console that takes no changes says none (`cli.mjs`).
  */
@@ -1250,12 +1256,13 @@ test("on the wire, every page of the console, its state document and streams, an
   /** Every page, the state document, each live page's stream, then every action's preview: what was not a read, by request. */
   const walk = async (call, bodies) => {
     const wrote = {};
-    const answered = {};
+    const answered = {}, looked = new Set();
     // A short wait after each answer, for what the request still sends once it has answered (a queue's close). A
     // command that comes later still is judged with the next request: the rule is the same for all of them.
     const judge = async (where, res, wait = 120) => {
       await settle(wait);
-      const sent = proxy.take();
+      const all = proxy.take(), sent = all.filter((c) => !planLook(where, c));
+      if (sent.length < all.length) looked.add(where);
       const bad = notReads(sent, named);
       answered[where] = res.status;
       if (bad.length > 0) wrote[where] = bad;
@@ -1266,6 +1273,7 @@ test("on the wire, every page of the console, its state document and streams, an
     await judge("GET /api/state", await call("GET", "/api/state"));
     for (const [id, page] of Object.entries(PAGES)) if (page.live) await judge(`GET /api/events?page=${id}`, await call("GET", `/api/events?page=${id}${id === "run" ? "&id=local-wire-done" : id === "host" ? "&name=wirehost" : ""}`, { stream: true }), 60);
     for (const action of ACTIONS) await judge(`preview ${action.name}`, await call("POST", `/api/act/${action.name}/preview`, { body: bodies[action.name] ?? {} }));
+    assert.deepEqual([...looked].sort(), PLAN_PAGES.map((id) => `GET ${PAGES[id].path}`).sort(), "each page with a plan on it says that somebody looks");
     return { wrote, answered };
   };
   try {
@@ -1274,7 +1282,7 @@ test("on the wire, every page of the console, its state document and streams, an
     const empty = await withConsole((call) => walk(call, wirePreviewBodies({ repo, digest: "0".repeat(64) })));
     assert.deepEqual(empty.started, WIRE_START, "the console's start sends reads, and its time zone");
     assert.deepEqual(empty.wrote, {}, "on an empty Valkey: each request against what it sent that is not a read");
-    assert.deepEqual(await scanAll(), ["console:audit", "week:zone"], "and a console pointed at a Valkey that holds nothing leaves it holding nothing but the row of the sign-in and its time zone");
+    assert.deepEqual((await scanAll()).filter((key) => key !== PLAN_USE_LOOKED_KEY), ["console:audit", "week:zone"], "and a console pointed at a Valkey that holds nothing leaves it holding nothing but the row of the sign-in and its time zone");
     assert.ok(Object.keys(empty.answered).length >= Object.keys(PAGES).length + ACTIONS.length, "every page and every action was walked");
 
     // 2. A seeded fleet: a live host and what a pruning reader removes, a job that waits, one that failed, one held, and
