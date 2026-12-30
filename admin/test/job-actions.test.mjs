@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { tempDir } from "./helpers/temp-dir.mjs";
+import { freedWindow } from "../src/job-actions.mjs";
 import {
   cancelHeldJob,
   createFleetReader,
@@ -471,8 +472,8 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
     assert.deepEqual(planned.plan.runFields, { flow: "fix", model: "anthropic/claude-sonnet-5-5", models: null, maxCostUsd: "1.5", secretsProfile: "prod", image: "pi-job:v1", backend: null, privateEndpoints: ["dev-board"], locks: ["web-test-stack"], mayMerge: true });
     assert.equal(JSON.stringify(planned.plan.runFields).includes("op://"), false, "names only: no secret reference in what the preview shows");
     assert.deepEqual(planned.plan.reserve, { slots: 1, dollarsMicros: 1_500_000, capMicros: 1_500_000, zeroRated: false });
-    // The original's semantic window still holds (same target and flow, minutes ago): the enqueue says so, nothing queued.
-    const swallowed = await enqueueRerun(planned.plan, { url: URL12 });
+    // The original's semantic window still holds (same target and flow, minutes ago): the enqueue of an agent says so, nothing queued (a person's own: issue #1724, below).
+    const swallowed = await enqueueRerun(planned.plan, { url: URL12, interventionOrigin: "agent" });
     assert.equal(swallowed.deduplicated, true);
     assert.match(swallowed.refusal, /semantic window took this re-run as a duplicate and nothing was queued/);
     assert.equal(swallowed.survivingJobId, jobId);
@@ -494,6 +495,42 @@ test("planRerun of a forge run: the where from retained data, the run fields fro
   } finally {
     await v.done();
   }
+});
+
+test("issue #1724: a window is freed for the run that holds it alone, and only once that run ended", async () => {
+  const freed = async (state, { owner = "gh-1", asked = "gh-1", fails = false } = {}) => {
+    const taken = [];
+    const queue = { getJob: async (id) => (state === null ? undefined : { getState: async () => { if (fails) throw new Error("down"); return state; }, removeDeduplicationKey: async () => taken.push(id) }) };
+    return [await freedWindow(queue, asked, owner), taken.length];
+  };
+  for (const state of ["completed", "failed"]) assert.deepEqual(await freed(state), [true, 1], state);
+  for (const state of ["waiting", "prioritized", "delayed", "active", "unknown", null]) assert.deepEqual(await freed(state), [false, 0], String(state));
+  assert.deepEqual(await freed("completed", { owner: "gh-2" }), [false, 0], "another run's window");
+  assert.deepEqual(await freed("completed", { fails: true }), [false, 0]);
+});
+
+test("issue #1724: a person re-runs the very run that holds the window as soon as it ended: two presses at once make one run, and an agent waits", live, async () => {
+  const v = await freshValkey();
+  const dir = tempDir("pd-1724-rerun-"), logsDir = join(dir, "logs"), triggersPath = join(dir, "triggers.json");
+  try {
+    forgeTriggers(triggersPath, [{ on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", provider: "anthropic", model: "claude-sonnet-5-5" } }]);
+    await beat(v.redis, "mini1", "");
+    const q = await v.q("pi-jobs");
+    const { jobId } = await enqueueForgeJob(q, "github", { repo: "org/repo", target: { type: "issue", number: 7, title: "T", body: "B" }, flow: "fix", trigger: { event: "issues", action: "labeled", deliveryId: "orig", sender: { id: 9 }, matched: { index: 0, type: "label", label: "pi" } }, provider: "anthropic", model: "claude-sonnet-5-5" });
+    writeRecord(logsDir, { jobId, kind: "github", target: "org/repo#7", outcome: "failed", reason: "exit-1" });
+    let n = 0;
+    const plan = async () => { const got = await planEnded(v, { url: URL12, logsDir, jobId, triggersPath, random: (size) => Buffer.alloc(size, ++n) }); assert.ok(got.plan, JSON.stringify(got)); return got.plan; };
+    const agent = await enqueueRerun(await plan(), { url: URL12, interventionOrigin: "agent" });
+    assert.equal(agent.deduplicated, true, "an agent's waits for the window");
+    assert.equal(agent.survivingJobId, jobId);
+    const [a, b] = await Promise.all([plan(), plan()].map(async (one) => enqueueRerun(await one, { url: URL12 })));
+    assert.deepEqual([a, b].map((one) => one.ok === true).sort(), [false, true], JSON.stringify([a, b]));
+    const [made, held] = a.ok ? [a, b] : [b, a];
+    assert.equal(held.deduplicated, true);
+    assert.equal(held.survivingJobId, made.jobId, "the second meets the first one's run");
+    assert.equal((await enqueueRerun(await plan(), { url: URL12 })).survivingJobId, made.jobId, "and so does a third");
+    assert.deepEqual((await q.getJobs(["waiting", "prioritized", "delayed"])).map((job) => job.id), [made.jobId]);
+  } finally { await v.done(); }
 });
 
 test("issue #1456: a folder run's re-run keeps its own turns and dollar cap, through the plan and the queue, and one with neither plans as it did", live, async () => {

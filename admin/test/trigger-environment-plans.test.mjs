@@ -3103,7 +3103,7 @@ test("New automation: the form's fields go through the add tool's own planner, w
   assert.equal(out.summary.filter((line) => /audited as/i.test(line)).length, 1);
   assert.match(said, /^Audited as trigger-add, with your name, and written to triggers\.json on this host\. Undo deletes it again\.$/m);
   assert.deepEqual(out.plan.inverse, { action: "automation-delete", body: { index: 2, pageDigest: triggerEntryDigest(out.plan.entry) } });
-  assert.deepEqual(await f.service.add.apply(out, operator), { ok: true });
+  assert.deepEqual(await f.service.add.apply(out, operator), { ok: true, automationRow: 3 }, "with the row its page has");
   assert.deepEqual(f.entry(2), out.plan.entry);
 });
 

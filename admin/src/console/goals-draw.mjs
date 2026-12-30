@@ -166,6 +166,13 @@ const STEP_WORDS = Object.freeze({ completed: "Completed", proven: "Proven" });
 export function goalEnds(g, today) {
   return html`<ul class="ge">${goalSteps(g, today).map((s) => html`<li class="ge-1${s.on ? " ge-1--on" : ""}">${stepMark(s.step)}<span><b>${STEP_WORDS[s.step]}</b> ${s.day ?? (s.step === "proven" ? (s.provable ? "7 days later" : "needs a part") : "no day yet")}${s.proof ? html`<small>${proofBars(s.proof.days)}${proofWords(g)}</small>` : null}</span></li>`)}</ul>`;
 }
+/** What goal `g` still needs, in a few words: `subs` its subgoals that were not ended, `needs` the tasks of its path. */
+export function goalLeft(g, subs, needs = g.path.map((t) => t.ref)) {
+  const open = subs.filter((x) => !isDone(x)).length;
+  const tasks = new Set([...needs, ...g.later]).size;
+  const broke = g.parts.some((p) => p.state === "broke");
+  return subs.length > 0 ? `${plural(open, "subgoal")} to go` : tasks > 0 ? `${plural(tasks, "task")} to go` : broke ? "a part of it broke" : g.asks ? "all of its tasks are done" : g.parts.length > 0 && g.done > 0 ? `${g.parts.length === 1 ? "its part does" : "its parts do"} not work yet` : g.done > 0 ? (g.done === 1 ? "its one task is done" : "all of its tasks are done") : "no tasks yet";
+}
 /** A goal from its start to its proof, three steps with their days: the strip on top of its page. `left` what the middle step says of what is still to do. */
 export function goalTrack(g, today, { left = null, again = false } = {}) {
   const began = g.spans.find(([state]) => state !== "none")?.[1] ?? (g.steps === null ? null : g.steps.completed.at);

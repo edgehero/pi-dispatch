@@ -7,7 +7,7 @@
  * never drawn as fine. A viewer reads which connections work and the last backup: no name of a key, no path and no address. Who may sign in
  * and the audit log are an operator's, as their pages are.
  *
- * TWO KINDS OF SWITCH. The two of "When it tells you" are the whole deployment's (`notify-actions.mjs`); the ones of "How it works for you"
+ * TWO KINDS OF SWITCH. Those of "When it tells you" are the whole deployment's (`notify-actions.mjs`); the ones of "How it works for you"
  * are this console's own machine's `.env`, so each is previewed and its worker restarts once its jobs are done.
  */
 import { FAULT_RUNS_DEFAULT } from "@edgehero/pi-dispatch/fault-judge";
@@ -163,8 +163,9 @@ export function settingsLayoutOf(view) {
 
 const row = (title, words, control) => html`<li class="setr"><span><b>${title}</b><small>${words}</small></span>${control}</li>`;
 const unknown = html`<small class="muted">not known</small>`;
-const TOLD = Object.freeze({ needs: Object.freeze({ title: "When something needs you", words: "a question, an approval, a To do" }), failure: Object.freeze({ title: "When a job fails", words: "with its reason" }) });
-const KINDS = Object.freeze(Object.keys(TOLD));
+const TOLD = Object.freeze({ needs: Object.freeze({ title: "When something needs you", words: "a question, an approval, a To do" }), failure: Object.freeze({ title: "When a job fails", words: "with its reason" }), done: Object.freeze({ title: "When a task you asked about is done", words: "only after Tell me when it is done" }) });
+/** The two that are a script of their own: the third is said by the script for what waits. */
+const KINDS = Object.freeze(["needs", "failure"]);
 const NAMED = 8;
 /** The machines by name, since a person has to go to each; past a page's worth the rest are named on Notifications, a row each. */
 const names = (hosts) => (hosts.length > NAMED ? `${hosts.slice(0, NAMED).join(", ")} and ${hosts.length - NAMED} more` : listed(hosts));
@@ -195,18 +196,18 @@ function whoTells(view) {
   ].filter(Boolean);
 }
 
-/** `p-wsec-tell`: the deployment's two switches, and the machines that tell nobody whatever they say. */
+/** `p-wsec-tell`: the deployment's switches, and the machines that tell nobody whatever they say. */
 export function settingsTell(view) {
   if (settingsAsked(view)) return html``;
   const title = "When it tells you", end = link(hrefOf("settings-notifications"), "Per machine");
   if (view.role === "agent") return wfCard({ title, body: note("What tells people is not in an agent's read. Ask a person.") });
   const now = view.data?.notifySwitch ?? null;
-  const rows = KINDS.map((kind) => {
+  const rows = Object.keys(TOLD).map((kind) => {
     const off = now === null ? undefined : now[kind], label = TOLD[kind].title;
     const words = off ? html`off since ${clockHtml(off.at, view.now ?? view.data?.now)}` : TOLD[kind].words;
     return row(label, words, off === undefined ? unknown : ui.switchHtml(may(view) ? { action: off ? "notify-on" : "notify-off", hidden: [["kind", kind]], on: !off, label } : { on: !off, label }));
   });
-  return wfCard({ title, end, body: html`<ul class="setl">${rows}</ul>${note("Finished work never sends.")}${whoTells(view)}` });
+  return wfCard({ title, end, body: html`<ul class="setl">${rows}</ul>${note("Other finished work sends nothing.")}${whoTells(view)}` });
 }
 
 // ---- how it works for you ------------------------------------------------------------------------------------------------------------

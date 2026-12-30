@@ -312,6 +312,8 @@ task-create: created a task
 task-draft: let pi draft a task
 task-draft-stop: stopped a draft
 task-end: ended a task
+task-start: started a task
+task-tell: changed who hears when a task is done
 todo-hold: put a To do off
 todo-photo: added a photo to a To do
 todo-release: let a To do ask again
@@ -327,6 +329,7 @@ trigger-fire-elsewhere: ran an automation now on another machine
 trigger-name: named an automation
 trigger-off: switched an automation off
 trigger-on: switched an automation on
+trigger-put-back: put an automation back to before its last change
 trigger-run-set: changed what an automation's jobs get
 triggers-copy: copied the automations to %|copied the automations to a machine
 triggers-put-back: put the automations of % back|put a machine's automations back
@@ -374,7 +377,7 @@ const PREVIEW_CANCELLED = "cancelled a preview";
 const RUN_TARGET_RE = /^[A-Za-z0-9._:-]{8,200}$/;
 const NAME_TARGET_RE = /^[A-Za-z0-9][A-Za-z0-9@._ -]{0,63}$/;
 /** The two messages of the deployment (issue #1717), by the word their switch is kept under. */
-const TOLD = Object.freeze({ needs: "when something needs you", failure: "when a job fails" });
+const TOLD = Object.freeze({ needs: "when something needs you", failure: "when a job fails", done: "when a task somebody asked about is done" });
 const RUN_KINDS = new Set(["cancel-active", "run-fork", "run-rerun", "steer", "steer-withdraw", "parked-answer"]);
 
 /** The base form of each verb the tables start with, for a row that was refused or failed: "tried to restart the worker, and was refused". */

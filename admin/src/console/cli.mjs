@@ -57,7 +57,10 @@ import { residentsDirPath } from "@edgehero/pi-dispatch/config";
 import { lookAtPlans } from "@edgehero/pi-dispatch/plan-use";
 import { makeResidentsService, readResidentLocal } from "../residents-view.mjs";
 import { poolOfJob, poolReader } from "../pool-names.mjs";
-import { projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
+import { automationName, projectsRead, readTaskTriggers, taskPlaces, withFolderLook } from "../new-task-view.mjs";
+import { plannedOf, startKey, startsOf } from "../task-start-view.mjs";
+import { workedOn } from "@edgehero/pi-dispatch/new-task";
+import { startModels } from "./task-start-actions.mjs";
 import { chainProjectOf, goalPlaces, plansWithin } from "../goal-view.mjs";
 import { TASK_DRAFT_TYPICAL_WORDS } from "@edgehero/pi-dispatch/task-draft-cost";
 import { partsDraftNot, partsDraftWeighed } from "../parts-draft-view.mjs";
@@ -66,6 +69,9 @@ import { goalsDraftWeighed } from "../goals-draft-view.mjs";
 import { stepsTermsOf } from "../steps-draft-view.mjs";
 import { draftTermsOf, goalsTermsOf, makeDraftNeeds } from "../task-draft-view.mjs";
 import { makePassedService } from "../needs-passed.mjs";
+import { makeDoneAsks } from "@edgehero/pi-dispatch/needs-done";
+import { makeAutomationChanged } from "../automation-changed.mjs";
+import { makeLastHere } from "../last-here.mjs";
 import { makePinsService } from "../pins-view.mjs";
 import { makePinChecks } from "./pin-checks.mjs";
 import { makeGatewayBroker } from "./gateway-broker.mjs";
@@ -1208,8 +1214,11 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       consoleVersion: ownVersion,
       // Issue #1192: the pins, for Overview's Pinned row and a file's Pin or Pinned, over the console's held client.
       pins: makePinsService({ redis, now }),
+      // Issue #1724: when each person was last here.
+      ...(redis && { lastHere: makeLastHere({ redis, now }), automationChanged: makeAutomationChanged({ redis, now, log }) }),
       // Issue #1706: who a request was passed to, and who it can go to, for an operator's pages.
       passed: redis ? makePassedService({ redis, readTokens, now }) : null,
+      doneAsks: redis ? makeDoneAsks({ redis, now }) : null,
       // Issue #1192: how this console opens a kept HTML page, for the `/runs/kept` page's strip (the routes read the config).
       artifactSettings: () => ({ renderHtml: config.renderHtml === true, scripts: config.scripts === true, customViews: config.customViews === true }),
       // This console's own host, by the worker's name rule over the deployment's env, as the fleet reader names it (`doctorSelf`): a run page's fix button only for a run refused here.
@@ -1365,6 +1374,21 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         poolOf: (run) => poolOfJob(run, pools),
         reserveOf: (run) => m.readModel.estimateReserve?.(run, { pools, overlay: m.readModel.readSettingsView({ settingsFile: side.paths.settingsFile, fs }).overlay ?? {}, env: side.env ?? {}, modelEndpoints: endpointSnapshotFn({ m, env: side.env, paths: side.paths, dir: config.dir, fs })?.() ?? null, ...(m.modelCatalog?.builtinModel ? { builtinModel: m.modelCatalog.builtinModel } : {}) }),
       }), { projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), look: (path) => fleet.folderTasks.look(path) }) }),
+      // Issue #1724: a task that nothing started yet, and what may take it (task-start-view.mjs).
+      taskStart: async (item, { offers = false } = {}) => {
+        const projects = projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }));
+        const got = startsOf(item, { projects, triggers: readTaskTriggers({ path: side.paths.triggersPath, fs }) });
+        if (got === null) return null;
+        // An Azure work item's run is kept under its repository, which this page's own name does not say.
+        for (const name of got.names.filter((n) => n !== item)) {
+          const work = await fleet.work.ofItem(name);
+          if (work?.unread || work?.newer) return { unread: true };
+          if (workedOn(work?.record)) return { ran: name };
+        }
+        const settings = projects.find((p) => p.id === got.project)?.roadmap ?? null;
+        const [read, last] = await Promise.all([settings === null || settings.mode === "off" ? null : fleet.roadmap.read(got.project), offers ? fleet.newTask.startOf(item) : null]);
+        return { project: got.project, ...plannedOf(item, read, settings?.nowLimit ?? null), able: got.unread ? null : got.offers.length > 0, ...(offers && { triggersUnread: got.unread, off: got.off, offers: got.offers.map(({ automation }) => ({ key: startKey(automation), name: automationName(automation), models: startModels(automation.entry.run, side.env ?? {}), labels: automation.labels })), last }) };
+      },
       // Issue #1310: an automation's chain's Plan, the plans of the project whose goals it works on (goal-view.mjs).
       chainPlans: async (index) => {
         const project = chainProjectOf({ projects: projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })), entries: readTaskTriggers({ path: side.paths.triggersPath, fs }).entries ?? null, index });
@@ -1466,6 +1490,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // kept on disk beside the tokens file so a restart forgets none (`seal-pins.mjs`, `INT-HOST-SEAL-KEY`).
     const sealPins = m.sealPins ? m.sealPins.makeSealPins({ path: m.sealPins.sealPinsPath(tokensReal), fs, uid, platform: io.platform ?? process.platform, ...(random ? { random } : {}), log }) : new Map();
     actionDeps = {
+      // Issue #1724: what an automation was before a change a person makes here (`confirmOne`).
+      automationChanged: pageDeps.automationChanged ?? null,
       // Issue #1361: what the Spend pages, the split and the capacity read said before a change made here (`appliedBy`), and what
       // Outcomes, Runs and an automation's page did: a row of the triggers file may be another automation's now, or have a new name.
       forgetInsights: () => { pageDeps.insights.clear(); outcomesOf.clear(); },
@@ -1506,8 +1532,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     drawProjectView: (project, entry, { words, kept } = {}) => m.projectViewPages.drawProjectViewPreview(pageDeps, project, entry, { pages: m.pages.PAGES, words, kept }),
     // The same for a view the Assistant proposed, in its answer (chat-proposed-view.mjs), with the project's own proposals read.
     drawProposedView: (ask, { readOnly }) => m.chatProposedView.drawProposedView(pageDeps, ask, { pages: m.pages.PAGES, readOnly, projects: m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs })?.projects?.map((p) => p.id) ?? null }),
-    // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs).
+    // Issue #1358: a new task's ask, kept for a worker that serves its repository (new-task-actions.mjs), and what worked on an issue before (task-start-actions.mjs).
     newTask: fleet.newTask,
+    work: fleet.work,
     taskDrafts: fleet.taskDrafts,
     partsDrafts: fleet.partsDrafts,
     planDrafts: fleet.planDrafts,
@@ -1533,6 +1560,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1192: the pins Overview shows, over the same held client.
     pins: makePinsService({ redis, now }),
     passed: redis ? makePassedService({ redis, readTokens, now }) : null,
+    doneAsks: redis ? makeDoneAsks({ redis, now }) : null,
     // Issue #1362: read again wherever an action asks, so a person's change of the limits counts at once.
     get grantsEnv() { return agentLimits(); },
     fleet,

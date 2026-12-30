@@ -65,7 +65,12 @@ export const GOAL_DRAFTED = Object.freeze({ ...GOAL_DRAFT, ...over, state: "draf
 ] });
 const drafting = (fields, more = {}, query = `goal=1&project=api&draft=${GOAL_DRAFT_ID}`) => draw(query, { drafted: { ...GOAL_DRAFT, ...fields }, goals: NEW_TASK_GOALS, ...more });
 
+/** Issue #1724: the form as Plan its tasks opens it, from a goal that was just made. */
+export const FROM_GOAL = "g0000000000c7";
+const OF_GOAL = [{ v: 1, id: FROM_GOAL, name: "Customers can pay by invoice", day: "2027-02-01", helps: [], projects: ["api"], parts: [], from: "store", made: { at: TASKS_NOW, by: "sam", role: "person" } }];
+
 export const GOAL_DRAW = Object.freeze({
+  "task-new-goal-of.operator": draw(`goal=1&project=api&of=${FROM_GOAL}`, { goals: OF_GOAL }),
   // The form for api, its Now at 3 of 5: four tasks, two into Now and two into Next.
   "task-new-goal.operator": draw("goal=1&project=api&tasks=4"),
   // As it opens: one task to write, and a goal that helps another; and no project picked yet.

@@ -1,6 +1,6 @@
 Projects > Timeline, calm: when is what done, and what does it wait for?
 
-**Built (#1720), by the rules of #1675**, at `/projects/timeline` (`admin/src/console/panels/projects-timeline.mjs`). It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: the key has one entry more, for a task whose days are an estimate since the flow gave no forecast yet; and it says that a day of waiting takes one from a goal only where the goal's last day hangs on that task. Not built yet: a task's goal behind its bar with the mouse on it, and a goal that is completed or proven (#1723).
+**Built (#1720), by the rules of #1675**, at `/projects/timeline` (`admin/src/console/panels/projects-timeline.mjs`). It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: the key has one entry more, for a task whose days are an estimate since the flow gave no forecast yet; and it says that a day of waiting takes one from a goal only where the goal's last day hangs on that task. Since #1723 a goal that is completed or proven is a check, and a task's goal stands behind its bar with the mouse or the keyboard on it. A task without one that another goal's task waits for has no goal of its own, and the words stand over the bar where neither side has room.
 
 **How a person uses it.**
 - **Every project** has its tasks by title, never by number: at most four, those that need you or stand on the way to a goal first, and how many more. A bar is solid until now and dashed after it.

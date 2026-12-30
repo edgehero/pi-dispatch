@@ -38,6 +38,12 @@ test("a project's places: its repositories on a forge alone, the automations of 
   const other = placesFor({ project: "web", repository: "github:acme/billing" });
   assert.deepEqual([other.project.id, other.repository, other.automation], ["web", null, null]);
   assert.equal(placesFor({ project: "web", automation: 4 }).automation.index, 1, "one that is left out is not chosen by an address");
+  // From an automation's own page nothing says where: it opens where that one starts something, and picks no other in its place.
+  const alone = placesFor({ automation: 6 });
+  assert.deepEqual([alone.project.id, alone.repository.member, alone.automation.index], ["billing", "gitlab:acme/billing-ui", 6]);
+  const nowhere = placesFor({ automation: 4 });
+  assert.deepEqual([nowhere.automation, nowhere.unplaced, nowhere.named], [null, true, true], "and its page says that this one takes none");
+  assert.deepEqual([placesFor({ project: "web", placed: false }).unplaced, placesFor({ project: "web", placed: false }).named], [true, undefined], "pi's draft that fits none named none");
   const ops = placesFor({ project: "ops" });
   assert.deepEqual([ops.project.id, ops.repository, ops.automation], ["ops", null, null]);
   assert.equal(placesFor({}, { projects: null }).projects, null);

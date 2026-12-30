@@ -99,7 +99,7 @@ export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts 
 }
 
 /** The page's data for `item`, as a load for `role` reads it. */
-export async function taskData(item, { snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined, findings = null, beside = {} } = {}) {
+export async function taskData(item, { chat = false, snapshot = null, parked = null, role = "operator", readOnly = false, query = "", fleet = null, records = RECORDS, live = undefined, drafts = null, fleetChat = undefined, folderTasks = undefined, findings = null, beside = {} } = {}) {
   const parsed = parsePageQuery("task", new URLSearchParams(`item=${encodeURIComponent(item)}${query === "" ? "" : `&${query}`}`));
   assert.ok(parsed.query, parsed.refusal);
   const s = snapshot ?? (await tasksSnapshot({ parked: parked ?? [ASK, GATE] }));
@@ -112,7 +112,7 @@ export async function taskData(item, { snapshot = null, parked = null, role = "o
     ...(folderTasks === undefined ? {} : { folderTasks }),
     ...beside,
   };
-  return { query: parsed.query, data: await loadPageData("task", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly }) };
+  return { query: parsed.query, data: await loadPageData("task", parsed.query, deps, live === true ? { live: true, readOnly } : { role, readOnly, ...(chat && { chat: true }) }) };
 }
 
 /** The whole page for `role`, each panel it streams checked to be the page's own. */
@@ -169,7 +169,21 @@ const RED_AND_STUCK = Object.freeze({ followUp: null, mergeable: "conflict" });
 /** One task pi asks about while its pull request is red and does not merge: what its request's row says beside the ask. */
 export const meanwhileSnapshot = () => tasksSnapshot({ list: [{ ...FOLLOWED.find((f) => f.item === gh("web", 704)), ...RED_AND_STUCK }], running: [], waiting: [], parked: [{ ...ASK, target: "acme/web#704", project: "web" }] });
 
+/** Issue #1724: api#160 is planned and nothing started it: what is known of it, and the automation its label would start. */
+const START = Object.freeze({ project: "api", known: true, pull: false, lane: "now", waitsOn: [], triggersUnread: false, off: false, last: { ask: null }, offers: [{ key: "a".repeat(16), name: "Fix api issues", models: "with models from Strong", labels: ["pi:fix"] }] });
+const plannedTask = (over = {}, opts = {}) => drawTask(gh("api", 160), { records: {}, fleet: (s) => taskFleet(s, { titles: { ...TITLES, [gh("api", 160)]: "Customers can schedule an export" } }), beside: { taskStart: async (_item, { offers }) => { const { offers: list, last, off, triggersUnread, ...rest } = { ...START, ...over }; return offers ? { ...rest, offers: list, last, off, triggersUnread } : rest; } }, ...opts });
+/** Issue #1724: api#131 as a person just answered it, with a machine that sends a message and two more requests that wait. */
+const answeredTask = async (opts = {}) => drawTask(gh("api", 131), {
+  snapshot: await tasksSnapshot({ parked: [{ ...ASK, answering: ANSWER_JOB }, GATE, DRAFTED], waiting: [waitRow({ jobId: ANSWER_JOB, queue: "pi-jobs@mini1", item: gh("api", 131), project: "api", state: "waiting", bucket: "slot", queuedAt: ago(20_000) })] }),
+  fleet: (s) => taskFleet(s, { over: { answerBackCheck: async () => ({ plan: PLAN }) } }), beside: { doneAsks: { of: async () => null, ready: async () => true } }, ...opts,
+});
+
 export const TASK_DRAW = Object.freeze({
+  "task-planned.operator": () => plannedTask(),
+  "task-planned.viewer": () => plannedTask({}, { role: "viewer" }),
+  "task-planned-nobody.operator": () => plannedTask({ offers: [] }),
+  "task-answered-next.operator": () => answeredTask(),
+  "task-answered-next.viewer": () => answeredTask({ role: "viewer" }),
   "task-follow-stopped.operator": () => followedTask(704),
   "task-follow-stopped.viewer": () => followedTask(704, {}, { role: "viewer" }),
   "task-follow-read-only.operator": () => followedTask(704, {}, { readOnly: true }),

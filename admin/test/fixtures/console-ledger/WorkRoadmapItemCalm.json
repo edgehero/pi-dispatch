@@ -1,9 +1,9 @@
 {
   "card": "WorkRoadmapItemCalm",
   "pr": 1720,
-  "words": "16c786956b1331c859d0469996b673e4d4f67d685d688e29a4483d506601dc22",
+  "words": "df33259950211422c2d2a5a7552097af17b9b1d32315db018c8e662369645ea8",
   "elements": [
-    {"el":"p-wric-where","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemWhere","golden":["panels/roadmap-item.operator","panels/roadmap-item.viewer"],"shows":["Where it stands","first of 3"],"reason":"Start it is not built yet: it is #1724's."},
+    {"el":"p-wric-where","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemWhere","golden":["panels/roadmap-item.operator","panels/roadmap-item.viewer"],"shows":["Where it stands","first of 3"]},
     {"el":"p-wric-chain","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemChain","golden":["panels/roadmap-item.operator"],"shows":["What it waits for, and what waits for it","this one"],"reason":"Up to three on each side, and how many more."},
     {"el":"p-wric-cost","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemCost","golden":["panels/roadmap-item.operator"],"shows":["What it may take","$0.60 to $1.50","So far"],"reason":"The card says that a task starts by itself when Now has room. Only a roadmap whose real starts are on does that; elsewhere a person or an automation starts it, so the page says that it can be started once it is in Now."},
     {"el":"p-wric-parts","kind":"panel","status":"new","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemParts","golden":["panels/roadmap-item.operator"],"shows":["A part of","1 of 2 parts closed"]},
@@ -13,6 +13,7 @@
     {"el":"p-wric-read","kind":"panel","status":"new","as":"p-wric-rest","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemRest","golden":["panels/roadmap-item.operator"],"shows":["Where its parts are read","Read from GitHub"]},
     {"el":"p-wric-asis","kind":"panel","status":"new","as":"p-wric-rest","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemRest","golden":["panels/roadmap-item.operator","panels/roadmap-item.viewer"],"shows":["Where it stands, in words","Put there","Pinned"]},
     {"el":"A block for each item of a lane, and this one dark","kind":"readme","status":"new","panel":"p-wric-where","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemWhere","golden":["panels/roadmap-item.operator"],"shows":["class=\"rli\"","rli-on"]},
+    {"el":"Start it stands beside Move and Pin here (#1724)","kind":"readme","status":"new","panel":"p-wric-where","source":"admin/src/console/task-start-part.mjs#startBody","golden":["panels/roadmap-item-start.operator"],"shows":["Fix web issues</b> takes it","data-action=\"task-start\"","Pin here"],"reason":"It says which automation takes the task, or why none does, so the button never stands alone. Its preview says the most it may cost, and when Now is full."},
     {"el":"Why it stands there is one line, with Move and Pin under it","kind":"readme","status":"new","panel":"p-wric-where","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemWhere","golden":["panels/roadmap-item.operator"],"shows":["Why there","Exports come before the launch.","Pin here"]},
     {"el":"What it may take is from tasks like it, never a guess of a model","kind":"readme","status":"new","panel":"p-wric-cost","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemCost","golden":["panels/roadmap-item.operator"],"shows":"As 11 tasks of web that closed in 90 days"},
     {"el":"Carried over: on the roadmap: lane, the reason and who gave it, pinned or not; Move, Pin","kind":"readme","status":"new","panel":"p-wric-rest","source":"admin/src/console/panels/roadmap-item.mjs#roadmapItemRest","golden":["panels/roadmap-item.operator"],"shows":["Next, first of 3","Why there","Put there","Pinned"]},

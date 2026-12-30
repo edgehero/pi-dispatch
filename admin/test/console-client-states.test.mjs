@@ -2413,10 +2413,12 @@ test("the script's closed lists are written in from their one source each, never
     // Issue #1711: the map's one, to itself: Escape, to its own address with no rule selected.
     'location.assign(url.pathname + url.search);',
     // Issue #1310: a goal's project pick, to the goal's own page with a project of the page's own list.
-    'location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value) + (at === null ? "" : "&draft=" + encodeURIComponent(at)));'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
+    'location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value) + (at === null ? "" : "&draft=" + encodeURIComponent(at)) + (list.getAttribute("data-goal-of") ? "&of=" + encodeURIComponent(list.getAttribute("data-goal-of")) : ""));'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
   // `to` is the own page of a change that has one, an ask's checked id in it (`reloadDone`, issue #1358), or the address the server
   // drew on the form (`landsOn`, issue #1470), read only as a path of this console (`console-todo-acts.test.mjs`).
   assert.deepEqual(CONSOLE_SCRIPT.match(/reloadDone\([^)].*?\);/g), ['reloadDone("/tasks/new?ask=" + b.taskAsk);', 'reloadDone("/tasks/" + encodeURIComponent(b.folderTask));', 'reloadDone("/tasks/new?goal=1&project=" + b.planDraft.project + "&draft=" + b.planDraft.id);', 'reloadDone("/tasks/new?draft=" + b.taskDraft + newTaskSet("&"));', 'reloadDone("/runs/sandboxes?request=" + encodeURIComponent(b.requestId) + "&host=" + encodeURIComponent(b.host));', "reloadDone(landsOn(slotForm));",
+    // Issue #1724: a goal that was made, at its own page, which says how to begin; taken out again it has none.
+    'reloadDone("/goals/" + b.goalMade);', 'reloadDone("/goals");', 'reloadDone("/automation/triggers/" + b.automationRow);', 'reloadDone("/automation");',
     // Issue #1310: a goal's plan at its own address, its project and its id as the confirm answered them, checked in shape first.
     'reloadDone("/tasks/new?goal=1&project=" + b.goalPlan.split(":")[0] + "&plan=" + b.goalPlan.split(":")[1]);'].toSorted((a, b) => CONSOLE_SCRIPT.indexOf(a) - CONSOLE_SCRIPT.indexOf(b)));
   assert.match(CONSOLE_SCRIPT, /if \(r\.status === 200\) location\.assign\(r\.body && r\.body\.device === "unerased" \? "\/login\?ended=device-kept" : "\/login"\);\n\s+else unconfirmed\(\);\n\s+\}, unconfirmed\);/);
