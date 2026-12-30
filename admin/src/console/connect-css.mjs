@@ -124,8 +124,8 @@ ${Array.from({ length: 22 }, (_, i) => `.bc .bc-w${i + 3} { flex: ${i + 3}; }`).
 .cl--act [data-host-login-live] p { margin: 0; }
 .cl--act .lgn-in__ask { display: grid; gap: 8px; justify-items: start; width: 100%; }
 .cl--act .lgn-in__ask .input { width: 100%; }
-#p-wlgc-next .act { min-width: 0; max-width: 100%; }
-#p-wlgc-next .act > .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+#p-wlgc-next .act, #p-wlgc-groups .act { min-width: 0; max-width: 100%; }
+#p-wlgc-next .act > .btn, #p-wlgc-groups .act > .btn { max-width: 100%; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .lgc > li, .lgc h3, .lgc-p, .lgc-u, #p-wlgc-shows td { min-width: 0; overflow-wrap: anywhere; }
 .lgc .lgn-in, .lgc .act { min-width: 0; max-width: 100%; }
 .lgu a > .fm-n { min-width: 0; }

@@ -1792,7 +1792,7 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
  * the provider and the model, which a tool proposes too; not the dollar limits, each said on the cost line and as its own widening;
  * not `secretBundle`, which has a line of its own (`BUNDLE_WIDENS`).
  */
-export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve", "planCredit", "egress", "logins"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
+export const PERSON_GRANT_KEYS = Object.freeze([...new Set([...TRIGGER_RUN_PERSON_KEYS, ...CARD_FIELDS, "followUp", "quotaReserve", "planCredit", "egress", "logins", "onlyLogins"])].filter((key) => !["flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "secretBundle"].includes(key)));
 
 /** The form's control for a field a refusal names in the file's words, where the two differ. */
 const ADD_FIELD_OF = Object.freeze({ any: "labels", kind: "forge" });

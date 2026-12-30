@@ -66,6 +66,7 @@ import { fieldNamed } from "./words.mjs";
 import { automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { isEgressNearMiss } from "@edgehero/pi-dispatch/egress-names";
 import { isLoginsNearMiss } from "@edgehero/pi-dispatch/login-choice";
+import { isLoginGroupsNearMiss, isOnlyLoginsNearMiss } from "@edgehero/pi-dispatch/login-limits";
 import { backendRefusal, blessedBackends, changeText, confirmOf, optStr, planTriggerEditCore, progressRefusal, progressRun, recoverVenueRefusal, refusalOf, rowName, sizeChangeWords, sizeRefusal, sizeRun, triggerAt, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 
 // Every planner here and every caller of this module reads these where they always were. `planTriggerEditCore` is not among
@@ -420,7 +421,7 @@ export function wideningFieldRefusal(params, tool) {
     if (!value || typeof value !== "object" || loginsSeen.has(value)) return null;
     loginsSeen.add(value);
     for (const [key, entry] of Object.entries(value)) {
-      if (key === "logins" || isLoginsNearMiss(key)) return path + key;
+      if (["logins", "onlyLogins", "loginGroups"].includes(key) || isLoginsNearMiss(key) || isOnlyLoginsNearMiss(key) || isLoginGroupsNearMiss(key)) return path + key;
       const nested = loginsPath(entry, path + key + ".");
       if (nested !== null) return nested;
     }
@@ -1389,7 +1390,8 @@ function egressMoves(cur, joining, leaving) {
  * them, one that leaves by the machine's defaults. "" where it chose none. A person's plan, for the reason above (`evaluateAgentAction`).
  */
 function loginMoves(cur, joining, leaving) {
-  const logins = Object.entries(cur.logins ?? {}).map(([provider, id]) => `${id} for ${provider}`);
+  const only = cur.onlyLogins ?? {};
+  const logins = [...Object.entries(cur.logins ?? {}).map(([provider, id]) => `${only[provider] === true ? "only " : ""}${id} for ${provider}`), ...Object.entries(only).filter(([, group]) => group !== true).map(([provider, group]) => `the group ${group} for ${provider}`)];
   if (logins.length === 0 || joining.length + leaving.length === 0) return "";
   const shown = (members) => members.map((m) => escapeInterpreted(m)).join(", ");
   return `${joining.length > 0 ? `\nThe next jobs of ${shown(joining)} run on ${cur.id}'s logins: ${logins.join(", ")}.` : ""}${leaving.length > 0 ? `\nThe next jobs of ${shown(leaving)} no longer run on ${cur.id}'s logins (${logins.join(", ")}), but on what their automation names, else on their machine's default.` : ""}`;
@@ -1427,6 +1429,8 @@ export function planProjectEdit({ params, paths, env, fs = nodeFs }) {
     ...(cur.progress ? { progress: cur.progress } : {}),
     // Issue #1605: nor its logins, whose loss would have another plan pay for its work.
     ...(cur.logins ? { logins: cur.logins } : {}),
+    // Issue #1778: nor what holds its work to them, whose loss would let a full plan move it to another login.
+    ...(cur.onlyLogins ? { onlyLogins: cur.onlyLogins } : {}),
   };
   const mutate = (list) => list.map((p) => (p.id === cur.id ? merged : p));
   const judged = projectsPlanned(paths, env, mutate, fs);

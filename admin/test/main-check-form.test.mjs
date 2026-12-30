@@ -213,6 +213,10 @@ test("an entry put back whole says who pays for its tests, and its form keeps th
   };
   assert.deepEqual(await said(MAIN, chose), ["Who pays: its jobs run on gpt-b for openai.", "Billing: when its login's plan is full, its jobs may use the credit that plan includes."]);
   assert.deepEqual(await said(chose, MAIN), ["Who pays: its jobs run on their project's login, or their machine's default."]);
+  // Issue #1778: and what it is held to.
+  const one = { ...chose, run: { ...chose.run, onlyLogins: { openai: true } } };
+  assert.deepEqual(await said(chose, one), ["Who pays: its jobs are held to the one login it names for openai, and to no other."]);
+  assert.deepEqual(await said(one, chose), ["Who pays: its jobs may go on with another login when their plan is full."]);
   const checks = mainFromForm({ ...mainFormValues(chose), proof: "checks" }, { triggers: [FIXER, chose] }, chose).entry;
   assert.deepEqual([checks.run.logins, checks.run.planCredit], [undefined, undefined], "nothing runs, so nothing pays");
 });

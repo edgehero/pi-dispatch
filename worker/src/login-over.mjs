@@ -10,6 +10,7 @@
  */
 import * as nodeFs from "node:fs";
 import { automationLabel } from "./automation-name.mjs";
+import { chooseLogins } from "./login-limits.mjs";
 import { effectiveCostCapMicros, parseUsdMicros } from "./money.mjs";
 import { splitModelEntry, subscriptionRoutes } from "./model-ref.mjs";
 import { automationScope, possibleJobsOf } from "./never-takes-effect.mjs";
@@ -34,8 +35,8 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 			// Without the file nobody can say what the jobs this host takes are.
 			if (!config.triggersFile) throw new Error("automations");
 			const text = fs.readFileSync(config.triggersFile, "utf8");
-			const { residents = {}, dispatchers = {}, modelPools } = parseTriggersDocument(text, config.triggersFile);
-			return { rows: JSON.parse(text).triggers, residents, dispatchers, modelPools };
+			const { residents = {}, dispatchers = {}, modelPools, loginGroups } = parseTriggersDocument(text, config.triggersFile);
+			return { rows: JSON.parse(text).triggers, residents, dispatchers, modelPools, loginGroups };
 		});
 		return { unread: unread.sort(), settings, projects, triggers };
 	}
@@ -45,14 +46,15 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 		const { unread, settings, projects, triggers } = read();
 		if (unread.length > 0) return { stops: [], unread };
 		const fits = (cap) => cap !== null && cap <= micros;
-		const ofProject = (project) => projects.find((row) => row.id === project)?.logins?.[provider];
+		// The worker's own answer (login-limits.mjs). Work it refuses starts on no login, so it does not stop here either: null.
+		const startOf = (automation, project) => {
+			const said = chooseLogins({ automation, project: projects.find((row) => row.id === project) ?? null, groups: triggers.loginGroups });
+			return said.refused ? null : said.logins[provider] ?? bound;
+		};
 		/** Whether new work of this automation may start on the login: what it chose, else its project, else the default. Of a whole forge any project's counts. */
 		const mayUse = (entry) => {
-			const chosen = entry.run.logins?.[provider];
-			if (chosen !== undefined) return chosen === id;
 			const scope = automationScope(entry);
-			if (scope !== null) return (ofProject(projectOf(scope, projects)) ?? bound) === id;
-			return bound === id || projects.some((row) => row.logins?.[provider] === id);
+			return (scope !== null ? [projectOf(scope, projects)] : [null, ...projects.map((row) => row.id)]).some((project) => startOf(entry.run, project) === id);
 		};
 		// A watch rule may ask another model first whether to investigate.
 		const decides = (entry) => { const ref = splitModelEntry(entry.decide?.model); return ref === null ? {} : { watchDecisionModel: { provider: ref.provider, id: ref.model } }; };
@@ -68,7 +70,7 @@ export function makeOverExtra({ host, config, fs = nodeFs }) {
 		};
 		const residents = Object.entries(triggers.residents).filter(([, entry]) => {
 			if (entry.worker !== host || !(entry.models ?? []).some((ref) => splitModelEntry(ref)?.provider === provider)) return false;
-			if ((entry.logins?.[provider] ?? (entry.project ? ofProject(entry.project) : undefined) ?? bound) !== id) return false;
+			if (startOf(entry, entry.project ?? null) !== id) return false;
 			return !fits(parseUsdMicros(entry.dayHoldUsd, "dayHoldUsd"));
 		});
 		// A learning automation's decision and step are jobs of no project, so on the default login: a decision on the deployment's own model with

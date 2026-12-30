@@ -114,6 +114,7 @@
     "./egress-lists": "./src/egress-lists.mjs",
     "./egress-names": "./src/egress-names.mjs",
     "./login-choice": "./src/login-choice.mjs",
+    "./login-limits": "./src/login-limits.mjs",
     "./login-contract": "./src/login-contract.mjs",
     "./login-words": "./src/login-words.mjs",
     "./sign-in-ends": "./src/sign-in-ends.mjs",

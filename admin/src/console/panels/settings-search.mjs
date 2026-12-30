@@ -106,7 +106,7 @@ const PROJECT_PARTS = Object.freeze([
 function ofProjects(view) {
   if (view.role === "agent") return [];
   const s = view.data?.snapshot, m = loginsOf(view);
-  const login = (p) => { const own = m.choices.filter((c) => c.level === "project" && c.id === p.id); return own.length > 0 ? listed(own.map((c) => c.title)) : m.unread && Object.keys(p.logins ?? {}).length > 0 ? "not known" : "as everyone"; };
+  const login = (p) => { const own = m.choices.filter((c) => c.level === "project" && c.id === p.id); return own.length > 0 ? listed(own.map((c) => c.title)) : m.unread && Object.keys({ ...p.logins, ...p.onlyLogins }).length > 0 ? "not known" : "as everyone"; };
   return list(s?.projects?.projects).filter((p) => typeof p?.id === "string").flatMap((p) => {
     const one = (title, more, value, page, anchor) => ({ icon: "folder", title: `${title}, ${p.name ?? p.id}`, more: `${more} ${p.id}`, where: "on the project", value, href: at(page, { id: p.id }, anchor) });
     return [...PROJECT_FIELDS.map(([title, more, value]) => one(title, more, value(p), "project", "p-wpsc-may")), one("Login", "logins subscription plan account", login(p), "project-money", "p-wlg-set"), ...PROJECT_PARTS.map(([title, more, value, page, anchor]) => one(title, more, value(p, s), page, anchor))];

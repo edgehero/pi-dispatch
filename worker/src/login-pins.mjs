@@ -7,6 +7,8 @@
  *   - `logins`: each provider the job may call, to the id of its login, or null where an API key pays;
  *   - `why`: for each login, who chose it (`LOGIN_WHYS`);
  *   - `chosen`: what its automation or project had named, for a job it chains;
+ *   - `allowed`: for each provider that work was held to some logins of (issue #1778), which ones, for a job it chains. A pin with it is
+ *     version 2: an earlier release would let that job move past them. Every other pin stays version 1;
  *   - `queuedAt`: when the job was queued (BullMQ's own timestamp, which a move between queues keeps), so a later job that got the
  *     same id is not taken for it;
  *   - `host`: the machine that wrote it, which kept those logins then;
@@ -19,7 +21,8 @@
  *   - `extra`: the providers whose container was asked for on paid extra usage of that login (issue #1751). A run that is not in it began inside its
  *     plan and waits for that. A release before this one does not read it;
  *   - `ran: true`: a container of this very job was asked for on a credit, and nothing says since that no tool of it ran. It is not started
- *     again on that credit then (issue #1606).
+ *     again on that credit then (issue #1606);
+ *   - `fresh: true`: new work of which no container ran yet, so a limit a person sets since is obeyed (issue #1778). An earlier release keeps to the pin.
  *
  * A STORE OF ITS OWN, not the model choice's. That one is written for a random pool alone, names the queue in its key, so a job
  * that moves to another machine's queue loses it, and its shape is closed, so an older worker would refuse a field more. A
@@ -37,7 +40,7 @@ import { LOGIN_ID_RE } from "./login-choice.mjs";
 import { dropKey } from "./model-attempts.mjs";
 import { MODEL_ATTEMPT_FINISHED_TTL_MS } from "./retention.mjs";
 
-export const LOGIN_PIN_VERSION = 1;
+export const LOGIN_PIN_VERSION = 2;
 /** Longer than anything of a run can wait: a question 30 days, a forge job's retention 31, an approval with no deadline a year. */
 export const LOGIN_PIN_TTL_MS = 400 * 86_400_000;
 export const LOGIN_PIN_FINISHED_TTL_MS = MODEL_ATTEMPT_FINISHED_TTL_MS;
@@ -57,16 +60,18 @@ export function parseLoginPin(raw) {
 	let row;
 	try { row = JSON.parse(raw); } catch { return { invalid: true }; }
 	if (object(row) && Number.isSafeInteger(row.v) && row.v > LOGIN_PIN_VERSION) return { newer: true };
-	if (!object(row) || row.v !== LOGIN_PIN_VERSION || typeof row.runId !== "string" || !Number.isSafeInteger(row.queuedAt)
+	if (!object(row) || !(row.v === 1 || row.v === LOGIN_PIN_VERSION) || typeof row.runId !== "string" || !Number.isSafeInteger(row.queuedAt)
 		|| !mapOf(row.logins, (id) => id === null || (typeof id === "string" && LOGIN_ID_RE.test(id)))
 		|| !mapOf(row.why, (why) => LOGIN_WHYS.includes(why))
 		|| !mapOf(row.chosen, (id) => typeof id === "string" && LOGIN_ID_RE.test(id))
+		|| !(row.allowed === undefined ? row.v === 1 : row.v === 2 && mapOf(row.allowed, (ids) => Array.isArray(ids) && ids.length > 0 && ids.length <= 16 && ids.every((id) => typeof id === "string" && LOGIN_ID_RE.test(id))))
 		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why) && (one.credit === undefined || one.credit === true) && (one.part === undefined || one.part === true)))
 		|| !(row.payers === undefined || mapOf(row.payers, (payer) => PAYERS.includes(payer)))
 		|| !(row.ran === undefined || row.ran === true)
 		|| !(row.extra === undefined || (Array.isArray(row.extra) && row.extra.length <= 16 && row.extra.every((provider) => typeof provider === "string" && PROVIDER.test(provider))))
+		|| !(row.fresh === undefined || row.fresh === true)
 		|| !(row.host === null || (typeof row.host === "string" && HOST.test(row.host)))) return { invalid: true };
-	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.ran === true ? { ran: true } : {}), ...(row.extra?.length > 0 ? { extra: row.extra } : {}) };
+	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, allowed: row.allowed ?? {}, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.fresh === true ? { fresh: true } : {}), ...(row.ran === true ? { ran: true } : {}), ...(row.extra?.length > 0 ? { extra: row.extra } : {}) };
 }
 
 /**
@@ -95,8 +100,8 @@ export async function creditLoginOf(redis, runId, { queuedAt = null } = {}) {
 }
 
 /** Write `runId`'s pin, for its whole life again. Rejects as the client does: the caller starts no container then. */
-export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null, moved = null, payers = null, ran = false, extra = [] }) {
-	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}), ...(extra.length > 0 ? { extra } : {}) });
+export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, allowed = {}, host = null, moved = null, payers = null, ran = false, fresh = false, extra = [] }) {
+	const raw = JSON.stringify({ v: Object.keys(allowed).length > 0 ? 2 : 1, runId: String(runId), queuedAt, logins, why, chosen, ...(Object.keys(allowed).length > 0 ? { allowed } : {}), host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}), ...(fresh === true ? { fresh: true } : {}), ...(extra.length > 0 ? { extra } : {}) });
 	if (parseLoginPin(raw).invalid) throw new Error("invalid login pin");
 	await redis.set(loginPinKey(runId), raw, "PX", LOGIN_PIN_TTL_MS);
 }

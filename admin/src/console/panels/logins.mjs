@@ -7,7 +7,7 @@
  * read a name, a plan or an account is decided in logins-view.mjs: here a login without one is its id.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
-import { loginOn, loginsView, machineChangesLogins } from "../../logins-view.mjs";
+import { choiceHead, loginOn, loginsView, machineChangesLogins, titleNamed } from "../../logins-view.mjs";
 import { subscriptionAuthView, withoutPlanUse } from "../../subscription-auth-view.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
@@ -30,6 +30,7 @@ export const LOGIN_WORDS = Object.freeze({
   namesUnread: "What you called these logins could not be read just now, so they go by their ids. Reload to try again.",
   whoTitle: "Which work uses which login",
   whoNote: "The last one that is set wins, so two automations of one project can each have their own.",
+  heldNote: "A project held to some logins holds its automations to them.",
   noDefault: "No default: the provider's API key pays for work that chose no login.",
   defaultUnread: "Which login is its default is not known: not every machine's logins could be read.",
   signedOut: "Work that needs it goes on by itself once somebody signed in. It waits 7 days at most, then ends and says so.",
@@ -129,7 +130,7 @@ export function usedParts(m, login, { plain = false, first = false } = {}) {
   parts.push(...login.uses.map((choice) => (plain ? choiceName(choice) : choiceLink(choice))));
   // A list a job may go on with holds it too, and Remove is refused for it.
   parts.push(...m.next.filter((n) => n.provider === login.provider && n.ids.some((id) => loginOn(m, n.host, n.provider, id) === login)).map((n) => `the list of next logins on ${n.host}`));
-  if (parts.length === 0 && m.unreadFiles.length > 0) return `Whether anything uses it is not known: the ${listed(m.unreadFiles)} could not be read.`;
+  if (parts.length === 0 && m.usesUnread.length > 0) return `Whether anything uses it is not known: the ${listed(m.usesUnread)} could not be read.`;
   return parts.length === 0 ? "Nothing uses it yet." : parts;
 }
 /** At most `most` of them in one line, and how many more there are. */
@@ -220,16 +221,28 @@ export function connectionsSubscriptionAuth(view) {
 
 const LEVELS = Object.freeze({ project: [2, "Set on the project, for each of its runs."], automation: [3, "Set on the automation, before its project's."], resident: [3, "Set on the always-on automation, before its project's."] });
 
+/** Whether a choice is a project's that holds its work to some logins. */
+export const heldProject = (c) => c.level === "project" && (c.only || c.group !== null);
+/** What a choice comes to: that it can't start, the logins it may use where it is held to some, else where it was set. */
+function choiceNote(m, c) {
+  if (c.unread) return "Which logins are in this group could not be read just now.";
+  if (c.unknown) return `There is no group of that name for ${c.label}. Its jobs are refused before they start.`;
+  if (c.leftOutBy.length > 0) return `${listed(c.leftOutBy)} ${c.leftOutBy.length === 1 ? "leaves" : "leave"} this out, so ${c.level === "resident" ? "it does not start" : "its jobs there are refused before they start"}.`;
+  if (c.missing) return `No machine that runs now has ${c.group === null ? `this login of ${c.label}` : c.login}. Its jobs wait for one, and are refused after ten minutes.`;
+  const names = c.ids.map((id) => titleNamed(m, c.provider, id));
+  return c.group !== null ? `${names.length === 1 ? names[0] : names.join(", then ")}, and no other login. ${LEVELS[c.level][1]}` : c.only ? `No other login pays for it: when this one is full, it waits. ${LEVELS[c.level][1]}` : LEVELS[c.level][1];
+}
+
 export function whichWorkLogins(view) {
   const m = loginsOf(view);
   if (m.agent || m.unread || (m.choices.length === 0 && !m.providers.some((p) => p.logins.length > 1))) return null;
   const named = (icon, words) => html`<span class="lgw__l">${ui.icon(icon, { size: "sm" })}${words}</span>`;
   const first = html`<li><span class="lgw__n">1</span><b>Everything</b>${m.providers.map((p) => (p.defaults.length === 0 ? html`${named("attention", p.label)}<small>${m.partial ? W.defaultUnread : W.noDefault}</small>` : p.defaults.map((login) => html`${named("key", loginName(login))}<small>The default of ${p.label}${p.defaults.length > 1 && login.defaultOn.length > 0 ? ` on ${listed(login.defaultOn)}` : null}.</small>`)))}</li>`;
-  const tiles = m.choices.map((c) => html`<li><span class="lgw__n">${LEVELS[c.level][0]}</span><b>${choiceLink(c, { first: true })}</b>${named(c.missing ? "attention" : "key", c.title)}<small>${c.missing ? `No machine that runs now has this login of ${c.label}. Its jobs wait for one, and are refused after ten minutes.` : LEVELS[c.level][1]}</small></li>`);
+  const tiles = m.choices.map((c) => html`<li><span class="lgw__n">${LEVELS[c.level][0]}</span><b>${choiceLink(c, { first: true })}</b>${named(c.missing ? "attention" : "key", choiceHead(c))}<small>${choiceNote(m, c)}</small></li>`);
   const more = tiles.slice(TILES_SHOWN - 1);
   return wfCard({
     title: W.whoTitle, sub: m.choices.length === 0 ? (m.unreadFiles.length > 0 ? "what work chose could not be read whole" : "everything on the defaults") : `${plural(m.choices.length, "choice")} beside the defaults`,
-    body: html`<ol class="lgw">${first}${tiles.slice(0, TILES_SHOWN - 1)}</ol>${more.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${more.length} more</b></summary><div class="wf-fold__b"><ol class="lgw">${more}</ol></div></details>`}${m.unreadFiles.length === 0 ? null : html`<p class="wf-sys__l">The ${listed(m.unreadFiles)} could not be read, so what they chose is not here.</p>`}<p class="wf-sys__l">${W.whoNote}</p>`,
+    body: html`<ol class="lgw">${first}${tiles.slice(0, TILES_SHOWN - 1)}</ol>${more.length === 0 ? null : html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${more.length} more</b></summary><div class="wf-fold__b"><ol class="lgw">${more}</ol></div></details>`}${m.unreadFiles.length === 0 ? null : html`<p class="wf-sys__l">The ${listed(m.unreadFiles)} could not be read, so what they chose is not here.</p>`}<p class="wf-sys__l">${W.whoNote}${m.choices.some(heldProject) ? ` ${W.heldNote}` : null}</p>`,
   });
 }
 

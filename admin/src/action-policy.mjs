@@ -418,6 +418,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "host-auth-unlink": rule("person", "Which logins a machine names is a person's to say."),
   "host-auth-remove": rule("person", "Removing a login stops the work that would use it; only a person does it."),
   "login-choose": rule("person", "Which login work runs on decides which plan pays; only a person chooses it."),
+  "login-group": rule("person", "Which logins a group holds decides which plans pay for the work that names it; only a person changes it."),
   "plan-credit-use": rule("person", "Whether an automation may spend the credit a plan includes is a person's to say, on its page."),
   // Issue #1264: a host's sign-in to an MCP server. Whoever signs in decides whose account the jobs then act in.
   "host-mcp-login": rule("person", "Signing in to an MCP server gives jobs the use of a person's account; only a person does it."),

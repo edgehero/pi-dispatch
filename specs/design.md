@@ -26777,6 +26777,20 @@ read the row as invalid).
   while any of its logins may bill extra.
 - **Traces to**: `REQ-WORK-LOGINS`, `REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MACHINE-LABELS`, `INT-JOB-LOGINS-KEY`, `INT-HOST-REGISTRY-CONTRACT`.
 
+## DES-LOGIN-LIMITS
+
+- **One function says it** (2026-12-30, #1778): `chooseLogins` in `worker/src/login-limits.mjs`, from the automation, its project and the groups. It answers where the work starts, who chose that and which logins it may use, or a refusal. The pickup, a
+  resident, the previews and the pages ask it, so none of them has a rule of its own.
+- **It narrows the machine's list** (`narrowedLists`), and `login-next.mjs` goes on with what is left. So every rule of a next login stands: which work moves, who decides, the look before the container, the other machine. REJECTED: a group as a
+  list of its own to go through. It would have moved work to a login whose plan's terms nobody accepted, from a file that says nothing about terms.
+- **Beside `logins`, not in it.** REJECTED: a list in place of the id. Every reader of `logins` takes one id, and an older one would have read a list as broken or, worse, as none.
+- **`true` needs the login beside it, on the same level.** REJECTED: holding work to "whatever the default is". A default changes, on another page and by a person who thinks of other work, and what was held to B would then be paid by A.
+- **A group alone needs no version**: a build that drops it runs nothing without its limit, since each file that names it needs one. A name nobody has does not refuse the file: a file refused stops every automation, and only this one is wrong.
+- **What a job says is a word for older workers and for finding its row** (`onlyLoginsAsked`), as `loginsAsked` is. A child of a chain is the one that takes its limit from its parent's record: no row is its own.
+- **Who a hold leaves out is one answer** (`admin/src/login-holds.mjs`), for the previews of a login, a group and an always-on automation and for the pages. An automation of a whole forge is in no one project, so it is asked of each it reaches.
+- **A key is refused twice.** The pickup asks no key gate for held work where it can prepare no login, which makes it wait or pass over a candidate. `buildContainerEnvAndSource` refuses the same again, whatever was asked before it.
+- **What it does not do**: a login's own plan, its reserve and its credit are judged as before. It is no list of who may use a login: another project that says nothing can still use it.
+
 ## DES-DISPATCHER-ADMISSION
 
 - **Status**: **PROPOSED, spec only** (2026-11-02, issue #776), the common admission and persistence design
@@ -30502,3 +30516,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`DES-AGENT-USE-SHOWN` AMENDED**: the shape that was seen is read, a limit without its share is not known, and an unused one has no reset. |
 | 2026-12-30 (#1742, #1771, #1772, #1773, #1786, five faults of the console's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**. A banner's text keeps 340 px, or what a phone has beside the tile, and buttons that do not fit beside it stand under it, on every page: `.banner` wraps where it had three columns, whose last took the width its buttons asked for. "Two checks hold the look": the width check fails a banner higher than 300 px above a phone's width, and runs three named pages at the width where each was wrong (`EXTRA_WIDTHS`). Secrets leads who may change nothing to a value and never to its form. An automation's Keys counts a key file once, and its raise and what it waits for are said as not shown to an agent. `secretBundlesView` gives an automation that starts on an event `maybe`, the bundles of the projects with a repository on its forge, and What jobs hold names them. **Code evidence**: design/system/components/bundle.css; .github/scripts/console-width-check.mjs -> bannerProblems, EXTRA_WIDTHS; admin/src/console/panels/secrets.mjs -> envChange; admin/src/console/panels/automation-edit-calm.mjs -> getsLines, askLines, whenLines; admin/src/read-model.mjs -> secretBundlesView; admin/src/console/held-by-jobs.mjs -> jobsHold, jobsHoldShort. |
 | 2026-12-30 (#1792, a task's story begins with the people) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the comments are read on the look that is made anyway and one sentence of each is kept, with what was rejected. |
+| 2026-12-30 (#1778, only this login) | **NEW `DES-LOGIN-LIMITS`**: one function, that it narrows the list of next logins and is no list of its own, and why `true` needs the login beside it. UNCHANGED, checked: `DES-WORK-LOGINS`, whose rules of a next login all stand. |

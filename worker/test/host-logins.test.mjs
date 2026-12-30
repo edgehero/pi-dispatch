@@ -227,6 +227,10 @@ test("what names a login is found wherever it can stand, and what cannot be read
 	assert.deepEqual(await (await usesWorld({ projects: project({ openai: "gpt-b" }) }))(), ["project shop"]);
 	assert.deepEqual(await (await usesWorld({ projects: project({ openai: "gpt-a" }) }))(), []);
 	assert.deepEqual(await (await usesWorld({ triggers: { version: 24, triggers: [automation({ openai: "gpt-a" }, { on: { type: "label", any: ["other"] } }), automation({ openai: "gpt-b" }, { off: true })] } }))(), ['automation "Nightly" (trigger #2)'], "one that is off too");
+	// Issue #1778: a group that lists it, and no group of another provider with a login of that id.
+	const grouped = (provider, logins) => ({ version: 28, triggers: [automation({ openai: "gpt-a" })], loginGroups: { batch: { provider, logins } } });
+	assert.deepEqual(await (await usesWorld({ triggers: grouped("openai", ["gpt-a", "gpt-b"]) }))(), ["group batch"]);
+	assert.deepEqual(await (await usesWorld({ triggers: grouped("anthropic", ["gpt-b"]) }))(), []);
 	const at = await usesWorld();
 	assert.deepEqual(await at(LOGIN, { bindings: { openai: "gpt-b" }, next: { openai: { logins: ["gpt-a", "gpt-b"] } } }), ["default openai", "next openai"]);
 	// A job: by what it was pinned to, by what its automation said, and by the run it goes on with.

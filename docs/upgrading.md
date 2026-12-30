@@ -259,6 +259,7 @@ for what an older receiver queued, and run those jobs again.
 | An older worker, receiver, poller or console, a project or an automation with hosts of its own (`egress`) | `projects.json` needs version 5 and `triggers.json` version 24 for it, so an older worker holds or refuses rather than run a job without its block: one that runs keeps its last good projects, one that restarts does not start, and it holds every job while it reads such a triggers file | Upgrade every host before a list is written |
 | An older worker, receiver or console, a login that a person chose, or a second login | A project's `logins` needs `projects.json` version 5, an automation's `logins` needs `triggers.json` version 24, and a login's `name`, `plan` or `credit`, or a list of `next` logins, needs version 2 of that machine's connections file. An older release refuses each file. A running worker with such a connections file refuses every job it takes (`auth-policy-invalid`), and it holds every job while it reads such a triggers file. With such a projects file it keeps the projects it last read, so **that project's jobs run on the default login** | Upgrade every host before a second login is added or a login is chosen ([several logins](#several-logins-of-one-provider-1605)) |
 | An older worker, receiver, poller or console, a grant with `classes`, `together` or a mode for each class, `mergeFloor`, an After a merge automation, or `run.followUp` without `run.resume` | `triggers.json` needs version 25 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it. A test of main and a follow-up without a session are job data version 29, which an older worker holds (`newer-release`) | Upgrade every host, and the job image before an After a merge automation with a skill, before anyone writes one ([5.9.0](#merge-classes-main-after-a-merge-and-changes-in-several-repositories-1315-1581-1319-1569)) |
+| An older worker, receiver, poller or console, a project or an automation held to [only this login or a group](subscription-auth.md#only-this-login) | `onlyLogins` needs `projects.json` version 9 or `triggers.json` version 28, so an older release refuses the file rather than move the work to another login: a running worker keeps its last good projects and holds every job while it reads such a triggers file, and one that restarts does not start. A job of such an automation is job data version 35, which an older worker holds (`newer-release`). `loginGroups` alone needs no version | Upgrade every host before anyone ticks it. Before you go back, take each `onlyLogins` out |
 | An older worker or console, a project with [parts](progress.md) | `projects.json` needs version 8 for them, so an older worker keeps the projects it last read, or does not start on the file, and an older console refuses it. A week that an older worker closes has no parts and stays "not known" | Upgrade every worker and console before a part is named. The [test of main](progress.md) needs the new job image to say which part broke, and so does [Let pi propose them](progress.md#let-pi-propose-them) |
 | An older worker, receiver, poller or console, a schedule with `run.onlyWhenOff`, or a dispatcher with `starts`, `proposes` or `wake.sameFields` | `triggers.json` needs version 26 for it, so an older worker holds every job while it reads the file, an older receiver or poller keeps the triggers it had, and an older console writes nothing over it | Upgrade every host before anyone writes one |
 | A newer worker, the new proxy rules beside the old helper (files copied by hand) | The proxy refuses every request. The worker refuses every job before it spends (`egress-helper-outdated`); an older worker starts them, and they fail | `pi-dispatch up` on that host, or copy `deploy/egress-endpoint-grant` over `egress-private/endpoint-grant`, mode 0755 |
@@ -2603,6 +2604,20 @@ What pays changes where a login has a credit, a list of next logins or paid extr
 | Published login status, run records, job data, settings | Nothing. |
 | Workers and consoles of two releases | Each worker goes by its own order. Update the console with the workers, or its pages say another order than the one that is used. |
 | Rolling back | Nothing to do, and an older release ignores `extra`. An automation that turned the credit off uses it again where the credit is for every automation. |
+
+#### Only this login, and groups of logins (#1778)
+
+Nothing changes until you hold a project or an automation to a login. Upgrade every host first.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `projects.json` | NEW, optional: `onlyLogins` on a project, at version 9. A file without it keeps its version. |
+| `triggers.json` | NEW, optional: `run.onlyLogins`, at version 28, and `loginGroups` at the top, which needs no version. `pi-dispatch triggers check` refuses a near miss, such as `onlyLogin` or `loginGroup`. |
+| Job data | `onlyLoginsAsked` on a job of an automation that is held, at version 35, which an earlier worker holds (`newer-release`) without spending. |
+| `dispatch:job-logins:*` in Valkey | NEW, optional: `allowed`, the logins the run is held to. The record is then `v` 2, and an earlier worker leaves such a run waiting (`newer-release`). |
+| Run records | The reasons [`login-not-allowed`](reasons.md#login-not-allowed) and [`login-group-unknown`](reasons.md#login-group-unknown). |
+| Audit log | NEW rows `login-group`. |
+| Rolling back | Take each `onlyLogins` out first, and let the jobs of those automations end. The work can then move to a next login again. |
 
 #### New task and a goal's tasks (#1707)
 

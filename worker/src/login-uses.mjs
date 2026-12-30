@@ -42,7 +42,8 @@ export function makeLoginUses({ redis, queues, sourceOf = async () => null, proj
 			pin = source?.runId ? await readLoginPin(redis, source.runId) : null;
 		}
 		if (pin?.newer || pin?.invalid) throw new Error("pin");
-		return names(pin?.logins, provider, id);
+		// Issue #1778: also one that a job which never ran is held to by now, and waits for, though it was given another.
+		return names(pin?.logins, provider, id) || (pin?.fresh === true && (pin.allowed?.[provider] ?? []).includes(id));
 	}
 	const parts = {
 		projects: async ({ provider, id }) => loadProjects({ projectsFile }, fs).filter((project) => names(project.logins, provider, id)).map((project) => ({ kind: "project", name: project.id })),
@@ -53,6 +54,8 @@ export function makeLoginUses({ redis, queues, sourceOf = async () => null, proj
 			const doc = parseTriggersDocument(text, triggersFile);
 			return [
 				...JSON.parse(text).triggers.flatMap((entry, index) => (names(entry?.run?.logins, provider, id) ? [{ kind: "automation", name: automationLabel(entry, index) }] : [])),
+				// Issue #1778: a group that lists it would hold work to a login nobody has.
+				...Object.entries(doc.loginGroups).filter(([, group]) => group.provider === provider && group.logins.includes(id)).map(([name]) => ({ kind: "group", name })),
 				...Object.entries(doc.residents ?? {}).filter(([, resident]) => names(resident.logins, provider, id)).map(([name]) => ({ kind: "resident", name })),
 			];
 		},

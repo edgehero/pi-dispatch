@@ -42,7 +42,7 @@ import { TASK_OPEN_REASONS } from "./merge-open.mjs";
 import { protectedWord } from "./protected-paths.mjs";
 import { REVIEW_CHECKS_WAIT_MINUTES, reviewIdentityOf, reviewMissOf, reviewMissedKey, stageReviewKey } from "./review-stage.mjs";
 import { SET_WHY } from "./work-sets.mjs";
-import { cronJobId, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
+import { cronJobId, entryOfSubject, isCronTriggerOf, isForgeTriggerOf, matchedEventType } from "./trigger-identity.mjs";
 import { entriesAsWritten, parseTriggersDocument } from "./triggers.mjs";
 
 /** Every reason word the gate records, in the order it checks. `would-merge` is the outcome when none applies. */
@@ -152,11 +152,8 @@ export function mergeGateJobId(runId, step) {
 
 /** The trigger entry that queued the subject's run, and its grant, from the triggers file now; null when none is. */
 export function grantEntryOf(entries, subject) {
-	const job = subject.type === "cron"
-		? { kind: subject.kind, repo: subject.repo, cron: true, flow: subject.flow, task: subject.task, trigger: subject.trigger }
-		: { kind: subject.kind, flow: subject.flow, target: subject.target, trigger: subject.trigger };
-	const entry = subject.type === "cron" ? entries.find((e) => isCronTriggerOf(e, job)) : entries[subject.trigger.matched.index];
-	if (entry === undefined || (subject.type !== "cron" && !isForgeTriggerOf(entries, entry, job))) return null;
+	const entry = entryOfSubject(entries, subject);
+	if (entry === null) return null;
 	const grant = entry.run?.mergeGrant;
 	return grant !== undefined && grant.from.includes(subject.type) ? { entry, grant } : null;
 }
@@ -166,11 +163,8 @@ export function grantEntryOf(entries, subject) {
  * null when it names none, or holds a grant, whose review the gate's own look asks.
  */
 export function stageEntryOf(entries, subject) {
-	const job = subject.type === "cron"
-		? { kind: subject.kind, repo: subject.repo, cron: true, flow: subject.flow, task: subject.task, trigger: subject.trigger }
-		: { kind: subject.kind, flow: subject.flow, target: subject.target, trigger: subject.trigger };
-	const entry = subject.type === "cron" ? entries.find((e) => isCronTriggerOf(e, job)) : entries[subject.trigger.matched.index];
-	if (entry === undefined || (subject.type !== "cron" && !isForgeTriggerOf(entries, entry, job))) return null;
+	const entry = entryOfSubject(entries, subject);
+	if (entry === null) return null;
 	return entry.run?.review !== undefined && entry.run?.mergeGrant === undefined ? { entry, review: entry.run.review } : null;
 }
 

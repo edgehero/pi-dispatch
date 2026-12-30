@@ -54,6 +54,12 @@ export const creditPayer = (login) => `credit:${login}`;
  */
 export const heldLogin = (job, provider) => { const login = loginOf(job, provider); return typeof login !== "string" ? null : payerOf(job, provider) === "credit" ? creditPayer(login) : login; };
 
+/**
+ * Whether only a login's plan may pay for `job` at `provider`: it is on a login there, and not on that login's credit. No API key of the
+ * machine stands in for it, also on one that has no connections file and so knows of no login (issue #1778).
+ */
+export const needsLogin = (job, provider) => typeof loginOf(job, provider) === "string" && payerOf(job, provider) !== "credit";
+
 /** The login a private snapshot was taken of. One that names none is a login no host has, never the default. */
 export const snapshotLogin = (snapshot) => (typeof snapshot?.connectionId === "string" ? snapshot.connectionId : NO_SUCH_LOGIN);
 

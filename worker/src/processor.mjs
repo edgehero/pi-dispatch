@@ -1,7 +1,7 @@
 import { cleanTouch, touchScopeOf } from "./touch-state.mjs";
 import { makeRedactor, secretValuesOf } from "./redact-secrets.mjs";
 import { FOLDER_TASK_MOVED_REASON, folderTaskOfJob } from "./local-item.mjs";
-import { loginOf, payerOf } from "./job-logins.mjs";
+import { loginOf, needsLogin, payerOf } from "./job-logins.mjs";
 import { SIGN_IN_NEEDED, SubscriptionWait } from "./subscription-wait.mjs";
 import { storedBilling } from "./billing-class.mjs";
 import { makeCreditSpend } from "./plan-credit-start.mjs";
@@ -2182,7 +2182,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		let roleDeclared = null;
 		let roleJob = null;
 		for (const credentialJob of credentialJobs) {
-			const credential = await checkProviderCredential(credentialJob, { modelEndpoints });
+			// Issue #1778: held to a login, on a machine that has none to prepare: no key of it is asked for.
+			const credential = prepareSubscriptionAuth === null && needsLogin(credentialJob, credentialJob.provider) ? { ok: false } : await checkProviderCredential(credentialJob, { modelEndpoints });
 			if (credential.ok === true && typeof credential.declared === "string") {
 				if (credentialJob === job) mainDeclared = credential.declared;
 				else [roleDeclared, roleJob] = [credential.declared, credentialJob];
@@ -4488,7 +4489,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				// is handed the stored queue job, whose data has no level then. Not a fork's chosen level (outbox.mjs says why).
 				// Issue #1605: and the logins a person chose for the parent, which its data need not say.
 				// Issue #1358: nor does a folder's task, whose outbox holds its words for a person and starts nothing.
-				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}), ...(deps.chosenLogins ? { parentLogins: deps.chosenLogins } : {}) });
+				const chain = job.answerDraft || job.council || job.purpose === "merge-review" || job.taskDraft || job.fixDraft || folderTaskOfJob(job) !== null ? { enqueued: 0, refused: 0 } : await collectChain({ job, prepared, ...(typeof job.thinkingLevel === "string" && job.fork === undefined ? { parentThinkingLevel: job.thinkingLevel } : {}), ...(deps.chosenLogins ? { parentLogins: deps.chosenLogins, parentOnlyLogins: deps.heldProviders } : {}) });
 				// Issue #505: the plan, after the chain and on this branch only, for the reason the chain is here: a policy or
 				// infra exit collects nothing, and a retried job must not apply what its failed attempt wrote. `portfolio` is
 				// the pickup's decision; the collector asks the live file again, and both must agree. Never throws.

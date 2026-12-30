@@ -5389,8 +5389,9 @@ export async function startWorker(
 		spend: residentSegments,
 		models: residentModels,
 		credentials: residentCredentials,
-		// Issue #1605: the logins of a resident's project, for a provider its entry names none for.
-		projectLogins: (id) => (projects.current ?? []).find((row) => row.id === id)?.logins ?? null,
+		// Issue #1605: a resident's project, whose logins count for a provider its entry names none for, and which may hold it to some (issue #1778).
+		projectChoice: (id) => (projects.current ?? []).find((row) => row.id === id) ?? null,
+		loginGroups: () => loginDeps.loginGroups(),
 		// Issue #1218: a model side on a subscription, through the jobs' own subscription runtime, and each Claude adapter's
 		// staged folder found on this host from the container path the snapshot names.
 		subscriptions: subscriptions?.runtime ? {

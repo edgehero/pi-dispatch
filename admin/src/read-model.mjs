@@ -29,6 +29,7 @@ import { readSandboxSessions, requestSandboxEnd } from "@edgehero/pi-dispatch/sa
  */
 
 import { loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
+import { onlyLoginsAskedOf, validateLoginGroups } from "@edgehero/pi-dispatch/login-limits";
 import { readTriggerEgress } from "./read-trigger-egress.mjs";
 import { watchDurationMs, WATCH_ID_RE as WATCH_RULE_ID_RE } from "@edgehero/pi-dispatch/watch-contract";
 import { makeWatchStore } from "@edgehero/pi-dispatch/watch-store";
@@ -117,7 +118,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 // The projects parser, for the same anti-drift reason: a `project:<id>` row is written only when the id is a project the
 // worker would load (issue #499 part B).
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
-import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedEgress, storedProgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
+import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedOnlyLogins, storedEgress, storedProgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
 import { AGENT_NAMES } from "@edgehero/pi-dispatch/agents";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
@@ -1944,14 +1945,14 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   // Issue #1254: a project's roadmap settings ride along, so no write here drops them (`storedRoadmap`).
   // Issue #1240: and its council, whose caps, mandate and notes no write here may drop (`storedCouncil`).
   // Issue #1416: and its egress lists, whose loss would open a blocked host again (`storedEgress`).
-  // Issue #1605: and its logins, whose loss would have another plan pay for its work (`storedLogins`).
+  // Issue #1605: and its logins, whose loss would have another plan pay for its work (`storedLogins`), with what holds its work to them (issue #1778, `storedOnlyLogins`).
   // Issue #1309 part 3: its opt-out of follow-ups too, stored only when it opts out: dropped, the paid jobs it stops start.
   // Issue #1315: and what it keeps for a person (`optOut`).
   // Issue #1572: and the rules that say what its tasks were for (`taskKinds`).
   // Issue #1668: and its parts, whose loss would end their weeks (`progress`).
   // Issue #1363: and its goal, as the writer in front of this one hands it on: one that says none takes it away, which is refused by
   // no version, so every writer that rebuilds an entry keeps it (write-plans.mjs).
-  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.progress ? { progress: p.progress } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) }));
+  const rows = next.map((p) => ({ ...(p?.name === null || p?.name === undefined ? { id: p?.id, members: p?.members } : { id: p.id, name: p.name, members: p.members }), ...(p?.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p?.followUps === false ? { followUps: false } : {}), ...(p?.council ? { council: storedCouncil(p.council) } : {}), ...(p?.goal ? { goal: storedGoal(p.goal) } : {}), ...(storedEgress(p?.egress) ? { egress: storedEgress(p.egress) } : {}), ...(p?.optOut?.length > 0 ? { optOut: p.optOut } : {}), ...(p?.taskKinds?.length > 0 ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p?.progress ? { progress: p.progress } : {}), ...(p?.logins === undefined || p.logins === null ? {} : { logins: p.logins }) , ...(p?.onlyLogins === undefined || p.onlyLogins === null ? {} : { onlyLogins: p.onlyLogins }) }));
   // The LOWEST version the rows need (issue #761, `projectsVersionFor`), never a literal: both are 1 today, and a literal
   // would either stamp every file with a version older builds refuse or fail to stamp the field that needs it.
   const text = `${JSON.stringify({ version: projectsVersionFor(rows), projects: rows }, null, 2)}\n`;
@@ -1963,7 +1964,7 @@ export function planProjectsWrite({ projectsPath, scopedLimitsPath = null, trigg
   }
   // Written in the STORED spelling the loader just produced (members resolved and qualified as `projectOf` matches
   // them, the name trimmed), so the file says what the worker will read rather than what was typed.
-  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p.progress ? { progress: storedProgress(p.progress) } : {}), ...(p.logins ? { logins: storedLogins(p.logins) } : {}) }));
+  const stored = written.map((p) => ({ ...(p.name === null ? { id: p.id, members: p.members } : { id: p.id, name: p.name, members: p.members }), ...(p.roadmap ? { roadmap: storedRoadmap(p.roadmap) } : {}), ...(p.followUps === false ? { followUps: false } : {}), ...(p.council ? { council: storedCouncil(p.council) } : {}), ...(p.goal ? { goal: storedGoal(p.goal) } : {}), ...(p.egress ? { egress: storedEgress(p.egress) } : {}), ...(p.optOut ? { optOut: p.optOut } : {}), ...(p.taskKinds ? { taskKinds: storedTaskKinds(p.taskKinds) } : {}), ...(p.progress ? { progress: storedProgress(p.progress) } : {}), ...(p.logins ? { logins: storedLogins(p.logins) } : {}) , ...(p.onlyLogins ? { onlyLogins: storedOnlyLogins(p.onlyLogins) } : {}) }));
   const finalText = `${JSON.stringify({ version: projectsVersionFor(stored), projects: stored }, null, 2)}\n`;
   const kept = new Set(written.map((p) => p.id));
   const removed = current.map((p) => p.id).filter((id) => !kept.has(id));
@@ -4278,7 +4279,10 @@ export function readTriggers({ triggersPath, projects = null, fs = nodeFs }) {
   const bundles = normalizeSecretBundlesForDisplay(parsed?.secretBundles);
   // Issue #1683: the shared pools by name, for a review's line on a page that asks nothing else of them.
   const sharedPools = Object.entries(pools).flatMap(([scope, named]) => Object.entries(named).map(([name, pool]) => ({ name, scope, candidates: [...pool.candidates], ...(pool.weights === undefined ? {} : { weights: { ...pool.weights } }) })));
-  return { triggers, count: entries.length, ...(sharedPools.length > 0 && { sharedPools }), ...(bundles !== null && { secretBundles: bundles }), ...(loaderRefuses(text, triggersPath) && { doesNotLoad: true }) };
+  // Issue #1778: the groups of logins by name; one that is wrong leaves none to go by, and that is not the same as a file without groups.
+  let loginGroups = {}, loginGroupsUnread = false;
+  try { loginGroups = validateLoginGroups(parsed?.loginGroups); } catch { loginGroupsUnread = true; }
+  return { triggers, count: entries.length, ...(sharedPools.length > 0 && { sharedPools }), ...(Object.keys(loginGroups).length > 0 && { loginGroups }), ...(loginGroupsUnread && { loginGroupsUnread }), ...(bundles !== null && { secretBundles: bundles }), ...(loaderRefuses(text, triggersPath) && { doesNotLoad: true }) };
 }
 
 /** Whether the loaders' own parser refuses these bytes. Pure: `parseTriggers` reads no file and no network, so asking it of text already read is no new read. */
@@ -4968,6 +4972,8 @@ function displayByKind(entry) {
     // Issue #1416: how many hosts of its own the automation allows. A count for every role: the names are its lists' own page's.
     // Issue #1605: the logins it chose: a provider and a login's id, which any role reads.
     ...(loginsAskedOf({ loginsAsked: run.logins }) && { logins: { ...loginsAskedOf({ loginsAsked: run.logins }) } }),
+    // Issue #1778: and whether it is held to them, or to a group of them by its name.
+    ...(onlyLoginsAskedOf({ onlyLoginsAsked: run.onlyLogins }) && { onlyLogins: { ...onlyLoginsAskedOf({ onlyLoginsAsked: run.onlyLogins }) } }),
     // Issue #1606: whether it is marked for the credit its login's plan includes, or turned that off (issue #1751).
     ...(typeof run.planCredit === "boolean" && { planCredit: run.planCredit }),
     // Issue #1008: whether its jobs start while their plan is at its reserve.

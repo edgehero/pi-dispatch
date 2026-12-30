@@ -53,6 +53,7 @@ import { automationScope, neverTakesEffect, neverWords } from "@edgehero/pi-disp
 import { pauseHoldOf, pauseHolds, pauseWindowApplies, pauseWindowsVersionFor } from "@edgehero/pi-dispatch/pause-windows";
 import { PICKUP_BOUNDS, PICKUP_BOUND_GROUPS, firstPickupBound } from "@edgehero/pi-dispatch/pickup-bounds";
 import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
+import { askedOnlyLogins, chooseLogins } from "@edgehero/pi-dispatch/login-limits";
 import { PICKUP_OPEN, dependsOnOf, handedOver, pickupCooldownRefs, readModelWorlds } from "@edgehero/pi-dispatch/pickup-read";
 import { projectOf } from "@edgehero/pi-dispatch/projects";
 import { QUEUE, SEMANTIC_WINDOW_MS, defaultRepeatStrategy, hostQueueName, semanticWindowIdOf } from "@edgehero/pi-dispatch/queue";
@@ -150,6 +151,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     triggers: document?.triggers ?? null,
     modelRoles: document?.modelRoles ?? {},
     modelPools: document?.modelPools ?? {},
+    loginGroups: document?.loginGroups ?? {},
     watchSources: document?.watchSources ?? {},
     reserves, credits,
     sizes,
@@ -204,13 +206,15 @@ function subjectOf(facts, { index, event = null, place = null }) {
 }
 
 /** Its run as a job carries it: the logins it chose (issue #1605) under the name a producer puts them. */
-const askedRun = ({ logins, ...run }) => ({ ...run, ...askedLogins({ logins }) });
+const askedRun = ({ logins, onlyLogins, ...run }) => ({ ...run, ...askedLogins({ logins }), ...askedOnlyLogins({ onlyLogins }) });
 
 /** The logins a job of `subject` runs on for the providers a person chose one for, its project's behind its own (issue #1605), as the pickup takes them; null for none. */
 function loginsFor(facts, subject, project) {
-  const chosen = { ...(facts.projects ?? []).find((row) => row.id === project)?.logins, ...subject.run.logins };
-  return Object.keys(chosen).length === 0 ? null : chosen;
+  const { logins = {} } = loginLimitsFor(facts, subject, project);
+  return Object.keys(logins).length === 0 ? null : logins;
 }
+/** The worker's own answer to what its project and it choose together (login-limits.mjs), with what the job is held to, or why it is refused. */
+const loginLimitsFor = (facts, subject, project) => chooseLogins({ automation: subject.run, project: (facts.projects ?? []).find((row) => row.id === project) ?? null, groups: facts.loginGroups ?? {} });
 
 /** A new job's data as this trigger makes it: its run fields, by the names every producer carries them under, and its place. */
 const dataOf = ({ run, scope }) => ({ ...askedRun(run), ...(scope === null ? {} : scope.kind === "local" ? { folder: scope.folder } : { repo: scope.repo }) });
@@ -524,6 +528,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
     now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
+    jobLimits: (_data, { project }) => loginLimitsFor(facts, subject, project),
     status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null, loginCooldowns: reads?.loginCooldowns ?? null,
     spentOf: (ref, window) => dollarsUsed(facts, (d) => d.ledger === "model" && d.name.toLowerCase() === ref, window) ?? undefined,
   }, { hosts: pickupHostsOf(facts, machines), projects: projectsOf(facts, subject) });

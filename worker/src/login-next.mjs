@@ -5,6 +5,9 @@
  * The list is `next` in the host's connections file (auth-policy.mjs), a person's alone: per provider the logins in order, and the
  * field in which they say they read the plans' terms. Without it nothing here answers anything, and the job waits as it always did.
  *
+ * NEVER PAST WHAT THE WORK IS HELD TO (issue #1778, login-limits.mjs). Where its project or its automation says which logins it may use,
+ * `allowed`, the list is what both have, in the order the work uses them. One login alone leaves nothing to move to, so the job waits for it.
+ *
  * WHEN. At a pickup, for a job that is new work and no login is written down for: never inside an attempt, for a later attempt,
  * a recovery or a run that goes on after an answer. Decided by the machine that keeps the job's own login, since only that one
  * reads its state, and written down at once (login-pins.mjs) before anything else is asked.
@@ -35,6 +38,7 @@
  */
 import { hostAgainstNeeds, jobNeeds } from "./capabilities.mjs";
 import { withLogins } from "./job-logins.mjs";
+import { narrowedLists } from "./login-limits.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { roleEntriesFor, roleRefsOf } from "./model-roles.mjs";
 import { makeSubscriptionRuntime, planIsFull } from "./subscription-runtime.mjs";
@@ -133,8 +137,8 @@ export async function loginStands(job, provider, id, { mains, aux, check, readUs
  * other. `stands(provider, id)` is `loginStands` for the machine that keeps it. `again` the providers whose list was opened
  * for this job before: for those only room on the own login ends the search, and not that it waits for something else now.
  */
-export async function nextLogins({ logins, lists, providers, stands, again = [] }) {
-	const moved = {}, frees = {};
+export async function nextLogins({ logins, lists: all, allowed = {}, providers, stands, again = [] }) {
+	const lists = narrowedLists(all, allowed), moved = {}, frees = {};
 	for (const provider of providers) {
 		const own = logins?.[provider];
 		const list = Object.hasOwn(lists ?? {}, provider) ? lists[provider].logins : [];
@@ -201,7 +205,8 @@ export function makeNextLogins({ lists, keeps, ownerOf, check, readUsage, elsewh
 	const standsIn = async (job, source, id) => {
 		if (!Object.values(source.logins ?? {}).includes(id)) return false;
 		if (isMoved(source)) return Object.keys(source.moved).some((provider) => source.logins[provider] === id);
-		return mayTakeNext(job, source) && Object.values(await lists().catch(() => ({}))).some((list) => list.logins.includes(id));
+		// Held to this one login, it waits for it: there is nothing to look at again.
+		return mayTakeNext(job, source) && Object.values(narrowedLists(await lists().catch(() => ({})), source.allowed)).some((list) => list.logins.includes(id) && list.logins.length > 1);
 	};
 	/** `source` as decided now, `to` a login for each provider that has one of its list, `credits` the ones it is on for their credit, `part` where only some of its models were full, written down where it differs. */
 	const settle = async (job, source, to, credits = [], part = false) => {
@@ -267,7 +272,7 @@ export function makeNextLogins({ lists, keeps, ownerOf, check, readUsage, elsewh
 			if (!checks.has(host)) checks.set(host, await elsewhere(job, host));
 			return checks.get(host) === null ? { state: "unknown" } : loginStands(base, provider, id, { ...of, check: checks.get(host) });
 		};
-		const { moved, frees } = await nextLogins({ logins, lists: all, providers, stands, again: Object.keys(own) });
+		const { moved, frees } = await nextLogins({ logins, lists: all, allowed: source.allowed, providers, stands, again: Object.keys(own) });
 		return { to: { ...own, ...Object.fromEntries(Object.entries(moved).map(([provider, { to }]) => [provider, to])) }, credits: Object.keys(moved).filter((provider) => moved[provider].credit), frees };
 	};
 	const takeNext = async (job, source, asked) => {
@@ -301,7 +306,7 @@ export function publishedCheck(status, host, { now, lookup, reserveGranted, cred
  * The same decision for a page that says what a new job would do now (pickup-read.mjs): each login judged by what its own machine
  * published, on the list of the machine that keeps the job's login. `logins` where nothing moves or the status does not say. `part` as `beforePaid` asks it.
  */
-export async function nextPublished({ logins, status, host, base, asked: all, part = false, ...more }) {
+export async function nextPublished({ logins, allowed = {}, status, host, base, asked: all, part = false, ...more }) {
 	const known = status?.hosts?.[host]?.logins ?? {};
 	const asked = !part ? all : await fullOf(all, async (provider, mains) => {
 		const keeper = known[logins?.[provider]]?.ownerHost;
@@ -318,7 +323,7 @@ export async function nextPublished({ logins, status, host, base, asked: all, pa
 			if (!status.hosts[keeper] || (keeper !== owner && heldToItsMachine(all))) return { state: "unknown" };
 			return loginStands(base, provider, id, { ...asked, check: publishedCheck(status, keeper, more) });
 		};
-		Object.assign(moves, (await nextLogins({ logins, lists: { [provider]: { logins: list } }, providers: [provider], stands })).moved);
+		Object.assign(moves, (await nextLogins({ logins, lists: { [provider]: { logins: list } }, allowed, providers: [provider], stands })).moved);
 	}
 	return Object.keys(moves).length === 0 ? logins : { ...logins, ...Object.fromEntries(Object.entries(moves).map(([provider, { to }]) => [provider, to])) };
 }

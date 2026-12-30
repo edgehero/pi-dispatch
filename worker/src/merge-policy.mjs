@@ -22,12 +22,12 @@ export function mergePolicyDigest(entry) {
 }
 
 /**
- * Which row of the triggers file queued a forge job, whatever its place is now (issue #1605): the row without its `logins` and
- * its `planCredit` (issue #1606), as `loginsRow` on the job beside `loginsAsked`. So a waiting job finds its own row again after one above it was deleted, takes the
+ * Which row of the triggers file queued a forge job, whatever its place is now (issue #1605): the row without its `logins`, its
+ * `onlyLogins` (issue #1778) and its `planCredit` (issue #1606), as `loginsRow` on the job beside `loginsAsked`. So a waiting job finds its own row again after one above it was deleted, takes the
  * logins of now where they alone changed, and never another row's. A reference, and no permission. `entry` as for the digest above.
  */
 export function loginsRowDigest(entry) {
-	const { logins: _logins, planCredit: _planCredit, ...run } = entry?.run ?? {};
+	const { logins: _logins, onlyLogins: _only, planCredit: _planCredit, ...run } = entry?.run ?? {};
 	return createHash("sha256").update(JSON.stringify(ordered({ on: entry?.on ?? null, run }))).digest("hex");
 }
 

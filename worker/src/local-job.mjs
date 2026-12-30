@@ -1,4 +1,5 @@
 import { askedLogins } from "./login-choice.mjs";
+import { askedOnlyLogins } from "./login-limits.mjs";
 
 /** Reviewed local execution fields shared by schedules and event commands (#911). Never accept an event subset here. */
 export function localRunData(run) {
@@ -21,5 +22,6 @@ export function localRunData(run) {
 		...(run.worker !== undefined && { worker: run.worker }),
 		// Issue #1605: the logins it names, which place the job and never choose.
 		...askedLogins(run),
+		...askedOnlyLogins(run),
 	};
 }

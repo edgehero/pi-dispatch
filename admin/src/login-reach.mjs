@@ -15,6 +15,7 @@
  */
 import { allowedModelsFrom, modelFrom, providerFrom } from "@edgehero/pi-dispatch/config";
 import { effectiveJobOf } from "@edgehero/pi-dispatch/effective-job";
+import { chooseLogins } from "@edgehero/pi-dispatch/login-limits";
 import { creditCouldPay, heldToItsMachine, mayTakeNext, modelsAsked } from "@edgehero/pi-dispatch/login-next";
 import { subscriptionRoutes } from "@edgehero/pi-dispatch/model-ref";
 import { automationScope } from "@edgehero/pi-dispatch/never-takes-effect";
@@ -145,16 +146,17 @@ const listMoves = (on, run) => mayTakeNext({ data: { ...(run?.resume === true ? 
 /**
  * The next logins that jobs on `row` go on with, as the machine that keeps it lists them: `null` where that machine says nothing. `moves` and
  * `held` are the automation's (`listMoves`, `modelsOf`), and `cap` what a run of it may cost (`capOf`): a login with paid extra usage takes only a job that
- * may spend no more than that allows, also where the job would stay in its plan.
+ * may spend no more than that allows, also where the job would stay in its plan. `may` is every login the work is held to, in its order, or null for
+ * no such limit (`onlyLogins`, login-limits.mjs): a list goes on with those of them it has, and opens no other.
  */
-function listFrom(row, { status, worker = null, moves = true, held = false, cap = null }) {
+function listFrom(row, { status, worker = null, moves = true, held = false, cap = null }, may = null) {
   // A job that may spend more than its own login allows beside the plan is refused there, so no list ever moves it.
   if (!moves || (cap !== null && cap > (extraUsageOf(row) ?? Infinity))) return [];
   const keeper = own(status.hosts, row.ownerHost);
   if (row.state === "other-host" || keeper === undefined || keeper === null) return null;
   const ids = own(keeper.next, row.provider);
   if (!Array.isArray(ids) || !ids.includes(row.id)) return [];
-  return ids.filter((id) => id !== row.id).flatMap((id) => {
+  return (may === null ? ids : may.filter((id) => ids.includes(id))).filter((id) => id !== row.id).flatMap((id) => {
     const ownerHost = own(keeper.logins, id)?.ownerHost;
     // A job on one machine's own queue is met by no other, so it goes on with that machine's logins alone.
     if (ownerHost === undefined || (worker !== null && ownerHost !== worker) || (held && ownerHost !== row.ownerHost)) return [];
@@ -163,41 +165,55 @@ function listFrom(row, { status, worker = null, moves = true, held = false, cap 
   });
 }
 
+/** What one level says of `provider` alone, as `chooseLogins` takes it: another provider's limit answers nothing here. */
+const levelOf = (one, provider) => { const at = (map) => (own(map, provider) === undefined ? undefined : { [provider]: map[provider] }); return { logins: at(one?.logins), onlyLogins: at(one?.onlyLogins) }; };
 /**
- * The logins of `provider` that new work of `run` starts on: `{ mine, lost, projectsUnread }`, `mine` the published rows and `lost` the ids a
- * person chose that no machine says it keeps. The automation's own choice, else its project's, else each machine's default.
+ * The logins of `provider` that new work of `run` starts on: `{ mine, lost, refused, projectsUnread }`, `mine` each published row with `may`, every login that
+ * work is held to (null for none), `lost` the ids a person chose that no machine says it keeps, and `refused` why some of it starts on none. The worker's
+ * own rule says which (`chooseLogins`), over the automation and each project its work can be in; without a choice it is each machine's default. `groups` is the
+ * triggers file's `loginGroups`.
  */
-function startsOn(provider, { status, run, projects, scope, worker }) {
+function startsOn(provider, { status, run, projects, scope, worker, groups }) {
   const rows = status.connections.filter((row) => row?.provider === provider);
   // Only its own machine takes a job of that machine's queue, so a login another one keeps never pays for it.
   const kept = (id) => rows.filter((row) => row.id === id && (worker === null || row.ownerHost === worker));
   // A status from before the reader said what each machine has: its default is the row that is active.
   const defaults = () => (status.hosts === undefined ? rows.filter((row) => row.active === true && (worker === null || row.ownerHost === worker))
     : Object.entries(status.hosts ?? {}).filter(([host]) => worker === null || host === worker).map(([, host]) => own(host?.bound, provider)).filter(Boolean).flatMap((at) => kept(at.id).filter((row) => row.ownerHost === at.ownerHost)));
-  const chosen = own(run?.logins, provider);
-  if (chosen !== undefined) { const mine = kept(chosen); return { mine, lost: mine.length === 0 ? [chosen] : [], projectsUnread: false }; }
-  const project = scope === null || projects === null ? null : projectOf(scope, projects);
-  const said = rowsOf(projects).filter((one) => (scope === null || one.id === project) && own(one.logins, provider) !== undefined).map((one) => one.logins[provider]);
-  return { mine: [...(scope !== null && said.length > 0 ? [] : defaults()), ...said.flatMap(kept)], lost: said.filter((id) => kept(id).length === 0), projectsUnread: projects === null };
+  const project = scope === null || projects === null ? null : projectOf(scope, projects), mine = new Map(), lost = new Set(), refused = [];
+  const add = (row, may) => { const key = `${row.ownerHost}:${row.id}`, had = mine.get(key); mine.set(key, { row, may: had === undefined ? may : had.may === null || may === null ? null : [...new Set([...had.may, ...may])] }); };
+  let chosen = false;
+  const among = scope === null ? [null, ...rowsOf(projects)] : [rowsOf(projects).find((row) => row.id === project) ?? null];
+  for (const one of among) {
+    const got = chooseLogins({ automation: levelOf(run, provider), project: levelOf(one, provider), groups: groups ?? {} });
+    if (got.refused !== undefined) { refused.push({ reason: got.refused, project: one?.id ?? null, group: got.group ?? null }); continue; }
+    const id = own(got.logins, provider), may = own(got.allowed, provider) ?? null;
+    if (id === undefined) { for (const row of defaults()) add(row, null); continue; }
+    if (got.by[provider] === "automation") chosen = true;
+    if (kept(id).length === 0) lost.add(id);
+    for (const row of kept(id)) add(row, may);
+  }
+  return { mine: [...mine.values()], lost: [...lost], refused, shut: refused.length === among.length, projectsUnread: projects === null && !chosen };
 }
 
 /**
  * Every login of `provider` the jobs of `{ on, run }` can run on, for a page that says which of its models can run now: `{ logins, unsure,
- * lost }`, or null where the logins were not read. `logins` is `{ id, host, next }`, its own first and then those its lists go on with; none
- * and nothing `lost` is work an API key pays for. `unsure` is that another one may be used that nothing here could read.
+ * lost, refused, shut }`, or null where the logins were not read. `logins` is `{ id, host, next }`, its own first and then those its lists go on with; none
+ * and nothing `lost` is work an API key pays for. `unsure` is that another one may be used that nothing here could read, and `refused` why
+ * some of the work starts on none (`startsOn`), `shut` that none of it does: no key pays for that either.
  */
-export function loginsOfWork({ status, on, run, projects, deployment = null }, provider) {
+export function loginsOfWork({ status, on, run, projects, deployment = null, groups = null }, provider) {
   if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
   const worker = typeof run?.worker === "string" ? run.worker : null, asked = { status, worker, moves: listMoves(on, run), held: modelsOf(run, deployment).held, cap: capOf(run) };
-  const { mine, lost, projectsUnread } = startsOn(provider, { status, run, projects, scope: automationScope({ on, run }), worker });
-  const out = new Map(mine.map((row) => [`${row.ownerHost}:${row.id}`, { id: row.id, host: row.ownerHost, next: false }]));
+  const { mine, lost, refused, shut, projectsUnread } = startsOn(provider, { status, run, projects, scope: automationScope({ on, run }), worker, groups });
+  const out = new Map(mine.map(({ row }) => [`${row.ownerHost}:${row.id}`, { id: row.id, host: row.ownerHost, next: false }]));
   let unsure = projectsUnread || (status.partial === true && lost.length > 0);
-  for (const row of mine) {
-    const to = listFrom(row, asked);
+  for (const { row, may } of mine) {
+    const to = listFrom(row, asked, may);
     if (to === null) unsure = true;
     for (const at of to ?? []) if (!out.has(`${at.ownerHost}:${at.id}`)) out.set(`${at.ownerHost}:${at.id}`, { id: at.id, host: at.ownerHost, next: true });
   }
-  return { logins: [...out.values()], unsure, lost };
+  return { logins: [...out.values()], unsure, lost, refused, shut };
 }
 
 /**
@@ -220,7 +236,7 @@ export function creditOfDraw({ status, run, deployment = null, at, provider, ref
  * all of that provider, and `uses` names the providers it may call. `lists` is each list it can go on with, `{ provider, host, from, to }`.
  * `deployment` is `deploymentModelsOf`'s, null where it was not read. `projects` is null where that file could not be read; `lost` the chosen logins no machine has said it keeps while not every one was read.
  */
-export function loginReach({ status, on, run, projects, deployment = null }) {
+export function loginReach({ status, on, run, projects, deployment = null, groups = null }) {
   if (!Array.isArray(status?.connections) || status.state === "unavailable") return null;
   const { only, pays, held, names, unread } = modelsOf(run, deployment);
   const asked = { status, worker: typeof run?.worker === "string" ? run.worker : null, moves: listMoves(on, run), held, cap: capOf(run) };
@@ -237,12 +253,12 @@ export function loginReach({ status, on, run, projects, deployment = null }) {
     (pays(at.provider) ? reach.credits : reach.apart).push({ provider: at.provider, id: at.id, host: at.ownerHost, next, credit, unsaid, open: credit !== null && creditOpenTo(credit) });
   };
   for (const provider of CREDIT_PROVIDERS.filter((one) => only === null || only.includes(one))) {
-    const { mine, lost, projectsUnread } = startsOn(provider, { status, run, projects, scope, worker: asked.worker });
+    const { mine, lost, projectsUnread } = startsOn(provider, { status, run, projects, scope, worker: asked.worker, groups });
     if (projectsUnread) reach.projectsUnread = true;
     if (status.partial === true) reach.lost.push(...lost.map((id) => ({ provider, id })));
-    for (const row of mine) add(row, row, false);
-    for (const row of mine) {
-      const to = listFrom(row, asked);
+    for (const { row } of mine) add(row, row, false);
+    for (const { row, may } of mine) {
+      const to = listFrom(row, asked, may);
       if (to === null) reach.listUnread = true;
       else if (to.length > 0) {
         reach.lists.push({ provider, host: row.ownerHost, from: row.id, to: to.map(({ id, ownerHost }) => ({ id, host: ownerHost })) });
@@ -258,6 +274,10 @@ export const creditsUsed = (reach, planCredit, { limited = true } = {}) => (!lim
 
 /** What the paid extra usage of a login does for a job on it, after its name: after every word of a credit, since it is the last that pays. */
 export const pastPlanWords = ({ upTo }, { list = false } = {}) => `paid extra usage goes last, only for a job that ${list ? "neither its plan, nor a credit, nor a next login can carry" : "neither its plan nor a credit can carry"}. It is on your bill, up to $${formatMicros(upTo)} a job. A job that may spend more is refused`;
+
+/** The name `takesItsPlaceLines` gives the logins it is told, as a group nobody can write: its colon is in no group's name. */
+const HELD = "held:to";
+const heldTo = (run, provider, login, may) => { const without = (map) => Object.fromEntries(Object.entries(map ?? {}).filter(([key]) => key !== provider)); return may === null ? { logins: { ...run?.logins, [provider]: login }, onlyLogins: without(run?.onlyLogins) } : { logins: without(run?.logins), onlyLogins: { ...without(run?.onlyLogins), [provider]: HELD } }; };
 
 // ---- in words, by the logins' ids ----------------------------------------------------------------------------------------------
 
@@ -324,21 +344,45 @@ export function creditMarkLines(reach, on, { limited = true, was = null } = {}) 
 }
 
 /**
- * What may take the place of the login `id`, once work runs on it, for the preview that chooses it: `on` and `run` the automation's, or
- * absent for a project, whose automations are not known here.
+ * What pays where nothing is chosen, for the preview that takes a choice or a hold away: on each machine its default login, and every one its list
+ * of next logins goes on with, by the rules a chosen login has (`takesItsPlaceLines`). `on` and `run` the automation's as it becomes, absent for a project.
  */
-export function takesItsPlaceLines(status, { provider, login, on = null, run = null, deployment = null }) {
+export function noChoiceLines(status, { provider, on = null, run = null, deployment = null }) {
+  const models = run === null ? null : modelsOf(run, deployment), worker = typeof run?.worker === "string" ? run.worker : null;
+  if (models !== null && !models.calls(provider)) return [`It uses no model of ${nameOf(provider)} now, so no job of it changes`];
+  const hosts = Object.entries(status?.hosts ?? {}).filter(([host, said]) => said !== null && typeof said === "object" && (worker === null || host === worker));
+  if (hosts.length === 0) return [worker === null ? "Which login is each machine's default, and which come next, could not be read just now" : `Which login is the default on ${worker}, and which come next, could not be read just now`];
+  const resumes = run !== null && !listMoves(on, run), moves = !resumes && (models === null || models.only === null || models.only.includes(provider));
+  const lines = hosts.map(([host, said]) => {
+    if (said.bound === null || typeof said.bound !== "object") return `Which login is the default on ${host} could not be read just now`;
+    const first = own(said.bound, provider);
+    if (typeof first?.id !== "string") return `On ${host} no login of ${nameOf(provider)} is the default, so an API key pays there`;
+    if (resumes) return `On ${host} ${first.id} pays, and no other login takes its place: a job on a pull request goes on with its conversation`;
+    const row = (Array.isArray(status.connections) ? status.connections : []).find((one) => one?.provider === provider && one.id === first.id && one.ownerHost === first.ownerHost);
+    const next = row === undefined ? null : listFrom(row, { status, worker, moves, held: models?.held ?? false, cap: run === null ? null : capOf(run) });
+    return next === null ? `On ${host} ${first.id} pays. Which login comes next there could not be read just now` : next.length === 0 ? `On ${host} ${first.id} pays, and no other login takes its place` : `On ${host} ${first.id} pays. When its plan is full, new jobs go on with ${next.map(({ id }) => id).join(", then ")}`;
+  });
+  return lines.length > 5 ? [...lines.slice(0, 4), `${lines.length - 4} more machines each use their own default, and their own list of next logins`] : lines;
+}
+
+/**
+ * What may take the place of the login `id`, once work runs on it, for the preview that chooses it: `on` and `run` the automation's, or
+ * absent for a project, whose automations are not known here. `may` is every login that work is held to then, in its order, or null for no such limit.
+ */
+export function takesItsPlaceLines(status, { provider, login, may = null, on = null, run = null, deployment = null }) {
   const models = run === null ? null : modelsOf(run, deployment), held = models?.held ?? false;
   if (models !== null && !models.calls(provider)) return [`It uses no model of ${nameOf(provider)} now, so its jobs use this login only once it does`];
   const resumes = run !== null && !listMoves(on, run), moves = !resumes && (models === null || models.only === null || models.only.includes(provider));
   const UNKNOWN = "No other login takes its place, unless a list of next logins is on for it. Then " + ORDER;
   const KEEPS = "No other login takes its place, and no list does: a job on a pull request goes on with its conversation, so it stays on its login";
+  const STRICT = `Only ${login} pays for it. When its plan is full, or it can't be used, its jobs wait, and no other login takes its place`;
+  if (may !== null && may.length === 1 && (!Array.isArray(status?.connections) || !status.hosts)) return [STRICT];
   if (!Array.isArray(status?.connections) || !status.hosts) return resumes ? [KEEPS] : moves ? [UNKNOWN] : ["No other login takes its place"];
   const worker = typeof run?.worker === "string" ? run.worker : null;
-  const reach = loginReach({ status, on: on ?? { type: "cron" }, run: { ...run, logins: { ...run?.logins, [provider]: login } }, projects: [], deployment });
+  const reach = loginReach({ status, on: on ?? { type: "cron" }, run: { ...run, ...heldTo(run, provider, login, may) }, projects: [], deployment, groups: may === null ? null : { [HELD]: { provider, logins: may } } });
   const rows = status.connections.filter((row) => row?.provider === provider && row.id === login && (worker === null || row.ownerHost === worker));
-  const lists = rows.map((row) => ({ row, to: listFrom(row, { status, worker, moves, held, cap: capOf(run) }) }));
-  if (moves && (rows.length === 0 || lists.some(({ to }) => to === null))) return [UNKNOWN];
+  const lists = rows.map((row) => ({ row, to: listFrom(row, { status, worker, moves, held, cap: capOf(run) }, may) }));
+  if (moves && (rows.length === 0 || lists.some(({ to }) => to === null))) return may === null ? [UNKNOWN] : may.length === 1 ? [STRICT] : [`Of the others only ${listed(may.filter((id) => id !== login))} can take its place, and only where the list of next logins of its machine has both`];
   const every = lists.flatMap(({ row, to }) => [{ id: row.id, host: row.ownerHost }, ...to.map(({ id, ownerHost }) => ({ id, host: ownerHost }))]), name = nameIn(every);
   const ofRow = (at) => reach.credits.find((one) => one.provider === provider && one.id === at.id && one.host === at.host);
   const lines = lists.flatMap(({ row, to }) => {
@@ -346,13 +390,17 @@ export function takesItsPlaceLines(status, { provider, login, on = null, run = n
     const paid = chain.filter((at) => (ofRow(at)?.credit ?? null) !== null), unsaid = chain.map(ofRow).filter((one) => (one?.unsaid ?? null) !== null);
     const where = rows.length > 1 ? ` on ${row.ownerHost}` : "";
     // A list that is on and gives this automation less than its other logins says why, or it would read as if it were off.
-    const some = moves ? listFrom(row, { status, worker, held }) : to, dear = some.filter((at) => !to.some((one) => one.id === at.id && one.ownerHost === at.ownerHost));
+    const some = moves ? listFrom(row, { status, worker, held }, may) : to, dear = some.filter((at) => !to.some((one) => one.id === at.id && one.ownerHost === at.ownerHost));
     const less = [
-      moves && held && listFrom(row, { status, worker }).length > some.length ? ". Its jobs use models of more than one provider, so they go on with no login of another machine" : "",
+      moves && held && listFrom(row, { status, worker }, may).length > some.length ? ". Its jobs use models of more than one provider, so they go on with no login of another machine" : "",
       dear.length > 0 ? `. ${listed(dear.map(({ id }) => id))} ${dear.length === 1 ? "takes" : "take"} only a run whose dollar limit is within the paid extra usage allowed there` : "",
     ].join("");
+    // A group's logins that the machine's own list has not: they are no way out, whatever the group says.
+    const kept = may === null ? [] : may.filter((id) => id !== login && !to.some((at) => at.id === id)), list = own(own(status.hosts, row.ownerHost)?.next, provider);
+    const shut = resumes || kept.length === 0 ? [] : kept.filter((id) => !Array.isArray(list) || !list.includes(id) || !list.includes(login));
     return [
-      ...(resumes ? [] : to.length === 0 ? [`No other login takes its place${where}${less}`] : [`A list of next logins is on for it on ${row.ownerHost}: when its plan is full, new jobs go on with ${listed(to.map(({ id, ownerHost }) => name({ id, host: ownerHost })))}${to.length > 1 ? ", in this order" : ""}${less}`]),
+      ...(shut.length === 0 ? [] : [`${listed(shut)} can't take its place on ${row.ownerHost}: ${Array.isArray(list) && list.length > 0 ? (list.includes(login) ? `the list of next logins there does not have ${many(shut, "it", "them")}` : `the list of next logins there does not have ${login}`) : "no list of next logins is on there"}. A group opens no login by itself`]),
+      ...(resumes ? [] : may !== null && may.length === 1 ? (rows.length > 1 && row !== rows[0] ? [] : [STRICT]) : to.length === 0 ? [`No other login takes its place${where}${less}`] : [`A list of next logins is on for it on ${row.ownerHost}: when its plan is full, new jobs go on with ${listed(to.map(({ id, ownerHost }) => name({ id, host: ownerHost })))}${to.length > 1 ? ", in this order" : ""}${less}`]),
       ...(paid.length === 0 ? [] : [`Work that may use an included credit goes on with ${to.length === 0 ? `${listed(paid.map(name))}'s once the plan is full` : `that of ${listed(paid.map(name))} too: ${ORDER}`}`]),
       ...unsaid.map((one) => `Whether ${name(one)} has an included credit is not known: ${unsaidWords(one)}`),
     ];

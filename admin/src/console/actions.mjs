@@ -185,7 +185,8 @@ import { FLEET_UPGRADE_ACTIONS, FLEET_UPGRADE_ACTION_NAMES, FLEET_UPGRADE_WRITE_
 import { DISK_ACTIONS, DISK_ACTION_NAMES, DISK_WRITE_RULES } from "./disk-actions.mjs";
 import { MACHINE_ACTIONS, MACHINE_ACTION_NAMES, MACHINE_WRITE_RULES } from "./machine-actions.mjs";
 import { SPEND_ACTIONS, SPEND_ACTION_NAMES, SPEND_WRITE_RULES, planFileActions } from "./spend-actions.mjs";
-import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions, residentLoginLines } from "./login-actions.mjs";
+import { readResidentsBlock } from "../residents-view.mjs";
+import { LOGIN_ACTION_NAMES, LOGIN_WRITE_RULES, makeLoginActions, residentHoldLine, residentLoginLines } from "./login-actions.mjs";
 import { EGRESS_ACTION_NAMES, EGRESS_WRITE_RULES, makeEgressActions, makeEgressAnswer } from "./egress-actions.mjs";
 import { INTEGRATION_ACTION_NAMES, INTEGRATION_WRITE_RULES, makeIntegrationActions } from "./integration-actions.mjs";
 import { ELSEWHERE_ACTION_NAMES, elsewhereWriteRules, makeElsewhereActions } from "./elsewhere-actions.mjs";
@@ -1343,7 +1344,7 @@ function pauseFields(body) {
 }
 
 const writePause = (p, ctx, { fs, expect }) => ctx.deps.writePauseWindows({ pauseWindowsPath: pausePath(ctx), mutate: p.mutate, fs, expect });
-const writeTriggersOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeTriggers({ triggersPath: ctx.a.paths.triggersPath, mutate: p.mutate, fs, expect });
+const writeTriggersOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeTriggers({ triggersPath: ctx.a.paths.triggersPath, mutate: p.mutate, ...(p.mutateDocument ? { mutateDocument: p.mutateDocument } : {}), fs, expect });
 const writeSettingsOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeSettings({ settingsFile: ctx.a.paths.settingsFile, mutate: p.mutate, fs, expect, ...(p.writeArgs ?? {}) });
 const writeLimitsOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeScopedLimits({ ...p.writeArgs, fs, expect });
 const writeProjectsOf = (p, ctx, { fs, expect }) => ctx.a.rm.writeProjects({ ...p.writeArgs, fs, expect });
@@ -4704,6 +4705,17 @@ const residentEntryActions = RESIDENT_ENTRY_ACTIONS.map((name) => ({
     const params = Object.fromEntries(RESIDENT_ENTRY_FIELDS.map((key) => [key, body[key]]).filter(([, value]) => value !== undefined));
     const out = await ctx.a.residentEntries.preview(name, params, { surface: "console", role: ctx.session?.role, asked: ctx.asked ?? null, catalogNotes: (refs, resident = null) => catalogNotesOf(refs, ctx, [], [], resident), loginNotes: (written) => residentLoginLines(written, ctx), ...(name === "resident-delete" ? { questionsWaiting: (n) => residentQuestionsWaiting(ctx, n) } : {}) });
     if (!out.plan) return out;
+    // Issue #1778: a login its project leaves out is refused where this change brings it, and said where it was so already.
+    // The confirm is held to the projects as they were read here too, so one that is held to another login meanwhile is asked again.
+    const written = name === "resident-delete" ? null : out.payload?.entry ?? null, asks = Object.keys(written?.logins ?? {}).length > 0 && typeof written.project === "string";
+    if (asks) out.expect = [...out.expect, ...ctx.a.rm.writeInputs({ paths: [ctx.a.paths.projectsFile], fs: ctx.fs })];
+    const held = written === null ? null : residentHoldLine(out.payload.name ?? body.name, written, ctx);
+    if (held !== null) {
+      const was = readResidentsBlock({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }).entries?.[out.payload.name ?? body.name];
+      const brings = JSON.stringify([was?.logins, was?.project]) !== JSON.stringify([written.logins, written.project]);
+      if (brings && !held.unread) return { refusal: `${held.line}. An always-on automation can only narrow what its project allows. Nothing was changed.`, status: 409 };
+      if (brings || !held.unread) out.summary = [...out.summary, held.line];
+    }
     // Its lines in the file, folded under its words (the WorkResidentEditCalm card's change); free where nothing it runs spends.
     const free = RESIDENT_PAID_ACTIONS.includes(name) && spendsNothing(out.payload?.entry);
     return { ...out, diff: foldedDiffHtml(out.beforeText, out.afterText, { file: "triggers.json (residents)" }), ...(free ? { free: true } : {}) };

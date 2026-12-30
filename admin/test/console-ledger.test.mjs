@@ -52,6 +52,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkSignIn: 1362,
   // Issue #1756: signing in to a subscription again, before it ends.
   WorkSignInAgain: 1756,
+  WorkOnlyLogin: 1778,
   // Issue #1714: System and Fleet's pages, calm, which took the cards of #1360, #1361 and #1416.
   WorkSystemCalm: 1714, WorkFleetCalm: 1714, WorkJobsCalm: 1714, WorkLocksCalm: 1714, WorkVenuesCalm: 1714, WorkNetworkCalm: 1714,
   // Issue #1715: a machine's own pages, calm, which took the cards of #1361 and #1422, its disk on a page of its own.

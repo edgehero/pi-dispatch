@@ -5,12 +5,17 @@
  *   1. THE RUN IT ALREADY IS, or goes on with (login-pins.mjs). A later attempt has its own pin; a recovery, a run after an answer
  *      or an approval and a reply to a parked conversation have the pin of the run they go on with (`sourceOf`). No choice, no
  *      default and no list of next logins is asked then. One exception: a pin the list of next logins wrote, of a job that never had
- *      a container, stands only while everything it was made of does (`movedOf`).
+ *      a container, stands only while everything it was made of does (`movedOf`). And a pin of new work of which none ran (`fresh`) stands
+ *      only while the work may use its logins, and is written again with each limit that was set since. An automation, or a parent, that is gone by then
+ *      says nothing more: what the pin says stands (`was`), but where an automation of the file holds its work to logins, since that may be the job's.
  *   2. THE CHOICE, for work that never started: the automation's `run.logins`, then its project's `logins`, provider by provider,
- *      then this host's defaults. For a chained child what its parent's choice was, since its own data names no automation.
+ *      then this host's defaults. For a chained child what its parent's choice was, since its own data names no automation. With it
+ *      which logins the work is held to (`onlyLogins`, issue #1778, login-limits.mjs): `allowed`, which every move of the job keeps to.
  *
  * NOT FOUND IS NOT "NOTHING CHOSEN". Every doubt has an answer with a name, and none of them is the default:
  *   - `{ refused: "login-automation-changed" }`: the automation is gone or is no longer the job's, and it may have chosen;
+ *   - `{ refused: "login-not-allowed" }`: the login it would start on is not one its project or automation lets it use;
+ *   - `{ refused: "login-group-unknown" }`: it is held to a group of logins that nobody has;
  *   - `{ refused: "login-project-unknown" }`: a council of a project this file does not hold;
  *   - `{ refused: "login-pin-missing" }`: this run was started on a login and the record of which is gone or damaged;
  *   - `{ wait: "login-choice" }`: the triggers file was never read here, or is not here while the job says its automation chose;
@@ -18,15 +23,19 @@
  * A read of Valkey that fails is thrown, for the pickup's own retry: nothing was spent.
  */
 import { loginsAskedOf } from "./login-choice.mjs";
+import { chooseLogins, loginAllowed, loginsAllowed, onlyLoginsAskedOf } from "./login-limits.mjs";
 import { LOGIN_PIN_FINISHED_TTL_MS, LOGIN_PIN_TTL_MS, readLoginPin, writeLoginPin } from "./login-pins.mjs";
 import { subscriptionRoutes } from "./model-ref.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 
+/** Whether a queued job says that its automation, or the run that chained it, had a word on its logins. */
+const saysLogins = (data) => loginsAskedOf(data) !== null || onlyLoginsAskedOf(data) !== null;
+
+/** The answers that say only that nobody can tell what an automation or a parent says NOW: no reason to stop work that has a login already. */
+const GONE_SINCE = Object.freeze(["login-automation-changed", "login-pin-missing"]);
+
 /** A council's job, its reference or what it resolved to (council-runtime.mjs `isCouncil`, whose module runs councils). */
 const isCouncil = (data) => data.kind === "council" || data.council !== undefined;
-
-/** A plain copy of `map`'s string entries, over `under`. */
-const over = (under, map) => ({ ...under, ...(map ?? {}) });
 
 /**
  * `findLogins(data)` triggers-file.mjs `makeFindLogins`; `projects()` this host's projects as last read; `sourceOf(job)` the
@@ -42,15 +51,20 @@ const over = (under, map) => ({ ...under, ...(map ?? {}) });
  * asked for on a credit and may have used its tools. `goesOnWith` in place of
  * `sourceOf`, null for new work, for a job whose conversation is known now (`makeSettleLogins`): its own pin is not asked then.
  *
+ * `groups()` this host's groups of logins as last read, null where its file was not (`findLogins.groups`). `allowed` in the answer is each provider the work is held to
+ * some logins of, in their order: also a pin's, for what this job chains.
+ *
+ * `was`, where this job was decided already and is asked again before its container: that answer.
+ *
  * `listsOf(host)` the lists of next logins of a machine, `{ provider: [id] }`, none where it says nothing, null where that cannot be read.
  */
-export function makeLoginSource({ redis, findLogins, projects = () => [], sourceOf = async () => null, defaults = async () => null, host = null, listsOf = async () => ({}), now = Date.now }) {
+export function makeLoginSource({ redis, findLogins, projects = () => [], sourceOf = async () => null, defaults = async () => null, host = null, listsOf = async () => ({}), groups = findLogins.groups ?? (() => ({})), now = Date.now }) {
 	/** The pin of `runId`, its three bad answers turned into the pickup's. */
 	const pinOf = async (runId, options) => {
 		const pin = await readLoginPin(redis, runId, options);
 		return pin?.newer ? { newer: true } : pin?.invalid ? { refused: "login-pin-missing" } : pin;
 	};
-	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, payers: pin.payers === undefined ? onPlans() : { ...pin.payers }, extra: pin.extra ?? [], pinned: true, from: null, host: pin.host, ...more });
+	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, allowed: { ...pin.allowed }, payers: pin.payers === undefined ? onPlans() : { ...pin.payers }, extra: pin.extra ?? [], pinned: true, from: null, host: pin.host, ...more });
 
 	// A connections file the worker refuses whole refuses the job by the file's own reason, as its check would, and costs no attempt.
 	return async function loginsOf(job, options) {
@@ -60,13 +74,23 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		}
 	};
 
-	async function sourceOfLogins(job, { project = null, priorRecord = null, goesOnWith } = {}) {
+	async function sourceOfLogins(job, { project = null, priorRecord = null, goesOnWith, was = null } = {}) {
 		const own = goesOnWith === undefined ? await pinOf(job.id, { queuedAt: job.timestamp }) : null;
 		if (own?.newer || own?.refused) return own;
+		if (own?.moved === null && own.fresh === true) {
+			// No container of it ran: it keeps its login while its project and automation allow that one, and else it is new work again.
+			const decided = await decide(job, { project, goesOnWith: null, was: own });
+			if (decided.newer || decided.refused || decided.wait) return decided;
+			const stays = loginsAllowed(decided.allowed, own.logins);
+			// The limit is written down, or an automation that is gone at the next look takes it along. The login stays the one the job was given: a limit
+			// that is taken away again gives it back.
+			if (!sameLimits(decided, own) || JSON.stringify(decided.chosen) !== JSON.stringify(own.chosen)) await writeLoginPin(redis, pinOfSource(job, { ...own, chosen: decided.chosen, allowed: decided.allowed }, own.host));
+			return stays ? held(own, { own: true, fresh: true, chosen: decided.chosen, allowed: decided.allowed }) : decided;
+		}
 		if (own && own.moved === null) return held(own, { own: true, ran: own.ran === true });
 		// The attempt before this one says it ran on a login, and what holds this one to it is gone.
 		if (own === null && Array.isArray(priorRecord?.logins) && priorRecord.logins.length > 0) return { refused: "login-pin-missing" };
-		const decided = await decide(job, { project, goesOnWith });
+		const decided = await decide(job, { project, goesOnWith, was });
 		return own === null || decided.newer || decided.refused || decided.wait ? decided : await movedOf(own, decided);
 	}
 
@@ -81,14 +105,14 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		if (decided.pinned || decided.goesOn) return decided;
 		const lists = await listsOf(pin.host);
 		if (lists === null) return { wait: "login-choice" };
-		const stands = Object.entries(pin.moved).every(([provider, { from, why }]) => (lists[provider] ?? []).includes(from) && lists[provider].includes(pin.logins[provider])
+		const stands = Object.entries(pin.moved).every(([provider, { from, why }]) => (lists[provider] ?? []).includes(from) && lists[provider].includes(pin.logins[provider]) && loginAllowed(decided.allowed, provider, pin.logins[provider])
 			&& (why === "default" && pin.host !== host ? (decided.why[provider] ?? "default") === "default" : decided.logins?.[provider] === from));
 		if (!stands) return decided;
 		const over_ = (map, value) => ({ ...map, ...Object.fromEntries(Object.keys(pin.moved).map((provider) => [provider, value(provider)])) });
 		return { ...decided, logins: over_(decided.logins, (provider) => pin.logins[provider]), why: over_(decided.why, (provider) => pin.why[provider] ?? "default"), pinned: true, own: true, host: pin.host, moved: pin.moved };
 	}
 
-	async function decide(job, { project, goesOnWith }) {
+	async function decide(job, { project, goesOnWith, was = null }) {
 		const data = job.data ?? {};
 		const source = goesOnWith === undefined ? await sourceOf(job) : goesOnWith;
 		if (source?.newer) return { newer: true };
@@ -101,19 +125,23 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 			if (Number.isSafeInteger(source.at) && now() - source.at >= LOGIN_PIN_TTL_MS) return { refused: "login-pin-missing" };
 			// Or its own data, a copy of that run's, says a login was chosen for it: only a release that writes one down ran that. A reply is a
 			// new delivery, whose data says nothing of the run it answers.
-			if (source.parked !== true && loginsAskedOf(data) !== null) return { refused: "login-pin-missing" };
+			if (source.parked !== true && saysLogins(data)) return { refused: "login-pin-missing" };
 		}
 
-		const automation = await automationLogins(data, job.timestamp);
+		const said_ = await automationLogins(data, job.timestamp), automation = was !== null && GONE_SINCE.includes(said_.refused) && said_.held !== true ? { logins: was.chosen, allowed: was.allowed } : said_;
 		if (automation.wait || automation.refused || automation.newer) return automation;
 		if (project === null && isCouncil(data)) return { refused: "login-project-unknown" };
-		const ofProject = project === null ? undefined : (projects() ?? []).find((row) => row.id === project)?.logins;
-		const host = await defaults();
-		const chosen = over(ofProject, automation.logins);
-		const logins = over(host, chosen);
-		const why = Object.fromEntries(Object.keys(logins).map((provider) => [provider, Object.hasOwn(automation.logins ?? {}, provider) ? "automation" : Object.hasOwn(chosen, provider) ? "project" : "default"]));
+		const ofProject = project === null ? null : (projects() ?? []).find((row) => row.id === project) ?? null;
+		const named = groups();
+		// A group is a name in the triggers file. Where that was never read here, nobody can say who is in it.
+		if (named === null && [automation, ofProject].some((level) => Object.values(level?.onlyLogins ?? {}).some((only) => only !== true))) return { wait: "login-choice" };
+		const said = chooseLogins({ automation, project: ofProject, groups: named ?? {} });
+		if (said.refused) return { refused: said.refused };
+		const { logins: chosen, allowed } = said;
+		const logins = { ...(await defaults()), ...chosen };
+		const why = Object.fromEntries(Object.keys(logins).map((provider) => [provider, said.by[provider] ?? "default"]));
 		// A run of a release before this one, gone on with: no list of next logins is asked for it (login-next.mjs).
-		return { logins: Object.keys(logins).length === 0 ? null : logins, why, chosen, payers: source ? onPlans() : {}, pinned: false, from: null, ...(source ? { goesOn: true } : {}) };
+		return { logins: Object.keys(logins).length === 0 ? null : logins, why, chosen, allowed, payers: source ? onPlans() : {}, pinned: false, from: null, ...(source ? { goesOn: true } : {}) };
 	}
 
 	async function automationLogins(data, queuedAt) {
@@ -123,13 +151,13 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 			if (parent?.newer || parent?.refused) return parent;
 			// Queued as its parent ended. After this long the parent's own is gone, and what was chosen for it cannot be told.
 			// Nor where its own data says something was (`loginsAsked`, outbox.mjs), however short ago.
-			if (parent === null && (loginsAskedOf(data) !== null || (Number.isSafeInteger(queuedAt) && now() - queuedAt >= LOGIN_PIN_FINISHED_TTL_MS))) return { refused: "login-pin-missing" };
-			return { logins: parent?.chosen };
+			if (parent === null && (saysLogins(data) || (Number.isSafeInteger(queuedAt) && now() - queuedAt >= LOGIN_PIN_FINISHED_TTL_MS))) return { refused: "login-pin-missing" };
+			return { logins: parent?.chosen, allowed: parent?.allowed };
 		}
 		const found = findLogins(data);
 		if (found.unreadable !== undefined) return { wait: "login-choice" };
-		if (found.changed === true) return { refused: "login-automation-changed" };
-		return { logins: found.logins };
+		if (found.changed === true) return { refused: "login-automation-changed", ...(found.held && { held: true }) };
+		return { logins: found.logins, onlyLogins: found.onlyLogins };
 	}
 }
 
@@ -150,6 +178,11 @@ export const recordedLoginsOf = (job, { logins, why }) => [...new Set(subscripti
 export const sameLogins = (a, b) => JSON.stringify(wholeLogins(a)) === JSON.stringify(wholeLogins(b));
 /** And, where both have a login, on the same of its two payers, `b` not on paid extra usage where `a` waits for its plan. */
 const samePayers = (a, b) => SUBSCRIPTION_ROUTE_PROVIDERS.every((provider) => (a.logins?.[provider] ?? null) === null || ((a.payers?.[provider] === "credit") === (b.payers?.[provider] === "credit") && !(b.extra?.includes(provider) && heldToPlan(a).includes(provider))));
+
+/** And hold it to the same ones, which what the job chains is held to after it. */
+const sameLimits = (a, b) => SUBSCRIPTION_ROUTE_PROVIDERS.every((provider) => JSON.stringify(a.allowed?.[provider]) === JSON.stringify(b.allowed?.[provider]));
+/** Whether an answer is of work that goes on with no run and had no container itself. */
+export const isNewWork = (source) => source.fresh === true || Boolean(source.moved) || (source.pinned !== true && source.goesOn !== true);
 
 /**
  * Once the workspace is prepared and before anything is spent: the conversation a run resumes is known for certain, and it may not be
@@ -174,14 +207,14 @@ export function makeSettleLogins({ redis, loginsOf, host = null }) {
 		const asked = await loginsOf(job, { project, goesOnWith: parked === null ? null : { runId: parked, at: session.parkedSource.at } });
 		if (asked.newer || asked.refused || asked.wait) return asked;
 		const right = unknown ? { ...asked, payers: onPlans() } : asked;
-		if (sameLogins(right.logins, source.logins) && samePayers(right, source)) return false;
-		await writeLoginPin(redis, pinOfSource(job, { ...right, logins: wholeLogins(right.logins) }, host));
+		if (sameLogins(right.logins, source.logins) && samePayers(right, source) && sameLimits(right, source)) return false;
+		await writeLoginPin(redis, pinOfSource(job, { ...right, logins: wholeLogins(right.logins), fresh: isNewWork(right) }, host));
 		return true;
 	};
 }
 
 /** The pin of `job` on what its pickup decided. */
-export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }), ...(source.ran === true ? { ran: true } : {}), ...(source.extra?.length > 0 ? { extra: source.extra } : {}) });
+export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, allowed: source.allowed ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }), ...(source.ran === true ? { ran: true } : {}), ...(source.fresh === true ? { fresh: true } : {}), ...(source.extra?.length > 0 ? { extra: source.extra } : {}) });
 
 /**
  * The providers on whose plan a run began, and not on paid extra usage: it waits for that plan (issue #1751). None for new work, for which

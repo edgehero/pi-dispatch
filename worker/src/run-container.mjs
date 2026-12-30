@@ -39,6 +39,7 @@ import { mcpGrantEnds } from "./mcp-grants.mjs";
 import { RELAY_PROVIDERS } from "./model-relay-contract.mjs";
 import { forwardedInto, openRelayGrant, relayPlan } from "./model-relay-job.mjs";
 import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
+import { needsLogin } from "./job-logins.mjs";
 
 /** A run nothing counts (issue #1023): what an attempt reports through when no `containerActivity` was handed in. */
 const NOT_COUNTED = Object.freeze({ started() {}, ended() {} });
@@ -628,6 +629,7 @@ export function makeRunContainer({
 		// run record: it rides on every answer of a container that was spawned (below), never on one stopped before.
 		const { env, mainCredentialSource } = beforeSpawn(() => buildContainerEnvAndSource({
 			size,
+			needsLogin: (provider) => needsLogin(job, provider),
 			provider: job.provider,
 			secondaryProvider: roleModelOf(job)?.provider ?? null,
 			model: job.model,

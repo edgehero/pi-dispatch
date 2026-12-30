@@ -13,6 +13,7 @@ import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
 import { activityKinds } from "@edgehero/pi-dispatch/job-limit-rules";
 import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
 import { LOGINS_ASKED, loginsAskedOf } from "@edgehero/pi-dispatch/login-choice";
+import { ONLY_LOGINS_ASKED, onlyLoginsAskedOf, validateLoginGroups } from "@edgehero/pi-dispatch/login-limits";
 import { recordedLogins, recordedMainCredential, recordedSecretFiles, roleChoiceOf } from "@edgehero/pi-dispatch/run-history";
 /** Model-facing reads are rebuilt before rendering or caching. New prose fields are withheld by default (#766). */
 import { basename } from "node:path";
@@ -442,6 +443,9 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1233: which candidate each model role took, ids and closed words rebuilt (`roleChoiceOf`), or nothing.
   if (key === "roleChoice") return roleChoiceOf(value) ?? undefined;
   // Issue #1605: a run's logins, or the ones a project, an automation or a resident chose: ids and closed words, or nothing.
+  // Issue #1778: what holds work to them: true, or a group by its name.
+  if (key === "onlyLogins") return onlyLoginsAskedOf({ [ONLY_LOGINS_ASKED]: value }) ?? undefined;
+  if (key === "loginGroups") { try { return validateLoginGroups(value); } catch { return undefined; } }
   if (key === "logins") return Array.isArray(value) ? recordedLogins(value) ?? undefined : loginsAskedOf({ [LOGINS_ASKED]: value }) ?? undefined;
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.

@@ -230,9 +230,10 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
   // Issue #1457: subscription connections as published on hosts, so each pool candidate knows its plan or key and
   // whether its plan stops it now (needs signing in again, window exhausted, reserve reached), and today's UTC draws.
   const subAuth = snapshot?.subscriptionAuth ? subscriptionAuthView(snapshot.subscriptionAuth, { now }) : null;
+  const groupsUnread = snapshot?.triggers?.loginGroupsUnread === true;
   const rawConnections = Array.isArray(snapshot?.subscriptionAuth?.connections) ? snapshot.subscriptionAuth.connections : [];
   // Issue #1605: by the logins the automation's own jobs run on, which need not be a provider's default.
-  const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment }, provider));
+  const loginsFor = (entry, provider) => (subAuth === null || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider) ? null : loginsOfWork({ status: snapshot.subscriptionAuth, on: entry.on, run: entry.run, projects: configUnknown ? null : projects, deployment, groups: snapshot.triggers?.loginGroups ?? {} }, provider));
   // Whose runs speak for a candidate: the logins its automation's jobs run on, its key where there is none, and any where the logins were not read.
   const payersOf = (entry, provider) => { if (!SUBSCRIPTION_ROUTE_PROVIDERS.includes(provider)) return []; const work = loginsFor(entry, provider); return work === null || (work.unsure && work.logins.length === 0) ? null : [...work.logins.map((at) => at.id), ...work.lost]; };
   const todayUtcStart = now - (now % DAY);
@@ -253,7 +254,9 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
     if (CANNOT_RUN_STATES.includes(check?.state)) return { code: check.state, text: check.text };
     if (work === null) return null;
     // The login its automation chose is on no machine: its jobs are refused, and no other login or key takes its place.
-    if (work.logins.length === 0) return work.lost.length > 0 && !work.unsure ? { code: "login-missing", text: "Its login is on no machine" } : null;
+    if (work.logins.length === 0 && work.lost.length > 0) return work.unsure ? null : { code: "login-missing", text: "Its login is on no machine" };
+    // Held to logins that leave it none (issue #1778): refused before it starts, and no key pays. Not said where the groups could not be read.
+    if (work.logins.length === 0) return work.shut && !groupsUnread ? { code: "login-missing", text: "No login may pay for it" } : null;
     // Each machine signs in for itself, and a list goes on with the next: a model is stopped only where none of its logins can use it.
     const { provider } = splitModelEntry(ref);
     const plans = work.logins.map((at) => {
@@ -299,7 +302,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
       const stop = candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros, stays.has(parsed.provider));
       const { onCredit = null, onExtraUsage = null, upToMicros = null, planUntil = null } = stop ?? {}, blocker = onCredit === null && onExtraUsage === null ? stop : null;
       const state = work === null ? general : blocker?.code === "cooling-down" ? "cooling-down" : general === "cooling-down" ? stateWithout(ref) : general;
-      const planOrKey = providerPlanOrKey(parsed.provider, { subscription: work !== null && (work.logins.length > 0 || work.lost.length > 0) });
+      const planOrKey = providerPlanOrKey(parsed.provider, { subscription: work !== null && (work.logins.length > 0 || work.lost.length > 0 || work.shut) });
       // A recovery goes on with the model its run drew, so it is no draw of its own.
       const drawsToday = retained.filter(r =>
         ["random", "random-subscription-limit"].includes(r.modelWhy) && typeof r.recoveryOf !== "string"

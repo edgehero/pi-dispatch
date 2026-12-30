@@ -7,16 +7,17 @@ import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { connectionRowFields } from "@edgehero/pi-dispatch/auth-policy";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "@edgehero/pi-dispatch/subscription-routes";
 import { extraUsageOf } from "../../login-reach.mjs";
-import { machineChangesLogins } from "../../logins-view.mjs";
+import { choiceHead, machineChangesLogins } from "../../logins-view.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, waitingFloor, waitingOf } from "./common.mjs";
+import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, waitingFloor, waitingOf, plural } from "./common.mjs";
 import { jobTitle, moreLink, note, tableOf } from "./fleet-parts.mjs";
 import { addLoginForm, nextLogins } from "./login-forms.mjs";
-import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, signedOutFirst, stateOf, usedParts, waitsText, whichWorkLogins } from "./logins.mjs";
+import { groupsShown } from "./login-groups.mjs";
+import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, heldProject, loginName, loginsOf, signedOutFirst, stateOf, usedParts, waitsText, whichWorkLogins } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
 import { agentItem, familyFull, fullEnds, planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf, strangeFull } from "./plan-use.mjs";
 import { creditCantSee, creditForEach } from "./plan-credit.mjs";
@@ -107,11 +108,12 @@ export function loginsWho(view) {
   const apart = m.providers.filter((p) => p.logins.length > 1 || m.choices.some((c) => c.provider === p.provider)), first = apart.length === 0 ? m.providers : apart;
   const rows = [
     ...first.map((p) => ["Everything", first.length === 1 ? "the default" : `the default of ${p.label}`, "#p-wlgc-rules", p.defaults.length === 0 ? (m.partial ? pill("off", "not known", "not every machine's logins were read") : pill("off", "no login", "the API key pays")) : pill("k", listed(p.defaults.map((login) => login.title)))]),
-    ...m.choices.map((c) => { const [name, kind, href] = CHOICE[c.level](c); return [name, kind, href, c.missing ? pill("bad", c.title, "no machine has it now") : pill("k", c.title)]; }),
+    ...m.choices.map((c) => { const [name, kind, href] = CHOICE[c.level](c); return [name, kind, href, c.leftOutBy.length > 0 ? pill("bad", choiceHead(c), `${listed(c.leftOutBy)} ${c.leftOutBy.length === 1 ? "leaves" : "leave"} it out`) : c.missing ? pill("bad", choiceHead(c), c.unknown ? "there is no such group" : c.group === null ? "no machine has it now" : `no machine has ${c.login} now`) : pill("k", choiceHead(c), c.unread ? "its logins could not be read" : null)]; }),
   ];
   const ruled = whichWorkLogins(view) !== null, shown = rows.slice(0, ROWS), choose = canAct(view) && apart.some((p) => p.logins.length > 1);
-  const button = choose ? html`<div class="tk__acts">${ui.btn({ kind: "sm", icon: "edit", label: "Choose a login", href: "#p-wlgc-set" })}</div>` : null;
-  const body = html`<ul class="lgu">${shown.map(([name, small, href, to]) => html`<li><a${href.startsWith("#") && !ruled ? null : html` href="${href}"`}>${pill("s", name, small)}${to}</a></li>`)}</ul>${ruled ? moreLink(rows.length - shown.length, "#p-wlgc-rules") : null}${m.unreadFiles.length === 0 ? null : note(`The ${listed(m.unreadFiles)} could not be read, so what they chose is not here.`)}${m.choices.length === 0 ? null : note("The lowest line that fits wins.")}${button}`;
+  const groups = groupsShown(m) ? ui.btn({ kind: "sm", icon: "layers", label: "Groups of logins", href: "#p-wlgc-groups" }) : null;
+  const button = choose || groups !== null ? html`<div class="tk__acts">${choose ? ui.btn({ kind: "sm", icon: "edit", label: "Choose a login", href: "#p-wlgc-set" }) : null}${groups}</div>` : null;
+  const body = html`<ul class="lgu">${shown.map(([name, small, href, to]) => html`<li><a${href.startsWith("#") && !ruled ? null : html` href="${href}"`}>${pill("s", name, small)}${to}</a></li>`)}</ul>${ruled ? moreLink(rows.length - shown.length, "#p-wlgc-rules") : null}${m.unreadFiles.length === 0 ? null : note(`The ${listed(m.unreadFiles)} could not be read, so what they chose is not here.`)}${m.choices.length === 0 ? null : note(`The lowest line that fits wins.${m.choices.some(heldProject) ? ` ${LOGIN_WORDS.heldNote}` : ""}`)}${button}`;
   return wfCard({ title: "Which work uses which", body });
 }
 
@@ -164,6 +166,8 @@ export function loginsRest(view) {
   const credits = m.logins.filter((login) => login.credit !== null).length, unsaid = m.logins.filter((login) => login.creditUnsaid !== null).length;
   const twice = m.providers.some((p) => p.logins.length > 1);
   return wfCard({ title: ui.REST_TITLE, body: ui.ways([
+    // Its button is beside Choose a login. Where no login is left that part is not drawn, and a group may still be in the file.
+    groupsShown(m) && !(own && some) ? { icon: "layers", title: "Groups of logins", small: Object.keys(m.groups).length === 0 ? "none" : plural(Object.keys(m.groups).length, "group"), href: "#p-wlgc-groups" } : null,
     twice && own ? { icon: "layers", title: "One pool, two logins", small: "each automation draws on its own", href: `${hrefOf("models-all")}#p-wlg-pool` } : null,
     some && !m.agent && sells.length > 0 ? { icon: "spend", title: "Paid extra usage", small: extra === 0 ? (m.partial ? "not every login could be read" : "off") : `on for ${extra} of ${m.logins.length}${m.partial ? " that were read" : ""}`, href: "#p-wlgc-all" } : null,
     some && !m.agent ? { icon: "shield", title: "Keep in reserve", small: kept.length === 0 ? (m.partial ? "not every login could be read" : "none") : `from ${kept.length === 1 ? kept[0] : `${kept[0]} or ${kept.at(-1)}`}% used`, href: "#p-wlgc-all" } : null,

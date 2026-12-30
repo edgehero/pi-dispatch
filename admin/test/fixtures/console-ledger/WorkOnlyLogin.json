@@ -1,0 +1,55 @@
+{
+  "card": "WorkOnlyLogin",
+  "pr": 1778,
+  "words": "f8332a2265e8b213162f23e1fdc3234fd61361607146b404492bf2e4292cc3a9",
+  "elements": [
+    {
+      "el": "p-wol-choose",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wlg-set",
+      "source": "admin/src/console/panels/project-login.mjs#projectLogin",
+      "golden": [
+        "panels/project-settings-login-only.operator",
+        "panels/project-settings-login-only.viewer"
+      ],
+      "shows": "Only this login",
+      "reason": "The project's own card. The same choice stands on an automation's Edit tab, in its line Signed in as."
+    },
+    {
+      "el": "p-wol-ask",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The preview of the action login-choose, drawn under the form that asked for it: console-actions.test.mjs holds its words."
+    },
+    {
+      "el": "p-wlgc-groups",
+      "kind": "panel",
+      "status": "new",
+      "source": "admin/src/console/panels/login-groups.mjs#loginGroups",
+      "golden": [
+        "panels/connections-logins-held.operator",
+        "panels/connections-logins-held.viewer"
+      ],
+      "shows": "Groups of logins"
+    },
+    {
+      "el": "p-wol-who",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wlgc-rules",
+      "source": "admin/src/console/panels/logins.mjs#whichWorkLogins",
+      "golden": [
+        "panels/connections-logins-held.operator",
+        "panels/connections-logins-held.viewer"
+      ],
+      "shows": "Which work uses which login"
+    },
+    {
+      "el": "p-wol-states",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "The states of the parts above and of a job that waits. The worker's are in login-limits.test.mjs, the pages' in logins-view.test.mjs."
+    }
+  ]
+}
