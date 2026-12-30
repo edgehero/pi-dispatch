@@ -49,6 +49,24 @@
       }
     },
     {
+      "key": "docs-nightly",
+      "where": "repo",
+      "optional": true,
+      "forges": ["github"],
+      "trigger": {
+        "on": { "type": "cron", "pattern": "0 2 * * *" },
+        "run": {
+          "kind": "{{forge}}",
+          "repository": "{{repo}}",
+          "flow": "docs-nightly",
+          "task": "Nightly docs: make the docs true again after yesterday's commits, as a draft pull request, or nothing.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:strong",
+          "maxCostUsd": "1"
+        }
+      }
+    },
+    {
       "key": "docs-impact",
       "where": "repo",
       "optional": true,

@@ -2488,6 +2488,20 @@ Release numbers come from the git tags.
 | A question's record | NEW, optional: `read`, the files pi says it rests on. An earlier worker offers it to no job, and an earlier console does not show it. |
 | Audit log | NEW rows `request-pass`. |
 
+#### Setting up is a subscription and a talk (#1762)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| A deployment that runs already | Nothing to do. `/setup` is the list of steps, and Home says nothing about setting up. |
+| `setup-ready.json`, `setup-listen.json` beside the `.env` | NEW, written after the yes of `up --console` in a new deployment. A console starts the worker, the proxy and the job image by itself only where the first one is there. An earlier release reads neither. |
+| `setup-talk.json`, `setup-talk-undo.json` beside the `.env` | NEW: the answers of the talk, and the files as they were before it set anything up ([backup](backup.md)). An earlier release reads neither. |
+| `.env` | `up --console` in a new deployment, or else a first sign-in from the console, adds `PI_AUTH_CONNECTIONS_FILE` and `PI_GLOBAL_PI_DIR` where they are missing, and connecting GitHub without a webhook adds `POLL_WITH_RECEIVER=1` ([polling](polling.md)). Set it up in the talk also writes `POLL_REPOS`, the repositories picked there, where pi asks GitHub for news itself and that list is empty. |
+| Starters | NEW parts: `sort` of the development team, which sorts new issues each morning, and docs nightly for a repository. An installed starter does not change by itself. On Azure DevOps a starter's label and comment rules now name the repository they work in, as the triggers file asks: before, one could not be applied there. |
+| Services on a Mac | A service finds Docker and Podman where their installers put them, also when launchd's `PATH` does not name that folder. It comes last, so a `PATH` of your own still decides. |
+| `/setup` addresses | An address into the old page opens the list, and the old steps on Home open the talk. |
+| `up --console` | Its list names the worker too, and the page opens before the job image is there. |
+| Rolling back | Nothing to do. An earlier console shows the old list. A talk that is halfway stands still. |
+
 #### Signing in again before it ends (#1756)
 
 | Stored state | What changes and how to move it |

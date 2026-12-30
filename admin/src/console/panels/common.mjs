@@ -802,6 +802,8 @@ const PAGE_UNREAD = Object.freeze({
   upgrade: (d) => d.fleetUpgrade?.unread === true || d.fleetUpgrade?.left?.unread === true || d.fleetUpgrade?.left?.short === true || (mayStartUpgrade(d) && d.changes?.unread === true),
   jobs: (d) => partUnread(d.snapshot, ["waiting", "failed", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || pausesNotRead(d),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
+  // Issue #1762: what was said before, which is on this machine and needs no queue.
+  "setup-talk": (d) => d.setupTalk?.unread === true,
   // Issue #1136: the residents' Valkey reads (a row they did not answer is drawn "Not known"), and on a resident's own
   // page its files on its host where they were there and could not be read; issue #1167: its living page and its
   // questions' records where Valkey did not answer them (its card says so).
@@ -967,6 +969,7 @@ const PAGE_PARTS = Object.freeze({
   "host-add": ["registry"],
   upgrade: ["registry"],
   setup: ["registry"],
+  "setup-talk": [],
   parked: ["parked", "registry"],
   fault: [],
   "project-main": [],

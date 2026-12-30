@@ -318,6 +318,7 @@ const ENTRIES = {
 	FORGEJO_MERGE_TOKEN: key(W, "The token of Forgejo's merge identity, held by the worker alone.", { ...SECRET, widens: anySet("gives the worker the identity that approves and merges") }),
 	GITLAB_MERGE_TOKEN: key(W, "The token of GitLab's merge identity, held by the worker alone.", { ...SECRET, widens: anySet("gives the worker the identity that approves and merges") }),
 	POLL_REPOS: key(R, "The repositories the poller watches, as owner/name.", { parse: (value, k) => (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:,[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)*$/.test(value) ? value : fail(k)) }),
+	POLL_WITH_RECEIVER: key(R, "Whether the receiver's service polls GitHub too: 1.", { parse: oneOf("1") }),
 	POLL_INTERVAL_SECONDS: key(R, "How many seconds between the poller's cycles.", { parse: on((env) => positiveInt(env, "POLL_INTERVAL_SECONDS", 60)), exact: true }),
 	POLL_CATCHUP_MINUTES: key(R, "How many minutes a poller may have been away and still catch up.", { parse: on((env) => nonNegativeInt(env, "POLL_CATCHUP_MINUTES", 60)), exact: true }),
 	GITLAB_TOKEN: key(WR, "The GitLab project token jobs and the receiver use.", SECRET),

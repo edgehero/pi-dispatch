@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { boundedCommand, ensureConsoleShortcut, flagValue, MANAGER_PROBE_MAX_BUFFER, runConsoleUp, upArgvOf, verifyConsolePeer } from "../src/console-bootstrap.mjs";
 import { resolveSetupWorkerEntry } from "../src/setup-host-entry.mjs";
+import { readSetupReady } from "../src/setup-ready.mjs";
 import { runUp } from "../src/up.mjs";
 import { readTokensFile, addToken } from "../src/console-tokens.mjs";
 
@@ -18,7 +19,7 @@ function harness() {
 	const calls = [], rows = [], lines = [];
 	const deps = { cwd, home: cwd, platform: "linux", euid: process.getuid(), env: {}, fs, now: () => 1_800_000_000_000, consoleWaitMs: 0,
 		resolveSetupEntry: () => ({ entry: "/opt/worker/src/cli.mjs", version: "4.3.1" }), resolveConsole: () => consoleEntry,
-		verifyConsolePeer: () => true,
+		verifyConsolePeer: () => true, queueAnswers: async () => "ok",
 		out: (text) => lines.push(text), prompt: async () => "yes", audit: { append: (row) => { rows.push(row); return { seq: rows.length }; } },
 		consoleCommand: async (bin, args) => { calls.push([bin, ...args]); return { code: 0, stdout: args.includes("link") ? `http://127.0.0.1:4790/login/code#${"A".repeat(43)}&next=/setup\n` : "" }; },
 		runUpFn: async () => { calls.push(["up"]); fs.writeFileSync(join(cwd, ".env"), `PI_LOGS_DIR=${join(cwd, "logs")}\n`, { mode: 0o600 }); return 1; },
@@ -272,6 +273,51 @@ test("answering a keeps every step's own question, and no answer stops with noth
 	assert.deepEqual(no.calls.filter((argv) => argv[0] !== "systemctl"), [], "nothing ran");
 	assert.equal(fs.existsSync(join(no.cwd, ".env")), false);
 	assert.equal(fs.existsSync(join(no.cwd, "console-tokens.json")), false);
+});
+
+/** The harness with an `up` whose queue came up, and what it was left to do. */
+function upHeard(deps, cwd, code = 0) {
+	const heard = [];
+	deps.runUpFn = async (_argv, opts) => { heard.push(opts.later); fs.writeFileSync(join(cwd, ".env"), `PI_LOGS_DIR=${join(cwd, "logs")}\n`, { mode: 0o600 }); return code; };
+	return heard;
+}
+
+test("the one yes covers the proxy, the worker and the image, which go on behind the page (issue #1762)", async () => {
+	const { deps, cwd, lines } = harness();
+	const heard = upHeard(deps, cwd);
+	counting(deps, "y");
+	let there = null;
+	const service = deps.runServiceFn;
+	let env = null;
+	deps.runServiceFn = async (args) => { there ??= readSetupReady(cwd); env ??= fs.readFileSync(join(cwd, ".env"), "utf8"); return service(args); };
+	assert.equal(await runConsoleUp(["--console"], deps), 0);
+	assert.deepEqual(heard, [["image", "proxy", "doctor"]]);
+	assert.deepEqual(there?.yes, { at: 1_800_000_000_000, by: "operator" }, "it is there before the console starts, which goes on with it");
+	assert.deepEqual(there.parts.queue, { state: "ready" });
+	for (const key of ["PI_AUTH_CONNECTIONS_FILE", "PI_GLOBAL_PI_DIR"]) assert.match(env, new RegExp(`^${key}=`, "m"), `${key} is there before the console starts, so its first page asks for no restart`);
+	assert.match(lines.join(""), /start the worker as a service for your account; it has nothing to do until you give it work/);
+	const silent = harness();
+	upHeard(silent.deps, silent.cwd);
+	silent.deps.queueAnswers = async () => "unreachable";
+	assert.equal(await runConsoleUp(["--console", "--yes"], silent.deps), 0);
+	assert.deepEqual(readSetupReady(silent.cwd).parts.queue, { state: "to-do" }, "a queue that does not answer is not called ready, whatever up ended with");
+});
+
+test("nothing is left for the page without that yes: step by step, a deployment in use, or a queue that did not come up (issue #1762)", async () => {
+	const each = harness();
+	const heardEach = upHeard(each.deps, each.cwd);
+	counting(each.deps, "y");
+	assert.equal(await runConsoleUp(["--console", "--ask-each"], each.deps), 0);
+	const used = harness();
+	const heardUsed = upHeard(used.deps, used.cwd);
+	fs.writeFileSync(join(used.cwd, ".env"), `PI_LOGS_DIR=${join(used.cwd, "logs")}\n`, { mode: 0o600 });
+	assert.equal(await runConsoleUp(["--console", "--yes"], used.deps), 0);
+	assert.deepEqual([heardEach, heardUsed], [[undefined], [undefined]], "up does all of it at once, as before");
+	assert.match(used.lines.join(""), /the worker is started only by a separate confirmed action/);
+	const down = harness();
+	upHeard(down.deps, down.cwd, 1);
+	await runConsoleUp(["--console", "--yes"], down.deps);
+	assert.deepEqual([each, used, down].map(({ cwd }) => readSetupReady(cwd)), [null, null, null]);
 });
 
 test("--ask-each skips the question, so a caller that promised per-step consent keeps it", async () => {

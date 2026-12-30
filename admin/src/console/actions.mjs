@@ -74,7 +74,7 @@ import { hostQueueName } from "@edgehero/pi-dispatch/queue";
 import { deferredStartMaxOf, requestedAfter } from "@edgehero/pi-dispatch/deferred-start";
 import { WAIT_AFTER_MAX_DEFAULT_MS } from "@edgehero/pi-dispatch/wait-for";
 import { HELD_CHECK_KEEP, HELD_CHECK_NONE, waitChecksOf } from "../held-change.mjs";
-import { parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
+import { asWritten, parseTriggersDocument, sourceForgeOf } from "@edgehero/pi-dispatch/triggers";
 import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsText } from "@edgehero/pi-dispatch/pause-windows";
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
@@ -136,6 +136,7 @@ import { dropKept, keepAsked, keepBar, keepNow, keptByAnswer, ruleAsked } from "
 import { makeTodoSite } from "./todo-site-actions.mjs";
 import { todoReportDone, todoReportTitle, todoWayLines } from "./todo-ways.mjs";
 import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from "./decision-actions.mjs";
+import { SETUP_TALK_WRITE_RULES, makeSetupTalkActions } from "./setup-talk-actions.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
 import { GOAL_SET_ACTIONS, GOAL_SET_ACTION_NAMES, GOAL_SET_WRITE_RULES } from "./goals-actions.mjs";
@@ -205,6 +206,7 @@ import { STARTER_ACTIONS, STARTER_APPLY_FIELDS, STARTER_ROLLBACK_FIELDS, STARTER
 // arrives through `ctx.a`, which a tool's context does not carry (`trigger-environment-boundary.test.mjs`).
 import { SIZE_IN_LINE_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest, triggerRowName } from "../trigger-edit-core.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { automationDigest } from "@edgehero/pi-dispatch/trigger-identity";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
 
@@ -1014,6 +1016,29 @@ async function undoLineMoved(ctx, line) {
   }
   return JSON.stringify(listedOf(rows)) === JSON.stringify(line.listed) ? null : UNDO_LINE_MOVED;
 }
+
+/** The same for the setup talk's Undo (issue #1762), by the names of the starters it added. */
+const setupUndoLine = {
+  async plan(ctx, names) {
+    const none = { line: null, lines: [] };
+    const there = (ctx.a.starters?.listApplied?.() ?? []).map((s) => s.name), mine = names.filter((n) => there.includes(n));
+    if (mine.length === 0) return none;
+    let entries = null;
+    const indexes = [];
+    for (const name of mine) {
+      const out = await ctx.a.starters.preview("starter-undo", { names: [name] }, { surface: "console", role: ctx.session?.role });
+      if (!out.plan) return out;
+      entries ??= JSON.parse(out.beforeText).triggers;
+      indexes.push(...out.payload.removeTriggers);
+    }
+    if (indexes.length === 0) return none;
+    const got = await undoLineOf(ctx, entries, indexes);
+    // `removes`, the digests of the automations that go: what a start that no machine took yet names.
+    return got.line ? { ...got, removes: indexes.map((index) => automationDigest(asWritten(entries[index]))) } : { refusal: got.refusal ?? UNDO_LINE_UNREAD, status: got.status ?? 503 };
+  },
+  moved: async (ctx, line) => (line === null ? null : undoLineMoved(ctx, line)),
+  cancel: async (ctx, line) => (line === null ? {} : cancelListed(ctx, line.cancels)),
+};
 
 /** The runs of the automation that wait for a person now: a question or an approval its deletion ends (`triggerDetailOf`). */
 function askingRunsOf(ctx, snapshot, at) {
@@ -4149,6 +4174,7 @@ const WRITE_RULES = {
   ...FILE_FORM_WRITE_RULES,
   ...FOLLOW_UP_ASK_WRITE_RULES,
   ...SETTLED_WRITE_RULES,
+  ...SETUP_TALK_WRITE_RULES,
   ...PASS_WRITE_RULES,
   ...DONE_TELL_WRITE_RULES,
   ...DECISION_WRITE_RULES,
@@ -5212,7 +5238,7 @@ const ELSEWHERE_ACTIONS = makeElsewhereActions({
     return Array.isArray(got.snapshot?.hostBudgets) ? got.snapshot.hostBudgets.map((h) => ({ name: h?.name, fpCron: h?.fpCron, tz: h?.tz })) : [];
   },
 });
-export const ACTIONS = Object.freeze([...jobActions, ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...DONE_TELL_ACTIONS, ...TASK_START_ACTIONS, ...makeOtherModelActions({ jobIdOf, text: str, funnelResult, reserveInputsLive }), ...makeStartElsewhereActions({ jobIdOf, text: str, planned, funnelResult, reserveInputsLive, holdsOf, authority: rerunAuthorityDigest }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...STEPS_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...NOTIFY_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
+export const ACTIONS = Object.freeze([...jobActions, ...makeSetupTalkActions({ undoLine: setupUndoLine }), ...changeActions({ planned, funnelResult, text: str }), ...fleetActions, ...RESIDENT_ACTIONS, ...PIN_ACTIONS, ...makePassActions({ snapshotOf }), ...DONE_TELL_ACTIONS, ...TASK_START_ACTIONS, ...makeOtherModelActions({ jobIdOf, text: str, funnelResult, reserveInputsLive }), ...makeStartElsewhereActions({ jobIdOf, text: str, planned, funnelResult, reserveInputsLive, holdsOf, authority: rerunAuthorityDigest }), ...POOL_CHECK_ACTIONS, ...DISPATCHER_ACTIONS, ...MERGE_GATE_ACTIONS, ...makeWeekActions({ text: str, BadRequest }), ...makeMainCheckActions({ reserveInputsLive }), ...ROADMAP_ACTIONS, ...LIST_ACTIONS, ...PROJECT_VIEW_ACTIONS, ...NEW_TASK_ACTIONS, ...GOAL_ACTIONS, ...TASK_DRAFT_ACTIONS, ...FIX_DRAFT_ACTIONS, ...PARTS_DRAFT_ACTIONS, ...PLAN_DRAFT_ACTIONS, ...STEPS_DRAFT_ACTIONS, ...GOALS_DRAFT_ACTIONS, ...FOLDER_TASK_ACTIONS, ...configActions, ...boardActions, ...zeroTouchActions, ...sandboxActions, ...deviceActions, ...packageActions, ...modelRoleActions, ...modelPoolActions, ...residentEntryActions, ...starterActions, ...triggerEnvironmentActions, ...mergeGrantModeActions, mergePersonAction, mergeFloorAction, ...FILE_FORM_ACTIONS, ...FOLLOW_UP_ASK_ACTIONS, ...SETTLED_ACTIONS, ...DECISION_ACTIONS, ...PAUSE_ACTIONS, ...FAULT_ACTIONS, ...NOTIFY_ACTIONS, ...FINISH_ACTIONS, ...ANSWERER_ACTIONS, ...KNOWLEDGE_ACTIONS, ...SETUP_HTTP_ACTIONS, ...HOST_ACTIONS, ...MACHINE_ACTIONS, ...INTEGRATION_ACTIONS, SETTING_EVERYWHERE, ...DISK_ACTIONS, ...SPEND_ACTIONS, ...planFileActions({ fileAction }), ...FLEET_UPGRADE_ACTIONS, rerunAfterUpgrade({ rerun: () => actionNamed("rerun"), doneSince: supersededAmong, bulkReserve, reserveTail, max: BULK_MAX }), ...ELSEWHERE_ACTIONS, ...EGRESS_ACTIONS, ...LOGIN_ACTIONS, ...HOST_SETTING_ACTIONS, ...HOST_SECRET_ACTIONS, ...HOST_AUTH_ACTIONS, ...HOST_MCP_ACTIONS, ...GITHUB_APP_ACTIONS, ...PROJECT_BUNDLE_ACTIONS, ...CONSOLE_RESTART_ACTIONS].map(withRules));
 
 /**
  * Issue #1192: the actions a kept page's button may ask the console to preview, every one but a setup action, whose

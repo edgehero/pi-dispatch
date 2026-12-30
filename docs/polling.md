@@ -267,8 +267,8 @@ Comments self heal, because their cursor advances and the next cycle collects th
 
 A running poller keeps the last `triggers.json` that loaded and logs `triggers_reload_invalid`. A poller that starts
 on an invalid file exits 2 and its service manager leaves it down, while the worker goes on with its old schedules, so
-nothing but the poller's own log says polling stopped. `pi-dispatch service` installs no poller unit, so a poller
-service is one you set up yourself, and its restart after an upgrade or a reboot is when this happens. Check each edit
+nothing but the poller's own log says polling stopped. `pi-dispatch service` installs no poller unit: `POLL_WITH_RECEIVER=1`
+lets the receiver's service poll as well, and any other poller service is one you set up yourself, and its restart after an upgrade or a reboot is when this happens. Check each edit
 before you move it into place ([Check a file before you swap it in](triggers.md#check-a-file-before-you-swap-it-in)):
 `pi-dispatch triggers check` names the poller when it would refuse the file. Afterwards `pi-dispatch status` says when
 no poller has published a heartbeat, and why a poller would refuse the file ([Is it running](#is-it-running)). A watch
@@ -310,6 +310,7 @@ whose webhook job was queued more than ten minutes before, or whose run has park
 |---|---|---|
 | `GITHUB_INGEST` | unset | which transport carries GitHub, read by `serve` and `poll` alike. `poll`: `serve` mounts no GitHub route and needs no `WEBHOOK_SECRET`. `webhook`: `poll` refuses to start. `both`: the two run side by side, for a move between them. Unset, `serve` serves GitHub when your triggers name it or `GITHUB_AUTH_SOURCE` is set. Any other value refuses every receiver command at boot |
 | `POLL_REPOS` | unset | comma separated `owner/name`, deduplicated. Unset means discover from the App installation, and is a boot refusal under any auth source but `app` |
+| `POLL_WITH_RECEIVER` | unset | `1` lets the receiver's service (`pi-dispatch service install --receiver`) poll GitHub in the same process, so one service does both. The setup talk sets it with the App it makes. Leave it unset where `poll` runs as a service of its own, or GitHub is read twice |
 | `POLL_INTERVAL_SECONDS` | 60 | seconds between cycles, floored at 30 (a positive value below it is raised; 0, a negative, a fraction or junk refuses at boot), raised further by GitHub's own `x-poll-interval` |
 | `POLL_CATCHUP_MINUTES` | 60 | how long a poller may have been away and still catch up when it starts again, counted from when its next poll was due; a repository overdue by longer starts from now (see [How it works](#how-it-works)). `0` never catches up. 50400 (35 days, the cursors' lifetime) or more always resumes, as the poller did before this setting; a negative, a fraction or junk refuses at boot |
 | `RECEIVER_IDENTITY_RETRY_SECONDS` | 600 | how long the boot's identity lookup retries a transient failure (a 502, a refused connection, GitHub mid-restart) before exiting 1 for the supervisor, floored at 60 with the same raise-or-refuse rules; the poller's gate and `serve`'s arms share the one window |

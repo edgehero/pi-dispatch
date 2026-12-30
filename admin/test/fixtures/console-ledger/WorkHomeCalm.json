@@ -1,7 +1,7 @@
 {
   "card": "WorkHomeCalm",
   "pr": 1706,
-  "words": "1fab9882dff53f93ebe49eabda1ea9718c3e65e9a4df94ad60c3942c3afe36e3",
+  "words": "b87fd23343b5dbb018bbbbde059e29965c92e0bfbdb8d47279ec3575cd79cdf1",
   "elements": [
     {"el":"p-whc-start","kind":"panel","status":"new","as":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Fix a bug"]},
     {"el":"p-whc-you","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"shows":["All 4 on Tasks"]},

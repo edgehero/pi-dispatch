@@ -130,7 +130,7 @@ function checkApplyBody(body) {
     names.add(item.name);
     for (const key of ["leaveOut", "include"]) {
       const v = item[key];
-      if (v !== undefined && (!Array.isArray(v) || v.length > 16 || v.some((p) => typeof p !== "string" || !PART_RE.test(p)))) return `${key} lists a starter's part keys.`;
+      if (v !== undefined && (!Array.isArray(v) || v.length > 16 || v.some((p) => typeof p !== "string" || !PART_RE.test(key === "leaveOut" ? p.replace(/^desk:/, "") : p)))) return `${key} lists a starter's part keys.`;
     }
     if (item.capUsd !== undefined && (typeof item.capUsd !== "string" || !USD_RE.test(item.capUsd) || Number(item.capUsd) <= 0)) return "A day cap is dollars as a string, above 0.";
   }

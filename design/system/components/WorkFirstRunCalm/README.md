@@ -1,6 +1,6 @@
 Set up, the talk: what would you like pi-dispatch to do for you?
 
-**Planned (#1762).** Not built. It takes the place of WorkFirstHome once it is, on the same address, and that card goes. Home itself is WorkHomeCalm from the first task on.
+**Built (#1762), by the rules of #1675**, at `/setup/talk`, but for this. The one look is a little shorter, so that it stays within 80 words with the names of a real deployment. What a folder asks more, and the steps for GitLab, Forgejo and Azure DevOps, are questions of their own. Let another machine help opens Add a machine. It took the place of WorkFirstHome. Home itself is WorkHomeCalm from the first task on.
 
 **How a person uses it.**
 - **One question at a time**, five in all: your name, what pi may do, where the work lives, one look, and a first task. The open one is the title of the page. What you said before stands small above it.
@@ -18,6 +18,6 @@ Set up, the talk: what would you like pi-dispatch to do for you?
 
 **Why it works this way.** The owner on 29 Dec: a chat that walks you through the most basic steps, of your name and what kind of jobs you want, and adds the starters and projects for it and connects git. It was a page of five panels that a person had to put in order.
 
-It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaces has a way here, which reach.py checks.
+It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went.
 
 **Fixture note.** The December story the roadmap cards draw: exports across api, web and billing, and the billing launch on 15 Jan. Titles, steps, times and amounts are sample data.

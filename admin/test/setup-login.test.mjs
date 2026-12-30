@@ -93,3 +93,16 @@ test("a sign-in that is cancelled, runs past its time, writes too much, or has n
   assert.deepEqual(setupLoginFrame({ t: "failed", code: "rm -rf" }), { t: "failed", code: "auth-unavailable" });
   assert.ok(SETUP_LOGIN_FRAMES_MAX >= 8);
 });
+
+test("a first sign-in of Set up that worked is told once, and no other is (#1762)", async () => {
+  const told = [];
+  for (const [ask, end] of [[{ provider: "anthropic" }, { t: "done", state: "connected" }], [{ provider: "anthropic" }, { t: "failed", code: "auth-login-timeout" }], [{ connection: "claude" }, { t: "done", state: "connected" }]]) {
+    let child;
+    const logins = makeSetupLogins({ cliPath: "/opt/pd/src/cli.mjs", deployment: "/srv/deploy", env: {}, spawn: () => (child = fakeChild()), setTimer: () => 1, clearTimer: () => {}, signedIn: (who) => told.push(who) });
+    assert.ok(logins.start({ person: "rob", ...ask }).id);
+    frame(child, end);
+    await tick();
+    child.emit("close", 0);
+  }
+  assert.deepEqual(told, [{ person: "rob" }]);
+});

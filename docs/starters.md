@@ -47,7 +47,8 @@ The form asks for:
   only reads and writes through GitHub (CI triage, release notes, the house rules, the weekly doc gaps) runs on the GitHub
   repository itself and needs no clone. One that changes files (the nightly tidy, the docs sweep, the business
   starters' drafts) runs on a folder: a clone of the repository will do. The folder must be a git repository with a
-  commit.
+  commit. On Azure DevOps a work item belongs to a project and names no repository, so a label or comment there works in the
+  repository you gave (`run.repository`).
 - **The parts to leave out**, and the optional parts to add.
 - **A lower day cap**, if you want one.
 

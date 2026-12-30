@@ -63,7 +63,7 @@ test("every git that is started is one of the reads, with their flags, their env
 	}
 	assert.deepEqual(wrong, [], "a git that reads a folder or a workspace is given GIT_READ_FLAGS, gitReadEnv() or gitFolderEnv() and gitReadLimits() (git-hardening.mjs)");
 	assert.deepEqual(own, Object.fromEntries(Object.keys(OWN).map((file) => [file, 1])), "one git each, and no other file keeps its own");
-	assert.equal(reads, 15, "the reads there are: a new one is counted here, so it is looked at");
+	assert.equal(reads, 16, "the reads there are: a new one is counted here, so it is looked at");
 	// The scan sees what it is meant to, in both spellings and over lines.
 	for (const bare of ['exec("git", ["status"], { env })', "spawn('git', args)", 'spawn(win ? "git.exe" : "git", args)', 'exec(\n\t"git",\n\t[...GIT_READ_FLAGS, "-C", folder], { stdio })']) assert.equal(gitCalls(bare).filter((call) => !call.includes("gitReadEnv(")).length, 1, bare);
 	assert.deepEqual(gitCalls('({ icon: "git", items })'), []);

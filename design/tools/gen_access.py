@@ -1,4 +1,4 @@
-"""System states on the Pulse kit: ConfirmStates and LiveStates. Setup is WorkSetupSteps (gen_work40.py) and the access pages WorkSignIn."""
+"""System states on the Pulse kit: ConfirmStates and LiveStates. Setup is WorkSetupCalm (gen_work47.py) and the access pages WorkSignIn."""
 from pulse import *
 
 def readme(name, text):

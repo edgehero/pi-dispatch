@@ -33,6 +33,7 @@ for the allowance rather than moving to a paid key.
 | address-review | a person requests changes (GitHub) | `address-review` | strong | $3 |
 | tidy | every night at 03:00 | `tidy` | cheap | $0.50 |
 | learn-rules | Mondays at 06:00 (GitHub) | `learn-rules` | cheap | $1 |
+| sort | every morning at 07:00 (GitHub, optional) | `sort-issues` | cheap | $0.50 |
 
 `strong` and `cheap` are roles you map to models you hold on the Models page or in the Assistant: a subscription, a key,
 OpenRouter or a local model. `explorer` uses `cheap` unless you map it. A part you leave out in the preview is not added.

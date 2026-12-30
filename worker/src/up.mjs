@@ -310,6 +310,9 @@ export async function runUp(argv = [], deps = {}) {
 		consoleUnitInstalled = (dir) => platform !== "win32" && installedConsoleUnitPath({ platform, home, cwd: dir }) !== null,
 	} = deps;
 	let { runInitFn, runDoctorFn } = deps;
+	// Issue #1762: what this pass leaves for a later one (`image`, `proxy`, `doctor`). `up --console` leaves all three, so its page
+	// opens before the job image is there, and `setup ready` (setup-ready.mjs) does them behind it.
+	const later = new Set(deps.later ?? []);
 	const yes = argv.includes("--yes");
 	const adoptVolume = argv.includes("--adopt-volume");
 	const restartProxy = argv.includes("--restart-proxy");
@@ -417,7 +420,7 @@ export async function runUp(argv = [], deps = {}) {
 
 	// (b) the default job image. Presence first, so the happy path re-run prompts for nothing. Issue #1040: that read is
 	// bounded too, and a daemon that stopped answering it stops `up` here, as the `docker version` gate above does.
-	if ((await dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs, recorded }))?.unanswered) return cannotContinue(out, "docker");
+	if (!later.has("image") && (await dockerImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs, recorded }))?.unanswered) return cannotContinue(out, "docker");
 
 	}
 
@@ -438,7 +441,7 @@ export async function runUp(argv = [], deps = {}) {
 			podmanReady = true;
 			// Issue #1040: its presence read is bounded, and podman not answering it is met as the gate's refusal is: the
 			// docker steps still run beside it, and alone `up` stops here.
-			const read = await podmanImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs });
+			const read = later.has("image") ? null : await podmanImageStep({ jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs });
 			if (read?.unanswered) {
 				podmanReady = false;
 				summary.push(["podman", `NOT ready: ${read.unanswered}`]);
@@ -458,7 +461,7 @@ export async function runUp(argv = [], deps = {}) {
 	// openshell is the only venue, or when another venue runs on the very engine that did not answer, whose every step
 	// after this asks that engine again: going on there would only meet its next read, and the next with no bound of its
 	// own (the egress step's on docker, the stack step's on podman) would hang where this one was bounded.
-	if (openshellReady) {
+	if (openshellReady && !later.has("image")) {
 		const step = { jobImage, spawn, out, yes, prompt, summary, timeoutMs: dockerStepTimeoutMs, recorded };
 		const pulled = openshell.imageEngine === "docker" ? await dockerImageStep(step) : openshell.imageEngine === "podman" ? await podmanImageStep(step) : undefined;
 		const read = pulled?.unanswered ? pulled : await openshellImageCapsStep({ engine: openshell.engine, venues, jobImage, spawn, out, summary, timeoutMs: dockerStepTimeoutMs });
@@ -992,6 +995,7 @@ export async function runUp(argv = [], deps = {}) {
 	// allowlist file does not exist gets a directory created by docker where a file belonged and a squid
 	// that fails confusingly. If the file is still missing, this step declines itself and says which file.
 	const proxyName = egressProxyName(venueEnv);
+	const armedNow = !later.has("proxy") && egressArmedFn(venueEnv);
 	// (e1b) the folder's copy of the proxy's rules (issue #484), before the proxy step so that a proxy started, replaced
 	// or restarted below reads the refreshed file. Only where the shipped docker proxy mounts it: a proxy PI_EGRESS_PROXY
 	// names is the operator's, and the podman venue mounts an account-owned copy `service install` writes.
@@ -1026,9 +1030,9 @@ export async function runUp(argv = [], deps = {}) {
 	};
 	// Issue #918: the private endpoints' grant helper, put back to the package's copy BEFORE any proxy is judged, started
 	// or restarted below, on either runtime (`grantHelperRefreshStep`).
-	if (egressArmedFn(venueEnv) && proxyName === DEFAULT_EGRESS_PROXY) grantHelperRefreshStep({ fs, cwd, out, summary, now, platform, readPackagedHelper });
-	const confRefreshed = dockerUsed && egressArmedFn(venueEnv) && proxyName === DEFAULT_EGRESS_PROXY ? await proxyConfRefreshStep({ fs, cwd, out, prompt, summary, readPackagedConf, now, yes, refreshProxyRules, restartProxy, coupled }) : false;
-	if (dockerUsed && egressArmedFn(venueEnv) && proxyName !== DEFAULT_EGRESS_PROXY) {
+	if (armedNow && proxyName === DEFAULT_EGRESS_PROXY) grantHelperRefreshStep({ fs, cwd, out, summary, now, platform, readPackagedHelper });
+	const confRefreshed = dockerUsed && armedNow && proxyName === DEFAULT_EGRESS_PROXY ? await proxyConfRefreshStep({ fs, cwd, out, prompt, summary, readPackagedConf, now, yes, refreshProxyRules, restartProxy, coupled }) : false;
+	if (dockerUsed && armedNow && proxyName !== DEFAULT_EGRESS_PROXY) {
 		// PI_EGRESS_PROXY names the operator's own proxy (issue #430). This step used to look for, and offer to start, the
 		// shipped name whatever that key said, so it could report a proxy present that no job attaches to, or start one
 		// beside the one the worker actually uses. It now asks about the name the worker attaches by and starts nothing:
@@ -1049,9 +1053,9 @@ export async function runUp(argv = [], deps = {}) {
 			out(`\n✗ PI_EGRESS_PROXY names ${proxyName}, and docker has no container of that name. up starts only the shipped ${DEFAULT_EGRESS_PROXY}, so start ${proxyName} yourself\n`);
 			summary.push(["egress", `${proxyName} (PI_EGRESS_PROXY) not found; every job is refused pre-spend until it runs`]);
 		}
-	} else if (dockerUsed && egressArmedFn(venueEnv) && coupled.handled) {
+	} else if (dockerUsed && armedNow && coupled.handled) {
 		// The refresh step replaced the proxy itself, or wrote nothing and said why (above): nothing more to judge here.
-	} else if (dockerUsed && egressArmedFn(venueEnv)) {
+	} else if (dockerUsed && armedNow) {
 		// RUNNING and CURRENT, from one inspect (issue #453; `egress-proxy-state.mjs` says why each). Running is
 		// `.State.Status` "running". Current is the pinned image with its own entrypoint and command and THIS folder's two
 		// files mounted and nothing else: a container of the shipped name that differs is not this deployment's proxy,
@@ -1242,7 +1246,7 @@ export async function runUp(argv = [], deps = {}) {
 	// the allowlist init scaffolds.
 	if (podmanReady) {
 		const stackState = { valkeyRefused: false };
-		await podmanStackStep({ env: venueEnv, valkeyKeys: valkeyKeys.env, state: stackState, venues, spawn, out, yes, prompt, summary, fs, probeTcp, lookup, interfaces, runSync, cwd, home, user: userName(), euid, newPassword, platform, templatesDir, readTemplate, mkdir, realpath });
+		await podmanStackStep({ egress: !later.has("proxy"), env: venueEnv, valkeyKeys: valkeyKeys.env, state: stackState, venues, spawn, out, yes, prompt, summary, fs, probeTcp, lookup, interfaces, runSync, cwd, home, user: userName(), euid, newPassword, platform, templatesDir, readTemplate, mkdir, realpath });
 		valkeyRefused = stackState.valkeyRefused;
 	}
 	// (e4) an openshell venue on podman with no `local` or `podman` venue (issue #707): its Valkey alone, through the same
@@ -1259,7 +1263,7 @@ export async function runUp(argv = [], deps = {}) {
 
 	// (f) doctor — always, verbatim: up converges what it can, doctor is the judge of what remains
 	// (provider key, forge env, overlay …), and its verdict is up's exit code.
-	out("\ndoctor:\n");
+	if (!later.has("doctor")) out("\ndoctor:\n");
 	runDoctorFn ??= (await import("./doctor.mjs")).runDoctor;
 	// Layered, per the note at step (e1): the lines just written configure the service and not this
 	// process, so an unlayered call would warn about exactly what `up` had converged a moment earlier.
@@ -1289,7 +1293,7 @@ export async function runUp(argv = [], deps = {}) {
 	}
 	// Published like any doctor run (issue #712): `up` is how most hosts are set up, and its doctor is the first result
 	// the console can show.
-	const doctorCode = await runDoctorFn(layered, { out, publish: true });
+	const doctorCode = later.has("doctor") ? 0 : await runDoctorFn(layered, { out, publish: true });
 
 	// (g) the summary: what ran, what was skipped, what was already there — then the two commands
 	// that actually start work, so "up is green" flows straight into the first job.

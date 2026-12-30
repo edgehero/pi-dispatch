@@ -346,6 +346,7 @@ const READ = Object.freeze({
   "host-add": { snapshot: SNAP, valkeyAt: { host: "10.0.0.5" } },
   upgrade: { snapshot: SNAP, changes: { changing: [], ended: [] }, fleetUpgrade: { record: null } },
   setup: { snapshot: SNAP },
+  "setup-talk": { snapshot: SNAP, setupTalk: { state: "open", talk: null } },
   parked: { snapshot: SNAP, answerer: { state: "ok", partial: false, rows: [] }, parkedChecks: {} },
   runs: { runsPage: { runs: [], next: null, mirror: "ok", truncated: false, examined: 0 }, runsWindow: { partial: false, floor: false } },
   run: { run: { record: { jobId: "gh-1", outcome: "completed" }, source: "local" }, transcript: { exists: false }, progress: { missing: true }, inbox: { found: false }, chat: { mode: "fork", says: null }, children: [], childrenIncomplete: false, hostLoads: { hosts: [], more: 0 }, workspace: { shell: null, sessionsUnknown: false, unknown: true } },
@@ -463,6 +464,7 @@ const MARKS = Object.freeze({
     ["the doctor results", { snapshot: { ...SNAP, doctor: { unreachable: "the doctor results could not be read" } } }],
     ["a triggers file nobody could read", { snapshot: { ...SNAP, triggers: { unreadable: "EACCES" } } }],
   ],
+  "setup-talk": [["what was said before", { setupTalk: { state: "open", unread: true } }]],
   // Issue #1580: the faults, the jobs that wait for one, and to an operator what changed just before.
   "project-main": [
     ["whether main works, or the files that say what tests it", { mainPage: { unread: true, asks: false } }],
@@ -645,7 +647,7 @@ test("dataUnread: a load the deadline cut is unread on any page, and no page out
   }
   // The table holds every live page, and no other: a page that is drawn once has no pill.
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(PAGES).filter((page) => PAGES[page].live).sort());
-  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fault", "fleet", "host", "host-add", "host-disk", "host-retire", "jobs", "overview", "parked", "project-home", "project-main", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
+  assert.deepEqual(Object.keys(MARKS).sort(), ["council", "fault", "fleet", "host", "host-add", "host-disk", "host-retire", "jobs", "overview", "parked", "project-home", "project-main", "project-skills", "project-views", "projects", "resident", "resident-history", "resident-messages", "residents", "run", "runs", "sandboxes", "setup", "setup-talk", "system", "task", "task-new", "tasks", "timeline", "upgrade"]);
 });
 
 test("the host page says when the running jobs could not be read, beside what it did read; a read list says nothing of it", async () => {
@@ -684,10 +686,10 @@ test("dispatch_cancel plans no cancel of a queued job while the running jobs cou
   assert.equal((await toolActionRequest("dispatch_cancel", { jobId: "gh-other" }, { fleet: fleet({}) })).action, "cancel-queued");
 });
 
-test("issue #1356: the first run's steps stand for Home's own panels (#1365), and never for the System page's machinery", async () => {
+test("issue #1356: the first run's line stands for Home's own panels (#1365), and never for the System page's machinery", async () => {
   const s = { ...firstRun(), active: [] };
   const home = await panelsOf("overview", s);
-  assert.ok(home["p-wfrc-way"].length > 0, "the steps");
+  assert.ok(home["p-wfrc-half"].length > 0, "the line to go on with");
   for (const id of ["p-whc-next", "p-whc-you", "p-whc-goals", "p-whc-work", "p-whc-today", "p-whc-week"]) assert.equal(home[id], "", `Home's ${id} waits for the first task`);
   const system = await panelsOf("system", s);
   for (const id of ["p-wsc-now", "p-wsc-look", "p-wsc-line", "p-wsc-limits", "p-wsc-machines", "p-wsc-next", "p-wsc-rest", "p-wsc-health", "p-wsc-queues", "p-wsc-all"]) assert.ok(system[id].length > 0, `the System page's ${id} is drawn`);

@@ -160,6 +160,24 @@
           "maxCostUsd": "1"
         }
       }
+    },
+    {
+      "key": "sort",
+      "where": "repo",
+      "optional": true,
+      "forges": ["github"],
+      "trigger": {
+        "on": { "type": "cron", "pattern": "0 7 * * *" },
+        "run": {
+          "kind": "{{forge}}",
+          "repository": "{{repo}}",
+          "flow": "sort-issues",
+          "task": "Each morning: the issues opened since yesterday, each with a label the repository has.",
+          "skillsDir": "{{skillsDir}}",
+          "model": "role:cheap",
+          "maxCostUsd": "0.5"
+        }
+      }
     }
   ],
   "residents": {

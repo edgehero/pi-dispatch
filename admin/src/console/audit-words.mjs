@@ -287,11 +287,16 @@ setup-doctor: ran the doctor
 setup-egress-start: started the network proxy
 setup-provider-key: added a model key
 setup-provider-key-replace: replaced a model key
+setup-ready-again: tried again to get this machine ready
 setup-receiver-install: set up the receiver
 setup-receiver-restart: restarted the receiver
 setup-receiver-start: started the receiver
 setup-receiver-stop: stopped the receiver
 setup-receiver-uninstall: uninstalled the receiver
+setup-talk-apply: set pi-dispatch up
+setup-talk-github: made the GitHub App of the setup
+setup-talk-say: answered a question of the setup
+setup-talk-undo: took back what the setup made
 setup-viewer-add: invited % to look along|invited someone to look along
 setup-viewer-revoke: let % no longer in|let someone no longer in
 setup-viewer-withdraw: took back the invitation of %|took back an invitation

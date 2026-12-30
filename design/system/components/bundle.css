@@ -2397,7 +2397,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .st__nav { display: flex; overflow-x: auto; scrollbar-width: none; }
   .st__nav a { flex: none; }
 }
-/* The first run and setup: WorkFirstHome and WorkSetupSteps. */
+/* The first run and setup: WorkFirstRunCalm and WorkSetupCalm. */
 .wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }

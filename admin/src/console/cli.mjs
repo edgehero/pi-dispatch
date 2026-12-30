@@ -44,7 +44,7 @@ import { makeWritesInFlight } from "./writes-in-flight.mjs";
 import { codePending, keptTokenLinkRefusal, operatorNames, showShortCode, soleOperatorName } from "./login-codes.mjs";
 import { enterReader, runOpenCommand } from "./open-command.mjs";
 import { openLinkViaFile } from "./open-link.mjs";
-import { envProblemOf, makeRestartWatch, thrownProblem } from "./restart-notice.mjs";
+import { RESTART_TITLE, envProblemOf, makeRestartWatch, thrownProblem } from "./restart-notice.mjs";
 import { isLocalBrowserSession, openBrowser } from "@edgehero/pi-dispatch/open-browser";
 import { shellWord } from "./link.mjs";
 import { makeAnswererService } from "../answerer-data.mjs";
@@ -1387,7 +1387,8 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       // Issue #1724: a task that nothing started yet, and what may take it (task-start-view.mjs).
       taskStart: async (item, { offers = false } = {}) => {
         const projects = projectsRead(m.readModel.readProjects({ projectsPath: side.paths.projectsFile, fs }));
-        const got = startsOf(item, { projects, triggers: readTaskTriggers({ path: side.paths.triggersPath, fs }) });
+        const triggers = readTaskTriggers({ path: side.paths.triggersPath, fs });
+        const got = startsOf(item, { projects, triggers });
         if (got === null) return null;
         // An Azure work item's run is kept under its repository, which this page's own name does not say.
         for (const name of got.names.filter((n) => n !== item)) {
@@ -1397,7 +1398,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         }
         const settings = projects.find((p) => p.id === got.project)?.roadmap ?? null;
         const [read, last] = await Promise.all([settings === null || settings.mode === "off" ? null : fleet.roadmap.read(got.project), offers ? fleet.newTask.startOf(item) : null]);
-        return { project: got.project, ...plannedOf(item, read, settings?.nowLimit ?? null), able: got.unread ? null : got.offers.length > 0, ...(offers && { triggersUnread: got.unread, off: got.off, offers: got.offers.map(({ automation }) => ({ key: startKey(automation), name: automationName(automation), models: startModels(automation.entry.run, side.env ?? {}), labels: automation.labels })), last }) };
+        return { project: got.project, ...plannedOf(item, read, settings?.nowLimit ?? null), able: got.unread ? null : got.offers.length > 0, ...(offers && { triggersUnread: got.unread, off: got.off, offers: got.offers.map(({ automation }) => ({ key: startKey(automation), name: automationName(automation), models: startModels(automation.entry.run, side.env ?? {}, null, { roles: triggers.modelRoles, project: got.project }), labels: automation.labels })), last }) };
       },
       // Issue #1310: an automation's chain's Plan, the plans of the project whose goals it works on (goal-view.mjs).
       chainPlans: async (index) => {
@@ -1664,8 +1665,35 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // Issue #1360: what a paid preview's reserve is judged against, so a run's page names the figure its preview will.
     if (typeof m.consoleActions?.reserveInputsLive === "function") pageDeps.reserveInputs = () => m.consoleActions.reserveInputsLive({ a: actionDeps, fs, now });
     // Issue #1193: a subscription's sign-in from the browser, on a console with host setup, by the worker's own entry.
-    const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({ cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv }) : null;
+    const setupLogins = setupEnabled ? (await import("../setup-login.mjs")).makeSetupLogins({
+      cliPath: setupEntry.entry, deployment: config.dir, env: shellEnv,
+      // Doctor there again, as its button asks it. Where the worker is not up yet, its own first run after its start says the same.
+      signedIn: ({ person }) => void (async () => {
+        const host = m.readModel.doctorSelfName?.(side.env) ?? null, by = person;
+        if (host === null || !hostRequests) return;
+        const plan = await hostRequests.askHost({ host, op: "doctor", phase: "plan", input: {}, by });
+        if (plan?.state === "planned" && plan.digest) await hostRequests.askHost({ host, op: "doctor", phase: "apply", input: {}, expected: plan.digest, by });
+      })().catch(() => log("doctor was not asked for after the sign-in")),
+    }) : null;
     pageDeps.browserLogin = () => (setupLogins ? { host: side.env?.PI_WORKER_NAME ?? null } : null);
+    // Issue #1762: the setup talk, its answers beside the triggers file, and what it has this machine do. A read-only console draws neither.
+    if (!config.readOnly && typeof side.paths?.triggersPath === "string") {
+      const { createSetupTalk, hearingHere } = await import("../setup-talk.mjs");
+      const { makeTalkHost } = await import("../setup-talk-host.mjs");
+      const { withRepositories } = await import("./setup-talk-actions.mjs");
+      const { readSetupListen } = await import("@edgehero/pi-dispatch/setup-files");
+      const { readHeldModels } = await import("../held-models.mjs");
+      const talk = createSetupTalk({
+        paths: side.paths, env: side.env ?? {}, fs, now, uid, log, ...(random ? { random } : {}),
+        models: () => readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }),
+        readHosts: () => m.readModel.readHosts({ url: side.paths.valkeyUrl, now, prune: false }), workerName: side.env?.PI_WORKER_NAME ?? null,
+        hearing: () => hearingHere(readHostEnv, () => readSetupListen(config.dir, { fs })),
+      });
+      const talkHost = makeTalkHost({ hears: () => talk.hears(), made: (app, by) => { const said = talk.save(by, (t) => ({ ...t, place: { ...t.place, forge: "github", app } })); if (said.refusal) log(said.refusal); }, broker: setupBroker, apps: githubAppRelay, dir: config.dir, now, fs, log, renew: () => { if (restart.current()?.title === RESTART_TITLE && consoleRestart.managed()) consoleRestart.schedule(); }, connected: (forge, got, by) => { const said = talk.save(by, (t) => withRepositories(t, forge, got)); if (said.refusal) log(said.refusal); } });
+      const hostName = () => m.readModel.doctorSelfName?.(side.env) ?? "this machine";
+      actionDeps.setupTalk = { talk, host: talkHost, hostName };
+      pageDeps.setupTalk = actionDeps.setupTalk;
+    }
     // Issue #1193: the Starters pages read the starters the console's own starter actions know.
     // Issue #1324: each applied starter's state against the machines' published copies, and one applied starter's upgrade and
     // roll back as its own page draws them (a built-in one's reads no network).

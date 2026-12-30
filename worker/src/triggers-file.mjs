@@ -360,6 +360,26 @@ export function writeTriggers({ triggersPath, mutate, mutateDocument = null, exp
 	}
 }
 
+/**
+ * Put back the exact bytes a file held before one change (issue #1762: the setup talk's Undo), under the lock every writer of it takes and
+ * only while it still holds `expect`, the bytes that change left. `writeTriggers` writes a document anew, in its own layout, so it cannot
+ * give a person their own file back. The bytes were this file's a moment ago, so they are not judged again. `{ ok }` or `{ invalid }`.
+ */
+export function restoreTriggersText({ triggersPath, text, expect, fs = nodeFs, log = () => {}, now = () => Date.now() }) {
+	const fd = takeLock(triggersPath, fs, log, now);
+	if (fd === null) return { invalid: `triggers file locked (another write in progress): ${lockPathFor(triggersPath)}` };
+	try {
+		const tmp = tmpPathFor(triggersPath);
+		writeTmp(fs, tmp, text, 0o644);
+		const changed = expectRefusal(fs, [{ path: triggersPath, text: expect }]);
+		if (changed) { discardTmp(fs, tmp); return { invalid: changed }; }
+		renameIntoPlace(fs, tmp, triggersPath);
+		return { ok: true };
+	} finally {
+		releaseLock(fd, triggersPath, fs, log);
+	}
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**

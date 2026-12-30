@@ -1,13 +1,11 @@
 /**
- * Set up (issue #774; since issue #1721 the WorkSetupSteps card): what to do next, what is left, what is ready, and the rest one press away.
+ * Set up by hand (issue #774; since issue #1762 behind Do it by hand of the WorkSetupCalm card, and what the address shows once pi-dispatch is
+ * set up). While nothing stands, `/setup` asks its one question instead (`panels/setup-talk.mjs`), and these stand empty.
  *
- *   p-wsuc-next   Do this next: the one step that is a person's now, why it matters, and the page's one solid button;
  *   p-wsuc-app    the GitHub App while it is made from this page (#1265), empty otherwise;
- *   p-wsuc-todo   Then these: the steps that are left;
+ *   p-wsuc-hand   the list: each step that is left with its button, what is there, a viewer's link and doctor;
  *   p-wsuc-model  a model: a subscription's sign-in, or a write-only provider key;
- *   p-wsuc-done   Ready: what is done;
- *   p-wsuc-look   a viewer's one-use link;
- *   p-wsuc-rest   the services, doctor, a first automation, the GitHub App, the Assistant, and the same in a terminal.
+ *   p-wsuc-rest   the services, doctor, a first automation, the GitHub App, a viewer's one-use link, the Assistant, and the same in a terminal.
  *
  * A panel is drawn once per role, so none holds a sign-in name, an address or a key. A command is only ever folded.
  */
@@ -29,6 +27,7 @@ import { githubAppReasonWords } from "../github-app-words.mjs";
 import { TRIGGER_RECIPES } from "../../trigger-recipes.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { askBody } from "./first-run.mjs";
+import { setupIsQuiet } from "./setup-talk.mjs";
 
 /** One action: a button alone, or a form with fields, whose controls stand apart from each other as every card's do. */
 function actForm(action, { fields = null, hidden = [], label, icon = null, kind = null }) {
@@ -39,11 +38,8 @@ function actForm(action, { fields = null, hidden = [], label, icon = null, kind 
 
 /** The card's own words, for the ledger, the docs and the tests. */
 export const SETUP_WORDS = Object.freeze({
-  next: "Do this next",
-  left: "Then these",
-  done: "Ready",
-  nothingLeft: "Nothing a job needs is missing",
-  nothingLeftWhy: "This page follows each step by itself.",
+  hand: "Do it by hand",
+  stays: "The same list is at this address once pi-dispatch is set up.",
   judged: "Judged from each machine's heartbeat and doctor, live.",
   previews: "Each previews first: the service file, jobs in line it would take, schedules it arms, and what starting it could spend.",
   start: "Starting a worker takes the jobs in line and what comes later. Stop and Restart can interrupt a job, and undo no spending.",
@@ -160,41 +156,34 @@ const attrsOf = (step) => html` data-setup-step="${step.id}" data-state="${step.
 /** A step that is left, in the few words it has for that; its own sentence where doctor or a read has something to say of it. */
 const leftSaid = (step) => (SETUP_STEPS[step.id].left !== undefined && step.unread !== true && (step.state === "optional" || step.id === "trigger") ? html`<small>${SETUP_STEPS[step.id].left}</small>` : saidOf(step));
 /** One step as a line: its mark, what it is called, how it stands, and its button. */
-function stepLine(view, state, step) {
+function stepLine(view, state, step, lead = false) {
   const ready = step.state === "ready";
   const title = ready ? SETUP_STEPS[step.id].ready : step.state === "starting" ? step.title : stepTitle(view, step);
   const small = ready ? (step.id === "token" ? html`<small>${operator(view) ? (view.readOnly ? "to look only: this console is read-only" : "and may change things") : "to look along"}</small>` : ["worker", "trigger", "provider"].includes(step.id) ? saidOf(step) : null) : leftSaid(step);
-  return html`<li${attrsOf(step)}><a>${stepMark(step)}<span>${title}${small}${step.state === "starting" ? null : progressLine(view, step.progress)}${ready ? null : thereOf(view, step)}</span></a>${stepButton(view, state, step)}</li>`;
+  return html`<li${attrsOf(step)}><a>${stepMark(step)}<span>${title}${lead && !small ? html`<small>${SETUP_STEPS[step.id].why}</small>` : null}${small}${step.state === "starting" ? null : progressLine(view, step.progress)}${ready ? null : thereOf(view, step)}</span></a>${stepButton(view, state, step, lead)}</li>`;
 }
 const stepLines = (rows) => html`<ul class="cl cl--say cl--act">${rows}</ul>`;
-/** How far it is, a piece a step: ready, starting, and what is left. */
-function segments(state, starting) {
-  const label = [`${state.ready} of ${state.total} steps are ready`, starting > 0 ? `${starting} starting` : null, state.unknown > 0 ? `${state.unknown} not known` : null].filter((said) => said !== null).join(", ");
-  const kinds = [...Array(state.ready).fill("ok"), ...Array(starting).fill("now"), ...Array(Math.max(0, state.total - state.ready - starting)).fill("to")];
-  return html`<p class="su-p" role="img" aria-label="${label}">${kinds.map((kind) => html`<i${kind === "to" ? null : html` class="su-${kind}"`}></i>`)}</p>`;
-}
 const startingOf = (state) => state.steps.filter((step) => step.state === "starting").length;
 
-export function setupNext(view) {
-  const state = stateOf(view), starting = startingOf(state), step = nextStepOf(state.steps);
-  const sub = `${state.ready} of ${state.total} ready${starting > 0 ? `, ${starting} starting` : ""}${state.unknown > 0 ? `, ${state.unknown} not known` : ""}`;
+/** The steps nobody asks about once each is there: where pi-dispatch is, its queue, who you are, the worker and the network proxy. */
+const BASE = Object.freeze(["deployment", "queue", "token", "worker", "egress"]);
+/**
+ * `p-wsuc-hand`, Do it by hand: every step that is left with its button, the one that is a person's now first and with why it matters, what is
+ * there in a few lines, and the three things that need no step before them. A viewer reads the states alone.
+ */
+export function setupHand(view) {
+  const state = stateOf(view), next = nextStepOf(state.steps), starting = startingOf(state), left = state.total - state.ready;
+  const sub = [left === 0 ? "nothing left" : `${left} of ${state.total} left`, starting > 0 ? `${starting} starting` : null, state.unknown > 0 ? `${state.unknown} not known` : null].filter(Boolean).join(", ");
+  const base = state.steps.filter((step) => BASE.includes(step.id)), there = base.every((step) => step.state === "ready");
+  const own = services(view), ghost = (href, label) => (operator(view) ? ui.btn({ href, label, kind: ["sm", "ghost"] }) : null);
+  const line = (mark, title, small, button, attrs = null) => html`<li${attrs}><a>${mark}<span>${title}<small>${small}</small></span></a>${button}</li>`;
+  const ready = there ? line(ui.mark("ready"), "Its queue, the network proxy and the worker", selfOf(view) === null ? "running" : `running on ${selfOf(view)}`, ghost("#su-services", own.title)) : null;
+  // The step that is next leads the list; the others keep the order a job needs them in.
+  const steps = [...(next === null ? [] : [next]), ...state.steps.filter((step) => step !== next && !(there && BASE.includes(step.id)))];
+  const undo = view.data?.setupTalk?.undoable === true && canAct(view) ? line(ui.icon("done", { size: "sm" }), "What the questions set up", "its projects, limits and automations", ui.actForm({ action: "setup-talk-undo", label: "Undo all of it", kind: ["sm", "ghost"] })) : null;
+  const more = operator(view) ? [line(ui.icon("eye", { size: "sm" }), "Let someone look along", "a link that works once", ui.btn({ href: "#su-viewer", label: "Make a link", kind: ["sm"] })), line(ui.icon("beat", { size: "sm" }), "Run doctor", "it checks all of this again", ghost("#su-doctor", "Run doctor"))] : [];
   const who = operator(view) ? (view.readOnly ? note(SETUP_WORDS.readOnly) : null) : note(SETUP_WORDS.viewerRole);
-  const body = step === null
-    ? html`<div class="su-n"><div><h3>${starting > 0 ? "It is starting" : SETUP_WORDS.nothingLeft}</h3><p>${starting > 0 ? state.sub : SETUP_WORDS.nothingLeftWhy}</p></div></div>`
-    : html`<div class="su-n"${attrsOf(step)}><div><h3>${stepTitle(view, step)}</h3><p>${SETUP_STEPS[step.id].why}</p>${saidOf(step)}${progressLine(view, step.progress)}${thereOf(view, step)}</div>${stepButton(view, state, step, true)}</div>`;
-  return wfCard({ title: SETUP_WORDS.next, sub, body: html`${segments(state, starting)}${body}${who}` });
-}
-/** What is left after the next step: what starts by itself first, then the rest in the order a job needs them. Nothing where nothing is. */
-export function setupTodo(view) {
-  const state = stateOf(view), next = nextStepOf(state.steps);
-  const left = state.steps.filter((step) => step.state !== "ready" && step !== next);
-  if (left.length === 0) return html``;
-  return wfCard({ title: SETUP_WORDS.left, body: stepLines([...left.filter((step) => step.state === "starting"), ...left.filter((step) => step.state !== "starting")].map((step) => stepLine(view, state, step))) });
-}
-export function setupDone(view) {
-  const state = stateOf(view), done = state.steps.filter((step) => step.state === "ready");
-  if (done.length === 0) return html``;
-  return wfCard({ title: SETUP_WORDS.done, body: stepLines(done.map((step) => stepLine(view, state, step))) });
+  return wfCard({ title: SETUP_WORDS.hand, sub, body: html`${stepLines([...steps.map((step) => stepLine(view, state, step, step === next)), ready, undo, ...more])}${who}${canAct(view) && view.data?.setupTalk?.state === "open" ? note(SETUP_WORDS.stays) : null}` });
 }
 
 // ---- services ----------------------------------------------------------------------------------------------------------------
@@ -336,22 +325,20 @@ function firstBody(view) {
 }
 
 /** A viewer's one-use link, good for a day (issue #1734). Its form's answer is private to the session that asked (`data-setup-private`). */
-export function setupViewer(view) {
-  if (!operator(view)) return null;
+function viewerBody(view) {
   const state = stateOf(view);
-  const title = "Let someone look along";
   const fold = ui.fallback([[...FIRST_RUN_COMMANDS.token]], { host: stepSentenceText(firstRunCommandHint(FIRST_RUN_COMMANDS.token)) });
   const said = note(html`${SETUP_WORDS.link} Revoke on <a class="link" href="${hrefOf("devices")}">Access</a>.`);
-  if (!allowed(view, state, "setup-viewer-add")) return wfCard({ title, body: html`${note(view.readOnly ? "This console is read-only, so it invites no one." : "This console may not set its machine up, so a viewer is added on the machine.")}${fold}` });
-  return wfCard({ title, body: html`<div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Make a link", icon: "eye", fields: field("name", "Name", { required: true, max: 32 }) })}</div>${said}${fold}` });
+  if (!allowed(view, state, "setup-viewer-add")) return html`${note(view.readOnly ? "This console is read-only, so it invites no one." : "This console may not set its machine up, so a viewer is added on the machine.")}${fold}`;
+  return html`<div data-setup-private="viewer">${actForm("setup-viewer-add", { label: "Make a link", icon: "eye", fields: field("name", "Name", { required: true, max: 32 }) })}</div>${said}${fold}`;
 }
 
 /** The GitHub App's step in words, by the setup's step: what is done and what comes next. */
 const GITHUB_STEP_WORDS = Object.freeze({
   waiting: "Waiting for GitHub: create the App in the tab its form opened.",
   created: "GitHub created the App. Nothing is written on this host yet.",
-  written: "Its key is on this host. Install the App on the repositories its jobs work on, then read its installation back.",
-  installed: "The App is installed on GitHub. Restart the worker and the receiver from this host's page to use it.",
+  written: "Its key is on this host. Install the App on its repositories, then read that back.",
+  installed: "It is installed on GitHub. Restart the worker and the receiver to use it.",
 });
 const SHAPE_WORDS = Object.freeze({ webhook: "the jobs' App, with a webhook", "no-webhook": "the jobs' App, no webhook", "merge-identity": "the merge identity's App" });
 
@@ -403,7 +390,7 @@ export function setupGithubApp(view) {
     })}</ul></div></details>`;
     next = html`${install}${inst}${share}`;
   }
-  return wfCard({ title: "GitHub App", sub: `on ${host}`, body: html`<p class="wf-sys__l" role="status">${GITHUB_STEP_WORDS[flow.step] ?? ""}</p>${app}${flow.step === "waiting" ? refused : null}${next}${stop}${who}` });
+  return wfCard({ title: "GitHub App", sub: `on ${host}`, body: html`${flow.step === "waiting" && refused !== null ? refused : html`<p class="wf-sys__l" role="status">${GITHUB_STEP_WORDS[flow.step] ?? ""}</p>`}${app}${next}${stop}${who}` });
 }
 
 /**
@@ -425,10 +412,11 @@ export function setupRest(view) {
       { icon: "doctor", title: "Run doctor", small: "it checks all of this again", id: "su-doctor", body: html`${note(html`${last} ${SETUP_WORDS.judged}`)}${doctorAction(view, state)}${doctorEnd(view, state)}`, live: true },
       { icon: "bolt", title: "A first automation", small: Array.isArray(triggers) && triggers.length > 0 ? `${triggers.length} so far` : "fix issues, tidy a folder, or answer @pi", id: "su-first", body: firstBody(view) },
       flow?.running && !view.readOnly ? { icon: "git", title: "A GitHub App", small: "under way, on top of this page", href: "#p-wsuc-app" } : { icon: "git", title: "A GitHub App", small: "made from this page, for pi to work as", id: "su-github", body: githubStart(view) },
+      { icon: "eye", title: "Let someone look along", small: "a link that works once", id: "su-viewer", body: viewerBody(view) },
       ask === null ? null : { icon: "comment", title: "Talk it through", small: "the Assistant does it with you", id: "su-ask", body: ask },
       { icon: "terminal", title: "Or in a terminal", small: null, id: "su-terminal", body: terminalBody(view) },
     ]),
   });
 }
 
-export const SETUP_PANELS = Object.freeze([["p-wsuc-next", setupNext], ["p-wsuc-app", setupGithubApp], ["p-wsuc-todo", setupTodo], ["p-wsuc-model", setupModel], ["p-wsuc-done", setupDone], ["p-wsuc-look", setupViewer], ["p-wsuc-rest", setupRest]]);
+export const SETUP_PANELS = Object.freeze([["p-wsuc-app", setupGithubApp], ["p-wsuc-hand", setupHand], ["p-wsuc-model", setupModel], ["p-wsuc-rest", setupRest]].map(([id, render]) => Object.freeze([id, (view) => (setupIsQuiet(view) ? html`` : render(view))])));

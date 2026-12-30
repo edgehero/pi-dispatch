@@ -1243,7 +1243,7 @@ test("a deployment of always-on automations alone, with no trigger and no run, i
   const alone = await readResidentsView({ triggersPath: deployment().triggersPath, redis: {}, now: NOW, read: async () => RESIDENTS_READ });
   const first = { queue: {}, residents: alone, parked: [askedOf("triage", "e")], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, hostBudgets: [{ name: "build3", lastSeen: String(NOW - 5000) }] };
   const page = String((await renderPage("overview", { query: {}, session: { name: "ops", role: "operator" }, data: { page: "overview", now: NOW, snapshot: first } })).html);
-  assert.match(page, /<section id="p-wfrc-way" data-panel><\/section>/, "no first run's steps");
+  assert.match(page, /<section id="p-wfrc-half" data-panel><\/section>/, "no first run's line");
   assert.match(page, /<section id="p-whc-you" data-panel><div class="wf-card/, "Home's own panels (#1706)");
   // What an agent is handed of a waiting question names who asks, and never its words.
   const [asked] = agentReadProjection({ snapshot: first }).snapshot.parked;

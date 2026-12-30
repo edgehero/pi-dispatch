@@ -13,7 +13,7 @@ import { hrefTo } from "./panels/overview.mjs";
 export const START_LANES = Object.freeze({ now: "Now", next: "Next", later: "Later" });
 
 /** What became of the last press of Start it, a sentence: why nothing started, or that a machine is about to. Null for one that started, whose run says the rest. */
-function startSaid(ask, view) {
+export function startSaid(ask, view) {
   if (ask === null || ask === undefined || ask.state === "started") return null;
   if (["pending", "taken", "made"].includes(ask.state)) return { waits: true, text: html`${ask.by} started it at ${clockHtml(Date.parse(ask.at), view.now)}. A machine takes it within 5 minutes.` };
   if (ask.state === "expired") return { text: "No machine that holds this project took it, so nothing started. See which ones answer on System." };

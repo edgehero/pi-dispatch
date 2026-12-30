@@ -2410,6 +2410,8 @@ test("the script's closed lists are written in from their one source each, never
     'location.assign("/tasks/new?" + to.toString());', 'location.assign("/tasks/new" + (of && of.value !== "" ? "?project=" + encodeURIComponent(of.value) : ""));', 'location.assign(link.getAttribute("href"));',
     // Issue #1710: the project pick of the Automations list, one of the addresses the server drew on it, read only as a path of this console.
     'location.assign(pick.value);',
+    // Issue #1762: a sign-in on Set up that is done, to Set up again, which draws it as signed in.
+    'location.assign("/setup");',
     // Issue #1711: the map's one, to itself: Escape, to its own address with no rule selected.
     'location.assign(url.pathname + url.search);',
     // Issue #1310: a goal's project pick, to the goal's own page with a project of the page's own list.
@@ -2452,8 +2454,8 @@ test("the script writes markup in exactly nine places: the slot's answer or skel
   assert.deepEqual(CONSOLE_SCRIPT.match(/\bcheckResult\s*=(?!=)/g), ["checkResult ="], "the checker sink is bound once to its server-marked region");
   assert.match(CONSOLE_SCRIPT, /if \(\(r\.status === 200 \|\| r\.status === 400\) && r\.body && typeof r\.body\.html === "string"\) \{\n\s+checkResult\.innerHTML = r\.body\.html;/);
   assert.match(CONSOLE_SCRIPT, /function swapPanel\(el, markup\) \{\n[^]*?el\.innerHTML = markup;/, "the panel's one write, in one function");
-  assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) return;\n[^]*?if \(inUse\(el\)\) hold\(el, msg\.html\);\n\s+else swapPanel\(el, msg\.html\);/, "only an element the server marked data-panel, and not while it is in use");
-  assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) delete pending\[id\];\n\s+else if \(!inUse\(el\)\) swapPanel\(el, pending\[id\]\);/, "a held update lands only in a panel, once it is free");
+  assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) return;\n[^]*?if \(inUse\(el\)\) hold\(el, msg\.html\);\n\s+else if \(waitsForAsked\(el\)\) pending\[el\.id\] = msg\.html;\n\s+else swapPanel\(el, msg\.html\);/, "only an element the server marked data-panel, and not while it is in use");
+  assert.match(CONSOLE_SCRIPT, /if \(!el \|\| !el\.hasAttribute\("data-panel"\)\) delete pending\[id\];\n\s+else if \(!inUse\(el\) && !waitsForAsked\(el\)\) swapPanel\(el, pending\[id\]\);/, "a held update lands only in a panel, once it is free");
   // Issue #1359: Check an event's parts and the whole-file answer. `partNode` is only ever an element the server marked
   // `data-event-check-part`, and `fileAnswer` is bound once, to the form's `[data-triggers-file-answer]`; each takes the server's
   // answer (a string, checked) or, for a part, the markup the page drew in it.
@@ -2648,9 +2650,9 @@ stateTest("setup live refresh arms the replaced controls so a real preview can r
   assert.ok(form);
   assert.equal(form.querySelector("button").disabled, false);
   // A form to fill in is drawn disabled for a browser without the script, and armed again in every panel the stream replaces.
-  const filled = w.document.getElementById("p-wsuc-look");
-  w.streams[0].emit("panel", { id: "p-wsuc-look", html: filled.innerHTML.replace("<fieldset data-config-controls>", "<fieldset data-config-controls disabled>") });
-  const fields = w.document.getElementById("p-wsuc-look").querySelectorAll("[data-config-controls]");
+  const filled = w.document.getElementById("p-wsuc-rest");
+  w.streams[0].emit("panel", { id: "p-wsuc-rest", html: filled.innerHTML.replace("<fieldset data-config-controls>", "<fieldset data-config-controls disabled>") });
+  const fields = w.document.getElementById("p-wsuc-rest").querySelectorAll("[data-config-controls]");
   assert.ok(fields.length > 0);
   for (const set of fields) assert.equal(set.disabled, false);
   await setupPreview(w, "setup-worker-install");

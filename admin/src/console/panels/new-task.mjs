@@ -422,12 +422,6 @@ export function newTaskPage(view, steps, pi) {
 /** What each Start from chip puts in the box, for the person to go on from. */
 const STARTS = Object.freeze([["failed", "Fix a bug", "Fix a bug: "], ["done", "Add tests", "Add tests for "], ["rerun", "Update dependencies", "Update the dependencies of "], ["pr", "Review a pull request", "Review pull request #"], ["edit", "Write docs", "Write docs for "]]);
 
-/** The label that starts a project's first label automation, as the triggers file orders them, or null: by its repositories' forges. */
-function projectLabel(project, triggers) {
-  const members = (Array.isArray(project.members) ? project.members : []).map((member) => memberRepo(member)).filter((m) => m !== null);
-  return (Array.isArray(triggers) ? triggers : []).find((t) => t?.type === "label" && typeof t.flow === "string" && Array.isArray(t.any) && typeof t.any[0] === "string" && members.some((m) => m.kind === t.forge))?.any[0] ?? null;
-}
-
 /**
  * `p-whc-next`, What should pi do next? on Home (issue #1706, the WorkHomeCalm card): one line to type in, taken to New task, where the rest is
  * written, its project among it, and nothing is made before its Confirm. While a person is in it, it offers what to start from. An operator's,
@@ -437,22 +431,4 @@ export function homeLine(view) {
   if (!canAct(view)) return html``;
   const go = "/tasks/new";
   return html`<form class="nxt-w" data-new-task-from action="${go}" method="get" data-live-hold><div class="nxt"><span class="wf-pi" aria-hidden="true">pi</span><input type="text" data-nt-said maxlength="4000" autocomplete="off" placeholder="${NEW_TASK_WORDS.composer}" aria-label="${NEW_TASK_WORDS.composer}">${ui.btn({ type: "submit", kind: ["sm"], icon: "edit", label: NEW_TASK_WORDS.composerGo })}</div><div class="nxt-c" aria-label="Start from">${STARTS.map(([, words, text]) => html`<a class="chip" href="${go}" data-new-task-words="${text}">${words}</a>`)}</div></form>`;
-}
-
-/**
- * Your first task, on a first run (the WorkFirstHome card): the sentence and its project, taken to New task, where the rest is written and
- * nothing is made before its Confirm. An operator's, on a console that takes changes; null for anyone else.
- */
-export function firstTaskForm(view, { id }) {
-  if (!canAct(view)) return null;
-  const s = view.data?.snapshot ?? null;
-  const projects = (Array.isArray(s?.projects?.projects) ? s.projects.projects : []).filter((p) => typeof p?.id === "string");
-  const go = "/tasks/new";
-  const project = projects.length === 0 ? null : html`<label class="wf-pick">${ui.icon("folder", { size: "sm" })}Project <select class="wf-pick__s" name="project" aria-label="Project">${projects.map(({ id }) => html`<option value="${id}">${id}</option>`)}</select>${ui.icon("chev", { size: "sm" })}</label>`;
-  // The label that starts an automation of the project chosen, which the script follows as another is picked; none for a project
-  // with no such automation, and none at all without a script where the projects' labels differ, since it could not follow.
-  const labels = projects.map((p) => [p.id, projectLabel(p, s?.triggers?.triggers)]);
-  const same = new Set(labels.map(([, label]) => label)).size === 1;
-  const hint = labels.map(([id, label], i) => (label === null ? null : html`<span class="wf-compose__hint" data-nt-of="${id}"${same && i === 0 ? null : html` hidden`}>or add the label <code>${label}</code> on the forge</span>`));
-  return html`<form class="sayit" data-new-task-from action="${go}" method="get" data-live-hold><input type="text" id="${id}" data-nt-said maxlength="4000" autocomplete="off" placeholder="${NEW_TASK_WORDS.composerFor}" aria-label="${NEW_TASK_WORDS.composer}">${project}${hint}${ui.btn({ type: "submit", icon: "edit", label: NEW_TASK_WORDS.composerGo })}<div class="wf-chips" aria-label="Start from">${STARTS.map(([icon, words, text]) => html`<a class="wf-chip" href="${go}" data-new-task-words="${text}">${ui.icon(icon, { size: "sm" })}${words}</a>`)}</div></form>`;
 }

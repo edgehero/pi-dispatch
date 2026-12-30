@@ -12,7 +12,7 @@ Cards:
 - WorkNewTask: New task: a sentence, pi's draft, and what happens when you create it.
 - WorkAssistant: the assistant beside the board: what is going on, and an automation from a sentence.
 - WorkSystem: System: is the factory healthy, and what it is doing, for when you want the machinery.
-- WorkFirstRun: taken over by WorkFirstHome (#1721), which draws what its lines open from it. Home before the first task: three steps.
+- WorkFirstRun: taken over by WorkFirstRunCalm (#1762), which draws what its lines open from it. Home before the first task: three steps.
 
 The sample is the December story the roadmap cards draw: the billing launch on 15 Jan, exports across api, web and
 billing. The shell is drawn here (wshell): pulse's bar stays the built console's until #1352 is decided."""
@@ -1299,7 +1299,7 @@ def home_page():
         state_tile(None, "Decisions on a read-only console", "The question, why it is asked and what it unblocks. No choice and no button."),
         state_tile(None, "On a read-only console", "No Retry, Resume, Answer, choices, Start the proxy, Unpin, Write the task, pi suggests&#39; buttons or Not now; every Open stays."),
         state_tile("fix", "Not read", "Valkey did not answer: the greeting, the strip, the badge and Needs you say what they could not read, never 0; Always on says Not known; agent writes could not be verified from this console host&#39;s audit log, which is not a zero."),
-        state_tile(None, "First run", "Until a job has run, Home leads with setting up (WorkFirstHome), its panels under it."),
+        state_tile(None, "First run", "Until a job has run, Home has one line to set it up (WorkFirstRunCalm)."),
         state_tile(None, "No always-on automation", "Always on is not drawn at all."),
         state_tile(None, "Today", "Last 7 days&#39; Today: what was paid by UTC hour, $15.04 of $25.00 on OpenRouter, 60% of the cap. Plan use is not dollars and is not in it.", today_svg()),
         state_tile("ready", "A council settled something", "Councils settled 2 requests in the last 24 hours, with nobody asked: api#118, api#120. One line under Needs you, which leads to Settled there; it is drawn only where a council decides."),
@@ -2115,7 +2115,8 @@ MAP_PAGES = [
     ("Home", "/", [], "Home", "WorkHomeCalm"),
     ("Goals", "/goals", [], "Goals", "WorkGoals"),
     ("Goal", "/goals/:id", [], "Goals &gt; one goal", "WorkGoalPage"),
-    ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetupSteps"),
+    ("Set up pi-dispatch", "/setup", [], "Home, before the first task", "WorkSetupCalm"),
+    ("Set up pi-dispatch", "/setup/talk", [], "Set up &gt; the five questions", "WorkFirstRunCalm"),
     ("Timeline", "/timeline", [], "Home &gt; Timeline", "WorkRunTimelineCalm"),
     ("Tasks", "/tasks", [], "Tasks &gt; Board", "WorkTasksCalm"),
     ("New task", "/tasks/new", [], "Tasks &gt; New task", "WorkNewTaskCalm, WorkGoalTasksCalm"),

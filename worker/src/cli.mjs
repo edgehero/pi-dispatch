@@ -305,6 +305,26 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// top-level verb; an unknown or missing target prints guidance rather than guessing.
 		// Issue #1265: the console's browser setup runs the same flow as its child, spoken in frames on stdin and stdout
 		// (`INT-CONSOLE-SETUP-HOST`, "The GitHub App"). Exactly this argv: every input comes on stdin, never as a flag.
+		// Issue #1762: what is left of a new machine after the one yes of `up --console`, started by the console.
+		if (argv[1] === "ready" && argv.length === 2) {
+			const { runSetupReady } = await import("./setup-ready.mjs");
+			return runSetupReady({ env, out: write });
+		}
+		// Issue #1762: once the setup talk connected a forge, this machine hears of what happens there.
+		if (argv[1] === "listen" && argv.length === 2) {
+			const { runSetupListen } = await import("./setup-listen.mjs");
+			return runSetupListen({ env, out: write, input: process.stdin.isTTY ? null : process.stdin });
+		}
+		// Issue #1762: a first login from Set up: what it stands on, and then that sign-in in frames.
+		if (argv[1] === "login") {
+			const { runSetupLogin } = await import("./setup-login.mjs");
+			return runSetupLogin(argv.slice(2), { env, write });
+		}
+		// Issue #1762: the reads of the setup talk, one JSON request on stdin.
+		if (argv[1] === "look" && argv.length === 2) {
+			const { runSetupLook } = await import("./setup-look.mjs");
+			return runSetupLook({ env });
+		}
 		if (argv[1] === "github" && argv[2] === "--frames" && argv.length === 3) {
 			const { runGithubAppFrames } = await import("./github-app-frames.mjs");
 			return runGithubAppFrames();
