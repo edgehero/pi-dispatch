@@ -10,6 +10,8 @@ from gen_work40 import *
 from signin import in_steps
 
 RELEASE = "https://github.com/edgehero/pi-dispatch/releases/download/v5.9.0/install.sh"
+BSU = "**Built (#1762), by the rules of #1675**, at `/setup`, but for this. The one line in a terminal that installs comes with the second half of #1762. The download says that it is over a gigabyte, not how far it is. It took the place of WorkSetupSteps, whose anchors still open what took their part."
+BFR = "**Built (#1762), by the rules of #1675**, at `/setup/talk`, but for this. The one look is a little shorter, so that it stays within 80 words with the names of a real deployment. What a folder asks more, and the steps for GitLab, Forgejo and Azure DevOps, are questions of their own. Let another machine help opens Add a machine. It took the place of WorkFirstHome. Home itself is WorkHomeCalm from the first task on."
 STA = lambda old, more="": f"**Planned (#1762).** Not built. It takes the place of {old} once it is, on the same address, and that card goes.{more}"
 
 
@@ -152,8 +154,8 @@ GUIDES47 = lambda: {
                         "- **The machine gets ready by itself**: its queue, the network proxy, the worker, and the box that jobs run in. The one yes in the terminal is for these four. The page has one small line for it.\n"
                         "- **When one of them does not start**, that is the only other thing on the page: what to do in a sentence, and Try again.\n"
                         "- **Do it by hand** opens the list, with every step and its button. Once pi-dispatch is set up, this address shows that list.",
-                        panels_of("WorkSetupCalm"), "What WorkSetupSteps has today (#1365, #1721), and the sign-in from the console (#1293). New is that the console starts the four parts by itself after the one yes of `up --console`.",
-                        "The owner on 29 Dec: extremely calm, just a page to add a subscription or more, and then a chat. It had 8 steps in 6 panels, and asked a new person to start a network proxy.\n\n" + BOUND, STA("WorkSetupSteps")),
+                        panels_of("WorkSetupCalm"), "What Set up had before it (#1365, #1721), and the sign-in from the console (#1293). New is that the console starts the four parts by itself after the one yes of `up --console`.",
+                        "The owner on 29 Dec: extremely calm, just a page to add a subscription or more, and then a chat. It had 8 steps in 6 panels, and asked a new person to start a network proxy.\n\n" + BUILT_BOUND, BSU),
     "WorkFirstRunCalm": rd("Set up, the talk: what would you like pi-dispatch to do for you?",
                            "- **One question at a time**, five in all: your name, what pi may do, where the work lives, one look, and a first task. The open one is the title of the page. What you said before stands small above it.\n"
                            "- **Every question can be answered with a button**, and also in your own words. The buttons need no model, so they wait for nothing.\n"
@@ -164,7 +166,7 @@ GUIDES47 = lambda: {
                            "- **Go on later** keeps what was said. Home then has one line to go on with.\n"
                            "- **It never asks** which model does what, which folder, or which limits. It chooses, says what it chose, and Change something opens it.",
                            panels_of("WorkFirstRunCalm"), "The starters, the Assistant's setup questions (`dispatch_ask_choice`, `dispatch_starter_apply`), the GitHub App from the console, and the first finished task (#1365, #1734). New are the name a person is called by, and the talk before a model answers.",
-                           "The owner on 29 Dec: a chat that walks you through the most basic steps, of your name and what kind of jobs you want, and adds the starters and projects for it and connects git. It was a page of five panels that a person had to put in order.\n\n" + BOUND, STA("WorkFirstHome", " Home itself is WorkHomeCalm from the first task on.")),
+                           "The owner on 29 Dec: a chat that walks you through the most basic steps, of your name and what kind of jobs you want, and adds the starters and projects for it and connects git. It was a page of five panels that a person had to put in order.\n\n" + BUILT_BOUND, BFR),
     "WorkHostAddCalm": rd("System > Fleet > Add a machine: what do I run there?",
                           "- **One line to copy**, and that is the page. It has the address of this machine and a code that works once, for an hour.\n"
                           "- **The script** looks if Docker or Podman is there, installs the release that this console runs, gets the settings, and starts pi-dispatch as a service. It asks nothing and needs no root. Read the script first is beside Copy.\n"

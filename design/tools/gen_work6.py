@@ -14,7 +14,7 @@ Cards:
 - WorkSettingsEdit: every setting as a control, a change with its diff, pause windows and scoped limits as rows to add,
   change and delete (ConfigScreen, config.mjs).
 - WorkResidentEdit moved to gen_work13.py on 15 Dec, with the page it edits.
-- WorkSetup: taken over by WorkSetupSteps (#1721) in the same way. Setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
+- WorkSetup: taken over by WorkSetupCalm (#1762) in the same way. Setup as a live checklist with its buttons, model sign-in, a viewer's link and first automations
   (SetupScreen, SetupLogin, setup.mjs)."""
 from gen_work5 import *
 import gen_overview as ov

@@ -14,10 +14,10 @@ import {
 import { BEAT_FRESH_MS, WAIT_BUCKET_WORDS } from "../src/console/panels/common.mjs";
 import { homeFlow, homeRuns, homeWeek, homeYou } from "../src/console/panels/home.mjs";
 import { NEEDS_WORDS_OF_PAGE, needsPanel } from "../src/console/panels/needs.mjs";
-import { FIRST_RUN_CHOICES, FIRST_RUN_WORDS, afterFirstRun, firstRunMoves, firstRunPick, firstRunTalk, firstRunTask, firstRunWay, workUnderWay } from "../src/console/panels/first-run.mjs";
+import { afterFirstRun, workUnderWay } from "../src/console/panels/first-run.mjs";
+import { homeHalf } from "../src/console/panels/setup-talk.mjs";
 import { hoursChart } from "../src/console/panels/timeline-hours.mjs";
 import { FIRST_RUN_SUB } from "../src/console/first-run-words.mjs";
-import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
 import { schedulerRunOf } from "../src/console/kit.mjs";
 import { systemLine, systemQueues } from "../src/console/panels/system.mjs";
 import { waitingLine } from "../src/console/actions.mjs";
@@ -42,7 +42,7 @@ const listed = (snap, opts) => draw((view) => needsPanel({ ...view, page: "parke
 const W = NEEDS_WORDS_OF_PAGE;
 /** Whether a card says that nothing waits, in either role's words. */
 const saysClear = (card) => card.includes(W.emptyTitle) || card.includes(W.emptyViewer) || /all clear/i.test(card);
-const SETUP = [firstRunWay, firstRunTask, firstRunMoves];
+const SETUP = [homeHalf];
 
 // ---- the frame of the rules -------------------------------------------------------------------------------------------
 
@@ -101,7 +101,7 @@ test("the headline counts what needs the person, or says All clear, or on a firs
   // A job to fix and no question: the headline names what is to fix.
   assert.equal(String(overviewHeadline(viewOf({ ...calm, failed: { rows: [{ jobId: "gh-f1", queue: "pi-jobs" }], more: 0 } }))), "Needs you: 1 to fix. 4 jobs running.");
   const fresh = snapshot({ hostBudgets: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, doctor: { hosts: [], more: 0 }, queue: { counts: {}, workers: 0 } });
-  assert.equal(String(overviewHeadline(viewOf(fresh))), FIRST_RUN_SUB, "the WorkFirstHome card's own line (issue #1721)");
+  assert.equal(String(overviewHeadline(viewOf(fresh))), FIRST_RUN_SUB, "the first run's own line (issue #1762)");
 });
 
 test("the headline says All clear never over the day's failures, refusals, a floor or an unread day; the card says of the requests alone that none waits", () => {
@@ -377,61 +377,18 @@ test("hostSkewText: a host's clock against this console's, both ways, only past 
 
 const fresh = (over = {}) => snapshot({ hostBudgets: [], active: [], runs: [], runsDay: { runs: [], floor: false, partial: false }, triggers: { triggers: [] }, queue: { pausedState: false, pausedPartial: false, counts: {}, workers: 0, queues: 1, fleetDegraded: null }, doctor: { hosts: [{ name: "build3", at: NOW - 2 * M, ageMs: 2 * M, counts: { ok: 2, warn: 1, fail: 1 }, checks: [{ id: "egress.proxy", level: "fail", label: "Egress proxy is not on this host (pi-egress-proxy)" }, { id: "provider.key", level: "warn", label: "Provider key not set" }], more: 0 }], more: 0 }, ...over });
 
-test("first run (#1365): its panels stand for Home's, and give way as soon as a run is on record", () => {
+test("first run (#1365, #1762): its one line stands for Home's panels, and give way as soon as a run is on record", () => {
   assert.match(String(hoursChart({ ...viewOf(fresh()), page: "timeline" })), /<h2>What ran, what runs, and what is next<\/h2>/, "the Timeline page is a page of its own, and stands there from the start");
   for (const render of HOME) assert.equal(draw(afterFirstRun(render), fresh()), "", render.name);
-  for (const render of SETUP) assert.notEqual(draw(render, fresh()), "", render.name);
+  for (const render of SETUP) assert.notEqual(draw(render, fresh({ waiting: waitingOf([]), parked: [] })), "", render.name);
   const ran = fresh({ work: CALM.work, runs: [{ jobId: "gh-1", outcome: "completed", endedAt: new Date(NOW - 5 * 86_400_000).toISOString() }] });
   for (const render of SETUP) assert.equal(draw(render, ran), "", render.name);
   for (const render of HOME) assert.notEqual(draw(afterFirstRun(render), ran), "", render.name);
   // The first task shows in the lanes while it runs or waits, before any run is on record.
   const going = fresh({ work: CALM.work, active: [snapshot().active[0]] });
   assert.notEqual(draw(afterFirstRun(homeFlow, workUnderWay), going), "");
-  assert.match(draw(firstRunWay, going), /Your first task is under way/);
+  assert.equal(draw(homeHalf, going), "", "a task under way needs no line that asks for one");
   assert.equal(draw(afterFirstRun(homeFlow, workUnderWay), fresh({ waiting: waitingOf([]), parked: [] })), "");
-});
-
-test("first run: what is left of the first step in doctor's own words, one primary, and Setup where each has its button", () => {
-  const out = draw(firstRunWay, fresh());
-  assert.match(out, /<h2>Three steps to your first finished task<\/h2>/);
-  assert.match(out, /Connect your work/);
-  assert.equal(draw(firstRunPick, fresh()), "", "nothing to choose before a worker could run it");
-  for (const title of ["Start a worker", "Start the egress proxy", "A model"]) assert.ok(out.includes(title), title);
-  assert.ok(!out.includes("GitHub, or another forge"), "a forge no automation needs yet is not what stands in the way");
-  assert.match(out, /<a class="btn btn--primary" href="\/setup">/);
-  assert.equal((out.match(/btn--primary/g) ?? []).length, 1, "one primary");
-  assert.ok(!out.includes("data-action="));
-  assert.ok(!out.includes("redis://") && !out.includes("6379"), "no address");
-});
-
-test("first run: a viewer reads the steps with no button, form or command; a read-only operator is told why", () => {
-  const viewer = draw(firstRunWay, fresh(), { role: "viewer" });
-  for (const absent of ['class="btn', "data-action=", 'class="cmd"', "<a "]) assert.ok(!viewer.includes(absent), absent);
-  assert.ok(viewer.includes(FIRST_RUN_WORDS.watch));
-  for (const render of [firstRunTask, firstRunPick, firstRunTalk]) assert.equal(draw(render, fresh(), { role: "viewer" }), "", render.name);
-  const ro = draw(firstRunWay, fresh(), { readOnly: true });
-  assert.ok(ro.includes(FIRST_RUN_WORDS.readOnly) && !ro.includes("data-action=") && !ro.includes("btn"));
-});
-
-test("first run: each choice is one part of a starter this release ships, and every other part of it is left out", () => {
-  const starters = new Map(builtinStarters().map((s) => [s.name ?? s.doc?.name, s.doc ?? s]));
-  for (const c of FIRST_RUN_CHOICES) {
-    const doc = starters.get(c.starter);
-    assert.ok(doc, `${c.starter} is shipped`);
-    const required = [...doc.parts.filter((p) => !p.optional).map((p) => p.key), ...Object.entries(doc.residents ?? {}).filter(([, r]) => !r.optional).map(([k]) => k)];
-    assert.deepEqual([...c.leaveOut].sort(), required.filter((k) => k !== c.part).sort(), c.starter);
-    const cap = Number(doc.parts.find((p) => p.key === c.part).trigger.run.maxCostUsd);
-    assert.equal(c.usd, cap, `${c.starter}: its cost a run is the starter's own`);
-  }
-});
-
-test("first run: the Assistant is asked where it is on, switched on where a model is there, and told what it needs where none is", () => {
-  const ask = (fleetChat, providerKeys = null, options = {}) => { const v = viewOf(fresh(), options); return String(firstRunTalk({ ...v, data: { ...v.data, fleetChat, setup: { providerKeys } } })); };
-  assert.match(ask({ state: { state: "running" } }), /data-chat-say-field="wfr-say"/);
-  assert.match(ask({ state: { state: "none" } }), /The Assistant needs a model first/);
-  assert.match(ask({ state: { state: "none" } }, { rows: [{ provider: "anthropic", status: "configured", present: true }] }), /data-action="fleet-chat-declare"/);
-  assert.match(ask({ state: { state: "running" } }), /<span>\/dispatch<\/span> <span>setup<\/span>/, "pi's own guided setup, folded");
-  for (const [what, got] of [["not read", ask(null)], ["not known", ask({ state: { state: "unknown" } })], ["a viewer", ask({ state: { state: "running" } }, null, { role: "viewer" })], ["read-only", ask({ state: { state: "running" } }, null, { readOnly: true })]]) assert.equal(got, "", what);
 });
 
 test("subscription waits distinguish the observed reset from the earlier polling instant, including unknown resets", () => {

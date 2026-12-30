@@ -60,6 +60,15 @@ export function makeNewTaskService({ redis, tasks = makeNewTasks({ redis }) }) {
     sameAs: (fields) => guarded(async () => ({ id: await tasks.sameAs(fields) })),
     /** The newest press of Start it on an issue, as it stands now (issue #1724): `{ ask }`, `ask` null for none, or `{ unreadable }`. */
     startOf: (ref) => guarded(async () => ({ ask: await tasks.startOf(ref) })),
+    /** How many asks no machine took yet, of those `of(ask)` names (issue #1762): `{ waiting }`, or `{ unreadable }`. */
+    waiting: (of) => guarded(async () => ({ waiting: (await tasks.rows()).filter((r) => r.ask?.state === "pending" && of(r.ask)).length })),
+    /** End those asks with nothing started: their automation is gone, which is what a machine would say of them. `{ ended }`, or `{ unreadable }`. */
+    callOff: (of) => guarded(async () => {
+      const settledAt = new Date(await tasks.now()).toISOString();
+      let ended = 0;
+      for (const row of await tasks.rows()) if (row.ask?.state === "pending" && of(row.ask) && (await tasks.swap(row, { ...wordless(row.ask), state: "refused", why: "automation-changed", settledAt }))) ended += 1;
+      return { ended };
+    }),
     /** One ask as it stands now, without the person's words: `{ ask }`, null for one that is gone, or `{ unreadable }`. */
     read: (id) => guarded(async () => {
       const ask = await tasks.read(id);
@@ -77,11 +86,12 @@ const repositoriesOf = (project) => (Array.isArray(project?.members) ? project.m
 /** The projects a `readProjects` read found: none where no file is set or there, null where one could not be read. */
 export const projectsRead = (read) => (Array.isArray(read?.projects) ? read.projects : read?.unset === true || read?.missing === true ? [] : null);
 
-/** The triggers file's entries, `{ text, path, entries }`, or `{ unread: true }`. */
+/** The triggers file's entries and its model roles, `{ text, path, entries, modelRoles }`, or `{ unread: true }`. */
 export function readTaskTriggers({ path, fs }) {
   try {
     const text = fs.readFileSync(path, "utf8");
-    return { text, path, entries: parseTriggersDocument(text, path).triggers };
+    const doc = parseTriggersDocument(text, path);
+    return { text, path, entries: doc.triggers, modelRoles: doc.modelRoles ?? {} };
   } catch {
     return { unread: true };
   }

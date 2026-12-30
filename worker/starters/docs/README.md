@@ -6,6 +6,7 @@ For a project whose docs drift a little every day. It keeps them true in small s
 
 - Each night it reads yesterday's commits and fixes what they made wrong in the docs, in one commit on its own branch, or nothing.
 - Once a week it checks links, examples and stale pages, and keeps a report.
+- On a repository instead of a folder, the same each night as a draft pull request (optional).
 - Optionally, on each new pull request, it names the doc pages the change makes wrong.
 
 ## A typical day
@@ -24,6 +25,7 @@ for the allowance rather than moving to a paid key.
 | Part | When it runs | Flow | Model role | Each run at most |
 |---|---|---|---|---|
 | docs-sweep | every night at 04:00 | `docs-sweep` | strong | $1 |
+| docs-nightly | every night at 02:00, on the repository (GitHub, optional) | `docs-nightly` | strong | $1 |
 | docs-impact | a pull request opens (GitHub, optional) | `docs-impact` | cheap | $0.50 |
 | docs-audit | Mondays at 05:00 | `docs-audit` | cheap | $1 |
 

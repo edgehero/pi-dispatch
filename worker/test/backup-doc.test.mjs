@@ -172,6 +172,11 @@ const FIXED_STORES = new Map([
 	[".pi-dispatch-backup-run.json", [["worker/src/backup-record.mjs", 'BACKUP_RUN_FILE = ".pi-dispatch-backup-run.json"']]],
 	[".pi-dispatch-backup-run.plist", [["worker/src/backup-record.mjs", 'BACKUP_RUN_PLIST = ".pi-dispatch-backup-run.plist"']]],
 	[".pi-dispatch-backup-run.log", [["worker/src/backup-record.mjs", 'BACKUP_RUN_LOG = ".pi-dispatch-backup-run.log"']]],
+	// Issue #1762: how the machine got ready after the one yes, and the setup talk with its Undo.
+	["setup-ready.json", [["worker/src/setup-files.mjs", 'SETUP_READY_FILE = "setup-ready.json"']]],
+	["setup-listen.json", [["worker/src/setup-files.mjs", 'SETUP_LISTEN_FILE = "setup-listen.json"']]],
+	["setup-talk.json", [["admin/src/setup-talk.mjs", 'TALK_FILE = "setup-talk.json"']]],
+	["setup-talk-undo.json", [["admin/src/setup-talk.mjs", 'TALK_UNDO_FILE = "setup-talk-undo.json"']]],
 	// Issue #1422: the images this machine may remove once nothing names them.
 	[".pi-dispatch-images.json", [["worker/src/image-record.mjs", 'IMAGE_RECORD_FILE = ".pi-dispatch-images.json"']]],
 	// Issue #1361: a rename or a retirement under way, and the fleet upgrade a console confirmed.

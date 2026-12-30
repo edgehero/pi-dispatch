@@ -9077,7 +9077,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Placeholders**: `{{forge}}`, `{{repo}}`, `{{folder}}`, `{{skillsDir}}`, `{{starter}}`, `{{project}}`, in strings only.
 - **Resolved** (`resolveStarter`): each entry tagged `starter: <name>`; a part or desk left out says why (left out by the
   person, optional and not chosen, no folder, no forge, another forge, a role not mapped, nothing it reads set up); a
-  desk's roles become the models the person mapped, `explorer` falling back to `cheap`.
+  desk's roles become the models the person mapped, `explorer` falling back to `cheap`. AMENDED 2026-12-29 (#1762): `desk:<name>` among what is left out
+  is that desk alone, where a part has its name too, and a label or comment on Azure DevOps gets `run.repository`, since a work item names no repository.
 
 ## INT-STARTER-LEDGER
 
@@ -19278,6 +19279,21 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 
 ## INT-CONSOLE-SETUP-HOST
 
+- **AMENDED 2026-12-29 (#1762): four commands of a new machine, and four files.** Each command is a fixed child of the console under its grant, bound to the deployment as the others are; none takes a
+  command, a host or a key's path, and none prints a credential.
+  - `pi-dispatch setup ready` finishes what the yes was for. `setup-ready.json` (0600) is `{ v: 1, yes: { at, by }, at, pid, engine, parts, saw }`, `parts` one of `queue`, `proxy`, `worker` and `image` each with its `state` (`to-do`, `working`,
+    `ready`, `failed`) and for a failed one its `reason` (`engine`, `queue`, `proxy`, `worker`, `image`, `busy`, `stopped`). `saw` is the last 2,000 characters that a step printed, with every secret of its environment taken out, and empty once all of it is ready.
+    The queue is `ready` only once Valkey let this deployment in with its password, and asks for one: `up` ending well says nothing of that. Without the file it refuses with exit 2.
+  - `pi-dispatch setup listen` stands on the same file. `setup-listen.json` (0600) is `{ v: 1, at, pid, state, repos?, reason? }`, `state` `working`, `ready` or `failed`, `reason` `busy`, `settings`, `receiver` or `worker`.
+    It writes `POLL_WITH_RECEIVER=1` only where `GITHUB_INGEST` is `poll` and the setting is not there. On stdin it may get `{ repos }`, the at most 12 repositories of GitHub that were picked:
+    it writes them as `POLL_REPOS` where that is empty or its own, keeps what it wrote in `repos`, takes its own away for `null`, leaves it as it is where nothing is said, and never changes a person's.
+  - `pi-dispatch setup look` reads one JSON request on stdin and prints one line: the repositories pi may open (at most 100), the newest open issues of one (at most 5, titles of at most 160 characters), whether a folder can be worked
+    in, or the logins here. It follows no redirect and writes nothing, but for `look: "installation"` with `write: true`: a person's confirmed press, which writes `GITHUB_APP_INSTALLATION_ID` under the setup lock where the App of this machine has none and GitHub names exactly one. It answers a refusal by its reason (`SETUP_LOOK_REASONS`).
+  - `pi-dispatch setup login <provider> --frames [--another] [--accept-terms]` puts the connections file, the store and one login in place where they are missing, and is `auth login` from then on.
+  - `setup-talk.json` (0600, version 1) holds the answers (`talkOf`, `admin/src/setup-talk.mjs`): the step, a name for each sign-in name, the picks, own words, the place (the forge, its repositories or folder, and `app`, the slug of the App that was made for it) and what was changed. A field out of its shape is as if it was not said. No key, code or
+    address with one is ever in it. `setup-talk-undo.json` (0600) holds the three files' bytes from before Set it up and the digest of every text that Set it up, and then Undo, writes of each (`ours`), so a change of a person's is told from its own also where either was cut short;
+    `done` says that all of it was written.
+  - The actions `setup-talk-say`, `setup-talk-github`, `setup-talk-apply`, `setup-talk-undo` and `setup-ready-again` are a person's alone (`action-policy.mjs`), and an operator's. `setup-talk-apply` takes the digest of the look and nothing else.
 - **AMENDED 2026-12-26 (#1365): Uninstall, and the service file in the preview.** `setup-worker-uninstall` and `setup-receiver-uninstall` stop, disable and remove the
   one user service this deployment's own render matches; a file that differs is `foreign-service` and stays. The child runs them with `keepStack`, so Valkey's, the
   proxy's and the keeper's own units stay where they are, unlike `pi-dispatch service uninstall` in a terminal. Effects `stop-*` and `remove-worker-unit` or
@@ -26571,6 +26587,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |
 | 2026-12-29 (#1717, two switches for what tells a person) | **NEW `INT-NOTIFY-SWITCH`**: `notify:off`, its two kinds, that no answer runs the script, and that nothing is told later. **`INT-ON-FAILURE-HOOK-CONTRACT`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: neither runs while its switch is off. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `notifySwitch`. `INT-HOOK-RUNS-KEY` UNCHANGED, checked: it holds what ran. No job data, trigger or file version changes. |
 | 2026-12-29 (#1756, signing in again before it ends) | **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: `signInKnown` and `outSince`, a login's browser step outside its lock, and `loginEnds` and `outSince` in the published status. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: NEW event `sign-in` with the cues `ends` and `ended`. |
+| 2026-12-29 (#1762, setting up is a subscription and a talk) | **`INT-CONSOLE-SETUP-HOST` AMENDED**: `setup ready`, `setup listen`, `setup look` and `setup login`, and the files `setup-ready.json`, `setup-listen.json`, `setup-talk.json` and `setup-talk-undo.json`; the queue is ready only where Valkey asks for the password this deployment has, `setup listen` keeps `POLL_REPOS` to what was picked and never changes a person's, and one confirmed `setup look` may write the installation's number. **`INT-STARTER-FORMAT` AMENDED**: `desk:<name>` among what is left out, and `run.repository` on an Azure DevOps label or comment.  No version moves. |
 | 2026-12-28 (#1719, what each round of the fix came to) | **`INT-MAIN-CHECK-STATE` AMENDED**: `fix.rounds`, additive, no new `v`: an older worker keeps the key as it copies the fix, and an older console does not read it. |
 | 2026-12-29 (#1720, the panels of a list's move) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers `p-wlc-board`, `p-wlc-changed` and `p-wlc-rest`, an operator's with the titles of the items they name. No key and no field is new. |
 | 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |

@@ -290,7 +290,7 @@ function inUse(s) {
 }
 
 /**
- * What stands between this deployment and its first job (issue #737; drawn by WorkSetupSteps and WorkFirstHome): `{ applies, ready, total,
+ * What stands between this deployment and its first job (issue #737; drawn by WorkSetupCalm and WorkFirstRunCalm): `{ applies, ready, total,
  * lead, sub, doctor, steps }`, from the snapshot (`createFleetReader`'s), the session asking (its ROLE only: a live
  * panel is drawn once per role, so a name here would be one session's name on every operator's page) and the console's
  * deployment folder (`{ folder }`, its last folder alone).

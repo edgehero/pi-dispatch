@@ -238,6 +238,11 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "notify-on": rule("person", "Whether a person is told of a failure or of what waits is theirs to say, on Settings."),
   "start-other-model": rule("person", "Another model for a waiting task is paid by a key where a plan was to pay; only a person chooses that."),
   "task-tell": rule("person", "What a person gets a message of is for them to say, on its task."),
+  "setup-talk-say": rule("person", "The setup talk asks the person who sets pi-dispatch up, and nobody answers for them."),
+  "setup-talk-github": rule("person", "It makes an App on GitHub and keeps its key on this machine; only a person does it."),
+  "setup-talk-apply": rule("person", "Setting pi-dispatch up decides what pi works on and what it may cost."),
+  "setup-talk-undo": rule("person", "It takes projects, limits and automations away, and cancels what waits in line for them."),
+  "setup-ready-again": rule("person", "It starts services on the console's own machine."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
   // Issue #1674: the goals: what pi's work is measured against, so nothing that does the work sets one or says that it is completed.
   "goal-make": rule("person", "What everything works toward is a person's to say, on Goals."),

@@ -105,6 +105,7 @@ import { parseCouncilSettings, storedCouncil } from "@edgehero/pi-dispatch/counc
 import { COUNCIL_KINDS, councilDrawn } from "../src/council-words.mjs";
 import { parseProjects } from "@edgehero/pi-dispatch/projects";
 import { NEW_TASKS_IN_HAND_MAX, makeNewTasks } from "@edgehero/pi-dispatch/new-task";
+import { automationDigest } from "@edgehero/pi-dispatch/trigger-identity";
 import { makePartsDrafts, partsDraftJobId } from "@edgehero/pi-dispatch/parts-draft";
 import { makePlanDrafts, planDraftJobId } from "@edgehero/pi-dispatch/plan-draft";
 import { TASK_DRAFTS_IN_HAND, makeTaskDrafts, taskDraftJobId } from "@edgehero/pi-dispatch/task-draft";
@@ -127,6 +128,7 @@ import { makeKnowledgeService } from "../src/knowledge-data.mjs";
 import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
 import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
 import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
+import { createSetupTalk } from "../src/setup-talk.mjs";
 import { faults as askFaults, HELD_ELSEWHERE, ROOMS } from "./helpers/ask-rules.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
@@ -500,6 +502,11 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "task-end": "task-end", "follow-up-stop": "follow-up-stop", "follow-up-resume": "follow-up-resume",
     // Issue #1568: a person lets pi ask again what stands settled on a task.
     "settled-drop": "settled-drop",
+    "setup-talk-say": "setup-talk-say",
+    "setup-talk-github": "setup-talk-github",
+    "setup-talk-apply": "setup-talk-apply",
+    "setup-talk-undo": "setup-talk-undo",
+    "setup-ready-again": "setup-ready-again",
     "settled-project-drop": "settled-project-drop",
     // Issue #1745: a rule a person wrote beside a no to a To do, in other words.
     "settled-rule-change": "settled-rule-change",
@@ -612,6 +619,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "run-enqueue": ["folder", "flow", "task"], "standing-answer-add": ["title", "text", "projects", "repo", "folder", "sources", "reviewAfterDays", "runId", "kept", "about"], "knowledge-adopt": ["project", "id", "title", "text", "sources", "reviewAfterDays"], "knowledge-dismiss": ["project", "id"], "knowledge-reconfirm": ["id", "seen", "title", "text", "sources", "reviewAfterDays"], "answer-draft-drop": ["runId", "draftRunId", "digest"],
     "model-role-edit": [...MODEL_ROLE_EDIT_FIELDS], "model-pool-edit": [...MODEL_POOL_EDIT_FIELDS],
     "resident-add": [...RESIDENT_ENTRY_FIELDS], "resident-edit": [...RESIDENT_ENTRY_FIELDS], "resident-delete": [...RESIDENT_ENTRY_FIELDS], "fleet-chat-declare": [...RESIDENT_ENTRY_FIELDS],
+    "setup-talk-say": ["question", "text", "picks", "forge", "repos", "path", "ask", "key", "repo", "usd", "step"], "setup-talk-github": ["org"], "setup-talk-apply": ["digest"], "setup-talk-undo": [], "setup-ready-again": [],
     "starter-apply": [...STARTER_APPLY_FIELDS], "starter-undo": [...STARTER_UNDO_FIELDS], "starter-upgrade": [...STARTER_UPGRADE_FIELDS], "starter-rollback": [...STARTER_ROLLBACK_FIELDS],
     "trigger-environment-edit": ["index", "pageDigest", "name", "flow", "provider", "model", "maxCostUsd", "maxSubscriptionUsd", "models", "fallbackModels", "modelSelection", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools", "backend", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "recover", "keyOrder", "entryKeyOrder"],
     "automation-add": ["trigger", "entry"],
@@ -722,8 +730,9 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1724: a planned task started, a message when a task is done, and an automation put back. Issue #1743: pi asked for the steps of a To do, and its stop.
   // Issue #1745: a site opened in place of a To do, and a rule in other words.
   // Issue #1320: the trial of an agent that is not pi.
-  // Issue #1734: a run started again on another machine, and one on another model.
-  assert.equal(ACTIONS.length, 331 + SETUP_ACTION_NAMES.length);
+  // Issue #1734: a run started again on another machine, and one on another model. Issue #1762: the setup talk's four, and
+  // Try again of a machine that gets ready by itself.
+  assert.equal(ACTIONS.length, 336 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -865,6 +874,11 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["fault-go-on", { plan: {} }, twice("Nothing stops them again by hand. If the fault is still there, the next stopped runs in a row do."), null, "Let jobs go on", "Its jobs go on, the oldest first"],
     ["notify-off", { payload: { kind: "failure" } }, twice("Turn it on again on Settings"), { action: "notify-on", body: { kind: "failure" } }, "Stop telling", "It no longer tells you when a job fails"],
     ["notify-on", { payload: { kind: "needs" } }, twice("Turn it off again on Settings"), { action: "notify-off", body: { kind: "needs" } }, "Tell again", "It tells you again when something needs you"],
+    ["setup-talk-say", {}, twice("Answer it again."), null, "Send", "Kept your answer"],
+    ["setup-talk-github", {}, twice("An App that GitHub made stays there until you delete it on its settings page."), null, "Create on GitHub", "Opened GitHub's form"],
+    ["setup-talk-apply", {}, twice("Undo takes all of it away again."), null, "Set it up", "Set it up"],
+    ["setup-talk-undo", {}, twice("Set it up again from the same answers."), null, "Undo it", "Took it all away again"],
+    ["setup-ready-again", { target: "mini1" }, twice("It only starts what is missing."), null, "Try again", "Trying again on mini1"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
     ["settled-project-drop", { plan: { project: "web", rule: "Look first." } }, twice("Write it again beside an answer to a To do, with the box for every time ticked."), null, "Take it back", "project web has this rule no more"],
     ["settled-rule-change", { plan: { project: "web", id: "rule-0123456789abcdef", was: "Look first." } }, twice("Change it back to the words it had."), { action: "settled-rule-change", body: { project: "web", id: "rule-0123456789abcdef", rule: "Look first." } }, "Change the rule", "a rule of project web has other words now"],
@@ -4810,7 +4824,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "steps-draft", "steps-draft-stop", "folder-task-drop", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo", "egress-answer", "todo-site"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "setup-talk-undo", "change-approve", "change-take-back", "steps-draft", "steps-draft-stop", "folder-task-drop", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo", "egress-answer", "todo-site"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -4955,7 +4969,7 @@ test("issue #1357: a cancel and Start now drop the fleet reader's kept lanes and
     assert.equal(await both(name, body), 200, name);
     assert.deepEqual(seen.splice(0), ["forget", "hub-forget", "tick"], name);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "start-now", "held-change", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "task-start", "start-elsewhere", "start-other-model", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
+  assert.deepEqual(ACTIONS.filter((a) => a.movesTask === true).map((a) => a.name).sort(), ["cancel-active", "cancel-held", "cancel-all-held", "cancel-queued", "setup-talk-undo", "start-now", "held-change", "retry-failed", "remove-failed", "retry-all-failed", "remove-all-failed", "approval-end", "change-approve", "change-take-back", "todo-hold", "todo-release", "answer-withdraw", "task-end", "follow-up-stop", "follow-up-resume", "task-create", "task-start", "start-elsewhere", "start-other-model", "folder-task-create", "folder-task-again", "folder-task-apply", "folder-task-put-back", "folder-task-drop", "automation-delete", "starter-undo", "project-add", "project-edit", "project-delete"].sort(), "every action that cancels, starts, retries or removes a job of a task, takes an answer's out of the line, ends what it waits for, or says whose project it is");
 });
 
 test("issue #1470: a To do's report says the limit of the run it starts, what pi misses and what the item will read; a tick and a hold say who sees them, and a person alone does any of them", async () => {
@@ -15659,6 +15673,95 @@ test("issue #1724: Start it asks once for the run of an issue that is there, for
   assert.deepEqual([tell.confirm.status, tell.preview.paid, tell.preview.atOnce, told], [200, false, true, [item]], tell.confirm.text);
   assert.equal((await c.both("task-tell", { item, on: "off" })).confirm.status, 200);
   assert.deepEqual(told, []);
+});
+
+test("issue #1762: the setup talk through the real pipeline: a person's answers, Set it up at once, its Undo with a Confirm, and an audit without a word they said", async () => {
+  const cancelled = [], w = deleteWorld({ entries: [], line: { 0: [{ jobId: "gh-d4f0", own: true, item: "local:notes#1" }] }, cancelled });
+  // An apply makes its desk's folder beside the deployment's own, which no helper removes.
+  after(() => rmSync(`${dirname(w.paths.triggersPath)}.residents`, { recursive: true, force: true }));
+  const { paths } = w;
+  writeFileSync(paths.triggersPath, '{"version":17,"triggers":[]}\n');
+  const folder = tempDir("setup-talk-http-");
+  mkdirSync(join(folder, ".git"));
+  const talk = createSetupTalk({ paths, hearing: () => ({ ingest: "poll", repos: null, ours: null }), now: () => T0, models: () => ({ held: [], suggested: { strong: ["anthropic/claude-opus-5-5"], cheap: ["anthropic/claude-haiku-4-5"] } }) });
+  const host = { available: () => true, githubAvailable: () => true, view: () => ({ failed: { part: "image", reason: "image" } }), again: () => ({ ok: true }), hear: () => true, look: async ({ look }) => (look === "folder" ? { folder } : { refusal: "not-connected" }), createApp: async () => ({ id: "f".repeat(32), open: { url: "http://127.0.0.1:4100/start/x", expiresAt: T0 + 1 } }) };
+  const setupTalk = { talk, host, hostName: () => "mini1" };
+  // A start waits for a machine, and one of only opening an issue, which names no automation.
+  const asks = [];
+  let down = false;
+  const newTask = { waiting: async (of) => ({ waiting: asks.filter(of).length }), callOff: async (of) => down ? { unreadable: "ETIMEDOUT" } : ({ ended: asks.splice(0, asks.length, ...asks.filter((ask) => !of(ask))).length }) };
+  const a = { ...w.a, setupTalk, newTask, starters: createStarterActions({ paths, now: () => T0 }) };
+  const c = await start({ paths, a });
+  const say = async (body) => { const p = (await c.act("setup-talk-say", body)).json(); assert.equal(p.atOnce, true, p.error); assert.equal(p.paid, false); const got = await c.confirm("setup-talk-say", p.ticket); assert.equal(got.status, 200, got.body); };
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("setup-talk-say", { question: "name", text: "x" }, await c.cookieFor(token))).status, 403);
+  await say({ question: "name", text: "Rumpelstilzchen" });
+  await say({ question: "jobs", picks: ["monday"] });
+  await say({ question: "folder", path: folder });
+  const github = (await c.both("setup-talk-github", {})).confirm.json();
+  assert.equal(github.githubApp.open, "http://127.0.0.1:4100/start/x");
+  assert.equal((await c.both("setup-ready-again", {})).confirm.json().ok, true);
+  const before = readFileSync(paths.triggersPath, "utf8");
+  const { look, digest } = await talk.plan();
+  assert.equal(look.projects.length, 1);
+  const set = (await c.act("setup-talk-apply", { digest })).json();
+  assert.deepEqual([set.atOnce, set.paid], [true, false], set.error);
+  assert.equal((await c.confirm("setup-talk-apply", set.ticket)).status, 200);
+  assert.notEqual(readFileSync(paths.triggersPath, "utf8"), before);
+  const mine = automationDigest(JSON.parse(readFileSync(paths.triggersPath, "utf8")).triggers[0]);
+  asks.push({ member: "github:acme/web", automation: { digest: mine } }, { member: "github:acme/web", automation: null });
+  const undo = (await c.act("setup-talk-undo", {})).json();
+  assert.equal(undo.error, undefined);
+  assert.equal(undo.atOnce, undefined);
+  assert.match(undo.summary.join("\n"), /cancels the task in line/);
+  assert.match(undo.summary.join("\n"), /^One start waits for a machine to take it: called off$/m);
+  assert.match(undo.html, /The start no machine took yet is called off/);
+  assert.equal(asks.length, 2, "a preview ends nothing");
+  const undone = await c.confirm("setup-talk-undo", undo.ticket);
+  assert.equal(undone.status, 200, undone.text);
+  assert.equal(cancelled.length, 1);
+  assert.deepEqual(asks.map((ask) => ask.automation), [null], "its automation is gone, so Set it up again may not start it");
+  assert.equal(readFileSync(paths.triggersPath, "utf8"), before);
+  assert.doesNotMatch(JSON.stringify(c.auditRows?.() ?? seen.audit), /Rumpelstilzchen/);
+  // Again, and the queue does not answer as Undo asks it.
+  assert.equal((await c.both("setup-talk-apply", { digest: (await talk.plan()).digest })).confirm.status, 200);
+  down = true;
+  const unsure = (await c.both("setup-talk-undo", {})).confirm;
+  assert.equal(unsure.status, 200, unsure.text);
+  assert.match(unsure.text, /Wait five minutes before you set it up again/);
+});
+
+test("issue #1762: a start that no machine took yet is called off where its automation is gone, and may be asked for again", live, async (t) => {
+  const { c, tasks, service, automations, asks } = await newTaskConsole(t, { a: { work: { ofItem: async () => ({ none: true }) } } });
+  const item = "github:acme/web#12", body = { item, with: `${automations[0].index}.${automations[0].digest}` };
+  const p = (await c.act("task-start", body)).json();
+  assert.equal((await c.confirm("task-start", p.ticket)).status, 200);
+  const of = (ask) => ask.ref === item;
+  assert.deepEqual(await service.waiting(of), { waiting: 1 });
+  assert.deepEqual(await service.callOff((ask) => !of(ask)), { ended: 0 });
+  const [row] = await tasks.rows();
+  const taken = { ...row.ask, state: "taken", host: "mini1", takenAt: row.ask.at };
+  assert.equal(await tasks.swap(row, taken), true);
+  assert.deepEqual([await service.waiting(of), await service.callOff(of)], [{ waiting: 0 }, { ended: 0 }], "one that a machine is at stays that machine's");
+  const [now_] = await tasks.rows();
+  assert.equal(await tasks.swap(now_, row.ask), true);
+  assert.deepEqual(await service.callOff(of), { ended: 1 });
+  assert.deepEqual((await asks()).map((ask) => [ask.state, ask.why]), [["refused", "automation-changed"]]);
+  assert.deepEqual(await service.waiting(of), { waiting: 0 });
+  assert.equal((await tasks.startOf(item)).state, "refused");
+  assert.equal((await c.act("task-start", body)).json().error, undefined, "a person may press it again");
+});
+
+test("issue #1762: what a run costs is said with the model behind its role, by the project's own list where it has one", live, async (t) => {
+  const triggers = [{ ...TASK_TRIGGERS[0], run: { ...TASK_TRIGGERS[0].run, provider: undefined, model: "role:strong" } }];
+  const { c, paths } = await newTaskConsole(t, { a: { work: { ofItem: async () => ({ none: true }) } } });
+  const said = async (modelRoles) => {
+    writeFileSync(paths.triggersPath, triggersFileText(triggers, { triggers, modelRoles }));
+    const [automation] = taskPlaces({ projects: [{ id: "web", members: ["github:acme/web"] }], triggers: readTaskTriggers({ path: paths.triggersPath, fs: nodeFs }), query: { project: "web" } }).automations;
+    const got = (await c.act("task-start", { item: "github:acme/web#12", with: `${automation.index}.${automation.digest}` })).json();
+    return got.summary?.find((line) => line.startsWith("It runs")) ?? got.error;
+  };
+  assert.match(await said({ default: { strong: "anthropic/claude-opus-5-5" } }), /^It runs with anthropic\/claude-opus-5-5; /);
+  assert.match(await said({ default: { strong: "anthropic/claude-opus-5-5" }, web: { strong: { candidates: ["openai/gpt-5.5", "anthropic/claude-sonnet-5"] } } }), /^It runs with openai\/gpt-5\.5 or anthropic\/claude-sonnet-5; /);
 });
 
 test("issue #1358: only open the issue is free, names no automation and asks for no run", live, async (t) => {

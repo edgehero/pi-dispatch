@@ -134,7 +134,8 @@ function commandKey(line) {
 
 /** What one golden points at, as `{ kind, snippet }` pairs, and the summaries of its fallback folds. */
 function pointersOf(markup) {
-  const { html: page, summaries } = unfolded(markup);
+  // Issue #1762: Do it by hand is the name of Set up's own list, on it and on each link to it: steps with buttons in the browser, so it points at nothing outside it.
+  const { html: page, summaries } = unfolded(markup.replace(/(<(?:a [^>]*href="\/setup\?by=hand"[^>]*|h2)>)Do it by hand(?=<\/(?:a|h2)>)/g, "$1"));
   const found = [];
   for (const block of page.split(BLOCK)) {
     const text = squash(decode(wordsOf(block)));
@@ -221,6 +222,8 @@ test("the scanner finds each kind, keys a sentence inside its block, and lets a 
   assert.deepEqual(kinds(`<details><summary>Or on the host</summary>${box("pi-dispatch doctor")}</details>`), ["command: pi-dispatch doctor"]);
   assert.deepEqual(kinds(`${fold(box("pi-dispatch doctor"))}${box("pi-dispatch doctor")}`), ["command: pi-dispatch doctor"], "one folded, one not");
   // A script, a style and a template are not visible text.
+  assert.deepEqual(kinds(`<p><a class="link" href="/setup?by=hand">Do it by hand</a></p>`), []);
+  assert.deepEqual(kinds(`<p><a class="link" href="/setup">Do it by hand</a></p>`), ["by-hand: Do it by hand"]);
   assert.deepEqual(kinds(`<script>const a = "PI_X=1 by hand";</script><template><p>by hand</p></template>`), []);
   assert.equal(commandKey("pi-dispatch capacity --host build3 --since 7d"), "pi-dispatch capacity --host <arg> --since <arg>");
 });

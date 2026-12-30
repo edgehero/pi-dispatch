@@ -16,10 +16,6 @@ REACH = {
     "WorkHostAdd": {"to": ["WorkHostAddCalm"],
         "behind": {"Fleet": ["Jobs", "Locks", "Machines", "Network", "Venues"]}, "panel": {"Do it by hand": ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks", "p-wha-states"]}},
     # drawn on 28 Dec, after the owner asked whether all pages were checked
-    "WorkSetupSteps": {"to": ["WorkSetupCalm", "WorkFirstRunCalm"], "behind": {"Go on": ["Home"]}, "panel": {"Do it by hand": ["p-wsuc-next", "p-wsuc-todo", "p-wsuc-done", "p-wsuc-look", "p-wsuc-rest", "p-wsuc-xservices", "p-wsuc-xfirst", "p-wsuc-xviewer", "p-wsuc-xall"], "I have an API key instead": ["p-wsuc-model", "p-wsuc-xkey"]}},
-    "WorkFirstHome": {"to": ["WorkFirstRunCalm"], "named": {"Ask": "Send"},
-        "state": {"2. What pi may do": ["Fix issues with a label", "Answer questions with a label", "Triage new issues", "Review pull requests", "What you work on"], "4. One look, before anything is made": ["Turn it on", "The lines it writes"],
-                  "5. A first task": ["What should pi do next?", "Write the task", "Fix a bug", "Add tests", "Update dependencies", "Review a pull request", "Write docs"]}},
     # what came as a part of a page, and has no page of its own
     "WorkPlanCredit": {"to": ["WorkSpendCalm", "WorkLoginsCalm", "WorkAutomationEditCalm"], "named": {"Use the included credit when the plan is full": "A plan's extra credit"}, "behind": {"The credit a plan includes": ["Add a credit", "Change"]}, "panel": {"The credit a plan includes": ["p-wpc-set"]}, "state": {"The included credit, in every state": ["Add it", "Change the amount", "Set the count", "Store another key", "Upgrade mini4"]}},
     "WorkChain": {"to": ["WorkTaskCalm", "WorkAutomationEditCalm"], "named": {"Open on GitHub": "acme/api#131, on GitHub"}, "state": {"The same part, as it goes on": ["Why it came back"], "Its automation was deleted": ["Pick another automation"], "Repairs, when it holds a secret": ["Off", "On", "Shadow"]}},

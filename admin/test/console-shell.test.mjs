@@ -28,6 +28,9 @@ const NO_SCRIPT = `<noscript><div class="banner banner--sm tone-attention" role=
 const ESC = String.fromCharCode(27);
 const HOSTILE = `<img src=x onerror=alert(1)>"'${ESC}`;
 const ROLES = ["viewer", "operator"];
+/** The set-up talk (issue #1762) is one question with no menu, search or crumbs; a test of its own holds its frame. */
+const QUIET = "setup-talk";
+const FRAMED = Object.keys(PAGES).filter((name) => name !== QUIET);
 
 /** Page `name` drawn for `role` over `data` (empty by default: every panel says what it could not read). */
 async function draw(name, { role = "operator", data = {}, readOnly = false, theme = null, sessionName = role === "operator" ? "ops" : "watcher", flash = null, maxStreams = 4, slot = undefined, query = null, restart = undefined } = {}) {
@@ -91,7 +94,7 @@ const NEW_TASK = '<a class="btn btn--primary wf-new" href="/tasks/new" data-new-
 const TABS_LOOKS = Object.freeze([["/", "Home"], ["/goals", "Goals"], ["/tasks", "Tasks"], ["/projects", "Projects"]]);
 test("every page, both roles: the sidebar's eight items in order, aria-current on its section, no More menu, and the phone's tab bar", async () => {
   const paths = [...SIDEBAR.work.map(([id]) => PAGES[sectionOf(id).page].path), PAGES.system.path, ...SIDEBAR.system.map(([id]) => PAGES[sectionOf(id).page].path)];
-  for (const name of Object.keys(PAGES)) {
+  for (const name of FRAMED) {
     for (const role of ROLES) {
       const { html } = await draw(name, { role });
       const side = sideOf(html);
@@ -134,7 +137,7 @@ test("every page, both roles: the sidebar's eight items in order, aria-current o
 
 test("every page, both roles: one h1, one sprite, a skip link to the focusable main, unique ids, and every icon resolves", async () => {
   const symbols = new Set([...String(SPRITE).matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]));
-  for (const name of Object.keys(PAGES)) {
+  for (const name of FRAMED) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const key = `${name}.${role}${readOnly ? ".read-only" : ""}`;
@@ -166,7 +169,7 @@ test("the search: a form in the top line over tasks, projects and runs, after th
   // Settings looks for a setting instead (issue #1717): the same form over its own page, which names the way to this one.
   const settings = want.replace('action="/search"', 'action="/settings"').replace("Search tasks, projects, runs", "Search settings").replace("Search tasks, projects and runs", "Search settings");
   const wanted = (name) => (name === "config" ? settings : want);
-  for (const name of Object.keys(PAGES)) {
+  for (const name of FRAMED) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const { html: page } = await draw(name, { role, readOnly });
@@ -406,8 +409,8 @@ test("the Parked count: Tasks' badge, from the snapshot or the reader's count, d
     assert.equal(left.length, name === "zero-touch" ? 9 : 0, name);
     for (const p of panels) {
       // A title bar's own panel (issue #1357: a task's Open on its forge and Message pi) stands in it, before any banner.
-      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
-      assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p), `${name}: ${p.id} is the page's own`);
+      const tag = SHELL_PANEL_IDS.includes(p.id) && p.id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wfrc-way", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(p.id) ? "div" : "section";
+      assert.equal(page.includes(`<${tag} id="${p.id}" data-panel>${p.html}</${tag}>`), !left.includes(p) && !(name === QUIET && SHELL_PANEL_IDS.includes(p.id)), `${name}: ${p.id} is the page's own`);
     }
   }
   assert.throws(() => shellHtml("nope", {}, null), /no such page/);
@@ -636,7 +639,9 @@ test("the restart banner on every page for every role, under the read-only banne
   for (const none of [null, undefined, {}, { title: RESTART_TITLE, reasons: [] }, "restart"]) assert.equal(restartBannerHtml(none), null, String(none));
   for (const name of Object.keys(PAGES)) {
     for (const role of ROLES) {
-      const { html } = await draw(name, { role, restart: notice });
+      const { html: drawnPage } = await draw(name, { role, restart: notice });
+      // The set-up talk's question is its heading and stands in its panel, so what is said above it comes first.
+      const html = name === QUIET ? drawnPage.replace('<main id="main" class="wlc-c" tabindex="-1">', "$&<h1") : drawnPage;
       // Issue #1293 (PR 4): an operator's banner ends with its restart act (console-host-settings.test.mjs holds it), so
       // the banner is found by its title and sentence.
       const head = banner.slice(0, -"</div></div>".length);
@@ -669,7 +674,7 @@ test("the read-only banner on every page of a read-only console; the done banner
   const banner = `<div class="banner banner--sm tone-attention" role="status"><span class="tile"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span><div><p class="banner__t">${READ_ONLY_TITLE}</p><p class="banner__s">It was started with <code class="wf-mono">PI_CONSOLE_READ_ONLY=1</code>, so every change is refused and no page shows a form. Operators still see reasons, transcripts and the audit log.</p></div></div>`;
   assert.equal(READ_ONLY_TITLE, "This console is read-only");
   const flash = { summary: "Paused everything", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
-  for (const name of Object.keys(PAGES)) {
+  for (const name of FRAMED) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const { html } = await draw(name, { role, readOnly });
@@ -691,7 +696,7 @@ test("the read-only banner on every page of a read-only console; the done banner
 test("the confirm slot for an operator on a console that takes changes, the held note's template on every live page for every role: once, after the content", async () => {
   const slot = String(confirmSlotHtml());
   const tpl = `<template id="held-note">${heldNoteHtml()}</template>`;
-  for (const name of Object.keys(PAGES)) {
+  for (const name of FRAMED) {
     for (const role of ROLES) {
       for (const readOnly of [false, true]) {
         const { status, html } = await draw(name, { role, readOnly });
@@ -710,6 +715,32 @@ test("the confirm slot for an operator on a console that takes changes, the held
       }
     }
     assert.ok(!(await draw(name, { slot: false })).html.includes('id="confirm-slot"'), `${name}: slot false keeps it off`);
+  }
+});
+
+test("the set-up talk's own frame, every role: no menu, no search and no crumbs, and all that a page needs besides (#1762)", async () => {
+  const symbols = new Set([...String(SPRITE).matchAll(/<symbol id="([^"]+)"/g)].map((m) => m[1]));
+  const flash = { summary: "Paused everything", by: "ops", auditSeq: 41, count: 1, undo: "Resume it.", inverse: { action: "fleet-resume", body: {} }, kind: "fleet-pause", at: 0 };
+  for (const role of ROLES) for (const readOnly of [false, true]) {
+    const key = `${role}${readOnly ? ".read-only" : ""}`, { html } = await draw(QUIET, { role, readOnly, flash });
+    assert.equal(count(html, "<h1"), 1, `${key}: one h1`); assert.equal(count(html, '<svg class="sprite"'), 1, `${key}: one sprite`);
+    assert.ok(html.indexOf('<a class="skip" href="#main">Skip to content</a>') < html.indexOf('<main id="main" class="wlc-c" tabindex="-1">'), `${key}: the skip link, then its target`);
+    for (const none of ['class="wf-side"', 'class="wf-top"', 'class="wf-search"', "wf-tabbar"]) assert.ok(!html.includes(none), `${key}: ${none}`);
+    const ids = [...html.matchAll(/\sid="([^"]*)"/g)].map((m) => m[1]);
+    assert.equal(new Set(ids).size, ids.length, `${key}: ids are unique`);
+    for (const m of html.matchAll(/<use href="#([^"]+)"/g)) assert.ok(symbols.has(m[1]), `${key}: #${m[1]} is in the sprite`);
+    assert.equal(count(html, 'id="live-status"'), 1, `${key}: how live it is, for a screen reader`);
+    assert.equal(count(html, String(confirmSlotHtml())), role === "operator" && !readOnly ? 1 : 0, `${key}: the slot`);
+    assert.equal(count(html, `<template id="held-note">${heldNoteHtml()}</template>`), 1, `${key}: the held note`);
+    assert.equal(count(html, String(doneBannerHtml(flash))), 1, `${key}: the done banner, once`);
+    if (role === "operator") assert.equal(html.includes("This console is read-only"), readOnly, `${key}: says that it changes nothing`);
+    // The next question says that an answer was heard, so the answer has no banner of its own.
+    for (const kind of ["setup-talk-say", "setup-talk-apply", "setup-talk-github"]) assert.ok(!(await draw(QUIET, { role, readOnly, flash: { ...flash, kind } })).html.includes("Changed by"), `${key}: ${kind} is not told on top`);
+    // Set it up starts the console again by itself; what a person has to do first is still said, and so is what no service manager can do.
+    const stale = { title: "This console needs a restart", reasons: [{ kind: "settings", keys: ["FORGEJO_URL"], sentence: "FORGEJO_URL has changed." }] };
+    for (const [restart, said] of [[{ ...stale, managed: true }, false], [{ ...stale, managed: false }, true], [{ ...stale, title: "Fix the deployment's .env before restarting the console", managed: true }, true]]) {
+      assert.equal((await draw(QUIET, { role, readOnly, restart })).html.includes("FORGEJO_URL has changed."), said, `${key}: ${restart.title}, ${restart.managed}`);
+    }
   }
 });
 

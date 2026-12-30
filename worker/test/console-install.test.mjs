@@ -55,7 +55,7 @@ test("one answer installs exact pins and hands over with that answer, so nothing
 
 test("the install is exact, scriptless and carries every package the service needs", () => {
 	const args = selfInstallArgs(VERSIONS);
-	for (const want of ["@edgehero/pi-dispatch@5.1.0", "@edgehero/pi-dispatch-admin@5.1.0", "@earendil-works/pi-coding-agent@1.5.0", "--save-exact", "--ignore-scripts"]) assert.ok(args.includes(want), want);
+	for (const want of ["@edgehero/pi-dispatch@5.1.0", "@edgehero/pi-dispatch-receiver@5.1.0", "@edgehero/pi-dispatch-admin@5.1.0", "@earendil-works/pi-coding-agent@1.5.0", "--save-exact", "--ignore-scripts"]) assert.ok(args.includes(want), want);
 	assert.equal(args.some((arg) => /[\^~]|latest/.test(arg)), false);
 });
 

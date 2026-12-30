@@ -1990,7 +1990,7 @@ test("probeOpenshell (#712): the CLI's version and the gateway judged by the wor
 
 // #774: actual durable artifacts, rather than npm exit codes or a workspace symlink, authorize browser bootstrap.
 function plantBrowserArtifacts(dir, { adminVersion = mod.RUNTIME_VERSION, piVersion = PINNED_PI, missingEntry = null } = {}) {
-  for (const [name, version, entry] of [["@edgehero/pi-dispatch", mod.RUNTIME_VERSION, "src/cli.mjs"], ["@edgehero/pi-dispatch-admin", adminVersion, "dist/console.mjs"], ["@earendil-works/pi-coding-agent", piVersion, "dist/bundle/cli.js"]]) {
+  for (const [name, version, entry] of [["@edgehero/pi-dispatch", mod.RUNTIME_VERSION, "src/cli.mjs"], ["@edgehero/pi-dispatch-admin", adminVersion, "dist/console.mjs"], ["@edgehero/pi-dispatch-receiver", mod.RUNTIME_VERSION, "src/start.mjs"], ["@earendil-works/pi-coding-agent", piVersion, "dist/bundle/cli.js"]]) {
     const base = join(dir, "node_modules", ...name.split("/"));
     mkdirSync(join(base, ...entry.split("/").slice(0, -1)), { recursive: true });
     writeFileSync(join(base, "package.json"), JSON.stringify({ name, version, ...(name === "@earendil-works/pi-coding-agent" ? { bin: { pi: entry } } : {}) }));
@@ -2007,7 +2007,7 @@ test("browser wizard installs exact durable worker/admin/pi artifacts, checks th
     runAttachedFn: async (_ctx, opts) => { attached.push(opts); if (opts.argv0 === "npm") plantBrowserArtifacts(dir); else writeFileSync(join(dir, ".env"), ""); return { code: 0 }; },
   });
   await mod.runSetupWizard({}, tuiCtx(ui), ui.notify, deps);
-  assert.deepEqual(attached[0].args, ["install", `@edgehero/pi-dispatch@${mod.RUNTIME_VERSION}`, `@edgehero/pi-dispatch-admin@${mod.RUNTIME_VERSION}`, `@earendil-works/pi-coding-agent@${PINNED_PI}`, "--save-exact", "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"]);
+  assert.deepEqual(attached[0].args, ["install", `@edgehero/pi-dispatch@${mod.RUNTIME_VERSION}`, `@edgehero/pi-dispatch-receiver@${mod.RUNTIME_VERSION}`, `@edgehero/pi-dispatch-admin@${mod.RUNTIME_VERSION}`, `@earendil-works/pi-coding-agent@${PINNED_PI}`, "--save-exact", "--omit=dev", "--omit=optional", "--ignore-scripts", "--no-audit", "--no-fund", "--loglevel=error"]);
   assert.equal(attached[0].cwd, dir);
   assert.equal(attached[0].shell, undefined);
   assert.deepEqual(attached[1].args, [cliPathOf(dir), "up", "--console", "--ask-each", "--no-open"]);

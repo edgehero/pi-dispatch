@@ -82,14 +82,20 @@ export const HOME_WORDS = Object.freeze({
 export const HOME_RUNS_ZOOMS = Object.freeze(["1h", "3h", "24h"]);
 export const HOME_RUNS_ZOOM = "3h";
 
+/** `words` to who is signed in, by what they said to be called in the setup talk (issue #1762), else by the name they sign in with. */
+export function calledTo(words, session, names = null) {
+  const own = typeof session?.name === "string" && session.name !== "" ? session.name : null, name = own !== null && Object.hasOwn(names ?? {}, own) ? names[own] : own;
+  return name === null ? words : `${words}, ${name}`;
+}
+
 /**
  * Home's greeting (the card's heading): the part of the day by the console's clock, which is UTC on every page (a page
  * is drawn on the server, which knows no reader's zone), and the signed-in name where the session has one.
  */
-export function homeGreeting(session, now) {
+export function homeGreeting(session, now, names = null) {
   const hour = Number.isFinite(now) ? new Date(now).getUTCHours() : null;
   const part = hour === null ? "Hello" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-  return typeof session?.name === "string" && session.name !== "" ? `${part}, ${session.name}` : part;
+  return calledTo(part, session, names);
 }
 
 /** A panel that draws from the snapshot: where it was not read, its frame says so (never a 0). */

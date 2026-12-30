@@ -128,8 +128,8 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1720: the Timeline and the Lists of all projects, one item and one update of a roadmap, and a project's own view, drawn calm.
   // They took the cards of #1363 and #1328.
   WorkTimelineCalm: 1720, WorkListsCalm: 1720, WorkRoadmapItemCalm: 1720, WorkRoadmapRunCalm: 1720, WorkViewsCalm: 1720,
-  // Issue #1721: Set up, Home before the first task and Home > Timeline, drawn calm; they took the cards of #1365 and #1356.
-  WorkSetupSteps: 1721, WorkFirstHome: 1721, WorkRunTimelineCalm: 1721,
+  // Issue #1721: Home > Timeline, drawn calm. Issue #1762: Set up as one question and a talk, which took the cards of #1721.
+  WorkRunTimelineCalm: 1721, WorkSetupCalm: 1762, WorkFirstRunCalm: 1762,
   TimelineAndWaitlists: 3,
   DataTable: 4,
 });

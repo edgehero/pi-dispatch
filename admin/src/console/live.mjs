@@ -139,7 +139,7 @@ import { WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
  * rendered again (cheap), so a new view of the
  * same page and query is drawn at once from it.
  */
-export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, fault: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-main": 5000, "project-views": 5000 }), transcriptPagesPerTick: 4 });
+export const LIVE_DEFAULTS = Object.freeze({ intervalMs: 1000, pingMs: 15_000, maxBufferBytes: 2 * 1024 * 1024, pageMinMs: Object.freeze({ "host-retire": 5000, "host-add": 2000, upgrade: 2000, setup: 2000, "setup-talk": 2000, sandboxes: 5000, runs: 5000, run: 2000, tasks: 2000, task: 2000, "task-new": 2000, parked: 5000, fault: 5000, resident: 2000, "resident-messages": 2000, "resident-history": 2000, "project-skills": 3000, council: 2000, projects: 5000, "project-home": 5000, "project-main": 5000, "project-views": 5000 }), transcriptPagesPerTick: 4 });
 
 const digestOf = (text) => createHash("sha256").update(text).digest("hex");
 
@@ -763,7 +763,7 @@ export function makeLiveHub({
       // `degraded`: what it was last drawn from a failed load, while it holds nothing (see the header).
       // `dquery`/`dkey`: the part of the query the page's data depends on and its canonical text (`dataQueryOf`,
       // `dataKeyOf`), which the load is shared by; `qkey` keys the view.
-      const refresh = ["sandboxes", "setup"].includes(page) && typeof lastEventId !== "string";
+      const refresh = ["sandboxes", "setup", "setup-talk"].includes(page) && typeof lastEventId !== "string";
       const sub = { kind: "page", res, sessionId, session: { name: String(session?.name ?? ""), role: String(session?.role ?? "") }, page, query, qkey: String(queryKeyOf(page, query)), dquery: dataQueryOf(page, query), dkey: String(dataKeyOf(page, query)), needsFull: true, holds: refresh || typeof lastEventId === "string", refresh, said: null, degraded: null, cursor: page === "run" && typeof lastEventId === "string" && TRANSCRIPT_ID_RE.test(lastEventId) ? lastEventId : null, format: "html", jobId: null, transcriptDone: false, recordWord: null };
       subs.add(sub);
       startTimer();

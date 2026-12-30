@@ -1,4 +1,5 @@
 import { WEEK_PHOTO_LARGE, WEEK_PHOTO_MAX_BYTES } from "../progress-view.mjs";
+import { PICKED } from "./panels/setup-talk.mjs";
 import { MAX_MODEL_WEIGHT } from "@edgehero/pi-dispatch/model-ref";
 import { TODO_PHOTO_MAX_BYTES, TODO_PHOTO_MAX_SIDE, TODO_PHOTO_REFUSALS } from "@edgehero/pi-dispatch/todo-photo";
 import { TIMELINE_ZOOMS } from "./timeline.mjs";
@@ -362,8 +363,8 @@ export const CONSOLE_SCRIPT = `"use strict";
     return typeof setTimeout === "function" ? setTimeout(fn, ms) : null;
   }
   // The person this page was drawn for (see the header): the sidebar's .wf-me (the person menu's summary),
-  // "<name>.<role>", or null on a page that does not say (the sign-in pages), which then sends none.
-  var whoEl = typeof document.querySelector === "function" ? document.querySelector(".wf-me") : null;
+  // or a page without a menu's own mark (issue #1762), "<name>.<role>", or null on a page that does not say (the sign-in pages), which then sends none.
+  var whoEl = typeof document.querySelector === "function" ? (document.querySelector(".wf-me") || document.querySelector("[data-whose]")) : null;
   var pageName = whoEl && typeof whoEl.getAttribute === "function" ? whoEl.getAttribute("data-name") : null;
   var pageRole = whoEl && typeof whoEl.getAttribute === "function" ? whoEl.getAttribute("data-role") : null;
   var pagePerson = typeof pageName === "string" && typeof pageRole === "string" ? pageName + "." + pageRole : null;
@@ -1233,7 +1234,10 @@ export const CONSOLE_SCRIPT = `"use strict";
     // Issue #1264: an MCP server's sign-in is the same session under its own operation, so a name both share is not mixed up.
     var op = box.getAttribute("data-login-op") || "auth-login";
     var mcp = op === "mcp-login";
-    if (!live || !host || !connection) return;
+    // Issue #1762: on Set up the same box signs a first login in, by the console's own child on its machine: it needs no worker, so it has no
+    // session of a host's, and the login's id is that child's to give. \`provider\` is what the person chose there.
+    var provider = box.getAttribute("data-setup-login");
+    if (!live || !host || !(connection || provider)) return;
     // Issue #1756: on the sign-in page the question, the end and the button that starts it each have their own step.
     var askAt = box.querySelector("[data-host-login-ask]") || live;
     var endAt = box.querySelector("[data-host-login-end]") || live;
@@ -1301,7 +1305,7 @@ export const CONSOLE_SCRIPT = `"use strict";
           send.disabled = true;
           refusal = "";
           follow = true;
-          post("/api/host/login/answer", { host: host, session: id, ask: ask.n, text: text }, true).then(function (r) {
+          (provider ? post("/api/setup/login/answer", { id: id, text: text }, true) : post("/api/host/login/answer", { host: host, session: id, ask: ask.n, text: text }, true)).then(function (r) {
             text = null;
             shown = "";
             if (!r.ok) refusal = errorOf(r);
@@ -1315,7 +1319,7 @@ export const CONSOLE_SCRIPT = `"use strict";
       if (state.state === "running") {
         var stop = el("button", "Cancel the sign-in", "btn btn--sm btn--ghost");
         stop.setAttribute("type", "button");
-        stop.addEventListener("click", function () { stop.disabled = true; post("/api/host/login/cancel", { host: host, session: id }, true).then(function (r) { if (!r.ok) endAt.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
+        stop.addEventListener("click", function () { stop.disabled = true; (provider ? post("/api/setup/login/cancel", { id: id }, true) : post("/api/host/login/cancel", { host: host, session: id }, true)).then(function (r) { if (!r.ok) endAt.appendChild(el("p", errorOf(r))); shown = ""; poll(); }); });
         endAt.appendChild(stop);
       }
       // A sign-in page to open comes before the address to paste after it, but for an answer to give again; with neither, the box itself, so what it says is read.
@@ -1338,13 +1342,39 @@ export const CONSOLE_SCRIPT = `"use strict";
     function poll() {
       if (timer !== null) { clearTimeout(timer); timer = null; }
       if (id === null || typeof fetch !== "function") return;
-      fetch("/api/host/login?host=" + encodeURIComponent(host) + "&session=" + encodeURIComponent(id), { credentials: "same-origin" }).then(function (res) {
+      fetch("/api/" + (provider ? "setup/login?id=" + encodeURIComponent(id) : "host/login?host=" + encodeURIComponent(host) + "&session=" + encodeURIComponent(id)), { credentials: "same-origin" }).then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (json) { return { ok: res.ok, status: res.status, body: json }; });
       }).then(function (r) {
         if (!r.ok) { if (r.status === 503) timer = setTimeout(poll, 4000); else lost(errorOf(r)); return; }
+        if (provider && setupLoginOver(r.body)) return;
         show(r.body);
         if (r.body.state === "running") timer = setTimeout(poll, 2000);
       }).catch(function () { timer = setTimeout(poll, 4000); });
+    }
+    // A child's frames end with how it ended, where a host's session says that beside them. Signed in, the page is read again: the login stands on it.
+    function setupLoginOver(state) {
+      state.outcome = (state.frames || []).filter(function (frame) { return ["done", "failed"].indexOf(frame.t) !== -1; })[0] || null;
+      if (!state.outcome || state.outcome.t !== "done") return false;
+      location.assign("/setup");
+      return true;
+    }
+    if (provider) {
+      var starter = box.querySelector("[data-host-login-start] button"), terms = box.querySelector("[data-setup-login-terms]");
+      if (starter) starter.addEventListener("click", function () {
+        starter.disabled = true;
+        follow = true;
+        say("The sign-in is starting on " + host + ".");
+        post("/api/setup/login", { provider: provider, another: box.getAttribute("data-another") !== null, terms: Boolean(terms && terms.checked) }, true).then(function (r) {
+          starter.disabled = false;
+          if (!r.ok) { say(errorOf(r)); return; }
+          id = r.body.id; shown = ""; refusal = ""; poll();
+        }, function () { starter.disabled = false; say("The console could not be reached, so nothing was started."); });
+      });
+      // After a reload: this person's own, where it still runs.
+      if (typeof fetch === "function") fetch("/api/setup/login?provider=" + encodeURIComponent(provider), { credentials: "same-origin" }).then(function (res) { return res.ok ? res.json() : null; }).then(function (b) {
+        if (id === null && b && typeof b.id === "string" && b.state === "running") { id = b.id; poll(); }
+      }).catch(function () { /* nothing to pick up */ });
+      return;
     }
     hostLoginBoxes[op + "/" + host + "/" + connection] = function (session) { id = session; shown = ""; refusal = ""; follow = true; say("The sign-in is starting on " + host + "."); poll(); };
     // After a reload: this person's own session of the connection, where the console still keeps one running.
@@ -1495,20 +1525,45 @@ ${FIT_JS}
     slotDisable("[data-cancel]", false);
     return true;
   }
+  // What was sent is what stands now, and the page is not read again for it: its fields are no change left to apply, or the next press would
+  // ask whether to drop them (issue #1762).
+  function standsAsSent(form) {
+    var fields = form && form.elements ? form.elements : [];
+    for (var i = 0; i < fields.length; i++) {
+      if (fields[i].type === "checkbox" || fields[i].type === "radio") fields[i].defaultChecked = fields[i].checked;
+      else if (typeof fields[i].defaultValue === "string") fields[i].defaultValue = fields[i].value;
+    }
+  }
   // Issue #1265: Create on GitHub's answer carries the address of GitHub's form, served by the setup on the host, for this
   // person alone: a link in the slot that opens it in a new tab (the person's click, so no popup is blocked), with no
   // referrer and no opener. Never a navigation of this page, never stored, and only an address of the setup's own shape
   // (its pattern spells the scheme's slashes as a class: it is a shape to hold an address to, never an address asked).
-  function showGithubAppForm(app) {
-    if (setupPrivateEnded || signingOut || !app || typeof app.open !== "string" || !(new RegExp("^http:[/][/](?:127[.]0[.]0[.]1|[0-9]{1,3}(?:[.][0-9]{1,3}){3}):[0-9]{1,5}/start/[A-Za-z0-9_-]{43}$")).test(app.open)) return false;
-    slotSays("The setup runs on the host and waits for GitHub. Open GitHub's form, create the App there, then come back to this page: the next step shows here.");
-    var message = inSlot("[data-slot-message]");
-    if (!message || typeof document.createElement !== "function") return false;
+  function githubFormLink(app) {
+    if (setupPrivateEnded || signingOut || !app || typeof app.open !== "string" || !(new RegExp("^http:[/][/](?:127[.]0[.]0[.]1|[0-9]{1,3}(?:[.][0-9]{1,3}){3}):[0-9]{1,5}/start/[A-Za-z0-9_-]{43}$")).test(app.open)) return null;
     var p = document.createElement("p");
     p.setAttribute("data-github-app-open", "");
     var a = document.createElement("a");
     a.className = "btn btn--primary btn--sm"; a.setAttribute("href", app.open); a.setAttribute("target", "_blank"); a.setAttribute("rel", "noopener noreferrer"); a.textContent = "Open GitHub's form";
     p.appendChild(a);
+    return p;
+  }
+  // Issue #1762: in the setup talk the button itself becomes that link, in its place, and nothing opens under it.
+  function githubFormInPlace(form, app) {
+    var link = form && typeof form.after === "function" ? githubFormLink(app) : null;
+    if (link === null) return false;
+    var last = form.parentNode ? form.parentNode.querySelector("[data-github-app-open]") : null;
+    if (last) last.remove();
+    form.hidden = true;
+    form.after(link);
+    if (typeof link.firstChild.focus === "function") link.firstChild.focus();
+    return true;
+  }
+  function showGithubAppForm(app) {
+    var p = githubFormLink(app);
+    if (p === null) return false;
+    slotSays("The setup runs on the host and waits for GitHub. Open GitHub's form, create the App there, then come back to this page: the next step shows here.");
+    var message = inSlot("[data-slot-message]");
+    if (!message) return false;
     message.after(p);
     slotDisable("[data-cancel]", false);
     return true;
@@ -2125,8 +2180,15 @@ ${FIT_JS}
           if (!showGithubAppForm(b.githubApp)) slotSays("The setup started on the host, but the address of GitHub's form could not be shown here safely. Stop the setup on this page and start it again.");
           return;
         }
+        if (slotAction === "setup-talk-github" && b.githubApp) {
+          var asked = slotForm;
+          closeSlot();
+          if (!githubFormInPlace(asked, b.githubApp)) location.reload();
+          return;
+        }
         // Issue #1293 (PR 5): a generated webhook secret its host could not set at the forge, shown once, never reloaded away.
         if ((slotAction === "host-webhook-secret" || slotAction === "host-forge-connect") && b.secretShown) {
+          standsAsSent(slotForm);
           if (!showSecretOnce(b.secretShown, null)) slotSays("The secret was written on its host, but it could not be shown here safely. Generate another through Replace; it was not kept.");
           return;
         }
@@ -2254,6 +2316,14 @@ ${FIT_JS}
     drawn = drawn || options[0] || null;
     return drawn !== null && list.value !== (drawn.hasAttribute("value") ? drawn.getAttribute("value") : drawn.textContent);
   }
+  // Issue #1762: the setup talk is one question at a time, each a panel of its own. While one is being answered the next one waits with it, said
+  // once, on the panel in use: another browser that went on would otherwise put a second question under the first.
+  function waitsForAsked(el) {
+    if (live !== "setup-talk" || el.id.indexOf("p-wfrc-") !== 0) return false;
+    var all = document.querySelectorAll("[data-panel]");
+    for (var i = 0; i < all.length; i++) if (all[i] !== el && all[i].id.indexOf("p-wfrc-") === 0 && inUse(all[i])) return true;
+    return false;
+  }
   // The newest update waits, and the panel says so once, with the server's own note.
   function hold(el, markup) {
     pending[el.id] = markup;
@@ -2270,6 +2340,9 @@ ${FIT_JS}
   function swapPanel(el, markup) {
     delete pending[el.id];
     delete heldNoted[el.id];
+    // Issue #1762: a sign-in on Set up is followed by the script alone, from its button to its end. The server's copy says no more than the
+    // page did when it opened, and in its place the steps would lose their button, the code half typed and what the provider said.
+    if (typeof el.querySelector === "function" && el.querySelector("[data-setup-login]")) return;
     slotOut(el);
     var keep = focusIn(el);
     var places = placesIn(el);
@@ -2497,7 +2570,7 @@ ${FIT_JS}
       // release the browser never sends (a context menu takes it) then holds no other.
       if (pressed && el && typeof el.contains === "function" && el.contains(pressed)) continue;
       if (!el || !el.hasAttribute("data-panel")) delete pending[id];
-      else if (!inUse(el)) swapPanel(el, pending[id]);
+      else if (!inUse(el) && !waitsForAsked(el)) swapPanel(el, pending[id]);
     }
   }
   // Focus leaving a field ends that hold once focus has landed (a tick later: during focusout it has not yet moved). On
@@ -2544,6 +2617,7 @@ ${FIT_JS}
     }
     // Closing the preview may have shown it already (closeSlot releases what it held).
     if (typeof pending[panel.id] === "string" && !inUse(panel)) swapPanel(panel, pending[panel.id]);
+    later(release, 0);
   });
   // Shares describe the draft in these fields, not the plan currently in force. Keep them together while editing.
   document.addEventListener("input", function (event) {
@@ -2603,6 +2677,14 @@ ${FIT_JS}
     // Issue #1293 (PR 5): a host secret's Add or Replace is its own action; changing it drops what was typed.
     var secretForm = control && typeof control.closest === "function" ? control.closest("form[data-secret-form]") : null;
     if (secretForm && (control.hasAttribute("data-secret-mode") || control.name === "key")) syncSecretForm(secretForm, true);
+  });
+  // Issue #1762: the button of the setup talk's picks says how many it takes along.
+  document.addEventListener("change", function (ev) {
+    var form = ev && ev.target && ev.target.type === "checkbox" ? ev.target.form : null;
+    var button = form && typeof form.querySelector === "function" ? form.querySelector("[data-counts-picks]") : null;
+    if (!button) return;
+    var on = Array.prototype.filter.call(form.querySelectorAll('input[data-in-list="picks"]'), function (box) { return box.checked; }).length;
+    button.textContent = on === 0 ? "Pick one" : ${JSON.stringify(PICKED)}[on] || "These";
   });
   function syncSecretForm(form, discardInput) {
     if (!form || typeof form.querySelector !== "function") return;
@@ -4601,12 +4683,6 @@ ${FIT_JS}
       says.textContent = words === "" ? says.getAttribute("data-set-drawn") : words;
     }
   }
-  // Home's hint names the label of the project the pill names, and is not there for one no label starts.
-  function homeHint() {
-    if (typeof document.querySelector !== "function") return;
-    var of = document.querySelector('form[data-new-task-from] select[name="project"]');
-    if (of) for (var hint of document.querySelectorAll("[data-nt-of]")) hint.hidden = hint.getAttribute("data-nt-of") !== of.value;
-  }
   // ---- pi's draft in the form ----
   var newTaskWords = newTaskForm ? newTaskForm.querySelector("[data-nt-words]") : null;
   var newTaskDraftId = newTaskForm ? newTaskForm.getAttribute("data-nt-draft") : null;
@@ -4771,7 +4847,7 @@ ${FIT_JS}
   document.addEventListener("change", function (ev) {
     var list = ev && ev.target && typeof ev.target.getAttribute === "function" ? ev.target : null;
     var go = list ? list.getAttribute("data-new-task-go") : null;
-    if (go === null) { homeHint(); return; }
+    if (go === null) return;
     if (list.value === "") return;
     var now = new URLSearchParams(location.search);
     // One at work stays named whatever is picked, with its Stop: it is paid for. One that is open is for its own repository.
@@ -5113,7 +5189,6 @@ ${FIT_JS}
     location.assign(link.getAttribute("href"));
   });
   newTaskEnded();
-  homeHint();
 
   // ---- a kept page's buttons (issue #1192, the WorkKeptPageCalm card) ----
   // A page in the console's sealed frame can only post a message: it has no origin of its own ("null"), so the frame
@@ -6019,6 +6094,7 @@ ${FIT_JS}
       // Waits without the held note: inserting it would move the very thing being pressed.
       if (pressed && typeof el.contains === "function" && el.contains(pressed)) pending[el.id] = msg.html;
       else if (inUse(el)) hold(el, msg.html);
+      else if (waitsForAsked(el)) pending[el.id] = msg.html;
       else swapPanel(el, msg.html);
     });
     es.addEventListener("stale", function (ev) {

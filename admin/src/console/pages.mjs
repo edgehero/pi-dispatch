@@ -14,7 +14,9 @@ import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { basename } from "node:path";
 import { repoOfTarget } from "../costs.mjs";
 import { SETUP_PANELS } from "./panels/setup.mjs";
-import { FIRST_RUN_WORDS, afterFirstRun, needsWaiting, firstRunMoves, firstRunPick, firstRunTalk, firstRunTask, firstRunWay, isFirstRun, workUnderWay } from "./panels/first-run.mjs";
+import { FIRST_RUN_WORDS, afterFirstRun, isFirstRun, needsWaiting, workUnderWay } from "./panels/first-run.mjs";
+import { SETUP_ASK_PANELS, SETUP_LOGIN_CHOICES, SETUP_TALK_PANELS, homeHalf, homeWon, setupIsQuiet, talkStep } from "./panels/setup-talk.mjs";
+import { readSetupTalk } from "./setup-talk-read.mjs";
 import { setupFacts } from "../setup-view.mjs";
 import { TRIGGER_RECIPES } from "../trigger-recipes.mjs";
 import { subscriptionAuthForAgent } from "../subscription-auth-view.mjs";
@@ -161,7 +163,7 @@ import { RUN_FILTER_FIELDS, parseRunFilter, localEventFilterValue } from "../run
 import { html, page } from "./html.mjs";
 import { PAGE_DEADLINE_MS, PageDeadlinePassed, pageDeadline } from "./page-deadline.mjs";
 import { btn, icon } from "./kit.mjs";
-import { HEADLINE_ID, NAV_PANEL_IDS, crumbsInner, navPanels, shellHtml } from "./shell.mjs";
+import { HEADLINE_ID, NAV_PANEL_IDS, crumbsInner, navPanels, quietHtml, shellHtml } from "./shell.mjs";
 import { marksOf, overviewHeadline, needsCountOf, needsForAgent, needsOf, needsReadFailed, sideOf } from "./panels/overview.mjs";
 import { TIMELINE_ROWS } from "./timeline.mjs";
 import { HOURS_ZOOMS } from "./hours.mjs";
@@ -271,7 +273,7 @@ import { outcomeShort, runLimits, runLoadedPart, runMoney, runRelated, runTermin
 import { runAsked, runAsksNow, runDidShort, runFound, runLiveRest, runLook, runMade, runNow, runOut, runRest, runTook, runUse } from "./panels/run-calm.mjs";
 import { changedAutomation } from "../automation-changed.mjs";
 import { AWAY_LINES, failedSince, LOOK_PAGES, lastHereIn } from "../last-here.mjs";
-import { HOME_RUNS_ZOOMS, homeFlow, homeGoals, homeGreeting, homeHeadline, homePins, homeRuns, homeSuggest, homeWeek, homeYou } from "./panels/home.mjs";
+import { HOME_RUNS_ZOOMS, homeFlow, homeGoals, calledTo, homeGreeting, homeHeadline, homePins, homeRuns, homeSuggest, homeWeek, homeYou } from "./panels/home.mjs";
 import { SEARCH_MAX, SEARCH_PATH, allCards, searchWords, taskMatcher } from "./search.mjs";
 import { itemParts } from "./panels/tasks.mjs";
 import { boardGoals, calmBoard, calmTools, needOfOpen, taskBeside, taskViews } from "./panels/tasks-calm.mjs";
@@ -311,6 +313,8 @@ import { NEED_GROUPS, needsYouImageRuns, needsYouRequestIds, recordAnswered } fr
  */
 export const PAGES = Object.freeze({
   setup: Object.freeze({ path: PAGE_PATHS["setup"], auth: "viewer", live: true, title: "Set up pi-dispatch", crumb: "Set up", nav: null, icon: "home", section: "home" }),
+  // Issue #1762: the talk after it, a question at a time.
+  "setup-talk": Object.freeze({ path: PAGE_PATHS["setup-talk"], auth: "viewer", live: true, title: "Set up pi-dispatch", crumb: "Set up", nav: null, icon: "home", section: "home" }),
   models: Object.freeze({ path: PAGE_PATHS["models"], auth: "viewer", live: false, title: "Models", nav: null, icon: "spend", section: "spend" }),
   "models-edit": Object.freeze({ path: PAGE_PATHS["models-edit"], auth: "viewer", live: false, title: "Change models", nav: null, icon: "spend", section: "spend" }),
   "models-all": Object.freeze({ path: PAGE_PATHS["models-all"], auth: "viewer", live: false, title: "Models in full", nav: null, icon: "spend", section: "spend" }),
@@ -500,7 +504,9 @@ function tabRowOf(name, view) {
 
 /** Each screen's panels, in page order: `[id, renderer]`. An id is `p-<panel>`, unique within its screen. */
 const PAGE_PANELS = Object.freeze({
-  setup: SETUP_PANELS,
+  // Issue #1762: its one question while nothing stands, and the list by hand; the others stand empty, so the stream turns the one into the other.
+  setup: [...SETUP_ASK_PANELS, ...SETUP_PANELS],
+  "setup-talk": SETUP_TALK_PANELS,
   models: POOLS_PANELS,
   "models-all": MODELS_PANELS,
   "model-pool": POOL_PANELS,
@@ -570,8 +576,8 @@ const PAGE_PANELS = Object.freeze({
   // swapping panels; on a phone, where the layout is one column, Needs you comes first once the checklist is gone.
   // Issue #1168: every resident under the four numbers, one chip each, where the triggers file declares any.
   // Issue #1356: Home (the WorkHomeCalm card), the first run's checklist first while it stands.
-  // Issue #1365: before the first task it is the WorkFirstHome card, in the same slots, and the live stream turns the one into the other.
-  overview: [["p-wfrc-way", firstRunWay], ["p-wfrc-pick", firstRunPick], ["p-wfrc-moves", firstRunMoves], ["p-wfrc-task", firstRunTask], ["p-wfrc-talk", firstRunTalk], ["p-whc-next", afterFirstRun(homeLine)], ["p-whc-you", afterFirstRun(homeYou, (view) => workUnderWay(view) || needsWaiting(view))], ["p-whc-goals", afterFirstRun(homeGoals)], ["p-whc-work", afterFirstRun(homeFlow, workUnderWay)], ["p-whc-today", afterFirstRun(homeRuns)], ["p-whc-pins", afterFirstRun(homePins)], ["p-whc-tips", afterFirstRun(homeSuggest)], ["p-whc-week", afterFirstRun(homeWeek)], ["p-wvwc-may", afterFirstRun(homeLooks)]],
+  // Issue #1762: before the first task it has the one line to go on with, and the first that ended is said once.
+  overview: [["p-wfrc-half", homeHalf], ["p-wfrc-won", homeWon], ["p-whc-next", afterFirstRun(homeLine)], ["p-whc-you", afterFirstRun(homeYou, (view) => workUnderWay(view) || needsWaiting(view))], ["p-whc-goals", afterFirstRun(homeGoals)], ["p-whc-work", afterFirstRun(homeFlow, workUnderWay)], ["p-whc-today", afterFirstRun(homeRuns)], ["p-whc-pins", afterFirstRun(homePins)], ["p-whc-tips", afterFirstRun(homeSuggest)], ["p-whc-week", afterFirstRun(homeWeek)], ["p-wvwc-may", afterFirstRun(homeLooks)]],
   timeline: HOURS_PANELS,
   system: [["p-wsc-now", systemNow], ["p-wsc-look", systemLook], ["p-wsc-line", systemLine], ["p-wsc-limits", systemLimits], ["p-wsc-machines", systemMachines], ["p-wsc-next", systemNext], ["p-wsc-rest", systemRest], ["p-wsc-health", systemHealth], ["p-wsc-queues", systemQueues], ["p-wsc-all", systemAll], ["p-wsc-head", systemHead]],
   // Issue #1360: the WorkRunsCalm card.
@@ -685,8 +691,10 @@ const PAGE_HEADLINES = Object.freeze({ resident: residentHeadline, "resident-mes
  * its screen exactly once (checked as this module loads), so no panel is drawn twice or lost.
  */
 const PAGE_LAYOUT = Object.freeze({
-  // Issue #1721: the WorkSetupSteps card: the next step across, what is left beside what is ready, and the rest under them.
-  setup: ["p-wsuc-next", "p-wsuc-app", { cls: "wf-cols wf-cols--even", slotAfter: true, items: [{ cls: "wf-stack", items: ["p-wsuc-todo", "p-wsuc-model"] }, { cls: "wf-stack", items: ["p-wsuc-done", "p-wsuc-look"] }] }, "p-wsuc-rest"],
+  // Issue #1762: the one question of the WorkSetupCalm card while setting up, and the list of Do it by hand with what its lines open.
+  setup: ["p-wsuc-stuck", "p-wsuc-login", "p-wsuc-signin", "p-wsuc-key", "p-wsuc-self", "p-wsuc-app", "p-wsuc-hand", "p-wsuc-model", "p-wsuc-rest"],
+  // Its way, the five dots, stands in the top line (`quietHtml`).
+  "setup-talk": SETUP_TALK_PANELS.map(([id]) => id).filter((id) => id !== "p-wfrc-way"),
   models: POOLS_LAYOUT,
   "models-all": MODELS_LAYOUT,
   "model-pool": POOL_LAYOUT,
@@ -812,9 +820,8 @@ const PAGE_LAYOUT = Object.freeze({
     { cls: "rg-part", items: ["p-wr-outcome", "p-wrl-journey", "p-wrl-progress", "p-wr-did", "p-wr-review", "p-wr-work", "p-artifacts", "p-wr-hosts", "p-wrnc-question", "p-inbox", "p-recovery", "p-run-merge", "p-workspace", "p-wr-could", "p-wrnc-loaded", "p-wrnc-money", "p-wrnc-limits", "p-wr-nolimit", "p-wrnc-related", "p-wrnc-term", "p-actions", "p-wr-props", "p-wrl-facts"] },
   ] }],
   overview: Object.freeze([
-    // Issue #1721: before the first task, the WorkFirstHome card's: the way, the choice and what happens across, then the task beside the talk.
-    "p-wfrc-way", "p-wfrc-pick", "p-wfrc-moves",
-    Object.freeze({ cls: "wf-cols wf-cols--even", slotAfter: true, items: Object.freeze([Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wfrc-task"]) }), Object.freeze({ cls: "wf-stack", items: Object.freeze(["p-wfrc-talk"]) })]) }),
+    // Issue #1762: before the first task, the one line to go on with; after it, what it made and what can come next.
+    "p-wfrc-half", "p-wfrc-won",
     // Issue #1706: the WorkHomeCalm card's layout: the line to type in, Needs you beside the goals, the lanes, today and the pins across, and
     // what pi suggests beside the week.
     "p-whc-next",
@@ -889,7 +896,7 @@ function zeroTouchLayout(state) {
 /** Issue #1361: Fleet's five views, each a page under its own name with the row of all five over it (#1714). */
 const FLEET_VIEWS = Object.freeze(["fleet", "jobs", "locks", "network", "venues"]);
 /** A page's panels that stand in its head, in none of its layout's wrappers: the last at the head's end, beside its title. */
-const HEAD_PANELS = Object.freeze({ task: ["p-wt-head"], "project-main": ["p-wamc-head"], "projects-lists": ["p-wlc-head"], system: ["p-wsc-head"], fleet: ["p-wfc-head"], jobs: ["p-wjc-head"], host: ["p-whc-head"], run: ["p-wr-crumbs", "p-wr-title", "p-wr-acts"] });
+const HEAD_PANELS = Object.freeze({ "setup-talk": ["p-wfrc-way"], task: ["p-wt-head"], "project-main": ["p-wamc-head"], "projects-lists": ["p-wlc-head"], system: ["p-wsc-head"], fleet: ["p-wfc-head"], jobs: ["p-wjc-head"], host: ["p-whc-head"], run: ["p-wr-crumbs", "p-wr-title", "p-wr-acts"] });
 for (const [name, layout] of Object.entries(PAGE_LAYOUT)) {
   const placed = [...layoutIds(layout), ...(Object.hasOwn(HEAD_PANELS, name) ? HEAD_PANELS[name] : [])];
   const own = PAGE_PANELS[name].map(([id]) => id);
@@ -911,7 +918,9 @@ export function panelIds(name) {
 
 /** The parameters each screen takes; any other refuses the request. */
 const PAGE_PARAMS = Object.freeze({
-  setup: [],
+  // Issue #1762: the provider a sign-in is for, and whether it is another plan of it; the list by hand, or a key in place of a plan.
+  setup: ["login", "another", "by"],
+  "setup-talk": ["started", "done"],
   sandboxes: ["id", "repo", "index", "ref", "host", "pin", "request", "gatewaySelect", "fromRun", "publish"],
   // Issue #1356: the timeline's query is the Timeline page's now; the overview answers 308 there with it. Home's own are
   // `week=today`, its Last 7 days on Today, and (issue #1476) `window`, its run summary's window.
@@ -1242,6 +1251,19 @@ export function parsePageQuery(name, searchParams) {
       const value = one("name");
       if (value !== null && !BACKEND_NAMES.includes(value)) return { refusal: `name must be one of ${BACKEND_NAMES.join(", ")}` };
       return { query: Object.freeze(value === null ? {} : { name: value }) };
+    }
+    case "setup": {
+      const login = one("login"), another = one("another"), by = one("by");
+      if (login !== null && !SETUP_LOGIN_CHOICES.includes(login)) return { refusal: `login must be one of ${SETUP_LOGIN_CHOICES.join(", ")}` };
+      if (another !== null && (another !== "1" || login === null)) return { refusal: "another must be 1, beside a login" };
+      if (by !== null && !["hand", "key"].includes(by)) return { refusal: "by must be hand or key" };
+      return { query: Object.freeze({ ...(login === null ? {} : { login }), ...(another === null ? {} : { another }), ...(by === null ? {} : { by }) }) };
+    }
+    case "setup-talk": {
+      const started = one("started"), done = one("done");
+      if (started !== null && !WORK_ITEM_RE.test(started)) return { refusal: "started must be the reference of a task (github:acme/web#12), with the # written %23" };
+      if (done !== null && done !== "1") return { refusal: "done must be 1" };
+      return { query: Object.freeze({ ...(started === null ? {} : { started }), ...(done === null ? {} : { done }) }) };
     }
     case "host-add": {
       const value = one("name");
@@ -1802,6 +1824,8 @@ export function pageQueryString(name, query) {
     if (q.project) p.set("project", q.project);
     if (q.scope) p.set("scope", q.scope);
   }
+  // Issue #1762: the live page reads as this address does, or its first update takes the sign-in steps away.
+  if (name === "setup" || name === "setup-talk") for (const k of PAGE_PARAMS[name]) if (q[k] !== undefined && q[k] !== null) p.set(k, String(q[k]));
   if (name === "trigger-add" && q.recipe) p.set("recipe", q.recipe);
   if (name === "trigger-add" && q.starts) p.set("starts", q.starts);
   if (name === "trigger-add" && q.draft) p.set("draft", JSON.stringify(q.draft));
@@ -2039,7 +2063,8 @@ export function pageOfPath(pathname, searchParams = new URLSearchParams()) {
  */
 export const PAGE_READS = Object.freeze({
   // Issue #1193: whether the Assistant is on, and the starters applied here. Issue #1365: what takes events in, for the services.
-  setup: ["snapshot", "setup", "starters", "fleetChat", "intake"],
+  setup: ["snapshot", "setup", "starters", "fleetChat", "intake", "setupTalk"],
+  "setup-talk": ["snapshot", "setupTalk"],
   models: ["snapshot", "waiting", "models"],
   "models-all": ["snapshot", "waiting", "models"],
   "model-pool": ["snapshot", "models"],
@@ -2048,7 +2073,7 @@ export const PAGE_READS = Object.freeze({
   // Issue #1308: the snapshot for the projects' colours and the machines the setting's form may name.
   outcomes: ["snapshot", "outcomes", "week", "goals"],
   "zero-touch": ["parkedCount"],
-  overview: ["snapshot", "waiting", "workCards", "workTitles", "weekSpend", "pins", "goals", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts", "questionGroups"],
+  overview: ["snapshot", "setupTalk", "waiting", "workCards", "workTitles", "weekSpend", "pins", "goals", "roadmapWaiting", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts", "questionGroups"],
   // Issue #1714: with the titles of what waits, and for The rest of it the locks and the refused hosts, as counts (`REST_READ_KEEP_MS`).
   system: ["snapshot", "waiting", "workTitles", "locks", "network"],
   timeline: ["snapshot", "waiting", "hoursWindow", "workTitles", "taskProgress"],
@@ -2425,9 +2450,6 @@ function askedInOneLine(value) {
 }
 const ASKED_LINE_MAX = 160;
 
-/** What Home's first run offers the Assistant with, as the live hub's loads last read it, by console (issue #1365): Home is drawn every second and this moves by hand. */
-const FIRST_RUN_SETUP = new WeakMap();
-const FIRST_RUN_SETUP_MS = 5000;
 /** The Assistant's state as last read, by console. */
 const ASSISTANT_STATE = new WeakMap();
 
@@ -2950,10 +2972,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       catch { data.setup = setupFacts(null, { role: who.role }); }
     }
   };
-  // Issue #1365: before the first task an operator's Home offers the Assistant: whether it is on, and the models that could run it. After the
-  // snapshot, which says whether this is a first run at all, so no other load of Home pays for either read.
-  // The live hub's load, which one or more operators' streams show, reads them too: else its first update would take the panel away. It keeps
-  // the models for a few seconds, since it draws Home every second.
+  // The live hub's load, which one or more operators' streams show, reads what an operator's page does: else its first update would take it away.
   const forOperators = who?.role === "operator" || (who?.live === true && who?.role === undefined);
   /** Whether the Assistant is on. A live update whose read of it failed draws what the last one said, and takes no panel away. */
   const assistantState = async () => {
@@ -2961,20 +2980,13 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (got !== null && got.state !== "unknown") { ASSISTANT_STATE.set(deps, got); return got; }
     return who.live === true ? ASSISTANT_STATE.get(deps) ?? got : got;
   };
-  const firstRunRead = async () => {
-    if (name !== "overview" || !forOperators || !isFirstRun({ role: "operator", now, data })) return;
-    const chat = deps.fleetChat ?? null;
-    if (typeof chat?.state !== "function") return;
-    const state = await assistantState();
-    data.fleetChat = { state, conversations: [], conversation: null };
-    if (state?.state === "none" && typeof deps.setup === "function") {
-      const held = who.live === true ? FIRST_RUN_SETUP.get(deps) : undefined;
-      if (held && Math.abs(now - held.at) < FIRST_RUN_SETUP_MS) { data.setup = held.facts; return; }
-      try {
-        data.setup = setupFacts(await drawn(() => deps.setup({ role: who.role, snapshot: data.snapshot, within })), { role: "operator" });
-        FIRST_RUN_SETUP.set(deps, { at: now, facts: data.setup });
-      } catch { if (held) data.setup = held.facts; /* else the panel says a model comes first */ }
-    }
+  // Issue #1762: how far setting up is, for its two pages and for Home. It waits for nothing of the queue: what it stands on is on this machine, and a
+  // deployment whose queue is still starting is one that is being set up. Only what the fleet does say, that something ran, ends it.
+  const setupTalkRead = async () => {
+    if (!reads.includes("setupTalk")) return;
+    const s = data.snapshot ?? null, ran = s !== null && !isFirstRun({ role: "operator", now, data }) && (s.everRan === true || (Array.isArray(s.runs) && s.runs.length > 0) || (Array.isArray(s.runsDay?.runs) && s.runsDay.runs.length > 0));
+    try { data.setupTalk = await drawn(() => readSetupTalk(deps.setupTalk ?? null, { page: name, role: who?.live === true && who?.role === undefined ? "operator" : who?.role ?? null, live: who?.live === true, now, firstRun: !ran, started: name === "setup-talk" && typeof q.started === "string" ? q.started : null, startOf: deps.fleet?.newTask?.startOf ?? null })); }
+    catch { data.setupTalk = { state: "none" }; }
   };
   const modelsRead = async () => {
     if (reads.includes("models")) {
@@ -4425,7 +4437,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.mainPage = mainPageRead(data.snapshot ?? null, data.mainChecks ?? null, q, now);
     }
     if (searching) await workTitlesRead();
-    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, firstRunRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (name !== "projects-timeline") await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead, passedRead, tellRead]);
+    await together([...(requestsBeside ? [taskRequestsRead] : []), activeHoldsRead, setupRead, modelsRead, secretsRead, connectionsRead, async () => { await projectRead(); await Promise.all([projectCouncilRead(), projectSettledRead(), projectHealthRead(), projectNetworkRead(), projectLoginRead()]); }, triggerListRead, automationReads, triggerDetailRead, elsewhereRead, parkedChecksRead, questionChoicesRead, approvalChoicesRead, async () => { if (name !== "projects-timeline") await requestTextsRead(); }, councilsSettledRead, councilTallyRead, projectPagesRead, async () => { if (name !== "project-home") await roadmapRead(); }, roadmapItemRead, listsRead, projectSkillsRead, triggerSkillsRead, residentItemsRead, async () => { if (!searching) await workTitlesRead(); }, taskProgressRead, taskRead, taskCouncilsRead, passedRead, tellRead]);
     await Promise.all([(async () => { if (!requestsBeside) await taskRequestsRead(); await requestTailsRead(); })(), storyTodoRead(), settledRead(), finishRead(), name === "projects-timeline" ? requestTextsRead() : null, pausesRead(), folderTaskRead(), startRead(), nextAfterChangeRead()]);
   };
   // Issue #920: what a forge job's /artifacts folder left (the manifest only, never a file): this host's store, or since
@@ -4943,6 +4955,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     transcriptRead, inboxRead, insightsRead, auditRead, agentWritesRead, doingsRead, notifySwitchRead, parkedCountRead, residentReads, keptFilesRead, artifactEntryRead, pinsRead, weekSpendRead, fleetChatRead, startersRead, newTaskRead, draftCardRead,
   ]);
   await councilWentRead();
+  await setupTalkRead();
   await loginNamesRead();
   // What each place a run is kept answered (`runPlaces`), told once from the load's own reads (issue #988) and kept
   // beside an agent's copy of the data. That copy holds no transcript and no progress, and a page that judged the
@@ -4952,7 +4965,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1359: what applies on an automation's Overview is already the agent's (`appliesForRole`), the same view
   // `dispatch_automation` hands an agent, so it is kept whole beside the copy, which keeps only the names it knows; and which of
   // the runs and tasks it names are this automation's, judged here over the records the copy does not keep (`automationRunsOf`).
-  return who?.role === "agent" ? { ...agentPageData(data, now), ...(name === "outcomes" ? { week: data.week } : {}), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(["host", "host-disk"].includes(name) && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(Object.hasOwn(data, "models") ? { models: modelsForAgent(data.models) } : {}), ...(data.outcomes ? { outcomes: data.outcomes } : {}), ...(name === "run" && Object.hasOwn(data, "outcome") ? { outcome: data.outcome, outcomeShort: data.outcomeShort } : {}), ...(data.delivered ? { delivered: data.delivered } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(["connections", "connections-subscriptions"].includes(name) ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
+  return who?.role === "agent" ? { ...agentPageData(data, now), ...(data.setupTalk ? { setupTalk: { state: data.setupTalk.state } } : {}), ...(name === "outcomes" ? { week: data.week } : {}), ...(name === "run" ? { runPlaces: data.runPlaces, waitingSubscriptions: undefined } : {}), ...(["host", "host-disk"].includes(name) && typeof data.hostName === "string" ? { hostName: data.hostName } : {}), ...(data.needsUnread === true ? { needsUnread: true } : {}), ...(name === "setup" ? { setup: setupFacts(data.setup, { role: "agent" }) } : {}), ...(name === "trigger" && Object.hasOwn(data, "applies") ? { applies: data.applies } : {}), ...(["trigger", "trigger-tasks"].includes(name) && data.snapshot && data.triggerDetail ? automationRunsOf({ query: q, now, data }, data.triggerDetail.trigger ?? null) : {}), ...(name === "trigger-history" && data.triggerDetail ? { automationHistory: automationHistoryForAgent(data.triggerDetail) } : {}), ...(Object.hasOwn(data, "models") ? { models: modelsForAgent(data.models) } : {}), ...(data.outcomes ? { outcomes: data.outcomes } : {}), ...(name === "run" && Object.hasOwn(data, "outcome") ? { outcome: data.outcome, outcomeShort: data.outcomeShort } : {}), ...(data.delivered ? { delivered: data.delivered } : {}), ...(name === "models-edit" ? { modelChecks: data.modelChecks } : {}), ...(["connections", "connections-subscriptions"].includes(name) ? { connections: null, subscriptionAuth: subscriptionAuthForAgent(data.connections?.subscriptionAuth) } : {}), ...(name === "secrets" ? { secrets: agentSecretsOf(data.secrets) } : {}), ...(Object.hasOwn(data, "projectSkills") ? { projectSkills: skillsForAgent(data.projectSkills) } : {}), ...Object.fromEntries(["councils", "councilsSettled"].filter((key) => Object.hasOwn(data, key)).map((key) => [key, councilsForAgent(data[key])])) } : data;
 }
 
 /** The pages an agent's token reads whose figures its copy holds only in part, and the line that says so on each (issue #1361). */
@@ -5259,12 +5272,17 @@ export async function renderPage(name, ctx) {
   const headParts = name === "run" ? { crumbs: sections.get("p-wr-crumbs"), titled: sections.get("p-wr-title"), end: headEnd } : {};
   // Issue #1707: New task draws its form around its live panels, which the stream alone swaps.
   const inner = name === "task-new" ? newTaskPage(viewOf(name, ctx), sections.get("p-wntc-steps"), sections.get("p-wntc-drafts")) : Object.hasOwn(PAGE_LAYOUT, name) ? layoutHtml(name === "run" ? runLayoutOf(viewOf(name, ctx)) : name === "overview" && role === "viewer" ? HOME_LOOKS_LAYOUT : name === "config" ? settingsLayoutOf(viewOf(name, ctx)) : name === "chat" ? chatLayoutOf(viewOf(name, ctx)) : name === "zero-touch" ? zeroTouchLayout(zeroTouchStateOf(viewOf(name, ctx))) : name === "sandboxes" ? sandboxesLayout(ctx?.query) : name === "dispatchers" ? dispatchersLayout(viewOf(name, ctx)) : name === "automation" ? automationsLayout(viewOf(name, ctx)) : name === "trigger-add" ? newLayoutOf(viewOf(name, ctx)) : name === "trigger" ? automationLayout(viewOf(name, ctx)) : name === "starter" ? starterLayoutOf(viewOf(name, ctx)) : name === "project-council" && councilNotesLead(viewOf(name, ctx)) ? sectionLayout(COUNCIL_NOTES_FIRST_ITEMS) : name === "project-roadmap" ? roadmapLayoutOf(viewOf(name, ctx)) : PAGE_LAYOUT[name], sections) : html`${[...sections.values()]}`;
+  if (name === "setup-talk" || (name === "setup" && setupIsQuiet(viewOf(name, ctx)))) {
+    const by = ctx?.session?.role !== "operator" ? null : name === "setup" ? html`<a class="link" href="/setup?by=hand">Do it by hand</a>` : talkStep(viewOf(name, ctx)) === null ? null : html`<a class="link" href="/">Go on later</a>`;
+    const way = sections.has("p-wfrc-way") ? html`<div id="p-wfrc-way" data-panel>${panels.find(({ id }) => id === "p-wfrc-way").fragment}</div>` : null;
+    return { status: 200, html: page({ title: `pi-dispatch console: ${meta.title}`, name, body: quietHtml(name, ctx, inner, { way, out: by }), live, query, theme, times: ctx?.times ?? null, now: ctx?.data?.now ?? null }) };
+  }
   const headline = headlineOf(name, ctx);
   const triggerListOptions = name === "trigger-check" ? eventCheckHead() : name === "automation-map" ? mapHead() : null;
   const configOptions = name === "fault" ? faultHead(viewOf(name, ctx)) : name === "parked" ? { title: NEEDS_WORDS_OF_PAGE.title } : SETTINGS_CALM.includes(name) ? { description: name === "settings-defaults" ? DEFAULTS_WORDS.sub : null, end: name === "connections-mcp" ? mcpHeadEnd(viewOf(name, ctx)) : name === "connections-subscriptions" ? loginsHeadEnd(viewOf(name, ctx)) : null } : name === "chat" ? { title: "Ask pi", description: null } : name === "project" ? { title: "Settings" } : name === "goals" ? { end: goalsHeadEnd(viewOf(name, ctx)) } : name === "goal" ? { title: goalPageTitle(viewOf(name, ctx)), end: goalPageEnd(viewOf(name, ctx)) } : name === "projects" ? { description: PROJECTS_WORDS.sub, end: projectsHeadEnd(viewOf(name, ctx)) } : name === "project-home" ? { title: projectHomeTitle(viewOf(name, ctx)) } : name === "project-views" ? { title: projectViewsTitle(viewOf(name, ctx)), crumb: projectViewsCrumb(viewOf(name, ctx)), end: projectViewsEnd(viewOf(name, ctx)) } : name === "project-knowledge" ? { title: projectKnowledgeTitle(viewOf(name, ctx)) } : name === "project-progress" ? { title: projectProgressTitle(viewOf(name, ctx)) } : name === "project-main" ? { title: projectMainTitle(viewOf(name, ctx)), end: headEnd } : name === "project-runs" ? { title: ctx?.query?.id ?? "Project", description: "Every run of this project, newest first.", end: html`<a class="btn" href="${hrefOf("runs", { project: ctx?.query?.id ?? "" })}">Filter them in Runs</a>` } : name === "project-skills" ? { title: `Skills of ${ctx?.query?.id ?? "a project"}` } : name === "project-roadmap" ? { title: roadmapTitle(viewOf(name, ctx)), end: roadmapHeadEnd(viewOf(name, ctx)) } : name === "project-roadmap-item" ? { title: roadmapItemTitle(viewOf(name, ctx)), crumb: roadmapItemCrumb(viewOf(name, ctx)), end: roadmapItemHeadEnd(viewOf(name, ctx)) } : name === "project-roadmap-update" ? { title: roadmapUpdateTitle(viewOf(name, ctx)), crumb: roadmapUpdateCrumb(viewOf(name, ctx)), end: roadmapUpdateHeadEnd(viewOf(name, ctx)) } : name === "council" ? { title: councilTitle(viewOf(name, ctx)), crumb: councilCrumb(viewOf(name, ctx)), end: headEnd } : name === "projects-lists" ? { title: LISTS_WORDS.title, description: LISTS_WORDS.sub, crumb: PAGES[name].title, end: headEnd } : name === "projects-timeline" ? { title: TIMELINE_WORDS.title, crumb: PAGES[name].title, description: TIMELINE_WORDS.sub } : name === "automation" ? { title: "Automations", ...(canAct(viewOf(name, ctx)) && !changesOffered(viewOf(name, ctx)) ? { description: noChangeText(viewOf(name, ctx)) } : {}), end: automationsTitleEnd(viewOf(name, ctx)) } : null;
   // Issue #1711: a rule's board and a dispatcher are pages under Watch, each by its own name.
   const watchOptions = name === "watch" ? { title: WATCH_PAGE_WORDS.title } : name === "watch-board" ? watchBoardHead(viewOf(name, ctx)) : name === "dispatchers" ? dispatcherHead(viewOf(name, ctx)) : null;
-  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? isFirstRun(viewOf(name, ctx)) ? { greeting: `Welcome${typeof ctx?.session?.name === "string" && ctx.session.name !== "" ? `, ${ctx.session.name}` : ""}`, description: FIRST_RUN_WORDS.sub } : { greeting: homeGreeting(ctx?.session, ctx?.data?.now) } : name === "models" ? { description: "Which models draw the work, who uses them, and what is left of what you pay for." } : name === "models-all" ? { description: "Every pool, model, role and wait, with all its numbers." } : name === "model-pool" ? poolHead(viewOf(name, ctx)) : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? SANDBOX_WORDS.subChoose : null, end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<div class="wf-head__end"><a class="btn btn--sm" href="/runs/sandboxes#p-wsbc-fresh">New sandbox</a></div>` } : PAGES[name].section === "settings" ? { title: "Settings", ...(name === "config" ? {} : { crumb: PAGES[name].title }), description: name === "settings-notifications" ? SETTINGS_WORDS.notifySub : name === "settings-integrations" ? "Known outside tools, added in one Confirm." : name === "settings-backup" ? "A copy of what this deployment keeps, and how to put one back." : name === "settings-credentials" ? "What a job holds while it runs, and when it stops holding it." : SETTINGS_WORDS.sub } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : FLEET_VIEWS.includes(name) ? { end: headEnd } : name === "host" ? { end: headEnd } : name === "host-disk" ? { title: `Disk of ${ctx?.query?.name ?? "the machine"}` } : name === "host-settings" ? {} : name === "host-retire" ? { title: `Rename or retire ${ctx?.query?.name ?? "a machine"}`, crumb: ctx?.query?.name ?? "Machine" } : name === "host-add" ? { description: "Four steps. Only the second is typed on the new machine, because pi-dispatch is not on it yet." } : name === "upgrade" ? { title: upgradeTitle(viewOf(name, ctx)), end: upgradeHeadEnd() } : name === "residents" ? { description: "Services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentHeadline(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, end: artifactTitleEnd(viewOf(name, ctx)) } : {});
+  const titleOptions = watchOptions ?? configOptions ?? triggerListOptions ?? (name === "task" ? { title: taskTitle(viewOf(name, ctx)), crumb: shortRef(ctx?.query?.item ?? ""), end: headEnd } : name === "overview" ? isFirstRun(viewOf(name, ctx)) ? { greeting: calledTo("Welcome", ctx?.session, ctx?.data?.setupTalk?.talk?.names), description: FIRST_RUN_WORDS.sub } : { greeting: homeGreeting(ctx?.session, ctx?.data?.now, ctx?.data?.setupTalk?.talk?.names) } : name === "models" ? { description: "Which models draw the work, who uses them, and what is left of what you pay for." } : name === "models-all" ? { description: "Every pool, model, role and wait, with all its numbers." } : name === "model-pool" ? poolHead(viewOf(name, ctx)) : name === "sandboxes" ? { description: ctx?.query?.gatewaySelect ? SANDBOX_WORDS.subChoose : null, end: ctx?.query?.gatewaySelect || !ctx?.data?.sandboxes ? null : html`<div class="wf-head__end"><a class="btn btn--sm" href="/runs/sandboxes#p-wsbc-fresh">New sandbox</a></div>` } : PAGES[name].section === "settings" ? { title: "Settings", ...(name === "config" ? {} : { crumb: PAGES[name].title }), description: name === "settings-notifications" ? SETTINGS_WORDS.notifySub : name === "settings-integrations" ? "Known outside tools, added in one Confirm." : name === "settings-backup" ? "A copy of what this deployment keeps, and how to put one back." : name === "settings-credentials" ? "What a job holds while it runs, and when it stops holding it." : SETTINGS_WORDS.sub } : TRIGGER_PAGES.includes(name) ? automationHead(name, ctx) : FLEET_VIEWS.includes(name) ? { end: headEnd } : name === "host" ? { end: headEnd } : name === "host-disk" ? { title: `Disk of ${ctx?.query?.name ?? "the machine"}` } : name === "host-settings" ? {} : name === "host-retire" ? { title: `Rename or retire ${ctx?.query?.name ?? "a machine"}`, crumb: ctx?.query?.name ?? "Machine" } : name === "host-add" ? { description: "Four steps. Only the second is typed on the new machine, because pi-dispatch is not on it yet." } : name === "upgrade" ? { title: upgradeTitle(viewOf(name, ctx)), end: upgradeHeadEnd() } : name === "residents" ? { description: "Services that run beside the jobs, each with an image, a folder and a day's money of its own.", end: residentsNewButton(viewOf(name, ctx)) } : name === "trigger-add" ? { ...(changeTitleOf(ctx?.query) === null ? {} : { title: changeTitleOf(ctx.query) }), description: newTitleLine(viewOf(name, ctx)) } : name === "resident-new" ? { description: "A service that runs all the time beside the jobs, with an image, a folder and a day's money of its own. Its preview says what it starts and may spend." } : RESIDENT_PAGES.includes(name) ? { title: ctx?.query?.name ?? meta.title, description: residentHeadline(viewOf(name, ctx)), end: residentHeadEnd(viewOf(name, ctx), name) } : name === "artifact" ? { title: ctx?.query?.name ?? meta.title, end: artifactTitleEnd(viewOf(name, ctx)) } : {});
   const body = shellHtml(name, ctx, html`${tabRowOf(name, viewOf(name, ctx))}${role === "agent" && AGENT_PART_PAGES.has(name) ? html`<p class="note">${AGENT_PART_TEXT}</p>` : null}${ctx?.query?.becauseRun ? html`<p class="note">Settings fix started from <a href="${`/run?id=${encodeURIComponent(ctx.query.becauseRun)}`}">${ctx.query.becauseRun}</a>. Confirmed changes on this page will be linked to that refusal.</p>` : null}${PAGES[name].section === "settings" && !SETTINGS_CALM.includes(name) ? html`<div class="st">${settingsNav(viewOf(name, ctx))}<div class="wf-stack">${inner}</div></div>` : inner}`, { ...titleOptions, ...headParts, ...(name === "system" ? { end: headEnd } : {}), ...(name === "kept-pages" ? { description: KEPT_WORDS.sub } : {}), ...(["tasks", "parked"].includes(name) ? { crumbs: html`` } : {}), ...(headline === null ? {} : { headline }), ...(aside === null ? {} : { aside }) });
   // A run no place shows while one could not be read is a run page that cannot say whether the run exists: 503.
   const status = PROJECT_SETTINGS_PAGES.includes(name) && ctx?.data?.projectView?.state !== "ready" || name === "project-home" && !projectHomeKnown(viewOf(name, ctx)) || places !== null && !places.shown ? 503 : name === "goal" && Array.isArray(ctx?.data?.goals?.goals) && !ctx.data.goals.goals.some((g) => g.id === ctx?.query?.id) ? 404 : 200;

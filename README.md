@@ -78,8 +78,8 @@ mkdir my-dispatch && cd my-dispatch
 npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.0 up --console
 ```
 
-It checks the folder first, then lists what it will do and asks before it starts anything. It installs into that folder and
-opens your browser on the checklist, already signed in.
+It checks the folder first, then lists what it will do and asks once. It installs into that folder and opens your browser, already
+signed in. The queue, the network proxy, the worker and the job image start by themselves after that one yes.
 
 **By hand**, install into a folder that will stay there:
 
@@ -90,17 +90,18 @@ npm install --save-exact @edgehero/pi-dispatch@5.9.0 @edgehero/pi-dispatch-admin
 ./node_modules/.bin/pi-dispatch up --console
 ```
 
-It asks before it starts anything, then opens your browser on the checklist, signed in. Where no browser can open (on a server
+It asks before it starts anything, then opens your browser on the first question, signed in. Where no browser can open (on a server
 you reach from another computer, say) it prints a sign in link that works for 60 seconds instead. Setup in the browser needs a Mac or Linux. On Windows, run
 `pi-dispatch up` without `--console`, or choose **Guided setup** in pi, and sign in to the console with a token.
 
-**3. Finish the checklist in your browser.** The link opens a live list of what is ready and what is not: the queue, a worker, the
-network rules, your provider key and a first trigger. Your key goes in here, never in a chat. It offers recipes: fix an issue when
-it gets a label, tidy every night, or answer a comment.
+**3. Add a subscription, then answer five questions.** Sign in to Claude, ChatGPT or Google AI Ultra, or give an API key. Your key goes in
+here, never in a chat. Then pi asks what it may do for you and where that work lives, and connects GitHub or another git host. You see
+everything before it is made, one press makes it, and one press takes it all away again. Prefer to do it yourself? **Do it by hand** has
+every step with its button.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-setup-dark.png?v=2026-12-29">
-  <img src="docs/images/console/console-setup.png?v=2026-12-29" alt="The setup page: how far the setup is, the one step to do next with its button, the steps that are left under it, and what is ready beside them">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/console/console-setup-dark.png?v=2026-12-29b">
+  <img src="docs/images/console/console-setup.png?v=2026-12-29b" alt="The setup page: one question, which subscription may pi use, with a button to sign in to Claude, ChatGPT and Google AI Ultra, and a small line that says how far the machine is">
 </picture>
 
 <details>

@@ -69,6 +69,7 @@ const run = promisify(execFile);
 /** The screens and the query each is rendered with. */
 export const SHOTS = Object.freeze([
   ["setup", "setup", ""],
+  ["setup-talk", "setup-talk", ""],
   ["models", "models", ""],
   // Issue #1361: what is changed there, over a deployment with no file of checks yet.
   ["models-edit", "models-edit", ""],
@@ -1072,7 +1073,9 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    // A page of setting up has no menu (issue #1762), so the menu's own have no place there and the script passes them by.
+    if (page.html.includes('<div class="wlc">') && SHELL_PANEL_IDS.includes(id)) { assert.ok(!page.html.includes(`id="${id}"`), `${key}: ${id} without a menu`); continue; }
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wfrc-way", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

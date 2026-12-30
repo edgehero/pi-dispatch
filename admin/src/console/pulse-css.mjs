@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "a90a94bd0b9aea87f0adad63c6a6a57d342f15f84ad8c1f9de5ae0167e57bd14";
+export const PULSE_CSS_SHA256 = "3a915a7d65cbba0df681cbdc778e2bc2b7eda6177556fb66da385d40b1081196";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -2413,7 +2413,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
   .st__nav { display: flex; overflow-x: auto; scrollbar-width: none; }
   .st__nav a { flex: none; }
 }
-/* The first run and setup: WorkFirstHome and WorkSetupSteps. */
+/* The first run and setup: WorkFirstRunCalm and WorkSetupCalm. */
 .wf-setup { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .wf-setup__s { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
 .wf-setup__s > div { display: grid; gap: 6px; min-width: 0; }

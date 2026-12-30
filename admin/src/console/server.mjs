@@ -1960,7 +1960,7 @@ export function createConsoleServer({
     });
   };
   const server = createServer(serverOptions, handle);
-  server.once("close", () => { actionDeps?.setup?.close?.(); actionDeps?.githubAppRelay?.close?.(); tickets?.close?.(); gateway?.close?.(); });
+  server.once("close", () => { actionDeps?.setup?.close?.(); actionDeps?.githubAppRelay?.close?.(); actionDeps?.setupTalk?.host?.close?.(); tickets?.close?.(); gateway?.close?.(); });
   server.maxConnections = limits.maxConnections;
   // Issue #882: a second listener for the local network (lan.mjs, `PI_CONSOLE_LAN`), the same console behind it: the same routes, guards,
   // sessions and limits. What differs is told by the connection a request came in on, which this listener marks (`arrivedOverLan`),

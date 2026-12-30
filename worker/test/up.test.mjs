@@ -1645,6 +1645,21 @@ test("up in an empty folder reaches the egress proxy start with no missing-file 
 	assert.doesNotMatch(text, /1\. docker pull|\/dispatch setup walks these steps/);
 });
 
+test("what a pass leaves for later is not asked of docker, and its exit code is the queue's (issue #1762)", async () => {
+	const plan = { "docker version": 0, "docker image inspect": 1, [PROXY_INSPECT]: 1, "docker network create": 0, "docker pull": 0, "docker tag": 0, "docker run -d --name pi-dispatch-egress-proxy": 0 };
+	const one = (later, listening = true) => harness({ plan, listening, argv: ["--yes"], doctorCode: 1, cwd: tempDir("pi-up-1762-"), extra: { fs: realFs, runInitFn: runInit, readPackagedConf: readPackagedProxyConf, later } });
+	const queue = one(["image", "proxy", "doctor"]);
+	assert.equal(await queue.run(), 0);
+	assert.deepEqual([imageCalls(queue).length, dockerMutations(queue).length, queue.doctorCalls.length], [0, 0, 0]);
+	const rest = one(["image", "doctor"]);
+	assert.equal(await rest.run(), 0);
+	assert.equal(imageCalls(rest).length, 0);
+	assert.deepEqual(dockerMutations(rest).filter((a) => a[0] === "run"), [EGRESS_RUN]);
+	const all = one([]);
+	assert.equal(await all.run(), 1, "doctor's verdict, as before");
+	assert.ok(imageCalls(all).some((args) => args.includes("pull")));
+});
+
 test("up's declined Valkey and proxy name a compose line only where the folder holds the compose file (#480)", async () => {
 	const bare = harness({ env: EGRESS_ENV, plan: { "docker version": 0, "docker image inspect": 0, [PROXY_INSPECT]: 1 }, listening: false, answers: ["", ""], files: { "/deploy/.env": `VALKEY_PASSWORD=${PASSWORD}\n`, ...PROXY_FILES } });
 	await bare.run();

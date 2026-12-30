@@ -673,6 +673,10 @@ test("one shell run: the CSP, the emulation, the width rule at the window's widt
 	assert.deepEqual(shellVerdict({ ...base, width: 375, measured: { scrollWidth: 375, clientWidth: 375, elements: [] }, metrics: metricsOf(fits) }).failures, emulationProblems(desk(800), true), "a 375 px run is a phone's by default");
 	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf([]) }).failures, ["the page has no one shell (nav.wf-side and .wf-top)"]);
 	assert.deepEqual(shellVerdict({ ...base, metrics: { bars: null, name: null, more: null } }).failures, ["the page has no one shell (nav.wf-side and .wf-top)"]);
+	// The set-up talk has no menu (issue #1762): held to its width still, and to having none.
+	assert.deepEqual(shellVerdict({ ...base, quiet: true, metrics: metricsOf([]) }), { failures: [], notes: [], overlaps: [] });
+	assert.deepEqual(shellVerdict({ ...base, quiet: true, metrics: metricsOf(fits) }).failures, ["the page has a shell, and it is one question with no menu"]);
+	assert.equal(shellVerdict({ ...base, quiet: true, measured: { scrollWidth: 830, clientWidth: 800, elements: [] }, metrics: metricsOf([]) }).failures[0], "the page is 830 px wide at a 800 px viewport");
 	// Every pill whole above a phone's width, each told once where least of it showed.
 	const cut = [bar("Live", 640, 660, { nav: [part("Spend", box(500, 600), []), part("Audit", box(760, 820), [])], end: [] }), bar("Reconnecting", 640, 660, { nav: [part("Spend", box(500, 600), []), part("Audit", box(810, 850), [])], end: [] })];
 	assert.deepEqual(shellVerdict({ ...base, metrics: metricsOf(cut) }).failures, ['the sidebar\'s <a> "Audit" is hidden: none of it shows'], "past the window in one read, cut in the other: told where none of it showed");

@@ -502,6 +502,16 @@ audited as a `write` of kind `subscription-login` naming the connection, never w
 host's worker: `host-auth-login`, and `host-auth-login-answer` and `host-auth-login-cancel` for each answer and cancel).
 The Assistant never signs anything in: a sign-in is yours.
 
+### The first sign-in, on Set up
+
+A new deployment has no login yet, so [Set up](console.md#first-run) puts one in place (#1762): the connections file and the store with their
+settings, one login of the provider you pressed, and then the same steps as above. The first login of a provider is its default there, since you sign
+it in for pi to work on. Cancel, and the next press uses that login again.
+
+For Claude it also fetches `pi-anthropic-oauth` 0.3.11, the reviewed package of [Claude community compatibility](#claude-community-compatibility),
+and holds it to the bytes of that review. The page says so first. Google's notice about its Unpaid Services terms stands on the page with its
+own box to accept, before the sign-in begins.
+
 ### Signing in again, before it ends
 
 Every page says until when a login is signed in, in one of these forms:

@@ -98,7 +98,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 1000, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
         await navigate("/setup");
-        const painted = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(sheet=>sheet.href?.endsWith('/static/console.css')&&sheet.cssRules.length>100),segments:document.querySelectorAll('[data-setup-step]').length,forms:document.querySelectorAll('[data-action^="setup-"]').length,labels:[...document.querySelectorAll('[data-setup-step] h3, [data-setup-step] b')].map(el=>el.innerText),csp:window.__setupCsp};})()`);
+        const painted = await evaluate(`(()=>{const style=getComputedStyle(document.body);return{canvas:style.getPropertyValue('--canvas').trim(),fonts:document.fonts.status,font:style.fontFamily,css:[...document.styleSheets].some(sheet=>sheet.href?.endsWith('/static/console.css')&&sheet.cssRules.length>100),segments:document.querySelectorAll('[data-setup-step]').length,forms:document.querySelectorAll('[data-action^="setup-"]').length,labels:[...document.querySelectorAll('[data-setup-step] > a > span')].map(el=>el.innerText),csp:window.__setupCsp};})()`);
         assert.equal(painted.canvas, theme === "light" ? "#edeeec" : "#000000"); assert.equal(painted.fonts, "loaded"); assert.match(painted.font, /system-ui|Arial|Segoe UI/); assert.equal(painted.css, true); assert.equal(painted.segments, 8); assert.deepEqual(painted.csp, []);
         const fits = widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width);
         assert.equal(fits.ok, true, `${stage}: complete page content must fit: ${JSON.stringify(fits)}`);
@@ -109,7 +109,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
           assert.equal(await evaluate("document.querySelectorAll('#su-github form[data-action=\"github-app-create\"]').length"), 2);
           assert.equal(await evaluate("[...document.querySelectorAll('#su-github details.fallback code')].some(code=>code.textContent.startsWith('pi-dispatch setup github'))"), true);
           // Issue #1365: a viewer's invitation is made here too, by Access's own form.
-          assert.equal(await evaluate("document.querySelectorAll('#p-wsuc-look [data-action=\"setup-viewer-add\"]').length"), 1);
+          assert.equal(await evaluate("document.querySelectorAll('#p-wsuc-rest [data-action=\"setup-viewer-add\"]').length"), 1);
         }
         paints.push({ role, theme, width, ...painted });
         if ([375, 1024, 1440].includes(width)) await capture(`setup-${role}-${theme}-${width}`);
@@ -146,7 +146,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await navigate("/setup");
       await until("document.querySelector('[data-setup-step=worker]')?.dataset.state==='starting'");
       assert.equal(await evaluate("document.querySelectorAll('[data-setup-step][data-state=starting]').length"), 1, "one step is starting");
-      assert.match(await evaluate("document.querySelector('#p-wsuc-next .wf-card__sub').innerText"), /of 8 ready, 1 starting/);
+      assert.match(await evaluate("document.querySelector('#p-wsuc-hand .wf-card__sub').innerText"), /of 8 left, 1 starting/);
       assert.equal(await evaluate("document.querySelectorAll('[data-action=setup-worker-start]').length"), 0, "Starting renders the progress state, not the idle start controls");
       assert.match(await evaluate("document.querySelector('[data-setup-step=worker]').innerText"), /Starting: Waiting for a fresh heartbeat/);
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
@@ -384,7 +384,7 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
       await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
       await navigate("/setup");
       assert.equal(await evaluate("document.querySelectorAll('[data-action^=setup-], [data-action^=github-app-]').length"), 0);
-      assert.match(await evaluate("document.querySelector('#p-wsuc-next').innerText"), /read-only/);
+      assert.match(await evaluate("document.querySelector('#p-wsuc-hand').innerText"), /read-only/);
       assert.match(await evaluate("document.querySelector('#su-github').textContent"), /read-only, so it creates no GitHub App/);
       assert.equal(widthVerdict(await evaluate(measureSource(width, EDGE_SLACK)), width).ok, true);
       paints.push({ role: "read-only", theme, width });

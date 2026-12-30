@@ -24,7 +24,7 @@ const LIGHT_PICKS = Object.freeze([
 	{ name: "console-steer-confirm", golden: "panels/run-steer-confirm.operator", selector: "#confirm-slot" },
 	{ name: "console-question", golden: "panels/run-asks.operator", height: 1180, transcript: "gh-2f6a" },
 	{ name: "console-zero-touch", golden: "zero-touch.operator", height: 1000 },
-	{ name: "console-setup", golden: "panels/setup-starting.operator", height: 1240 },
+	{ name: "console-setup", golden: "panels/setup-ask.operator", height: 800 },
 	{ name: "console-spend", golden: "panels/spend-populated.operator", height: 1100 },
 	{ name: "console-fleet", golden: "fleet.operator", height: 1000 },
 	{ name: "console-resident", golden: "panels/resident-page.operator", height: 1352 },

@@ -11,7 +11,7 @@
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { LOGIN_LINK_ORIGINS, LOGIN_NOTICES } from "@edgehero/pi-dispatch/auth-login-frames";
+import { LOGIN_LINK_ORIGINS, LOGIN_NOTICES, SETUP_LOGIN_PROVIDERS } from "@edgehero/pi-dispatch/auth-login-frames";
 
 export const SETUP_LOGIN_MS = 10 * 60_000;
 export const SETUP_LOGIN_FRAMES_MAX = 32;
@@ -47,9 +47,10 @@ export function setupLoginFrame(frame) {
 
 /**
  * `makeSetupLogins({ cliPath, deployment, env })` -> `{ start, read, answer, cancel, close, busy }`. `cliPath` is the
- * worker's checked entry (`setupWorkerEntry`); its argv, cwd and env come from the host wiring alone.
+ * worker's checked entry (`setupWorkerEntry`); its argv, cwd and env come from the host wiring alone. `signedIn({ person })` is told of each
+ * first sign-in of Set up that worked.
  */
-export function makeSetupLogins({ cliPath, deployment, env = process.env, execPath = process.execPath, spawn = nodeSpawn, random = randomBytes, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, loginMs = SETUP_LOGIN_MS } = {}) {
+export function makeSetupLogins({ cliPath, deployment, env = process.env, execPath = process.execPath, spawn = nodeSpawn, random = randomBytes, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, loginMs = SETUP_LOGIN_MS, signedIn = () => {} } = {}) {
   let current = null;
   const CANCELLED = Object.freeze({ t: "failed", code: "auth-login-cancelled" });
   const finish = (session, said) => {
@@ -60,22 +61,32 @@ export function makeSetupLogins({ cliPath, deployment, env = process.env, execPa
     session.state = frame?.t === "done" ? "done" : "failed";
     session.endedAt = now();
     clearTimer(session.timer);
+    // Issue #1762: what stood here before this sign-in says that a key is missing, so this machine is looked at again.
+    if (session.state === "done" && session.provider !== null) signedIn({ person: session.person });
   };
+  /** A person's own that still runs, for a page that was read again: its id. */
+  const mine = ({ person, provider }) => (current !== null && current.state === "running" && current.person === person && current.provider === provider ? current.id : null);
   const owned = (person, id) => current !== null && current.person === person && current.id === id;
 
-  function start({ person, connection }) {
+  /**
+   * One of a connection, or since issue #1762 the first of a `provider` from Set up: then the child is `setup login`, which puts in place
+   * what a login stands on, `another` asks for a second one of it, and `terms` is the person's word on Google's.
+   */
+  function start({ person, connection = null, provider = null, another = false, terms = false }) {
     if (typeof cliPath !== "string" || typeof deployment !== "string") return { refusal: "Signing in from the browser needs host setup on this console (pi-dispatch service install --console --host-setup).", status: 409 };
     if (typeof person !== "string" || person === "") return { refusal: "Only a signed-in person can sign a connection in.", status: 403 };
+    if (provider !== null && !Object.hasOwn(SETUP_LOGIN_PROVIDERS, provider)) return { refusal: "Name the provider to sign in at.", status: 400 };
+    if (provider !== null) connection = SETUP_LOGIN_PROVIDERS[provider];
     if (typeof connection !== "string" || !CONNECTION_RE.test(connection)) return { refusal: "Name the connection to sign in.", status: 400 };
     if (current !== null && current.state === "running") return { refusal: `A sign-in of ${current.connection} is under way on this console; finish or cancel it first.`, status: 409 };
     const id = random(16).toString("hex");
     let child;
     try {
-      child = spawn(execPath, [cliPath, "auth", "login", connection, "--frames"], { cwd: deployment, env, stdio: ["pipe", "pipe", "ignore"] });
+      child = spawn(execPath, provider === null ? [cliPath, "auth", "login", connection, "--frames"] : [cliPath, "setup", "login", provider, "--frames", ...(another === true ? ["--another"] : []), ...(terms === true ? ["--accept-terms"] : [])], { cwd: deployment, env, stdio: ["pipe", "pipe", "ignore"] });
     } catch {
       return { refusal: "The sign-in could not be started on this host.", status: 503 };
     }
-    const session = { id, person, connection, child, frames: [], state: "running", startedAt: now(), endedAt: null, asks: 0, answered: 0, timer: null, bytes: 0, buffer: "" };
+    const session = { id, person, connection, provider, child, frames: [], state: "running", startedAt: now(), endedAt: null, asks: 0, answered: 0, timer: null, bytes: 0, buffer: "" };
     current = session;
     child.stdout?.setEncoding?.("utf8");
     child.stdout?.on?.("data", (chunk) => {
@@ -146,6 +157,7 @@ export function makeSetupLogins({ cliPath, deployment, env = process.env, execPa
 
   return {
     start,
+    mine,
     read,
     answer,
     cancel,

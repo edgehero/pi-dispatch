@@ -63,6 +63,8 @@ export const STARTER_TRIGGER_RUN_FIELDS = Object.freeze(["kind", "flow", "task",
 export const STARTER_HEALTH_KEY = "health";
 /** Why a part is not there when the person who asked left it out. */
 export const STARTER_LEFT_OUT = "you left it out";
+/** What a list of what is left out calls a desk, where a part has the same name (issue #1762). */
+export const deskAlone = (desk) => `desk:${desk}`;
 export const STARTER_HEALTH_MEASURES = Object.freeze(["ci-red-hours", "open-items", "oldest-open-days"]);
 const HEALTH_FIELDS = Object.freeze(["where", "forges", "intervalMinutes", "closeAfter", "targets"]);
 /** The resident fields a starter's desk may set; image, folder, worker, venue and egress are the apply's. */
@@ -270,6 +272,8 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 		if (part.forges !== undefined && !part.forges.includes(forge)) { leftOut.push({ key: part.key, why: `it works on ${part.forges.join(" or ")} only` }); continue; }
 		const trigger = fillPlaceholders(part.trigger, answers);
 		if (trigger.on.type === "cron") trigger.on.id = cronIdOf(doc.name, part.key);
+		// An Azure work item belongs to a project and names no repository, so the rule says which of its repositories is worked in.
+		else if (forge === "azure" && repo && ["label", "comment"].includes(trigger.on.type)) trigger.run.repository = repo.split("/").at(-1);
 		if (trigger.run.onlyWhenOff !== undefined) {
 			if (source !== null) trigger.run.onlyWhenOff = { source, target: trigger.run.onlyWhenOff.target };
 			else {
@@ -291,7 +295,7 @@ export function resolveStarter(doc, { forge = null, repo = null, folder = null, 
 	const residents = {};
 	const keptCron = new Set(triggers.filter((t) => t.on.type === "cron").map((t) => t.on.id));
 	for (const [name, desk] of Object.entries(doc.residents ?? {})) {
-		if (leaveOut.includes(name)) { leftOut.push({ key: name, why: STARTER_LEFT_OUT }); continue; }
+		if (leaveOut.includes(name) || leaveOut.includes(deskAlone(name))) { leftOut.push({ key: name, why: STARTER_LEFT_OUT }); continue; }
 		if (desk.where === "folder" && !folder) { leftOut.push({ key: name, why: "its desk reads a folder, and none was given" }); continue; }
 		if (desk.where === "repo" && !(forge && repo)) { leftOut.push({ key: name, why: "its desk follows a repository, and none was named" }); continue; }
 		const entry = fillPlaceholders(desk.entry, answers);

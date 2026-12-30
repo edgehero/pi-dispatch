@@ -407,6 +407,11 @@ class Element extends Node {
     return this.getAttribute("value") ?? "";
   }
 
+  set defaultValue(v) {
+    if (this.localName === "textarea") this.textContent = String(v);
+    else this.setAttribute("value", String(v));
+  }
+
   get value() {
     if (this.localName === "select") {
       const options = this.querySelectorAll("option");

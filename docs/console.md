@@ -959,7 +959,8 @@ opens the page it pointed at.
 | `/tasks/new` | New task ([New task](#new-task)), live, operators only: a task in your words, its goal, its automation and its options, with a preview and a Confirm; then what became of it. `?project=`, `?repository=` and `?automation=` choose what the form starts with, `?folder=` a folder by its place in the project, `?options=` names the automation your options were set for, `?ask=<id>` follows one, `?draft=<id>` a draft by pi, of a task or of a goal's tasks, and `?goal=1` is the tab of [a goal, as several tasks](#a-goal-as-several-tasks). |
 | `/timeline` | Home > Timeline ([The run timeline](#the-run-timeline)), live: what ran, what runs and what is next, a bar for each run with its task's title on it, by project or machine; the bar you picked; why the next ones wait; and behind one line the browser of every run that is kept. `?rows=`, `?zoom=` (`1h`, `3h`, `24h`, `7d`), `?project=`, `?anchor=`, `?every=1` and `?run=` choose what it draws. |
 | `/system` | System ([System](#system)), live: how the factory runs, for when something is wrong. The state in a sentence, every problem with its fix, the machines, what is in line and why, what is scheduled next, every limit, and the kill switch. The sidebar's System heading opens it, and on a phone the System tab. |
-| `/setup` | Set up pi-dispatch: the one step to do next, what is left after it, a model, what is ready, and letting someone look along; the services, a first automation, the GitHub App and the terminal's commands are each behind one line ([First run](#first-run)). |
+| `/setup` | Set up pi-dispatch: which subscription may pi use. Once it is set up, and behind Do it by hand, the list of every step with its button; the services, a first automation, the GitHub App, a viewer's link and the terminal's commands are each behind one line ([First run](#first-run)). |
+| `/setup/talk` | The talk that sets pi-dispatch up: your name, what pi may do, where the work lives, one look before anything is made, and a first task ([First run](#first-run)). |
 | `/runs` | Every run this host and the fleet's run mirror know of, newest first. The last 24 hours stand first as one bar, each part a link to those runs, with what they paid. Then a line a run: [its mark](#marks-and-the-help-button), its project and task, how it ended and why ([Outcomes and reasons](#outcomes-and-reasons)), how long it took, what it cost and when; the runs at work stand on top. All, Ask you, Failed, Refused and the projects narrow it. **More filters** opens the search and every other filter ([Finding runs](#finding-runs)), and the last line opens **Every attempt**, a table grouped by the day the runs ended (UTC), with paging. A completed run that lacked its flow or an extension says so ([What a run loaded](#what-a-run-loaded)). The rest of it leads to what the runs of the last 7 days delivered ([Outcomes](#outcomes)) and what runs keep asking, for operators ([Zero touch](#zero-touch)). On a phone each run is a block of its own. |
 | `/runs/outcomes` | What became of the work of the last 7, 30 or 90 days: its pull requests as one drawing, whether it held, what to change, three numbers by week, and where it goes well, split six ways, with the runs behind each number ([Outcomes](#outcomes)). `?days=30`, `?by=forge`, `?show=reverted` and `?part=2` choose what is drawn, `?week=` a week by its Monday (or `now`) and `?of=` whose; `?project=`, `?repository=`, `?trigger=`, `?flow=`, `?model=` and `?forge=` narrow it. |
 | `/runs/sandboxes` | Operators only: kept workspaces, registered shells and the sandboxes that wait for an answer across hosts, terminal handoff and copy commands, confirmed preparation/pin/End requests. See [Opening a sandbox](#opening-a-sandbox). |
@@ -2807,37 +2808,65 @@ names the job that has waited longest, and what holds it. Then, always:
 
 ### First run
 
-Until the first task ran, **Home** is three steps to a first finished task (#1365):
+Setting up is one page for a subscription and then a talk of five questions (#1762). Both have one question on the page and no menu.
 
-1. **Connect where the work lives**: GitHub, GitLab, Forgejo, Azure DevOps or a plain folder. The step lists what is still
-   missing, and its button opens Setup. It is done once nothing is missing and a forge is known to be connected, or an automation
-   runs on a schedule or in a folder. A GitLab, Forgejo or Azure DevOps login is known once an automation uses it.
-2. **Choose what pi may do on its own.** Tick one or more: fix issues with a label, answer questions with a label, review pull requests.
-   Each says what one run may cost. Give the project and the repository, and one preview shows every file before you confirm. A
-   starter needs [a strong and a cheap model](model-roles.md) first; the step links to where you choose them. For Azure DevOps, start from
-   scratch: that form asks for its project too.
-3. **Give pi its first task**, in a sentence, in the field under the steps.
+**Which subscription may pi use?** (`/setup`) Sign in to Claude, ChatGPT or Google AI Ultra, to more than one if you like, or choose **I have an
+API key instead**. The steps are those of [Subscriptions](subscription-auth.md), and the machine that runs the console keeps the sign-in.
+**Go on** comes once there is one.
 
-Beside them is what happens to a task, from In line to Done. The Assistant can do the setup with you (**Ask pi**): it asks one thing at a time and
-drafts, and nothing starts before you confirm. A viewer reads the steps without buttons. Home shows this while Valkey
-answers and until the first run is recorded. A deployment that keeps an [always-on automation](residents.md), or where a question, a goal's
-decision or a task further than its first steps waits, is in use already, so its Home is the usual one. Anything else that needs you, such as a failed job, stands beside the steps. A temporary outage never turns an
-established deployment into a new one, and neither does a month without work: the workers keep in Valkey that a run ever ended here
-(`runs:ever`), and that stays when the run records expire. Only where that is gone too, after Valkey was emptied, does Home show the
-steps again, until the next run ends or a worker starts and finds a run's record.
+**The machine gets ready meanwhile.** After the one yes of `up --console` the console starts the queue, the network proxy, the worker and the
+box that jobs run in by itself (`pi-dispatch setup ready`). One small line at the foot says how far it is and opens to the four. Only one that
+does not start is more than that line: it says what to do, with **Try again**. Nobody has to wait for it.
 
-**Setup** (`/setup`) stays available after that:
+**Then the talk** (`/setup/talk`):
 
-- **Do this next** has one step, the first of eight that is not done, with what it waits for and its button. **Then these** has the ones after
-  it. When a step is about another machine, the button asks that machine, or the step says that it is done there.
+1. **What shall I call you?** Home greets you by that name. The audit log keeps the name you sign in with.
+2. **What may I take off your hands?** Pick as many as you like, or say it in a sentence. Words that fit one of the choices pick it for you. A
+   sentence that fits none is kept, and Ask pi can draft an automation from it once everything is set up.
+3. **Where does that work live?** For GitHub, one press makes pi its own App and GitHub asks which repositories it may open
+   ([from the console](github.md#from-the-console)). For GitLab, Forgejo and Azure DevOps it asks an address and a token, and a
+   label there starts work once you added the webhook ([GitLab](gitlab.md), [Forgejo](forgejo.md), [Azure DevOps](azure-devops.md)). A folder needs no git
+   host. A digest, posts or sales work in a folder and ask one thing more, such as what pi should read.
+4. **Shall I set this up?** The one look at what will be made: the projects, what pi does in them, the subscription and models, and the most it may
+   cost in a day. **The lines it writes** shows the change to each file. **Set it up** writes them, and **Undo all of it**
+   puts the files back byte for byte, unless somebody changed one since. On GitHub pi asks for news of the repositories you picked alone
+   (`POLL_REPOS`), so no work starts outside the projects and their limits. For one you add on GitHub later, add it to that list on Settings
+   too. A list you made yourself stays as it is, and the page names what it leaves out and what it adds. A deployment that GitHub sends its
+   events to hears of every repository the App opens, now or later, and the page says that too.
+5. **A first task**, from the newest open issues of the first repository that has some, or in a sentence. Start says once more what it may
+   cost, adds the label of what you picked (`pi:fix`, or `pi:answer` for support questions), and then says what became of it. While the machine
+   is still getting ready the issues stand there without Start. pi starts nothing in a repository where it could merge by itself, so where the main branch is not protected the page asks for that
+   first, and offers the issues once it is ([what counts on GitHub](github.md#which-branches-count-as-protected)). Work in a folder alone
+   starts by the clock: there the last page says what now runs by itself and when, and asks for no task.
+
+Buttons answer every question, and questions 1 to 3 need no model, no job image and no worker. The answers stand in `setup-talk.json` in the
+deployment and not in the browser, so another browser goes on where you were. **Go on later** leaves the talk, and Home has one line to go on with.
+
+- **Connecting git writes its key at once**, as a sign-in does. Projects, automations and limits are written by Set it up only.
+- **The console starts once more by itself** after Set it up where a git host was connected, since it reads that address when it starts. The
+  page goes on by itself a few seconds later.
+- **Undo leaves what someone changed since**, and says what it left. A start of one of these automations that no machine took yet is called off. `POLL_REPOS` stays too: change it on Settings. Where the console was stopped while it
+  wrote, the talk says so and one button puts the files back. The App at GitHub stays until you delete it there. After it the talk is
+  open again with the same answers, also when tasks ran in between.
+- **A viewer or an agent** reads that pi-dispatch is being set up, and has no button.
+- **Where the console may not set its machine up**, or on a deployment without that one yes, `/setup` is the list below.
+
+Home is the usual page all along. When the first task ended, it says so once, with what can come next. A deployment that keeps an
+[always-on automation](residents.md), or where a question, a goal's decision or a task further than its first steps waits, is in use already
+and has no line about setting up. Neither has an established one after a month without work: the workers keep in Valkey that a run ever ended
+here (`runs:ever`), and that stays when the run records expire.
+
+**Do it by hand** opens the list with every step and its button (`/setup?by=hand`). Once pi-dispatch is set up, `/setup` is that list:
+
+- **What is left** stands first, each step with what it waits for and its button. When a step is about another machine, the button asks that
+  machine, or the step says that it is done there. What is ready stands small under it.
 - **Add a model** saves a provider key, or leads to the ChatGPT and Claude sign-in. Saving makes no paid call.
-- **Ready** lists what is done. The worker, a model and a first automation say what was found, and signing in what you may do.
-- **Let someone look along** makes a private link that works once, for a day. They see where work is, and no titles or text.
 - **The rest of it** has a line for each of these, and opens it in place:
   - **Services**: the worker, the receiver, the egress proxy, Valkey, this console, the [model relay](model-relay.md), the network
     keeper, the GitHub poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
     The preview of an install or an uninstall shows the service file. What it cannot do says why.
   - **Run doctor**, which checks all of this again.
+  - **Let someone look along** makes a private link that works once, for a day. They see where work is, and no titles or text.
   - **A first automation** opens a filled-in form. Once automations are on, it gives each schedule's next start, and **Start it now**.
   - **A GitHub App** is made from this page ([from the console](github.md#from-the-console)).
   - **Or in a terminal** has the command of every step.
@@ -2860,7 +2889,8 @@ npx --yes --ignore-scripts @edgehero/pi-dispatch@5.9.0 up --console
 Run from npm's cache, `up --console` checks the platform, the folder, the deployment's settings, the tokens file and the
 service manager first, so a refusal leaves nothing behind. It then lists what it will do and asks once: **y** for yes to
 all, **a** to be asked before each step, anything else to stop. Yes means exactly `--yes`: every command is still printed, and
-anything `--yes` does not cover still asks. It installs the exact worker, admin and pi versions into the folder, with
+anything `--yes` does not cover still asks. It also lets the console start the worker, the proxy and the job image by itself, so the page
+opens as soon as the queue answers. How that goes is in `setup-ready.json` in the folder. It installs the exact worker, admin and pi versions into the folder, with
 install scripts off, and hands over to the folder's own binary. It refuses your home folder, a folder inside a cache, and
 one that holds other files and is not a deployment. If a later step fails, Docker not running being the likely one, it says
 what to run next. On a folder that is already a deployment it asks before each step instead.
@@ -2916,7 +2946,7 @@ The steps keep this order:
    (or `--no-webhook`) folds below, for a console without the grant.
 
 Ready, Starting, Not yet, Check, To do and Optional are distinct. A step the console could not read says Not known
-instead, and the count names those apart ("3 of 8 ready · 4 not known"): with Valkey down that is the worker, egress
+instead, and the count names those apart ("5 of 8 left, 4 not known"): with Valkey down that is the worker, egress
 and provider steps, and the forge step when the triggers file holds a forge trigger (it stays Optional when the file
 holds only cron triggers). The trigger step still reads the triggers file; when that file is there and cannot be read,
 the trigger and forge steps say Not known, with Valkey up or down. An accepted worker start stays Starting until
@@ -4753,10 +4783,10 @@ for installation, configuration, revocation/idle behavior and the accepted runti
 
 ## Live updates
 
-The setup, Home, Tasks, task, New task, System, Timeline, Projects, project, runs, Sandboxes, run, Needs you, one fault, main of a project, fleet, jobs, host, a machine's disk, Retire, Add a machine, Upgrade, Always on, resident,
+The setup, set-up talk, Home, Tasks, task, New task, System, Timeline, Projects, project, runs, Sandboxes, run, Needs you, one fault, main of a project, fleet, jobs, host, a machine's disk, Retire, Add a machine, Upgrade, Always on, resident,
 resident's Messages, resident's History, skills, views and council pages update
 themselves while open. The console checks every second and reads each page's data at most once per check, however many tabs show it;
-some pages read theirs less often: the setup page, the run page, the Tasks page, a task's page, the New task page, a resident's page,
+some pages read theirs less often: the setup page, the set-up talk, the run page, the Tasks page, a task's page, the New task page, a resident's page,
 its Messages, its History, a project's council, the Add a machine page and the Upgrade page about every 2 seconds, a project's Skills about every 3 seconds, and
 Sandboxes, runs, Projects, a project's Overview, a project's Views, main of a project, Needs you, a fault's page and the Retire page about every 5 seconds (a project's page that draws a custom view at every check; sooner after a read that did not answer, a part left unread, a new
 setup or Sandboxes tab, or an answer made here). The run page's 2 seconds keep its progress current
