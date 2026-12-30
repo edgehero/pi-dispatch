@@ -39,6 +39,12 @@ export const MODEL_ATTEMPT_FINISHED_TTL_MS = FORGE_JOB_RETENTION_MS + 86_400_000
 export const WORK_KEPT_MS = 35 * 86_400_000;
 
 /**
+ * How long it is kept that a person was told of the end of a sign-in, in MILLISECONDS (`needs:told:*`, needs-person.mjs, issue #1756). A login that
+ * nobody signs in to again stays out for as long as they like, and `WORK_KEPT_MS` later its one message would come a second time.
+ */
+export const SIGN_IN_TOLD_KEPT_MS = 400 * 86_400_000;
+
+/**
  * How long the time a request joined a waiting job is kept (`wait:asked:<jobId>`, ask-time.mjs, issue #1309), in
  * MILLISECONDS, past the moment the job is known to wait for: a forge job's retention. A job held longer than that for a
  * reason with no known end (a pause) is judged by its own queue time again.

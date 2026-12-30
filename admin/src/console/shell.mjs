@@ -505,6 +505,9 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   } else if (name === "connections-mcp" || name === "connections-subscriptions") {
     // Issue #1717: what Connections has a page of its own for stands under it, as the calm cards' crumbs say it.
     parts.push(html`<a href="${PAGES.connections.path}">${PAGES.connections.title}</a>`, html`<span aria-current="page">${heading}</span>`);
+  } else if (name === "connections-sign-in") {
+    // Issue #1756: the sign-in's days and steps stand under the logins, one page deeper.
+    parts.push(html`<a href="${PAGES.connections.path}">${PAGES.connections.title}</a>`, html`<a href="${PAGES["connections-subscriptions"].path}">${PAGES["connections-subscriptions"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   } else if (name === "models-edit") {
     // Issue #1361: what changes a role or a pool is a page under Models, as the WorkModelsEditCalm card's crumbs say it.
     parts.push(html`<a href="${PAGES.models.path}">${PAGES.models.title}</a>`, html`<span aria-current="page">Change</span>`);

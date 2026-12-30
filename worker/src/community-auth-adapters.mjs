@@ -2,9 +2,10 @@ import { authError } from "./auth-store.mjs";
 import * as nodeFs from "node:fs";
 import { basename } from "node:path";
 import { isDeterminateFsCode } from "./transient.mjs";
-import { legacyAuthInteraction, loadCommunityAuthHelper, loadNativeAnthropicAuth, verifyNativeAnthropicAuth, readAuthJson, validCommunityCredential } from "./community-auth-helper.mjs";
+import { codePageInteraction, legacyAuthInteraction, loadCommunityAuthHelper, loadNativeAnthropicAuth, verifyNativeAnthropicAuth, readAuthJson, validCommunityCredential } from "./community-auth-helper.mjs";
 import { createOpenAIAuthAdapter, verifyPinnedOpenAIOAuth } from "./oauth-openai.mjs";
 import { createGoogleAiUltraAuthAdapter } from "./oauth-google-ai-ultra.mjs";
+import { makeSignInFacts } from "./sign-in-facts.mjs";
 import { COMMUNITY_AUTH_ADAPTERS, verifyCommunityAuthAdapter } from "./community-auth-patches.mjs";
 export { COMMUNITY_AUTH_ADAPTERS, prepareCommunityAuthAdapter, verifyCommunityAuthAdapter, communityPackageDigest } from "./community-auth-patches.mjs";
 
@@ -35,10 +36,11 @@ function hostValidationError(error) {
 
 export function createDefaultAuthAdapters({ now = () => Date.now(), fetch = globalThis.fetch, loadHelper = loadCommunityAuthHelper, nativeOAuth = null, fs = nodeFs } = {}) {
 	const validationFs = strictAdapterFilesystem(fs);
+	const facts = makeSignInFacts({ now });
 	let native;
 	async function nativeAuth() {
 		if (nativeOAuth) return nativeOAuth;
-		if (!native) native = loadNativeAnthropicAuth({ fetch, now });
+		if (!native) native = loadNativeAnthropicAuth({ fetch, now, facts });
 		return native;
 	}
 	async function usage({ access, signal }) {
@@ -72,8 +74,8 @@ export function createDefaultAuthAdapters({ now = () => Date.now(), fetch = glob
 			async login({ connection, interaction, signal }) {
 				validate(connection);
 				try {
-					if (pin.package === "pi-anthropic-oauth") { const helper = await loadHelper({ root: connection.root, fetch }); return validCommunityCredential(await helper.loginAnthropic(legacyAuthInteraction(interaction, signal), now)); }
-					return validCommunityCredential(await (await nativeAuth()).login({ ...interaction, signal }));
+					if (pin.package === "pi-anthropic-oauth") { const helper = await loadHelper({ root: connection.root, fetch, facts }); return validCommunityCredential(await helper.loginAnthropic(legacyAuthInteraction(interaction, signal), now)); }
+					return validCommunityCredential(await (await nativeAuth()).login({ ...codePageInteraction(interaction), signal }));
 				} catch (error) { if (error.code?.startsWith("auth-")) throw error; throw authError("auth-login-failed"); }
 			},
 			async refresh({ connection, credential, signal }) {
@@ -81,11 +83,12 @@ export function createDefaultAuthAdapters({ now = () => Date.now(), fetch = glob
 				try { validate(connection); }
 				catch (error) { error.beforeRefresh = true; throw error; }
 				try {
-					if (pin.package === "pi-anthropic-oauth") { const helper = await loadHelper({ root: connection.root, fetch }); return validCommunityCredential(await helper.refreshAnthropicToken(credential, signal, now)); }
+					if (pin.package === "pi-anthropic-oauth") { const helper = await loadHelper({ root: connection.root, fetch, facts }); return validCommunityCredential(await helper.refreshAnthropicToken(credential, signal, now)); }
 					return validCommunityCredential(await (await nativeAuth()).refresh(credential, signal));
 				} catch (error) { if (error.code?.startsWith("auth-")) throw error; throw authError("auth-refresh-uncertain", { uncertain: true }); }
 			},
 			usage,
+			said: (access) => facts.take(access),
 			async revoke() { return { confirmed: false }; },
 		};
 	}

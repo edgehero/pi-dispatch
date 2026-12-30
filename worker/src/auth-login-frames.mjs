@@ -12,7 +12,8 @@
  *                                         provider's own text
  *        {"t":"ask","kind","hint","options"?}  a question: `select` (its options numbered, each label cleaned and cut to
  *                                         60 characters) or `text` (`hint` callback-url or code, in the console's words)
- *        {"t":"done","state"}             the connection's state after the login, from the host service's safe status
+ *        {"t":"done","state","ends"?}     the connection's state after the login, from the host service's safe status, and until
+ *                                         when it is signed in (sign-in-ends.mjs, issue #1756) where that is known
  *        {"t":"failed","code"}            the login's closed failure code
  *   in   {"answer":"..."}                 the answer to the open question, at most 4096 characters
  *        {"cancel":true}                   the person cancelled: the login ends as `auth-login-cancelled`
@@ -85,9 +86,10 @@ export function loginAskOf(question) {
 /**
  * Answers from `input`, one JSON line each: `next()` resolves the next answer, or rejects on a cancel or the end.
  * `onEnd` is called once when the input itself ends (its writer gone: the worker or console that started this login
- * stopped or died), never when this reader is closed.
+ * stopped or died), never when this reader is closed. `onCancel` is called at each cancel, also with no question open: once an
+ * answer is given nothing reads here, and a cancel that only waited for the next question would be no cancel (issue #1756).
  */
-export function lineAnswers(input, { onEnd = null } = {}) {
+export function lineAnswers(input, { onEnd = null, onCancel = null } = {}) {
 	const queue = [];
 	const waiting = [];
 	let ended = false;
@@ -105,7 +107,7 @@ export function lineAnswers(input, { onEnd = null } = {}) {
 		} catch {
 			return;
 		}
-		if (msg?.cancel === true) settle(authError("auth-login-cancelled"));
+		if (msg?.cancel === true) { settle(authError("auth-login-cancelled")); onCancel?.(); }
 		else if (typeof msg?.answer === "string" && msg.answer.length <= LOGIN_ANSWER_MAX) settle(msg.answer);
 	});
 	rl.on("close", () => {

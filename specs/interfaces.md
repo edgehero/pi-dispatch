@@ -18684,7 +18684,7 @@ its own.
 - **Argv**: `<jobId> <event> <cue> <host> [priority [steps where]]` (the last two AMENDED 2026-12-29, #1743). `event` and `cue` come from the closed table `NEEDS_PERSON_EVENTS`
   (worker/src/needs-person-events.mjs); an event or a cue outside it runs nothing. `priority` is `blocking`, `high`, `normal` or `low`, and
   the fifth element exists only where the request has one. `jobId` is the asking job's id, a resident's name for `resident-question`, a
-  fault's id for `fault`, the After a merge automation's id for `main`. `steps` and `where` are there for a `todo` whose steps name a place: their count, and the kind they share or
+  fault's id for `fault`, a login's id for `sign-in` (its request is that one sign-in, and for a login that lasts by its renewals, ChatGPT's, its last renewal too, so both cues of one end are one; two that end on one morning are one run, each with its own claim), the After a merge automation's id for `main`. `steps` and `where` are there for a `todo` whose steps name a place: their count, and the kind they share or
   `several` (`NEEDS_PLACES`); the fifth element is `normal` then where the request has no priority. The comment that opens such a To do says the same place in a fixed sentence (`TODO_WHERE_COMMENTS`), and never a step's words. No word an agent, an issue or a person wrote is ever an element (`CONST-ISSUE-TEXT-IS-DATA`).
 
   | `event` | Told by | `cue` |
@@ -18694,9 +18694,10 @@ its own.
   | `todo` | the same, for a step only a person can do | `action` |
   | `resident-question` | the resident supervisor, when its page opens a question | `page` |
   | `fault` | the fault store, when the fleet opens a fault (`REQ-ONE-FAULT-ONE-REQUEST`) | the fault's cause (`INT-FAULT-REASONS`) |
+  | `sign-in` | this machine's look at its logins (`sign-in-watch.mjs`, #1756), when one ends soon, on the first morning, or has ended | `ends`, or `ended` |
   | `main` | the question store, when an After a merge automation asks how the default branch gets fixed (issue #1581); and that automation, once the pull request that takes a merge out is open | `question`, or `take-out` |
 
-- **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days before the script
+- **Once per request**: `needs:told:<sha256 of [event, request id, generation]>` is claimed with `SET NX` for 35 days (a sign-in's for 400, #1756) before the script
   runs. Whoever does not get the claim runs nothing. A run that asks again under a new generation is a new request. **Where the claim gets no
   answer in five seconds the script runs**: a push twice is heard, one that is lost is not.
 - **A council first**: where a council that may answer took the request (`councilRuntime`'s `decides`), it is kept in the hash `needs:held`
@@ -20047,12 +20048,15 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
     (`LOGIN_LINK_ORIGINS`, Google's `https://accounts.google.com` since #1397), a device code, a notice by its closed id
     alone (`{"t":"notice","id":...}`, an id of `LOGIN_NOTICES`, AMENDED 2026-12-10, #1397: every channel renders that
     id's fixed words and link, never a provider's text), a question (a select's numbered options, a text's hint), and the last frame,
-    `done` with an `AUTH_STATES` word or `failed` with a closed `auth-`/`subscription-` code. Its record is published at
+    `done` with an `AUTH_STATES` word (AMENDED 2026-12-29, #1756: and `ends`, until when it is signed in, where that is
+    known) or `failed` with a closed `auth-`/`subscription-` code. Its record is published at
     `host:login:<host>:<session>` (`hostLoginKey`): `{ v: 1, host, session, connection, state, frames, ask, outcome,
     startedAt, endsAt, endedAt }`, `frames` at most 16 links, codes and notices (`loginFramesMax`), `ask` the open question with
     its number or null, `outcome` the last frame once it ended; rewritten at each change with `SET ... PX` of the
     session's time left plus `loginKeepMs` (2 minutes) while it runs and 2 minutes once it ended, a write bounded at 3
-    seconds whose failure is one log line (`host_login_unpublished`) and never stops the session. The answer is written
+    seconds whose failure is one log line (`host_login_unpublished`) and never stops the session. **AMENDED 2026-12-29 (#1756)**:
+    `host:login-now:<host>` (`hostLoginNowKey`) names the session for as long, and a worker that starts deletes that session's
+    record where it still says `running` (`clearLeftLogin`): its child died with the worker before. The answer is written
     to the child's stdin as one JSON line (`{"answer": ...}`, trimmed, 1 to 4,096 characters with no control character,
     else `invalid-value`) and the question cleared; nothing of it is published. Log lines: `host_login_started` and
     `host_login_ended` (its session, connection, state and closed code), never a link, a code or an answer.
@@ -24814,6 +24818,10 @@ provider, generation, local opaque account group, state, private credential and 
 the generation it was last written at. It counts only while that is the row's own generation. Optional, version 1 stays: a
 row of an older release has none, and an older release reads a row with one, copies it as it is, and raises the generation,
 after which it names nothing. A field of another shape is read as none, never as a damaged row.
+**AMENDED 2026-12-29 (#1756)**: `signInKnown`, `{ id, at, endsAt?, account? }`: of the sign-in `signIn.id` names, its instant, the end its provider named there
+or at a renewal, and a mark of the account, SHA-256 over the provider, the row's own random `hostId` and the account's id, which is not kept. It counts only
+while its `id` is `signIn`'s own: an older release copies the field, writes `signIn` anew at a renewal under the same id and at a sign-in under another. And
+`outSince`, since when a login that was in is out. All optional, version 1 stays.
 Refresh grants and access values are absent from queued data, history, telemetry, logs and command arguments.
 **AMENDED 2026-12-10 (#1397)**: a Google AI Ultra credential also holds `dpopKey` (the P-256 JWK, `d` included, that
 Google bound the refresh token to), the last `dpopNonce` Google gave a refresh if any, the `clientId` the grant was
@@ -24821,7 +24829,9 @@ issued to and `grantStartedAt`, the sign-in instant; the store refuses a row of 
 client and start. A snapshot carries the access token alone. The weekly estimate in safe status reveals the sign-in
 instant by subtraction, not a credential (`INT-AUTH-CONNECTIONS-FILE-CONTRACT`, #1397).
 
-A per-connection lock serializes login, renewal and logout. Atomic replacement and file/directory synchronization
+A per-connection lock serializes login, renewal and logout. **AMENDED 2026-12-29 (#1756)**: a login's browser step holds no lock and writes
+nothing. It takes the lock once before it, so that a folder that cannot be written is said first, and once after it, for the swap: there the row is read
+again, and one that was taken out or given another client meanwhile refuses as `auth-binding-changed`, another account as `auth-account-changed`. Atomic replacement and file/directory synchronization
 persist a replacement before the transaction completes. A durable uncertain marker precedes token rotation;
 an ambiguous remote or persistence result must not repeat that rotation blindly. Authentication/refresh failure
 returns a closed actionable reason. Only named transient transport/store faults retry as infrastructure.
@@ -24869,8 +24879,9 @@ file or host credential directory is mounted. Ordinary subprocess, transcript an
 every admitted access credential. A sandbox receives none.
 
 Published host status is ephemeral, bounded and explicitly projected: configured connection id, provider,
-profile, owner, active/state, expiry, last refresh, compatibility and quota evidence. It excludes private account
-groups, sign-in ids (#1592), credential generations, access/refresh values, raw profile/account data, headers and arbitrary diagnostics.
+profile, owner, active/state, expiry, last refresh, compatibility and quota evidence, and from its owner (#1756) `loginEnds`, `{ basis, from, to }`
+with a basis of `said`, `expected`, `renews` or `unknown` (null while it is out), and `outSince`. It excludes private account
+groups, account marks, sign-in ids (#1592), credential generations, access/refresh values, raw profile/account data, headers and arbitrary diagnostics.
 Missing or expired host telemetry stays unknown. Connections and Models consume this projection, not private files.
 
 OpenAI and Claude access-token formats are validated at login, renewal and stored-row reads, before paid
@@ -26463,6 +26474,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1745, no to a To do, and the site that was closed to pi) | **`INT-REQUEST-FIELDS-CONTRACT` AMENDED**: `tried`, and `egressHosts` and `changed` on a To do. **`INT-QUESTION-STATE-CONTRACT` AMENDED**: record version 7, the outcomes `lookup`, `self`, `another` and `leave`, `closedSites`, and job data version 34. **`INT-CONTAINER-JOB-INPUTS` AMENDED**: `PI_REQUEST_TRIED`, `todo` and `rule` on an entry of `settled`. **`INT-EGRESS-REFUSALS-KEY` AMENDED**: `n:<id>` in a run's own hash, and the worker as a reader. **`INT-WORK-RECORD` AMENDED**: `todo` on an entry, the source `rule`, `instead`. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: the outcomes in an answer's file. **`INT-CONSOLE-AUDIT-LOG` AMENDED**: `todo-site` and `settled-rule-change`. |
 | 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |
 | 2026-12-29 (#1717, two switches for what tells a person) | **NEW `INT-NOTIFY-SWITCH`**: `notify:off`, its two kinds, that no answer runs the script, and that nothing is told later. **`INT-ON-FAILURE-HOOK-CONTRACT`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: neither runs while its switch is off. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `notifySwitch`. `INT-HOOK-RUNS-KEY` UNCHANGED, checked: it holds what ran. No job data, trigger or file version changes. |
+| 2026-12-29 (#1756, signing in again before it ends) | **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: `signInKnown` and `outSince`, a login's browser step outside its lock, and `loginEnds` and `outSince` in the published status. **`INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: NEW event `sign-in` with the cues `ends` and `ended`. |
 | 2026-12-28 (#1719, what each round of the fix came to) | **`INT-MAIN-CHECK-STATE` AMENDED**: `fix.rounds`, additive, no new `v`: an older worker keeps the key as it copies the fix, and an older console does not read it. |
 | 2026-12-29 (#1720, the panels of a list's move) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers `p-wlc-board`, `p-wlc-changed` and `p-wlc-rest`, an operator's with the titles of the items they name. No key and no field is new. |
 | 2026-12-29 (#1320, what each agent can do) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.agent`, `"pi"` alone, no version moves. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `agentLacks` and the reason `agent-guarantee-missing`, additive, `v` stays 1. UNCHANGED, checked: the job data version (`JOB_DATA_VERSION`), no job carries an agent yet. |

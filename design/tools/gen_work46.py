@@ -6,7 +6,8 @@ each login says until when it is signed in, the days before that are used to say
 from gen_work45 import *
 from signin import SIGNIN_CSS, in_steps, until_
 
-SIAN = "**Planned (#1756).** Not built. As built the button is there only once a login is signed out, or once Google's week is over."
+SIAN = ("**Built (#1756), by the rules of #1675**, at `/settings/connections/subscriptions/sign-in`, but for this. A machine that is off says no day, since only that machine knows it. "
+        "With the steps of one login open, Before it ends and the message are not drawn, and the last card is about its own provider.")
 
 
 def ends_row(name, plan, left, soft, say, tone, act):

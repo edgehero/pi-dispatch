@@ -14,5 +14,5 @@ def in_steps(host, site, check):
 
 
 SIGNIN_CSS = """
-.lgc-e { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: auto 0 0; padding-top: 12px; font-size: 14px; line-height: 20px; } .lgc-e > span { display: inline-flex; align-items: center; gap: 7px; } .lgc-e--soon > span { color: var(--attention-ink, var(--ink)); font-weight: 600; } .lgc-e .btn { margin: 0; }
+.lgc-e { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: auto 0 0; padding-top: 12px; font-size: 14px; line-height: 20px; } .lgc-e > span { display: inline-flex; align-items: center; gap: 7px; } .lgc-e--soon > span { color: var(--attention-ink, var(--ink)); font-weight: 600; } .lgc-e--out > span { color: var(--failed-ink); font-weight: 600; } .lgc-e .btn { margin: 0; }
 """

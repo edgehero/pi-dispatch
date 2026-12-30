@@ -379,10 +379,10 @@ test("a browser sign-in (login --frames): the link and code as frames, a questio
 				asked.push(pasted);
 				const plan = await interaction.prompt({ type: "select", message: "Which plan?", options: [{ id: "plus", label: "Plus‮ evil" }, { id: "pro", label: "Pro" }] });
 				asked.push(plan);
-				return { credential: "private-token" };
+				return { state: "connected", credential: "private-token" };
 			},
 		},
-		runtime: { status: async () => ({ connections: [{ id: "chatgpt", state: "connected", credential: "private-token" }] }) },
+		runtime: { status: async () => assert.fail("nothing is read once it is stored: a slow Valkey would hold up the word that it is (#1756)") },
 	};
 	const lines = () => out.join("").split("\n").filter(Boolean).map((l) => JSON.parse(l));
 	const run = runAuth(["login", "chatgpt", "--frames"], { write: (v) => out.push(v), writeErr: () => {}, configure: () => service, configFn: () => ({ authConnectionsFile: "/p.json", valkeyUrl: "redis://localhost", workerName: "h" }), redisFn: () => ({ quit: async () => {} }), terminalInput: stdin });
@@ -426,12 +426,15 @@ test("a frames login whose stdin ends (its worker or console gone) is aborted at
 	const run = runAuth(["login", "claude", "--frames"], { write: (v) => out.push(v), writeErr: () => {}, configure: () => ({ auth: { login: (_id, opts) => { signal = opts.signal; return new Promise(() => {}); } } }), configFn: config, redisFn: () => ({ quit: async () => {} }), terminalInput: stdin, exitProcess: (code) => exits.push(code), setTimer: (fn, ms) => { timers.push({ fn, ms }); return { unref() {} }; } });
 	await new Promise((r) => setTimeout(r, 20));
 	stdin.end();
+	await new Promise((r) => setTimeout(r, 20));
+	assert.equal(out.length, 0, "a login that hears the abort says itself how it ended");
+	timers[0].fn();
 	assert.equal(await run, 2);
 	assert.deepEqual(JSON.parse(out.join("").trim().split("\n").at(-1)), { t: "failed", code: "auth-login-cancelled" });
 	assert.equal(signal.aborted, true, "the provider's flow is told to stop");
-	assert.deepEqual(timers.map((t) => t.ms), [2000]);
+	assert.deepEqual(timers.map((t) => t.ms), [1000, 2000]);
 	assert.deepEqual(exits, [], "not yet");
-	timers[0].fn();
+	timers[1].fn();
 	assert.deepEqual(exits, [2], "and the process ends whatever its flow left running");
 	// A login that finished closes its own reader: no abort, no exit armed.
 	const done = new PassThrough();
@@ -441,4 +444,28 @@ test("a frames login whose stdin ends (its worker or console gone) is aborted at
 	done.end();
 	await new Promise((r) => setTimeout(r, 20));
 	assert.deepEqual(later, [], "the input ending after the login is over arms nothing");
+});
+
+test("a cancel once the code was sent: the login says itself how it ended, and one whose sign-in is written is done (#1756)", async () => {
+	const { PassThrough } = await import("node:stream");
+	const run = async (login) => {
+		const stdin = new PassThrough(), out = [];
+		const ended = runAuth(["login", "claude", "--frames"], { write: (v) => out.push(v), writeErr: () => {}, configure: () => ({ auth: { login }, runtime: { status: () => new Promise(() => {}) } }), configFn: () => ({ authConnectionsFile: "/p.json", valkeyUrl: "redis://localhost", workerName: "h" }), redisFn: () => ({ quit: async () => {} }), terminalInput: stdin });
+		await new Promise((r) => setTimeout(r, 20));
+		stdin.write(`${JSON.stringify({ answer: "code" })}\n`);
+		await new Promise((r) => setTimeout(r, 20));
+		stdin.write(`${JSON.stringify({ cancel: true })}\n`);
+		await ended;
+		return JSON.parse(out.join("").trim().split("\n").at(-1));
+	};
+	let asked = null;
+	const exchange = (hears) => async (_id, { interaction, signal }) => {
+		asked = interaction;
+		await interaction.prompt({ type: "text", message: "code" });
+		await new Promise((resolve, reject) => { setTimeout(resolve, 80); if (hears) signal.addEventListener("abort", () => reject(signal.reason), { once: true }); });
+		return { id: "claude", state: "connected", loginEnds: { basis: "expected", from: 5, to: 9 } };
+	};
+	assert.deepEqual(await run(exchange(true)), { t: "failed", code: "auth-login-cancelled" }, "the exchange is stopped");
+	assert.deepEqual(await run(exchange(false)), { t: "done", state: "connected", ends: { basis: "expected", from: 5, to: 9 } }, "it was too late, and until when goes with it");
+	assert.equal(asked.codePage, true, "a sign-in from the console takes the page that shows a code");
 });

@@ -603,13 +603,13 @@ export function hookResult(run) {
 }
 const hookLine = (run) => html`${run.outcome === "policy" ? "refused job" : "failed job"}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
 /** What the script for a person was run for, in words (issue #1326). A word of a later release is said as something. */
-const NEEDED = Object.freeze({ question: "question", approval: "approval", "resident-question": "question of an always-on automation", todo: "step for a person", fault: "fault", main: "main stays broken" });
+const NEEDED = Object.freeze({ question: "question", approval: "approval", "resident-question": "question of an always-on automation", todo: "step for a person", fault: "fault", main: "main stays broken", "sign-in": "sign-in of a subscription" });
 const neededWords = (run) => (run.event === "approval" && run.cue === "change" ? "change to a protected file" : NEEDED[run.event] ?? "something that waits");
 const neededLine = (run) => html`${neededWords(run)}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
 /** What it was about, linked where it has a page: a job, a fault, or an always-on automation by its name. */
 const neededAbout = (run) => {
   if (run.jobId === null) return "something";
-  const to = run.event === "fault" ? (faultId(run.jobId) === null ? null : hrefOf("fault", { id: run.jobId })) : run.event === "resident-question" ? hrefOf("resident", { name: run.jobId }) : run.event === "main" ? null : `/run?id=${encodeURIComponent(run.jobId)}`;
+  const to = run.event === "fault" ? (faultId(run.jobId) === null ? null : hrefOf("fault", { id: run.jobId })) : run.event === "resident-question" ? hrefOf("resident", { name: run.jobId }) : run.event === "main" ? null : run.event === "sign-in" ? hrefOf("connections-sign-in") : `/run?id=${encodeURIComponent(run.jobId)}`;
   return to === null ? run.jobId : html`<a class="link" href="${to}">${run.jobId}</a>`;
 };
 /** The two scripts of a machine: the setting that names each, its column, and how a run of it is said. */

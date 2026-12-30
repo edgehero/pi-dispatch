@@ -4,7 +4,9 @@
  */
 import assert from "node:assert/strict";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
-import { creditFixture, loginsFixture, loginsWork } from "./logins-fixture.mjs";
+import { creditFixture, endsIn, loginsFixture, loginsWork } from "./logins-fixture.mjs";
+import { DAY, faultSnapshot } from "./fault-goldens.mjs";
+import { NOW as DAY_NOW } from "./overview-snapshot.mjs";
 import { chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
@@ -12,16 +14,16 @@ const NOW = Date.UTC(2026, 6, 18, 15, 50);
 const noneWait = () => ({ at: NOW, rows: [], scheduled: [], byBucket: {}, byQueue: [], truncated: false });
 
 /** The page's HTML. `logins` changes the published status, `work` the snapshot; `text: null` is an operator's read that failed. */
-export async function drawLogins({ role = "operator", readOnly = false, logins = () => {}, work = () => {}, text = undefined, page = "connections-subscriptions", query = "", titles = null, deps = {} } = {}) {
+export async function drawLogins({ role = "operator", readOnly = false, logins = () => {}, work = () => {}, text = undefined, page = "connections-subscriptions", query = "", titles = null, deps = {}, now = NOW } = {}) {
   const parsed = parsePageQuery(page, query);
   assert.ok(!parsed.refusal, `${page}: fixture query is valid`);
-  const published = loginsFixture(NOW, logins);
+  const published = loginsFixture(now, logins);
   // Imported here: that module lists these states among its own.
   const { consoleConnectionsFixture } = await import("./configuration-goldens.mjs");
   let snapshot;
-  const connections = await consoleConnectionsFixture(NOW, { change: (s) => { loginsWork(s); s.subscriptionAuth = published.status; s.parked = []; s.doctorSelf = "mini1"; s.waiting = noneWait(); work(s); snapshot = s; } });
+  const connections = await consoleConnectionsFixture(now, { change: (s) => { loginsWork(s); s.subscriptionAuth = published.status; s.parked = []; s.doctorSelf = "mini1"; s.waiting = noneWait(); work(s); snapshot = s; } });
   const data = await loadPageData(page, parsed.query, {
-    now: () => NOW, env: {}, consoleVersion: "5.9.0", fleet: { snapshot: async () => snapshot, parkedCount: async () => 0, workTitles: async () => ({ titles: titles ?? {}, openedBy: {} }) },
+    now: () => now, env: {}, consoleVersion: "5.9.0", fleet: { snapshot: async () => snapshot, parkedCount: async () => 0, workTitles: async () => ({ titles: titles ?? {}, openedBy: {} }) },
     loginText: async () => (text === undefined ? published.text : text), connections: async () => connections,
     setup: () => ({ enabled: true, actions: ["setup-provider-key", "setup-provider-key-replace"] }), ...deps,
   }, { role, readOnly });
@@ -46,7 +48,7 @@ const details = (s, { row, now }) => {
   // Allowed here, and off at the provider: it says so, and that the bill gets nothing.
   Object.assign(own, { reservePercent: 80, extraUsageCreditMicros: 5_000_000 });
   Object.assign(own.quota, { state: "exhausted", until: null, blockedUnknownReset: true, retestAt: now + 6 * 3_600_000, windows: [...own.quota.windows, { id: "scoped", window: "seven-day", scope: "scoped", usedPercent: 84, resetAt: now + 86_400_000, state: "available" }] });
-  Object.assign(row("ultra-main"), { googleClientKind: "own", estimatedGrantEndAt: now - 3_600_000 });
+  Object.assign(row("ultra-main"), { googleClientKind: "own", estimatedGrantEndAt: now - 3_600_000, loginEnds: endsIn(now, "expected", -1 / 24) });
 };
 // Issue #1646: a plan with a week and no 5-hour limit, and one with a month and a limit of another length.
 export const weeklyAlone = (s, { row, now }) => {
@@ -65,6 +67,21 @@ const calmWork = (s) => {
   s.waiting = { at: NOW, rows: [{ jobId: "gh-api-41", item: "github:acme/api#41", queue: "pi-jobs", project: "api", why: "subscription-quota", bucket: "check", known: true, connection: "claude-team", host: "mini1", resetAt: NOW + 80 * 60_000, dueAt: NOW + 300_000, queuedAt: NOW - 1_200_000, recordedAt: NOW - 60_000 }], scheduled: [], byBucket: { check: 1 }, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: false }], truncated: false };
 };
 const reserved = (s, { row }) => { row("claude-team").reservePercent = 90; row("claude-own").reservePercent = 90; row("claude-own").extraUsageCreditMicros = 2_000_000; };
+/** The WorkSignInAgain card's own morning (issue #1756): one ends in one to four days, and it is the one a button opened. */
+const soon = (s, { row, now }) => { row("claude-own").loginEnds = endsIn(now, "expected", 1, 4); };
+const OWN = "host=mini2&connection=claude-own";
+const signIn = (options) => drawLogins({ page: "connections-sign-in", ...options });
+const rowsOut = (n, now = NOW) => Array.from({ length: n }, (_, i) => ({ jobId: `gh-docs-${i}`, item: `github:acme/docs#${i + 1}`, queue: "pi-jobs", project: "docs", why: "login-signed-out", bucket: "check", known: true, connection: "claude-own", owner: "mini2", host: "mini2", queuedAt: now - 1_200_000, recordedAt: now - 60_000, giveUpAt: now + 6 * 86_400_000 }));
+const outWith = (n) => (s) => { s.waiting = { at: NOW, rows: rowsOut(n), scheduled: [], byBucket: {}, byQueue: [], truncated: false }; };
+const signedOut = (s, { row, now }) => Object.assign(row("claude-own"), { state: "reauth-required", loginEnds: null, outSince: now - 19 * 60_000 });
+/** Home and System of a deployment that is well but for its sign-ins: two logins, and every read behind the pages made. */
+const well = (page, { logins = soon, waiting = [], role = "operator" } = {}) => drawLogins({
+  page, role, now: DAY_NOW, logins: (s, more) => { logins(s, more); s.connections = s.connections.filter((c) => ["claude-own", "chatgpt-main"].includes(c.id)); for (const m of Object.values(s.hosts)) m.logins = Object.fromEntries(Object.entries(m.logins).filter(([id]) => ["claude-own", "chatgpt-main"].includes(id))); },
+  work: (s) => {
+    const { subscriptionAuth, hostBudgets } = s, base = faultSnapshot({ faults: [], waiting }), rows = base.hostBudgets;
+    Object.assign(s, base, DAY, { subscriptionAuth, pauseWindows: { windows: [] }, queue: { ...base.queue, workers: rows.length } }); loginsWork(s); s.hostBudgets = rows.map((row, i) => ({ ...row, ...hostBudgets[i] }));
+  },
+});
 const calmTitles = Object.freeze({ "github:acme/api#41": "Exports fail in Safari" });
 
 /** Connections over the logins and the WorkMcpSignInCalm card's servers: one ended, one nobody signed in to yet. */
@@ -76,6 +93,30 @@ const withServers = async (options) => {
 };
 
 export const LOGINS_DRAW = Object.freeze({
+  "connections-sign-in-soon.operator": () => signIn({ logins: soon, query: OWN }),
+  "connections-sign-in-days.operator": () => signIn({ logins: soon }),
+  "connections-sign-in-soon.viewer": () => signIn({ role: "viewer", logins: soon }),
+  "connections-sign-in-agent.viewer": () => signIn({ role: "agent", logins: soon }),
+  "connections-sign-in-readonly.operator": () => signIn({ readOnly: true, logins: soon, query: OWN }),
+  "connections-sign-in-chatgpt.operator": () => signIn({ query: "host=mini1&connection=chatgpt-main" }),
+  "connections-sign-in-google.operator": () => signIn({ query: "host=mini1&connection=ultra-main", logins: (s, { row, now }) => { row("ultra-main").loginEnds = endsIn(now, "expected", -1); } }),
+  "connections-sign-in-out.operator": () => signIn({ logins: signedOut, work: outWith(3), query: OWN }),
+  "connections-sign-in-out-quiet.operator": () => signIn({ logins: signedOut, query: OWN }),
+  "connections-sign-in-older.operator": () => signIn({ logins: (s, { row }) => { delete row("claude-own").loginEnds; }, work: (s) => { Object.assign(s.hostBudgets[1], { version: "5.8.1", hostRequests: null, caps: [], capsSeen: true }); }, query: OWN }),
+  "connections-sign-in-unknown.operator": () => signIn({ logins: (s, { row }) => { delete row("claude-own").loginEnds; row("claude-team").loginEnds = { basis: "unknown", from: null, to: null }; }, query: OWN }),
+  "connections-sign-in-away.operator": () => signIn({ logins: (s, { row }) => { s.partial = true; Object.assign(row("claude-own"), { state: "other-host", quota: undefined, credit: undefined, loginEnds: undefined }); delete s.hosts.mini2; }, query: OWN }),
+  "connections-sign-in-gone.operator": () => signIn({ query: "host=mini2&connection=claude-old" }),
+  "connections-sign-in-unread.operator": () => signIn({ logins: (s) => { Object.assign(s, { state: "unavailable", partial: true, connections: [], hosts: undefined }); }, text: null, query: OWN }),
+  "connections-sign-in-twelve.operator": () => signIn({ logins: twelve }),
+  "connections-subscriptions-soon.operator": () => drawLogins({ logins: soon }),
+  "system-sign-in-soon.operator": () => well("system", { logins: soon }),
+  "system-sign-in-soon.viewer": () => well("system", { logins: soon, role: "viewer" }),
+  "system-sign-in-soon-agent.viewer": () => well("system", { logins: soon, role: "agent" }),
+  "system-sign-in-out.operator": () => well("system", { logins: signedOut, waiting: rowsOut(3, DAY_NOW) }),
+  "system-sign-in-out.viewer": () => well("system", { logins: signedOut, waiting: rowsOut(3, DAY_NOW), role: "viewer" }),
+  "system-sign-in-out-quiet.operator": () => well("system", { logins: signedOut }),
+  "overview-sign-in-soon.operator": () => well("overview", { logins: soon }),
+  "overview-sign-in-soon.viewer": () => well("overview", { logins: soon, role: "viewer" }),
   "connections-subscriptions-calm.operator": () => drawLogins({ work: calmWork, titles: calmTitles, logins: reserved }),
   "connections-subscriptions-calm.viewer": () => drawLogins({ role: "viewer", work: calmWork, titles: calmTitles, logins: reserved }),
   // The page over them, Connections (WorkConnectionsCalm): the card's morning, what each reader gets, and what no machine said.

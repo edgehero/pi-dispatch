@@ -19,9 +19,11 @@ const text = value => value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replac
 test("Connections separates exact adapter compatibility from credential health, and offers its owner host's buttons with the commands folded below (#1293 PR 6b)", () => {
   const value = consoleSubscriptionFixture(NOW), doc = draw("connections", value);
   for (const fact of ["pi-anthropic-oauth@0.3.6", "mini1", "Pinned artifact verified; job checks remain", "Connected", "2026-10-31 13:00 UTC", "Disabled"]) assert.ok(text(doc).includes(fact), fact);
-  // Sign in, Sign out and Read usage, each a person's form naming the owner host and the connection, never a token.
-  for (const action of ["host-auth-login", "host-auth-logout", "host-auth-usage"]) assert.ok(doc.includes(`<form class="act" data-action="${action}" autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="connection" value="claude-work">`), action);
-  assert.match(doc, /data-host-login-box data-host="mini1" data-connection="claude-work"/, "the box the page's script follows the session in");
+  // Sign out and Read usage, each a person's form naming the owner host and the connection, never a token.
+  for (const action of ["host-auth-logout", "host-auth-usage"]) assert.ok(doc.includes(`<form class="act" data-action="${action}" autocomplete="off"><input type="hidden" name="host" value="mini1"><input type="hidden" name="connection" value="claude-work">`), action);
+  // Sign in opens the steps on their own page (issue #1756), where the page's script follows the session.
+  assert.ok(doc.includes('href="/settings/connections/subscriptions/sign-in?host=mini1&amp;connection=claude-work#p-wsia-steps"'));
+  assert.doesNotMatch(doc, /host-auth-login"|data-host-login-box/);
   // The commands stay, folded below the buttons, closed.
   const fold = /<details class="fallback"><summary>[^]*?Or on the host<\/summary><div class="fallback__b">([^]*?)<\/div><\/details>/g;
   const folded = [...doc.matchAll(fold)].map((m) => text(m[1])).join(" ");
@@ -179,13 +181,14 @@ test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's b
   const value = consoleSubscriptionFixture(NOW);
   const withRow = (row, extra = {}) => draw("connections", value, { data: { now: NOW, connections: { subscriptionAuth: value }, snapshot: { hostBudgets: row === null ? [] : [{ name: "mini1", ...row }] }, ...extra } });
   const folded = (doc) => /<details class="fallback">[^]*pi-dispatch<\/span> <span>auth<\/span> <span>login<\/span>/.test(doc);
-  // A worker that takes requests and publishes a seal key: every button.
+  const steps = /href="\/settings\/connections\/subscriptions\/sign-in\?host=mini1&amp;connection=claude-work#p-wsia-steps"/;
+  // A worker that takes requests and publishes a seal key: every button, and Sign in opens its steps (issue #1756).
   const ok = withRow({ hostRequests: 1, sealKeyId: "0123456789abcdef", version: "5.7.0" });
-  assert.match(ok, /data-action="host-auth-login"/); assert.match(ok, /data-action="host-auth-logout"/); assert.ok(folded(ok));
+  assert.match(ok, steps); assert.match(ok, /data-action="host-auth-logout"/); assert.ok(folded(ok));
   // One with no seal key: no sign-in from here (its answer could not travel sealed), the rest still asked.
   const unsealed = withRow({ hostRequests: 1, sealKeyId: null });
-  assert.doesNotMatch(unsealed, /data-action="host-auth-login"/);
-  assert.match(text(unsealed), /mini1's worker publishes no seal key, so no sign-in is started from here/);
+  assert.doesNotMatch(unsealed, steps);
+  assert.match(text(unsealed).replaceAll("&#39;", "'"), /mini1's worker publishes no seal key, so no sign-in is started from here/);
   assert.match(unsealed, /data-action="host-auth-logout"/); assert.ok(folded(unsealed));
   // One that takes no requests: said once, with its version, and nothing asked.
   const none = withRow({ hostRequests: null, version: "5.6.1" });
@@ -194,13 +197,13 @@ test("issue #1293 PR 6b: the owner host's row decides the way in: its worker's b
   // This console's own host, whose worker takes none: the browser sign-in it always had (issue #1193), the rest said.
   const own = withRow({ hostRequests: null, version: "5.6.1" }, { browserLogin: { host: "mini1" } });
   assert.match(own, /data-login-box data-connection="claude-work"/);
-  assert.doesNotMatch(own, /data-action="host-auth-login"/);
+  assert.doesNotMatch(own, steps);
   assert.match(text(own), /takes no requests from the console, so these are done on the host\./);
   // Its own host whose worker takes requests: the same sign-in as any host's, through its worker.
   const ownLive = withRow({ hostRequests: 1, sealKeyId: "0123456789abcdef" }, { browserLogin: { host: "mini1" } });
-  assert.match(ownLive, /data-action="host-auth-login"/); assert.doesNotMatch(ownLive, /data-login-box/);
-  // A row not read: the button, and the preview asks.
-  assert.match(withRow(null), /data-action="host-auth-login"/);
+  assert.match(ownLive, steps); assert.doesNotMatch(ownLive, /data-login-box/);
+  // A row not read: the button, and the steps ask.
+  assert.match(withRow(null), steps);
   // A page that could not read the deployment asks no host.
   const unread = draw("connections", value, { data: { now: NOW, connections: { subscriptionAuth: value }, readFailed: true, snapshot: null } });
   assert.doesNotMatch(unread, /data-action="host-auth-/);
@@ -222,19 +225,18 @@ test("#1397: Connections shows the Google client, terms and weekly estimate befo
     assert.ok(words.includes(`A person accepted Google's terms. ${notice.text} ${notice.label}`));
     assert.ok(doc.includes(`href="${notice.url}" rel="noreferrer noopener" target="_blank"`));
     assert.doesNotMatch(doc, /<dt>(?:(?!<\/dt>)[^])*<a /);
-    assert.match(words, /Sign-in ends Expected 2026-11-02 12:00 UTC 7 days after the sign-in\. Sign in again then/);
-    assert.match(doc, /<dt>Sign-in ends<\/dt><dd><span>Expected <time /, "an end still ahead is not marked");
+    assert.match(words, /Sign-in ends Signed in until 2 Nov expected, 7 days after the sign-in/);
+    assert.match(doc, /<dt>Sign-in ends<\/dt><dd><span>Signed in until /, "an end still ahead is not marked");
     assert.match(words, /Access token expiry 2026-10-31 11:59 UTC \(access token expired, as expected/);
-    if (role === "operator") assert.ok(doc.indexOf(notice.url) < doc.indexOf("data-host-login-box"));
-    else assert.doesNotMatch(doc, /data-host-login-box|<form/);
+    if (role === "operator") assert.ok(doc.includes('href="/settings/connections/subscriptions/sign-in?host=host-a&amp;connection=ultra#p-wsia-steps"'), "the steps say Google's terms again");
+    else assert.doesNotMatch(doc, /subscriptions\/sign-in|<form/);
   }
   const ownDoc = account({ connections: [{ ...plan, googleClientKind: "own", estimatedGrantEndAt: NOW }] }), own = text(ownDoc);
   assert.match(own, /Google client Your own client/);
   assert.doesNotMatch(own, /approved it for pi only/);
-  assert.match(own, /Sign-in ends Expected end reached at 2026-10-31 12:00 UTC\. Sign in again/);
+  assert.match(own, /Sign-in ends Expected to end 31 Oct, and still works/);
   // A passed end is marked for attention, and it stays an estimate: the card keeps its Signed in.
-  // Its words are one item of the badge, so the time does not stand apart as a column of its own on a phone.
-  assert.match(ownDoc, /<dt>Sign-in ends<\/dt><dd><span class="badge tone-attention"><svg(?:(?!<\/svg>)[^])*<\/svg><span>Expected end reached at <time(?:(?!<\/span>)[^])*<\/time>\. Sign in again\.<\/span><\/span><\/dd>/);
+  assert.match(ownDoc, /<dt>Sign-in ends<\/dt><dd><span class="badge tone-attention">(?:(?!<\/dd>)[^])*Expected to end 31 Oct, and still works/);
   assert.match(ownDoc, /<div class="lgn__h">(?:(?!<\/div>)[^])*<span class="badge tone-ok">(?:(?!<\/span>)[^])*<\/svg>Signed in<\/span>/);
   assert.doesNotMatch(own, /Sign-in required/);
   assert.doesNotMatch(account(consoleSubscriptionFixture(NOW)), /Google client|Google ends it|Unpaid Services/);
@@ -253,7 +255,7 @@ test("#1397: a missing, foreign, malformed or obsolete observation is not eviden
     const value = { now: NOW, connections: [{ ...plan, ...fields, client: { id: "sentinel", secret: "sentinel" }, grantStartedAt: NOW, notice: "sentinel" }] };
     const doc = account(value);
     assert.doesNotMatch(JSON.stringify(subscriptionAuthForAgent(value)) + doc, /sentinel|grantStartedAt/);
-    assert.match(text(doc), /Sign-in ends End not published.*Google client Not published.*Whether Google(?:'|&#39;)s terms were accepted is not published/);
+    assert.match(text(doc), /Sign-in ends (?:When it ends is not known|Not known).*Google client Not published.*Whether Google(?:'|&#39;)s terms were accepted is not published/);
     assert.match(doc, /Google may log and review prompts and responses/);
   }
   // Only a connected grant's date is shown: the owner's other states publish the client and the terms, never a week
@@ -261,22 +263,22 @@ test("#1397: a missing, foreign, malformed or obsolete observation is not eviden
   for (const state of ["refresh-uncertain", "adapter-unavailable"]) {
     const value = { now: NOW, connections: [{ ...plan, ...facts, state, estimatedGrantEndAt: NOW + 86_400_000 }] };
     const words = text(account(value)).replaceAll("&#39;", "'");
-    assert.match(words, state === "refresh-uncertain" ? /Sign-in ends Not known nobody knows how its last renewal ended/ : /Sign-in ends End not published/, state);
+    assert.match(words, state === "refresh-uncertain" ? /Sign-in ends Signed out nobody knows how its last renewal ended/ : /Sign-in ends Not known Adapter unavailable/, state);
     assert.match(words, /Google client pi's client.*A person accepted Google's terms/, state);
-    assert.doesNotMatch(words, /Expected 2|Expected end reached/, state);
+    assert.doesNotMatch(words, /Signed in until|Expected to end/, state);
     assert.equal(subscriptionAuthForAgent(value).connections[0].estimatedGrantEndAt, null, state);
   }
   for (const state of ["disconnected", "reauth-required"]) {
     const words = text(account({ connections: [{ ...plan, state, estimatedGrantEndAt: NOW + 60_000, expiresAt: NOW - 1 }] }));
-    assert.match(words, /Sign-in ends Not signed in/);
-    assert.doesNotMatch(words, /Expected 2|the host renews it/);
+    assert.match(words, /Sign-in ends Signed out/);
+    assert.doesNotMatch(words, /Signed in until|the host renews it/);
   }
 });
 
 test("issue #1630: each login's card says when its sign-in ends, what is kept in reserve and whether a full plan goes on the bill", () => {
   const said = (change = () => {}, options = {}) => text(draw("connections", consoleSubscriptionFixture(NOW, (v) => change(v.connections[0])), options)).replaceAll("&#39;", "'");
-  assert.match(said(), /Sign-in ends No end known mini1 renews it when a job needs it Keep in reserve None mini1 publishes none\. Set one Paid extra usage Off nothing goes on the provider's bill/);
-  for (const [state, words] of [["disconnected", /Sign-in ends Not signed in its jobs wait/], ["reauth-required", /Sign-in ends Not signed in its provider wants a new sign-in/], ["refresh-uncertain", /Sign-in ends Not known nobody knows/], ["unknown", /Sign-in ends Not known Credential status unknown/]]) assert.match(said((c) => { c.state = state; }), words, state);
+  assert.match(said(), /Sign-in ends When it ends is not known its provider gave no day, and it was signed in before this release or elsewhere Keep in reserve None mini1 publishes none\. Set one Paid extra usage Off nothing goes on the provider's bill/);
+  for (const [state, words] of [["disconnected", /Sign-in ends Signed out its jobs wait/], ["reauth-required", /Sign-in ends Signed out its provider wants a new sign-in/], ["refresh-uncertain", /Sign-in ends Signed out nobody knows/], ["unknown", /Sign-in ends Not known Credential status unknown/]]) assert.match(said((c) => { c.state = state; }), words, state);
   // The reserve is a setting of its machine, so its Change opens that setting there, for a person who can change it.
   const kept = (c) => { c.reservePercent = 90; };
   assert.match(said(kept), /Keep in reserve From 90% used only work you marked for it starts\. Change/);
@@ -310,18 +312,17 @@ test("issue #1630: a login's buttons are on its card: Read usage where its provi
   assert.deepEqual(acts(drawn(full)), ["trial", "edit", "extra", "usage", "logout", "remove"]);
   for (const options of [{}, { role: "viewer" }]) assert.match(text(card(drawn(full, options))), /One job retests the connection from 2026-10-31 18:00 UTC/);
   assert.ok(!acts(drawn((c) => { full(c); c.quota.trialAvailable = true; })).includes("trial"), "one that waits already is no button");
-  // A sign-in it needs stands on its card at the front, and in full is a link to that card (#1717).
+  // A sign-in opens its steps from both of its cards, first in the one that wants it (#1756), and is no form on this page.
   const front = (change) => String(loginsEach({ role: "operator", readOnly: false, now: NOW, data: { now: NOW, connections: { subscriptionAuth: consoleSubscriptionFixture(NOW, (v) => change(v.connections[0])) } } }));
   const out = (c) => { full(c); c.state = "disconnected"; };
-  assert.deepEqual([acts(drawn(out)), acts(front(out))], [["edit", "extra", "remove"], ["login"]]);
-  assert.match(card(drawn(out)), /href="#p-wlgc-each">/);
-  assert.deepEqual(acts(front(() => {})), [], "and nothing to press where all is well");
-  // Google's week over: the card says to sign in again, so the button is there too and not in the closed fold, once.
+  const signs = (doc) => [...card(doc).matchAll(/<a class="btn ([^"]*)" href="[^"]*subscriptions\/sign-in[^"]*">(?:(?!<\/a>)[^])*?<\/svg>([^<]*)/g)].map((m) => [m[2], /ghost/.test(m[1])]);
+  assert.deepEqual([acts(drawn(out)), acts(front(out))], [["edit", "extra", "remove"], []]);
+  assert.deepEqual([signs(drawn(out)), signs(front(out))], [[["Sign in", false]], [["Sign in", false]]]);
+  assert.deepEqual([signs(drawn()), signs(front(() => {}))], [[["Sign in again", true]], [["Sign in again", true]]], "there all the same where all is well, and quiet");
+  // Google's week over, or in its last day: the button asks now.
   const google = (end) => (c) => { Object.assign(c, { id: "ultra", provider: "google-ai-ultra", adapter: "google-ai-ultra", estimatedGrantEndAt: end }); };
-  const over = drawn(google(NOW));
-  assert.match(text(card(over)), /Sign in again\./);
-  assert.deepEqual([acts(over), over.match(/data-action="host-auth-login"/g), acts(front(google(NOW)))], [["edit", "usage", "logout", "remove"], null, ["login"]]);
-  assert.deepEqual(acts(drawn(google(NOW + 1))), ["edit", "usage", "logout", "remove"], "Google says how full its plan is (#1746)");
+  for (const end of [NOW, NOW + 1]) assert.deepEqual([signs(drawn(google(end))), signs(front(google(end))), acts(drawn(google(end)))], [[["Sign in now", false]], [["Sign in now", false]], ["edit", "usage", "logout", "remove"]]);
+  assert.deepEqual(signs(front(google(NOW + 3 * 86_400_000))), [["Sign in again", true]]);
   assert.match(text(card(drawn((c) => { c.quota.windows.push({ id: "scoped", window: "seven-day", scope: "scoped", state: "exhausted", usedPercent: 100, resetAt: null }); }))), /Week, for some models 100%/);
   // A machine that takes no request says so without a click: the fold with its commands stands open there, and nowhere else.
   const fold = (row) => draw("connections", consoleSubscriptionFixture(NOW), { data: { now: NOW, connections: { subscriptionAuth: consoleSubscriptionFixture(NOW) }, snapshot: { hostBudgets: [{ name: "mini1", ...row }] } } });

@@ -28,6 +28,7 @@
         "panels/connections-logins-readonly",
         "panels/connections-mcp-sign-in-readonly",
         "panels/connections-readonly",
+        "panels/connections-sign-in-readonly",
         "panels/council-voting-readonly",
         "panels/devices-readonly",
         "panels/dispatcher-starts-read-only",

@@ -111,6 +111,7 @@
     "./login-choice": "./src/login-choice.mjs",
     "./login-contract": "./src/login-contract.mjs",
     "./login-words": "./src/login-words.mjs",
+    "./sign-in-ends": "./src/sign-in-ends.mjs",
     "./plan-credit": "./src/plan-credit.mjs",
     "./plan-use": "./src/plan-use.mjs",
     "./plan-use-view": "./src/plan-use-view.mjs",
