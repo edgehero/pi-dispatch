@@ -6,7 +6,7 @@ System > Fleet > Add a machine: what do I run there?
 - **One line to copy**, and that is the page. It has the address of this machine and a code that works once, for an hour.
 - **The script** looks if Docker or Podman is there, installs the release that this console runs, gets the settings, and starts pi-dispatch as a service. It asks nothing and needs no root. Read the script first is beside Copy.
 - **The page sees it come**, and then asks the one thing that a script can't know: which subscriptions and keys it may use.
-- **The first time** it asks whether other machines may reach this one, since that opens an address.
+- **The first time** it asks whether other machines may reach this one, since that opens an address. Its queue starts again, which takes a few seconds. For a server somewhere else both stand on one VPN, and the address there is the one to choose.
 - **When it does not come** the page has the three reasons, and a new line.
 - **Do it by hand** is still there, for Windows and for who wants it.
 

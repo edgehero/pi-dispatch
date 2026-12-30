@@ -20900,6 +20900,13 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
     (`DESIGN_RULES`), and the heading of the routes to the rows of its table. A rule's text may change without the test,
     its title may not. It is a step of `pins are exact`, so it runs on every pull request, where the whole suite runs
     only for a release.
+    **AMENDED 2026-12-30 (#1792): a part of a calm page has at most 25 words in sentences, and no page is left out.** The
+    limits were for a whole page, so one paragraph of 60 words passed, and a page's other states were not measured at
+    all. `design/tools/check.py` now counts the words in each part of every card. The design's own check walks the cards
+    and not the console, so nine built pages that no calm card draws went unseen. `console-design-completeness.test.mjs` now
+    walks the recorded pages, and one that is not calm stands in its list `NOT_CALM` with a reason or fails.
+    - *Rejected:* a limit of fewer words for the whole page. A page that asks for a decision needs its text, and a page
+      with eight short parts is calm at 300 words.
     - **Pasted with #750, re-measured with #752:** tabular figures on numbers only. `bundle.css` set them on `body`, and
       on running text they widen a hyphen, so an id like gh-2f6a read "gh - 2f6a". The design now sets them only on the
       classes that hold counts, money, times, table figures and the timeline's times (`.kpi b`, `.count`, `.tbl td.num`,
@@ -30438,6 +30445,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1756, signing in again before it ends) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "Signing in again before it ends": one table of how long a sign-in lasts, the browser step outside the lock, what is noted beside the tokens, a mark in place of an account's id, and when a start needs no confirm. |
 | 2026-12-29 (#1745, a To do a person does not agree with) | **`DES-SETTLED-ANSWERS` AMENDED**, NEW bullet "A no to a To do, and a rule": why both stand in the lists that were there, why the box for every time is never ticked beforehand, why a rule refuses no To do by itself, and why an opened site is no settled answer. |
 | 2026-12-30 (#1675, no rule of the design is lost in a merge) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": `admin/test/design-rules.test.mjs` holds the design's numbered rules by title, order and number, and the heading of the routes to its table, on every pull request. |
+| 2026-12-30 (#1792, at most 25 words a part) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the design's check counts the words in sentences of each part of a card, its other states included, and a test names every recorded page of the console that is not drawn calm. No page of the console changes. |
 | 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |
 | 2026-12-29 (#1720, a task by its title in time, and one view a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names, and the roadmaps' timeline bullet names where the drawing with every arrow stands. |
 | 2026-12-29 (#1320, what each agent can do) | **NEW `DES-AGENT-TABLE`**: why a table beside the venues', what its words mean, why every `run` field is listed, where a job is judged and why it has a reason of its own. **`DES-CONTAINER-BACKEND-REGISTRY` UNCHANGED, checked**: its table and its words are read, not changed. |

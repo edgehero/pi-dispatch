@@ -635,6 +635,7 @@ ISSUES = [
     (1724, "Calmer pages 17: the steps between the pages, on five routes from start to end", "WorkTaskCalm, WorkSystemCalm, WorkGoalPage, WorkGoalTasksCalm, WorkAutomationCalm, WorkSpendCalm"),
     (1778, "Which logins a project may use, and Google AI Ultra through its own agent", "WorkModelAgent, WorkAgentTask"),
     (1762, "Setting up is a subscription and then a talk, and a new machine is one line to paste", "WorkSetupCalm, WorkFirstRunCalm, WorkHostAddCalm"),
+    (1792, "At most 25 words a part, and the pages that were never drawn", "WorkTaskCalm, WorkHostCalm, WorkApproveChangeCalm, WorkLoginsCalm, WorkAutomationCalm, WorkStartersCalm, WorkStarterCalm, WorkBackupCalm, WorkIntegrationsCalm, WorkNotificationsCalm, WorkAlwaysOnCalm, WorkAlwaysOnNewCalm, WorkAnswerRulesCalm, WorkProjectRunsCalm, WorkProjectTimelineCalm"),
     (1756, "See when a sign-in ends, and sign in again before it does, with a button", "WorkSignInAgain, WorkLoginsCalm, WorkSystemCalm"),
     (1751, "A full limit stops only its own models, and the credit that comes with the plan is used first", "WorkPlanUse, WorkLoginsCalm, WorkPlanCredit, WorkAutomationEditCalm, WorkTaskCalm"),
     (1746, "Calmer pages 21: how full each plan is, for Claude, ChatGPT and Google, and only what is known", "WorkPlanUse, WorkLoginsCalm, WorkConnectionsCalm, WorkPools, WorkModelsEditCalm, WorkSpendCalm"),

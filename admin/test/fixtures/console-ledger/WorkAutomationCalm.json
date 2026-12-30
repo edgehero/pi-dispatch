@@ -1,7 +1,7 @@
 {
   "card": "WorkAutomationCalm",
   "pr": 1710,
-  "words": "748a6aeb430b6b6de90d5e697256b0cf4f1c55d8db18bb5cdd5b48e42dddf644",
+  "words": "c582307a3b29f5da06679a31a283a76c8edc329193d22188a61d9b32fad3858e",
   "elements": [
     {
       "el": "p-wa1c-you",
@@ -182,7 +182,7 @@
         "After a change",
         "runs before"
       ],
-      "reason": "it stands where Last 30 days stands, which is back once 10 runs are in"
+      "reason": "it stands where Last 30 days stands, which is back once 10 runs are in. The page still says so in a sentence, which was a note for the builder: #1792 takes it off"
     },
     {
       "el": "p-wa1c-follow",

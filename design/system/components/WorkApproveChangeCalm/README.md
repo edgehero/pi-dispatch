@@ -4,6 +4,7 @@ A task that asks for a change to a protected file, calm: what are the lines, wha
 
 **How a person uses it.**
 - **The request** follows the rules of every request. The lines stand in it, open, since they are what you approve. What they can reach is worked out by pi-dispatch and never by pi, so it stands where another request says why pi suggests an answer. pi suggests nothing here.
+- **Once you declined** pi says so on the pull request, with your reason. Withdraw brings the request back, with every way to answer it.
 - **When is it done?** is the part that every task has: the steps, Done means, and about when.
 - **After you approve**: one commit in your name, its checks, and pi goes on.
 - **The rest of it**: how each kind of line is read, who moves each step on, and what was applied before.
