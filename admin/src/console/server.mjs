@@ -131,6 +131,7 @@ import { APPROVAL_WAIT_MS } from "./approve-dialog.mjs";
 import { streamEndOf } from "./session-ends.mjs";
 import { MAX_DEVICES_PER_NAME, REMEMBER_ROLES, deviceIdOf, deviceLabelOf } from "@edgehero/pi-dispatch/console-devices";
 import { DEVICE_COOKIE_MAX_AGE_SEC } from "./sessions.mjs";
+import { LOOK_PAGES, withLastHere } from "../last-here.mjs";
 
 /** The largest request body a write may send. A pause-windows file is a few hundred bytes; 64 KiB is generous. */
 export const BODY_LIMIT = 64 * 1024;
@@ -994,7 +995,13 @@ function pageHandler(name) {
       return redirect(ctx.res, hrefOf("insights-breakdown", ctx.searchParams));
     }
     const { pages, pageDeps, config } = ctx.deps;
-    const data = await pages.loadPageData(name, parsed.query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
+    // Issue #1724: a page a person opens is a visit; Home and System say what is new since the one before. An agent's token is nobody who comes back, and a
+    // console that takes no changes writes none: it only reads when they were here.
+    const look = LOOK_PAGES.includes(name);
+    const here = ctx.req.method === "GET" && ctx.session.role !== "agent" ? pageDeps?.lastHere ?? null : null;
+    const visit = here === null ? null : config.readOnly ? here.read(ctx.session.name) : here.visit(ctx.session.name, { look });
+    const query = look && visit !== null ? withLastHere(name, parsed.query, await visit, ctx.deps.now()) : parsed.query;
+    const data = await pages.loadPageData(name, query, pageDeps, { role: ctx.session.role, readOnly: Boolean(config.readOnly), person: ctx.session.name });
     ctx.flash = ctx.req.method === "GET" && data?.readFailed !== true ? await answerFlashNow(ctx.deps.sessions.takeFlash?.(ctx.session.id) ?? null, pageDeps, data) : null;
     // Issue #849: the offer is taken by a page drawn for a person (never a HEAD) on a transport where remembering would be allowed.
     const offer = ctx.req.method === "GET" && ctx.deps.sessions.takeOffer?.(ctx.session.id, REMEMBER_FRESH_MS) === true && rememberableHere(ctx.deps, ctx.req);
@@ -1003,7 +1010,7 @@ function pageHandler(name) {
     // draws no dock and reads its state with its own panels.
     const [chatWaiting, chatState] = chatDeclared ? await Promise.all([config.readOnly ? null : chatWaitingOf(ctx.deps.chat, ctx.session.name), name === "chat" ? null : chatStateOf(ctx.deps.chat)]) : [null, null];
     const out = await pages.renderPage(name, {
-      query: parsed.query,
+      query,
       // `remembered` is the device's short id, never its hash: the bar says the browser is remembered and the devices page marks it. `invited`: an
       // invitation's sign-in, which can never be remembered, so the devices page says that rather than how.
       // `since` (issue #1356): when this session signed in, which the person menu says.

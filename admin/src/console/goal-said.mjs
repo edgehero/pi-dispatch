@@ -43,7 +43,7 @@ export function goalSaid(s, tasks, by) {
     : { kind: "queue", title: one ? "It goes into Now" : list(into.now) + (into.now.length === 1 ? " goes" : " go") + " into Now", small: into.next.length > 0 ? list(into.next) + (into.next.length === 1 ? " follows by itself" : " follow by themselves") : s.now === undefined ? "how full it is is not known" : "which then holds " + (s.now + n) + " of its " + s.limit });
   if (!s.labels) steps.push({ kind: "eye", title: "Nothing starts", small: "no automation here starts on a label" });
   else if (s.drive) steps.push({ kind: "bolt", title: into.now.length === 0 ? "pi starts each once it is in Now" : one ? "pi starts it" : "pi starts " + list(into.now), small: "by itself, " + (!s.most ? "with no limit in dollars" : "up to $" + (s.most * n / 1e6).toFixed(2) + (one ? "" : " in all")) });
-  else steps.push({ kind: "you", title: one ? "You start it" : "You start each one", small: "with its label, " + s.labels.join(" or ") });
+  else steps.push({ kind: "you", title: one ? "You start it" : "You start each one", small: "with Start it, on its page" });
   if (s.labels) steps.push({ kind: "eye", title: (s.review ? "A review, then " : "A pull request, then ") + (s.merge === "gate" || s.merge === "job" ? "pi may merge it" : "your merge"), small: null });
   return {
     rows: rows, steps: steps,

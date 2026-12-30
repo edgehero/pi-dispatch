@@ -1,7 +1,7 @@
 {
   "card": "WorkGoalPage",
   "pr": 1674,
-  "words": "8591ff498b22f4dc441bdb44daa4861d5ff3282b64d5e35f5919ce3278216fac",
+  "words": "ad042b36011ff68d3b430d58551741a7deb830e4fc39b746821028625f35228c",
   "elements": [
     {"el":"p-wgp-ask","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalAsk","golden":["panels/goal.operator","panels/goal.viewer"],"shows":"2 requests"},
     {"el":"p-wgp-helps","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["It helps","2 goals"]},
@@ -30,8 +30,8 @@
     {"el":"Its day, its words, its links and its tasks changed","kind":"state","status":"new","panel":"p-wgp-form","source":"admin/src/console/panels/goal-page.mjs#goalFormPanel","golden":["panels/goal-change.operator"],"shows":"data-action=\"goal-change\""},
     {"el":"As a viewer","kind":"state","status":"new","panel":"p-wgp-helps","source":"admin/src/console/panels/goal-page.mjs#goalHelps","golden":["panels/goal.viewer"],"shows":"A goal"},
     {"el":"p-goal-track","kind":"panel","status":"new","source":"admin/src/console/goals-draw.mjs#goalTrack","golden":["panels/goal.operator","panels/goal.viewer"],"shows":["Started","by 24 Oct","4 tasks to go","from 31 Oct"]},
-    {"el":"p-wgp-just","kind":"panel","status":"illustrative","reason":"#1724 builds it: how the page of a new goal opens, with Plan its tasks"},
-    {"el":"Plan its tasks and Give it a task as lines in sight","kind":"readme","status":"illustrative","reason":"#1724 builds them; as built Give it a task is a line of The rest of it"},
+    {"el":"p-wgp-just","kind":"panel","status":"new","source":"admin/src/console/panels/goal-page.mjs#goalJust","golden":["panels/goal-new.operator"],"shows":["Just made","Plan its tasks"]},
+    {"el":"Plan its tasks and Give it a task as lines in sight","kind":"readme","status":"new","panel":"p-wgp-just","source":"admin/src/console/panels/goal-page.mjs#goalJust","golden":["panels/goal-new.operator"],"shows":["Plan its tasks","Give it a task"]},
     {"el":"With a decision to make, as a viewer: how many, and no word of them","kind":"state","status":"new","panel":"p-wgp-ask","source":"admin/src/console/panels/goal-decisions.mjs#decisionLines","golden":["panels/goal-decide.viewer"],"shows":"3 decisions"},
     {"el":"Say it is completed","kind":"readme","status":"new","panel":"p-wgp-rest","source":"admin/src/console/panels/goal-page.mjs#goalRest","golden":["panels/goal.operator"],"shows":"Say it is completed"},
     {"el":"Its last task is done","kind":"state","status":"new","panel":"p-wgd-asks","source":"admin/src/console/panels/goal-page.mjs#goalAsks","golden":["panels/goal-asks.operator"],"shows":["Is this goal completed?","Not yet"]}

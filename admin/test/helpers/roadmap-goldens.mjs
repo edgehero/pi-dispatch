@@ -136,11 +136,11 @@ export const ROADMAP_PLAN = Object.freeze({ v: 1, id: "0f1e2d3c4b5a6978", projec
  * Issue #1363: one item's own page (the WorkRoadmapItemCalm card) as a load hands it: the roadmap read, its log whole, the item's
  * work record and its project's measured item cost (`roadmapItem`), the titles an operator reads. Sample data.
  */
-async function drawItem({ item, roadmap, role = "operator", readOnly = false, live = {}, residentItems = null, members = MEMBERS, councils = null, titles = ROADMAP_TITLES, work = { record: { item: item.toLowerCase(), spentMicros: 1_870_000, runs: [{ runId: "gh-5c2d" }, { runId: "gh-4b1a" }] } }, cost = ITEM_EVIDENCE(), mode = "keep", own = {} }) {
+async function drawItem({ item, roadmap, role = "operator", readOnly = false, live = {}, residentItems = null, members = MEMBERS, councils = null, titles = ROADMAP_TITLES, work = { record: { item: item.toLowerCase(), spentMicros: 1_870_000, runs: [{ runId: "gh-5c2d" }, { runId: "gh-4b1a" }] } }, cost = ITEM_EVIDENCE(), mode = "keep", own = {}, start = undefined }) {
   const parsed = parsePageQuery("project-roadmap-item", new URLSearchParams({ id: "web", item }));
   assert.ok(parsed.query, parsed.refusal);
   const reads = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
-  const result = await renderPage("project-roadmap-item", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, {}, own), roadmap, now: NOW, roadmapItem: { work, cost }, ...reads, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("project-roadmap-item", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, {}, own), roadmap, now: NOW, roadmapItem: { work, cost, ...(start !== undefined && { start }) }, ...reads, ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -184,6 +184,9 @@ const ITEM_APPLIED = [
   { at: iso(NOW - 6 * 3_600_000), outcome: "proposed", changes: [{ ref: R(12), from: "next", to: "now", kind: "into-now", outcome: "proposed" }], writer: { kind: "roadmap-job", jobId: "manual:roadmap-web:1759910400000" } },
 ];
 
+/** What the load knows of an item that nothing started, and the one automation its label would start (issue #1724). */
+const PLANNED_START = Object.freeze({ project: "web", known: true, pull: false, lane: "next", waitsOn: [], triggersUnread: false, off: false, last: { ask: null }, offers: [{ key: "a".repeat(16), name: "Fix web issues", models: "with models from Strong", labels: ["pi:fix"] }] });
+
 /** The item page's states (issue #1363), each a whole page drawn from a load's data. */
 const ROADMAP_ITEM_DRAW = Object.freeze({
   // On Next, parked on a question, a part of #12, blocked by #9 on the forge, #21 after it; a request into Now the council
@@ -193,6 +196,10 @@ const ROADMAP_ITEM_DRAW = Object.freeze({
   // In Now and being worked, put there by alice applying the flow's proposal, with its own two parts, one closed, and its pull
   // request; the cost measured in part.
   "roadmap-item-now.operator": () => drawItem({ item: R(12), roadmap: { ...itemWorking(), log: [...ITEM_APPLIED, ...ITEM_LOG] }, live: WORKING, residentItems: RESIDENT_ITEMS, cost: ITEM_EVIDENCE({ items: 7, medianMicros: 410_000, p80Micros: 2_300_000, medianDays: 3, p80Days: 9, complete: false }) }),
+  // Issue #1724: planned, nothing started it, and what its label would start; and where no automation takes it.
+  "roadmap-item-start.operator": () => drawItem({ item: R(21), roadmap: itemWorking(), live: WORKING, work: { none: true, item: R(21) }, start: PLANNED_START }),
+  "roadmap-item-start.viewer": () => drawItem({ item: R(21), roadmap: itemWorking(), live: WORKING, role: "viewer", work: { none: true, item: R(21) }, start: (({ offers: _o, last: _l, off: _f, triggersUnread: _t, ...rest }) => rest)(PLANNED_START) }),
+  "roadmap-item-start-none.operator": () => drawItem({ item: R(21), roadmap: itemWorking(), live: WORKING, work: { none: true, item: R(21) }, start: { ...PLANNED_START, offers: [] } }),
   // Open on the forge and on no lane: Add to Now, Next or Later; under five items closed, so the cost is not known; nothing run on it.
   "roadmap-item-off.operator": () => drawItem({ item: R(50), roadmap: asked(), members: ["github:acme/web"], cost: ITEM_EVIDENCE(null, "too-few-items"), work: { none: true, item: R(50) } }),
   // Asked of the host to add, and not read yet: being added; no portfolio snapshot kept, and its work record unread. The project

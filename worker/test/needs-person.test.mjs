@@ -6,6 +6,7 @@ import { HOOK_KINDS, buildNeedsRun, hookRunsView, makeHookRunsPublisher, parseNe
 import { NEEDS_COUNCIL_SETTLE_MS, NEEDS_HELD_KEY, NEEDS_HELD_MAX_MS, NEEDS_TOLD_PREFIX, makeNeedsPerson, makeOnNeedsPerson } from "../src/needs-person.mjs";
 import { NEEDS_PERSON_EVENTS, askedEventOf, needsPersonOf, todoPlaceOf } from "../src/needs-person-events.mjs";
 import { QUESTION_CUES } from "../src/question-contract.mjs";
+import { needAddressOf, requestKeyOf } from "../src/request-address.mjs";
 
 // Issue #1326: the operator's script for what waits for a person. Its arguments, the once of each request, and a council that may answer first.
 
@@ -22,12 +23,12 @@ function script(over = {}) {
 	return { fire, seen };
 }
 
-test("the script receives [id, event, cue, host] and a priority where the request has one, with no shell and no stdio", async () => {
+test("the script receives [id, event, cue, host, priority, project, goals, address], each in its own place, with no shell and no stdio", async () => {
 	const { fire, seen } = script();
 	fire({ jobId: "gh-1", event: "question", cue: "decision" });
-	fire({ jobId: "gh-2", event: "approval", cue: "change", priority: "blocking" });
+	fire({ jobId: "gh-2", event: "approval", cue: "change", priority: "blocking", project: "shop", goals: 2, address: "/tasks/github%3Aacme%2Fapi%23131#p-wkc-ask" });
 	await flush();
-	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "question", "decision", "mini"], ["gh-2", "approval", "change", "mini", "blocking"]]);
+	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "question", "decision", "mini", "", "", "", "", "", ""], ["gh-2", "approval", "change", "mini", "blocking", "", "", "shop", "2", "/tasks/github%3Aacme%2Fapi%23131#p-wkc-ask"]]);
 	assert.deepEqual([seen.runs[0].path, seen.runs[0].opts], ["/opt/pi/notify.sh", { stdio: ["ignore", "ignore", "ignore"], env: { HOME: "/h" }, shell: false }]);
 	assert.deepEqual(seen.logs[0], ["on_needs_person", { jobId: "gh-1", event: "question", code: 0, detail: "exit" }]);
 	assert.deepEqual(seen.kept[1], { jobId: "gh-2", event: "approval", cue: "change", priority: "blocking", detail: "exit", code: 0 });
@@ -40,8 +41,9 @@ test("no argument ever holds a word an agent wrote: an event, a cue or a priorit
 	fire({ jobId: "gh-1", event: secret, cue: "decision" });
 	fire({ jobId: "gh-1", event: "question", cue: "decision", priority: secret, question: secret, title: secret, choices: [secret] });
 	fire({ jobId: "-rf", event: "question", cue: "decision" });
+	for (const address of ["https://evil.example/", "//evil.example", `/parked?q=${secret}`, "/a\nb"]) fire({ jobId: "gh-1", event: "question", cue: "decision", project: secret, goals: secret, address });
 	await flush();
-	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "question", "decision", "mini"]]);
+	assert.deepEqual(seen.runs.map((r) => r.args), Array(5).fill(["gh-1", "question", "decision", "mini", "", "", "", "", "", ""]));
 	assert.equal(JSON.stringify([seen.logs, seen.kept]).includes("customer"), false);
 	assert.ok(seen.logs.some(([, f]) => f.detail === "argv-unusable"), "a dash would be read as a flag");
 	assert.equal(needsPersonOf({ event: "constructor", cue: "x" }), null);
@@ -49,6 +51,20 @@ test("no argument ever holds a word an agent wrote: an event, a cue or a priorit
 	assert.deepEqual([...NEEDS_PERSON_EVENTS.fault].sort(), Object.keys(FAULT_CAUSES).sort());
 	assert.deepEqual([...NEEDS_PERSON_EVENTS.question, "action"].sort(), [...QUESTION_CUES].sort());
 	for (const event of Object.keys(NEEDS_PERSON_EVENTS)) for (const cue of NEEDS_PERSON_EVENTS[event]) assert.match(`${event} ${cue}`, /^[a-z-]+ [a-z][a-zA-Z-]*$/);
+});
+
+test("a message opens its own request: on its task, in the list by its key, or on the fault's page", () => {
+	const item = "github:acme/api#131";
+	assert.equal(needAddressOf({ event: "question", cue: "decision", id: "q1", jobId: "gh-1", item }), "/tasks/github%3Aacme%2Fapi%23131#p-wkc-ask");
+	assert.equal(needAddressOf({ event: "done", cue: "merged", id: item, jobId: "gh-1", item }), "/tasks/github%3Aacme%2Fapi%23131");
+	// A login's sign-in (issue #1756): its steps, on the machine that keeps it.
+	assert.equal(needAddressOf({ event: "sign-in", cue: "ends", id: "x", jobId: "claude-team", host: "mini1" }), "/settings/connections/subscriptions/sign-in?host=mini1&connection=claude-team");
+	assert.equal(needAddressOf({ event: "sign-in", cue: "ends", id: "x", jobId: "claude-team" }), "/settings/connections/subscriptions");
+	assert.equal(needAddressOf({ event: "question", cue: "decision", id: "q1", jobId: "gh-1" }), `/parked?pick=${requestKeyOf("q1")}#need`);
+	assert.equal(needAddressOf({ event: "question", cue: "decision", id: "q1", jobId: "gh-1", item: "Shall I?" }), `/parked?pick=${requestKeyOf("q1")}#need`);
+	assert.equal(needAddressOf({ event: "fault", cue: "provider", id: "f 1", jobId: "f 1" }), "/parked/fault?id=f%201");
+	assert.equal(needAddressOf({ event: "main", cue: "take-out", id: "take-out:x", jobId: "x" }), "/parked");
+	assert.match(requestKeyOf("q1"), /^[0-9a-f]{12}$/);
 });
 
 test("which event a question is: a yes or no is an approval, a To do is one whoever asked it, a page's is its resident's", () => {
@@ -72,8 +88,8 @@ test("issue #1743: a To do says how many steps it has and where, in a count and 
 	fire({ jobId: "gh-2", ...todo, priority: "high", steps: 1, where: "the vault" });
 	fire({ jobId: "gh-3", ...todo, event: "question", cue: "decision", steps: 1, where: "page" });
 	await flush();
-	// By their place: a priority stands before the two, also where the request has none.
-	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "todo", "action", "mini", "normal", "2", "computer"], ["gh-2", "todo", "action", "mini", "high"], ["gh-3", "question", "decision", "mini"]]);
+	// By their place: what is not known is empty.
+	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "todo", "action", "mini", "", "2", "computer", "", "", ""], ["gh-2", "todo", "action", "mini", "high", "", "", "", "", ""], ["gh-3", "question", "decision", "mini", "", "", "", "", "", ""]]);
 	assert.equal(JSON.stringify([seen.runs, seen.logs, seen.kept]).includes("customer"), false);
 	assert.deepEqual(parseNeedsRun(JSON.stringify(buildNeedsRun(seen.kept[0], 5))).where, "computer");
 });

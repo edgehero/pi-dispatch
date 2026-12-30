@@ -149,6 +149,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "plan-close": rule("person", "A plan is the person's who confirmed it; a person closes it, on its page or the Roadmap. Closing moves nothing back."),
   "plan-task-again": rule("person", "Trying a refused task of a plan again opens an issue recorded as the person's; only a person does it, on the plan."),
   "task-create": rule("person", "A new task opens an issue and starts a paid run; only a person makes one, on New task."),
+  "task-start": rule("person", "Start it starts a paid run on an issue; only a person does, on its task."),
   "folder-task-create": rule("person", "A task on a folder starts a paid run in a person's own folder's copy; only a person makes one, on New task."),
   "folder-task-again": rule("person", "Another run of a folder's task costs money; only a person asks for it, on the task."),
   "folder-task-apply": rule("person", "Apply writes in a person's own folder; only a person does it, on the task, after a preview."),
@@ -207,6 +208,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1293 (PR 7, the owner's decision of 2026-12-09): every triggers-file field a page sent a person to the file for
   // is a person's form, after a preview, a Confirm and an audit row; no agent tool gets any of it.
   "trigger-run-set": rule("person", "A trigger's image, skills folder, secrets, waits, limits and grants are set by a person, on its page; no tool can."),
+  "trigger-put-back": rule("person", "The models, limits and instructions an automation had before a change are put back by a person, on its page."),
   "trigger-arm": rule("person", "Arming a spent one-shot again lets it start another paid run; only a person arms it, on its page."),
   "watch-rule-set": rule("person", "A watch rule starts jobs from outside events; only a person adds, changes or deletes one, on Watch."),
   "watch-source-set": rule("person", "A watch source admits deliveries from outside; only a person adds, changes or deletes one, on Watch."),
@@ -233,6 +235,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   // Issue #1717: whether the machines tell a person of a failure, or of what waits for them.
   "notify-off": rule("person", "Whether a person is told of a failure or of what waits is theirs to say, on Settings."),
   "notify-on": rule("person", "Whether a person is told of a failure or of what waits is theirs to say, on Settings."),
+  "task-tell": rule("person", "What a person gets a message of is for them to say, on its task."),
   "settled-drop": rule("person", "Whether pi may ask again what a person settled is a person's to say, on its task."),
   // Issue #1674: the goals: what pi's work is measured against, so nothing that does the work sets one or says that it is completed.
   "goal-make": rule("person", "What everything works toward is a person's to say, on Goals."),

@@ -435,3 +435,9 @@ test("issue #1674: the goal that fits is chosen, another can be picked, and a pe
   assert.equal(await list({}), null);
   assert.equal(await list({ goals: NEW_TASK_GOALS, readOnly: true }), null);
 });
+
+test("issue #1724: New task from an automation that takes none of the project's tasks says so, and picks no other", async () => {
+  const page = String(await drawNewTask({ query: "automation=5", triggers: NEW_TASK_MANY }));
+  assert.match(page, /The automation you came from takes no task of api\./);
+  assert.doesNotMatch(String(await drawNewTask({ query: "project=web", triggers: NEW_TASK_MANY })), /The automation you came from/);
+});

@@ -6,6 +6,7 @@
  *   trigger-run-set   one key of a trigger's `run` that the trigger page used to list under "Read only here": its job
  *                     image, its skills folder, its secrets, waits, limits, grants and the rest (`TRIGGER_RUN_PERSON_KEYS`).
  *                     `value` absent or null removes the key; `keyOrder` (an Undo's) puts the run's keys back in order.
+ *   trigger-put-back  the models, the limits and the instructions a trigger had before a person changed them (issue #1724), in one write
  *   trigger-arm       a spent one-shot armed again: `on.disarmed` removed, the entry kept at its place, so its raw index,
  *                     every run record's identity, stays (`INT-TRIGGERS-FILE-CONTRACT`, the sentinel). With `disarmed`,
  *                     the mark written back: the Undo, a person marking it spent as the contract allows.
@@ -65,10 +66,11 @@ import { normalizeTriggerForDisplay, writeInputs } from "./read-model.mjs";
 import { repairsLeftLines } from "./repairs-left.mjs";
 import { rowName, triggerEntryDigest, triggerRowName } from "./trigger-edit-core.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { CHANGE_FIELDS, valueChange } from "./automation-changed.mjs";
 
 /** The triggers-file actions this module plans. `envelope-rebase` is the other of issue #1293's forms, a Valkey write. */
 export { TRIGGER_RUN_PERSON_KEYS, fileFormValueDigest };
-export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "main-set", "watch-set", "dispatcher-set", "health-set"]);
+export const FILE_FORM_ACTIONS = Object.freeze(["trigger-run-set", "trigger-put-back", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "main-set", "watch-set", "dispatcher-set", "health-set"]);
 
 /** The keys whose values are secret references: said by name, never shown, never carried by an Undo. */
 const SECRET_KEYS = Object.freeze(["secrets", "secretFiles"]);
@@ -551,6 +553,17 @@ function dispatcherWidenings(id, current, next) {
   return lines;
 }
 
+/** The keys Put it back writes: what `automation-changed.mjs` keeps of a change, and no other key of a run. */
+const PUT_BACK_KEYS = Object.freeze(Object.values(CHANGE_FIELDS).flat());
+/** What one of them lets a job do that it may not now, or null: what a form of that key says, and for the limits no form of a person's has, one that goes up or goes away. */
+function putBackWidens(key, before, after, run) {
+  if (WIDENS[key] !== undefined) return WIDENS[key](before, after, run) ?? null;
+  if (!CHANGE_FIELDS.limits.includes(key) || before === undefined) return null;
+  const words = valueChange(key, before, after);
+  if (after === undefined) return `A limit goes: ${words}.`;
+  return grew(before, after) || (num(after) === null && num(before) !== null) ? `A higher limit: ${words}.` : null;
+}
+
 const PLANNERS = {
   "trigger-run-set"(body, doc) {
     const { index, pageDigest, key, keyOrder } = body;
@@ -676,6 +689,39 @@ const PLANNERS = {
       inverseOf: (afterDoc) => ({ index, pageDigest: triggerEntryDigest(afterDoc.triggers[index]), followUp: before === undefined ? null : before, ...(before !== undefined && after === undefined ? { keyOrder: Object.keys(run) } : {}) }),
       undoWords: was === is ? `Put the follow-ups of ${row} back as they were` : was === "on" ? `Turn follow-ups on again for ${row}` : was === "shadow" ? "Back to shadow" : "Turn them off again",
       done: was === is ? `Changed the follow-ups of ${row}; no run was started` : `Follow-ups are ${MODE_SAID[is]} for ${row}`,
+    };
+  },
+
+  "trigger-put-back"(body, doc) {
+    const { index, pageDigest, values } = body;
+    if (!Number.isSafeInteger(index) || index < 0) return refuse("index must be a trigger's row in the file, 0 or more");
+    if (typeof pageDigest !== "string" || !DIGEST_RE.test(pageDigest)) return refuse("this button carries no digest of the trigger its page drew; reload the trigger's page and try again");
+    const keys = plain(values) ? Object.keys(values) : [];
+    if (keys.length === 0 || keys.some((key) => !PUT_BACK_KEYS.includes(key))) return refuse(`values must hold what goes back, of ${PUT_BACK_KEYS.join(", ")}`);
+    const triggers = Array.isArray(doc.triggers) ? doc.triggers : [];
+    const entry = triggers[index];
+    if (!plain(entry)) return refuse(`there is no ${rowName("trigger", index, "console")}; nothing was changed`, 404);
+    const row = triggerRowName(entry, index, "console");
+    if (triggerEntryDigest(entry) !== pageDigest) return refuse(`${row} changed since its page was drawn, or the file was reordered; reload the trigger's page and look again. Nothing was changed`, 409);
+    const run = plain(entry.run) ? entry.run : {};
+    // A null is a key the trigger had not set.
+    const moved = keys.filter((key) => !same(run[key], values[key]));
+    if (moved.length === 0) return { unchanged: `${row} already has these; nothing was changed` };
+    const next = (from) => moved.reduce((to, key) => runWith(to, key, values[key] === null ? undefined : values[key]), from);
+    const edit = (d) => {
+      const list = Array.isArray(d.triggers) ? [...d.triggers] : [];
+      list[index] = { ...list[index], run: next(list[index]?.run) };
+      return withTriggers(d, list);
+    };
+    return {
+      row,
+      title: `Put ${row} back`,
+      edit,
+      lines: moved.map((key) => { const words = valueChange(key, run[key], values[key]); return words === null ? changeLine(key, run[key], values[key] === null ? undefined : values[key]) : `Its ${words}.`; }),
+      widenings: moved.map((key) => putBackWidens(key, run[key], values[key] ?? undefined, run)).filter((line) => line !== null),
+      inverseOf: (afterDoc) => ({ index, pageDigest: triggerEntryDigest(afterDoc.triggers[index]), values: Object.fromEntries(moved.map((key) => [key, run[key] ?? null])) }),
+      undoWords: `Give ${row} what it had just now again`,
+      done: `${row} has what it had before; no run was started`,
     };
   },
 

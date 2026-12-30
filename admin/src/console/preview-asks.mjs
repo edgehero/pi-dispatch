@@ -194,6 +194,10 @@ export const PREVIEW_ASKS = Object.freeze({
 
   // ---- new work
   "task-create": ask(({ body, has }) => (has(/start .+ on it/) ? "Create this task and start pi on it" : "Create this task"), "Create", ({ out, has }) => [["issue", "It opens on the forge", "with pi-dispatch's own account"], has(/put in line on it/) ? ["play", "pi goes in line for it at once", ""] : null], ["No Undo", "it stays open on its forge"]),
+  "task-tell": ask(({ plan }) => (plan?.on === "off" ? "Send no message" : "Tell me when it is done"), ({ plan }) => (plan?.on === "off" ? "Send no message" : "Tell me"), ({ plan }) => [["comment", plan?.on === "off" ? "Nobody hears when it is done" : "One message, once it is done", "by your own script"]]),
+  "task-start": ask(({ on }) => `Start ${on ?? "this task"}`, "Start it", ({ plan }) => [
+    ["play", `${plan.automation ?? "Its automation"} takes it`, plan.models ?? ""], ["issue", `The issue gets ${(plan.labels ?? []).join(" and ")}`, "once its run is in line"],
+    plan.waitsOn ? ["attention", `${plan.waitsOn.join(", ")} ${plan.waitsOn.length === 1 ? "is" : "are"} not done yet`, "it was to come first"] : plan.full ? ["attention", `Now is full, ${plan.full.now} of ${plan.full.limit}`, "it starts all the same"] : null], ["No Undo", "Cancel stops its run"]),
   "task-draft": ask("Let pi draft this task", "Let pi draft", [["edit", "You read it before anything is made", ""]], ["No Undo", "what it spent is spent"]),
   "task-draft-stop": draftStop("Stop the draft", "Stop the draft"),
   "plan-draft": ask("Let pi draft the tasks", "Let pi draft", [["edit", "You read them before anything is made", ""]], ["No Undo", "what it spent is spent"]),
@@ -252,6 +256,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "trigger-delete": ask(null, ({ t }) => t, [["cancel", "Nothing starts it any more", ""], RUNNING_ON], ["No Undo", "add it again from Every detail; its secrets are not in there"]),
   "trigger-environment-edit": ask(null, "Change", [NEW_JOBS, FILE_COPIES], ["Undo puts the old values back", ""], { changed: true }),
   "trigger-run-set": ask(null, setGo, [NEW_JOBS, FILE_COPIES], null, { changed: true }),
+  "trigger-put-back": ask(null, setGo, [["rerun", "Its next runs have what it had before", ""]]),
   "trigger-arm": ask(null, setGo, ({ t }) => [["play", /^Arm/.test(t) ? "Its next event starts it, once" : "Its next event starts nothing", ""]]),
   "trigger-name": ask(null, ({ t }) => (/^Call/.test(t) ? "Call" : null), [["tag", "Every page calls it that", ""], ["done", "What it does stays the same", ""]]),
   "trigger-off": ask(null, null, ({ has }) => [has(/ the triggers of before until upgraded/) ? ["attention", "An older machine goes on starting it", "until it is upgraded and restarted"] : ["cancel", "Nothing starts it any more", has(/one of an earlier release does not read the switch/) ? "but for a machine of an earlier release" : ""], ["running", "Jobs in line and their questions go on", ""], has(/needs? it switched there too/) ? FILE_COPIES : null]),

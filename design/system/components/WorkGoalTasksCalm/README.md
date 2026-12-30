@@ -1,6 +1,6 @@
 New task, A goal, as several tasks, calm: what should be true at the end, and which tasks lead there?
 
-**Built (#1707), by the rules of #1675**, at `/tasks/new?goal=1` and, once it is made, at the plan's own address, but for this. **Planned (#1698)**: a task that looks like one you have. **Planned (#1723, #1724)**: Plan its tasks on a goal's page, and Start it on the plan. It took the place of WorkGoal. As built, a row starts open while it has no title, a project without a forge writes its tasks one at a time, and what became of each and the plan's record are the page itself once it is made.
+**Built (#1707), by the rules of #1675**, at `/tasks/new?goal=1` and, once it is made, at the plan's own address, but for this. **Planned (#1698)**: a task that looks like one you have. Plan its tasks on a goal's page opens it, and Start it stands on the plan (#1724). It took the place of WorkGoal. As built, a row starts open while it has no title, a project without a forge writes its tasks one at a time, and what became of each and the plan's record are the page itself once it is made.
 
 **How a person uses it.**
 - **From a goal (#1724)**: Plan its tasks on the page of a goal opens this with the goal, its project and its day filled in. Its tasks then belong to that goal, and each can be started with Start it.

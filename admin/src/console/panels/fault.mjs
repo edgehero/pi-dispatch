@@ -17,7 +17,7 @@ import { CALM_WORDS, needCalmHtml, needsGround } from "../needs-calm.mjs";
 import { NEED_READ_ONLY_TEXT, NEED_WHY } from "../needs-you.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { ageText, canAct, clockHtml, count, dayText, exactTimeHtml, hostAskBlocked, hostOperation, hostSettingForm, settingHosts, usdText, waitingFloor } from "./common.mjs";
-import { act, itemOf, note, operatorOf, said, tableOf, taskOf } from "./fleet-parts.mjs";
+import { act, itemOf, jobTitle, note, operatorOf, said, tableOf, taskOf } from "./fleet-parts.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { titleOf } from "./tasks.mjs";
 
@@ -121,11 +121,38 @@ const CLOSED = Object.freeze({
 });
 const closedWhy = (fault) => (Object.hasOwn(CLOSED, fault.closedBy?.why ?? "") ? fault.closedBy.why : "run");
 
-/** Home's lines for the faults that a run ended in the last day (the card's "mini1 works again"): the good news, where the bad news stood. */
+/**
+ * Home's lines for the faults that a run ended (the card's "mini1 works again"): the good news, where the bad news stood. Each since its reader was last on a page that shows what is wrong
+ * (`seen`, last-here.mjs, #1724), so nobody misses one, and of the last day for a page that does not know.
+ */
 export function faultOverLines(view) {
-  const over = list(view.data?.snapshot?.faults?.rows).filter((fault) => fault?.closedAt !== null && closedWhy(fault) === "run" && Number.isFinite(view.now) && view.now - fault.closedAt < FAULT_OVER_SHOWN_MS);
+  const over = list(view.data?.snapshot?.faults?.rows).filter((fault) => fault?.closedAt !== null && closedWhy(fault) === "run" && Number.isFinite(view.now) && (Number.isSafeInteger(view.query?.seen) ? fault.closedAt > view.query.seen : view.now - fault.closedAt < FAULT_OVER_SHOWN_MS));
   return over.length === 0 ? null : over.slice(0, 3).map((fault) => html`<p class="fl__h tone-ok"><span class="dot"></span><span><a class="link" href="${hrefOf("fault", { id: fault.id })}">${CLOSED.run.title(cap(faultPlace(fault, { viewer: !operatorOf(view) })))}</a> since ${clockHtml(fault.closedAt, view.now)}: every task that waited for it goes on.</span></p>`);
 }
+
+/**
+ * What works again and refused work meanwhile (issue #1724), as rows of a `lineList`: since when, which work, and Run it again. It stays until its reader was on a page that shows what is wrong
+ * (`seen`, last-here.mjs), a day where that is not known, and it is no problem, so nothing counts it. Work that waits in line by now goes on by itself, so it is not named. A viewer reads
+ * how much was refused and what kind of thing it was.
+ */
+export function repairedLines(view) {
+  const waits = new Set((rowsOf(view) ?? []).map((row) => row.jobId));
+  const operator = operatorOf(view);
+  const from = Number.isSafeInteger(view.query?.seen) ? view.query.seen : view.now - FAULT_OVER_SHOWN_MS;
+  return list(view.data?.snapshot?.faults?.repaired).filter((row) => Number.isFinite(view.now) && row.since > from).map((row) => ({ ...row, runs: row.runs.filter((run) => !waits.has(run.job)) })).filter((row) => row.runs.length > 0).slice(0, REPAIRED_SHOWN).flatMap((row) => {
+    const can = "refused meanwhile, and can run now";
+    const again = (run) => act(view, "rerun", "Run it again", [["jobId", run.run]], { icon: "rerun" });
+    const nameOf = (run) => (operator && itemOfTask(run.task) !== null ? jobTitle(view, { item: run.task }) : null);
+    const href = (run) => (itemOfTask(run.task) === null ? null : hrefOf("task", { item: run.task }));
+    const line = (what, more = {}) => ({ mark: ui.mark("ready", { word: "Works again" }), title: `${cap(faultPlace(row, { viewer: !operator }))} works again`, small: html`Since ${clockHtml(row.since, view.now)}. ${what} ${can}.`, ...more });
+    const [first] = row.runs, name = nameOf(first);
+    if (row.runs.length === 1) return [line(name === null ? "1 job was" : html`${name} was`, operator ? { href: href(first), button: again(first) } : {})];
+    // Several: each on a line of its own, which leads to its task and has its own button. Those with no task to name are counted.
+    const named = operator ? row.runs.filter((run) => nameOf(run) !== null).slice(0, REPAIRED_NAMED) : [];
+    return [line(`${count(row.runs.length)} jobs were`), ...named.map((run) => ({ title: nameOf(run), small: "It can run now.", href: href(run), button: again(run) }))];
+  });
+}
+const REPAIRED_SHOWN = 3, REPAIRED_NAMED = 3;
 
 /** A stopped run's task as a forge or folder reference, or null for a schedule's. */
 const itemOfTask = (task) => (typeof task === "string" && /^(github|gitlab|forgejo|azure):/.test(task) ? task : null);

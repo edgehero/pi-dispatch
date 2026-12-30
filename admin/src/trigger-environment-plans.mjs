@@ -1771,7 +1771,10 @@ export function createTriggerEnvironmentActions({ paths, env = {}, fs = nodeFs, 
     const gate = await versionGate(judged.need);
     if (gate.refusal) return { invalid: gate.refusal };
     // The preview's snapshot, not this judgement's: `expect` is what says nothing moved between the two.
-    return writeTriggers({ triggersPath: paths.triggersPath, mutate: (list) => [...list, judged.entry], expect: Array.isArray(stored.expect) ? stored.expect : judged.expect, fs, now, ...triggersTables });
+    let row = null;
+    const wrote = await writeTriggers({ triggersPath: paths.triggersPath, mutate: (list) => { row = list.length + 1; return [...list, judged.entry]; }, expect: Array.isArray(stored.expect) ? stored.expect : judged.expect, fs, now, ...triggersTables });
+    // Issue #1724: the row it has now, so the page it opens on can be its own, which says how it starts.
+    return wrote?.ok === true ? { ...wrote, automationRow: row } : wrote;
   }
 
   /** A refusal's words with this host's path to the file said as the file's name: a page never shows a host path. */

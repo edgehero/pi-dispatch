@@ -33,7 +33,7 @@ test("the order follows from what needs what, and its end from the days pi guess
 
 test("what happens says who starts, how many go into Now, what it may cost and who merges, and never a thing that is not known", () => {
   const steps = (over, tasks = FOUR) => goalSaid({ ...S, ...over }, tasks, "").steps.map((s) => [s.title, s.small]);
-  assert.deepEqual(steps({}), [["4 issues open", "3 in acme/api, 1 in acme/api-docs"], ["1 and 2 go into Now", "3 and 4 follow by themselves"], ["You start each one", "with its label, pi:fix"], ["A pull request, then your merge", null]]);
+  assert.deepEqual(steps({}), [["4 issues open", "3 in acme/api, 1 in acme/api-docs"], ["1 and 2 go into Now", "3 and 4 follow by themselves"], ["You start each one", "with Start it, on its page"], ["A pull request, then your merge", null]]);
   assert.deepEqual(steps({ drive: true, most: 2_000_000, review: true, merge: "gate" }).slice(2), [["pi starts 1 and 2", "by itself, up to $8.00 in all"], ["A review, then pi may merge it", null]]);
   assert.equal(steps({ drive: true })[2][1], "by itself, with no limit in dollars");
   assert.deepEqual(steps({ room: 0, now: 5 })[1], ["All go into Next", "Now is full: it holds 5 of its 5"]);

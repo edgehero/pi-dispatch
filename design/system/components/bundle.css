@@ -2876,6 +2876,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 }
 .calm .wf-props dd { overflow-wrap: anywhere; }  /* a list of skills has no space to break at but its commas */
 .sp-n { display: flex; flex-wrap: wrap; gap: 4px 34px; margin: 0 0 18px; color: var(--ink-muted); font-size: 14.5px; line-height: 30px; }
+.sp-n + .sp-up { margin: -6px 0 16px; }
 .sp-n b { color: var(--ink); font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
 @media (max-width: 988px) {
   .sp-n { gap: 0 22px; }

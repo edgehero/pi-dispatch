@@ -5,7 +5,8 @@ import { test } from "node:test";
 import { computeOutcomes } from "@edgehero/pi-dispatch/outcomes";
 import { paidOf, paidPartsOf, recordPaidOf } from "@edgehero/pi-dispatch/spend-money";
 import { assembleInsightsView } from "../src/insights-assembly.mjs";
-import { PAID_DIMENSIONS, cheapestInUse, deliveredIn, paidTables } from "../src/spend-data.mjs";
+import { spendChange } from "../src/console/panels/spend-change.mjs";
+import { PAID_DIMENSIONS, cheapestInUse, deliveredIn, paidChange, paidTables } from "../src/spend-data.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
 // Issue #1361: the money Spend's tables show, added up another way, and what was merged. A number that may be too low says so.
@@ -165,6 +166,43 @@ test("run records nobody could read leave no amount, never $0.00", async () => {
     if (name === "spend") assert.deepEqual([got.spend.today.paidMicros, got.spend.today.settledMicros], [null, null]);
   }
   assert.equal((await view("spend", { subs: "bad" })).got.plansUnread, true, "plans nobody could read would count as paid");
+});
+
+const paid = (id, daysAgo, usdPaid, over = {}) => run(id, { daysAgo, rows: [row("openrouter", "qwen", usdPaid)], ...over });
+const two = (records) => ({ byJobId: Object.fromEntries(records.map((r) => [r.jobId, r.triggerIndex === null ? { key: "unattributed", index: null, type: null, label: null } : { key: `trigger:${r.triggerIndex}`, index: r.triggerIndex, type: "label", label: `no ${r.triggerIndex}` }])) });
+const changeOf = (records, over = {}) => paidChange(records, { nowMs: NOW, subscriptions, pricing, join: two(records), ...over });
+
+test("issue #1724: how much more or less than the 7 days before, in paid dollars alone, and the automation that made at least half of it", () => {
+  const up = changeOf([paid("a", 1, 5), paid("b", 6.9, 3, { trigger: 2 }), paid("c", 7.1, 1), paid("d", 13.9, 2, { trigger: 2 }), paid("old", 14.1, 90)]);
+  assert.deepEqual(up, { nowMicros: usd(8), beforeMicros: usd(3), moreMicros: usd(5), runsBefore: 2, most: { index: 1, label: "no 1", moreMicros: usd(4) } });
+  assert.deepEqual(changeOf([paid("a", 1, 1), paid("b", 8, 1), paid("c", 8, 6, { trigger: 2 })]).most, { index: 2, label: "no 2", moreMicros: -usd(6) }, "one that did not run any more made it less");
+  assert.equal(changeOf([paid("a", 1, 4), paid("b", 1, 3, { trigger: 2 }), paid("c", 1, 3, { trigger: 3 }), paid("d", 8, 1)]).most, null, "nobody made half of it");
+  assert.equal(changeOf([paid("a", 1, 4, { trigger: null })]).most, null, "runs of no automation are nobody's");
+  assert.equal(changeOf([paid("a", 1, 4)], { join: null }).most, null, "nor where the file was not read");
+  assert.equal(changeOf([paid("a", 1, 4), run("p", { daysAgo: 8, rows: [row("anthropic", "claude-5", 60)] })]).moreMicros, usd(4), "what a plan carried is no dollar less");
+  for (const daysAgo of [1, 8]) assert.equal(changeOf([paid("a", 1, 4), paid("b", 8, 1), run("e", { daysAgo, tokens: null, over: { dollars: null } })]), null, "a run whose cost is not known makes no sum");
+});
+
+test("issue #1724: Spend sets its 7 days beside the 7 before only where every machine's runs of both were read", async () => {
+  const records = [paid("a", 1, 5), paid("b", 8, 1), paid("w", 8, 9, { project: "api", repo: "acme/api" })];
+  const { got, asked } = await view("spend", { records });
+  assert.deepEqual([got.change.moreMicros, asked[0].sinceMs <= T(14)], [usd(5) - usd(10), true]);
+  assert.equal((await view("spend", { records, project: "web" })).got.change.moreMicros, usd(4), "a project's own");
+  assert.equal(got.paid.window.paidMicros, usd(5), "and the 7 days are as they were");
+  for (const over of [{ wholeFrom: T(13) }, { partial: true }, { unread: true }, { subs: "bad" }, { range: "30d" }, { range: "24h" }]) assert.equal((await view("spend", { records, ...over })).got.change, undefined, JSON.stringify(over));
+});
+
+test("issue #1724: the sentence", () => {
+  const say = (change) => { const got = spendChange({ data: { insights: { change } } }); return got === null ? null : String(got).replace(/<[^>]+>/g, ""); };
+  const of = (nowUsd, beforeUsd, most = null, runsBefore = 2) => ({ nowMicros: usd(nowUsd), beforeMicros: usd(beforeUsd), moreMicros: usd(nowUsd) - usd(beforeUsd), runsBefore, most: most === null ? null : { index: 1, label: "Fix billing issues", moreMicros: usd(most) } });
+  assert.equal(say(of(66.64, 54.54, 9.4)), "$12.10 more than the 7 days before. Fix billing issues made $9.40 of it.");
+  assert.equal(say(of(10, 22.1, -12.1)), "$12.10 less than the 7 days before. Fix billing issues made all of it.");
+  assert.equal(say(of(10, 6, 9)), "$4.00 more than the 7 days before. Fix billing issues alone cost $9.00 more, and others went the other way.");
+  assert.equal(say(of(6, 10, -9)), "$4.00 less than the 7 days before. Fix billing issues alone saved $9.00, and others went the other way.");
+  assert.equal(say(of(6, 10)), "$4.00 less than the 7 days before.");
+  assert.equal(say(of(6, 6)), "As much as in the 7 days before.");
+  assert.equal(say(of(6, 0, 6, 0)), "Nothing ran in the 7 days before.");
+  assert.deepEqual([say(of(0, 0)), say(null), say(undefined)], [null, null, null]);
 });
 
 test("the ranges: a day and 90 days beside the three, and the read reaches back far enough for each", async () => {

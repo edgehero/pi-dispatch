@@ -2105,6 +2105,12 @@ ${FIT_JS}
         if (slotAction === "task-create" && typeof b.taskAsk === "string" && /^[a-f0-9]{16}$/.test(b.taskAsk)) { reloadDone("/tasks/new?ask=" + b.taskAsk); return; }
         // Issue #1310: a goal's plan, at its own address, where what became of each is drawn as the host goes.
         if (slotAction === "plan-create" && typeof b.goalPlan === "string" && /^[a-z0-9-]{1,32}:[a-f0-9]{16}$/.test(b.goalPlan)) { goalForget(); reloadDone("/tasks/new?goal=1&project=" + b.goalPlan.split(":")[0] + "&plan=" + b.goalPlan.split(":")[1]); return; }
+        // Issue #1724: a new goal's own page says how to begin, and a goal that was taken out again has none.
+        if (slotAction === "goal-make" && typeof b.goalMade === "string" && /^g[a-f0-9]{12}$/.test(b.goalMade)) { reloadDone("/goals/" + b.goalMade); return; }
+        if (slotAction === "goal-unmake") { reloadDone("/goals"); return; }
+        // A new automation's own page says how it starts; the row of one that was deleted is no automation, or the next one's.
+        if (slotAction === "automation-add" && Number.isSafeInteger(b.automationRow) && b.automationRow > 0) { reloadDone("/automation/triggers/" + b.automationRow); return; }
+        if (slotAction === "automation-delete") { reloadDone("/automation"); return; }
         // Its draft has a page of its own too, which says where it stands; pressed twice, both answers lead to the one there is.
         // A task pi-dispatch keeps itself is there at once, so its own page is where it goes on.
         if (slotAction === "folder-task-create" && typeof b.folderTask === "string" && /^local:[a-z0-9-]{1,32}#[1-9][0-9]{0,9}$/.test(b.folderTask)) { newTaskForget(); reloadDone("/tasks/" + encodeURIComponent(b.folderTask)); return; }
@@ -4753,11 +4759,13 @@ ${FIT_JS}
   // in this tab's own storage, never in an address: to another project, and to a draft that is asked for. pi's own never go along.
   var goalSaid = ${goalSaid.toString()};
   var goalForm = typeof document.querySelector === "function" ? document.querySelector("form[data-goal]") : null;
+  // A plan opened from a goal keeps its words apart from any other: another goal's would stand in for its own.
+  var GOAL_OF = goalForm ? goalForm.getAttribute("data-goal-of") : null;
   var goalFacts = goalForm ? JSON.parse(goalForm.getAttribute("data-goal-facts")) : null;
   var goalDraftId = goalForm ? goalForm.getAttribute("data-goal-draft") : null;
   // The tasks the person had written themselves when this draft came in their place, until they put them back.
   var goalMine = null;
-  var GOAL_KEY = "pd-goal";
+  var GOAL_KEY = "pd-goal" + (GOAL_OF ? ":" + GOAL_OF : "");
   var GOAL_PICKS = ["aim", "helps"];
   function goalForget() { try { sessionStorage.removeItem(GOAL_KEY); } catch (e) { /* nothing was kept */ } }
   function goalRows() { return goalForm ? Array.prototype.slice.call(goalForm.querySelectorAll("li[data-goal-task]")) : []; }
@@ -4981,7 +4989,7 @@ ${FIT_JS}
     goalLeave();
     // A draft at work stays named whatever is picked, with its Stop: it is paid for.
     var at = goalDraftId === null ? new URLSearchParams(location.search).get("draft") : null;
-    location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value) + (at === null ? "" : "&draft=" + encodeURIComponent(at)));
+    location.assign("/tasks/new?goal=1&project=" + encodeURIComponent(list.value) + (at === null ? "" : "&draft=" + encodeURIComponent(at)) + (list.getAttribute("data-goal-of") ? "&of=" + encodeURIComponent(list.getAttribute("data-goal-of")) : ""));
   });
   // Home's composer: its sentence and its project, taken to New task. A new sentence is a new task, whatever was left there.
   document.addEventListener("submit", function (ev) {

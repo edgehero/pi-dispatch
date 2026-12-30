@@ -322,7 +322,7 @@ const drawNoStep = async (over) => {
   return drawTasks({ snapshot: s, fleet: noStepFleet(s), record: { ...RECORD, runs: RECORD.runs.map((r) => ({ ...r, endedAt: ago(200 * MIN) })) }, ...over });
 };
 /** Goals over the card's board (issue #1706): two that end on a day and one that does not, with the question and the approval among what holds them up. */
-const goalId = (n) => `g${String(n).padStart(12, "0")}`;
+export const goalId = (n) => `g${String(n).padStart(12, "0")}`;
 export const goalDay = (n) => new Date(TASKS_NOW + n * 86_400_000).toISOString().slice(0, 10);
 const goalRow = (n, name, day, more = {}) => ({ v: 1, id: goalId(n), name, ...(day !== null && { day: goalDay(day) }), helps: [], projects: [], parts: [], made: { at: ago(20 * 24 * 60 * MIN), by: "sam", role: "person" }, ...more });
 export const TASK_GOALS = Object.freeze({
@@ -348,7 +348,21 @@ export const ENDED_GOALS = Object.freeze({
   kept: { [goalId(4)]: endedAt(2, 1), [goalId(5)]: endedAt(30, 28, 23), [goalId(6)]: endedAt(9, null) },
 });
 
+/** Home for somebody who comes back in the morning (issue #1724): `more` over what happened since they left at 18:05 the day before. */
+export const AWAY_SINCE = Date.UTC(2026, 9, 7, 18, 5);
+export async function drawAway({ role = "operator", since = AWAY_SINCE, merged = [ago(9 * HOUR), ago(5 * HOUR), ago(3 * HOUR), ago(23 * HOUR)], runs = null, events = null, query = "", snapshot = {}, unread = false, delivered = {} } = {}) {
+  const run = (jobId, target, hoursAgo, outcome, more = {}) => ({ jobId, kind: "github", target, project: target.split("#")[0].split("/")[1], host: "mini1", startedAt: ago(hoursAgo * HOUR + 20 * MIN), endedAt: ago(hoursAgo * HOUR), outcome, ...(outcome === "failed" && { reason: "exit-1" }), ...more });
+  const rows = runs?.(run) ?? [run("gh-n1", "acme/web#524", 11, "failed"), run("gh-n2", "acme/web#524", 8, "failed"), run("gh-n3", "acme/api#131", 7, "failed"), run("gh-n4", "acme/api#131", 4, "completed"), run("gh-n5", "acme/api#126", 22, "failed")];
+  const s = await tasksSnapshot();
+  const goals = goalsDeps(ENDED_GOALS, { events: events ?? [{ at: ago(2 * HOUR), goal: goalId(5), k: "proven" }, { at: ago(9 * HOUR), goal: goalId(4), k: "completed" }, { at: ago(30 * HOUR), goal: goalId(6), k: "completed" }] });
+  return drawTasks({
+    page: "overview", role, query: `since=${since}${query}`, snapshot: { ...s, runsDay: { runs: rows, floor: false, partial: false }, ...snapshot }, goals: unread ? { ...goals, news: async () => ({ unreadable: "timeout" }) } : goals,
+    beside: { insights: async () => ({ spend: { daily: [] }, delivered: unread ? { state: "unavailable" } : { state: "ready", partial: false, notKnown: 0, undated: 0, byDay: {}, passByDay: {}, lastDay: [...merged].sort((a, b) => a - b), missedFromMs: null, followedFromMs: null, followedHere: true, ...delivered } }) },
+  });
+}
+
 export const TASKS_DRAW = Object.freeze({
+  "overview-away.operator": () => drawAway(), "overview-away.viewer": () => drawAway({ role: "viewer" }), "overview-away-unread.operator": () => drawAway({ unread: true, snapshot: { runsDay: { unreachable: "timeout" } } }),
   "tasks-no-step.operator": () => drawNoStep({ query: open520 }),
   "tasks-no-step.viewer": () => drawNoStep({ role: "viewer", query: "view=list" }),
   "tasks-open.operator": () => drawTasks({ query: open520 }),
