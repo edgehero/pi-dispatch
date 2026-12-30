@@ -1267,7 +1267,15 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         const read = m.tokens.readTokensFile({ path: config.tokensPath, fs, uid });
         if (read.refusal) return { problem: "The tokens file could not be read. Run pi-dispatch doctor on this console's machine" };
         const row = (known) => (t) => ({ name: t.name, role: t.role, createdAt: t.createdAt, known });
-        return { people: [...read.file.tokens.map(row(true)), ...m.tokens.keptTokens(read.file).map((t) => ({ ...row((m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role))(t) }))] };
+        // Issue #1734: who was invited and has not come in yet, and until when their link works. Never the link: it is on no disk.
+        return { invited: m.loginCodes.pendingInvitations({ dir: codesDir, fs, now, file: read.file }), people: [...read.file.tokens.map(row(true)), ...m.tokens.keptTokens(read.file).map((t) => ({ ...row((m.tokens.WORKER_TOKEN_ROLES ?? []).includes(t.role))(t) }))] };
+      },
+      // Issue #1734: who can answer, by name, and who invited each person who looks along: all that a viewer's page says of the people here.
+      answerers: () => {
+        const read = m.tokens.readTokensFile({ path: config.tokensPath, fs, uid });
+        if (read.refusal) return null;
+        const seen = read.file.tokens.filter((t) => t.role === "viewer").map((t) => [t.name, { by: m.tokens.invitedByOf(read.file, t.name), at: Date.parse(t.createdAt) }]);
+        return { answer: read.file.tokens.filter((t) => t.role === "operator").map((t) => t.name), by: Object.fromEntries(seen.filter(([, { by }]) => by !== null)) };
       },
       devices: devices ? () => { const listed = devices.list(); return listed.problem ? listed : { ...listed, devices: listed.devices.map(({ hash, ...rest }) => rest) }; } : null,
       connections: (snapshot, { within, files = null } = {}) => m.connectionsView.readConnections({ snapshot, files, env: shellEnv, deploymentDir: config.dir, paths: side.paths, fs, now: now(), redis, platform: io.platform ?? process.platform, uid, within }),
@@ -1684,7 +1692,9 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
       chat,
       setupLogins,
       keptTokens: m.tokens.keptTokens,
+      cameIn: (name) => m.loginCodes.forgetEndedInvitations?.({ dir: codesDir, name, fs, now }),
       consumeLoginCode: (code) => m.loginCodes.consumeLoginCode({ dir: codesDir, code, fs, now }),
+      lookAtInvitation: (code) => m.loginCodes.lookAtInvitation({ dir: codesDir, code, fs, now }),
       writePauseWindows: m.readModel.writePauseWindows,
       // What the action table writes with (issue #642, `actions.mjs`): the read model's funnels and the pi-free planners
       // the tools use, over the paths and env the read side resolved, so a console write lands in the files and queues

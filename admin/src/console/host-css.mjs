@@ -4,6 +4,7 @@
  * for its marks and its free space are a machine's own and no page has a style in its markup.
  */
 export const HOST_CSS = `
+.wha-none { background: none; }
 .dk .wdk-n { margin-bottom: 10px; }
 .dk .wdk-keep { fill: var(--ink); }
 .dk .wdk-may { fill: var(--ink-muted); opacity: .55; }

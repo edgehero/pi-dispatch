@@ -95,7 +95,7 @@ function setFrame({ item, id, head, more, label, form, under, told, reasons, wai
  * list leaves out there. `asks` is who asks in words and `named` the heading over the answer ("" for none), for what pi-dispatch asks itself (one
  * fault). `holdsLeft` puts what waits for it under what pi found, as its own page does.
  */
-export function needCalmHtml(item, { now = null, viewer = false, heading = true, who = null, out = null, titleHref = null, parts = {}, holds = null, holdsLeft = false, goals = null, story = null, under = null, more = null, id = null, task = null, asks = null, named: heads = null } = {}) {
+export function needCalmHtml(item, { now = null, viewer = false, heading = true, who = null, out = null, titleHref = null, parts = {}, holds = null, holdsLeft = false, goals = null, story = null, under = null, more = null, id = null, task = null, asks = null, named: heads = null, readers = null } = {}) {
   const request = NEED_KINDS[item.kind]?.request === true;
   // Several questions in one ask are answered step by step, so their form has the whole width under what they are about.
   const set = !viewer && item.request?.request?.questions > 0;
@@ -105,7 +105,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   const beside = item.beside ? html`<p class="tk__say tone-attention">${ui.icon("attention", { size: "sm" })}<span>${item.beside}</span></p>` : null;
   if (viewer && request) {
     const facts = [...(item.counts ? [["The request", item.counts]] : []), ...(item.councilText ? [["Council", item.councilText]] : [])];
-    return frame(itemWordOf(item, true), html`${part(1, null, html`${item.answered === true ? parts.ways : html`<p>${needViewerText(item)}</p>`}${beside}${facts.length === 0 ? null : html`<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`}${under}`)}${told}`, null, itemWordOf(item, true), [told === null ? null : CALM_WORDS.past]);
+    return frame(itemWordOf(item, true), html`${part(1, null, html`${item.answered === true ? parts.ways : html`<p>${needViewerText(item, readers)}</p>`}${beside}${facts.length === 0 ? null : html`<dl class="wf-props">${facts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`}${under}`)}${goals === null ? null : part(5, CALM_WORDS.holds, goals)}${told}`, null, itemWordOf(item, true), [goals === null ? null : CALM_WORDS.up, told === null ? null : CALM_WORDS.past]);
   }
   const todo = item.todoOf ?? null;
   const own = parts.lead === undefined ? item.leadWhole ?? item.lead : parts.lead;

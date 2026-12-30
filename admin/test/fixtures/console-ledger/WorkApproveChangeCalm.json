@@ -1,14 +1,14 @@
 {
   "card": "WorkApproveChangeCalm",
   "pr": 1719,
-  "words": "754db173d7a1e17fb566173cd5ec1c70a53721a67c67ddfe71bc8fe6cae47c42",
+  "words": "f798f1bb0d7fee5c86167a1d150f2e6398a06f66fea04442ee5e93a82568e941",
   "elements": [
     {"el":"p-wacc-ask","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change.operator"],"shows":["The 5 lines it adds, to 1 file","Approve and apply","Ask for something else","Decline","What it can reach"]},
     {"el":"p-wacc-done","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-change.operator"],"shows":["When is it done?","a protected file"]},
     {"el":"p-wacc-then","kind":"panel","status":"new","as":"p-wkc-then","source":"admin/src/console/panels/task.mjs#taskThen","golden":["panels/task-change.operator"],"shows":["After you approve","One commit","Its checks run","pi goes on"]},
     {"el":"p-wacc-rest","kind":"panel","status":"new","as":"p-wkc-rest","source":"admin/src/console/panels/task.mjs#taskRest","golden":["panels/task-change.operator"],"shows":["The rest of it","How it travels","how each kind of line is read"]},
-    {"el":"p-wacc-after","kind":"panel","status":"illustrative","reason":"Not built yet: where it stands once you approved, with Tell me when it is done and the next request, is #1734's."},
-    {"el":"p-wacc-no","kind":"panel","status":"illustrative","reason":"Not built yet: what stands there once you declined is #1734's."},
+    {"el":"p-wacc-after","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#changesDone","golden":["panels/task-change-applying.operator"],"shows":["Changes a person approved","One commit","Its checks run","pi goes on","Tell me when it is done","Next: billing#260"],"reason":"The next request and Tell me when it is done stand on the task's own panels beside it."},
+    {"el":"p-wacc-no","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#declinedSays","golden":["panels/task-change-declined.operator"],"shows":["pi goes on without it","Withdraw"],"reason":"Withdraw stands in the place of Ask for something else: it brings the request back, with every way to answer it. The card says it in one sentence since #1792."},
     {"el":"p-wacc-preview","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#changeActions","golden":["panels/task-change-preview.operator"],"shows":["Add these 5 lines to #184","on top of 4be1c07, the commit you looked at","The merge identity makes it.","It merges nothing."]},
     {"el":"p-wacc-applied","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#changesDone","golden":["panels/task-change-done.operator"],"shows":["Applied to #184","7c2e9b4","Take it back"],"reason":"No link to an audit row: the worker's rows stand on the machine that made the commit."},
     {"el":"p-wacc-reach","kind":"panel","status":"new","as":"p-wkc-rest","source":"admin/src/console/panels/task.mjs#taskRest","golden":["panels/task-change.operator"],"shows":["What the page says","It may now write to pull requests","Not checked. Read the lines yourself"]},

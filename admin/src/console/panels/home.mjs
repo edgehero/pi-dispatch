@@ -26,14 +26,16 @@ import { homeMainLine, mainFactsOf } from "./main-check.mjs";
 import { usd2 } from "../../panel.mjs";
 import { markHtml } from "../needs-you.mjs";
 import { dayWords, goalSlackWords } from "../goal-part.mjs";
-import { dayLine, goalMark, goalRow, isDone, isLate, stateOf } from "../goals-draw.mjs";
+import { dayLine, goalCalled, goalMark, goalRow, isDone, isLate, stateOf } from "../goals-draw.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, unaskedQueuesText, waitingFloor, timeHtml } from "./common.mjs";
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
 import { UNREAD, activeUnread, hostsOf, hrefTo, needsCountOf, needsNotes, needsOf, overviewHeadline, projectsByJob, waitingOf, waitsNeedingAPerson } from "./overview.mjs";
 import { HOME_LANES, ptagHtml, wfCard } from "./frame.mjs";
+import { awayLead } from "./host-away.mjs";
 import { NEEDS_WORDS_OF_PAGE, askFirst, askNext, decisionNotes, decisionsMissing, goalsHeldIds, queueOf } from "./needs.mjs";
 import { PINS_UNREAD_TEXT, pinStays, pinnedBy, subjectOf } from "./pins.mjs";
+import { LOOK_WORDS, answerersOf, anyAnswerer } from "./looks-along.mjs";
 import { asksSuggestion } from "./runs.mjs";
 import { planShort, planTone } from "./plan-use.mjs";
 import { planWatchLines } from "./plan-watch.mjs";
@@ -118,7 +120,7 @@ export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
     const n = lane !== "you" ? count(block.lanes[lane]?.count ?? 0) : need === null ? "-" : `${need.atLeast ? "\u2265" : ""}${count(need.count)}`;
     // A lane opens on the board (#1357), and Needs you its own tab, which has all of it.
     const href = lane === "you" ? hrefTo(view, "parked") ?? "/parked" : `${hrefTo(view, "tasks", lane === "done" ? { all: lane } : null) ?? "/tasks"}#lane-${lane}`;
-    return html`<a class="fl__s tone-${w.tone}${lane === "you" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${lane === "you" && view.role !== "operator" ? HOME_WORDS.youViewer : w.name}</span><b>${n}</b><span class="fl__t" aria-hidden="true"></span></a>`;
+    return html`<a class="fl__s tone-${w.tone}${lane === "you" && view.role !== "viewer" ? " fl__s--you" : ""}" href="${href}"><span class="fl__l">${ui.icon(w.icon, { size: "sm" })}${lane === "you" && view.role !== "operator" ? (view.role === "viewer" ? LOOK_WORDS.lane : HOME_WORDS.youViewer) : w.name}</span><b>${n}</b><span class="fl__t" aria-hidden="true"></span></a>`;
   });
   // What runs on no task (a schedule's or a folder's run) is on no lane, so Working alone would say less than runs. Not over lanes read in part.
   const offTask = block.read === "whole" ? (Array.isArray(s.active) ? s.active : []).filter((row) => typeof row?.jobId === "string" && workItemOfRun(row) === null).length : 0;
@@ -135,14 +137,17 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
   const operator = view.role === "operator";
   const W = HOME_WORDS;
   const { need, items, counted, first, next } = got;
-  const title = operator ? W.youTitle : W.youViewer;
+  const title = operator ? W.youTitle : answerersOf(view).length > 0 ? `Waits for ${anyAnswerer(view)}` : W.youViewer;
   const notes = html`${decisionNotes(got)}${needsNotes(s, view, need, items, { brief: true })}`;
   if (first === null) {
     const short = need.unread.length > 0 || s.work?.read !== "whole" || counted === null || counted.atLeast || decisionsMissing(got);
     const good = !short && !need.noWorker;
+    // Issue #1734: who looks along has nothing to do here, so nothing that waits is no news to them.
+    if (good && view.role === "viewer" && String(notes) === "") return html``;
     return html`<div class="wf-card hm-none"><p class="tln__h tone-${good ? "ok" : "attention"}">${good ? ui.mark("ready") : markHtml("failed")}<span>${short ? NEEDS_WORDS_OF_PAGE.emptyRead : need.noWorker ? NEEDS_WORDS_OF_PAGE.emptyStopped : operator ? NEEDS_WORDS_OF_PAGE.emptyTitle : NEEDS_WORDS_OF_PAGE.emptyViewer}</span></p>${notes}</div>`;
   }
   const all = html`<a class="cl-more" href="${hrefTo(view, "parked") ?? "/parked"}">${counted === null || (counted.count < 2 && !counted.atLeast) ? W.allTasks : counted.atLeast ? `At least ${count(counted.count)} on Tasks` : `All ${count(counted.count)} on Tasks`}</a>`;
+  if (view.role === "viewer") return wfCard({ title, sub: LOOK_WORDS.nothing, body: html`${askNext(view, [first, ...next], { since: true })}${all}${notes}` });
   return wfCard({ title, body: html`${askFirst(view, first)}${askNext(view, next)}${all}${notes}` });
 });
 
@@ -177,12 +182,13 @@ export function homeGoals(view) {
   if (got === null) return html``;
   const goals = homeGoalsOf(view);
   if (goals === null) return wfCard({ title: W.goalsTitle, end: all, body: html`<p class="wf-sys__l">${W.goalsUnread}</p>` });
+  if (goals.open.length === 0 && view.role === "viewer" && !goals.proven) return html``;
   if (goals.open.length === 0) return wfCard({ title: W.goalsTitle, end: got.goals.length > 0 ? all : null, body: html`<p class="wf-sys__l">${goals.proven ? W.goalsProven : operator ? W.goalsNone : W.goalsNoneViewer}</p>${canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("goals", { form: "new" })}#p-wgl-new`, kind: ["sm"], icon: "plus", label: "New goal" })}</div>` : null}` });
   const { today } = got;
   const tag = (id) => ptagHtml(id, s);
   const lines = [...goals.rest.slice(0, HOME_GOALS + (HOME_GOALS - goals.first.length)), ...(goals.held === null ? [] : [goals.held])].map((g) => ({
-    mark: goalMark(stateOf(g), operator), title: operator && g.name !== null ? g.name : "A goal", href: hrefOf("goal", { id: g.id }),
-    small: html`${g.projects.slice(0, 1).map(tag)}${g.projects.length > 1 ? html`<span>+${count(g.projects.length - 1)}</span>` : null}<span>${isDone(g) ? dayLine(g, today, { by: "" }) : g.day !== null && g.day !== undefined ? isLate(g) ? dayLine(g, today, { by: "" }).trim() : dayWords(g.day, today) : "No day"}</span>`,
+    mark: goalMark(stateOf(g), operator), title: goalCalled(g, operator, today), href: hrefOf("goal", { id: g.id }),
+    small: html`${g.projects.slice(0, 1).map(tag)}${g.projects.length > 1 ? html`<span>+${count(g.projects.length - 1)}</span>` : null}${!isDone(g) && !isLate(g) && !(operator && g.name !== null) && g.day ? null : html`<span>${isDone(g) ? dayLine(g, today, { by: "" }) : g.day !== null && g.day !== undefined ? isLate(g) ? dayLine(g, today, { by: "" }).trim() : dayWords(g.day, today) : "No day"}</span>`}`,
   }));
   return wfCard({ title: W.goalsTitle, end: all, body: html`${goals.first.length === 0 ? null : html`<ul class="gl-rows">${goals.first.map((g) => goalRow(g, { by: goals.by, operator, today, tag }))}</ul>`}${ui.lineList(lines)}` });
 }
@@ -211,7 +217,8 @@ export function homeHeadline(view) {
   const by = operator ? "you" : "a person";
   const needs = held > 0 ? `It waits for ${held === 1 ? "one answer" : `${count(held)} answers`} from ${by}.`
     : n > 0 ? `${capital(`${least}${plural(n, "request")}`)} ${n === 1 && least === "" ? "needs" : "need"} ${by}.` : got.counted.atLeast ? "" : `Nothing needs ${by}.`;
-  return html`${machine === null ? null : `${capital(String(machine.short))}. `}${stands} ${needs}`;
+  const away = awayLead(view);
+  return html`${away === null ? null : html`${away} `}${machine === null ? null : `${capital(String(machine.short))}. `}${stands} ${needs}`;
 }
 
 /** How many of what pi suggests Home draws: the first with its reason, the others as lines; the rest are on their own automations' pages. */

@@ -314,19 +314,19 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await click('[data-action="setup-viewer-add"] button[type=submit]'); await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     await click("#confirm-slot [data-confirm]"); await until("document.querySelector('[data-setup-invitation]')");
     const href = await evaluate("document.querySelector('[data-setup-invitation] code')?.textContent");
-    assert.match(href, /\/login\/code#[A-Za-z0-9_-]{43}&next=\/setup$/);
+    assert.match(href, /\/login\/code#[A-Za-z0-9_-]{43}&invite=1$/);
     await capture("setup-private-viewer-invitation");
     // The private result is the confirm's answer alone: never in the page the server draws, on Access or Set up.
     const code = href.split("#")[1].split("&")[0];
     for (const path of ["/settings/access", "/setup"]) assert.ok(!(await evaluate(`fetch(${JSON.stringify(path)},{credentials:'same-origin'}).then(r=>r.text())`)).includes(code), `${path} never carries the invitation`);
     await click("[data-setup-revoke] button[type=submit]");
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
-    assert.equal(await evaluate("document.querySelectorAll('[data-setup-invitation]').length"), 0, "opening Undo disposes the private link");
-    assert.match(await whole(), /Revoke viewer new-viewer/);
-    assert.ok(JSON.parse(readFileSync(fixture.paths.tokensPath, "utf8")).tokens.some(token => token.name === "new-viewer"), "Undo preview does not revoke");
+    assert.equal(await evaluate("document.querySelectorAll('[data-setup-invitation]').length"), 0, "opening Take it back disposes the private link");
+    assert.match(await whole(), /Take back the invitation of new-viewer/);
+    assert.ok(JSON.parse(readFileSync(fixture.paths.tokensPath, "utf8")).tokens.some(token => token.name === "new-viewer"), "its preview takes nothing back");
     await click("#confirm-slot [data-confirm]");
     await until("document.querySelector('#confirm-slot').hidden || !document.querySelector('#confirm-slot [data-confirm]')");
-    assert.ok(!JSON.parse(readFileSync(fixture.paths.tokensPath, "utf8")).tokens.some(token => token.name === "new-viewer"), "fresh confirmed Undo revokes the created viewer");
+    assert.ok(!JSON.parse(readFileSync(fixture.paths.tokensPath, "utf8")).tokens.some(token => token.name === "new-viewer"), "taken back, the person who never came in has no entry");
     await tab.send("Page.navigate", { url: href });
     // This browser is still signed in as the operator, so a spent link says that rather than asking for a new one (#849).
     await until("document.body.innerText.includes('You are already signed in')");
@@ -337,7 +337,15 @@ export async function checkSetupBrowser({ chrome, shots = null, sandbox = proces
     await until("document.querySelector('#confirm-slot [data-confirm]')&&!document.querySelector('#confirm-slot [data-confirm]').disabled");
     await click("#confirm-slot [data-confirm]"); await until("document.querySelector('[data-setup-invitation] code')");
     const activeHref = await evaluate("document.querySelector('[data-setup-invitation] code').textContent");
-    await tab.send("Page.navigate", { url: activeHref }); await until("location.pathname==='/setup'");
+    // Issue #1734: opening the link looks at it alone, so what draws a preview of it uses nothing up; the button signs in.
+    const cameIn = () => fixture.logs.filter((line) => line.includes("POST /login/code ")).length, before = cameIn();
+    await tab.send("Page.navigate", { url: activeHref });
+    await until("document.querySelector('[data-link-state=invited]')&&!document.querySelector('[data-link-state=invited]').hidden");
+    assert.equal(await evaluate("document.querySelector('[data-invite-name]').textContent"), "next-viewer", "it says whom it is for");
+    assert.equal(cameIn(), before, "opening an invitation signs nobody in");
+    await capture("setup-invitation-opened");
+    await click("[data-invite-in]"); await until("location.pathname==='/'");
+    assert.equal(cameIn(), before + 1, "its button does, once");
     assert.equal(await evaluate("document.querySelectorAll('[data-action^=setup-]').length"), 0, "invitation signs in as the created viewer");
     assert.equal(await evaluate("document.querySelectorAll('[data-setup-invitation]').length"), 0, "private result cannot survive the role change");
     stage = "no JavaScript";

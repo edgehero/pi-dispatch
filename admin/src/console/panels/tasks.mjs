@@ -15,6 +15,7 @@
  *
  * MERGING IS A LINK TO THE FORGE, never a call of pi-dispatch's (`CONST-MERGE-NEVER-AUTOMATIC`).
  */
+import { awayTaskOf } from "../away-rows.mjs";
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
 import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { onClock } from "../when.mjs";
@@ -379,6 +380,9 @@ export function waitLine(card, view) {
   // Issue #1470: the job a person's report of a To do waits in, which says that, and who sent it to an operator.
   const reported = reportedOf(card, view);
   if (reported !== null) return { icon: "hourglass", text: todoReportedText(operatorOf(view) ? reported.answeringBy ?? null : null), row: null, ex: null };
+  // Issue #1734: no slot and no limit is what holds a task whose own machine does not answer.
+  const away = awayTaskOf(s, card.item);
+  if (away !== null) return { icon: "hourglass", text: `Waits for ${away.row.name}, which does not answer`, row: null, ex: null };
   // A red pull request whose follow-up waits (#1309 part 3): what it goes back for, and what it waits for, with no job yet
   // or with one in line. Any other job in line says its own wait, the follow-up behind it.
   const back = card.followUp?.word === "held" && (card.waits.length === 0 || isFollowUpJobId(card.waits[0])) ? card.followUp : null;
@@ -1007,9 +1011,10 @@ export function stepsPart(step, project) {
 
 /**
  * Message pi where the run takes a message now, and Cancel, each the run page's own action; a waiting task's are its card's
- * Start now and the queue's Cancel. `cancel` is the Cancel button's word where a page says more than the panel has room for.
+ * Start now and the queue's Cancel. `cancel` is the Cancel button's word where a page says more than the panel has room for, and
+ * `quiet` draws a waiting task's without its red, where another button leads.
  */
-export function actsOf(card, view, { cancel = card?.lane === "line" ? TASK_WORDS.unline : TASK_WORDS.cancel } = {}) {
+export function actsOf(card, view, { cancel = card?.lane === "line" ? TASK_WORDS.unline : TASK_WORDS.cancel, quiet = false } = {}) {
   const working = card?.lane === "work" ? card.jobs[0] : null;
   const acts = [];
   if (canAct(view) && working !== null && RUN_ID_RE.test(working)) {
@@ -1020,7 +1025,7 @@ export function actsOf(card, view, { cancel = card?.lane === "line" ? TASK_WORDS
     const row = waitingRow(view, card.waits[0]);
     const start = row === null ? null : waitActionsOf(row).find((a) => a.action === "start-now");
     if (start) acts.push(ui.actForm({ action: start.action, hidden: start.fields, label: start.label, kind: ["sm"], icon: "play" }));
-    if (row !== null && row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && typeof row.queue === "string") acts.push(ui.actForm({ action: "cancel-queued", hidden: [["jobId", row.jobId], ["queue", row.queue]], label: cancel, kind: ["sm", "danger"], icon: "cancel" }));
+    if (row !== null && row.attemptsMade === 0 && row.stalled === 0 && row.recovery !== true && row.schedulerNext !== true && typeof row.queue === "string") acts.push(ui.actForm({ action: "cancel-queued", hidden: [["jobId", row.jobId], ["queue", row.queue]], label: cancel, kind: ["sm", quiet ? "ghost" : "danger"], icon: "cancel" }));
   }
   return acts;
 }

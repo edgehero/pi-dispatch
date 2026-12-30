@@ -271,6 +271,33 @@ pi-dispatch setup-host --finish
 
 On the other machine, set `VALKEY_URL=redis://<address>:6379` (the port Valkey listens on, where yours is another) and the same `VALKEY_PASSWORD` ([Add a machine](#add-a-machine)).
 
+## A machine that does not answer
+
+A minute after a machine's last beat its page says so, and System, Home and each task that waits for it do too: since when, and what becomes of what was on it.
+
+| What was on it | What becomes of it |
+|---|---|
+| A run with [a checkpoint](durable-runs.md) | It goes on by itself on that machine once it is back, from where it was kept. No other machine can: the checkpoint is there. After 6 hours it ends as `recovery-host-lost` |
+| A run without one | It ends as failed about a minute after, or once another machine has a free slot: what already cost money never starts twice by itself. Its task says so, for a day after the machine is back too, with **Try again**, on any machine that can run it |
+| A job in line for that machine alone | It waits |
+| A job in line for any machine | Another one takes it |
+
+- **What to try** stands on the machine's page: see that it is on, look at its worker, start it again. **Look again** reads it anew, and **It is gone for good** opens [Retire](#rename-or-retire-a-machine).
+- **Start again on another machine**, on the task or on the machine's page and only while another machine answers, takes a waiting run out of that line and begins it from the start. What was kept is not used, it costs money again, and
+  its preview says how much at most. A machine that is only cut off from Valkey may still be at work on it: that is paid too, until it reaches Valkey again. Then it stops
+  that run by itself, as one you cancelled.
+- **Move** on the machine's page gives what is in line for that machine alone to the others, also only while another machine answers and could be given one of them. Its preview says which jobs go and which only that machine
+  may run. A run with a checkpoint stays.
+- **Its slots are not counted** on System while it is away.
+- **Once it is back** its page says for a day how long it was away, what goes on and how much work is done again. A run that went on says on its own page that it was cut short, and what was paid
+  before and after. Where Valkey itself was away no machine was heard from: then only a machine that lost a run says something, and that it may have been Valkey.
+- **After 10 minutes another machine can send you a message**, and one when it is back ([`PI_ON_NEEDS_PERSON`](notifications.md#pi_on_needs_person-when-something-waits-for-you), the event `machine`).
+  Only where work waits for it, and never with one machine. You hear that it is back only where you heard that it was away.
+- **A machine with nothing on it** stops being a problem on Home and System after a day. Its own page still says it.
+- **A worker you stopped by hand** does not answer either, and is said to be away as well.
+
+A machine is remembered for 30 days after its last beat. A worker from before 5.10.0 leaves no such record, so nothing is said of it.
+
 ## Rename or retire a machine
 
 Both are asked in the console and done by the machine's own worker (issue #1361). Only a signed-in person can ask. Both are refused on the

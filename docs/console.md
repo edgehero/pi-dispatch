@@ -1491,6 +1491,9 @@ it. Without such a goal, or where something could not be read, it is one of four
 - "Nothing needs you. 4 jobs running.", when nothing is to answer or fix but the last 24 hours had a failed or refused
   run, or could not be read back a whole day (the card's last line says which).
 
+A machine that does not answer is said before all of it, and then the line is never All clear: "build3 is away since 14:20, and 2 tasks
+wait for it." One with nothing on it is said for a day.
+
 With no worker online the line is never All clear, and starts with "No worker online: jobs queue but nothing runs
 them." (which then stands in for "Nothing needs you."). On a deployment that has never run a job the line says how
 many steps stand before the first one ([First run](#first-run)), and when Valkey cannot be read, that it could not be
@@ -1877,7 +1880,8 @@ is online, and never Running while a pause for everything is on or the pause win
 - **In line**: the first jobs that wait to start, each with why, and its one button. The line under them opens every reason
   ([In line](#in-line)) and what each queue holds.
 - **Limits**: a bar for each cap ([below](#limits-on-the-system-page)).
-- **Machines**: each with its slots as squares (running, held, free), how many are free, and a mark where something is wrong with it. A
+- **Machines**: each with its slots as squares (running, held, free), how many are free, and a mark where something is wrong with it. One
+  that [does not answer](multi-host.md#a-machine-that-does-not-answer) is not drawn and not counted, and one line says so. A
   host's slots are not known, with none drawn free, while the registry could not be read ("as last seen"), when it has not checked in
   within the last minute ("not beating"), when its list of running jobs could not be read, or when not every job on it is listed.
 - **Next**: the pauses that are on, the next pause window, the next schedules, and how many are overdue.
@@ -2097,7 +2101,7 @@ nothing needs you unless every part of it was read, the projects file among them
 On a phone the list comes first and the request under it, up to why pi suggests what it does. What pi found, what it holds up and what happened are one line that opens.
 
 A viewer, and an agent's page, see each row's mark, reference, kind, priority, how many tasks it holds up and its wait: no
-title, no words and no button. A read-only console keeps each ask, an always-on automation's among them, and offers no choice.
+title, no words and no button. On a request's own page they also see each goal it holds up, by its day and never by its name. A read-only console keeps each ask, an always-on automation's among them, and offers no choice.
 
 **With the council**, on the tab, lists the requests a project's [council](council.md) has now: each with its votes so far ("Round 1: 2 of 3 voted, 40s of
 5m"), the way to [the council's own page](#a-projects-council) and **Decide now**, which gives the request to you and stops the council's job;
@@ -2226,7 +2230,10 @@ A file that can be run as a program says so beside its name.
 
 If the branch moved in the meantime, nothing was applied and the page says so above the new lines. If the merge identity could not push
 it, the page gives you the patch. If the forge stopped answering, the page says whether the change is on the branch or that nobody can say yet
-([what happens then](merge-grant.md#changes-to-protected-files)). Afterwards the page says **Applied to #N** with the commit, who approved it, and **Take it back** until the pull request is merged.
+([what happens then](merge-grant.md#changes-to-protected-files)). Afterwards the page says **Applied to #N** with the commit, who approved it, and **Take it back** until the pull request is merged. Four steps
+under it say where it stands: one commit, its checks (2 hours at most), pi goes on, and the merge, a person's or its automation's.
+What asks you next stands below. After **Decline** the page says that nothing was applied and that pi goes on without the change;
+**Withdraw** brings the request back while pi has not started on your answer.
 
 Needs you has it with its lines, and Home sends you there. Under **The rest of it**, **What it can reach** says how each kind of line is read, and **How it travels** who moves each step on. A viewer and an agent see that a change waits
 and for how long, and neither its files nor its lines. A read-only console shows an operator the lines and no buttons.
@@ -2737,7 +2744,7 @@ its date came from, read from the hold the worker recorded and never from the jo
 pi:after:2026-12-01", the comment, the console or the CLI. A cron trigger's run is
 named by its trigger and its run time ("hourly-sync, <time> run"), its id (`repeat:<trigger>:<time>`) in the tooltip.
 The line adds the job that is gone and still holds one of the host's slots, where a job sits in the queue of a host
-the registry no longer names ("It is in `pi-jobs@zeta`, whose machine is not in the registry": only that machine's worker
+the registry no longer names ("It is in `pi-jobs@zeta`, whose machine does not answer": only that machine's worker
 takes jobs from it, so the row leads to its page, where Retire moves them), how long a held job has been held, and for an operator each wait check's last answer (met, not
 yet, fault, refused or unclear). A long id or name (a host, a host's queue, the job holding a slot) wraps inside its
 line rather than pushing the line out of the card: a name that fits a line moves to the next one whole, and only a
@@ -2822,7 +2829,7 @@ steps again, until the next run ends or a worker starts and finds a run's record
   it. When a step is about another machine, the button asks that machine, or the step says that it is done there.
 - **Add a model** saves a provider key, or leads to the ChatGPT and Claude sign-in. Saving makes no paid call.
 - **Ready** lists what is done. The worker, a model and a first automation say what was found, and signing in what you may do.
-- **Let someone look along** makes a private link that works once, for 60 seconds. They see where work is, and no titles or text.
+- **Let someone look along** makes a private link that works once, for a day. They see where work is, and no titles or text.
 - **The rest of it** has a line for each of these, and opens it in place:
   - **Services**: the worker, the receiver, the egress proxy, Valkey, this console, the [model relay](model-relay.md), the network
     keeper, the GitHub poller and the watch collector, with **Install and start**, **Start**, **Stop**, **Restart** and **Uninstall** where this console can do it.
@@ -2890,7 +2897,7 @@ The steps keep this order:
 1. **Deployment** shows the deployment's last folder, never its full path.
 2. **Queue** says whether Valkey answered, never its address.
 3. **Console token** recognizes operator, viewer or agent. An operator invites a viewer on Access (`/settings/access`),
-   a one-use link good for 60 seconds, under the host setup grant.
+   a link that works once, for a day, under the host setup grant.
 4. **A worker** uses the host's actual heartbeat or queue connection. A stale or unreadable observation says Check.
 5. **Egress** uses published doctor checks and the actual Connections allowlist count. OpenShell uses gateway
    policy, so its instructions lead to Connections rather than a Docker/native-Podman proxy action.
@@ -2973,12 +2980,31 @@ See [Provider keys](provider-keys.md) for creation and replacement, and [Subscri
 for host sign-in. Subscription credentials use a separate managed connection; this form does not import raw
 subscription tokens or perform browser OAuth. Setup keeps a management link after its provider step is ready.
 
-**Add a viewer** creates only a viewer entry and shows its one-use 60-second link solely in the initiating
-operator's confirmation slot. Copy it privately; the recipient needs a route or their own tunnel. It grants a
-session, not a retained token. The link disappears on expiry or sign-in change and is never stored in shared
-HTML, live panels, flash or browser storage. Token rotation, role changes, generation changes and same-name
-replacement invalidate it. If link creation fails after the entry was saved, the result explains the retained
-viewer and host recovery. Revoke previews the exact created entry and refuses a replacement with the same name.
+### Invite someone to look along
+
+A viewer sees where work is, what it delivered and what it cost: no titles, no text, and no button that changes something.
+
+1. On **Settings > Access**, give a name and choose **Make the link**. The link shows once, on your screen alone. Send it yourself: whoever holds it can come in.
+2. It works once and for a day. They need a way to reach this console, a route or their own tunnel.
+3. Opening the link does nothing yet. The page says who invites them, and **Come in** signs them in. A chat app that opens the link for a preview does not use it up.
+
+They get a session, not a token. When it ends, invite them again: they keep their name.
+
+What they see is your console with the same numbers in the same places:
+
+- A task by its number and a goal by its day. No title, question or anything pi wrote.
+- **Waits for ops or sam**, where you read Needs you. They read the names of the people who can answer, and who invited them, and nothing else about anybody.
+- Nothing in purple, since nothing waits for them, and no button that is not theirs to press.
+- On a page that is not for them: whose it is, and the way back to Home. On a phone Projects stands where Ask pi stands for you.
+
+| On Access | What it does |
+|---|---|
+| **Take it back** | The link stops, and the name goes out of the list. If they came in a moment before, it says so and changes nothing. |
+| **Revoke** | They are signed out at once in every browser, and a link they have not opened stops. |
+| **Make the link**, for a viewer you have | A new link for the same name. The older one stops. |
+
+Sign everyone out stops every link that was not opened, and so do a new token for that name and another role.
+If the link could not be made after the name was saved, the page says so: invite them again.
 
 Without JavaScript the checklist, commands, details and recipe navigation remain readable. Mutations stay disabled
 with instructions to use the terminal; no GET request starts a process or changes a file.
@@ -4036,6 +4062,8 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | A task's page, The rest of it | Pass it to someone, Undo | `request-pass`: puts the name of an operator beside a request that waits, or takes it away ([above](#a-tasks-page)). It gives no rights, tells nobody and writes nothing to the forge, and every operator can still answer. Free. The audit row names the request, never its words. A person's action, which no tool reaches. |
 | A task's page, Before it starts | Start it | `task-start`: starts one automation on an issue that nothing has started ([how](work.md#start-an-issue-that-is-there)). Costs money, and its preview says how much at most, on which models and who may merge. It has no undo: take the run out of line on its task. The audit row names the task. A person's action, which no tool reaches. |
 | A task's page, When is it done? | Tell me when it is done, Send no message, Undo | `task-tell`: one message through [your own script](notifications.md#pi_on_needs_person-when-something-waits-for-you) when this one task is done. It is there while a machine runs that script, and until the task is done. It applies at once, starts nothing and writes nothing to the forge. Free. The audit row names the task. A person's action, which no tool reaches. |
+| A task's page and a machine's page, while its machine does not answer | Start again on another machine | `start-elsewhere`: takes a run that waits for that machine out of its line and starts it from the beginning, on any machine that can run it. Costs money, and its preview says how much at most. A person's alone. What was kept is not used. Where the machine is only cut off, what it still does is paid too, until it is back and stops. It has no undo: cancel the new run on its task |
+| A task's page, while it waits for a plan or a sign-in | Start it on another model | `start-other-model`: gives this one waiting task a model that a key pays, and starts it. Costs money, and its preview says how much at most. A person's alone. Offered are the models that ran here to their end, that its automation allows and that no plan pays. Its automation keeps its own model. It has no undo: cancel the task once it runs |
 | A task's page, under a question | Keep a day longer, Free it now | `question-keep`: the sandbox that asked waits 24 hours longer, and never past 48 hours after the run first waited. It is not there once that is reached. `question-free`: it is closed and its lock is free, and the answer then starts a new run. Both free, neither has an undo. A person's actions, which no tool reaches. |
 | A task's page, Done means | Set Done means | `finish-set`: sets the lines the task is done by ([above](#when-a-task-is-done)). Free, and it starts nothing. Written only over the lines its preview showed. Undo puts those back. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | Needs you, a goal's page, a project's Roadmap | Decide | `decision-answer`: keeps what you decided of something the project's goal waits for ([above](#needs-you)). Free, and it starts nothing. Every later run of the project and the next roadmap update get it. Refused where the roadmap asks it otherwise since the page was drawn, or somebody decided it. The audit row names the project and none of the words. A person's action, which no tool reaches. |
@@ -5259,7 +5287,7 @@ An address or an anchor of the pages before opens the part that took its place.
   machines could not be read, or not all of them, it says so.
 - **Kept safe** has the last backup that ended well, who may sign in (for a viewer their own browsers that stay signed in), secrets, and for an operator the audit log with whether its chain holds. What is
   wrong is red and stands first on the page.
-- **When it tells you** has [three switches for the whole deployment](notifications.md#the-switches), and names each machine that has no script or does not listen.
+- **When it tells you** has [four switches for the whole deployment](notifications.md#the-switches), and names each machine that has no script or does not listen.
 - **How it works for you** has the switches people reach for, of the machine this console runs on. **All of them** opens the rest, with *Times* (relative or
   exact), this browser's own choice.
 - **Tools pi can use** has the tools you added and a button for a few you did not.

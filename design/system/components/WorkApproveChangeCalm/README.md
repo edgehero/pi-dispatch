@@ -1,6 +1,6 @@
 A task that asks for a change to a protected file, calm: what are the lines, what can they reach, and is it right?
 
-**Built (#1719), by the rules of #1675**, on a task's page. It took the place of the card of #1571. Where the console differs: Approve waits until the whole of a long change was shown; a change of several files says what holds for each. Not built yet: the steps after an answer with Tell me when it is done, and what stands there once you declined (#1734).
+**Built (#1719, #1734), by the rules of #1675**, on a task's page. It took the place of the card of #1571. Where the console differs: Approve waits until the whole of a long change was shown; a change of several files says what holds for each. After Approve the page has the four steps and the next request; after Decline Withdraw stands in the place of Ask for something else, since that brings the request back with every way to answer it.
 
 **How a person uses it.**
 - **The request** follows the rules of every request. The lines stand in it, open, since they are what you approve. What they can reach is worked out by pi-dispatch and never by pi, so it stands where another request says why pi suggests an answer. pi suggests nothing here.

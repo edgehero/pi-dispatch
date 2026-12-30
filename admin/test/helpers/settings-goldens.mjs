@@ -90,7 +90,7 @@ export const settingsWhole = async (over = {}, { backups = BACKED_UP, off = {}, 
     answers: { build3: BUILD3_SETTINGS }, ...over, snapshot,
     change: (s, reads) => { s.subscriptionAuth = consoleSubscriptionFixture(NOW, logins); over.change?.(s, reads); },
     deps: { updates: async () => updates, ...auditLog(changes, { broken }), ...over.deps },
-    fleet: { notifySwitch: { read: async () => ({ failure: null, needs: null, done: null, ...off }) }, ...over.fleet },
+    fleet: { notifySwitch: { read: async () => ({ failure: null, needs: null, machine: null, done: null, ...off }) }, ...over.fleet },
   });
 };
 

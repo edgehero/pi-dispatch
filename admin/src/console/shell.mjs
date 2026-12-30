@@ -547,8 +547,10 @@ function toplineHtml({ crumbs, live, readOnly, ask, own = null }) {
  */
 function tabbarHtml({ here, role, chat }) {
   const tab = (href, glyph, label, current) => html`<a href="${href}"${current ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`;
-  const tabs = SIDEBAR.work.filter(([id]) => TAB_SECTIONS.includes(id) && mayOpen(sectionOf(id).page, role)).map(([id, label, glyph]) => tab(PAGES[sectionOf(id).page].path, glyph, label, here === id));
-  const rest = [...SIDEBAR.work.filter(([id]) => !TAB_SECTIONS.includes(id)), ["system", "System", "doctor"], ...SIDEBAR.system].filter(([id]) => mayOpen(sectionOf(id).page, role));
+  // Issue #1734: who looks along has no Ask pi, so Projects has its place.
+  const own = role === "viewer" ? [...TAB_SECTIONS, "projects"] : TAB_SECTIONS;
+  const tabs = SIDEBAR.work.filter(([id]) => own.includes(id) && mayOpen(sectionOf(id).page, role)).map(([id, label, glyph]) => tab(PAGES[sectionOf(id).page].path, glyph, label, here === id));
+  const rest = [...SIDEBAR.work.filter(([id]) => !own.includes(id)), ["system", "System", "doctor"], ...SIDEBAR.system].filter(([id]) => mayOpen(sectionOf(id).page, role));
   const links = rest.map(([id, label, glyph]) => html`<a class="wf-menu__i" href="${PAGES[sectionOf(id).page].path}"${here === id ? html` aria-current="page"` : null}>${ui.icon(glyph)}<span>${label}</span></a>`);
   const menu = html`<details class="wf-menu wf-tabmenu"><summary${rest.some(([id]) => id === here) ? html` aria-current="page"` : null}>${ui.icon("more")}<span>Menu</span></summary><div class="wf-menu__b" role="group" aria-label="More of the console">${links}</div></details>`;
   return html`<nav class="wf-tabbar" aria-label="Console, on a phone">${tabs}${chat ? tab("/chat", "comment", "Ask pi", here === "chat") : null}${menu}</nav>`;
@@ -658,7 +660,7 @@ export function shellHtml(name, ctx, inner, { headline = null, description = nul
   const crumbs = ownCrumbs ?? crumbsHtml(name, here, crumb ?? heading, ctx?.query);
   return html`<a class="skip" href="#main">Skip to content</a>
 ${SPRITE}
-<div class="${`wf${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
+<div class="${`wf${role === "viewer" ? " wf--looks" : ""}${aside === null ? "" : " wf--aside"}${dock === null ? "" : ` page--chat-${dockMode}`}`}">
 ${sidebarHtml({ here, role, nav: navParts(ctx?.data, role, meta.live), person, ask: askSide, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main${CALM_PAGES.has(name) ? " calm" : ""}" tabindex="-1">
 ${toplineHtml({ crumbs, live: liveHtml, readOnly, ask: askTop, own: mayOpen(name, role) ? ownSearch(name, role, ctx?.query?.q ?? null) : null })}
@@ -694,7 +696,7 @@ export function frameHtml({ name, title, sub = null, theme = null, session = nul
     const head = titleShown ? html`<div class="wf-head"><div class="wf-head__lead"><h1>${title}</h1>${subLine}</div></div>` : html`<h1 class="sr">${title}</h1>`;
     const body = html`<a class="skip" href="#main">${skip}</a>
 ${SPRITE}
-<div class="wf">
+<div class="${role === "viewer" ? "wf wf--looks" : "wf"}">
 ${sidebarHtml({ here: current, role, nav: navParts(data, role, false), person: personMenuHtml({ session, role, theme }), ask: null, add: role === "operator" && !readOnly ? newTaskLink() : null })}
 <main id="main" class="wf-main" tabindex="-1">
 ${toplineHtml({ crumbs: crumbsHtml(name, current, title), live: null, readOnly: Boolean(readOnly), ask: null })}
@@ -740,6 +742,6 @@ export const LINK_PAGE_TITLE = "One-time sign-in link";
  * history and posts it, switching the card to `used` or `nocode` as the answer says. `state` is the card's first state;
  * `notice` a notice to draw shown, for a panel golden (`signin.mjs` `linkContent`; the server passes neither).
  */
-export function loginCodePage({ theme = null, state = "wait", notice = null } = {}) {
-  return frameHtml({ name: "login-code", title: LINK_PAGE_TITLE, theme, skip: "Skip to sign-in", titleShown: false }, linkContent({ state, notice }));
+export function loginCodePage({ theme = null, state = "wait", notice = null, invite = undefined } = {}) {
+  return frameHtml({ name: "login-code", title: LINK_PAGE_TITLE, theme, skip: "Skip to sign-in", titleShown: false }, linkContent({ state, notice, invite }));
 }

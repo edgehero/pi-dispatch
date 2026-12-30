@@ -23,8 +23,8 @@ BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, 
         "what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; "
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
 BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
-BHMC = ("**Built (#1706, #1724), by the rules of #1675**, at `/`. It took the place of WorkHome. "
-        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstHome.")
+BHMC = ("**Built (#1706, #1724, #1734), by the rules of #1675**, at `/`. It took the place of WorkHome. "
+        "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer has its button on System, and Home before the first task is WorkFirstHome.")
 BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, **and a goal that is completed with the day it is proven (#1723)**. It took the place of WorkProjects. "
         "As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.")
 BPJC = ("**Built (#1708), by the rules of #1675**, at `/projects/<id>`, **and a goal that is completed or proven (#1723)**. It took the place of WorkProject. "

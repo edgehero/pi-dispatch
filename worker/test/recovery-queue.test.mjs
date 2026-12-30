@@ -3,6 +3,9 @@ import { existsSync, lstatSync, lutimesSync, mkdirSync, readFileSync, symlinkSyn
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+	giveAway,
+	givenAwayKey,
+	wasGivenAway,
 	RECOVER_PENDING_KEY,
 	RECOVERY_KEPT_HOLD_KEYS,
 	RECOVERY_STRIPPED_KEYS,
@@ -573,7 +576,7 @@ test("a newer release's pointer keeps its job dir through the boot sweep: pointe
 		mkdirSync(join(jobsDir, name, "workspace"), { recursive: true });
 		utimesSync(join(jobsDir, name), old, old);
 	}
-	const newer = (over) => JSON.stringify({ ...POINTER(over), v: 2, lease: { until: NOW }, seq: "x" });
+	const newer = (over) => JSON.stringify({ ...POINTER(over), v: 2, lease: { starts: 2 }, seq: "x" });
 	const pointers = {
 		"run:checkpoint:n": newer({ jobDir: "job-newer1" }),
 		"run:checkpoint:o": newer({ host: "h2", jobDir: "job-other1" }),
@@ -848,4 +851,59 @@ test("salvage preserves the lost directory when random model authority is missin
 		assert.deepEqual(await salvage({ runId: "gh-s", pointer: POINTER(), modelSelection: expected }), { skipped: annotation?.newer ? "checkpoint-newer" : "model-selection-unavailable" });
 		assert.equal(existsSync(dir), true, "the snapshot's directory remains for a worker that can validate it");
 	}
+});
+
+/** A Valkey that keeps what is set, over the fake one: the mark of a run that was given away (issue #1734). */
+function keepsMarks() {
+	const redis = fakeRedis(), kept = new Map(), { set } = redis;
+	return Object.assign(redis, { kept, get: async (key) => kept.get(key) ?? null, set: async (key, value, ...more) => { if (more.includes("NX")) return set.call(redis, key, value, ...more); kept.set(key, value); return "OK"; } });
+}
+
+test("a run that was started anew elsewhere gets no recovery from its old machine, and a Retry a person asks for later gets its own", async () => {
+	const redis = keepsMarks(), { hosts, queues } = queuesOf(), logs = [];
+	const enqueue = makeRecoveryEnqueuer({ redis, queues, now: clock(), log: (e, f) => logs.push([e, f.reason]) });
+	await giveAway({ redis, runId: "gh-1", jobId: "gh-1", starts: 2 });
+	assert.deepEqual(await enqueue({ job: bullJob("gh-1", ARMED, { attemptsStarted: 1 }), cause: "infra", pointer: POINTER() }), { enqueued: false, reason: "given-away" });
+	assert.deepEqual([hosts.size, logs], [0, [["job_recovery_refused", "given-away"]]]);
+	assert.equal((await enqueue({ job: bullJob("gh-1", ARMED, { attemptsStarted: 3 }), cause: "infra", pointer: POINTER() })).enqueued, true);
+	assert.equal((await enqueue({ job: bullJob("gh-2", ARMED, { attemptsStarted: 1 }), cause: "infra", pointer: POINTER() })).enqueued, true, "another run is another run");
+});
+
+test("one given away while its recovery is being added is taken out of the line again", async () => {
+	const redis = keepsMarks(), { hosts, queues } = queuesOf();
+	const host = queues.host("pi-jobs@h1"), { add: put } = host;
+	host.add = async (...args) => { const got = await put(...args); await giveAway({ redis, runId: "gh-1", jobId: "gh-1", starts: 2 }); return got; };
+	host.remove = async (id) => (host.jobs.delete(id) ? 1 : 0);
+	const got = await makeRecoveryEnqueuer({ redis, queues, now: clock() })({ job: bullJob("gh-1", ARMED, { attemptsStarted: 1 }), cause: "infra", pointer: POINTER() });
+	assert.deepEqual([got, hosts.get("pi-jobs@h1").jobs.size, redis.zset.size], [{ enqueued: false, reason: "given-away" }, 0, 0]);
+});
+
+test("a look for the mark that fails once the recovery is in line leaves it there, and is said", async () => {
+	const redis = keepsMarks(), { hosts, queues } = queuesOf(), logs = [];
+	let looks = 0;
+	const { get } = redis;
+	redis.get = async (key) => { looks += 1; if (looks === 2) throw Object.assign(new Error("gone"), { code: "ECONNRESET" }); return get(key); };
+	const got = await makeRecoveryEnqueuer({ redis, queues, now: clock(), log: (e, f) => logs.push([e, f.code]) })({ job: bullJob("gh-1"), cause: "infra", pointer: POINTER() });
+	assert.deepEqual([got.enqueued, got.jobId, hosts.get("pi-jobs@h1").adds.length, redis.zset.size], [true, "gh-1.r1", 1, 1], "an answer of a failed add would run the job from its start beside it");
+	assert.deepEqual(logs[0], ["job_recovery_away_unread", "ECONNRESET"]);
+	assert.ok(!redis.calls.some(([what]) => what === "del"), "its claim stays");
+});
+
+test("a job that the forge delivers again under the same id is a new one, and the old mark is not about it", async () => {
+	const redis = keepsMarks(), job = bullJob("gh-1", ARMED, { attemptsStarted: 1 });
+	await giveAway({ redis, runId: "gh-1", jobId: "gh-1", at: job.timestamp, starts: 2 });
+	assert.equal(await wasGivenAway(redis, job), true);
+	assert.equal(await wasGivenAway(redis, { ...job, timestamp: job.timestamp + 1 }), false);
+	assert.equal(await wasGivenAway(redis, { ...job, timestamp: job.timestamp - 1 }), false, "whatever a clock says");
+	await giveAway({ redis, runId: "gh-1", jobId: "gh-1", starts: 2 });
+	assert.equal(await wasGivenAway(redis, job), true, "a job the queue let go of is known by its id alone");
+});
+
+test("the mark names one attempt of a run, by the run's key, and what is no mark is none", async () => {
+	const redis = keepsMarks();
+	const second = { id: "gh-1.r1", data: { ...ARMED, recoveryOf: "gh-1" }, attemptsStarted: 2 };
+	await giveAway({ redis, runId: "gh-1", jobId: "gh-1.r1", starts: 2 });
+	assert.deepEqual([await wasGivenAway(redis, second), await wasGivenAway(redis, { ...second, id: "gh-1", data: ARMED }), await wasGivenAway(redis, { ...second, attemptsStarted: 3 })], [true, false, false]);
+	for (const raw of ["", "{", "null", JSON.stringify({ job: "gh-1.r1" }), JSON.stringify({ job: "gh-1.r1", starts: "9" })]) { redis.kept.set(givenAwayKey("gh-1"), raw); assert.equal(await wasGivenAway(redis, second), false, raw); }
+	assert.equal(await wasGivenAway({}, second), false);
 });

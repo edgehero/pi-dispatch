@@ -369,6 +369,25 @@ test("a pending cancel:req fires cancelJob(id, operator-cancel), acks the host, 
 	assert.equal(gets.length, after, "a poll outliving its job would read redis forever");
 });
 
+test("a run that was given away while this machine was cut off is stopped as one a person cancelled, and an attempt from after that is not", { skip }, async () => {
+	const run = async (data, attemptsStarted) => {
+		const store = new Map([["run:recover:away:gh-7", JSON.stringify({ job: "gh-7", starts: 2 })]]), cancelled = [], records = [];
+		const made = cancelPollProcessor({ store, gets: [], mod, cancelled, records });
+		const ac = new AbortController();
+		made.bind(ac);
+		const ran = made.run({ id: "gh-7", attemptsStarted, data: { kind: "github", repo: "o/r", ...data } }, ac.signal);
+		await new Promise((r) => setTimeout(r, 60));
+		const asked = [...cancelled];
+		if (asked.length === 0) ac.abort("operator-cancel");
+		return { asked, reason: (await ran).reason, acked: store.has("cancel:ack:gh-7"), kept: store.has("run:recover:away:gh-7") };
+	};
+	const armed = { recover: true };
+	const given = await run(armed, 1);
+	assert.deepEqual([given.asked, given.acked, given.kept], [[{ id: "gh-7", reason: "operator-cancel" }], false, true]);
+	assert.deepEqual((await run(armed, 3)).asked, [], "a Retry of it is a run of its own");
+	assert.deepEqual((await run({}, 1)).asked, [], "a run that keeps nothing is never given away");
+});
+
 test("the cancel poll with no pending request never cancels, and a redis without .get arms no poll at all", { skip }, async () => {
 	const store = new Map();
 	const gets = [];

@@ -89,6 +89,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1674: the Roadmap tab by goal, the WorkRoadmapCalm card, which took the place of the card of #1363 and accounts for its other parts.
   WorkRoadmapCalm: 1674,
   // Issue #1722: five pages of Settings, drawn calm.
+  WorkViewerCalm: 1734,
   WorkSecretsCalm: 1722, WorkAccessCalm: 1722, WorkUpdatesCalm: 1722, WorkAuditLogCalm: 1722, WorkDefaultsCalm: 1722,
   // Issue #1711: Watch, a rule's board and a dispatcher's page; before it the card of #1359.
   WorkWatchCalm: 1711,

@@ -23,12 +23,13 @@ function script(over = {}) {
 	return { fire, seen };
 }
 
-test("the script receives [id, event, cue, host, priority, project, goals, address], each in its own place, with no shell and no stdio", async () => {
+test("the script receives [id, event, cue, host, priority, project, goals, address, tasks], each in its own place, with no shell and no stdio", async () => {
 	const { fire, seen } = script();
 	fire({ jobId: "gh-1", event: "question", cue: "decision" });
 	fire({ jobId: "gh-2", event: "approval", cue: "change", priority: "blocking", project: "shop", goals: 2, address: "/tasks/github%3Aacme%2Fapi%23131#p-wkc-ask" });
+	fire({ jobId: "build3", event: "machine", cue: "away", address: "/fleet/host?name=build3", tasks: 2 });
 	await flush();
-	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "question", "decision", "mini", "", "", "", "", "", ""], ["gh-2", "approval", "change", "mini", "blocking", "", "", "shop", "2", "/tasks/github%3Aacme%2Fapi%23131#p-wkc-ask"]]);
+	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "question", "decision", "mini", "", "", "", "", "", "", ""], ["gh-2", "approval", "change", "mini", "blocking", "", "", "shop", "2", "/tasks/github%3Aacme%2Fapi%23131#p-wkc-ask", ""], ["build3", "machine", "away", "mini", "", "", "", "", "", "/fleet/host?name=build3", "2"]]);
 	assert.deepEqual([seen.runs[0].path, seen.runs[0].opts], ["/opt/pi/notify.sh", { stdio: ["ignore", "ignore", "ignore"], env: { HOME: "/h" }, shell: false }]);
 	assert.deepEqual(seen.logs[0], ["on_needs_person", { jobId: "gh-1", event: "question", code: 0, detail: "exit" }]);
 	assert.deepEqual(seen.kept[1], { jobId: "gh-2", event: "approval", cue: "change", priority: "blocking", detail: "exit", code: 0 });
@@ -41,9 +42,9 @@ test("no argument ever holds a word an agent wrote: an event, a cue or a priorit
 	fire({ jobId: "gh-1", event: secret, cue: "decision" });
 	fire({ jobId: "gh-1", event: "question", cue: "decision", priority: secret, question: secret, title: secret, choices: [secret] });
 	fire({ jobId: "-rf", event: "question", cue: "decision" });
-	for (const address of ["https://evil.example/", "//evil.example", `/parked?q=${secret}`, "/a\nb"]) fire({ jobId: "gh-1", event: "question", cue: "decision", project: secret, goals: secret, address });
+	for (const address of ["https://evil.example/", "//evil.example", `/parked?q=${secret}`, "/a\nb"]) fire({ jobId: "gh-1", event: "question", cue: "decision", project: secret, goals: secret, tasks: secret, address });
 	await flush();
-	assert.deepEqual(seen.runs.map((r) => r.args), Array(5).fill(["gh-1", "question", "decision", "mini", "", "", "", "", "", ""]));
+	assert.deepEqual(seen.runs.map((r) => r.args), Array(5).fill(["gh-1", "question", "decision", "mini", "", "", "", "", "", "", ""]));
 	assert.equal(JSON.stringify([seen.logs, seen.kept]).includes("customer"), false);
 	assert.ok(seen.logs.some(([, f]) => f.detail === "argv-unusable"), "a dash would be read as a flag");
 	assert.equal(needsPersonOf({ event: "constructor", cue: "x" }), null);
@@ -89,7 +90,7 @@ test("issue #1743: a To do says how many steps it has and where, in a count and 
 	fire({ jobId: "gh-3", ...todo, event: "question", cue: "decision", steps: 1, where: "page" });
 	await flush();
 	// By their place: what is not known is empty.
-	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "todo", "action", "mini", "", "2", "computer", "", "", ""], ["gh-2", "todo", "action", "mini", "high", "", "", "", "", ""], ["gh-3", "question", "decision", "mini", "", "", "", "", "", ""]]);
+	assert.deepEqual(seen.runs.map((r) => r.args), [["gh-1", "todo", "action", "mini", "", "2", "computer", "", "", "", ""], ["gh-2", "todo", "action", "mini", "high", "", "", "", "", "", ""], ["gh-3", "question", "decision", "mini", "", "", "", "", "", "", ""]]);
 	assert.equal(JSON.stringify([seen.runs, seen.logs, seen.kept]).includes("customer"), false);
 	assert.deepEqual(parseNeedsRun(JSON.stringify(buildNeedsRun(seen.kept[0], 5))).where, "computer");
 });

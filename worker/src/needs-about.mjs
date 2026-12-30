@@ -24,13 +24,13 @@ const quiet = (promise) => Promise.resolve(promise).catch(() => null);
 /**
  * `makeNeedsAbout({ questions, approvals, projects, residents, goals })` -> `about({ event, cue, id, jobId })` -> `{ project, goals, item }`, each null where it is not known.
  * `questions` and `approvals` the stores, `projects()` the parsed projects.json, `residents()` the always-on automations by name, `goals()` `makeGoalReader`'s read, `itemProject(item)` the project a task's own record names.
- * A fault and a login are several projects' at once, and the pull request that takes a merge out is no request yet: neither has any of the three.
+ * A fault and a login are several projects' at once, and the pull request that takes a merge out is no request yet: neither has any of the three, and nor has a machine.
  */
 export function makeNeedsAbout({ questions, approvals, projects, residents = () => null, goals, itemProject = async () => null }) {
 	return async function about({ event, cue, id, jobId }) {
 		// A finished task holds nothing up, and its id is the task itself.
 		if (event === "done") return { project: await quiet(itemProject(id)), goals: null, item: id };
-		if (event === "fault" || event === "sign-in" || (event === "main" && cue === "take-out")) return { project: null, goals: null, item: null };
+		if (event === "fault" || event === "sign-in" || event === "machine" || (event === "main" && cue === "take-out")) return { project: null, goals: null, item: null };
 		// A gate's approval is kept in the one store, everything else that asks in the other.
 		const [asked, approval] = await Promise.all([quiet(questions.read(id)), event === "approval" ? quiet(approvals.read(id)) : null]);
 		const record = asked?.ok && asked.record ? asked.record : approval?.ok && approval.request ? approval.request : null;

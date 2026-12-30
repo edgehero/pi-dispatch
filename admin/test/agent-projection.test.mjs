@@ -161,7 +161,7 @@ test("the overview, System, Fleet, its Jobs, Parked and a host's page drawn for 
   };
   const SAYS = {
     // Issue #1298: the waiting jobs too, whose set of queues may be short while the registry is unread.
-    overview: ["The parked runs, the machine registry, the waiting jobs and the tasks could not be read, so what needs you is not known.", "The parked runs could not be read, so the questions are not counted."],
+    overview: ["The parked runs, the machine registry, the waiting jobs and the tasks could not be read, so what waits for a person is not known.", "The parked runs could not be read, so the questions are not counted."],
     // Issue #1356: the Hosts card, on the System page now.
     system: ["The machines could not be read, so what they hold is not known."],
     fleet: ["The machines could not be read", "The machines could not be read, so what they hold is not known."],

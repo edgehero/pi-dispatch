@@ -120,7 +120,7 @@ export function waitWhy(row) {
 	if (goneHostIn(row) !== null) {
 		const { goneHost: _gone, ...before } = row;
 		const reason = typeof row.why === "string" && row.bucket !== "due" ? waitWhy(before) : null;
-		return [...(reason === null ? [] : [...reason, t(". ")]), t("It is in "), code(row.queue), t(", whose machine is not in the registry")];
+		return [...(reason === null ? [] : [...reason, t(". ")]), t("It is in "), code(row.queue), t(", whose machine does not answer")];
 	}
 	if (row.pausedUnknown === true) return [t(PAUSED_UNKNOWN_TEXT)];
 	const why = typeof row.why === "string" && DEFER_WHY_RE.test(row.why) ? row.why : null;
@@ -188,7 +188,7 @@ function connectionOf(row, ctx) {
 }
 
 /** The waits that name the login a job runs on. */
-const LOGIN_WAITS = Object.freeze(["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-usage", "subscription-owner", "login-signed-out"]);
+export const LOGIN_WAITS = Object.freeze(["subscription-quota", "subscription-reserve", "subscription-auth", "subscription-usage", "subscription-owner", "login-signed-out"]);
 /**
  * Whether a wait says which login it is for (issue #1605), and what of its credit (issue #1606): where its provider has more than one, its
  * plan includes a credit, or the worker recorded what only such a worker does. With one login and no credit the words stay what they were.
@@ -224,10 +224,12 @@ const creditByPerson = (row, ctx) => row.payer === "credit" && row.why === "subs
 
 const LOGIN_STATES = Object.freeze({ "reauth-required": ", which needs signing in again", "refresh-uncertain": ", whose renewal is uncertain" });
 /** The login a job waits for, as a line of its own: "Waits for Claude, work". Null where the words name none (`loginNamed`). */
+const signedInAgain = (row, ctx) => row.why === "login-signed-out" && waitNeedsPerson(row, ctx) === null;
 function loginLine(row, ctx) {
 	if (goneHostIn(row) !== null || row.bucket === "due" || !loginNamed(row, ctx)) return null;
 	const login = loginPart(row, ctx);
-	if (row.why === "login-signed-out") return [t("Waits for a person to sign in to "), login];
+	// Issue #1734: somebody signed in since the worker wrote it down, so it waits for nobody.
+	if (row.why === "login-signed-out") return [t(signedInAgain(row, ctx) ? "Goes on within minutes, signed in again to " : "Waits for a person to sign in to "), login];
 	if (row.why === "subscription-owner") return [t("Waits for the machine that keeps "), login, ...(nameOf(row.owner) === null ? [] : [t(", "), t(row.owner)])];
 	if (row.payer === "credit") return [t("Waits for the included credit of "), login];
 	return [t("Waits for "), login];
@@ -388,7 +390,7 @@ function blockerOf(row, ctx) {
 			: [...line, ...(why === "login-signed-out" ? [] : [t(state)]), ...(why === "subscription-reserve" ? [t(", which is at its reserve")] : []), ...(until === null || signInByPerson ? [] : [t(" until "), time(until)]),
 				...tryPart(row, c, until, ctx), ...(row.payer === "credit" ? [t(". This run started on that credit and never moves to the plan")] : []),
 				...(credit === null ? [] : [t(`. ${credit.words}`), ...(credit.at === null || credit.at === until ? [] : [t(`; ${credit.opens} `), time(credit.at)])]),
-				...(ends === null ? [] : [t(". If nobody does that, the job ends at "), time(ends)])];
+				...(ends === null || signedInAgain(row, ctx) ? [] : [t(". If nobody does that, the job ends at "), time(ends)])];
 		const others = Array.isArray(row.models) && row.models.length > 1 ? [t(`; ${modelsLead(row.strategy).toLowerCase()}`), ...modelsParts(row.models, { signInByPerson })] : [];
 		return [...head, ...others];
 	}

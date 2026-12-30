@@ -54,6 +54,21 @@ const snapshot = (over = {}) => ({
   triggers: { triggers: [{ type: "cron", id: "nightly-tidy", folder: "/srv/web", project: "web" }] }, parked: [], settings: { overlay: {} }, ...over,
 });
 
+/** Issue #1734, as `away-reads.mjs` gives them: build3 stopped 42 minutes ago with a run that has a checkpoint. */
+export const awayWork = (over) => ({ jobId: over.runId, was: true, what: "unknown", item: null, project: "billing", keptAt: null, by: null, ...over });
+export const AWAY_ROW = Object.freeze({
+  name: "build3", at: NOW - 42 * 60_000, ageMs: 42 * 60_000, away: true, back: null, work: [
+    awayWork({ runId: "gh-a1", jobId: "gh-a1.r1", what: "kept", keptAt: NOW - 43 * 60_000, item: "github:acme/billing#259" }),
+    awayWork({ runId: "gh-a2", what: "line", was: false, moves: true, item: "github:acme/billing#261" }),
+    awayWork({ runId: "gh-a3", what: "taken", item: "github:acme/api#131", project: "api", by: "mini1" }),
+  ],
+});
+const AWAY_SNAPSHOT = (row = {}) => snapshot({ hostBudgets: snapshot().hostBudgets.filter((h) => h.name !== "build3"), away: { rows: [{ ...AWAY_ROW, ...row }] } });
+const BACK_ROW = Object.freeze({
+  ...AWAY_ROW, ageMs: 5_000, at: NOW - 5_000, away: false, back: { from: NOW - 62 * 60_000, at: NOW - 20 * 60_000 },
+  work: [awayWork({ runId: "gh-a1", what: "on", keptAt: NOW - 63 * 60_000, item: "github:acme/billing#259" }), awayWork({ runId: "gh-a3", what: "taken", item: "github:acme/api#131", project: "api", by: "mini1" })],
+});
+
 /** Two jobs in the queue of mini4, which the registry no longer names, beside one of build3's, marked as the reader marks them. */
 export const GONE_SNAPSHOT = () => snapshot({
   waiting: withGoneHosts(waiting([
@@ -212,6 +227,12 @@ const states = {
   "jobs-gone-machine.operator": () => draw("jobs", { snap: GONE_SNAPSHOT() }),
   "jobs-gone-machine.viewer": () => draw("jobs", { role: "viewer", snap: GONE_SNAPSHOT() }),
   "fleet-gone-machine.operator": () => draw("fleet", { snap: GONE_SNAPSHOT() }),
+  // Issue #1734: a machine that does not answer, with every kind of work that was on it, for both roles; one with nothing; and one that is back.
+  "host-away.operator": () => draw("host", { snap: AWAY_SNAPSHOT() }),
+  "host-away.viewer": () => draw("host", { role: "viewer", snap: AWAY_SNAPSHOT() }),
+  "host-away-idle.operator": () => draw("host", { snap: AWAY_SNAPSHOT({ work: [] }) }),
+  "host-back.operator": () => draw("host", { snap: snapshot({ away: { rows: [BACK_ROW] } }) }),
+  "host-back.viewer": () => draw("host", { role: "viewer", snap: snapshot({ away: { rows: [BACK_ROW] } }) }),
   "host-gone-machine.operator": () => draw("host", { name: "mini4", snap: GONE_SNAPSHOT() }),
   "jobs-no-progress.operator": () => draw("jobs", { snap: snapshot({ active: snapshot().active.map((j) => ({ ...j, progress: { absent: true } })) }) }),
   // Issue #1293: a host whose worker runs older settings than its `.env` says (names only), on Fleet and on its page; a

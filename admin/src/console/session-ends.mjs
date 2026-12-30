@@ -122,6 +122,7 @@ export const LAN_SIGN_IN_NOTICES = Object.freeze({
 export const NOTICE_OF_STATUS = Object.freeze({
   "/login": Object.freeze({ 401: "wrong", 429: "rate", 503: "tokens", 500: "audit" }),
   "/login/code": Object.freeze({ 401: null, 429: "rate", 503: "tokens", 500: "audit" }),
+  "/login/look": Object.freeze({ 401: null, 429: "rate", 503: "tokens" }),
   "/login/typed-code": Object.freeze({ 401: "code", 429: "rate", 503: "tokens", 500: "audit" }),
   "/login/approve": Object.freeze({ 404: "nodialog", 409: "busy", 429: "rate", 503: "tokens" }),
   "/login/approve/wait": Object.freeze({ 401: "denied", 503: "tokens", 500: "audit" }),

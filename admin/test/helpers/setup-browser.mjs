@@ -7,7 +7,7 @@ import { readTokensFile, findToken } from "@edgehero/pi-dispatch/console-tokens"
 import * as cookies from "../../src/console/sessions.mjs";
 import { makeConfirmTickets } from "../../src/console/confirm.mjs";
 import { makeLoginLimiter } from "../../src/console/guards.mjs";
-import { consumeLoginCode, loginCodesDir } from "../../src/console/login-codes.mjs";
+import { consumeLoginCode, loginCodesDir, lookAtInvitation } from "../../src/console/login-codes.mjs";
 import { makeLiveHub } from "../../src/console/live.mjs";
 import * as pages from "../../src/console/pages.mjs";
 import { createConsoleServer } from "../../src/console/server.mjs";
@@ -67,7 +67,7 @@ export async function startSetupBrowserFixture(dir, { readOnly = false, enabled 
   const config = { dir, tokensPath: paths.tokensPath, allowedHosts: [], readOnly, maxMs: 43200000, idleMs: 3600000, maxStreams: 4, logsDir: paths.logsDir };
   const hub = makeLiveHub({ timers: { setInterval: (fn, ms) => setInterval(() => { if (ticks) fn(); }, ms), clearInterval }, now, loadPageData: (page, query, who) => pages.loadPageData(page, query, pageDeps, who), pagePanels: pages.pagePanels, queryKeyOf: pages.pageQueryString, dataQueryOf: pages.dataQueryOf, peekSession: (id, file) => sessions.peek(id, file), endedReason: (id, file) => sessions.verdict(id, file).ended ?? null, readTokens, readOnly });
   const server = createConsoleServer({ config, now, sessions, cookies, tickets: makeConfirmTickets({ now }), limiter: makeLoginLimiter({ now }), audit: makeConsoleAudit({ logsDir: paths.logsDir, now }), readTokens, findToken,
-    consumeLoginCode: code => consumeLoginCode({ dir: loginCodesDir(paths.tokensPath), code, now }), hub, pageDeps, actionDeps: { setup, paths, rm, plans, env: { PI_BACKENDS: "local" }, triggerEnvironment: createTriggerEnvironmentActions({ paths, env: { PI_BACKENDS: "local" }, now }) }, log: line => logs.push(line) });
+    consumeLoginCode: code => consumeLoginCode({ dir: loginCodesDir(paths.tokensPath), code, now }), lookAtInvitation: code => lookAtInvitation({ dir: loginCodesDir(paths.tokensPath), code, now }), hub, pageDeps, actionDeps: { setup, paths, rm, plans, env: { PI_BACKENDS: "local" }, triggerEnvironment: createTriggerEnvironmentActions({ paths, env: { PI_BACKENDS: "local" }, now }) }, log: line => logs.push(line) });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   return { server, origin: `http://127.0.0.1:${server.address().port}`, config, paths, snapshot, setup, effects, logs, readyWorker, keyFile: () => readFileSync(join(dir, ".env"), "utf8"), document: () => JSON.parse(readFileSync(paths.triggersPath, "utf8")),
     delayNextKeyPreview() { let release, seen; const gate = new Promise(resolve => { release = resolve; }), started = new Promise(resolve => { seen = resolve; }); delayedKeyPreview = { gate, seen }; return { started, release }; },
