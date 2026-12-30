@@ -1,7 +1,7 @@
 /** Issue #1756: until when a login is signed in, as every page says it. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { byEnd, endsBetween, endsShort, signInStands, signInText } from "../src/sign-in-view.mjs";
+import { byEnd, endsBetween, endsShort, signInStands, signInText, signedInUntil } from "../src/sign-in-view.mjs";
 import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscription-auth-view.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -30,6 +30,21 @@ test("a person is asked from 3 days before the first day a Claude login can end,
   const soon = (provider, from, to) => signInStands(login({ provider, ends: between(from, to) }), NOW).soon;
   assert.deepEqual([soon("anthropic", NOW + 3 * DAY + 1, NOW + 6 * DAY), soon("anthropic", NOW + 3 * DAY, NOW + 6 * DAY)], [false, true]);
   assert.deepEqual([soon("google-ai-ultra", NOW + DAY + 1, NOW + DAY + 1), soon("google-ai-ultra", NOW + DAY, NOW + DAY)], [false, true]);
+});
+
+test("an end that its provider named: a time on its last day, ended once it passed, and no question right after a short one was made", () => {
+  const google = (to, more = {}) => login({ provider: "google-ai-ultra", ends: { basis: "said", from: to, to, ...more } }), MIN = 60_000;
+  assert.equal(signInText(google(NOW + 5 * HOUR), NOW), "Sign in before 20:50 UTC");
+  assert.equal(signInText(google(NOW + 75 * MIN, { short: true }), NOW), "Signed in until 17:05 UTC");
+  assert.equal(signInText(google(NOW + 10 * HOUR), NOW), "Sign in before 10 Dec 01:50 UTC");
+  assert.equal(signInText(google(NOW + 5 * DAY), NOW), "Signed in until 14 Dec");
+  assert.equal(signInText(google(NOW - 5 * MIN), NOW), "Ended at 15:45 UTC");
+  assert.equal(signInText(google(NOW - 3 * DAY), NOW), "Ended on 6 Dec");
+  assert.deepEqual([NOW + 75 * MIN, NOW - MIN].map((to) => signInStands(google(to, { short: true }), NOW).soon), [false, true]);
+  assert.equal(signedInUntil({ basis: "said", from: NOW + 75 * MIN, to: NOW + 75 * MIN, short: true }, NOW), "signed in until 17:05 UTC");
+  const at = (to) => signInStands(google(to), NOW);
+  assert.equal(endsBetween(at(NOW + 75 * MIN), NOW), "at 17:05 UTC");
+  assert.deepEqual([NOW + 75 * MIN, NOW + 40 * MIN, NOW + 5 * HOUR, NOW + 5 * DAY].map((to) => endsShort(at(to), NOW)), [["17:05 UTC", "in about 1 hour"], ["16:30 UTC", "in 40 minutes"], ["20:50 UTC", "in about 5 hours"], ["Mon 14 Dec", "in 5 days"]]);
 });
 
 test("the days in words", () => {

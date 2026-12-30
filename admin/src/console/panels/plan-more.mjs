@@ -9,6 +9,7 @@ import { hrefOf } from "../addresses.mjs";
 import * as ui from "../kit.mjs";
 import { clockHtml, dayText, durText, plural } from "./common.mjs";
 import { planLine } from "./plan-use.mjs";
+import { endedText } from "../../sign-in-view.mjs";
 
 const row = (icon, title, small = null) => ({ mark: ui.icon(icon, { size: "sm" }), title, small });
 const fold = (name, body) => html`<details class="cl-d"><summary>More of this plan<span class="sr">, ${name}</span></summary>${body}</details>`;
@@ -24,11 +25,11 @@ function chatgpt(use, now) {
 }
 
 function google(login, use, now, name) {
-  const pilot = PLAN_PILOTS[login.provider], end = login.estimatedGrantEndAt ?? null;
+  const pilot = PLAN_PILOTS[login.provider], said = login.ends?.basis === "said", end = login.ends?.to ?? login.estimatedGrantEndAt ?? null;
   const level = (used) => (use.old ? "old" : used >= 100 ? "full" : used >= 80 ? "high" : "ok");
   return html`${use.models.length === 0 ? null : html`<h4 class="wf-h4">By model</h4>${use.models.map((one) => planLine({ name: one.id, who: name, usedPercent: one.usedPercent, level: level(one.usedPercent) }))}`}${ui.lineList([
     row("info", "What you use in Gemini yourself", "It does not count here. Google keeps this apart, for apps such as pi"),
-    end === null ? null : row("plug", end <= now ? "Its week is over" : `Sign in again on ${dayText(end, now)}`, "Google asks for it every week"),
+    end === null ? null : row("plug", end <= now ? said ? "Its sign-in has ended" : "Its week is over" : `Sign in again ${said ? endedText({ to: end, named: true }, now) : `on ${dayText(end, now)}`}`, said ? "Google named this end" : "Google asks for it every week, or sooner"),
     pilot === undefined ? null : row("flag", `Until ${dayText(Date.parse(`${pilot.until}T00:00:00Z`), now)}`, "Google calls this a pilot, and has not said that it goes on"),
   ].filter(Boolean), { say: true })}<div class="tk__acts">${ui.btn({ kind: "sm", label: "See what uses it", href: `${hrefOf("models-all")}#p-wm2-pools` })}</div>`;
 }

@@ -54,7 +54,7 @@ function knownOf(saved) {
 	if (known === null || typeof known !== "object" || !SIGN_IN_ID_RE.test(String(known.id)) || known.id !== saved.signIn?.id) return {};
 	return saved.credential && signInIdOf(saved) === null ? {} : known;
 }
-/** Until when a stored row is signed in (sign-in-ends.mjs). An instant of this machine that is still to come was a wrong clock's, and no day follows from it, nor from what its provider named beside it: that was counted from the same clock. */
+/** Until when a stored row is signed in (sign-in-ends.mjs). An instant of this machine that is still to come was a wrong clock's, and no day follows from it, nor from what its provider named: that was counted from the same clock, at least where it was named at the sign-in. */
 function signInEnd(provider, saved, at) {
 	const own = knownOf(saved), past = (instant) => (instant > at + CLOCK_AHEAD_MS ? null : instant ?? null);
 	return signInEndOf(provider, { at: past(saved?.credential?.grantStartedAt ?? own.at), renewedAt: past(saved?.lastRefreshAt), endsAt: own.at > at + CLOCK_AHEAD_MS ? null : own.endsAt ?? null });
@@ -263,7 +263,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 	/**
 	 * Issue #1756: renews what no job does. Each login of this host whose sign-in lasts by its renewals (ChatGPT's) and that nothing renewed for a
 	 * week, so that it does not end. And each that can have ended by its day, once its access token is over: that is how the machine finds out
-	 * that it is out, where a person would else hear it from the job that needed it. On the path a job uses, under the same lock, and never one whose state is in doubt. Answers what it did,
+	 * that it is out, where a person would else hear it from the job that needed it. And once each Google login whose end nobody named yet (`asks`). On the path a job uses, under the same lock, and never one whose state is in doubt. Answers what it did,
 	 * `[{ id, ok, reason? }]`. One that fails for something that passes is tried at the next look.
 	 *
 	 * A process that ended in the middle of a renewal left its marker, and nobody can say whether the provider answered. With the lock free no
@@ -286,8 +286,12 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			if (saved?.state !== "connected" || !saved.credential) return false;
 			if (saved.credential.earliestRefreshAt > now()) return false;
 			if (SIGN_IN_LASTS[provider]?.renews === true) return ahead(id, saved) || !(saved.lastRefreshAt !== null && saved.lastRefreshAt + idleMs > now());
-			const { from } = signInEnd(provider, saved, now());
-			return from !== null && from <= now() && saved.credential.expires <= now();
+			if (!(saved.credential.expires <= now())) return false;
+			const { from } = signInEnd(provider, saved, now()), known = knownOf(saved);
+			// Its access lasts far longer than a minute, so a renewal after the sign-in was asked already. One of a release before this dropped the answer.
+			const unasked = SIGN_IN_LASTS[provider]?.asks === true && signInIdOf(saved) !== null && known.endsAt === undefined
+				&& (known.id === undefined || !(saved.lastRefreshAt > (known.at ?? saved.credential.grantStartedAt ?? 0) + 60_000));
+			return unasked || (from !== null && from <= now());
 		};
 		for (const row of (await read()).connections) {
 			if (row.ownerHost !== host) continue;
@@ -310,7 +314,7 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			let saved = null;
 			try { saved = store.read(row.id); } catch { return []; }
 			if (!matching(row, saved)) return [];
-			return [{ id: row.id, provider: row.provider, state: saved.state, signIn: SIGN_IN_ID_RE.test(String(saved.signIn?.id)) ? saved.signIn.id : null, ends: saved.state === "connected" ? signInEnd(row.provider, saved, now()) : null, renewedAt: SIGN_IN_LASTS[row.provider]?.renews === true ? saved.lastRefreshAt ?? null : null, outSince: outSinceOf(saved) }];
+			return [{ id: row.id, provider: row.provider, state: saved.state, signIn: SIGN_IN_ID_RE.test(String(saved.signIn?.id)) ? saved.signIn.id : null, ends: saved.state === "connected" ? signInEnd(row.provider, saved, now()) : null, renewedAt: SIGN_IN_LASTS[row.provider]?.renews === true ? saved.lastRefreshAt ?? null : null, outSince: outSinceOf(saved), tokenWorks: saved.credential?.expires > now() }];
 		});
 	}
 	/**

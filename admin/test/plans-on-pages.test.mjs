@@ -77,6 +77,16 @@ test("a number of more than 5 minutes ago is grey, and Read again is offered bes
 test("Google opened has each model's part, its week and its last day; ChatGPT opened has its runs and what counts for it", async () => {
   const page = wordsOf(panel(await drawLogins({ logins: plansUsed }), "p-wlgc-each"));
   for (const said of ["By model", "gemini-4-neon", "31%", "13%", "What you use in Gemini yourself", "Google asks for it every week", "Until 9 Jan", "See what uses it", "9 of them today", "Last worked", "Last full on", "For 2h", "Keep some of it for yourself"]) assert.ok(page.includes(said), `${said} in ${page}`);
+  // The end Google named is that day, in place of the week from the sign-in.
+  const named = wordsOf(panel(await drawLogins({ logins: (s, at) => { plansUsed(s, at); at.row("ultra-main").loginEnds = { basis: "said", from: at.now + 2 * 86_400_000, to: at.now + 2 * 86_400_000 }; } }), "p-wlgc-each"));
+  assert.match(named, /Sign in again on (?:\w+ )?20 Jul[^]*Google named this end/);
+  assert.doesNotMatch(named, /Google asks for it every week/);
+  // Once it passed, every place says that it has ended, and none that it still works or that nothing waits.
+  const past = (s, at) => { plansUsed(s, at); at.row("ultra-main").loginEnds = { basis: "said", from: at.now - 600_000, to: at.now - 600_000, short: true }; };
+  const each = wordsOf(panel(await drawLogins({ logins: past }), "p-wlgc-each")), when = wordsOf(await drawLogins({ page: "connections-sign-in", logins: past }));
+  assert.match(each, /Its sign-in has ended Google named this end/); assert.match(each, /Ended at 15:40 UTC/);
+  assert.match(when, /Google: its sign-in has ended[^]*A person has to sign in again\./); assert.match(when, /Ended at 15:40 UTC/);
+  for (const page of [each, when]) assert.doesNotMatch(page.slice(page.indexOf("Google")), /still works|expected to end/i);
 });
 
 test("a plan asks for a look when it is full or from 80% used, and Google from two weeks before its last day, with what has no other model", () => {

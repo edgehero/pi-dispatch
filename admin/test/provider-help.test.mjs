@@ -97,7 +97,7 @@ test("host-auth guides distinguish API keys, official SIWC and Claude Code from 
   const { LOGIN_NOTICES } = await import("@edgehero/pi-dispatch/auth-login-frames");
   const google = PROVIDER_AUTH_GUIDES["google-ai-ultra"];
   assert.equal(google.notice, LOGIN_NOTICES["google-unpaid-services"].text);
-  assert.match(google.steps.join(" "), /approved its client for pi only.*acceptsGoogleUnpaidServicesTerms.*every week/);
+  assert.match(google.steps.join(" "), /approved its client for pi only.*acceptsGoogleUnpaidServicesTerms.*when that ends, after a week or sooner/);
   for (const guide of Object.values(PROVIDER_AUTH_GUIDES)) for (const field of ["docsUrl", "officialUrl"]) {
     const value = guide[field];
     if (guide === google && field === "officialUrl") {

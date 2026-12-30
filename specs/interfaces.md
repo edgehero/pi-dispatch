@@ -25019,6 +25019,7 @@ view (`subscriptionAuthView`) is `ready` for every status that was read, with it
 `client` object, client id, key, nonce or `grantStartedAt` field is published. Absent on other providers and non-owner
 rows. Missing or invalid facts in an older or partial observation cannot establish acceptance, client choice or a date.
 The estimate is not a lease deadline, a quota reset or a reason to block a job. Key, bounds and lifetime are unchanged.
+AMENDED 2026-12-30 (#1756): where Google named the end, `loginEnds` has it with `said`, and the console shows that in place of this estimate.
 **AMENDED 2026-12-24 (#1605)**: `hosts` also answers `logins`, `{ <id>: { provider, ownerHost } }`, every login a host's own
 file holds, read off the rows it publishes. On a host that owns two or more logins of one provider, each of their rows adds
 `sameAccount`, a closed word: `same-as:<id>`, the first other of them in the file that is signed in to the same account, or
@@ -25051,7 +25052,7 @@ the generation it was last written at. It counts only while that is the row's ow
 row of an older release has none, and an older release reads a row with one, copies it as it is, and raises the generation,
 after which it names nothing. A field of another shape is read as none, never as a damaged row.
 **AMENDED 2026-12-29 (#1756)**: `signInKnown`, `{ id, at, endsAt?, account? }`: of the sign-in `signIn.id` names, its instant, the end its provider named there
-or at a renewal, and a mark of the account, SHA-256 over the provider, the row's own random `hostId` and the account's id, which is not kept. It counts only
+or at a renewal (Google's `refresh_token_expires_in` from 2026-12-30), and a mark of the account, SHA-256 over the provider, the row's own random `hostId` and the account's id, which is not kept. It counts only
 while its `id` is `signIn`'s own: an older release copies the field, writes `signIn` anew at a renewal under the same id and at a sign-in under another. And
 `outSince`, since when a login that was in is out. All optional, version 1 stays.
 Refresh grants and access values are absent from queued data, history, telemetry, logs and command arguments.
@@ -25112,7 +25113,7 @@ every admitted access credential. A sandbox receives none.
 
 Published host status is ephemeral, bounded and explicitly projected: configured connection id, provider,
 profile, owner, active/state, expiry, last refresh, compatibility and quota evidence, and from its owner (#1756) `loginEnds`, `{ basis, from, to }`
-with a basis of `said`, `expected`, `renews` or `unknown` (null while it is out), and `outSince`. It excludes private account
+with a basis of `said`, `expected`, `renews` or `unknown` (null while it is out; `short: true` beside them, AMENDED 2026-12-30, for one within its warning, or half a day more, when it was made), and `outSince`. It excludes private account
 groups, account marks, sign-in ids (#1592), credential generations, access/refresh values, raw profile/account data, headers and arbitrary diagnostics.
 Missing or expired host telemetry stays unknown. Connections and Models consume this projection, not private files.
 
@@ -26727,6 +26728,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`INT-AGENT-USE-KEY` AMENDED**: what is read of the answer. The key and its version stay. |
 | 2026-12-30 (#1737, #1738, #1761: a wait's holder, a branch's newest pull request, the numbers of a resident's inbox) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: `wait:key:<dedupId>` names the queue of a holder on a machine's own queue, and `wait:job:<id>` gains `leaseQueue`. **`INT-WORK-RECORD` CORRECTED**, Forgejo's reads: of two pull requests that ended, the lookup by base and head answers the oldest. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: NEW `resident:inbox-seq:<name>`. **`INT-STEER-INBOX-CONTRACT` AMENDED**: a resident's numbers are taken in Valkey first. UNCHANGED, checked: `INT-DEFERRED-START`, whose lease named its queue already. |
+| 2026-12-30 (#1756, a live Google sign-in) | **`INT-SUBSCRIPTION-CREDENTIAL-STORE` AMENDED**: `signInKnown.endsAt` and `loginEnds` with `said` for a Google AI Ultra login too. `loginEnds` gains the optional `short`. |
 | 2026-12-30 (#1792, what people said on a task) | **NEW `INT-WORK-SAID`**, a bullet of the work record: `work:sd:<item>`, when an item was opened and its newest five replies, for an operator's own page of it. `itemStateOf` and the pull request reads answer `openedAt` and `said`. No version moves. |
 | 2026-12-30 (#1778, only this login) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.onlyLogins` at 28, and `loginGroups`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `onlyLogins` at 9. **`INT-JOB-LOGINS-KEY` AMENDED**: `allowed` at `v` 2, `onlyLoginsAsked` at job data 35. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reasons `login-not-allowed` and `login-group-unknown`. UNCHANGED, checked: `INT-RESIDENTS-BLOCK`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`. |
 | 2026-12-30 (#1778, the login with the most room) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `prefer` and `hours` of a group in `loginGroups`. **`INT-JOB-LOGINS-KEY` AMENDED**: `prefer`, `how` and `moved.room`, at the same `v`. **`INT-DEFER-REASON-KEY` AMENDED**: `passed`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `how` in a row of `logins`. No version moves. |

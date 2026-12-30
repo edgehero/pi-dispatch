@@ -47,7 +47,7 @@ export const PROVIDER_AUTH_GUIDES = Object.freeze({
     steps: Object.freeze([
       "Bind google-ai-ultra to a connection on its owning host. Choose your own Desktop app client or pi's client. pi says Google approved its client for pi only.",
       "Read Google's Unpaid Services terms. To accept, set acceptsGoogleUnpaidServicesTerms to true on the connection.",
-      "Select Sign in on its card. If the browser is on another computer, paste the whole address it ended on when asked. Sign in again every week.",
+      "Select Sign in on its card. If the browser is on another computer, paste the whole address it ended on when asked. Sign in again when that ends, after a week or sooner.",
     ]),
     notice: GOOGLE_TERMS.text,
   }),

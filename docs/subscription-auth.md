@@ -601,7 +601,8 @@ Every page says until when a login is signed in, in one of these forms:
 | It says | It means |
 |---|---|
 | Signed in until 2 Jan | the last day its sign-in can hold |
-| Sign in before Thu 10 Dec | it can end from that day on, and that is soon |
+| Sign in before Thu 10 Dec | it can end from that day on, and that is soon. A time stands there where its provider named the end and it is less than a day off |
+| Ended at 11:15 UTC | the end its provider named has passed. Its machine asks the provider, and then it reads as signed out |
 | Renews its sign-in itself | its machine keeps it going, and you have nothing to do |
 | Signed out since 15:31 | only a person can put it right |
 | When it ends is not known | its provider named no day, and it was signed in with an earlier release |
@@ -610,14 +611,15 @@ Every page says until when a login is signed in, in one of these forms:
 |---|---|---|
 | Claude | about 30 days from the day you signed in, however much it is used. Anthropic can end it up to 3 days sooner | approve once, and paste one code |
 | ChatGPT | 30 days from its last renewal. Its machine renews it once a week, also when no job used it | nothing, unless OpenAI ends it |
-| Google AI Ultra | 7 days from the day you signed in | approve once, and from another computer paste one address |
+| Google AI Ultra | at most 7 days from the day you signed in. Google can end it much sooner, and one sign-in ended after 75 minutes. Where Google names the end, the page shows that, with its time on the last day | approve once, and from another computer paste one address |
 
 A day the provider did not name itself is an expected one: the sign-in page and the details of a login say which it is. The provider decides: a new password, or signing out
 there, can end a sign-in sooner.
 
 - **You hear of it in time.** From 3 days before the first day a Claude login can end, and from 1 day before for Google, it stands in **Needs a look** on System
   and on Home, on Subscriptions and on Models, with what uses it and **Sign in now**. The first morning of that, at 8 o'clock on its machine, the
-  [script for what waits for you](notifications.md#pi_on_needs_person-when-something-waits-for-you) runs, once for each end. A login that is signed out stands there
+  [script for what waits for you](notifications.md#pi_on_needs_person-when-something-waits-for-you) runs, once for each end. A sign-in that ends that soon after you made it, or up to half a day later, is not warned of, since you would hear it a minute after you signed in: it stands there, and the
+  script runs, when it has ended. A login that is signed out stands there
   at once, also when no job waits for it, and in Needs you as soon as one does.
 - **The old sign-in stays until the new one works.** Jobs at work go on, and new ones start. Cancel, a wrong code, five minutes without an answer
   or a machine that restarts change nothing.
@@ -988,13 +990,14 @@ the plan's scope (`auth-permission-missing` otherwise). It keeps no account name
 
 Under **Settings > Connections > Subscriptions**, the login's card shows which client the owner
 host uses (pi's or your own, never its id or secret), whether the connection accepts Google's terms, and the same notice
-and link as sign-in. **Sign-in ends** gives the expected last day: 7 days after the person signed in,
-not after the last token refresh. [Sign in again before then](#signing-in-again-before-it-ends). An older worker or a missing owner report leaves these facts
+and link as sign-in. **Sign-in ends** gives the end that Google named at the sign-in or at the last renewal. Until it named one,
+it gives the expected last day: 7 days after the person signed in, not after the last token refresh. [Sign in again before then](#signing-in-again-before-it-ends). An older worker or a missing owner report leaves these facts
 unpublished. The console never guesses the date from **Access token expiry**.
 
-The date is a reminder, not a check with Google. Once it has passed, **Sign-in ends** is marked for attention and
-reads "Expected to end 31 Oct, and still works", while the card stays **Signed in**: only Google's refusal of a renewal ends the grant on
-this page. The host asks for one within the hour, also when no job needs it. Within the week the owner host renews the access token whenever a
+The date is a reminder, not a check with Google. Once it has passed, **Sign-in ends** is marked for attention. An end that Google named reads
+"Ended at 11:15 UTC", and the host asks Google within a minute or two. An expected one reads "Expected to end 31 Oct, and still works", and the host asks
+within the hour, also when no job needs it. The card stays **Signed in** until Google refuses a renewal. A login whose end Google did not name
+yet is renewed once by itself when its first access token is over, an hour or two after the sign-in, to learn it. Until the sign-in ends the owner host renews the access token whenever a
 job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The
 access token lives an hour, so between jobs the console shows it expired, as expected, and the connection stays signed
 in; the token is renewed when a job next needs it. When Google reports that the grant ended, the connection reads
@@ -1002,7 +1005,7 @@ in; the token is renewed when a job next needs it. When Google reports that the 
 `invalid_client` (a wrong or deleted secret of your own client) is `auth-client-invalid`: the connection keeps its grant,
 and the row's `client` is what to fix. A renewal Google refuses for any other reason, or that gets no answer, keeps the
 connection, and the next renewal asks again: Google does not replace the refresh token on a renewal, so none is lost. **Sign out** clears the host's store but does
-not end the grant at Google, which ends at the week's end, or at once from your Google account's third-party access
+not end the grant at Google, which ends by itself within the week, or at once from your Google account's third-party access
 page.
 
 The refresh token, its key and the client secret stay in the owner host's private store and connections file; a job

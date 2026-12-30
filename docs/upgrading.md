@@ -514,6 +514,13 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 - **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
 - **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
 
+### A Google sign-in shows the end that Google named (#1756)
+
+- pi-dispatch said that a Google AI Ultra sign-in lasts a week. Google can end it much sooner: one ended after 75 minutes. **The page now shows the end that Google named** at the
+  sign-in or at the last renewal, and a week only where it named none. A sign-in
+  that lasts less than a day and a half is not warned of right after you made it: you hear when it has ended. Nothing to do. A login that you signed in to with 5.9.0 gets its end
+  at its next renewal, which its machine does by itself, and an older one at its next sign-in.
+
 ### A task says who opened it and who replied (#1792)
 
 - **What happened on a task's page begins where the task did**: who opened it, who replied, each with a first sentence, and what picked it up. [Only operators read those words](work.md#what-the-record-holds).

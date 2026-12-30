@@ -48,6 +48,29 @@ test("one message for each end, across looks, restarts and a day that moved a li
 	assert.equal(w.fired.length, 2);
 });
 
+test("a sign-in shorter than its warning is told of when it ended alone, and its machine asks in the minute after, once, and then by the hour", async () => {
+	const w = world(), end = at(1, 10, 15);
+	Object.assign(w.row, { provider: "google-ai-ultra", ends: signInEndOf("google-ai-ultra", { at: at(1, 9), endsAt: end }) });
+	assert.deepEqual(w.row.ends, { basis: "said", from: end, to: end, short: true });
+	const asked = [], minute = 60_000;
+	w.auth.renewIdle = async () => { asked.push(new Date(w.clock.at).toTimeString().slice(0, 5)); if (asked.length === 4) Object.assign(w.row, { state: "reauth-required", outSince: w.clock.at, ends: null }); return []; };
+	const watch = w.make();
+	for (let i = 0; i < 180; i += 1) { await watch.look(); w.clock.at += minute; }
+	assert.deepEqual(asked, ["09:00", "10:00", "10:15", "11:15"], "at its end, and an hour after an answer that settled nothing");
+	assert.deepEqual(w.fired.map(({ cue }) => cue), ["ended"]);
+	assert.deepEqual([at(2, 9), at(2, 20), at(2, 21)].map((endsAt) => signInEndOf("google-ai-ultra", { at: at(1, 9), endsAt }).short), [true, true, undefined], "a day and a little is short too, a day and a half is not");
+	assert.equal(signInEndOf("openai", { at: at(1, 9), renewedAt: at(1, 9), endsAt: at(1, 10) }).short, undefined, "one that renews itself is never");
+});
+
+test("a named end that passes while its token still works is asked once that is over", async () => {
+	const w = world(), end = at(1, 10, 15), asked = [];
+	Object.assign(w.row, { provider: "google-ai-ultra", ends: signInEndOf("google-ai-ultra", { at: at(1, 9), endsAt: end }), tokenWorks: true });
+	w.auth.renewIdle = async () => { asked.push(new Date(w.clock.at).toTimeString().slice(0, 5)); return []; };
+	const watch = w.make();
+	for (let i = 0; i < 119; i += 1) { w.row.tokenWorks = w.clock.at < at(1, 10, 40); await watch.look(); w.clock.at += 60_000; }
+	assert.deepEqual(asked, ["09:00", "10:00", "10:40"]);
+});
+
 test("that a person heard of an end is kept for longer than it takes them to come back to it", async () => {
 	const kept = [], needs = makeNeedsPerson({ redis: { set: async (_key, _value, _px, ms) => { kept.push(ms); return "OK"; } }, fire: () => {} });
 	needs.tell({ event: "sign-in", cue: "ended", jobId: "claude-max", id: "a" });

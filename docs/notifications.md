@@ -201,7 +201,7 @@ The worker runs this script once each time something starts to wait for a person
 | `resident-question` | an always-on automation asks on its page | `page` | the automation's name |
 | `todo` | a step only a person can do | `action` | the job |
 | `fault` | several runs stopped for one fault, and work waits for it ([one fault](reasons.md#what-happens-when-several-runs-stop-for-one-fault)) | what broke, such as `provider` | the fault |
-| `sign-in` | a login's [sign-in](subscription-auth.md#signing-in-again-before-it-ends) ends soon (the first morning, at 8 o'clock on its machine), or has ended | `ends`, or `ended` | the login's id |
+| `sign-in` | a login's [sign-in](subscription-auth.md#signing-in-again-before-it-ends) ends soon (the first morning, at 8 o'clock on its machine, and not for one that lasts less than a day and a half), or has ended | `ends`, or `ended` | the login's id |
 | `main` | main stays broken after a merge and pi stops fixing it by itself, or it opened the pull request that takes a merge out ([after a merge](triggers.md#after-a-merge)) | `question`, or `take-out` for that pull request | the automation's id |
 | `done` | a task is done that you asked to hear of, with **Tell me when it is done** on its page | `merged`, or `closed` | the task's last run |
 | `machine` | another machine has not answered for 10 minutes while work waits for it, and once more when it is back ([a machine that does not answer](multi-host.md#a-machine-that-does-not-answer)) | `away`, or `back` | the machine's name |

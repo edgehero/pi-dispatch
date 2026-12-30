@@ -26,7 +26,7 @@ export function signInButton(view, login, { kind = null } = {}) {
 }
 
 /** Its mark: a red triangle for one that is out, a yellow clock for one that ends soon, and an empty slot for any other. */
-export const signInMark = (at, how = {}) => ui.mark(at?.kind === "out" ? "fix" : at?.soon ? "soon" : null, at?.kind === "out" ? { word: "Signed out", ...how } : how);
+export const signInMark = (at, how = {}) => ui.mark(at?.kind === "out" ? "fix" : at?.soon ? "soon" : null, at?.kind === "out" ? { word: "Signed out", ...how } : at?.kind === "over" && at.named ? { word: "Ended", ...how } : how);
 
 /** The form of `signInText` for a page: with the time a login is out since, where its machine says it. */
 export function signInWords(login, now) {
@@ -60,7 +60,7 @@ export function signInNeed(view, m, login, waits = 0) {
   if (at === null || !at.soon) return null;
   const uses = m.agent ? null : usesIt(m, login), used = uses === null ? null : html`${uses}. `;
   if (at.kind === "out") return { title: `${name} is signed out`, small: waits === null || (waits === 0 && !whole) ? "A person has to sign in again." : waits > 0 ? `${whole ? "" : "At least "}${plural(waits, "job waits", "jobs wait")} for it.` : html`${used}No job waits for it yet.` };
-  return { title: at.kind === "over" ? `${name} was expected to end by now` : `${name} ends ${endsBetween(at, now)}`, small: html`${used}${login.keepsSignIn === false ? "Its jobs wait while you sign in." : "Sign in now, and nothing waits."}` };
+  return { title: at.kind === "over" ? at.named ? `${name}: its sign-in has ended` : `${name} was expected to end by now` : `${name} ends ${endsBetween(at, now)}`, small: at.kind === "over" && at.named ? html`${used}A person has to sign in again.` : html`${used}${login.keepsSignIn === false ? "Its jobs wait while you sign in." : "Sign in now, and nothing waits."}` };
 }
 
 /**
@@ -80,7 +80,7 @@ export function signInProblems(view, waits, waitsFor = () => 0) {
     if (need === null || own.some((w) => typeof w.id === "string" && w.id === login.id && (typeof w.host !== "string" || w.host === login.host))) return [];
     if (unnamed > 0 && signInStands(login, view.now).kind === "out") { unnamed -= 1; return []; }
     const at = signInStands(login, view.now), out = at.kind === "out";
-    return [{ id: login.id ?? null, provider: login.provider, kind: out ? "subscription-sign-in" : "subscription-ends", title: need.title, small: need.small, short: out ? "a subscription is signed out" : "a sign-in ends soon", rowHref: view.role === "agent" ? null : signInHref(login), acts: signInButton(view, login, { kind: ["sm"] }), mark: signInMark(at) }];
+    return [{ id: login.id ?? null, provider: login.provider, kind: out ? "subscription-sign-in" : "subscription-ends", title: need.title, small: need.small, short: out ? "a subscription is signed out" : at.kind === "over" && at.named ? "a sign-in has ended" : "a sign-in ends soon", rowHref: view.role === "agent" ? null : signInHref(login), acts: signInButton(view, login, { kind: ["sm"] }), mark: signInMark(at) }];
   });
 }
 

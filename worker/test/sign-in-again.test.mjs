@@ -268,7 +268,11 @@ test("a login that ended is found out by its machine, with since when, and no re
 	for (const [provider, days] of [["anthropic", 27], ["google-ai-ultra", 7]]) {
 		const w = world(provider);
 		await w.service.login("login");
-		w.clock.at += days * DAY - HOUR;
+		assert.deepEqual(await w.service.renewIdle(), [], `${provider}: not while its first token works`);
+		// Google names the end at a renewal: its login is asked once, and no more where that named none.
+		w.clock.at += HOUR;
+		assert.deepEqual(await w.service.renewIdle(), provider === "google-ai-ultra" ? [{ id: "login", ok: true }] : [], `${provider}: to learn its end`);
+		w.clock.at += days * DAY - 2 * HOUR;
 		assert.deepEqual(await w.service.renewIdle(), [], `${provider}: not before it can have ended`);
 		w.clock.at += HOUR;
 		assert.deepEqual(await w.service.renewIdle(), [{ id: "login", ok: true }], `${provider}: it still stands`);
@@ -284,6 +288,18 @@ test("a login that ended is found out by its machine, with since when, and no re
 		w.next.refresh = null;
 		await w.service.login("login");
 		assert.equal(Object.hasOwn((await w.service.status())[0], "outSince"), false);
+	}
+});
+
+test("a Google login of 5.9.0, which kept nothing beside its sign-in, is asked for its end once too, also where that release renewed it", async () => {
+	for (const renewed of [false, true]) {
+		const w = world("google-ai-ultra");
+		await w.service.login("login");
+		await w.store.transaction("login", async (saved, write) => write({ ...saved, signInKnown: undefined, credential: { ...saved.credential, grantStartedAt: w.clock.at }, lastRefreshAt: renewed ? w.clock.at + HOUR / 2 : saved.lastRefreshAt }));
+		w.clock.at += HOUR;
+		assert.deepEqual(await w.service.renewIdle(), [{ id: "login", ok: true }], `renewed ${renewed}`);
+		w.clock.at += 2 * HOUR;
+		assert.deepEqual(await w.service.renewIdle(), [], "it named none, so it is not asked every hour");
 	}
 });
 
@@ -452,7 +468,8 @@ test("a machine that starts with its clock behind loses no login: nothing is ren
 		assert.equal(w.calls.refresh, provider === "openai" ? 2 : 0);
 		// The clock is put right between two looks: nothing of the wrong one is held against it.
 		w.clock.at = T0 + HOUR;
-		assert.deepEqual(await w.service.renewIdle(), []);
+		assert.deepEqual(await w.service.renewIdle(), provider === "google-ai-ultra" ? [{ id: "login", ok: false, reason: "auth-network-unavailable" }] : [], "Google's is asked for its end, as at any first hour");
+		assert.equal(w.store.read("login").state, "connected");
 		// And the next time it is wrong it is asked twice again.
 		const asked = w.calls.refresh; w.clock.at = T0 - 30 * DAY; await w.service.renewIdle(); assert.equal(w.calls.refresh, asked);
 	}

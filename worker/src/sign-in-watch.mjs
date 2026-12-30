@@ -2,9 +2,9 @@
  * This machine's look at how long its logins stay signed in (issue #1756, `REQ-WORK-LOGINS`):
  *
  * - once an hour it renews what no job does (`renewIdle`, auth-connections.mjs), so a ChatGPT login that nobody uses does not end, and one
- *   that ended is found out;
+ *   that ended is found out. Once more in the minute after an end that the provider named, which can be an hour after the sign-in;
  * - once a minute it looks whether a person has to hear of one (`PI_ON_NEEDS_PERSON`): in the morning where it ends soon, at once where it
- *   ended. ONE MESSAGE FOR EACH END: both are the one request of that sign-in, so who heard that it ends does not hear that it did. A login that
+ *   ended. One that was within its warning when it was made (`short`) is told of when it ended alone. ONE MESSAGE FOR EACH END: both are the one request of that sign-in, so who heard that it ends does not hear that it did. A login that
  *   lasts by its renewals has an end after each of them: a warning that came to nothing takes none of the next. The claim
  *   (needs-person.mjs) holds that over restarts. Without Valkey the script runs unclaimed, so what was told is kept here too.
  *
@@ -33,15 +33,21 @@ export function signInToldAt(provider, end) {
 export function makeSignInWatch({ auth, tell = null, now = Date.now, log = () => {}, setIntervalFn = setInterval, clearIntervalFn = clearInterval }) {
 	const say = (event, fields) => { try { log(event, fields); } catch { /* a sink that throws changes nothing */ } };
 	const failed = (what, error) => say("sign_in_watch_unavailable", { what, code: typeof error?.code === "string" ? error.code : "error" });
-	const told = new Set();
+	const told = new Set(), asked = new Map();
 	let renewAt = 0;
+	/** Whether an end that a provider named has passed since the last look, and its token with it: asked once for each, and then every hour like the rest. */
+	const anEndPassed = async () => {
+		let any = false;
+		for (const { id, state, ends, tokenWorks } of await auth.signIns()) if (state === "connected" && tokenWorks !== true && ends?.basis === "said" && ends.to <= now() && asked.get(id) !== ends.to) { asked.set(id, ends.to); any = true; }
+		return any;
+	};
 	/** What a person has to hear of a login now, or null. */
 	const cueOf = (row) => {
 		if (row.outSince !== null && ["reauth-required", "refresh-uncertain"].includes(row.state)) return "ended";
-		return row.state === "connected" && signInEndsSoon(row.provider, row.ends, now()) && now() >= signInToldAt(row.provider, row.ends) ? "ends" : null;
+		return row.state === "connected" && row.ends?.short !== true && signInEndsSoon(row.provider, row.ends, now()) && now() >= signInToldAt(row.provider, row.ends) ? "ends" : null;
 	};
 	async function round() {
-		if (now() >= renewAt) {
+		if (now() >= renewAt || await anEndPassed().catch((error) => { failed("ends", error); return false; })) {
 			renewAt = now() + SIGN_IN_RENEW_MS;
 			try { for (const { id, ok, reason } of await auth.renewIdle()) say(ok ? "sign_in_renewed" : "sign_in_renewal_failed", { connection: id, ...(ok ? {} : { reason }) }); } catch (error) { failed("renew", error); }
 		}
