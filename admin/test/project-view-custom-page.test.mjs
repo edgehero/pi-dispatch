@@ -34,17 +34,17 @@ test("new numbers are drawn in a panel of their own, so the frame's panel never 
   const deps = async (over) => livePanels("project-views", "id=web&view=deps", await viewsDeps({ views: CUSTOM_VIEWS, ...over }));
   const before = await deps();
   const after = await deps({ list: [] });
-  assert.equal(frameOf(before["p-wv-custom"]) !== null && before["p-wv-custom"] === after["p-wv-custom"], true);
-  assert.notEqual(before["p-wv-numbers"], after["p-wv-numbers"]);
+  assert.equal(frameOf(before["p-wvc-view"]) !== null && before["p-wvc-view"] === after["p-wvc-view"], true);
+  assert.notEqual(before["p-wvc-numbers"], after["p-wvc-numbers"]);
   // Nor with the time of a read, nor with one that failed: a panel drawn again loads its frame again, and the page would start over.
   const base = await viewsDeps({ views: CUSTOM_VIEWS });
   const later = await livePanels("project-views", "id=web&view=deps", { ...base, now: () => base.now() + 3_600_000 });
-  assert.equal(later["p-wv-custom"], before["p-wv-custom"]);
+  assert.equal(later["p-wvc-view"], before["p-wvc-view"]);
   const unread = await livePanels("project-views", "id=web&view=deps", { ...base, fleet: { ...base.fleet, work: async () => { throw new Error("down"); }, snapshot: async (...args) => ({ ...(await base.fleet.snapshot(...args)), work: null }) } });
-  assert.match(unread["p-wv-numbers"], /could not be read/);
-  assert.equal(unread["p-wv-custom"], before["p-wv-custom"]);
-  assert.equal(box(before["p-wv-custom"]), null);
-  assert.equal(box(before["p-wv-numbers"]).key, "web/deps");
+  assert.match(unread["p-wvc-numbers"], /could not be read/);
+  assert.equal(unread["p-wvc-view"], before["p-wvc-view"]);
+  assert.equal(box(before["p-wvc-view"]), null);
+  assert.equal(box(before["p-wvc-numbers"]).key, "web/deps");
 });
 
 test("operator and viewer get the same numbers, with no title in them; an agent's copy has neither frame nor numbers", async () => {
@@ -135,7 +135,7 @@ test("a proposal shows no frame before that, and Adopt says the page's deciding 
 });
 
 test("a proposal offers Adopt only where the press could do more than be refused, and says which switch is off", async () => {
-  const proposed = async (opts) => { const got = (await page({ query: "", ...opts })).html; return /id="p-wv-proposed"[^]*?<\/section>/.exec(got)[0]; };
+  const proposed = async (opts) => { const got = (await page({ query: `&proposal=${CUSTOM_VIEWS.proposals[0].key}`, ...opts })).html; return /id="p-wvc-view"[^]*?<\/section>/.exec(got)[0]; };
   assert.match(await proposed({}), /data-action="project-view-adopt"/);
   const cases = { scripts: [{ settings: { ...PAGES_ON, scripts: false } }, CUSTOM_VIEW_OFF.scripts], host: [{ settings: { ...PAGES_ON, customViews: false } }, CUSTOM_VIEW_OFF.host], project: [{ snapshot: run({ optOut: ["custom-views"] }) }, CUSTOM_VIEW_OFF.project] };
   for (const [what, [opts, words]] of Object.entries(cases)) {
@@ -184,7 +184,7 @@ test("the form keeps the copy a person adopted while the page it names is the sa
 });
 
 test("a change to a work record is in the frame's numbers within 2 s, on Views and on Overview alike", async () => {
-  for (const [name, query, panel] of [["project-views", { id: "web", view: "deps" }, "p-wv-numbers"], ["project-home", { id: "web" }, "p-wprc-numbers"]]) {
+  for (const [name, query, panel] of [["project-views", { id: "web", view: "deps" }, "p-wvc-numbers"], ["project-home", { id: "web" }, "p-wprc-numbers"]]) {
     const base = await viewsDeps({ views: { ...CUSTOM_VIEWS, default: "deps" } });
     let clock = base.now(), done = false, kept = null;
     const fleet = { ...base.fleet, // As the reader keeps the lanes: a second for whoever asks so, else fifteen (console-tasks.test.mjs holds the reader to it).

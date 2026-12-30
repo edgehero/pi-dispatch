@@ -1068,10 +1068,10 @@ async function getRoadmapBoard(ctx) {
 }
 
 /**
- * Central lists: the Lists tab's panels a move changes, which its board draws again in place after one (issue #1363, the WorkLists
+ * Central lists: the Lists tab's panels a move changes, which its board draws again in place after one (issue #1363, the WorkListsCalm
  * card's): the board, the table of every list (how full each Now is) and what changed.
  */
-export const LIST_BOARD_PANELS = Object.freeze(["p-wl-board", "p-wl-lists", "p-wl-changed"]);
+export const LIST_BOARD_PANELS = Object.freeze(["p-wlc-board", "p-wlc-changed", "p-wlc-rest"]);
 
 /**
  * `GET /api/roadmap/list-board?id=<list>`: a central list's board drawn again (Projects > Lists), `{ panels: [{ id,

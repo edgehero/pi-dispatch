@@ -217,8 +217,12 @@ export const CALM_MORE = Object.freeze({
 	// A conversation is as long as what was said in it, here with one card of each kind pi can show (#1717).
 	"panels.chat-cards.operator": Object.freeze({ phone: 3250 }),
 	"panels.chat-council.operator": Object.freeze({ words: 360, phone: 2950 }), "panels.chat-council-read-only.operator": Object.freeze({ words: 360, phone: 2950 }),
+	// Every row of a view, which a person asked for: fifty cards in twelve lanes (#1720).
+	"panels.project-views-busy-all.operator": Object.freeze({ words: 700, wide: 5200, phone: 10500 }),
 	// Every MCP server of a deployment that has many, a line each (#1717).
 	"panels.connections-mcp-many.operator": Object.freeze({ phone: 3000 }),
+	// A new goal with its whole form open, and a Roadmap of eight goals.
+	"panels.goals-new.operator": Object.freeze({ words: 380 }), "panels.roadmap-by-goal-many.operator": Object.freeze({ words: 380 }),
 });
 /**
  * The pages whose calm part stands inside `<main>` (issues #1709, #1710 and #1711): a project's settings, a council and its run, the automations
@@ -229,11 +233,19 @@ export const CALM_HELD = Object.freeze([
 	...["project-answers", "project-council", "project-health", "project-kinds", "project-money", "project-repositories", "project-secrets", "council", "automation-map", "watch", "watch-board", "dispatchers"].flatMap((name) => [`${name}.operator`, `${name}.viewer`]),
 	...["automations-pools", "automations-many", "automation", "automation-steady", "automation-unset", "automation-edit", "automation-merging", "automation-classes", "automation-history", "automation-new", "council", "council-settled", "council-voting", "event-check-match", "automation-map"].flatMap((name) => [`panels.${name}.operator`, `panels.${name}.viewer`]),
 ]);
+/**
+ * The goldens that are no page anyone can open (issue #1720): a source's views in every layout under one another, where the page draws one at a
+ * time. They are held to every rule of a width; the page itself, with each kind of view open in it, is held to a calm page's.
+ */
+export const CALM_SHEETS = Object.freeze([
+	...["work", "runs", "roadmap", "spend", "outcomes", "resident", "default", "proposed"].flatMap((name) => ["operator", "viewer"].map((role) => `panels.views-${name}.${role}`)),
+	"panels.views-empty.operator", "panels.views-unread.operator",
+]);
 /** Whether a golden is a calm page's. */
-const isCalm = (doc) => typeof doc.html === "string" && (/<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html) || CALM_HELD.includes(doc.id));
+const isCalm = (doc) => typeof doc.html === "string" && !CALM_SHEETS.includes(doc.id) && (/<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html) || CALM_HELD.includes(doc.id));
 /** What of a calm page is over its limits, as sentences. `calm` is what the page measured, or null where it is none. */
 export function calmProblems(calm, { id = "", mobile = false } = {}) {
-	if (calm === null || calm === undefined || (calm.inside === true && !CALM_HELD.includes(id))) return [];
+	if (calm === null || calm === undefined || CALM_SHEETS.includes(id) || (calm.inside === true && !CALM_HELD.includes(id))) return [];
 	const most = { ...CALM, ...(Object.hasOwn(CALM_MORE, id) ? CALM_MORE[id] : {}) };
 	const end = mobile ? most.phone : most.wide;
 	return [

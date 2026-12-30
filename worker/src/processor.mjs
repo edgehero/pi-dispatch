@@ -75,6 +75,7 @@ import { githubFailureFields } from "./octokit-log.mjs";
 // The forge-comment tables (issue #710): every fixed sentence this file posts, in one leaf the reason catalog can import
 // without the job path. Re-exported below under the names they always had here.
 import { AUTOMATION_OFF_TODO_COMMENT, COUNCIL_UNCAPPED_COMMENTS, FAILED_COMMENT_BY_REASON, QUESTION_ANSWERED_PAUSED_COMMENT, PLAN_CREDIT_AFTER_TOOLS, QUESTION_COMMENTS, ENDED_AFTER_TOOLS, SUBSCRIPTION_LIMIT_AFTER_TOOLS, questionOpenComment } from "./comment-tables.mjs";
+import { personWords } from "./closed-sites.mjs";
 import { commandsOf, withCommandSources } from "./command-source.mjs";
 import { answersOnly, askModeOf, isAnswerCandidate, phrasedReply, readQuestionHandoff, savedAnswerQuestion } from "./question-runtime.mjs";
 import { isTodo, todoTrailComment } from "./question-todo.mjs";
@@ -88,7 +89,7 @@ import { keepJobDirYoung, withWhatIsLeft } from "./question-pause-files.mjs";
 import { makePauseAsk } from "./question-pause-run.mjs";
 import { renewedForStart } from "./credential-refresh.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
-import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
+import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, agentRefusalComment, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
 import { mayProposeView } from "./project-view-collect.mjs";
 
@@ -1686,9 +1687,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		const agentMisses = agentShortfall(job.agent, agentNeeds, agents);
 		if (agentMisses === null || agentMisses.length > 0) {
 			const agent = typeof job.agent === "string" && AGENT_NAME_RE.test(job.agent) ? job.agent : job.agent === undefined ? DEFAULT_AGENT : null;
-			await comment(job, agentMisses === null
-				? `Refused: this trigger's jobs run with ${agent === null ? "an agent" : `the agent "${agent}", which`} this worker does not have. Nothing was spent, and no other agent took its place. Not run.`
-				: `Refused: this job needs an agent that can ${agentMisses.map((miss) => miss.can).join("; and ")}. "${agent}" can't, or was never tried for it. Nothing was spent, and no other agent took its place. Not run.`);
+			await comment(job, agentRefusalComment(agent, agentMisses));
 			// The agent's name is operator-authored config and the guarantees are this build's own words, so both are PII-safe.
 			log("refused_agent_guarantee", { agent, missing: agentMisses?.map((miss) => miss.guarantee) ?? null });
 			return { outcome: "policy", reason: "agent-guarantee-missing", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(agentMisses !== null && { lacksGuarantees: agentMisses.map((miss) => miss.guarantee) }) }; // return => not retried
@@ -4652,6 +4651,8 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					if (handoff?.ask?.request) handoff.ask.request = settleRequestImages(handoff.ask.request, { kept: prepared.keptFiles ?? null, host: hostName });
 					// Issue #1743: whether each command of a To do stands in a file of the commit this run began with, which this host looks up itself.
 					if (asksTodo && typeof deps.commandSources === "function" && commandsOf(handoff.ask.request).length > 0) handoff.ask.request = withCommandSources(handoff.ask.request, await deps.commandSources({ job, commit: prepared.sha ?? null, commands: commandsOf(handoff.ask.request) }).catch(() => null), prepared.sha ?? null);
+					// Issue #1745: the sites that were closed to this task's runs, and where each name comes from, which this host looks up too.
+					const closedSites = asksTodo && typeof deps.closedSites === "function" && settledItem !== null && job.kind !== "local" ? await deps.closedSites({ item: settledItem, runId: sourceRunId, named: handoff.ask.request?.egressHosts ?? [], words: personWords(job, deps.questionTaken?.record ?? null), issue: job.target?.type === "issue" || ["github", "forgejo"].includes(job.kind) }).catch(() => undefined) : undefined;
 					askedOptions = typeof handoff?.ask?.options === "string" ? handoff.ask.options : null;
 					askedQuestions = Array.isArray(handoff?.ask?.request?.questions);
 					// Issue #1416: a rule drafts no answer to a question that asks to reach a host either: only a person can open one.
@@ -4659,7 +4660,7 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 					askedSet = askedQuestions && handoff.ask.request.questions.length > 1;
 					handoffRequest = handoff?.ask?.request ? { request: handoff.ask.request, choices: Array.isArray(handoff.ask.choices) ? handoff.ask.choices.length : 0 } : null;
 					const asking = (parked && !approvalParked && promoted?.promoted === true) || freshAsked;
-					questionFacts = wasWaiting ? { ...waited.facts, opened: null } : await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, saved: !unsaved, sessionUntil: promoted?.keptUntil ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
+					questionFacts = wasWaiting ? { ...waited.facts, opened: null } : await deps.questionRuntime.afterRun({ job, rawJob: deps.rawApprovalJob ?? job, runId: sourceRunId, startedAt: now.getTime(), handoff: handoff?.refused ? null : handoff, ...(closedSites !== undefined ? { closedSites } : {}), parked: asking, verified: exitAuthResult === "verified", sessionKey: prepared.session?.key ?? null, saved: !unsaved, sessionUntil: promoted?.keptUntil ?? null, queue: deps.queueName ?? null }).catch(() => ({ question: null, opened: null, superseded: [], withdrawn: [], failed: asking ? "question-state-unavailable" : null }));
 					if (questionFacts.failed && askMode === "resume" && !asksTodo && !unsaved) {
 						log("question_record_unsaved", { mode: "resume" });
 						questionFacts = { ...questionFacts, question: null, failed: null };

@@ -9,6 +9,10 @@
  * questions that share a key are told apart by the agent: the refusal shows what was asked, and says to take another key. No
  * model judges whether two texts ask the same: a wrong yes would keep a real question from a person.
  *
+ * A TO DO (issue #1745) is settled by a no alone: a person who said to look it up, to do it another way or to leave it out. Those
+ * entries hold `todo: true` and count for To dos only, and a question's for questions only, since "do it yourself, and ask for what you
+ * lack" sends the run to ask a question about the very same thing.
+ *
  * A file that is missing, unreadable or of another shape settles nothing: the tool then asks as it always did.
  */
 import { readFileSync } from "node:fs";
@@ -37,10 +41,12 @@ export function readSettled({ jobDir = LAYOUT.job, readFile = readFileSync } = {
 
 const same = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-/** The newest answer to the question `{ key, line }`, or null. */
-function answerTo(settled, { key, line }) {
+/** The newest answer to the question or the To do `{ key, line, todo }`, or null. */
+function answerTo(settled, { key, line, todo }) {
 	const reads = same(line);
 	for (const e of [...settled].reverse()) {
+		// A person's rule for the whole project answers no question: it is read, and refuses nothing.
+		if (e.rule === true || (e.todo === true) !== todo) continue;
 		for (const asked of Array.isArray(e.covers) ? e.covers : [e]) {
 			if (isText(asked?.key) && asked.key === key && key !== QUESTION_DEFAULT_KEY) return e;
 			if (reads.length >= LINE_MIN && isText(asked?.question) && same(asked.question) === reads) return e;
@@ -51,14 +57,14 @@ function answerTo(settled, { key, line }) {
 
 /**
  * The questions of a call that are settled and do not say what changed: `[{ at, question, answer, answered }]`, `at` where the call
- * holds each (`the question`, or `questions[1] (start)`). `questions` is a set's list, or null for one question under `key` with
+ * holds each (`the question`, `the To do`, or `questions[1] (start)`). `questions` is a set's list, or null for one question under `key` with
  * its text and its own `changed`.
  */
-export function settledAlready(settled, { key = QUESTION_DEFAULT_KEY, question = "", changed, questions = null }) {
-	const asks = questions === null ? [{ at: "the question", key, line: questionLine(question), changed }] : questions.map((q, i) => ({ at: `questions[${i}] (${q.key})`, key: q.key, line: q.question, changed: q.changed }));
+export function settledAlready(settled, { key = QUESTION_DEFAULT_KEY, question = "", changed, questions = null, todo = false }) {
+	const asks = questions === null ? [{ at: todo ? "the To do" : "the question", key, line: questionLine(question), changed }] : questions.map((q, i) => ({ at: `questions[${i}] (${q.key})`, key: q.key, line: q.question, changed: q.changed }));
 	return asks.flatMap((ask) => {
 		if (ask.changed !== undefined) return [];
-		const found = answerTo(settled, ask);
+		const found = answerTo(settled, { ...ask, todo });
 		return found === null ? [] : [{ at: ask.at, question: found.question, answer: found.answer, answered: found.answered, ...(found.for === "project" ? { for: "project" } : {}) }];
 	});
 }

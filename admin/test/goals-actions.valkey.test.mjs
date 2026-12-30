@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
+import { askOf } from "../src/console/preview-ask.mjs";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { backOf, changesOver } from "@edgehero/pi-dispatch/goal-changes";
 import { goalKeys, makeGoalStore } from "@edgehero/pi-dispatch/goal-store";
@@ -35,6 +36,7 @@ if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Erro
 const skip = url ? false : "needs VALKEY_TEST_URL";
 const NOW = Date.UTC(2026, 11, 9, 15, 13);
 const day = (n) => new Date(NOW + n * 86_400_000).toISOString().slice(0, 10);
+const DAY = 86_400_000;
 const REF = (n) => `github:acme/api#${n}`;
 // A database no test runs a whole worker on: its look at the goals would write here too (`console-todo-walk` does on 2).
 const redis = skip ? null : makeRedisClient(url.replace(/\/\d+$/, "").concat("/11"));
@@ -91,6 +93,50 @@ test("a goal is made with what it helps, its effect said before it is, and one U
   assert.equal((await goals.shown()).goals.some((g) => g.id === exports_), false);
   assert.deepEqual(await redis.keys(`goals:*${exports_}`), [], "with its story");
   assert.deepEqual(launch.undo, { action: "goal-unmake", body: { goal: launch.target } });
+});
+
+test("the question itself says that a new subgoal opens a completed goal, and that a goal of what works is completed at once", { skip }, async () => {
+  const goals = serviceOf();
+  const over = await make(goals, { name: "Limits hold" });
+  await both(goals, "goal-reached", { goal: over, on: true });
+  const lines = (name, out) => JSON.stringify(askOf(name, { out }).say ?? askOf(name, { out }));
+  const under = await act("goal-make").preview({ name: "One more", helps: [over] }, ctxOf(goals));
+  assert.ok(under.summary.includes("Limits hold is not completed any more then"), under.summary.join("\n"));
+  assert.match(lines("goal-make", under), /Limits hold is not completed any more/);
+  const plain = await act("goal-make").preview({ name: "On its own" }, ctxOf(goals));
+  assert.doesNotMatch(lines("goal-make", plain), /not completed any more|as soon as it is made/);
+  const other = await make(goals, { name: "Open still" });
+  const link = await act("goal-help").preview({ goal: other, helps: over }, ctxOf(goals));
+  assert.match(lines("goal-help", link), /Limits hold is not completed any more/);
+  // Saying it of the last subgoal, and taking it back, name the goal above in the question itself.
+  const parent = await make(goals, { name: "Billing holds" });
+  const child = await make(goals, { name: "Limits stay", helps: [parent] });
+  assert.match(lines("goal-reached", await both(goals, "goal-reached", { goal: child, on: true })), /Billing holds is completed with it/);
+  const taken = await act("goal-reached").preview({ goal: child, on: false }, ctxOf(goals));
+  assert.match(lines("goal-reached", taken), /Billing holds is not completed any more/);
+  assert.doesNotMatch(lines("goal-reached", taken), /Limits stay is not/, "its own state is said already");
+  // Of one part that works: completed at once, and its preview and its question say so.
+  await redis.set("progress:part:api:exports", JSON.stringify({ v: 1, named: NOW - 9 * DAY, facts: [{ k: "passed", at: NOW - DAY, run: "r1" }], open: 0 }));
+  const made = await act("goal-make").preview({ name: "Exports hold", parts: ["api/exports"] }, ctxOf(goals));
+  assert.ok(made.summary.includes("Exports hold is completed as soon as it is made: all that belongs to it works"), made.summary.join("\n"));
+  assert.match(lines("goal-make", made), /completed as soon as it is made/);
+});
+
+test("a goal that gets a part nobody could read says that it may be open again, but not where a person said that it is completed", { skip }, async () => {
+  const goals = serviceOf();
+  projects[0].progress.parts.push({ id: "billing", name: "Billing", label: "billing" });
+  await redis.set("progress:part:api:exports", JSON.stringify({ v: 1, named: NOW - 9 * DAY, facts: [{ k: "passed", at: NOW - DAY, run: "r1" }], open: 0 }));
+  await redis.set("progress:part:api:billing", "{");
+  const lines = (out) => JSON.stringify(askOf("goal-change", { out }).say ?? askOf("goal-change", { out }));
+  const change = async (goal, name) => act("goal-change").preview({ goal, name, helps: [], projects: [], parts: ["api/exports", "api/billing"] }, ctxOf(goals));
+  const works = await change(await make(goals, { name: "Exports hold", parts: ["api/exports"] }), "Exports hold");
+  assert.ok(works.summary.includes("Nobody could read api/billing yet: Exports hold is open again if it does not work"), works.summary.join("\n"));
+  assert.match(lines(works), /A part of it could not be read yet/);
+  const said = await make(goals, { name: "Limits hold" });
+  await both(goals, "goal-reached", { goal: said, on: true });
+  const word = await change(said, "Limits hold");
+  assert.doesNotMatch(word.summary.join("\n"), /open again|not completed/);
+  assert.doesNotMatch(lines(word), /could not be read/);
 });
 
 test("a circle, a fourth level and a ninth subgoal are refused with the goals they are about, and nothing is written", { skip }, async () => {
@@ -176,7 +222,7 @@ test("what a preview says of another goal is never left out for how the two are 
   const launch = await make(goals, { name: "Billing launch" });
   const billing = await make(goals, { name: "Billing", helps: [launch] });
   const said = await act("goal-reached").preview({ goal: billing, on: true }, ctxOf(goals));
-  assert.deepEqual(said.summary.slice(0, 2), ["Say that Billing is reached", "Billing launch is reached then"]);
+  assert.deepEqual(said.summary.slice(0, 2), ["Say that Billing is completed", "Billing launch is completed then"]);
 });
 
 test("issue #1707: a task made on a folder has the goal it was made for at once, counts for it, and stays where the goal could not be kept", { skip }, async () => {
@@ -218,24 +264,42 @@ test("Undo of a task given to another goal gives it back to its plan's, though t
   assert.deepEqual(await of(), { goal: plan, by: "plan" });
 });
 
-test("a goal with subgoals is reached once they are, an ended one leaves its subgoals to the others, and both have a way back", { skip }, async () => {
+test("a goal with subgoals is completed once they are, an ended one leaves its subgoals to the others, and both have a way back", { skip }, async () => {
   const goals = serviceOf();
   const [one, two] = [await make(goals, { name: "One" }), await make(goals, { name: "Two" })];
   const both_ = await make(goals, { name: "Shared", helps: [one, two] });
   const alone = await make(goals, { name: "Alone", helps: [one] });
-  assert.match((await act("goal-reached").preview({ goal: one, on: true }, ctxOf(goals))).refusal, /has subgoals: it is reached once they all are/);
+  assert.match((await act("goal-reached").preview({ goal: one, on: true }, ctxOf(goals))).refusal, /has subgoals: it is completed once they all are/);
   const said = await both(goals, "goal-reached", { goal: both_, on: true });
-  assert.ok(said.summary.includes("Two is reached then"), said.summary.join("\n"));
+  assert.ok(said.summary.includes("Two is completed then"), said.summary.join("\n"));
   const state = async (id) => (await goals.shown({ operator: true })).goals.find((g) => g.id === id);
-  assert.deepEqual([(await state(two)).state, (await state(one)).state], ["reached", "work"]);
+  assert.deepEqual([(await state(two)).state, (await state(one)).state], ["completed", "work"]);
   await both(goals, said.undo.action, said.undo.body);
-  assert.notEqual((await state(two)).state, "reached");
+  assert.notEqual((await state(two)).state, "completed");
   const ended = await both(goals, "goal-end", { goal: one });
   assert.deepEqual(ended.summary.slice(0, 3), ["End One", "Shared stays with the other goals it helps", "Alone then helps no other goal"]);
   assert.deepEqual([(await state(both_)).helps, (await state(alone)).helps], [[two], []]);
   assert.match((await act("goal-change").preview({ goal: one, day: day(1) }, ctxOf(goals))).refusal, /was ended/);
   await both(goals, ended.undo.action, ended.undo.body);
   assert.deepEqual((await state(alone)).helps, [one]);
+});
+
+test("Not yet ends the question for good, is no word that the goal is completed, and has its Undo", { skip }, async () => {
+  const goals = serviceOf();
+  const id = await make(goals, { name: "The docs answer it" });
+  const state = async () => (await goals.shown({ operator: true })).goals.find((g) => g.id === id);
+  const later = await both(goals, "goal-reached", { goal: id, later: true });
+  assert.deepEqual([(await state()).asks === true, (await state()).said, (await state()).steps], [false, undefined, null]);
+  assert.match(later.summary.join("\n"), /not completed|asks? (?:this )?no more|not yet/i);
+  assert.ok((await act("goal-reached").preview({ goal: id, later: true }, ctxOf(goals))).unchanged, "a second press changes nothing");
+  assert.ok((await act("goal-reached").preview({ goal: id, later: true, on: true }, ctxOf(goals))).refusal, "one answer at a time");
+  const kept = async () => JSON.parse(await redis.hget("goals:all", id) ?? "null");
+  assert.equal((await kept())?.notYet?.by, "sam");
+  await both(goals, later.undo.action, later.undo.body);
+  assert.equal((await kept())?.notYet, undefined);
+  await both(goals, "goal-reached", { goal: id, later: true });
+  await both(goals, "goal-reached", { goal: id, on: true });
+  assert.deepEqual([(await state()).state, (await kept()).notYet], ["completed", undefined], "saying that it is completed takes the other answer away");
 });
 
 test("only a goal that was just made is taken out: not one something belongs to, and not one of the file", { skip }, async () => {
@@ -336,7 +400,7 @@ test("a move says what each goal feels of it, and the page says the same once it
   assert.deepEqual([await said(stable), await said(launch)], [{ word: "slack", days: 15 }, { word: "slack", days: 28 }]);
 
   const later = await moveAct("roadmap-move").preview({ project: "api", ref: REF(2), lane: "later" }, moveCtx());
-  assert.deepEqual(later.summary.slice(1, 3), ["Exports are stable: 15 days of slack now, not reached in time then", "Billing launch: 28 days of slack now, waits for Exports are stable then"]);
+  assert.deepEqual(later.summary.slice(1, 3), ["Exports are stable: 15 days of slack now, not in time then", "Billing launch: 28 days of slack now, waits for Exports are stable then"]);
 
   assert.deepEqual(sooner.undo, { action: "roadmap-move", body: { project: "api", ref: REF(2), lane: "next", position: 1, back: true } });
   await moved("roadmap-move", sooner.undo.body);
@@ -679,7 +743,7 @@ test("Organise with pi says what it costs and reads, buys one look for a press m
   assert.equal((await ask({}, { draftNeeds: (terms, weighed) => { assert.equal(weighed.maxTokens, 4096); return 10_000; } })).refusal, undefined);
   const out = await ask({ words: "Put the refunds together." });
   assert.equal(out.summary[0], "Let pi look at the goals, for up to $0.40");
-  for (const said of [/^Model: anthropic\/claude-x$/, /^Your words: Put the refunds together\.$/, /2 goals, and 2 tasks without one/, /never says that a goal is reached and never ends one/, /stops at \$0\.40 at most, held before it starts/]) assert.ok(out.summary.some((l) => said.test(l)), `${said}\n${out.summary.join("\n")}`);
+  for (const said of [/^Model: anthropic\/claude-x$/, /^Your words: Put the refunds together\.$/, /2 goals, and 2 tasks without one/, /never says that a goal is completed or proven, and never ends one/, /stops at \$0\.40 at most, held before it starts/]) assert.ok(out.summary.some((l) => said.test(l)), `${said}\n${out.summary.join("\n")}`);
   const entry = { payload: JSON.parse(JSON.stringify(out.payload)), target: out.target };
   const [one, two] = [await piAct("goals-organise").apply(entry, at.ctx), await piAct("goals-organise").apply(entry, at.ctx)];
   assert.match(one.jobId, /^goals-draft-[0-9a-f]{16}$/);

@@ -923,7 +923,7 @@ test("docs/console.md's To do section and its two tables: the choices, their ord
   const doc = read("docs/console.md");
   const section = doc.slice(doc.indexOf("### A To do on its task"), doc.indexOf("### A task whose follow-ups stopped"));
   // The way each `?do=` opens, by the words it is drawn in: one more way needs its row or its sentence here.
-  const ways = { ordered: TODO_WORDS.ordered, done: TODO_WORDS.done, cannot: TODO_WORDS.cannot, remind: TODO_WORDS.remind, day: TODO_WORDS.another };
+  const ways = { ordered: TODO_WORDS.ordered, done: TODO_WORDS.done, no: TODO_WORDS.no, cannot: TODO_WORDS.cannot, remind: TODO_WORDS.remind, day: TODO_WORDS.another };
   assert.deepEqual(Object.keys(ways), [...TODO_DO]);
   assert.deepEqual(tableRows(doc, "| You pick | It asks for | What it does |").map(([pick]) => pick), TODO_DO.slice(0, 3).map((way) => `**${ways[way]}**`));
   assert.ok(tableRows(doc, "| You pick | It asks for | What it does |")[0][1].startsWith(`The day it ${TODO_WORDS.comes.slice("It ".length)}`));

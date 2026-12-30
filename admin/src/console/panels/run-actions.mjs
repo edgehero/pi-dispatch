@@ -286,7 +286,7 @@ function runRequestHtml(view, p) {
   // Issue #1571: an approval on its task that goes before its answer.
   const first = view.data?.answerFirst?.first ?? view.data?.chatAnswer?.first;
   const body = requestFull(first === undefined ? p : { ...p, first }, { ...view, data }, { id: "run-answer", stays: true, at: (over) => (item === null ? `/run?${new URLSearchParams({ id: p.jobId })}` : hrefTo(view, "task", { item, ...over })), facts: { refHref: task, who: asked === "" ? null : `, ${asked}`, spentMicros: run?.settledMicros ?? null, creditMicros: run?.creditMicros ?? null, ...(behind === undefined ? {} : { behind }) } });
-  return html`<div class="wf-card" id="p-wra-question"><div class="wf-card__h"><h2>${recordAnswered(p) ? (isTodo(p.question) ? "Its report" : "Its answer") : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${recordAnswered(p) ? `${isTodo(p.question) ? "reported" : "answered"}; its run is in line` : html`${p.question.cueWords}: ${isTodo(p.question) ? todoOpenWords(p.question, view.now) : QUESTION_STATE_WORDS.open}`}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}${pauseEnded(p, { ...view, data })}</div>`;
+  return html`<div class="wf-card" id="p-wra-question"><div class="wf-card__h"><h2>${recordAnswered(p) ? "Its answer" : todoHeld(p.question, view.now) === null ? "Needs you" : "In line"}</h2>${p.question?.cueWords ? html`<span class="wf-card__sub">${recordAnswered(p) ? `${isTodo(p.question) ? "reported" : "answered"}; its run is in line` : html`${p.question.cueWords}: ${isTodo(p.question) ? todoOpenWords(p.question, view.now) : QUESTION_STATE_WORDS.open}`}</span>` : null}${task === null ? null : html`<span class="wf-card__end"><a class="btn btn--sm btn--ghost" href="${task}">Open its task${ui.icon("chev-r", { size: "sm" })}</a></span>`}</div>${where}${body}${pauseEnded(p, { ...view, data })}</div>`;
 }
 
 /** Under the request of a run that ended asking (issue #1567): why its sandbox closed or never waited. While one waits, the state card over it says so. */
@@ -312,11 +312,13 @@ export const QUESTION_STATE_WORDS = Object.freeze({
   newer: "not known here: a newer release wrote its record",
 });
 
-/** The same of a To do (issue #1470), by what a person reported (`done` or `cannot`), where its words differ. */
+/** What came of a To do, for every role: `way` where a person sent pi another way (issue #1745), which only an operator reads more of. */
+const todoCame = (outcome) => (outcome === "way" ? "answered: a person chose another way for it" : `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}`);
+/** The same of a To do (issue #1470), by what a person reported, where its words differ. */
 const TODO_STATE_WORDS = Object.freeze({
   open: () => "open, for a person to do and report",
-  answered: (outcome, photo) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}${photo ? ", with a photo" : ""}; the new run of its flow is queued`,
-  claimed: (outcome, photo) => `reported ${outcome === "cannot" ? "as something that cannot be done" : "done"}${photo ? ", with a photo" : ""}, and its flow continued with the report`,
+  answered: (outcome, photo) => `${todoCame(outcome)}${photo ? ", with a photo" : ""}; the new run of its flow is queued`,
+  claimed: (outcome, photo) => `${todoCame(outcome)}${photo ? ", with a photo" : ""}, and its flow continued with ${outcome === "way" ? "that" : "the report"}`,
   expired: () => `expired: nobody reported it within ${QUESTION_EXPIRY_DAYS} days`,
 });
 

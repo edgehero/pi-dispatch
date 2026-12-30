@@ -138,7 +138,7 @@ test("an old link to a part of the run page lands on the part that says it now, 
   assert.equal(await land("p-run", ended()), "p-wr-props");
   const drawn = new Set(Object.keys(await livePanels(LIVE_WORLDS.working())));
   // The old parts of other pages, which name more than one place too.
-  const others = /^p-(?:w?zt|wo|wrs2|wah|wa1|wmg|wae|wlg|wsu|wfl|wt)-/;
+  const others = /^p-(?:w?zt|wo|wrs2|wah|wa1|wmg|wae|wlg|wsu|wfl|wt|wri)-/;
   for (const [from, to] of Object.entries(OLD_PANEL_ANCHORS)) if (Array.isArray(to) && !others.test(from)) for (const id of to) assert.ok(drawn.has(id), `${from}: ${id} is a panel of the run page`);
 });
 

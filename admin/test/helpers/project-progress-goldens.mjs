@@ -3,8 +3,7 @@
  * what the console's own service makes of facts as a worker keeps them (`progress-world.mjs`); whether main is tested is its own state too.
  */
 import { partsDraftAsk, partsDraftDigest } from "@edgehero/pi-dispatch/parts-draft";
-import { mainCheckOver } from "./main-check-goldens.mjs";
-import { makeStates } from "./main-check-states.mjs";
+import { mainCheckOver, makeStates } from "./main-check-states.mjs";
 import { drawProjectPage, PAGES_NOW, projectDeps, PROJECTS } from "./project-page-goldens.mjs";
 import { PROGRESS_OF, progressWorld } from "./progress-world.mjs";
 import { TASKS_NOW, tasksSnapshot } from "./task-goldens.mjs";

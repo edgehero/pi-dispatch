@@ -60,6 +60,8 @@ export const OWN_SHAPES = Object.freeze([
 	"Refused: this trigger sets `run.{}`, but the job reached the worker without it, so it would have run as though the trigger did not set it. (...) still reading an older copy of the triggers file and in need of a restart. Not run.",
 	"Refused: this trigger declares {} wait condition{}, but the job reached the worker without them, which means it would have run immediately. (...) still running against an older copy of the triggers file and needs restarting. Not run.",
 	"Refused: this trigger asks to run on the \"{}\" backend, which this deployment does not bless. Not run.",
+	"Refused: this trigger's jobs run with {} this worker does not have. Nothing was spent, and no other agent took its place. Not run.",
+	"Refused: this job needs an agent that can {}. \"{}\" can't, or was never tried for it. Nothing was spent, and no other agent took its place. Not run.",
 	"Refused: this trigger's jobs run only on a machine that holds {}, and the machine that took this one does not. Not run.",
 	"Refused: this job runs against a folder on this machine, and its venue \"{}\" copies a job's files instead of editing a folder in place. Run it on a venue that mounts folders (local or podman). Not run.",
 	"Refused: this deployment's PI_BACKEND_FLOOR requires a guarantee this host is not observed to provide right now ({}). Not run.",
@@ -138,6 +140,8 @@ const PATTERNS = Object.freeze([
 	/^This pull request no longer merges into the default branch at [0-9a-f]{1,12}\. pi-dispatch (?:sends it back to its job once (?:the open question on this work is answered|the To do on this work is reported)\.|sends it back to the job that made the change \((?:(?:round|try) \d+ of \d+|once more, as a person asked)\)\.|does not send it back to its job(?: again)?: it needs a person\.)$/,
 	// What came of a To do (question-todo.mjs `todoTrailComment`): a console token's name and fixed words, and nothing the person wrote.
 	/^Reported (?:done by [a-z0-9][a-z0-9._-]{0,31}|by [a-z0-9][a-z0-9._-]{0,31} as something that cannot be done), from the operator console\. What they reported with it goes to pi and is not shown here\.$/,
+	// And one a person sent another way (issue #1745, the same function), which names neither the way nor a site.
+	/^[a-z0-9][a-z0-9._-]{0,31} chose another way for this To do, from the operator console: pi goes on without a person's work\. What they said with it goes to pi and is not shown here\.$/,
 	// A request a job that just ended took (duplicate-notice.mjs).
 	/^pi-dispatch did not start a job for this request\. Job `[^`]{1,200}` took the same request on this item less than 10 minutes ago and has already ended, and requests for one flow on one item are joined for 10 minutes from the first\. Ask again (?:after \d\d:\d\d UTC|later), or re-run job `[^`]{1,200}` from the console\.$/,
 ]);

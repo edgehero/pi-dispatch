@@ -565,9 +565,9 @@ ISSUES = [
     (1267, "The four setup cards' own pages", "WorkFirstHome: setup becomes three steps on Home"),
     (1268, "Workflow dispatchers' child jobs and proposals", "WorkWatchCalm (What it may start, What it started, pi suggests, Wakes only for), WorkAutomationEditCalm (its list), WorkHomeCalm (pi suggests)"),
     (1271, "Runs: a Kept pages tab", "WorkKeptPagesCalm"),
-    (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItem (Its parent and parts: what each forge gives)"),
+    (1274, "Roadmap item reads: measure each forge", "WorkRoadmapItemCalm (Its parent and parts: what each forge gives)"),
     (1293, "Manage everything in the browser", "WorkSettingsCalm, WorkDefaultsCalm (switches, not variables), WorkFleetCalm (Upgrade)"),
-    (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItem (Its parent and parts)"),
+    (1301, "Roadmap: a GitLab task's parent", "WorkRoadmapItemCalm (Its parent and parts)"),
     (1308, "Run outcomes: pull request, checks, merge, after", "WorkOutcomesCalm, WorkRunCalm (Outcome), WorkRunsCalm, WorkSpendCalm, WorkProjectCalm"),
     (1309, "Work items: a board of work in flight, follow-ups", "WorkTasksCalm, WorkHomeCalm, WorkTaskCalm, WorkShell (lanes), WorkAutomationCalm and WorkAutomationEditCalm (Follow-ups)"),
     (1310, "Delivery chain: a goal into issues, a review, the chain", "WorkGoalTasksCalm, WorkRoadmapCalm (from a plan), WorkRunCalm and WorkTasksCalm (what a second agent found), WorkAutomationCalm and WorkAutomationEditCalm (The chain)"),
@@ -588,8 +588,8 @@ ISSUES = [
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomationCalm (What applies to its jobs), WorkEventCheckCalm (Every check), WorkAutomationsCalm (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettingsCalm (When it tells you)"),
     (1327, "Delivered work, the loop", "WorkOutcomesCalm (What it learned), WorkSpendCalm, WorkProjectCalm"),
-    (1328, "Project views: board, table, timeline, matrix", "WorkViews, WorkProjectCalm (Views, its tabs)"),
-    (1329, "A custom view an agent draws, sealed", "WorkViews (its frame, adopting one), WorkProjectCalm (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
+    (1328, "Project views: board, table, timeline, matrix", "WorkViewsCalm, WorkProjectCalm (Views, its tabs)"),
+    (1329, "A custom view an agent draws, sealed", "WorkViewsCalm (its frame, adopting one), WorkProjectCalm (the view it opens with), WorkProjectSettingsCalm (Custom views)"),
     (1336, "Start now for a dated or held job", "WorkTasksCalm (Tidy the site folder), WorkFleetCalm"),
     (1337, "Clear a model's cooldown", "WorkModels (Cooling down)"),
     (1338, "size-never-fits: the size and the limit", "WorkFleetCalm (In line)"),
@@ -603,7 +603,7 @@ ISSUES = [
     (1360, "Build 5: System &gt; Runs, a live attempt, kept pages and sandboxes", "WorkSystemCalm, WorkRunsCalm, WorkRunCalm, WorkRunLiveCalm, WorkRunLiveCalm, WorkKeptPagesCalm, WorkKeptPageCalm, WorkSandboxesCalm"),
     (1361, "Build 6: System &gt; Fleet and Spend", "WorkFleetCalm, WorkJobsCalm, WorkVenuesCalm, WorkHostCalm, WorkHostSettingsCalm, WorkHostAdd, WorkHostRetireCalm, WorkUpgradeCalm, WorkSpendCalm, WorkSpendSplitCalm, WorkModels, WorkModelsEditCalm"),
     (1362, "Build 7: Settings, sign-in and error pages", "WorkSettingsCalm, WorkDefaultsCalm, WorkConnectionsCalm, WorkSecretsCalm, WorkAccessCalm, WorkUpdatesCalm, WorkSignIn"),
-    (1363, "Build 8: Projects, roadmaps and lists", "WorkProjectsCalm, WorkProjectCalm, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline, WorkLists"),
+    (1363, "Build 8: Projects, roadmaps and lists", "WorkProjectsCalm, WorkProjectCalm, WorkProjectSettingsCalm, WorkRoadmapCalm, WorkRoadmapItemCalm, WorkRoadmapRunCalm, WorkTimelineCalm, WorkListsCalm"),
     (1364, "Build 9: the Assistant", "WorkAssistant, WorkAssistantCalm, WorkAssistantChanges"),
     (1365, "Build 10: the first run", "WorkFirstHome, WorkSetupSteps"),
     (1366, "Build 11: remove the old layout", "the old cards, their tools, tests and code"),
@@ -739,7 +739,7 @@ README2 = {
 """,
 "WorkProject": f"""One project's Overview: the goal and its path, the board in short, what was delivered, what waits for you, health, what the project knows, its council, its views, its runs and its settings in short.
 
-**Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViews). The Knowledge tab and New view's form come with their own pages (WorkKnowledgeCalm, WorkViews).
+**Built by #1363, part of #1352.** What last week was for is one sentence (#1572), and opens the week on Runs > Outcomes. A view an agent drew came with #1329 (WorkViewsCalm). The Knowledge tab and New view's form come with their own pages (WorkKnowledgeCalm, WorkViewsCalm).
 
 **How a person uses it.**
 - **Tabs**: Overview, Progress (WorkProgressCalm), Board, Roadmap, Timeline, each view the project adopted (Exports migration), Runs, Skills (WorkSkillsCalm), Settings. A view's tab draws that one view.
@@ -758,7 +758,7 @@ README2 = {
 - **A viewer** reads references, lanes, counts and closed words: no title, no goal's name, no note, no form.
 - Each part says for itself when it could not be read. A part with nothing in it is one line and the one button that starts it.
 
-**Panels.** `p-wp-goal`, `p-wp-progress`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`. A view's own tab is the project's Views page (WorkViews).
+**Panels.** `p-wp-goal`, `p-wp-progress`, `p-wp-board`, `p-wp-chains`, `p-wp-delivered`, `p-wp-views`, `p-wp-you`, `p-wp-health`, `p-wp-knowledge`, `p-wp-council`, `p-wp-runs`, `p-wp-spend`, `p-wp-settings`. A view's own tab is the project's Views page (WorkViewsCalm).
 
 **The server provides.** The roadmap's goal and path (#1254), work records (#1309), outcomes (#1308), health targets (#1316), standing answers and proposals (#1317), the council (#1242), project views (#1328), the skills of its places (#1355), the budget's split (#1318).
 

@@ -240,7 +240,8 @@ whole, and pi reads why.
 | **Council votes and reasons** | yes | the outcome and counts | the outcome and counts | one fixed line when it settles |
 | **In short** | yes | no | no | pi posts it itself, as today |
 | **A To do's steps, day and cost** | yes | how many steps are done, and its day | how many steps are done, and its day | no |
-| **A report of a To do** | yes | done, or that it cannot be done | done, or that it cannot be done | who reported it and which of the two |
+| **A report of a To do** | yes | done, that it cannot be done, or that another way was chosen | the same | who reported it and which of the three |
+| **What pi tried, and the sites that were closed to it** | yes | no | no | no |
 | **The change and what it can reach** | yes | that one waits, and for how long | that one waits, and for how long | the commit, once a person approved it |
 
 ### How an answer travels
@@ -394,7 +395,8 @@ place. pi-dispatch does not check whether the line is true: it is there so that 
 |---|---|
 | A choice, and an answer in words | A question back: a reply in words that ends in a question mark, or **This is a question for pi** in a set |
 | An approve or a decline on an issue | An approve or a decline on a pull request. It is about the change as it stood, and the next push may bring something new |
-| Each question of a set, when it is answered in the console or the terminal | A [To do](#a-to-do) and its report |
+| Each question of a set, when it is answered in the console or the terminal | A [To do](#a-to-do) that is reported as done |
+| A To do you [don't agree with](#when-you-dont-agree), or can't do. It counts for To dos alone | A rule of the project: it is read, and refuses nothing |
 | A comment that answers a set, as one answer to all its questions | An [approval](approval-gates.md) of a gate, which is for one action of one run |
 
 **To let pi ask again**, press that on [the task's page](console.md#what-is-settled-on-a-task). An answer is kept for 35 days after
@@ -465,7 +467,8 @@ A job that the [egress proxy](egress.md) refused a host it cannot go on without 
 - **A host with a part that may be a secret is left out.** The request says how many, never which.
 - **The answer names no host**, since it is quoted on the issue. Only an operator reads the names.
 - **A sandbox that waits** gets the hosts by the same 30 second reload as any running job.
-- **An always-on automation cannot ask**, and neither can an approval or a task on a folder, which has no automation whose list it could be.
+- **A To do can name one too**, and there you can say for whom it opens ([when you don't agree](#when-you-dont-agree)). That is also how one opens for an
+  always-on automation: it cannot ask in a question, and neither can an approval or a task on a folder, which has no automation whose list it could be.
 
 It needs a job image, a worker and a console of 5.9.0 or later ([upgrading](upgrading.md#590)).
 
@@ -483,9 +486,11 @@ question says what is needed, and that is all a To do must have. The rest goes i
 | `report` | What pi wants back once it is done | any of `reference`, `date`, `photo` and `note`, each `true`. For `reference`, `date` and `photo` it may be the name of the thing instead, such as `the order number`, at most 40 |
 | `for` | The one person it is for | one line, at most 60; left out when anyone on the project can do it |
 | `effects` | What pi does next | `done`, once it is reported done, and `cannot`, once it is reported as something that cannot be done, each one line, at most 140 |
+| `tried` | What the agent did itself before it asked, and how that ended ([below](#what-pi-tried-first)) | 1 to 3, each with `did` and `ended`, one line of at most 140 |
 
 Where to buy or book goes in the request's `links`, and the request fields above go with a To do as with any question. A
-call that breaks a bound is refused whole, with one sentence per broken bound.
+call that breaks a bound is refused whole, with one sentence per broken bound. A To do takes `egressHosts` too, the sites that were
+closed to it, and `changed` where a person said no to the same thing before.
 
 ### A step holds the thing itself
 
@@ -537,6 +542,57 @@ repository, a button opens that file. **Ask pi for the steps** has pi write what
 
 It needs a worker and a [job image](job-image.md) of this release (`stepsDraft`).
 
+### What pi tried first
+
+The tool tells the agent an order (issue #1745): do it yourself, then ask for a site or a right, and only then for a person's work. So a To do
+says above its steps what pi tried, at most 3 lines.
+
+- **What pi-dispatch counted stands there too**, also where the agent leaves it out: the sites the [egress proxy](egress.md) refused to this
+  task's runs in the last 7 days, how often and in how many runs. "It could not open parcels.example" is never the agent's word alone.
+- **It is noted when pi asks.** A site that somebody opened since says so: it is open now, and on which list.
+- **Rights are not counted.** Where a rule keeps pi from reading a secret or deleting something, you read of it only where pi says so.
+
+### When you don't agree
+
+Often a To do is no work for a person at all: pi can look it up, or there is another way. **I don't agree** says so. It asks what pi should do, and
+each answer ends the To do and starts one run, which reads it:
+
+| You pick | What pi is told |
+|---|---|
+| **Look it up itself** | Look on the sites you tick, which open for it. Where they do not have it, say what it read there before it asks again |
+| **Do it itself** | Do it with what it has. If it lacks something, ask for that, and not for your work |
+| **Do it another way** | Your words, which this one needs |
+| **Leave it out** | Go on without it, and say so where it reports its work |
+| **I can't do it** | What Can't do this said before: plan again from what stops you |
+
+**The site comes first.** Where a site was closed to pi, the first answer of the To do is **Let pi read** that site, with **no work for you**. It and Look it up
+itself open the same preview: where pi has the site from, for whom it opens (the automation that works on this, its project or everyone, as you pick), that what
+those jobs hold can then be sent there, what the run may cost, and that the To do ends. **Allow it, and let pi go on** opens the site and sends the answer. One
+to four sites go in one press, and you can type one pi did not name.
+
+- **Nothing opens by itself**, and no other answer opens a site: no comment, [council](council.md), [answer rule](answer-rules.md), tool or agent's token. The Assistant can write one of the
+  other answers on a card, and never a site.
+- **A site a stranger may have named is never first.** Anybody can write a name in an issue and so have pi try it. A site stands first only where its name is in a file of the default branch, in the
+  comment that started the run, in what you sent with an answer to an earlier To do, or in an issue opened by a person who may write to the repository. Any other stands under I don't agree alone, with who wrote it, or that it is not known. Where pi works with your own account, your issues and pi's look the same, and pi may copy a name from anybody: a site that only
+  your issue names then stands under I don't agree. A comment of yours counts, and with an account of its own for pi your issues do too. Words you quote from somebody, or that GitHub copied from a discussion, count as theirs. A name such as `.example.com` opens every site
+  under it, so a file has to name it with its dot.
+- **A blocked site has no button.** The page says which list blocks it.
+- **Where the answer is refused after the site was opened**, the site goes off the list again, as with [Allow and answer](#hosts-it-asks-to-reach), and the message says what stands.
+- **It stays open** after the run, until a person takes it off on [Network](console.md#network). Until the run starts, the task has **Close the site again** beside Withdraw. Withdraw takes the answer back and not the site: the To do that asks again says it is open now, and **What was closed to pi** under it has Close the site again.
+- **The comment on the issue** says that you chose another way, and not which one, and names no site.
+
+**The same To do does not come back.** An answer other than Done is kept with what is [settled](#what-is-settled) on the task: the tool gives pi the call back unless it says in `changed`
+what is different now. That counts for To dos alone, so pi can still ask you a question about it.
+
+**Do this every time** keeps your answer as a rule of the project, in words you can change first. It is never ticked for you. Every later run of the project reads it. It stands on the
+project's [Knowledge page](knowledge.md) and under [Answers](console.md#what-is-settled-for-a-project) in its Settings, where you change it or take it back. Taking the answer back leaves the rule.
+
+**For an [always-on automation](residents.md#its-questions)** the site opens for the automation that works on the issue, and the preview names that one. Nothing stops such an automation from asking for the same again.
+
+**On a task on a folder** there is no automation whose list a site could go on, so no site can be opened from there. The other answers work.
+
+It needs a worker of this release, which writes `PI_REQUEST_TRIED`, and a job image and a console of this release. With an older image the pages still have every answer and what pi-dispatch counted.
+
 ### What pi never asks, and what a reply does
 
 **pi never buys or books anything, and never asks how to pay.** The tool says so to the model, and there is no field for a
@@ -559,6 +615,7 @@ with the address of its issue or pull request, or the id of the run that asked, 
 | says it is ordered, until a day, or asks to be reminded on a day | The To do is held: see below |
 | reports it done | With the reference, the date, [a photo](#a-photo-in-the-report) and a note, as far as they have them. A new run goes on with the report |
 | reports that it cannot be done | With why. A new run goes on with their words and plans again |
+| says it is no work for a person | pi looks it up, does it itself, does it another way or leaves it out: [when you don't agree](#when-you-dont-agree). A new run goes on with that |
 
 What a person writes may hold nothing they cannot see, such as a zero width space: it is refused with the name of the field.
 

@@ -10,7 +10,7 @@
 import { pullOf, standing } from "./goal-read.mjs";
 import { GOAL_DONE_KEPT_MS } from "./goal-store.mjs";
 import { goalChanges, keptNext, slackMark, withEffects } from "./goal-story.mjs";
-import { partKey } from "./goal-state.mjs";
+import { brokeSince } from "./goal-state.mjs";
 import { isEnded, linksProblem, planGoalId, storedGoalOf } from "./goals.mjs";
 import { LOCAL_ITEM_RE } from "./local-item.mjs";
 
@@ -18,8 +18,11 @@ const lower = (v) => String(v).toLowerCase();
 const dayText = (at) => new Date(at).toISOString().slice(0, 10);
 const without = (map, keys) => { const next = new Map(map); for (const key of keys) next.delete(key); return next; };
 
-/** How a goal counts for the ones it helps: its slack, and how many of its subgoals are reached. */
-const marksOf = (now, slackOf = (row) => slackMark(row.slack)) => new Map([...now].map(([id, row]) => [id, { slack: slackOf(row), reached: row.subgoals.filter((s) => now.get(s)?.state === "reached").length, of: row.subgoals.length }]));
+/** How a goal counts for the ones it helps: its slack, and how many of its subgoals are completed and proven. `steps(id)` a goal's own. */
+const marksOf = (now, steps = (id) => now.get(id)?.steps ?? null, slackOf = (id) => slackMark(now.get(id).slack)) => new Map([...now].map(([id, row]) => {
+	const under = row.subgoals.map(steps);
+	return [id, { slack: slackOf(id), completed: under.filter((s) => s !== null).length, proven: under.filter((s) => s !== null && s.proven !== null).length, of: under.length }];
+}));
 
 /** The tasks a plan made. */
 const madeBy = (p) => p.tasks.filter((t) => typeof t.ref === "string");
@@ -40,8 +43,8 @@ function adopted(read) {
 	return { goals, set };
 }
 
-/** Goals a person said are reached, of which a part broke after that: the word is over, or the part's repair would bring it back. (With subgoals it says nothing, and stands again without them.) */
-const overtaken = (read) => [...read.goals.values()].filter((g) => g.reached !== undefined && !isEnded(g) && g.parts.some((p) => { const at = read.parts.get(partKey(p.project, p.part)); return at?.state === "broke" && at.since > g.reached.at; }))
+/** Goals a person said are completed (`reached`, goals.mjs), of which a part broke after that: the word is over, or the part's repair would bring it back. (With subgoals it says nothing, and stands again without them.) */
+const overtaken = (read) => [...read.goals.values()].filter((g) => g.reached !== undefined && !isEnded(g) && brokeSince(g, g.reached.at, read.parts, read.kept.get(g.id)))
 	.map((g) => { const { reached, ...rest } = storedGoalOf(g); return rest; });
 
 /** What was said of tasks that are known to be closed, `GOAL_DONE_KEPT_MS` ago: gone, so the list has an end. What a plan that is still there says of its own stays. */
@@ -139,11 +142,12 @@ export function turnOf(read) {
 		const next = keptNext(row, was, { at: read.at, parts: read.parts, goal, asked, tasks: after.tasks, under: row.subgoals.map((s) => after.goals.get(s)) });
 		kept.set(id, carried(next, was, { done, set, index: after.index }));
 		if (was !== null) events.push(...goalChanges({ goal, was, row, at: read.at, parts: read.parts, done: fresh.get(id) ?? [], asked, under: row.subgoals.map((s) => after.goals.get(s)) }));
-		else if (goal.made && own.goals.some((g) => g.id === id)) events.push({ at: goal.made.at, goal: id, k: "made", by: goal.made.by, role: "person" });
+		else if (goal.made && own.goals.some((g) => g.id === id)) events.push({ at: goal.made.at, goal: id, k: "made", by: goal.made.by, role: "person" }, ...(row.steps === null ? [] : [{ at: Math.min(row.steps.completed.at, read.at), goal: id, k: "completed", ...(row.steps.completed.on !== undefined && { on: row.steps.completed.on }) }]));
 	}
 	const now = marksOf(after.goals);
-	const reachedThen = (id) => (after.goals.get(id)?.subgoals ?? []).filter((s) => read.kept.get(s)?.state === "reached").length;
-	const was = new Map([...read.kept].filter(([id]) => after.goals.has(id)).map(([id, k]) => [id, { slack: k.slack, reached: reachedThen(id), of: after.goals.get(id).subgoals.length }]));
+	// What an earlier release kept has no steps: its count of then is the one of now, where it was reached then.
+	const then = (id) => { const k = read.kept.get(id); return k === undefined ? null : k.steps !== undefined ? k.steps : k.reachedAt !== undefined ? after.goals.get(id)?.steps ?? null : null; };
+	const was = new Map([...marksOf(after.goals, then, (id) => read.kept.get(id)?.slack ?? null)].filter(([id]) => read.kept.has(id)));
 	withEffects(events, { goals, was, now });
 	events.sort((a, b) => a.at - b.at);
 	return {
@@ -209,14 +213,18 @@ export function changeOf(read, { goals: given = [], gone = [], set: words = new 
 		const old = looked.get(id) ?? null;
 		if (isEnded(goal)) continue;
 		kept.set(id, carried(keptNext(row, old, { at: who.at, parts: was.parts, goal, asked, tasks: after.tasks, under: row.subgoals.map((s) => after.goals.get(s)) }), old, { done, set: said, index: after.index }));
-		if (old === null) continue;
+		if (old === null) {
+			// Made of what works already: its story says that it is completed too, on the day its page says.
+			if (!was.goals.has(id) && row.steps !== null) events.push({ at: Math.max(row.steps.completed.at, goal.made?.at ?? 0), goal: id, k: "completed", ...(row.steps.completed.on !== undefined && { on: row.steps.completed.on }) });
+			continue;
+		}
 		const own = events.find((e) => e.goal === id);
-		const lines = goalChanges({ goal, was: { ...old, parts: {} }, row, at: who.at, parts: was.parts, asked, under: row.subgoals.map((s) => after.goals.get(s)) }).filter((e) => ["reached", "back", "late", "intime", "slack", "waits"].includes(e.k));
+		const lines = goalChanges({ goal, was: { ...old, parts: {} }, row, at: who.at, parts: was.parts, asked, under: row.subgoals.map((s) => after.goals.get(s)) }).filter((e) => ["completed", "proven", "back", "late", "intime", "slack", "waits"].includes(e.k));
 		for (const e of lines) {
 			// That its new task has a question is nobody's doing who gave it the task.
 			if (e.k === "waits") { events.push(e); continue; }
-			// The change's own line says what it did to the slack. That it reached the goal, or took that back, is one of its own.
-			if (own !== undefined && !["reached", "back"].includes(e.k)) { own.slack = e.slack; continue; }
+			// The change's own line says what it did to the slack. That it completed the goal, or took that back, is one of its own.
+			if (own !== undefined && !["completed", "proven", "back"].includes(e.k)) { own.slack = e.slack; continue; }
 			const tasks = [...set].filter(([ref, s]) => s?.goal === id || was.set.get(ref)?.goal === id || before(turn, ref) === id).map(([ref]) => ref);
 			const whose = tasks.length > 0 || goal.reached?.at !== was.goals.get(id)?.reached?.at ? { by: who.by, role: who.role } : {};
 			events.push({ ...e, ...whose, ...(tasks.length === 1 && { ref: tasks[0] }) });

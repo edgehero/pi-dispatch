@@ -75,7 +75,7 @@ const organise = {
       `Model: ${model}`,
       ...(words === null ? [] : [`Your words: ${words.replaceAll("\n", " ")}`]),
       `It reads your goals and the titles of the open tasks, and nothing else: ${plural(at.count, "goal")}, and ${plural(at.free, "task")} without one`,
-      "It does alone what Goals lets it, and asks you for the rest. It never says that a goal is reached and never ends one",
+      "It does alone what Goals lets it, and asks you for the rest. It never says that a goal is completed or proven, and never ends one",
       ...(at.open === null ? [] : [words === null ? "What you did not answer yet stays in what it proposes next" : "What it proposes next takes the place of what you did not answer yet"]),
       ...(typeof same?.id === "string" ? ["It was asked exactly this before, and nothing changed since. This is another look, and it costs again"] : []),
       `It stops at ${usd(fields.capMicros)} at most, held before it starts, and counts in the deployment's day`,
@@ -255,7 +255,7 @@ const may = {
       ? next
         ? ["pi looks at the goals by itself once a day where one changed, and after a new task without a goal", terms.capMicros > 0 ? `A look costs ${usd(terms.capMicros)} at most, and it begins ${GOALS_LOOKS_DAY} a day at most: ${usd(terms.capMicros * GOALS_LOOKS_DAY)} a day` : "Looks are turned off for this console by PI_GOALS_LOOK_COST_USD, so none is made until that is another"]
         : ["pi looks only when you ask it to. Organise with pi still works"]
-      : next ? ["pi does it without asking you, where it looks at the goals. What it did stands on Goals for a day, with an Undo", "It starts nothing, and it never says that a goal is reached or ends one"] : ["pi proposes it from now on, and you confirm it"];
+      : next ? ["pi does it without asking you, where it looks at the goals. What it did stands on Goals for a day, with an Undo", "It starts nothing, and it never says that a goal is completed or proven, or ends one"] : ["pi proposes it from now on, and you confirm it"];
     return { target: what, payload: { what, on: next }, summary: [`${MAY_WORDS[what]}: ${next ? "on" : "off"}`, ...lines], ...(!next && { extra: { atOnce: true } }) };
   },
   async apply(entry, ctx) {

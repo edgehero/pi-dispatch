@@ -65,7 +65,8 @@ test("a due To do is drawn truthfully on its task, in Needs you and on the board
     // What pi wants back by the name pi gave it, on the box that takes it, and what pi does after each report, in pi's words.
     assert.match(page, /ticked by (?:<[^>]+>)*ada-token/);
     assert.match(page, /<label for="[^"]+-done-reference">EVIL&lt;img src=x onerror=1&gt;@all order number<\/label>/);
-    for (const [way, said] of [["Done", "EVIL&lt;img src=x onerror=1&gt;@all checks the log"], ["Can&#39;t do this", "EVIL&lt;img src=x onerror=1&gt;@all orders a new one"]]) assert.match(page, new RegExp(`<b>${way}</b>(?:<[^>]+>)*${said}`), way);
+    const no = await drawTask(OPS16, { snapshot: s, fleet: fleetWith(r), query: "do=no" });
+    for (const [way, said] of [["Done", "EVIL&lt;img src=x onerror=1&gt;@all checks the log"], ["I can&#39;t do it", "EVIL&lt;img src=x onerror=1&gt;@all orders a new one"]]) assert.match(way === "Done" ? page : no, new RegExp(`<b>${way}</b>(?:<[^>]+>)*${said}`), way);
     const list = await drawNeeds({ snapshot: s, fleet: fleetWith(r)(s) });
     const board = await drawTasks({ snapshot: s, fleet: fleetWith(r)(s) });
     for (const [where, html] of Object.entries({ page, list, board })) {
@@ -476,7 +477,7 @@ test("report, tick, hold and release: planned from the record the person saw, re
     assert.match((await planTodoReport({ ...at, now, generation: 2, by: "ops", outcome: "done" })).refusal, /asked for this again/);
     assert.match((await planTodoReport({ ...at, now, by: "ops", outcome: "done", reference: "AB\u202e-1" })).refusal, /^the reference holds /);
     const { plan } = await planTodoReport({ ...at, now, by: "ops", outcome: "done", reference: "AB-1234", note: "Two boxes." });
-    assert.deepEqual([plan.kind, plan.leftOut, plan.steps, plan.ticked, plan.reserve.dollarsMicros, plan.said], ["question-answer", ["a date"], 2, 1, 1_000_000, { decision: null, label: "Done", words: null }]);
+    assert.deepEqual([plan.kind, plan.leftOut, plan.steps, plan.ticked, plan.reserve.dollarsMicros, plan.said], ["question-answer", ["a date"], 2, 1, 1_000_000, { decision: null, label: "Done", outcome: "done", words: null }]);
     assert.deepEqual([plan.job.questionAnswer, plan.job.todoReport, plan.job.console], [{ id, generation: 1 }, { outcome: "done", reference: "AB-1234", note: "Two boxes." }, { by: "ops" }]);
     // Issue #1606: a report goes on with the payer of the run that asked: the credit its plan includes, and nothing in the dollar windows.
     const asked = (await store.read(id)).record.askedRunId;

@@ -122,7 +122,8 @@ import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPEN
 import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-automation";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
 import { readLocalEventStatus } from "@edgehero/pi-dispatch/local-event-store";
-import { everyoneListsOf, listsOf, makeRefusedRead, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
+import { closedSitesNow, sitesStillOpen } from "./egress-answer.mjs";
+import { everyoneListsOf, listsOf, makeRefusedRead, openedOn, refusedCountsOf, refusedFloorOf, refusedFor } from "./egress-view.mjs";
 import { readRunRefusals } from "@edgehero/pi-dispatch/egress-refusals";
 import { automationName, automationNameProblem } from "@edgehero/pi-dispatch/automation-name";
 import { readPollerStatus } from "@edgehero/pi-dispatch/poller-status";
@@ -7505,6 +7506,11 @@ export function createFleetReader(
       const said = machines === null ? null : machines.map((h) => ({ name: typeof h?.name === "string" ? h.name : null, lists: Array.isArray(h?.egressLists) ? h.egressLists.map(({ runtime, word }) => ({ runtime, word })) : null }));
       return { ...out, floor: refusedFloorOf(got), machines: said, ...(role === "operator" ? { lists: listsOf({ everyone, projects, entries }) } : {}) };
     },
+    // Issue #1745: which list a site stands on that was opened in place of a To do, for its Close the site again. Files alone, an operator's.
+    siteOpenedOn(hosts, project = null) {
+      const { projects, entries, everyone } = egressFiles();
+      return openedOn(listsOf({ everyone, projects, entries }), hosts, project);
+    },
     // Issue #1416: what one run was refused, the hosts for an operator and how many for everyone else; null where it was not read.
     async runRefusals(jobId, role) {
       const got = await refusedRead();
@@ -7563,6 +7569,8 @@ export function createFleetReader(
         return got.error !== undefined ? { unread: true } : got;
       },
       keepForProject: (id, entries, item, replaces, run) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, entries, { source: "answer", item, run, replaces })),
+      // Issue #1745: what a person wrote for every run of the project beside a no to a To do, by a door of its own.
+      keepRule: (id, entry, item, replaces, instead) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, [entry], { source: "rule", item, replaces, instead })),
       // Issue #1573: a goal's decision, by its own door, so that nothing sent with an answer of a run can call itself one.
       keepGoalAnswer: (id, entry, replaces) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).keepForProject(id, [entry], { source: "goal", replaces })),
       dropForProject: (id, ids) => trackedWrite(redis, (client) => makeWorkStore({ redis: client }).dropForProject(id, ids)),
@@ -8828,7 +8836,9 @@ export function createFleetReader(
       const t = nowFn();
       const kept = (id) => { const hit = requestTextsKept.get(id); return hit && t - hit.at < REQUEST_TEXTS_KEEP_MS ? hit : null; };
       const texts = {};
-      for (const id of [...q, ...a]) { const hit = kept(id); if (hit && hit.value !== null) texts[id] = hit.value; }
+      // Issue #1745: the To dos whose task was closed out of a site, whose lists are read at each ask: a site a person opened a moment ago is not said to be closed.
+      const shutOf = new Map();
+      for (const id of [...q, ...a]) { const hit = kept(id); if (hit && hit.value !== null) texts[id] = hit.value; if (hit?.shut) shutOf.set(id, hit.shut); }
       const wantQ = q.filter((id) => !kept(id));
       const wantA = a.filter((id) => !kept(id));
       // Each store is read on its own, so one that fails leaves the other's words in place: `partial` names what was not
@@ -8847,8 +8857,10 @@ export function createFleetReader(
             const returned = record && record.newer !== true ? questionReturnedOf(record) : null;
             const value = record && record.newer !== true ? { ...(typeof record.text === "string" ? { text: record.text } : {}), ...(request ? { request } : {}), ...(questionTodoOf(record) !== null ? { todo: questionTodoOf(record) } : {}), ...(returned !== null ? { returned } : {}) } : null;
             // One begun before a person's write is handed on and never kept (`forgetQuestions`).
-            if (epoch === questionsEpoch) requestTextsKept.set(id, { at: t, value });
+            const shut = value?.todo?.closedSites !== undefined ? record : null;
+            if (epoch === questionsEpoch) requestTextsKept.set(id, { at: t, value, shut });
             if (value !== null) texts[id] = value;
+            if (shut !== null) shutOf.set(id, shut);
           }
         } catch {
           partial.push("questions");
@@ -8869,6 +8881,10 @@ export function createFleetReader(
         } catch {
           partial.push("approvals");
         }
+      }
+      if (shutOf.size > 0) {
+        const files = egressFiles();
+        for (const [id, record] of shutOf) texts[id] = { ...texts[id], todo: { ...texts[id].todo, closedSites: closedSitesNow(record, { ...files, triggersPath: paths.triggersPath, fs }) } };
       }
       // The keep is bounded: entries past their time go as new ones come.
       for (const [id, hit] of requestTextsKept) if (t - hit.at >= REQUEST_TEXTS_KEEP_MS) requestTextsKept.delete(id);
@@ -8985,6 +9001,12 @@ export function createFleetReader(
       for (const [key, kept] of questionPending) if (at >= kept.until) questionPending.delete(key);
       if (epoch === questionsEpoch) questionPending.set(id, { at, got, until: questionsKeepUntil(at, Boolean(got.unreachable)) });
       return got;
+    },
+    /** `sitesStillOpen` of the To do `id`; all of them where it can't be read. */
+    async sitesStillOpen(id, hosts) {
+      if (typeof id !== "string") return hosts;
+      const read = await withTimeout(makeQuestionStore({ redis }).read(id), FLEET_READ_TIMEOUT_MS, null).catch(() => null);
+      return read?.ok !== true || !read.record || read.newer ? hosts : sitesStillOpen(read.record, hosts, { ...egressFiles(), triggersPath: paths.triggersPath, fs });
     },
     async answerBackCheck(jobId, queue = null) {
       const hit = answerBackKept.get(jobId);

@@ -7,7 +7,7 @@ import { exposedQuestion, makeQuestionStore, publicQuestion, QUESTION_EXPIRY_MS,
 import { askerRunDigest, continuationFields, decideQuestionPickup, makeCheckQuestionPolicy, makeQuestionRuntime, questionContinuationJobId } from "../src/question-runtime.mjs";
 import { driveRunFields } from "../src/roadmap-drive-start.mjs";
 import { parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
-import { isTodo, normalizeTodoReport, TODO_HOLD_MAX_MS, todoCameBack, todoDayMs, todoDayOf, todoFactsOf, todoHeld, todoHoldProblem, todoPriority, todoRecordHeld, todoReportText, todoTrailComment, todoUnseen } from "../src/question-todo.mjs";
+import { isTodo, normalizeTodoReport, parseTodoInput, TODO_HOLD_MAX_MS, todoCameBack, todoDayMs, todoDayOf, todoFactsOf, todoHeld, todoHoldProblem, todoPriority, todoRecordHeld, todoReportText, todoTrailComment, todoUnseen, todoWayLine } from "../src/question-todo.mjs";
 
 /**
  * Issue #1470: a To do between asked and reported. The record's moves drive the real script against the suite's Valkey, on an
@@ -79,6 +79,64 @@ test("a report is done with what was asked back, or cannot with words, each with
 	for (const bad of [null, {}, { outcome: "ordered" }, { outcome: "cannot" }, { outcome: "cannot", note: "  " }, { outcome: "cannot", note: "x", reference: "A" }, { outcome: "done", reference: "a\nb" }, { outcome: "done", reference: "x".repeat(121) }, { outcome: "done", note: "x".repeat(2001) }, { outcome: "done", date: "19 Dec" }, { outcome: "done", photo: "x" }, { outcome: "done", reference: 5 }]) assert.equal(normalizeTodoReport(bad), null, JSON.stringify(bad)?.slice(0, 60));
 	assert.equal(todoReportText({ outcome: "done", reference: "AB-1234", date: "2026-12-19", note: "Two boxes." }, { steps: STEPS, ticks: [{ step: 1 }, { step: 2 }] }), "Done.\nReference: AB-1234\nDate: 2026-12-19\nNote: Two boxes.\n\nSteps, 2 of 3 ticked:\n1. [x] Buy 2 batteries, 12 V 7 Ah\n2. [x] Swap them with the UPS on\n3. [ ] Say they are in");
 	assert.equal(todoReportText({ outcome: "cannot", note: "Sold out." }), "This cannot be done.\nWhy: Sold out.");
+});
+
+test("issue #1745: four more answers send pi another way, each with its own words and none of a report's parts", () => {
+	for (const outcome of ["lookup", "self", "leave"]) assert.deepEqual(normalizeTodoReport({ outcome }), { outcome });
+	assert.deepEqual(normalizeTodoReport({ outcome: "another", note: "Ask the supplier's own API." }), { outcome: "another", note: "Ask the supplier's own API." });
+	assert.deepEqual(normalizeTodoReport({ outcome: "lookup", hosts: ["parcels.example"], note: "Page 2" }), { outcome: "lookup", hosts: ["parcels.example"], note: "Page 2" });
+	for (const bad of [{ outcome: "another" }, { outcome: "self", reference: "A" }, { outcome: "leave", date: "2026-12-19" }, { outcome: "self", hosts: ["a.example"] }, { outcome: "done", hosts: ["a.example"] }, { outcome: "lookup", hosts: [] }, { outcome: "lookup", hosts: ["A.example"] }, { outcome: "lookup", hosts: ["a.example", "a.example"] }, { outcome: "lookup", hosts: ["a b"] }, { outcome: "lookup", hosts: "a.example" }]) assert.equal(normalizeTodoReport(bad), null, JSON.stringify(bad));
+	const text = (report) => todoReportText(report);
+	assert.match(text({ outcome: "lookup", hosts: ["parcels.example"] }), /^This is no work for a person: look it up yourself\.\nDo not ask a person for the same thing again, unless you say in changed what is different now\.\nOpen to you now: parcels\.example\./);
+	assert.match(text({ outcome: "self" }), /do it yourself, with what you have\.\nIf you lack something, ask for that/);
+	assert.match(text({ outcome: "another", note: "By phone" }), /do it another way\.[^]*\nIn their words: By phone$/);
+	assert.match(text({ outcome: "leave" }), /leave it out and go on without it\.\nSay where you report your work that it was left out\./);
+	assert.deepEqual([{ outcome: "lookup", hosts: ["a.example"] }, { outcome: "self" }, { outcome: "another", note: "x" }, { outcome: "leave" }, { outcome: "cannot", note: "y" }].map(todoWayLine), ["Look it up yourself, on a.example", "Do it yourself, and ask only for what you lack", "Do it another way: x", "Leave it out", "Cannot be done: y"]);
+	for (const outcome of ["lookup", "self", "another", "leave"]) {
+		const said = todoTrailComment("rob", outcome);
+		assert.equal(said, "rob chose another way for this To do, from the operator console: pi goes on without a person's work. What they said with it goes to pi and is not shown here.");
+		assert.ok(!/refus|reject|disagree|declin|\bno\b/i.test(said), "it never says that a person refused");
+	}
+	const todo = { id: "7".repeat(64), generation: 2 };
+	assert.deepEqual(["/lookup", "/self with the test key", "/leave", "/another by phone"].map((line) => parseTodoInput(line, todo).body), [{ outcome: "lookup" }, { outcome: "self", note: "with the test key" }, { outcome: "leave" }, { outcome: "another", note: "by phone" }].map((said) => ({ questionId: todo.id, generation: 2, ...said })));
+	assert.match(parseTodoInput("/another", todo).refusal, /takes how pi is to do it/);
+});
+
+test("issue #1745: what was tried and the sites that were closed stand on the record at version 7, and a no goes to pi and ends the To do", { skip }, async () => {
+	const { store, keys, runtime, queued, repo } = await setup();
+	const sites = [{ host: "parcels.example", count: 7, runs: 2, at: AT, reason: "unlisted", from: { kind: "file", path: "README.md", line: 12 } }];
+	const tried = [{ did: "Read the shop's own API", ended: "It has no carrier" }];
+	const got = await store.publish(ask(repo, { closedSites: sites, request: { todo: { ...TODO, tried }, egressHosts: ["parcels.example"], changed: "The carrier moved" } }));
+	assert.equal(got.role, "opened", JSON.stringify(got));
+	assert.equal(JSON.parse(await redis.get(keys.record(got.record.id))).version, 7);
+	const read = questionTodoOf(got.record);
+	assert.deepEqual([read.tried, read.closedSites, read.egressHosts, read.changed], [tried, sites, ["parcels.example"], "The carrier moved"]);
+	assert.ok(!JSON.stringify(publicQuestion(got.record)).match(/parcels|carrier|README/), "a viewer reads none of it");
+	for (const bad of [[], [{ ...sites[0], from: { kind: "page" } }], "x"]) assert.deepEqual(await store.publish(ask(repo, { key: "bad", closedSites: bad })), { refused: "question-invalid" }, JSON.stringify(bad));
+	assert.deepEqual(await store.publish(ask(repo, { key: "q", cue: "input", options: "free-text", closedSites: sites, request: { todo: undefined } })), { refused: "question-invalid" }, "a question has none");
+	const job = { id: "gh-console-1", kind: "github", repo, target: { type: "issue", number: 16 }, flow: "triage", questionAnswer: { id: got.record.id, generation: 1 }, console: { by: "rob" }, trigger: { deliveryId: "console-1", sender: { id: null }, comment: { body: "Look it up" } }, todoReport: { outcome: "lookup", hosts: ["parcels.example"] } };
+	const bound = await runtime.before(job);
+	assert.equal(bound.answered.continuation, questionContinuationJobId(got.record));
+	assert.equal(queued.length, 1, "one run at most");
+	const went = await runtime.before({ ...queued[0], id: bound.answered.continuation });
+	assert.equal(went.continuation.commentBody.split("\n")[0], "This is no work for a person: look it up yourself.");
+	assert.deepEqual(went.continuation.question.report, { outcome: "lookup", hosts: ["parcels.example"] });
+	assert.equal((await store.read(got.record.id)).record.state, "claimed");
+	// Who may only look reads that another way was chosen, and not which.
+	const seen = publicQuestion((await store.read(got.record.id)).record);
+	assert.equal(seen.answer.outcome, "way");
+	assert.doesNotMatch(JSON.stringify(seen), /lookup|parcels/);
+});
+
+test("issue #1745: a To do as before keeps its old version until a person sends it another way", { skip }, async () => {
+	const { store, keys, repo } = await setup();
+	const { record } = await store.publish(ask(repo));
+	const version = async () => JSON.parse(await redis.get(keys.record(record.id))).version;
+	assert.equal(await version(), 3);
+	const said = await store.answer({ id: record.id, generation: 1, decisionId: "job-1", actor: operator, continuation: "c-1", by: "rob", report: { outcome: "self" } });
+	assert.equal(said.ok, true, JSON.stringify(said));
+	assert.equal(await version(), 7, "an older build would refuse the outcome, and with it a console's whole read");
+	assert.equal((await store.read(record.id)).record.answer.report.outcome, "self");
 });
 
 test("a To do is High from one day before its day, read against the clock it is handed, and never lowered", () => {

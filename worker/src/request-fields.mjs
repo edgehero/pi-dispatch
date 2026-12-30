@@ -20,7 +20,7 @@ import { makeHostScrub } from "./egress-refusal-scrub.mjs";
 import { folderTaskOfJob, parseLocalItem } from "./local-item.mjs";
 import { askDigestOf, questionChoiceLabel } from "./question-contract.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
-import { APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_READ_FOUND_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_SUBJECT_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_TO_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
+import { REQUEST_TRIED_DID_MAX, REQUEST_TRIED_ENDED_MAX, APPROVAL_FILE, APPROVAL_FILE_MAX_BYTES, REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_UNDO_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_READ_FOUND_MAX, REQUEST_SUMMARY_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_SUBJECT_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_TO_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEP_MAX, REQUEST_WHY_MAX, forgeRefKind, parseApprovalFile, requestForge } from "./request-contract.mjs";
 import { redactAsRead, withoutIdle, withoutUnseen } from "./unseen.mjs";
 
 /** The web base of each forge's own pages: GitHub's is fixed, the others are the instance the operator configured. */
@@ -186,6 +186,9 @@ export function scrubRequest(request, { redact = (text) => text, secrets: values
 		// A part whose name the scrub leaves empty is still one pi needs, by its plain word.
 		const report = Object.entries(t.report ?? {}).map(([part, wants]) => [part, wants === true ? true : clean(wants, REQUEST_TODO_REPORT_NAME_MAX).trim() || true]);
 		const effects = Object.entries(t.effects ?? {}).map(([outcome, effect]) => [outcome, clean(effect, REQUEST_EFFECT_MAX).trim()]).filter(([, effect]) => effect !== "");
+		// What it tried (issue #1745) is said of both halves or not at all: one that ended in nothing readable says nothing.
+		const line = (text, max) => clean(text, max).replace(/\s+/g, " ").trim();
+		const tried = (Array.isArray(t.tried) ? t.tried : []).map(({ did, ended }) => ({ did: line(did, REQUEST_TRIED_DID_MAX), ended: line(ended, REQUEST_TRIED_ENDED_MAX) })).filter((one) => one.did !== "" && one.ended !== "");
 		const todo = {
 			...(steps.length > 0 ? { steps } : {}),
 			...(t.neededBy ? { neededBy: { date: t.neededBy.date, why: clean(t.neededBy.why, REQUEST_WHY_MAX) } } : {}),
@@ -193,6 +196,7 @@ export function scrubRequest(request, { redact = (text) => text, secrets: values
 			...(report.length > 0 ? { report: Object.fromEntries(report) } : {}),
 			...(person.trim() !== "" ? { for: person } : {}),
 			...(effects.length > 0 ? { effects: Object.fromEntries(effects) } : {}),
+			...(tried.length > 0 ? { tried } : {}),
 		};
 		if (Object.keys(todo).length > 0) out.todo = todo;
 	}

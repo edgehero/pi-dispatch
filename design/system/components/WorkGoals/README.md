@@ -1,6 +1,6 @@
 Goals over time: every goal with its subgoals, what happened to each and when, and how they hang together.
 
-**Built (#1674)**, at `/goals`, but for this. **Planned (#1723)**: completed and proven, in the place of Reached, on the rows, the marks, the filters, What happened and the map. As built, What pi proposes and Organise with pi each open under the rows, by pi suggests or the button in the head, and What pi may do stands under Organise with pi. It has one switch more than the card, first in the table: whether pi looks by itself, which is what costs money. A new goal and what it helps are one line of a proposal, since neither stands without the other.
+**Built (#1674, #1723)**, at `/goals`. As built, What pi proposes and Organise with pi each open under the rows, by pi suggests or the button in the head, and What pi may do stands under Organise with pi. It has one switch more than the card, first in the table: whether pi looks by itself, which is what costs money. A new goal and what it helps are one line of a proposal, since neither stands without the other.
 
 **How a person uses it.**
 - **Over time** is the first tab: a row for each goal, with its projects, its state, its own day and its slack. It is made for many. What needs you, is late or ends first stands on top, 8 goals at most, then how many more. The filters are All, Needs you, Late, On time, No day, Completed and Proven, and one project. A goal that is completed or proven stands under those that are not.

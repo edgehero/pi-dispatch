@@ -29,7 +29,7 @@ import { auditDetail, auditDid } from "../resident-audit-words.mjs";
 import { needCalmHtml } from "../needs-calm.mjs";
 import { onItsTask, wholeWithin } from "../needs-you.mjs";
 import { todoWays } from "../todo-part.mjs";
-import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { needsItemsOf, needsOf, projectsByJob } from "./overview.mjs";
 import { pinControl } from "./pins.mjs";
 import { ELSEWHERE_WORDS, askLines, elsewhereAskOf } from "./elsewhere-parts.mjs";
@@ -225,6 +225,8 @@ function answerWords(q) {
   const a = q.answer;
   if (!a) return null;
   // Issue #1462: a To do's report, what came of it and what was sent back.
+  // Issue #1745: which other way, and a site only as the one it may read now: this is an operator's.
+  if (a.report && todoWay(a.report.outcome)) return `${todoSaidText(a.report.outcome, "it")}${a.report.hosts ? `, on ${a.report.hosts.join(", ")}` : ""}${a.text ? `: ${a.text}` : ""}`;
   if (a.report) return a.report.outcome === "done" ? `reported done${a.report.reference ? `, ${a.report.reference}` : ""}${a.text ? `: ${a.text}` : ""}` : `reported that it cannot be done${a.text ? `: ${a.text}` : ""}`;
   if (typeof a.choice === "string" && a.choice !== "") return list(q.choices).find((c) => c.key === a.choice)?.label ?? a.choice;
   if (a.decision === "approve") return "approve";
@@ -319,6 +321,58 @@ export function summaryHtml(summary, tone) {
 
 /** A page's summary and blocks for a project's own view of it (issue #1328), an operator's to read; `only` draws the blocks of one type. */
 export const residentBlocksHtml = (page, view, { only = null } = {}) => html`${only === null && typeof page?.summary === "string" ? summaryHtml(page.summary, page.tone) : null}${list(page?.blocks).filter((b) => b.type !== "question" && (only === null || b.type === only)).map((b) => pageBlock(b, view))}`;
+
+/** The characters that stand as one line of what is drawn short, and the most lines a text takes of it. */
+const LINE_CHARS = 45;
+const TEXT_LINES_MAX = 4;
+const cellChars = (c) => (typeof c === "string" ? c.length : typeof c === "number" ? String(c).length : c?.text?.length ?? 12);
+/** How many lines an entry of a block takes: two thirds for a number, and as many as its words or, under one another on a phone, its columns need. */
+const LINES_OF = Object.freeze({
+  numbers: () => 2 / 3,
+  list: (item) => Math.ceil(item.length / LINE_CHARS),
+  table: (row) => Math.max(Math.ceil(row.length / 2), Math.ceil(row.reduce((n, c) => n + cellChars(c), 0) / LINE_CHARS)),
+});
+const ENTRIES = Object.freeze({ numbers: "items", list: "items", table: "rows" });
+/** `text` cut at a word where it is longer than `most`. */
+const wordsCut = (text, most) => (text.length <= most ? text : `${text.slice(0, most).replace(/\s+\S*$/, "")} …`);
+/**
+ * The first `rows` lines of a page's blocks, for a page that shows more than it (issue #1720): `{ page, left }`, with `left` where something of it is not
+ * there. What is left out is whole entries from the end, a title counts as a line, and the first entry of all always stands; a text, and a first line of a
+ * list that is longer than there is room for, is cut at a word.
+ */
+export function residentFirstBlocks(page, { only = null, rows }) {
+  const blocks = [];
+  let free = rows, left = false, some = false;
+  for (const b of list(page?.blocks).filter((x) => x.type !== "question" && (only === null || x.type === only))) {
+    if (left || free < 0.5) { left = true; break; }
+    if (b.type === "text") {
+      const lines = b.text.split("\n"), fits = [];
+      let room = Math.min(Math.max(1, Math.floor(free)), TEXT_LINES_MAX);
+      for (const line of lines) {
+        if (room <= 0) { left = true; break; }
+        const own = wordsCut(line, room * LINE_CHARS), took = Math.max(1, Math.ceil(Math.min(line.length, room * LINE_CHARS) / LINE_CHARS));
+        fits.push(own); room -= took; free -= took;
+        if (own !== line) { left = true; break; }
+      }
+      blocks.push(left ? { ...b, text: fits.join("\n") } : b); some = true;
+      continue;
+    }
+    const own = [], name = ENTRIES[b.type];
+    if (b.type !== "numbers") free -= 1;
+    for (const entry of b[name]) {
+      const lines = LINES_OF[b.type](entry);
+      if (lines > free + 0.01) {
+        if (some) { left = true; break; }
+        // The first entry is always there. One that stands whole leaves nothing out by itself: what comes after it decides that.
+        const cut = b.type === "list" ? wordsCut(entry, Math.max(1, free) * LINE_CHARS) : entry;
+        if (cut !== entry) { own.push(cut); left = some = true; break; }
+      }
+      own.push(entry); some = true; free -= lines;
+    }
+    if (own.length > 0 || !left) blocks.push({ ...b, [name]: own });
+  }
+  return { page: { ...page, blocks }, left };
+}
 
 /** The seven steps from the file to an answer and back, and the five rules that stay as they are (the card's fold). */
 export const RESIDENT_PAGE_STEPS = Object.freeze([

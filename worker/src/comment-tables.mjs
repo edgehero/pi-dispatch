@@ -225,6 +225,11 @@ export const MODEL_UNKNOWN_COMMENT = "Refused: this job names an AI model that t
 // models.json is the problem, not the job's model, so the generic text above would send the author to the wrong
 // place. Fixed text naming no path and no model; the operator finds which file and why in the worker log.
 export const OVERLAY_REFUSED_COMMENT = "Refused before starting: the deployment's model settings file (models.json in the overlay) cannot be used for this job, so no container was started and nothing was spent. The operator needs to fix that file. Not run.";
+/** Issue #1320: a job whose agent can't do what it needs (`misses`, rows with `can`), or is none this worker has (`misses` null, `agent` null where even its name is no name). */
+export const agentRefusalComment = (agent, misses) => (misses === null
+	? `Refused: this trigger's jobs run with ${agent === null ? "an agent" : `the agent "${agent}", which`} this worker does not have. Nothing was spent, and no other agent took its place. Not run.`
+	: `Refused: this job needs an agent that can ${misses.map((miss) => miss.can).join("; and ")}. "${agent}" can't, or was never tried for it. Nothing was spent, and no other agent took its place. Not run.`);
+
 /**
  * Which of the two a `model-unknown` refusal posts: the overlay's when its `why` names the overlay (`overlay-*`). One rule
  * for the processor and the reason catalog.

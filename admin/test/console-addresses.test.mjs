@@ -236,7 +236,7 @@ test("every address the roadmap pages had before #1556, with its old queries and
   // Every old panel of the three pages is walked by its anchor, each moves, and nothing else does.
   const walked = new Set(ROADMAP_ADDRESSES_BEFORE_1556.map(([address]) => anchorOf(address)?.id).filter(Boolean));
   assert.deepEqual([...walked].sort(), Object.values(OLD_ROADMAP_PANELS).flat().sort());
-  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...new Set([...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), ...Object.values(OLD_PANELS_1713).flatMap(Object.keys), ...Object.values(OLD_PANELS_1712).flatMap(Object.keys), "p-question", "zt-counting", "p-wco-list", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...OLD_PANELS_1721, ...OLD_PANELS_1719, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))])].sort(), "and those of #1360, of #1712, of #1713, of #1714 and of the project pages, walked below");
+  assert.deepEqual(Object.keys(OLD_PANEL_ANCHORS).sort(), [...new Set([...walked, ...Object.values(OLD_PROJECT_PANELS).flatMap(Object.keys), ...Object.keys(OLD_COUNCIL_PANELS), ...Object.values(OLD_AUTOMATION_PANELS).flatMap(Object.keys), ...Object.values(OLD_PANELS_1360).flatMap(Object.keys), ...Object.values(OLD_PANELS_1714).flatMap(Object.keys), ...Object.values(OLD_PANELS_1713).flatMap(Object.keys), ...Object.values(OLD_PANELS_1712).flatMap(Object.keys), "p-question", "zt-counting", "p-wco-list", "p-wrm-goal", "p-wrm-lanes", ...OLD_PANELS_1706, ...OLD_PANELS_1707, ...OLD_PANELS_1708, ...OLD_PANELS_1721, ...OLD_PANELS_1720, ...OLD_PANELS_1719, ...Object.keys(OLD_RUN_PANELS), ...IN_LINE_PANELS.filter((id) => !Object.hasOwn(OLD_RUN_PANELS, id))])].sort(), "and those of #1360, of #1712, of #1713, of #1714 and of the project pages, walked below");
   for (const page of Object.keys(OLD_ROADMAP_PANELS)) assert.ok(ROADMAP_ADDRESSES_BEFORE_1556.some(([address, name]) => name === page && !address.includes("#")), `${page} is landed on`);
   // No old address of OLD_ADDRESSES names a roadmap page: one a later change adds goes in the table above.
   const ROADMAP_PAGES = ["project-roadmap", "project-roadmap-item", "project-roadmap-update", "projects-timeline", "projects-lists"];
@@ -327,6 +327,9 @@ const OLD_PANELS_1707 = Object.freeze(["p-wn-next", "p-wn-pi", "p-wn-draft"]);
 const OLD_PANELS_1708 = ["p-wam-main", ...["goal", "progress", "board", "chains", "delivered", "views", "numbers", "you", "health", "knowledge", "council", "runs", "spend", "settings"].map((id) => `p-wp-${id}`), "p-wps-grid", "p-wps-across", "p-wps-new", ...["now", "weeks", "week", "parts", "pic", "when"].map((id) => `p-wpg-${id}`), ...["answers", "kept", "council", "form", "reconfirm", "proposed"].map((id) => `p-wk-${id}`), ...["list", "bad", "where", "skill"].map((id) => `p-wsk-${id}`)];
 /** Set up, Home's first run and the Timeline page before #1721. */
 const OLD_PANELS_1721 = Object.freeze([...["list", "services", "model", "first", "viewer", "github", "ask"].map((id) => `p-wsu-${id}`), ...["steps", "new", "lanes", "ask"].map((id) => `p-wfr-${id}`), "p-wrt-chart", "su-github"]);
+
+/** Projects > Lists, Projects > Timeline a roadmap item, an update and a project's views before #1720. */
+const OLD_PANELS_1720 = Object.freeze([...["board", "lists", "changed", "who"].map((id) => `p-wl-${id}`), ...["chart", "path", "parked", "blocked"].map((id) => `p-wtl-${id}`), ...["item", "parts", "deps", "cost", "history", "off"].map((id) => `p-wri-${id}`), ...["changes", "read", "judge", "states"].map((id) => `p-wru-${id}`), ...["view", "matrix", "timeline", "board", "counts", "resident", "custom", "shape", "form", "proposed", "all", "repository", "numbers"].map((id) => `p-wv-${id}`)]);
 
 /** The page of one fault before #1719. */
 const OLD_PANELS_1719 = Object.freeze(["ask", "night", "well", "tasks", "share", "set", "where", "states"].map((id) => `p-wfl-${id}`));
@@ -479,7 +482,7 @@ test("an old roadmap panel's anchor is swapped by the page's script for what too
   assert.deepEqual(moved.history.states, ["/projects/web/roadmap?view=lanes#p-wrm-waiting"], "in place, the query kept, no new entry");
   assert.ok(moved.document.scrolls.some((s) => s.el === moved.document.getElementById("p-wrm-waiting")), "and brought into view");
   const lists = readFileSync(new URL("./fixtures/console/projects-lists.viewer.html", import.meta.url), "utf8");
-  assert.equal(runConsoleScript(CONSOLE_SCRIPT, lists, { url: "/projects/lists?id=launch#p-list-about" }).location.hash, "#p-wl-board");
+  assert.equal(runConsoleScript(CONSOLE_SCRIPT, lists, { url: "/projects/lists?id=launch#p-list-about" }).location.hash, "#wl-about");
   // A fragment the page draws, one no old page had, an old one whose new panel this page does not draw, and an old one a page
   // still holds an element of (whatever it is, it is what the link names) stay as they are.
   const both = '<!doctype html><html><body data-page="project-roadmap"><section id="p-roadmap-waiting"></section><section id="p-wrm-waiting" data-panel></section></body></html>';
@@ -698,7 +701,7 @@ test("Network's page opens every list, grouping and card it is asked for, from e
     assert.equal(returnPathOf(address), address, `${address}: a sign-in's next returns there`);
   }
   for (const bad of ["list=nobody", "list=project-", "list=automation-x", "list=automation--1", "by=machine", "rows=9", "host=evil.example"]) assert.ok(parsePageQuery("network", new URLSearchParams(bad)).refusal, bad);
-  assert.deepEqual([...STORED.lists].sort(), ["network automation", "network everyone", "network project", "project-secrets project", "trigger-edit automation"], "Network leads to each kind, a project's settings to its own, an automation's Edit to its own");
+  assert.deepEqual([...STORED.lists].sort(), ["network automation", "network everyone", "network project", "project-secrets project", "task automation", "task everyone", "trigger-edit automation"], "Network leads to each kind, a project's settings to its own, an automation's Edit to its own, a To do to the list a site was opened on since, and one of a task without a list of its own to everyone's (#1745)");
 });
 
 test("every fragment a stored page links to is on the page it opens (#1361)", () => {

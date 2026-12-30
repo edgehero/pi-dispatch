@@ -127,7 +127,7 @@ import { makeKnowledgeService } from "../src/knowledge-data.mjs";
 import { folderSite, git, put } from "../../worker/test/helpers/folder-site.mjs";
 import { ITEM as FOLDER_ITEM, KEPT as FOLDER_KEPT, SEEN as FOLDER_SEEN, task as folderTask } from "./helpers/folder-task-goldens.mjs";
 import { LOOK as FOLDER_LOOK } from "./helpers/new-task-goldens.mjs";
-import { faults as askFaults, HELD_ELSEWHERE } from "./helpers/ask-rules.mjs";
+import { faults as askFaults, HELD_ELSEWHERE, ROOMS } from "./helpers/ask-rules.mjs";
 
 // The console's action table over HTTP (issue #642, REQ-OPERATOR-CONSOLE-ACTIONS): every action through its GENERATED
 // route, preview then confirm, against the read model's real funnels and the tools' real planners. File actions run on
@@ -199,7 +199,7 @@ function heldToCopyRules(name, res) {
   if (j.ask === undefined) return;
   // Issue #1706: the few words of every preview: a question, a button that says it again, and always whether there is an Undo.
   const byAgent = Array.isArray(j.summary) && j.summary[0] === `${name}: unattended change`;
-  assert.deepEqual(byAgent ? [] : askFaults({ ...j.ask, go: j.ask.button }, { undoable: j.ask.undoable }), [], `${name}: ${JSON.stringify(j.ask)}`);
+  assert.deepEqual(byAgent ? [] : askFaults({ ...j.ask, go: j.ask.button }, { undoable: j.ask.undoable, lines: /^Let /.test(j.ask.title) ? ROOMS[name] : undefined }), [], `${name}: ${JSON.stringify(j.ask)}`);
   assert.deepEqual(j.ask.button.match(MOST) ?? [], String(j.confirmLabel).match(MOST) ?? [], `${name}: the button names the most it may pay`);
   seen.asked.add(name);
 }
@@ -469,7 +469,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "integration-add": "integration-add", "mcp-server-add": "mcp-server-add", "integration-remove": "integration-remove",
     "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-endpoint-set": "host-endpoint-set", "host-forge-connect": "host-forge-connect",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-jobs-move": "host-jobs-move", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
-    "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer",
+    "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer", "todo-site": "todo-site",
     "host-auth-add": "host-auth-add", "host-auth-edit": "host-auth-edit", "host-auth-default": "host-auth-default", "host-auth-next": "host-auth-next", "host-auth-credit": "host-auth-credit", "host-auth-credit-stop": "host-auth-credit-stop", "host-auth-credit-count": "host-auth-credit-count", "host-auth-extra": "host-auth-extra", "host-auth-extra-stop": "host-auth-extra-stop", "host-auth-remove": "host-auth-remove", "host-auth-link": "host-auth-link", "host-auth-unlink": "host-auth-unlink", "login-choose": "login-choose", "plan-credit-use": "plan-credit-use",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "setting-everywhere": "setting-everywhere", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
@@ -501,6 +501,8 @@ test("the action table: unique names, the audit kind charset, two generated rout
     // Issue #1568: a person lets pi ask again what stands settled on a task.
     "settled-drop": "settled-drop",
     "settled-project-drop": "settled-project-drop",
+    // Issue #1745: a rule a person wrote beside a no to a To do, in other words.
+    "settled-rule-change": "settled-rule-change",
     "decision-answer": "decision-answer",
     "decision-undo": "decision-undo",
     // And sets what the task is done by.
@@ -595,7 +597,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "package-canary": "package-canary", "package-adopt": "package-adopt", "package-undo": "package-undo",
   });
   // Issue #1359: a dispatcher's resume and a workflow's spend again (the WorkWatchCalm card's paid Resume).
-  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "goals-organise", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "plan-draft", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "steps-draft", "task-create", "task-draft", "task-end", "todo-report", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.paid).map((a) => a.name).sort(), ["dispatcher-resume", "dispatcher-start-on", "dispatcher-starts-resume", "egress-answer", "fault-go-on", "fault-try", "fleet-resume", "fleet-resume-deployment", "fleet-upgrade-end", "fleet-upgrade-rerun", "folder-task-again", "folder-task-create", "follow-up-resume", "goals-organise", "host-canary", "main-set", "main-test", "model-pool-check", "package-canary", "parked-answer", "parts-draft", "plan-create", "plan-draft", "project-delete", "project-edit", "project-follow-ups", "question-answer", "queue-resume", "rerun", "resident-add", "resident-edit", "resident-message", "resident-restart", "resident-resume", "retry-all-failed", "retry-failed", "roadmap-update-now", "run-enqueue", "run-fork", "start-now", "starter-apply", "starter-upgrade", "steer", "steps-draft", "task-create", "task-draft", "task-end", "todo-report", "todo-site", "trigger-environment-edit", "trigger-fire", "trigger-fire-elsewhere", "trigger-follow-up", "trigger-run-set", "workflow-resume", "zero-touch-draft", "zero-touch-group"]);
   assert.deepEqual(ACTIONS.filter((a) => a.bulk).map((a) => a.name).sort(), ["cancel-all-held", "fleet-upgrade-rerun", "remove-all-failed", "retry-all-failed"]);
   assert.equal(BULK_MAX, RM.BULK_MAX, "the console's bulk bound is job-actions' own");
 });
@@ -618,7 +620,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "integration-add": ["name", "url", "host"], "mcp-server-add": ["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"], "integration-remove": ["name", "host", "close"],
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-jobs-move": ["host"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
-    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"],
+    "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"], "todo-site": ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"],
     "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-extra": ["host", "connection", "usd", "confirmed"], "host-auth-extra-stop": ["host", "connection", "was"], "host-auth-remove": ["host", "connection"], "host-auth-link": ["host", "connection", "provider", "owner", "terms"], "host-auth-unlink": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "was"], "plan-credit-use": ["index", "pageDigest", "on"],
     "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
@@ -639,7 +641,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     rerun: ["jobId", "after"], "parked-answer": ["jobId", "text", "decision", "choice", "answers", "draftRunId", "draftDigest", "keep"], steer: ["jobId", "mode", "text"], "steer-withdraw": ["jobId", "id"],
     "question-answer": ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], "question-withdraw": ["questionId", "generation"], "request-pass": ["id", "to"],
     "change-approve": ["requestId", "digest"], "change-take-back": ["kind", "repo", "branch", "requestId", "commit"],
-    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "fromFolder", "fromEarlier", "uncommitted"], "todo-tick": ["questionId", "generation", "steps", "done", "over"], "todo-hold": ["questionId", "generation", "hold", "day", "until", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
+    "todo-report": ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted"], "todo-tick": ["questionId", "generation", "steps", "done", "over"], "todo-hold": ["questionId", "generation", "hold", "day", "until", "note"], "todo-release": ["questionId", "generation"], "approval-end": ["requestId"], "council-take-over": ["council"], "council-decide-on": ["project"], "council-decide-off": ["project"], "answer-withdraw": ["jobId", "queue"],
     "fleet-pause": [], "fleet-resume": [], "fleet-resume-deployment": [], "queue-pause": ["queue"], "queue-resume": ["queue"],
     "resident-pause": ["name"], "resident-resume": ["name"], "resident-restart": ["name"], "resident-message": ["name", "text"], "resident-message-withdraw": ["name", "id"],
     "artifact-pin": ["id", "resident", "name", "host"], "artifact-unpin": ["pin"],
@@ -651,7 +653,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #1359 row 6: the watch and learning forms' boxes, or their Undo's values.
     "main-test": ["id"], "main-let-go": ["id", "on"], "main-set": [...MAIN_FORM_FIELDS, "id", "entry", "at", "expectedDigest"],
     "watch-set": [...WATCH_FORM_FIELDS, "source", "rule", "at"], "dispatcher-set": [...DISPATCHER_FORM_FIELDS, "dispatcher"], "health-set": [...HEALTH_FORM_FIELDS, "source", "rule", "at"],
-    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "parts-add": ["project", ...Array.from({ length: 10 }, (_, i) => ["add", "name", "test", "label", "files", "repo"].map((key) => `${key}${i + 1}`)).flat()], "parts-remove": ["project", "parts"], "parts-draft": ["project", "again"], "parts-draft-stop": ["draft"], "plan-draft": ["project", "goal", "by", "again"], "plan-draft-stop": ["draft"], "steps-draft": ["questionId", "generation", "again"], "steps-draft-stop": ["draft"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "goal-make": GOAL_FORM_FIELDS, "goal-change": ["goal", ...GOAL_FORM_FIELDS], "goal-help": ["goal", "helps", "stop"], "goal-reached": ["goal", "on"], "goal-end": ["goal", "again"], "goal-task": ["ref", "goal"], "goal-place": ["project", "ref", "goal", "lane", "position", "above", "below", "back"], "goal-unmake": ["goal"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
+    "trigger-follow-up": ["index", "pageDigest", "mode", "form", "checks", "conflict", "maxTries", "maxCostUsd", "maxItemUsd", "followUp", "keyOrder"], "project-follow-ups": ["project", "on"], "project-merge-shadow": ["project", "on"], "project-custom-views": ["project", "on"], "project-model-relay": ["project", "on"], "merge-floor-add": ["path"], "merge-grant-person": ["index", "pageDigest", "folder"], "learned-later": ["id", "on"], "project-task-kinds": ["project", "kind", "label", "automation", "at"], "part-save": ["project", "part", "at", "name", "test", "label", "files", "repo", "check"], "part-remove": ["project", "part"], "parts-add": ["project", ...Array.from({ length: 10 }, (_, i) => ["add", "name", "test", "label", "files", "repo"].map((key) => `${key}${i + 1}`)).flat()], "parts-remove": ["project", "parts"], "parts-draft": ["project", "again"], "parts-draft-stop": ["draft"], "plan-draft": ["project", "goal", "by", "again"], "plan-draft-stop": ["draft"], "steps-draft": ["questionId", "generation", "again"], "steps-draft-stop": ["draft"], "part-mark": ["project", "part", "on"], "project-repair": ["project", "label", "on"], "goal-make": GOAL_FORM_FIELDS, "goal-change": ["goal", ...GOAL_FORM_FIELDS], "goal-help": ["goal", "helps", "stop"], "goal-reached": ["goal", "on", "later"], "goal-end": ["goal", "again"], "goal-task": ["ref", "goal"], "goal-place": ["project", "ref", "goal", "lane", "position", "above", "below", "back"], "goal-unmake": ["goal"], "task-end": ["item", "choice", "lines", "was"], "follow-up-stop": ["item"], "follow-up-resume": ["item"], "decision-answer": ["project", "decision", "digest", "choice", "text"], "decision-undo": ["project", "decision", "at"], "settled-drop": ["item", "id"], "settled-project-drop": ["project", "id"], "settled-rule-change": ["project", "id", "rule"], "finish-set": ["item", "lines", "was"], "question-keep": ["questionId", "generation"], "question-free": ["questionId", "generation"], "project-fix-drafts": ["project", "on"],
     "workflow-pause": ["id", "wf"], "workflow-resume": ["id", "wf"], "workflow-cancel": ["id", "wf"],
     "merge-gate-stop": [], "merge-gate-resume": [],
     "fault-try": ["fault"], "fault-go-on": ["fault"],
@@ -715,7 +717,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1706: a request passed to someone. Issue #1717: the two switches for what tells a person.
   // Issue #1707: the draft of a goal's tasks and its stop.
   // Issue #1743: pi asked for the steps of a To do, and its stop.
-  assert.equal(ACTIONS.length, 323 + SETUP_ACTION_NAMES.length);
+  // Issue #1745: a site opened in place of a To do, and a rule in other words.
+  assert.equal(ACTIONS.length, 325 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -835,8 +838,9 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["goal-change", { target: GOAL_ID, payload: { name: "Launch", before: { day: "2027-01-15" } } }, twice("Put the goal back as it was"), { action: "goal-change", body: { goal: GOAL_ID, day: "2027-01-15" } }, "Change the goal", "Changed the goal Launch"],
     ["goal-help", { target: GOAL_ID, payload: { name: "Exports", on: "Launch", no: false, body: { goal: GOAL_ID, helps: "g00000000000b", stop: true } } }, twice("Let it help that goal no longer"), { action: "goal-help", body: { goal: GOAL_ID, helps: "g00000000000b", stop: true } }, "Link the goals", "Exports helps Launch"],
     ["goal-help", { target: GOAL_ID, payload: { name: "Exports", on: "Launch", no: true, body: { goal: GOAL_ID, helps: "g00000000000b" } } }, twice("Let it help that goal again"), { action: "goal-help", body: { goal: GOAL_ID, helps: "g00000000000b" } }, "Take the link away", "Exports no longer helps Launch"],
-    ["goal-reached", { target: GOAL_ID, payload: { name: "Launch", on: true } }, twice("Take back that it is reached"), { action: "goal-reached", body: { goal: GOAL_ID, on: false } }, "Say it is reached", "Launch is reached"],
-    ["goal-reached", { target: GOAL_ID, payload: { name: "Launch", on: false } }, twice("Say again that it is reached"), { action: "goal-reached", body: { goal: GOAL_ID, on: true } }, "Take it back", "Nobody says any more that Launch is reached"],
+    ["goal-reached", { target: GOAL_ID, payload: { name: "Launch", on: true } }, twice("Take back that it is completed"), { action: "goal-reached", body: { goal: GOAL_ID, on: false } }, "Say it is completed", "Launch is completed"],
+    ["goal-reached", { target: GOAL_ID, payload: { name: "Launch", on: false } }, twice("Say again that it is completed"), { action: "goal-reached", body: { goal: GOAL_ID, on: true } }, "Take it back", "Nobody says any more that Launch is completed"],
+    ["goal-reached", { target: GOAL_ID, payload: { name: "Launch", later: true } }, twice("Let it ask again"), { action: "goal-reached", body: { goal: GOAL_ID, later: false } }, "Not yet", "Launch is not completed yet, and its page asks no more"],
     ["goal-end", { target: GOAL_ID, payload: { name: "Launch", again: false } }, twice("Go on with the goal"), { action: "goal-end", body: { goal: GOAL_ID, again: true } }, "End the goal", "Ended Launch"],
     ["goal-end", { target: GOAL_ID, payload: { name: "Launch", again: true } }, twice("End the goal again"), { action: "goal-end", body: { goal: GOAL_ID } }, "Go on with it", "Went on with Launch"],
     ["goal-task", { target: "github:acme/web#1", payload: { name: "Launch", ref: "github:acme/web#1", body: { ref: "github:acme/web#1", goal: "" } } }, twice("Put the task back where it was"), { action: "goal-task", body: { ref: "github:acme/web#1", goal: "" } }, "Change its goal", "github:acme/web#1 is for Launch"],
@@ -856,6 +860,8 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["notify-off", { payload: { kind: "failure" } }, twice("Turn it on again on Settings"), { action: "notify-on", body: { kind: "failure" } }, "Stop telling", "It no longer tells you when a job fails"],
     ["notify-on", { payload: { kind: "needs" } }, twice("Turn it off again on Settings"), { action: "notify-off", body: { kind: "needs" } }, "Tell again", "It tells you again when something needs you"],
     ["settled-drop", { plan: { ref: "web#538" } }, twice("The next answer to the question settles it again."), null, "Let pi ask again", "pi may ask again on web#538"],
+    ["settled-project-drop", { plan: { project: "web", rule: "Look first." } }, twice("Write it again beside an answer to a To do, with the box for every time ticked."), null, "Take it back", "project web has this rule no more"],
+    ["settled-rule-change", { plan: { project: "web", id: "rule-0123456789abcdef", was: "Look first." } }, twice("Change it back to the words it had."), { action: "settled-rule-change", body: { project: "web", id: "rule-0123456789abcdef", rule: "Look first." } }, "Change the rule", "a rule of project web has other words now"],
     ["settled-project-drop", { plan: { project: "web" } }, twice("Answer the question again, with the box for the whole project ticked."), null, "Let pi ask again", "pi may ask again in project web"],
     ["decision-answer", { plan: { project: "web", decision: "D1", answer: "Free until March" }, payload: { project: "web", decision: "D1" } }, twice("Take the answer back"), null, "Decide", "D1 is decided: Free until March"],
     ["decision-undo", { plan: { project: "web", decision: "D1" } }, twice("Decide it again: it waits on Home and on the project's Roadmap."), null, "Take it back", "D1 of web's goal is taken back"],
@@ -1011,6 +1017,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["receiver-restart", { target: "mini1" }, twice("A restart cannot be taken back."), null, "Restart the receiver", "mini1's service manager restarted the receiver. Connections shows its beat once it is back; one that stops again at boot drops off the list."],
     ["egress-answer", { reserve: r(2_000_000), payload: { hosts: ["pkg.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The host stays on the automation's list until a person takes it off on Fleet > Network"), null, "Allow and answer for up to $2.00", "Allowed 1 host and answered"],
     ["egress-answer", { reserve: zero, payload: { hosts: ["a.example.com", "b.example.com"] } }, twice("Withdraw, until its run starts again: your answer is taken back, and the request waits for you again. The hosts stay on the automation's list until a person takes them off on Fleet > Network"), null, "Allow and answer (zero-rated)", "Allowed 2 hosts and answered"],
+    ["todo-site", { reserve: r(2_000_000), payload: { plan: { target: "acme/web#7", report: { outcome: "lookup" } }, hosts: ["parcels.example"], who: "pi" } }, twice("Withdraw, until its run starts: your report is taken back, and the To do asks again. The site stays open until a person closes it on Fleet > Network"), null, "Allow it, and let pi go on for up to $2.00", "Opened 1 site, and told pi to look it up itself"],
     ["egress-start", { target: "mini1" }, twice("Stopping the proxy is left to the machine: this page cannot tell that no job still needs it."), null, "Start the proxy", "Started the egress proxy on mini1"],
     // Issue #1293 (PR 6): a removed container cannot be brought back; an import is replaced by the next; a pause reaches both Valkeys.
     ["host-leftover-remove", { target: "mini1", payload: { input: { name: "pi-job-gh-1" } } }, twice("A removed container cannot be brought back; what ran in it ended with it."), null, "Remove it", "Removed pi-job-gh-1 on mini1; the machine budget gives its room back within seconds"],
@@ -1311,7 +1318,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
   }
   // A re-run's way back is the cancel of the job it queued, asked again at the confirm with the apply's answer
   // (`atConfirm`); no other rule is, and no bulk one can be (a bulk confirm asks no rule again).
-  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "decision-answer", "setup-viewer-add", "trigger-fire-elsewhere", "egress-answer"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.atConfirm).map((a) => a.name), ["run-enqueue", "run-fork", "trigger-fire", "roadmap-update-now", "rerun", "parked-answer", "question-answer", "todo-report", "todo-tick", "zero-touch-instruction", "package-canary", "decision-answer", "setup-viewer-add", "trigger-fire-elsewhere", "egress-answer", "todo-site"]);
   assert.ok(ACTIONS.every((a) => typeof a.atConfirm === "boolean" && !(a.atConfirm && a.bulk)), "atConfirm is a single act's, and a boolean on every action");
   const rerun = ACTIONS.find((a) => a.name === "rerun");
   const landed = { ok: true, jobId: "cron:t0:1760000000000", queue: "pi-jobs@build3" };
@@ -1369,7 +1376,7 @@ function goldenForms() {
         const boxes = [], parts = [];
         for (const [tag, close, kind] of m[2].matchAll(/<(\/?)(div|details|fieldset|input|select|textarea)\b[^>]*>/g)) {
           if (["div", "details", "fieldset"].includes(kind)) { if (close) parts.pop(); else parts.push(/ data-with="([^"]+)"/.exec(tag)?.[1] ?? parts.at(-1) ?? null); continue; }
-          const name = close || / type="radio"/.test(tag) ? undefined : /\sname="([^"]+)"/.exec(tag)?.[1];
+          const name = close || / type="radio"/.test(tag) ? undefined : (/ data-in-list="([^"]+)"/.exec(tag) ?? /\sname="([^"]+)"/.exec(tag))?.[1];
           if (name !== undefined) boxes.push([name, parts.at(-1) ?? null]);
         }
         for (const [, value, key, action] of rows) forms.push({ structured: null, file: `${f} (${value})`, action, names: [...(key === null ? [] : [key]), ...boxes.filter(([, of]) => of === null || of === value).map(([name]) => name)] });
@@ -1387,7 +1394,9 @@ test("every form a golden draws names a known action and sends only fields that 
   const forms = goldenForms();
   assert.ok(forms.length >= 20, `the goldens hold the console's forms (${forms.length})`);
   const rowsOf = (state) => forms.filter((x) => x.file.startsWith(`panels/${state}.operator.html (`)).map((x) => [x.action, x.names.filter((n) => !["questionId", "generation"].includes(n))]);
-  assert.deepEqual(rowsOf("task-todo-done"), [["todo-hold", ["hold", "day", "note"]], ["todo-report", ["outcome", "reference", "date", "note"]], ["todo-report", ["outcome", "note"]]], "each way of a To do sends its own fields alone");
+  assert.deepEqual(rowsOf("task-todo-done"), [["todo-hold", ["hold", "day", "note"]], ["todo-report", ["outcome", "reference", "date", "note"]]], "each way of a To do sends its own fields alone");
+  // Issue #1745: each way of a no is a row of one form, and looking it up opens the sites it names.
+  assert.deepEqual(rowsOf("task-todo-no"), [["todo-site", ["level", "sites", "site", "note", "keep", "rule"]], ...Array(4).fill(["todo-report", ["outcome", "note", "keep", "rule"]])]);
   assert.deepEqual(rowsOf("task-change"), [["change-approve", ["requestId", "digest"]], ["parked-answer", ["jobId", "text"]], ["parked-answer", ["decision", "jobId", "text"]]], "and each way of a protected change");
   for (const { file, action, names, structured } of forms) {
     const a = ACTIONS.find((x) => x.name === action);
@@ -4556,7 +4565,7 @@ test("issue #1166: question-answer's two previews: a skill's question is a paid 
   assert.ok(String(doneBannerHtml(change)).includes(` No undo: ${esc(UNDO_SENTENCES.residentAnswer)}</p>`));
   assert.equal(ACTIONS.find((a) => a.name === "question-answer").paid, true, "the action itself stays paid");
   // Issue #1266: and a message to a resident, free for a writer or a side with no model.
-  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "main-test", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "main-set", "task-end"], "the actions that opt in");
+  assert.deepEqual(ACTIONS.filter((a) => a.mayBeFree === true).map((a) => a.name), ["question-answer", "todo-report", "resident-message", "main-test", "task-create", "plan-create", "project-edit", "project-follow-ups", "project-delete", "resident-add", "resident-edit", "starter-upgrade", "trigger-environment-edit", "trigger-run-set", "trigger-follow-up", "main-set", "task-end", "todo-site"], "the actions that opt in");
 });
 
 // Issue #1462 (fix 7 of the review): a resident's To do's report reaches its inbox and starts no run, so its Confirm is the plain one,
@@ -4789,7 +4798,7 @@ test("issue #1175: a confirmed answer or withdrawal drops the question reads and
   const again = (await c.act("question-answer", { questionId: rid, generation: 3, decision: "approve" })).json();
   assert.equal((await c.confirm("question-answer", again.ticket)).status, 409);
   assert.deepEqual(seen, [], "a refused write drops nothing");
-  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "steps-draft", "steps-draft-stop", "folder-task-drop", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo", "egress-answer"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
+  assert.deepEqual(ACTIONS.filter((a) => a.forgetsQuestions === true).map((a) => a.name), ["cancel-held", "cancel-all-held", "cancel-queued", "parked-answer", "question-answer", "todo-report", "todo-tick", "todo-hold", "todo-release", "question-withdraw", "approval-end", "answer-withdraw", "council-take-over", "change-approve", "change-take-back", "steps-draft", "steps-draft-stop", "folder-task-drop", "automation-delete", "council-decide-on", "council-decide-off", "starter-undo", "egress-answer", "todo-site"], "the actions that answer or end what a run asked, or take an answer back; a cancel ends the question or the approval its run carried");
 });
 
 // Issue #1357 (REQ-ANSWER-WITHDRAW): the words a person reads before and after an answer, and the way back.
@@ -9708,7 +9717,8 @@ test("issue #1568: an answer taken back is no longer kept for its project, by it
 test("issue #1568: one answer of a project is taken off by a person in its Settings, through the real pipeline; its task keeps it, and the task's own button says that the project still does", async () => {
   const { paths } = deployment();
   const kept = { id: `${"ab".repeat(8)}-1`, flow: "fix", question: "Question <1>?", answer: "Per API key", at: 1, by: "operator", source: "answer", item: "github:acme/web#538" };
-  let list = [kept, { ...kept, id: "goal-g1-start", source: "goal", flow: undefined, item: undefined }];
+  const rule = { id: "rule-0123456789abcdef", question: "Look on a site first.", answer: "Look on a site first.", at: 2, by: "operator", source: "rule" };
+  let list = [kept, rule, { ...kept, id: "goal-g1-start", source: "goal", flow: undefined, item: undefined }];
   let failed = null;
   const drops = [];
   const settledAnswers = {
@@ -9726,6 +9736,12 @@ test("issue #1568: one answer of a project is taken off by a person in its Setti
   for (const [bad, status] of [[{ ...body, project: "No" }, 400], [{ ...body, id: "x" }, 400], [{ project: "web" }, 400], [{ ...body, id: `${"cd".repeat(8)}-1` }, 404]]) assert.equal((await c.act("settled-project-drop", bad)).status, status, JSON.stringify(bad));
   const goal = (await c.act("settled-project-drop", { project: "web", id: "goal-g1-start" })).json();
   assert.equal(goal.summary.some((l) => /where it was given/.test(l)), false);
+  // Issue #1745: a rule is taken back or changed, and is no question pi may ask again.
+  const ruled = { project: "web", id: rule.id };
+  assert.deepEqual((await c.act("settled-project-drop", ruled)).json().summary.slice(0, 2), ["Take the rule back in project web", "The rule: Look on a site first."]);
+  assert.equal((await c.act("settled-rule-change", { ...ruled, rule: "Ask for the site when it is closed." })).json().summary[2], "It becomes: Ask for the site when it is closed.");
+  for (const token of [VIEW_TOKEN, AGENT_TOKEN]) assert.equal((await c.act("settled-rule-change", { ...ruled, rule: "x" }, await c.cookieFor(token))).status, 403);
+  list = list.filter((e) => e.id !== rule.id);
   const done = await c.both("settled-project-drop", body);
   assert.deepEqual([done.preview.paid, done.preview.confirmLabel, done.confirm.status, done.confirm.json().change.inverse], [false, "Let pi ask again", 200, null]);
   assert.deepEqual(done.preview.summary, ["Let pi ask again in project web", "Asked: Question <1>?", "Answered: Per API key", "Later runs and reviews of the project no longer get this answer, and one of them may ask the question again", "web#538, where it was given, keeps it", "A run that works now keeps the answers it started with"]);
@@ -10713,6 +10729,8 @@ test("the hosts a question asks for: one press puts them on its automation's lis
   const body = { questionId: qid, generation: 2 };
 
   const w = await world({ rm: none });
+  // Issue #1745: a To do's own way to open one takes no question (`network-wired.test.mjs` holds the rest of it).
+  assert.match((await w.c.act("todo-site", { ...body, site: "pkg.example.com" })).json().error, /asks for no work of a person/);
   const preview = await w.c.act("egress-answer", body);
   assert.equal(preview.status, 200, preview.text);
   assert.equal(preview.json().agent.mode, "person");

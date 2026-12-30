@@ -1,19 +1,17 @@
 /**
- * One item of a project's roadmap as the WorkRoadmapItem card draws it (issue #1363, `/projects/<id>/roadmap/<item>`): where it
- * stands on the roadmap and why, its Move and Pin, its parent and parts as its forge gives them, what it waits on and what
- * waits on it, what it may cost, its history, and the project's work that is on no lane. Every read is the Roadmap tab's
- * (`roadmap.mjs`'s model over the same roadmap read, its log read whole) and two of the item's own: its work record (#1309),
- * for what was spent on it, and its project's measured item cost from the last portfolio snapshot (#1318, `alloc:snapshot`,
- * Budget split's reader). Every write is the tab's own action (`roadmap-actions.mjs`): a move, a pin, an add and a make each
- * keep their preview, their Confirm, their Undo and their audit row. On this page each is previewed in the slot and
- * confirmed there, as every write outside a board is; the board's moves at once stay the lanes'.
+ * One item of a project's roadmap as the WorkRoadmapItemCalm card draws it (issue #1720, `/projects/<id>/roadmap/<item>`): where does it
+ * stand, and what does it wait for? Every read is the Roadmap tab's (`roadmap.mjs`'s model over the same roadmap read, its log read whole)
+ * and two of the item's own: its work record (#1309), for what was spent on it, and its project's measured item cost from the last portfolio
+ * snapshot (#1318, `alloc:snapshot`, Budget split's reader). Every write is the tab's own action (`roadmap-actions.mjs`): a move, a pin, an
+ * add and a make each keep their preview, their Confirm, their Undo and their audit row, previewed in the slot and confirmed there.
  *
- * WHO SEES WHAT, as on the tab: an operator reads the item's title where pi-dispatch worked on it, the flow's reason and what
- * the project's council made of a request on it in its words; a viewer reads references, lanes, statuses and pi-dispatch's
- * facts. Forms are drawn for an operator on a console that takes changes.
+ * THE PAGE: the three lanes drawn with this one dark (`p-wric-where`), what stands before it and after it (`p-wric-chain`), what a task like
+ * it takes (`p-wric-cost`), the task it is a part of (`p-wric-parts`), what happened to it (`p-wric-way`), and a line each for the rest
+ * (`p-wric-rest`): every fact in words, every link and who says so, every change, and the project's work that is on no lane.
  *
- * THE THREE MARKS (the old RoadmapPage card's, which the tab's lanes draw too): a title in bold is the issue's (the head's),
- * a line with the pencil is the flow's reason, a line with the shield is pi-dispatch's facts.
+ * WHO SEES WHAT, as on the tab: an operator reads the titles pi-dispatch keeps, the flow's reason and what the project's council made of a
+ * request on it in its words; a viewer reads references, lanes, statuses and pi-dispatch's facts. Forms are drawn for an operator on a
+ * console that takes changes.
  */
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -26,18 +24,23 @@ import { workSpentTail } from "../../work-view.mjs";
 import { ROADMAP_ITEM_LOG_ROWS } from "../../roadmap-view.mjs";
 import { councilFlagged } from "../../council-view.mjs";
 import { itemMark } from "../needs-you.mjs";
-import { dayText, exactTimeHtml, moneyHtml, plural, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
+import { clockHtml, dayText, exactTimeHtml, moneyHtml, plural, snapshotMissingText, timeHtml, withCreditHtml } from "./common.mjs";
 import { SPLIT_EVIDENCE_WHY_WORDS } from "./spend.mjs";
 import { DONE_WORDS, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, roadmapModel, writerText } from "./roadmap.mjs";
 import { addForm, askWords, asksHtml, councilLine, holdWords, itemTags, laneBadge, makeHtml, roadmapItemHref, whyWaits, workOf } from "./roadmap-tab.mjs";
 
 /** The page's own words, exported for the ledger and the tests. */
 export const ROADMAP_ITEM_WORDS = Object.freeze({
-  onTitle: "On the roadmap",
-  partsTitle: "Its parent and parts",
-  depsTitle: "What it waits on, and what waits on it",
-  costTitle: "What it may cost",
-  historyTitle: "Its history",
+  onTitle: "Where it stands",
+  partsTitle: "Its parts",
+  chainTitle: "What it waits for, and what waits for it",
+  costTitle: "What it may take",
+  wayTitle: "What happened",
+  factsTitle: "Where it stands, in words",
+  linksTitle: "Every link, and who says so",
+  readTitle: "Where its parts are read",
+  changesTitle: "Every change to it",
+  updateTitle: "The update that moved it",
   offTitle: "Not on the roadmap",
   openTask: "Open the task",
   pinNote: (you) => `A pin keeps an item where ${you} put it: no update of the flow moves a pinned item.`,
@@ -45,8 +48,7 @@ export const ROADMAP_ITEM_WORDS = Object.freeze({
   councilTileViewer: "A person's to settle",
   depsNote: "From the forge solid, from the roadmap dashed, as on the Timeline.",
   depsNone: "Nothing it waits on, and nothing waits on it.",
-  costNote: "Measured from closed items, never a model's guess.",
-  costPart: "In part: some of those days, or of their runs, were not read.",
+  costPart: "Some of those days, or of their runs, were not read.",
   historyNone: "No change to it in the roadmap's log.",
   historyNote: `From the roadmap's log, its newest ${ROADMAP_ITEM_LOG_ROWS} rows; a pin is kept in its audit file alone.`,
   offNone: "Every open item of the last read is on a lane.",
@@ -69,6 +71,12 @@ export const ROADMAP_PARTS_FORGES = Object.freeze({
   azure: "Read from Azure DevOps: its parent and child work items, as documented; its lab has not run yet (#1274).",
   forgejo: "Forgejo keeps no parent or parts of an issue, so none is read.",
 });
+/** The most a lane's drawing holds, the most tasks before it and after it that stand open, its parts, and the changes of What happened. */
+const LANE_BOXES = 10;
+const CHAIN_ROWS = 3;
+const PART_ROWS = 4;
+const PART_DOTS = 12;
+const WAY_ROWS = 4;
 /** The most lines a list of this page draws: a parent of many parts or a long history says the rest in a count. */
 export const ROADMAP_ITEM_ROWS = 20;
 
@@ -77,6 +85,8 @@ const card = ({ title, sub = null, end = null, body }) => html`<div class="wf-ca
 const say = (bold, text = null) => html`<p class="wf-say"><span>${bold === null ? null : html`<b>${bold}</b> `}${text}</span></p>`;
 const note = (text) => html`<p class="wf-sys__l">${text}</p>`;
 const props = (rows) => html`<dl class="wf-props">${rows.filter(Boolean).map(([k, v]) => html`<div><dt>${k}</dt><dd><span>${v}</span></dd></div>`)}</dl>`;
+/** A control that opens what it offers right under it (bundle.css `.wl-open`), as a list's Move does. */
+const opens = (label, body) => html`<details class="wl-open"><summary class="btn btn--sm">${ui.icon("steer", { size: "sm" })}${label}</summary>${body}</details>`;
 const nextRow = (icon, title, small = null, more = null) => html`<li>${ui.icon(icon, { size: "sm" })}<span><b>${title}</b>${small === null ? null : html` <small>${small}</small>`}${more}</span></li>`;
 const fold = (title, sub, body) => html`<details class="wf-fold"><summary>${ui.icon("chev-r", { size: "sm" })}<b>${title}</b>${sub === null ? null : html`<span>${sub}</span>`}</summary><div class="wf-fold__b">${body}</div></details>`;
 const ORDINALS = Object.freeze(["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]);
@@ -117,7 +127,7 @@ export function roadmapItemModel(view) {
 /**
  * The references an item's page draws, whose titles an operator's load reads (`roadmapTitles`): the item, its parent and its
  * parent's parts, its own parts, what it is linked to on the forge and in the flow's order, and the open items no lane holds
- * that `p-wri-off` lists. From the roadmap read alone, before the page is drawn; at most a few hundred, each a reference.
+ * that the line Not on the roadmap lists. From the roadmap read alone, before the page is drawn; at most a few hundred, each a reference.
  */
 export function roadmapItemRefs(read, item) {
   const strs = (list) => (Array.isArray(list) ? list.filter((r) => typeof r === "string") : []);
@@ -171,12 +181,13 @@ function stateOf(x, r) {
 
 // ---- the head ---------------------------------------------------------------------------------------------------------------
 
-/** The page's heading: the item short, and its title for an operator where pi-dispatch worked on it. */
+/** A task by its title, an operator's where pi-dispatch keeps one; by its short reference to every other reader. */
+const nameOf = (x, r) => titleOf(x, r) ?? x.m.short(r);
+
+/** The page's heading: the item's title for an operator where pi-dispatch worked on it, else the item short. */
 export function roadmapItemTitle(view) {
   const x = roadmapItemModel(view);
-  if (x.ref === null) return "Roadmap item";
-  const title = titleOf(x, x.ref);
-  return title === null ? x.m.short(x.ref) : `${x.m.short(x.ref)} ${title}`;
+  return x.ref === null ? "Roadmap item" : nameOf(x, x.ref);
 }
 
 /** The crumb the page ends in: the item short. */
@@ -185,11 +196,11 @@ export const roadmapItemCrumb = (view) => {
   return x.ref === null ? "Item" : x.m.short(x.ref);
 };
 
-/** Under the heading: the project's tag, and whether the item is on its roadmap (the card's line). */
+/** Under the heading: the project's tag, the item's reference where the heading is its title, and whether it is on the roadmap. */
 export function roadmapItemHeadline(view) {
   const x = roadmapItemModel(view);
   if (x.m.project === null) return null;
-  return html`<span class="wf-ptag">${x.m.id}</span> ${x.lane === null ? "not" : html`in ${laneLabel(x.lane)}`} on ${x.m.id}'s roadmap`;
+  return html`<span class="wf-ptag">${x.m.id}</span> ${titleOf(x, x.ref) === null ? null : html`<span class="code">${x.m.short(x.ref)}</span>, `}${x.lane === null ? "not" : html`in ${laneLabel(x.lane)}`} on ${x.m.id}'s roadmap`;
 }
 
 /** Open the task, at the head's end: the item's own task page, for every role, where the item is a forge's. */
@@ -197,7 +208,7 @@ export function roadmapItemHeadEnd(view) {
   const x = roadmapItemModel(view);
   const task = typeof x.ref === "string" ? x.ref.toLowerCase() : null;
   if (task === null || !WORK_FORGE_ITEM_RE.test(task)) return null;
-  return ui.btn({ kind: ["sm"], label: W.openTask, icon: "chev-r", href: hrefOf("task", { item: task }) });
+  return ui.btn({ label: W.openTask, icon: "chev-r", href: hrefOf("task", { item: task }) });
 }
 
 // ---- on the roadmap ---------------------------------------------------------------------------------------------------------
@@ -271,13 +282,13 @@ function councilTile(m) {
 /** The Move menu: to the top, to the bottom and to each other lane, each the tab's `roadmap-move`, previewed and confirmed. */
 function moveFold(x) {
   const m = x.m;
-  const go = (label, fields) => ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", x.ref], ...fields], label, kind: ["sm", "ghost"] });
+  const go = (label, fields) => ui.actForm({ action: "roadmap-move", hidden: [["project", m.id], ["ref", x.ref], ...fields], label, kind: ["sm"] });
   const buttons = [
     x.at > 0 ? go("To the top", [["lane", x.lane], ["position", "1"]]) : null,
     x.at >= 0 && x.at < x.whole.length - 1 ? go("To the bottom", [["lane", x.lane], ["position", String(x.whole.length)]]) : null,
     ...ROADMAP_LANE_ORDER.filter((l) => l !== x.lane).map((l) => go(`To ${laneLabel(l)}`, [["lane", l]])),
   ].filter(Boolean);
-  return fold("Move", `from ${laneLabel(x.lane)}`, html`<div class="tk__acts">${buttons}</div>`);
+  return opens("Move", html`<div class="tk__acts">${buttons}</div>`);
 }
 
 /** Add it to a lane, for an item the last read holds open and no lane holds: `roadmap-move`, previewed and confirmed. */
@@ -286,13 +297,29 @@ const addButtons = (x) => html`<div class="tk__acts">${["now", "next", "later"].
 /** What was asked of the host that keeps the roadmap about this item: being added, added with its Undo, or why not. */
 const asksOf = (x) => asksHtml({ ...x.m, asks: x.m.asks.filter((a) => a.ref === x.ref || a.result?.ref === x.ref) });
 
+/** Whether the page has an item to say anything of: its project and roadmap read, and the item one of its own. */
+const drawn = (x) => x.m.s !== null && x.m.projects !== null && x.m.project !== null && !x.m.unreadable && x.member !== null && x.m.roadmap !== null;
+
+/** The three lanes as small boxes, one a task, this one dark; and in words how full each is and where this one stands. */
+function lanesHtml(x) {
+  const m = x.m;
+  const limit = Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : null;
+  const lane = (l) => {
+    const n = (m.roadmap.lanes?.[l] ?? []).length, mine = l === x.lane;
+    // A lane longer than its boxes keeps this one among them, at its end.
+    const at = mine ? Math.min(x.at, LANE_BOXES - 1) : -1;
+    const words = mine ? `${ordinal(x.at + 1)} of ${n}` : l === "now" && limit !== null ? `${n} of ${limit}${n >= limit ? ", full" : ""}` : String(n);
+    return html`<li${mine ? html` class="rli-me"` : null}><b>${laneLabel(l)}</b><span aria-hidden="true">${Array.from({ length: Math.min(n, LANE_BOXES) }, (_, i) => (i === at ? html`<i class="rli-on"></i>` : html`<i></i>`))}</span><small>${words}</small></li>`;
+  };
+  return html`<ol class="rli">${["now", "next", "later"].map(lane)}</ol>`;
+}
+
 /**
- * `p-wri-item`: where the item stands on the roadmap: its lane and place, its badge and marks, the flow's reason (an
- * operator's), who put it there and when, its pin, what holds it, when it starts, a request on it that waits with what the
- * council made of it; Pin here or Unpin and its Move menu. An item closed in the last 14 days says how and when; one no lane
- * holds, its Add to a lane, or the Add box with its reference where the last read does not hold it.
+ * `p-wric-where`: the lanes with this one dark, the flow's reason (an operator's), what holds it, a request on it that waits, and Move and
+ * Pin here. An item closed in the last 14 days says how and when; one no lane holds has its Add to a lane, or the Add box with its reference
+ * where the last read does not hold it. What could not be read, or is not there, is said here and nothing else of the page is drawn.
  */
-export function roadmapItemOn(view) {
+export function roadmapItemWhere(view) {
   const x = roadmapItemModel(view);
   const m = x.m;
   if (m.s === null) return card({ title: W.onTitle, body: html`<p class="note">${snapshotMissingText(view)}</p>` });
@@ -301,35 +328,43 @@ export function roadmapItemOn(view) {
   if (m.unreadable) return card({ title: W.onTitle, body: say("The roadmap could not be read.", "The deployment's Valkey did not answer; where this item stands is not known. Reload in a moment.") });
   if (x.member === null) return card({ title: W.onTitle, body: say(W.notMember, html`<span class="code">${x.ref}</span> is in none of ${m.id}'s repositories, so its roadmap cannot hold it. <a class="link" href="${hrefOf("project-roadmap", { id: m.id })}">Open ${m.id}'s roadmap</a>.`) });
   if (m.roadmap === null) return card({ title: W.onTitle, body: say(W.noRoadmap, m.settings === null || m.settings.mode === "off" ? `${m.id} keeps no roadmap: an operator turns it on under How this roadmap is kept.` : "Its lanes appear after the first update is kept.") });
-  const viewer = m.operator ? null : note("As a viewer: you see references, lanes, statuses and pi-dispatch's facts; titles and the flow's reasons are shown to operators.");
   if (x.lane === null && x.done !== null) {
-    const d = x.done;
-    return card({ title: W.onTitle, body: html`<div class="tk__acts">${ui.badge(d.reason === "not-planned" ? "idle" : "ok", DONE_WORDS[d.reason] ?? "closed", { icon: d.reason === "not-planned" ? "cancel" : "done" })}</div>${props([["Lane", "Done, in the last 14 days"], ["Closed", html`${DONE_WORDS[d.reason] ?? "closed"}, ${exactTimeHtml(d.closedAt)}`], ["On the roadmap", d.from === "lane" ? html`from ${exactTimeHtml(d.began)}` : "not before it closed"]])}${viewer}` });
+    const d = x.done, word = DONE_WORDS[d.reason] ?? "closed";
+    return card({ title: W.onTitle, body: html`<p class="kn-w">${ui.badge(d.reason === "not-planned" ? "idle" : "ok", word, { icon: d.reason === "not-planned" ? "cancel" : "done" })} ${exactTimeHtml(d.closedAt)}. ${d.from === "lane" ? html`It was on the roadmap from ${exactTimeHtml(d.began)}.` : "It was not on the roadmap before it closed."}</p>` });
   }
   if (x.lane === null) {
     const open = x.fact !== null;
     const body = open ? say(W.notOn, "It is open in the last read of the forge, and no lane holds it.") : say(W.notRead, m.facts === null ? "The forge has not been read yet." : "It may be new since that read, closed, or past a read that stopped short: add it by its reference, and the host that keeps the roadmap reads it first.");
     const acts = !m.act ? null : open ? addButtons(x) : addForm(m, { item: x.ref, prefix: "wri-add" });
-    return card({ title: W.onTitle, body: html`${body}${acts}${m.act ? asksOf(x) : null}${viewer}` });
+    return card({ title: W.onTitle, body: html`${lanesHtml(x)}${body}${acts}${m.act ? asksOf(x) : null}` });
   }
   const it = x.item;
+  const pinned = Object.hasOwn(m.pins, x.ref);
+  const why = m.operator && typeof it?.why === "string" && it.why.trim() !== "" ? html`<p class="kn-w"><b>Why there:</b> ${it.why}</p>` : null;
+  // Not planned is no lane of the drawing: that it stands there, and its place, is said instead.
+  const apart = x.lane === "notPlanned" ? html`<p class="kn-w">It is Not planned, ${ordinal(x.at + 1)} of ${x.whole.length}.</p>` : null;
+  const closed = it?.closed ? html`<p class="kn-w">It is closed on the forge, and leaves the roadmap at the next update.</p>` : null;
+  const marks = it ? html`<div class="tk__acts">${laneBadge(it, x.card)}${itemTags(m, it)}</div>` : null;
+  const asked = requestLine(x);
+  const acts = m.act && !it?.closed ? html`<div class="tk__acts">${moveFold(x)}${ui.actForm({ action: pinned ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", x.ref]], label: pinned ? "Unpin" : "Pin here", kind: ["sm"], icon: "flag" })}</div>` : null;
+  return card({ title: W.onTitle, body: html`${lanesHtml(x)}${apart}${why}${closed}${marks}${asked === null ? null : html`<div data-ask>${asked}</div>`}${acts}` });
+}
+
+/** Where the item stands, in words: its place, who put it there and when, its pin, when it starts, what was spent, and the council's part. */
+function factsBody(x) {
+  const m = x.m;
   const pinned = Object.hasOwn(m.pins, x.ref) ? `yes, to ${laneLabel(m.pins[x.ref])}, by ${m.operator ? "you" : "a person"}` : "no";
-  const why = m.operator && typeof it?.why === "string" ? html`${ui.icon("edit", { size: "sm" })}<span class="sr">The flow's reason: </span>${it.why}` : null;
-  const holds = it ? holdWords(m, it) : [];
-  const spent = x.card?.spentMicros > 0 || x.card?.creditMicros > 0 ? html`${withCreditHtml(x.card.spentMicros, x.card.creditMicros)} spent` : null;
-  const facts = [...holds, spent].filter((f) => f !== null);
+  const holds = x.item ? holdWords(m, x.item) : [];
+  const why = m.operator && typeof x.item?.why === "string" ? x.item.why : null;
   const rows = [
-    ["Lane", `${laneLabel(x.lane)}, ${ordinal(x.at + 1)} of ${x.whole.length}${it?.closed ? ": closed on the forge, it leaves the roadmap at the next update" : ""}`],
-    why === null ? null : ["Why there", why],
+    ["Lane", `${laneLabel(x.lane)}, ${ordinal(x.at + 1)} of ${x.whole.length}`],
+    why === null ? null : ["Why there", `the flow's reason: ${why}`],
     ["Put there", putThere(x) ?? `not in the log's newest ${ROADMAP_ITEM_LOG_ROWS} rows`],
     ["Pinned", pinned],
     ["Starts", startsWords(x)],
-    facts.length === 0 ? null : ["What holds it", html`${ui.icon("shield", { size: "sm" })}<span class="sr">pi-dispatch's facts: </span>${facts.map((f, i) => html`${i > 0 ? "; " : ""}${f}`)}`],
+    ["What holds it", holds.length === 0 ? "nothing" : html`${holds.map((f, i) => html`${i > 0 ? "; " : ""}${f}`)}`],
   ];
-  const marks = it ? html`<div class="tk__acts">${laneBadge(it, x.card)}${itemTags(m, it)}</div>` : null;
-  const acts = m.act && !it?.closed ? html`<div class="tk__acts">${ui.actForm({ action: Object.hasOwn(m.pins, x.ref) ? "roadmap-unpin" : "roadmap-pin", hidden: [["project", m.id], ["ref", x.ref]], label: Object.hasOwn(m.pins, x.ref) ? "Unpin" : "Pin here", kind: ["sm"], icon: "flag" })}</div>${moveFold(x)}` : null;
-  const legend = html`<p class="rm-legend">${m.operator ? html`<span><b>Title</b>: from the issue</span><span>${ui.icon("edit", { size: "sm" })}the flow's reason</span>` : null}<span>${ui.icon("shield", { size: "sm" })}pi-dispatch's facts</span></p>`;
-  return card({ title: W.onTitle, body: html`${marks}${props(rows)}${requestLine(x)}${councilTile(m)}${acts}${note(W.pinNote(m.you))}${legend}${viewer}` });
+  return html`${props(rows)}${councilTile(m)}${note(W.pinNote(m.you))}`;
 }
 
 // ---- its parent and parts ---------------------------------------------------------------------------------------------------
@@ -356,63 +391,109 @@ function partRow(x, r) {
   return nextRow(partIcon(x, r), html`${refLink(x, r)}${title === null ? null : html` ${title}`}`, r === x.ref ? "this item" : stateOf(x, r));
 }
 
+/** The parent and the parts a forge gave of the item, and which of the two lists the page leads with: its parent's, or its own. */
+function partsOf(x) {
+  const strs = (list) => (Array.isArray(list) ? list.filter((c) => typeof c === "string") : []);
+  const parent = typeof x.fact?.parent === "string" ? x.fact.parent : null;
+  const parentFact = parent === null ? null : x.factOf.get(parent) ?? null;
+  return { parent, parentFact, siblings: strs(parentFact?.children), own: strs(x.fact?.children) };
+}
+
+/** A list of parts drawn: a mark each, green where it is closed, and how many are. Where one cannot be told, the count alone, in words. */
+function partDots(x, children) {
+  const words = partsCount(x, children);
+  if (!/closed$/.test(words) || children.length > PART_DOTS) return html`<p class="ptd"><b>${words}</b></p>`;
+  const done = children.filter((c) => !x.factOf.has(c)).length;
+  return html`<p class="ptd"><span aria-hidden="true">${children.map((_, i) => (i < done ? html`<i class="on"></i>` : html`<i></i>`))}</span><b>${words}</b></p>`;
+}
+
+/** Whether a part is closed: it was closed in the last days, or a read that was whole holds it no more. */
+const closedHere = (x, r) => x.doneOf.has(r) || (x.m.complete && !x.factOf.has(r) && x.projectOf(r) === x.m.id);
+/** A part's line in the calm card: by its title, with where it stands. */
+const partLine = (x, r) => ({ mark: closedHere(x, r) ? "done" : partIcon(x, r), title: nameOf(x, r), small: r === x.ref ? "this one" : closedHere(x, r) && !x.doneOf.has(r) ? "closed" : stateOf(x, r), href: x.projectOf(r) === null ? null : roadmapItemHref(x.projectOf(r), r) });
+
 /**
- * `p-wri-parts`: the item's parent and its parent's parts, this item among them, and its own parts, as its forge gives them
- * (#1301, #1274), each with where it stands; and which forge says so, and how surely.
+ * `p-wric-parts`: the task it is a part of with the other parts of it, or its own parts, as its forge gives them (#1301, #1274), each with
+ * where it stands. Not drawn where it has neither; which forge says so, and how surely, is under The rest of it.
  */
 export function roadmapItemParts(view) {
   const x = roadmapItemModel(view);
-  const m = x.m;
-  if (m.project === null || m.unreadable || x.member === null || m.roadmap === null) return null;
+  if (!drawn(x) || x.fact === null) return null;
+  const { parent, parentFact, siblings, own } = partsOf(x);
+  if (parent === null && own.length === 0) return null;
+  const list = (children) => html`${partDots(x, children)}${ui.lineList(inFront(x, children).slice(0, PART_ROWS).map((r) => partLine(x, r)))}${children.length > PART_ROWS ? note(`and ${children.length - PART_ROWS} more, under ${W.readTitle}`) : null}`;
+  const ofParent = parent === null ? null : siblings.length > 0 ? list(siblings) : note(parentFact === null ? `${stateOf(x, parent)}, so its other parts are not known.` : "Its other parts are not in the last read.");
+  const ofOwn = own.length === 0 ? null : html`${parent === null ? null : html`<h3 class="wf-h3">Its own parts</h3>`}${list(own)}`;
+  return card({ title: parent === null ? W.partsTitle : `A part of ${nameOf(x, parent)}`, body: html`${ofParent}${ofOwn}` });
+}
+
+/** Parts in the order a person asks for them: this item, what is worked on or open, then what is closed. */
+const inFront = (x, children) => children.map((r, i) => [r, r === x.ref ? 0 : closedHere(x, r) ? 2 : 1, i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(([r]) => r);
+
+/** Where its parts are read: its forge's word, and every parent and part it gave, whole. */
+function partsBody(x) {
   const forge = x.ref.split(":")[0];
   const said = note(ROADMAP_PARTS_FORGES[forge] ?? "Its forge gives no parent or parts here.");
-  if (x.fact === null) return card({ title: W.partsTitle, body: html`${note(x.done !== null ? "It is closed, so the last read of its forge holds it no more, nor its parent and parts." : "The last read of its forge does not hold it, so its parent and parts are not known.")}${said}` });
-  const parent = typeof x.fact.parent === "string" ? x.fact.parent : null;
-  const parentFact = parent === null ? null : x.factOf.get(parent) ?? null;
-  const siblings = Array.isArray(parentFact?.children) ? parentFact.children.filter((c) => typeof c === "string") : [];
-  const own = (Array.isArray(x.fact.children) ? x.fact.children : []).filter((c) => typeof c === "string");
+  if (x.fact === null) return html`${note(x.done !== null ? "It is closed, so the last read of its forge holds it no more, nor its parent and parts." : "The last read of its forge does not hold it, so its parent and parts are not known.")}${said}`;
+  const { parent, parentFact, siblings, own } = partsOf(x);
   const lines = [];
   if (parent !== null) {
     const title = titleOf(x, parent);
     lines.push(nextRow("flag", html`Parent: ${refLink(x, parent)}${title === null ? null : html` ${title}`}`, parentFact === null ? stateOf(x, parent) : `${partsCount(x, siblings)}; ${stateOf(x, parent)}`));
     for (const r of siblings.slice(0, ROADMAP_ITEM_ROWS)) lines.push(partRow(x, r));
   }
-  const ownList = own.length === 0 ? null : html`<h3 class="wf-h4">Its own parts, ${partsCount(x, own)}</h3><ul class="wf-next">${own.slice(0, ROADMAP_ITEM_ROWS).map((r) => partRow(x, r))}</ul>`;
+  const ownList = own.length === 0 ? null : html`<h3 class="wf-h3">Its own parts, ${partsCount(x, own)}</h3><ul class="wf-next">${own.slice(0, ROADMAP_ITEM_ROWS).map((r) => partRow(x, r))}</ul>`;
   const more = Math.max(0, siblings.length - ROADMAP_ITEM_ROWS) + Math.max(0, own.length - ROADMAP_ITEM_ROWS);
   const none = parent === null && own.length === 0 && forge !== "forgejo" ? note("No parent and no parts on its forge.") : null;
-  return card({ title: W.partsTitle, body: html`${lines.length === 0 ? null : html`<ul class="wf-next">${lines}</ul>`}${ownList}${more > 0 ? note(`and ${more} more, which its forge holds`) : null}${none}${said}` });
+  return html`${lines.length === 0 ? null : html`<ul class="wf-next">${lines}</ul>`}${ownList}${more > 0 ? note(`and ${more} more, which its forge holds`) : null}${none}${said}`;
 }
 
 // ---- what it waits on -------------------------------------------------------------------------------------------------------
 
-/**
- * `p-wri-deps`: what the item waits on (the flow's order, and what blocks it on the forge, across repositories and projects)
- * and what waits on it (what it blocks on the forge, and what comes after it in the flow's order), each with where it stands.
- */
-export function roadmapItemDeps(view) {
-  const x = roadmapItemModel(view);
-  const m = x.m;
-  if (m.project === null || m.unreadable || x.member === null || m.roadmap === null) return null;
+/** What the item waits on and what waits on it, each with who says so: the flow's order, or a link on its forge. */
+function linksOf(x) {
   const refs = (list) => (Array.isArray(list) ? list.filter((r) => typeof r === "string") : []);
-  const after = x.item ? x.item.dependsOn : refs(m.roadmap?.dependsOn?.[x.ref]);
+  const after = x.item ? x.item.dependsOn : refs(x.m.roadmap?.dependsOn?.[x.ref]);
   const before = x.item ? x.item.neededBy : [];
-  const blockedBy = refs(x.fact?.blockedBy);
-  const blocks = refs(x.fact?.blocks);
-  const line = (verb, r, source) => {
-    const title = titleOf(x, r);
-    return nextRow("chain", html`${verb} ${refLink(x, r)}`, html`${title === null ? null : html`${title}, `}${stateOf(x, r)}: ${source}`);
+  const flow = "the flow's order", forge = "the forge's link";
+  return {
+    before: [...refs(x.fact?.blockedBy).map((r) => ["Blocked by", r, forge]), ...after.map((r) => ["Comes after", r, flow])],
+    after: [...refs(x.fact?.blocks).map((r) => ["Holds up", r, forge]), ...before.map((r) => ["Comes before", r, flow])],
   };
-  const lines = [
-    ...after.map((r) => line("Comes after", r, "the flow's order")),
-    ...blockedBy.map((r) => line("Blocked by", r, "the forge's link")),
-    ...blocks.map((r) => line("Holds up", r, "the forge's link")),
-    ...before.map((r) => line("Comes before", r, "the flow's order")),
-  ];
-  const end = html`<a class="link" href="${hrefOf("project-roadmap", { id: m.id, view: "timeline" })}">Timeline</a>`;
-  const unread = x.fact?.linksUnread === true ? note("Its \"blocked by\" links could not be read whole at the last read, so one may be missing.") : null;
-  const unknown = x.fact === null ? note("The last read of its forge does not hold it, so what the forge links it to is not known.") : null;
-  if (lines.length === 0) return card({ title: W.depsTitle, end, body: html`${note(W.depsNone)}${unknown}${unread}` });
-  return card({ title: W.depsTitle, end, body: html`<ul class="wf-next">${lines.slice(0, ROADMAP_ITEM_ROWS * 2)}</ul>${lines.length > ROADMAP_ITEM_ROWS * 2 ? note(`and ${lines.length - ROADMAP_ITEM_ROWS * 2} more`) : null}${unknown}${unread}${note(W.depsNote)}` });
+}
+
+/** What the last read cannot say of its links, or nothing: never drawn as no link at all. */
+const linksUnread = (x) => [
+  x.fact === null ? "The last read of its forge does not hold it, so what the forge links it to is not known." : null,
+  x.fact?.linksUnread === true ? "Its \"blocked by\" links could not be read whole at the last read, so one may be missing." : null,
+].filter(Boolean);
+
+/**
+ * `p-wric-chain`: the tasks before it, this one dark, and the tasks after it, each opening on its own page: what the flow's order and its
+ * forge's links say, across repositories and projects. A task both name stands once.
+ */
+export function roadmapItemChain(view) {
+  const x = roadmapItemModel(view);
+  if (!drawn(x) || x.done !== null) return null;
+  const links = linksOf(x);
+  const once = (list) => [...new Set(list.map(([, r]) => r))];
+  const [before, after] = [once(links.before), once(links.after)];
+  const box = (r) => { const project = x.projectOf(r), inner = html`<b>${nameOf(x, r)}</b><small>${stateOf(x, r)}</small>`; return project === null ? html`<a>${inner}</a>` : html`<a href="${roadmapItemHref(project, r)}">${inner}</a>`; };
+  const side = (refs) => (refs.length === 0 ? null : html`<li>${refs.slice(0, CHAIN_ROWS).map(box)}${refs.length > CHAIN_ROWS ? html`<small>and ${refs.length - CHAIN_ROWS} more</small>` : null}</li>`);
+  const end = html`<a class="link" href="${hrefOf("project-roadmap", { id: x.m.id, view: "timeline" })}">Timeline</a>`;
+  const said = linksUnread(x).map(note);
+  if (before.length === 0 && after.length === 0) return card({ title: W.chainTitle, end, body: html`${said.length > 0 ? said : note(W.depsNone)}` });
+  const row = [side(before), html`<li class="chn-me"><a aria-current="page"><b>${nameOf(x, x.ref)}</b><small>this one</small></a></li>`, side(after)];
+  return card({ title: W.chainTitle, end, body: html`<ol class="chn">${row}</ol>${said}` });
+}
+
+/** Every link of the item, a line each, with where the other stands and who says so. */
+function linksBody(x) {
+  const links = linksOf(x);
+  const all = [...links.before, ...links.after];
+  const line = ([verb, r, source]) => { const title = titleOf(x, r); return nextRow("chain", html`${verb} ${refLink(x, r)}`, html`${title === null ? null : html`${title}, `}${stateOf(x, r)}: ${source}`); };
+  if (all.length === 0) return html`${linksUnread(x).length > 0 ? null : note(W.depsNone)}${linksUnread(x).map(note)}`;
+  return html`<ul class="wf-next">${all.slice(0, ROADMAP_ITEM_ROWS * 2).map(line)}</ul>${all.length > ROADMAP_ITEM_ROWS * 2 ? note(`and ${all.length - ROADMAP_ITEM_ROWS * 2} more`) : null}${linksUnread(x).map(note)}${note(W.depsNote)}`;
 }
 
 // ---- what it may cost -------------------------------------------------------------------------------------------------------
@@ -437,24 +518,32 @@ function soFar(x) {
   return ["not known", "its work record could not be read"];
 }
 
+/** When it starts, in one short sentence for the card; every condition is under Where it stands, in words. */
+function startsShort(x) {
+  if (x.done !== null || x.lane === null || x.lane === "notPlanned" || x.item?.closed) return null;
+  if (x.lane !== "now") return "It can be started once it is in Now.";
+  if (x.item?.status?.running?.length > 0) return "It is being worked now.";
+  if (x.item?.blockers.length > 0) return "It can be started once what blocks it closes.";
+  return null;
+}
+
 /**
- * `p-wri-cost`: what an item of this project may cost and take, measured from the items it closed as done in the last 90
- * days (the median to the 80th percentile, from the last portfolio snapshot, #1318), "in part" where some of those days or
- * runs were not read and "not known" with why where it measured none; and what was spent on this item so far.
+ * `p-wric-cost`: what a task of this project takes and costs, measured from those it closed as done in the last 90 days (the median to the
+ * 80th percentile, from the last portfolio snapshot, #1318), never a model's guess. Not known says why; and what was spent on this one.
  */
 export function roadmapItemCost(view) {
   const x = roadmapItemModel(view);
   const m = x.m;
-  if (m.project === null || m.unreadable || x.member === null) return null;
+  if (!drawn(x)) return null;
   const ev = x.cost && !x.cost.newer && !x.cost.corrupt && !x.cost.unread ? x.cost : null;
   const c = ev?.projects?.[m.id]?.itemCost ?? null;
-  const stat = (label, value, small) => html`<div class="wf-stat"><span>${label}</span><b>${value}</b><small>${small}</small></div>`;
-  const part = c?.complete === false ? ", in part" : "";
   const [spent, spentSmall] = soFar(x);
-  const stats = html`<div class="wf-stats">${c === null ? html`${stat("Similar items", "not known", costWhy(x))}${stat("Days", "not known", costWhy(x))}` : html`${stat("Similar items", html`${moneyHtml(c.medianMicros)} to ${moneyHtml(c.p80Micros)}`, `${c.items} closed in ${ITEM_COST_DAYS} days${part}`)}${stat("Days", String(c.medianDays), `median, ${c.p80Days} at p80`)}`}${stat("So far", spent, spentSmall)}</div>`;
-  const when = typeof ev?.at === "string" ? html`, ${timeHtml(Date.parse(ev.at), m.now)}` : null;
-  const how = c === null ? null : html`${note(html`The median to the 80th percentile of ${m.id}'s items closed as done in ${ITEM_COST_DAYS} days, by the last portfolio snapshot${when}.`)}${c.creditItems > 0 ? note(`${plural(c.creditItems, "more item")} used the credit a plan includes, so ${c.creditItems === 1 ? "it is" : "they are"} not in these numbers.`) : null}${c.complete ? null : note(W.costPart)}`;
-  return card({ title: W.costTitle, body: html`${stats}${how}${note(W.costNote)}` });
+  const big = c === null ? html`<p class="sp-n"><span><b>Not known</b></span></p>` : html`<p class="sp-n"><span><b>${plural(c.medianDays, "day")}</b> of work</span><span><b>${moneyHtml(c.medianMicros)} to ${moneyHtml(c.p80Micros)}</b></span></p>`;
+  const how = c === null ? note(`What a task here takes is ${costWhy(x) === "not measured" ? "not measured" : `not known: ${costWhy(x)}`}.`)
+    : note(`As ${plural(c.items, "task")} of ${m.id} that closed in ${ITEM_COST_DAYS} days: half took that or less, 8 in 10 at most ${plural(c.p80Days, "day")}.${c.complete ? "" : ` ${W.costPart}`}`);
+  const credit = c !== null && c.creditItems > 0 ? note(`${plural(c.creditItems, "more task")} used the credit a plan includes, so ${c.creditItems === 1 ? "it is" : "they are"} not in these numbers.`) : null;
+  const starts = startsShort(x);
+  return card({ title: W.costTitle, body: html`${big}${how}${credit}<p class="kn-w"><b>So far:</b> ${spent}, ${spentSmall}</p>${starts === null ? null : note(starts)}` });
 }
 
 // ---- its history ------------------------------------------------------------------------------------------------------------
@@ -469,7 +558,7 @@ const historyOutcomes = (who) => ({
   pinned: "not made: it is pinned",
   clamped: "not made: the update had moved as many items as it may",
 });
-const HISTORY_ICONS = Object.freeze({ request: "parked", proposed: "shield", pinned: "failed", clamped: "failed" });
+const HISTORY_ICONS = Object.freeze({ request: "parked", proposed: "shield", pinned: "minus", clamped: "minus" });
 
 /** A move as its history line names it: added to a lane, from a lane to a lane, or within one. */
 function movedTitle(from, to, ask = null) {
@@ -510,29 +599,33 @@ export function itemHistory(log, ref, { who = "you" } = {}) {
   return lines.map((l, n) => [l, n]).sort((a, b) => a[0].at - b[0].at || a[1] - b[1]).map(([l]) => l);
 }
 
-/** `p-wri-history`: each move of the item, by whom and when, and what the flow asked or was refused, from the roadmap's log. */
-export function roadmapItemHistory(view) {
+/** Who made a change, short: the flow's update opens its run, whose id is no word of the page. */
+function byWhom(row) {
+  const w = row?.writer;
+  return w?.kind === "roadmap-job" ? (typeof w.jobId === "string" ? html`<a class="link" href="${hrefOf("run", { id: w.jobId })}">The flow's update</a>` : "The flow's update") : html`By ${writerText(row)}`;
+}
+/** One change as a line of the story: what moved, when, by whom, and what became of it. */
+const changeLine = (now) => (l) => ({ at: clockHtml(Date.parse(l.row?.at ?? ""), now), kind: l.icon === "parked" ? "you" : l.icon === "info" ? "flag" : l.icon, title: l.title, text: html`${byWhom(l.row)}${l.extra === null ? null : `: ${l.extra}`}` });
+const changesOf = (x) => itemHistory(x.m.log, x.ref, { who: x.m.operator ? "you" : "a person" });
+
+/** `p-wric-way`: the newest changes of the item, by whom and when, and what the flow asked or was refused, from the roadmap's log. */
+export function roadmapItemWay(view) {
   const x = roadmapItemModel(view);
-  const m = x.m;
-  if (m.project === null || m.unreadable || x.member === null || m.roadmap === null) return null;
-  const lines = itemHistory(m.log, x.ref, { who: m.operator ? "you" : "a person" });
-  if (lines.length === 0) return card({ title: W.historyTitle, body: html`${note(W.historyNone)}${note(W.historyNote)}` });
-  const rows = lines.slice(0, ROADMAP_ITEM_ROWS).map((l) => nextRow(l.icon, l.title, html`${exactTimeHtml(Date.parse(l.row?.at ?? ""))}, ${whoOf(l.row)}${l.extra === null ? null : `: ${l.extra}`}`));
-  return card({ title: W.historyTitle, sub: String(lines.length), body: html`<ul class="wf-next">${rows}</ul>${lines.length > ROADMAP_ITEM_ROWS ? note(`and ${lines.length - ROADMAP_ITEM_ROWS} older`) : null}${note(W.historyNote)}` });
+  if (!drawn(x)) return null;
+  const lines = changesOf(x);
+  if (lines.length === 0) return card({ title: W.wayTitle, body: note(W.historyNone) });
+  return card({ title: W.wayTitle, body: html`${ui.story(lines.slice(0, WAY_ROWS).map(changeLine(x.m.now)))}${lines.length > WAY_ROWS ? html`<p><a class="cl-more" href="#${ITEM_CHANGES_ID}">${lines.length - WAY_ROWS} older</a></p>` : null}` });
 }
 
 // ---- not on the roadmap -----------------------------------------------------------------------------------------------------
 
 /**
- * `p-wri-off`: the project's open work that no lane holds, each with when it last changed under it and, for an operator, Add to a lane
- * (its own page, where it is added to Now, Next or Later); then Add by reference and Make a new item, the tab's own forms, and
- * what was asked of the host that keeps the roadmap with its answers and their Undo.
+ * The project's open work that no lane holds, each with when it last changed under it and, for an operator, Add to a lane (its own page, where
+ * it is added to Now, Next or Later); then Add by reference and Make a new item, the tab's own forms, and what was asked of the host that
+ * keeps the roadmap with its answers and their Undo.
  */
-export function roadmapItemOff(view) {
-  const x = roadmapItemModel(view);
+function offBody(x, off) {
   const m = x.m;
-  if (m.project === null || m.unreadable || m.roadmap === null) return null;
-  const off = m.notOn.filter((i) => i.ref !== x.ref);
   const rows = off.slice(0, ROADMAP_ITEM_ROWS).map((i) => {
     const title = titleOf(x, i.ref);
     const add = m.act ? html`<td>${ui.btn({ kind: ["sm"], label: "Add to a lane", icon: "plus", href: roadmapItemHref(m.id, i.ref) })}</td>` : null;
@@ -541,10 +634,46 @@ export function roadmapItemOff(view) {
     return html`<tr><td>${refLink(x, i.ref)}${title === null ? null : html` ${title}`}${changed}</td>${add}</tr>`;
   });
   const table = rows.length === 0 ? note(m.facts === null ? W.offUnread : W.offNone) : html`<div class="wt-wrap"><table class="wt"><thead><tr><th scope="col">Task</th>${m.act ? html`<th scope="col"><span class="sr">Add it</span></th>` : null}</tr></thead><tbody>${rows}</tbody></table></div>${off.length > ROADMAP_ITEM_ROWS ? note(`and ${off.length - ROADMAP_ITEM_ROWS} more, under Not on the roadmap on ${m.id}'s roadmap`) : null}`;
-  if (!m.act) return card({ title: W.offTitle, sub: String(off.length), body: table });
+  if (!m.act) return table;
   // Its preview says the rest; the page says its first sentence, in a line a card holds.
   const azure = m.members.some((r) => r.startsWith("azure:")) ? note(`${ITEM_MAKE_AZURE_UNTESTED.split(". ")[0]}.`) : null;
-  // Each fold's line short enough for this column's width (the tab's say more beside its wider lanes).
   const forms = html`<div class="wf-stack">${fold("Add by reference", "#n or its address", addForm(m))}${makeHtml(m, { sub: "on the forge" })}${azure}</div>`;
-  return card({ title: W.offTitle, sub: String(off.length), body: html`${table}${forms}${asksHtml(m)}${note(W.makeNote)}` });
+  return html`${table}${forms}${note(W.makeNote)}`;
+}
+
+/** The flow's update that moved the item last: the kept last update where it was that one, else its run. */
+function updateLine(x) {
+  const row = changesOf(x).find((l) => l.placed && l.row?.writer?.kind === "roadmap-job" && typeof l.row.writer.jobId === "string")?.row ?? null;
+  if (row === null) return null;
+  const last = x.m.last?.jobId === row.writer.jobId;
+  return { icon: "rerun", title: W.updateTitle, small: clockHtml(Date.parse(row.at ?? ""), x.m.now), href: last ? hrefOf("project-roadmap-update", { id: x.m.id }) : hrefOf("run", { id: row.writer.jobId }) };
+}
+
+/** The ids of the folds a link opens (script.mjs, `openNamedFold`). */
+export const ITEM_FACTS_ID = "wri-facts";
+export const ITEM_LINKS_ID = "wri-links";
+export const ITEM_PARTS_ID = "wri-parts";
+export const ITEM_CHANGES_ID = "wri-changes";
+export const ITEM_OFF_ID = "wri-off";
+
+/** `p-wric-rest`: the project's work on no lane, the update that moved it, and every fact, link, part and change of it in words. */
+export function roadmapItemRest(view) {
+  const x = roadmapItemModel(view);
+  if (!drawn(x)) return null;
+  const off = x.m.notOn.filter((i) => i.ref !== x.ref), changes = changesOf(x), links = linksOf(x);
+  const count = links.before.length + links.after.length;
+  const forge = x.ref.split(":")[0];
+  // What was asked for another task stands open: a press reloads the page, and its answer is never behind a closed line.
+  const asked = x.m.act ? asksHtml({ ...x.m, asks: x.m.asks.filter((a) => a.ref !== x.ref && a.result?.ref !== x.ref) }) : null;
+  return card({
+    title: ui.REST_TITLE,
+    body: html`${ui.ways([
+      { icon: "plus", title: W.offTitle, small: x.m.facts === null ? "not read yet" : `${plural(off.length, "task")} of ${x.m.id}`, id: ITEM_OFF_ID, body: offBody(x, off) },
+      updateLine(x),
+      x.lane === null ? null : { icon: "info", title: W.factsTitle, small: "who put it there, its pin, when it starts", id: ITEM_FACTS_ID, body: factsBody(x) },
+      { icon: "chain", title: W.linksTitle, small: count === 0 ? "none" : plural(count, "link"), id: ITEM_LINKS_ID, body: linksBody(x) },
+      { icon: "issue", title: W.readTitle, small: forge === "forgejo" ? "its forge keeps none" : "the issues on its forge", id: ITEM_PARTS_ID, body: partsBody(x) },
+      changes.length === 0 ? null : { icon: "clock", title: W.changesTitle, small: String(changes.length), id: ITEM_CHANGES_ID, body: html`${ui.story(changes.slice(0, ROADMAP_ITEM_ROWS).map(changeLine(x.m.now)))}${changes.length > ROADMAP_ITEM_ROWS ? note(`and ${changes.length - ROADMAP_ITEM_ROWS} older`) : null}${note(W.historyNote)}` },
+    ])}${asked}`,
+  });
 }
