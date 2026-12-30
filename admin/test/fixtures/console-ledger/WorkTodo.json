@@ -30,7 +30,7 @@
     {"el": "In your terminal: the same steps, with the command on lines of its own", "kind": "state", "status": "new", "source": "worker/src/chat-view.mjs#todoLines"},
     {"el": "Its file changed since: both stand there, and the new one leads", "kind": "state", "status": "illustrative", "reason": "Not built. The step says at which commit its lines were found and links to them there, and the console does not ask the forge again for each open request. Which lines are the new ones is a guess once a file moved, and a wrong command that leads is worse than an older one that says where it is from."},
     {"el": "pi can do a step itself", "kind": "state", "status": "illustrative", "reason": "Said by the tool's own words to the agent, before it asks. A page has nothing to draw."},
-    {"el": "You don't agree", "kind": "state", "status": "illustrative", "reason": "#1745 builds it, the next part."},
+    {"el": "You don't agree", "kind": "state", "status": "new", "panel": "p-wkc-ask", "source": "admin/src/console/todo-part.mjs#TODO_WORDS", "golden": ["panels/task-todo-steps.operator"], "shows": "I don't agree", "reason": "Built by #1745; WorkTodoCalm has what it opens."},
     {"el": "The place, the command, the page and what you see then, for each step, and the refusal of a step that only names a file", "kind": "provides", "status": "new", "source": "worker/src/request-contract.mjs#requestFieldProblems"},
     {"el": "The December story the roadmap cards draw: titles, steps, times and amounts", "kind": "sample", "status": "illustrative", "reason": "Sample data. The goldens draw their own request."}
   ]

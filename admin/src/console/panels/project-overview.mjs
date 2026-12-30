@@ -24,7 +24,7 @@ import { councilHref, councilModeText } from "../council-part.mjs";
 import { councilKindNamed } from "../../council-words.mjs";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
 import { GOAL_DATE_WORDS, goalsOfProject, newGoalHref } from "../goal-part.mjs";
-import { dayLine, goalMark, stateOf } from "../goals-draw.mjs";
+import { dayLine, goalMark, isDone, stateOf } from "../goals-draw.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml, markHtml } from "../needs-you.mjs";
@@ -311,13 +311,14 @@ function paidHtml(view) {
   return html`${spendRow({ label: `Paid ${windowWords(s.window).toLowerCase()}`, spend: s, brief: true })}${[words.why === null ? words.held : `${words.held ?? "What is held for its runs is not known."} ${words.why}`, words.plans, words.credit].filter((w) => w !== null).map(line)}${s.shareMicros === null || s.shareMicros === undefined ? null : line(link(hrefOf("insights-budget-split"), "Budget split"))}`;
 }
 
-/** What became of its pull requests in 30 days, what it paid, and the goals it reached last. */
+/** What became of its pull requests in 30 days, what it paid, and its goals that were completed or proven last, each with its day. */
 export function overviewDelivered(view) {
   const got = view.data?.projectsDelivered ?? null;
   const id = idOf(view);
   const goals = goalRowsOf(view) ?? [];
-  const reached = goals.filter((g) => g.ended === undefined && g.state === "reached" && g.projects.includes(id)).sort((a, b) => (b.since ?? 0) - (a.since ?? 0)).slice(0, 2);
-  const tail = html`${paidHtml(view)}${ui.lineList(reached.map((g) => ({ mark: goalMark(stateOf(g), operatorOf(view)), title: nameFor(view, g), small: firstDown(dayLine(g, view.data.goals.today)), href: hrefOf("goal", { id: g.id }) })))}`;
+  const at = (g) => g.steps?.proven?.at ?? g.steps?.completed?.at ?? 0;
+  const over = goals.filter((g) => g.ended === undefined && isDone(g) && g.projects.includes(id)).sort((a, b) => at(b) - at(a)).slice(0, 2);
+  const tail = html`${paidHtml(view)}${ui.lineList(over.map((g) => ({ mark: goalMark(stateOf(g), operatorOf(view)), title: nameFor(view, g), small: firstDown(dayLine(g, view.data.goals.today)), href: hrefOf("goal", { id: g.id }) })))}`;
   const end = link(hrefOf("outcomes", { days: String(DELIVERED_DAYS), project: id }), "Outcomes");
   const say = (words) => card({ title: W.deliveredTitle, sub: W.deliveredSub, end, body: html`${line(words)}${tail}` });
   if (got === null || got.state === "unread") return say(W.deliveredUnread);
@@ -349,7 +350,7 @@ function viewWays(view) {
   const proposals = Array.isArray(state?.proposals) ? state.proposals : [];
   const asked = proposals.length === 0 ? null : { icon: ui.mark("decide", { you: operatorOf(view) }), title: proposals.length === 1 ? "A view waits to be adopted" : `${count(proposals.length)} views wait to be adopted`, small: viewName(proposals[0], view), href: hrefOf("project-views", { id, proposal: proposals[0].key }) };
   if (!act || !readable) return [opens, asked];
-  const href = `${hrefOf("project-views", { id, form: VIEW_FORM_FIRST })}#p-wv-form`;
+  const href = `${hrefOf("project-views", { id, form: VIEW_FORM_FIRST })}#p-wvc-form`;
   // Where no Assistant is switched on, nothing on this page would take the words with it, as on Automations.
   if ((listedResidentsOf(view)?.fleetChat ?? null) === null) return [opens, asked, { icon: "plus", title: W.viewsNew, small: "a board, a table or counts", href }];
   const ask = html`<a class="btn btn--sm btn--ghost" href="${hrefOf("chat")}" data-chat-say="${`Propose a view of the project ${id}: `}">${W.viewsAsk}</a>`;

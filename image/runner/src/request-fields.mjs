@@ -9,7 +9,7 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_READ_FOUND_MAX, REQUEST_READ_MAX, REQUEST_READ_PATH_MAX, REQUEST_STEP_COMMAND_LINES, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_FILES_MAX, REQUEST_STEP_KINDS, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_PARTS_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEPS_TOTAL, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_READ_FOUND_MAX, REQUEST_READ_MAX, REQUEST_READ_PATH_MAX, REQUEST_STEP_COMMAND_LINES, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_FILES_MAX, REQUEST_STEP_KINDS, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_PARTS_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEPS_TOTAL, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_TRIED_DID_MAX, REQUEST_TRIED_ENDED_MAX, REQUEST_TRIED_MAX, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
 const text = { type: "string" };
@@ -25,9 +25,10 @@ const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
  * `settled` is offered (PI_REQUEST_SETTLED), on a question and on one of a set. Issue #1416: `egressHosts` when `egress` is offered
  * (PI_REQUEST_EGRESS). Issue #1475: a To do's report asks for a photo when `photo` is offered (PI_REQUEST_PHOTO). Issue #1474: `local` is
  * the project of a task on a folder, whose tasks a block then names, or null. Issue #1706: `read` when `read` is offered (PI_REQUEST_READ). Issue #1743: a To do's step
- * is an object as well as a line when `steps` is offered (PI_REQUEST_STEPS).
+ * is an object as well as a line when `steps` is offered (PI_REQUEST_STEPS). `tried` (issue #1745, PI_REQUEST_TRIED) offers what the run
+ * tried first, and takes a site and what changed on a To do as well.
  */
-export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false, steps = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false, steps = false, tried = false }) {
 	const approval = kind === "approval";
 	const named = photo === true ? "reference, date and photo, each true or what it is called, such as the order number, the day they went in or the label on the old battery" : "reference and date, each true or what it is called, such as the order number or the day they went in";
 	const stepWords = steps === true
@@ -61,7 +62,7 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 			? { summary: { type: "string", description: `What you ask, in short: plain text a person reads first, before the question, ${n(REQUEST_SUMMARY_MAX)} characters at most.` } }
 			: {}),
 		...(settled === true && !approval
-			? { changed: { type: "string", description: `Only for a question a person settled already on this ${local !== null ? "task" : "issue or pull request"}: which fact behind that answer changed, or what the answer left open, in one line, ${REQUEST_CHANGED_MAX} characters at most.` } }
+			? { changed: { type: "string", description: `Only for a question a person settled already on this ${local !== null ? "task" : "issue or pull request"}${tried === true ? ", or a To do they said no to" : ""}: which fact behind that answer changed, or what the answer left open, in one line, ${REQUEST_CHANGED_MAX} characters at most.` } }
 			: {}),
 		...(todo === true && !approval
 			? {
@@ -75,12 +76,13 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 							report: { type: "object", properties: { reference: wanted, date: wanted, ...(photo === true ? { photo: wanted } : {}), note: { type: "boolean" } } },
 							for: text,
 							effects: { type: "object", properties: { done: text, cannot: text } },
+							...(tried === true ? { tried: { type: "array", description: `What you tried yourself before you asked, 1 to ${REQUEST_TRIED_MAX}: each what you did in did (one line, ${REQUEST_TRIED_DID_MAX} characters at most) and how it ended in ended (${REQUEST_TRIED_ENDED_MAX} at most).`, items: { type: "object", properties: { did: text, ended: text } } } } : {}),
 						},
 					},
 				}
 			: {}),
 		...(egress === true && !approval
-			? { egressHosts: { type: "array", description: `With options free-text only, hosts this job was refused and cannot go on without, 1 to ${REQUEST_EGRESS_HOSTS_MAX}: each a host name alone (registry.example.com), or with a leading dot the names under it too. Never a scheme, port, path or address.`, items: text } }
+			? { egressHosts: { type: "array", description: `With options free-text${tried === true ? " or todo" : ""} only, hosts this job was refused and cannot go on without, 1 to ${REQUEST_EGRESS_HOSTS_MAX}: each a host name alone (registry.example.com), or with a leading dot the names under it too. Never a scheme, port, path or address.`, items: text } }
 			: {}),
 		...(read === true && !approval
 			? { read: { type: "array", description: `With a question, the files it rests on, at most ${REQUEST_READ_MAX}: each a path (${REQUEST_READ_PATH_MAX} characters at most) and what you found there in found, a few words on one line (${REQUEST_READ_FOUND_MAX} at most), such as counts by key.`, items: { type: "object", properties: { path: text, found: text } } } }
@@ -175,6 +177,25 @@ export const REQUEST_STEPS_WORDS = [
 	"where it is kept. Do yourself first what you can read, check or change, so that a To do holds only the steps you cannot do. Once it is",
 	"reported done, look if it is there where you can, and ask again for only the part that is missing. Work for a person is always a To do,",
 	"never a question with a field for words.",
+].join(" ");
+
+/**
+ * The words await_human_input adds when what was tried is offered (issue #1745): the order of who does the work, and what a no means. A
+ * test pins them, word for word.
+ */
+export const REQUEST_TRIED_WORDS = [
+	"Keep this order. First do it yourself. If something is closed to you, ask for that: a site in egressHosts, a right in a question. Only",
+	"what is left after that is work for a person. In every To do say in tried what you did yourself first and how it ended, and where a site",
+	"that was refused is why you ask, name it in egressHosts there too: opening it is less work than doing yours. A person can say no to a To",
+	"do and tell you to look it up, do it yourself, do it another way or leave it out. Then do that, and ask for the same thing again only",
+	"with changed, which says what is different now.",
+].join(" ");
+/** The same where no site can be asked for: a task on a folder. */
+export const REQUEST_TRIED_LOCAL_WORDS = [
+	"Keep this order. First do it yourself. If something is closed to you, ask for that in a question. Only what is left after that is work",
+	"for a person. In every To do say in tried what you did yourself first and how it ended. A person can say no to a To do and tell you to do",
+	"it yourself, do it another way or leave it out. Then do that, and ask for the same thing again only with changed, which says what is",
+	"different now.",
 ].join(" ");
 
 /**

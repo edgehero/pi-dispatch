@@ -247,6 +247,7 @@ import { makeKnowledgeNotes } from "./knowledge-notes.mjs";
 import { makeKnowledgeRuntime } from "./knowledge-runtime.mjs";
 import { makeKnowledgeCheck } from "./knowledge-check.mjs";
 import { readRepositoryFiles } from "./knowledge-git.mjs";
+import { hostLineIn, issueVouches, makeClosedSites } from "./closed-sites.mjs";
 import { readFolderCommands, readRepositoryCommands } from "./command-source.mjs";
 import { WATCH_DEBOUNCE_MS, changedWhileArming, makeWatchCloser, readBeforeArming } from "./watch-closer.mjs";
 import { makePauseMarks } from "./pause-marks.mjs";
@@ -304,7 +305,9 @@ import { makeAskTimes } from "./ask-time.mjs";
 import { makeItemClosedCheck } from "./item-closed.mjs";
 import { makeReviewedBefore, makeWorkGateNote, makeWorkRecorder, makeWorkReviewNote, makeWorkStore, makeWorkTitleNote, reviewedItemOf, workFactsOf, workItemOf } from "./work-record.mjs";
 import { makePersonTests } from "./person-tests.mjs";
-import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook } from "./pr-look.mjs";
+import { WORK_LOOK_LIMITS, limitedWorkReads, makeWorkLook, parseWorkItem } from "./pr-look.mjs";
+import { readRefusals, readRunRefusals } from "./egress-refusals.mjs";
+import { readItemText } from "./steps-draft-read.mjs";
 import { makeOutcomeStore } from "./outcome-store.mjs";
 import { OUTCOME_SWEEP_MS, makeOutcomeFollower } from "./outcome-follow.mjs";
 import { taskEnding } from "./follow-up.mjs";
@@ -3206,6 +3209,10 @@ export async function startWorker(
 	// Issue #1443: an item's record names its project by path, and GitLab's reader, comments and jobs by number.
 	const numbered = withProjectId((path) => gitlabProjectIdOf(path));
 	const commentOn = async (item, text) => comment(await numbered(item), text);
+	async function authorCanWrite(kind, args) {
+		const can = await gateForges[kind].read.issueAuthorCanWrite(args);
+		return can === null && kind === "forgejo" ? forgejoWorkReads.issueAuthorCanWrite({ ...args, admin: args.request }) : can;
+	}
 	followUps = makeFollowUpsFn({
 		store: workStore, now, log,
 		// As the file has them, on or off (issue #1359): a follow-up goes on with a run its automation started before.
@@ -3216,10 +3223,7 @@ export async function startWorker(
 		forges: workForges,
 		// The merge gate's own check. On Forgejo only an admin of the repository reads another's permission: the merge identity
 		// where one is set, else the jobs' own account, which answers 403 (not known, so nothing starts) unless it is one.
-		authorCanWrite: async (kind, args) => {
-			const can = await gateForges[kind].read.issueAuthorCanWrite(args);
-			return can === null && kind === "forgejo" ? forgejoWorkReads.issueAuthorCanWrite({ ...args, admin: args.request }) : can;
-		},
+		authorCanWrite,
 		readItem: async (item) => readItemNow(await numbered(item)),
 		asked: makeItemAsked(waitStores),
 		busy: makeItemBusy({ queues: everyJobQueue }),
@@ -3324,11 +3328,35 @@ export async function startWorker(
 	const servesForge = (kind) => Object.hasOwn(forges, kind) && Boolean(forges[kind].auth ?? authRetries.has(kind));
 	const readSourceFiles = async ({ kind, repo, paths, known = null, signal }) => readRepositoryFiles({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "a standing answer's source"), paths, known, signal, env });
 	// Issue #1743: where a command of a To do comes from, read from the forge or the person's own folder and never from the run's copy.
+	let egressSettle = async () => {};
 	const commandSources = async ({ job, commit, commands }) => {
 		if (job.kind === "local") return readFolderCommands({ folder: job.folder, commit, commands, log });
 		if (commit === null) return null;
 		return readRepositoryCommands({ remoteUrl: cloneUrlFor(job.repo, job.kind), token: await readTokenFor(job.repo, job.kind, "a command's source"), commit, commands, env, log });
 	};
+	// Issue #1745: the sites that were closed to a task's runs, for the To do it asks, and where each name comes from: read here, and never asked of the agent.
+	const closedSites = makeClosedSites({
+		now, log,
+		runsOf: async (item, since) => ((await workStore.read(item)).record?.runs ?? []).filter((run) => (run.endedAt ?? 0) >= since).map((run) => run.runId),
+		refused: async (ids) => {
+			await egressSettle();
+			const got = await readRefusals(redis, { now });
+			return Promise.all(ids.map((id) => readRunRefusals(redis, id, got)));
+		},
+		textOf: async (item) => {
+			const { kind, repo, number } = parseWorkItem(item);
+			const { request, admin } = await gateForges[kind].reads(repo);
+			const [said, can] = await Promise.all([readItemText({ kind, request, repo, number }), authorCanWrite(kind, { request, admin, repo, number })]);
+			if (said === null) return null;
+			const author = can === true ? await gateForges[kind].read.issueAuthorIdOf({ request, repo, number }) : null;
+			return { ...said, ...issueVouches({ can, author, self: gateForges[kind].selfId() ?? null }) };
+		},
+		filesOf: async (item, hosts) => {
+			const { kind, repo } = parseWorkItem(item);
+			const found = await readRepositoryCommands({ remoteUrl: cloneUrlFor(repo, kind), token: await readTokenFor(repo, kind, "where a site is named"), commit: "HEAD", commands: hosts, find: hostLineIn, env, log });
+			return new Map([...(found ?? [])].filter(([, at]) => at !== null));
+		},
+	});
 	const residentNotes = makeResidentNotes({ redis, store: knowledgeNotes, projects: () => projects.current, serves: servesForge, readRepository: readSourceFiles, now, log });
 	const answerDraftRuntime = makeAnswerDraftRuntimeFn({ store: answerDraftStore, triggersPath: onceTriggersFile, now, log, providerKeyNames: providerKeyCandidates, resolveClassifier, fresh: knowledge.fresh,
 		enqueue: fields => enqueueAnswerDraftJob(runtimeQueue, fields),
@@ -3675,6 +3703,7 @@ export async function startWorker(
 	// boot read below asks the default venue's own preflight instead, the one its jobs will be gated on.
 	const imagePreflight = localBlessed ? makeImagePreflightFn({ image: config.jobImage }) : null;
 	// Issue #1416: this host's egress lists, whether its proxies hold them, and what they refused (egress-wiring.mjs).
+	egressSettle = async () => egressLists.settle?.();
 	const egressLists = makeEgressWiringFn({ dir: process.cwd(), armed: config.egress, proxy: config.egressProxy, bins: [...(localBlessed ? ["docker"] : []), ...(podmanBlessed ? ["podman"] : [])], projects: () => projects.current, triggersPath: onceTriggersFile, redis, host: config.workerName ?? null, log, now });
 	// Issue #354: the podman bundle, built only while `podman` is blessed, from the SAME deployment inputs local's
 	// runContainer is handed below (one image, one overlay, one forward list, one egress posture: a venue must not quietly
@@ -5115,7 +5144,7 @@ export async function startWorker(
 	// one question store; a question it asks arms the question sweep as a skill's does.
 	// Issue #1495: the instances a resident's question's request is judged against, as a job's is (`requestForgeOf`).
 	const residentForgeHosts = { gitlab: config.gitlab?.apiUrl ?? null, forgejo: config.forgejo?.apiUrl ?? null, azure: config.azure?.orgUrl ?? null };
-	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, onAsked: (opened = []) => {
+	const residentQuestions = typeof config.residentsDir === "string" && config.residentsDir !== "" ? makeResidentQuestions({ store: questionStore, residentsDir: config.residentsDir, forgeHosts: residentForgeHosts, closedSites, onAsked: (opened = []) => {
 		startQuestionSweep();
 		// Issue #1326: its name stands where a job's id does.
 		if (needsPerson) for (const q of opened) needsPerson.tell({ ...askedEventOf({ ...q, resident: true }), priority: q.priority, steps: q.steps, where: q.where, jobId: q.name, id: q.id, generation: q.generation });
@@ -5841,6 +5870,7 @@ export async function startWorker(
 			// Issue #917: questions a skill asks (question-runtime.mjs).
 			questionRuntime,
 			commandSources,
+			closedSites,
 			...(needsPerson ? { needsPerson: (asked, council) => (council?.decides === true && asked.kind !== null ? needsPerson.hold({ ...asked, council: council.council }) : needsPerson.tell(asked)) } : {}),
 			approvalFirst,
 			questionPauses,

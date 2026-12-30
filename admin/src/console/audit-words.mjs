@@ -97,7 +97,7 @@ goal-end: ended a goal
 goal-help: changed whether two goals are linked
 goal-make: made a goal
 goal-place: moved a task on the roadmap
-goal-reached: said whether a goal is reached
+goal-reached: said whether a goal is completed
 goal-task: changed which goal a task is for
 goal-unmake: took a goal out
 goals-keep: kept changes that pi proposed to the goals
@@ -279,6 +279,7 @@ setting-everywhere: changed a setting on every machine
 setting-set: changed a setting for every job
 setting-unset: unset a setting for every job
 settled-drop: put back what was settled on %|put back what was settled
+settled-rule-change: changed a rule of %|changed a rule of a project
 settled-project-drop: put back what was settled for %|put back what was settled for a project
 setup-console-install: set up the console
 setup-console-start: started the console
@@ -316,6 +317,7 @@ todo-hold: put a To do off
 todo-photo: added a photo to a To do
 todo-release: let a To do ask again
 todo-report: said how a To do went
+todo-site: let pi read a site in place of a To do
 todo-tick: ticked a To do
 trigger-add: added an automation
 trigger-arm: put a one-time automation back in line

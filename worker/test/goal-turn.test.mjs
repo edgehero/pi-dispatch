@@ -39,10 +39,10 @@ test("an open item the last read left out makes the days not known, on a goal's 
 	assert.deepEqual(gaps(readOf({ goals: [g({ projects: [], parts: [{ project: "api", part: "exports" }] })], cut: true })), unknown, "a part's project");
 	assert.deepEqual(gaps(readOf({ goals: [g({ projects: [] }), goal(2, { helps: [id(1)] })], tasks: { 1: { ...task, goal: 2 } }, cut: true })), unknown, "a subgoal's");
 	assert.deepEqual(gaps(readOf({ goals: [g({ projects: [] }), goal(2)], tasks: { 1: { ...task, goal: 2 } }, cut: true })), ["idle", null, []], "another goal's project says nothing of this one");
-	// Known whatever was left out: a day gone by, a task in Later, and what is reached.
+	// Known whatever was left out: a day gone by, a task in Later, and what is completed.
 	assert.deepEqual(says(readOf({ goals: [g({ day: day(-2) })], tasks: { 1: task }, cut: true })), ["late", "past", -2]);
 	assert.equal(says(readOf({ goals: [g()], tasks: { 1: task, 2: { goal: 1, lane: "later" } }, cut: true }))[1], "later");
-	assert.equal(says(readOf({ goals: [g({ reached: { at: 1, by: "sam", role: "person" } })], tasks: { 1: task }, cut: true }))[1], "reached");
+	assert.equal(says(readOf({ goals: [g({ reached: { at: 1, by: "sam", role: "person" } })], tasks: { 1: task }, cut: true }))[1], "completed");
 	const links = readOf({ goals: [g()], tasks: { 1: task }, cut: true });
 	links.reads[0].facts.repos[0].itemsWhole = true;
 	assert.deepEqual(gaps(links), ["slack", 6, []], "links alone that went unread leave no item out");
@@ -159,19 +159,22 @@ test("a subgoal under two goals is one subgoal: its tasks are on both paths and 
 	assert.deepEqual([1, 2, 3].map((n) => now.goals.get(id(n)).state), ["work", "work", "work"], "a run on a subgoal's task is under way for each");
 });
 
-test("reached: a goal's subgoals, or its parts, or a person's word, which a part that breaks later takes back", () => {
+test("completed: a goal's subgoals, or its parts, or a person's word, which a part that breaks later takes back", () => {
 	const part = { parts: [{ project: "api", part: "exports" }] };
 	const word = (at) => ({ reached: { at, by: "sam", role: "person" } });
-	assert.deepEqual(says(readOf({ goals: [goal(1, part)], parts: { exports: "proven" } })), ["reached", "reached", null]);
-	assert.equal(says(readOf({ goals: [goal(1, part)], parts: { exports: "works" } }))[0], "work");
-	assert.equal(says(readOf({ goals: [goal(1)], tasks: {} }))[0], "none", "nothing open is not reached");
-	assert.equal(says(readOf({ goals: [goal(1, word(1))] }))[0], "reached");
+	assert.deepEqual(says(readOf({ goals: [goal(1, part)], parts: { exports: "proven" } })), ["proven", "completed", null]);
+	assert.equal(says(readOf({ goals: [goal(1, part)], parts: { exports: "works" } }))[0], "completed");
+	assert.equal(says(readOf({ goals: [goal(1, part)], parts: { exports: "works" }, tasks: { 1: { goal: 1 } } }))[0], "work", "with a task open");
+	assert.equal(says(readOf({ goals: [goal(1, part)], parts: { exports: "works" }, cut: true }))[0], "work", "nor where a task of it may have been left out");
+	assert.equal(says(readOf({ goals: [goal(1, part)], parts: { exports: "building" } }))[0], "work");
+	assert.equal(says(readOf({ goals: [goal(1)], tasks: {} }))[0], "none", "nothing open is not completed");
+	assert.equal(says(readOf({ goals: [goal(1, word(1))] }))[0], "completed");
 	assert.equal(says(readOf({ goals: [goal(1, { ...part, ...word(NOW - 1000) })], parts: { exports: "broke" } }))[0], "work", "it broke after the word");
-	assert.equal(says(readOf({ goals: [goal(1, { ...part, ...word(NOW) })], parts: { exports: "broke" } }))[0], "reached", "they knew");
+	assert.equal(says(readOf({ goals: [goal(1, { ...part, ...word(NOW) })], parts: { exports: "broke" } }))[0], "completed", "they knew");
 	const two = (more) => [goal(1, word(1)), goal(2, { helps: [id(1)], ...word(1) }), goal(3, { helps: [id(1)], ...more })];
-	assert.equal(says(readOf({ goals: two(word(1)) }))[0], "reached");
-	assert.equal(says(readOf({ goals: two({}) }))[0], "work", "with subgoals no word makes it reached");
-	assert.equal(says(readOf({ goals: two({ ended: { at: 1, by: "sam" } }) }))[0], "reached", "an ended one holds nobody");
+	assert.equal(says(readOf({ goals: two(word(1)) }))[0], "completed");
+	assert.equal(says(readOf({ goals: two({}) }))[0], "work", "with subgoals no word completes it");
+	assert.equal(says(readOf({ goals: two({ ended: { at: 1, by: "sam" } }) }))[0], "completed", "an ended one holds nobody");
 });
 
 test("a request holds up the goal whose next task it is on, and every goal above it; behind another task it does not wait for a person yet", () => {
@@ -208,13 +211,13 @@ test("the first look says nothing but what a plan's goal is, and keeps its recor
 });
 
 const FAMILY = [goal(1, { day: day(15) }), goal(2, { helps: [id(1)], day: day(8), parts: [{ project: "api", part: "exports" }] }), goal(3, { helps: [id(1)] })];
-test("a part that breaks takes its goal back, and every goal it helps, in one line; one that is proven reaches it", () => {
+test("a part that breaks takes its goal back, and every goal it helps, in one line; one that works again completes them", () => {
 	const proven = { goals: [FAMILY[0], FAMILY[1]], parts: { exports: "proven" } };
 	const lines = turnOf(later(proven, { parts: { exports: "broke" } })).write.events;
 	assert.deepEqual(lines.map((e) => [e.goal, e.k, e.on, e.under]), [[id(2), "back", "api/exports", undefined], [id(1), "back", id(2), id(2)]]);
-	assert.deepEqual([lines[0].slack, lines[0].above], [["reached", "idle"], [{ goal: id(1), slack: ["reached", "idle"], count: [0, 1] }]]);
-	const back = linesOf(later({ ...proven, parts: { exports: "works" } }, { parts: { exports: "proven" } }));
-	assert.deepEqual(back.map((e) => [e.goal, e.k, e.on, e.under]), [[id(2), "reached", "api/exports", undefined], [id(1), "reached", id(2), undefined]]);
+	assert.deepEqual([lines[0].slack, lines[0].above], [["completed", "idle"], [{ goal: id(1), slack: ["completed", "idle"], count: [0, 1], proven: [0, 1] }]]);
+	const back = linesOf(later({ ...proven, parts: { exports: "broke" } }, { parts: { exports: "works" } }));
+	assert.deepEqual(back.map((e) => [e.goal, e.k, e.on, e.under]), [[id(2), "completed", "api/exports", undefined], [id(1), "completed", id(2), undefined]]);
 	const one = linesOf(later({ goals: [goal(2, { parts: FAMILY[1].parts }), goal(3, { helps: [id(2)] })], parts: { exports: "works" } }, { parts: { exports: "proven" } }));
 	assert.deepEqual(one, [{ goal: id(2), k: "part", on: "api/exports", to: "proven" }], "with a subgoal still to go it is a line of its own");
 	for (const e of lines) assert.deepEqual(goalEventOf(JSON.stringify(e)), e, "every line reads back as it was");
@@ -272,7 +275,7 @@ test("a person moves a day: one line by them, with the slack before and after, a
 	assert.deepEqual(late.events.map((e) => [e.k, e.slack]), [["day", [6, -1]]], "that it is late now is on the same line");
 });
 
-test("a person's other changes: made, ended, helping, reached by their word, and a task's goal, each with what it did above", () => {
+test("a person's other changes: made, ended, helping, completed by their word, and a task's goal, each with what it did above", () => {
 	const base = { goals: FAMILY, tasks: { 1: { goal: 2, days: 3 }, 2: { goal: null, days: 9 } } };
 	const read = () => readOf({ ...base, kept: turnOf(readOf(base)).read.kept });
 	const lines = (change) => changeOf(read(), { ...change, who: OPS }).events.map(({ at, by, role, ...e }) => e);
@@ -280,13 +283,13 @@ test("a person's other changes: made, ended, helping, reached by their word, and
 	assert.deepEqual(lines({ goals: [{ ...FAMILY[1], ended: { at: NOW, by: "sam", role: "person" } }] })[0], { goal: id(2), k: "ended", above: [{ goal: id(1), slack: [13, "idle"], count: [0, 1] }] });
 	assert.deepEqual(lines({ goals: [{ ...FAMILY[1], helps: [] }] })[0], { goal: id(2), k: "unhelps", on: id(1), above: [{ goal: id(1), slack: [13, "idle"], count: [0, 1] }] });
 	const said = lines({ goals: [{ ...FAMILY[2], reached: { at: NOW, by: "sam", role: "person" } }] });
-	assert.deepEqual(said, [{ goal: id(3), k: "reached", slack: ["idle", "reached"], above: [{ goal: id(1), count: [1, 2] }] }]);
+	assert.deepEqual(said, [{ goal: id(3), k: "completed", slack: ["idle", "completed"], above: [{ goal: id(1), count: [1, 2] }] }]);
 	assert.deepEqual(lines({ set: new Map([[ref(2), { goal: id(2), by: "sam", role: "person", at: NOW }]]) })[0], { goal: id(2), k: "slack", ref: ref(2), slack: [6, 0], above: [{ goal: id(1), slack: [13, 7] }] });
 	const undone = changeOf(read(), { gone: [id(3)], who: OPS });
 	assert.deepEqual([undone.write.gone, undone.write.kept.has(id(3)), undone.goals.has(id(3))], [[id(3)], false, false]);
 });
 
-test("a subgoal that is reached holds up nothing: a task of it that is still open is on no path but its own project's", () => {
+test("a subgoal that is completed holds up nothing: a task of it that is still open is on no path but its own project's", () => {
 	const goals = [goal(1, { day: day(10), projects: [] }), goal(2, { helps: [id(1)], projects: [], reached: OPS })];
 	const read = (more) => readOf({ goals: [...goals, goal(3, { helps: [id(1)], projects: [] })], tasks: { 1: { goal: 3, days: 2 }, 2: { goal: 2, days: 30, ...more } } });
 	assert.deepEqual([rows(read()).get(id(1)).path.map((p) => p.ref), says(read())], [[ref(1)], ["work", "slack", 9]]);
@@ -374,26 +377,26 @@ test("a change of one goal keeps what another had while its repository can not b
 	assert.deepEqual(kinds(next)[0], "done");
 });
 
-test("that somebody said a goal is reached ends when a part of it breaks or it gets subgoals, and no later line is in their name", () => {
+test("that somebody said a goal is completed ends when a part of it breaks or it gets subgoals, and no later line is in their name", () => {
 	const said = { reached: { at: NOW - 1000, by: "ann", role: "person" } };
 	const first = { goals: [goal(1, { ...said, parts: [{ project: "api", part: "exports" }] })], parts: { exports: "works" } };
 	const [broke, works, proven] = looks(first, { parts: { exports: "broke" } }, { parts: { exports: "works" } }, { parts: { exports: "proven" } });
 	assert.deepEqual([kinds(broke), broke.write.goals.map((g) => g.reached)], [["back"], [undefined]]);
-	assert.deepEqual([kinds(works), works.after.goals.get(id(1)).state], [[], "work"], "one that works again is not reached again");
-	assert.deepEqual(proven.write.events.map((e) => [e.k, e.on, e.by]), [["reached", "api/exports", undefined]]);
-	// With subgoals the word says nothing: the goal is reached once they are, by them, and stands again as it was once it has none.
+	assert.deepEqual([kinds(works), works.after.goals.get(id(1)).steps.completed.by], [["completed"], undefined], "one that works again completes it by itself, and in nobody's name");
+	assert.deepEqual(kinds(proven), ["part"], "its own days are not over yet");
+	// With subgoals the word says nothing: the goal is completed once they are, by them, and stands again as it was once it has none.
 	const sub = goal(2, { helps: [id(1)], parts: [{ project: "api", part: "exports" }] });
-	const [under, done, alone] = looks({ goals: [goal(1, said)], parts: { exports: "works" } }, { goals: [goal(1, said), sub] }, { parts: { exports: "proven" } }, { goals: [goal(1, said), goal(2, { parts: sub.parts })], parts: { exports: "broke" } });
+	const [under, done, alone] = looks({ goals: [goal(1, said)], parts: { exports: "building" } }, { goals: [goal(1, said), sub] }, { parts: { exports: "works" } }, { goals: [goal(1, said), goal(2, { parts: sub.parts })], parts: { exports: "broke" } });
 	assert.deepEqual([under.write.goals, kinds(under)], [[], ["back"]]);
-	assert.deepEqual(done.write.events.filter((e) => e.goal === id(1)).map((e) => [e.k, e.by, e.on]), [["reached", undefined, id(2)]]);
-	assert.equal(alone.after.goals.get(id(1)).state, "reached");
+	assert.deepEqual(done.write.events.filter((e) => e.goal === id(1)).map((e) => [e.k, e.by, e.on]), [["completed", undefined, id(2)]]);
+	assert.equal(alone.after.goals.get(id(1)).state, "completed");
 	// A change made from the page before that look does not bring the word back.
 	const read = later(first, { parts: { exports: "broke" } });
 	const { reached, ...rest } = changeOf(read, { goals: [goal(1, { ...said, name: "New", parts: first.goals[0].parts })], who: OPS }).write.goals[0];
 	assert.deepEqual([reached, rest.name], [undefined, "New"]);
 	// Broken when they said it: they knew.
 	const knew = { goals: [goal(1, { ...first.goals[0], reached: { ...said.reached, at: NOW } })], parts: { exports: "broke" } };
-	assert.deepEqual([turnOf(readOf(knew)).write.goals, says(readOf(knew))[0]], [[], "reached"]);
+	assert.deepEqual([turnOf(readOf(knew)).write.goals, says(readOf(knew))[0]], [[], "completed"]);
 });
 
 test("a request is said once to wait and once to have its answer, wherever its task stands meanwhile", () => {

@@ -4,13 +4,14 @@
  *   goal-make      a new goal: its name, what it is for, its day, the goals it helps and what belongs to it
  *   goal-change    any of those. A field that is left out stays; one that is empty goes
  *   goal-help      let a goal help another one too, or no longer (`on`)
- *   goal-reached   say that a goal without subgoals is reached, or take that back
+ *   goal-reached   say that a goal without subgoals is completed, or take that back (`on`); or that it is not yet, where its page asked (`later`). The name is the one of before #1723,
+ *                  as the audit files have it
  *   goal-end       end a goal, or go on with an ended one (`again`). Its subgoals stay with the other goals they help
  *   goal-task      give a task a goal, say that it is for none (`none`), or take back what was said (empty)
  *   goal-place     give a task another goal and move it to a lane, as a drop on the Roadmap does (`goal-place.mjs`)
  *   goal-unmake    take a goal out that was just made: the Undo of `goal-make` alone
  *
- * A PREVIEW SAYS WHAT THE CHANGE DOES: the slack of each goal it touches before and after, and that one is reached or is not any more. What can not be is refused there and
+ * A PREVIEW SAYS WHAT THE CHANGE DOES: the slack of each goal it touches before and after, and that one is completed or proven, or is not any more. What can not be is refused there and
  * named: a circle with the goals in it, a fourth level, a ninth subgoal. A day after that of a goal it helps is a warning.
  *
  * A PERSON'S ALONE (`action-policy.mjs`, `PAGE_UNASKABLE`): no job, tool, agent token, Assistant or kept page says what the work is measured against. Nothing here starts a run, writes
@@ -18,7 +19,8 @@
  */
 import { randomBytes } from "node:crypto";
 import { GOAL_LEVELS_MAX, GOAL_SUBGOALS_MAX, goalFieldsOf, isEnded, isGoalId, laterThan, storedGoalOf } from "@edgehero/pi-dispatch/goals";
-import { issueOfPull } from "@edgehero/pi-dispatch/goal-state";
+import { isOver } from "@edgehero/pi-dispatch/goal-steps";
+import { issueOfPull, partKey } from "@edgehero/pi-dispatch/goal-state";
 import { LOCAL_ITEM_RE } from "@edgehero/pi-dispatch/local-item";
 import { ROADMAP_REF_RE } from "@edgehero/pi-dispatch/roadmap-plan";
 import { escapeInterpreted } from "../panel.mjs";
@@ -88,11 +90,16 @@ export function effectWords({ before, after, goals }, about, but = null) {
     const [was, now] = [before.goals.get(id), after.goals.get(id)];
     if (was === undefined || now === undefined || isEnded(goals.get(id))) return [];
     const name = nameOf(goals.get(id));
-    if (was.state !== now.state && [was.state, now.state].includes("reached")) return [now.state === "reached" ? `${name} is reached then` : `${name} is not reached any more then`];
+    if (was.state !== now.state && (isOver(was.state) || isOver(now.state))) return [isOver(now.state) ? `${name} is ${now.state} then${was.state === "proven" ? ", and no longer proven" : ""}` : `${name} is not ${was.state} any more then`];
     const [old, next] = [goalSlackWords(was.slack), goalSlackWords(now.slack)];
     return old === next ? [] : [`${name}: ${old} now, ${next} then`];
   });
 }
+/** That a goal is completed from the moment it is made, and that nobody knows yet whether a part keeps a completed goal open. A person's word holds until a part breaks, so there it says nothing. */
+const madeOver = ({ after, goals }, id) => (isOver(after.goals.get(id)?.state) ? [`${nameOf(goals.get(id))} is completed as soon as it is made: all that belongs to it works`] : []);
+const unlooked = ({ after, goals, read }, id, was) => (!isOver(after.goals.get(id)?.state) || goals.get(id).reached !== undefined ? [] : goals.get(id).parts
+  .filter((p) => read.parts.get(partKey(p.project, p.part)) === null && !was.parts.some((x) => x.project === p.project && x.part === p.part))
+  .map((p) => `Nobody could read ${p.project}/${p.part} yet: ${nameOf(goals.get(id))} is open again if it does not work`));
 const laterWords = (goals, id, today) => laterThan(goals, id).map((g) => `${dayWords(goals.get(id).day, today)} is after ${nameOf(g)}, ${dayWords(g.day, today)}. That goal would wait for it`);
 
 /** The preview every one of them shares: `build(read, who)` answers the change, or a refusal; `say(got)` its lines and what is kept for the Undo. */
@@ -164,7 +171,7 @@ const make = {
       const helped = goal.helps.map((on) => nameOf(got.goals.get(on)));
       return {
         target: id, name: goal.name, row: { config: { ...bodyOf(goal) } },
-        summary: [`Make the goal ${nameOf(goal)}${goal.day === undefined ? ", with no day" : `, by ${dayWords(goal.day, got.read.today)}`}`, helped.length === 0 ? "It helps no other goal" : `It helps ${listed(helped)}`, `What belongs to it: ${belongsWords(goal)}`, ...laterWords(got.goals, id, got.read.today), ...effectWords(got, []), "It starts nothing and costs nothing"],
+        summary: [`Make the goal ${nameOf(goal)}${goal.day === undefined ? ", with no day" : `, by ${dayWords(goal.day, got.read.today)}`}`, helped.length === 0 ? "It helps no other goal" : `It helps ${listed(helped)}`, `What belongs to it: ${belongsWords(goal)}`, ...laterWords(got.goals, id, got.read.today), ...madeOver(got, id), ...effectWords(got, []), "It starts nothing and costs nothing"],
       };
     });
   },
@@ -189,7 +196,7 @@ const change = {
       const [goal, { today }] = [got.goals.get(id), got.read];
       return {
         target: id, name: goal.name, before: bodyOf(was), row: { before: bodyOf(was), config: bodyOf(goal) },
-        summary: [`Change the goal ${nameOf(was)}`, ...changedWords(was, goal, { goals: got.goals, today }), ...(goal.day === was.day ? [] : laterWords(got.goals, id, today)), ...effectWords(got, [id])],
+        summary: [`Change the goal ${nameOf(was)}`, ...changedWords(was, goal, { goals: got.goals, today }), ...(goal.day === was.day ? [] : laterWords(got.goals, id, today)), ...unlooked(got, id, was), ...effectWords(got, [id])],
       };
     });
   },
@@ -218,21 +225,35 @@ const help = {
   apply: applyIt("goal-changed"),
 };
 
+/** Where its page asked whether a goal is completed: that it is not yet, so the page asks no more, or (`later` false) that it may ask again. */
+function notYet(id, later, on, ctx) {
+  if (typeof later !== "boolean" || on !== undefined) return refuse("later must be true or false, and stands without on", 400);
+  return preview(ctx, (read, who) => {
+    const at = goalOf(read, id);
+    if (at.refusal) return at;
+    if (later === (at.goal.notYet !== undefined)) return { unchanged: `${nameOf(at.goal)} ${later ? "is said not to be completed yet" : "asks already"}; nothing was changed` };
+    return { goals: [recordWith(at.goal, { notYet: later ? who : undefined })] };
+  }, (got) => ({
+    target: id, name: got.goals.get(id).name, later, row: { later },
+    summary: later ? [`${nameOf(got.goals.get(id))} is not completed yet`, "Its page asks no more. Say it there yourself once it is", "It closes no task"] : [`Ask again whether ${nameOf(got.goals.get(id))} is completed`, "It closes no task"],
+  }));
+}
 const reached = {
   name: "goal-reached", kind: "goal-reached", paid: false, bulk: false, needs: ["goals"],
   async preview(body, ctx) {
-    const { goal: id, on } = body ?? {};
+    const { goal: id, on, later } = body ?? {};
+    if (later !== undefined) return notYet(id, later, on, ctx);
     if (typeof on !== "boolean") return refuse("on must be true or false", 400);
     return preview(ctx, (read, who) => {
       const at = goalOf(read, id);
       if (at.refusal) return at;
-      if (on && [...read.goals.values()].some((g) => !isEnded(g) && g.helps.includes(id))) return refuse(`${nameOf(at.goal)} has subgoals: it is reached once they all are. Nothing was changed.`);
-      if (!on && at.goal.reached === undefined) return { unchanged: `Nobody said that ${nameOf(at.goal)} is reached; nothing was changed` };
-      if (on && at.goal.reached !== undefined) return { unchanged: `${nameOf(at.goal)} is said to be reached already; nothing was changed` };
-      return { goals: [recordWith(at.goal, { reached: on ? who : undefined })] };
+      if (on && [...read.goals.values()].some((g) => !isEnded(g) && g.helps.includes(id))) return refuse(`${nameOf(at.goal)} has subgoals: it is completed once they all are. Nothing was changed.`);
+      if (!on && at.goal.reached === undefined) return { unchanged: `Nobody said that ${nameOf(at.goal)} is completed; nothing was changed` };
+      if (on && at.goal.reached !== undefined) return { unchanged: `${nameOf(at.goal)} is said to be completed already; nothing was changed` };
+      return { goals: [recordWith(at.goal, { reached: on ? who : undefined, ...(on && { notYet: undefined }) })] };
     }, (got) => ({
       target: id, name: got.goals.get(id).name, on, row: { on },
-      summary: [on ? `Say that ${nameOf(got.goals.get(id))} is reached` : `Take back that ${nameOf(got.goals.get(id))} is reached`, ...effectWords(got, [], id), on ? "It goes back by itself when a part of it breaks" : "Its parts say from now on whether it is reached", "It closes no task"],
+      summary: [on ? `Say that ${nameOf(got.goals.get(id))} is completed` : `Take back that ${nameOf(got.goals.get(id))} is completed`, ...effectWords(got, [], id), ...(on ? [got.goals.get(id).parts.length > 0 ? "It goes back by itself when a part of it breaks" : "Nothing tests it, so it does not become proven by itself"] : ["Its tasks and parts say from now on whether it is completed"]), "It closes no task"],
     }));
   },
   apply: applyIt("goal-reached"),
@@ -362,8 +383,10 @@ export const GOAL_SET_WRITE_RULES = Object.freeze({
     confirmLabel: (out) => (out.payload.no ? "Take the link away" : "Link the goals"), done: (out) => `${named(out)} ${out.payload.no ? "no longer helps" : "helps"} ${escapeInterpreted(out.payload.on)}`,
   },
   "goal-reached": {
-    fields: ["goal", "on"], danger: false, undo: (out) => (out.payload.on ? "Take back that it is reached" : "Say again that it is reached"), inverse: (out) => ({ action: "goal-reached", body: { goal: out.target, on: !out.payload.on } }),
-    confirmLabel: (out) => (out.payload.on ? "Say it is reached" : "Take it back"), done: (out) => (out.payload.on ? `${named(out)} is reached` : `Nobody says any more that ${named(out)} is reached`),
+    fields: ["goal", "on", "later"], danger: false, undo: (out) => (out.payload.later !== undefined ? (out.payload.later ? "Let it ask again" : "Let it ask no more") : out.payload.on ? "Take back that it is completed" : "Say again that it is completed"),
+    inverse: (out) => ({ action: "goal-reached", body: { goal: out.target, ...(out.payload.later !== undefined ? { later: !out.payload.later } : { on: !out.payload.on }) } }),
+    confirmLabel: (out) => (out.payload.later !== undefined ? (out.payload.later ? "Not yet" : "Ask again") : out.payload.on ? "Say it is completed" : "Take it back"),
+    done: (out) => (out.payload.later !== undefined ? `${named(out)} ${out.payload.later ? "is not completed yet, and its page asks no more" : "asks again whether it is completed"}` : out.payload.on ? `${named(out)} is completed` : `Nobody says any more that ${named(out)} is completed`),
   },
   "goal-end": {
     fields: ["goal", "again"], danger: false, undo: (out) => (out.payload.again ? "End the goal again" : "Go on with the goal"), inverse: (out) => ({ action: "goal-end", body: { goal: out.target, ...(!out.payload.again && { again: true }) } }),

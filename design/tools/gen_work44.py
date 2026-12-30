@@ -6,7 +6,7 @@ answer, and I don't agree is an answer with reasons, each of which leads somewhe
 from gen_work43 import *
 from gen_work38 import own, PCD
 
-TDC = "**Planned (#1745).** Not built. Allow and answer opens a site today (#1416), on a question alone. A To do has Done and Can't do this."
+TDC = "**Built by #1745**, part of #1675, wherever a To do stands: on its task, in Needs you, on the page of an always-on automation and in the terminal. Not built: the state that names a rule that keeps a right from pi. pi-dispatch counts the sites that were refused and no rights, so a To do names one only in the words of the agent. Do this every time is not ticked by itself, as the issue says."
 
 
 def pick(rows, on=0, name="answer"):
@@ -58,7 +58,7 @@ README44 = {
                        "- **Do this every time** keeps the answer as a rule of the project, so the next run looks before it asks.\n"
                        "- **Then pi goes on**, and the page says so. When the site did not have it, pi names what it read before it asks for the work again.",
                        ["p-wtdc-ask", "p-wtdc-done", "p-wtdc-rest", "p-wtdc-no", "p-wtdc-sure", "p-wtdc-on", "p-wtdc-rule", "p-wtdc-states"],
-                       "Allow and answer of #1416, on a question of a job. A To do has Can't do this, with your words.",
+                       "What the agent tried (`tried`), the sites that were refused to the runs of the task with where each name comes from, the five answers, the preview with its level, and the rule of the project (`docs/questions.md`, When you don't agree).",
                        "The owner, 29 Dec: there should be a way to disagree, because most of the time it can't see docs and asks me to email them.\n\n" + BOUND, TDC),
 }
 

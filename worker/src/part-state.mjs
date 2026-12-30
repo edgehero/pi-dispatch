@@ -199,6 +199,23 @@ export function partAt(part, at) {
 }
 
 /**
+ * What a goal is held to of its part at `at` (goal-steps.mjs): `{ works, passed }`, `works` since when it works without a break, null where it does not, and `passed` the last test of
+ * main that counted for it since it last broke, null for none.
+ */
+export function partHolds(part, at) {
+	const steps = stepsOf(part, at);
+	const run = steps.slice(steps.findLastIndex((s) => !PART_WORKS.includes(s.state)) + 1);
+	const broken = new Map();
+	let passed = null;
+	for (const fact of part.facts) {
+		if (fact.at > at) break;
+		const did = judge(broken, fact);
+		if (did !== null) passed = did === "passed" ? fact.at : null;
+	}
+	return { works: run[0]?.at ?? null, passed };
+}
+
+/**
  * What one week was for a part, `[fromMs, toMs)` with `nowMs` where it is not over: `{ state, since, broke?, fixed?, moved }`, or null for a week
  * before its part was named. A week in which it broke is `broke`, also where it was put right in that week; any other is what it was as
  * the week ended. `broke` and `fixed` are those steps with their facts, `moved` whether its state is another than the week began with.

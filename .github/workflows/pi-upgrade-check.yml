@@ -578,6 +578,19 @@ jobs:
           TEST_COUNTS: "${{ runner.temp }}/test-counts.jsonl"
         run: node .github/scripts/test-count-check.mjs "$TEST_COUNTS"
 
+      # REQ-EGRESS-ALLOWLIST and REQ-QUESTION-LIFECYCLE (issue #1745): what a person reads as "this site was closed to pi" is read from the
+      # log of the real proxy, so it is held once to the real proxy, by the digest deploy/docker-compose.yml pins, with the shipped rules.
+      # Without this step a change of squid's log line would leave every To do silent about it, and the suite above, which skips this file,
+      # green. No request leaves the runner: the site is refused, on an internal network.
+      - name: "A To do names the site the real proxy refused (issue #1745)"
+        timeout-minutes: 6
+        env:
+          PI_DISPATCH_PROXY_TESTS: "1"
+          VALKEY_TEST_URL: "redis://127.0.0.1:6379"
+        run: |
+          docker pull -q "$(sed -nE 's/^ {4}image: (ubuntu\/squid@sha256:[0-9a-f]{64})$/\1/p' deploy/docker-compose.yml)"
+          node --test worker/test/closed-sites-proxy.integration.test.mjs
+
   console-browsers:
     name: the console holds in a real browser
     # LONG, and part of the required check: see pinned-assumptions above.

@@ -1,5 +1,5 @@
 /**
- * How a project's own view is drawn (issue #1328, `INT-PROJECT-VIEW`, the WorkViews card): five layouts of one model
+ * How a project's own view is drawn (issue #1328, `INT-PROJECT-VIEW`, the WorkViewsCalm card): five layouts of one model
  * (`projectViewModel`), as pure functions a page calls. A project's tab, the Overview's Views panel, a proposal's preview and the fleet
  * chat's card are all these functions, so what a person adopts is what they were shown.
  *
@@ -22,7 +22,7 @@ import { NOTHING, SOURCE_SAID, groupsOf, nameShown, projectViewModel, spendSum, 
 import { canAct, count, exactTimeHtml, timeHtml } from "./panels/common.mjs";
 import { hrefTo } from "./panels/overview.mjs";
 import { fleetGanttSvg, ganttLegend } from "./panels/roadmap-gantt.mjs";
-import { residentBlocksHtml } from "./panels/resident-page.mjs";
+import { residentBlocksHtml, residentFirstBlocks } from "./panels/resident-page.mjs";
 import { customPageText, customProposalSaid, customViewHtml, customViewsOff, isCustomView } from "./project-view-custom-draw.mjs";
 
 const DAY_MS = 86_400_000;
@@ -65,18 +65,41 @@ function rowCard(row, m, view) {
   return html`<article class="tk"><div class="tk__top">${row.mark()}${href === null ? html`<span class="tk__ref">${ref.words}</span>` : html`<a class="tk__ref" href="${href}" title="${ref.title ?? ref.words}">${ref.words}</a>`}</div>${["runs", "outcomes"].includes(m.source) ? html`<b class="tk__t">${row.of("item").words}</b>` : title !== null && title.key !== null && operatorOf(view) ? html`<b class="tk__t">${title.words}</b>` : null}<div class="tk__meta">${facts.map((v) => html`<span>${valueHtml(v)}</span>`)}</div></article>`;
 }
 
-/** The lanes of a view that groups by lane as the board's, and any other field's values the most rows first. */
-function board(m, view, id) {
+/**
+ * What a view drawn short keeps, whatever is in it: of a board the cards of one lane, of all of them, and the lanes of a field that is not the lane itself,
+ * whose every value a board shows; of a matrix its columns, fewer where
+ * they are days, whose names are longer.
+ */
+export const VIEW_CUT = Object.freeze({ lane: 2, cards: 5, lanes: 4, cols: 6, days: 5 });
+
+/** The `n` groups of `field` a matrix or counts keep, at the view's limit or drawn short: the first, and of days the newest, which stand last there. */
+const kept = (groups, field, n) => (field === "day" && groups.length > n ? groups.slice(-n) : groups.slice(0, n));
+
+/**
+ * What of a board stands on a page: its lanes, and the cards of each. `cut` is null for all of it, or `VIEW_CUT`. The cards are dealt a lane at a time,
+ * and each lane has its first one, whatever that comes to.
+ */
+export function boardCut(m, cut = null) {
   const drawn = new Set(m.shown.map((r) => r.key));
-  const groups = m.groups.slice(0, VIEW_LANES_MAX);
+  const groups = m.groups.slice(0, cut === null || m.spec.groupBy === "lane" ? VIEW_LANES_MAX : cut.lanes);
+  const own = groups.map((g) => g.rows.filter((r) => drawn.has(r.key)).slice(0, VIEW_LANE_CARDS));
+  if (cut === null) return { groups, cards: own, left: false };
+  const most = own.map(() => 0);
+  let free = Math.max(cut.cards, own.filter((rows) => rows.length > 0).length);
+  for (let turn = 0; turn < cut.lane; turn++) for (let i = 0; i < own.length && free > 0; i++) if (own[i].length > most[i]) { most[i] += 1; free -= 1; }
+  return { groups, cards: own.map((rows, i) => rows.slice(0, most[i])), left: groups.length < Math.min(m.groups.length, VIEW_LANES_MAX) || own.some((rows, i) => rows.length > most[i]) };
+}
+
+/** The lanes of a view that groups by lane as the board's, and any other field's values the most rows first. */
+function board(m, view, id, { groups, cards }) {
   const floor = m.state === "partial" ? "at least " : "";
   const lanes = groups.map((g, i) => {
-    const own = g.rows.filter((r) => drawn.has(r.key)).slice(0, VIEW_LANE_CARDS);
+    const own = cards[i];
     const left = g.rows.length - own.length;
     return html`<section class="ln" id="${`${id}-ln-${i + 1}`}" aria-label="${`${g.of.words}, ${floor}${count(g.rows.length)}`}"><div class="ln__h tone-${g.of.tone ?? "idle"}">${g.of.icon ? ui.icon(g.of.icon, { size: "sm" }) : null}<h3>${g.of.words}</h3><span class="ln__n">${count(g.rows.length)}</span></div><div class="ln__cards">${own.map((r) => rowCard(r, m, view))}</div>${left > 0 ? html`<p class="ln__hint">And ${count(left)} more</p>` : null}</section>`;
   });
   const past = m.groups.length - groups.length;
-  return html`<div class="vw-lanes" role="region" aria-label="${`${NOUNS[m.source][1]} by ${fieldWords(m.source, m.spec.groupBy).toLowerCase()}`}" tabindex="0">${lanes}</div>${past > 0 ? note(`And ${plural(past, "more value")} of ${fieldWords(m.source, m.spec.groupBy)} with ${nounOf(m.source, m.groups.slice(VIEW_LANES_MAX).reduce((n, g) => n + g.rows.length, 0))}.`) : null}`;
+  return html`<div class="vw-lanes" role="region" aria-label="${`${NOUNS[m.source][1]} by ${fieldWords(m.source, m.spec.groupBy).toLowerCase()}`}" tabindex="0">${lanes}</div>${past > 0 ? note(`And ${plural(past, "more value")} of ${fieldWords(m.source, m.spec.groupBy)} with ${nounOf(m.source, m.groups.slice(groups.length).reduce((n, g) => n + g.rows.length, 0))}.`) : null}`;
 }
 
 /** A view's columns for its reader: an operator's own labels, the source's words for anyone else, and no column of titles for them. */
@@ -141,25 +164,29 @@ function cell(m, rows, src) {
   return html`<td class="${worst === null ? "num" : "num vw-worst"}"><b>${count(rows.length)}</b>${worst === null ? null : html`<small class="wt__s">${glyph} ${worst.words}</small>`}</td>`;
 }
 
-function matrix(m, view, src) {
+/** The values a matrix has a column of, before any is left out. */
+const matrixCols = (m) => groupsOf(m.groups.flatMap((g) => g.rows), m.spec.cols, m.spec);
+/** How many of them it draws. */
+const colsOf = (m, cut) => (cut === null ? VIEW_COLS_MAX : m.spec.cols === "day" ? cut.days : cut.cols);
+
+function matrix(m, view, src, cut = null) {
   const { rows: across, cols: down } = m.spec;
-  const all = m.groups.flatMap((g) => g.rows);
-  const cols = groupsOf(all, down, m.spec);
-  const shownCols = cols.slice(0, VIEW_COLS_MAX);
-  const lines = m.groups.slice(0, m.spec.limit);
+  const cols = matrixCols(m);
+  const shownCols = kept(cols, down, colsOf(m, cut));
+  const lines = kept(m.groups, across, m.spec.limit);
   const keyOf = (v) => (v.key === null ? "u" : `k:${v.key}`);
   const body = lines.map((g) => {
     const by = new Map();
     for (const row of g.rows) { const k = keyOf(row.of(down)); if (!by.has(k)) by.set(k, []); by.get(k).push(row); }
     return html`<tr><th scope="row">${g.of.words}</th>${shownCols.map((c) => cell(m, by.get(keyOf(c.of)) ?? [], src))}</tr>`;
   });
-  const past = [m.groups.length > lines.length ? `${plural(m.groups.length - lines.length, "more row")} past the view's limit` : null, cols.length > shownCols.length ? `${plural(cols.length - shownCols.length, "more column")} past the ${VIEW_COLS_MAX} a matrix draws` : null].filter((p) => p !== null);
+  const past = [m.groups.length > lines.length ? `${plural(m.groups.length - lines.length, "more row")}${cut === null ? " past the view's limit" : ""}` : null, cols.length > shownCols.length ? `${plural(cols.length - shownCols.length, "more column")}${cut === null ? ` past the ${VIEW_COLS_MAX} a matrix draws` : ""}` : null].filter((p) => p !== null);
   return html`<div class="wt-wrap" role="region" aria-label="${`${fieldWords(m.source, across)} by ${fieldWords(m.source, down).toLowerCase()}`}" tabindex="0"><table class="wt wt--top"><thead><tr><th scope="col">${fieldWords(m.source, across)}</th>${shownCols.map((c) => html`<th scope="col" class="num">${c.of.words}</th>`)}</tr></thead><tbody>${body}</tbody></table></div>${past.length > 0 ? note(`Not drawn: ${past.join(", and ")}.`) : null}`;
 }
 
 /** Numbers, one per group, each with what it counts; for spend each is an amount, with the runs it is of. */
 function counts(m) {
-  const groups = m.groups.slice(0, m.spec.limit);
+  const groups = kept(m.groups, m.spec.groupBy, m.spec.limit);
   const past = m.groups.length - groups.length;
   const spent = (g) => { const sum = spendSum(g.rows); return html`<div class="wf-stat"><span>${g.of.words}</span><b>${spentText(sum)}</b><small>${plural(sum.runs, "run")}</small></div>`; };
   const tiles = groups.map((g) => (m.source === "spend"
@@ -177,37 +204,48 @@ function sumHtml({ byModel, ...paid }) {
 // ---- a view whole -----------------------------------------------------------------------------------------------------------
 
 /** An always-on automation's own page inside a frame that says whose words and numbers these are; a viewer reads its state alone. */
-function residentFrame(m, view) {
+function residentFrame(m, view, { rows = null, all = null } = {}) {
   const known = m.resident !== null || nameShown(view, "resident", m.spec.filter.resident);
   const name = known ? m.spec.filter.resident : "An always-on automation";
   const own = known ? hrefTo(view, "resident", { name }) : null;
   const link = own === null || m.resident === null ? null : html`<a class="link" href="${own}">Its own page</a>`;
   const frame = (body) => html`<section class="vw-own" aria-label="${`${name}'s own words and numbers`}"><p class="vw-own__h">${ui.icon("comment", { size: "sm" })}<span><b>${name}</b>'s own words and numbers. pi-dispatch did not check them.</span>${link}</p>${body}</section>`;
-  if (m.state === "read" && m.page) return frame(html`${m.said ? note(m.said) : null}${residentBlocksHtml(m.page, view, { only: m.spec.layout === "counts" ? "numbers" : null })}`);
+  if (m.state === "read" && m.page) {
+    const only = m.spec.layout === "counts" ? "numbers" : null;
+    const first = rows === null ? { page: m.page, left: false } : residentFirstBlocks(m.page, { only, rows });
+    const rest = !first.left ? null : all === null ? note("These are its first lines.") : html`<a class="cl-more" href="${all}">All of this view</a>`;
+    return frame(html`${m.said ? note(m.said) : null}${residentBlocksHtml(first.page, view, { only })}${rest}`);
+  }
   const tone = m.page?.tone ? note(`It says of itself: ${{ ok: "all well", attention: "something to look at", failed: "something failed", idle: "nothing to say" }[m.page.tone] ?? "not known"}.`) : null;
   return frame(html`${note(m.said)}${tone}${m.page?.updatedAt ? html`<p class="wf-sys__l">Written ${exactTimeHtml(Date.parse(m.page.updatedAt))}</p>` : null}`);
 }
 
 /**
  * One view's drawing: its layout, and under it what was left out, what is not known, and its source with its window. `id` starts every
- * id in it, so a page may draw several. `limit` draws fewer rows than the view has (a preview's).
+ * id in it, so a page may draw several. `limit` draws it short (a preview's, a page's): that many rows, of an always-on automation's own page that many
+ * lines, and of a board and a matrix what `VIEW_CUT` keeps; `all` is where all of it is drawn, for a page that leaves some of it out.
  */
-export function projectViewBody(spec, view, { id = "vw", limit = null } = {}) {
+export function projectViewBody(spec, view, { id = "vw", limit = null, all = null } = {}) {
   // A page of its own is shown by the view that stands (`projectViewCard`) and in the preview of Adopt, never beside a proposal.
   if (isCustomView(spec)) return customProposalSaid(spec, view);
-  const drawn = limit !== null && spec.limit !== undefined && spec.limit > limit ? { ...spec, limit } : spec;
+  const cut = limit === null ? null : VIEW_CUT;
+  const drawn = limit !== null && spec.layout !== "board" && spec.limit !== undefined && spec.limit > limit ? { ...spec, limit } : spec;
   const m = projectViewModel(drawn, view);
-  if (spec.source === "resident") return html`${residentFrame(m, view)}${note(`${SOURCE_SAID.resident}.`)}`;
+  if (spec.source === "resident") return html`${residentFrame(m, view, { rows: limit, all })}${note(`${SOURCE_SAID.resident}.`)}`;
   if (m.state === "unread" || m.state === "withheld") return note(m.said);
   // A project with no roadmap has no lanes either: its three empty ones would read as a plan with nothing in it.
   if (m.said !== null && m.state === "read" && m.total === 0) return html`${note(m.said)}<p class="wf-sys__l">${SOURCE_SAID[m.source]}.</p>`;
   const src = m.reader;
   const empty = m.total === 0 && !(spec.layout === "board" && spec.groupBy === "lane" && spec.filter === undefined);
-  const layout = empty ? html`<article class="stt">${ui.mark()}<div><b>${m.state === "partial" ? "Nothing among what could be read" : "Nothing to show"}</b><p>${spec.filter === undefined ? `The project has no ${m.source === "spend" ? "runs to count" : NOUNS[m.source][1]} here now.` : `No ${NOUNS[m.source][0]} matches the view's filter now.`}</p></div></article>` : { board, table, timeline, matrix: (x, v) => matrix(x, v, src), counts }[spec.layout](m, view, id);
+  const lanes = spec.layout === "board" ? boardCut(m, cut) : null;
+  const layout = empty ? html`<article class="stt">${ui.mark()}<div><b>${m.state === "partial" ? "Nothing among what could be read" : "Nothing to show"}</b><p>${spec.filter === undefined ? `The project has no ${m.source === "spend" ? "runs to count" : NOUNS[m.source][1]} here now.` : `No ${NOUNS[m.source][0]} matches the view's filter now.`}</p></div></article>` : { board: (x, v, i) => board(x, v, i, lanes), table, timeline, matrix: (x, v) => matrix(x, v, src, cut), counts }[spec.layout](m, view, id);
   const each = ["board", "table", "timeline"].includes(spec.layout);
   const more = !empty && each && m.more > 0 ? html`<p class="wf-sys__l">${`${m.state === "partial" ? "At least " : ""}${count(m.more)} more ${m.more === 1 ? "matches" : "match"} this view.`} ${m.moreLink === null ? null : html`<a class="link" href="${m.moreLink.href}">${m.moreLink.words}</a>`}</p>` : null;
+  // What this page leaves out of the view itself, which its own address with every row draws.
+  const left = empty || all === null ? false : spec.layout === "board" ? lanes.left : ["matrix", "counts"].includes(spec.layout) ? (drawn.limit < (spec.limit ?? 0) && m.groups.length > drawn.limit) || (spec.layout === "matrix" && cut !== null && matrixCols(m).length > colsOf(m, cut)) : drawn.limit < (spec.limit ?? 0) && m.more > 0;
+  const whole = left ? html`<a class="cl-more" href="${all}">All of this view</a>` : null;
   const unknown = m.unknown.length === 0 ? null : note(m.unknown.map((u) => `${nounOf(m.source, u.n)} ${u.n === 1 ? "is" : "are"} left out because ${u.n === 1 ? "its" : "their"} ${u.words.toLowerCase()} ${u.n === 1 ? "is" : "are"} not known.`).join(" "));
-  return html`${m.said === null ? null : note(m.said)}${layout}${m.sum === null || empty ? null : sumHtml(m.sum)}${more}${unknown}<p class="wf-sys__l">${SOURCE_SAID[m.source]}.</p>`;
+  return html`${m.said === null ? null : note(m.said)}${layout}${m.sum === null || empty ? null : sumHtml(m.sum)}${whole}${more}${unknown}<p class="wf-sys__l">${SOURCE_SAID[m.source]}.</p>`;
 }
 
 const BY_WORDS = Object.freeze({ person: "a person", chat: "the Assistant", agent: "an agent", job: "a run", resident: "an always-on automation", repository: "the repository" });
@@ -239,11 +277,11 @@ export const DEFAULT_VIEW_ENTRY = Object.freeze({ id: PROJECT_VIEW_DEFAULT_ID, s
  * A view as a card: its name, who made it and when, the way back to the default view where `back` gives an address, and its drawing. One
  * whose spec this release cannot read is said, never drawn as an empty one.
  */
-export function projectViewCard(entry, view, { id = "vw", back = null, limit = null, preview = null } = {}) {
+export function projectViewCard(entry, view, { id = "vw", back = null, limit = null, all = null, sub = null, end: act = null, preview = null } = {}) {
   const broken = entry.spec === null;
   const time = Number.isFinite(Date.parse(entry.at ?? "")) ? html`, ${preview ? exactTimeHtml(Date.parse(entry.at)) : timeHtml(Date.parse(entry.at), view.now)}` : null;
   const end = back === null || entry.id === PROJECT_VIEW_DEFAULT_ID ? null : html`<span class="wf-card__end"><a class="link" href="${back}">Back to the default view</a></span>`;
-  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${madeText(entry, view)}${time}</span>${agentMark(entry)}${end}</div>${broken ? brokenText(entry, view, "A person can delete it, or read it with the release that made it.") : isCustomView(entry.spec) ? customViewHtml(entry, view, { preview }) : projectViewBody(entry.spec, view, { id, limit })}</div>`;
+  return html`<div class="wf-card vw-card"><div class="wf-card__h"><h2>${viewName(entry, view)}</h2><span class="wf-card__sub">${sub === null ? html`${madeText(entry, view)}${time}` : sub}</span>${agentMark(entry)}${end}${act === null ? null : html`<span class="wf-card__end">${act}</span>`}</div>${broken ? brokenText(entry, view, "A person can delete it, or read it with the release that made it.") : isCustomView(entry.spec) ? customViewHtml(entry, view, { preview }) : projectViewBody(entry.spec, view, { id, limit, all })}</div>`;
 }
 
 // ---- its shape, the proposals and the repository ---------------------------------------------------------------------------
@@ -307,8 +345,8 @@ const READ_WHY = Object.freeze({ "refused": "the forge refused the credential", 
  * What the project's chosen repository holds, as a card: which commit was read and when, each view a merge adopted, what is no view
  * and why, and what an adopted one stands over. `href(id)` is where a page draws a view, or null where it draws none.
  */
-export function projectViewFilesHtml(state, view, { href = () => null, end = null } = {}) {
-  const card = (body) => html`<div class="wf-card"><div class="wf-card__h"><h2>Views from the repository</h2></div>${body}${end}</div>`;
+export function projectViewFilesHtml(state, view, { href = () => null, end = null, bare = false } = {}) {
+  const card = (body) => (bare ? html`${body}${end}` : html`<div class="wf-card"><div class="wf-card__h"><h2>Views from the repository</h2></div>${body}${end}</div>`);
   if (state === null || state === undefined || state.unread || state.wrong) return card(note("Which repository gives this project views could not be read, so whether one does is not known."));
   if (typeof state.repository !== "string") return card(note("No repository of this project gives it views. A person chooses one; its files under .pi/views/ are then views a merge has adopted."));
   const f = state.files;

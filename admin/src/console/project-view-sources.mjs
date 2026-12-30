@@ -643,7 +643,10 @@ export function projectViewModel(spec, view) {
   return { ...base, total: rows.length, shown, groups, more: rows.length - shown.length, moreLink: href === null ? null : { words, href }, unknown: [...unknown].map(([field, n]) => ({ field, words: PROJECT_VIEW_SOURCES[spec.source].columns[field] ?? field, n })), done: src.doneRows?.(got) ?? [] };
 }
 
-/** `rows` by one field: the lanes in their own order with the empty ones among them, days in time, anything else the most rows first. */
+/**
+ * `rows` by one field: the lanes in their own order with the empty ones among them, anything else the most rows first. Days stand in time in a matrix and
+ * in counts, which are read across; where a view lists its rows, and stops at its limit, the newest day is first.
+ */
 export function groupsOf(rows, field, spec) {
   const groups = new Map();
   if (field === "lane") for (const [key, words] of spec.source === "work" ? WORK_LANES.map((l) => [l, HOME_LANES[l].name]) : ROADMAP_LANE_ORDER.map((l) => [l, ROADMAP_LANE_LABELS[l]])) groups.set(`k:${key}`, { of: { key, words, ...(spec.source === "work" ? { tone: HOME_LANES[key].tone, icon: HOME_LANES[key].icon } : {}) }, rows: [] });
@@ -659,5 +662,6 @@ export function groupsOf(rows, field, spec) {
   const kept = field === "lane" && wanted !== undefined ? list.filter((g) => [wanted].flat().includes(g.of.key)) : list;
   if (field === "lane") return kept;
   const first = (g) => (field === "day" ? 0 : -g.rows.length);
-  return kept.sort((a, b) => (a.of.key === null) - (b.of.key === null) || first(a) - first(b) || orderOf(a.of, b.of));
+  const way = field === "day" && !["matrix", "counts", "custom"].includes(spec.layout) ? -1 : 1;
+  return kept.sort((a, b) => (a.of.key === null) - (b.of.key === null) || first(a) - first(b) || way * orderOf(a.of, b.of));
 }

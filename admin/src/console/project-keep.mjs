@@ -13,9 +13,11 @@
  * decision is about the one thing it was asked of, and taking the answer back takes it off the project again. The run that asked is kept beside
  * it (issue #1317), so that a standing answer made of it on the project's Knowledge page says where it came from (`knowledge-data.mjs`).
  */
+import { createHash } from "node:crypto";
 import { parseLocalItem } from "@edgehero/pi-dispatch/local-item";
 import { isProjectId, projectOf } from "@edgehero/pi-dispatch/projects";
-import { projectEntries, replacedBy } from "@edgehero/pi-dispatch/settled";
+import { todoUnseen } from "@edgehero/pi-dispatch/question-todo";
+import { projectEntries, questionWords, replacedBy } from "@edgehero/pi-dispatch/settled";
 import { hrefOf } from "./addresses.mjs";
 import { html } from "./html.mjs";
 
@@ -76,10 +78,51 @@ export async function keepAsked(asked, settles, ctx) {
   return { adopt, lines: [`Kept for the whole project ${project}: later runs and reviews of its other tasks get ${answers(n)}. The project's Settings list what is kept, and take one off.`, adopt.said, ...gone.map(goneLine(project))], keep: { project, item: settles.item, run: settles.run, entries: settles.entries, replaces: gone.map(({ entry }) => entry.id) } };
 }
 
+/** The most characters of a rule. */
+export const RULE_MAX = 500;
+
+/** A rule's first line as its name, within the 200 a list holds, which counts an emoji as two: none is cut in half. */
+const ruleTitle = (line) => (line.length <= 200 ? line : `${line.slice(0, 199).replace(/[\ud800-\udbff]$/, "").trimEnd()}…`);
+
+/** A rule in a person's own words as a project's list keeps it: `{ entry, words }`, or `{ refusal }`. Its id is of its words, so that the same rule stands once. */
+export function ruleEntry(text, ctx, none, nothing) {
+  const words = typeof text === "string" ? text.replace(/\r\n?/g, "\n").trim() : "";
+  if (words === "") return refuse(none, 400);
+  if ([...words].length > RULE_MAX) return refuse(`A rule takes at most ${RULE_MAX} characters. ${nothing}`, 400);
+  const unseen = todoUnseen({ rule: words });
+  if (unseen !== null) return refuse(`The rule holds ${unseen.why}. ${nothing}`, 400);
+  const line = words.split("\n")[0].trim();
+  const entry = { id: `rule-${createHash("sha256").update(questionWords(words)).digest("hex").slice(0, 16)}`, question: ruleTitle(line), answer: words, at: (ctx.now ?? Date.now)(), by: "operator" };
+  return { entry, words };
+}
+
+/**
+ * Do this every time (issue #1745): the rule a person writes beside a no to a To do, `body.rule` for the project that `body.keep` names, in the
+ * shape `keepAsked` answers. IT IS NO ANSWER to what the To do asked: every later run of the project reads it as a person's own words, and
+ * nothing is refused by it. Its id is its words', so the same rule written twice stands once.
+ */
+export async function ruleAsked(body, settles, ctx) {
+  const asked = body.keep ?? null;
+  if (asked === null) return { lines: [], keep: null };
+  if (!isProjectId(asked)) return refuse("keep must name the project the rule is for", 400);
+  if (ctx.asked !== null && ctx.asked !== undefined) return refuse("Only a person writes a rule for a whole project, on the page of the To do; nothing was queued", 403);
+  if (body.outcome === "done") return refuse("A To do that is Done keeps no rule: a rule says what pi has to do in place of asking. Nothing was queued", 400);
+  const { entry, words, ...bad } = ruleEntry(body.rule, ctx, "Write what pi has to do every time, or take the tick off. Nothing was queued", "Nothing was queued");
+  if (bad.refusal) return bad;
+  if (settles === null || settles === undefined) return refuse("This To do is on no task of a project, so a rule has no project to stand in; send it without. Nothing was queued");
+  const project = projectNow(settles.repo === undefined ? { kind: "local", item: settles.item } : settles, ctx);
+  if (project === undefined) return refuse("The projects file could not be read, so which project this task is in is not known. Nothing was queued", 503);
+  if (project !== asked) return refuse(`This task is ${project === null ? "in no project" : `in project ${project}`} now, not in ${asked}; reload the page and answer again. Nothing was queued`);
+  const list = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.project(project)).catch(() => ({ unread: true }));
+  if (!Array.isArray(list?.settled)) return refuse(`What project ${project} keeps already could not be read, so what this would replace is not known. Nothing was queued`, 503);
+  const gone = replacedBy(list.settled, projectEntries([entry], { source: "rule", item: settles.item }));
+  return { lines: [`Project ${project} keeps it as a rule: "${quoted(words)}". Every later run of the project reads it. It stands on ${KNOWLEDGE_PAGE} until a person takes it back there, also where you take this answer back.`, ...gone.map(goneLine(project))], keep: { project, rule: entry, item: settles.item, replaces: gone.map(({ entry: was }) => was.id) } };
+}
+
 /** Keep it, once the answer is in line. What stands behind the banner's words where it could not be, or null. */
 export async function keepNow(keep, ctx) {
   if (keep === null || keep === undefined) return null;
-  const got = await Promise.resolve().then(() => ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item, keep.replaces, keep.run)).catch(() => ({ error: "error" }));
+  const got = await Promise.resolve().then(() => (keep.rule !== undefined ? ctx.a.fleet.settledAnswers.keepRule(keep.project, keep.rule, keep.item, keep.replaces) : ctx.a.fleet.settledAnswers.keepForProject(keep.project, keep.entries, keep.item, keep.replaces, keep.run))).catch(() => ({ error: "error" }));
   return got?.error === undefined ? null : got.error === "newer" ? `it is not kept for project ${keep.project}: a newer release of pi-dispatch wrote its list, so upgrade the console` : got.error === "moved" ? `it is not kept for project ${keep.project}: what it keeps changed since the preview, and this would take off an answer you were not shown` : got.mayStand === true ? `Valkey did not answer keeping it for project ${keep.project}, so it may or may not be kept there: look in the project's Settings` : `it is not kept for project ${keep.project}: its list could not be written`;
 }
 

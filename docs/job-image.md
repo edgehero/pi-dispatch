@@ -491,7 +491,8 @@ refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. 
 (issue #1566) needs none either: the runner offers `questions` on `await_human_input` only when its worker also writes
 `PI_REQUEST_QUESTIONS` (`1`, refused without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. What a person
 [settled](questions.md#what-is-settled) (issue #1568) needs none either: the runner refuses a question on it, and offers `changed`,
-only when its worker also writes `PI_REQUEST_SETTLED` (`1`, refused without `PI_REQUEST_FIELDS`). It reads the list from `settled` in
+only when its worker also writes `PI_REQUEST_SETTLED` (`1`, refused without `PI_REQUEST_FIELDS`). [What pi tried first](questions.md#what-pi-tried-first) (issue #1745)
+needs none either: the runner offers `tried`, and `egressHosts` and `changed` on a To do, only when its worker also writes `PI_REQUEST_TRIED` (`1`, refused without `PI_REQUEST_TODO`). It reads the list from `settled` in
 `/job/event.json`; an older runner ignores both. [Hosts a question asks to reach](questions.md#hosts-it-asks-to-reach) (issue #1416)
 need none either: the runner offers `egressHosts` on `await_human_input` only when its worker also writes `PI_REQUEST_EGRESS` (`1`, refused
 without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. [What a question rests on](questions.md#what-it-read) (issue #1706)

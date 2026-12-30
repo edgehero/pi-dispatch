@@ -16,7 +16,7 @@
  * MERGING IS A LINK TO THE FORGE, never a call of pi-dispatch's (`CONST-MERGE-NEVER-AUTOMATIC`).
  */
 import { explainReason } from "@edgehero/pi-dispatch/reason-catalog";
-import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { onClock } from "../when.mjs";
 import { SETUP_RERUN_REASONS, WORK_LANES } from "@edgehero/pi-dispatch/work-lanes";
 import { ITEM_CLOSE_SKEW_MS } from "@edgehero/pi-dispatch/item-closed";
@@ -928,7 +928,7 @@ export function storyOf(card, record, view, { max = TASK_STORY_MAX, answers = []
   // Issue #1470: a report in line in the words its card and its panel say it in, wherever the story is drawn.
   const reported = reportedOf(card, view);
   if (reported !== null) add(answers.find((a) => a.jobId === reported.answering)?.at ?? waitingRow(view, reported.answering)?.queuedAt, todoReportedText(operatorOf(view) ? reported.answeringBy ?? null : null), "comment");
-  for (const a of answers) if (a.at !== null && a.jobId !== reported?.answering) add(a.at, `${a.by} ${a.todo === true ? "reported it" : "answered"}${a.draft ? ", from a draft" : ""}${a.jobId !== null && inLine.has(a.jobId) ? "; back in line" : ""}`, "comment");
+  for (const a of answers) if (a.at !== null && a.jobId !== reported?.answering) add(a.at, `${a.by} ${a.todo === true ? (todoWay(a.outcome) ? todoSaidText(a.outcome) : "reported it") : "answered"}${a.draft ? ", from a draft" : ""}${a.jobId !== null && inLine.has(a.jobId) ? "; back in line" : ""}`, "comment");
   const answeredBy = new Set([...answers.filter((a) => a.at !== null).map((a) => a.jobId), ...(reported === null ? [] : [reported.answering])]);
   for (const id of inLine) if (!answeredBy.has(id)) add(waitingRow(view, id)?.queuedAt, "Put in line", "hourglass");
   for (const id of card?.jobs ?? []) {

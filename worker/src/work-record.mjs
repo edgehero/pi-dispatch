@@ -928,15 +928,23 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 			}
 		},
 		/** Keep `entries` for every run of `project`: a person's act alone. `source` says what they are (`PROJECT_SETTLED_SOURCES`), `item` where they were given and `run` the run that asked. `replaces`
-		 * the ids the person was told it takes off (`replacedBy`): where it would take another, nothing is written. `{ settled }` or `{ error }`, `moved` for that. */
-		async keepForProject(project, entries, { source = "answer", item, run, replaces = [] } = {}) {
+		 * the ids the person was told it takes off (`replacedBy`): where it would take another, nothing is written. `instead` is the one it stands in place of
+		 * (issue #1745), in the same write, and nothing is written where that one is gone. `{ settled }` or `{ error }`, `moved` for either. */
+		async keepForProject(project, entries, { source = "answer", item, run, replaces = [], instead } = {}) {
 			if (!isProjectId(project)) return { error: "project-invalid" };
+			// One that a list would not hold is refused here: left out below, it would be lost with a yes, and in place of another take that one with it.
+			if (projectEntries(entries, { source, item, run }).length !== entries.length) return { error: "entry-invalid" };
 			try {
 				let moved = false;
-				const got = await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (list) => {
+				const got = await changeSettledAt(projectSettledKey(project, prefix), projectSettledOf, (whole) => {
 					const kept = projectEntries(entries, { source, item, run });
+					const list = whole.filter((e) => e.id !== instead);
+					if (instead !== undefined && list.length === whole.length) {
+						moved = true;
+						return whole;
+					}
 					moved = replacedBy(list, kept).some(({ entry }) => !replaces.includes(entry.id));
-					return moved ? list : mergeSettled(list, kept);
+					return moved ? whole : mergeSettled(list, kept);
 				});
 				return moved && got.error === undefined ? { error: "moved" } : got;
 			} catch (error) {

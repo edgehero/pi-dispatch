@@ -1,6 +1,6 @@
 A project's Overview, calm: what is off, what waits for you, what it works toward, and what works.
 
-**Built (#1708), by the rules of #1675**, at `/projects/<id>`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProject. As built, Board stays on Tasks, filtered to the project, and the view a person chose to open the project with stands whole among the six panels.
+**Built (#1708), by the rules of #1675**, at `/projects/<id>`, **and a goal that is completed or proven (#1723)**. It took the place of WorkProject. As built, Board stays on Tasks, filtered to the project, and the view a person chose to open the project with stands whole among the six panels.
 
 **How a person uses it.**
 - **What is off** is one line on top, and only then.

@@ -245,7 +245,7 @@ test("a project with nothing yet says in one line what each part is, with the on
   assert.ok(!has(op, "p-wprc-off"));
   assert.match(textOf(panel(op, "p-wprc-you")), /Nothing needs you$/);
   assert.match(textOf(panel(op, "p-wprc-done")), new RegExp(W.deliveredNone.replace(/[.()]/g, "\\$&")));
-  assert.ok(wayOf(op, "new-view").includes(`href="${hrefOf("project-views", { id: "api", form: "work.table" })}#p-wv-form"`));
+  assert.ok(wayOf(op, "new-view").includes(`href="${hrefOf("project-views", { id: "api", form: "work.table" })}#p-wvc-form"`));
   assert.ok(!viewer.includes(W.viewsNew));
 });
 
@@ -635,4 +635,51 @@ test("every link from the list and the Overview into a project's Settings lands 
     }
   }
   assert.deepEqual([...seen].sort(), ["project", "project-council", "project-health"]);
+});
+
+test("issue #1723: what a project delivered ends in its goals that were completed or proven last, each with its day, and leaves out one that is not", async () => {
+  const day = 86_400_000;
+  const goals = (data) => {
+    const row = data.goals.goals.find((g) => g.projects.includes("web"));
+    const at = data.goals.today * day;
+    const made = (id, name, state, steps) => ({ ...row, id, name, state, ended: undefined, projects: ["web"], subgoals: [], proof: null, day: null, steps });
+    const completed = (n) => ({ at: at - n * day, on: "web/checkout" });
+    return { ...data, goals: { ...data.goals, goals: [
+      made("aaaaaaaa", "Older", "proven", { completed: completed(40), from: at, tested: at, proven: { at: at - 33 * day } }),
+      made("bbbbbbbb", "Checkout", "proven", { completed: completed(9), from: at, tested: at, proven: { at: at - 2 * day } }),
+      made("cccccccc", "Sign-in", "completed", { completed: completed(1), from: at, tested: null, proven: null }), made("dddddddd", "Still open", "work", null),
+      { ...made("eeeeeeee", "Ended", "completed", { completed: completed(0), from: at, tested: null, proven: null }), ended: { at } },
+      { ...made("ffffffff", "Of another", "completed", { completed: completed(0), from: at, tested: null, proven: null }), projects: ["api"] },
+      made("abababab", "Between", "completed", { completed: completed(5), from: at, tested: null, proven: null })] } };
+  };
+  for (const role of ["operator", "viewer"]) {
+    const { html } = await drawProjectPage("project-home", { role, query: "id=web", data: goals });
+    const said = panel(html, "p-wprc-done");
+    const words = textOf(said);
+    assert.match(words, / completed on 7 Oct .* proven since 6 Oct/, `${role}: the newest first: ${words}`);
+    assert.equal((said.match(/class="gl-m /g) ?? []).length, 2, `${role}: two at most`);
+    for (const name of ["Still open", "Older", "Ended", "Of another", "Between"]) assert.ok(!words.includes(name), `${role}: ${name}`);
+  }
+});
+
+test("issue #1723: Coming up has the day a completed goal is proven between the days of the others, and no day for one that only waits for a test", async () => {
+  const goals = (data) => {
+    const row = data.goals.goals.find((g) => g.projects.includes("web"));
+    const { now } = data;
+    const day = 86_400_000;
+    const date = (n) => new Date(now + n * day).toISOString().slice(0, 10);
+    const { own: _o, days: _d, ...bare } = row;
+    const made = (id, name, over) => ({ ...bare, id, name, state: "work", ended: undefined, projects: ["web"], subgoals: [], proof: null, day: null, ...over });
+    const proof = (n) => ({ state: "completed", proof: { days: 3, of: 7, due: now + n * day, tested: null } });
+    return { ...data, goals: { ...data.goals, goals: [
+      made("aaaaaaaa", "Last", { own: date(9), day: date(9) }), made("bbbbbbbb", "Checkout", proof(4)), made("cccccccc", "First", { own: date(2), day: date(2) }),
+      made("dddddddd", "Days are over", proof(-1)), made("eeeeeeee", "Nothing tests it", { state: "completed" }), made("ffffffff", "Ended", { ...proof(3), ended: { at: now } })] } };
+  };
+  for (const [role, names] of [["operator", ["First", "Checkout", "Last"]], ["viewer", null]]) {
+    const { html } = await drawProjectPage("projects", { role, data: goals });
+    const said = panel(html, "p-wpc-soon");
+    assert.deepEqual([...said.matchAll(/href="\/goals\/([a-f]{8})/g)].map((m) => m[1]), ["cccccccc", "bbbbbbbb", "aaaaaaaa"], role);
+    assert.equal((textOf(said).match(/proven from \d+ \w{3}/g) ?? []).length, 1, textOf(said));
+    if (names === null) assert.ok(!textOf(said).includes("Checkout")); else for (const name of names) assert.ok(textOf(said).includes(name), name);
+  }
 });

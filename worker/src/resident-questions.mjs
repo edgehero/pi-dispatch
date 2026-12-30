@@ -237,7 +237,7 @@ function fenceOf(lease) {
  * arms its question sweep), with the ones that opened, `{ name, id, generation, cue, options, priority }`, for the operator's script (issue #1326).
  * Every method answers counts, `{ fenced: true }` where the lease was no longer held, or `{ failed: code }`.
  */
-export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, closedSites = null, onAsked = () => {}, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
 	if (!store || typeof residentsDir !== "string" || residentsDir === "") throw new TypeError("makeResidentQuestions needs the question store and the residents directory");
 	/** The answer files in a folder, id -> `{ seq, name }`, and the temporary names a crash left; none for a folder not made. */
 	const listInbox = (dir) => {
@@ -324,7 +324,10 @@ export function makeResidentQuestions({ store, residentsDir, forgeHosts = {}, on
 				// Issue #1495: its request as a job's is stored (`storedPageRequest`): every text through the answer scrub and held to
 				// its bound, each block with the kind its ref names on the item's forge, and a link or a block a secret stood in held back.
 				const request = q.request !== undefined ? storedPageRequest(q.request, residentRequestForge(q.item, forgeHosts)) : null;
-				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), ...(request !== null && Object.keys(request).length > 0 ? { request } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
+				// Issue #1745: the sites that were closed to the runs of the item it is about, looked up once for each block.
+				const had = listed.records.find((record) => record.id === residentQuestionId(name, q.key) && record.askedRunId === q.digest);
+				const sites = q.options !== "todo" || typeof q.item !== "string" || closedSites === null ? undefined : had !== undefined ? had.closedSites : await closedSites({ item: q.item.toLowerCase(), named: request?.egressHosts ?? [] }).catch(() => undefined);
+				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), ...(request !== null && Object.keys(request).length > 0 ? { request } : {}), ...(sites !== undefined ? { closedSites: sites } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
 				if (out.refused === "question-rate") {
 					// The resident opened as many questions as an hour takes (`QUESTION_RESIDENT_OPENS_MAX`): this block waits for a

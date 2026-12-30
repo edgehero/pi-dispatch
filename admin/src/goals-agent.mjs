@@ -3,6 +3,7 @@
  * this file knows. A part's id is made from its name (`partIdOf`), so a part is said by its project alone. A goal's name, its sentence and its label, a part's name, a task's title, what a request asks and who did something are a person's words, and are in none of it.
  */
 import { GOAL_SLACKS, GOAL_STATES } from "@edgehero/pi-dispatch/goal-state";
+import { PROVEN_DAYS } from "@edgehero/pi-dispatch/goal-steps";
 import { goalEventOf } from "@edgehero/pi-dispatch/goal-story";
 import { isGoalId } from "@edgehero/pi-dispatch/goals";
 import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
@@ -26,12 +27,18 @@ const slack = (v) => ({ word: oneOf(GOAL_SLACKS, v?.word) ?? "unknown", days: in
 const hold = (h) => (ref(h?.ref) === null ? null : { id: `${oneOf(["question", "approval", "todo", "task"], h.kind) ?? "task"} ${h.ref}`, kind: oneOf(["question", "approval", "todo", "task"], h.kind) ?? "task", ref: h.ref, at: count(h.at), next: h.next === true });
 const at = (v) => (count(v?.at) === null ? undefined : { at: v.at });
 
+/** The two steps a goal ends in (issue #1723): their moments, the goal or the task that was the last, and that a person said it. Who that was is in none of it. */
+const step = (v) => (count(v?.at) === null ? null : { at: v.at, ...(isGoalId(v.on) && { on: v.on }), ...(ref(v.ref) !== null && { ref: v.ref }), ...(v.said === true && { said: true }) });
+const steps = (v) => (step(v?.completed) === null ? null : { completed: step(v.completed), tested: count(v.tested), proven: step(v.proven), tests: v.tests === true });
+const proof = (v) => (count(v?.days) === null || count(v.due) === null ? null : { days: Math.min(v.days, PROVEN_DAYS), of: PROVEN_DAYS, due: v.due, tested: count(v.tested) });
+
 function goalRow(g) {
   if (goal(g?.id) === null) return null;
   const marks = Object.fromEntries(["said", "ended"].map((key) => [key, at(g[key])]).filter(([, v]) => v !== undefined));
   return {
     id: g.id, name: null, made: at(g.made) ?? null, ...marks, from: oneOf(["store", "file", "plan"], g.from), ...(day(g.own) !== null && { own: g.own }), ...(Array.isArray(g.days) && { days: list(g.days, day) }), ...(day(g.fileDay) !== null && { fileDay: g.fileDay }),
     day: day(g.day), dayOf: goal(g.dayOf), state: oneOf(GOAL_STATES, g.state) ?? "none", since: count(g.since), spans: list(g.spans, (s) => (Array.isArray(s) && GOAL_STATES.includes(s[0]) && count(s[1]) !== null ? [s[0], s[1]] : null)), slack: slack(g.slack),
+    steps: steps(g.steps), proof: proof(g.proof), ...(g.asks === true && { asks: true }),
     path: list(g.path, (t) => (ref(t?.ref) === null ? null : { ref: t.ref, project: project(t.project), end: int(t.end), after: list(t.after, ref) })), missing: list(g.missing, (m) => (ref(m?.ref) === null ? null : { ref: m.ref, project: project(m.project), why: oneOf(GOAL_PATH_MISSING, m.why), ...(Array.isArray(m.on) && { on: list(m.on, ref) }) })),
     without: list(g.without, (w) => (project(w?.id) === null ? null : { id: w.id, why: oneOf(GOAL_PROJECT_MISSING, w.why) })),
     later: list(g.later, ref), tasks: list(g.tasks, (t) => (ref(t?.ref) === null ? null : { ref: t.ref, project: project(t.project), lane: oneOf(ROADMAP_LANES, t.lane), end: int(t.end) })), helps: list(g.helps, goal), subgoals: list(g.subgoals, goal),

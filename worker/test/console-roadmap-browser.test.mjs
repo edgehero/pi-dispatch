@@ -67,6 +67,9 @@ test("each counterexample fails by its own sentence: a cut reference, chip or co
 	m.lanes[2].outer = 1000;
 	m.lanes[3].outer = 1232;
 	assert.deepEqual(roadmapProblems(m, { width: 1280 }), ["the lanes leave 232 px of their row empty beside them"]);
+	// Issue #1723: the column When beside the lanes fills the row with them, and one that stops short does not.
+	assert.deepEqual(roadmapProblems({ ...m, when: 1232 }, { width: 1280 }), []);
+	assert.deepEqual(roadmapProblems({ ...m, when: 1100 }, { width: 1280 }), ["the lanes leave 132 px of their row empty beside them"]);
 });
 
 test("a roadmap golden that is missing fails by name, and the width check runs this check on its first lane", async () => {
@@ -91,10 +94,10 @@ test("nothing drawn is never a pass: a hidden chart, a chart that never came, an
 test("issue #1363: a central list's board stands in a column beside its side cards, so it is held to be drawn, not to the page's width", () => {
 	const at = { width: 1280 };
 	const narrow = (m) => ({ ...m, board: { ...m.board, width: 730, right: 762 }, cards: null });
-	assert.deepEqual(roadmapProblems({ ...narrow(measured()), boardInColumn: true }, at), [], "the WorkLists card's column");
+	assert.deepEqual(roadmapProblems({ ...narrow(measured()), boardInColumn: true }, at), [], "the WorkListsCalm card's column");
 	assert.deepEqual(roadmapProblems(narrow(measured()), at), ["the board is 730 px wide, not the page's 1216: a column beside it takes its width"], "any other board is the page's width");
 	assert.deepEqual(roadmapProblems({ ...measured(), board: null, boardInColumn: true }, at), ["no board (the lanes, or the Timeline) is drawn"]);
 	assert.ok(ROADMAP_DOCS.includes("panels.lists-long.operator"), "the list's long names are measured too");
 	const source = readFileSync(new URL("../../.github/scripts/console-roadmap-browser.mjs", import.meta.url), "utf8");
-	assert.match(source, /const listBoard = document\.querySelector\("#p-wl-board"\);/, "the list's board is its own panel");
+	assert.match(source, /const listBoard = document\.querySelector\("#p-wlc-board"\);/, "the list's board is its own panel");
 });

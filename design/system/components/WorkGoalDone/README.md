@@ -1,6 +1,6 @@
 A goal whose work is done: when it was completed, whether it holds, and when it is proven, with its subgoals.
 
-**Planned (#1723).** Not built. `/goals/<id>` draws WorkGoalPage for every goal today, and says Reached once it is.
+**Built (#1723)**, at `/goals/<id>`, which draws this page once a goal is completed. As built, the question whether it is completed and the panel of a broken part stand on WorkGoalPage, since the goal is open then; the merge before a break is named where a test of main found it; Is this completed is asked of a person who may answer, and never of a viewer; and a proven goal has no panel of the 7 days any more, since the strip says it.
 
 **How a person uses it.**
 - **The strip** says it first: started, completed and proven, each with its day. A step that is still to come says from when, and why. The same strip stands on top of every goal (WorkGoalPage).

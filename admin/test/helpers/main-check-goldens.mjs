@@ -1,9 +1,7 @@
 /** Whether main works after a merge, on the three pages that say it (issue #1581, the WorkAfterMergeCalm card): the console's own load and draw over what the worker's own steps keep. */
 import nodeFs from "node:fs";
-import { heldOf, makeStates, shaOf } from "./main-check-states.mjs";
+import { heldOf, mainCheckOver, makeStates, shaOf } from "./main-check-states.mjs";
 import { mainAsk } from "../../../worker/src/main-check-fix.mjs";
-import { mainHeldKey, mainStateKey } from "@edgehero/pi-dispatch/main-check-store";
-import { makeMainCheckService } from "../../src/main-check-view.mjs";
 import { chainTask } from "./chain-goldens.mjs";
 import { PAGES_NOW, drawProjectPage, projectDeps } from "./project-page-goldens.mjs";
 import { active, tasksSnapshot } from "./task-goldens.mjs";
@@ -11,15 +9,6 @@ import { drawHomeWith } from "./home-health-goldens.mjs";
 import { NOW, drawAutomation, drawNew } from "./automation-page-goldens.mjs";
 
 const MIN = 60_000;
-/** The service over kept states, by the automation's id: one that is absent was never looked at, `null` is a Valkey that does not answer. */
-export function mainCheckOver(states, held = {}) {
-  const strings = new Map(), hashes = new Map();
-  for (const [id, state] of Object.entries(states ?? {})) if (state !== undefined) strings.set(mainStateKey(id), JSON.stringify(state));
-  for (const [id, rows] of Object.entries(held)) hashes.set(mainHeldKey(id), rows);
-  const down = states === null;
-  const answer = (of) => async (key) => { if (down) throw new Error("ECONNREFUSED"); return of(key); };
-  return makeMainCheckService({ redis: { get: answer((key) => strings.get(key) ?? null), hgetall: answer((key) => hashes.get(key) ?? {}) } });
-}
 const rowOf = (repository, id, index, main = {}) => ({ index, type: "after_merge", id, name: `After a merge on ${repository.split("/")[1]}`, forge: "github", repository, paths: ["src/**"], flow: "smoke", main: { proof: "skill", hold: true, fix: "pi:fix", status: false, ...main } });
 export const API_ROW = rowOf("acme/api", "api-works", 9);
 const DOCS_ROW = rowOf("acme/web", "web-works", 10);

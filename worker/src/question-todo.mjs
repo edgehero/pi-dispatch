@@ -14,7 +14,8 @@
  */
 import { consoleAnswerBy, scrubAnswerText } from "./console-answer.mjs";
 import { QUESTION_TODO_OPTIONS } from "./question-contract.mjs";
-import { REQUEST_PRIORITIES, requestDayValid, requestStepDo } from "./request-contract.mjs";
+import { egressNameProblem } from "./egress-names.mjs";
+import { REQUEST_EGRESS_HOSTS_MAX, REQUEST_PRIORITIES, requestDayValid, requestStepDo } from "./request-contract.mjs";
 import { outOfSight } from "./unseen.mjs";
 
 const DAY_MS = 86_400_000;
@@ -24,7 +25,23 @@ export const TODO_HOLD_KINDS = Object.freeze(["ordered", "remind"]);
 /** How far ahead a hold may reach. In resume mode the saved conversation's life ends it sooner (`sessionUntil`). */
 export const TODO_HOLD_MAX_MS = 60 * DAY_MS;
 /** What came of a To do, as the person says it. "Ordered, not in yet" is none of these: it is a hold. */
-export const TODO_OUTCOMES = Object.freeze(["done", "cannot"]);
+export const TODO_WAYS = Object.freeze(["lookup", "self", "another", "leave"]);
+/**
+ * `done` and `cannot` say what became of the work. The four of `TODO_WAYS` (issue #1745) say that it is no work for a person, and what pi does
+ * in its place: look it up on a site, do it itself, do it another way, or leave it out. No page and no comment calls one of them a refusal.
+ */
+export const TODO_OUTCOMES = Object.freeze(["done", "cannot", ...TODO_WAYS]);
+/** Whether an outcome is one of the four that send pi another way. */
+export const todoWay = (outcome) => TODO_WAYS.includes(outcome);
+/** What every role reads of an outcome: which of the four it was is an operator's, and nobody else reads more than that there was one. */
+export const todoPublicOutcome = (outcome) => (todoWay(outcome) ? "way" : outcome);
+/**
+ * What a person did, after their name: "ada reported it done", "ada let pi look it up itself". `who` is whom it was told, pi or an always-on
+ * automation. `outcome` is a report's, or `way` where the reader is told no more (`todoPublicOutcome`).
+ */
+export function todoSaidText(outcome, who = "pi") {
+	return { cannot: "reported it as something that cannot be done", way: "chose another way for it", lookup: `let ${who} look it up itself`, self: `told ${who} to do it itself`, another: `told ${who} to do it another way`, leave: `told ${who} to leave it out` }[outcome] ?? "reported it done";
+}
 /** The bounds of what a person writes, in characters: an order number, the note or the reason, and a hold's note. */
 export const TODO_REFERENCE_MAX = 120;
 export const TODO_NOTE_MAX = 2000;
@@ -95,18 +112,23 @@ export function todoHoldProblem({ kind, until, note = "", now, sessionUntil = nu
 export const todoHoldNote = (note) => todoText(note, TODO_HOLD_NOTE_MAX, { line: true }) ?? "";
 
 /**
- * A report, held to its bounds and cleaned: `{ outcome, reference?, date?, photo?, note? }`, or null. `cannot` needs its words, since
- * pi plans again from them, and takes neither a reference, a date nor a photo; `done` needs nothing but itself. `photo` is the digest
- * of the one kept beside the To do (issue #1475).
+ * A report, held to its bounds and cleaned: `{ outcome, reference?, date?, photo?, hosts?, note? }`, or null. `cannot` and `another` need
+ * their words, since pi plans again from them; only `done` takes a reference, a date or a photo, and it needs nothing but itself. `photo` is
+ * the digest of the one kept beside the To do (issue #1475). `hosts` are the sites pi may look on, with `lookup` alone (issue #1745): said, and
+ * not opened, here.
  */
 export function normalizeTodoReport(report) {
-	if (!isObject(report) || Object.keys(report).some((key) => !["outcome", "reference", "date", "photo", "note"].includes(key)) || !TODO_OUTCOMES.includes(report.outcome)) return null;
+	if (!isObject(report) || Object.keys(report).some((key) => !["outcome", "reference", "date", "photo", "hosts", "note"].includes(key)) || !TODO_OUTCOMES.includes(report.outcome)) return null;
 	const reference = todoText(report.reference, TODO_REFERENCE_MAX, { line: true });
 	const note = todoText(report.note, TODO_NOTE_MAX);
 	if (reference === null || note === null || (report.date !== undefined && !requestDayValid(report.date)) || (report.photo !== undefined && !/^[a-f0-9]{64}$/.test(report.photo))) return null;
-	if (report.outcome === "cannot" && (note === "" || reference !== "" || report.date !== undefined || report.photo !== undefined)) return null;
-	return { outcome: report.outcome, ...(reference !== "" ? { reference } : {}), ...(report.date !== undefined ? { date: report.date } : {}), ...(report.photo !== undefined ? { photo: report.photo } : {}), ...(note !== "" ? { note } : {}) };
+	if (["cannot", "another"].includes(report.outcome) && note === "") return null;
+	if (report.outcome !== "done" && (reference !== "" || report.date !== undefined || report.photo !== undefined)) return null;
+	if (report.hosts !== undefined && (report.outcome !== "lookup" || !hostsOk(report.hosts))) return null;
+	return { outcome: report.outcome, ...(report.hosts !== undefined ? { hosts: [...report.hosts] } : {}), ...(reference !== "" ? { reference } : {}), ...(report.date !== undefined ? { date: report.date } : {}), ...(report.photo !== undefined ? { photo: report.photo } : {}), ...(note !== "" ? { note } : {}) };
 }
+
+const hostsOk = (hosts) => Array.isArray(hosts) && hosts.length >= 1 && hosts.length <= REQUEST_EGRESS_HOSTS_MAX && new Set(hosts).size === hosts.length && hosts.every((host) => egressNameProblem(host) === null && host === host.toLowerCase());
 
 /** A step as its readers have it, `{ text, ...its other parts }`, from either form it is kept in (issue #1743). */
 export function todoStepOf(step) {
@@ -122,6 +144,23 @@ export function todoWhereText(where) {
 	return `${{ computer: "On your computer, in", page: "On", message: "From" }[where.kind] ?? "At"} ${name}`;
 }
 
+/** What each outcome opens with, as pi reads it. A way sends pi on, so it says what to do and not only what a person thought. */
+const AGAIN = "Do not ask a person for the same thing again, unless you say in changed what is different now.";
+const REPORT_OPENS = Object.freeze({
+	done: ["Done."],
+	cannot: ["This cannot be done."],
+	lookup: ["This is no work for a person: look it up yourself.", AGAIN],
+	self: ["This is no work for a person: do it yourself, with what you have.", "If you lack something, ask for that, as a question or an approval, and not for a person's work.", AGAIN],
+	another: ["This is no work for a person: do it another way.", AGAIN],
+	leave: ["This is not needed: leave it out and go on without it.", "Say where you report your work that it was left out.", AGAIN],
+});
+
+/** A report as one line, for a list of what is settled and for whoever reads it back: a closed sentence, with the person's own words after it. */
+export function todoWayLine({ outcome, hosts, note }) {
+	const says = { cannot: "Cannot be done", lookup: `Look it up yourself${hosts === undefined ? "" : `, on ${hosts.join(", ")}`}`, self: "Do it yourself, and ask only for what you lack", another: "Do it another way", leave: "Leave it out" }[outcome];
+	return `${says}${note === undefined ? "" : `: ${note}`}`;
+}
+
 /**
  * The report as the run reads it, in place of the comment an answered question has: what came of it, what was sent back, and
  * each step with whether a person ticked it, by what it says to do (issue #1743). `steps` are the To do's and `ticks` the record's (`[{ step }]`, from 1). `photo` (issue
@@ -135,11 +174,12 @@ export function todoReportText(report, { steps = [], ticks = [], photo = null } 
 		const over = marks.get(i + 1)?.skip;
 		return `${i + 1}. [${done.has(i + 1) ? "x" : over === undefined ? " " : "-"}] ${requestStepDo(step)}${over === undefined ? "" : over === i + 1 ? ` (over already, a person said: ${typeof step?.over === "string" ? step.over : "it is over"})` : ` (not needed, since step ${over} was over already)`}`;
 	};
-	const lines = [report.outcome === "done" ? "Done." : "This cannot be done."];
+	const lines = [...REPORT_OPENS[report.outcome]];
+	if (report.hosts !== undefined) lines.push(`Open to you now: ${report.hosts.join(", ")}. It can take 30 seconds to reach this job. Look there first. Where it does not have what you need, say what you read there before you ask a person for it.`);
 	if (report.reference !== undefined) lines.push(`Reference: ${report.reference}`);
 	if (report.date !== undefined) lines.push(`Date: ${report.date}`);
 	if (report.photo !== undefined) lines.push(photo === null ? "Photo: a person added one, and it is no longer kept. Ask for it again where you need it." : `Photo: ${photo}. Open it with the read tool. If you cannot see images, say so and ask in words for what it shows.`);
-	if (report.note !== undefined) lines.push(report.outcome === "done" ? `Note: ${report.note}` : `Why: ${report.note}`);
+	if (report.note !== undefined) lines.push(`${{ done: "Note", cannot: "Why", another: "In their words" }[report.outcome] ?? "They add"}: ${report.note}`);
 	const list = Array.isArray(steps) ? steps : [];
 	if (list.length > 0) lines.push("", `Steps, ${list.filter((_, i) => done.has(i + 1)).length} of ${list.length} ticked:`, ...list.map(said));
 	return lines.join("\n");
@@ -205,6 +245,8 @@ export function todoPriority(question, priority, now) {
 export function todoTrailComment(by, outcome) {
 	const who = consoleAnswerBy({ by });
 	if (who === null || !TODO_OUTCOMES.includes(outcome)) return null;
+	// Issue #1745: which way, and which site, is for pi and for operators: the item may be public.
+	if (todoWay(outcome)) return `${who} chose another way for this To do, from the operator console: pi goes on without a person's work. What they said with it goes to pi and is not shown here.`;
 	return `${outcome === "done" ? `Reported done by ${who}` : `Reported by ${who} as something that cannot be done`}, from the operator console. What they reported with it goes to pi and is not shown here.`;
 }
 
@@ -215,6 +257,8 @@ export const TODO_COMMANDS = Object.freeze([
 	"/ordered 2026-12-20 [note] says that it arrives that day, /remind 2026-12-20 [note] asks again then, /now takes either off",
 	"/done [note] reports it; lines that start with reference: or date: are sent as those",
 	"/cannot why says that it cannot be done",
+	"/open parcels.example [for project, or for everyone] [note] lets pi read a site that was closed to it, and tells it to look there itself",
+	"/lookup [note] tells pi to look it up itself, /self [note] to do it itself, /another how to do it another way, /leave [note] to leave it out",
 	"/again sends the last report once more, where its run did not start",
 ]);
 
@@ -243,10 +287,19 @@ export function parseTodoInput(text, { id, generation, last = null }) {
 	if (name === "again") {
 		if (words !== "") return { refusal: "/again takes nothing: it sends the last report as it was." };
 		if (last === null || !TODO_OUTCOMES.includes(last.outcome)) return { refusal: "There is no report to send again: /done or /cannot reports it." };
+		if (last.hosts !== undefined) return { refusal: "That answer opened a site too, so /open sends it again: the site is looked at once more first." };
 		return { action: "todo-report", body: { ...at, ...Object.fromEntries(["outcome", "reference", "date", "note", "photo"].filter((key) => last[key] !== undefined).map((key) => [key, last[key]])) } };
 	}
 	if (name === "now") return words === "" ? { action: "todo-release", body: at } : { refusal: "/now takes nothing: it makes a held To do ask again." };
 	if (name === "cannot") return words === "" ? { refusal: "/cannot takes why it cannot be done: pi plans again from your words." } : { action: "todo-report", body: { ...at, outcome: "cannot", note: words } };
+	if (name === "open") {
+		// Issue #1745: the page's own act, which looks at the site again and names what opens, for whom, before anything is sent.
+		const [, site, whom, note] = /^(\S+)(?:\s+for\s+(project|everyone)(?=\s|$))?\s*([\s\S]*)$/.exec(words) ?? [];
+		if (site === undefined) return { refusal: "/open takes one site by its name, such as /open parcels.example. It opens for the automation that works on this, unless you say for project or for everyone." };
+		return { action: "todo-site", body: { ...at, site, ...(whom === undefined ? {} : { level: whom }), ...(note === "" ? {} : { note }) } };
+	}
+	if (name === "another" && words === "") return { refusal: "/another takes how pi is to do it, in your words." };
+	if (todoWay(name)) return { action: "todo-report", body: { ...at, outcome: name, ...(words === "" ? {} : { note: words }) } };
 	if (name === "done") {
 		const report = {};
 		const note = [];
@@ -259,5 +312,5 @@ export function parseTodoInput(text, { id, generation, last = null }) {
 		const left = note.join("\n").trim();
 		return { action: "todo-report", body: { ...at, outcome: "done", ...report, ...(left !== "" ? { note: left } : {}) } };
 	}
-	return { refusal: "A To do is reported with a command: /tick, /over, /ordered, /remind, /done, /cannot or /again." };
+	return { refusal: "A To do is reported with a command: /tick, /over, /ordered, /remind, /done, /cannot, /open, /lookup, /self, /another, /leave or /again." };
 }

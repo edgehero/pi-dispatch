@@ -7,7 +7,8 @@ its subgoals. It is a goal with subgoals, so it also shows how those add up."""
 from gen_work40 import *
 import progress as pg
 
-GDN = "**Planned (#1723).** Not built. `/goals/<id>` draws WorkGoalPage for every goal today, and says Reached once it is."
+GDN = ("**Built (#1723)**, at `/goals/<id>`, which draws this page once a goal is completed. As built, the question whether it is completed and the panel of a broken part stand on WorkGoalPage, since the goal is open then; the merge before a break is named where a test of main found it; "
+       "Is this completed is asked of a person who may answer, and never of a viewer; and a proven goal has no panel of the 7 days any more, since the strip says it.")
 ENDS.update({"kept": ("proven", "7 Dec", "14 Dec", 7), "broke": ("", "again by 12 Dec", "from 19 Dec", 0)})
 
 DAYS7 = [("Tue 8", "ok", "a test passed"), ("Wed 9", "now", "nothing broke"), ("Thu 10", "", ""), ("Fri 11", "", ""), ("Sat 12", "", ""), ("Sun 13", "", ""), ("Mon 14", "end", "proven")]

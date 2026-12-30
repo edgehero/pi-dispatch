@@ -468,6 +468,17 @@ test("issue #1462: a page of version 2 may ask for a To do with a job's fields, 
 	assert.equal(judgeResidentPage(Buffer.from(JSON.stringify(got.page)), { questions: true, stored: true }).refused, undefined);
 });
 
+test("issue #1745: a To do says what was tried, names a site and says what changed on a page of version 3 alone, and a site only where it is about an item", async () => {
+	const page = (version, request, over = {}) => judgeResidentPage(Buffer.from(JSON.stringify({ version, updatedAt: "2026-12-29T09:00:00Z", tone: "attention", summary: "A To do waits.", blocks: [{ type: "question", key: "days", cue: "action", options: "todo", item: "github:acme/web#556", question: "Can someone ask Parcels for the days?", request: { todo: { steps: ["Mail them"] }, ...request }, ...over }] })), { questions: true });
+	const parts = { tried: { todo: { steps: ["Mail them"], tried: [{ did: "It searched the web", ended: "The newest list is from 2024" }] } }, site: { egressHosts: ["parcels.example"] }, changed: { changed: "They have another address now." } };
+	for (const [what, part] of Object.entries(parts)) {
+		assert.ok(page(3, part).page, `${what} on version 3`);
+		assert.equal(page(2, part).refused, "page-invalid", `${what} on version 2, which an earlier worker reads`);
+	}
+	assert.equal(page(3, parts.site, { item: undefined }).refused, "page-invalid", "no item, no automation to open it for");
+	assert.equal(page(3, { todo: undefined, ...parts.site }, { cue: "input", options: "free-text" }).refused, "page-invalid", "a question names no host");
+});
+
 test("issue #1743: a page of version 3 may hold a step's command, page or message, and version 2 still refuses one", async () => {
 	const { storedPageRequest } = await import("../src/resident-questions.mjs");
 	const steps = [{ do: "Let acme-labeler see acme/web", where: { kind: "page", name: "github.com" }, open: { url: "https://github.com/organizations/acme/settings/installations", label: "Open the Apps of acme" }, then: "acme/web is in the list" }, { do: "Set its key", where: { kind: "computer", name: "Terminal" }, command: "op read op://Shop/labeler |\n  gh secret set KEY --repo acme/web" }, { do: "Tell them", where: { kind: "message", name: "your own mail" }, message: { to: "ops@acme.example", text: "It is on." } }, "Say it is done"];
