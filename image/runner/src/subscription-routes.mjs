@@ -54,7 +54,9 @@
  *   known off. Where it is false, doctor names each connection with no credit (`notionalChatgptChecks`).
  * - `quota.reserve`: the deployment quota reserve (`PI_QUOTA_RESERVE_PERCENT`) holds its jobs.
  * - `quota.normalizer`: which normalizer reads the adapter's usage payload (subscription-quota.mjs), or null for a route
- *   whose adapter reads no usage (`usage: false` in community-auth-metadata.mjs).
+ *   whose adapter reads no usage that admission may judge.
+ * - `quota.shown`: which normalizer reads a usage payload that is only shown (plan-use.mjs, issue #1746), or null. Such a
+ *   number is kept apart from the quota evidence and no admission reads it, so a wrong or a failed one holds no job.
  * - `quota.events`: a quota code may come as an error event inside a 200 event stream on `api`, which the runner reads.
  * - `quota.allowance`: the period of the one allowance every model of the route shares, or null. On a route with one
  *   ("monthly", the Google AI Ultra plan) the runner reads a refusal of that allowance from the provider's structured
@@ -92,7 +94,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		decisions: false,
 		catalog: "openai-codex",
 		notionalTwin: null,
-		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true, allowance: null },
+		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", shown: null, events: true, allowance: null },
 		refreshFetch: null,
 	},
 	anthropic: {
@@ -112,14 +114,14 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		decisions: true,
 		catalog: null,
 		notionalTwin: null,
-		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false, allowance: null },
+		quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", shown: null, events: false, allowance: null },
 		refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 	},
 	// Issue #1397: the Google AI Ultra plan (pi 1.9.0), pi's own provider with a sign-in and no key variable. Its owner
 	// host signs in and renews with pi's pinned protocol code (oauth-google-ai-ultra.mjs); a job gets only the access
 	// token, which the runner sends as the one `Authorization` bearer of each call over an `oauth` stand-in in pi's store
-	// (image/runner/src/subscription-credentials.mjs). Google reports no usage windows and sells no extra usage on the
-	// plan, and pi prices its models at $0, so a plan call is counted at its Gemini API twin's list price. Its four models
+	// (image/runner/src/subscription-credentials.mjs). Google sells no extra usage on the plan and says how much
+	// of its month is used only to be shown (issue #1746), and pi prices its models at $0, so a plan call is counted at its Gemini API twin's list price. Its four models
 	// share one monthly allowance, which a refusal names in Google's structured answer.
 	"google-ai-ultra": {
 		provider: "google-ai-ultra",
@@ -138,7 +140,7 @@ export const SUBSCRIPTION_ROUTES = freeze({
 		decisions: false,
 		catalog: "google-ai-ultra",
 		notionalTwin: "google",
-		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false, allowance: "monthly" },
+		quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, shown: "google", events: false, allowance: "monthly" },
 		refreshFetch: null,
 	},
 });

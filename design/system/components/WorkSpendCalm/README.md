@@ -1,6 +1,6 @@
 System > Spend, calm: what does pi cost, and is it inside my limits?
 
-**Built (#1716, part of #1675).** It took the place of WorkSpend, on the same address. It took WorkSpendDetail in too. A range of more than seven days draws as many days as it has. A counter that was lost, and what could not be read, stand on top in `p-wspc-state`. How full each plan is, over the whole width and as WorkPlanUse draws it, comes with #1746.
+**Built (#1716, part of #1675).** It took the place of WorkSpend, on the same address. It took WorkSpendDetail in too. A range of more than seven days draws as many days as it has. A counter that was lost, and what could not be read, stand on top in `p-wspc-state`. How full each plan is, over the whole width and as WorkPlanUse draws it, came with #1746.
 
 **How a person uses it.**
 - **More or less than before (#1724)** is one sentence under the numbers, with the automation that made most of the difference. Paid dollars only.

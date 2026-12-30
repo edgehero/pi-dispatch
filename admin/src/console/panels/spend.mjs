@@ -4,7 +4,7 @@
  *
  * Every amount is `spendNumbers`' (admin/src/spend-view.mjs), which `GET /api/spend` gives too.
  */
-import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING, planWindowSummary } from "../../pool-cost-words.mjs";
+import { NO_PLAN_SIGNED_IN, PLAN_MAY_BE_MISSING } from "../../pool-cost-words.mjs";
 import { FILE_WORDS } from "../../file-case.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 import { capitalised } from "../../words.mjs";
@@ -15,10 +15,10 @@ import * as ui from "../kit.mjs";
 import * as capacity from "./capacity-pulse.mjs";
 import * as room from "./capacity-front.mjs";
 import { canAct, plural, shownPath } from "./common.mjs";
-import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
+import { plansPart } from "./plans-part.mjs";
 import * as breakdown from "./spend-breakdown.mjs";
-import { creditRan, creditRowsShort, creditRunsWord, creditShort, creditStat, creditText, loginRuns, spendCreditAll } from "./spend-credit.mjs";
+import { creditRan, creditRunsWord, creditShort, creditStat, creditText, loginRuns, spendCreditAll } from "./spend-credit.mjs";
 import * as front from "./spend-front.mjs";
 import * as split from "./spend-split.mjs";
 import { noRun, NOT_KNOWN, RANGE_WORDS, SPEND_VIEWS, WHATIF_FLOW_RE, acts, box, card, compact, coverageNote, creditOf, dayName, dayOf, dayWords, daysChart, deliveredNote, evidenceCells, facts, field, fold, insightsFullPaths, key, link, listText, marked, mergedKey, modelParts, moneyRows, note, numbersOf, offPlans, paidText, payload, pick, ptag, rangeOf, rangeSaid, rangeShort, runsWord, say, send, stateTiles, stats, table, usd, when, whole, wholeTime } from "./spend-parts.mjs";
@@ -156,41 +156,17 @@ export function spendCaps(v) {
 
 // ---- plans, and what a dashboard reads -----------------------------------------------------------------------------------------
 
-const PLAN_WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week", monthly: "month", other: "another window" });
-/**
- * Each plan's own windows, as its provider last said them, a row each: `{ rows: [{ used, html, row }], stopped, none, part }`, or null where nobody
- * read them. `html` is the row of the first screen and `row` the one with when it resets, `stopped` what is said of a plan that has no window or
- * cannot run, `none` why there is no plan at all. A plan is never added to what was paid.
- */
-export function planRows(v) {
-  const m = v.role !== "agent" && v.data?.subscriptionAuth ? loginsOf(v) : null, view = m?.auth ?? null;
-  if (view === null || view.unread || view.state !== "ready") return null;
-  const plans = loginsDrawn(m), stopped = [], rows = [];
-  for (const c of plans) {
-    const name = planOf(m, c);
-    const windows = (c.quota?.windows ?? []).filter((w) => w.scope === "account" && Number.isFinite(w.usedPercent));
-    const state = planWindowSummary(c);
-    if (windows.length === 0 || /signing in|disconnected|unavailable|uncertain/.test(state)) stopped.push(html`<b>${name}</b>: ${state}.`);
-    for (const w of windows) {
-      const small = [w.state === "exhausted" ? "used up" : null, w.resetAt === null ? null : html`resets ${wholeTime(w.resetAt)}`, c.quota.fresh ? null : html`last read ${when(c.quota.observedAt)}`].filter(Boolean);
-      const label = `${name}, ${PLAN_WINDOWS[w.window]}`;
-      // The reserve is the percent used at which the worker holds new starts (`quotaReserveBlock`), not what it keeps free.
-      const hold = Number.isInteger(c.reservePercent) ? c.reservePercent : null;
-      const draw = (called, words) => html`<div class="meterrow"><span class="meterrow__l">${called}<small>${words}</small></span>${ui.meter({ value: Math.round(w.usedPercent), max: 100, label, status: w.state === "exhausted" ? "failed" : hold !== null && w.usedPercent >= hold ? "attention" : "ok", hold, height: 10 })}<span class="meterrow__v">${Math.round(w.usedPercent)}% <span>/ 100%</span></span></div>`;
-      rows.push({ used: w.state === "exhausted" ? 101 : w.usedPercent, html: draw(name, [PLAN_WINDOWS[w.window], w.state === "exhausted" ? "used up" : null, c.quota.fresh ? null : "read a while ago"].filter(Boolean).join(", ")), row: draw(label, html`${small.map((s, i) => html`${i > 0 ? "; " : null}${s}`)}`) });
-    }
-  }
-  return { rows, stopped, none: plans.length > 0 ? null : view.partial ? PLAN_MAY_BE_MISSING : view.silent ? NO_PLAN_REPORTED : "No plan is signed in, so every run is paid by its key.", part: view.partial === true && plans.length > 0 };
-}
-export const spendOnPlans = (v) => front.spendOnPlans(v, { plans: planRows(v), credits: creditRowsShort(v) });
-/** `p-wspc-planall`: every window of every plan, with when it resets and when it was read. */
+/** How full each plan is, with the credit that came with it (plans-part.mjs), or null where nobody read it. A plan is never added to what was paid. */
+const plansOf = (v, more = {}) => (v.data?.subscriptionAuth ? plansPart(v, { credit: true, ...more }) : null);
+export const spendOnPlans = (v) => front.spendOnPlans(v, { plans: plansOf(v, { most: 6 }) });
+/** `p-wspc-planall`: every plan. */
 export function spendPlans(v) {
   const end = html`<a class="link" href="${hrefOf("models")}">Models</a>`, title = "Every plan";
   // An agent's page load asks for neither the plans nor the metrics file, which is no failed read.
   if (v.role === "agent") return card(title, say(`What the plans have left is ${LEFT_OUT_TEXT}. Models shows each plan.`), { end });
-  const plans = planRows(v);
+  const plans = plansOf(v);
   if (plans === null) return card(title, say("What the plans and the credit they include have left could not be read."), { end });
-  return card(title, html`${plans.none === null ? null : say(plans.none)}${plans.rows.map((r) => r.row)}${plans.stopped.map((l) => note(l))}${plans.part ? note(PLAN_MAY_BE_MISSING) : null}${plans.rows.length + plans.stopped.length === 0 ? null : note("Each plan in its own unit, never added to what was paid.")}`, { end });
+  return card(title, html`${plans.list ?? say(plans.none ?? NO_PLAN_SIGNED_IN)}${plans.partial ? note(PLAN_MAY_BE_MISSING) : null}${plans.list === null ? null : note("Each plan in its own unit, never added to what was paid.")}`, { end });
 }
 
 /**
@@ -352,7 +328,7 @@ export const SPEND_PANELS = Object.freeze({
   "insights-breakdown": panels([["wsbk-state", breakdown.breakdownStates], ["wsbk-by", breakdown.breakdownBy], ["wsbk-skill", breakdown.breakdownSkills], ["wsbk-plan", breakdown.breakdownWorth], ["wsbk-note", breakdown.breakdownUnpriced], ["wsbk-rest", breakdown.breakdownRest], ["wsbk-rows", breakdown.breakdownRows], ["wsbk-plans", breakdown.breakdownPlans], ["wsbk-flowday", breakdown.breakdownBySkill], ["wsbk-daily", breakdown.breakdownDaily], ["wsbk-ifflow", (v) => whatIf(v, true)], ["wsbk-legend", breakdown.breakdownLegend], ["wsbk-from", breakdown.breakdownProvenance], ["wsbk-sums", breakdown.breakdownTop]]),
 });
 export const SPEND_LAYOUTS = Object.freeze({
-  insights: [{ cls: "calm", items: ["p-wspc-state", { cls: "nt", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wspc-days", "p-wspc-where"] }, { cls: "nt-l", items: ["p-wspc-limits", "p-wspc-plans", "p-wspc-if"] }] }, "p-wspc-rest", { cls: "rg-part", items: ["p-wspc-each", "p-wspc-caps", "p-wspc-restore", "p-wspc-planall", "p-wspc-credit", "p-wspc-projects", "p-wspc-today", "p-wspc-sizes", "p-wspc-skill", "p-wspc-model", "p-wspc-planrows", "p-wspc-whatif", "p-wspc-export"] }] }],
+  insights: [{ cls: "calm", items: ["p-wspc-state", { cls: "nt", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wspc-days", "p-wspc-where"] }, { cls: "nt-l", items: ["p-wspc-limits", "p-wspc-if"] }] }, "p-wspc-plans", "p-wspc-rest", { cls: "rg-part", items: ["p-wspc-each", "p-wspc-caps", "p-wspc-restore", "p-wspc-planall", "p-wspc-credit", "p-wspc-projects", "p-wspc-today", "p-wspc-sizes", "p-wspc-skill", "p-wspc-model", "p-wspc-planrows", "p-wspc-whatif", "p-wspc-export"] }] }],
   "insights-budget-split": [{ cls: "calm", items: ["p-wsbs-state", "p-wsbs-share", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wsbs-who", "p-wsbs-hist"] }, { cls: "nt-l", items: ["p-wsbs-why", "p-wsbs-env"] }] }, { cls: "rg-part", items: ["p-wsbs-prio", "p-wsbs-envall", "p-wsbs-manager", "p-wsbs-on", "p-wsbs-histall", "p-wsbs-counts", "p-wsbs-reasons", "p-wsbs-table"] }] }],
   "insights-capacity": [{ cls: "calm", items: ["p-wcpc-top", "p-wcpc-states", "p-wcpc-each", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wcpc-size"] }, { cls: "nt-l", items: ["p-wcpc-who"] }] }, "p-wcpc-rest", { cls: "rg-part", items: ["p-wcpc-sum", "p-wcpc-hosts", "p-wcpc-count", "p-wcpc-key"] }] }],
   "insights-breakdown": [{ cls: "calm", items: ["p-wsbk-state", "p-wsbk-by", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wsbk-skill"] }, { cls: "nt-l", items: ["p-wsbk-plan", "p-wsbk-note"] }] }, "p-wsbk-rest", { cls: "rg-part", items: ["p-wsbk-rows", "p-wsbk-plans", "p-wsbk-flowday", "p-wsbk-daily", "p-wsbk-ifflow", "p-wsbk-legend", "p-wsbk-from", "p-wsbk-sums"] }] }],

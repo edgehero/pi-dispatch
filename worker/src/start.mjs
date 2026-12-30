@@ -10,6 +10,7 @@ import { configuredMcpAuth, guardedMcpAuthStore } from "./mcp-auth-config.mjs";
 import { mcpSignInsField } from "./mcp-sign-in-view.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
+import { makePlanUse } from "./plan-use.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
 import { makeReadModelRoles } from "./model-roles-file.mjs";
 import { makeLastValidTriggers, makeReadModelPools } from "./model-pools-file.mjs";
@@ -133,7 +134,7 @@ import { unenforcedSizeFlags } from "./job-size.mjs";
 import { makeCollectChain } from "./outbox.mjs";
 import { makeCollectPlan } from "./outbox-plan.mjs";
 import { readOutcomes } from "./outcomes.mjs";
-import { makePortfolioSnapshot } from "./portfolio-snapshot.mjs";
+import { makePortfolioSnapshot, readLocalRuns } from "./portfolio-snapshot.mjs";
 import { makeWorkSetStore } from "./work-set-store.mjs";
 import { makeWorkSets } from "./work-set-start.mjs";
 import { ROADMAP_READ_MS, memberRepo, readersOverOneRequest, readRoadmapItem, readRoadmapItems } from "./roadmap-items.mjs";
@@ -2212,6 +2213,7 @@ export async function startWorker(
 	const subscriptions = configuredSubscriptions({ config, redis, now: () => Number(now()), reserveGranted, creditMarked, log });
 	// Issue #1605: the logins this host keeps, ids only, for its capability row: work on one of them is sent here.
 	const keptLogins = makeKeptLogins(subscriptions?.auth);
+	const planUse = subscriptions?.runtime ? makePlanUse({ redis, host: config.workerName, runtime: subscriptions.runtime, runsSince: (sinceMs) => readLocalRuns({ logsDir: config.logsDir, sinceMs }).records, now: () => Number(now()), log }) : null;
 	await keptLogins.read();
 	// Issue #1264: this host's sign-ins to MCP servers, read from its overlay's mcp.json at each use; null without an overlay.
 	const mcpAuth = configuredMcpAuth({ config, now: () => Number(now()) });
@@ -2686,6 +2688,7 @@ export async function startWorker(
 		// below is built with, so the record resolves a job's venue exactly as dispatch does.
 		const record = buildRecord({ job, result, error, startedAt, endedAt, host: config.workerName, defaultBackend: config.defaultBackend, project: projectId, size, capacity, earlier, maxTurns, limits, touchTracking: true, startedNow });
 		writeRecord(record);
+		planUse?.ran(record);
 		// Issue #1311: a machine that counts beside the meter moves on to `enforce` by itself once the two have agreed for long enough.
 		try {
 			if (record.relay && noteRelayAgreement(modelRelayHost.cwd, { agrees: relayAgrees(record.relay), relay: record.relay, wanted: RELAY_AGREEING_RUNS, at: record.endedAt ?? new Date(now()).toISOString() })) log("model_relay_agrees", { runs: RELAY_AGREEING_RUNS, enforces: config.modelRelay.setting === "auto" });
@@ -2790,6 +2793,7 @@ export async function startWorker(
 		const cancelled = why === "operator-cancel" ? { outcome: "policy", reason: why } : null;
 		const record = { ...kept, ...cancelled };
 		writeRecord(record);
+		planUse?.ran(record);
 		afterRecord({ job, record, result: cancelled ?? undefined, error: cancelled ? undefined : Object.assign(new Error(hostWait), { reason: record.reason }), endedAt: record.endedAt, projectId: record.project ?? null });
 	};
 	// The record read back, for a job the queue lost the lock of after it finished (DES-TERMINAL-COMMENTS-AND-FAILURE-HOOK,
@@ -4507,7 +4511,11 @@ export async function startWorker(
 	}).start());
 	extraClosers.push(keepServingFn({ start: () => serveFolderChanges({ redis, host: config.workerName ?? "worker", show: folderApply.show, showKept: folderApply.showKept, look: makeFolderLook({ projects: () => projects.current, roots: config.dispatchRunRoots, perHour: config.dispatchRunPerHour, scratchRoot: folderChangesDir }) }), log, unavailable: "folder_changes_unavailable", recovered: "folder_changes_recovered" }));
 	if (subscriptions) {
-		const publish = () => publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime).catch(() => log("subscription_status_unavailable", {}));
+		// Issue #1746: how full each plan is, for the pages alone, kept and read again beside the status and never in its way.
+		const publish = () => {
+			planUse?.tick().catch(() => log("plan_use_unavailable", {}));
+			return publishSubscriptionStatus(redis, config.workerName, subscriptions.runtime).catch(() => log("subscription_status_unavailable", {}));
+		};
 		await publish();
 		const tick = setInterval(publish, 15_000);
 		tick.unref?.();
@@ -6220,7 +6228,7 @@ export async function startWorker(
 					? {
 						status: () => subscriptions.auth.status(),
 						logout: (id, opts) => subscriptions.auth.logout(id, opts),
-						usage: (id, opts) => subscriptions.runtime.usage(id, opts),
+						usage: (id, opts) => planUse.read(id, opts),
 						quota: (row) => subscriptions.quota.read(subscriptionIdentity(row)),
 						grantTrial: (row, expectedVersion) => subscriptions.quota.grantOneTrial(subscriptionIdentity(row), { expectedVersion, actorKind: "person" }),
 					}

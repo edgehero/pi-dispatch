@@ -16,9 +16,11 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { creditLine, creditWhyHtml } from "./plan-credit-parts.mjs";
+import { fullestText, planCompany, planUseOf } from "./plan-use.mjs";
+import { plansPart } from "./plans-part.mjs";
 import * as ui from "../kit.mjs";
 import { explainWait } from "../wait-words.mjs";
-import { canAct, changesOffered, durText, exactTimeHtml, hostSettingForm, noChangeText, plural, runLink, triggerNameAt, waitingFloor } from "./common.mjs";
+import { canAct, changesOffered, durText, exactTimeHtml, hostSettingForm, noChangeText, plural, runLink, timeHtml, triggerNameAt, waitingFloor } from "./common.mjs";
 import { said, tableOf, waitHtml, waitIcon } from "./fleet-parts.mjs";
 import { NOT_KNOWN, acts, card, creditOf, facts, fold, note, say, stateTiles, usd, when, wholeTime } from "./spend-parts.mjs";
 
@@ -75,7 +77,7 @@ export const poolShares = (pool) => (weightsUnread(pool)
   : sharesOf(list(pool?.candidates).map((c) => c.ref), pool?.weights ?? null));
 const STATE_STOPS = Object.freeze({ "cooling-down": "Cooling down", "window-full": "Dollar window full", "policy-refused": "Trigger policy refused", "unknown-model": "Unknown model" });
 /** A check's state in short, for a copy that holds no line of it (an agent's). */
-const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "little-room": "Its key's budget has little room left", answered: "Answered one call", "run-secrets": "Not checked: its key comes from run.secrets", "old-result": "Its last check is old" });
+const CHECK_SAYS = Object.freeze({ "can-run": "Can run, by its key's budget", "little-room": "Its key's budget has little room left", answered: "Answered one call", "run-secrets": "Not checked: its key comes from run.secrets", "old-result": "Its last check is old", worked: "Its last run worked", "run-failed": "Its provider failed its last run" });
 const CHECK_STOPS = Object.freeze({ "budget-spent": "Its key's budget is spent", "key-refused": "Its key is refused by its provider", "call-failed": "Its last check's call failed" });
 /** What stops a candidate now, or null: the read's own words, and for an agent's copy, which holds none, what its state and its share say. */
 export const stopOf = (c) => c.stoppedBy ?? STATE_STOPS[c.state] ?? CHECK_STOPS[c.check?.text ? null : c.check?.state] ?? (c.stoppedBy === undefined && c.shareNow === 0 && (c.leftOut ?? c.share !== 0) ? "It cannot run now; an operator reads why" : null);
@@ -92,14 +94,31 @@ export function onOf(all, c) {
 }
 /** Why a full plan's credit does not keep its model in the draw, in the sentence every page has for it, or null where nothing is to be said. */
 const creditWhy = (c, now) => (c.creditUnsaid ? `Whether its plan's included credit could pay is not known: ${unsaidWords({ host: c.stoppedOn?.host ?? "its machine", unsaid: c.creditUnsaid })}.` : creditWhyHtml(c.creditWhy, { until: c.creditUntil, now }));
-/** What stops a candidate now, with when it frees, or what its last check said. */
-export function canRun(c, m = {}) {
+/** What is known of what a model runs on, small under whether it can run (issue #1746): how full its plan is, or what its key has left. Null where nothing is. */
+function paidFrom(all, c, m) {
+  const provider = String(c.ref).split("/")[0], logins = list(c.logins).map((at) => all.logins.find((l) => l.provider === provider && l.id === at.id && l.host === at.host)).filter(Boolean);
+  if (logins.length === 0) {
+    const key = list(m.keyReads).find((k) => k.provider === provider && Number.isSafeInteger(k.remainingMicros) && Number.isSafeInteger(k.limitMicros) && k.stale !== true);
+    return key === undefined ? null : `${usd(key.remainingMicros)} of ${usd(key.limitMicros)} left`;
+  }
+  const use = planUseOf(logins[0], all.now);
+  if (use.signedOut) return `${planOf(all, logins[0])} is signed out`;
+  return use.gives === false ? `${planCompany(provider)} gives no number` : fullestText(logins[0], all.now);
+}
+/** What stops a candidate now, with when it frees, or what its last run or its last check said. */
+export function canRun(c, m = {}, all = null) {
   const stop = stopOf(c);
   const until = c.stoppedUntil ?? (c.state === "cooling-down" ? list(m.cooldowns).find((row) => row.ref === c.ref)?.until : null);
   if (c.onExtraUsage) return said(html`On paid extra usage${Number.isSafeInteger(c.upToMicros) ? html`, up to ${usd(c.upToMicros)} a job` : null}<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}. What goes past it is on your bill, and its included credit is not used.</small>`);
   if (c.onCredit) return said(html`On its plan's included credit<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}, and the model stays in the draw.</small>`);
   const credit = creditWhy(c, m.now);
   if (stop !== null) return said(html`${ui.mark("fix")} ${stop}${Number.isSafeInteger(until) ? html` until ${wholeTime(until)}` : null}${credit === null ? null : html`<small class="wt-n">${credit}</small>`}${c.check?.how && stop === c.check.text ? html`<small class="wt-n">${c.check.how}</small>` : null}`);
+  const from = all === null ? null : paidFrom(all, c, m);
+  if (c.check?.state === "worked" && Number.isSafeInteger(c.check.at)) return said(from === null ? html`Worked ${timeHtml(c.check.at, m.now)}` : small(html`Worked ${timeHtml(c.check.at, m.now)}`, from));
+  if (c.check?.state === "run-failed" && Number.isSafeInteger(c.check.at)) return said(small(html`${ui.mark("fix")} Its provider failed its last run, ${timeHtml(c.check.at, m.now)}`, c.check.how));
+  // No free read and no run of it: only where every run was read, since one that was not may be of this model.
+  if (["not-checked", "run-secrets"].includes(c.check?.state) && m.comparison && m.comparison.unreadRuns !== true && m.comparison.historyShort !== true)
+    return said(small("Not tried yet", `No run of it in 30 days${c.check.state === "run-secrets" ? ", and its key comes from run.secrets, which doctor can't read" : ""}. A paid check makes one call.`));
   const text = c.check?.text ?? CHECK_SAYS[c.check?.state] ?? "Not checked";
   // What the check's line already says is not said again under it.
   const how = (c.check?.how ?? "").split(". ").filter((s) => !text.includes(s.replace(/\.$/, ""))).join(". ");
@@ -126,7 +145,7 @@ export function modelsPools(view) {
   const drawn = (pool, ref) => {
     const c = m.comparison;
     const n = c && c.unreadRuns !== true ? c.groups?.find((g) => g.kind === "pool" && g.index === pool.index && (pool.shared ? g.part === pool.part && g.shared?.name === pool.shared.name && g.shared.scope === pool.shared.scope : !g.shared))?.draws7?.[ref] : undefined;
-    return Number.isSafeInteger(n) ? `${c.historyShort ? "≥" : ""}${n}` : NOT_KNOWN;
+    return Number.isSafeInteger(n) ? `${n}${c.historyShort ? " or more" : ""}` : NOT_KNOWN;
   };
   const logins = loginsOf(view);
   const blocks = pools.map((pool) => {
@@ -134,15 +153,15 @@ export function modelsPools(view) {
     const name = shortNames(refs.map((c) => c.ref));
     const shares = poolShares(pool);
     const rows = refs.map((c) => [
-      code(name(c.ref)), onOf(logins, c), shares.get(c.ref) ?? NOT_KNOWN,
-      stopOf(c) !== null ? "left out" : m.cooldownsUnread === true || !Number.isSafeInteger(c.shareNow) ? NOT_KNOWN : modelShareText(c.shareNow),
-      canRun(c, m), Number.isSafeInteger(c.drawsToday) ? small(drawn(pool, c.ref), `${c.drawsToday} today`) : drawn(pool, c.ref),
+      small(code(name(c.ref)), onOf(logins, c)),
+      small(html`<b>${stopOf(c) !== null ? "left out" : m.cooldownsUnread === true || !Number.isSafeInteger(c.shareNow) ? NOT_KNOWN : modelShareText(c.shareNow)}</b>`, `you gave it ${shares.get(c.ref) ?? "a share that is not known"}`),
+      canRun(c, m, logins), Number.isSafeInteger(c.drawsToday) ? small(drawn(pool, c.ref), `${c.drawsToday} today`) : drawn(pool, c.ref),
     ]);
     const title = html`<div class="wmd-g"><h3 class="wf-h4">${triggerLink(view, pool)}${pool.shared ? html`${pool.part === "review" ? ", its review" : null} draws from <a class="link" href="${hrefOf("model-pool", { name: pool.shared.name, scope: pool.shared.scope })}">${poolTitleOf(pool.shared.name)}${pool.shared.scope === "default" ? null : ` of ${pool.shared.scope}`}</a>` : null}</h3><p class="wf-sys__l">${poolLine(m, pool)}</p>${editOffered(view) && !pool.shared ? ui.btn({ label: "Change its weights", href: `${editHref({ pool: String(pool.index) })}#p-wmec-weights`, kind: "sm", icon: "edit" }) : null}</div>`;
-    return html`${title}${tableOf(`The pool of ${poolName(view, pool.index)}`, ["Model", "On", { words: "Share", num: true }, { words: "Share now", num: true }, "Now", { words: "Draws, 7 days", num: true }], rows, { cls: "wt--refs" })}`;
+    return html`${title}${tableOf(`The pool of ${poolName(view, pool.index)}`, ["Model", "Draws now", "Can it run?", "Runs in 7 days"], rows, { cls: "wt--refs" })}`;
   });
   const last = list(m.recentRandom);
-  return card("Pools", html`${blocks}${note(MODELS_WORDS.draws)}${note(MODELS_WORDS.look)}${last.length === 0 ? null : fold("The last draws", html`<ul class="wf-next">${last.map((r) => html`<li>${ui.icon("runs", { size: "sm" })}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${modelChoiceSentence(r)}</small></span></li>`)}</ul>`, { sub: `${last.length} of 30 days` })}`);
+  return card("Pools", html`${blocks}${m.comparison?.historyShort ? note(html`<b>or more</b> stands where a machine has not sent all of its runs yet.`) : null}${note(MODELS_WORDS.draws)}${note(MODELS_WORDS.look)}${last.length === 0 ? null : fold("The last draws", html`<ul class="wf-next">${last.map((r) => html`<li>${ui.icon("runs", { size: "sm" })}<span><b>${runLink(r.jobId, { pulse: true })}</b><small>${modelChoiceSentence(r)}</small></span></li>`)}</ul>`, { sub: `${last.length} of 30 days` })}`);
 }
 
 const COLUMNS = 4;
@@ -327,17 +346,6 @@ export function modelsCooldowns(view) {
 
 // ---- plans and the key -----------------------------------------------------------------------------------------------------------
 
-export const WINDOW_NAMES = Object.freeze({ "five-hour": "5 hours", "seven-day": "7 days", monthly: "its month", other: "another window" });
-const PLAN_STOPS = Object.freeze({ "reauth-required": "Needs signing in again", disconnected: "Signed out", "refresh-uncertain": "Its sign-in could not be renewed for certain", "adapter-unavailable": "Its package is not on its machine" });
-function planLine(row) {
-  const stop = PLAN_STOPS[row.state] ?? null;
-  const known = row.quota.windows.filter((w) => w.scope === "account" && (w.usedPercent !== null || w.state === "exhausted"));
-  const windows = known.map((w) => html`${WINDOW_NAMES[w.window]} ${w.state === "exhausted" ? "used up" : `${Math.round(w.usedPercent)}%`}${w.resetAt === null ? null : html`, resets ${wholeTime(w.resetAt)}`}`);
-  const read = row.quota.observedAt === null ? null : html`Read ${when(row.quota.observedAt)}`;
-  const full = row.quota.state === "exhausted" && !known.some((w) => w.state === "exhausted") ? html`Used up${row.quota.until === null ? ", reset not known" : html`, frees ${wholeTime(row.quota.until)}`}` : null;
-  const use = windows.length > 0 ? html`${read === null ? "" : html`${read}: `}${windows.map((w, i) => html`${i > 0 ? "; " : null}${w}`)}` : full ?? (row.quota.state === "available" ? "No limit is met now; its provider reports no use" : "Its use is not known");
-  return { mark: stop !== null || row.quota.state === "exhausted" ? ui.mark("fix") : ui.mark(), text: html`${stop === null ? null : `${stop}. `}${use}` };
-}
 const KEY_STATES = Object.freeze({ "key-refused": "Refused by its provider", unreachable: "Could not be read" });
 export function modelsPlans(view) {
   if (!readyOf(view)) return html``;
@@ -345,14 +353,15 @@ export function modelsPlans(view) {
   const all = loginsOf(view), data = all.auth;
   const some = all.logins.some((row) => row.credit !== null);
   const credit = (row) => (row.credit !== null ? html`<small>Included credit: ${creditLine(row.credit, all.now)}.</small>` : some && row.creditUnsaid !== null ? html`<small>Whether its plan has an included credit is not known: ${unsaidWords({ host: row.host, unsaid: row.creditUnsaid })}.</small>` : null);
-  const plans = loginsDrawn(all).map((row) => { const line = planLine(row); return html`<li>${line.mark}<span><b>${planOf(all, row)}</b> ${code(row.id)}<small>${line.text}</small>${credit(row)}</span></li>`; });
+  // Each plan as every other page draws it, then what only this page says of it: its login and its included credit in full.
+  const plans = plansPart(view), about = loginsDrawn(all).filter((row) => row.credit !== null || some && row.creditUnsaid !== null).map((row) => html`<li>${ui.mark()}<span><b>${planOf(all, row)}</b> ${code(row.id)}${credit(row)}</span></li>`);
   const keys = list(m.keyReads).map((k) => {
     const left = Number.isSafeInteger(k.remainingMicros) && Number.isSafeInteger(k.limitMicros) ? html`${usd(k.remainingMicros)} of ${usd(k.limitMicros)} left${Number.isSafeInteger(k.resetsAt) ? html`, resets ${wholeTime(k.resetsAt)}` : null}` : KEY_STATES[k.state] ?? (Number.isSafeInteger(k.spendMicros) ? `${usd(k.spendMicros)} spent, with no limit set` : "What is left is not known");
     const bad = k.state === "key-refused" || k.remainingMicros === 0;
     return html`<li>${bad ? ui.mark("fix") : ui.mark()}<span><b>${providerPlanOrKey(k.provider)} key</b> on ${k.host}<small>${left}. Read ${when(k.at)}, without a call${k.stale ? "; an old reading" : null}</small></span></li>`;
   });
   const missing = data.unread || data.state !== "ready" ? note("What the plans have left could not be read.") : data.partial ? note(PLAN_MAY_BE_MISSING) : null;
-  return card("Plans and the key", html`${plans.length + keys.length === 0 ? (missing === null ? say(data.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.") : null) : html`<ul class="wf-next">${plans}${keys}</ul>`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
+  return card("Plans and the key", html`${(plans?.list ?? null) === null && keys.length === 0 ? (missing === null ? say(data.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.") : null) : html`${plans?.list ?? null}${about.length + keys.length === 0 ? null : html`<ul class="wf-next">${about}${keys}</ul>`}`}${missing}${note("Each in its own unit: a plan's window, the key's dollars. They are never added up.")}`, { end: html`<a class="link" href="${hrefOf("connections")}">Connections</a>` });
 }
 
 // ---- every model in use ----------------------------------------------------------------------------------------------------------

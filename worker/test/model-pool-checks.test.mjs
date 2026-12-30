@@ -12,7 +12,7 @@ import { defaultReadProviderKey } from "../src/doctor.mjs";
 import { poolKeyReadChecks } from "../src/doctor-pool-checks.mjs";
 import { buildDoctorRecord, parseDoctorRecord, NAMED_CHECK_IDS } from "../src/doctor-results.mjs";
 import { TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
-import { KEY_READ_LIMITS, OPENROUTER_KEY_URL, POOL_CHECK_STATES, keyReadOf, paidResultOf, parseOpenRouterKey, poolCheckLine, readOpenRouterKey, utcWhen } from "../src/model-pool-checks.mjs";
+import { KEY_READ_LIMITS, OPENROUTER_KEY_URL, POOL_CHECK_STATES, keyReadOf, lastRunOn, lastRunsOf, paidResultOf, parseOpenRouterKey, poolCheckLine, readOpenRouterKey, utcWhen } from "../src/model-pool-checks.mjs";
 
 const KEY = "sk-or-v1-never-print-this-key";
 const RESET = Date.UTC(2026, 11, 1);
@@ -166,7 +166,7 @@ test("a doctor run reads an OpenRouter pool candidate's key through its seam, on
 
 const read = (over = {}) => ({ provider: "openrouter", key: "OPENROUTER_API_KEY", state: "read", scope: "workspace", limitMicros: 50_000_000, spendMicros: 12_400_000, remainingMicros: 37_600_000, resetsAt: RESET, host: "mini1", at: Date.UTC(2026, 11, 4, 15, 27), stale: false, ...over });
 
-test("each of the nine states a check line takes, in the words doctor and the Models page share (issue #1108)", () => {
+test("each of the eleven states a check line takes, in the words doctor and the Models page share (issue #1108)", () => {
 	const worker = { kind: "worker", name: "OPENROUTER_API_KEY" };
 	const lines = {
 		"can-run": poolCheckLine({ provider: "openrouter", keySource: worker, keyRead: read(), capMicros: 2_000_000 }),
@@ -178,6 +178,8 @@ test("each of the nine states a check line takes, in the words doctor and the Mo
 		"not-checked": poolCheckLine({ provider: "anthropic", keySource: worker }),
 		"run-secrets": poolCheckLine({ provider: "openrouter", keySource: { kind: "run-secrets", name: "OPENROUTER_API_KEY" }, keyRead: read() }),
 		"old-result": poolCheckLine({ provider: "openrouter", keySource: worker, keyRead: read({ stale: true, at: Date.UTC(2026, 11, 1, 15, 27) }) }),
+		worked: poolCheckLine({ provider: "openai", keySource: worker, ran: { workedAt: Date.UTC(2026, 11, 4, 15, 27), host: "mini1", failedAt: null, kind: null } }),
+		"run-failed": poolCheckLine({ provider: "openai", keySource: worker, ran: { workedAt: null, host: null, failedAt: Date.UTC(2026, 11, 4, 15, 27), kind: "rate-limit" } }),
 	};
 	assert.deepEqual(Object.keys(lines).sort(), Object.keys(POOL_CHECK_STATES).sort());
 	for (const [state, got] of Object.entries(lines)) {
@@ -194,6 +196,8 @@ test("each of the nine states a check line takes, in the words doctor and the Mo
 	assert.equal(lines["call-failed"].text, "Cannot run: the check call ended provider-auth-refused");
 	assert.equal(lines["not-checked"].text, "Not checked: anthropic has no free read");
 	assert.equal(lines["run-secrets"].text, "Not checked: OPENROUTER_API_KEY comes from run.secrets", "doctor reads only the worker's own keys, whatever a host read");
+	assert.deepEqual([lines.worked.text, lines.worked.how], ["Worked 4 Dec, 15:27 UTC", "Its newest completed run, on mini1."]);
+	assert.deepEqual([lines["run-failed"].text, lines["run-failed"].how], ["Its provider failed its last run, 4 Dec, 15:27 UTC", "No run of it worked in the last 30 days."]);
 	assert.equal(lines["old-result"].text, "Read on 1 Dec, 15:27 UTC, so it may no longer hold");
 	// The newer result speaks; a failed free read is no result, and says why the candidate is not checked.
 	assert.equal(poolCheckLine({ provider: "openrouter", keySource: worker, keyRead: read({ spendMicros: 50_000_000, remainingMicros: 0, at: 10 }), paid: { answered: true, at: 20, host: "mini1", costMicros: 1, stale: false } }).state, "answered");
@@ -209,4 +213,31 @@ test("a paid check's record reads as answered or as the reason it names, and a r
 	assert.deepEqual(paidResultOf({ ...base, outcome: "failed", reason: "provider-auth-refused" }), { answered: false, reason: "provider-auth-refused", at: Date.UTC(2026, 9, 7, 9, 12), host: "mini1", costMicros: 400 });
 	assert.equal(paidResultOf({ ...base, outcome: "policy", reason: "model-pool-check-stale" }), null);
 	assert.equal(paidResultOf({ ...base, modelPoolCheck: undefined, outcome: "completed" }), null);
+});
+
+const NOW_RUN = Date.parse("2026-12-08T15:42:00Z");
+const run = (minutes, over = {}) => ({ provider: "openai", model: "gpt-6.2-sol", host: "mini", outcome: "completed", endedAt: new Date(NOW_RUN - minutes * 60_000).toISOString(), ...over });
+test("issue #1746: the newest run of a model is its check, and a failure of its provider since goes first", () => {
+	const NOTHING = { provider: "openai", keySource: { kind: "worker", name: "OPENAI_API_KEY" }, keyRead: null, capMicros: null, paid: null };
+	const last = (records) => lastRunsOf(records, { now: NOW_RUN }).get("openai/gpt-6.2-sol") ?? null;
+	assert.equal(last([run(40), run(4), run(90)]).workedAt, NOW_RUN - 4 * 60_000);
+	const failed = { outcome: "failed", reason: "provider-error", providerFailure: { kind: "rate-limit" } };
+	assert.deepEqual([last([run(4), run(2, failed)]).failedAt, last([run(4), run(2, failed)]).kind], [NOW_RUN - 2 * 60_000, "rate-limit"]);
+	// No word on its model: a check, a run that ended for another reason, one that is not over, and a clock that is ahead.
+	assert.equal(last([run(1, { purpose: "model-pool-check" }), run(1, { outcome: "failed", reason: "timeout" }), run(1, { endedAt: undefined }), run(-5)]), null);
+	assert.match(poolCheckLine(NOTHING).text, /[Nn]ot (checked|tried)/, "a model that never ran");
+	const worked = poolCheckLine({ ...NOTHING, ran: last([run(4)]) }); assert.deepEqual([worked.state, worked.tone, worked.at], ["worked", "ok", NOW_RUN - 4 * 60_000]); assert.doesNotMatch(worked.text, /not checked/i);
+	assert.equal(poolCheckLine({ ...NOTHING, ran: last([run(4), run(2, failed)]) }).state, "run-failed");
+	assert.equal(poolCheckLine({ ...NOTHING, ran: last([run(9, failed), run(4)]) }).state, "worked", "it worked since");
+	// A newer check that says it cannot run wins over a run, and an older one or an old result does not.
+	const refused = (at, over = {}) => ({ provider: "openrouter", keySource: { kind: "worker", name: "OPENROUTER_API_KEY" }, keyRead: { state: "key-refused", host: "mini1", at, stale: false, ...over }, ran: last([run(4)]) });
+	assert.equal(poolCheckLine(refused(NOW_RUN - 60_000)).state, "key-refused");
+	assert.equal(poolCheckLine(refused(NOW_RUN - 9 * 60_000)).state, "worked"); assert.equal(poolCheckLine(refused(NOW_RUN - 60_000, { stale: true })).state, "worked");
+});
+
+test("issue #1746: a run speaks for what paid for it: a key's says nothing of a plan, nor one login's of another", () => {
+	const on = (id) => ({ logins: [{ provider: "openai", id, why: "default" }] }), ref = "openai/gpt-6.2-sol";
+	const runs = lastRunsOf([run(30, on("team")), run(20, on("mine")), run(10), run(5, { ...on("mine"), outcome: "failed", reason: "provider-error" })], { now: NOW_RUN }), at = (logins) => { const row = lastRunOn(runs, ref, logins); return row === null ? null : [row.workedAt, row.failedAt].map((when) => when === null ? null : (NOW_RUN - when) / 60_000); };
+	assert.deepEqual([at([]), at(["team"]), at(["mine"]), at(["team", "mine"]), at(["other"]), at(null)], [[10, null], [30, null], [20, 5], [20, 5], null, [10, 5]]);
+	assert.equal(lastRunOn(lastRunsOf([run(4, on("mine"))], { now: NOW_RUN }), ref, []), null, "a plan's run is none of the key");
 });

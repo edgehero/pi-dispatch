@@ -250,10 +250,15 @@ export function createAuthService({ policy = null, readPolicy = () => policy, st
 			return { id, state: "disconnected", remoteRevocationConfirmed: confirmed };
 		}, { signal });
 	}
-	async function usage(id, { signal } = {}) {
+	/**
+	 * What the provider says of the plan. `renew: false` is a read that nobody waits for (issue #1746, a page was opened): it asks with the token
+	 * that is there, and with none that lasts it asks nothing. A renewal that gets no answer leaves the login on `refresh-uncertain`, where no job
+	 * runs until a person signs in again, and a page that is looked at must never be able to do that.
+	 */
+	async function usage(id, { signal, renew = true } = {}) {
 		const row = await connection(id);
 		// Any login this host owns, the default or not: a job may run on it, and its plan is read before that.
-		const prepared = await prepareSnapshot(row.provider, { login: id, leaseMs: AUTH_USAGE_LEASE_MS, signal });
+		const prepared = await prepareSnapshot(row.provider, { login: id, leaseMs: AUTH_USAGE_LEASE_MS, refresh: renew, signal });
 		if (!prepared.ok || prepared.snapshot?.connectionId !== id) return { kind: "unavailable", reason: prepared.reason ?? "auth-connection-inactive" };
 		const adapter = await validate(row);
 		if (!adapter.usage) return { kind: "unavailable", reason: "auth-usage-unsupported" };

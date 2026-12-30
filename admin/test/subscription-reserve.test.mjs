@@ -28,8 +28,8 @@ test("the Models quota card states a published reserve and the windows at or abo
   // The fixture's five-hour window stands at 100%, its seven-day window at 42%.
   const shown = text(drawModels(reserved(85)));
   assert.ok(shown.includes("Quota reserve 85%. At or above it, only jobs of triggers with run.quotaReserve start; the others wait until the window drops below it or resets."), shown);
-  assert.equal(shown.split("At or above the quota reserve.").length - 1, 1, "only the five-hour window is at or above 85%");
-  assert.equal(text(drawModels(reserved(40))).split("At or above the quota reserve.").length - 1, 2);
+  assert.match(shown, /At the reserve 5 hours Read /, "only the five-hour limit is at or above 85%");
+  assert.match(text(drawModels(reserved(40))), /At the reserve 5 hours, Week Read /);
   for (const value of [consoleSubscriptionFixture(NOW), reserved(null)]) {
     const doc = text(drawModels(value));
     assert.doesNotMatch(doc, /quota reserve/i, "no reserve published: the card reads as it always did");
@@ -48,7 +48,7 @@ const available = (change = () => {}) => consoleSubscriptionFixture(NOW, (v) => 
 });
 
 test("a window holds at exactly the reserve, and not once its reset has passed or, with no reset, on a stale reading", () => {
-  const marks = (row) => text(drawModels(row)).split("At or above the quota reserve.").length - 1;
+  const marks = (row) => (/At the reserve (.*?) Read /.exec(text(drawModels(row)))?.[1].split(", ") ?? []).length;
   assert.equal(marks(available((c) => { c.reservePercent = 89; })), 1, "89% at a reserve of 89 holds");
   assert.equal(marks(available((c) => { c.reservePercent = 89; c.quota.windows[1].usedPercent = 88.9; })), 0);
   assert.equal(marks(available((c) => { c.reservePercent = 85; c.quota.windows[1].resetAt = NOW - 1; })), 0, "a passed reset opened a new window");
@@ -58,17 +58,17 @@ test("a window holds at exactly the reserve, and not once its reset has passed o
 
 test("while the reserve holds, the badge and the Pickup line say so instead of reading as room, and the window shows outside the focus", () => {
   const held = text(drawModels(available((c) => { c.reservePercent = 85; })));
-  assert.ok(held.includes("Claude At or above the quota reserve"), held);
+  assert.ok(held.includes("More about Claude At or above the quota reserve"), held);
   assert.ok(held.includes("Now Only jobs of triggers with run.quotaReserve start while a window is at or above the quota reserve; the others wait"), held);
   assert.doesNotMatch(held, /Quota observed available|permits checking other pickup gates/);
   const free = text(drawModels(available()));
   assert.ok(free.includes("Quota observed available") && free.includes("Quota observation permits checking other pickup gates"), free);
   // The monitoring focus names the five-hour window alone; the seven-day window the reserve holds is shown anyway.
   const focused = text(drawModels(available((c) => { c.reservePercent = 85; c.quotaWindows = ["five-hour"]; })));
-  assert.ok(/Seven-day account window [^%]*89% \/ 100%/.test(focused), focused);
-  assert.ok(focused.includes("Outside the monitoring focus, shown because the quota reserve holds jobs on it."), focused);
+  assert.match(focused, /Week 89%/);
+  assert.ok(focused.includes("At the reserve Week (the file of its machine leaves it out; it shows here because it holds jobs)"), focused);
   assert.doesNotMatch(focused, /Required exhaustion evidence/, "a reserve hold is not exhaustion");
-  assert.doesNotMatch(text(drawModels(available((c) => { c.quotaWindows = ["five-hour"]; }))), /Seven-day account window/, "without the reserve the focus hides it, as before");
+  assert.doesNotMatch(text(drawModels(available((c) => { c.quotaWindows = ["five-hour"]; }))), /Week \d/, "without the reserve the focus hides it, as before");
 });
 
 test("a hold by a scoped window alone says only that scope's models wait, never that every job does", () => {

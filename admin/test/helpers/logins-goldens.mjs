@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./logins-fixture.mjs";
+import { chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 
@@ -85,6 +86,11 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-calm-out.operator": () => drawLogins({ page: "connections", logins: (s, { row }) => { row("claude-own").state = "disconnected"; row("ultra-main").state = "reauth-required"; } }),
   "connections-calm-twelve.operator": () => drawLogins({ page: "connections", logins: twelve }),
   "connections-calm-unread.operator": () => drawLogins({ page: "connections", logins: (s) => { Object.assign(s, { state: "unavailable", partial: true, connections: [], hosts: undefined }); }, text: null }),
+  // How full each plan is (issue #1746, the WorkPlanUse card): read, ChatGPT full, and each way a number is not there.
+  "connections-plans.operator": () => drawLogins({ logins: plansUsed }),
+  "connections-plans.viewer": () => drawLogins({ role: "viewer", logins: plansUsed }),
+  "connections-plans-full.operator": () => drawLogins({ logins: chatgptFull }),
+  "connections-plans-states.operator": () => drawLogins({ logins: plansStates }),
   "connections-subscriptions-waits-unread.operator": () => drawLogins({ work: (s) => { s.waiting = { unreachable: true }; } }),
   "connections-logins.operator": () => drawLogins(),
   "connections-logins.viewer": () => drawLogins({ role: "viewer" }),

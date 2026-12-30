@@ -24,7 +24,6 @@ const OUTSIDE_LEDGERS = Object.freeze({
   WorkSignInAgain: "Planned by #1756: when each sign-in ends, and signing in again before it does; its ledger arrives when it is built.",
   WorkAgentTask: "Planned by #1778 and #1320: an agent other than pi on a task; its ledger arrives when it is built.",
   WorkModelAgent: "Planned by #1778 and #1320: which agent runs a model; its ledger arrives when it is built.",
-  WorkPlanUse: "Planned by #1746: how full each plan is, one part that Subscriptions, Connections, Models and Spend draw; its ledger arrives when it is built.",
   WorkViewerCalm: "Planned by #1734: what someone who may look and not change anything sees; the ledgers of the pages keep a viewer's parts until it is built.",
   WorkHostAddCalm: "Planned by #1762, in the one layout of #1352: Add a machine with one line to paste; it takes WorkHostAdd's ledger over when it is built.",
   WorkQuietHours: "Planned by #1693, in the one layout of #1352: quiet hours for one automation or a project, and a pause until a time.",

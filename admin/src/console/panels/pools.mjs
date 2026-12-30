@@ -13,8 +13,9 @@ import { clockHtml } from "../when.mjs";
 import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING } from "../../pool-cost-words.mjs";
 import { mixLine, mixNow, mixParts, payerOf, poolTitleOf, shortOf, splitOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural, waitingFloor } from "./common.mjs";
-import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { CONFLICT_WORDS, MODELS_WORDS, comparisonDays, editHref, editOffered, list, modelsOf, modelsPlans, poolName, stopOf } from "./models.mjs";
+import { planWatch } from "./plan-watch.mjs";
+import { plansPart } from "./plans-part.mjs";
 import { acts, card, field, note, pick, say, usd, wholeTime } from "./spend-parts.mjs";
 
 /** More pools than this, and each is one row. */
@@ -131,6 +132,8 @@ export function poolsLook(view) {
     const there = roleThere(view, p);
     items.push({ retires: true, glyph: ui.icon("info", { size: "sm" }), title: `${shortOf([p.model])(p.model)} retires`, words: `The role ${p.role}${p.scope === "default" || !p.scope ? "" : ` in ${p.scope}`} ${there === null ? "uses it" : `used it on ${there} when doctor last ran there`}.${p.candidate ? ` ${p.candidate} is newer.` : ""}`, href: there === null ? `${editHref({ role: p.role, scope: p.scope ?? "default", ...(p.candidate ? { replace: p.candidate } : {}) })}#p-wmec-role` : `${hrefOf("models-edit")}#p-wmec-try`, button: can && there === null ? { label: p.candidate ? "Replace it" : "Change the role" } : null });
   }
+  // Issue #1746: a plan its provider may stop, with what has no other model.
+  for (const row of planWatch(view).filter((one) => one.kind === "plan-ends")) items.push({ retires: true, glyph: ui.icon("flag", { size: "sm" }), title: row.title, words: row.small, href: row.href, button: { label: "See what uses it", href: `${hrefOf("models-all")}#p-wm2-pools` } });
   if (items.length === 0) return card("Needs a look", say(waits > 0 ? html`Every model of every pool can run now. ${plural(waits, "job")} wait on a model.` : list(m.sharedPools).length + list(m.randomPools).length === 0 ? "Nothing now." : "Nothing now. Every pool can draw all of its models."));
   const shown = items.slice(0, 3), left = items.slice(3);
   // Models in full names no model that retires: Change models does.
@@ -205,22 +208,13 @@ export function poolsRoles(view) {
   const shown = lines.slice(0, 5);
   return card("Who does what", lines.length === 0 ? say("No role is set, and no automation names one model.") : html`${ui.lineList(shown, { say: true })}${lines.length > shown.length ? note(html`${lines.length - shown.length} more in <a class="link" href="${hrefOf("models-all")}#p-wm2-roles">Models in full</a>.`) : null}`, { end });
 }
-const PLAN_WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "7 days", monthly: "a month", other: "another limit" });
+/** `p-wpls-plans`: how full each plan is, in two columns, and a key's budget in dollars. */
 export function poolsPlans(view) {
   if (!readyOf(view)) return html``;
-  const m = modelsOf(view), all = loginsOf(view), end = html`<a class="link" href="${hrefOf("connections")}">Connections</a>`;
-  const row = (label, small, { value, max, words, of }) => html`<div class="meterrow"><span class="meterrow__l">${label}${small === null ? null : html`<small>${small}</small>`}</span>${ui.meter({ value, max, label, status: value >= max ? "failed" : value >= 0.8 * max ? "attention" : "ok", height: 10 })}<span class="meterrow__v">${words} <span>/ ${of}</span></span></div>`;
-  const resets = (value) => (Number.isSafeInteger(value) ? html`resets ${clockHtml(value, m.now ?? null)}` : null);
-  const rows = [], silent = [];
-  for (const login of loginsDrawn(all)) {
-    const windows = login.quota.windows.filter((w) => w.scope === "account" && Number.isFinite(w.usedPercent));
-    if (windows.length === 0) silent.push(planOf(all, login));
-    for (const w of windows) rows.push(row(`${planOf(all, login)}, ${PLAN_WINDOWS[w.window]}`, resets(w.resetAt), { value: Math.min(100, Math.round(w.usedPercent)), max: 100, words: `${Math.round(w.usedPercent)}%`, of: "100%" }));
-  }
-  for (const k of list(m.keyReads)) if (Number.isSafeInteger(k.limitMicros) && k.limitMicros > 0 && Number.isSafeInteger(k.remainingMicros)) { const used = Math.max(0, k.limitMicros - k.remainingMicros); rows.push(row(`${k.provider === "openrouter" ? "OpenRouter" : k.provider} key`, resets(k.resetsAt), { value: Math.min(used, k.limitMicros), max: k.limitMicros, words: usd(used), of: usd(k.limitMicros) })); }
-  const missing = all.auth.unread || all.auth.state !== "ready" ? "What the plans have left could not be read." : all.auth.partial ? PLAN_MAY_BE_MISSING : null;
-  if (rows.length + silent.length === 0) return card("Used of each plan and key", say(missing ?? (all.auth.silent ? `${NO_PLAN_REPORTED} No key has a budget to read.` : "No plan is signed in, and no key has a budget to read.")), { end });
-  return card("Used of each plan and key", html`${rows}${silent.length === 0 ? null : note(`${commasText(silent)} ${silent.length === 1 ? "does" : "do"} not say.`)}${missing === null ? null : note(missing)}`, { end });
+  const title = "How full each plan is", end = html`<a class="link" href="${hrefOf("connections")}">Connections</a>`;
+  const plans = plansPart(view, { keys: list(modelsOf(view).keyReads) });
+  if (plans === null) return card(title, say("What the plans have left could not be read."), { end });
+  return card(title, html`${plans.list ?? say(plans.none === null ? "No plan is signed in, and no key has a budget to read." : plans.none === NO_PLAN_REPORTED ? `${plans.none} No key has a budget to read.` : plans.none)}${plans.partial ? note(PLAN_MAY_BE_MISSING) : null}`, { end });
 }
 
 /** The ways to what is not on the page, each one click. */
@@ -232,4 +226,4 @@ export function poolsRest(view) {
 }
 
 export const POOLS_PANELS = Object.freeze([["p-wpls-look", poolsLook], ["p-wpls-tips", poolsTips], ["p-wpls-pools", poolsList], ["p-wpls-roles", poolsRoles], ["p-wpls-plans", poolsPlans], ["p-wpls-rest", poolsRest]]);
-export const POOLS_LAYOUT = Object.freeze([{ cls: "calm", items: [{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wpls-look"] }, { cls: "wf-stack", items: ["p-wpls-tips"] }] }, "p-wpls-pools", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wpls-roles"] }, { cls: "wf-stack", items: ["p-wpls-plans"] }] }, "p-wpls-rest"] }]);
+export const POOLS_LAYOUT = Object.freeze([{ cls: "calm", items: [{ cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wpls-look"] }, { cls: "wf-stack", items: ["p-wpls-tips"] }] }, "p-wpls-pools", "p-wpls-plans", "p-wpls-roles", "p-wpls-rest"] }]);

@@ -360,7 +360,8 @@ pi-dispatch auth logout chatgpt-main
 pi-dispatch auth usage claude-main
 ```
 
-`auth usage` reads usage only through an adapter that has a usage read, which today means the Claude adapters. On a
+`auth usage` reads usage only through an adapter that has a usage read: the Claude adapters, and the Google AI Ultra adapter,
+whose number is [only shown](#how-full-each-plan-is) and never holds a job. On a
 ChatGPT connection it answers `auth-usage-unsupported`, so the console does not offer it there. When another write to
 the connection's quota record lands during the read (a job's admission reading usage at the same moment, say), it
 prints the record's reading if that one is fresh, with `reason` `subscription-stale-state` or
@@ -399,6 +400,32 @@ If the existing access token cannot safely cover startup and the provider declar
 the job waits until that instant without a refresh call, uncertain marker or spent queue attempt. The same free
 deferral handles quota or owner state that changed during selected preparation.
 
+## How full each plan is
+
+Subscriptions, Connections, Models, Change models, Spend, `/plans` in `pi-dispatch chat` and `GET /api/plans` say the same of a plan, from the same
+reading. A number is one that the provider gave, with the time it was read. pi-dispatch works out none.
+
+| Plan | What is shown |
+|---|---|
+| **Claude** | Each limit Anthropic reports, by its own name: 5 hours, Week, and a week of its own for one family of models, such as "Week, Fable only" |
+| **Google AI Ultra** | One monthly limit, its reset, and the part of each model |
+| **ChatGPT** | No bar and no percent: OpenAI gives apps no number. How many runs pi-dispatch did on it in 7 days, the last one that worked, when it was last full, and a link to your own page at OpenAI |
+| **OpenRouter** | The limit of the key, on [Spend](insights.md) and Models |
+
+- **A number is new for five minutes.** After that its bar is grey and it is no warning and no promise of room. After its reset it is gone: the
+  limit began again, and nobody here knows how full it is since. The same goes for a login that is signed out or whose machine is off.
+- **Opening a page asks for a new number.** The machine that keeps the login reads it, at most once in five minutes for each login, however
+  many pages and consoles are open. The read costs nothing, and it never renews a sign-in: a token lasts some hours, about one hour with Google, and
+  once it has ended the old number stays, grey, until a job renews the sign-in or you press **Read again** beside it.
+- **Home, System and Models name a plan that asks for a look**: from 80% used, full, or signed out. A plan with room is not named there.
+- **A limit that the newest answer left out** keeps its last number, grey, with the time it was read, until its reset.
+- **A limit without a number says "not known"**, never 0%. A limit nobody here knows is shown by the name its provider gives it.
+- **A limit that your file leaves out** (`quotaWindows`) is not shown, except where it holds jobs: when it is full or at the login's reserve.
+- A machine keeps these numbers in Valkey for 90 days, so a page can still say the last one of a machine that is off.
+
+Showing a number is apart from acting on it. What makes a job wait is in [quota admission](#quota-admission), which reads none of this for Google
+and ChatGPT.
+
 ## Signing in from the browser
 
 Each login has its own card on **Subscriptions** (Settings, Connections), with its own buttons, run by the worker of the host that
@@ -412,8 +439,8 @@ own name with the host and the connection:
   finishes, at five minutes, or when you press Cancel.
 - **Sign out** removes the connection's credentials from the owner host's store and asks the provider to revoke them
   where it can, behind a danger confirm: jobs that need it wait until it is signed in again.
-- **Read usage** (where the adapter reads usage) asks the provider for the connection's usage now and records it, and the
-  answer says each window's percent used and reset; Models shows the same once the host next publishes its status.
+- **Read usage** (where the adapter reads usage: Claude and Google AI Ultra) asks the provider for the connection's usage now and records it, and the
+  answer says each window's percent used and reset; every page that shows the plan says the same once the host next publishes its status.
 - **Authorize one quota trial** (where the quota is exhausted with an unknown reset and no trial waits) is
   `pi-dispatch auth trial` on the owner host.
 
@@ -822,7 +849,10 @@ answers, its quota answers, whether pi's client is accepted) is in
 ### The plan's monthly allowance
 
 The plan models share a [third-party coding allowance](https://ai.dev/connect) separate from the Gemini app's
-usage meters. This adapter learns its quota from Google's refusals. A quota id or the exact monthly
+usage meters. What makes a job wait, this adapter learns from Google's refusals alone. How much of the month is used is
+[read for showing it](#how-full-each-plan-is), from the address Google gives for other apps. That read is not confirmed on a live
+account: an answer in another shape shows as "not known" (one with a field pi-dispatch does not know in place of the share, or with a share above 0 and up to 1, which may
+be a fraction), and neither a full month nor a read that fails holds a job. A quota id or the exact monthly
 third-party allowance sentence at the start of Google's measured error identifies that limit. A short retry
 hint by itself cannot reopen the plan. A zero quota value still takes priority.
 
@@ -837,17 +867,17 @@ hint by itself cannot reopen the plan. A zero quota value still takes priority.
 - **A per-minute limit.** The model waits until Google's retry delay or `Retry-After`, at most six hours; with neither,
   that model cools down for six hours. Nothing else changes.
 
-On Models, the connection's quota card shows the allowance as **The plan's monthly allowance**, with its reset or its
-retest, and no five-hour or seven-day window, which the plan does not have. Which quota names and wait times Google
+The pages show the allowance as **Month**, with its reset or its retest, and no 5 hours or week, which the plan does not have. Google calls the
+plan in other apps a pilot that runs until 9 January 2027: Home, System and Models say so from two weeks before, and what uses the plan. Which quota names and wait times Google
 really sends is not measured
 ([OQ-064](../specs/open-questions.md#oq-064-what-only-a-live-google-ai-ultra-account-shows)).
 
 ## Quota admission
 
-Five-hour and seven-day monitoring preferences default to both and choose the Models card's display focus (a Google AI
+Five-hour and seven-day monitoring preferences default to both and choose which limits [every page shows](#how-full-each-plan-is) (a Google AI
 Ultra connection has neither window: its quota is the plan's monthly allowance,
 [above](#the-plans-monthly-allowance)).
-Available or unknown unselected account windows are omitted from that card. Every known exhausted window
+Available or unknown unselected account windows are left out there. Every known exhausted window, and one at the login's reserve,
 remains visible and mandatory at pickup, including windows outside that focus; scoped and other provider
 windows remain visible because they are not independently selectable. The preferences do not authorize
 spending against any observed exhausted applicable window. The connection, its private stable account group and application bucket
