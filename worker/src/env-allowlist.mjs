@@ -756,6 +756,9 @@ export function buildContainerEnvAndSource({ needsLogin = () => false, mainCrede
 		// since a no. A flag of its own for PI_REQUEST_SUMMARY's reason. Not for a task on a folder, which has no automation to open a site for
 		// (PI_REQUEST_EGRESS): its runner still offers what was tried, and refuses a site.
 		PI_REQUEST_TRIED: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
+		// Issue #1704: "1" beside PI_REQUEST_FIELDS says this worker reads a table in a request's details, so the runner offers one on both
+		// request tools. A flag of its own for PI_REQUEST_SUMMARY's reason.
+		PI_REQUEST_TABLES: (awaitInput === true || awaitInput === "fresh") && requestForge ? "1" : undefined,
 		PI_APPROVAL_GATES: approvalGates ? JSON.stringify(approvalGates) : undefined,
 		// Issue #1315: the deployment's own protected paths (`mergeFloor`), only for a job that may propose a change to a protected file, so its
 		// tool takes a patch of one. Patterns of the reviewed file, never a secret. An older runner ignores it and takes the ones it knows.

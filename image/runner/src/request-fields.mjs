@@ -9,9 +9,11 @@
  * bound and the run can call again. A wrong JSON type is still refused first, as for every job tool (#796): the type is
  * what the schema states.
  */
-import { REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_READ_FOUND_MAX, REQUEST_READ_MAX, REQUEST_READ_PATH_MAX, REQUEST_STEP_COMMAND_LINES, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_FILES_MAX, REQUEST_STEP_KINDS, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_PARTS_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEPS_TOTAL, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_TRIED_DID_MAX, REQUEST_TRIED_ENDED_MAX, REQUEST_TRIED_MAX, REQUEST_WHY_MAX } from "./request-contract.mjs";
+import { REQUEST_TABLE_CELL_MAX, REQUEST_TABLE_COLUMN_MAX, REQUEST_TABLE_COLUMNS_MAX, REQUEST_TABLE_ROWS_MAX, REQUEST_TABLE_STATUS_MAX, REQUEST_TABLE_TONES, REQUEST_TABLES_MAX, REQUEST_TABLES_TOTAL, REQUEST_CHANGED_MAX, REQUEST_EGRESS_HOSTS_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_SUMMARY_MAX, REQUEST_APPROVAL_CHOICES_MAX, REQUEST_BLOCKS_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_DETAIL_BODY_MAX, REQUEST_DETAIL_IMAGES_MAX, REQUEST_DETAIL_TITLE_MAX, REQUEST_DETAILS_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGE_CAPTION_MAX, REQUEST_IMAGES_MAX, REQUEST_LINK_LABEL_MAX, REQUEST_LINKS_MAX, REQUEST_PRIORITIES, REQUEST_QUESTION_CHOICES_MAX, REQUEST_QUESTION_CHOICES_MIN, REQUEST_READ_FOUND_MAX, REQUEST_READ_MAX, REQUEST_READ_PATH_MAX, REQUEST_STEP_COMMAND_LINES, REQUEST_STEP_COMMAND_MAX, REQUEST_STEP_FILES_MAX, REQUEST_STEP_KINDS, REQUEST_STEP_MESSAGE_MAX, REQUEST_STEP_NOTE_MAX, REQUEST_STEP_OPEN_LABEL_MAX, REQUEST_STEP_OVER_MAX, REQUEST_STEP_PART_MAX, REQUEST_STEP_PARTS_MAX, REQUEST_STEP_THEN_MAX, REQUEST_STEP_VALUE_MAX, REQUEST_STEP_WHERE_MAX, REQUEST_TODO_STEPS_TOTAL, REQUEST_RECOMMENDATION_CHANGE_MAX, REQUEST_RECOMMENDATION_WHY_MAX, REQUEST_SURE, REQUEST_TRIED_DID_MAX, REQUEST_TRIED_ENDED_MAX, REQUEST_TRIED_MAX, REQUEST_WHY_MAX } from "./request-contract.mjs";
 
 const n = (value) => value.toLocaleString("en-US");
+/** An item as a table's cell names one, of the job's own repository where a cell can. */
+const tableItemOf = (forge) => (typeof forge?.repo === "string" && /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+$/.test(forge.repo) ? `${forge.kind}:${forge.repo}#12` : "github:owner/repo#12");
 const text = { type: "string" };
 /** A part of a To do's report: true, or what it is called (issue #1470). */
 const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
@@ -26,16 +28,21 @@ const wanted = { anyOf: [{ type: "boolean" }, { type: "string" }] };
  * (PI_REQUEST_EGRESS). Issue #1475: a To do's report asks for a photo when `photo` is offered (PI_REQUEST_PHOTO). Issue #1474: `local` is
  * the project of a task on a folder, whose tasks a block then names, or null. Issue #1706: `read` when `read` is offered (PI_REQUEST_READ). Issue #1743: a To do's step
  * is an object as well as a line when `steps` is offered (PI_REQUEST_STEPS). `tried` (issue #1745, PI_REQUEST_TRIED) offers what the run
- * tried first, and takes a site and what changed on a To do as well.
+ * tried first, and takes a site and what changed on a To do as well. `tables` (issue #1704, PI_REQUEST_TABLES) offers a table in a detail, with
+ * `forge` for the item a cell names as its example.
  */
-export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false, steps = false, tried = false }) {
+export function requestProperties({ kind, summary = false, images = false, todo = false, photo = false, local = null, questions = false, settled = false, egress = false, read = false, steps = false, tried = false, tables = false, forge = null }) {
 	const approval = kind === "approval";
 	const named = photo === true ? "reference, date and photo, each true or what it is called, such as the order number, the day they went in or the label on the old battery" : "reference and date, each true or what it is called, such as the order number or the day they went in";
 	const stepWords = steps === true
 		? `steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} and ${n(REQUEST_TODO_STEPS_TOTAL)} characters together, each a line of ${REQUEST_TODO_STEP_MAX} characters or, wherever there is something to run, open or send, an object: do, one line that begins with a verb (${REQUEST_TODO_STEP_MAX} at most); where, its kind (${REQUEST_STEP_KINDS.join(", ")}) and its name, such as Terminal, or mini2, in Terminal where it is another machine than theirs, github.com, your own mail or the UPS beside mini1 (${REQUEST_STEP_WHERE_MAX} at most); command, for computer, the whole command (${REQUEST_STEP_COMMAND_LINES} lines and ${n(REQUEST_STEP_COMMAND_MAX)} characters at most); open, for page, the exact https address in url and the words of its button in label, such as Open the secrets of acme/web (${REQUEST_STEP_OPEN_LABEL_MAX} at most); message, for message, to, subject, the whole text (${n(REQUEST_STEP_MESSAGE_MAX)} at most)${images === true ? ` and files, up to ${REQUEST_STEP_FILES_MAX} names of files you saved in /artifacts` : ""}; parts, for place, the small steps by hand (${REQUEST_STEP_PARTS_MAX} of ${REQUEST_STEP_PART_MAX} at most); and where they help value, what this step shows and a later command needs, a name and a label (${REQUEST_STEP_VALUE_MAX} at most), its place held there as {name}, outside quotes; over, the words of the button for when it is over already, which ends the steps after it (${REQUEST_STEP_OVER_MAX} at most); deletes, what it deletes or cannot take back, and changes, what it changes (${REQUEST_STEP_NOTE_MAX} each at most); then, what a person sees when it worked (${REQUEST_STEP_THEN_MAX} at most)`
 		: `steps, what to do in order, at most ${REQUEST_TODO_STEPS_MAX} lines of ${REQUEST_TODO_STEP_MAX} characters`;
 	const stepShape = { type: "object", properties: { do: text, where: { type: "object", properties: { kind: text, name: text } }, command: text, open: { type: "object", properties: { url: text, label: text } }, message: { type: "object", properties: { to: text, subject: text, text, ...(images === true ? { files: { type: "array", items: text } } : {}) } }, parts: { type: "array", items: text }, value: { type: "object", properties: { name: text, label: text } }, over: text, deletes: text, changes: text, then: text } };
-	const shown = images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {};
+	const shown = {
+		...(images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {}),
+		...(tables === true ? { table: { type: "object", properties: { columns: { type: "array", items: text }, rows: { type: "array", items: { type: "array", items: { anyOf: [text, { type: "integer" }, { type: "object", properties: { item: text, job: text, time: text, status: text, text } }] } } } } } } : {}),
+	};
+	const tableWords = tables !== true ? "" : ` In place of a body a detail may hold a table, at most ${REQUEST_TABLES_MAX} and ${n(REQUEST_TABLES_TOTAL)} characters in the whole request: columns, 1 to ${REQUEST_TABLE_COLUMNS_MAX} short headings (${REQUEST_TABLE_COLUMN_MAX} characters at most), and rows, 1 to ${REQUEST_TABLE_ROWS_MAX}, each a cell for every column: a line of text (${REQUEST_TABLE_CELL_MAX} at most), a whole number, item, an issue with its forge and repository (${tableItemOf(forge)}), job, a run's id, time, a UTC time such as 2026-12-30T14:31:00Z, or status, ${REQUEST_TABLE_TONES.join(", ")}, with a few words in text (${REQUEST_TABLE_STATUS_MAX} at most).`;
 	return {
 		...(questions === true && !approval
 			? {
@@ -107,8 +114,8 @@ export function requestProperties({ kind, summary = false, images = false, todo 
 		},
 		details: {
 			type: "array",
-			description: `Longer explanations, at most ${REQUEST_DETAILS_MAX}: each a title of one line (${REQUEST_DETAIL_TITLE_MAX} characters at most) and a plain text body (${n(REQUEST_DETAIL_BODY_MAX)} at most).${images === true ? ` A detail may show up to ${REQUEST_DETAIL_IMAGES_MAX} images, ${REQUEST_IMAGES_MAX} in the whole request: each the file name of a png, jpeg, gif or webp you saved in /artifacts (never a path or an address) and a caption of one line saying what it shows (${REQUEST_IMAGE_CAPTION_MAX} characters at most).` : ""}`,
-			items: { type: "object", properties: { title: text, body: text, ...(images === true ? { images: { type: "array", items: { type: "object", properties: { file: text, caption: text } } } } : {}) } },
+			description: `Longer explanations, at most ${REQUEST_DETAILS_MAX}: each a title of one line (${REQUEST_DETAIL_TITLE_MAX} characters at most) and a plain text body (${n(REQUEST_DETAIL_BODY_MAX)} at most).${images === true ? ` A detail may show up to ${REQUEST_DETAIL_IMAGES_MAX} images, ${REQUEST_IMAGES_MAX} in the whole request: each the file name of a png, jpeg, gif or webp you saved in /artifacts (never a path or an address) and a caption of one line saying what it shows (${REQUEST_IMAGE_CAPTION_MAX} characters at most).` : ""}${tableWords}`,
+			items: { type: "object", properties: { title: text, body: text, ...shown } },
 		},
 		links: {
 			type: "array",
@@ -217,6 +224,9 @@ export const REQUEST_READ_WORDS = "Name in read the files your question rests on
  * photographs a page: what is shown of an image is what is in it, and only a file's text is cleaned of the job's secrets.
  */
 export const REQUEST_IMAGE_WORDS = "Where a picture says it faster, save a screenshot in /artifacts first and name the file in a detail's images. An image is shown as it is and nothing in it is cleaned, so never photograph a secret.";
+
+/** The words both tools add when a table in a detail is offered too (issue #1704). A test pins them, word for word. */
+export const REQUEST_TABLE_WORDS = "Where a person has to compare things, put them in a detail's table rather than in a sentence.";
 
 /** The words both tools add when the fields are offered. Exported so a test pins them, word for word. */
 export const REQUEST_FIELD_WORDS = [

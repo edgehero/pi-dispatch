@@ -78,7 +78,7 @@ const BOUNDS = [
 	["a recommendation's change over 200", { recommendation: { choice: "approve", sure: "sure", why: "x", change: "c".repeat(201) } }, "recommendation.change is longer than 200 characters."],
 	["details not a list", { details: "x" }, "details is a list."],
 	["more than 6 details", { details: Array.from({ length: 7 }, () => ({ title: "t", body: "b" })) }, "details holds at most 6."],
-	["a detail of another shape", { details: [{ title: "t", body: "b", html: "<b>" }] }, "details[0] is { title, body, images }."],
+	["a detail of another shape", { details: [{ title: "t", body: "b", html: "<b>" }] }, "details[0] is { title, body, images, table }."],
 	["a detail's images not a list", { details: [{ title: "t", body: "b", images: "shot.png" }] }, "details[0].images is a list."],
 	["more than 2 images in a detail", { details: [{ title: "t", body: "b", images: ["a", "b", "c"].map((n) => ({ file: `${n}.png`, caption: "x" })) }] }, "details[0].images holds at most 2."],
 	["more than 4 images in a request", { details: [2, 2, 1].map((n) => ({ title: "t", body: "b", images: Array.from({ length: n }, (_, i) => ({ file: `${i}.png`, caption: "x" })) })) }, "details hold at most 4 images in all."],
@@ -135,7 +135,7 @@ test("a call that breaks several image bounds is refused with every one, beside 
 	assert.equal(requestCounts(wire).images, 2);
 	assert.equal("images" in requestCounts({ details: [{ title: "t", body: "b" }] }), false, "a request without images counts as it did");
 	// A runner whose worker did not say it reads them: the detail is the shape an earlier worker reads, and the key is refused.
-	assert.deepEqual(requestFieldProblems(held, { kind: "approval", forge: GITHUB, images: false }), ["details[0] is { title, body }.", "details[1] is { title, body }."]);
+	assert.deepEqual(requestFieldProblems(held, { kind: "approval", forge: GITHUB, images: false, tables: false }), ["details[0] is { title, body }.", "details[1] is { title, body }."]);
 	assert.deepEqual(requestFieldProblems({ details: [{ title: "t", body: "b" }] }, { kind: "approval", forge: GITHUB, images: false }), []);
 });
 
@@ -454,7 +454,7 @@ test("issue #1566: a set of questions: each bound at once, and only on a free-te
 	const pictured = (counts) => ({ questions: counts.map((n, i) => ({ key: `q${i}`, name: `Q${i}`, question: "x", details: [{ title: "t", body: "b", images: Array.from({ length: n }, (_, k) => image(k)) }] })) });
 	assert.deepEqual(requestFieldProblems(pictured([2, 2]), SET_CTX), []);
 	assert.deepEqual(requestFieldProblems(pictured([2, 2, 1]), SET_CTX), ["questions show at most 4 images in all."]);
-	assert.deepEqual(requestFieldProblems(pictured([1]), { ...SET_CTX, images: false }), ["questions[0].details[0] is { title, body }."], "a worker that reads no images is sent none in a set either");
+	assert.deepEqual(requestFieldProblems(pictured([1]), { ...SET_CTX, images: false, tables: false }), ["questions[0].details[0] is { title, body }."], "a worker that reads no images is sent none in a set either");
 });
 
 test("issue #1566: a set's wire form: what was sent alone, judged again, its counts, and its one text", () => {
@@ -506,4 +506,65 @@ test("what a question rests on is a short list of files, each with what was foun
 	assert.deepEqual(requestWireProblems({ read }, { kind: "question", options: "free-text", forge: GITHUB }), []);
 	assert.deepEqual(requestWireProblems({ read: [] }, { kind: "question", options: "free-text", forge: GITHUB }), ["request.read is empty."]);
 	assert.doesNotMatch(JSON.stringify(requestCounts({ read })), /read|logs/, "the run record says nothing of it");
+});
+
+// Issue #1704: a detail is a text or a table.
+const TABLE = { columns: ["Issue", "It went to", "Fixed in"], rows: [[{ item: "github:acme/web#531" }, "web", 12], [{ item: "github:acme/web#524" }, "", { status: "failed", text: "not yet" }], [{ job: "gh-1" }, { time: "2026-12-30T14:31:00Z" }, { status: "ok" }]] };
+const tabled = (table, over = {}) => requestFieldProblems({ details: [{ title: "The last five", table }] }, { kind: "question", forge: GITHUB, ...over });
+
+test("issue #1704: a table in a detail: each bound has its sentence, and what holds passes and is handed over as it is", () => {
+	assert.deepEqual(tabled(TABLE), []);
+	assert.deepEqual(requestFieldProblems({ details: [{ title: "t", table: TABLE }] }, { kind: "approval", forge: GITHUB }), []);
+	const wire = pickRequestFields({ details: [{ title: "t", table: TABLE, images: [] }] }, { kind: "question" });
+	assert.deepEqual(wire, { details: [{ title: "t", table: TABLE }] });
+	assert.deepEqual(requestWireProblems(wire, { kind: "question", forge: GITHUB }), []);
+	for (const [table, said] of [
+		[undefined, "details[0].body is missing."],
+		["a | b", "details[0].table is { columns, rows }."],
+		[{ ...TABLE, title: "x" }, "details[0].table is { columns, rows }."],
+		[{ columns: [], rows: [["a"]] }, "details[0].table.columns holds 1 to 6."],
+		[{ columns: Array(7).fill("c"), rows: [Array(7).fill("a")] }, "details[0].table.columns holds 1 to 6."],
+		[{ columns: ["c".repeat(41)], rows: [["a"]] }, "details[0].table.columns[0] is longer than 40 characters."],
+		[{ columns: [""], rows: [["a"]] }, "details[0].table.columns[0] is empty."],
+		[{ columns: ["a"], rows: [] }, "details[0].table.rows holds 1 to 20."],
+		[{ columns: ["a"], rows: Array(21).fill(["x"]) }, "details[0].table.rows holds 1 to 20."],
+		[{ columns: ["a", "b"], rows: [["x", "y"], ["x"]] }, "details[0].table.rows[1] holds 2 cells, one for each column."],
+		[{ columns: ["a"], rows: [["x".repeat(81)]] }, "details[0].table.rows[0][0] is longer than 80 characters."],
+		[{ columns: ["a"], rows: [["one\ntwo"]] }, "details[0].table.rows[0][0] is one line, with no control characters."],
+		[{ columns: ["a"], rows: [[1.5]] }, "details[0].table.rows[0][0] is text, a whole number, { item }, { job }, { time } or { status, text }."],
+		[{ columns: ["a"], rows: [[{ item: "#12" }]] }, "details[0].table.rows[0][0].item names an item with its forge and repository, such as github:owner/repo#12."],
+		[{ columns: ["a"], rows: [[{ job: "a b" }]] }, "details[0].table.rows[0][0].job is a run's id."],
+		[{ columns: ["a"], rows: [[{ time: "2026-12-30 14:31" }]] }, "details[0].table.rows[0][0].time is a UTC time to the second, such as 2026-12-30T14:31:00Z."],
+		[{ columns: ["a"], rows: [[{ status: "good" }]] }, "details[0].table.rows[0][0].status is one of ok, attention, failed, idle."],
+		[{ columns: ["a"], rows: [[{ status: "ok", text: "x".repeat(41) }]] }, "details[0].table.rows[0][0].text is longer than 40 characters."],
+	]) assert.deepEqual(tabled(table), [said], JSON.stringify(table)?.slice(0, 80));
+});
+
+test("issue #1704: a detail is a text or a table, not both; a request holds four tables and 6,000 characters of them", () => {
+	assert.deepEqual(requestFieldProblems({ details: [{ title: "t", body: "b", table: TABLE }] }, { kind: "question", forge: GITHUB }), ["details[0] holds a body or a table, not both."]);
+	const one = { columns: ["a"], rows: [["x"]] };
+	assert.deepEqual(requestFieldProblems({ details: Array.from({ length: 5 }, () => ({ title: "t", table: one })) }, { kind: "question", forge: GITHUB }), ["details hold at most 4 tables in all."]);
+	const wide = { columns: ["a", "b"], rows: Array.from({ length: 20 }, () => ["x".repeat(80), "y".repeat(80)]) };
+	assert.deepEqual(tabled(wide), []);
+	assert.deepEqual(requestFieldProblems({ details: [{ title: "t", table: wide }, { title: "u", table: wide }] }, { kind: "question", forge: GITHUB }), ["details hold tables of at most 6,000 characters in all."]);
+	const q = (table) => ({ key: "k", name: "n", question: "q?", details: [{ title: "t", table }] });
+	assert.deepEqual(requestFieldProblems({ questions: [q(wide), { ...q(wide), key: "l" }] }, { kind: "question", options: "free-text", forge: GITHUB }), ["questions show tables of at most 6,000 characters in all."]);
+	const bad = { columns: ["a"], rows: Array.from({ length: 9 }, () => [null]) };
+	assert.equal(tabled(bad).length, 5, "the first four cells by name, and how many more");
+	assert.equal(tabled(bad).at(-1), "details[0].table has 5 more cells like these.");
+});
+
+test("issue #1704: a runner whose worker reads no table refuses one as any key it does not know", () => {
+	assert.deepEqual(tabled(TABLE, { tables: false }), ["details[0] is { title, body, images }."]);
+	assert.deepEqual(tabled(TABLE, { tables: false, images: false }), ["details[0] is { title, body }."]);
+});
+
+test("issue #1704: a table reads as plain lines, for whoever reads a detail as text", () => {
+	assert.equal(worker.requestTableText(TABLE), "Issue | It went to | Fixed in\nacme/web#531 | web | 12\nacme/web#524 | - | not yet\ngh-1 | 2026-12-30 14:31 UTC | ok");
+});
+
+test("issue #1704: a cell is a page's own cell, by one verdict", async () => {
+	const { judgeResidentPage } = await import("../src/resident-page.mjs");
+	const onPage = (cell) => judgeResidentPage(Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-12-30T10:00:00Z", tone: "ok", summary: "s", blocks: [{ type: "table", title: "t", columns: ["a"], rows: [[cell]] }] }))).refused === undefined;
+	for (const cell of ["", "x", "x".repeat(80), "x".repeat(81), "a\tb", 0, -4, 1.5, Number.MAX_SAFE_INTEGER, 2 ** 53, null, true, [], {}, { item: "github:acme/web#1" }, { item: "gitlab:a/b/c#9" }, { item: "acme/web#1" }, { item: "github:acme/web#0" }, { item: "github:acme/web#1", x: 1 }, { job: "gh-1" }, { job: "" }, { job: "-x" }, { time: "2026-12-30T14:31:00Z" }, { time: "2026-02-30T14:31:00Z" }, { time: "2026-12-30T14:31:00.000Z" }, { status: "ok" }, { status: "ok", text: "" }, { status: "ok", text: "x".repeat(40) }, { status: "ok", text: "x".repeat(41) }, { status: "bad" }, { text: "x" }]) assert.equal(tabled({ columns: ["a"], rows: [[cell]] }).length === 0, onPage(cell), JSON.stringify(cell));
 });

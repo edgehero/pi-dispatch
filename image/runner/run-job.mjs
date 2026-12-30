@@ -743,7 +743,7 @@ async function main() {
 	// (PI_REQUEST_IMAGES) offers images in the details of both. Issue #1470: `requestTodo` (PI_REQUEST_TODO) offers a To do.
 	// Issue #1566: `requestQuestions` (PI_REQUEST_QUESTIONS) offers a set of questions. Issue #1568: `requestSettled`
 	// (PI_REQUEST_SETTLED) refuses a question a person settled on this item already. Issue #1416: `requestEgress` (PI_REQUEST_EGRESS)
-	// offers hosts to ask for. Issue #1745: `requestTried` (PI_REQUEST_TRIED) offers what a To do was tried with first, and holds it to a no.
+	// offers hosts to ask for. Issue #1745: `requestTried` (PI_REQUEST_TRIED) offers what a To do was tried with first, and holds it to a no. Issue #1704: `requestTables` (PI_REQUEST_TABLES) offers a table in the details of both.
 	// Issue #1567: on a job whose question may wait paused, the tool's own wait (src/question-wait.mjs). What it holds and
 	// releases exists only once the session does, so the parts are read when a question is asked. `waitedMs` is what every
 	// wait took, by the worker's clock, and comes off the time limit's warning below: this process counts through a freeze.
@@ -778,8 +778,8 @@ async function main() {
 				},
 			})
 		: null;
-	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, photo: cfg.requestPhoto === true, questions: cfg.requestQuestions === true, settled: settledAnswers, egress: cfg.requestEgress === true, read: cfg.requestRead === true, steps: cfg.requestSteps === true, tried: cfg.requestTried === true, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
-	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true, floor: cfg.protectedFloor ?? [] }) : null;
+	const awaitInput = cfg.awaitInput ? createAwaitInput({ sessionFile: cfg.sessionFile, mode: cfg.askMode, choice: cfg.questionChoice === true, request: cfg.requestForge ?? null, summary: cfg.requestSummary === true, images: cfg.requestImages === true, todo: cfg.requestTodo === true, photo: cfg.requestPhoto === true, questions: cfg.requestQuestions === true, settled: settledAnswers, egress: cfg.requestEgress === true, read: cfg.requestRead === true, steps: cfg.requestSteps === true, tried: cfg.requestTried === true, tables: cfg.requestTables === true, pause: questionWait === null ? null : (call) => questionWait.wait(call) }) : null;
+	const requestApproval = cfg.approvalGates.length ? createRequestApproval(cfg.approvalGates, { request: cfg.requestForge ?? null, images: cfg.requestImages === true, tables: cfg.requestTables === true, floor: cfg.protectedFloor ?? [] }) : null;
 	// The tool a job armed with run.progress reports its phases with (issue #644), on the same terms.
 	// Issue #1355: the steps the job's skill declares, when the worker wrote them: the tool then takes a step's id, and the
 	// prompt lists them. Not in a read-only watch or answer-draft run, whose loader takes none of these factories (below):
