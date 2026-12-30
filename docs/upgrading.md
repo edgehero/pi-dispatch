@@ -2465,6 +2465,19 @@ Release numbers come from the git tags.
 | A question's record | NEW, optional: `read`, the files pi says it rests on. An earlier worker offers it to no job, and an earlier console does not show it. |
 | Audit log | NEW rows `request-pass`. |
 
+#### Signing in again before it ends (#1756)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| A login's file in `PI_AUTH_STORE_DIR` | NEW, optional: the day of the sign-in, the one its provider named and a mark of its account, which only this file can compare (`signInKnown`), and since when it is signed out (`outSince`). An earlier release keeps them at a renewal and signs in the way it did, after which they count for nothing until the next sign-in here. |
+| A login that is signed in now | Nothing to do. When it ends is not known until its next sign-in, or for ChatGPT until its next renewal (Google's day was kept before). |
+| `dispatch:subscription-status:<host>` in Valkey | NEW, optional: `loginEnds` and `outSince`. An earlier console ignores them. Beside a worker of an earlier release this console says that the day is not known, and that signing in logs the login out first. |
+| `host:login-now:<host>` in Valkey | NEW: which sign-in a machine runs now, gone with it ([backup](backup.md)). An earlier release reads none of it. |
+| `PI_ON_NEEDS_PERSON` | NEW event `sign-in`, with `ends` or `ended`, and a login's id where a job's stands. A script that looks a job up by its first argument has to let this event through. |
+| ChatGPT logins | Each machine renews its own once a week, also when no job used it. |
+| Job data, triggers file, `projects.json`, settings | Nothing. |
+| Rolling back | Nothing to do. |
+
 #### New task and a goal's tasks (#1707)
 
 | Stored state | What changes and how to move it |

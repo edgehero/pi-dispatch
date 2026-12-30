@@ -82,7 +82,7 @@ export const NAME_KEYS = Object.freeze([
 	place("host:retried", "expires"), place("host:ran", "expires"), place("host:retry-slot", "expires"),
 	// Issue #1567: `run:<queue>:<job>` and `<question>`, whose value names the machine. A sandbox waits only while its worker lives.
 	place("run:question:pause", "expires"),
-	place("host:login", "expires"), place("host:req:pending", "expires"), place("host:req:result", "expires"),
+	place("host:login", "expires"), place("host:login-now", "expires"), place("host:req:pending", "expires"), place("host:req:result", "expires"),
 	place("sandbox:prepare:pending", "expires"), place("sandbox:shell", "expires"), place("sandbox:notice", "expires"),
 	place("trigger-fire", "expires"),
 	place("host:name", "expires"), place("host:retired", "kept"), place("host:renamed", "kept"),

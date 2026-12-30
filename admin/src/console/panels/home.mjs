@@ -18,6 +18,7 @@ import { ASK_FIRST_WORDS } from "../ask-first-words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { faultOverLines } from "./fault.mjs";
 import { homeHealthLine } from "./home-health.mjs";
+import { homeSignInLines } from "./sign-in-lines.mjs";
 import { mainRowsFor } from "../../main-check-view.mjs";
 import { homeMainLine, mainFactsOf } from "./main-check.mjs";
 import { usd2 } from "../../panel.mjs";
@@ -27,7 +28,7 @@ import { dayLine, goalMark, goalRow, isDone, isLate, stateOf } from "../goals-dr
 import { workItemOfRun } from "../../work-view.mjs";
 import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, unaskedQueuesText, waitingFloor } from "./common.mjs";
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
-import { UNREAD, activeUnread, hostsOf, hrefTo, needsCountOf, needsNotes, needsOf, overviewHeadline, projectsByJob, waitingOf } from "./overview.mjs";
+import { UNREAD, activeUnread, hostsOf, hrefTo, needsCountOf, needsNotes, needsOf, overviewHeadline, projectsByJob, waitingOf, waitsNeedingAPerson } from "./overview.mjs";
 import { HOME_LANES, ptagHtml, wfCard } from "./frame.mjs";
 import { NEEDS_WORDS_OF_PAGE, askFirst, askNext, decisionNotes, decisionsMissing, goalsHeldIds, queueOf } from "./needs.mjs";
 import { PINS_UNREAD_TEXT, pinStays, pinnedBy, subjectOf } from "./pins.mjs";
@@ -96,12 +97,12 @@ function homePanel(title, render) {
 /**
  * `p-whc-work`, Where the work is: the six lanes of #1309 as one strip, each its count alone, and each opens the board. Needs you is the one
  * number (`needsCountOf`), the sidebar's too, everything that waits for a person, so there are never two. Under them only what is wrong and
- * stands on no other panel: a default branch that is red, a health target that is off, a fault; all that is fine says nothing.
+ * stands on no other panel: a default branch that is red, a health target that is off, a fault, a login to sign in to again (#1756); all that is fine says nothing.
  */
 export const homeFlow = homePanel(HOME_WORDS.flowTitle, (s, view) => {
   const block = s.work ?? null;
   const mains = homeMainLine(mainFactsOf(view), { now: view.now, viewer: view.role !== "operator", projectOf: (r) => (Array.isArray(s.projects?.projects) ? s.projects.projects : []).find((p) => mainRowsFor({ rows: [r] }, p?.members).length > 0)?.id ?? null });
-  const wrong = html`${mains}${homeHealthLine(view.data?.healthByProject, view.now)}${s.subscriptionAuth ? planWatchLines(view) : null}${faultOverLines(view)}`;
+  const wrong = html`${mains}${homeHealthLine(view.data?.healthByProject, view.now)}${s.subscriptionAuth ? planWatchLines(view) : null}${faultOverLines(view)}${homeSignInLines(view, waitsNeedingAPerson(s, view.now))}`;
   const frame = (body) => html`<div class="wf-card fl" role="region" aria-label="${HOME_WORDS.flowTitle}">${body}${wrong}</div>`;
   // A snapshot not asked for the lanes (no block) says nothing of them; one whose read failed says so (never a 0).
   if (block === null) return String(wrong) === "" ? html`` : frame(null);

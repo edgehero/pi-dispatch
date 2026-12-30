@@ -33,7 +33,7 @@ function usedWords(users) {
   return `${plural(users.length, "automation")} can run on it. ${alone.length === 0 ? "Each has another model too." : `${names(alone)} ${alone.length === 1 ? "has" : "have"} no other model, so ${alone.length === 1 ? "its" : "their"} jobs would wait.`}`;
 }
 
-/** `[{ kind, title, small, href }]`, what is full first; empty for an agent, whose pages leave a person's plans out. */
+/** `[{ kind, title, small, href }]`, what is full first, and a login that is signed out in none of them (`signInProblems` says that); empty for an agent, whose pages leave a person's plans out. */
 export function planWatch(view) {
   const m = loginsOf(view), now = m.now, href = hrefOf("connections-subscriptions");
   if (m.agent || m.unread) return [];
@@ -45,18 +45,17 @@ export function planWatch(view) {
       rows.push({ kind: "plan-full", title: refused && Number.isSafeInteger(quota.until) ? html`${name} is full until ${clockHtml(quota.until, now)}` : refused || at === undefined ? html`${name} is full${Number.isSafeInteger(use.full?.from) ? html` since ${clockHtml(use.full.from, now)}` : null}` : html`${name}: ${at.name} is full${at.resetAt === null ? null : html` until ${clockHtml(at.resetAt, now)}`}`,
         small: refused && quota.until === null ? html`${planCompany(login.provider)} did not say until when.${Number.isSafeInteger(quota.retestAt) ? html` The next try is ${clockHtml(quota.retestAt, now)}.` : null}` : subscriptionRoute(login.provider).quota.shown !== null && !refused ? `By its number alone: no job waits for it until ${planCompany(login.provider)} refuses one.` : "Its jobs wait, or go on with another model of their pool.", href });
     } else if (tone === "high") rows.push({ kind: "plan-high", title: `${name} is at ${fullestText(login, now)}`, small: html`Read ${clockHtml(use.at, now)}.`, href });
-    else if (tone === "signed-out") rows.push({ kind: "plan-signed-out", login: login.id, title: `${name} is signed out`, small: "What runs on it waits for the sign-in.", href });
   }
   for (const pilot of pilotsEnding(now, { providers: [...new Set(drawn.map((login) => login.provider))] })) {
     const over = pilot.days < 0, day = dayText(pilot.until, now);
     rows.push({ kind: "plan-ends", title: over ? `${planProviderName(pilot.provider)} was a pilot until ${day}` : `${planProviderName(pilot.provider)} may stop after ${day}`, small: `${planCompany(pilot.provider)} calls it a pilot, and has not said that it goes on. ${usedWords(usersOf(view, pilot.provider))}`, href });
   }
-  const order = ["plan-full", "plan-ends", "plan-high", "plan-signed-out"];
+  const order = ["plan-full", "plan-ends", "plan-high"];
   return rows.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 /** Home's lines of them, two at most and the rest a number. */
 export function planWatchLines(view, max = 2) {
-  const rows = planWatch(view).filter((row) => row.kind !== "plan-signed-out"), more = rows.length - max;
+  const rows = planWatch(view), more = rows.length - max;
   if (rows.length === 0) return null;
   return html`${rows.slice(0, max).map((row) => html`<p class="fl__h tone-attention"><span class="dot"></span><span><a class="link" href="${row.href}">${row.title}</a></span></p>`)}${more > 0 ? html`<p class="fl__h"><span class="dot"></span><span><a class="link" href="${hrefOf("models")}#p-wpls-plans">${more} more ${more === 1 ? "plan" : "plans"}</a></span></p>` : null}`;
 }

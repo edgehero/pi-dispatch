@@ -59,7 +59,7 @@ test("one machine of three has a plan: it is drawn with what it has left, and th
   const pages = await pagesOver(status);
   assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], [], []]);
   assert.deepEqual(holds(pages, "41%"), ["spend", "models", "full", "connections"]);
-  assert.deepEqual(holds(pages, "claude-work"), ["connections", "settings"]);
+  assert.deepEqual(holds(pages, "claude-work"), ["full", "connections", "settings"], "Models in full names it with until when it is signed in (issue #1756)");
   assert.match(pages.settings, /Subscriptions it owns claude-work (?!, and maybe)/);
 });
 

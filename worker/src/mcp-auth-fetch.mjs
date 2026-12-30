@@ -60,10 +60,14 @@ export function authUrlProblem(value) {
 	return null;
 }
 
-/** Errors that say the request never left: the vendor saw nothing, so what it would have done has not happened. */
-const NOT_SENT = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT", "mcp-auth-address-refused"]);
+/**
+ * Errors that say the request never left: the vendor saw nothing, so what it would have done has not happened. A certificate that is refused ends
+ * the connection before anything is asked over it (issue #1756): a machine that starts with its clock behind meets one that is "not yet valid".
+ */
+const NOT_SENT = new Set(["ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "UND_ERR_CONNECT_TIMEOUT", "mcp-auth-address-refused", "ERR_TLS_CERT_ALTNAME_INVALID", "HOSTNAME_MISMATCH", "SELF_SIGNED_CERT_IN_CHAIN", "DEPTH_ZERO_SELF_SIGNED_CERT"]);
+const CERTIFICATE_RE = /^(?:CERT|UNABLE_TO)_[A-Z_]+$/;
 export const neverSent = (error) => {
-	for (let at = error, i = 0; at && i < 5; at = at.cause, i += 1) if (NOT_SENT.has(at.code)) return true;
+	for (let at = error, i = 0; at && i < 5; at = at.cause, i += 1) if (NOT_SENT.has(at.code) || CERTIFICATE_RE.test(String(at.code))) return true;
 	return false;
 };
 
