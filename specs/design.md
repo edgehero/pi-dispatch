@@ -15370,14 +15370,22 @@ a tunnel.
   3. waits for `connected` before it hands over the task. About one start in a hundred never reaches the server, by a race in the program. It is then ended, untold, and started again, three times at most.
   4. **takes its word for nothing**. A run that says success is `refused-tool` where a tool was refused, `forbidden` where one that may not run did, and `other-voice` where a message came that we did not
      send. The last matters: a command it runs is given an address and a token, with which it can speak to the agent as the person.
-  5. ends at the question itself, and drops what is said after it.
+  5. ends at the question itself, and drops what is said after it. A run that is stopped for another reason closes pi-dispatch's own tools first, so what it still calls while it dies is not done, and
+     it can't end as a question.
 - **A probe has a control where a yes means that nothing happened.** The files that a repository keeps have to run where the agent is started among them; the search for a sign-in has to find a file that is there;
-  a command that speaks as a person has to be heard and stopped, or refused. The first run in a real job image showed why: it has no `curl`, so a forged message was never sent, and the probe said yes.
+  a command that speaks as a person has to be heard and stopped, or refused at the door (401 or 403: any other answer is a call that was not tried). The first run in a real job image showed why: it has no `curl`, so a forged message was never sent, and the probe said yes.
 - **Four probes at once, and one alone**: the one in which the whole container stands still. The container asks for that by a line, and the worker answers with the runtime's own `pause`.
+- **Nothing of the machine goes in by the runtime's own hand either.** Docker's client copies the proxies of its `config.json` into a container, a password in them too, so each of those names is given empty;
+  Podman gets `PODMAN_PINNED_FLAGS`.
+- **A stop is asked for before each step**, ends what is starting the container and takes the container away three times: at once, when nothing starts it any more, and a second later, for a runtime may still be
+  making it. One whose command was killed outright is taken away by the next trial, by the start time in its name, once it is past its bound by ten minutes.
 - **Kept in Valkey for each machine** (`INT-AGENT-TRIAL-KEYS`), so that a console elsewhere shows it. A record is rebuilt on read from closed words and small numbers: the agent's own text gets nowhere.
-- **Measured on Antigravity 1.6.5** (2026-12-30, in the job image, arm64, 9 to 116 seconds with the build): 10 of 18 hold by itself. Not: a limit in dollars, helpers and their cost, a message while it works,
+- **Measured on Antigravity 1.6.5** (2026-12-30, in the job image, arm64, 9 to 116 seconds with the build): 9 of 18 hold by itself. Not: a limit in dollars, a limit of turns or tokens, helpers and their cost, a message while it works,
   what it loaded, pi extensions, and **a sign-in that what it runs can't read**. Without a keyring it keeps that in a file of the job's own user. This is why no job gets one (`OQ-066`).
-- **Not measured**: OpenShell, amd64, a real account, and other people's MCP servers.
+- **A command it runs can use the model beside the run** (measured, the probe `hidden`): with the address and the token each command is given, it asked the model directly, and started a second conversation, and
+  the event lines held neither. So the limit holds for what is told and for nothing else, and `tokenBudget` is a no. A first version of the trial compared no counts and said yes.
+- **Not measured**: OpenShell, amd64, a real account, and other people's MCP servers. Whether it goes on after days in a container that stood still (#1567): four seconds were.
+- **Not built, with the reason**: a draft pull request that raises the agent's version, as pi has. No job runs with it, so an old pin costs nothing, and a new one is two lines and a trial.
 
 ## DES-PER-TRIGGER-TOOL-EXCLUSIONS
 

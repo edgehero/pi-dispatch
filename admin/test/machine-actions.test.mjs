@@ -112,6 +112,12 @@ test("the preview of a trial says that it costs nothing, reaches nothing and cha
   const going = (plan, over = {}) => act("host-agent-try").preview(BODIES["host-agent-try"], world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { ...PLANS["agent-try"], ...plan }, ...over }) }).ctx);
   assert.match((await going({ running: true })).summary.join("\n"), /starts no second one/);
   assert.match((await going({ last: { at: 1_000, agent: "antigravity", state: "refused", reason: "image-older" } })).summary.join("\n"), /The last trial there, of Antigravity, was/);
+  const ended = async (reason) => (await going({ last: { at: 1_000, agent: "antigravity", state: "refused", reason } })).summary.join("\n");
+  assert.match(await ended("image-older"), /it was not done\. The job image is from before pi-dispatch could try an agent/);
+  assert.match(await ended("process-failed"), /Run pi-dispatch agent try on the machine itself/);
+  assert.doesNotMatch(await ended("image-older"), /image-older/);
+  // What the worker really answers while one is going (`makeAgentTry`): no other thing is said to be going there.
+  assert.equal((await going({ running: true }, { state: "unchanged", reason: "running", digest: undefined })).unchanged, "A trial is going on mini1 already. Updates shows what it saw once it is done.");
   assert.match((await act("host-agent-try").preview(BODIES["host-agent-try"], world({ plan: () => ({ state: "refused", reason: "venue-unknown" }) }).ctx)).refusal, /without Docker or Podman/);
 });
 

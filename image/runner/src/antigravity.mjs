@@ -20,7 +20,8 @@ import { DISPATCH_SERVER, hostTools, serveDispatchTools } from "./dispatch-tools
  * WHAT COUNTS AS DONE. It ends with SUCCESS and exit code 0 after a tool was refused, so its own word is not taken: a refused tool is its own ending here.
  *
  * WHO SPEAKS. Any command it runs is told the address and the key of its local server, and can put a message into the talk as if a person had. It can't be kept
- * from that, but it shows: a message in the event lines that this file did not send ends the run.
+ * from that, but it shows: a message in the event lines that this file did not send ends the run. What does NOT show is a talk of its own that a command starts at that
+ * address: neither its steps nor what it asks the model are in the event lines, so no limit here sees it. The trial measures that (`hidden`), and it alone keeps every real job from it.
  */
 /** Where the image keeps the program: owned by root and closed to the job's user (0711), so what that user runs can't read its memory either. */
 export const ANTIGRAVITY_BIN = "/opt/pi-dispatch/agents/antigravity/agy";
@@ -35,8 +36,9 @@ export const ANTIGRAVITY_CUT = Object.freeze({ mark: "\u2026", length: 512 });
 export const CONNECT_MS = Object.freeze([10_000, 10_000, 30_000]);
 /** How long it has to end once it was told to. */
 export const END_MS = 10_000;
-/** What its own model setting takes for pi-dispatch's levels. */
-const EFFORTS = Object.freeze({ off: "none", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" });
+/** What its own model setting takes for pi-dispatch's levels, the nearest it has: 1.6.5 refuses to start on "none" and on "max". */
+const EFFORTS = Object.freeze({ off: "low", minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "xhigh" });
+export const ANTIGRAVITY_LEVELS = Object.freeze(Object.keys(EFFORTS));
 /** How it says that a tool was refused, by a hook or by one of its own rules. */
 const REFUSED = /denied by pre-tool hook|permission denied|user denied permission|permission check failed/i;
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
@@ -82,7 +84,7 @@ const usageOf = (u) => ({ input: Math.max(0, count(u?.input_tokens) - count(u?.c
  * `onEvent` hears each event line, with its time and the program.
  *
  * Resolves with how it went: `end`, the talk's id, its last `text`, `turns`, `usage`, its `tools`, and how many `starts` it took. `end` is one of:
- *   done          it said it was done, and nothing below holds
+ *   done          it said it was done, its model answered at least once, and nothing below holds
  *   parked        a question or an approval of pi-dispatch's ended it (`terminal` holds which)
  *   refused-tool  it went on after a tool it was refused (`refused` names them)
  *   forbidden     a tool it may not use ran all the same
@@ -110,7 +112,10 @@ async function startOnce({
 	let child = null, stopped = null, waiting = 0, sent = 0, error = "", closed = false;
 	const stop = (why) => {
 		if (stopped !== null) return;
-		stopped = why;
+		// A question that was put before the limit was met has ended the run already.
+		stopped = why === "limit" && host.ended() !== null ? "parked" : why;
+		// It takes a moment to die, and what it calls in that moment is not done.
+		if (stopped !== "parked") host.close();
 		child?.kill("SIGTERM");
 		timers.push(setTimeout(() => child?.kill("SIGKILL"), END_MS));
 	};
@@ -197,9 +202,9 @@ async function startOnce({
 		const exit = await exited;
 		closed = true;
 		const ended = host.ended(), refused = tools.filter((t) => t.refused === true).map((t) => t.name);
-		const failed = exit.code !== 0 || seen.result?.status !== "SUCCESS";
-		const end = ended !== null && ended !== undefined ? "parked" : stopped ?? (/authentication (required|failed)|not signed in/i.test(`${error} ${seen.result?.error ?? ""}`) ? "signed-out" : ready !== "ready" ? "no-tools" : failed ? "failed" : refused.length > 0 ? "refused-tool" : "done");
-		return { end, conversation: seen.conversation, text: end === "parked" ? "" : seen.text, turns: seen.turns, usage: seen.usage, tools, refused: [...new Set(refused)], terminal: ended ?? null, init: seen.init ?? null, late: seen.late, said: seen.result?.status ?? null, exit, ms: now() - began };
+		const failed = exit.code !== 0 || seen.result?.status !== "SUCCESS" || seen.turns === 0;
+		const end = (stopped === null || stopped === "parked") && ended !== null ? "parked" : stopped ?? (/authentication (required|failed)|not signed in/i.test(`${error} ${seen.result?.error ?? ""}`) ? "signed-out" : ready !== "ready" ? "no-tools" : failed ? "failed" : refused.length > 0 ? "refused-tool" : "done");
+		return { end, conversation: seen.conversation, text: end === "parked" ? "" : seen.text, turns: seen.turns, usage: seen.usage, tools, refused: [...new Set(refused)], terminal: end === "parked" ? ended : null, init: seen.init ?? null, late: seen.late, said: seen.result?.status ?? null, exit, ms: now() - began };
 	} finally {
 		closed = true;
 		for (const timer of timers) clearTimeout(timer);

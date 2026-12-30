@@ -10,7 +10,7 @@
  * It takes no part of what jobs do: nothing here starts, stops or holds one.
  */
 import { spawn as nodeSpawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,11 +21,12 @@ import { jobImageFrom, workerName } from "./config.mjs";
 import { makeRedisClient } from "./connection.mjs";
 import { HELPER_LABEL_KEY } from "./cpu-reserve.mjs";
 import { makeDockerExec } from "./disk-docker.mjs";
+import { PODMAN_PINNED_FLAGS } from "./docker-run.mjs";
 import { CAPABILITIES_LABEL } from "./image-preflight.mjs";
 import { cliDeploymentEnv } from "./service-env.mjs";
 import { DEFAULT_VALKEY_URL } from "./valkey-endpoint.mjs";
 import { GUARANTEES } from "./agents.mjs";
-import { TRIAL_AGENTS, TRIAL_AGENT_NAMES, parseTrialRecord, parseTrialResult, publishTrial, trialRow, trialSafety } from "./agent-trial-record.mjs";
+import { TRIAL_AGENTS, TRIAL_AGENT_NAMES, TRIAL_FAULTS, parseTrialRecord, parseTrialResult, publishTrial, trialRow, trialSafety } from "./agent-trial-record.mjs";
 
 /** What the job image has to declare: its runner carries the trial. */
 export const AGENT_TRIAL_CAPABILITY = "agentTrial";
@@ -40,6 +41,16 @@ export const TRIAL_MS = TRIAL_BUILD_MS + TRIAL_RUN_MS + 60_000;
 /** How long the container stands still when the trial asks for it. */
 const PAUSE_MS = 4_000;
 const OUTPUT_MAX = 256 * 1024;
+/** How long a runtime gets to finish what its client asked for before that client was ended. */
+const SETTLE_MS = 1_000;
+/** How long past its bound a container of a trial that nobody ends any more is left alone: its command was killed, or its machine slept. */
+const LEFTOVER_MS = 10 * 60_000;
+/**
+ * The runtime's own client can hand a container what this machine is set up with: Docker's copies the proxies of its config.json, a password in them too, unless the
+ * variable is there already; Podman's copies the proxies and can copy its whole environment.
+ */
+const PROXY_NAMES = ["HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY"];
+const NOTHING_OF_THIS_MACHINE = Object.freeze({ docker: Object.freeze(PROXY_NAMES.flatMap((name) => ["-e", `${name}=`, "-e", `${name.toLowerCase()}=`])), podman: PODMAN_PINNED_FLAGS });
 
 /** The steps that build the image. Every value is this file's or the table's own; `base` is a tag this run made. */
 /**
@@ -83,17 +94,6 @@ export function starterSkills({ root = fileURLToPath(new URL("../starters", impo
 }
 
 const failed = (reason, detail = null) => Object.assign(new Error(reason), { reason, detail });
-/** Why a trial ended without a result, in a person's words. */
-export const TRIAL_FAULTS = Object.freeze({
-	"no-runtime": "This machine runs its jobs without Docker or Podman, and a trial needs one of them.",
-	"image-missing": "The job image is not on this machine yet. Run pi-dispatch up, then try again.",
-	"image-older": "The job image is from before pi-dispatch could try an agent. Take the one of this release first.",
-	"build-failed": "The image for the trial could not be built. It needs the internet once, to fetch the agent from its maker, and about 1 GB of room.",
-	"run-failed": "The trial did not finish. Nothing was changed.",
-	"run-timeout": "The trial took too long and was stopped. Nothing was changed.",
-	"no-result": "The trial ended without a result this release can read. Nothing was changed.",
-});
-
 /** One child, bounded: `{ code, timedOut }`. `onLine` gets each line of its stdout, and `input` goes to its stdin. */
 function child(spawnFn, bin, args, { input = null, timeoutMs, onLine = () => {}, onStart = () => {}, onError = null, env }) {
 	return new Promise((resolve) => {
@@ -113,12 +113,17 @@ function child(spawnFn, bin, args, { input = null, timeoutMs, onLine = () => {},
  * The trial itself. `bin` is the runtime of this machine's jobs, `image` their image. `say` hears a line for a person at each step, `signal` ends it.
  * Resolves with the record; throws an error with a `reason` of `TRIAL_FAULTS`.
  */
-export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, pid = process.pid, say = () => {}, signal = null, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
-	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), began = Number(now());
+export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, env, fs = nodeFs, now = Date.now, pid = process.pid, say = () => {}, signal = null, runMs = TRIAL_RUN_MS, skills = starterSkills({ fs }), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+	const pin = TRIAL_AGENTS[agent], exec = makeDockerExec({ spawn: spawnFn, bin, env }), began = Number(now()), mark = randomBytes(4).toString("hex");
+	// Asked before each step, since a stop that came before it was listened for is heard by nobody.
+	const going = () => { if (signal?.aborted) throw failed("stopped"); };
 	const inspect = async (ref) => {
 		const got = await exec(["image", "inspect", "--format", "{{json .}}", ref]);
+		going();
+		if (got.code !== 0 && !/no such (image|object)|image not known|unable to inspect|no such object/i.test(got.stderr)) throw failed("runtime-away");
 		try { return got.code === 0 ? JSON.parse(got.stdout) : null; } catch { return null; }
 	};
+	going();
 	const base = await inspect(image);
 	const id = /^(?:sha256:)?([a-f0-9]{64})$/.exec(base?.Id ?? "")?.[1];
 	if (id === undefined) throw failed("image-missing");
@@ -127,31 +132,47 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 	if ((await inspect(tag))?.Config?.Labels?.[TRIAL_IMAGE_LABEL] !== `${agent}@${pin.version}`) {
 		say(`Building the image for the trial: this machine's job image, with ${pin.label} ${pin.version} from ${pin.maker}. That takes a few minutes, once.`);
 		// A builder reads FROM sha256:... as a registry's name, so the image that was looked at gets a tag of its own while it is built on.
-		const pinned = `${TRIAL_REPOSITORY}-base:${short}-${pid}`, empty = fs.mkdtempSync(join(tmpdir(), "pi-dispatch-trial-"));
-		if ((await exec(["tag", id, pinned])).code !== 0) throw failed("build-failed");
+		const pinned = `${TRIAL_REPOSITORY}-base:${short}-${pid}-${mark}`;
+		// An image with no name of its own would be gone with this one, so it then keeps it.
+		const named = [base.RepoTags, base.RepoDigests].some((names) => Array.isArray(names) && names.some((name) => !name.includes("<none>")));
+		let empty;
+		try { empty = fs.mkdtempSync(join(tmpdir(), "pi-dispatch-trial-")); } catch { throw failed("build-failed", "this machine has no folder for temporary files that can be written"); }
 		try {
+			if ((await exec(["tag", id, pinned])).code !== 0) throw failed("build-failed");
+			going();
 			const file = join(empty, "Dockerfile");
 			fs.writeFileSync(file, trialDockerfile({ base: pinned, agent, pin }));
 			// Why a build failed is in what it printed, for whoever asked for it on a terminal.
-			const printed = [], keep = (line) => { if (/\bError:/.test(line)) printed.push(line.replace(/^.*?\bError:\s*/, "").slice(0, 200)); };
+			// Podman ends with a line of its own, which holds the whole step and not what went wrong in it.
+			const printed = [], keep = (line) => { if (/\bError:/.test(line) && !/\bError: building at STEP/i.test(line)) printed.push(line.replace(/^.*?\bError:\s*/, "").slice(0, 200)); };
 			const built = await child(spawnFn, bin, ["build", "--pull=false", "-t", tag, "-f", file, empty], { timeoutMs: TRIAL_BUILD_MS, env, onLine: keep, onError: keep, onStart: (p) => signal?.addEventListener("abort", () => p.kill("SIGTERM"), { once: true }) });
+			going();
 			if (built.code !== 0) throw failed("build-failed", printed.at(-1) ?? null);
 		} finally {
-			await exec(["image", "rm", pinned]);
+			if (named) await exec(["image", "rm", pinned]);
 			fs.rmSync(empty, { recursive: true, force: true });
 		}
 	}
 	say(`Trying ${pin.label} ${pin.version} on a stand-in model, without a network. It costs nothing.`);
-	const name = `${TRIAL_REPOSITORY}-${pid}`;
+	// Its own start is in its name, so one that nobody ends any more can be told from one at work.
+	const name = `${TRIAL_REPOSITORY}-${began.toString(36)}-${mark}`;
 	const gone = () => exec(["rm", "-f", name]);
+	const left = await exec(["ps", "-a", "--filter", `label=${HELPER_LABEL_KEY}=agent-trial`, "--format", "{{.Names}}"]);
+	for (const one of left.code === 0 ? left.stdout.split("\n").map((l) => l.trim()) : []) {
+		const at = Number.parseInt(new RegExp(`^${TRIAL_REPOSITORY}-([0-9a-z]{6,10})-[0-9a-f]{8}$`).exec(one)?.[1] ?? "", 36);
+		if (Number.isSafeInteger(at) && began - at > TRIAL_RUN_MS + LEFTOVER_MS) await exec(["rm", "-f", one]);
+	}
+	going();
 	signal?.addEventListener("abort", () => void gone(), { once: true });
 	let result = null, still = Promise.resolve();
 	const args = [
 		"run", "--rm", "-i", "--init", "--pull=never", "--name", name, "--label", `${HELPER_LABEL_KEY}=agent-trial`, "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-		"--memory", "4g", "--pids-limit", "1024", "--entrypoint", "/opt/pi-dispatch/runner-node", tag, "--disable-sigusr1", "/app/image/runner/agent-trial.mjs", agent, pin.version,
+		"--memory", "4g", "--pids-limit", "1024", ...(NOTHING_OF_THIS_MACHINE[bin] ?? []), "--entrypoint", "/opt/pi-dispatch/runner-node", tag, "--disable-sigusr1", "/app/image/runner/agent-trial.mjs", agent, pin.version,
 	];
 	const ran = await child(spawnFn, bin, args, {
-		input: JSON.stringify(skills), timeoutMs: TRIAL_RUN_MS, env,
+		input: JSON.stringify(skills), timeoutMs: runMs, env,
+		// A stop that comes before there is a container has none to take away, so what would start it is ended too.
+		onStart: (p) => signal?.addEventListener("abort", () => p.kill("SIGTERM"), { once: true }),
 		onLine(line) {
 			let said;
 			try { said = JSON.parse(line); } catch { return; }
@@ -160,6 +181,8 @@ export async function runTrial({ agent, bin, image, host, spawnFn = nodeSpawn, e
 		},
 	});
 	await still;
+	// And again now that nothing starts it any more, and a moment later: the runtime may still have been making it.
+	if (signal?.aborted) { await gone(); await wait(SETTLE_MS); await gone(); throw failed("stopped"); }
 	if (ran.code !== 0) { await gone(); throw failed(ran.timedOut ? "run-timeout" : "run-failed"); }
 	if (result === null || result.agent !== agent || result.version !== pin.version) throw failed("no-result");
 	// The images of an earlier job image or version are this trial's own, by a label nothing else writes, and nothing starts them again.
@@ -174,7 +197,7 @@ export function trialText(record) {
 	const pin = TRIAL_AGENTS[record.agent], row = trialRow(record), lines = [`${pin.label} ${record.version}, tried on ${record.host}:`, ""];
 	for (const [name, { word, words }] of Object.entries(row)) lines.push(`  ${`${MARK[word] ?? "not tried"}:`.padEnd(16)}${GUARANTEES[name].can}${words === null ? "" : `\n${" ".repeat(18)}${words}`}`);
 	lines.push("", "Before any job may run with it:");
-	for (const { ok, words } of trialSafety(record)) lines.push(`  ${ok === true ? "ok  " : ok === false ? "NO  " : "?   "}${words ?? "Not known"}.`);
+	for (const { ok, words } of trialSafety(record)) lines.push(`  ${ok === true ? "ok  " : ok === false ? "NO  " : "?   "}${words}${ok === null ? " is not known" : ""}.`);
 	return `${lines.join("\n")}\n\nNo job runs with it. Every automation goes on with pi.\n`;
 }
 
@@ -187,7 +210,7 @@ export async function runAgent(args, { config, open, write = (s) => process.stdo
 	}
 	// Whoever stops this command, or the worker that started it, gets the container taken away too: it is no child of this process.
 	const stopped = new AbortController(), stop = () => stopped.abort();
-	for (const name of ["SIGTERM", "SIGINT"]) on(name, stop);
+	for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) on(name, stop);
 	try {
 		const { host, image, bin } = config();
 		if (bin === null) throw failed("no-runtime");
@@ -201,7 +224,7 @@ export async function runAgent(args, { config, open, write = (s) => process.stdo
 		// A child of the worker says why by its exit code alone, for its output is read by nobody.
 		return error?.reason === undefined ? 1 : 10 + Object.keys(TRIAL_FAULTS).indexOf(error.reason);
 	} finally {
-		for (const name of ["SIGTERM", "SIGINT"]) off(name, stop);
+		for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) off(name, stop);
 	}
 }
 /** What the command reads of this deployment, by the rule every such command keeps (`cliDeploymentEnv`): `{ config, open }`. */

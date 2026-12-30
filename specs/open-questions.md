@@ -3451,9 +3451,11 @@ adversarial passes did.
   finds it. Can a job have a sign-in that a repository's code, run by the agent, can't read?
 - **Measured** (offline, with a made-up sign-in): with the file removed after the start, the program went on, and no file held it. A command can also ask the program's own local server, with the
   address and the token it is given, and none of the reading methods tried gave the sign-in. That is no proof for a method nobody tried, or for the moment a sign-in is renewed.
+- **Beside it, the same door** (measured with the stand-in): with that address and token a command can ask the model directly and start a conversation of its own. The event lines hold neither, so no limit counts them.
+  An answer to this question that leaves that server open to a command answers half of it.
 - **Until it is answered**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
   (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`).
-- **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users, each measured by the trial's own probe with a yes that has a control.
+- **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users where the commands get no address and no token of it, each measured by the trial's own probe with a yes that has a control.
 - **Traces**: `REQ-AGENT-TRIAL`, `DES-AGENT-TRIAL`, `DES-DISPATCH-TOOLS-MCP`.
 
 ## Revision History

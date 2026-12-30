@@ -6,7 +6,8 @@ import { CANNOT_ADOPT_REASONS, CHECK_STATES, HOST_PI_STATES, UPDATES_OVERDUE_MS 
 import { ADMIN_USED_API } from "../../worker/src/updates-look.mjs";
 import { CANNOT_ADOPT_WORDS, HOST_STATES_DRAWN, PI_STATES_DRAWN, updatesProblems } from "../src/console/panels/updates.mjs";
 import { scanFleetRunRecords } from "../src/read-model.mjs";
-import { HOST_ADOPT_STATES, PI_ROW_STATES, UPDATE_ROW_STATES, canaryResultOf, hostStandings, packageRow, piRow, readDeploymentUpdates, readStaged, readTriggersDocument, readUpdates } from "../src/updates-view.mjs";
+import { HOST_ADOPT_STATES, PI_ROW_STATES, UPDATE_ROW_STATES, canaryResultOf, hostStandings, packageRow, piRow, readAgentTrials, readDeploymentUpdates, readStaged, readTriggersDocument, readUpdates } from "../src/updates-view.mjs";
+import { loadPageData } from "../src/console/pages.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 import { UPDATES_CANARY_RECORD, UPDATES_CONFIRM_STATES, UPDATES_DRAW, updatesFacts, backupPage, updatesPage } from "./helpers/updates-goldens.mjs";
 import { USED_API } from "../src/index.ts";
@@ -282,6 +283,19 @@ test("a partial read of the runs is said only beside a row it could be wrong abo
 	const lintOnly = { packages: [{ name: "pi-lint", version: "1.4.2", dir: "d", from: "pi-packages" }] };
 	assert.equal(await said({ recordsPartial: true, records: [UPDATES_CANARY_RECORD], staged: lintOnly }), false, "a canary on record is not in doubt");
 	assert.equal(await said({ recordsPartial: true, redis: { down: true } }), false, "Valkey down has its own banner, and rows carry no newest to doubt");
+});
+
+test("the trials of other agents: not read is null, on Venues and on Updates, and never none (issue #1320)", async () => {
+	assert.equal(await readAgentTrials(null), null);
+	assert.equal(await readAgentTrials({ hgetall: async () => { throw new Error("down"); } }), null);
+	assert.equal(await readAgentTrials({ hgetall: () => new Promise((resolve) => setTimeout(resolve, 400, {})) }, { timeoutMs: 20 }), null);
+	assert.deepEqual(await readAgentTrials({ hgetall: async () => ({}) }), []);
+	const venues = async (deps) => (await loadPageData("venues", {}, { snapshot: async () => ({}), ...deps }, { role: "viewer" })).agentTrials;
+	assert.equal(await venues({ agentTrials: async () => { throw new Error("down"); } }), null);
+	assert.equal(await venues({}), null);
+	assert.deepEqual(await venues({ agentTrials: async () => [] }), []);
+	const cli = readFileSync(new URL("../src/console/cli.mjs", import.meta.url), "utf8");
+	assert.match(cli.slice(cli.indexOf("const pageDeps")), /\n\s+agentTrials: \(\) => m\.updatesView\.readAgentTrials\(redis\),/, "the pages' own reads hand Venues the trials");
 });
 
 test("the console reads Updates through that one composed read, with its own paths, and both of its actions use it", () => {

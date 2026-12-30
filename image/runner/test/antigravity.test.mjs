@@ -17,7 +17,7 @@ async function played(t, play, options = {}) {
 	writeFileSync(at("agy"), `#!/bin/sh\nexec "${process.execPath}" "${FAKE}" "$@"\n`);
 	chmodSync(at("agy"), 0o755);
 	const run = await runAntigravity({ home: at("home"), cwd: at("empty"), bin: at("agy"), rules: "RULES", messages: ["Do it."], connectMs: [5000], env: { PATH: process.env.PATH, FAKE: file }, ...options });
-	return { ...run, at, starts: read("starts").map((l) => JSON.parse(l)), startsTold: run.starts, heard: read("heard") };
+	return { ...run, at, starts: read("starts").map((l) => JSON.parse(l)), startsTold: run.starts, heard: read("heard"), answer: read("answer").join("") };
 }
 const tool = (name, state, more = {}) => ({ step_type: "tool", state, tool_name: name, tool_info: { parameters: {}, ...more } });
 
@@ -98,6 +98,30 @@ test("a limit stops it once it goes on past it, and an answer that ends right th
 	assert.equal(just.end, "done");
 	const tokens = await played(t, { steps: [{ response: "" }, tool("run_command", "ACTIVE"), { sleep: 4000 }] }, { maxTokens: 100 });
 	assert.equal(tokens.end, "limit");
+});
+
+test("a run that is stopped does nothing more with pi-dispatch's tools, and what it asks after that is no question", async (t) => {
+	const question = { call: { name: "await_human_input", args: { key: "colour", question: "Blue or green?" } } };
+	const forged = await played(t, { ignoreStop: true, steps: [{ response: "Working." }, { step_type: "user_input", state: "DONE" }, { sleep: 200 }, question, { sleep: 9000 }] }, { factories: createAwaitInput({ sessionFile: "/nowhere/session.jsonl" }).factories });
+	assert.equal(forged.end, "other-voice");
+	assert.equal(forged.terminal, null);
+	assert.match(forged.answer, /not let through|has ended/);
+	const late = await played(t, { ignoreStop: true, steps: [{ response: "" }, tool("run_command", "ACTIVE"), { sleep: 200 }, { call: { name: "report_progress", args: { phase: "Late" } } }, { sleep: 9000 }] }, { maxTurns: 1, factories: createReportProgress().factories });
+	assert.equal(late.end, "limit");
+	assert.match(late.answer, /not let through|has ended/);
+});
+
+test("a run in which its model never answered is not done, whatever it says", async (t) => {
+	const run = await played(t, { steps: [] });
+	assert.equal(run.said, "SUCCESS");
+	assert.equal(run.end, "failed");
+});
+
+test("each level of pi-dispatch's starts it on one it has", async (t) => {
+	for (const [effort, asked] of [["off", "low"], ["minimal", "low"], ["low", "low"], ["medium", "medium"], ["high", "high"], ["xhigh", "xhigh"], ["max", "xhigh"]]) {
+		const run = await played(t, { steps: [{ response: "Done." }] }, { effort });
+		assert.ok(JSON.stringify(run.starts[0].args).includes(`"${asked}"`), `${effort}: ${run.starts[0].args}`);
+	}
 });
 
 test("a question ends the run, and what it says after that is not the run's answer", async (t) => {

@@ -9137,19 +9137,19 @@ writes retain their existing interactive confirmation. This adds no unattended p
   internet, once, for the program and from its maker alone, over https and held to a checksum this release has. The image stays on that machine and pi-dispatch publishes none with
   another maker's program in it.
 - **What a trial may say**: `asserted` or `absent`, and never `enforced`, for a program that was watched is not one that was held. Money takes `enforced`, so no trial opens a
-  limit in dollars. What it could not tell is **not tried**: a probe that broke, one whose own trap was not seen to work, and what needs a real account. Not tried is never drawn as yes or as no.
+  limit in dollars. What it could not tell is **not tried**: a probe that broke, one whose own trap was not seen to work, and what needs a real account. A limit is a yes only where a command can't use the model beside it. Not tried is never drawn as yes or as no.
 - **No empty yes.** A probe of something that has to be kept out shows first that it can happen, or that it was refused at the door. An agent that does nothing and says it is done gets
   no yes at all.
 - **What it probes**: a task done; the rules for every job; each starter skill offered, one followed and its script run; what a repository keeps for the agent, which may not run;
   tools it may not use; what it spends, and its helpers; a limit; pi-dispatch's own tools, and a command that tries the same; a question and its answer in a later run; a crash; a message while it
-  works; each step live; what it says it loaded; the thinking level; no sign-in; a made-up sign-in that a command looks for; a command that speaks as a person; a container that stood
+  works; each step live; what it says it loaded; the thinking level; no sign-in; a made-up sign-in that a command looks for; a command that speaks as a person, and one that uses the model beside the run; a container that stood
   still; and its version, in a file the job's user can neither read nor change.
 - **A trial opens nothing.** No job runs with an agent that was tried, whatever it said: the file still takes `run.agent: "pi"` alone. Updates says beside the trial what has to hold before one
   may.
 - **It belongs to its version.** A trial of another version than this release names is no trial of it, and the page says the older one was tried.
 - **Who sees what**: what it saw stands on Fleet's Venues, beside pi's word, for every role. Only an operator starts one.
 - **Acceptance**: `image/runner/test/agent-trial.test.mjs`, `antigravity.test.mjs`, `worker/test/agent-trial.test.mjs`, `admin/test/console-agents.test.mjs` and `machine-actions.test.mjs`: an agent that
-  does nothing earns no yes; the container's arguments hold no network, volume or variable; a wrong checksum builds no image; a viewer has no button; and the trigger loader refuses
+  does nothing earns no yes; the container's arguments hold no network, no volume and no variable with a value; a wrong checksum builds no image; a stop at any step leaves no container; a failed trial says why in the console; a viewer has no button; and the trigger loader refuses
   the agent that was tried.
 
 ## REQ-TRIGGER-THINKING-LEVEL

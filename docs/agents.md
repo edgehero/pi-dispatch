@@ -54,7 +54,7 @@ A trial shows what another agent really does, before any job depends on it. Toda
 - **On a machine**: `pi-dispatch agent try antigravity`.
 
 **It costs nothing.** A stand-in answers for its model. The container has no network, no login, no token and no repository of yours. The first trial on a machine
-builds an image there: your job image with Antigravity in it, fetched from Google and held to a checksum. That needs the internet once and about 400 MB of disk. pi-dispatch never publishes
+builds an image there: your job image with Antigravity in it, fetched from Google and held to a checksum. That needs the internet once and about 1 GB of free disk while it is built, 400 MB of which stays in use. pi-dispatch never publishes
 that image. After that a trial takes less than a minute.
 
 **What you get** is a word for each line of the table, with a sentence of what was seen. It stands on Fleet beside pi, and on Updates with what has to hold before a job may run with it. A trial says
@@ -62,11 +62,16 @@ that image. After that a trial takes less than a minute.
 
 | Seen of Antigravity 1.6.5 | |
 |---|---|
-| Holds by itself | a limit of turns or tokens, tools you forbid, a question and its answer, going on after a crash or in a later run, showing live what it does, your rules, your skills, pi-dispatch's own tools, the thinking level |
-| Does not hold | a limit in dollars, counting its helpers, model roles, a message while it works, saying what it loaded, a subscription, pi extensions |
+| Holds by itself | tools you forbid, a question and its answer, going on after a crash or in a later run, showing live what it does, your rules, your skills, pi-dispatch's own tools, the thinking level |
+| Does not hold | a limit in dollars, a limit of turns or tokens, counting its helpers, model roles, a message while it works, saying what it loaded, a subscription, pi extensions |
 | Not tried | the MCP servers you allow |
 
-**No job runs with it.** The reason is its sign-in: what Antigravity runs, a repository's own script too, can read it. Until that is solved, a real job with it is refused, and no setting changes that.
+**No job runs with it**, for two reasons:
+
+- **Its sign-in**: what Antigravity runs, a repository's own script too, can read it.
+- **A second conversation**: a command it runs can use its model by itself, or start another conversation with it. Neither shows in what Antigravity reports, so no limit counts it and no page shows it.
+
+Until both are solved, a real job with it is refused, and no setting changes that.
 
 An agent is tried for one version. When a release of pi-dispatch names a newer one, the page says that this one was not tried yet.
 
@@ -78,6 +83,10 @@ If a trial can't start:
 | The job image is from before pi-dispatch could try an agent | Take the image of this release. An image of your own: build it again on this release's |
 | The image for the trial could not be built | See what it said on the machine itself. It needs `storage.googleapis.com` and room on the disk |
 | This machine runs its jobs without Docker or Podman | Try it on a machine that has one |
+| Docker or Podman did not answer on this machine | Start it, then try again |
+| The trial took too long, or did not finish | Try again when the machine is less busy |
+
+The console says the same when you press the button again: how the last trial there ended, and why.
 
 ## When something is missing
 
