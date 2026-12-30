@@ -90,6 +90,10 @@ If a trial can't start:
 
 The console says the same when you press the button again: how the last trial there ended, and why.
 
+## How full Antigravity is
+
+A machine with Antigravity on it can show [how full its limits are](subscription-auth.md#antigravity-on-a-machine), beside the plans. That starts no job with it.
+
 ## When something is missing
 
 Before it spends anything, the worker compares what a job needs with what its agent can do. If something is missing, it

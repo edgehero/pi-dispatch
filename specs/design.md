@@ -25991,6 +25991,18 @@ read the row as invalid).
   drawn again. The parts of Google's use for each model are shown as Google gives them; whether they add up to the whole is not known.
 - **Traces**: `REQ-PLAN-USE-SHOWN`, `INT-PLAN-USE-KEY`, `INT-SUBSCRIPTION-QUOTA-KEY`, `DES-HOST-OWNED-SUBSCRIPTION-AUTH`.
 
+## DES-AGENT-USE-SHOWN
+
+- **Decision (2026-12-30, #1778)**: how full an agent with limits of its own is, is a word of its machine, kept beside the plans' and drawn with their part (`worker/src/agent-use.mjs`, `REQ-AGENT-USE-SHOWN`).
+  - **The worker runs the program on the machine**, where a person installed it and signed in. **Rejected**: asking Google with the token the program keeps, which Google's terms forbid and which would put a second reader on a credential nobody gave
+    pi-dispatch. **Rejected**: asking it in a job's container, which would need the sign-in there, and whether that is safe is what `OQ-066` asks.
+  - **A machine says it, and no login does.** **Rejected**: a row of the login that signed in with the same Google account. The program does not say which account it has, so the two could be two people.
+  - **Off until a person names the program** (`PI_ANTIGRAVITY_BIN`, a whole path). **Rejected**: looking for it on `PATH`. A worker would run a program it found, on a machine whose owner never asked for it.
+  - **The sign-in is asked first**, and the usage only of one that is signed in. A usage read of a signed-out program could open a browser, on a machine nobody sits at.
+  - **No number before an answer was seen.** Google documents what the answer says and not its fields, so `normalizeAntigravityUse` knows no shape yet. **Rejected**: a reader made from the documented words. One that takes "used" for "left" shows room where there is none.
+  - **Silence about credits is "not known".** The program takes over what the desktop app was set to and writes that nowhere here. What can cost money is never guessed to be off.
+- **Traces**: `REQ-AGENT-USE-SHOWN`, `INT-AGENT-USE-KEY`, `DES-PLAN-USE-SHOWN`, `OQ-066`.
+
 ## DES-HOST-OWNED-SUBSCRIPTION-AUTH
 
 - **The credit that comes with a plan (2026-12-25, #1606, `REQ-PLAN-CREDIT`)**:
@@ -30373,3 +30385,4 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1320, what each agent can do) | **NEW `DES-AGENT-TABLE`**: why a table beside the venues', what its words mean, why every `run` field is listed, where a job is judged and why it has a reason of its own. **`DES-CONTAINER-BACKEND-REGISTRY` UNCHANGED, checked**: its table and its words are read, not changed. |
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `DES-DISPATCH-TOOLS-MCP`**: why one server over the tools' own factories, why in the runner's process, why it has one client, and why a call does nothing until the agent's own output names it. `DES-AGENT-TABLE` UNCHANGED, checked: pi's row and its tools are what they were. |
 | 2026-12-30 (#1320, try an agent) | **NEW `DES-AGENT-TRIAL`**. **`DES-DISPATCH-TOOLS-MCP` AMENDED**: the trial starts its server. `DES-AGENT-TABLE` UNCHANGED, checked: pi is its only row, and what a trial saw is no row of it. `DES-PACKAGE-UPDATES-PREPARED-NOT-APPLIED` UNCHANGED, checked: a trial adopts nothing. |
+| 2026-12-30 (#1778, how full Antigravity is) | **NEW `DES-AGENT-USE-SHOWN`**: the worker runs the program a person named, asks for the sign-in first, takes no number from an answer nobody saw, and calls silence about credits not known. |

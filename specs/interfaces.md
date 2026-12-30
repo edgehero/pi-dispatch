@@ -20533,7 +20533,7 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
 **The plans (AMENDED 2026-12-29, #1746).** `GET /api/plans` answers `{ version: 1, plans, partial }`, how full each plan is in the words of the pages
 (`planUseText`): each plan `{ name, provider, read, lines }`, `read` null for a number that was never read, `partial` true where a machine's status did
 not arrive whole. Auth viewer, a viewer's copy with the login's id for its name, and 403 for an agent token. No parameters. 503 where no login could be
-read. Asking counts as looking at a page with a plan (`INT-PLAN-USE-KEY`).
+read. Asking counts as looking at a page with a plan (`INT-PLAN-USE-KEY`). AMENDED 2026-12-30 (#1778): `plans` also has a row for each machine with Antigravity (`INT-AGENT-USE-KEY`), `provider` `google`, its last line what happens when a limit is full.
 
 **Spend, Zero touch and Outcomes as JSON (AMENDED 2026-12-25, #1312).** `GET /api/spend?range=&project=`,
 `GET /api/zero-touch?range=&project=` and `GET /api/outcomes?range=&project=` answer the numbers their pages draw, made by the same functions
@@ -23623,6 +23623,27 @@ project's council was asked about.
 - **Mixed versions**: both keys are new, and an older release reads neither. A newer console draws an older worker's plan from its published
   quota status.
 
+## INT-AGENT-USE-KEY
+
+**worker → console and terminal.** How full the limits of an agent on a machine are (issue #1778, `REQ-AGENT-USE-SHOWN`, `worker/src/agent-use.mjs`), for showing alone. No reader that lets a job start opens it.
+
+`dispatch:agent-use` is a hash with a field for each machine that has the agent, written by that machine only:
+
+```json
+{ "version": 1, "at": 1798566060000, "antigravity": { "state": "signed-in", "overage": "unknown",
+  "reading": { "observedAt": 1798566060000, "windows": [
+    { "window": "five-hour", "scope": "scoped", "name": "Gemini models", "usedPercent": 42, "resetAt": 1798574400000, "state": "available" } ], "models": [] },
+  "askedAt": 1798566060000, "failedAt": null } }
+```
+
+- `state` is `signed-in`, `signed-out` or `failed` (not there, over 20 seconds, or an error). `overage` is `on`, `off` or `unknown`, from `useG1Credits` of the agent's own `settings.json`. `reading` is as in `INT-PLAN-USE-KEY`, without `monthly`,
+  null where no number was ever read and after a sign-out. `failedAt` is the last answer without a number since the reading.
+- **What is run**: `<PI_ANTIGRAVITY_BIN> login --status` (0 signed in, 1 not) and, signed in, `<PI_ANTIGRAVITY_BIN> usage --json`, in `/`, with no input, at most 20 seconds and 256 KiB each, its updater off, and of the worker's environment only what
+  finds its home, its session and its proxy. Its error output is dropped. The fields of the answer are not known yet (`OQ-066`), so `reading` stays null.
+- It is asked while `dispatch:plan-use-looked` is there and the last question is over five minutes ago. A worker without the setting deletes its field.
+- Bounds: 64 KiB a field, 64 machines, 16 limits. Every value is rebuilt field by field; one of another `version` or written over 90 days ago is left out. The key lives 90 days after its last change.
+- **Mixed versions**: the key is new. An older release neither writes nor reads it.
+
 ## INT-PLAN-CREDIT-COUNTER
 
 **worker → the same worker (and the person who sets it, through that worker).** What was spent of a login's credit (issue #1606,
@@ -26469,3 +26490,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1778, three starter skills pi left out) | **`INT-STARTER-FORMAT` AMENDED**: every shipped skill is loaded by pi's own loader. `state-of-things`, `voice-check` and `compliance-check` had a description with a colon that no quotes held, and the desk skill `support-desk` too, which a desk reads without that loader. `INT-STARTER-LEDGER` UNCHANGED, checked: an applied starter is offered the new copy as any other change. |
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `INT-DISPATCH-TOOLS`**: one server with one client, and no call does anything until the agent's own output names it. UNCHANGED, checked: `INT-CONTAINER-JOB-INPUTS` (no new input; nothing starts the server yet) and the outbox's request file. |
 | 2026-12-30 (#1320, try an agent) | **NEW `INT-AGENT-TRIAL-KEYS`**. **`INT-HOST-REQUESTS` AMENDED**: `agent-try`. The image's capabilities label gains `agentTrial`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (`run.agent` is `"pi"` alone), the job data version and the run record. |
+| 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |

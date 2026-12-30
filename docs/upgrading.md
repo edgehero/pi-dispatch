@@ -570,6 +570,11 @@ Settings, Connections and Ask pi are drawn anew, and subscriptions and MCP serve
 - **Upgrade every worker before you count on a switch.** A worker of 5.9.0 runs its scripts whatever it says. Each upgraded worker says in its heartbeat that it listens (`notifySwitch`), and Settings names one that does not.
 - **Going back to 5.9.0**: its scripts run again whatever the switch said. The key stays, unread, until you upgrade again.
 
+### How full Antigravity is (#1778)
+
+- **New setting `PI_ANTIGRAVITY_BIN`**, off unless you set it: where Google's own agent is on this machine. The worker then asks it [how full its limits are](subscription-auth.md#antigravity-on-a-machine) while a page with a plan is open. No job runs with it.
+- **New in Valkey:** `dispatch:agent-use`. Older releases do not read it, and a console of an older release shows nothing of Antigravity.
+
 ### Each plan says how full it is, and when that was read (#1746)
 
 Subscriptions, Connections, Models, Change models, Spend and `/plans` in `pi-dispatch chat` show [the same numbers](subscription-auth.md#how-full-each-plan-is):
