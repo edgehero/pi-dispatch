@@ -96,9 +96,21 @@ export function laneOf(facts, live = {}, now = Date.now()) {
 	if (undrafted && GATE_READY.has(gate?.outcome)) return { lane: "merge", since: at(gate.at) ?? pushed };
 	if (undrafted && facts.checks?.state === "passed" && facts.review === "approved") return { lane: "merge", since: pushed };
 	if (open) return { lane: "review", since: pushed };
-	const ended = pr !== null ? at(pr.closedAt) : facts?.itemState === "closed" ? at(facts.closedAt) : null;
-	if (ended !== null && now - ended < WORK_DONE_MS) return { lane: "done", since: ended };
+	const ended = endedOf(facts);
+	if (ended !== null && now - ended.at < WORK_DONE_MS) return { lane: "done", since: ended.at };
 	return null;
+}
+
+/**
+ * When a task ended and how, `{ at, how }` with `how` `merged` or `closed`, or null for one that did not: its pull request merged or closed, or its issue
+ * closed with none; one pi-dispatch keeps itself, closed. What the lane Done shows for a day, and what `needs:done` (issue #1724) waits for.
+ */
+export function endedOf(facts) {
+	const at = (v, how) => (Number.isSafeInteger(v) ? { at: v, how } : null);
+	if (facts?.folder) return facts.folder.state === "closed" ? at(facts.folder.closed?.at, "closed") : null;
+	const pr = facts?.pr ?? null;
+	if (pr !== null) return pr.state === "open" ? null : at(pr.closedAt, pr.state === "merged" ? "merged" : "closed");
+	return facts?.itemState === "closed" ? at(facts.closedAt, "closed") : null;
 }
 
 /**

@@ -2499,11 +2499,27 @@ export async function planRerun({
 }
 
 /**
+ * Issue #1724: whether the run a person re-runs held the window itself and had ended, so that it holds it no longer and the add is worth another try. A webhook that says one thing twice must not make two
+ * runs; a person who saw this run end and asks for another means it. The delete compares the owner in Valkey, so of two presses one makes a run and the
+ * other finds that run in the window. A read that fails answers false: the re-run is then refused as a duplicate, with nothing queued.
+ */
+export async function freedWindow(queue, jobId, owner) {
+  if (owner !== jobId || typeof queue.getJob !== "function") return false;
+  try {
+    const job = await queue.getJob(owner);
+    if (!job || !["completed", "failed"].includes(await job.getState())) return false;
+    // False where another press took it away first: the add that follows then meets that one's run, and names it.
+    await job.removeDeduplicationKey();
+    return true;
+  } catch { return false; }
+}
+
+/**
  * Queue a re-run that `planRerun` planned (issue #642). A local plan re-checks its folder first (it can have changed
  * since the preview). Returns `{ ok: true, jobId, queue }` for a job created, or, when a dedup answered and NOTHING was
  * queued, `{ refusal, deduplicated: true, jobId, survivingJobId? }` naming why: the local one-minute window, the cron
- * minute's, or a forge job's 10-minute semantic window (the same target and flow ran or is running). `{ refusal }` for a
- * plan that is not one, and for a forge job its helper refused before any add (`forgeUnsent`, issue #987);
+ * minute's, or a forge job's 10-minute semantic window (the same target and flow ran or is running; a person's re-run of the
+ * very run that holds it, once that ended, frees it: `freedWindow`). `{ refusal }` for a plan that is not one, and for a forge job its helper refused before any add (`forgeUnsent`, issue #987);
  * `{ unreachable }` for Valkey, with nothing sent (an add its client refused before it left among them, issue #1072:
  * `addNeverLeft`); `{ invalid, partial }` once an add was started and not confirmed.
  * A fork of a run is queued through here as a forge plan (`enqueueRunFork`), so all of it holds for a fork. `queue` is
@@ -2574,7 +2590,9 @@ export async function enqueueRerun(plan, { url, queueFn = makeQueue, parseConnec
     // A forge job's mark is set by the helper, right before each add (issue #987): its builder, its read of a durable
     // approval and its routed queue's connect come first, and each throws with nothing sent (`forgeUnsent`).
     forging = true;
-    const res = await enqueueForgeJob(queue, plan.forge, plan.job, { routeFn: route.open, onAdd: () => { sent = true; adds += 1; } });
+    const add = () => enqueueForgeJob(queue, plan.forge, plan.job, { routeFn: route.open, onAdd: () => { sent = true; adds += 1; } });
+    let res = await add();
+    if (res.deduplicated && interventionOrigin !== "agent" && plan.job?.fork === undefined && await freedWindow(queue, plan.jobId, res.survivingJobId)) res = await add();
     // Issue #1360: a fork's window is its own (`forkAskOf`), so only the very same fork is taken by it.
     if (res.deduplicated && plan.job?.fork !== undefined) return { refusal: `this same fork, with the same point, message, model and thinking level, was queued within the last 10 minutes (job ${res.survivingJobId}), so nothing was queued. Follow that run, change the fork, or try again once those minutes have passed`, deduplicated: true, jobId: res.jobId, survivingJobId: res.survivingJobId };
     if (res.deduplicated) return { refusal: `the same target and flow ran or is running within the last 10 minutes (job ${res.survivingJobId}), so the queue's semantic window took this re-run as a duplicate and nothing was queued. Try again once that window has passed`, deduplicated: true, jobId: res.jobId, survivingJobId: res.survivingJobId };

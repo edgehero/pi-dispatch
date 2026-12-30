@@ -27,7 +27,7 @@ function world() {
 	const row = { id: "claude-max", provider: "anthropic", state: "connected", signIn: "id-1", outSince: null, ends: signInEndOf("anthropic", { at: clock.at }) };
 	const auth = { renewed: [], more: [], async renewIdle() { return this.renewed; }, async signIns() { return [row, ...this.more]; } };
 	const redis = { async set(key) { if (claims.has(key)) return null; claims.add(key); return "OK"; } };
-	const needs = makeNeedsPerson({ redis, fire: (said) => fired.push(said), now: () => clock.at });
+	const needs = makeNeedsPerson({ redis, fire: (said) => fired.push(said), host: "mini1", now: () => clock.at });
 	const make = () => makeSignInWatch({ auth, tell: needs.tell, now: () => clock.at, log: (event, fields) => logged.push({ event, ...fields }) });
 	const settle = () => new Promise((resolve) => setImmediate(resolve));
 	return { row, auth, fired, logged, clock, claims, make, async hours(n, watch = make()) { for (let i = 0; i < n; i += 1) { await watch.look(); await settle(); clock.at += HOUR; } } };
@@ -40,7 +40,7 @@ test("one message for each end, across looks, restarts and a day that moved a li
 	await w.hours(24 * 5);
 	w.row.ends = { ...w.row.ends, basis: "said", to: w.row.ends.to + 7_000 };
 	await w.hours(5);
-	assert.deepEqual(w.fired, [{ jobId: "claude-max", event: "sign-in", cue: "ends", priority: null }]);
+	assert.deepEqual(w.fired, [{ jobId: "claude-max", event: "sign-in", cue: "ends", priority: null, project: null, goals: null, address: "/settings/connections/subscriptions/sign-in?host=mini1&connection=claude-max" }]);
 	assert.equal([...w.claims].join().includes("id-1"), false, "the sign-in's id is in no key");
 	w.row.signIn = "id-2";
 	w.row.ends = signInEndOf("anthropic", { at: w.clock.at });

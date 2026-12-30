@@ -12,7 +12,9 @@ import { ACTIONS } from "../src/console/actions.mjs";
 import { FAULT_CHANGE_KINDS, FAULT_CHANGES_SHOWN, faultChangesOf } from "../src/console/fault-changes.mjs";
 import { loadPageData } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
-import { FAULT_OVER_SHOWN_MS, agentFaults, faultId, faultJobs, faultNoun, faultRows, faultSettingsOf, faultWaits } from "../src/faults-view.mjs";
+import { FAULT_OVER_SHOWN_MS, agentFaults, faultId, faultJobs, faultNoun, faultRows, faultSettingsOf, faultWaits, repairedRows } from "../src/faults-view.mjs";
+import { lineList } from "../src/console/kit.mjs";
+import { repairedLines } from "../src/console/panels/fault.mjs";
 import { createFleetReader } from "../src/read-model.mjs";
 import { AUDIT, ENDS, FAULT_DRAW, FAULT_ID, WAITS, drawFault, faultOf, faultSnapshot } from "./helpers/fault-goldens.mjs";
 import { NOW } from "./helpers/overview-snapshot.mjs";
@@ -93,6 +95,34 @@ test("the doctor's finding leads with the button that mends it, and one of anoth
   assert.doesNotMatch(await with_({ at: NOW - MIN, checks: [{ id: "secrets.vault", level: "fail", label: "A vault" }] }), /The doctor found it:/, "a finding that is no cause of this");
 });
 
+test("issue #1724: what works again names the work it refused, until that ran again or its reader has seen it; what goes on by itself is not named", () => {
+  const facts = { machine: "mini1", venue: "mini1|local", image: "mini1|job:5", automation: "a" };
+  const network = { cause: "network", group: "network" };
+  const stop = (run, at, over = {}) => ({ run, job: run, queue: "pi-jobs", task: `github:acme/web#${run.slice(1)}`, at, startedAt: at, reason: "egress-proxy-stopped", good: false, goes: true, fault: network, facts, work: "w", ...over });
+  const good = (run, at, over = {}) => stop(run, at, { reason: null, good: true, fault: null, ...over });
+  const of = (...ends) => repairedRows({ v: 1, faults: [], ends }).map((row) => [row.since, row.runs.map((run) => run.run), row.parts.host]);
+  assert.deepEqual(of(stop("r1", 10)), [], "nothing ran since");
+  assert.deepEqual(of(stop("r1", 10), good("r2", 20, { facts: { ...facts, machine: "mini2", venue: "mini2|local" } })), [], "a run elsewhere says nothing of this machine");
+  assert.deepEqual(of(stop("r1", 10), good("r2", 20, { startedAt: 5 })), [], "nor one that began before it");
+  assert.deepEqual(of(stop("r1", 10), stop("r3", 12), good("r2", 20), good("r4", 30)), [[20, ["r3", "r1"], "mini1"]], "since the first good run, the newest work first");
+  assert.deepEqual(of(stop("r1", 10), good("r2", 20), stop("r3", 25), good("r4", 30)), [[30, ["r3", "r1"], "mini1"]], "stopped again, since the last time");
+  assert.deepEqual(of(stop("r1", 10), good("r9", 20, { task: "github:acme/web#1" })), [], "its task had a later run");
+  assert.deepEqual(of(stop("r1", 10, { of: "f" }), good("r2", 20)), [], "a fault's own runs go on by themselves");
+  assert.deepEqual(of(stop("r1", 10, { of: "f", goes: false }), good("r2", 20)), [[20, ["r1"], "mini1"]], "but not one that goes on from another run");
+  const lines = (ends, { role = "operator", rows = [], seen, readOnly = false } = {}) => String(lineList(repairedLines({ role, readOnly, now: NOW, query: seen === undefined ? {} : { seen }, data: { snapshot: { faults: { rows: [], repaired: repairedRows({ v: 1, faults: [], ends }) }, waiting: { rows } } } })) ?? "");
+  const ends = [stop("r1", NOW - 9 * HOUR), good("r2", NOW - 2 * HOUR)];
+  const text = (html) => html.replace(/<svg[^]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  assert.match(text(lines(ends)), /^Mini1 works again Since [^.]+\. web#1 was refused meanwhile, and can run now\. Run it again$/i);
+  assert.match(lines(ends), /data-action="rerun"[^]*value="r1"/);
+  assert.match(text(lines([...ends.slice(0, 1), stop("r3", NOW - 8 * HOUR), ends[1]])), /2 jobs were refused meanwhile, and can run now\. web#3 It can run now\. Run it again web#1 It can run now\. Run it again$/, "of several, each on its own line");
+  assert.doesNotMatch(lines(ends).replace(/<a[ >][^]*?<\/a>/g, (a) => (/<a[ >]/.test(a.slice(2)) ? "NESTED" : "")), /NESTED/, "no link in a link");
+  assert.equal(lines(ends, { rows: [{ jobId: "r1" }] }), "", "in line again");
+  assert.deepEqual([lines(ends, { seen: NOW - HOUR }) === "", lines(ends, { seen: NOW - 3 * HOUR }) === ""], [true, false], "until it was seen");
+  assert.equal(lines([stop("r1", NOW - 40 * HOUR), good("r2", NOW - 25 * HOUR)]), "", "a day where nobody knows");
+  assert.doesNotMatch(lines(ends, { readOnly: true }), /data-action/);
+  assert.match(text(lines(ends, { role: "viewer" })), /^A machine works again Since [^.]+\. 1 job was refused meanwhile, and can run now\.$/);
+});
+
 test("its three buttons: no second try beside one that runs, and none once it is over", async () => {
   const of = async (key) => [...new Set(actions(await FAULT_DRAW[key]()))].filter((name) => /^(fault-|host-doctor)/.test(name)).sort();
   assert.deepEqual(await of("fault-night.operator"), ["fault-go-on", "fault-try", "host-doctor"]);
@@ -110,6 +140,9 @@ test("who ended it is said as it was: only a run that got through means that it 
   }
   const home = async (closedAt, why = "run") => /works again since/.test(words(await drawFault({ page: "overview", q: {}, snapshot: faultSnapshot({ faults: [faultOf({ closedAt, closedBy: { why } })], waiting: [] }) })));
   assert.deepEqual([await home(NOW - MIN), await home(NOW - FAULT_OVER_SHOWN_MS), await home(NOW - MIN, "person")], [true, false, false]);
+  // Issue #1724: where the page knows when its reader last looked, until they have seen it, however long ago that was, and no longer.
+  const seen = async (closedAt, at) => /works again since/.test(words(await drawFault({ page: "overview", q: { seen: at }, snapshot: faultSnapshot({ faults: [faultOf({ closedAt, closedBy: { why: "run" } })], waiting: [] }) })));
+  assert.deepEqual([await seen(NOW - 3 * FAULT_OVER_SHOWN_MS, NOW - 4 * FAULT_OVER_SHOWN_MS), await seen(NOW - 60 * MIN, NOW - 30 * MIN)], [true, false]);
 });
 
 test("Home and Needs you hold one item for one fault, blocking, whatever number of tasks it stops; faults that were not read are said, never left out", async () => {

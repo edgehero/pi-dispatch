@@ -817,7 +817,7 @@ export function starterText(r, view) {
   const own = ownStarter(r);
   if (own !== null) return own;
   if (answered !== null) return under(answered);
-  if (r.startedBy === "new-task") return under(operator && typeof r.newTask?.by === "string" ? `${r.newTask.by}, who made the task here` : "a person, who made the task here");
+  if (r.startedBy === "new-task") return under(operator && typeof r.newTask?.by === "string" ? `${r.newTask.by}, who started it here` : "a person, who started it here");
   if (r.startedBy === "roadmap-drive") return under("a drive of its project's roadmap");
   if (r.followUp || isFollowUpJobId(r.jobId)) return under(`pi-dispatch, which sent the work back${FOLLOW_UP_JOB_CAUSES.includes(r.followUp?.cause) ? ` for ${followUpProblemText({ cause: r.followUp.cause })}` : ""}${r.followUp && followUpTryText(r.followUp) !== null ? `, ${followUpTryText(r.followUp)}` : ""}${r.followUp?.fresh === true ? ", as a new run without the earlier conversation" : ""}`);
   if (names(r.parentJobId)) return under(html`another run${run(r.parentJobId)}`);

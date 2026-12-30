@@ -10174,6 +10174,17 @@ What became of a run's work is read from the forge in a few looks that a worker 
   REJECTED: showing the tasks one by one as they come, since half a list has needs that point at nothing; filling a form that has words in it, for which the page offers the draft and waits for a press;
   and the task lines drawn again by the server at each change, which would take the field a person is in: the server and the browser script draw the order with one function (`goalSaid`).
 - **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-PLAN-DRAFTS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
+- **Start it is the same ask with an issue that is there** (AMENDED 2026-12-29, #1724). The console keeps the ask and the worker reads the issue, queues the job and
+  puts the label on, in that order: the label first would start the automation from its event, without the preview's say-so on record, or start nothing where pi-dispatch's own events are dropped.
+  The queue is on the ask before the add, so a host that stops there leaves another one the job's id to look for. A host that finds no job cannot
+  know that none is on its way, so it says that it is not known. REJECTED: the giving up of a new task, which rests on the item's record naming
+  the run (`openedFor`): that note says the console opened the issue, and here it did not. The issue's text is read by the worker and never sent by the page, so what starts is the issue as it is.
+  The job takes the window its label takes, so a person who labels the issue at the same moment and this press are one run: on Azure DevOps too, whose project the window spells as the project's member does and the board in lower case.
+  Our own label's event is dropped by the receiver; one signed in as another account takes it for a person's, and joins the run while the window lasts. NOT COVERED: such an event more than ten minutes late starts a run, as any label then does.
+  What ran on the issue is asked of its work record at the preview and again at the worker, since a page may be older than that run: on Azure DevOps by
+  the name of each repository of the project it is in (`workNamesOf`), since a run is noted under the one it ran in and the board names the project alone. REJECTED: options for the one run, as New task has: the
+  button is one step, and New task is there for a run of one's own.
+- **Traces to**: `REQ-NEW-TASK`, `INT-NEW-TASK-ASKS`, `INT-WORK-RECORD`, `DES-FOLLOW-UPS`, `DES-ROADMAPS`, `DES-OPERATOR-CONSOLE`,
   `CONST-TRIGGER-AUTHOR-GATE`
 
 ## DES-FOLDER-TASK
@@ -20351,7 +20362,9 @@ unknown data, invalid files and additional Forgejo/Azure groups retain readable 
   Refused by name: expired data, a `/command` run (a command runs only from its reviewed trigger), an answer to a
   parked run (answer again from the inbox instead), a cron trigger gone from the file or served by another host.
   The forge job's 10-minute semantic window, and the local and cron minute windows, can still take the re-run as a
-  duplicate; only the enqueue can tell, and it says so by name with nothing queued.
+  duplicate; only the enqueue can tell, and it says so by name with nothing queued. AMENDED 2026-12-29 (#1724): a person's
+  re-run of the very run that holds the forge window, once that run ended, frees it first and is queued. The delete compares the
+  owner, so of two presses one makes a run and the other meets that run's window. An agent's re-run keeps the window whole.
 - **Bulk actions**: the preview lists every affected job, at most 100 (`BULK_MAX`), with each failed job's
   `attemptsMade` and `finishedOn`, and the ticket binds that exact list and each job's state; a set larger than 100
   shows the first 100 and says how many more matched. The confirm acts per job, re-checking each one, so a job
@@ -30362,6 +30375,8 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1743, a To do's step holds the thing itself) | **`DES-TASK-DRAFT` AMENDED**: the steps of an open To do are a draft on the same ways, why it reads so little, and why they go into the request itself. |
 | 2026-12-29 (#1708, Projects and a project's pages, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**: NEW bullet "Projects and a project's Overview". **`DES-SKILLS-PAGE` AMENDED**: what a skill does, in the words of its own description. |
 | 2026-12-29 (#1768, the width check in two halves) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that CI makes its runs in two parts on two runners, since one run took 42 of its 44 minutes. **UNCHANGED, checked**: every page, width, theme and sign-in it measures, both controls in every lane, its deadline and its four lanes. |
+| 2026-12-29 (#1724, run it again at once) | The bullet on re-runs AMENDED: a person's re-run of the run that holds the semantic window, once it ended, frees that window and is queued. Found in a live lab: System offered Run it again on work a fault had refused, and the window took every press as a duplicate for ten minutes. |
+| 2026-12-29 (#1724, Start it) | **`DES-NEW-TASK` AMENDED**, NEW bullet: Start it is a new task's ask with an issue that is there, why the worker reads it, why the label is last, and why a lost add is said to be not known. |
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
 | 2026-12-29 (#1756, signing in again before it ends) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "Signing in again before it ends": one table of how long a sign-in lasts, the browser step outside the lock, what is noted beside the tokens, a mark in place of an account's id, and when a start needs no confirm. |

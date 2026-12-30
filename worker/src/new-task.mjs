@@ -83,6 +83,23 @@ export const NEW_TASK_NOTHING_MADE = Object.freeze(["refused", "expired"]);
  *   label-failed        the job is queued, and the forge did not take the label (`status`)
  */
 export const NEW_TASK_WHY = Object.freeze(["no-host", "member-gone", "automation-changed", "automation-off", "no-credential", "forge-refused", "no-answer", "host-stopped", "not-finished", "label-failed"]);
+/**
+ * Issue #1724, Start it: an ask with the mode `item` names an issue that is there (`ref`) and starts its automation on it, as the label would. It opens
+ * nothing and holds no words. A release from before it reads no such mode, so its hosts leave the ask to one that does. Why one started nothing, beside the
+ * words above:
+ *   not-open    the forge says that the issue is closed, or that it is a pull request
+ *   ran         a run worked on it before, or it has a pull request: what goes on with it is on its page
+ *   label-held  a label on it keeps this automation away (`on.none`), as it would keep the label from starting it
+ *   other-first the labels on it start an automation above this one in the file, which is what they would start on the forge
+ *   busy        something works on it already, or waits for a person's answer about it
+ *   just-ended  a run that this automation started on it ended a moment ago, which holds its label back until `until`
+ *   unread      the forge, or what is being worked, did not answer
+ */
+export const ITEM_START_WHY = Object.freeze(["not-open", "ran", "label-held", "other-first", "busy", "just-ended", "unread"]);
+/** Whether something worked on an item before, by its work record: Start it is for one that nothing started, on the page, in its preview and at the worker alike. */
+export const workedOn = (record) => (record?.runs ?? []).length > 0 || Boolean(record?.pr);
+/** The delivery of the run Start it queues: a person's confirm on the console, as Run again has one (index.mjs `confirmedAtOf`). */
+export const itemStartDeliveryId = (id) => `console-${id}`;
 
 const ASK_ID_RE = /^[a-f0-9]{16}$/;
 const DIGEST_RE = /^[a-f0-9]{64}$/;
@@ -116,7 +133,7 @@ export function taskWordsOf({ title, body, doneWhen, member }) {
 }
 
 /** What makes two asks the same task: the repository and the words, whoever asks and whatever starts it. */
-export const taskDigest = ({ member, title, body }) => sha256(JSON.stringify([String(member).toLowerCase(), title, body ?? ""]));
+export const taskDigest = ({ mode, ref, member, title, body }) => sha256(JSON.stringify(mode === "item" ? ["item", String(ref).toLowerCase()] : [String(member).toLowerCase(), title, body ?? ""]));
 
 // ---- the automations -----------------------------------------------------------------------------------------------------
 
@@ -162,6 +179,20 @@ function notStarted(entry, index, rules, off) {
 	if (labels.some((l) => /^pi\s*[:_-]\s*after/i.test(l.trim()))) return "dated";
 	const first = rules.find((r) => matchesLabels(r.entry.on, new Set(labels)));
 	return first?.index === index ? null : "shadowed";
+}
+
+/** The forges whose label event is judged on every label the item then has. GitLab's and Azure DevOps' is judged on the ones it adds (the receiver's filters). */
+const WHOLE_SET_FORGES = Object.freeze(["github", "forgejo"]);
+/**
+ * What putting `added` on an item that carries `carried` starts instead of the automation at `index` (issue #1724, Start it), as the receiver would judge that event: `label-held`, `other-first`
+ * (`ITEM_START_WHY`), or null where it starts that one. `triggers` the parsed file's entries, whole: a rule for another repository of the forge stands in the way as it does there.
+ */
+export function labelsHold(triggers, { kind, index, carried, added }) {
+	const names = new Set([...(WHOLE_SET_FORGES.includes(kind) ? labelsOf(carried) : []), ...added]);
+	const rules = (Array.isArray(triggers) ? triggers : []).map((entry, i) => ({ entry, i })).filter(({ entry }) => entry?.on?.type === "label" && entry.run?.kind === kind && !isOff(entry)).map(({ entry, i }) => ({ on: asWritten(entry).on, i }));
+	const own = rules.find((r) => r.i === index);
+	if (own === undefined || !matchesLabels(own.on, names)) return "label-held";
+	return rules.find((r) => matchesLabels(r.on, names)).i === index ? null : "other-first";
 }
 
 /**
@@ -289,13 +320,15 @@ export function askOf(text) {
 	}
 	if (!isObject(a) || a.v !== 1 || !ASK_ID_RE.test(a.id ?? "") || !NEW_TASK_STATES.includes(a.state) || timeOf(a.at) === null) return null;
 	if (!isProjectId(a.project) || memberRepo(a.member) === null || !TOKEN_NAME_RE.test(a.by ?? "") || !DIGEST_RE.test(a.same ?? "")) return null;
-	if (a.mode !== "start" && a.mode !== "open") return null;
-	const automation = a.mode === "start" ? automationAsked(a.automation) : null;
+	if (a.mode !== "start" && a.mode !== "open" && a.mode !== "item") return null;
+	const onItem = a.mode === "item";
+	if (onItem && !REF_RE.test(a.ref ?? "")) return null;
+	const automation = a.mode === "start" || onItem ? automationAsked(a.automation) : null;
 	const options = a.mode === "start" ? optionsOf(a.options ?? {}) : {};
-	if ((a.mode === "start" && automation === null) || options === null) return null;
+	if (((a.mode === "start" || onItem) && automation === null) || options === null) return null;
 	const settled = NEW_TASK_SETTLED.includes(a.state);
 	let words = {};
-	if (!settled) {
+	if (!settled && !onItem) {
 		const got = makeFieldsOf({ title: a.title, body: a.body, member: a.member }, { stored: true });
 		if (got.refusal) return null;
 		words = got;
@@ -326,7 +359,8 @@ export function askOf(text) {
 		...(a.theirs === true && { theirs: true }),
 		// Issue #1581: its job goes before the ones that wait. Only the worker asks for that, for the task that fixes main.
 		...(a.first === true && { first: true }),
-		...(NEW_TASK_WHY.includes(a.why) && { why: a.why }),
+		...((NEW_TASK_WHY.includes(a.why) || (onItem && ITEM_START_WHY.includes(a.why))) && { why: a.why }),
+		...(onItem && Number.isSafeInteger(a.until) && { until: a.until }),
 		...(Number.isSafeInteger(a.status) && { status: a.status }),
 	};
 }
@@ -389,6 +423,7 @@ export const valkeyClock = (redis) => async () => {
  *   `now()`        the one clock every age is judged by
  *   `rows()`       every ask as `{ id, raw, ask }`, oldest first, `ask` null for one this release does not read
  *   `read(id)`     one ask as it stands now, or null
+ *   `startOf(ref)` the newest ask to start an issue that is there
  *   `add(fields)`  `{ outcome: "added", ask }`, `{ outcome: "same", id }` for words already asked for, or `{ outcome: "full" }`
  *   `swap(row, next)`  whether `next` (null to drop it) took the place of the row as it was read
  */
@@ -398,7 +433,8 @@ export function makeNewTasks({ redis, now = valkeyClock(redis), newId = () => ra
 		return Object.entries(hash).map(([id, raw]) => ({ id, raw, ask: askOf(raw) })).sort((a, b) => Date.parse(a.ask?.at ?? "") - Date.parse(b.ask?.at ?? ""));
 	}
 	async function swap({ id, raw, ask }, next) {
-		const free = next !== null && NEW_TASK_NOTHING_MADE.includes(next.state) ? "1" : "0";
+		// An issue may be started again once its ask has ended, whatever it ended in: what works on it says whether it may (issue #1724).
+		const free = next !== null && (NEW_TASK_NOTHING_MADE.includes(next.state) || (next.mode === "item" && NEW_TASK_SETTLED.includes(next.state))) ? "1" : "0";
 		return Number(await redis.eval(SWAP_SCRIPT, 2, key, newTaskSameKey(ask.same, key), id, raw, next === null ? "" : JSON.stringify(next), String(NEW_TASK_KEEP_MS), free)) === 1;
 	}
 	/**
@@ -438,6 +474,11 @@ export function makeNewTasks({ redis, now = valkeyClock(redis), newId = () => ra
 		/** The id of the ask that the same words on the same repository are, or null. */
 		async sameAs(fields) {
 			return (await redis.get(newTaskSameKey(taskDigest(fields), key))) ?? null;
+		},
+		/** The newest ask to start `ref`, as it stands now, or null (issue #1724). */
+		async startOf(ref) {
+			const row = (await rows()).findLast((r) => r.ask?.mode === "item" && r.ask.ref === ref);
+			return row === undefined ? null : this.read(row.id);
 		},
 		async add(fields) {
 			await tidy();

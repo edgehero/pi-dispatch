@@ -121,6 +121,25 @@ const goals = () => {
   };
 };
 
+// Issue #1723: goals a person made, one that helps another; one is completed and one proven, and a task says which goal it is for.
+const made = () => {
+  const g = goals();
+  const goal = (n, name, day, more = {}) => ({ v: 1, id: `g${String(n).padStart(12, "0")}`, name, ...(day && { day }), helps: [], projects: [], parts: [], made: { at: NOW - 40 * DAY, by: "sam", role: "person" }, ...more });
+  const kept = (state, since, steps) => ({ v: 2, at: NOW - 3_600_000, state, since, steps, slack: 0, began: true, day: null, spans: [["work", NOW - 40 * DAY], [state, since]], parts: {}, holds: [], path: {}, own: {}, lates: false });
+  const by = { by: "sam", role: "person", at: NOW - 20 * DAY };
+  const [launch, exports, safe, signin] = ["Billing launch", "Exports are stable", "The API is safe to build on", "Customers can sign in"].map((name, i) => goal(i + 1, name, ["2026-11-01", "2026-10-24", null, null][i], [{}, { helps: [`g${"1".padStart(12, "0")}`] }, { parts: [{ project: "api", part: "safe" }] }, { parts: [{ project: "web", part: "sign-in" }] }][i]));
+  const steps = (completed, proven) => ({ completed: { at: completed, on: "api/safe" }, from: completed, tested: completed + DAY, proven: proven === null ? null : { at: proven } });
+  // Without docs: this page is about goals in every state, and `goals()` is the one with every project.
+  return {
+    ...g, projects: PROJECTS.filter((p) => p.id !== "docs"), roadmaps: { ...g.roadmaps, rows: g.roadmaps.rows.filter((r) => r.project !== "docs") },
+    sample: {
+      goals: [launch, exports, safe, signin], set: { [API(131)]: { goal: exports.id, ...by }, [API(140)]: { goal: exports.id, ...by }, [BILL(270)]: { goal: launch.id, ...by }, [API(165)]: { goal: null, ...by } },
+      parts: { "api/safe": { state: "works", since: NOW - 2 * DAY, works: NOW - 2 * DAY, passed: NOW - DAY }, "web/sign-in": { state: "proven", since: NOW - 3 * DAY, works: NOW - 10 * DAY, passed: NOW - 3 * DAY } },
+      kept: { [safe.id]: kept("completed", NOW - 2 * DAY, steps(NOW - 2 * DAY, null)), [signin.id]: kept("proven", NOW - 3 * DAY, steps(NOW - 10 * DAY, NOW - 3 * DAY)) },
+    },
+  };
+};
+
 // Many: twelve projects of fifteen items each, more than the drawing takes in a band and in all.
 const many = () => {
   const ids = Array.from({ length: 12 }, (_, i) => `team-${String.fromCharCode(97 + i)}`);
@@ -132,16 +151,19 @@ const many = () => {
   return { projects, roadmaps: { rows, more: 0 } };
 };
 
-async function draw({ role = "operator", readOnly = false, query = "", roadmaps = ROADMAPS(), projects = PROJECTS, lists = LISTS(), snapshot = null, kept = null }) {
+async function draw({ role = "operator", readOnly = false, query = "", roadmaps = ROADMAPS(), projects = PROJECTS, lists = LISTS(), snapshot = null, kept = null, sample = {} }) {
   const parsed = parsePageQuery("projects-timeline", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names, and the titles of the items, are read for an operator's load alone, as the loader does.
   const own = role === "operator" ? { residentItems: RESIDENT_ITEMS, roadmapTitles: { titles: TIMELINE_TITLES }, requestTexts: { texts: REQUEST_TEXTS } } : {};
   const snap = snapshot === null ? { ...SNAPSHOT(), projects: { projects } } : snapshot;
-  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, goals: goalsData({ projects: snap.projects?.projects ?? projects, roadmaps, now: NOW }, role === "operator"), centralLists: lists, ...(kept && { parkedCount: kept }), ...own }, readOnly, theme: null, maxStreams: 4 });
+  const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, goals: goalsData({ projects: snap.projects?.projects ?? projects, roadmaps, now: NOW, ...sample }, role === "operator"), centralLists: lists, ...(kept && { parkedCount: kept }), ...own }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
+
+/** The page of `made()` and the like, for a test that moves one thing of it. */
+export { draw as timelineDraw, made as timelineMade };
 
 export const TIMELINE_DRAW = Object.freeze({
   // Every project on one timeline: what each item is doing, what holds what across projects, the Launch list and what closed.
@@ -151,6 +173,9 @@ export const TIMELINE_DRAW = Object.freeze({
   // checkout, whose slack is not known while three of its items have no forecast.
   "projects-timeline-goals.operator": () => draw(goals()),
   "projects-timeline-goals.viewer": () => draw({ ...goals(), role: "viewer" }),
+  // Issue #1723: what is completed and what is proven, each a check on the day it was completed, and each task's goal behind its bar.
+  "projects-timeline-ended.operator": () => draw(made()),
+  "projects-timeline-ended.viewer": () => draw({ ...made(), role: "viewer" }),
   // One goal alone, as the card draws it: the path to it, and the item a person is waited on for on that path.
   "projects-timeline-goal.operator": () => draw({ ...goals(), query: "project=billing" }),
   // api#131's request is with its council, on the path to the billing launch and holding up three items; and the councils not read,

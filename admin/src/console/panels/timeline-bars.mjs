@@ -38,9 +38,13 @@ const pct = (v) => `${ui.svgNum(v, 0, 100, 2)}%`;
 /**
  * The chart of `groups` over the weeks `win` (`{ from, to }`, epoch ms) at `now`. A group is `{ head, rows, goals }`, `head` drawn over its
  * rows; a row `{ title, href, kind, goal, start, end, words, say }`, `say` what a screen reader hears of its bar; a goal
- * `{ title, href, at, words }`, `at` its days in epoch ms.
+ * `{ title, href, at, words, done }`, `at` its days in epoch ms, `done` one that is completed or proven: a check at the day of it.
+ *
+ * WHOSE GOAL (issue #1723). A row's `says` stands behind its bar in the place of its words while a person points at it, and `point(row)` gives
+ * the classes by which the rest steps back (`HOVER_CSS`, goals-css.mjs); a chart without either has neither. What finds no room at either side
+ * stands over the bar, which then steps back too. No script, and nothing of it on a phone or without a mouse: the task's page names its goal.
  */
-export function barsHtml({ groups, win, now, day }) {
+export function barsHtml({ groups, win, now, day, point = null }) {
   const x = (ms) => Math.min(100, Math.max(0, ((ms - win.from) / (win.to - win.from)) * 100));
   const weeks = Math.round((win.to - win.from) / (7 * DAY_MS));
   const step = Math.max(1, Math.ceil(weeks / WEEKS_NAMED));
@@ -54,6 +58,8 @@ export function barsHtml({ groups, win, now, day }) {
     const wide = sideFor(words, a, b, WIDE_PX);
     return wide === null ? { drawn: null, under: html`<small>${words}</small>` } : { drawn: text(wide, a, b, words, `${cls} tl9-wide`, gap), under: html`<small class="tl9-phone">${words}</small>` };
   };
+  const stays = (r) => (point === null ? null : html` class="${point(r).stays}"`);
+  const over = (r) => (point === null || point(r).over === null ? null : html` class="${point(r).over}"`);
   const row = (r) => {
     const [a, b] = [x(r.start), Math.max(x(r.start) + 0.6, x(r.end))];
     const worked = (r.kind === "you" || r.kind === "work") && a < today;
@@ -61,18 +67,21 @@ export function barsHtml({ groups, win, now, day }) {
     const from = worked ? Math.min(today, b) : a;
     const solid = worked ? html`<rect class="${`tl9-b tl9-b--${r.kind}${edge}`}" x="${pct(a)}" y="5" width="${pct(from - a)}" height="16" rx="5"/>` : null;
     const rest = b - from > 0.05 ? html`<rect class="${`tl9-b tl9-b--to${r.kind === "guess" ? "" : ` tl9-b--${r.kind}t`}${edge}`}" x="${pct(from)}" y="5" width="${pct(b - from)}" height="16" rx="5"/>` : null;
-    const { drawn, under } = placed(r.words, a, b, r.kind === "you" ? "tl9-t tl9-t--you" : "tl9-t");
-    return html`<li><a href="${r.href}"><span>${r.title}${under}</span><svg height="26" width="100%" role="img" aria-label="${r.say}">${solid}${rest}${drawn}</svg></a></li>`;
+    const { drawn, under } = placed(r.words, a, b, `tl9-t tl9-w${r.kind === "you" ? " tl9-t--you" : ""}`);
+    const side = typeof r.says === "string" ? sideFor(r.says, a, b, WIDE_PX) : null;
+    const says = typeof r.says !== "string" ? null : side === null ? html`<text class="tl9-t tl9-f tl9-f--over" x="0" y="17">${r.says}</text>` : text(side, a, b, r.says, "tl9-t tl9-f", GAP_PX);
+    return html`<li${stays(r)}><a${over(r)} href="${r.href}"><span>${r.title}${under}</span><svg height="26" width="100%" role="img" aria-label="${r.say}">${solid}${rest}${drawn}${says}</svg></a></li>`;
   };
   const goal = (g) => {
     const days = g.at.map(x);
     const { drawn, under } = placed(g.words, days[0], days.at(-1), "tl9-t", GOAL_GAP_PX);
-    return html`<li class="tl9-goal"><a href="${g.href}"><span>${g.title}${under}</span><svg height="26" width="100%" role="img" aria-label="${`${g.title}: ${g.words}`}">${days.map((d) => html`<svg x="${pct(d)}" overflow="visible"><path d="M0 5l8 8-8 8-8-8z"/></svg>`)}${drawn}</svg></a></li>`;
+    const mark = g.done ? html`<circle class="tl9-ok" cy="13" r="8"/><path class="tl9-okp" d="M-3.6 13.2l2.4 2.5 4.8-5.2"/>` : html`<path d="M0 5l8 8-8 8-8-8z"/>`;
+    return html`<li class="${`tl9-goal${point === null ? "" : ` ${point(g).stays}`}`}"><a${over(g)} href="${g.href}"><span>${g.title}${under}</span><svg height="26" width="100%" role="img" aria-label="${`${g.title}: ${g.words}`}">${days.map((d) => html`<svg x="${pct(d)}" overflow="visible">${mark}</svg>`)}${drawn}</svg></a></li>`;
   };
   const lines = Array.from({ length: weeks }, (_, i) => html`<line x1="${pct(at(i))}" x2="${pct(at(i))}" y1="0" y2="100%"/>`);
   const names = Array.from({ length: Math.ceil(weeks / step) }, (_, i) => html`<text x="${pct(at(i * step))}" y="13">${day(win.from + i * step * 7 * DAY_MS)}</text>`);
   const now_ = now >= win.from && now < win.to ? html`<line class="tl9-now" x1="${pct(today)}" x2="${pct(today)}" y1="0" y2="100%"/>` : null;
-  return html`<div class="tl9"><svg class="tl9-x" height="18" aria-hidden="true">${names}</svg><div class="tl9-in"><svg class="tl9-grid" aria-hidden="true">${lines}${now_}</svg>${groups.map((g) => html`<section class="tl9-p">${g.head}<ul>${(g.goals ?? []).map(goal)}${(g.rows ?? []).map(row)}</ul></section>`)}</div></div>`;
+  return html`<div class="${point === null ? "tl9" : "tl9 gof"}"><svg class="tl9-x" height="18" aria-hidden="true">${names}</svg><div class="tl9-in"><svg class="tl9-grid" aria-hidden="true">${lines}${now_}</svg>${groups.map((g) => html`<section class="tl9-p">${g.head}<ul>${(g.goals ?? []).map(goal)}${(g.rows ?? []).map(row)}</ul></section>`)}</div></div>`;
 }
 
 /** The key under the chart: the kinds of bar it draws, `you` in the reader's words. */

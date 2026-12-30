@@ -23,6 +23,8 @@ const expected = {
   "spend-breakdown-credit.viewer": ["Runs on its credit", "claude-own"],
   "spend-populated.operator": ["Paid today $11.04", "of $25.00, $4.00 of it held", "≥$43.26", "$22.68 at list price, not paid", "is written on build3 every minute", "If Valkey lost its history"],
   "spend-populated.viewer": ["≥5 $1.30 each, 1 of 5 with no known cost", "Whether 1 more was merged is not known, so it is not counted."],
+  "spend-more.operator": ["$12.10 more than the 7 days before. Fix billing issues made $9.40 of it."],
+  "spend-less.viewer": ["$6.90 less than the 7 days before."],
   "spend-read-only.operator": ["Every limit"],
   "spend-project.viewer": ["This project has no daily limit of its own"],
   "spend-not-followed-here.operator": ["This console's own machine does not follow its runs. What some runs since", "delivered was not followed, so more may have been merged."],

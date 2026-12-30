@@ -1,9 +1,9 @@
 One automation, calm: does it do its job, which models do it, its steps, its latest tasks and its limits.
 
-**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>`, its tab Tasks included. It took the place of the card of #1359. Where the console differs: Just made, After its first run and After a change wait for #1724, and Pause until for #1693; machines that load another triggers file, and one that is off or cannot start anything, are said on top.
+**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>`, its tab Tasks included. It took the place of the card of #1359. Where the console differs: Just made and After its first run stand where Last 30 days stands (#1724), and Pause until waits for #1693; machines that load another triggers file, and one that is off or cannot start anything, are said on top.
 
 **How a person uses it.**
-- **Its first days, and a change (#1724)**: a new automation opens with Start it on an issue, Check an event and the most a first run may cost, and then says what that run came to. After a change of its models, limits or instructions the runs before stand beside the runs since, with Put it back. Under 10 runs it draws no conclusion.
+- **Its first days, and a change (#1724)**: a new automation opens with Start it on an issue, Check an event and the most a first run may cost, and then says what that run came to. After a change of its models, limits or instructions the runs before stand beside the runs since, with Put it back, in the place of Last 30 days. Under 10 runs it draws no conclusion.
 - **Its sentence** stands under its name: what starts it and what pi then does. The switch and Edit stand beside it.
 - **Needs you**: the first request of its tasks, to answer here with what it is about and why pi suggests an answer.
 - **Last 30 days**: merged, first time right, the cost of each, and a bar for each week.

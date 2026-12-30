@@ -11,7 +11,7 @@
  * preview and an Undo (goals-actions.mjs).
  */
 import { hrefOf } from "../addresses.mjs";
-import { DAY_MS, STORY_SHOWN, countedWords, dayLine, goalEnds, goalMark, goalRow, goalTrack, isDone, isLate, nameOf, slackSvg, stateOf, storyList } from "../goals-draw.mjs";
+import { DAY_MS, STORY_SHOWN, countedWords, dayLine, goalEnds, goalLeft, goalMark, goalRow, goalTrack, isDone, isLate, nameOf, slackSvg, stateOf, storyList } from "../goals-draw.mjs";
 import { dayWords, missingWords } from "../goal-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -27,6 +27,7 @@ import { dayText } from "../when.mjs";
 
 export const GOAL_WORDS = Object.freeze({
   gone: "There is no such goal", goneSay: "It was taken out again, or its address is wrong.",
+  just: "Just made", bare: "It has no tasks", bareSay: "It has no tasks yet, so nothing says when it is completed.", bareParts: "It has no tasks yet.", plan: "Plan its tasks", give: "Give it a task", road: "Open the roadmap",
   ask: "It waits for you", askReader: "It waits for a person", helps: "It helps", needs: "What it still needs", needsNone: "Nothing is open for it.", subgoals: "Its subgoals",
   story: "What happened", storyNone: "Nothing yet. A worker looks every 10 minutes and writes down what changed.", storyUnread: "What happened to it could not be read just now.",
   slack: "Days of slack", works: "Its parts", rest: ui.REST_TITLE, change: "Change it", close: "Close",
@@ -99,12 +100,8 @@ export function goalStrip(view) {
   if (g.ended !== undefined) return lead;
   const { today } = view.data.goals;
   const subs = subsOf(view, g);
-  const open = subs.filter((x) => !isDone(x)).length;
-  const needs = (view.data.goalDetail?.needs ?? g.path).map((t) => t.ref);
-  const tasks = new Set([...needs, ...g.later]).size;
   const back = wentBack(view, g);
-  const broke = g.parts.some((p) => p.state === "broke");
-  const left = subs.length > 0 ? `${plural(open, "subgoal")} to go` : tasks > 0 ? `${plural(tasks, "task")} to go` : broke ? "a part of it broke" : g.asks ? "all of its tasks are done" : g.parts.length > 0 && g.done > 0 ? `${g.parts.length === 1 ? "its part does" : "its parts do"} not work yet` : g.done > 0 ? (g.done === 1 ? "its one task is done" : "all of its tasks are done") : "no tasks yet";
+  const left = goalLeft(g, subs, view.data.goalDetail?.needs?.map((t) => t.ref));
   return html`${lead}${goalTrack(g, today, { left, again: back !== null })}`;
 }
 
@@ -253,9 +250,32 @@ export function goalHelps(view) {
 
 const LANES = Object.freeze([["now", "Now"], ["next", "Next"], ["later", "Later"], [null, "Not on the roadmap"]]);
 /** Its open tasks over the days until its own, by lane; the ones that are only waited for say so. */
+/** Where Plan its tasks leads: New task, as several tasks, for this goal, in its project (issue #1724). */
+const planHref = (g) => hrefOf("task-new", { goal: "1", of: g.id, ...(g.projects.length > 0 && { project: g.projects[0] }) });
+/** Whether a project keeps a roadmap, as projects.json has it. */
+const keepsRoadmap = (view) => (id) => (Array.isArray(view.data.snapshot?.projects?.projects) ? view.data.snapshot.projects.projects : []).some((p) => p?.id === id && p.roadmap && p.roadmap.mode !== "off");
+/** Whether nothing is to be done for it yet: a goal that was just made, or that nobody gave a task. */
+const isBare = (g) => g.ended === undefined && !isDone(g) && g.subgoals.length === 0 && g.path.length + g.later.length + g.tasks.length + g.done === 0;
+/** `p-wgp-just`: how a new goal opens, to whom may give it tasks: plan them, give it one that is there, or take the goal back. */
+export function goalJust(view) {
+  const g = goalOf(view);
+  if (g === null || !isBare(g) || !changesOffered(view)) return null;
+  const made = Number.isSafeInteger(g.made?.at) && view.data.now - g.made.at < DAY_MS;
+  // One that comes from a file is taken out there, and one that something was said of has its story: neither goes by one press.
+  const undo = made && g.from === "store" && g.said === undefined && !goalsOf(view).some((x) => x.helps.includes(g.id)) ? ui.actForm({ action: "goal-unmake", hidden: [["goal", g.id]], label: "Undo", kind: ["ghost"], icon: "rerun" }) : null;
+  // Where a project of it was not read, or keeps no roadmap, "no tasks" would be a guess: it says why, and with no roadmap at all that comes first.
+  const on = keepsRoadmap(view);
+  const unknown = missingWords({ got: { missing: [], projects: g.without } }, String, on);
+  const none = g.projects.length > 0 && g.projects.every((id) => !on(id) && g.without.some((p) => p.id === id && p.why === "none"));
+  const ways = none ? ui.btn({ href: hrefOf("project-roadmap", { id: g.projects[0] }), kind: ["primary"], icon: "layers", label: W.road })
+    : html`${ui.btn({ href: planHref(g), kind: ["primary"], icon: "layers", label: W.plan })}${ui.btn({ href: formHref(view, "task"), icon: "issue", label: W.give })}`;
+  return card({ title: made ? W.just : unknown.length > 0 ? W.needs : W.bare, body: html`<p class="ask1__t">${unknown.length > 0 ? unknown.join(" ") : g.parts.length === 0 ? W.bareSay : W.bareParts}</p><div class="tk__acts">${ways}${undo}</div>` });
+}
+
 export function goalNeeds(view) {
   const g = goalOf(view);
-  if (g === null) return null;
+  // One without a task has the ways to its first in this place.
+  if (g === null || goalJust(view) !== null) return null;
   const got = view.data.goalDetail ?? null;
   const operator = operatorOf(view);
   const { today } = view.data.goals;
@@ -281,7 +301,7 @@ export function goalNeeds(view) {
   const bar = (t) => { if (t.end === null) return null; const start = Math.max(from, Math.min(t.start ?? today, t.end - 1)), end = Math.max(t.end, start + 1); return html`<rect class="way-b way-b--${t.state}" x="${x(start)}%" y="16" width="${ui.svgNum(Math.max((Math.min(end, to) - start) / (to - from) * 100, 1.5), 0, 100, 2)}%" height="12" rx="6"/>`; };
   const lanes = LANES.map(([lane, words]) => [words, rows.filter((t) => t.lane === lane)]).filter(([, list]) => list.length > 0);
   const way = rows.length === 0 ? null : html`<ul class="way">${lanes.map(([words, list]) => html`<li class="way-l"><b>${words}</b><svg height="22" aria-hidden="true">${grid}</svg></li>${list.map((t) => html`<li><a href="${hrefOf("task", { item: t.ref })}">${mark(t.state)}<span><b>${titles[t.ref] ?? short(t.ref)}</b><small>${why(t)}</small></span></a><svg height="44" aria-hidden="true">${grid}${bar(t)}</svg></li>`)}`)}<li aria-hidden="true"><span></span><svg height="20"><text class="way-t" x="${x(today)}%" y="14" text-anchor="middle">today</text>${ticks.filter((d) => goalDay === null || Math.abs(d - goalDay) > step / 2).map((d) => html`<text class="way-w" x="${x(d)}%" y="14" text-anchor="middle">${dayText(d * DAY_MS, view.data.now)}</text>`)}${goalDay === null || goalDay < from ? null : html`<text class="way-t" x="${x(goalDay)}%" y="14" text-anchor="middle">${dayWords(g.day, today)}</text>`}</svg></li></ul>`;
-  const why2 = isLate(g) || !["unknown", "idle", "dates"].includes(g.slack.word) ? [] : missingWords({ got: { missing: g.missing, projects: g.without } }, (ref) => titles[ref] ?? short(ref));
+  const why2 = isLate(g) || !["unknown", "idle", "dates"].includes(g.slack.word) ? [] : missingWords({ got: { missing: g.missing, projects: g.without } }, (ref) => titles[ref] ?? short(ref), keepsRoadmap(view));
   const project = rows[0]?.project ?? g.projects[0];
   return card({ title: W.needs, sub: subs.length > 0 ? plural(subs.length, "subgoal") : plural(rows.length, "task"), end: project === undefined ? null : link(hrefOf("project-roadmap", { id: project }), "Roadmap"), body: html`${subList}${way ?? (subs.length > 0 ? null : line(W.needsNone))}${why2.map(line)}${got.done.length === 0 ? null : line(`${plural(got.done.length, "task")} ${got.done.length === 1 ? "is" : "are"} done.`)}` });
 }
@@ -336,7 +356,7 @@ export function goalRest(view) {
   const when = leaf ? g.parts.length > 0 ? `its tasks are done and ${g.parts.length === 1 ? "its part works" : `its ${g.parts.length} parts work`}, or ${says}` : says : `its ${plural(g.subgoals.length, "subgoal")} ${g.subgoals.length === 1 ? "is" : "are"}`;
   const micros = view.data.goalDetail?.micros;
   const row = (icon, title, text, href = null) => ({ icon, title, small: text, href });
-  return card({ title: W.rest, body: ui.ways([row("done", "Completed when", when), row("tag", "What belongs to it", own.length === 0 ? "only the tasks somebody gave it" : `${own.slice(0, 3).join(", ")}${own.length > 3 ? ` and ${count(own.length - 3)} more` : ""}`, act && live ? formHref(view, "belongs") : null), row("spend", "What it cost", micros === undefined ? "not known" : `${usd2(micros)}, each task once`), g.made === null ? row("info", "Made", "from projects.json") : null, ...(!act ? [] : live ? [row("chain", "Help another goal", g.helps.length === 0 ? "it helps none now" : `it helps ${count(g.helps.length)} now`, formHref(view, "help")), row("issue", "Give it a task", done ? "it stays completed" : "or say it is for none", formHref(view, "task")), done ? row("plus", "Add a subgoal", "it opens again", `${hrefOf("goals", { form: "new", helps: g.id })}#p-wgl-new`) : null, leaf && (!done || g.said !== undefined) ? row("flag", g.said === undefined ? "Say it is completed" : "Take back that it is completed", null, formHref(view, "reached")) : null, row("cancel", "End it", null, formHref(view, "end"))] : [row("rerun", "Go on with it", null, formHref(view, "end"))])]) });
+  return card({ title: W.rest, body: ui.ways([row("done", "Completed when", when), row("tag", "What belongs to it", own.length === 0 ? "only the tasks somebody gave it" : `${own.slice(0, 3).join(", ")}${own.length > 3 ? ` and ${count(own.length - 3)} more` : ""}`, act && live ? formHref(view, "belongs") : null), row("spend", "What it cost", micros === undefined ? "not known" : `${usd2(micros)}, each task once`), g.made === null ? row("info", "Made", "from projects.json") : null, ...(!act ? [] : live ? [row("chain", "Help another goal", g.helps.length === 0 ? "it helps none now" : `it helps ${count(g.helps.length)} now`, formHref(view, "help")), leaf && !done ? row("layers", W.plan, "several at once", planHref(g)) : null, row("issue", W.give, done ? "it stays completed" : "one that you have", formHref(view, "task")), done ? row("plus", "Add a subgoal", "it opens again", `${hrefOf("goals", { form: "new", helps: g.id })}#p-wgl-new`) : null, leaf && (!done || g.said !== undefined) ? row("flag", g.said === undefined ? "Say it is completed" : "Take back that it is completed", null, formHref(view, "reached")) : null, row("cancel", "End it", null, formHref(view, "end"))] : [row("rerun", "Go on with it", null, formHref(view, "end"))])]) });
 }
 
 /** The one form that is open, under The rest of it. */
@@ -364,7 +384,7 @@ export function goalFormPanel(view) {
     const free = view.data.goals.free.slice(0, 50);
     const mine = g.tasks.slice(0, 50);
     const words = (ref) => (titles[ref] === undefined ? ref : `${titles[ref]} (${short(ref)})`);
-    return at("Give it a task", html`${free.length === 0 ? line("Every open task that is read has a goal, or needs none.") : ui.actForm({ action: "goal-task", hidden: [["goal", g.id]], fields: pick("wgp-task", "ref", free.map((t) => ({ value: t.ref, label: words(t.ref) })), "A task without a goal"), label: "Preview it" })}${ui.actForm({ action: "goal-task", hidden: [["goal", g.id]], fields: ui.field({ label: "Or any open task", id: "wgp-ref", hint: "As the roadmap spells it, such as github:acme/web#12. It leaves the goal it was for.", control: ui.input({ id: "wgp-ref", name: "ref", required: true, describedBy: "wgp-ref-hint" }) }), label: "Preview it" })}${mine.length === 0 ? null : html`<h3 class="wf-h4">Its own tasks</h3>${mine.map((t) => html`<div class="tk__acts"><span>${words(t.ref)}</span>${ui.actForm({ action: "goal-task", hidden: [["ref", t.ref], ["goal", "none"]], kind: ["sm", "ghost"], label: "For no goal" })}</div>`)}`}`);
+    return at(W.give, html`${free.length === 0 ? line("Every open task that is read has a goal, or needs none.") : ui.actForm({ action: "goal-task", hidden: [["goal", g.id]], fields: pick("wgp-task", "ref", free.map((t) => ({ value: t.ref, label: words(t.ref) })), "A task without a goal"), label: "Preview it" })}${ui.actForm({ action: "goal-task", hidden: [["goal", g.id]], fields: ui.field({ label: "Or any open task", id: "wgp-ref", hint: "As the roadmap spells it, such as github:acme/web#12. It leaves the goal it was for.", control: ui.input({ id: "wgp-ref", name: "ref", required: true, describedBy: "wgp-ref-hint" }) }), label: "Preview it" })}${mine.length === 0 ? null : html`<h3 class="wf-h4">Its own tasks</h3>${mine.map((t) => html`<div class="tk__acts"><span>${words(t.ref)}</span>${ui.actForm({ action: "goal-task", hidden: [["ref", t.ref], ["goal", "none"]], kind: ["sm", "ghost"], label: "For no goal" })}</div>`)}`}`);
   }
   if (form === "reached" && g.subgoals.length === 0) return at(g.said === undefined ? "Say it is completed" : "Take back that it is completed", html`${line(g.said === undefined ? "It stays completed until a part of it breaks, or you take it back. Your word alone does not make it proven." : "Its tasks and parts alone say then whether it is completed.")}${ui.actForm({ action: "goal-reached", hidden: [["goal", g.id], ["on", g.said === undefined, "json"]], label: "Preview it" })}`);
   return null;
@@ -376,9 +396,9 @@ export function goalMissing(view) {
   return card({ title: goalsOf(view) === null ? "Goal" : W.gone, body: html`${line(goalsOf(view) === null ? GOALS_WORDS.unread : W.goneSay)}<p>${link(hrefOf("goals"), "All goals")}</p>` });
 }
 export const GOAL_PANELS = Object.freeze([
-  ["p-goal-track", goalStrip], ["p-wgd-broke", beside(goalBroke)], ["p-wgd-asks", beside(goalAsks)], ["p-wgp-ask", beside(goalAsk)], ["p-wgp-helps", beside(goalHelps)], ["p-wgp-needs", onWay(goalNeeds)], ["p-wgp-story", onWay(goalStory)], ["p-wgp-works", onWay(goalParts)], ["p-wgp-rest", onWay(goalRest)],
+  ["p-goal-track", goalStrip], ["p-wgd-broke", beside(goalBroke)], ["p-wgd-asks", beside(goalAsks)], ["p-wgp-ask", beside(goalAsk)], ["p-wgp-helps", beside(goalHelps)], ["p-wgp-just", onWay(goalJust)], ["p-wgp-needs", onWay(goalNeeds)], ["p-wgp-story", onWay(goalStory)], ["p-wgp-works", onWay(goalParts)], ["p-wgp-rest", onWay(goalRest)],
   ["p-wgd-held", whenOver(goalHeld)], ["p-wgd-said", whenOver(goalSaid)], ["p-wgd-subs", whenOver(goalSubs)], ["p-wgd-took", whenOver(goalTook)], ["p-wgd-story", whenOver(goalStory)], ["p-wgd-parts", whenOver(goalParts)], ["p-wgd-rest", whenOver(goalRest)],
   ["p-wgp-form", goalFormPanel], ["p-wgp-missing", goalMissing],
 ]);
-export const GOAL_LAYOUT = Object.freeze(["p-goal-track", "p-wgd-broke", "p-wgd-asks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wgp-ask"] }, { cls: "wf-stack", items: ["p-wgp-helps"] }] }, "p-wgp-needs", "p-wgp-story", "p-wgp-works", "p-wgp-rest",
+export const GOAL_LAYOUT = Object.freeze(["p-goal-track", "p-wgd-broke", "p-wgd-asks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wgp-ask"] }, { cls: "wf-stack", items: ["p-wgp-helps"] }] }, "p-wgp-just", "p-wgp-needs", "p-wgp-story", "p-wgp-works", "p-wgp-rest",
   "p-wgd-held", "p-wgd-said", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wgd-subs"] }, { cls: "wf-stack", items: ["p-wgd-took"] }] }, "p-wgd-story", "p-wgd-parts", "p-wgd-rest", "p-wgp-form", "p-wgp-missing"]);
