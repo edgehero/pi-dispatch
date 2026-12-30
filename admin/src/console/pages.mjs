@@ -2148,7 +2148,7 @@ export const PAGE_READS = Object.freeze({
   // runs page's reads, filtered to it; Automation's All the triggers file, the residents and the dispatchers.
   // Issue #1674: the goals, and what `goals-load.mjs` reads beside them.
   goals: ["snapshot", "goals"],
-  goal: ["snapshot", "goals", "goalDecisions"],
+  goal: ["snapshot", "goals", "waiting", "workCards", "workTitles", "goalDecisions", "parkedChecks", "questionChoices", "requestTexts"],
   // Issue #1363: the list each project's lanes and roadmap, and what `loadProjectsList` reads beside them.
   "project-new": ["snapshot"],
   projects: ["snapshot", "waiting", "workCards", "goals", "roadmaps", "residentItems"],
@@ -2565,7 +2565,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1706: what the Needs you list of this page draws, and the request that is open in it, for the reads of their words. Found once,
   // after the snapshot and the goals (and, for a search, the titles), by the rule the panel draws with (`queueOf`).
   let needsFound = null;
-  const needsHere = () => (name === "project-main" && data.snapshot ? needsFound ??= mainReads(data.snapshot, data.mainChecks ?? null, q, now) : !data.snapshot || !(name === "overview" || name === "project-home" || name === "parked" || (name === "tasks" && q.view !== "list")) ? null : needsFound ??= needsReads(data.snapshot, q, now, { page: name, goals: data.goals ?? null, titles: data.workTitles?.titles ?? null }));
+  const needsHere = () => (name === "project-main" && data.snapshot ? needsFound ??= mainReads(data.snapshot, data.mainChecks ?? null, q, now) : !data.snapshot || !(name === "overview" || name === "project-home" || name === "goal" || name === "parked" || (name === "tasks" && q.view !== "list")) ? null : needsFound ??= needsReads(data.snapshot, q, now, { page: name, goals: data.goals ?? null, titles: data.workTitles?.titles ?? null }));
   // Issue #1724, After Send: the next request a task's page names, once pi goes on with an answer to this one.
   let nextFound = null;
   const nextHere = () => (name !== "task" || !data.snapshot || typeof q.item !== "string" ? null : nextFound ??= nextAskReads(data.snapshot, q.item, now));
@@ -3962,7 +3962,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1166: and a resident's question's own words, in the same read; those an operator's read-only console keeps too, as
     // it keeps any request's ask (REQ-CONSOLE-SECURITY (l)), on the pages that draw them, with no choice among them: Needs you,
     // the board, for those that ask on it (issue #1461) a task's own page, and Home's rows (issue #1462).
-    const asksOnly = who?.readOnly === true && formsDrawn({ ...who, readOnly: false }) && (name === "parked" || name === "tasks" || name === "task" || name === "overview" || name === "project-home" || name === "resident");
+    const asksOnly = who?.readOnly === true && formsDrawn({ ...who, readOnly: false }) && (name === "parked" || name === "tasks" || name === "task" || name === "overview" || name === "project-home" || name === "goal" || name === "resident");
     if (!reads.includes("questionChoices") || !data.snapshot || !(formsDrawn(who) || asksOnly) || typeof deps.fleet?.questionChoices !== "function") return;
     // Issue #1356: Home's Needs you draws buttons for the 5 most urgent questions alone, so its load (every tick of a live
     // page) reads those labels and no more; an approval's named choices come with its words (`requestTexts`).
@@ -4222,7 +4222,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     if (who?.chat === true || name === "runs" || !reads.includes("workTitles") || !data.snapshot || typeof deps.fleet?.workTitles !== "function") return;
     if (!(who?.role === "operator" || (who?.live === true && who?.role === undefined))) return;
     // A project's Overview names the tasks of what waits (`needsHere`); its roadmap's have a read of their own.
-    const named = name === "timeline" ? hoursItems(data).map((item) => ({ item })) : name === "fault" ? faultItems(data, q).map((item) => ({ item })) : name === "project-home" ? [] : name === "trigger" ? automationAsks().items.map((item) => ({ item })) : ["system", "fleet", "jobs", "locks", "host", "connections-subscriptions"].includes(name) ? fleetItems(data.snapshot).map((item) => ({ item })) : searching ? allCards(data.snapshot) : name === "parked" ? [] : cardsToRead(data.snapshot, boardQuery);
+    const named = name === "timeline" ? hoursItems(data).map((item) => ({ item })) : name === "fault" ? faultItems(data, q).map((item) => ({ item })) : name === "project-home" || name === "goal" ? [] : name === "trigger" ? automationAsks().items.map((item) => ({ item })) : ["system", "fleet", "jobs", "locks", "host", "connections-subscriptions"].includes(name) ? fleetItems(data.snapshot).map((item) => ({ item })) : searching ? allCards(data.snapshot) : name === "parked" ? [] : cardsToRead(data.snapshot, boardQuery);
     const items = [...new Set([...named.map((card) => card.item), ...(typeof boardQuery?.open === "string" ? [boardQuery.open] : []),
       // Those Today may name as failed while somebody was away (#1724); a live read knows no person, so it asks for the newest of the day.
       // And the work that System says a repaired fault had refused.
@@ -4255,7 +4255,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       job !== null && typeof deps.fleet?.runLiveFacts === "function" ? askedOr(() => deps.fleet.runLiveFacts(job, lookup), null) : last !== null && typeof deps.fleet?.runById === "function" ? runByIdOf(last).then((got) => runFactsOf(got?.record)).catch(() => null) : null,
       planned && typeof deps.roadmap?.placeOf === "function" ? askedOr(() => deps.roadmap.placeOf(project, open), { unreadable: "timeout" }) : null,
     ]);
-    data.task = { item: open, work: await withUnchangedWork(work), run: run ?? null, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
+    data.task = { item: open, work: await withUnchangedWork(work), run: run ?? null, runId: job ?? last, roadmap: place !== null && place?.lane !== undefined ? { project, lane: place.lane } : null };
     // Issue #1568: what each review found that sent it back, for the rounds on its own page: an operator's, as on the board, and read
     // here where its newest review found nothing any more.
     // Issue #1571: what became of the changes to protected files a person approved on it, an operator's.
@@ -4263,6 +4263,8 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       const at = itemParts(open);
       if (at !== null && Number.isSafeInteger(at.number)) data.protectedChanges = await askedOr(() => deps.fleet.changesOn({ kind: at.kind, repo: at.repo, number: at.number }), { unreachable: true });
     }
+    // Issue #1792: who opened it and who replied, in their own words: an operator's page alone, by the rule a title has.
+    if (name === "task" && imagesLoad(who) && typeof deps.fleet?.itemSaid === "function") data.taskSaid = await askedOr(() => deps.fleet.itemSaid(open), { unread: true });
     // Issue #1706: which files the run read, by their paths: words of a model, so an operator's page alone.
     if (name === "task" && imagesLoad(who) && last !== null && typeof deps.fleet?.transcriptFiles === "function") data.taskRead = await askedOr(() => deps.fleet.transcriptFiles(last), { unread: true });
     if (name === "task" && findingsLoad(who) && data.boardFindings === undefined && typeof deps.work?.findingsMany === "function" && (work?.record?.rounds ?? []).some((r) => r?.cause === "review")) data.boardFindings = await askedOr(() => deps.work.findingsMany([open]), { unread: true });
@@ -4322,7 +4324,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1361: Jobs and Locks say of each job at work whether it waits, for every role, and Locks what an operator is asked.
     const atWork = ["jobs", "locks", "host"].includes(name) ? activeAsks(data.snapshot).slice(0, PAUSES_READ_MAX) : null;
     // Every other page that draws requests says of each whether its answer goes to a run that waits; a task's own page has the line too.
-    const lists = atWork !== null ? atWork : ["overview", "project-home", "tasks", "parked"].includes(name) && who?.role !== "viewer" ? (Array.isArray(data.snapshot?.parked) ? data.snapshot.parked : []).filter((p) => p?.question?.mode === "fresh" && p.question.state === "open").slice(0, PAUSES_READ_MAX) : null;
+    const lists = atWork !== null ? atWork : ["overview", "project-home", "goal", "tasks", "parked"].includes(name) && who?.role !== "viewer" ? (Array.isArray(data.snapshot?.parked) ? data.snapshot.parked : []).filter((p) => p?.question?.mode === "fresh" && p.question.state === "open").slice(0, PAUSES_READ_MAX) : null;
     if (lists?.length === 0 || lists === null && (name !== "task" || typeof boardQuery?.open !== "string")) return;
     const ids = (lists ?? requestsOf(data.snapshot, boardQuery.open)).map((p) => p.question?.id).filter((id) => typeof id === "string");
     const job = lists === null && ids.length === 0 ? cardOf(data.snapshot, boardQuery.open)?.jobs[0] ?? null : null;
@@ -4435,7 +4437,7 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     // Issue #1449: which tasks a search leaves stands on their titles, and every read below asks for the tasks it leaves.
     // Issue #1319: and which of them stand on the one card of a change across repositories, whose titles the reads below ask for too.
     // Needs you and Home name the parts of one the merge gate left to a person, and read for nothing else.
-    const leftPart = ["parked", "overview", "project-home"].includes(name) && (data.snapshot?.work?.cards?.you ?? []).some((card) => SET_GATE_REASONS.includes(card.gate?.reason));
+    const leftPart = ["parked", "overview", "project-home", "goal"].includes(name) && (data.snapshot?.work?.cards?.you ?? []).some((card) => SET_GATE_REASONS.includes(card.gate?.reason));
     if ((onBoard && q.view !== "list") || name === "task" || leftPart) {
       await loadWorkSets(deps, { data, askedOr, ...(name === "task" && { item: q.item }) });
       if (onBoard) boardQuery.sets = setsOnBoard(data.workSets ?? null, data.snapshot ?? null);

@@ -69,7 +69,7 @@ const runRecord = (id) => ({ jobId: id, kind: "github", target: "acme/api#131", 
 export const run = (runId, over = {}) => ({ runId, flow: "triage", triggerIndex: 1, cause: "start", outcome: "completed", reason: "awaiting-input", final: true, settledMicros: 120_000, endedAt: ago(26 * MIN), ...over });
 export const recordOf = (item, project, over = {}) => ({ item, type: "issue", project, runs: [], spentMicros: 0, spentEarlierMicros: 0, pr: null, prs: [], checks: null, review: null, mergeable: null, measured: true, gate: null, followUps: null, itemState: "open", look: null, unreadable: false, since: ago(37 * MIN), lookedAt: ago(6 * MIN), closedAt: null, ...over });
 export const RECORDS = Object.freeze({
-  [gh("api", 131)]: recordOf(gh("api", 131), "api", { runs: [run("gh-2f6a")], spentMicros: 120_000 }),
+  [gh("api", 131)]: recordOf(gh("api", 131), "api", { runs: [run("gh-2f6a", { startedAt: ago(37 * MIN), model: "claude-sonnet-5-5" })], spentMicros: 120_000 }),
   [gh("web", 415)]: recordOf(gh("web", 415), "web", { runs: [run("gh-7b21", { flow: "fix", reason: "awaiting-approval", settledMicros: 4_710_000, endedAt: ago(12 * MIN) })], spentMicros: 4_710_000, since: ago(3 * HOUR) }),
   [gh("api", 152)]: recordOf(gh("api", 152), "api", { runs: [run("gh-6f0d", { flow: "fix", settledMicros: 80_000, endedAt: ago(4 * MIN) })], spentMicros: 80_000 }),
   [gh("api", 118)]: recordOf(gh("api", 118), "api", { runs: [run("gh-5e02", { cause: "answer", flow: "fix", endedAt: ago(90 * MIN) }), run("gh-4d00", { cause: "start", flow: "fix", endedAt: ago(26 * HOUR) })], spentMicros: 240_000, since: ago(27 * HOUR) }),
@@ -88,6 +88,10 @@ export const answerer = (rows, privateDraft = null) => ({ read: async ({ role })
 
 const SESSIONS = Object.freeze({ operator: Object.freeze({ name: "ops", role: "operator" }), viewer: Object.freeze({ name: "watcher", role: "viewer" }), agent: Object.freeze({ name: "agent-1", role: "agent" }) });
 
+/** Issue #1792: what people said on api#131, as a look keeps it, and what the page draws of a task where more or less of it is known. */
+export const SAID = Object.freeze({ openedAt: ago(31 * HOUR), say: "Should the limit be per key or per account?", replies: [{ by: "sam", at: ago(29 * HOUR), say: "Per account, please: our team shares keys." }], more: 0 });
+export const saidOn = (said) => (s) => taskFleet(s, { over: { itemSaid: async () => said } });
+
 /** The fleet a task's page reads, over `snapshot`; `over` replaces whole reads. */
 export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts = TEXTS, checks = {}, live = undefined, over = {} } = {}) {
   return {
@@ -97,6 +101,7 @@ export function taskFleet(snapshot, { titles = TITLES, openers = OPENERS, texts 
     parkedAnswerCheck: async (id) => checks[id] ?? (id === "gh-7b21" ? { ok: true, limitMicros: 5_000_000, raiseMicros: 8_000_000 } : { ok: true, limitMicros: 1_000_000 }),
     answerBackCheck: async () => null,
     transcriptTail: async () => ({ entries: [], length: 0 }),
+    itemSaid: async (item) => (item === gh("api", 131) ? SAID : null),
     ...over,
   };
 }
@@ -236,6 +241,11 @@ export const TASK_DRAW = Object.freeze({
   "task-follow-question.viewer": () => followedTask(704, RED_AND_STUCK, { asked: ASK, role: "viewer" }),
   "task-run-gone.operator": () => drawTask(gh("web", 415), { ...only(GATE, { unlisted: true, request: undefined }), records: {}, fleet: (s) => taskFleet(s, { checks: { "gh-7b21": { refusal: RUN_GONE_ANSWER, ends: A415, runGone: true, reply: true } }, over: { runById: async () => ({ missing: true }) } }) }),
   "task-question.operator": () => drawTask(gh("api", 131)),
+  // Issue #1792: its story with more replies than are kept, with replies a forge kept back, with none of it read, and a long one.
+  "task-said-many.operator": () => drawTask(gh("api", 131), { fleet: saidOn({ ...SAID, more: 7, replies: [SAID.replies[0], { by: null, at: SAID.replies[0].at + HOUR, say: "W".repeat(159) }, { by: "renovate[bot]", at: SAID.replies[0].at + 2 * HOUR, say: null }] }) }),
+  "task-said-kept-back.operator": () => drawTask(gh("api", 131), { fleet: saidOn({ ...SAID, say: null, replies: null, more: null }) }),
+  "task-said-unread.operator": () => drawTask(gh("api", 131), { fleet: saidOn({ unread: true }) }),
+  "task-said-long.operator": () => drawTask(gh("api", 131), { fleet: saidOn({ ...SAID, replies: [1, 2, 3, 4, 5].map((n) => ({ by: "sam", at: SAID.replies[0].at + n * HOUR, say: `Reply ${n}.` })) }), records: { ...RECORDS, [gh("api", 131)]: { ...RECORDS[gh("api", 131)], runs: [...[1, 2, 3].map((n) => run(`gh-0${n}aa`, { cause: "answer", endedAt: ago((n + 1) * HOUR) })), run("gh-2f6a", { startedAt: ago(6 * HOUR), endedAt: ago(5 * HOUR), model: "claude-sonnet-5-5" })] } } }),
   "task-question.viewer": () => drawTask(gh("api", 131), { role: "viewer" }),
   "task-question-read-only.operator": () => drawTask(gh("api", 131), { readOnly: true }),
   // Issue #1405: its images, for an operator alone; a viewer reads how many.

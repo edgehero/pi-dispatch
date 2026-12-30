@@ -234,6 +234,7 @@ import { makeResidentMessageFlow } from "./resident-message-flow.mjs";
 import { makeResidentMessages } from "./resident-messages.mjs";
 import { makeResidentInboxSeq } from "./resident-seq.mjs";
 import { makeResidentForgeRead, makeResidentForgeReader } from "./resident-forge-read.mjs";
+import { makeItemSaid } from "./item-said.mjs";
 import { artifactsComment } from "./artifacts-comment.mjs";
 import { queueReceipt } from "./terminal-receipt.mjs";
 import { makeReceiptPoster, receiptStands } from "./receipt-post.mjs";
@@ -3270,7 +3271,9 @@ export async function startWorker(
 		// Issue #1573: what a person merged, they took with the tests that were open on it.
 		if (record?.pr?.state === "merged") await personTests.merged(looked.item, record.pr.number);
 		return followUps.consider({ ...looked, record });
-	}, now, log });
+	}, now, log,
+	// Issue #1792: who opened an item and who replied on it, read by the reader a resident's and a council's reads have.
+	said: makeItemSaid({ redis, redact: publishRedactor(secretValuesIn(env)), read: ({ kind, repo, ...rest }) => residentForgeReader.read({ repo: `${kind}:${repo}`, ...rest }) }) });
 	const workLookTicker = setInterval(() => void workLook.tick().catch(() => {}), WORK_LOOK_LIMITS.tickMs);
 	workLookTicker.unref?.();
 	// Issue #1308: what became of a forge run's work. The same reads and the same forges as the look above, and nothing that

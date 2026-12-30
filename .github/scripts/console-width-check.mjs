@@ -223,7 +223,9 @@ export const CALM_MORE = Object.freeze({
 	// Every part of a product with what is wrong in it, and pi's guess of what works with each part it names (#1708).
 	...Object.fromEntries(["many", "proposal-known", "proposal-left", "proposal-lost", "proposal-running"].map((state) => [`panels.project-progress-${state}.operator`, Object.freeze({ phone: 3000 })])),
 	// One automation with a request open and a pool of four models, in the runner's wider letters.
-	"panels.automation-steady.operator": Object.freeze({ phone: 3100 }),
+	"panels.automation-steady.operator": Object.freeze({ wide: 2100, phone: 3100 }),
+	// A goal with everything a goal can have, and its open question with its words and answers (#1792).
+	...Object.fromEntries(["goal", "goal-ask-answered", "goal-ask-unread"].map((state) => [`panels.${state}.operator`, Object.freeze({ phone: 3100 })])),
 	// Edit has its settings in seven groups, under the chips that choose among them.
 	"panels.automation-edit.operator": Object.freeze({ panels: 8 }), "panels.automation-edit.viewer": Object.freeze({ panels: 8 }),
 	// A conversation is as long as what was said in it, here with one card of each kind pi can show (#1717).

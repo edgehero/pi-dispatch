@@ -117,6 +117,12 @@ export const workTitleKey = (item, prefix = WORK_PREFIX) => `${prefix}t:${item}`
  */
 export const workLabelsKey = (item, prefix = WORK_PREFIX) => `${prefix}lb:${item}`;
 /**
+ * What people said on an item (issue #1792): when it was opened and who replied, each with a first sentence, as item-said.mjs keeps and
+ * judges it, for as long as its title. Other people's words, so like a title they are in neither the record nor the lane facts, and an
+ * operator's page of that one task is the only reader.
+ */
+export const workSaidKey = (item, prefix = WORK_PREFIX) => `${prefix}sd:${item}`;
+/**
  * What the reviews of an item found (issue #1310): `{ v: 1, reviews: [{ runId, head, pr, at, findings }] }`, the newest
  * `WORK_FINDINGS_REVIEWS_KEPT`, each finding a key and one line as review-stage.mjs keeps them. The agent's own words, so like a
  * title they are in neither the record nor the lane facts, and only an operator's page and a follow-up read them.
@@ -201,6 +207,11 @@ export function workLabelsOf(raw) {
 	if (!Array.isArray(raw)) return null;
 	return [...new Set(raw.map((l) => workLabelOf(typeof l === "string" ? l : l?.name)).filter((l) => l !== ""))].slice(0, WORK_LABELS_MAX);
 }
+/**
+ * How a look tells that nobody wrote on an item since (issue #1792): how many comments its forge counts and when it last changed, or null
+ * where the forge says no count. An edited comment moves the second alone, and on Forgejo neither.
+ */
+export const saidStampOf = (count, changedAt) => (Number.isSafeInteger(count) && count >= 0 ? `${count}@${changedAt ?? ""}` : null);
 export const workLoginOf = (raw) => (typeof raw === "string" && WORK_LOGIN_RE.test(raw) ? raw : null);
 
 /** A title key's value as its two parts, each judged again: anything with the Valkey's URL can write these keys. */
@@ -690,7 +701,7 @@ export function makeWorkStore({ redis, now = Date.now, prefix = WORK_PREFIX, red
 				if (got === null || got.newer) return "unchanged";
 				const answer = await update(item, (current, at) => foldWorkRuns(current, got, at));
 				if (answer === "ok" || answer === "unchanged") {
-					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix), workLabelsKey(pullRequest, prefix));
+					await redis.del(workRecordKey(pullRequest, prefix), workFactsKey(pullRequest, prefix), workTitleKey(pullRequest, prefix), workLabelsKey(pullRequest, prefix), workSaidKey(pullRequest, prefix));
 					await redis.zrem(workDueKey(kind, prefix), workDueMember(pullRequest, got.project));
 					await redis.zrem(workOpenKey(isProjectId(got.project) ? got.project : null, prefix), pullRequest);
 				}

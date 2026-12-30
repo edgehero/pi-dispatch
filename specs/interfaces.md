@@ -9632,6 +9632,22 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
     code, never the title. Azure DevOps titles come from runs alone until its looks read the item.
   - **Readers** (`REQ-CONSOLE-SECURITY`): the console's `workTitles(items)`, at most `WORK_TITLES_READ` (800), for an
     operator's Tasks page and a task's own page, and New task over it (#1358). `work-view.mjs`, which every role, `/api/state` and `dispatch_work` read, never names the key.
+- **What people said on it (NEW 2026-12-30, #1792, `INT-WORK-SAID`)**: `work:sd:<item>` (`workSaidKey`), a STRING, `WORK_KEPT_MS` after its last write, for the story of a task's own page:
+  `{ v: 1, stamp, etag, readAt, openedAt, say, replies, more }`. `openedAt` is when its forge says it was opened, `say` the first sentence of its text, `replies` the newest `ITEM_SAID_REPLIES` (5) that
+  people wrote, oldest first, each `{ by, at, say }`, and `more` how many older ones there are, pi-dispatch's own among them.
+  - **Who opened it** is not here: `work:t:` has the login. `by` is held to the same shape (`workLoginOf`), null for any other name.
+  - **A sentence** (`firstWordsOf`) is what a person wrote first: markdown, code, quotes, headings and pictures out, at most `ITEM_SAID_MAX` (160) characters. The whole text goes through the
+    writer's redactor (`publishRedactor`) before anything is taken off or cut, and the sentence again after. Null where there are no words.
+  - **When it is read**: a look reads the comments only where the item changed since they were read. `stamp` is what tells it, `<comments>@<last change>` of the item's own answer
+    (`saidStampOf`). `etag` is the item's as its record has it: on a 304 that does not match, the look before this one stopped before it kept the words, or an older worker made it, and
+    the item is read in full the next time. The same stamp by another ETag is kept without a read. After `ITEM_SAID_AGAIN_MS` (6 hours, by `readAt`) the comments are read again though the
+    stamp is the same, since an edited comment changes nothing on a Forgejo issue. An item answered 304 costs nothing. The read is the one a resident and a council have (`makeResidentForgeReader`), with a credential for that one repository.
+  - **Not known is never none.** `replies: null` is a list the forge kept back (403 that is no rate limit, 404), read again once the item changes. Any other failure writes nothing and drops the item's ETag, so the
+    next look tries again. `more: null` is a forge that did not say how many. A forge whose looks read no issue (Azure DevOps) has no key, and the page then says nothing of replies.
+  - **What pi-dispatch wrote itself is left out**: its own comments, told by its account and their words together (`isOwnComment`), and the trail of an answer given on the console, which the
+    story has by its own line. What a run wrote on the item is a reply.
+  - **Readers** (`REQ-CONSOLE-SECURITY`): the console's `itemSaid(item)`, for an operator's own page of that one task. Not a viewer, not an agent, not the fleet chat, not `/api/state`, not a run.
+    It is cleaned again as it is read. A write that did not land logs `work_said_skipped` with a code. A pull request folded into its issue's record loses its key.
 - **Who it was opened for (NEW 2026-12-13, #1358)**: `openedFor` `{ by, at, actor, labels?, jobId?, options?, begun?, again? }` on an issue the console opened for
   a signed-in operator (`INT-NEW-TASK-ASKS`): the operator's token name, when the forge made it (epoch ms), the forge account that
   opened it as the forge's own answer names it (on Azure DevOps a digest), and for a task whose run is started, the labels that start its
@@ -26683,3 +26699,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit: false` turns the credit off. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: what is written for a new credit's `usedBy` is `every`; absent still means `marked`. **The stored record of a job's logins** gains the optional `extra` and `moved.<provider>.part`. No version changes. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |
 | 2026-12-30 (#1737, #1738, #1761: a wait's holder, a branch's newest pull request, the numbers of a resident's inbox) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: `wait:key:<dedupId>` names the queue of a holder on a machine's own queue, and `wait:job:<id>` gains `leaseQueue`. **`INT-WORK-RECORD` CORRECTED**, Forgejo's reads: of two pull requests that ended, the lookup by base and head answers the oldest. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: NEW `resident:inbox-seq:<name>`. **`INT-STEER-INBOX-CONTRACT` AMENDED**: a resident's numbers are taken in Valkey first. UNCHANGED, checked: `INT-DEFERRED-START`, whose lease named its queue already. |
+| 2026-12-30 (#1792, what people said on a task) | **NEW `INT-WORK-SAID`**, a bullet of the work record: `work:sd:<item>`, when an item was opened and its newest five replies, for an operator's own page of it. `itemStateOf` and the pull request reads answer `openedAt` and `said`. No version moves. |

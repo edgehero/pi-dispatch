@@ -26,7 +26,7 @@
  * for a 403 or 404: the gate turns a null into a reason word. Anything else throws, and the gate's job retries.
  */
 import { MAIN_STATUS_CONTEXT, MERGE_GATE_READ_MS, commitsOf, pathsOf, readChangeSet as readGitChangeSet, reviewWordOf, tallyChecks, withoutMain } from "./merge-gate-reads.mjs";
-import { workLabelsOf, workLoginOf } from "./work-record.mjs";
+import { saidStampOf, workLabelsOf, workLoginOf } from "./work-record.mjs";
 
 const SHA = /^[0-9a-f]{40}$/;
 const unreadable = (error) => error?.status === 403 || error?.status === 404;
@@ -297,7 +297,7 @@ const idOf = (user) => (Number.isSafeInteger(user?.id) ? user.id : null);
  * Forgejo 15.0.13 on 2026-12-23 (worker/test/fixtures/outcome-lab/forgejo.json) for all five merge styles; a fast-forward's
  * merge commit is the pull request's own head.
  */
-const lifeOf = (pr) => ({ openedAt: timeOf(pr.created_at), mergedAt: pr.merged === true ? timeOf(pr.merged_at) : null, mergeCommit: pr.merged === true && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null });
+const lifeOf = (pr) => ({ openedAt: timeOf(pr.created_at), mergedAt: pr.merged === true ? timeOf(pr.merged_at) : null, mergeCommit: pr.merged === true && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null, said: saidStampOf(pr.comments, timeOf(pr.updated_at)) });
 
 /**
  * The newest ended pull request of `branch` with a number above `known`: `{ pr }`, `{}` where there is none, `{ ambiguous: true }` where
@@ -450,7 +450,7 @@ export async function itemStateOf({ request, repo, number }) {
 		throw error;
 	}
 	const state = issue?.state === "closed" ? "closed" : issue?.state === "open" ? "open" : null;
-	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, closedAs: state === "closed" ? "closed" : null, labels: workLabelsOf(issue.labels), title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.user?.login) };
+	return state === null ? null : { etag: null, state, closedAt: state === "closed" ? timeOf(issue.closed_at) : null, closedAs: state === "closed" ? "closed" : null, labels: workLabelsOf(issue.labels), title: typeof issue.title === "string" ? issue.title : null, openedBy: workLoginOf(issue.user?.login), openedAt: timeOf(issue.created_at), said: saidStampOf(issue.comments, timeOf(issue.updated_at)) };
 }
 
 /** How many pages of the repository's activity are read for the last push to one branch; past them it is not known. */

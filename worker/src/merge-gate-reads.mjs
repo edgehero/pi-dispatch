@@ -14,7 +14,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAskpassHelper, defaultHostGit, hardenedCloneArgs, hostCloneEnvironment } from "./host-clone.mjs";
-import { workLabelsOf, workLoginOf } from "./work-record.mjs";
+import { saidStampOf, workLabelsOf, workLoginOf } from "./work-record.mjs";
 
 const split = (repo) => String(repo).split("/");
 /** Each forge read's bound, and git's: a stalled answer must not hold the step, and the worker slot it runs in, for ever. */
@@ -393,12 +393,12 @@ export async function findWorkPullRequest({ request, repo, branch, unread = null
  */
 function lifeOf(pr) {
 	const merged = pr.merged === true || (typeof pr.merged_at === "string" && pr.merged_at !== "");
-	return { openedAt: timeOf(pr.created_at), mergedAt: merged ? timeOf(pr.merged_at) : null, mergeCommit: merged && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null };
+	return { openedAt: timeOf(pr.created_at), mergedAt: merged ? timeOf(pr.merged_at) : null, mergeCommit: merged && SHA.test(pr.merge_commit_sha ?? "") ? pr.merge_commit_sha : null, changedFiles: Number.isSafeInteger(pr.changed_files) ? pr.changed_files : null, said: saidStampOf(pr.comments, timeOf(pr.updated_at)) };
 }
 
 /**
  * One pull request as the look keeps it: `{ etag, number, state, draft, head, branch, base, authorId, headRepo, mergeable,
- * closedAt, title, openedBy, openedAt, mergedAt, mergeCommit, changedFiles }` (`branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
+ * closedAt, title, openedBy, openedAt, mergedAt, mergeCommit, changedFiles, said }` (`said` `saidStampOf`; `branch` the head's, compared and never stored), or `{ notModified: true }`, or null. `mergeable` is said of an open pull request only (measured: a closed
  * one answers "clean" and a merged one "unknown", neither of which means anything): `conflict` when GitHub says it does
  * not merge (`mergeable: false`, `mergeable_state: "dirty"`), `clean` when it does, and `unknown` while GitHub is still
  * working it out (`null`, for seconds after the base moved, longer for a draft). Failing checks (`unstable`), a missing
@@ -513,7 +513,7 @@ export async function pushedByOf({ request, repo, branch, head }) {
 }
 
 /**
- * An issue's open or closed state: `{ etag, state, closedAt, closedAs, title, openedBy, labels }`, `{ notModified: true }`, or null.
+ * An issue's open or closed state: `{ etag, state, closedAt, closedAs, title, openedBy, labels, openedAt, said }`, `{ notModified: true }`, or null.
  * The title and the login of who opened it are in the same answer (issue #1357); they go to the item's title key alone, never to its
  * record. `closedAs` is how it closed (issue #1572): GitHub's `not_planned` and `duplicate` are `not-planned`, every other close `completed`.
  */
@@ -528,7 +528,7 @@ export async function itemStateOf({ request, repo, number, etag = null }) {
 		throw error;
 	}
 	const state = res?.data?.state === "closed" ? "closed" : res?.data?.state === "open" ? "open" : null;
-	return state === null ? null : { etag: etagOf(res.headers), state, closedAt: state === "closed" ? timeOf(res.data.closed_at) : null, closedAs: state === "closed" ? (["not_planned", "duplicate"].includes(res.data.state_reason) ? "not-planned" : "completed") : null, labels: workLabelsOf(res.data.labels), title: typeof res.data.title === "string" ? res.data.title : null, openedBy: workLoginOf(res.data.user?.login) };
+	return state === null ? null : { etag: etagOf(res.headers), state, closedAt: state === "closed" ? timeOf(res.data.closed_at) : null, closedAs: state === "closed" ? (["not_planned", "duplicate"].includes(res.data.state_reason) ? "not-planned" : "completed") : null, labels: workLabelsOf(res.data.labels), title: typeof res.data.title === "string" ? res.data.title : null, openedBy: workLoginOf(res.data.user?.login), openedAt: timeOf(res.data.created_at), said: saidStampOf(res.data.comments, timeOf(res.data.updated_at)) };
 }
 
 /*

@@ -89,22 +89,25 @@ export function mergeableSettled({ seen = null, head, tip, at }) {
 const CHECK_UNITS = Object.freeze({ github: "check", forgejo: "check", gitlab: "check", azure: "policy" });
 
 /**
- * One look at `record`'s item: `{ facts, join, rate, title, openedBy, labels }`. `facts` is what `applyLookFacts` writes; `join` the pull
+ * One look at `record`'s item: `{ facts, join, rate, title, openedBy, labels, said }`. `facts` is what `applyLookFacts` writes; `join` the pull
  * request reference to join to the issue (`ours` held); `rate` the forge's budget the answers carried; `title` the item's
  * own title where this look read it (issue #1357; the issue's, or the pull request's for work that began on one), never a
  * fact, since the record holds no title, and null for an unchanged item or a forge whose look reads none; `openedBy` who opened
- * it, as `title` is. Throws on an
+ * it, as `title` is; `said` when it was opened and what tells whether anybody wrote on it since (issue #1792). Throws on an
  * infrastructure failure, a spent budget carrying the budget it saw as `error.rate`; a 403 or 404 reads as unreadable
  * and is said so. The base branch is kept as a hash, never as the name: only whether it moved and whether it is the
  * default branch matter.
  */
 export async function lookAt({ record, forge, at }) {
 	const item = parseWorkItem(record.item);
-	if (item === null) return { facts: { unreadable: true }, join: null, rate: null, title: null, openedBy: null, labels: null };
+	if (item === null) return { facts: { unreadable: true }, join: null, rate: null, title: null, openedBy: null, labels: null, said: null };
 	let title = null;
 	let openedBy = null;
 	// Issue #1572: the same item's labels, never a fact either: null where this look read none (a 304, or a forge whose look reads no label).
 	let labels = null;
+	// Issue #1792: null where this look did not read the item, or its forge counts no comments.
+	let said = null;
+	const saidBy = (got) => (typeof got.said === "string" ? { openedAt: got.openedAt ?? null, stamp: got.said } : "unread");
 	const { repo, number } = item;
 	const rate = { remaining: null, resetAt: null };
 	const { request: raw } = await forge.reads(repo);
@@ -142,6 +145,7 @@ export async function lookAt({ record, forge, at }) {
 		if (got === null) {
 			facts.unreadable = true;
 			delete facts.etags.pr;
+			if (record.type === "pull_request") said = "unread";
 		} else if (!got.notModified) {
 			if (pr.head !== null && got.head !== pr.head) {
 				delete facts.etags.runs;
@@ -153,6 +157,7 @@ export async function lookAt({ record, forge, at }) {
 			facts.mergeable = got.mergeable;
 			facts.etags.pr = got.etag ?? undefined;
 			if (record.type === "pull_request" && typeof got.title === "string") [title, openedBy] = [got.title, got.openedBy ?? null];
+			if (record.type === "pull_request") said = saidBy(got);
 			if (record.type === "pull_request") labels = got.labels ?? (read.measured === false ? null : []);
 			authorId = got.authorId ?? authorId;
 			headRepo = got.headRepo;
@@ -218,18 +223,21 @@ export async function lookAt({ record, forge, at }) {
 		const state = await read.itemStateOf({ request, repo, number, etag: facts.etags.item ?? null });
 		// Said apart from `unreadable`, which is the pull request's and holds its follow-ups back. A forge whose looks read no issue is not refused.
 		facts.itemUnread = state === null && read.measured !== false;
-		if (state === null) delete facts.etags.item;
-		else if (!state.notModified) {
+		if (state === null) {
+			delete facts.etags.item;
+			said = "unread";
+		} else if (!state.notModified) {
 			facts.itemState = state.state;
 			facts.closedAt = state.closedAt ?? (state.state === "closed" ? record.closedAt ?? at : null);
 			facts.closedAs = state.state === "closed" ? state.closedAs ?? null : null;
 			facts.etags.item = state.etag ?? undefined;
 			labels = state.labels ?? [];
+			said = saidBy(state);
 			if (typeof state.title === "string") [title, openedBy] = [state.title, state.openedBy ?? null];
 		}
 	}
 	const join = record.type !== "pull_request" && pr?.ours === true ? workItemOf(forge.kind, repo, { type: "pull_request", number: pr.number }) : null;
-	return { facts, join, rate: rate.remaining === null ? null : rate, title, openedBy, labels };
+	return { facts, join, rate: rate.remaining === null ? null : rate, title, openedBy, labels, said };
 }
 
 /**
@@ -329,9 +337,9 @@ export function nextLookOf(record, at) {
  * forge, never an item, a name or a value. `forges` maps a kind to `{ kind, reads, read, selfId }`. `onLook({ item, record,
  * forge })` is handed what each look wrote, with the same reads, and answers the record as it then stands: the follow-ups
  * (issue #1309 part 3). Under the item's lease, so two workers never decide one item at once; a fault in it costs the
- * look nothing.
+ * look nothing. `said` (item-said.mjs) keeps what people wrote on it, for the story on its page.
  */
-export function makeWorkLook({ store, forges, onLook = null, now = Date.now, log = () => {}, limits = WORK_LOOK_LIMITS }) {
+export function makeWorkLook({ store, forges, onLook = null, said = null, now = Date.now, log = () => {}, limits = WORK_LOOK_LIMITS }) {
 	let running = false;
 	// One credential per repository a tick: the looks at one repository share the token its first look minted (a token
 	// lives an hour; a tick lasts seconds), and the next tick mints afresh.
@@ -395,9 +403,13 @@ export function makeWorkLook({ store, forges, onLook = null, now = Date.now, log
 		// Issue #1572: its labels go to a key of their own in the same way.
 		const labelled = await store.noteLabels(item, result.labels);
 		if (labelled?.error !== undefined) log("work_labels_skipped", { forge: kind, reason: `valkey-${labelled.error}` });
-		// An unchanged item with no title kept is read in full the next time, rather than never for as long as nobody edits it. The same for its labels.
+		// Issue #1792: who opened it and who replied, in a key of their own too.
+		const at = parseWorkItem(item);
+		const told = said === null || at === null ? "ok" : await said.look({ item, kind, repo: at.repo, type: record.type, number: at.number, seen: result.said, etag: result.facts.etags?.[record.type === "pull_request" ? "pr" : "item"] ?? null, selfId: forges[kind].selfId?.() ?? null });
+		if (told?.error !== undefined) log("work_said_skipped", { forge: kind, reason: `valkey-${told.error}` });
+		// An unchanged item with no title kept is read in full the next time, rather than never for as long as nobody edits it. The same for its labels and its replies.
 		const etag = record.type === "pull_request" ? "pr" : "item";
-		if (titled === "none" || labelled === "none") await store.update(item, (current) => (current.etags?.[etag] === undefined ? current : { ...current, etags: { ...current.etags, [etag]: undefined } }));
+		if (titled === "none" || labelled === "none" || told === "none") await store.update(item, (current) => (current.etags?.[etag] === undefined ? current : { ...current, etags: { ...current.etags, [etag]: undefined } }));
 		const next = nextLookOf(written, now());
 		if (next === null) await stop(kind, claimed);
 		// A run that ended during this look set the item's time to now: that stands, rather than this look's later time.
