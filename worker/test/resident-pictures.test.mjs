@@ -7,7 +7,7 @@ import { artifactsManifestOf, askPicturesIdOf } from "../src/artifacts-record.mj
 import { makeQuestionStore, publicQuestion, questionRequestOf, residentQuestionId } from "../src/question-record.mjs";
 import { makeResidentLease, residentGenKey, residentLeaseKey } from "../src/resident-lease.mjs";
 import { judgeResidentPage, residentPageQuestions } from "../src/resident-page.mjs";
-import { makeResidentPagesRuntime, readResidentPagesManifest } from "../src/resident-pages.mjs";
+import { makeResidentPagesRuntime, readResidentPagesManifest, RESIDENT_PAGES_STORE } from "../src/resident-pages.mjs";
 import { ASK_PICTURES_SETTLE_MS, ASK_PICTURE_WAITS, makeResidentPictures } from "../src/resident-pictures.mjs";
 import { makeResidentQuestions } from "../src/resident-questions.mjs";
 import { makeResidentInboxSeq, residentInboxSeqKey } from "../src/resident-seq.mjs";
@@ -121,17 +121,41 @@ test("the sweep takes the pictures of a question that ended, asks for something 
 	assert.deepEqual(await disk({ limits: { maxFiles: 0 } }).pictures.sweep({ records: async () => assert.fail("nothing to ask") }), { removed: 0 });
 });
 
-test("a file it calls ask- and more is no page of an automation that asks questions, so a viewer has none of it (issue #1704)", () => {
+test("a picture it calls ask- and more is never one of its pages, whether it asks questions today or not, so a viewer has none of it (issue #1704)", () => {
 	const w = disk();
 	w.put("ask-board.png", PNG);
-	w.put("overview.html", "<!doctype html><p>All good</p>");
+	w.put("ask-drawing", PNG);
+	w.put("ask-lines.svg", "<svg xmlns='http://www.w3.org/2000/svg'/>");
+	w.put("ask-lines", "<svg xmlns='http://www.w3.org/2000/svg'/>");
+	w.put("ask-us.html", "<!doctype html><p>How to ask us</p>");
+	w.put("board.png", PNG);
 	const names = (pages) => {
 		const runtime = makeResidentPagesRuntime({ residentsDir: w.residentsDir, storeDir: w.storeDir, limits: { maxFiles: 20, maxFileMb: 1, maxRunMb: 2 } });
 		runtime.read({ name: "fleet-desk", pages });
 		return readResidentPagesManifest(w.storeDir, "fleet-desk").manifest.files.map((f) => f.name);
 	};
-	assert.deepEqual(names({ questions: true }), ["overview.html"]);
-	assert.deepEqual(names({}), ["ask-board.png", "overview.html"], "one that asks nothing keeps every page it had");
+	assert.deepEqual(names({ questions: true }), ["ask-us.html", "board.png"]);
+	assert.deepEqual(names({}), ["ask-us.html", "board.png"], "one that stops asking shows nobody what it made for an operator");
+});
+
+test("a picture for a question that an earlier worker kept as a page is gone at the next read, not kept for its days (issue #1704)", () => {
+	const w = disk();
+	w.put("ask-board.png", PNG);
+	w.put("overview.html", "<!doctype html><p>All good</p>");
+	const limits = { maxFiles: 20, maxFileMb: 1, maxRunMb: 2 };
+	const read = () => makeResidentPagesRuntime({ residentsDir: w.residentsDir, storeDir: w.storeDir, limits, retentionDays: 7 }).read({ name: "fleet-desk", pages: {} });
+	read();
+	// As the release before it left the store: the picture is one of its files.
+	const at = join(w.storeDir, RESIDENT_PAGES_STORE, "fleet-desk");
+	const manifest = JSON.parse(fs.readFileSync(join(at, "manifest.json"), "utf8"));
+	const [page] = manifest.files;
+	manifest.files.unshift({ ...page, name: "ask-board.png", size: PNG.length, sha256: createHash("sha256").update(PNG).digest("hex"), type: "image/png" });
+	fs.writeFileSync(join(at, "manifest.json"), JSON.stringify(manifest));
+	fs.writeFileSync(join(at, "files", "ask-board.png"), PNG);
+	assert.equal(readResidentPagesManifest(w.storeDir, "fleet-desk").manifest.files.length, 2);
+	read();
+	assert.deepEqual(readResidentPagesManifest(w.storeDir, "fleet-desk").manifest.files.map((f) => f.name), ["overview.html"]);
+	assert.deepEqual(fs.readdirSync(join(at, "files")), ["overview.html"]);
 });
 
 const url = process.env.VALKEY_TEST_URL;

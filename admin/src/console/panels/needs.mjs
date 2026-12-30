@@ -357,12 +357,18 @@ export function passedText(view, it) {
   return to === null ? null : `passed to ${to}`;
 }
 
-/** One row of Your attention: its mark, what it asks, its project, how long it waits and what it holds up. */
+/** That a request shows pictures, where only its line is drawn (issue #1704): how many, for every role, and never what they show. */
+export function picturesText(it) {
+  const n = it.request?.request?.images;
+  return Number.isSafeInteger(n) && n > 0 ? plural(n, "picture") : null;
+}
+
+/** One row of Your attention: its mark, what it asks, its project, how long it waits, what it holds up and that it shows a picture. */
 function rowHtml(view, it, on) {
   const s = view.data.snapshot;
   const at = Number.isFinite(it.at) ? timeHtml(it.at, view.now, { since: it.since ?? "Since" }) : null;
   const drafted = it.request && draftReady(it.request, view) ? "answer drafted" : null;
-  const small = lineOf([at, drafted, passedText(view, it), holdsText(view, it)]);
+  const small = lineOf([at, drafted, passedText(view, it), holdsText(view, it), picturesText(it)]);
   return html`<li><a class="qi${on ? " qi--on" : ""}" href="${listHref(view, { pick: needKeyOf(it) })}#${NEED_ANCHOR}"${on ? html` aria-current="true"` : null}>${itemMark(it, { viewer: !operatorOf(view) })}<span><b>${rowTitle(view, it)}</b><small>${ptagOf(it.project, s)}${askerHtml(view, it)}<span>${small}</span></small></span></a></li>`;
 }
 
@@ -432,7 +438,8 @@ export function askFirst(view, it, { tag = true } = {}) {
   const operator = view.role === "operator";
   const href = needHref(view, it);
   const holds = holdsText(view, it);
-  const about = html`<p class="ask1__w">${itemMark(it, { viewer: !operator })}${tag ? ptagHtml(it.project, s) : null}${askerHtml(view, it)}${holds === null ? null : html`<span>${capital(holds)}</span>`}${Number.isFinite(it.at) ? html`<span>${timeHtml(it.at, view.now, { since: it.since ?? "Since" })}</span>` : null}</p>`;
+  const shows = picturesText(it);
+  const about = html`<p class="ask1__w">${itemMark(it, { viewer: !operator })}${tag ? ptagHtml(it.project, s) : null}${askerHtml(view, it)}${holds === null ? null : html`<span>${capital(holds)}</span>`}${Number.isFinite(it.at) ? html`<span>${timeHtml(it.at, view.now, { since: it.since ?? "Since" })}</span>` : null}${shows === null ? null : html`<span>${shows}</span>`}</p>`;
   const title = html`<p class="ask1__q">${rowTitle(view, it)}</p>`;
   const open = ui.btn({ href, kind: ["sm", "ghost"], icon: "chev-r", label: W.details });
   // Why nothing goes on by itself, where pi-dispatch raised it: a task's failed checks, and that a person stopped its follow-ups.
@@ -467,7 +474,7 @@ export const askNext = (view, items, { tag = true, since = false } = {}) => ui.l
   const says = operator ? rowSays(view, it) : since && it.raised === true && typeof it.detail === "string" ? it.detail : null;
   const holds = holdsText(view, it);
   const whose = (tag ? ptagHtml(it.project, view.data.snapshot) : null) ?? askerHtml(view, it);
-  return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), end: html`<small>${since && Number.isFinite(it.at) ? timeHtml(it.at, view.now, { since: it.since ?? "Since" }) : null}${whose}</small>` };
+  return { mark: it.kind === "goal-decisions" ? "flag" : itemMark(it, { viewer: !operator }), title: rowTitle(view, it), small: says !== null ? cutWords(says) : holds === null ? null : capital(holds), href: needHref(view, it), end: html`<small>${picturesText(it) === null ? null : html`<span>${picturesText(it)}</span>`}${since && Number.isFinite(it.at) ? timeHtml(it.at, view.now, { since: it.since ?? "Since" }) : null}${whose}</small>` };
 }), { say: true });
 
 // ---- the open one ------------------------------------------------------------------------------------------------------------

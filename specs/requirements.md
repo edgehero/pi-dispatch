@@ -2417,8 +2417,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `admin/test/console-request-images.test.mjs`, which fetches one such file by every way there is, over HTTP and as each
   role; `worker/test/request-images.test.mjs`, with the 5.6.3 release's own reader and channel.
 - **AMENDED 2026-12-30 (#1704), clause (l) and the pictures of an always-on automation.** A picture its question or To do shows is an OPERATOR'S by the same rule and at the same route (`/api/artifact?ask=`), from this host and another:
-  the worker copies it out of `/pages`, where a viewer may open what stands, into a folder no page and no list of kept files reads. A file named `ask-` is never one of its pages. Its caption, its name and the cells of a table are words
-  of its request, so an operator's; a load for a viewer, an agent or the Assistant holds how many pictures there are and no more. Tests: `admin/test/console-request-images.test.mjs`, `admin/test/console-request-tables.test.mjs`.
+  the worker copies it out of `/pages`, where a viewer may open what stands, into a folder no page and no list of kept files reads. A picture named `ask-` is never one of its pages, also while its entry asks no questions. Its caption, its name and the cells of a table are words
+  of its request, so an operator's; a load for a viewer, an agent or the Assistant holds how many pictures there are and no more, and Home and the list of what needs a person say that number alone, to every role. Tests: `admin/test/console-request-images.test.mjs`, `admin/test/console-request-tables.test.mjs`.
 - **AMENDED 2026-12-13 (#1357, #1239), a task's own page, clause (l).** `/tasks/<item>` is the second place a title is
   drawn, and the place a request is drawn whole: its words, the labels and effects of its choices, what an answer rule
   drafted with its sources and why, the last entries of the transcript of a question that cannot be answered here, and the

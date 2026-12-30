@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "3fe71e26d063f47d3ee0d107a08a310c5303226d2b509803c5c63a78af01897e";
+export const PULSE_CSS_SHA256 = "4f6ce9e903cdc2372e71b671709e2a3e8053fe2d4a8ee1326dce8898f7ca4c49";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -1661,7 +1661,7 @@ input.cst-n { width: 76px; }
 .wq-own { display: grid; gap: 4px; margin-top: 8px; }
 .wq-one { display: grid; gap: 14px; min-width: 0; margin-top: 18px; }
 .wq-one.rq-2 { gap: 22px; margin-top: 0; }
-.wq-one.rq-2 .ny__acts + .ny__s, .rq .wq-rounds + .ny__s { margin-top: 12px; }
+.wq-one.rq-2 .ny__acts + .ny__s, .rq .wq-rounds + .ny__s, .rq-2 > form + .ny__s { margin-top: 12px; }
 .wq-r .wq-why { gap: 8px; padding: 0; background: none; font-size: 14.5px; }
 .rq .wq-r .wq-why p, .rq .wq-r .wq-none p, .rq .wq-r .wq-why h3 { margin: 0; }
 .wq-r .wq-opt > span { display: block; }

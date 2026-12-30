@@ -10596,9 +10596,10 @@ validator rather than a second copy of it.
   rules of its pages) BEFORE it publishes the question. A question that stands keeps the copy it was asked with, whatever the automation writes over the file; other words are another digest and another folder.
   A file being written makes the block wait, five reads at most, and then it is `not-kept`. **Limits**: a file is at most what a page of that entry may be (`residentPagesLimits`), and the pictures of all of a
   resident's questions together at most `PI_ARTIFACTS_MAX_RUN_MB`, counted from the records; `PI_ARTIFACTS_MAX_FILES=0` keeps none. **Removal**: with its question, when the block leaves the page, is asked anew
-  or its entry stops asking; and on the retention timer (`resident_pictures`) for every folder an hour old whose record ended, asks something else or is gone, never where the records do not answer. The leading
-  dot keeps it out of the runs, as a resident's pages. AND NO PAGE HOLDS ONE: a file whose name begins with `ask-` (`RESIDENT_ASK_PREFIX`) is never kept as a page of an entry that asks questions, since a viewer
-  opens those; a picture under any other name is also one of its pages. Tests: `worker/test/resident-pictures.test.mjs`, `admin/test/console-request-images.test.mjs`.
+  or its entry stops asking (one whose answer was delivered stays until its block leaves the page, as its record does); and on the retention timer (`resident_pictures`) for every folder an hour old whose record ended, asks something else or is gone, never where the records do not answer. The leading
+  dot keeps it out of the runs, as a resident's pages. AND NO PAGE HOLDS ONE: a picture whose name begins with `ask-` (`residentAskPicture`: by its name's ending or by what it holds, an SVG too) is never kept as a page, since a viewer
+  opens those. That holds whether or not the entry asks questions today, so switching `questions` off shows nobody a picture made for an operator, and a copy that an earlier release kept goes at the next read. A
+  picture under any other name is also one of its pages, and so is an `ask-` file that is no picture. Tests: `worker/test/resident-pictures.test.mjs`, `admin/test/console-request-images.test.mjs`.
 - **A resident's pages (NEW 2026-12-01, #1162)**: the files a resident with `pages` writes into `/pages`
   (`INT-RESIDENT-RUNTIME-CONTRACT`), kept under `<PI_ARTIFACTS_DIR>/.residents/<name>/` (`RESIDENT_PAGES_STORE`,
   `residentPagesDirOf`), laid out as a run's folder (`files/<name>` 0600, `manifest.json`, 0700 folders), with the

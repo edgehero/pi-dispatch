@@ -1,7 +1,7 @@
 {
   "card": "WorkResidentCalm",
   "pr": 1712,
-  "words": "f889c4a5c93e71f0bfcb5d5866c4d41201091b9c6b37f4eb9990d276d4610c53",
+  "words": "d60d8e3514f5732d968aa1236d9e91c20faf31b100edf5461aa6afeb6a1d61f8",
   "elements": [
     {"el":"p-wrsc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#residentAsk","golden":["panels/resident-page.operator"],"shows":["Needs you","triage asks"]},
     {"el":"p-wrsc-flow","kind":"panel","status":"new","source":"admin/src/console/panels/resident-calm.mjs#residentFlow","golden":["panels/resident-page.operator"],"shows":["What it does today","It hears","It sets in motion"]},

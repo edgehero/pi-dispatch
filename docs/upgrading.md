@@ -457,7 +457,7 @@ nothing.
 - **[A table](questions.md#a-table-in-a-request)** can stand in a request where text stood. pi writes one by itself where you have to compare things. Nothing to do, but it needs this release's job image too.
 - **[An always-on automation](residents.md#a-picture-or-a-table-with-a-question)** can now show pictures and tables with its questions, from a page of version 4, where its worker says that it reads one
   (`PI_RESIDENT_PAGE_VERSION=4`). Only operators see the pictures.
-- **Does your automation have a page file whose name begins with `ask-`, and does it ask questions?** That name now means a picture for a question. Such a file is no longer one of its pages: give it another name.
+- **Does your automation keep a picture whose name begins with `ask-` as a page?** That name now means a picture for a question. Such a picture is no longer one of its pages, and its kept copy goes: give it another name.
 - **Upgrade the consoles before the workers** that run such an automation. An earlier console says that a newer release wrote its question, and nobody can answer it there.
 - **Going back to 5.9.0**: answer or withdraw the automations' questions with pictures first, on this release.
 

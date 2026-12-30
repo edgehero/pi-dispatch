@@ -381,7 +381,7 @@ container has stopped, under [the artifacts rules](artifacts.md#what-is-kept):
 - A name that starts with a dot is skipped, unsaid. Write a page under a temporary name such as `.overview.html.tmp`,
   then rename it into place, so the worker never reads half of it. A file that changed while it was being read keeps its
   earlier copy, and the next pass reads it again.
-- A name that starts with `ask-` is left out where the entry asks questions: it is [a picture for a question](#a-picture-or-a-table-with-a-question), for operators alone.
+- A picture whose name starts with `ask-` is left out: it is [for a question](#a-picture-or-a-table-with-a-question), and for operators alone. That stays so while its entry asks no questions.
 - `page.json` is reserved for its [living page](#its-living-page) and `notes.json` for [the notes it proposes](#notes-it-proposes). Neither is kept as
   a file. Nor is `views.json` where its entry names a project ([its project's views](#its-projects-views)).
 - At most the smaller of the entry's limits and this host's (`PI_ARTIFACTS_MAX_FILES`, `PI_ARTIFACTS_MAX_FILE_MB`),
@@ -717,7 +717,7 @@ On a page that says `"version": 4` a detail in the `request` of a question or a 
 ```
 
 - **`file` is a picture at the top of `/pages`**: a png, jpeg, gif or webp. Write it before the page that names it.
-- **Begin its name with `ask-`.** Such a file is never one of [its pages](#its-pages), which viewers open and which can be pinned. A picture under another name is shown with the question to operators, and is one of its pages too.
+- **Begin its name with `ask-`.** Such a picture is never one of [its pages](#its-pages), which viewers open and which can be pinned. A picture under another name is shown with the question to operators, and is one of its pages too.
 - **The worker copies it when it asks**, so a person sees what it showed then, also after the automation wrote the file again. To show a newer one, change the question's words or the file's name. The copy goes with its question.
 - **What does not work is said in its place**, and the question is asked and answered all the same: a file that was not there, that is no such picture, that is too large, or that holds one of its secrets. A file that is
   still being written holds the question back for five looks, and then counts as not there.

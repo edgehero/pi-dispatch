@@ -1645,7 +1645,7 @@ input.cst-n { width: 76px; }
 .wq-own { display: grid; gap: 4px; margin-top: 8px; }
 .wq-one { display: grid; gap: 14px; min-width: 0; margin-top: 18px; }
 .wq-one.rq-2 { gap: 22px; margin-top: 0; }
-.wq-one.rq-2 .ny__acts + .ny__s, .rq .wq-rounds + .ny__s { margin-top: 12px; }
+.wq-one.rq-2 .ny__acts + .ny__s, .rq .wq-rounds + .ny__s, .rq-2 > form + .ny__s { margin-top: 12px; }
 .wq-r .wq-why { gap: 8px; padding: 0; background: none; font-size: 14.5px; }
 .rq .wq-r .wq-why p, .rq .wq-r .wq-none p, .rq .wq-r .wq-why h3 { margin: 0; }
 .wq-r .wq-opt > span { display: block; }

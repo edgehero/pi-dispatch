@@ -204,7 +204,7 @@ alone (0700 and 0600). The [backup page](backup.md) lists the store.
 
 A [resident's pages](residents.md#its-pages) are kept in the same store, under `.residents/<name>/`, laid out the same
 way, with a manifest of their own that also says when each file last changed and when a file that left the resident's
-folder goes. [A week's picture](progress.md#the-picture-of-a-week) is kept there too, under `.weeks/<project>.<Monday>/`, for a year: one image of at most 1 MB, marked as an operator's alone. The pictures of an always-on automation's open questions are under `.asks/<question>/`, until the question ends. The leading dot keeps the folder apart from the runs': no job id can name it, and the sweep of runs' files
+folder goes. [A week's picture](progress.md#the-picture-of-a-week) is kept there too, under `.weeks/<project>.<Monday>/`, for a year: one image of at most 1 MB, marked as an operator's alone. The pictures of an always-on automation's questions are under `.asks/<question>/`, until the question ends or leaves its page. The leading dot keeps the folder apart from the runs': no job id can name it, and the sweep of runs' files
 (this release's and every earlier one's) never touches it. It has its own sweep, on the same timer.
 
 ## Upgrading
