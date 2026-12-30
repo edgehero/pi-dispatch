@@ -219,6 +219,8 @@ export const CALM_MORE = Object.freeze({
 	"panels.chat-council.operator": Object.freeze({ words: 360, phone: 2950 }), "panels.chat-council-read-only.operator": Object.freeze({ words: 360, phone: 2950 }),
 	// Every MCP server of a deployment that has many, a line each (#1717).
 	"panels.connections-mcp-many.operator": Object.freeze({ phone: 3000 }),
+	// A new goal with its whole form open, and a Roadmap of eight goals.
+	"panels.goals-new.operator": Object.freeze({ words: 380 }), "panels.roadmap-by-goal-many.operator": Object.freeze({ words: 380 }),
 });
 /**
  * The pages whose calm part stands inside `<main>` (issues #1709, #1710 and #1711): a project's settings, a council and its run, the automations

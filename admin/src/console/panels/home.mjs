@@ -23,7 +23,7 @@ import { homeMainLine, mainFactsOf } from "./main-check.mjs";
 import { usd2 } from "../../panel.mjs";
 import { markHtml } from "../needs-you.mjs";
 import { dayWords, goalSlackWords } from "../goal-part.mjs";
-import { dayLine, goalMark, goalRow, isLate, stateOf } from "../goals-draw.mjs";
+import { dayLine, goalMark, goalRow, isDone, isLate, stateOf } from "../goals-draw.mjs";
 import { workItemOfRun } from "../../work-view.mjs";
 import { RUN_ID_RE, canAct, count, moneyHtml, plural, snapshotMissingText, unaskedQueuesText, waitingFloor } from "./common.mjs";
 import { TIMELINE_DEFAULTS, timelineModel } from "../timeline.mjs";
@@ -49,6 +49,7 @@ export const HOME_WORDS = Object.freeze({
   goalsTitle: "Goals",
   goalsNone: "No goals yet. Say what this works toward, and each task counts for it.",
   goalsNoneViewer: "No goals yet.",
+  goalsProven: "Every goal is proven.",
   goalsUnread: "The goals could not be read. The next refresh tries again.",
   suggestTitle: "pi suggests",
   suggestAsk: "Answer what runs keep asking",
@@ -141,18 +142,22 @@ export const homeYou = homePanel(HOME_WORDS.youTitle, (s, view) => {
 /** How many goals with subgoals Home draws as rows, and how many goals after them as lines. */
 export const HOME_GOALS = 2;
 
-/** The goals in the list's own order, those of nobody first: `{ tops, rest, by }`; null where they could not be read, or there are none to read. */
+/**
+ * The goals in the list's own order, those of nobody first; null where they could not be read, or there are none to read. A proven goal has left
+ * Home (issue #1723): `proven` says that there is one. `held` is the goal that was completed last and is on its way to proven, for a line of its own.
+ */
 function homeGoalsOf(view) {
   const got = view.data?.goals ?? null;
   if (got === null || !Array.isArray(got.goals)) return null;
   const by = new Map(got.goals.map((g) => [g.id, g]));
   const under = new Set(got.goals.flatMap((g) => g.subgoals));
-  const open = got.goals.filter((g) => g.ended === undefined);
-  const tops = open.filter((g) => !under.has(g.id));
+  const open = got.goals.filter((g) => g.ended === undefined && g.state !== "proven");
+  const tops = open.filter((g) => !under.has(g.id) && !isDone(g));
   const first = [...tops.filter((g) => g.subgoals.length > 0), ...tops.filter((g) => g.subgoals.length === 0)].slice(0, HOME_GOALS);
-  const firstDay = (g) => (g.state === "reached" ? "9998" : g.day ?? g.days?.[0] ?? "9999");
-  const rest = open.filter((g) => !first.includes(g)).sort((a, b) => firstDay(a).localeCompare(firstDay(b)));
-  return { by, open, first, rest };
+  const firstDay = (g) => g.day ?? g.days?.[0] ?? "9999";
+  const rest = open.filter((g) => !first.includes(g) && !isDone(g)).sort((a, b) => firstDay(a).localeCompare(firstDay(b)));
+  const held = open.filter(isDone).sort((a, b) => b.steps.completed.at - a.steps.completed.at)[0] ?? null;
+  return { by, open, first, rest, held, proven: got.goals.some((g) => g.state === "proven" && g.ended === undefined) };
 }
 
 /** `p-whc-goals`, Goals: the first ones with their day, projects, slack and a mark for each subgoal, then the ones whose day comes first as lines. */
@@ -165,14 +170,14 @@ export function homeGoals(view) {
   if (got === null) return html``;
   const goals = homeGoalsOf(view);
   if (goals === null) return wfCard({ title: W.goalsTitle, end: all, body: html`<p class="wf-sys__l">${W.goalsUnread}</p>` });
-  if (goals.open.length === 0) return wfCard({ title: W.goalsTitle, end: got.goals.length > 0 ? all : null, body: html`<p class="wf-sys__l">${operator ? W.goalsNone : W.goalsNoneViewer}</p>${canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("goals", { form: "new" })}#p-wgl-new`, kind: ["sm"], icon: "plus", label: "New goal" })}</div>` : null}` });
+  if (goals.open.length === 0) return wfCard({ title: W.goalsTitle, end: got.goals.length > 0 ? all : null, body: html`<p class="wf-sys__l">${goals.proven ? W.goalsProven : operator ? W.goalsNone : W.goalsNoneViewer}</p>${canAct(view) ? html`<div class="tk__acts">${ui.btn({ href: `${hrefOf("goals", { form: "new" })}#p-wgl-new`, kind: ["sm"], icon: "plus", label: "New goal" })}</div>` : null}` });
   const { today } = got;
   const tag = (id) => ptagHtml(id, s);
-  const lines = goals.rest.slice(0, HOME_GOALS + (HOME_GOALS - goals.first.length)).map((g) => ({
+  const lines = [...goals.rest.slice(0, HOME_GOALS + (HOME_GOALS - goals.first.length)), ...(goals.held === null ? [] : [goals.held])].map((g) => ({
     mark: goalMark(stateOf(g), operator), title: operator && g.name !== null ? g.name : "A goal", href: hrefOf("goal", { id: g.id }),
-    small: html`${g.projects.slice(0, 1).map(tag)}${g.projects.length > 1 ? html`<span>+${count(g.projects.length - 1)}</span>` : null}<span>${g.state === "reached" ? dayLine(g, today) : g.day !== null && g.day !== undefined ? isLate(g) ? dayLine(g, today, { by: "" }).trim() : dayWords(g.day, today) : "No day"}</span>`,
+    small: html`${g.projects.slice(0, 1).map(tag)}${g.projects.length > 1 ? html`<span>+${count(g.projects.length - 1)}</span>` : null}<span>${isDone(g) ? dayLine(g, today, { by: "" }) : g.day !== null && g.day !== undefined ? isLate(g) ? dayLine(g, today, { by: "" }).trim() : dayWords(g.day, today) : "No day"}</span>`,
   }));
-  return wfCard({ title: W.goalsTitle, end: all, body: html`<ul class="gl-rows">${goals.first.map((g) => goalRow(g, { by: goals.by, operator, today, tag }))}</ul>${ui.lineList(lines)}` });
+  return wfCard({ title: W.goalsTitle, end: all, body: html`${goals.first.length === 0 ? null : html`<ul class="gl-rows">${goals.first.map((g) => goalRow(g, { by: goals.by, operator, today, tag }))}</ul>`}${ui.lineList(lines)}` });
 }
 
 /**
@@ -184,7 +189,7 @@ export function homeHeadline(view) {
   if (s === null) return overviewHeadline(view);
   const got = queueOf(view);
   const goals = homeGoalsOf(view);
-  const dated = goals === null ? [] : goals.open.filter((g) => g.state !== "reached" && (g.day ?? g.days?.[0] ?? null) !== null).sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || (a.day ?? a.days[0]).localeCompare(b.day ?? b.days[0]));
+  const dated = goals === null ? [] : goals.open.filter((g) => !isDone(g) && (g.day ?? g.days?.[0] ?? null) !== null).sort((a, b) => Number(isLate(b)) - Number(isLate(a)) || (a.day ?? a.days[0]).localeCompare(b.day ?? b.days[0]));
   if (!got.need.read || got.need.noWorker || got.counted === null || dated.length === 0) return overviewHeadline(view);
   const operator = view.role === "operator";
   const [goal] = dated;

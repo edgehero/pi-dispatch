@@ -271,6 +271,7 @@
     "./roadmap-shift": "./src/roadmap-shift.mjs",
     "./goals": "./src/goals.mjs",
     "./goal-state": "./src/goal-state.mjs",
+    "./goal-steps": "./src/goal-steps.mjs",
     "./goal-story": "./src/goal-story.mjs",
     "./goal-store": "./src/goal-store.mjs",
     "./goal-read": "./src/goal-read.mjs",

@@ -84,14 +84,14 @@ test("story draws what happened in order, and what is still to come without a ti
 /** The five stroke attributes every stroked card element repeats, lifted onto its symbol (see pulse-icons.mjs). */
 const STROKE = `fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"`;
 
-test("the sprite holds the cards' 57 icons, the hatch and the arrow, each id once, in a static fragment under its budget", () => {
+test("the sprite holds the cards' 58 icons, the hatch and the arrow, each id once, in a static fragment under its budget", () => {
   assert.ok(isSafeHtml(SPRITE));
   const text = String(SPRITE);
   assert.ok(text.startsWith(`<svg class="sprite" aria-hidden="true" focusable="false"><defs>\n`), "hidden and out of the tab order");
   assert.ok(text.endsWith("\n</defs></svg>"));
   assert.deepEqual(ICON_NAMES, [
     "home", "runs", "parked", "spend", "fleet", "config", "audit", "search", "chev", "chev-l", "chev-r", "plus", "minus", "pause", "play", "theme",
-    "bolt", "git", "clock", "terminal", "shield", "queue", "rerun", "done", "failed", "refused", "attention", "running", "hourglass", "beat",
+    "bolt", "git", "clock", "terminal", "shield", "queue", "rerun", "done", "proven", "failed", "refused", "attention", "running", "hourglass", "beat",
     "doctor", "cancel", "slot-held", "logout", "more", "fit", "steer", "info", "edit", "chain", "slot", "key", "tag", "comment", "pr", "issue",
     "globe", "plug", "bell", "folder", "pie", "flows", "skill", "flag", "box", "eye", "layers",
   ]);
@@ -101,18 +101,18 @@ test("the sprite holds the cards' 57 icons, the hatch and the arrow, each id onc
   assert.deepEqual(ids.filter((id) => !id.startsWith("i-")), ["hatch", "arrow"]);
   assert.ok(text.includes(`<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hatch-bg" width="6" height="6"/><rect class="hatch-ln" width="2" height="6"/></pattern>`));
   assert.ok(text.includes(`<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M0 0 10 5 0 10z"/></marker>`));
-  // The budget: 57 symbols at about 49 bytes of `<symbol id viewBox>` each, 52 of them carrying the 102 bytes of
+  // The budget: 58 symbols at about 49 bytes of `<symbol id viewBox>` each, 52 of them carrying the 102 bytes of
   // stroke attributes, 2.3 KB of path data and 3.3 KB of the other geometry. 13,696 bytes as generated (the cards'
   // own copy is 17,560); the bound catches a symbol pasted in with its attributes repeated again.
   assert.ok(Buffer.byteLength(text) < 14000, `${Buffer.byteLength(text)} bytes`);
   // Pinned as generated: a red hash means a symbol changed. Regenerate from the cards by the rule in pulse-icons.mjs's
   // header, check the drawing, then move the hash.
-  assert.equal(createHash("sha256").update(text).digest("hex"), "cf848e858b227a359b53e3991e62259c3d3db30fb719e212a64ecbf7c2d768c5");
+  assert.equal(createHash("sha256").update(text).digest("hex"), "c090fab76cb3adb8106aa68a488e74420af08467b4e4b5ae3703aacf38366385");
 });
 
 test("each stroked symbol carries the stroke attributes once, no part repeats them, and its solid parts say stroke none", () => {
   const symbols = Array.from(String(SPRITE).matchAll(/<symbol id="i-([a-z0-9-]+)" ([^>]*)>(.*?)<\/symbol>/g));
-  assert.equal(symbols.length, 57);
+  assert.equal(symbols.length, 58);
   const solidOnly = [];
   for (const [, id, attrs, body] of symbols) {
     const parts = Array.from(body.matchAll(/<(path|circle|rect)\b([^>]*)\/>/g));

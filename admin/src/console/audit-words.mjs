@@ -97,7 +97,7 @@ goal-end: ended a goal
 goal-help: changed whether two goals are linked
 goal-make: made a goal
 goal-place: moved a task on the roadmap
-goal-reached: said whether a goal is reached
+goal-reached: said whether a goal is completed
 goal-task: changed which goal a task is for
 goal-unmake: took a goal out
 goals-keep: kept changes that pi proposed to the goals

@@ -1,6 +1,6 @@
 Projects, calm: one line for each project.
 
-**Built (#1708), by the rules of #1675**, at `/projects`, but for this. **Planned (#1723)**: a goal that is completed and not proven yet. It took the place of WorkProjects. As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.
+**Built (#1708), by the rules of #1675**, at `/projects`, **and a goal that is completed with the day it is proven (#1723)**. It took the place of WorkProjects. As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.
 
 **How a person uses it.**
 - **A line**: the project, the goals it works toward, a mark for each part, and how many things need you.

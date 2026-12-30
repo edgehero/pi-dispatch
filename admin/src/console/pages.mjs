@@ -979,7 +979,7 @@ const PAGE_PARAMS = Object.freeze({
   "project-secrets": ["id"],
   "project-repositories": ["id"],
   // Issue #1674: Map, one state or one project, the goals whose subgoals are open, one kind of what happened or all of it, and the form that is open.
-  goals: ["view", "show", "project", "open", "rows", "news", "all", "form"],
+  goals: ["view", "show", "project", "open", "rows", "news", "all", "form", "helps"],
   goal: ["id", "form", "all"],
   // Issue #1259: the Projects section.
   projects: ["all"],
@@ -1401,7 +1401,8 @@ export function parsePageQuery(name, searchParams) {
     case "goals": {
       const view = one("view");
       if (view !== null && view !== "map") return { refusal: "view must be map or left out" };
-      const show = one("show");
+      // Issue #1723: Reached became Completed and Proven. What was reached by its parts is proven, so an address from before shows those.
+      const show = one("show") === "reached" ? "proven" : one("show");
       if (show !== null && !GOAL_FILTERS.includes(show)) return { refusal: `show must be one of ${GOAL_FILTERS.join(", ")}` };
       const project = one("project");
       if (project !== null && !PROJECT_ID_RE.test(project)) return { refusal: "project must be a project id (lowercase letters, digits and '-', at most 32 characters)" };
@@ -1416,7 +1417,10 @@ export function parsePageQuery(name, searchParams) {
       if (all !== null && all !== "1") return { refusal: "all must be 1 or left out" };
       const form = one("form");
       if (form !== null && form !== "new" && !GOALS_PI_FORMS.includes(form)) return { refusal: `form must be new, ${GOALS_PI_FORMS.join(", ")} or left out` };
-      return { query: Object.freeze({ ...(view === null ? {} : { view }), ...(show === null ? {} : { show }), ...(project === null ? {} : { project }), ...(open === null ? {} : { open: ids }), ...(rows === null ? {} : { rows }), ...(news === null ? {} : { news }), ...(all === null ? {} : { all: true }), ...(form === null ? {} : { form }) }) };
+      // Issue #1723: a new goal that helps the one whose page it was asked on.
+      const helps = one("helps");
+      if (helps !== null && !isGoalId(helps)) return { refusal: "helps must be a goal's id" };
+      return { query: Object.freeze({ ...(view === null ? {} : { view }), ...(show === null ? {} : { show }), ...(project === null ? {} : { project }), ...(open === null ? {} : { open: ids }), ...(rows === null ? {} : { rows }), ...(news === null ? {} : { news }), ...(helps === null ? {} : { helps }), ...(all === null ? {} : { all: true }), ...(form === null ? {} : { form }) }) };
     }
     case "goal": {
       const id = one("id");
@@ -4065,9 +4069,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   // Issue #1363: what the Projects list and a project's pages read of their own (`project-pages-load.mjs`).
   const projectPagesRead = async () => {
     if (name === "project-main") return; // Read before the others (below), which the question it names decides.
-    if (name === "overview" || name === "task" || name === "trigger") await Promise.all([loadMainChecks(deps, { data, who, now, askedOr }), ...(name === "overview" ? [loadHomeHealth(deps, { data, askedOr })] : [])]);
+    if (["overview", "task", "trigger", "project-roadmap"].includes(name)) await Promise.all([loadMainChecks(deps, { data, who, now, askedOr }), ...(name === "overview" ? [loadHomeHealth(deps, { data, askedOr })] : [])]);
     else if (name === "goals") await loadGoalsPage(deps, { data, query: q, who, askedOr });
-    else if (name === "goal") await loadGoalPage(deps, { data, query: q, who, now, askedOr });
+    else if (name === "goal") await Promise.all([loadGoalPage(deps, { data, query: q, who, now, askedOr }), loadMainChecks(deps, { data, who, now, askedOr })]);
     else if (name === "projects") await loadProjectsList(deps, { data, who, now, askedOr, within });
     else if (name === "project-home") { await roadmapRead(); await loadProjectHome(deps, { data, query: q, who, now, askedOr, within, skills: skillsOfMembers }); }
     else if (name === "project-views") await loadProjectViewsPage(deps, { data, query: q, who, now, askedOr });

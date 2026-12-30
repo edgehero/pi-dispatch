@@ -13,6 +13,7 @@
 import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
+import { isOver } from "@edgehero/pi-dispatch/goal-steps";
 import { hrefOf } from "./addresses.mjs";
 import { dayText } from "./when.mjs";
 import { WITH_COUNCIL } from "./roadmap-status.mjs";
@@ -41,12 +42,16 @@ const W = GOAL_DATE_WORDS;
 
 /** What a goal's row stands on (`goalsShown`, goals-service.mjs), as the drawings of its path take it: the slack's word with its days counted up, the path, and what is not known. */
 const gotOf = (g) => ({ state: g.slack.word, days: g.slack.days === null ? null : Math.abs(g.slack.days), path: g.path, missing: g.missing, projects: g.without, later: g.later });
-const over = (g) => g.ended !== undefined || g.state === "reached";
+const over = (g) => g.ended !== undefined || isOver(g.state);
 const drawn = (g) => ({ id: g.id, key: g.id, name: g.name, projects: g.projects, dates: g.days ?? (g.day === null ? [] : [g.day]), got: gotOf(g) });
 const rowsOf = (goals) => (Array.isArray(goals?.goals) ? goals.goals : []);
 
 /** Every goal that has a day of its own and is not over, the earliest day first: `[{ id, key, name, projects, dates, got }]`. `goals` what a page read of them, or null. */
 export const datedGoals = (goals) => rowsOf(goals).filter((g) => !over(g) && (g.own !== undefined || g.days !== undefined)).map(drawn).sort((a, b) => a.dates[0].localeCompare(b.dates[0]));
+
+/** Every completed goal whose proof ends on a day still to come at `now`, the earliest first: `[{ id, projects, due }]`. One whose days are over waits for a test alone, and has no day. */
+export const provenSoon = (goals, now) => rowsOf(goals).filter((g) => g.ended === undefined && g.state === "completed" && Number.isFinite(g.proof?.due) && g.proof.due > now)
+  .map((g) => ({ id: g.id, projects: g.projects, due: g.proof.due })).sort((a, b) => a.due - b.due);
 
 /** The goals of project `id` that are not over: the ones that name it or a part of it first, then the ones a task of it is for, each kind by its day. */
 export function goalsOfProject(goals, id) {
@@ -76,7 +81,7 @@ export const dayWords = (date, today) => dayText(dateMs(date), dayMs(today));
 /** The slack of a goal in a few words (issue #1674, `goalsNow`): `{ word, days }`, `days` below 0 for a late one. The same words on every page and in every preview. */
 export function goalSlackWords({ word, days }) {
   if (days !== null) return days < 0 ? `${plural(-days, "day")} late` : days === 0 ? "no slack left" : `${plural(days, "day")} of slack`;
-  return { later: "not reached in time", idle: "nothing in Now or Next", none: "no day", dates: "no one day", reached: "reached" }[word] ?? "slack not known";
+  return { later: "not in time", idle: "nothing in Now or Next", none: "no day", dates: "no one day", completed: "completed" }[word] ?? "slack not known";
 }
 
 /** Why the slack is not known, a sentence each, naming the items: `short` a reference as the page draws it. */

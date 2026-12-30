@@ -67,7 +67,7 @@ test("bundle.css and tokens.json are pasted verbatim: each module's text hashes 
 });
 
 /** Classes a page draws that no rule names: a test, the script or a colour of its parent's reads each. One that gains a rule comes off. */
-const NO_RULE = new Set("fr-t--n fr-t--u sp__s--done as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done transcript undo up--to up-look vwc__strip wl__do wt--ven".split(" "));
+const NO_RULE = new Set("fr-t--n fr-t--u gl-m--done sp__s--done as-conv as-conv--on as-modes cn-problem-act d7-end fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done transcript undo up--to up-look vwc__strip wl__do wt--ven".split(" "));
 test("every class a recorded page draws has a rule in the stylesheet, so a join or a clean-up that drops a block of them shows (#1366)", () => {
   const GOLDENS = new URL("./fixtures/console/", import.meta.url);
   const ruled = new Set([...[CONSOLE_CSS, ...Object.values(PAGE_CSS)].join("\n").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));

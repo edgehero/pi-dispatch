@@ -15,7 +15,7 @@ import { goalOrder, goalsNow, partKey } from "./goal-state.mjs";
 import { goalOfProject, goalsOf, helpedBy, isEnded, makeTaskGoals } from "./goals.mjs";
 import { planOf, plansKey } from "./goal-plan.mjs";
 import { pathIndex } from "./goal-path.mjs";
-import { partAt } from "./part-state.mjs";
+import { partAt, partHolds } from "./part-state.mjs";
 import { FOLDER_TASKS_KEY, folderTaskOf } from "./folder-tasks.mjs";
 import { LOCAL_ITEM_RE } from "./local-item.mjs";
 import { factsHere } from "./progress-record.mjs";
@@ -104,8 +104,9 @@ export function makeGoalReader({ redis, store, projects, holds, busy = async () 
 		const partStates = new Map(parts.map(({ project, part }, i) => {
 			const raw = partStateOf(states[i]);
 			if (raw === null || raw.unread) return [partKey(project.id, part.id), null];
-			const { state, since } = partAt(factsHere(project, part, raw), at);
-			return [partKey(project.id, part.id), { state, since, name: part.name }];
+			const facts = factsHere(project, part, raw);
+			const { state, since } = partAt(facts, at);
+			return [partKey(project.id, part.id), { state, since, ...partHolds(facts, at), name: part.name }];
 		}));
 		// The tasks a goal can be about: what is open, what a look had, what is done, and what somebody or a plan named.
 		const index = pathIndex(reads);
@@ -156,7 +157,7 @@ export function goalsForFlow(id, read) {
 	const now = standing(read);
 	const of = new Map([...now.tasks].filter(([ref, at]) => at.goal !== null && now.index.projectOf(ref) === id).map(([ref, at]) => [lower(ref), at.goal]));
 	const held = new Set(of.values());
-	const over = (g) => isEnded(g) || now.goals.get(g.id).state === "reached";
+	const over = (g) => isEnded(g) || now.goals.get(g.id).steps !== null;
 	const about = (g) => held.has(g.id) || g.projects.includes(id) || g.parts.some((p) => p.project === id);
 	const list = goalOrder(read.goals, now.goals).map((x) => read.goals.get(x)).filter((g) => !over(g) && about(g)).slice(0, FLOW_GOALS_MAX).map((g) => {
 		const { day, slack } = now.goals.get(g.id);
@@ -190,7 +191,7 @@ export function standing(read, changed = {}) {
 	for (const [id, k] of kept) for (const ref of Object.keys(k.own ?? {})) if (!over(lower(ref)) && set.get(lower(ref)) === undefined) said.get(id)?.push(ref);
 	return goalsNow({
 		goals, projects: read.projects, reads: read.reads, folders: read.folders ?? [], goalOf: makeTaskGoals({ goals, set, plans: read.plans, projects: read.projects }), paths: read.paths, ran: read.ran, parts: read.parts, holds: read.holds,
-		kept: new Map([...goals.keys()].map((id) => [id, { began: kept.get(id)?.began === true, done: did.get(id) ?? [] }])), begun: sorted, said, today: read.today,
+		kept: new Map([...goals.keys()].map((id) => [id, { began: kept.get(id)?.began === true, done: did.get(id) ?? [], ...(kept.has(id) && { at: kept.get(id).at, parts: kept.get(id).parts, seen: kept.get(id).seen, steps: kept.get(id).steps, alone: kept.get(id).alone, reachedAt: kept.get(id).reachedAt }) }])), begun: sorted, said, today: read.today, at: read.at,
 	});
 }
 

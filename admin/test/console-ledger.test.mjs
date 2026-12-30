@@ -78,7 +78,7 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1708: Projects, a project's Overview, Progress, Knowledge and Skills, which took the place of the cards of #1363, #1668, #1317 and #1355.
   WorkProjectsCalm: 1708, WorkProjectCalm: 1708, WorkProgressCalm: 1708, WorkKnowledgeCalm: 1708, WorkSkillsCalm: 1708,
   // Issue #1674: the goals over time and on the map, and one goal's own page.
-  WorkGoals: 1674, WorkGoalPage: 1674,
+  WorkGoals: 1674, WorkGoalPage: 1674, WorkGoalDone: 1723,
   WorkViews: 1363,
   // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.
   WorkAssistant: 1364, WorkAssistantChanges: 1364,
