@@ -770,7 +770,7 @@ export function makeChatService({ redis, fleetChat, deps, skill = () => null, ex
     const value = { kind: "proposal", action, body: drafted.body, why: CHAT_ANSWER_WAITS, answer };
     // Issue #1364: a set with a question still open is shown and kept as no card, so nothing can be sent with it.
     if (drafted.open > 0) return { ok: true, value: { ...value, open: drafted.open, note: `${drafted.open === 1 ? "One question has" : `${drafted.open} questions have`} no answer yet, so the person cannot confirm this. Ask them for what is open, then draft the whole set again.` } };
-    if (target.photo === true && drafted.body.outcome === "done") value.note = `pi asked for a photo too, and a card takes none. Tell the person: to send one, report it on its page (${target.page}) instead of confirming this.`;
+    if (target.photo === true && drafted.body.outcome === "done") value.note = `${target.resident ?? "pi"} asked for a photo too, and a card takes none. Tell the person: to send one, report it on its page (${target.page}) instead of confirming this.`;
     const digest = answerCardDigest(action, drafted.body);
     const card = { action, body: drafted.body, digest, at: now() };
     const key = cardKey(person, conv, call);

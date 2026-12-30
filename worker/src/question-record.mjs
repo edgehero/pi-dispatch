@@ -85,7 +85,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 8;
+export const QUESTION_RECORD_VERSION = 9;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -154,11 +154,17 @@ const showsImages = (request) => requestDetailsOf(request).some((detail) => Arra
 /** Whether a To do's object, or an ask's request that holds one, wants a photo back (issue #1475). */
 const asksPhoto = (todo) => todo?.report?.photo !== undefined;
 
+/**
+ * The version of a resident's To do that asks for a photo (issue #1653): an earlier worker hands its report over with the photo's digest where the
+ * path belongs, and has then handed it over for good. It leaves this one alone, so the report waits for a worker that brings the photo along.
+ */
+export const QUESTION_RESIDENT_PHOTO_VERSION = 9;
+
 /** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do or pictures, a photo, a step that is an object, a returned answer and a kept job's lifted limit need, else 1. */
 export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request, closedSites, answer, returned } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
 	const residentOf = resident !== undefined && resident !== null;
-	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, residentOf && showsImages(request) ? QUESTION_RESIDENT_IMAGES_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
+	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, residentOf && showsImages(request) ? QUESTION_RESIDENT_IMAGES_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? (residentOf ? QUESTION_RESIDENT_PHOTO_VERSION : QUESTION_PHOTO_VERSION) : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none

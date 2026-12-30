@@ -662,11 +662,11 @@ or the work by hand in it, as a job's ([the fields](questions.md#a-step-holds-th
 A line that only names a file still asks, since nobody is there to give it back to. The worker's log says so (`resident_todo_points`), and the
 person can [ask pi for the steps](questions.md#ask-pi-for-the-steps) where the block names an item of a repository.
 
-**Which version its worker reads.** A worker of this release sets `PI_RESIDENT_PAGE_VERSION=4` beside
+**Which version its worker reads.** A worker of this release sets `PI_RESIDENT_PAGE_VERSION=5` beside
 `PI_RESIDENT_QUESTIONS=1`, one of 5.8.0 to 5.9.0 sets 2, and there a step is a line and a detail is text. A worker of an earlier release sets none, so a resident reads that as 1 and asks for no To do
 there: such a worker takes version 1 alone and refuses any other number as `page-invalid`, the whole page, keeping the
 last good page and its questions as they were. A resident that writes 2 all the same sees that refusal on its page and in
-its feed, and loses nothing it asked before. The same holds for 3 and 4: write the lowest version that has what the page needs, and never one above what its worker says.
+its feed, and loses nothing it asked before. The same holds for 3, 4 and 5: write the lowest version that has what the page needs, and never one above what its worker says.
 
 **A site that was closed.** Where the block names an `item`, the worker adds the sites that were refused to the runs of that item in the last 7 days, and the page has
 **Let pi read** one as it has for a job ([when you don't agree](questions.md#when-you-dont-agree)). It opens for the automation that works on that item, which the preview names, or for its
@@ -694,6 +694,24 @@ something changed. A resident of before that meets a word it does not know shoul
 lists the steps from 1. `over` is there where a person said that it was over already at that step: nobody did the ones after it. `steps` is there only where [pi wrote them anew](questions.md#ask-pi-for-the-steps): what each says to do, in the order the numbers count. `ordered` is there only where a person said it was ordered until a day and reported it after; a
 reminder's day and note are the person's own and never reach the resident. A To do a person holds stays when its entry
 stops asking, until its day; taking it off the page ends it at once.
+
+**A photo with its report.** On a page that says `"version": 5` the `report` of a To do may ask for one `photo`, by a name (issue #1653), as [a job's To do](questions.md#a-photo-in-the-report) may:
+
+```json
+"todo": { "steps": ["Take a photo of the meter in the hall"], "report": { "photo": "The meter, with its number", "note": true } }
+```
+
+The person adds it in the console, and it is judged, stripped and counted as a job's is. The worker writes it into `/inbox` beside the report, under the same number and id, and the report names it:
+
+```json
+"report": { "outcome": "done", "photo": "/inbox/000004-0b7c….jpg", "note": "It reads 4711." }
+```
+
+- **The file is there before the report is**, a `.jpg`, `.png` or `.webp` the resident can read and not write.
+- **`photo` is `null`** where the person added one and it is no longer kept. It is not there at all where they added none, which they always may.
+- **It goes with its report**: once the block leaves the page, the worker removes both. Copy what you want to keep to `/state`. The console keeps its own copy as long as it keeps a job's.
+- **Operators alone see it.** Viewers and agents read that there was one.
+- **Where Valkey does not say what the photo is**, the report waits for the next look, so it never arrives without it.
 
 The folder and its counter live on the host that runs the resident. An answer already delivered is never written again,
 on that host or another: its question is marked delivered, so a worker that takes the resident over writes only the
@@ -1385,3 +1403,6 @@ that asks; a worker of an earlier release tells its resident nothing, so it asks
 to a worker of an earlier release (its entry's `worker` changed, or that worker rolled back) leaves its To do open: that
 worker neither withdraws it nor reads it, and a report made of it waits, answered, until a worker of this release holds
 the resident again and puts it in its `/inbox`.
+
+A [photo with a report](#a-to-do) (issue #1653) needs the consoles first in the same way, and then the workers. A worker of an earlier release tells its resident page version 4 or lower, so it is not asked for there, and it leaves a To do that asks for
+one alone (record version 9): a report of it waits, with its photo, for a worker of this release.

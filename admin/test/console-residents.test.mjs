@@ -898,6 +898,11 @@ test("issue #1166: what the page's card reads of its questions: each block's sta
   assert.deepEqual(Object.keys(viewer[0]), ["id", "state", "generation", "cue", "cueWords", "options", "stateText", "askedAt", "answeredAt", "deliveredAt"], "no key: the block's key is the resident's own text, and its id names it");
   for (const secret of ["queue", "rob", "Queue a fix", "acme/api", "route", "repro"]) assert.equal(JSON.stringify(viewer).includes(secret), false, secret);
   assert.deepEqual(residentPageQuestionsView(page, records, { role: "agent", name: "triage" }), [{ id: answered.id, state: "claimed", generation: 2 }, { id: older.id, state: "not-asked", generation: null }]);
+  // Issue #1653: that its report came with a photo is every role's, and which one an operator's alone.
+  const reported = new Map([["route", { ...answered, answer: { ...answered.answer, report: { outcome: "done", photo: "5e".repeat(32) } } }]]);
+  assert.deepEqual(residentPageQuestionsView(page, reported, { role: "agent", name: "triage" })[0], { id: answered.id, state: "claimed", generation: 2, photo: true });
+  assert.equal(residentPageQuestionsView(page, reported, { role: "viewer", name: "triage" })[0].photo, true);
+  assert.equal(JSON.stringify(residentPageQuestionsView(page, reported, { role: "viewer", name: "triage" })).includes("5e5e"), false);
   assert.deepEqual(residentPageQuestionsView(page, null, { role: "viewer", name: "triage" }).map((q) => [q.state, q.stateText]), [["unknown", "not known: the question store could not be read"], ["unknown", "not known: the question store could not be read"]]);
   assert.deepEqual(residentPageQuestionsView(PAGE_Q([]), records, { role: "operator", name: "triage" }), []);
   assert.equal(residentQuestionStateText({ state: "answered" }, "triage"), "answered, waiting for triage", "a stopped resident's answer waits");
@@ -1078,11 +1083,18 @@ test("issue #1359: Answered today says what was answered today, by whom and with
   assert.equal(String(residentNeedsYou(view("operator"))), "", "nothing waits, so nothing asks for a person");
   assert.equal(residentAnswered(view("operator"), { count: true }), 2, "its line in The rest of it counts them");
   const op = card("operator");
-  assert.match(op, /Which &lt;queue&gt;\?answered: Queue a fix, by rob at 2026-10-08 15:38 UTC · triage took it off its page/);
+  assert.match(op, /Which &lt;queue&gt;\?answered: Queue a fix, by rob at 2026-10-08 15:38 UTC · in triage's inbox since 2026-10-08 15:3\d UTC/, "a delivered answer stands in its inbox while its question is on the page");
   assert.match(op, /answered: approve, by rob at 2026-10-08 15:38 UTC · its worker writes it to its inbox within a few seconds/);
   const viewer = card("viewer");
   assert.match(viewer, /Awaiting decisionanswered at 2026-10-08 15:38 UTC/);
   assert.doesNotMatch(viewer, /rob|Queue a fix|approve|Which/, "who answered, and what, and its words are an operator's");
+  // Issue #1653: a report that came with a photo: an operator opens it from here, anyone else reads that there was one.
+  const digest = "5e".repeat(32);
+  const reported = { ...living, questions: [q({ options: "todo", cueWords: "To do", photo: true, choices: null, answer: { by: "rob", at: NOW - 60_000, decision: null, choice: null, text: "It reads 4711.", report: { outcome: "done", photo: digest } } })] };
+  const drawn = (role) => String(residentAnswered({ ...view(role), data: { ...view(role).data, residentLiving: role === "operator" ? reported : { ...reported, questions: reported.questions.map(({ answer: _a, question: _q, ...rest }) => rest) } } }));
+  assert.ok(drawn("operator").includes(`reported done, <a class="link" href="/api/todo-photo?id=${"a".repeat(64)}&amp;digest=${digest}" target="_blank" rel="noopener">with a photo</a>: It reads 4711.`), drawn("operator"));
+  assert.match(textOf(drawn("viewer")), /To doanswered, with a photo, at 2026-10-08 15:38 UTC/);
+  assert.equal(/<a |todo-photo|5e5e|4711/.test(drawn("viewer")), false, "no way to it, no digest and no word of the report");
   // One answered yesterday is not today's.
   assert.equal(residentAnswered({ role: "operator", now: NOW, query: { name: "triage" }, session: { name: "ops", role: "operator" }, data: { snapshot: { residents, parked: [] }, residentLiving: { ...living, questions: [q({ answer: { by: "rob", at: NOW - 24 * 60 * MIN, choice: "fix" } })] } } }), null);
 });

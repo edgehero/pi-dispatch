@@ -3,11 +3,12 @@
  * folder, which the worker reads beside its other pages (resident-pages.mjs) and judges here, PURE, before it is
  * published for every console (`resident:page:<name>`, resident-state.mjs).
  *
- * THE FORMAT, version 1, 2 or 3 (issue #1462: 2 is 1 and a To do; issue #1743: 3 is 2 and a step that is an object), and every rule is a refusal of the WHOLE page
+ * THE FORMAT, version 1 to 5 (issue #1462: 2 is 1 and a To do; issue #1743: 3 is 2 and a step that is an object; issue #1704: 4 is 3 and a picture or a table;
+ * issue #1653: 5 is 4 and a photo in a report), and every rule is a refusal of the WHOLE page
  * (`page-invalid`), the last good page staying:
  *   - the file at most `RESIDENT_PAGE_MAX_BYTES` (64 KiB) and `RESIDENT_PAGE_QUESTION_BYTES` (8 KiB) more for each
  *     `question` block it holds, the page without them at most 64 KiB written compactly (else `page-too-big`), valid
- *     UTF-8 JSON, one object of exactly `version` (1, 2 where it asks for a To do, or 3 where a step of one is an object), `updatedAt`
+ *     UTF-8 JSON, one object of exactly `version` (the first of those that knows what the page holds, or a later one), `updatedAt`
  *     (a UTC time to the second, `...Z`), `tone` (one of `RESIDENT_PAGE_TONES`), `summary` (one line of at most 200
  *     characters) and `blocks` (at most 20 besides its question blocks, which have their own cap);
  *   - a block is `numbers` (1 to 6 items of `label` at most 40 characters, an integer `value` and an optional `tone`),
@@ -32,12 +33,13 @@
  *   - a detail of a question's or a To do's `request` (issue #1704), on a page of version 4, may show `images`, each the name of a
  *     file at the top of `/pages`, and may hold a `table` in place of its `body`, both in a job's bounds. The pictures are kept with
  *     the question when it is asked (resident-pictures.mjs), for an operator alone;
+ *   - a To do's `report` (issue #1653), on a page of version 5, may ask for a `photo`, which reaches the resident as a file beside its answer;
  *   - every key strict (a field no block holds refuses it), no control character but a text block's line breaks.
  *
  * VERSION 2 AND AN OLDER WORKER (issue #1462). A worker before this one takes version 1 alone and refuses any other number
  * as `page-invalid`, keeping the last good page, so a page that asks for a To do is refused WHOLE there, its other questions
  * with it. Its worker therefore says which versions it reads: `PI_RESIDENT_PAGE_VERSION` in the resident's environment
- * (resident-container.mjs) is the newest, 4 here, set beside `PI_RESIDENT_QUESTIONS`; an older worker sets none, which a
+ * (resident-container.mjs) is the newest, 5 here, set beside `PI_RESIDENT_QUESTIONS`; an older worker sets none, which a
  * resident reads as 1 and asks no To do. A resident that writes 2 all the same meets that older worker's refusal, said on its
  * page and its feed like any other, and nothing it asked before is lost: the last good page's questions stay open.
  * REJECTED: a To do in its own file beside page.json, which an older worker never reads, so the To do would be asked of
@@ -78,15 +80,17 @@ export const RESIDENT_PAGE_MAX_BYTES = 65536;
  */
 export const RESIDENT_PAGE_QUESTION_BYTES = 8192;
 /** The newest page version this worker reads (issue #1462), which it tells its residents (`PI_RESIDENT_PAGE_VERSION`). */
-export const RESIDENT_PAGE_VERSION = 4;
+export const RESIDENT_PAGE_VERSION = 5;
 /** The versions a page may declare, each a superset of the one before it. */
-export const RESIDENT_PAGE_VERSIONS = Object.freeze([1, 2, 3, 4]);
+export const RESIDENT_PAGE_VERSIONS = Object.freeze([1, 2, 3, 4, 5]);
 /** The first version a To do may stand on (issue #1462). */
 export const RESIDENT_PAGE_TODO_VERSION = 2;
 /** The first version a step of a To do may be an object on (issue #1743), and a To do may say what was tried, name a site and say what changed (#1745). */
 export const RESIDENT_PAGE_STEPS_VERSION = 3;
 /** The first version a detail of a question's request may show pictures or hold a table on (issue #1704). */
 export const RESIDENT_PAGE_PICTURES_VERSION = 4;
+/** The first version a To do's report may ask for a photo on (issue #1653). */
+export const RESIDENT_PAGE_PHOTO_VERSION = 5;
 /** A page's tones, and a number's or a status cell's. */
 export const RESIDENT_PAGE_TONES = Object.freeze(["ok", "attention", "failed", "idle"]);
 /**
@@ -228,7 +232,7 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {
 	if (!isPlainObject(b.request) || b.request.read !== undefined || (b.request.egressHosts !== undefined && !(todo && newest && b.item !== undefined))) return false;
 	// Issue #1704: a picture or a table on a page of version 4; a message sends no files on any, since a resident keeps none to download.
 	const pictures = version >= RESIDENT_PAGE_PICTURES_VERSION;
-	const parts = { images: pictures, tables: pictures, files: false, photo: false, steps, tried: newest };
+	const parts = { images: pictures, tables: pictures, files: false, photo: version >= RESIDENT_PAGE_PHOTO_VERSION, steps, tried: newest };
 	// A page its worker judged and stored (`stored`): what depends on the item's forge, a block's ref and a link's host, was judged
 	// against the instance that worker is configured with, which a reader elsewhere (a console) may not know; so here a block and a
 	// link are held to their shape, and every other field to the contract as before. Rejected: refusing a stored page whose forge this

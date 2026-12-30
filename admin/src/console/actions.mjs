@@ -79,7 +79,7 @@ import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsT
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
-import { todoRecordHeld, todoReportText, todoWay } from "@edgehero/pi-dispatch/question-todo";
+import { todoRecordHeld, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { todoClock, todoDayText, todoUntilHtml, todoUntilText } from "./todo-part.mjs";
 import { todoStepsInner } from "./todo-steps.mjs";
 import { outcomeKey, recordReason } from "../words.mjs";
@@ -211,6 +211,7 @@ import { SIZE_IN_LINE_WORDS, TRIGGER_ENVIRONMENT_EDIT_FIELDS, triggerEntryDigest
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { automationDigest } from "@edgehero/pi-dispatch/trigger-identity";
 import { planAutomationDelete, renumberedLine } from "../automation-delete.mjs";
+import { reportShown } from "../job-actions.mjs";
 import { PAGE_DEADLINE_MS, PAGE_VIEW_GRACE_MS } from "./page-deadline.mjs";
 
 /** The diff moved to the confirm view with the rest of the bar's markup (issue #737); re-exported where it always was. */
@@ -1999,18 +2000,19 @@ function residentReportPreview(p, got, ctx, kept) {
     about: got.ask ? `${p.resident} asked${got.item ? ` on ${got.item}` : ""}: “${got.ask}”` : null,
     reserve: null,
     free: true,
-    afterDigest: sha256(todoReportText(p.report)),
+    afterDigest: sha256(reportShown(p.report)),
     summary: [
       `${todoReportTitle(p.report.outcome, `the To do ${p.resident} asked on its page`, p.resident)}, as ${ctx.session.name}`,
       ...(todoWay(p.report.outcome) ? todoWayLines(p.report.outcome, { held: false }) : [`pi-dispatch cannot check it: ${p.resident} goes on with your word.`]),
       ...(p.leftOut.length > 0 ? [`${p.resident} asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
       ...unticked,
       `Your report reaches ${p.resident} as a file in its read-only /inbox, written by its own worker: within seconds while it runs, or when it next starts.`,
+      ...(p.report.photo === undefined ? [] : [`Your photo goes with it, as a file beside it in /inbox. It is removed there when the To do leaves ${p.resident}'s page.`]),
       "It starts no run and spends nothing.",
       ...kept.lines,
       "Audited as todo-report, with your name.",
     ],
-    diff: textHtml(todoReportText(p.report)),
+    diff: textHtml(reportShown(p.report)),
   };
 }
 

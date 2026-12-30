@@ -357,6 +357,11 @@ const SHOWN_RECORD = (() => {
   const [where, wait] = r.request.details;
   return { ...r, request: { ...r.request, details: [{ ...where, images: [{ ...where.images[0], size: 48_211 }, { ...where.images[1], held: "not-kept" }] }, { ...wait, body: requestTableText(wait.table) }], imagesHost: "build3", held: { secrets: 0, links: 0, images: { "not-kept": 1 } } } };
 })();
+/** Issue #1653: the To do that asks for a photo with its report, on a page of version 5; and reported with one, which its worker put in /inbox. */
+const PHOTO_BLOCK = Object.freeze({ ...TODO_BLOCK, request: { ...TODO_BLOCK.request, todo: { ...TODO_BLOCK.request.todo, report: { photo: "acme/web in the App's list", note: true } } } });
+const PHOTO_PAGE = judgeResidentPage(Buffer.from(JSON.stringify({ ...EXAMPLE.page, version: 5, blocks: [...EXAMPLE.page.blocks, PHOTO_BLOCK] })), { questions: true }).page;
+const PHOTO_Q = residentPageQuestions(PHOTO_PAGE).find((q) => q.options === "todo");
+const PHOTO_RECORDS = (over = {}) => new Map([[ROUTE.key, record(ROUTE)], [REPRO.key, record(REPRO)], [PHOTO_Q.key, record(PHOTO_Q, { version: 9, ...over })]]);
 const SHOWN_RECORDS = new Map([[ROUTE.key, record(ROUTE)], [REPRO.key, record(REPRO)], [SHOWN_Q.key, SHOWN_RECORD]]);
 /** What this console's store says of its picture: kept, or gone since. */
 const SHOWN_KEPT = (kept) => async (runs) => Object.fromEntries(runs.map((r) => [r.ask, kept]));
@@ -364,6 +369,7 @@ const SHOWN_KEPT = (kept) => async (runs) => Object.fromEntries(runs.map((r) => 
 const TODO_TICKED = Object.freeze({ ticks: [{ step: 1, at: NOW - 60_000, by: "ops" }] });
 /** Reported done by ops three minutes ago, both steps ticked, in triage's /inbox since. */
 const TODO_REPORTED = Object.freeze({ state: "claimed", ticks: [{ step: 1, at: NOW - 9 * MIN, by: "ops" }, { step: 2, at: NOW - 4 * MIN, by: "ops" }], answer: { decisionId: "c-todo", actor: { kind: "operator", id: "h" }, by: "ops", text: "added it for web only", report: { outcome: "done", reference: "acme-labeler" }, at: NOW - 3 * MIN, delivered: { seq: 3, at: NOW - 3 * MIN + 2000 } } });
+const PHOTO_REPORTED = Object.freeze({ ...TODO_REPORTED, answer: { ...TODO_REPORTED.answer, report: { outcome: "done", photo: "5e".repeat(32) } } });
 /** The id of triage's To do, for a test of its form. */
 export const RESIDENT_TODO_ID = residentQuestionId("triage", TODO_BLOCK.key);
 
@@ -753,6 +759,10 @@ export const RESIDENTS_DRAW = Object.freeze({
   "resident-page-shown-gone.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, SHOWN_RECORDS, SHOWN_PAGE), kept: 10, requestImages: SHOWN_KEPT({ state: "removed" }) }),
   "resident-page-todo-ticked.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_TICKED), TODO_PAGE), kept: 10, question: RESIDENT_TODO_ID, todoDo: "done" }),
   "resident-page-todo-reported.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, TODO_RECORDS(TODO_REPORTED), TODO_PAGE), kept: 10 }),
+  // Issue #1653: its report's form takes a photo, and once it is reported an operator opens the one that went along; a viewer reads that there was one.
+  "resident-page-photo.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, PHOTO_RECORDS(TODO_TICKED), PHOTO_PAGE), kept: 10, question: RESIDENT_TODO_ID, todoDo: "done" }),
+  "resident-page-photo-reported.operator": () => draw("resident", { file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, PHOTO_RECORDS(PHOTO_REPORTED), PHOTO_PAGE), kept: 10 }),
+  "resident-page-photo-reported.viewer": () => draw("resident", { role: "viewer", file: PAGES_FILE, read: withPage(RESIDENTS_READ), livingPage: living(LIVE_HEAD, PHOTO_RECORDS(PHOTO_REPORTED), PHOTO_PAGE), kept: 10 }),
   // Issue #1263: a resident whose worker reads items for it: What it gets names its repositories (an operator's) and the
   // items read this UTC hour against its 30; a count Valkey did not give is not known, never 0.
   "resident-forge-read.operator": () => draw("resident", { file: FORGE_READ_FILE, read: withPage(RESIDENTS_READ), livingPage: living(), kept: 10, forgeReads: async () => ({ count: 4 }) }),

@@ -67,7 +67,7 @@ def resident_calm():
         state_tile(None, "A picture that is not there", "It says why in the picture's place, and your answer works as always.", "",
                    f'<figure class="rq-f"><figcaption>acme-labeler&#39;s settings, with acme/web not chosen</figcaption><p class="ny__s">{ic("attention", "ic ic--sm")}The file was not there when triage asked.</p></figure>'),
         state_tile(None, "A table of six columns", "It scrolls sideways by itself, on a phone too. A state is a mark and a word, without a colour.", "", SIX),
-        state_tile(None, "You report a To do", "Done asks for the number, the day, a note, and a photo where triage asks for one (#1653).", btn("Add a photo", "", "plus")),
+        state_tile(None, "You report a To do", "Done asks for the number, the day, a note, and a photo where triage asks for one. It gets the photo as a file.", btn("Add a photo", "", "plus")),
         state_tile(None, "It asked about an issue", "The request stands on that task too. One record: an answer anywhere settles it everywhere.", ""),
         state_tile(None, "Its first week", "A day before it began has no line.", ""),
         state_tile(None, "It restarts often", "Its records hold the newest 20 starts. A day older than those is not drawn, and the sum says at least.", ""),

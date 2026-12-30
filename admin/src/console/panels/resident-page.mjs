@@ -29,7 +29,7 @@ import { hrefOf } from "../addresses.mjs";
 import { auditDetail, auditDid } from "../resident-audit-words.mjs";
 import { needCalmHtml } from "../needs-calm.mjs";
 import { onItsTask, wholeWithin } from "../needs-you.mjs";
-import { todoWays } from "../todo-part.mjs";
+import { photoHref, todoWays } from "../todo-part.mjs";
 import { isTodo, todoSaidText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { needsItemsOf, needsOf, projectsByJob } from "./overview.mjs";
 import { pinControl } from "./pins.mjs";
@@ -229,7 +229,9 @@ function answerWords(q) {
   // Issue #1462: a To do's report, what came of it and what was sent back.
   // Issue #1745: which other way, and a site only as the one it may read now: this is an operator's.
   if (a.report && todoWay(a.report.outcome)) return `${todoSaidText(a.report.outcome, "it")}${a.report.hosts ? `, on ${a.report.hosts.join(", ")}` : ""}${a.text ? `: ${a.text}` : ""}`;
-  if (a.report) return a.report.outcome === "done" ? `reported done${a.report.reference ? `, ${a.report.reference}` : ""}${a.text ? `: ${a.text}` : ""}` : `reported that it cannot be done${a.text ? `: ${a.text}` : ""}`;
+  // Issue #1653: the photo that went along opens from its own words.
+  const photo = a.report?.photo ? html`, <a class="link" href="${photoHref(q, a.report.photo)}" target="_blank" rel="noopener">with a photo</a>` : null;
+  if (a.report) return a.report.outcome === "done" ? html`reported done${a.report.reference ? `, ${a.report.reference}` : ""}${photo}${a.text ? `: ${a.text}` : ""}` : `reported that it cannot be done${a.text ? `: ${a.text}` : ""}`;
   if (typeof a.choice === "string" && a.choice !== "") return list(q.choices).find((c) => c.key === a.choice)?.label ?? a.choice;
   if (a.decision === "approve") return "approve";
   if (a.decision === "decline") return a.text ? `decline: ${a.text}` : "decline";
@@ -260,8 +262,9 @@ export function residentAnswered(view, { count = false } = {}) {
   const rows = done.map((q) => {
     const title = operator && typeof q.question === "string" ? residentWordsOf(q.question).text : q.cueWords ?? "Its question";
     const verb = q.answer?.report ? "" : "answered: ";
-    const who = operator && q.answer ? html`${verb}${answerWords(q)}, by ${q.answer.by ?? "a person"}${through(q) ? ` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : ""} at ${clockHtml(at(q))}` : html`answered at ${clockHtml(at(q))}`;
-    const where = q.state === "claimed" ? `${name} took it off its page` : Number.isFinite(q.deliveredAt) ? html`in ${name}'s inbox since ${clockHtml(q.deliveredAt)}` : "its worker writes it to its inbox within a few seconds";
+    const who = operator && q.answer ? html`${verb}${answerWords(q)}, by ${q.answer.by ?? "a person"}${through(q) ? ` ${RESIDENT_ANSWERED_THROUGH_CHAT}` : ""} at ${clockHtml(at(q))}` : html`answered${q.photo === true ? ", with a photo," : ""} at ${clockHtml(at(q))}`;
+    // It is in the inbox from the moment its worker wrote it there; what left its page is not in this list any more.
+    const where = Number.isFinite(q.deliveredAt) ? html`in ${name}'s inbox since ${clockHtml(q.deliveredAt)}` : q.state === "claimed" ? `in ${name}'s inbox` : "its worker writes it to its inbox within a few seconds";
     return [q.state === "claimed" ? "done" : "clock", title, html`${who} · ${where}`];
   });
   return html`${next(rows)}${note(`An answer starts no run and spends nothing; a stopped ${name} finds it at its next start.`)}`;
@@ -416,7 +419,7 @@ function blockWords(type) {
 export function pageHowFolds({ open = false } = {}) {
   const steps = html`<ol class="ins__s">${RESIDENT_PAGE_STEPS.map(([t, s], i) => html`<li><span class="wf-n">${String(i + 1)}</span><span class="ins__t"><b>${t}</b><small>${s}</small></span></li>`)}</ol>`;
   const rules = next(RESIDENT_PAGE_RULES);
-  const file = html`${table("The file", ["Field", "What it holds"], [[html`<span class="code">version</span>`, `1 to ${RESIDENT_PAGE_VERSION}: 2 for a To do, 3 for a step with its command, 4 for a picture or a table with a question`], [html`<span class="code">updatedAt</span>`, "a UTC time, to the second"], [html`<span class="code">tone</span>`, RESIDENT_PAGE_TONES.join(", ").replace(/, ([^,]*)$/, " or $1")], [html`<span class="code">summary</span>`, `one line of ${RESIDENT_PAGE_CAPS.summary} characters`], [html`<span class="code">blocks</span>`, `${RESIDENT_PAGE_CAPS.blocks}, and up to ${RESIDENT_PAGE_QUESTIONS_MAX} questions beside them`]])}${note(`At most ${RESIDENT_PAGE_MAX_BYTES / 1024} KiB, and ${RESIDENT_PAGE_QUESTION_BYTES / 1024} KiB more for each question.`)}`;
+  const file = html`${table("The file", ["Field", "What it holds"], [[html`<span class="code">version</span>`, `1 to ${RESIDENT_PAGE_VERSION}: 2 for a To do, 3 for a step with its command, 4 for a picture or a table with a question, 5 for a photo in a report`], [html`<span class="code">updatedAt</span>`, "a UTC time, to the second"], [html`<span class="code">tone</span>`, RESIDENT_PAGE_TONES.join(", ").replace(/, ([^,]*)$/, " or $1")], [html`<span class="code">summary</span>`, `one line of ${RESIDENT_PAGE_CAPS.summary} characters`], [html`<span class="code">blocks</span>`, `${RESIDENT_PAGE_CAPS.blocks}, and up to ${RESIDENT_PAGE_QUESTIONS_MAX} questions beside them`]])}${note(`At most ${RESIDENT_PAGE_MAX_BYTES / 1024} KiB, and ${RESIDENT_PAGE_QUESTION_BYTES / 1024} KiB more for each question.`)}`;
   const blocks = table("Its blocks", ["Block", "What it holds"], RESIDENT_PAGE_BLOCKS.map((b) => [html`<span class="code">${b}</span>`, blockWords(b)]));
   const fields = note("Optional, each: a priority, what it blocks, an effect for each choice, its recommendation with how sure, a summary, up to 6 details, up to 8 links. A link is https, shown with its host and never fetched. A detail is text or a table, with up to 2 pictures: files in /pages whose names begin with ask-.");
   const refused = table("Why a page is refused", ["Refused as", "When"], RESIDENT_PAGE_REFUSALS.map((x) => [html`<span class="code">${x}</span>`, RESIDENT_PAGE_REFUSAL_WORDS[x]]));

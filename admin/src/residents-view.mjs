@@ -617,7 +617,8 @@ export function residentQuestionStateText(record, name) {
  * A resident's page questions per role (issue #1166), which "Its page" draws (issue #1167), PURE over the full page
  * (`readResidentLivingPage`'s `page`), its records (`readResidentQuestions`' Map of key to record) and the role, one
  * entry per question block in page order:
- *   - an agent: `{ id, state, generation }` and nothing else (ids, closed words and counts);
+ *   - an agent: `{ id, state, generation }`, `photo: true` where a report came with one (issue #1653), and nothing else (ids, closed
+ *     words and counts);
  *   - a viewer: those, `cue`, `cueWords` (the cue's fixed words), `options`, `stateText`, `askedAt`, `answeredAt`,
  *     `deliveredAt`: never the resident's words (its block's `key` among them: `id` names the block), a choice's label
  *     or who answered;
@@ -634,7 +635,8 @@ export function residentPageQuestionsView(page, records, { role, name } = {}) {
     // (the resident changed it, and its worker reads the page within a minute).
     const current = record !== null && record.newer !== true && record.askedRunId === q.digest ? record : null;
     const state = !read ? "unknown" : record?.newer === true ? "newer" : current === null ? "not-asked" : current.state;
-    const base = { id, state, generation: current?.generation ?? null };
+    // Issue #1653: that a report of it came with a photo, which every role reads, and never which.
+    const base = { id, state, generation: current?.generation ?? null, ...(current?.answer?.report?.photo ? { photo: true } : {}) };
     if (role === "agent") return base;
     const answer = current?.answer ?? null;
     const stateText = state === "unknown" ? "not known: the question store could not be read" : residentQuestionStateText(state === "newer" ? record : current, name);

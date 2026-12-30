@@ -53,9 +53,9 @@ test("the file: at most 64 KiB (page-too-big), valid UTF-8 JSON of one object, e
 	assert.deepEqual(judgeResidentPage("{}"), { refused: "page-invalid" }, "bytes only");
 });
 
-test("the top level: version 1 to 4, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164, #1462, #1743)", () => {
+test("the top level: version 1 to 5, a UTC time to the second, a tone, one line of at most 200 characters, at most 20 blocks (#1164, #1462, #1743)", () => {
 	for (const [over, why] of [
-		[{ version: 5 }, "a newer version"],
+		[{ version: 6 }, "a newer version"],
 		[{ version: 0 }, "no version there is"],
 		[{ version: "1" }, "a string version"],
 		[{ updatedAt: "2026-11-30T09:00:00.000Z" }, "fractional seconds"],
@@ -432,8 +432,8 @@ const TODO = Object.freeze({
 const V2 = Object.freeze({ ...PAGE, version: 2 });
 
 test("issue #1462: a page of version 2 may ask for a To do with a job's fields, and version 1 still refuses one", () => {
-	assert.equal(RESIDENT_PAGE_VERSION, 4);
-	assert.deepEqual([...RESIDENT_PAGE_VERSIONS], [1, 2, 3, 4]);
+	assert.equal(RESIDENT_PAGE_VERSION, 5);
+	assert.deepEqual([...RESIDENT_PAGE_VERSIONS], [1, 2, 3, 4, 5]);
 	assert.equal(RESIDENT_PAGE_TODO_VERSION, 2);
 	const got = judge({ ...V2, blocks: [...PAGE.blocks, TODO, ASK] }, { questions: true });
 	assert.equal(got.refused, undefined, JSON.stringify(got));

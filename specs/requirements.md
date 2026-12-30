@@ -2233,7 +2233,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
 - **AMENDED 2026-12-26 (#1475), the first file a person sends.** `POST /api/todo-photo` takes one picture for an open To do that asks for one, as JSON with the file in base64, from an
   operator's session alone: a viewer, an agent token, another origin, a form post and a read-only console are refused before the body is read. It has a body bound of its own (about 3 MB); every other route keeps 64 KB. The bytes are judged and written anew
   (`DES-TODO-PHOTO`) before anything is kept, its declared type and its name are never read, and all photos together hold at most 100 MB. `GET /api/todo-photo` hands the kept one to an operator alone, under a sandboxed policy that allows no script, load or form, with
-  its own type and `nosniff`. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `admin/test/console-todo-photo.test.mjs` (who may), `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
+  its own type and `nosniff`. AMENDED 2026-12-30 (#1653): an always-on automation's To do takes one at the same two routes, under the same rules. No byte of it, and no word of a question, is in a log line, an audit row, a comment, `/api/state`, a stream or an agent's document. Acceptance: `admin/test/console-todo-photo.test.mjs` (who may), `worker/test/todo-photo.test.mjs`, `admin/test/folder-question.integration.test.mjs`.
 - **AMENDED 2026-12-24 (#1363), a goal's name.** It is a person's words: an OPERATOR'S, escaped wherever drawn. A viewer reads "the
   goal", its day, its slack, and the references, projects and forecast days of its path. An agent's copy of a page and its read of
   a project hold the day alone, and no path; `/api/state`, a log line and a run record hold neither. **AMENDED 2026-12-28 (#1674)**: so are what a
@@ -12578,7 +12578,8 @@ Everything that follows a park is UNCHANGED, checked.
   - **A photo (AMENDED 2026-12-26, issue #1475)**: a To do of a task may ask for one photo in its report, by a name, and never as something Done needs. An operator adds it in the console, from a phone's camera or a file: a JPEG,
     PNG or WebP picture of at most 2 MB and 2048 pixels on a side, judged by its bytes. Anything else is refused with its reason, and nothing of it is kept. What the file says of its place, its device and its time, and every other part no
     reader needs to draw it, is not in what is kept (`DES-TODO-PHOTO`). The next run reads it as a file its report names, and is told where it is gone. It lives as long as its question's record, an hour where it is
-    never reported. Operators alone see it; a viewer, an agent and the forge read at most that there was one. An always-on automation cannot ask for one.
+    never reported. Operators alone see it; a viewer, an agent and the forge read at most that there was one. AMENDED 2026-12-30 (#1653): an always-on automation may ask for one too, on a page of version 5, on the same terms. The
+    photo shall be in its `/inbox` before the answer that names it, and go when its answer goes. An automation whose photo is gone reads that it is gone. Acceptance: `worker/test/resident-photo.test.mjs`, `admin/test/console-resident-edit.test.mjs`.
   - **Where a person does it**: in the console (`REQ-OPERATOR-CONSOLE-SCREENS`), with `pi-dispatch chat`, or by telling the fleet
     chat, whose card writes the report or the day down and which the person confirms in their own session (`REQ-FLEET-CHAT`). All three take
     one report at a time.
@@ -17096,7 +17097,9 @@ says so in its own words.
   (#1704): on a page of version 4 its request, a To do's too, may show up to four pictures, each a file at the top of `/pages`, and
   tables. The picture a person sees shall be the one of the moment it was asked, whatever the automation writes over its file, and
   shall go with its question. A picture that cannot be shown says why in its place, its question is asked all the same, and it
-  takes an answer; a file still being written holds the question back for five reads at most. Acceptance:
+  takes an answer; a file still being written holds the question back for five reads at most. AMENDED 2026-12-30 (#1653): on a page of
+  version 5 its To do may ask for a photo in the report (`REQ-QUESTION-LIFECYCLE`, "A photo"). Acceptance:
+  `worker/test/resident-photo.test.mjs` (#1653),
   `worker/test/resident-pictures.test.mjs` (#1704),
   `worker/test/resident-page.test.mjs`, `worker/test/question-record.test.mjs`, `worker/test/resident-questions.test.mjs`,
   `worker/test/resident-supervisor.test.mjs` and `worker/test/question-runtime.test.mjs` (issue #1166's tests),
@@ -18026,6 +18029,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
 | 2026-12-30 (#1778, the agent on a task) | **NEW `REQ-AGENT-ON-A-TASK`**: who worked is said where it was not pi, a task keeps its agent, and only a person lets pi go on. UNCHANGED, checked: `REQ-AGENT-OF-A-MODEL`, whose switch stays shut. |
 | 2026-12-30 (#1778, which agent runs a model) | **NEW `REQ-AGENT-OF-A-MODEL`**: chosen once for a provider's models, a split in a pool, and no job with another agent than pi. **`REQ-AGENT-GUARANTEES` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-MODEL-POLICY`, whose pools and lists draw by their own rules once the closed lines are left out, and `REQ-AGENT-TRIAL`: a trial still opens nothing. |
+| 2026-12-30 (#1653, a photo back to an always-on automation) | **`REQ-QUESTION-LIFECYCLE` AMENDED**: an always-on automation may ask for a photo too. **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": on a page of version 5. **`REQ-CONSOLE-SECURITY` AMENDED**: the same two routes take and show it. |
 | 2026-12-30 (#1704, a picture and a table with a question) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension: a detail holds a text or a table. **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": an always-on automation's question or To do shows pictures and tables, the picture as it was when it was asked. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): those pictures are an operator's alone, wherever they are kept. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE` (who asks, answers and ends a question is as it was) and `REQ-FORGE-JOB-ARTIFACTS` (a run's files, their limits and their days). |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `REQ-AGENT-USE-SHOWN`**: an agent with limits of its own says how full they are, by its machine and apart from every login. UNCHANGED, checked: `REQ-PLAN-USE-SHOWN`, whose words and ages it takes over, and `REQ-SUBSCRIPTION-AUTHENTICATION`: this sign-in is none of pi-dispatch's. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
