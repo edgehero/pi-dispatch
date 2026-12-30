@@ -38,7 +38,7 @@ An automation's Edit tab, calm: every setting it can have, a line each, with its
 | A run takes | `run.maxMinutes` |
 | No sign of life | `run.idleTimeoutMinutes` |
 | No step by the model | `run.stallTimeoutMinutes` |
-| Draws from | `run.models`, `run.model`, `run.provider`, `run.modelSelection`, `run.fallbackModels` |
+| Draws from | `run.models`, `run.model`, `run.provider`, `run.modelSelection`, `run.fallbackModels`, `run.agent` |
 | Thinking | `run.thinkingLevel` |
 | Signed in as | `run.logins` |
 | Side work | `run.auxiliaryModels` |
