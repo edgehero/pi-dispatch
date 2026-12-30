@@ -17,7 +17,7 @@
  *   - where the page draws a chart, it is drawn (vis-timeline's labels are made in the browser), one row label per row
  *     of its seed, and no row label's reference is cut by its label or by the chart's left panel; the legend shows;
  *   - the board (the lanes, or the Timeline) is as wide as the page's content, and the cards under it start no further
- *     right than it ends; since #1363 a central list's board is the WorkLists card's, in a column beside its side cards,
+ *     right than it ends; since #1363 a central list's board is the WorkListsCalm card's, in a column beside its side cards,
  *     so it is held to be drawn and not to the page's width;
  *   - the page does not scroll sideways, and no CSP violation or script error.
  * The page reports boxes alone (`roadmapMetrics`); every rule is `roadmapProblems`', which the worker test drives on
@@ -40,7 +40,7 @@ export const ROADMAP_DOCS = Object.freeze([
 	"panels.roadmap-gantt.operator", "panels.roadmap-gantt.viewer",
 	// Issue #1674: a row for each goal, with all its items, and what one goal alone has.
 	"panels.roadmap-by-goal.operator", "panels.roadmap-by-goal.viewer", "panels.roadmap-by-goal-many.operator", "panels.roadmap-by-goal-all.operator", "panels.roadmap-by-goal-none.operator",
-	// Central lists: the Lists tab's board, its four lanes as the WorkLists card draws them (#1363), and its long names.
+	// Central lists: the Lists tab's board, its four lanes as the WorkListsCalm card draws them (#1363), and its long names.
 	"projects-lists.operator", "projects-lists.viewer",
 	"panels.lists-board.operator", "panels.lists-board.viewer", "panels.lists-long.operator",
 ]);
@@ -107,10 +107,10 @@ export function roadmapMetrics() {
 	const mainStyle = getComputedStyle(main);
 	const content = { left: box(main).left + parseFloat(mainStyle.paddingLeft), right: box(main).right - parseFloat(mainStyle.paddingRight) };
 	// Issue #1674: a project's Roadmap tab is its rows across the page, or its timeline on that tab; issue #1363: every
-	// project's timeline is the WorkTimeline card's chart across the page, with its row of three cards under it; a central list's
-	// board is the WorkLists card's, the first card of a column beside its side cards.
-	const listBoard = document.querySelector("#p-wl-board");
-	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? ["#p-wrc-road", "#p-wrm-timeline", "#p-wtl-chart"].map((at) => document.querySelector(at)).find((e) => e && shown(e)) ?? null;
+	// project's timeline is the WorkTimelineCalm card's chart across the page, with its row of three cards under it; a central list's
+	// board is the WorkListsCalm card's, the first card of a column beside its side cards.
+	const listBoard = document.querySelector("#p-wlc-board");
+	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? ["#p-wrc-road", "#p-wrm-timeline", "#p-wtlc-chart"].map((at) => document.querySelector(at)).find((e) => e && shown(e)) ?? null;
 	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".gt-row3");
 	return {
 		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row && shown(row)), when, whenFrom, chart,

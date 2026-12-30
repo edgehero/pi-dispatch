@@ -14,7 +14,7 @@ const facts = (repo, items, extra = {}) => ({ repos: [{ member: `github:acme/${r
 const roadmap = (lanes, forecast = {}) => ({ lanes: { now: [], next: [], later: [], notPlanned: [], ...lanes }, forecast });
 const on = (start, days) => ({ start, days });
 
-/** The WorkTimeline card's own: api#131 waits for a person, api#140 waits for it, billing#270 for that, the launch on 15 Jan. */
+/** The WorkTimelineCalm card's own: api#131 waits for a person, api#140 waits for it, billing#270 for that, the launch on 15 Jan. */
 const card = ({ api = {}, billing = {}, apiFacts, billingFacts } = {}) => [
 	{ id: "api", roadmap: roadmap({ now: [ref("api", 131)], next: [ref("api", 140)] }, { [ref("api", 131)]: on("2027-01-02", 1), [ref("api", 140)]: on("2027-01-03", 2), ...api }), facts: apiFacts ?? facts("api", [item("api", 131), item("api", 140, [ref("api", 131)])]) },
 	{ id: "billing", roadmap: roadmap({ next: [ref("billing", 270)] }, { [ref("billing", 270)]: on("2027-01-05", 4), ...billing }), facts: billingFacts ?? facts("billing", [item("billing", 270, [ref("api", 140)])]) },

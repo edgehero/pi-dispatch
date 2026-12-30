@@ -9,6 +9,7 @@ import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.m
 import { DEFAULT_VIEW_ENTRY, VIEW_COLS_MAX, VIEW_LANES_MAX, VIEW_LANE_CARDS, madeText, projectViewBody, projectViewCard, projectViewFilesHtml, projectViewProposals, projectViewsSaid, viewName, viewShapeHtml } from "../src/console/project-view-draw.mjs";
 import { NOT_KNOWN, PROJECT_VIEW_READERS, VIEW_KEEP_MS, VIEW_RUNS_MAX, projectViewModel, readProjectViews } from "../src/console/project-view-sources.mjs";
 import { RUNS, VIEWS_NOW, VIEW_ROADMAP, VIEW_SPECS, VIEW_STATE, entry, run, spec, viewDeps, viewOf } from "./helpers/project-view-goldens.mjs";
+import { residentFirstBlocks } from "../src/console/panels/resident-page.mjs";
 import { CHAT_PROPOSAL, CHAT_VIEWS, chatViewCard } from "./helpers/chat-proposed-view-goldens.mjs";
 import { RESIDENTS_DRAW } from "./helpers/residents-goldens.mjs";
 import { FOLLOWED, tasksSnapshot } from "./helpers/task-goldens.mjs";
@@ -145,6 +146,53 @@ test("what is past a limit is counted and leads to the source's own list: the vi
   const drawnLanes = String(projectViewBody(lanes, await viewOf("operator", [lanes], { deps })));
   assert.equal((drawnLanes.match(/<section class="ln"/g) ?? []).length, VIEW_LANES_MAX);
   assert.match(text(drawnLanes), new RegExp(`And ${VIEW_COLS_MAX + 2 - VIEW_LANES_MAX} more values of Skill`));
+});
+
+test("an always-on automation's page drawn short is whole entries from its top, a text cut at a word, and never nothing (issue #1720)", () => {
+  const long = "word ".repeat(100).trim(), row = [{ item: "github:acme/web#1" }, "a", "b"];
+  const of = (blocks, rows = 7, only = null) => { const got = residentFirstBlocks({ v: 1, blocks }, { rows, only }); return [got.page.blocks, got.left]; };
+  const short = [{ type: "numbers", items: [{ label: "a", value: 1 }] }, { type: "text", text: "Fine." }];
+  assert.deepEqual(of(short), [short, false], "a short page is all there");
+  assert.deepEqual(of([]), [[], false]);
+  const [table, cut] = of([{ type: "table", title: "t", columns: ["x", "y", "z"], rows: Array(20).fill(row) }]);
+  assert.deepEqual([table[0].rows.length, cut], [3, true], "its title is a line, a row of three columns two");
+  const [text, more] = of([{ type: "text", text: long }, short[0]]);
+  assert.deepEqual([text.length, more], [1, true]);
+  assert.match(text[0].text, /^word( word)+ …$/);
+  assert.ok(text[0].text.length <= 4 * 45 + 2, "a text takes four lines at most");
+  const breaks = of([{ type: "text", text: Array(44).fill("ab").join("\n") }]);
+  assert.deepEqual([breaks[0][0].text, breaks[1]], ["ab\nab\nab\nab", true], "a break is a line");
+  const [first, longer] = of([{ type: "list", title: "l", items: [long.repeat(4), "y"] }]);
+  assert.deepEqual([first[0].items.length, longer], [1, true]);
+  assert.match(first[0].items[0], /^word .{100,300} …$/, "its first line stands, cut where it is longer than there is room for");
+  const [after] = of([{ type: "table", title: "none", columns: ["x"], rows: [] }, { type: "list", title: "l", items: [long, "y"] }]);
+  assert.deepEqual(after.map((b) => [b.title, (b.rows ?? b.items).length]), [["none", 0], ["l", 1]], "an empty block is not the first line");
+  const [titles, all] = of(Array.from({ length: 20 }, (_, i) => ({ type: "list", title: `t${i}`, items: [] })));
+  assert.deepEqual([titles.length, all], [7, true], "a title takes a line, with nothing under it too");
+  const cols = ["x", "y", "z", "p", "q", "r", "s", "t"], tall = { type: "table", title: "t", columns: cols, rows: [cols.map(() => long)] };
+  assert.deepEqual(of([tall]), [[tall], false], "one row taller than the room stands whole, and then nothing is left out");
+  assert.deepEqual(of([{ ...tall, rows: [tall.rows[0], tall.rows[0]] }]), [[tall], true]);
+  assert.deepEqual(of([tall, short[1]]), [[tall], true]);
+  assert.deepEqual(of([short[1], short[0]], 7, "numbers"), [[short[0]], false], "what another layout leaves out is not left out by this one");
+  assert.deepEqual(of([{ type: "question", id: "q" }, short[1]]), [[short[1]], false], "a question is Needs you's");
+});
+
+test("days stand newest first where a view lists its rows and stops at its limit, and in time where it is read across (issue #1720)", async () => {
+  const runs = Array.from({ length: 60 }, (_, i) => run(i + 1, { startedAt: new Date(VIEWS_NOW - i * 12 * 3_600_000 - 60_000).toISOString(), endedAt: new Date(VIEWS_NOW - i * 12 * 3_600_000).toISOString() }));
+  const deps = await viewDeps({ runs });
+  const daysOf = async (over, opts) => { const s = spec("by-day", { source: "runs", ...over }); return [...String(projectViewBody(s, await viewOf("operator", [s], { deps }), opts)).matchAll(/<(?:h3|th|span)[^>]*>(2026-\d\d-\d\d) UTC/g)].map((m) => m[1]); };
+  const today = new Date(VIEWS_NOW).toISOString().slice(0, 10);
+  for (const limit of [null, 6]) {
+    const board = await daysOf({ layout: "board", groupBy: "day" }, { limit });
+    assert.equal(board[0], today); assert.deepEqual(board, [...board].sort().reverse());
+    for (const over of [{ layout: "counts", groupBy: "day" }, { layout: "matrix", rows: "day", cols: "outcome" }, { layout: "matrix", rows: "outcome", cols: "day" }]) {
+      const got = await daysOf(over, { limit });
+      assert.equal(got.at(-1), today, JSON.stringify(over)); assert.deepEqual(got, [...got].sort());
+      if (limit !== null) assert.equal(got.length, over.cols === "day" ? 5 : limit);
+      // The view's own limit, under the number of days, keeps the newest too, drawn whole as drawn short.
+      if (over.cols !== "day") { const few = await daysOf({ ...over, limit: 8 }, { limit }); assert.deepEqual([few.at(-1), few.length], [today, limit ?? 8]); }
+    }
+  }
 });
 
 test("a source that was not read says so and draws no zero; one read in part says at least; a rows' field nobody knows is not known", async () => {

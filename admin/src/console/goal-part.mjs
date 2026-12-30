@@ -1,6 +1,6 @@
 /**
- * A goal as the pages of the work draw it (issue #1363, the WorkRoadmapCalm card's `p-wrm-goal` and the WorkTimeline card's
- * `p-wtl-path`; issue #1674): its name and day, the days of slack, the path of items it still needs, and what keeps the slack unknown. One
+ * A goal as the pages of the work draw it (issue #1363, the WorkRoadmapCalm card's `p-wrm-goal` and the WorkTimelineCalm card's
+ * `p-wtlc-goals`, `p-wtlc-rest`; issue #1674): its name and day, the days of slack, the path of items it still needs, and what keeps the slack unknown. One
  * way for every page that draws one: a project's Roadmap tab, Projects > Timeline and the Projects list.
  *
  * What a goal is, its path and its slack are the worker's (`goal-state.mjs`), as the page read them (`data.goals`, goals-service.mjs); nothing here
@@ -117,7 +117,7 @@ function slackSentence(g, { now, short }) {
   return [bold, null];
 }
 
-/** The path in words, as the WorkTimeline card says it: each item in order, the ones that wait for a person or are with their council marked, then the goal's day. */
+/** The path in words, as the WorkTimelineCalm card says it: each item in order, the ones that wait for a person or are with their council marked, then the goal's day. */
 function pathSentence(g, { now, short, waits, council, operator }) {
   const { path } = g.got;
   if (path.length === 0) return null;

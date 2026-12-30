@@ -452,7 +452,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "goals" && value !== null && typeof value === "object" && !Array.isArray(value) && (Array.isArray(value.goals) || "unreadable" in value)) return agentGoals(value);
   if (key === "goalNews" || key === "goalStory") return agentGoalStory(value);
   if (key === "goalDetail") return agentGoalDetail(value);
-  if (key === "goalTitles" || key === "goalParts") return undefined;
+  if (key === "goalTitles" || key === "goalParts" || key === "listTitles") return undefined;
   // Issue #1645: Home's open plans, as counts: a plan's words and its date are a person's.
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
   // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.

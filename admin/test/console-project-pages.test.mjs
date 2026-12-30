@@ -245,7 +245,7 @@ test("a project with nothing yet says in one line what each part is, with the on
   assert.ok(!has(op, "p-wprc-off"));
   assert.match(textOf(panel(op, "p-wprc-you")), /Nothing needs you$/);
   assert.match(textOf(panel(op, "p-wprc-done")), new RegExp(W.deliveredNone.replace(/[.()]/g, "\\$&")));
-  assert.ok(wayOf(op, "new-view").includes(`href="${hrefOf("project-views", { id: "api", form: "work.table" })}#p-wv-form"`));
+  assert.ok(wayOf(op, "new-view").includes(`href="${hrefOf("project-views", { id: "api", form: "work.table" })}#p-wvc-form"`));
   assert.ok(!viewer.includes(W.viewsNew));
 });
 

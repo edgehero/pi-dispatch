@@ -520,8 +520,8 @@ export function choicePill({ shown, control, cls = null }) {
  * A button at a page's head that opens what it offers, right under it: `label` with its glyph, `say` how things stand now in a sentence, and
  * `body` the buttons, each its own action with its own preview. A `<details>`, so it opens without the script.
  */
-export function headMenu({ label, icon: glyph = null, say = null, body }) {
-  return html`<details class="hm"><summary class="btn">${glyph === null ? null : icon(glyph, { size: "sm" })}${label}</summary><div class="hm__b">${say === null ? null : html`<p>${say}</p>`}${body}</div></details>`;
+export function headMenu({ label, icon: glyph = null, say = null, id = null, body }) {
+  return html`<details class="hm"${id === null ? null : html` id="${idOf(id, "headMenu")}"`}><summary class="btn">${glyph === null ? null : icon(glyph, { size: "sm" })}${label}</summary><div class="hm__b">${say === null ? null : html`<p>${say}</p>`}${body}</div></details>`;
 }
 
 /** How a step of a line stands: done, waiting for a person, now or to come; any other word is a sprite icon, for a step that is none of these. */

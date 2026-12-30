@@ -10,7 +10,7 @@ A project's Roadmap by goal: what each goal has in Now, Next and Later, and what
 - **Now, Next, Later** are the lanes of today, with the same limit and the same order. Dragging an item sideways moves it to another lane, and to another row gives it another goal. Each item also has a Move menu.
 - **A move says what it does to the goals** before it is confirmed: each goal's slack before and after. A goal without a change is not named.
 - **pi suggests** one move, the one that helps the goals most, with the same effect beside it. It never moves what a person placed.
-- **Changed today**: each move of the roadmap's flow with the goal it was for. All, with Undo, opens the last update (WorkRoadmapRun).
+- **Changed today**: each move of the roadmap's flow with the goal it was for. All, with Undo, opens the last update (WorkRoadmapRunCalm).
 - **The rest of it** is a line each: how the roadmap is kept (Off, Advise, Keep, Drive), its last update, Edit goals, its plans, the open decisions, and what the council flagged. Update now stands on top.
 - **Its other states** stand under the page on this card, never on it.
 

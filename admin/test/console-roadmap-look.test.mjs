@@ -34,7 +34,7 @@ async function page(name, qs, d, { role = "operator", readOnly = false } = {}) {
   assert.ok(parsed.query, parsed.refusal);
   return String((await renderPage(name, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: d, readOnly, theme: null, maxStreams: 4 })).html);
 }
-/** Issue #1363: every project's timeline, as the server draws it (the WorkTimeline card's chart). */
+/** Issue #1363: every project's timeline, as the server draws it (the WorkTimelineCalm card's chart). */
 const fleetSvgOf = (html) => /<svg class="gt" id="wtl-gt"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? "";
 /** Each row's reference as the drawing labels it, by its whole reference (its title). */
 const labelsOf = (svg) => Object.fromEntries([...svg.matchAll(/<text class="gt-ref" x="10" y="[\d.]+"><title>([^<]+)<\/title>([^<]+)<\/text>/g)].map((m) => [m[1], m[2]]));
@@ -232,7 +232,7 @@ test("a viewer is never called the person a roadmap waits for: every viewer's dr
   const files = ["", "panels/"].flatMap((dir) => readdirSync(new URL(dir, root)).filter((name) => /^(?:project-roadmap|roadmap|lists|projects-(?:timeline|lists)).*\.viewer\.html$/.test(name)).map((name) => dir + name));
   assert.ok(files.length > 20, String(files.length));
   // What is not said of a person who decides: the page's name, the crumbs, what the page's own script does, and the lines for viewers.
-  const allowed = [/ class="[^"]*"/g, /Needs you/g, /Where you are/g, /Updates paused while you edit[^<]*/g, /It shows when you are done here/g, /Your session ended[^<]*/g, /You (?:see|read) [^<]*/gi];
+  const allowed = [/ class="[^"]*"/g, / id="p-[^"]*"/g, /Needs you/g, /Where you are/g, /Updates paused while you edit[^<]*/g, /It shows when you are done here/g, /Your session ended[^<]*/g, /You (?:see|read) [^<]*/gi];
   for (const file of files) {
     const html = readFileSync(new URL(file, root), "utf8").replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
     const at = html.indexOf("<main");

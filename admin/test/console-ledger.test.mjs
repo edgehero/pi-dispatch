@@ -79,7 +79,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkProjectsCalm: 1708, WorkProjectCalm: 1708, WorkProgressCalm: 1708, WorkKnowledgeCalm: 1708, WorkSkillsCalm: 1708,
   // Issue #1674: the goals over time and on the map, and one goal's own page.
   WorkGoals: 1674, WorkGoalPage: 1674, WorkGoalDone: 1723,
-  WorkViews: 1363,
   // Issue #1364: the Assistant beside every page, its own page with its rules, and a card for every change; a council's (#1242) came first.
   WorkAssistant: 1364, WorkAssistantChanges: 1364,
   // Issue #1355: a project's Skills page, with the trigger page's steps it names (`p-trigger-steps`).
@@ -89,14 +88,6 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkRoadmapCalm: 1674,
   // Issue #1722: five pages of Settings, drawn calm.
   WorkSecretsCalm: 1722, WorkAccessCalm: 1722, WorkUpdatesCalm: 1722, WorkAuditLogCalm: 1722, WorkDefaultsCalm: 1722,
-  // Issue #1363: one roadmap item's page, the WorkRoadmapItem card.
-  WorkRoadmapItem: 1363,
-  // Issue #1363: the newest update of a project's roadmap on its own page, the WorkRoadmapRun card.
-  WorkRoadmapRun: 1363,
-  // Issue #1363: Projects > Timeline, the WorkTimeline card, every project on one timeline.
-  WorkTimeline: 1363,
-  // Issue #1363: Projects > Lists, the WorkLists card, with the old RoadmapLists card's list management.
-  WorkLists: 1363,
   // Issue #1711: Watch, a rule's board and a dispatcher's page; before it the card of #1359.
   WorkWatchCalm: 1711,
   // Issue #1359: Check an event, and a whole triggers file.
@@ -129,6 +120,9 @@ const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1719: the requests that had a look of their own, drawn calm: several questions at once, a change to a protected file, one fault, and
   // main of a project. They took the cards of #1566, #1571, #1580 and #1581.
   WorkQuestionsCalm: 1719, WorkApproveChangeCalm: 1719, WorkFaultCalm: 1719, WorkAfterMergeCalm: 1719,
+  // Issue #1720: the Timeline and the Lists of all projects, one item and one update of a roadmap, and a project's own view, drawn calm.
+  // They took the cards of #1363 and #1328.
+  WorkTimelineCalm: 1720, WorkListsCalm: 1720, WorkRoadmapItemCalm: 1720, WorkRoadmapRunCalm: 1720, WorkViewsCalm: 1720,
   // Issue #1721: Set up, Home before the first task and Home > Timeline, drawn calm; they took the cards of #1365 and #1356.
   WorkSetupSteps: 1721, WorkFirstHome: 1721, WorkRunTimelineCalm: 1721,
   TimelineAndWaitlists: 3,

@@ -3182,9 +3182,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
     stands on every project of its forge, and the line says why; an Azure DevOps rule's repository is a member's last part), health, council, what it knows, the week, and its views (the one it opens with, one that waits, New view; its words to the Assistant only where one is switched on). A view a person chose to open
     with is drawn whole among them (`p-wprc-view`, `p-wprc-numbers`), outside the page's limits. Its board, its runs and its settings are pages of their own and no panel here. A line of a project with nothing shall say
     what it is and, for an operator, have the one way that starts it.
-  - **Views** (AMENDED 2026-12-25, #1328, the WorkViews card): a page of its own, `/projects/<id>/views`, with each adopted view as a tab
-    (`?view=<id>`) and the first two proposals drawn small; a proposal also opens alone (`?proposal=`), as does every one past the
-    second. A page shall draw ONE view whole, since drawing several held the event loop. `project-view-set` shall take the form's own boxes
+  - **Views** (AMENDED 2026-12-25, #1328, since 2026-12-29 the WorkViewsCalm card): a page of its own, `/projects/<id>/views`, with each adopted view as a tab
+    (`?view=<id>`); a proposal opens alone (`?proposal=`; AMENDED 2026-12-29, #1720: every one, where the first two were drawn small). A page shall draw ONE view whole, since drawing several held the event loop. `project-view-set` shall take the form's own boxes
     as well as a spec, build the spec from them and judge it by the one validator; the form shall offer the fields of its source and
     shape and no other. Adopt, dismiss, delete and the default are the `project-view-*` actions. The Overview's addresses `?view=` and
     `?proposal=` shall lead to this page.
@@ -3621,7 +3620,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   card's ledger.
 - **AMENDED 2026-12-21 (#1363, its roadmap pages' last part), the roadmap pages done.** A project's Roadmap tab, one item's
   page, the newest update's page, Projects > Timeline and Projects > Lists shall each be drawn from its Work card
-  (WorkRoadmap, since 2026-12-28 WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists), and the old layout's cards they replaced
+  (WorkRoadmap, since 2026-12-28 WorkRoadmapCalm, WorkRoadmapItem, WorkRoadmapRun, WorkTimeline and WorkLists; since 2026-12-29 the calm cards of #1720), and the old layout's cards they replaced
   (RoadmapPage, RoadmapGantt, RoadmapSettings, RoadmapStates, RoadmapUpdate, RoadmapContract, RoadmapPhone, RoadmapLists and
   ProjectsTimeline), with their ledgers and the stylesheet the old pages drew with, are gone (`design/legacy/README.md` named
   where each went, until #1366 deleted it). Every address these pages answered on before #1556 drew the first of them, with the queries its page took
@@ -4213,6 +4212,20 @@ writes retain their existing interactive confirmation. This adds no unattended p
   skill, a stopped worker and a Valkey that does not answer, each has a test: `worker/test/repository-skills.test.mjs`,
   `worker/test/skill-listing.test.mjs`, `worker/test/skill-asks.integration.test.mjs`,
   `admin/test/console-skills.test.mjs`, the WorkSkillsCalm ledger (`admin/test/console-ledger.test.mjs`).
+- **AMENDED 2026-12-29 (#1720), the timeline, the lists, one item, one update and a project's own view, drawn calm** (the WorkTimelineCalm, WorkListsCalm, WorkRoadmapItemCalm, WorkRoadmapRunCalm and WorkViewsCalm cards;
+  WorkTimeline, WorkLists, WorkRoadmapItem, WorkRoadmapRun and WorkViews, which the bullets of #1363 and #1328 name, are gone). Each page keeps its address, its reads, its roles and its actions; what changes is what stands first and what
+  is behind a line of The rest of it. A task is named by its title where the reader may read it and pi-dispatch keeps it, else by its reference.
+  - **Projects > Timeline** (`p-wtlc-chart`, `p-wtlc-you`, `p-wtlc-goals`, `p-wtlc-rest`): at most four tasks of a project, 16 in all and eight projects, those that need a person or lead to a goal first, with what each waits for in words behind its bar and how many more there
+    are; one project alone (`?project=`) has up to 12. Then what a person's answer moves, by what is asked, with what it holds up and for how long, and each goal with a day with its slack. That a day of waiting takes one from a goal shall be said only where the goal's last day
+    hangs on that item now: its forecast has begun, and no room lies between it and the last day. The load reads the words of the requests that park an item of these roadmaps and of no other, and no image; what waits that was not read is said, never none. The chart of #1363 with every arrow, its tables, the lists in time and what was done are each a line.
+  - **Projects > Lists** (`p-wlc-board`, `p-wlc-changed`, `p-wlc-who`, `p-wlc-rest`, `p-wlc-head`): an operator's load reads the titles of the items the page names (`listTitles`), each once and bounded; a viewer's, an agent's and the fleet chat's read none. Undo stands on the newest change of an item that is
+    still where that change put it, and a change that did not happen is told as none. A move leaves what the reader opened open and the focus on the item.
+  - **One item** (`p-wric-where`, `p-wric-chain`, `p-wric-cost`, `p-wric-parts`, `p-wric-way`, `p-wric-rest`): the lanes drawn as blocks with this one dark; a lane, a chain or a cost that was not read is said and never drawn as empty.
+  - **One update** (`p-wruc-you`, `p-wruc-did`, `p-wruc-ck`, `p-wruc-read`, `p-wruc-rest`): what it asks a person leads, at most two requests with the tab's own answers; of a refused update the check that stopped it stands with the checks that passed.
+  - **A project's view** (`p-wvc-view`, `p-wvc-numbers`, `p-wvc-all`, `p-wvc-new`, `p-wvc-rest`, `p-wvc-form`): the first rows of one view, and every row it holds at `rows=all`; a load reads the records of the view it draws and of no other. A proposal is drawn at its own address alone, and the form has the page to itself.
+  - Not built with them: a task's goal behind its bar and a goal that is completed or proven (#1723), and Start it on an item (#1724).
+  - Acceptance: `admin/test/console-projects-timeline.test.mjs`, `console-lists.test.mjs`, `console-roadmap-item.test.mjs`, `console-roadmap-update.test.mjs`, `console-project-views.test.mjs`, `console-addresses.test.mjs` (each old panel's anchor), the goldens `projects-timeline*`, `lists*`,
+    `roadmap-item*`, `roadmap-update*` and `project-views*`, and the ledgers of the five cards.
 - **AMENDED 2026-12-28 (#1719), the requests that had a look of their own** (the WorkQuestionsCalm, WorkApproveChangeCalm, WorkFaultCalm and WorkAfterMergeCalm cards; WorkQuestions, WorkApproveChange,
   WorkFault and WorkAfterMerge, which the bullets above name, are gone). Each shall be the one request every other page draws, and every action, role and rule of the bullets above holds as it was:
   - **Several questions at once**: the questions are steps, the last one Check and send, which was Submit; a step says what pi suggests, or that it is yours to decide. The words of one choice stand under it: why pi
@@ -17418,8 +17431,9 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   the update's run. The page draws the newest update from what the store keeps (its last outcome, the log row a kept update
   wrote, the proposal it left, the roadmap in force, the last read's facts) and its run record; a reason the store does not
   keep is not drawn, and an older update is its run's page and the tab's What changed.
-- **Acceptance (every project's timeline, AMENDED 2026-12-21, #1363 row F)**: Projects > Timeline is the WorkTimeline card's
-  page (`REQ-OPERATOR-CONSOLE-SCREENS`), drawn by the server from each project's rows (`roadmapTimelineRows`,
+- **Acceptance (every project's timeline, AMENDED 2026-12-21, #1363 row F)**: Projects > Timeline is one page
+  of the one layout, since 2026-12-29 the WorkTimelineCalm card's (#1720),
+  (`REQ-OPERATOR-CONSOLE-SCREENS`), drawn by the server from each project's rows (`roadmapTimelineRows`,
   `roadmapDoneRows`) and the central lists' (`listTimelineRows`), with no seed for a script. An arrow runs from what an item
   waits on in any project: a roadmap's `dependsOn` (dashed), and the forge's blocked-by link (solid), which blocks the item
   where the item it names is open in the facts of any project read; one from an item that waits for a person or is blocked is
@@ -17427,8 +17441,8 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
   project's item it waits on ends. What an item a person is waited on for holds up is every item that waits on it, followed
   down every arrow; the one that holds up most comes first. An item is blocked for as long as the earliest wait for a person
   up its chain. **AMENDED 2026-12-24 (#1363)**: each goal with a day is a diamond under the last of its projects' bands, the
-  bars and the forge's links of its path outlined; `p-wtl-path` says each goal's slack and path, the earliest day first, and a
-  row of Needs you that is on a goal's path says so. The range to the end reaches the goal's day.
+  bars and the forge's links of its path outlined; `p-wtlc-goals` says each goal's slack, the earliest day first, with its path under The rest of it, and a
+  row of what a person's answer moves that is on a goal's path says so. The range to the end reaches the goal's day.
 - **Acceptance (the tab's look, AMENDED 2026-12-08, issues #1289 and #1291)**: each mark is drawn in the tone the
   RoadmapPage and RoadmapGantt cards give it, with its glyph and its words, so the colour is never the only sign, alike
   on the lanes, the Gantt, a project's Overview and the fleet's timeline: blocked in the attention tone with the chain
@@ -18575,3 +18589,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1721, a calmer Set up and first Home) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: the two pages are the WorkSetupSteps and WorkFirstHome cards; Setup leads with one next step, and the services, doctor, a first automation, the GitHub App and the terminal's commands are each behind one line. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings with its search, Connections, Subscriptions, MCP servers, What jobs hold and Ask pi from their calm cards, and Defaults for every job at an address of its own. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `notify-off` and `notify-on`. **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: either command can be off for the whole deployment. `REQ-FLEET-CHAT` UNCHANGED, checked: what the Assistant may do, and who may talk to it. |
 | 2026-12-28 (#1719, the requests that had a look of their own) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: several questions, a change to a protected file and one fault are drawn as every other request is, and main of a project has a page of its own. **`REQ-MAIN-AFTER-MERGE`, `REQ-PROTECTED-CHANGE`, `REQ-ONE-FAULT-ONE-REQUEST` and `REQ-TASK-ROUNDS` UNCHANGED, checked**: what is asked, of whom, and what an answer does. |
+| 2026-12-29 (#1720, the timeline, the lists, one item, one update and a project's view, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the five pages lead with one answer, name a task by its title, and keep every other part behind a line. **`REQ-ROADMAPS` AMENDED** where it names the timeline's panels. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a title, a goal's name, a reason and what a request asks reach an operator's load alone. |

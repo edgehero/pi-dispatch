@@ -15467,8 +15467,8 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   each list with its record as the planners take it, and so does the Lists tab since #1363 (AMENDED 2026-12-21, row G),
   for how full each list's Now is, while the fleet chat's read of the same page keeps `all({ projectIds })`. All with `keep: false`: a page's read writes nothing, so the drop
   is stored by the list's next confirm. `GET /api/roadmap/list-board?id=<l>` (viewer, the Lists tab's own query rules:
-  `id` a list id, else a 400) answers `{ panels: [{ id, html }] }` for the WorkLists card's `p-wl-board`, `p-wl-lists` and
-  `p-wl-changed` (AMENDED 2026-12-21, #1363 row G, where they were `p-list-lanes` and `p-list-changes`), drawn for
+  `id` a list id, else a 400) answers `{ panels: [{ id, html }] }` for the WorkListsCalm card's `p-wlc-board`, `p-wlc-changed` and
+  `p-wlc-rest` (AMENDED 2026-12-29, #1720, where they were `p-wl-board`, `p-wl-changed` and `p-wl-lists`), drawn for
   the session's role, and takes the session's flash, as `GET /api/roadmap/board` does. A drop on a list's board posts
   `list-move` with `{ list, lane, ref | refs, above | below }`. An agent token's copy of the page's data
   (`agentLists`, `agentListBoard`) holds each list's id, projects, Now limit, the notes of projects that went, its lanes,
@@ -15476,7 +15476,7 @@ handed to a job: a job reads issue text with its own token (`CONST-ISSUE-TEXT-IS
   name, its goals or the declaration's stored text. (AMENDED 2026-12-09, issue #1346) An agent's copy of a declaration
   carries `projectEdits: false` where it is off, a closed boolean, and nothing else of the switch. The Add and Change
   forms send `projectEdits` always (a hidden `false` before a checkbox that sends `true`); the list's row and About this
-  list say when it is off (Who may move its items, since #1363 row G).
+  list say when it is off (Who may move its tasks, since #1720).
 - **`roadmap:<p>:answers` (ADDED 2026-12-13, #1242)**: a sorted set by when, each member `{ id, choice, by, at }`: the request's `roadmapRequestId`
   (`worker/src/roadmap-request.mjs`), `apply` or `keep`, and `person` or `agent`, never a name, a reference or a text. Written under the
   roadmap's lock by the change of the proposal that settles the request (`editProposal`'s `answered`: the console's Apply of one request, and Keep as
@@ -26376,3 +26376,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-29 (#1708, what a skill does, and an id the console keeps) | **`INT-SKILLS-KEYS` AMENDED**: `what` on a listed skill, absent from a worker of an earlier release. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `RESERVED_PROJECT_IDS` has `new` too, by the rules of #1285. |
 | 2026-12-29 (#1717, two switches for what tells a person) | **NEW `INT-NOTIFY-SWITCH`**: `notify:off`, its two kinds, that no answer runs the script, and that nothing is told later. **`INT-ON-FAILURE-HOOK-CONTRACT`, `INT-ON-NEEDS-PERSON-HOOK-CONTRACT` AMENDED**: neither runs while its switch is off. **`INT-HOST-REGISTRY-CONTRACT` AMENDED**: `notifySwitch`. `INT-HOOK-RUNS-KEY` UNCHANGED, checked: it holds what ran. No job data, trigger or file version changes. |
 | 2026-12-28 (#1719, what each round of the fix came to) | **`INT-MAIN-CHECK-STATE` AMENDED**: `fix.rounds`, additive, no new `v`: an older worker keeps the key as it copies the fix, and an older console does not read it. |
+| 2026-12-29 (#1720, the panels of a list's move) | **`INT-ROADMAP-STATE` AMENDED**, "The console's reads of the lists": `GET /api/roadmap/list-board` answers `p-wlc-board`, `p-wlc-changed` and `p-wlc-rest`, an operator's with the titles of the items they name. No key and no field is new. |

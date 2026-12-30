@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { goalsData } from "./goal-reads.mjs";
 import { parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 
-// Issue #1363: Projects > Timeline as the WorkTimeline card draws it, in the states no seeded deployment holds at once: every
+// Issue #1363: Projects > Timeline as the WorkTimelineCalm card draws it, in the states no seeded deployment holds at once: every
 // project on one timeline with what holds what across projects, a central list's band and what closed, as an operator and a
 // viewer read it; one project alone; only what is blocked or parked; two weeks; a console that takes no changes; no roadmap
 // yet; roadmaps that could not be read; long names; and more rows than the drawing takes. Each is a whole page drawn from the
@@ -61,13 +61,14 @@ const docs = () => read("docs", {
 });
 const ROADMAPS = () => ({ rows: [{ project: "api", read: api() }, { project: "web", read: web() }, { project: "billing", read: billing() }, { project: "docs", read: docs() }], more: 0 });
 
+const LIMIT_QID = "2f6a".repeat(16);
 const QID = "7cc2c4f1d096e4e25f5ded0aed31c3606cc2c4f1d096e4e25f5ded0aed31c360";
 const SNAPSHOT = () => ({
   projects: { projects: PROJECTS },
   triggers: { triggers: [] },
   active: [{ jobId: "gh-5e7a", queue: "pi-jobs", kind: "github", target: "acme/api#165" }, { jobId: "gh-8d14", queue: "pi-jobs", kind: "github", target: "acme/web#520" }, { jobId: "gh-3c90", queue: "pi-jobs", kind: "github", target: "acme/billing#261" }],
   parked: [
-    { kind: "github", target: "acme/api#131", jobId: "gh-2f6a", answered: false, parkedAt: NOW - 9 * DAY, question: { state: "open" } },
+    { kind: "github", target: "acme/api#131", jobId: "gh-2f6a", answered: false, parkedAt: NOW - 9 * DAY, question: { id: LIMIT_QID, state: "open" } },
     { kind: "github", target: "acme/web#415", jobId: "gh-7b21", answered: false, parkedAt: NOW - 8 * DAY, reason: "awaiting-approval", approval: { action: "limit-raise" } },
     { target: null, kind: null, jobId: null, resident: "planner", project: null, parkedAt: NOW - 2 * DAY, ageMs: 2 * DAY, answered: false, question: { id: QID, state: "open", mode: "page", cue: "owner-decision", cueWords: "Awaiting owner decision" }, chainCount: null },
   ],
@@ -81,6 +82,8 @@ export const councilSnapshot = (jobs, { unread = false } = {}) => {
   const council = (jobId) => ({ id: `council-${jobId}`, state: "voting", at: NOW - 90_000, startedAt: NOW - 60_000, deadlineAt: NOW + 4 * 60_000 });
   return { ...s, ...(unread ? { councilsUnreachable: true } : {}), parked: s.parked.map((p) => (!unread && jobs.includes(p.jobId) ? { ...p, council: council(p.jobId) } : p)) };
 };
+/** What the open requests ask, which an operator's load reads (`requestTexts`). Sample data. */
+const REQUEST_TEXTS = { [LIMIT_QID]: { text: "Should the export limit be per key or per account?" }, [QID]: { text: "The export page has filters now. Should they also cover archived exports?" } };
 /** Which item the resident's open question names: an operator's load reads it (`residentQuestionItems`), nobody else's. */
 const RESIDENT_ITEMS = { items: { [QID]: WEB(527) } };
 /** The titles pi-dispatch keeps of the items it worked on, which an operator's load reads (`roadmapTitles`). Sample data. */
@@ -133,7 +136,7 @@ async function draw({ role = "operator", readOnly = false, query = "", roadmaps 
   const parsed = parsePageQuery("projects-timeline", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names, and the titles of the items, are read for an operator's load alone, as the loader does.
-  const own = role === "operator" ? { residentItems: RESIDENT_ITEMS, roadmapTitles: { titles: TIMELINE_TITLES } } : {};
+  const own = role === "operator" ? { residentItems: RESIDENT_ITEMS, roadmapTitles: { titles: TIMELINE_TITLES }, requestTexts: { texts: REQUEST_TEXTS } } : {};
   const snap = snapshot === null ? { ...SNAPSHOT(), projects: { projects } } : snapshot;
   const result = await renderPage("projects-timeline", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { now: NOW, snapshot: snap, roadmaps, goals: goalsData({ projects: snap.projects?.projects ?? projects, roadmaps, now: NOW }, role === "operator"), centralLists: lists, ...(kept && { parkedCount: kept }), ...own }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
