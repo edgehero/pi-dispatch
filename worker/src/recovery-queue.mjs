@@ -149,6 +149,29 @@ export function recoveryJobId(runId, n) {
 /** The claim key of recovery `n` of `runId`. Sanitized like every other per-run key, so one spelling per run. */
 export const recoveryClaimKey = (runId, n) => `${RECOVER_CLAIM_PREFIX}${sanitizeJobId(runId)}:${n}`;
 
+/**
+ * `run:recover:away:<sanitized run id>`, 7 days: a person started this run anew on another machine (issue #1734) while its own did not answer. JSON
+ * `{ job, at, starts }`: the queue job whose attempt was given away, when that job was made, and how often the queue had handed it out by then. "Does not answer" is no proof that
+ * its container stopped: a machine that only lost its network works on. So once that machine hears of Valkey again its worker stops that
+ * container (index.mjs, beside a cancel), and no recovery of it is queued any more.
+ *
+ * `starts` is the job's own `attemptsStarted`, which the queue counts, so no machine's clock is in it. A stalled job is handed out once more to be
+ * failed, so the attempt that was lost has fewer, and a Retry that a person asks for later has more: that one is not given away. A forge that delivers
+ * the same event again makes a new job under the same id, which counts from the start: `at` is its `timestamp`, compared as equal or not, and null
+ * where the queue had let go of the job.
+ */
+export const givenAwayKey = (runId) => `run:recover:away:${sanitizeJobId(runId)}`;
+export const giveAway = ({ redis, runId, jobId, at = null, starts }) => redis.set(givenAwayKey(runId), JSON.stringify({ job: jobId, at, starts }), "PX", RECOVERY_CLAIM_TTL_MS);
+/** Whether `job`, a queue job with its `timestamp` and `attemptsStarted`, is the attempt that was given away. Valkey's fault is the caller's. */
+export async function wasGivenAway(redis, job) {
+	if (typeof redis?.get !== "function") return false;
+	const raw = await redis.get(givenAwayKey(runIdOf(job)));
+	if (typeof raw !== "string") return false;
+	let mark;
+	try { mark = JSON.parse(raw); } catch { return false; }
+	return mark?.job === job.id && (mark.at === null || mark.at === job.timestamp) && Number.isSafeInteger(mark.starts) && !(job.attemptsStarted > mark.starts);
+}
+
 /** The pending set's member, as JSON so no part has to be a separator-free string. */
 export const pendingMember = (queueName, jobId, host, at) => JSON.stringify({ q: queueName, id: jobId, host, at });
 
@@ -217,7 +240,12 @@ export function makeRecoveryEnqueuer({ redis, queues, hostQueueName = defaultHos
 		const queueName = route.hosted ? hostQueueName(route.host) : QUEUE;
 		const claimKey = recoveryClaimKey(runId, n);
 		let claimed = false;
+		const givenAway = () => {
+			log("job_recovery_refused", { ...logged, reason: "given-away" });
+			return { enqueued: false, reason: "given-away" };
+		};
 		try {
+			if (await wasGivenAway(redis, job)) return givenAway();
 			claimed = (await redis.set(claimKey, route.host, "PX", claimTtlMs, "NX")) === "OK";
 			const queue = route.hosted ? queues.host(queueName) : queues.shared();
 			if (!claimed && (await queue.getJob(jobId))) {
@@ -236,6 +264,17 @@ export function makeRecoveryEnqueuer({ redis, queues, hostQueueName = defaultHos
 				removeOnComplete: { age: FORGE_JOB_RETENTION_S },
 				removeOnFail: { age: FORGE_JOB_RETENTION_S },
 			});
+			// Given away between the look and the add: the mark is written before the recovery is taken out, so one of the two sees the other.
+			// The recovery is in line by now, so a look or a removal that fails is said and no more: answered as a failed add, the caller would run
+			// the job from its start beside it. The one that starts it elsewhere takes it out itself.
+			try {
+				if (await wasGivenAway(redis, job)) {
+					await queue.remove(jobId);
+					return givenAway();
+				}
+			} catch (err) {
+				log("job_recovery_away_unread", { ...logged, recoveryJobId: jobId, code: codeOf(err) });
+			}
 			// Whoever ADDED records it pending, the winner or a loser that found the job missing: a loser's add is the only
 			// add a stranded run gets, and without its member the host-lost backstop would never look at it. Two members for
 			// one job (a winner mid-add and a loser) are harmless: the second the sweep reads finds the job gone or started.

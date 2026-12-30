@@ -19,6 +19,7 @@ import { HOOK_HOSTS, HOOK_KINDS, hookRunsKey } from "./hook-runs.mjs";
 import { hostLoadsKey } from "./host-loads.mjs";
 import { HOST_RETRY_HOSTS_KEY, faultKey, hostRetryKey } from "./host-lost.mjs";
 import { HOST_SET, hostKey, readLiveHosts } from "./host-registry.mjs";
+import { SEEN_SET, seenKey } from "./host-seen.mjs";
 import { onlyThere, placeAway, placeJob } from "./job-placement.mjs";
 import { moveLooks } from "./knowledge-looks.mjs";
 import { markAuditCopyGone } from "./resident-audit-copy.mjs";
@@ -62,6 +63,7 @@ const place = (family, fate, rest = {}) => Object.freeze({ family, fate, ...rest
 /** By key family (the text before the name). `of` builds the key, `set` is the index that lists the machine's name too. */
 export const NAME_KEYS = Object.freeze([
 	place("host:h", "removed", { of: hostKey, set: HOST_SET }),
+	place("host:seen", "removed", { of: seenKey, set: SEEN_SET }),
 	place("host:disk", "removed", { of: diskKey }),
 	place("host:disk-held", "moved", { of: diskHeldKey }),
 	place("host:fault", "removed", { of: faultKey }),
@@ -105,6 +107,8 @@ export const NAME_VALUES = Object.freeze({
 	// takes the field with it, so an old name is here only of a machine that never came back, until the field is 90 days old.
 	"dispatch:plan-use, a field for each machine": "kept",
 	// Issue #1606: whose count of a login's credit it is, as in the journal below. The key has the login's id and no machine's name.
+	// Issue #1734: a field by the name. The next look finds no such machine and takes it away.
+	"host:away, which machine a message was sent of": "expires",
 	"dispatch:plan-credit, the machine that counts": "kept",
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
 	"claims on its own queue (machine-claims.mjs)": "moved", "run:recover:pending": "holds", "run:checkpoint": "holds", "resident:status": "kept",
@@ -217,8 +221,14 @@ export async function giveJobsAway(redis, host, { open }) {
 }
 
 /**
+ * Where one job in line for `host` goes when it is given away, a queue's name, or null where it stays (`placeAway`, job-placement.mjs). One that
+ * is over only ends where it goes, so any machine will do.
+ */
+export const goesTo = ({ hosts, host, job }) => (job.deferredFailure !== undefined ? QUEUE : placeAway({ hosts, host, job }));
+
+/**
  * Issue #1715: the jobs in line for a machine that STAYS, given to the others when a person says so: `{ goes: [{ id, to }], stays }`,
- * `to` a queue's name (`placeAway`, job-placement.mjs) and `stays` the ids no other machine can be given. No job is moved by asking.
+ * `to` a queue's name (`goesTo`) and `stays` the ids no other machine can be given. No job is moved by asking.
  */
 export async function awayFrom(redis, host, { open }) {
 	const hosts = await fleetOf(redis, host);
@@ -226,8 +236,7 @@ export async function awayFrom(redis, host, { open }) {
 	try {
 		const goes = [], stays = [];
 		for (const job of (await jobsOn(from)).waiting) {
-			// One that is over only ends where it goes, so any machine will do.
-			const to = job.deferredFailure !== undefined ? QUEUE : placeAway({ hosts, host, job });
+			const to = goesTo({ hosts, host, job });
 			if (to === null) stays.push(job.id);
 			else goes.push({ id: job.id, to });
 		}
