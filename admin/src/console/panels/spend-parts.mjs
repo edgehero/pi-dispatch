@@ -10,6 +10,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
 import { exactTimeHtml, plural, timeHtml } from "./common.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { costsSinceMs } from "../../costs.mjs";
 import { newerSkippedSentence } from "../../newer-release.mjs";
 
@@ -208,13 +209,14 @@ const sinceNote = (d) => (d.followedFromMs !== null ? note(`What runs delivered 
 export const modelParts = (id) => { const at = String(id ?? "").indexOf("/"); return at < 1 ? { model: id ?? "no model on record", provider: null } : { provider: id.slice(0, at), model: id.slice(at + 1) }; };
 
 /** What the last portfolio snapshot gave of a project (#1318), a cell each; "not known" where it had none. */
-export function evidenceCells(got) {
+export function evidenceCells(got, { agent = false } = {}) {
   // The mean of the merged ones it could price is no floor of the others', so an incomplete one is "in part" and never "≥".
   const { roadmap: r = null, itemCost: c = null, outcomes30d: o = null } = got ?? {};
   return {
     merged: o === null ? NOT_KNOWN : `${o.complete ? "" : "≥"}${o.merged}`,
     each: o === null ? NOT_KNOWN : o.costPerMergedMicros === null ? (o.merged === 0 ? "" : NOT_KNOWN) : `${usd(o.costPerMergedMicros)}${o.creditPerMergedMicros > 0 ? ` and ${creditOf(o.creditPerMergedMicros)}` : ""}${o.complete ? "" : ", in part"}`,
-    lanes: r === null ? NOT_KNOWN : `${whole(r.now) ?? NOT_KNOWN} now, ${whole(r.next) ?? NOT_KNOWN} next`,
+    // An agent's copy has neither the counts of a roadmap nor why there is none (issue #1759).
+    lanes: agent && got && whole(r?.now) === null && whole(r?.next) === null ? LEFT_OUT_TEXT : r === null ? NOT_KNOWN : `${whole(r.now) ?? NOT_KNOWN} now, ${whole(r.next) ?? NOT_KNOWN} next`,
     cost: c === null ? NOT_KNOWN : `${usd(c.medianMicros)} median, ${usd(c.p80Micros)} p80${c.complete ? "" : ", in part"}${c.creditItems > 0 ? `; ${c.creditItems} more on included credit` : ""}`,
   };
 }

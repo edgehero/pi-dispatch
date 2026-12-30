@@ -3,19 +3,39 @@
  * capacity report's own checked numbers and geometry. Time nobody recorded is "no data", never idle.
  */
 import { INSIGHTS_CAPACITY_JOBS_ONLY, layoutCapacityChart, normCapacity } from "../../capacity-chart.mjs";
+import { busyIdleText, durationText, milliText, shareText } from "@edgehero/pi-dispatch/capacity-cli";
 import { VENUE_LABEL } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { HOSTS_UNREAD, HOSTS_UNREAD_TEXT, plural } from "./common.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { NOT_KNOWN, card, dayName, facts, note, say, stateTiles, stats, table, wholeTime } from "./spend-parts.mjs";
 
 const payload = (v) => v.data?.insights?.capacity;
 const valid = (n) => Number.isFinite(n) && n >= 0;
+const list = (x) => (Array.isArray(x) ? x : []);
 const percent = (n) => (valid(n) ? `${Math.round(n) / 10}%` : NOT_KNOWN);
 export const capacityWait = (ms) => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${Math.round(ms / 100) / 10}s` : ms < 3_600_000 ? `${Math.round(ms / 6000) / 10}m` : `${Math.round(ms / 360_000) / 10}h`);
 /** The report's words without the name their row already has: "memory 12% of ..." under Memory promised. */
 const bare = (text) => (text === null ? NOT_KNOWN : text.replace(/^(memory|CPU) /, ""));
 const number = (n) => Math.round(n * 100) / 100;
+
+/**
+ * A machine's words from its own hours, for an agent (issue #1759): its copy leaves the words out and keeps the hours and each project's time,
+ * so they are worked out as the worker does (capacity-cli `hostFacts`). Null where no hour of it was covered.
+ */
+function factsOfHours(raw, host, window) {
+  const sum = (of) => host.buckets.reduce((n, b) => n + of(b), 0), covered = sum((b) => b.coveredMs), missing = window.toMs - window.fromMs - covered;
+  if (covered === 0) return null;
+  const own = list(raw.hosts).find((h) => h?.name === host.name)?.projectMs;
+  return {
+    ...busyIdleText(sum((b) => b.busyMs), covered), missing: missing > 0 ? shareText(missing, missing + covered) : null, avg: milliText(Math.round(sum((b) => (b.avgMilli ?? 0) * b.coveredMs) / covered)),
+    slots: host.slots, peak: Math.max(...host.buckets.map((b) => b.peak)), full: host.buckets.some((b) => b.coveredMs > 0 && b.fullMs === null) ? null : shareText(sum((b) => b.fullMs ?? 0), covered),
+    projects: list(own).filter((p) => valid(p?.runMs)).map((p) => `${p.others !== undefined ? plural(p.others, "other") : p.project ?? "(no project)"} ${durationText(p.runMs)}`),
+  };
+}
+/** The report as the page draws it, for its reader. */
+export const capacityOf = (v) => { const raw = v.data?.insights?.capacity; return normCapacity(raw, v.role === "agent" ? { factsOf: (host, window) => factsOfHours(raw, host, window) } : {}); };
 
 /**
  * How many machines the report weighs. With the registry unread (`venuesUnreadable`, issue #962) it holds only those the run records
@@ -39,7 +59,7 @@ export function residentsShare(c) {
 }
 export function capacityTop(v) {
   const raw = payload(v);
-  const c = normCapacity(raw);
+  const c = capacityOf(v);
   if (!c || c.unreachable) return card("In numbers", say("The capacity report could not be read, so nothing is drawn and nothing reads as idle. The other views still work."));
   if (c.noTime) return card("In numbers", say(html`No time in this range yet. It starts ${wholeTime(c.fromMs)}.`));
   const f = raw.fleet ?? {};
@@ -101,7 +121,7 @@ const CHART_WORDS = 14;
 const PANEL_IDS = new Set(["hosts", "key", "coverage", "states"]);
 export function capacityHosts(v) {
   const raw = payload(v);
-  const c = normCapacity(raw);
+  const c = capacityOf(v);
   if (!c || c.unreachable || c.noTime) return html``;
   const now = Number.isFinite(v.data?.insights?.nowMs) ? v.data.insights.nowMs : v.now;
   const drawn = c.hosts.map((host) => {
@@ -109,9 +129,9 @@ export function capacityHosts(v) {
     const venues = (Array.isArray(own?.venues) ? own.venues : []).filter((s) => typeof s === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(s)).slice(0, 16).map((s) => VENUE_LABEL[s] ?? s);
     const f = host.facts;
     const sub = `${venues.length > 0 ? venues.join(", ") : "venues not known"}, ${host.slots === null ? "slots not known" : plural(host.slots, "slot")}`;
-    const body = html`${f ? null : say(host.notShared ?? "No history here.")}${chart(host, c, now)}${f ? facts([
-      ["Jobs at once", `average ${f.avg}, peak ${f.peak}${f.slots === null ? "" : ` of ${f.slots}`}`], ["All slots busy", f.full === null ? NOT_KNOWN : `${f.full} of the time`], ["Memory promised", bare(f.memory)], ["CPU promised", bare(f.cpu)],
-      ["CPU used", f.cpuUsed ?? NOT_KNOWN], ["Wait for a slot", f.wait ?? "no run says"], ["By project", f.projects.length > 0 ? f.projects.join(", ") : "no project"],
+    const body = html`${f ? null : say(host.notShared ?? (host.state === "not-shared" ? "Its history is not here." : "No history here."))}${chart(host, c, now)}${f ? facts([
+      ["Jobs at once", `average ${f.avg}, peak ${f.peak}${f.slots === null ? "" : ` of ${f.slots}`}`], ["All slots busy", f.full === null ? NOT_KNOWN : `${f.full} of the time`], ...(host.fromHours === true ? [["Memory, CPU and waits", LEFT_OUT_TEXT]] : [["Memory promised", bare(f.memory)], ["CPU promised", bare(f.cpu)],
+      ["CPU used", f.cpuUsed ?? NOT_KNOWN], ["Wait for a slot", f.wait ?? "no run says"]]), ["By project", f.projects.length > 0 ? f.projects.join(", ") : "no project"],
     ]) : null}${host.truncated ? ui.banner({ status: "attention", sm: true, title: "Its history is cut", body: html`It starts ${wholeTime(host.fromMs)}. The time before is drawn as no data, never as idle.` }) : null}${(host.caveats ?? []).map((text) => note(text))}${host.notes ? note(host.notes) : null}`;
     return html`<div${PANEL_IDS.has(host.name) ? null : html` id="p-cap-${host.name}"`}>${card(host.name, body, { sub })}</div>`;
   });
