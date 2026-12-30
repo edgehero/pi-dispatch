@@ -2144,6 +2144,7 @@ The open request, and the top of [a task's page](#a-tasks-page), have everything
 - **What it is about**: who asks and where, how long it waits, the question as the title, and what pi wrote with it. The first picture that came with it is large.
 - **What pi found**: its details with their pictures, what a change does, the steps of a To do, and its links, each with its host beside it. Each picture says what it shows, its size and
   the run that kept it, and opens in full size in a new tab. One that was held back, or that is no longer kept, says so and why ([images in a request](questions.md#images-in-a-request)).
+  A detail can be [a table](questions.md#a-table-in-a-request) in place of text. An always-on automation shows both too, as they were when it asked.
   Nothing took a secret out of a picture, and a line says so.
 - **Your answer**: each choice with what it does, pi's suggestion marked and picked; your own words; and **Use it for other tasks too**, which makes it a [standing answer](answer-rules.md).
   Every way to answer is in [Answering a request](#answering-a-request).

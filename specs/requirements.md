@@ -2416,6 +2416,9 @@ writes retain their existing interactive confirmation. This adds no unattended p
   (`INT-ARTIFACTS-STORE-CONTRACT`) in a version an earlier console or host refuses whole. Tests:
   `admin/test/console-request-images.test.mjs`, which fetches one such file by every way there is, over HTTP and as each
   role; `worker/test/request-images.test.mjs`, with the 5.6.3 release's own reader and channel.
+- **AMENDED 2026-12-30 (#1704), clause (l) and the pictures of an always-on automation.** A picture its question or To do shows is an OPERATOR'S by the same rule and at the same route (`/api/artifact?ask=`), from this host and another:
+  the worker copies it out of `/pages`, where a viewer may open what stands, into a folder no page and no list of kept files reads. A file named `ask-` is never one of its pages. Its caption, its name and the cells of a table are words
+  of its request, so an operator's; a load for a viewer, an agent or the Assistant holds how many pictures there are and no more. Tests: `admin/test/console-request-images.test.mjs`, `admin/test/console-request-tables.test.mjs`.
 - **AMENDED 2026-12-13 (#1357, #1239), a task's own page, clause (l).** `/tasks/<item>` is the second place a title is
   drawn, and the place a request is drawn whole: its words, the labels and effects of its choices, what an answer rule
   drafted with its sources and why, the last entries of the transcript of a question that cannot be answered here, and the
@@ -12359,6 +12362,10 @@ job's secrets). It follows the kept files' retention, and its caption and name s
 is; the picture is not, since the redactor reads text and not pixels, so it is an operator's alone (`REQ-CONSOLE-SECURITY`
 (l)) and nothing may say it was checked. A request without images parks, is kept and is drawn as before.
 
+**Extension (#1704, AMENDED 2026-12-30):** a request may compare things in a table. Where its worker also writes `PI_REQUEST_TABLES`, a detail of either tool holds a
+text or a table, up to six columns and twenty rows (`INT-REQUEST-FIELDS-CONTRACT`), and the tool's words tell the agent to use one where a person has to compare. It is judged, scrubbed
+and kept as every other field is, and every reader that knows no table reads the same as plain lines. An older worker never writes the flag, so its runner offers the tools as they were.
+
 **Extension (#1470, AMENDED 2026-12-15):** a run may ask for something only a person can do outside pi-dispatch, such as
 buying a part (`REQ-QUESTION-LIFECYCLE`, "A To do"). Where its worker also writes `PI_REQUEST_TODO`, `await_human_input` takes
 cue `action` with options `todo`, the two always together, and an optional `todo` object
@@ -17085,7 +17092,12 @@ says so in its own words.
   withdraws its open and answered questions. Nothing else steers a resident: `PI_STEER` stays refused. A viewer reads a
   question's state, time and cue words, never the resident's words; an agent its ids and states. AMENDED 2026-12-14
   (#1461): and, where its block names an item on a forge, that item as a task in Needs you on Home and the board (its
-  reference, its project, since when it waits), for every role; its time is since it opened under its key. Acceptance:
+  reference, its project, since when it waits), for every role; its time is since it opened under its key. AMENDED 2026-12-30
+  (#1704): on a page of version 4 its request, a To do's too, may show up to four pictures, each a file at the top of `/pages`, and
+  tables. The picture a person sees shall be the one of the moment it was asked, whatever the automation writes over its file, and
+  shall go with its question. A picture that cannot be shown says why in its place, its question is asked all the same, and it
+  takes an answer; a file still being written holds the question back for five reads at most. Acceptance:
+  `worker/test/resident-pictures.test.mjs` (#1704),
   `worker/test/resident-page.test.mjs`, `worker/test/question-record.test.mjs`, `worker/test/resident-questions.test.mjs`,
   `worker/test/resident-supervisor.test.mjs` and `worker/test/question-runtime.test.mjs` (issue #1166's tests),
   `worker/test/resident-container.test.mjs` ("the inbox: ..."), `worker/test/cli-control.test.mjs` (status --target),
@@ -18014,6 +18026,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
 | 2026-12-30 (#1778, the agent on a task) | **NEW `REQ-AGENT-ON-A-TASK`**: who worked is said where it was not pi, a task keeps its agent, and only a person lets pi go on. UNCHANGED, checked: `REQ-AGENT-OF-A-MODEL`, whose switch stays shut. |
 | 2026-12-30 (#1778, which agent runs a model) | **NEW `REQ-AGENT-OF-A-MODEL`**: chosen once for a provider's models, a split in a pool, and no job with another agent than pi. **`REQ-AGENT-GUARANTEES` AMENDED**: what is not in it. UNCHANGED, checked: `REQ-MODEL-POLICY`, whose pools and lists draw by their own rules once the closed lines are left out, and `REQ-AGENT-TRIAL`: a trial still opens nothing. |
+| 2026-12-30 (#1704, a picture and a table with a question) | **`REQ-AWAIT-INPUT` AMENDED**, a dated extension: a detail holds a text or a table. **`REQ-RESIDENT-SERVICES` AMENDED**, "Its questions": an always-on automation's question or To do shows pictures and tables, the picture as it was when it was asked. **`REQ-CONSOLE-SECURITY` AMENDED**, clause (l): those pictures are an operator's alone, wherever they are kept. UNCHANGED, checked: `REQ-QUESTION-LIFECYCLE` (who asks, answers and ends a question is as it was) and `REQ-FORGE-JOB-ARTIFACTS` (a run's files, their limits and their days). |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `REQ-AGENT-USE-SHOWN`**: an agent with limits of its own says how full they are, by its machine and apart from every login. UNCHANGED, checked: `REQ-PLAN-USE-SHOWN`, whose words and ages it takes over, and `REQ-SUBSCRIPTION-AUTHENTICATION`: this sign-in is none of pi-dispatch's. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `REQ-PLAN-USE-SHOWN`**: only the number a provider gave, with its time, the same on every page and in the terminal, and none of it acted on. **`REQ-TERMINAL-CHAT` AMENDED**: `/plans`. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY` and `REQ-PLAN-CREDIT` UNCHANGED, checked**: what admission judges is as it was. **The rule that a view writes nothing (#1036) AMENDED**: a page with a plan on it says that somebody looks, in one key that lives a minute. |

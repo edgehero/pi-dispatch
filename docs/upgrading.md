@@ -452,6 +452,15 @@ nothing.
 - **A program that reads the [lifecycle feed](lifecycle-feed.md#a-job-that-is-started-again)** now finds a `deferred` line after a job's `ended` where a person retried it, and two
   `admitted` lines with one id for a re-run. Take `ended` as final unless a `deferred` or `started` line of the job follows, and count jobs by `jobId`. No new event, field or reason.
 
+### A question can show a picture and a table (#1704)
+
+- **[A table](questions.md#a-table-in-a-request)** can stand in a request where text stood. pi writes one by itself where you have to compare things. Nothing to do, but it needs this release's job image too.
+- **[An always-on automation](residents.md#a-picture-or-a-table-with-a-question)** can now show pictures and tables with its questions, from a page of version 4, where its worker says that it reads one
+  (`PI_RESIDENT_PAGE_VERSION=4`). Only operators see the pictures.
+- **Does your automation have a page file whose name begins with `ask-`, and does it ask questions?** That name now means a picture for a question. Such a file is no longer one of its pages: give it another name.
+- **Upgrade the consoles before the workers** that run such an automation. An earlier console says that a newer release wrote its question, and nobody can answer it there.
+- **Going back to 5.9.0**: answer or withdraw the automations' questions with pictures first, on this release.
+
 ### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
 
 - **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier
@@ -2521,6 +2530,17 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### 5.10.0
+
+#### A picture and a table with a question (#1704)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `run:question:*` in Valkey | An always-on automation's question that shows a picture is written at version 8. An earlier worker or console leaves it alone and says that a newer release wrote it. Every other question keeps its version. |
+| Question and approval records | A request's private `details[]` may carry `table`, always beside a `body` with the same table as plain lines. No version: an earlier release reads the lines. |
+| `page.json` of an always-on automation | NEW version 4, for a picture or a table in a question's `request`. An earlier worker refuses such a page whole (`page-invalid`) and keeps the last good one. |
+| Kept files (`PI_ARTIFACTS_DIR`) | NEW `.asks/<question>/`, the pictures of an always-on automation's open questions, laid out as a run's files. An earlier release never reads or removes them. After a rollback you can delete the folder. |
+| Job environment | NEW `PI_REQUEST_TABLES`, `1`, wherever `PI_REQUEST_FIELDS` is written. An earlier job image ignores it, and an earlier worker never writes it. |
+| Artifacts channel | A request may name `ask`. A machine of an earlier release does not know it, and the console says that it runs an earlier version. |
 
 #### A wait's holder and a resident's numbers (#1737, #1761)
 

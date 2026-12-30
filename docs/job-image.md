@@ -498,7 +498,9 @@ needs none either: the runner offers `tried`, and `egressHosts` and `changed` on
 need none either: the runner offers `egressHosts` on `await_human_input` only when its worker also writes `PI_REQUEST_EGRESS` (`1`, refused
 without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. [What a question rests on](questions.md#what-it-read) (issue #1706)
 needs none either: the runner offers `read` on `await_human_input` only when its worker also writes `PI_REQUEST_READ` (`1`, refused
-without `PI_REQUEST_FIELDS`), and an older runner ignores the variable.
+without `PI_REQUEST_FIELDS`), and an older runner ignores the variable. [A table in a request](questions.md#a-table-in-a-request) (issue #1704) needs none
+either: the runner offers `table` in the details of both tools only when its worker also writes `PI_REQUEST_TABLES` (`1`, refused without `PI_REQUEST_FIELDS`), and an older
+runner ignores the variable.
 
 The lines a task is [done by](work.md#when-a-task-is-done) (issue #1568) need none either: the runner offers its tool `done_means` only when
 its worker also writes `PI_DONE_MEANS` (`1`, only beside a session file and an exit key), on an issue where nobody wrote them. pi calls it once with 1 to 8

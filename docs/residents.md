@@ -381,6 +381,7 @@ container has stopped, under [the artifacts rules](artifacts.md#what-is-kept):
 - A name that starts with a dot is skipped, unsaid. Write a page under a temporary name such as `.overview.html.tmp`,
   then rename it into place, so the worker never reads half of it. A file that changed while it was being read keeps its
   earlier copy, and the next pass reads it again.
+- A name that starts with `ask-` is left out where the entry asks questions: it is [a picture for a question](#a-picture-or-a-table-with-a-question), for operators alone.
 - `page.json` is reserved for its [living page](#its-living-page) and `notes.json` for [the notes it proposes](#notes-it-proposes). Neither is kept as
   a file. Nor is `views.json` where its entry names a project ([its project's views](#its-projects-views)).
 - At most the smaller of the entry's limits and this host's (`PI_ARTIFACTS_MAX_FILES`, `PI_ARTIFACTS_MAX_FILE_MB`),
@@ -548,7 +549,7 @@ Each `question` block on `page.json` asks one question, as a skill's question do
 | `cue` | `input`, `decision`, `owner-decision` or `information`: the fixed words every console shows; or, on a page of version 2, `action`, a [To do](#a-to-do) |
 | `options` | `free-text`, `approve-decline` or `choice` (with `choices`: 2 to 4, each a `key` and a `label` of at most 40 characters); or `todo` with `action`, and only with it |
 | `question` | the question, 1 to 4,000 characters |
-| `request` | optional (issue #1495): what a job's question may say beside it, in the same fields and bounds: `summary`, `priority`, `blocks`, `effects` (what each choice does, by its key), `recommendation`, `details` and `links` ([a request that explains itself](questions.md#a-request-that-explains-itself)). A `blocks` entry names an issue or pull request on the forge of the block's `item`, so it needs one; a detail has no images, and a To do's own `todo` comes with a To do alone ([below](#a-to-do)). Any bound it breaks refuses the page. A link or a block that held one of the automation's secrets is left out (its page says how many), as a job's is |
+| `request` | optional (issue #1495): what a job's question may say beside it, in the same fields and bounds: `summary`, `priority`, `blocks`, `effects` (what each choice does, by its key), `recommendation`, `details` and `links` ([a request that explains itself](questions.md#a-request-that-explains-itself)). A `blocks` entry names an issue or pull request on the forge of the block's `item`, so it needs one; a detail shows [pictures and tables](#a-picture-or-a-table-with-a-question) on a page of version 4, and a To do's own `todo` comes with a To do alone ([below](#a-to-do)). Any bound it breaks refuses the page. A link or a block that held one of the automation's secrets is left out (its page says how many), as a job's is |
 | `item` | optional: the item it is about, as a table cell names one. While the question is open, that item of a project's roadmap is parked on its Roadmap tab and Timeline (On a roadmap, below), and an issue or a pull request is in Needs you as a task (On the board, below) |
 
 Up to 50 question blocks, so everything that waits for a person can be on the page (the resident that needed more than
@@ -661,11 +662,11 @@ or the work by hand in it, as a job's ([the fields](questions.md#a-step-holds-th
 A line that only names a file still asks, since nobody is there to give it back to. The worker's log says so (`resident_todo_points`), and the
 person can [ask pi for the steps](questions.md#ask-pi-for-the-steps) where the block names an item of a repository.
 
-**Which version its worker reads.** A worker of this release sets `PI_RESIDENT_PAGE_VERSION=3` beside
-`PI_RESIDENT_QUESTIONS=1`, one of 5.8.0 to 5.9.0 sets 2, and there a step is a line. A worker of an earlier release sets none, so a resident reads that as 1 and asks for no To do
+**Which version its worker reads.** A worker of this release sets `PI_RESIDENT_PAGE_VERSION=4` beside
+`PI_RESIDENT_QUESTIONS=1`, one of 5.8.0 to 5.9.0 sets 2, and there a step is a line and a detail is text. A worker of an earlier release sets none, so a resident reads that as 1 and asks for no To do
 there: such a worker takes version 1 alone and refuses any other number as `page-invalid`, the whole page, keeping the
 last good page and its questions as they were. A resident that writes 2 all the same sees that refusal on its page and in
-its feed, and loses nothing it asked before.
+its feed, and loses nothing it asked before. The same holds for 3 and 4: write the lowest version that has what the page needs, and never one above what its worker says.
 
 **A site that was closed.** Where the block names an `item`, the worker adds the sites that were refused to the runs of that item in the last 7 days, and the page has
 **Let pi read** one as it has for a job ([when you don't agree](questions.md#when-you-dont-agree)). It opens for the automation that works on that item, which the preview names, or for its
@@ -703,6 +704,26 @@ given and has not read yet go with it. The numbers go on by themselves, since Va
 **Set `PI_RESIDENTS_DIR` to a folder that stays** where a resident has pages, questions or messages. The default is in the system's
 temporary folder, which is emptied by itself: an answer the resident has not read yet, and a page the worker has not copied yet,
 would be gone. `pi-dispatch doctor` warns while it is there.
+
+### A picture or a table with a question
+
+On a page that says `"version": 4` a detail in the `request` of a question or a To do may show up to 2 `images`, 4 in all, and hold a `table` in place of its `body`
+(issue #1704), in the fields and bounds of a job's ([images](questions.md#images-in-a-request), [tables](questions.md#a-table-in-a-request)):
+
+```json
+"details": [
+  { "title": "Where you choose it", "body": "The list under Repository access.", "images": [{ "file": "ask-access.png", "caption": "acme-labeler's settings, with acme/web not chosen" }] },
+  { "title": "What waits", "table": { "columns": ["Issue", "Label"], "rows": [[{ "item": "github:acme/web#87" }, "bug"], [{ "item": "github:acme/web#91" }, "feature"]] } }]
+```
+
+- **`file` is a picture at the top of `/pages`**: a png, jpeg, gif or webp. Write it before the page that names it.
+- **Begin its name with `ask-`.** Such a file is never one of [its pages](#its-pages), which viewers open and which can be pinned. A picture under another name is shown with the question to operators, and is one of its pages too.
+- **The worker copies it when it asks**, so a person sees what it showed then, also after the automation wrote the file again. To show a newer one, change the question's words or the file's name. The copy goes with its question.
+- **What does not work is said in its place**, and the question is asked and answered all the same: a file that was not there, that is no such picture, that is too large, or that holds one of its secrets. A file that is
+  still being written holds the question back for five looks, and then counts as not there.
+- **How much**: a file is at most what one page of this entry may be, and the pictures of all its open questions together at most this host's `PI_ARTIFACTS_MAX_RUN_MB`. With `PI_ARTIFACTS_MAX_FILES=0` none is kept.
+- **Operators alone see a picture**, with its name and caption. Viewers and agents read how many there are. Nothing took a secret out of what a picture shows.
+- **The files of a message** (`files` in a step) are still refused.
 
 ## Its messages
 
