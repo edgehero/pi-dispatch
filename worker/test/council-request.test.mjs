@@ -111,6 +111,13 @@ test("the request goes in whole or no council is asked: a field nobody here hand
 		priority: "high", recommendation: asked.recommendation, blocks: asked.blocks, details: asked.details, links: asked.links,
 	});
 	assert.equal(requestReadable({ ...view, fields: { ...view.fields, images: [{ file: "a.png" }] } }), false);
+	// Issue #1704: a table is asked where a person has to compare, which is what a council is for: its members read it as its plain lines.
+	const table = scrubRequest({ priority: "normal", details: [{ title: "The two", table: { columns: ["Way", "Each month"], rows: [["Per key", 3], ["Per account", 5]] } }] });
+	assert.ok(table.details[0].table, JSON.stringify(table));
+	for (const seen of [councilRequestOf("question", question({ request: { ...table, askedRunId: asked.askedRunId } })), councilRequestOf("approval", approval({ request: table }))]) {
+		assert.equal(requestReadable(seen), true);
+		assert.deepEqual(requestForCouncil(seen).details, [{ title: "The two", body: "Way | Each month\nPer key | 3\nPer account | 5" }]);
+	}
 	// A field with more to it than its words holds something nobody here hands over: a picture in a detail, or a later release's.
 	for (const [name, value] of [["details", [{ title: "A", body: "b" }, { title: "B", body: "b", images: [{ file: "a.png", caption: "c" }], video: "x" }]], ["blocks", [{ ref: "#1", why: "w", kind: "item", due: "now" }]], ["links", [{ label: "l", url: "u", image: "i" }]], ["recommendation", { ...asked.recommendation, image: "x" }], ["summary", { text: "x" }], ["details", "text"], ["constructor", "x"]]) assert.equal(requestReadable({ ...view, fields: { ...view.fields, [name]: value } }), false, name);
 	const pictured = councilRequestOf("question", question({ choices: [{ key: "a", label: "A", image: "a.png" }, { key: "b", label: "B" }] }));

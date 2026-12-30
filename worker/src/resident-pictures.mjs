@@ -36,7 +36,8 @@ const STANDS = Object.freeze(["open", "answered", "claimed"]);
 
 const codeOf = (error) => (typeof error?.code === "string" && /^[A-Z0-9_]{1,32}$/.test(error.code) ? error.code : "error");
 const imagesOf = (request) => requestDetailsOf(request).flatMap((detail) => (Array.isArray(detail?.images) ? detail.images : []));
-/** The bytes of the pictures a settled request shows. */
+/** How many pictures a request names, and the bytes of the ones a settled request shows. */
+export const askPictureCount = (request) => imagesOf(request).length;
 export const askPictureBytes = (request) => imagesOf(request).reduce((sum, image) => sum + (Number.isSafeInteger(image.size) ? image.size : 0), 0);
 
 /** `limits` this host's artifacts settings (`{ maxFiles, maxFileMb, maxRunMb }`), `host` its worker's name. */
@@ -70,11 +71,17 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 		const entries = files.map((f) => ({ name: f.name, size: f.size, sha256: createHash("sha256").update(f.bytes).digest("hex"), type: f.type, scrubbed: false, request: true }));
 		const manifest = { v: artifactsManifestVersionFor(entries), jobId: ask, createdAt: at, keepUntil: null, files: entries, dropped: {} };
 		const staging = aside("tmp", ask);
-		fs.mkdirSync(join(staging, ARTIFACTS_FILES_DIR), { recursive: true, mode: 0o700 });
-		for (const f of files) fs.writeFileSync(join(staging, ARTIFACTS_FILES_DIR, f.name), f.bytes, { mode: 0o600, flag: "wx" });
-		fs.writeFileSync(join(staging, ARTIFACTS_MANIFEST), `${JSON.stringify(manifest)}\n`, { mode: 0o600, flag: "wx" });
-		remove(ask);
-		fs.renameSync(staging, join(root, ask));
+		try {
+			fs.mkdirSync(join(staging, ARTIFACTS_FILES_DIR), { recursive: true, mode: 0o700 });
+			for (const f of files) fs.writeFileSync(join(staging, ARTIFACTS_FILES_DIR, f.name), f.bytes, { mode: 0o600, flag: "wx" });
+			fs.writeFileSync(join(staging, ARTIFACTS_MANIFEST), `${JSON.stringify(manifest)}\n`, { mode: 0o600, flag: "wx" });
+			remove(ask);
+			fs.renameSync(staging, join(root, ask));
+		} catch (error) {
+			// Half a copy on a disk that is full would stay there until a sweep, and take the room of the next one.
+			try { fs.rmSync(staging, { recursive: true, force: true }); } catch {}
+			throw error;
+		}
 	};
 
 	return {
@@ -126,6 +133,11 @@ export function makeResidentPictures({ residentsDir, storeDir, limits = {}, host
 				log("resident_pictures_not_kept", { name, code: codeOf(error) });
 				return { request: settleRequestImages(request, { kept: { files: [] }, host }) };
 			}
+		},
+		/** The pictures of the one ask `{ id, digest }` go: its question was not taken. Never throws. */
+		forget(id, digest) {
+			const ask = on ? askPicturesIdOf(id, digest) : null;
+			return ask !== null && remove(ask);
 		},
 		/** The pictures of question `id` go, but for the ones of its ask `digest` where that is given. Never throws. */
 		drop(id, digest = null) {

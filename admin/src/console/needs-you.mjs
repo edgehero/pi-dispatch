@@ -210,8 +210,8 @@ export const NEED_IMAGE_HELD = Object.freeze({
 export const NEED_IMAGE_HELD_OWN = Object.freeze({
   ...NEED_IMAGE_HELD,
   off: "Held back: files not kept. The machine it runs on keeps none (PI_ARTIFACTS_MAX_FILES is 0).",
-  "not-kept": "Held back: its machine could not read this file when it asked.",
-  size: "Held back: larger than its machine keeps of one file (PI_ARTIFACTS_MAX_FILE_MB).",
+  "not-kept": "Held back: its machine could not read this file, or keep a copy, when it asked.",
+  size: "Held back: larger than one picture may be (maxFileMb of its entry's pages, or PI_ARTIFACTS_MAX_FILE_MB).",
   full: "Held back: the pictures of its open questions are as many as its machine keeps (PI_ARTIFACTS_MAX_RUN_MB).",
   secret: "Held back: its file's name held one of its secrets.",
   leaks: "Held back: the file holds one of its secrets.",
@@ -219,11 +219,11 @@ export const NEED_IMAGE_HELD_OWN = Object.freeze({
 /** The same by number, as Checked by pi-dispatch counts what was held back. */
 const HELD_COUNTS = Object.freeze({
   off: (n) => `${n} on a machine that keeps no files`,
-  "not-kept": (n, own) => (own ? `${n} its machine could not read` : `${n} the run did not keep`),
+  "not-kept": (n, own) => (own ? `${n} its machine could not read or keep` : `${n} the run did not keep`),
   svg: (n) => (n === 1 ? "1 is an SVG" : `${n} are SVGs`),
   "not-image": (n) => (n === 1 ? "1 is not an image pi-dispatch draws" : `${n} are not images pi-dispatch draws`),
   secret: (n) => `${n} had a secret in ${n === 1 ? "its name" : "their names"}`,
-  size: (n) => `${n} larger than its machine keeps`,
+  size: (n) => `${n} larger than one may be`,
   full: (n) => `${n} past what its machine keeps for its questions`,
   leaks: (n) => `${n} ${n === 1 ? "holds" : "hold"} a secret`,
 });

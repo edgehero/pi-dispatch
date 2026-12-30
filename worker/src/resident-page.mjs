@@ -311,9 +311,19 @@ export function residentPageQuestions(page) {
  * than one byte past the limit hands that in), and so is one past `RESIDENT_PAGE_MAX_BYTES` and
  * `RESIDENT_PAGE_QUESTION_BYTES` for each question block it holds, or whose other blocks, written compactly, are past
  * `RESIDENT_PAGE_MAX_BYTES`. `questions` (issue #1166): whether the entry asks
- * questions (`pages.questions`), without which a `question` block refuses the page. PURE, never throws.
+ * questions (`pages.questions`), without which a `question` block refuses the page. PURE, never throws: its worker judges a page while it
+ * stops the automation that wrote it, so whatever stands in one is a refusal and nothing more.
  */
-export function judgeResidentPage(bytes, { secretValues = [], questions = false, forgeHosts = {}, stored = false, reads = RESIDENT_PAGE_VERSION } = {}) {
+export function judgeResidentPage(bytes, options = {}) {
+	try {
+		return judged(bytes, options);
+	} catch {
+		// Nested deeper than there is room for, or anything else no rule below thought of.
+		return { refused: "page-invalid" };
+	}
+}
+
+function judged(bytes, { secretValues = [], questions = false, forgeHosts = {}, stored = false, reads = RESIDENT_PAGE_VERSION } = {}) {
 	if (!Buffer.isBuffer(bytes)) return { refused: "page-invalid" };
 	if (bytes.length > residentPageMaxBytes({ questions })) return { refused: RESIDENT_PAGE_TOO_BIG };
 	let raw;

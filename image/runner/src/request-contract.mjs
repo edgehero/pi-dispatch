@@ -660,9 +660,9 @@ export function requestCellText(cell) {
 /** A table as plain lines, its columns first: what stands as the `body` of a stored detail that has one. */
 export const requestTableText = (table) => [table.columns, ...table.rows].map((row) => row.map(requestCellText).join(" | ")).join("\n");
 
-/** The tables a list of details holds, and the characters in the cells of all of them. */
-const tablesIn = (details) => (Array.isArray(details) ? details : []).map((detail) => detail?.table).filter((table) => isObject(table) && Array.isArray(table.columns) && Array.isArray(table.rows));
-const tableChars = (tables) => tables.reduce((sum, { columns, rows }) => [columns, ...rows].flat().reduce((n, cell) => n + (typeof cell === "string" ? cell.length : isObject(cell) ? Object.values(cell).join("").length : String(cell).length), sum), 0);
+/** The tables a list of details holds, and the characters in the cells of all of them. One that is wrong has said so itself: only a right one is counted, whose every part is what it should be. */
+const tablesIn = (details) => (Array.isArray(details) ? details : []).map((detail) => detail?.table).filter((table) => table !== undefined);
+const tableChars = (tables) => tables.filter((table) => tableProblems("", table).length === 0).reduce((sum, { columns, rows }) => [columns, ...rows].flat().reduce((n, cell) => n + (typeof cell === "string" ? cell.length : isObject(cell) ? Object.values(cell).join("").length : String(cell).length), sum), 0);
 /** The problems with all the tables of one request together: `says` is who holds them. */
 const tablesProblems = (says, tables) => [...(tables.length > REQUEST_TABLES_MAX ? [`${says.many} at most ${REQUEST_TABLES_MAX} tables in all.`] : []), ...(tableChars(tables) > REQUEST_TABLES_TOTAL ? [`${says.long} of at most ${count(REQUEST_TABLES_TOTAL)} characters in all.`] : [])];
 

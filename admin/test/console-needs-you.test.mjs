@@ -268,7 +268,7 @@ test("what was held back is counted by reason under Checked by pi-dispatch, in w
   const later = requestDetailsOf({ details: [{ title: "t", body: "b", images: [{ file: "a.png", caption: "x", held: "a-later-word" }] }] }, { run: "gh-1" })[0].images[0];
   assert.equal(later.why, NEED_IMAGE_HELD["not-kept"], "a word of a newer worker still holds it back");
   for (const said of [...Object.values(NEED_IMAGE_HELD), ...Object.values(NEED_IMAGE_HELD_OWN)]) assert.match(said, /^Held back: /);
-  assert.equal(heldImagesText({ held: { images: { "not-kept": 1, size: 2, full: 1, leaks: 1 } } }, { own: true }), "5 images: 1 its machine could not read, 2 larger than its machine keeps, 1 past what its machine keeps for its questions, 1 holds a secret");
+  assert.equal(heldImagesText({ held: { images: { "not-kept": 1, size: 2, full: 1, leaks: 1 } } }, { own: true }), "5 images: 1 its machine could not read or keep, 2 larger than one may be, 1 past what its machine keeps for its questions, 1 holds a secret");
 });
 
 test("a page reads which runs' files its images are once their words are read, an operator's load alone; a live tick asks no other host (#1405)", async () => {

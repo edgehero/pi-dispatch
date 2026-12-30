@@ -46,7 +46,7 @@ import { ANSWER_TEXT_MAX_BYTES, scrubAnswerText } from "./console-answer.mjs";
 import { todoPlaceOf } from "./needs-person-events.mjs";
 import { residentQuestionId } from "./question-record.mjs";
 import { residentRequestForge } from "./resident-page.mjs";
-import { askPictureBytes } from "./resident-pictures.mjs";
+import { askPictureBytes, askPictureCount } from "./resident-pictures.mjs";
 import { scrubRequest } from "./request-fields.mjs";
 import { REDACTED } from "./redact-secrets.mjs";
 import { requestStepDo, requestStepPoints } from "./request-contract.mjs";
@@ -337,6 +337,11 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 				// Issue #1745: the sites that were closed to the runs of the item it is about, looked up once for each block.
 				const id = residentQuestionId(name, q.key);
 				const had = listed.records.find((record) => record.id === id && record.askedRunId === q.digest);
+				// One more question after the hour's last would copy its pictures for nothing: it waits, as the one before it.
+				if (counts.limited && askPictureCount(asks) > 0 && !listed.records.some((record) => record.id === id && record.state === "open")) {
+					counts.limited++;
+					continue;
+				}
 				// Issue #1704: its pictures before the question itself, so nobody reads one whose picture is still to come.
 				const shown = asks === null || pictures === null ? { request: asks } : pictures.settle({ name, pages, id, digest: q.digest, request: asks, secretValues, standing: had !== undefined, taken: [...room].reduce((sum, [of, bytes]) => (of === id ? sum : sum + bytes), 0) });
 				if (shown.changing) {
@@ -344,10 +349,14 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 					continue;
 				}
 				const { request } = shown;
+				const before = room.get(id) ?? 0;
 				room.set(id, askPictureBytes(request));
 				const sites = q.options !== "todo" || typeof q.item !== "string" || closedSites === null ? undefined : had !== undefined ? had.closedSites : await closedSites({ item: q.item.toLowerCase(), named: request?.egressHosts ?? [] }).catch(() => undefined);
 				const out = await store.publish({ resident: name, key: q.key, cue: q.cue, options: q.options, ...(Array.isArray(q.choices) ? { choices: q.choices } : {}), text: q.question, ...(typeof q.item === "string" ? { item: q.item } : {}), ...(request !== null && Object.keys(request).length > 0 ? { request } : {}), ...(sites !== undefined ? { closedSites: sites } : {}), mode: "page", runId: q.digest, at: now(), worker }, { fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
+				// Issue #1704: what was copied for a question the store did not take goes at once, or a page that names new keys on every read
+				// would leave a set of pictures behind each minute. Where the store did not answer it may stand, and they stay for it.
+				if (out.refused && had === undefined && pictures?.forget(id, q.digest)) room.set(id, before);
 				if (out.refused === "question-rate") {
 					// The resident opened as many questions as an hour takes (`QUESTION_RESIDENT_OPENS_MAX`): this block waits for a
 					// later read, once the window lets it. The pass goes on: a later block that rewords an open question (or keeps

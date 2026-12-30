@@ -9,6 +9,8 @@ import { needsItemsOf, needsOf, projectsByJob } from "../src/console/panels/over
 import { residentNeedsYou } from "../src/console/panels/resident-page.mjs";
 import { questionSetForm } from "../src/console/question-set-part.mjs";
 import { requestTableHtml, tableFacts, withTableLinks } from "../src/console/request-table.mjs";
+import { tasksSnapshot } from "./helpers/task-goldens.mjs";
+import { drawTask, gh, taskFleet } from "./helpers/task-page-goldens.mjs";
 
 /**
  * Issue #1704: a table in a request, and what an always-on automation shows with its question. The worker's own table text stands beside each
@@ -111,7 +113,7 @@ test("what an automation's picture cannot show is said in its place, in words th
     assert.match(out, /data-action="question-answer"/);
     return textOf(out.slice(out.indexOf("<figure"), out.indexOf("</figure>")));
   };
-  for (const [held, words] of [["size", "larger than its machine keeps of one file"], ["full", "the pictures of its open questions are as many as its machine keeps"], ["leaks", "the file holds one of its secrets"], ["not-kept", "its machine could not read this file when it asked"], ["off", "The machine it runs on keeps none"], ["svg", "an SVG is not an image"], ["not-image", "not an image pi-dispatch draws"]]) assert.ok(said({ held, size: undefined }).includes(words), held);
+  for (const [held, words] of [["size", "larger than one picture may be (maxFileMb of its entry's pages, or PI_ARTIFACTS_MAX_FILE_MB)"], ["full", "the pictures of its open questions are as many as its machine keeps"], ["leaks", "the file holds one of its secrets"], ["not-kept", "its machine could not read this file, or keep a copy, when it asked"], ["off", "The machine it runs on keeps none"], ["svg", "an SVG is not an image"], ["not-image", "not an image pi-dispatch draws"]]) assert.ok(said({ held, size: undefined }).includes(words), held);
   assert.match(said({}, { state: "removed" }), /No longer kept on its machine\./);
   assert.match(said({}, { state: "kept", files: {} }), /No longer kept on its machine\./);
   assert.match(said({}, { state: "away", host: "mini2" }), /Kept on mini2, which is not running now/);
@@ -119,6 +121,24 @@ test("what an automation's picture cannot show is said in its place, in words th
   const unnamed = textOf(residentNeedsYou(asked({ request: { details: [{ title: "How it looks", body: "The board." }], held: { secrets: 0, links: 0, images: { secret: 1 } } } })));
   assert.match(unnamed, /1 image held back, and not named here: its name holds a secret\./);
   assert.match(unnamed, /Held back: 1 image: 1 had a secret in its name\./);
+});
+
+test("the issue an automation's question is about shows it with its picture and its table on its own page, for an operator alone", async () => {
+  const item = gh("api", 140);
+  const question = { id: QID, state: "open", mode: "page", resident: "planner", cue: "input", cueWords: "Awaiting input", options: "free-text", generation: 1, askCount: 1, askedRunId: DIGEST, askedAt: 1 };
+  const parked = [{ target: null, kind: null, jobId: null, resident: "planner", questionId: QID, project: null, parkedAt: 1, ageMs: 1, answered: false, chainCount: null, answering: false, question, request: { priority: "normal", blocks: 0, choices: 0, details: 2, links: 0, images: 1 } }];
+  const snapshot = await tasksSnapshot({ parked, questions: [{ id: QID, item, since: 1, project: "api" }] });
+  const asked = [];
+  const fleet = (s) => taskFleet(s, { over: {
+    questionChoices: async (ids) => ({ choices: {}, words: ids.includes(QID) ? { [QID]: { text: "Is the board right?", item, request: REQUEST } } : {} }),
+    requestImages: async (runs) => { asked.push(...runs); return { [ASK]: { state: "kept", files: { "ask-board.png": { type: "image/png", size: 59_392 } } } }; },
+  } });
+  const out = await drawTask(item, { snapshot, fleet });
+  once(out, `src="/api/artifact?ask=${ASK}&amp;name=ask-board.png&amp;host=mini2"`);
+  once(out, '<table class="rqt">');
+  assert.match(out, /Is the board right\?/);
+  assert.deepEqual(asked, [{ ask: ASK, host: "mini2" }]);
+  assert.doesNotMatch(await drawTask(item, { snapshot, fleet, role: "viewer" }), /ask-board|The board this morning|class="rqt"|api\/artifact|Is the board right/);
 });
 
 test("a To do says what it is about, then its picture, its steps and its table, in that order", () => {

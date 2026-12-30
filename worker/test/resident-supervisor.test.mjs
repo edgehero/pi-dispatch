@@ -247,8 +247,9 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 		...(notes ? { notes: { sync: (args) => (calls.push(["notes-sync", args]), h.notesSlow ?? Promise.resolve({})) } } : {}),
 		// Issue #1166: the questions seam, logging each call with the lease it was handed and the keys a sync carries.
 		...(questions ? { questions: {
-			async sync({ name, lease: l, worker, questions: asked }) {
+			async sync({ name, lease: l, worker, questions: asked, ...handed }) {
 				calls.push(["q-sync", name, asked.map((q) => q.key), l === lease, worker]);
+				h.syncHanded = handed;
 				return h.syncAnswer ?? { opened: asked.length, asked: 0, withdrawn: 0, closed: 0, failed: 0 };
 			},
 			async deliver({ name, lease: l, held }) {
@@ -551,6 +552,20 @@ test("questions: the inbox is made at the start; the answers are delivered befor
 	from = h.calls.length;
 	await tickAt(60_000);
 	assert.deepEqual(of("q-sync", from), []);
+	// Issue #1704: a question that waits for its picture is asked at the next read, a minute later, and not only when the hour is over.
+	h.pageFile = page([ask("route"), ask("board")]);
+	h.syncAnswer = { opened: 0, asked: 0, withdrawn: 0, closed: 0, failed: 0, waiting: 1 };
+	await tickAt(60_000);
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.equal(of("q-sync", from).length, 1, "it waits, so it is asked again");
+	h.syncAnswer = null;
+	await tickAt(60_000);
+	h.pageFile = page([ask("route")]);
+	await tickAt(60_000);
+	from = h.calls.length;
+	await tickAt(60_000);
+	assert.deepEqual(of("q-sync", from), []);
 	// The same page for an hour since the last sync that took: synced again, so a block whose record's life ended while it
 	// stayed on the page asks again; then not again for another hour.
 	await tickAt(RESIDENT_QUESTIONS_RESYNC_MS - 120_000);
@@ -623,6 +638,15 @@ test("messages: delivered right before each start, after the answers, and every 
 	assert.deepEqual(of("m-clear-outbox", from), [["m-clear-outbox", "triage", true]], "its settlements cleared once, behind its lease");
 	assert.equal(h.statusWrites.at(-1).messages, undefined);
 	assert.equal(residentStatusRow(h.statusWrites.at(-1)).messages, undefined, "a row without them carries no messages key");
+});
+
+test("its questions are handed on with what their pictures are held to: the entry's own limits, and the secrets its container holds (#1704)", async () => {
+	const h = harness({ entries: modelBlock({ heartbeat: false, pages: { questions: true, maxFileMb: 2 } }), money: true, pages: true, questions: true });
+	h.pageFile = { bytes: Buffer.from(JSON.stringify({ version: 1, updatedAt: "2026-11-29T12:00:00Z", tone: "ok", summary: "One question.", blocks: [{ type: "question", key: "route", cue: "decision", options: "approve-decline", question: "Go?" }] })) };
+	await h.sup.boot();
+	h.t += 60_000;
+	await h.sup.tick();
+	assert.deepEqual(h.syncHanded, { pages: { questions: true, maxFiles: null, maxFileMb: 2 }, secretValues: ["sk-test-start-1"] });
 });
 
 test("the notes it proposes are handed on at each pages pass with the secrets its container holds, behind its lease, and no tick waits for a forge that hangs (#1317)", async () => {

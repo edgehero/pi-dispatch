@@ -158,6 +158,54 @@ test("a picture for a question that an earlier worker kept as a page is gone at 
 	assert.deepEqual(fs.readdirSync(join(at, "files")), ["overview.html"]);
 });
 
+test("a copy that could not be written whole leaves nothing behind, and its question is asked with the reason (issue #1704)", () => {
+	let writes = 0;
+	const full = { ...fs, writeFileSync: (path, ...rest) => { if (++writes % 2 === 0) throw Object.assign(new Error("full"), { code: "ENOSPC" }); return fs.writeFileSync(path, ...rest); } };
+	const w = disk({ fs: full });
+	for (const name of ["ask-a.png", "ask-b.png"]) w.put(name, PNG);
+	const got = w.settle(request("ask-a.png", "ask-b.png"));
+	assert.deepEqual(got.request.details[0].images.map((image) => image.held), ["not-kept", "not-kept"]);
+	assert.deepEqual(w.logs.at(-1), ["resident_pictures_not_kept", { name: "fleet-desk", code: "ENOSPC" }]);
+	assert.deepEqual(fs.readdirSync(join(w.storeDir, ".asks")), [], "no half of it, on a disk that is full");
+});
+
+/** The questions of one resident over a store and a keeper that only remember: what is copied, and what the store takes. */
+function asks({ take = () => ({ ok: true, role: "opened" }), records = [] } = {}) {
+	const calls = [];
+	const kept = new Set();
+	const pictures = {
+		settle: ({ id, digest, request: of, taken }) => { calls.push(["settle", digest, taken]); kept.add(`${id}.${digest}`); return { request: { ...of, details: of.details.map((d) => ({ ...d, images: d.images.map((image) => ({ ...image, size: 100 })) })) } }; },
+		forget: (id, digest) => kept.delete(`${id}.${digest}`),
+		drop: () => 0,
+	};
+	const store = { onResident: async () => ({ ok: true, records }), publish: async (ask) => { calls.push(["publish", ask.runId]); const out = take(ask); return out.ok ? { ...out, record: { id: residentQuestionId("desk", ask.key), generation: 1 } } : out; } };
+	const questions = makeResidentQuestions({ store, seqs: { take: async () => 1 }, residentsDir: tempDir("resident-pictures-asks-"), pictures });
+	const q = (key, pictured = true) => ({ key, digest: digestOf(key), cue: "input", options: "free-text", question: "Which?", ...(pictured ? { request: request("ask-a.png") } : {}) });
+	return { calls, kept, q, sync: (...asked) => questions.sync({ name: "desk", lease: { key: "k", value: () => "v" }, worker: "mini2", questions: asked }) };
+}
+
+test("each question's pictures are counted against what the others of its automation keep (issue #1704)", async () => {
+	const w = asks();
+	await w.sync(w.q("one"), w.q("two"), w.q("three"));
+	assert.deepEqual(w.calls.filter((c) => c[0] === "settle").map((c) => c[2]), [0, 100, 200]);
+});
+
+test("a question the store does not take leaves no copy, and those after the hour's last are not copied at all (issue #1704)", async () => {
+	const w = asks({ take: (ask) => (ask.runId === digestOf("one") ? { ok: true, role: "opened" } : { refused: "question-rate" }) });
+	const got = await w.sync(w.q("one"), w.q("two"), w.q("three"), w.q("plain", false));
+	assert.equal(got.limited, 3);
+	assert.deepEqual(w.calls.filter((c) => c[0] === "settle").map((c) => c[1]), [digestOf("one"), digestOf("two")]);
+	assert.deepEqual([...w.kept].map((ask) => ask.slice(65)), [digestOf("one")]);
+	// One whose question may stand, since the store did not answer, keeps its copy for the next read.
+	const unsure = asks({ take: () => ({ error: "ECONNRESET" }) });
+	await unsure.sync(unsure.q("one"));
+	assert.equal(unsure.kept.size, 1);
+	// An open question asked with other words opens nothing, so the hour's last does not hold its pictures back.
+	const reworded = asks({ take: (ask) => (ask.runId === digestOf("new") ? { refused: "question-rate" } : { ok: true, role: "re-asked" }), records: [{ id: residentQuestionId("desk", "old"), state: "open", askedRunId: digestOf("before") }] });
+	await reworded.sync(reworded.q("new"), reworded.q("old"));
+	assert.deepEqual([...reworded.kept].map((ask) => ask.slice(65)), [digestOf("old")]);
+});
+
 const url = process.env.VALKEY_TEST_URL;
 if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Error("resident-pictures tests REQUIRE VALKEY_TEST_URL");
 const skip = url ? false : "VALKEY_TEST_URL not set; the question store and the lease need real Valkey";

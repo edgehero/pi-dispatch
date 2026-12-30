@@ -537,3 +537,15 @@ test("issue #1462: a worker of an earlier release reads version 1 alone, refuses
 	const source = readFileSync(new URL("../src/resident-container.mjs", import.meta.url), "utf8");
 	assert.match(source, /PI_RESIDENT_QUESTIONS: "1", PI_RESIDENT_PAGE_VERSION: String\(RESIDENT_PAGE_VERSION\)/);
 });
+
+test("whatever a page holds is a refusal and never a throw, since it is read while its automation is being stopped (issue #1704)", () => {
+	const page = (cell, version = 4) => Buffer.from(`{"version":${version},"updatedAt":"2026-12-30T10:00:00Z","tone":"ok","summary":"s","blocks":[{"type":"question","key":"k","cue":"input","options":"free-text","question":"Which?","request":{"details":[{"title":"t","table":{"columns":["a"],"rows":[[${cell}]]}}]}}]}`);
+	assert.ok(judgeResidentPage(page('"one"'), { questions: true }).page);
+	const deep = `${"[".repeat(20_000)}${"]".repeat(20_000)}`;
+	for (const cell of ['{"item":{"toString":1,"valueOf":1}}', '{"toString":1}', '{"status":{"toString":1}}', '{"job":[{"toString":1}]}', "null", "true", deep]) for (const version of [1, 4]) {
+		assert.deepEqual(judgeResidentPage(page(cell, version), { questions: true }), { refused: "page-invalid" }, `${version}: ${cell.slice(0, 40)}`);
+	}
+	for (const table of ['{"columns":[{"toString":1}],"rows":[["a"]]}', '{"columns":["a"],"rows":[{"toString":1}]}', '{"columns":["a"],"rows":{"toString":1}}', '{"toString":1}', "7"]) {
+		assert.deepEqual(judgeResidentPage(Buffer.from(String(page('"one"')).replace('{"columns":["a"],"rows":[["one"]]}', table)), { questions: true }), { refused: "page-invalid" }, table);
+	}
+});
