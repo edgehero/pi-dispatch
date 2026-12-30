@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { AGENT_USE_KEY, makeAgentUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent } from "../src/agent-use.mjs";
+import { AGENT_OVERAGE_WORDS, AGENT_OVERAGES, agentUseView } from "../src/plan-use-view.mjs";
+import { PLAN_USE_LOOKED_KEY } from "../src/plan-use.mjs";
+import { parseAntigravityBin } from "../src/config.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
+
+// Issue #1778, REQ-AGENT-USE-SHOWN: how full Google's own agent is, asked of the program on its machine and shown alone. No test asks Google anything.
+
+const NOW = Date.UTC(2026, 11, 30, 12), MIN = 60_000, HOUR = 60 * MIN;
+const WINDOWS = [{ window: "five-hour", scope: "scoped", name: "Gemini models", usedPercent: 42, resetAt: NOW + HOUR, state: "available" }];
+/** A Valkey of one hash and one mark, with what was asked of it. */
+const valkey = ({ looked = false, stored = null } = {}) => {
+	const hash = new Map(stored === null ? [] : [["mini1", stored]]), said = [];
+	return { hash, said, looked, hget: async (_key, field) => hash.get(field) ?? null, hgetall: async () => Object.fromEntries(hash), hset: async (key, field, value) => { assert.equal(key, AGENT_USE_KEY); said.push("set"); hash.set(field, value); }, hdel: async (_key, field) => { said.push("del"); hash.delete(field); }, pexpire: async () => 1,
+		async get(key) { assert.equal(key, PLAN_USE_LOOKED_KEY); return this.looked ? String(NOW) : null; } };
+};
+
+test("where Antigravity is has to be a whole path, and none is off", () => {
+	assert.deepEqual([parseAntigravityBin(undefined), parseAntigravityBin(""), parseAntigravityBin("/opt/agy")], [null, null, "/opt/agy"]);
+	assert.throws(() => parseAntigravityBin("agy"), (e) => e.piDispatchConfig === true && /PI_ANTIGRAVITY_BIN/.test(e.message));
+});
+
+test("whether it goes on with credits is only what its own file says: silence is not off, since the desktop app may have turned it on", () => {
+	assert.deepEqual(['{"useG1Credits":true}', '{"useG1Credits":false}', "{}", '{"useG1Credits":"false"}', "not json", ""].map(overageOf), ["on", "off", "unknown", "unknown", "unknown", "unknown"]);
+	assert.deepEqual(Object.keys(AGENT_OVERAGE_WORDS), [...AGENT_OVERAGES]);
+});
+
+test("a program that is signed out is asked nothing more, so it opens no browser on a machine nobody sits at", async () => {
+	const asked = [], run = (codes) => async (bin, args) => { asked.push(args.join(" ")); return codes[asked.length - 1]; };
+	const read = (codes) => { asked.length = 0; return readAntigravityUse({ bin: "/opt/agy", now: () => NOW, run: run(codes), env: { HOME: "/home/me" }, readFile: (path) => { assert.equal(path, "/home/me/.gemini/antigravity-cli/settings.json"); return '{"useG1Credits":false}'; } }); };
+	assert.deepEqual(await read([{ code: 1, stdout: "" }]), { state: "signed-out", overage: "off", windows: null });
+	assert.deepEqual(asked, ["login --status"]);
+	assert.equal((await read([{ code: null, stdout: "" }])).state, "failed", "too slow, or not there");
+	assert.deepEqual(asked, ["login --status"]);
+	assert.equal((await read([{ code: 0, stdout: "" }, { code: 1, stdout: "" }])).state, "failed");
+	assert.deepEqual(asked, ["login --status", "usage --json"]);
+	// Signed in, with an answer nobody here can read: no number, and no guess.
+	for (const stdout of ["", "All good", "[]", '{"left":"99%"}']) assert.deepEqual(await read([{ code: 0, stdout: "" }, { code: 0, stdout }]), { state: "signed-in", overage: "off", windows: null });
+});
+
+test("the program gets no key, no input and no updater, and one that hangs is stopped", async () => {
+	const dir = tempDir("agy-"), bin = join(dir, "agy");
+	const program = (body) => { writeFileSync(bin, `#!${process.execPath}\n${body}\n`); chmodSync(bin, 0o755); };
+	program('let got = ""; process.stdin.on("data", (d) => { got += d; }).on("end", () => console.log(JSON.stringify({ env: Object.keys(process.env), update: process.env.AGY_CLI_DISABLE_AUTO_UPDATE, got, cwd: process.cwd(), args: process.argv.slice(2) })));');
+	const env = { HOME: dir, PATH: "/usr/bin", GEMINI_API_KEY: "k", GOOGLE_API_KEY: "k", GITHUB_PAT: "k", VALKEY_URL: "k", GOOGLE_GEMINI_BASE_URL: "k" };
+	const out = await runAgent(bin, ["usage", "--json"], { env }), said = JSON.parse(out.stdout);
+	assert.deepEqual([out.code, said.update, said.got, said.cwd, said.args], [0, "1", "", "/", ["usage", "--json"]]);
+	assert.deepEqual(said.env.filter((name) => /KEY|_PAT|URL/.test(name)), []);
+	program("process.exit(1);");
+	assert.deepEqual(await runAgent(bin, [], { env }), { code: 1, stdout: "" });
+	program("setInterval(() => {}, 1000);");
+	assert.deepEqual(await runAgent(bin, [], { env, timeoutMs: 300 }), { code: null, stdout: "" });
+	assert.deepEqual(await runAgent(join(dir, "gone"), [], { env }), { code: null, stdout: "" });
+});
+
+test("it is asked only while somebody looks, and once in five minutes", async () => {
+	let now = NOW, asked = 0, answer = { state: "signed-in", overage: "off", windows: WINDOWS };
+	const redis = valkey(), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { asked++; return answer; } });
+	const stored = () => parseAgentUse(redis.hash.get("mini1"), { now });
+	await use.tick();
+	assert.deepEqual([asked, redis.said], [0, []], "nobody looks");
+	redis.looked = true;
+	await Promise.all([use.tick(), use.tick()]);
+	await use.tick();
+	assert.equal(asked, 1);
+	assert.deepEqual(stored(), { state: "signed-in", overage: "off", reading: { observedAt: NOW, windows: WINDOWS, models: [] }, askedAt: NOW, failedAt: null });
+	now += 6 * MIN;
+	answer = { state: "failed", overage: "unknown", windows: null };
+	await use.tick();
+	assert.deepEqual([asked, stored().state, stored().reading.observedAt, stored().failedAt], [2, "failed", NOW, now], "the old number stays with its time");
+	now += 6 * MIN;
+	answer = { state: "signed-out", overage: "unknown", windows: null };
+	await use.tick();
+	assert.deepEqual([stored().state, stored().reading], ["signed-out", null], "who signs in next may be somebody else");
+	// A worker that starts again asks no more often, and one whose program was taken away says nothing any more.
+	const again = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { asked++; return answer; } });
+	await again.tick();
+	assert.equal(asked, 3);
+	await makeAgentUse({ redis, host: "mini1", bin: null, now: () => now }).tick();
+	assert.deepEqual(await readAgentUse(redis, { now: () => now }), {});
+});
+
+test("what is stored is read field by field, and a damaged word is none", async () => {
+	const good = { version: 1, at: NOW, antigravity: { state: "signed-in", overage: "on", reading: { observedAt: NOW, windows: [...WINDOWS, { window: "monthly", usedPercent: 1 }, { ...WINDOWS[0], usedPercent: 400 }, { ...WINDOWS[0], name: "<b>x</b>" }] }, askedAt: NOW, failedAt: "x", email: "me@example.com" } };
+	const read = parseAgentUse(JSON.stringify(good), { now: NOW });
+	assert.deepEqual(read, { state: "signed-in", overage: "on", reading: { observedAt: NOW, windows: [WINDOWS[0], { ...WINDOWS[0], name: null }], models: [] }, askedAt: NOW, failedAt: null });
+	for (const bad of [null, "x", "[]", JSON.stringify({ ...good, version: 2 }), JSON.stringify({ ...good, antigravity: { state: "fine" } }), "x".repeat(70_000)]) assert.equal(parseAgentUse(bad, { now: NOW }), null);
+	assert.equal(parseAgentUse(JSON.stringify(good), { now: NOW + 91 * 24 * HOUR }), null);
+	assert.equal(parseAgentUse(JSON.stringify({ ...good, antigravity: { state: "signed-in", overage: "maybe" } }), { now: NOW }).overage, "unknown");
+});
+
+test("a page says it as it says a plan: old is no room, and signed out is no number", () => {
+	const row = { state: "signed-in", reading: { observedAt: NOW, windows: WINDOWS, models: [] }, failedAt: null };
+	const at = (more, now = NOW, opts) => agentUseView({ ...row, ...more }, now, opts);
+	assert.deepEqual(at({}).limits.map((l) => [l.name, l.usedPercent, l.level]), [["5 hours, Gemini models only", 42, "ok"]]);
+	assert.deepEqual([at({}, NOW + 6 * MIN).limits[0].level, at({}, NOW, { away: true }).limits[0].level, at({}, NOW + 2 * HOUR).limits[0].gone], ["old", "old", true]);
+	assert.deepEqual([at({ state: "signed-out", reading: null }).signedOut, at({ reading: null }).limits], [true, []]);
+});
+
+test("nothing that lets a job start reads it", () => {
+	const readers = ["index.mjs", "processor.mjs", "pickup-read.mjs", "login-next.mjs", "login-source.mjs", "subscription-runtime.mjs", "subscription-quota.mjs", "pickup-bounds.mjs"];
+	for (const file of readers) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8"), /agent-use|agentUse/, file);
+});

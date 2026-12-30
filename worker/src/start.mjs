@@ -10,6 +10,7 @@ import { configuredMcpAuth, guardedMcpAuthStore } from "./mcp-auth-config.mjs";
 import { mcpSignInsField } from "./mcp-sign-in-view.mjs";
 import { configuredSubscriptions } from "./subscription-config.mjs";
 import { publishSubscriptionStatus } from "./subscription-status.mjs";
+import { makeAgentUse } from "./agent-use.mjs";
 import { makePlanUse } from "./plan-use.mjs";
 import { readBusy as canaryBusy } from "./canary-lock.mjs";
 import { makeReadModelRoles } from "./model-roles-file.mjs";
@@ -4521,6 +4522,12 @@ export async function startWorker(
 		tick.unref?.();
 		extraClosers.push({ close: () => clearInterval(tick) });
 	}
+	// Issue #1778: and so is how full the limits of an agent on this machine are. It is no login, so a machine without a connections file has it too.
+	const agentUse = makeAgentUse({ redis, host: config.workerName, bin: config.antigravityBin ?? null, now: () => Number(now()), log });
+	void agentUse.tick();
+	const agentTick = setInterval(agentUse.tick, 15_000);
+	agentTick.unref?.();
+	extraClosers.push({ close: () => clearInterval(agentTick) });
 	// A first source can arrive through live configuration after boot. Recovery and quiet-close
 	// draining must already exist then, even when the initial source registry was empty.
 	extraClosers.push(makeWatchDrainer({ runtime: watchRuntime, log }));

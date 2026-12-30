@@ -76,6 +76,8 @@ export function scriptRootsOf(raw) {
 export const parseOnFailure = (raw) => hookPath("PI_ON_FAILURE", raw);
 /** Issue #1326: the script that hears when a person is needed, by the failure hook's rule. */
 export const parseOnNeedsPerson = (raw) => hookPath("PI_ON_NEEDS_PERSON", raw);
+/** Issue #1778: where Google's own agent is on this machine, so the worker can ask it how full its limits are. A whole path: a service has a PATH of its own, and a folder of a repository must never answer. */
+export const parseAntigravityBin = (raw) => hookPath("PI_ANTIGRAVITY_BIN", raw);
 function hookPath(name, raw) {
 	if (raw === undefined || raw === "") return null;
 	if (typeof raw !== "string" || !isAbsolute(raw)) {
@@ -862,6 +864,7 @@ export function loadConfig(env = process.env, { fileExists = existsSync } = {}) 
 		onFailureTimeoutMs: positiveInt(env, "PI_ON_FAILURE_TIMEOUT_MS", 10000),
 		// Issue #1326: the script for what waits for a person, `PI_ON_FAILURE`'s twin with its own deadline.
 		onNeedsPerson: parseOnNeedsPerson(env.PI_ON_NEEDS_PERSON),
+		antigravityBin: parseAntigravityBin(env.PI_ANTIGRAVITY_BIN),
 		onNeedsPersonTimeoutMs: positiveInt(env, "PI_ON_NEEDS_PERSON_TIMEOUT_MS", 10000),
 		github: { ...loadGitHubAuth(env, fileExists), allowGhResume: env.PI_SESSIONS_ALLOW_GH_SOURCE === "1" },
 		// Issue #834: the merge identity, a second App only the worker holds; null when not set up.

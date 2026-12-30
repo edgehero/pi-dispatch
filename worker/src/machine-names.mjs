@@ -104,6 +104,7 @@ export const NAME_VALUES = Object.freeze({
 	// Issue #1746: a field for each machine with a login. A login holds a rename and a retirement back, and the last one that is taken out
 	// takes the field with it, so an old name is here only of a machine that never came back, until the field is 90 days old.
 	"dispatch:plan-use, a field for each machine": "kept",
+	"dispatch:agent-use, a field for each machine": "kept",
 	// Issue #1606: whose count of a login's credit it is, as in the journal below. The key has the login's id and no machine's name.
 	"dispatch:plan-credit, the machine that counts": "kept",
 	"approval:due by the digest of a name": "holds", "questions whose answer goes on in a kept conversation": "holds", "tasks:folder": "holds",
