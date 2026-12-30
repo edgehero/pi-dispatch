@@ -19,6 +19,7 @@ import { SET_WORDS_MAX } from "@edgehero/pi-dispatch/question-set";
 import { html, linesOf } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { byAgent, figuresHtml, imagesCounted } from "./needs-you.mjs";
+import { requestTableHtml } from "./request-table.mjs";
 import { keepBox } from "./project-keep.mjs";
 
 /** The form's words, the WorkQuestionsCalm card's, for the ledger and the tests. */
@@ -87,21 +88,21 @@ const whyOf = (c, suggested) => {
 };
 
 /** What a question is about, at the left: its words, its first picture that is there, and each thing pi found under its own heading. */
-function aboutHtml(q, run) {
+function aboutHtml(q, run, now) {
   const details = Array.isArray(q.details) ? q.details : [];
   const lead = details.flatMap((d) => (Array.isArray(d.images) ? d.images : [])).find((i) => i.href !== undefined) ?? null;
   const rest = (d) => (Array.isArray(d.images) ? d.images.filter((i) => i !== lead) : d.images);
   const about = [q.changed ? html`<p><b>${SET_WORDS.changed}</b> ${byAgent(q.changed)}</p>` : null, q.text ? html`<p>${linesOf(q.text)}</p>` : null, lead === null ? null : figuresHtml([lead], run)].filter((x) => x !== null);
-  const found = details.map((d) => html`<h3>${d.title}</h3><p class="ny__body">${linesOf(d.body)}</p>${figuresHtml(rest(d), run)}${imagesCounted(d) === null ? null : html`<p class="ny__s">${imagesCounted(d)}</p>`}`);
+  const found = details.map((d) => html`<h3>${d.title}</h3>${requestTableHtml(d.table, { label: d.title, now }) ?? html`<p class="ny__body">${linesOf(d.body)}</p>`}${figuresHtml(rest(d), run)}${imagesCounted(d) === null ? null : html`<p class="ny__s">${imagesCounted(d)}</p>`}`);
   return about.length === 0 && found.length === 0 ? null : html`<div class="rq-l">${about.length === 0 ? null : html`<section class="rq-1">${about}</section>`}${found.length === 0 ? null : html`<section class="rq-3">${found}</section>`}</div>`;
 }
 
 /** One question: what it is about beside its answers, what the picked one means, and what counts it as answered. */
-function questionHtml(q, i, { fid, run, single, acts, beside }) {
+function questionHtml(q, i, { fid, run, now, single, acts, beside }) {
   const at = `${fid}-q${i + 1}`;
   const picked = suggestedOf(q);
   const choices = choicesOf(q);
-  const left = aboutHtml(q, run);
+  const left = aboutHtml(q, run, now);
   const none = picked !== null ? null : html`<div class="wq-none"><h3>${SET_WORDS.none}</h3><p>${choices.length === 0 ? SET_WORDS.noneOwn : SET_WORDS.noneDoes}</p></div>`;
   return html`<div class="wq-one" role="group" id="${at}" data-set-q="${q.key}" aria-labelledby="${at}-t"><input type="checkbox" data-set-done hidden aria-hidden="true" tabindex="-1">
 <h2 class="wq-q" id="${at}-t" tabindex="-1">${q.question}</h2>
@@ -116,12 +117,12 @@ ${single ? acts : html`<div class="ny__acts"><button class="btn btn--answer" typ
  * the record and its generation), `run` the run whose kept files its images are, `after` what follows the Send button and `id` the
  * form's fields' id, `project` the project whose other tasks the answers can be kept for (`project-keep.mjs`), or null. `beside` is what the project's council said of each question, by its key (`councilBeside`): words to read, which pick nothing. A set of one question has no steps and no last step of its own: the question, its choices and Send answer.
  */
-export function questionSetForm(questions, { action, hidden, id, run = null, after = null, beside = null, project = null, extra = null } = {}) {
+export function questionSetForm(questions, { action, hidden, id, run = null, now = null, after = null, beside = null, project = null, extra = null } = {}) {
   const single = questions.length === 1;
   const send = (label) => html`<div class="ny__acts">${ui.btn({ type: "submit", kind: ["answer"], icon: "comment", label: html`<span data-set-send-said>${label}</span>`, scripted: true })}${after === null ? null : html`<span class="ny__after">${after}</span>`}</div>`;
   const suggests = questions.filter((q) => suggestedOf(q) !== null).length;
   const take = suggests > 0 ? html`<button class="btn" type="button" data-set-take>${setTakeLabel(suggests)}</button>` : null;
-  const parts = questions.map((q, i) => questionHtml(q, i, { fid: id, run, single, beside: beside !== null && Object.hasOwn(beside, q.key) ? beside[q.key] : undefined, acts: single ? html`${project === null ? null : keepBox(project, false)}${extra}${send(SET_WORDS.sendOne)}` : take }));
+  const parts = questions.map((q, i) => questionHtml(q, i, { fid: id, run, now, single, beside: beside !== null && Object.hasOwn(beside, q.key) ? beside[q.key] : undefined, acts: single ? html`${project === null ? null : keepBox(project, false)}${extra}${send(SET_WORDS.sendOne)}` : take }));
   const last = single
     ? null
     : html`<div class="wq-one" role="group" id="${id}-send" data-set-last aria-labelledby="${id}-send-t"><h2 class="wq-q" id="${id}-send-t" tabindex="-1">${SET_WORDS.submit}</h2><ul class="qck">${questions.map((q, i) => html`<li><span>${q.question}<b data-set-answer>${SET_WORDS.open}</b></span><button class="btn btn--ghost" type="button" data-set-change="${String(i)}" aria-label="${SET_WORDS.change}: ${q.name}">${ui.icon("edit", { size: "sm" })}${SET_WORDS.change}</button></li>`)}</ul>${project === null ? null : keepBox(project, true)}${extra}${send(setSendLabel(questions.length))}<p class="ny__s">${SET_WORDS.settledDoes}</p></div>`;

@@ -82,7 +82,8 @@ import { decisionsCount, decisionsSentence } from "./goal-decisions.mjs";
 import { waitsForTest } from "@edgehero/pi-dispatch/work-lanes";
 import { rejectionStays } from "../review-part.mjs";
 import { comesFirst, waitsPaused } from "../pause-part.mjs";
-import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, approvalEndForm, askerWord, endWords, endsOf, heldWords, heldUnnamedOf, holdIdOf, markOfItem, needGroupOf, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
+import { NEED_CHECK_UNREAD, NEED_KINDS, NEED_WHY, approvalEndForm, askerWord, endWords, endsOf, heldWords, askPicturesOf, heldUnnamedOf, holdIdOf, markOfItem, needGroupOf, needsYouOrder, requestDetailsOf, requestKindOf, requestPriority } from "../needs-you.mjs";
+import { tableFacts, withTableLinks } from "../request-table.mjs";
 
 // ---- the sentences -----------------------------------------------------------------------------------------------------
 
@@ -942,18 +943,20 @@ export function needsItemsOf(need, view, projects) {
     const blocked = Array.isArray(request?.blocks) ? request.blocks.map((b) => b?.ref).filter((ref) => typeof ref === "string") : [];
     const effects = !full || moved ? [] : approval ? (Array.isArray(request?.choices) ? request.choices.filter((c) => typeof c?.effect === "string" && c.effect !== "").map((c) => ({ label: labelOf(c.key), effect: c.effect })) : []) : request?.effects && typeof request.effects === "object" ? Object.entries(request.effects).map(([key, effect]) => ({ label: labelOf(key), effect })) : [];
     // Issue #1405: its details with their images, each from the files the run that asked kept, as this load read them.
-    const details = requestDetailsOf(request, { run: p.jobId, kept: own(view.data?.requestImages, p.jobId) });
+    // Issue #1704: an always-on automation's from the copies made when it asked; and each item of a table is a link only where this console knows it.
+    const pictures = askPicturesOf(p);
+    const details = withTableLinks(requestDetailsOf(request, { run: p.jobId, ask: pictures, kept: own(view.data?.requestImages, pictures ?? p.jobId) }), tableFacts(view, resident ? spoken?.item ?? null : workItemOfRun(p)));
     // Issue #1470: what pi does once a To do is reported is its own field, in the fold of every choice's on a row. Issue #1462: an
     // always-on automation's To do's are read with its words (`questionChoices`), a job's with its run's (`requestTexts`).
     const todoWords = todo ? (resident ? spoken?.todo : said?.todo) ?? null : null;
     if (full && todoWords?.effects) effects.push(...[["done", TODO_WORDS.done], ["cannot", TODO_WORDS.cannot]].filter(([key]) => typeof todoWords.effects[key] === "string").map(([key, label]) => ({ label, effect: todoWords.effects[key] })));
-    const more = request || effects.length > 0 ? { run: p.jobId, held: heldUnnamedOf(request), summary: approval ? null : request?.summary ?? null, details, links: request?.links, effects, change: rec?.change ?? null } : null;
+    const more = request || effects.length > 0 ? { run: p.jobId, ...(resident ? { maker: p.resident } : {}), now: view.now, held: heldUnnamedOf(request), summary: approval ? null : request?.summary ?? null, details, links: request?.links, effects, change: rec?.change ?? null } : null;
     // Issue #1461: a question since it opened under its key, however often it was asked again since; the run named is the one
     // that asked it last, so where that was later its own time is said beside it (`askedAgainAt`).
     const at = waitingSinceOf(p);
     const again = askedAgainAt(p);
     // Who asked, as pi-dispatch knows it: the run that asked, or the always-on automation's own page.
-    const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldWords(request) === null ? [] : [["Held back", heldWords(request)]])] : null;
+    const checked = operator ? [["Asked", resident ? html`${at === null ? "" : html`${clockHtml(at, view.now)} `}on its page` : html`${at === null ? null : html`${clockHtml(at, view.now)}${again === null ? "" : html`, again ${clockHtml(again, view.now)}`} `}by <span class="code">${p.jobId}</span>`], ...(heldWords(request, { own: resident }) === null ? [] : [["Held back", heldWords(request, { own: resident })]])] : null;
     // Its controls: one row of answers where the load's check says this console can take the answer (the open task's
     // own preview and Confirm), else Answer where it is answered; nothing on a console that takes no change.
     // Issue #1571: one whose answer an approval on its task goes before is no answer to give here yet: it says what comes first.

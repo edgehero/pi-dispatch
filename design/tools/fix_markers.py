@@ -61,7 +61,7 @@ STATUS = {
     "WorkHostCalm": (BUILT, "Built by #1715, #1734 and #1792. While it does not answer the page has one command, and a button for each task that waits for it."),
     "WorkOutcomesCalm": (BUILT, "Built by #1713, part of #1675. Outcomes: what became of the work, whether it gets better, what to change and what it was for."),
     "WorkGoalTasksCalm": (PLANNED, "#1698: a task that looks like one you have. The rest is built (#1707, #1724)."),
-    "WorkResidentCalm": (BUILT, "Built by #1712, part of #1675. Its To do's steps by #1743, and I don't agree by #1745. A picture and a table with its question come with #1704."),
+    "WorkResidentCalm": (BUILT, "Built by #1712, part of #1675. Its To do's steps by #1743, I don't agree by #1745, and a picture and a table with its question by #1704."),
     "WorkResidentMessagesCalm": (BUILT, "Built by #1712, part of #1675. An always-on automation, its tab Messages: what was said, what did not arrive, and what it read."),
     "WorkResidentHistoryCalm": (BUILT, "Built by #1712, part of #1675. An always-on automation, its tab History: when it ran, why it stopped, and its log."),
     "WorkQuestionsCalm": (BUILT, "Built by #1719, part of #1675: a task that asks several things at once: one question after another behind its steps, one answer that sends them all, where pi keeps its place, and how a task ends. It took the place of the card of #1566, #1567 and #1568."),

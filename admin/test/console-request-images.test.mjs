@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -9,6 +9,7 @@ import { artifactPinId } from "@edgehero/pi-dispatch/artifact-pins";
 import { readHostArtifactsManifest, openHostArtifactTransfer, serveArtifacts } from "@edgehero/pi-dispatch/artifacts-channel";
 import { artifactLimitsOf, collectArtifacts } from "../../worker/src/artifacts.mjs";
 import { keepResidentPages } from "../../worker/src/resident-pages.mjs";
+import { makeResidentPictures } from "../../worker/src/resident-pictures.mjs";
 import { NOW } from "../../launch/fixture-deployment.mjs";
 import { ARTIFACT_REQUEST_REFUSAL } from "../src/console/artifact-api.mjs";
 import { PIN_ACTIONS } from "../src/console/pin-actions.mjs";
@@ -304,6 +305,81 @@ test("a resident's pages: its manifest has no mark and its address reaches no ru
       assert.ok(got.status >= 400, `${role} ${path}: ${got.status}`);
       holdsNothing(got.text, `${role} ${path}`);
     }
+  }
+});
+
+/** What the always-on automation "planner" shows with a question of its own (issue #1704), copied by the worker's keeper into `storeDir`. */
+const OWN_QID = "b".repeat(64);
+const OWN_DIGEST = "c".repeat(64);
+const OWN = `${OWN_QID}.${OWN_DIGEST.slice(0, 16)}`;
+function keepOwn(storeDir, host) {
+  const residentsDir = tempDir("pi-request-images-residents-");
+  mkdirSync(join(residentsDir, "planner", "pages"), { recursive: true });
+  writeFileSync(join(residentsDir, "planner", "pages", "request-shot.png"), PNG);
+  const pictures = makeResidentPictures({ residentsDir, storeDir, limits: { maxFiles: 20, maxFileMb: 10, maxRunMb: 25 }, host, now: () => NOW });
+  const { request } = pictures.settle({ name: "planner", pages: {}, id: OWN_QID, digest: OWN_DIGEST, request: { details: [{ title: "How it looks", body: "The board.", images: [{ file: "request-shot.png", caption: CAPTION }] }] } });
+  assert.deepEqual([request.details[0].images[0].size, request.imagesHost], [PNG.length, host]);
+  return request;
+}
+
+test("a picture of an always-on automation's question: an operator's alone, from this machine and another, and no page or list of kept files has it", async () => {
+  const c = await served();
+  keepOwn(c.here, "mini1");
+  keepOwn(c.there, "mini2");
+  const chunks = () => c.published.filter((p) => p.channel.startsWith("artifacts:request:") && JSON.parse(p.body).op === "chunk").length;
+  for (const at of [`/api/artifact?ask=${OWN}&name=request-shot.png`, `/api/artifact?ask=${OWN}&name=request-shot.png&host=mini1`, `/api/artifact?ask=${OWN}&name=request-shot.png&host=mini2`]) {
+    const before = chunks();
+    for (const role of ["viewer", "agent"]) for (const path of [at, at.replace("/api/artifact?", "/api/artifact/frame?")]) {
+      const refused = await c.get(path, role);
+      assert.equal(refused.status, 403, `${role} ${path}`);
+      holdsNothing(refused.text, `${role} ${path}`);
+    }
+    assert.equal(chunks(), before, "no request for a byte of it left this console");
+    const op = await c.get(at, "operator");
+    assert.deepEqual([op.status, op.headers["content-type"], op.bytes.equals(PNG)], [200, "image/png", true], at);
+  }
+  // Named as a run, as a page, or by half its name it is nothing, and two subjects are none.
+  for (const [query, status] of [[`id=${OWN}`, 404], ["resident=planner", 404], [`ask=${OWN_QID}`, 404], [`ask=../${RUN}`, 404], [`ask=${RUN}`, 404], [`ask=${OWN}&id=${RUN}`, 400], [`ask=${OWN}&ask=${OWN}`, 400]]) {
+    const got = await c.get(`/api/artifact?${query}&name=request-shot.png`, "operator");
+    assert.equal(got.status, status, query);
+  }
+  assert.ok(!JSON.stringify(await c.reader.keptFiles({ operator: true })).includes(OWN), "the list of kept files");
+  assert.deepEqual(await c.reader.requestImages([{ ask: OWN, host: "mini1" }, { ask: OWN_QID, host: "mini1" }, { ask: `${OWN_QID}.${"d".repeat(16)}`, host: "mini1" }]), {
+    [OWN]: { state: "kept", files: { "request-shot.png": { type: "image/png", size: PNG.length } } }, [`${OWN_QID}.${"d".repeat(16)}`]: { state: "removed" },
+  });
+  assert.deepEqual(await c.reader.requestImages([{ ask: OWN, host: "mini2" }]), { [OWN]: { state: "kept", files: { "request-shot.png": { type: "image/png", size: PNG.length } } } });
+});
+
+test("the pages an automation asks on: its picture is drawn for an operator, and no other role, live tab, chat or stored word holds any of it", async () => {
+  const c = await served();
+  const request = keepOwn(c.here, "mini1");
+  const question = { id: OWN_QID, state: "open", resident: "planner", mode: "page", cue: "input", cueWords: "Awaiting input", options: "free-text", generation: 1, askCount: 1, askedRunId: OWN_DIGEST, askedAt: NOW - 60_000 };
+  const parked = [{ target: null, kind: null, jobId: null, resident: "planner", questionId: OWN_QID, project: null, parkedAt: NOW - 60_000, ageMs: 60_000, answered: false, chainCount: null, question, request: { priority: "normal", blocks: 0, choices: 0, details: 1, links: 0, images: 1 } }];
+  const residents = { state: "read", unreadable: null, rows: [{ name: "planner", entry: { worker: "mini1", side: "none", restart: {} }, status: null, paused: null, lease: null, segments: [] }] };
+  const asked = [];
+  const fleet = { ...c.fleet, snapshot: async () => ({ ...SNAPSHOT, parked, residents, work: undefined }), questionChoices: async () => ({ choices: {}, words: { [OWN_QID]: { text: "Is the board right?", item: null, request } } }), requestImages: (...args) => { asked.push(args[0]); return c.reader.requestImages(...args); } };
+  const deps = { fleet, now: () => NOW, deployment: { folder: "pi-dispatch" } };
+  const draw = async (page, params, who, role, readOnly = false) => {
+    const { query } = pages.parsePageQuery(page, new URLSearchParams(params));
+    return String((await renderPage(page, { query, session: { name: "x", role }, data: await loadPageData(page, query, deps, who), readOnly })).html);
+  };
+  const at = `src="/api/artifact?ask=${OWN}&amp;name=request-shot.png&amp;host=mini1"`;
+  for (const [page, params] of [["parked", { open: OWN_QID }], ["resident", { name: "planner" }]]) {
+    const own = await draw(page, params, { role: "operator" }, "operator");
+    assert.equal(own.split(at).length, 2, `${page}: drawn once`);
+    assert.ok(own.includes("CAPTION-OF-THE-REQUEST"), page);
+    for (const role of ["viewer", "agent"]) {
+      holdsNothing(await draw(page, params, { role }, role), `${page} ${role}`);
+      holdsNothing(await draw(page, params, { live: true }, role), `live ${page} ${role}`);
+    }
+  }
+  assert.ok(asked.length > 0 && asked.every((runs) => runs.every((r) => r.ask === OWN && r.host === "mini1")), JSON.stringify(asked));
+  // A page on a read-only console keeps the ask, its pictures with it, as a run's does.
+  assert.ok((await draw("resident", { name: "planner" }, { role: "operator", readOnly: true }, "operator", true)).includes(at));
+  const d = { pages, readOnly: () => false, pageDeps: { ...deps, env: {}, selfHost: () => "mini1" } };
+  for (const role of ["operator", "viewer", "agent"]) {
+    for (const path of ["/parked", "/automation/residents/planner"]) holdsNothing(JSON.stringify(await pageForChat({ path }, d, { role, person: "ops" })), `chat ${path} ${role}`);
+    holdsNothing(JSON.stringify(await parkedForChat({}, d, { role, person: "ops" })), `chat parked ${role}`);
   }
 });
 

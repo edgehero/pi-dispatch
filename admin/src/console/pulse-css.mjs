@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "8b5b6a54d2bc4e05653eb5c316d2481024bb42e81d45a286db53eee6eb15f7ba";
+export const PULSE_CSS_SHA256 = "3fe71e26d063f47d3ee0d107a08a310c5303226d2b509803c5c63a78af01897e";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3653,9 +3653,12 @@ button.op.op--on { background: var(--parked-tint); }
 .mln--bad small { color: var(--failed); font-weight: 600; }
 .mln .mln--to > i { background: none; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .mln .mln--bad:not(:last-child)::before, .mln .mln--bad ~ li:not(:last-child)::before { border-top-style: dashed; }
+.rqt-w { margin-bottom: 10px; overflow-x: auto; }  /* a table wider than its place scrolls by itself, so the page never does */
+.rqt-w:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .rqt { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 20px; }
 .rqt th { padding: 0 12px 6px 0; color: var(--ink-muted); font-size: 13px; font-weight: 500; text-align: left; overflow-wrap: normal; }  /* a heading is our own word, so its column is as wide as it */
 .rqt td { padding: 6px 12px 6px 0; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.rqt-w .rqt th, .rqt-w .rqt td { min-width: 80px; overflow-wrap: break-word; }  /* a word stays whole: three columns fit a phone, and six scroll */
 @media (max-width: 760px) {
   .mln { grid-auto-flow: row; }
   .mln li { grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; padding: 0 0 14px; }

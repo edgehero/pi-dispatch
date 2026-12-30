@@ -1,6 +1,6 @@
 An always-on automation, calm: what does it ask, what does it set in motion, and is it well?
 
-**Built (#1712, part of #1675).** It took the place of WorkResident, on the same address. How it stands is a line in Needs you, or a line of its own when nothing asks. A picture and a table with its question come with #1704, and Pause until a time with #1693. The old parts open from The rest of it.
+**Built (#1712, part of #1675).** It took the place of WorkResident, on the same address. How it stands is a line in Needs you, or a line of its own when nothing asks. Pause until a time comes with #1693. The old parts open from The rest of it.
 
 **How a person uses it.**
 - **Needs you** leads, by the rules every request follows. The question has no task, so this page is its home and it stands here in full: its project, what it is about, its picture, what it found, each choice with what it does, why pi suggests one, and what happened until now. It is the same record as on Home and Tasks, in the same words. What it lacks is not there. The picture and the table are new. On a To do each step says where, and has its command or the button that opens the page (#1743, WorkTodo). With more than one, the list stands at the left as on Tasks, the most urgent first, and what one press settles is a line with its button. On a To do nothing is picked at first. It is gone when it asks nothing.

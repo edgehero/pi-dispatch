@@ -4,7 +4,8 @@
  * it, to a signed-in operator or viewer. The first agent-written bytes the console serves, so every line here is about
  * what a browser may do with them. `resident=<name>` in place of `id` (issue #1162) names one of a resident's pages, the
  * files its `/pages` folder left in the same store, served by every rule below. `week=<project>.<Monday>` (issue #1668) names the picture
- * of a project's week, every one of which is an operator's.
+ * of a project's week, and `ask=<question id>.<start of its digest>` (issue #1704) one an always-on automation shows with its question; every one
+ * of both is an operator's.
  *
  *   - Never to an agent token, although an agent passes every viewer route (`roleRefusal`): a run's files are for the
  *     people who review it, and an agent reading them would be another way for one job's output to reach another.
@@ -198,6 +199,7 @@ const FILE_READS = Object.freeze({
   id: { here: "artifactFile", there: "hostArtifactFile", none: "this host keeps no such file for that run" },
   resident: { here: "residentPageFile", there: "hostResidentPageFile", none: "this host keeps no such page for that resident" },
   week: { here: "weekPictureFile", there: "hostWeekPictureFile", none: "this host keeps no such picture for that week" },
+  ask: { here: "askPictureFile", there: "hostAskPictureFile", none: "this host keeps no such picture for that question" },
 });
 
 export async function getArtifact(ctx) {
@@ -224,10 +226,10 @@ async function serveArtifact(ctx, frame) {
   const params = ctx.searchParams;
   if (frame && params.has("project")) return serveViewPage(ctx, params, refuse);
   const host = params.get("host");
-  // Exactly one subject: a run (`id`), since issue #1162 a resident (`resident`), or a project's week (`week`, issue #1668).
-  const subject = ["resident", "week"].find((key) => params.has(key) && !params.has("id")) ?? "id";
+  // Exactly one subject: a run (`id`), since issue #1162 a resident (`resident`), a project's week (`week`, issue #1668), or an automation's question (`ask`, issue #1704).
+  const subject = ["resident", "week", "ask"].find((key) => params.has(key) && !params.has("id")) ?? "id";
   if ([...params.keys()].some((k) => k !== subject && k !== "name" && k !== "host") || params.getAll(subject).length !== 1 || params.getAll("name").length !== 1 || params.getAll("host").length > 1 || (host !== null && !WORKER_NAME_RE.test(host))) {
-    return refuse(400, "name exactly one run id, one resident or one week, one file name, and at most one host by its worker name");
+    return refuse(400, "name exactly one run id, one resident, one week or one question, one file name, and at most one host by its worker name");
   }
   const fleet = ctx.deps.pageDeps?.fleet;
   const renderHtml = ctx.deps.config?.renderHtml === true;

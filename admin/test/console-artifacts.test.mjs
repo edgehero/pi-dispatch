@@ -752,7 +752,7 @@ test("every refusal of the frame is a sentence in the frame, under the frame's o
   says(agent, 403, ARTIFACT_AGENT_REFUSAL);
   const bad = ctx("id=gh-1&name=a.txt&extra=1", {});
   await getArtifactFrame(bad);
-  says(bad, 400, "name exactly one run id, one resident or one week, one file name, and at most one host by its worker name");
+  says(bad, 400, "name exactly one run id, one resident, one week or one question, one file name, and at most one host by its worker name");
   const missing = ctx("id=gh-1&name=a.txt", { artifactFile: () => ({ missing: true }) });
   await getArtifactFrame(missing);
   says(missing, 404, "this host keeps no such file for that run");
