@@ -15,7 +15,7 @@ import { triggerEntryDigest } from "../src/trigger-edit-core.mjs";
 import { parsePageQuery } from "../src/console/pages.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { cardText } from "./helpers/card-structure.mjs";
-import { DEEPSEEK, GEMINI, HAIKU, OPUS, POOLS_DRAW, POOLS_ENTRIES, POOLS_FILE, POOLS_PANEL_STATES, POOL_RUN_DRAW, QWEN, SOL, SONNET, drawPoolAutomation, drawPools, poolsView } from "./helpers/pools-goldens.mjs";
+import { DEEPSEEK, GEMINI, HAIKU, OPUS, POOLS_DRAW, POOLS_ENTRIES, POOLS_FILE, POOLS_PANEL_STATES, POOL_RUN_DRAW, QWEN, SOL, SONNET, drawPoolAutomation, drawPools, poolsSnapshot, poolsView } from "./helpers/pools-goldens.mjs";
 import { Event, runConsoleScript } from "./helpers/script-dom.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -294,7 +294,52 @@ test("the digest an advice opens its form with is in no page of somebody who can
 });
 
 test("with no pool at all, nothing is said of what every pool can draw", async () => {
-  assert.equal(said(await POOLS_DRAW["pools-none.operator"](), "p-wpls-look"), "Needs a look Nothing now.");
+  const none = { pools: {}, entries: POOLS_ENTRIES.slice(-1), drawn: [] };
+  assert.equal(said(await drawPools("models", { view: poolsView({ ...none, signedOut: false }), entries: none.entries }), "p-wpls-look"), "Needs a look Nothing now.");
+  assert.match(said(await POOLS_DRAW["pools-none.operator"](), "p-wpls-look"), /claude-work is signed out/, "a login that is out is said without a pool too (#1756)");
+});
+
+/** Models with jobs that wait for the login `claude-work` of the machine that keeps it. */
+const waitingFor = (n, change = () => {}) => {
+  const view = poolsView({ pools: {}, entries: POOLS_ENTRIES.slice(-1), drawn: [] }), login = view.subscriptionAuth.connections[0], snapshot = poolsSnapshot(POOLS_ENTRIES.slice(-1), {});
+  snapshot.waiting = { at: view.now, rows: Array.from({ length: n }, (_, i) => ({ jobId: `gh-${i}`, item: `github:acme/docs#${i + 1}`, queue: "pi-jobs", why: "login-signed-out", bucket: "check", known: true, connection: login.id, owner: login.ownerHost, host: login.ownerHost, queuedAt: view.now - 1_200_000, recordedAt: view.now - 60_000, giveUpAt: view.now + 6 * 86_400_000 })), scheduled: [], byBucket: {}, byQueue: [], truncated: false };
+  change(view, snapshot);
+  return { view, entries: POOLS_ENTRIES.slice(-1), data: { snapshot } };
+};
+test("a login that is out says how many jobs wait for it, and never that none does where that is not known (#1756)", async () => {
+  const look = async (over) => said(await drawPools("models", over), "p-wpls-look");
+  assert.match(await look(waitingFor(0)), /claude-work is signed out .*No job waits for it yet\./);
+  assert.match(await look(waitingFor(3)), /claude-work is signed out 3 jobs wait for it\./);
+  assert.match(await look({ ...waitingFor(3), role: "viewer" }), /claude-work is signed out 3 jobs wait for it\./);
+  const NOT_WHOLE = [(s) => { s.waiting = null; }, (s) => { s.waiting = { unreachable: true }; }, (s) => { s.waiting.truncated = true; }];
+  for (const change of NOT_WHOLE) {
+    const text = await look(waitingFor(0, (view, snapshot) => change(snapshot)));
+    assert.match(text, /claude-work is signed out A person has to sign in again\./);
+    assert.doesNotMatch(text, /No job waits/);
+  }
+  assert.match(await look(waitingFor(3, (view, snapshot) => { snapshot.waiting.truncated = true; })), /claude-work is signed out At least 3 jobs wait for it\./);
+  const agent = await drawPools("models", { view: waitingFor(3).view, entries: POOLS_ENTRIES.slice(-1), role: "agent" });
+  assert.match(said(agent, "p-wpls-look"), /A subscription is signed out A person has to sign in again\./);
+  assert.doesNotMatch(said(agent, "p-wpls-look"), /No job waits|claude-work/);
+});
+
+test("beside a login that stops a pool, a spare one that is out and one that ends soon are said too (#1756)", async () => {
+  const more = (change) => { const view = poolsView(), first = view.subscriptionAuth.connections[0], spare = { ...first, id: "claude-spare" }; change(spare, view); view.subscriptionAuth.connections.push(spare); return view; };
+  const out = await drawPools("models", { view: more(() => {}) }), soon = await drawPools("models", { view: more((spare, view) => { Object.assign(spare, { state: "connected", loginEnds: { basis: "expected", from: view.now + 86_400_000, to: view.now + 2 * 86_400_000 } }); }) });
+  assert.match(said(out, "p-wpls-look"), /claude-spare is signed out/, "the stopped one speaks for itself alone");
+  assert.match(said(soon, "p-wpls-look"), /claude-spare ends /, "one that ends soon is not said by one that is out");
+  assert.match(panel(out, "p-wpls-look"), /href="[^"]*connection=claude-work[^"]*#p-wsia-steps"/, "the line of a pool opens that login's own steps");
+  // Every login of the provider that the pool's stop is about, one of them out or two.
+  const stops = async (states, over = {}) => {
+    const view = poolsView(), first = view.subscriptionAuth.connections[0];
+    states.forEach((state, i) => { if (i > 0) view.subscriptionAuth.connections.push({ ...first, id: `claude-${i}`, state }); });
+    for (const c of view.sharedPools.flatMap((pool) => pool.candidates)) if (c.logins !== undefined || c.planOrKey === "Claude plan") c.logins = states.map((_, i) => ({ id: i === 0 ? first.id : `claude-${i}` }));
+    return /<li[^>]*>(?:(?!<li)[^])*?Claude plan[^]*?<\/li>/.exec(panel(await drawPools("models", { view, ...over }), "p-wpls-look"))[0];
+  };
+  assert.match(await stops(["out", "connected"]), /connection=claude-work[^"]*#p-wsia-steps/, "one of its two is out: that one's steps");
+  const both = await stops(["out", "reauth-required"]);
+  assert.match(both, /href="\/settings\/connections\/subscriptions\/sign-in"/); assert.doesNotMatch(both, /#p-wsia-steps/, "two are out: the page with every login");
+  assert.doesNotMatch(await stops(["out"], { role: "viewer" }), /#p-wsia-steps/, "a viewer has no steps");
 });
 
 test("an agent reads a very small share as one that is drawn, and a stopped model as left out", async () => {

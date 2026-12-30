@@ -47,6 +47,9 @@ export function authValkeyLine(error, { command, url, seen = null, casLost = fal
 	return `${lead} did not answer (${boundedText(seen ?? error?.message)}).${trial} Run \`pi-dispatch auth status\` once it answers: ${valkeyDownHint(url)}`;
 }
 
+/** How long a cancelled login may take to say how it ended, well inside the 2 seconds after which its process is stopped. */
+const LOGIN_ABORT_MS = 1_000;
+
 export async function runAuth(args, { env = process.env, write = (value) => process.stdout.write(value), writeErr = (value) => process.stderr.write(value), configure = configuredSubscriptions, configFn = loadConfig, redisFn = makeRedisClient, interaction = null, now = Date.now, terminalInput = process.stdin, terminalOutput = process.stdout, createPrompt = createInterface, openBrowserFn = openBrowser, exitProcess = (code) => process.exit(code), setTimer = setTimeout } = {}) {
 	const [command = "status", id, ...rest] = args;
 	// Issue #1193: `login CONNECTION --frames`, the console's browser sign-in (auth-login-frames.mjs): its interaction as
@@ -68,7 +71,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 		orphaned.abort();
 		const hard = setTimer(() => exitProcess(2), 2000);
 		hard?.unref?.();
-	} }) : null;
+	}, onCancel: () => { if (!settled) orphaned.abort(); } }) : null;
 	let redis;
 	let prompt;
 	let config;
@@ -106,7 +109,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 			});
 		}
 		const service = configure({ config, redis, now });
-		if (!interaction && frames) interaction = framesInteraction({ send, answers, select: authSelectAnswer });
+		if (!interaction && frames) interaction = { ...framesInteraction({ send, answers, select: authSelectAnswer }), codePage: true };
 		if (!interaction) interaction = {
 			async notify(event) {
 				// Issue #1397: a notice by its closed id, in the reviewed words and link `LOGIN_NOTICES` holds for it.
@@ -133,9 +136,11 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 		};
 		let result;
 		if (command === "login" && frames) {
-			const aborted = new Promise((_, reject) => orphaned.signal.addEventListener("abort", () => reject(authError("auth-login-cancelled")), { once: true }));
+			// The login says itself how it ended: one whose new sign-in was already written is done, whatever was asked since (issue #1756). A provider's
+			// flow that does not hear the abort is not waited for longer than this.
+			const aborted = new Promise((_, reject) => orphaned.signal.addEventListener("abort", () => { setTimer(() => reject(authError("auth-login-cancelled")), LOGIN_ABORT_MS); }, { once: true }));
 			aborted.catch(() => {});
-			result = await Promise.race([service.auth.login(id, { interaction, signal: AbortSignal.any([AbortSignal.timeout(10 * 60_000), orphaned.signal]) }), aborted]);
+			result = await Promise.race([service.auth.login(id, { interaction, signal: AbortSignal.any([AbortSignal.timeout(10 * 60_000), orphaned.signal]) }).catch((error) => { throw orphaned.signal.aborted ? authError("auth-login-cancelled") : error; }), aborted]);
 		} else if (command === "login") result = await service.auth.login(id, { interaction, signal: AbortSignal.timeout(10 * 60_000) });
 		else if (command === "logout") result = await service.auth.logout(id);
 		else if (command === "usage") result = await service.runtime.usage(id);
@@ -147,6 +152,12 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 			const current = await service.quota.read(identity);
 			result = await service.quota.grantOneTrial(identity, { expectedVersion: current.version, actorKind: "person" });
 		} else result = await service.runtime.status();
+		// Issue #1756: the sign-in is stored, so that is said at once. A status read first can take longer than a person's cancel is waited for, and the
+		// page then said that nothing changed. The service's answer is the login's public row, never what the adapter gave.
+		if (frames) {
+			send({ t: "done", state: typeof result?.state === "string" ? result.state : "unknown", ...(result?.loginEnds ? { ends: result.loginEnds } : {}) });
+			return 0;
+		}
 		// A login may return private credentials from an adapter. Print only the host service's safe status after it.
 		if (command === "login") result = await service.runtime.status();
 		if (command === "logout") {
@@ -164,11 +175,6 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 				}
 			}
 			result = { ...status, logout };
-		}
-		if (frames) {
-			const row = (Array.isArray(result?.connections) ? result.connections : []).find((c) => c?.id === id);
-			send({ t: "done", state: typeof row?.state === "string" ? row.state : "unknown" });
-			return 0;
 		}
 		write(`${JSON.stringify(result, (key, value) => ["accountGroup", "generation", "signInId", "accountDigest", "credential", "registration"].includes(key) ? undefined : value, 2)}\n`);
 		return result?.ok === false || result?.kind === "unavailable" ? 2 : 0;

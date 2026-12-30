@@ -15,6 +15,8 @@ import { poolTitleOf } from "../../pool-names.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
+import { signInStands } from "../../sign-in-view.mjs";
+import { signInButton, signInMark, signInWords } from "./sign-in-lines.mjs";
 import { creditLine, creditWhyHtml } from "./plan-credit-parts.mjs";
 import { fullestText, planCompany, planUseOf } from "./plan-use.mjs";
 import { plansPart } from "./plans-part.mjs";
@@ -353,8 +355,9 @@ export function modelsPlans(view) {
   const all = loginsOf(view), data = all.auth;
   const some = all.logins.some((row) => row.credit !== null);
   const credit = (row) => (row.credit !== null ? html`<small>Included credit: ${creditLine(row.credit, all.now)}.</small>` : some && row.creditUnsaid !== null ? html`<small>Whether its plan has an included credit is not known: ${unsaidWords({ host: row.host, unsaid: row.creditUnsaid })}.</small>` : null);
-  // Each plan as every other page draws it, then what only this page says of it: its login and its included credit in full.
-  const plans = plansPart(view), about = loginsDrawn(all).filter((row) => row.credit !== null || some && row.creditUnsaid !== null).map((row) => html`<li>${ui.mark()}<span><b>${planOf(all, row)}</b> ${code(row.id)}${credit(row)}</span></li>`);
+  // Each plan as every other page draws it, then what only this page says of it: its login, until when that is signed in, and its included credit in full.
+  const plans = plansPart(view), about = loginsDrawn(all).map((row) => [row, signInStands(row, all.now)]).filter(([row, end]) => end !== null || row.credit !== null || some && row.creditUnsaid !== null)
+    .map(([row, end]) => html`<li>${signInMark(end)}<span><b>${planOf(all, row)}</b> ${code(row.id)}${end === null ? null : html`<small>${signInWords(row, all.now)}</small>`}${credit(row)}</span>${end?.soon ? signInButton(view, row, { kind: ["sm"] }) : null}</li>`);
   const keys = list(m.keyReads).map((k) => {
     const left = Number.isSafeInteger(k.remainingMicros) && Number.isSafeInteger(k.limitMicros) ? html`${usd(k.remainingMicros)} of ${usd(k.limitMicros)} left${Number.isSafeInteger(k.resetsAt) ? html`, resets ${wholeTime(k.resetsAt)}` : null}` : KEY_STATES[k.state] ?? (Number.isSafeInteger(k.spendMicros) ? `${usd(k.spendMicros)} spent, with no limit set` : "What is left is not known");
     const bad = k.state === "key-refused" || k.remainingMicros === 0;

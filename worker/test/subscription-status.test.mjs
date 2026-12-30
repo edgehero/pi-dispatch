@@ -177,13 +177,13 @@ test("what a person calls a login reaches only a reader that asks for it (issue 
 	assert.deepEqual([asked.connections[0].name, asked.connections[0].plan], ["Name-of-a-person", "Plan-of-a-person"]);
 });
 
-test("GOLDEN: a host with one login a provider publishes byte for byte what it did before issue #1605", async () => {
+test("GOLDEN: a host with one login a provider publishes byte for byte what it did before issue #1605, and until when it is signed in (issue #1756)", async () => {
 	const row = { ...CLAUDE, quotaWindows: ["five-hour", "seven-day"] };
 	const kept = { version: 1, id: "max", provider: "anthropic", adapter: CLAUDE.adapter, generation: 3, accountGroup: GROUP, state: "connected", credential: { access: "a", refresh: "r", expires: AT + 8 * HOUR }, registration: { hostId: GROUP }, lastRefreshAt: AT };
 	const service = createAuthService({ policy: { version: 1, connections: [row], bindings: { anthropic: "max" } }, host: "mini1", now: () => AT, adapters: { [CLAUDE.adapter]: {} }, store: { read: () => kept, transaction: async (_id, fn) => fn(kept, async () => {}) } });
 	let payload;
 	await publishSubscriptionStatus({ set: async (_key, value) => { payload = value; } }, "mini1", { status: async () => ({ state: "ready", partial: false, connections: await service.status() }) });
-	assert.equal(payload, `{"state":"ready","partial":false,"connections":[{"id":"max","provider":"anthropic","adapter":"pi-anthropic-oauth@0.3.11","ownerHost":"mini1","active":true,"state":"connected","compatibility":"verified","expiresAt":${AT + 8 * HOUR},"lastRefreshAt":${AT},"extraUsage":"unknown","extraUsageCreditMicros":null,"quotaWindows":["five-hour","seven-day"]}]}`);
+	assert.equal(payload, `{"state":"ready","partial":false,"connections":[{"id":"max","provider":"anthropic","adapter":"pi-anthropic-oauth@0.3.11","ownerHost":"mini1","active":true,"state":"connected","compatibility":"verified","expiresAt":${AT + 8 * HOUR},"lastRefreshAt":${AT},"extraUsage":"unknown","extraUsageCreditMicros":null,"quotaWindows":["five-hour","seven-day"],"loginEnds":{"basis":"unknown","from":null,"to":null}}]}`);
 	const { snapshot } = await service.prepareSnapshot("anthropic", { deadlineAt: AT + HOUR });
 	assert.deepEqual(Object.keys(snapshot), ["kind", "provider", "connectionId", "adapter", "accountGroup", "signInId", "generation", "expiresAt", "deadlineAt", "bindingSignature", "env"]);
 });

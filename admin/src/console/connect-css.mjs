@@ -1,6 +1,6 @@
 /**
  * Settings, its Connections and What jobs hold, drawn calm (issue #1717): the WorkSettingsCalm, WorkConnectionsCalm, WorkLoginsCalm,
- * WorkMcpSignInCalm and WorkCredentialsCalm cards' own rules, which bundle.css has none of. The last part is the console's: parts of a bar in
+ * WorkMcpSignInCalm, WorkCredentialsCalm and (issue #1756) WorkSignInAgain cards' own rules, which bundle.css has none of. The last part is the console's: parts of a bar in
  * their own measure, long names, and the parts a line opens.
  */
 export const CONNECT_CSS = `
@@ -155,6 +155,36 @@ ${Array.from({ length: 22 }, (_, i) => `.bc .bc-w${i + 3} { flex: ${i + 3}; }`).
 .cl--say small time { white-space: normal; }  /* or the comma after it starts a line of its own */
 .st-t:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 15px; font-weight: 600; }
 .cl .sf-v { max-width: 45%; overflow-wrap: anywhere; text-align: right; }
+.lgc-e { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: auto 0 0; padding-top: 12px; font-size: 14px; line-height: 20px; }
+.lgc-e > span { display: inline-flex; align-items: center; gap: 7px; }
+.lgc-e--soon > span { color: var(--attention-ink, var(--ink)); font-weight: 600; }
+.lgc-e--out > span { color: var(--failed-ink); font-weight: 600; }
+.lgc-e .btn { margin: 0; }
+.lgc > li:has(.lgc-e) .lgc-u { margin-top: 0; }
+.sia { display: grid; margin: 0; padding: 0; list-style: none; }
+.sia li { display: grid; grid-template-columns: minmax(0, 250px) minmax(60px, 1fr) 130px 150px; align-items: center; gap: 0 22px; min-height: 62px; padding: 8px 0; box-sizing: border-box; border-top: 1px solid var(--line); }
+.sia li:first-child { border-top: 0; }
+.sia b { font-size: 15px; line-height: 21px; font-weight: 600; overflow-wrap: anywhere; }
+.sia small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+.sia .btn { justify-self: end; }
+.sia-soft { opacity: .35; }
+.mrow-more > summary { list-style: none; cursor: pointer; width: max-content; padding: 10px 0; } .mrow-more > summary::-webkit-details-marker { display: none; }
+.sia-k { display: flex; align-items: center; gap: 9px; margin: 12px 0 0; color: var(--ink-muted); font-size: 13px; }
+.sia-k i { width: 22px; height: 10px; border-radius: 5px; background: var(--ok); opacity: .35; }
+.sia-b { display: grid; gap: 14px; margin: 0 0 16px; padding: 12px 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); text-align: center; }
+.sia-b span { overflow: hidden; padding: 7px 12px; border-radius: 999px; background: var(--surface); box-shadow: 0 0 0 2px var(--running); font: 13px/18px var(--font-mono, monospace); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.sia-b b { color: var(--ink-muted); font-size: 14px; font-weight: 500; }
+[id^="p-wsia-"] .pg-say { margin: 0 0 12px; overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
+[id^="p-wsia-"] .nt-s .tk__acts, [id^="p-wsia-"] .nt-s .lgn-in__live:not(:empty), [data-host-login-start] { margin: 8px 0 6px; }
+[id^="p-wsia-"] .nt-s li > span { min-width: 0; overflow-wrap: anywhere; }
+[id^="p-wsia-"] .ask1__t { margin: 0 0 12px; }
+[data-host-login-start][hidden], [data-host-login-done][hidden] { display: none; }
+@media (max-width: 760px) {
+  .sia li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 0; }
+  .sia .pbar { grid-column: 1 / -1; order: 3; }
+  .sia .btn { grid-column: 1 / -1; order: 4; justify-self: start; }
+  .sia-d { text-align: right; }
+}
 .rg-part { display: contents; }
 .rg-part > section:not(:target):not(:has(:target)):not([data-part-open]) { display: none; }
 .rg-part > section { scroll-margin-top: 12px; }

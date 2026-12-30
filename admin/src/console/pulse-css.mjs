@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "e15900384482db90ad2e482307b21dba4297dea9e390b3e846b990d1ba2ea5e8";
+export const PULSE_CSS_SHA256 = "7c014cb03f713b7a3eb0e14bc8a8a5ecd2a5db794795c9683fbd38147630863e";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -552,7 +552,8 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; vertical-align: middle; }  /* a glyph and an icon stand on one line beside a row's words (#1325) */
 .mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
 .mk--fix { color: var(--failed); }
-.mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
+.mk--soon { color: var(--attention-ink); }
+.mk--fix .ic, .mk--soon .ic, .mk--ready .ic { width: 16px; height: 16px; }
 .mk--ready { color: var(--ok); }
 .mk--run { color: var(--running); }
 .wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }

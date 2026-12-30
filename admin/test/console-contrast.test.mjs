@@ -395,7 +395,7 @@ test("the status mark ratios recorded beside NO_PAIR are measured", () => {
  * text's 4.5:1 there. Their shape tells them apart; this says that the shape is seen.
  */
 test("each status mark is seen on every ground of both themes: 3:1 or more, its glyph at 4.5:1 on its own ground (#1325)", () => {
-  const own = { ask: "parked", decide: "parked", todo: "parked", fix: "failed", ready: "ok", run: "running" };
+  const own = { ask: "parked", decide: "parked", todo: "parked", fix: "failed", soon: "attention-ink", ready: "ok", run: "running" };
   assert.deepEqual(Object.keys(MARKS).sort(), Object.keys(own).sort());
   for (const [kind, token] of Object.entries(own)) {
     const solid = token === "parked";

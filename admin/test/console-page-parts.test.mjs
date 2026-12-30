@@ -171,7 +171,7 @@ test("docs/console.md's table of marks is the kit's, word for word, but for the 
   // `run` stands beside a tile, never at a row's start.
   const drawn = Object.entries(ui.MARKS).filter(([kind]) => kind !== "run").map(([, m]) => m.word);
   assert.deepEqual(table.map(([, says]) => says.split(":")[0]), [...drawn, "Nothing there is yours"]);
-  assert.deepEqual(table.map(([mark]) => mark), ["**?** on a round ground", "**!** on a round ground", "A box on a round ground", "A triangle", "A check", "Nothing"]);
+  assert.deepEqual(table.map(([mark]) => mark), ["**?** on a round ground", "**!** on a round ground", "A box on a round ground", "A triangle", "A clock", "A check", "Nothing"]);
 });
 
 const HELP = { what: "Needs you", body: "What goes no further without a person.", docs: "docs/console.md#needs-you" };

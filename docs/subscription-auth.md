@@ -433,10 +433,14 @@ owns it (its `ownerHost`, where its credentials are kept), whichever host the co
 and a Confirm, a person's alone (never an agent token, a viewer, the Assistant or a page a job wrote), audited under its
 own name with the host and the connection:
 
-- **Sign in** starts `pi-dispatch auth login <connection> --frames` on the owner host, as that host's worker's own child:
-  the same login as at a terminal there, writing the same auth store. Once you confirm, the connection's box follows the
+- **Sign in**, **Sign in again** and **Sign in now** open the steps on a page of their own
+  (`/settings/connections/subscriptions/sign-in`), with until when each login is signed in. **Start** there runs
+  `pi-dispatch auth login <connection> --frames` on the owner host, as that host's worker's own child:
+  the same login as at a terminal there, writing the same auth store. The page follows the
   sign-in (the steps below), and a reload picks it up again. One sign-in runs at a time on a host; it ends when it
-  finishes, at five minutes, or when you press Cancel.
+  finishes, at five minutes, or when you press Cancel. A second person reads who is signing in, and for how long at most.
+  Start asks nothing first where nothing is lost by it: where the machine keeps the sign-in it has until the new one works, or has none. With a
+  worker of an earlier release, which logs the login out first, you get a preview and a Confirm.
 - **Sign out** removes the connection's credentials from the owner host's store and asks the provider to revoke them
   where it can, behind a danger confirm: jobs that need it wait until it is signed in again.
 - **Read usage** (where the adapter reads usage: Claude and Google AI Ultra) asks the provider for the connection's usage now and records it, and the
@@ -453,7 +457,8 @@ What you answer (a code, the address the browser ended on, a choice) may carry a
 never keeps it: it is sealed to the owner host's key and bound to that sign-in and that question, sent once, opened only
 on that host and written to its login, and never in Valkey, the audit log, a log line or an answer. The sign-in's steps are
 published for the page under `host:login:<host>:<session>` (the provider's link, a code, the question, how it ended), and
-gone two minutes after it ends. Only the person who started a sign-in can read, answer or cancel it.
+gone two minutes after it ends. A worker that starts again after it was killed removes the steps of the sign-in that died with it (`host:login-now:<host>`
+names that one), so you can start a new one at once. Only the person who started a sign-in can read, answer or cancel it.
 
 On a console with host setup (`pi-dispatch service install --console --host-setup`) whose own host's worker takes no
 requests, a connection that host owns keeps the console's own browser sign-in (#1193). **Sign in here** starts
@@ -473,8 +478,44 @@ store. Either way, the page shows what the login says, one step at a time:
 The console never sees a token: the login runs on the host, and the page holds a link, a code and the answer you typed.
 **Sign in here** runs one sign-in at a time on a console, yours alone, for at most 10 minutes, and Cancel ends it. It is
 audited as a `write` of kind `subscription-login` naming the connection, never what was typed (a sign-in on its owner
-host's worker: `host-auth-login`, and `host-auth-login-answer` and `host-auth-login-cancel` for each answer and cancel). Signing in again logs the
-connection out until the new sign-in finishes. The Assistant never signs anything in: a sign-in is yours.
+host's worker: `host-auth-login`, and `host-auth-login-answer` and `host-auth-login-cancel` for each answer and cancel).
+The Assistant never signs anything in: a sign-in is yours.
+
+### Signing in again, before it ends
+
+Every page says until when a login is signed in, in one of these forms:
+
+| It says | It means |
+|---|---|
+| Signed in until 2 Jan | the last day its sign-in can hold |
+| Sign in before Thu 10 Dec | it can end from that day on, and that is soon |
+| Renews its sign-in itself | its machine keeps it going, and you have nothing to do |
+| Signed out since 15:31 | only a person can put it right |
+| When it ends is not known | its provider named no day, and it was signed in with an earlier release |
+
+| Provider | A sign-in lasts | What you do |
+|---|---|---|
+| Claude | about 30 days from the day you signed in, however much it is used. Anthropic can end it up to 3 days sooner | approve once, and paste one code |
+| ChatGPT | 30 days from its last renewal. Its machine renews it once a week, also when no job used it | nothing, unless OpenAI ends it |
+| Google AI Ultra | 7 days from the day you signed in | approve once, and from another computer paste one address |
+
+A day the provider did not name itself is an expected one: the sign-in page and the details of a login say which it is. The provider decides: a new password, or signing out
+there, can end a sign-in sooner.
+
+- **You hear of it in time.** From 3 days before the first day a Claude login can end, and from 1 day before for Google, it stands in **Needs a look** on System
+  and on Home, on Subscriptions and on Models, with what uses it and **Sign in now**. The first morning of that, at 8 o'clock on its machine, the
+  [script for what waits for you](notifications.md#pi_on_needs_person-when-something-waits-for-you) runs, once for each end. A login that is signed out stands there
+  at once, also when no job waits for it, and in Needs you as soon as one does.
+- **The old sign-in stays until the new one works.** Jobs at work go on, and new ones start. Cancel, a wrong code, five minutes without an answer
+  or a machine that restarts change nothing.
+- **The same account, or nothing changes.** Sign in as somebody else and the new sign-in is refused, the old one stays, and the page offers to add
+  that account as a login of its own. The machine keeps no name and no id of an account, only a mark it can compare. A login from an earlier release has no mark until its
+  next renewal or sign-in (Google: its next sign-in), so until then it can't be told. Once you signed a Claude or Google login out, any account may take its place.
+- **The last page does not open, and that is right**, when you sign in to ChatGPT or Google in a browser on another computer or a phone: that page is on the machine.
+  Copy its whole address and paste it at step 2.
+- **Claude shows a code.** From the console, Anthropic's last page is always the one that shows a code to copy, so it works in a browser on any computer or phone.
+  In a terminal, `auth login` still offers what the package offers: a page of that machine, or the code.
+- **No terminal.** Only a machine that takes no sign-in from the console shows the command, with why.
 
 ## Admission and renewal
 
@@ -818,19 +859,19 @@ connection's card does the same on the owner host: the box shows Google's notice
 page, and asks for the address the browser ended on.
 
 The sign-in checks what pi checks: the state, the ID token's issuer, audience, expiry and nonce, and that Google granted
-the plan's scope (`auth-permission-missing` otherwise). It keeps no account name or id.
+the plan's scope (`auth-permission-missing` otherwise). It keeps no account name or id, only [a mark it can compare](#signing-in-again-before-it-ends).
 
 ### The weekly sign-in
 
 Under **Settings > Connections > Subscriptions**, the login's card shows which client the owner
 host uses (pi's or your own, never its id or secret), whether the connection accepts Google's terms, and the same notice
-and link as sign-in. **Sign-in ends** gives the expected end in your time zone: 7 days after the person signed in,
-not after the last token refresh. Sign in again then. An older worker or a missing owner report leaves these facts
+and link as sign-in. **Sign-in ends** gives the expected last day: 7 days after the person signed in,
+not after the last token refresh. [Sign in again before then](#signing-in-again-before-it-ends). An older worker or a missing owner report leaves these facts
 unpublished. The console never guesses the date from **Access token expiry**.
 
 The date is a reminder, not a check with Google. Once it has passed, **Sign-in ends** is marked for attention and
-reads "Expected end reached", while the card stays **Connected**: only Google's refusal of a renewal ends the grant on
-this page. Within the week the owner host renews the access token whenever a
+reads "Expected to end 31 Oct, and still works", while the card stays **Signed in**: only Google's refusal of a renewal ends the grant on
+this page. The host asks for one within the hour, also when no job needs it. Within the week the owner host renews the access token whenever a
 job needs a fresh one, signing every renewal with a key made at sign-in that never leaves the host's store (DPoP). The
 access token lives an hour, so between jobs the console shows it expired, as expected, and the connection stays signed
 in; the token is renewed when a job next needs it. When Google reports that the grant ended, the connection reads
@@ -943,8 +984,9 @@ worker asks it once more:
 - **Someone signed in to the connection again meanwhile**: the worker cannot tell whether that is the same account, so the
   new sign-in says nothing of the limit the job met. A job that used its tools ends as above.
 
-Signing in again stops nothing by itself: a job or a resident that runs goes on with the new sign-in. If that is another
-account, the rest of its work counts on that account's plan.
+Signing in again stops nothing by itself: a job or a resident that runs goes on with the new sign-in. After you signed a login out, another account can take its
+place. Where its machine can tell, a job that ran on the first account gets no new token and ends as `credential-expired`. Where it cannot, the rest of the work
+counts on the new account's plan.
 
 ## Quota reserve
 

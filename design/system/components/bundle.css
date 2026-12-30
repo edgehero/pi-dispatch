@@ -536,7 +536,8 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .mk { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11.5px; font-weight: 900; line-height: 1; vertical-align: middle; }  /* a glyph and an icon stand on one line beside a row's words (#1325) */
 .mk--ask, .mk--decide { background: var(--parked); color: var(--on-parked); }
 .mk--fix { color: var(--failed); }
-.mk--fix .ic, .mk--ready .ic { width: 16px; height: 16px; }
+.mk--soon { color: var(--attention-ink); }
+.mk--fix .ic, .mk--soon .ic, .mk--ready .ic { width: 16px; height: 16px; }
 .mk--ready { color: var(--ok); }
 .mk--run { color: var(--running); }
 .wf-help { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--surface-2); color: var(--ink-muted); font-size: 12px; font-weight: 800; cursor: help; }

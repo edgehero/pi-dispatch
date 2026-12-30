@@ -1011,6 +1011,7 @@ opens the page it pointed at.
 | `/settings/secrets` | What can't be read and what that stops, each secret by name with who uses it and when it was last read, never a value, and a try of each bundle on a machine ([Secrets](#secrets)). |
 | `/settings/connections` | What pi-dispatch works with: a line for each login with its room, each place the code is, each model key, and what is your own (MCP servers, model servers, private devices), each with whether it works. Every form and table is behind its line: connecting a forge (`?forge=`), an endpoint (`?endpoint=`), the folders, and a machine's global files (`?file=`, `?host=`) ([Connections](#connections)). |
 | `/settings/connections/subscriptions` | [Subscriptions](#subscriptions): each login with its limits, its reserve and who uses it, which work runs on which login, what waits for one, and behind its lines each login in full, how work chooses one, the next login a job may go on with, and the credit a plan includes. A login's name is read by an operator alone. |
+| `/settings/connections/subscriptions/sign-in` | [Signing in again](subscription-auth.md#signing-in-again-before-it-ends): until when each login is signed in, the first to end on top, what to do when one ends soon, and the steps of the login a button opened (`?host=` and `?connection=`, both or neither) for an operator. A viewer reads the days, an agent token without a name, a machine or what uses a login. |
 | `/settings/connections/mcp` | [MCP servers](mcp.md): the servers that need a sign-in, each server with the automations that name it, who holds a sign-in and what happens when it ends, and behind its lines each server in full and a form that adds one. |
 | `/goals` | Every [goal](goals.md) of every project, as the WorkGoals card draws it (#1674): a row for each with what it was from day to day, its own day and its days of slack, its subgoals under it; what happened to them, and what holds them up. `?view=map` draws which goal helps which. `?show=`, `?project=`, `?news=` and `?all=1` narrow or widen it, `?open=` opens the goals it names, `?form=new` is the form for a new goal, `?form=pi` asks pi for a look and says what it may do alone, and `?form=proposed` opens what it proposes. |
 | `/goals/<id>` | One [goal](goals.md), as the WorkGoalPage card draws it (#1674): what waits for a person, the goals it helps, what it still needs by lane, what happened to it with its days of slack, its parts, and what can be done with it (`?form=`). A viewer reads its days, its state and its counts, never its name. |
@@ -1439,8 +1440,8 @@ with. What is fine says nothing. Then:
   subgoal; under them the goals whose day comes first. **All** opens [Goals](goals.md).
 - **Where the work is**: the six lanes of the work in flight (In line, Working, Needs you, In review, Ready to merge, Done), each its number, from each
   task's work record ([work.md](work.md)). Each opens the board at that lane ([Tasks](#tasks)). Needs you is the number in the sidebar: everything that waits for a
-  person, on a task or not. Lanes that could not be read say so, never 0. Under them stands only what is wrong and has no other place: a
-  [default branch](outcomes.md) that is red, a [health target](watch.md#health-targets) that is off and for how long (issue #1316), and a
+  person, on a task or not. Lanes that could not be read say so, never 0. Under them stands only what needs a look and has no other place: a
+  [sign-in](subscription-auth.md) that ends soon or is out (issue #1756), a [default branch](outcomes.md) that is red, a [health target](watch.md#health-targets) that is off and for how long (issue #1316), and a
   fault that was mended in the last day.
 - **Today** (issue #1476): what ran and what is next, one row for each project, the last 3 hours left of now and the next 90 minutes right of
   it. Each run is a bar, and the ? says what each colour is. **1h**, **3h** and **24h** change the window (`/?window=1h`; an address
@@ -3038,8 +3039,8 @@ change, each with its audit row:
   by the worker of the host that owns the connection, where its credentials are kept
   ([signing in from the browser](subscription-auth.md#signing-in-from-the-browser)). Sign in starts that host's own
   `auth login` for at most five minutes, one at a time on a host; the connection's box then shows the provider's page as
-  a link to open in a new tab, a code to type there, and a box for what it asks (a code, or the whole address the browser
-  ended on), which the console sends to the host sealed to its key and keeps nowhere; Cancel ends it, and a reload picks
+  a link to open in a new tab, a code to type there, and a box for what it asks (Claude's code, or for ChatGPT and Google the
+  whole address the browser ended on), which the console sends to the host sealed to its key and keeps nowhere; Cancel ends it, and a reload picks
   it up again. Only the person who started a sign-in sees or answers it. Sign out is a danger confirm (its jobs wait until
   it is signed in again). Read usage says each window's percent used and reset in its answer. A host whose worker
   publishes no seal key gets no Sign in; on this console's own host whose worker takes no requests, **Sign in here**
@@ -3138,6 +3139,7 @@ shape says the state; hover it, or let a screen reader read it, for the word:
 | **!** on a round ground | Yours to decide: an approval, or a merge left to you |
 | A box on a round ground | Yours to do: a To do, which only a person can do and outside pi-dispatch. One held until a day has no mark before it |
 | A triangle | Needs a fix: it failed, or it could not start |
+| A clock | Ends soon: it still works, and a person has to renew it, as a sign-in to a subscription |
 | A check | Ready: it completed and nothing is left for a person |
 | Nothing | Nothing there is yours: it runs, it is in line, or what it waits for is not known |
 
@@ -6263,7 +6265,7 @@ of names, hosts, receiver counts/times and key presence, with no credentials, re
 ## Subscriptions
 
 Open **Subscriptions** from Connections (`/settings/connections/subscriptions`). It says which plans the deployment signs in to and whether they
-have room. **Each login** stands first with [how full it is](subscription-auth.md#how-full-each-plan-is) and when that was read, the share its machine keeps for people, and what uses it. **More of this plan**
+have room. **Each login** stands first with [how full it is](subscription-auth.md#how-full-each-plan-is) and when that was read, the share its machine keeps for people, what uses it, [until when it is signed in](subscription-auth.md#signing-in-again-before-it-ends) and the button that signs it in again. **More of this plan**
   folds the rest: what each number means, the part of each model, what pi-dispatch did on it, and the provider's own page. **Which work uses which** has a line for
 each choice of a project or an automation. **When one is full** says what waits for one and until when, what goes on with another, and has the
 switch that lets new jobs take the next login. Behind its lines:
@@ -6283,7 +6285,7 @@ switch that lets new jobs take the next login. Behind its lines:
   whether its key is stored and who may use it. **Set the count**, **Change**, the key and **Stop using it** stand under each. Beside it: what pi-dispatch can't see.
 - **Sign-in and its details,** a fold on each login's card: selected adapter and exact version, owner machine, compatibility, credential health, token expiry, refresh time and what the provider says of extra usage. Community adapters are labelled. A recognized package is not a verified installation, and connected means a credential record exists, not that a paid request succeeded. Credentials, profile details and private paths never reach this page.
   A [Google AI Ultra](subscription-auth.md#the-weekly-sign-in) card shows pi's client or your own, acceptance of Google's
-  Unpaid Services terms, Google's notice and the expected end of the weekly sign-in, separate from the short-lived token.
+  Unpaid Services terms, Google's notice and the last day of the weekly sign-in, separate from the short-lived token.
   **How each provider signs in**, under the cards, folds the three guides.
   A writable operator can [sign in from the browser](subscription-auth.md#signing-in-from-the-browser) or copy
   `pi-dispatch auth login CONNECTION_ID`, `logout`, `usage` (only where the adapter reads usage, never for ChatGPT) or an offered `trial` command to the owning host's terminal. Viewers, agents and read-only operators
@@ -6866,7 +6868,7 @@ Open **Spend → Models**. The page is not live and says when it was drawn; Relo
 
 | Panel | What it says |
 |---|---|
-| Needs a look | What stops a model or a pool: a login that needs signing in again, an automation whose pool is gone, a role that resolves to nothing, a file that could not be read. |
+| Needs a look | What stops a model or a pool, or soon will: a login that is signed out or whose sign-in ends soon, with the button to its steps and, for a login that no pool uses, how many jobs wait for it; an automation whose pool is gone, a role that resolves to nothing, a file that could not be read. |
 | pi suggests | The change the numbers speak for, with a button that opens it filled in. Nothing changes unless you confirm it. |
 | Pools | Every [shared pool](model-pools.md), one line each: who draws now, how much of that is on plans and on API keys, which model is left out, and the automations that draw from it. Above 8 pools each is one short row. |
 | Who does what | Every role with its model, and the automations that run on one model without a pool. |

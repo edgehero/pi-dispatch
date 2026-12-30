@@ -116,7 +116,9 @@ test("a job's snapshot holds the access token alone: no refresh token, key or cl
 	assert.deepEqual(frames[0], { t: "notice", id: "google-unpaid-services" });
 	assert.equal(new URL(frames[1].url).origin, "https://accounts.google.com");
 	assert.deepEqual(frames[2], { t: "ask", kind: "text", hint: "callback-url" });
-	assert.deepEqual(frames[3], { t: "done", state: "connected" });
+	const { ends, ...done } = frames[3];
+	assert.deepEqual(done, { t: "done", state: "connected" });
+	assert.deepEqual([Object.keys(ends), ends.basis], [["basis", "from", "to"], "expected"], "and until when, which is a day and no secret");
 	const secrets = secretsOf(w.storeDir);
 	assertNoSecret(out.join("") + err.join(""), secrets, "the CLI's output");
 

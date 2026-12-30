@@ -43,6 +43,7 @@ import { auditedWrite } from "../audited-write.mjs";
 import { hostReasonWords } from "./host-actions.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "./confirm-view.mjs";
+import { signedInUntil } from "../sign-in-view.mjs";
 import { confirmPin, firstPin, sealPinLine } from "../seal-pins.mjs";
 
 export const HOST_AUTH_ACTION_NAMES = Object.freeze(["host-auth-login", "host-auth-logout", "host-auth-usage", "host-auth-trial"]);
@@ -97,11 +98,11 @@ export function byOf(session) {
 const providerOf = (plan) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(plan?.provider) ? subscriptionRoute(plan.provider).company : "its provider");
 
 /** The preview's words for a host's plan: the title first, then what runs, what it changes and what it cannot undo. */
-export function authPlanLines(name, { host, connection, plan, keyId = null }) {
+export function authPlanLines(name, { host, connection, plan, keyId = null, keeps = false }) {
   if (name === "host-auth-login") {
     return [
       `Sign in ${connection} on ${host}`,
-      `${host}'s worker starts the sign-in there, where ${connection}'s credentials are kept; they never leave that host. It is ${STATE_WORDS[plan.state] ?? STATE_WORDS.unknown} now, and signing in again logs it out until the sign-in finishes, so its jobs wait meanwhile.`,
+      `${host}'s worker starts the sign-in there, where ${connection}'s credentials are kept; they never leave that host. It is ${STATE_WORDS[plan.state] ?? STATE_WORDS.unknown} now, and ${keeps ? "the sign-in it has stays until the new one works: running jobs go on, and new ones start." : plan.state === "connected" ? "signing in again logs it out until the sign-in finishes, so its jobs wait meanwhile." : "its jobs wait until this is done."}`,
       `After you confirm, this page shows ${providerOf(plan)}'s sign-in page as a link to open in a new tab, and asks here what it asks: a code, or the whole address the browser ended on.`,
       `What you paste is sealed to ${host}'s key${keyId ? ` ${keyId}` : ""} and opened only there; Valkey holds only the sealed form, and the request is removed once ${host} answers.`,
       `It stops at ${plural(Math.round(plan.boundSec / 60), "minute")} if it has not finished, and Cancel ends it sooner.`,
@@ -181,7 +182,9 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     if (!got?.record) return { session: s.id, host, connection: s.connection, state: "gone", frames: [], ask: null, outcome: null };
     const r = got.record;
     if ((r.site ?? null) !== s.site || r.connection !== s.connection) return { refusal: "Valkey's record of this sign-in is not the one you confirmed, so nothing of it is shown. Look at who can write to Valkey before you start another.", status: 409 };
-    return { session: s.id, host, connection: r.connection, state: r.state, frames: r.frames, ask: r.ask, outcome: r.outcome, startedAt: r.startedAt, endsAt: r.endsAt, endedAt: r.endedAt };
+    // Issue #1756: until when, in the words of every page, at once: the status with the new day follows some seconds later.
+    const until = r.outcome?.t === "done" ? signedInUntil(r.outcome.ends, now()) : null;
+    return { session: s.id, host, connection: r.connection, state: r.state, frames: r.frames, ask: r.ask, outcome: r.outcome, startedAt: r.startedAt, endsAt: r.endsAt, endedAt: r.endedAt, ...(until === null ? {} : { until }) };
   }
 
   /** The answer, sealed to the key the session started under. `text` is the body's, taken and never returned. */
@@ -227,8 +230,27 @@ export function makeHostAuth({ hostRequests, now = Date.now, pins = new Map(), k
     read,
     answer,
     cancel,
+    /** The sign-in this console started last on a machine that says one is under way, while its five minutes run. */
+    busyOn(host) {
+      const last = [...sessions.values()].filter((s) => s.host === host).at(-1);
+      return last === undefined || last.at + HOST_LIMITS.loginBoundMs <= Number(now()) ? null : { person: last.person, connection: last.connection, until: last.at + HOST_LIMITS.loginBoundMs };
+    },
     size: () => (prune(), sessions.size),
   };
+}
+
+/** Whether a login's machine keeps its old sign-in until the new one works (issue #1756): one that says until when it is signed in does. Not read is no. */
+async function keepsSignIn(ctx, { host, connection }) {
+  try {
+    const status = await ctx.a.fleet?.subscriptionAuth?.();
+    return (Array.isArray(status?.connections) ? status.connections : []).some((row) => row?.id === connection && row.ownerHost === host && Object.hasOwn(row, "loginEnds"));
+  } catch { return false; }
+}
+/** One sign-in at a time on a machine: who is at it and until when at most, where this console started it. */
+function busyWords(ctx, host) {
+  const busy = ctx.a.hostAuth.busyOn?.(host) ?? null;
+  if (busy === null) return authReasonWords("login-busy", { host });
+  return `${busy.person === ctx.session?.name ? "You are" : `${busy.person} is`} signing in to ${busy.connection} on ${host}, until ${new Date(busy.until).toISOString().slice(11, 16)} UTC at most. One at a time on a machine, so nothing was started.`;
 }
 
 export const HOST_AUTH_ACTIONS = HOST_AUTH_ACTION_NAMES.map((name) => ({
@@ -238,14 +260,15 @@ export const HOST_AUTH_ACTIONS = HOST_AUTH_ACTION_NAMES.map((name) => ({
     if (req.refusal) return req;
     const op = OP_OF[name];
     const got = await ctx.a.hostRequests.askHost({ host: req.host, op, phase: "plan", input: req.input, by: byOf(ctx.session) });
-    const words = (reason) => authReasonWords(reason, { host: req.host, connection: req.connection, version: got?.version ?? null });
+    const words = (reason) => reason === "login-busy" ? busyWords(ctx, req.host) : authReasonWords(reason, { host: req.host, connection: req.connection, version: got?.version ?? null });
     if (got?.state === "unchanged") return { unchanged: got.reason === "ready" ? (name === "host-auth-logout" ? `${req.connection} is already signed out on ${req.host}.` : `Nothing to do for ${req.connection} on ${req.host}.`) : words(got.reason) };
     if (got?.state !== "planned" || !got.plan || !got.digest || got.transport === "child") return { refusal: words(got?.reason ?? "unavailable"), status: got?.reason === "host-did-not-answer" ? 504 : 409 };
     if (got.plan.connection !== req.connection) return { refusal: "The connection the host planned is not the one asked for. Nothing was changed.", status: 409 };
     const keyId = name === "host-auth-login" && typeof got.sealKeyId === "string" ? got.sealKeyId : null;
     const changed = keyId ? ctx.a.hostAuth.pinLine(req.host, keyId) : null;
     if (keyId) ctx.a.hostAuth.pin(req.host, keyId);
-    const summary = [...authPlanLines(name, { host: req.host, connection: req.connection, plan: got.plan, keyId }), ...(changed ? [changed] : [])];
+    const keeps = name === "host-auth-login" && got.plan.state === "connected" && await keepsSignIn(ctx, req);
+    const summary = [...authPlanLines(name, { host: req.host, connection: req.connection, plan: got.plan, keyId, keeps }), ...(changed ? [changed] : [])];
     return {
       target: `${req.host}/${req.connection}`,
       payload: { host: req.host, connection: req.connection, op, input: req.input, digest: got.digest, ...(keyId ? { keyId } : {}) },
@@ -254,12 +277,15 @@ export const HOST_AUTH_ACTIONS = HOST_AUTH_ACTION_NAMES.map((name) => ({
       summary,
       // A sign-out is a danger confirm by its write rule; a seal key that changed makes any preview one.
       danger: changed !== null,
+      // Issue #1756: it loses nothing where the old sign-in stays, or where there is none, so the press on the sign-in page starts it. A seal key
+      // that changed is read and confirmed first.
+      ...(name === "host-auth-login" ? { extra: { atOnce: changed === null && (keeps || ["disconnected", "reauth-required"].includes(got.plan.state)) } } : {}),
     };
   },
   async apply(entry, ctx) {
     const p = entry.payload;
     const got = await ctx.a.hostRequests.askHost({ host: p.host, op: p.op, phase: "apply", input: p.input, expected: p.digest, by: byOf(ctx.session) });
-    const words = (reason) => authReasonWords(reason, { host: p.host, connection: p.connection, version: got?.version ?? null });
+    const words = (reason) => reason === "login-busy" ? busyWords(ctx, p.host) : authReasonWords(reason, { host: p.host, connection: p.connection, version: got?.version ?? null });
     if (got?.state === "applied") {
       if (name === "host-auth-login") {
         const session = got.plan?.session;
@@ -280,7 +306,7 @@ export const HOST_AUTH_ACTIONS = HOST_AUTH_ACTION_NAMES.map((name) => ({
 }));
 
 export const HOST_AUTH_WRITE_RULES = Object.freeze({
-  "host-auth-login": { fields: ["host", "connection"], danger: false, undo: () => "A sign-in replaces the connection's credentials on its host; to undo it, sign the connection out.", inverse: () => null, confirmLabel: () => "Start the sign-in", done: (out) => `Started the sign-in of ${out.payload.connection} on ${out.payload.host}; answer what it asks on this page` },
+  "host-auth-login": { fields: ["host", "connection"], danger: false, undo: () => "Nothing to undo until it is done. To take the new sign-in back, sign the login out.", inverse: () => null, confirmLabel: () => "Start the sign-in", done: (out) => `Started the sign-in of ${out.payload.connection} on ${out.payload.host}; answer what it asks on this page` },
   "host-auth-logout": { fields: ["host", "connection"], danger: true, undo: () => "Signing out cannot be taken back; sign the connection in again.", inverse: () => null, confirmLabel: () => "Sign it out", done: (out) => `Signed ${out.payload.connection} out on ${out.payload.host}` },
   "host-auth-usage": { fields: ["host", "connection"], danger: false, undo: () => "A usage read changes nothing to take back; a later read replaces it.", inverse: () => null, confirmLabel: () => "Read usage", done: (out) => `Read ${out.payload.connection}'s usage on ${out.payload.host}; this page shows the windows ${out.payload.host} publishes within 15 seconds` },
   "host-auth-trial": { fields: ["host", "connection"], danger: false, undo: () => "A trial is used by the next pickup that needs it; one not used yet ends with the next usage read or refusal.", inverse: () => null, confirmLabel: () => "Authorize the trial", done: (out) => `Authorized one quota trial for ${out.payload.connection} on ${out.payload.host}` },

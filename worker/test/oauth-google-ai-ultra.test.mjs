@@ -163,6 +163,8 @@ test("a sign-in through the loopback callback: Google's notice before the link, 
 	assert.deepEqual(Object.keys(credential.dpopKey).sort(), ["crv", "d", "kty", "x", "y"]);
 	assert.deepEqual([credential.dpopKey.x, credential.dpopKey.y], [exchange.proof.header.jwk.x, exchange.proof.header.jwk.y], "the stored key is the one the grant is bound to");
 	assert.doesNotMatch(JSON.stringify(credential), /private-google-subject|id_token/);
+	// Whose it is goes to the store beside it, for its mark (#1756), once.
+	assert.deepEqual([adapter.said(credential.access), adapter.said(credential.access)], [{ accountId: "private-google-subject" }, {}]);
 });
 
 test("pi's own client signs in when the row says \"pi\"", async () => {

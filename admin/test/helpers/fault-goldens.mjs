@@ -69,7 +69,7 @@ const KEY = faultOf({ id: TWO, group: "provider", cause: "provider", shared: { p
 
 /** What Home reads of the day besides, which Fleet's snapshot does not hold. */
 const { spendByHour, softHoldToday, failures24h, refusals24h, failures24hFloor, runsDay } = homeSnapshot();
-const DAY = { spendByHour, softHoldToday, failures24h, refusals24h, failures24hFloor, runsDay };
+export const DAY = { spendByHour, softHoldToday, failures24h, refusals24h, failures24hFloor, runsDay };
 
 export const FAULT_DRAW = Object.freeze({
   "fault-night.operator": () => drawFault(),

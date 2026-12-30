@@ -18,13 +18,16 @@ const claude = (now, id, ownerHost, five, week, more = {}) => ({
 });
 const quiet = (now, id, provider, more = {}) => ({ id, provider, adapter: provider === "openai" ? "openai-chatgpt" : "google-ai-ultra", ownerHost: "mini1", active: true, compatibility: "verified", state: "connected", expiresAt: now + HOUR, lastRefreshAt: now - HOUR, extraUsage: "disabled", quotaWindows: [], quota: { version: 1, observedAt: null, fresh: false, state: "unknown", until: null, blockedUnknownReset: false, trialAvailable: false, windows: [] }, ...more });
 
+/** Until when a login is signed in, from and to days from now (issue #1756). */
+export const endsIn = (now, basis, from, to = from) => ({ basis, from: now + from * DAY, to: now + to * DAY });
+
 /** `{ status, text }`: what a snapshot reads of it, and what an operator's own read adds (`readSubscriptionStatusOf({ text: true })`). */
 export function loginsFixture(now, change = () => {}) {
   const rows = [
-    claude(now, "claude-team", "mini1", 100, 61, { active: true, name: "Claude, work", plan: "Claude Max", credit: creditFixture(now), sameAccount: "unknown" }),
-    claude(now, "claude-own", "mini2", 22, 18, { name: "Claude, own", plan: "Claude Ultra", credit: creditFixture(now, { usedBy: "every", amount: 200 * USD, spent: 61 * USD, reserved: 0, left: 139 * USD, end: now + 27 * DAY }) }),
-    quiet(now, "chatgpt-main", "openai", { name: "ChatGPT", plan: "ChatGPT Pro", credit: creditFixture(now, { amount: 500 * USD, spent: 0, reserved: 0, left: 500 * USD, end: now + 19 * DAY }) }),
-    quiet(now, "ultra-main", "google-ai-ultra", { name: "Google", plan: "Google AI Ultra", googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true, estimatedGrantEndAt: now + 2 * DAY }),
+    claude(now, "claude-team", "mini1", 100, 61, { active: true, name: "Claude, work", plan: "Claude Max", credit: creditFixture(now), sameAccount: "unknown", loginEnds: endsIn(now, "said", 21, 24) }),
+    claude(now, "claude-own", "mini2", 22, 18, { name: "Claude, own", plan: "Claude Ultra", credit: creditFixture(now, { usedBy: "every", amount: 200 * USD, spent: 61 * USD, reserved: 0, left: 139 * USD, end: now + 27 * DAY }), loginEnds: endsIn(now, "expected", 12, 15) }),
+    quiet(now, "chatgpt-main", "openai", { name: "ChatGPT", plan: "ChatGPT Pro", credit: creditFixture(now, { amount: 500 * USD, spent: 0, reserved: 0, left: 500 * USD, end: now + 19 * DAY }), loginEnds: endsIn(now, "renews", 28) }),
+    quiet(now, "ultra-main", "google-ai-ultra", { name: "Google", plan: "Google AI Ultra", googleClientKind: "pi", acceptsGoogleUnpaidServicesTerms: true, estimatedGrantEndAt: now + 5 * DAY, loginEnds: endsIn(now, "expected", 5) }),
   ];
   const of = (id) => rows.find((row) => row.id === id);
   const at = (id) => ({ id, ownerHost: of(id).ownerHost });
