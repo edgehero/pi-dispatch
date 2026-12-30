@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./logins-fixture.mjs";
-import { chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
+import { agentsUsed, chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 
@@ -88,6 +88,10 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-calm-unread.operator": () => drawLogins({ page: "connections", logins: (s) => { Object.assign(s, { state: "unavailable", partial: true, connections: [], hosts: undefined }); }, text: null }),
   // How full each plan is (issue #1746, the WorkPlanUse card): read, ChatGPT full, and each way a number is not there.
   "connections-plans.operator": () => drawLogins({ logins: plansUsed }),
+  // Google's own agent, with limits of its own (issue #1778): in every state, as a viewer reads it, and what a machine says today.
+  "connections-plans-agent.operator": () => drawLogins({ logins: agentsUsed() }),
+  "connections-plans-agent.viewer": () => drawLogins({ role: "viewer", logins: agentsUsed() }),
+  "connections-plans-agent-today.operator": () => drawLogins({ logins: agentsUsed({ states: false }) }),
   "connections-plans.viewer": () => drawLogins({ role: "viewer", logins: plansUsed }),
   "connections-plans-full.operator": () => drawLogins({ logins: chatgptFull }),
   "connections-plans-states.operator": () => drawLogins({ logins: plansStates }),

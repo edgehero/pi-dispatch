@@ -33,3 +33,15 @@ export const plansStates = (s, tools) => {
   row("chatgpt-main").use = kept({ runs7d: 0, runsToday: 0 });
   row("ultra-main").use = kept({ reading: { observedAt: now - MINUTE, windows: [], models: [] } });
 };
+/**
+ * Antigravity on the machines that have it (issue #1778), apart from the logins: read and near a limit on mini1, an answer nobody can read on mini2, whose credits are on, and
+ * nobody signed in on one that is off. `states` false is what a machine says today: signed in, and no number.
+ */
+export const agentsUsed = ({ states = true } = {}) => (s, tools) => {
+  plansUsed(s, tools);
+  const { now } = tools, said = (more) => ({ antigravity: { state: "signed-in", overage: "unknown", reading: null, askedAt: now - 4 * MINUTE, failedAt: null, ...more } });
+  const windows = [["five-hour", 82, now + 2 * HOUR], ["seven-day", 35, now + 3 * DAY]].map(([window, usedPercent, resetAt]) => limit(window, usedPercent, resetAt, { scope: "scoped", name: "Gemini models" }));
+  s.agentUse = !states ? { mini1: said({ failedAt: now - 4 * MINUTE }) } : {
+    mini1: said({ overage: "off", reading: { observedAt: now - 4 * MINUTE, windows, models: [] } }), mini2: said({ overage: "on", failedAt: now - 4 * MINUTE }), mini9: said({ state: "signed-out", askedAt: now - 2 * DAY }),
+  };
+};

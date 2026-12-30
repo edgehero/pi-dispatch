@@ -40,7 +40,7 @@ export const CONNECTION_ENV_TYPES = Object.freeze({
   POLL_REPOS: "present", POLL_INTERVAL_SECONDS: "integer", PI_EGRESS: ["0", "1"], PI_BACKENDS: "venues",
   PI_MODEL_ENDPOINTS_FILE: "path", PI_PROVIDER: "present", PI_MODEL: "present", PI_ALLOWED_MODELS: "present", PI_AUTH_FROM_PI: ["0", "1"],
   // Credential-store and auth-policy locations remain presence-only, including their basenames.
-  PI_AUTH_CONNECTIONS_FILE: "present", PI_AUTH_STORE_DIR: "present",
+  PI_AUTH_CONNECTIONS_FILE: "present", PI_AUTH_STORE_DIR: "present", PI_ANTIGRAVITY_BIN: "path",
   PI_ON_FAILURE: "path", PI_ON_FAILURE_TIMEOUT_MS: "integer", PI_ON_NEEDS_PERSON: "path", PI_ON_NEEDS_PERSON_TIMEOUT_MS: "integer", PI_FORWARD_ENV: "present", PI_SECRET_PROFILES: "present", PI_SECRET_BUNDLES: "present", PI_SECRET_RESOLVER_ROOTS: "present",
   PI_CONCURRENCY: "integer", PI_JOB_MEMORY: "memory", PI_JOB_CPUS: "decimal", PI_MAX_TURNS: "turns", PI_MAX_TOKENS: "integer", PI_MAX_COST_USD: "decimal",
   PI_MAX_JOBS_PER_DAY: "integer", PI_MAX_JOBS_PER_WEEK: "integer", PI_MAX_JOBS_PER_MONTH: "integer", PI_MAX_TOKENS_PER_DAY: "integer",

@@ -10,7 +10,7 @@ import { dayText } from "./common.mjs";
 import { html } from "../html.mjs";
 import { loginsDrawn, loginsOf, planOf } from "./logins.mjs";
 import { spentText } from "./plan-credit-parts.mjs";
-import { keyItem, planHeight, planItem, planLine, planList } from "./plan-use.mjs";
+import { agentHeight, agentItem, keyItem, planHeight, planItem, planLine, planList } from "./plan-use.mjs";
 
 /** A plan by its name: the plan a person said it is, the name of its login where one provider has more, else its provider's. */
 export const planTitle = (m, login) => (m.logins.some((other) => other !== login && other.provider === login.provider) ? planOf(m, login) : login.plan ?? login.label);
@@ -29,6 +29,7 @@ export function plansPart(view, { wide = true, credit = false, keys = [], most =
   const unread = m.auth.unread === true || m.auth.state !== "ready", now = m.now, link = view.role === "operator";
   const items = loginsDrawn(m).map((login) => { const name = planTitle(m, login); return { lines: planHeight(login, now) + (credit && login.credit ? 1 : 0), html: planItem({ login, name, now, link, hold: login.reservePercent, more: credit ? creditLine(login, now, name) : null }) }; });
   for (const login of m.auth.away ?? []) items.push({ lines: planHeight(login, now), html: planItem({ login, name: `${planProviderName(login.provider)}, ${login.id} on ${login.ownerHost}`, now }) });
+  for (const at of m.auth.agents ?? []) items.push({ lines: agentHeight(at, now), html: agentItem(at, now) });
   for (const k of keys) if (Number.isSafeInteger(k.limitMicros) && k.limitMicros > 0 && Number.isSafeInteger(k.remainingMicros)) items.push({ lines: 2, html: keyItem({ name: `${k.provider === "openrouter" ? "OpenRouter" : k.provider} key`, usedMicros: Math.max(0, k.limitMicros - k.remainingMicros), limitMicros: k.limitMicros, usd, readAt: Number.isSafeInteger(k.at) ? k.at : null, old: k.stale === true, resetsAt: k.resetsAt, now }) });
   if (unread && items.length === 0) return null;
   return { list: items.length === 0 ? null : planList(items.slice(0, most), { wide }), more: Math.max(0, items.length - most), unread, none: items.length > 0 ? null : m.auth.partial ? PLAN_MAY_BE_MISSING : m.auth.silent ? NO_PLAN_REPORTED : null, partial: m.auth.partial === true && items.length > 0 };

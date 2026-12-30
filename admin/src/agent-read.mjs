@@ -430,7 +430,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
     return Object.fromEntries(Object.entries(value).slice(0, 5000).filter(([name, code]) => ID.test(name) && typeof code === "string" && REPLY_CODE.test(code)));
   }
   // Issue #1746: how full each plan is and what ran on it is a person's, so the snapshot's logins go without it too.
-  if (key === "subscriptionAuth" && Array.isArray(value?.connections)) { const { uses, ...rest } = value; value = withoutPlanUse(rest); }
+  if (key === "subscriptionAuth" && Array.isArray(value?.connections)) { const { uses, agentUse, ...rest } = value; value = withoutPlanUse(rest); }
   // Issue #1683: a shared pool by its name, with the version its jobs meet; an entry or a job in line holds the name alone.
   if (key === "modelPool") return modelPoolShown(value) ?? undefined;
   if (key === "poolName") return isModelPoolName(value) ? value : undefined;

@@ -21,6 +21,8 @@ def plan_page():
         acts(btn("Open Usage in ChatGPT", "primary", "globe")), id_="p-wplu-chat")
     goog = wcard("Google AI Ultra, opened", limit_("Month", "resets 1 Jan", GOOGLE_MONTH) + '<h3 class="wf-h3">By model</h3>' + limit_("gemini-4-neon", "", 31) + limit_("gemini-3.5-flash-lite", "", 13) +
                  plain([("info", "What you use in Gemini yourself", "It does not count here. Google keeps this apart, for apps such as pi"), ("plug", "Sign in again on Mon 14 Dec", "Google asks for it every week"), ("flag", "Until 9 January", "Google calls this a pilot, and has not said that it goes on")]) + acts(btn("See what uses it", ""), btn("Sign in again", "ghost", "plug")), id_="p-wplu-google")
+    agent = wcard("Antigravity", '<p class="pg-say">Antigravity on mini1</p>' + limit_("5 hours, Gemini models only", "resets 17:20", 82) + limit_("Week, Gemini models only", "resets Thu", 35) + '<p class="ask1__t">When a limit is full it stops: Google AI credits are off.</p>' +
+                  note("They are apart from the month that pi draws from. pi runs every job: none runs with Antigravity yet."), id_="p-wplu-agent", sub="Google&#39;s own agent, on limits of its own")
     cell = lambda a, b: f'{a}<small class="wt-n">{b}</small>'
     rows = [[cell("claude-sonnet-5-5", "Claude Max"), share_("43%", "left out"), cell("Sign in again", "Claude Max is signed out"), cell("48", "")],
             [cell("gpt-6.2-sol", "ChatGPT Pro"), share_("29%", "50%"), cell("Worked 4 minutes ago", "OpenAI gives no number"), cell("18 or more", "2 today")],
@@ -55,8 +57,10 @@ def plan_page():
         state_tile(None, "Paid extra usage is off", "So it is from the start. It is not in the row, and what nothing else can pay for waits.", ""),
         state_tile(None, "A plan without that limit", "No line for it. So it is with the 5 hours, which some plans do not have.", ""),
         state_tile(None, "It started again since", "An old number says nothing after its reset. The bar goes, and it says not known since 17:10.", btn("Read again", "", "rerun")),
+        state_tile(None, "Antigravity gives no number that can be read", "It says not known, with the time, and draws no bar. So it is until its answer was seen on a real account.", ""),
+        state_tile(None, "Nobody is signed in to Antigravity", "It says so by its machine. It is asked nothing more there, so no browser opens.", ""),
         state_tile(None, "As a viewer", "Each bar with its time. No button, and not whose account it is.", "")), id_="p-wplu-states")
-    body = cols2_(each + goog, chat + where) + fam + extra + model + states
+    body = cols2_(each + goog, chat + agent + where) + fam + extra + model + states
     return f'<a class="skip" href="#main">Skip to content</a><main id="main" class="wf-comp">{body}</main>'
 
 
@@ -75,12 +79,13 @@ README45 = {
                       "- **What pays for the next job** is one row on every page, always in the same order: its plan, its credit, the next login, wait. The credit goes first of what is not the plan, since it costs nothing more and is gone at the end of its month.\n"
                       "- **Paid extra usage goes last**, after the next login, since it is money on the bill. It is a step of the row only where a person turned it on. A plan that fills up during a run is the exception: the provider bills the rest of that run by itself, up to its own limit.\n"
                       "- **Google AI Ultra** has its month, with the day it starts again as Google says it, and the part of each model. It is the allowance for apps such as pi, apart from what a person uses in Gemini.\n"
+                      "- **Antigravity**, Google's own agent, has 5 hours and a week of its own (#1778). It stands by its machine and never in the row of a login, since it does not say which account it is signed in to. Whether it goes on with paid credits is always said.\n"
                       "- **ChatGPT** has no bar. OpenAI gives apps no number, and asks them to open Usage in ChatGPT. So the line says that, with what ran on it from here, when it last worked and when it was last full. It never says has room.\n"
                       "- **A full ChatGPT** can be the plan, or the part of it that you gave pi-dispatch in ChatGPT. OpenAI does not say which, and neither does the page.\n"
                       "- **An OpenRouter key** is in dollars, and stands apart from what was paid and from the plans. They are never one sum.\n"
                       "- **Each model of a pool** says what it draws now, with the share you gave it under that. Can it run? is answered by its last run that worked, which costs nothing. The paid check is only for a model that never ran.\n"
                       "- **A provider that stops on a day**, as Google's pilot does on 9 January, is in Needs a look two weeks before, with what uses it.",
-                      ["p-wplu-each", "p-wplu-chat", "p-wplu-google", "p-wplu-where", "p-wplu-family", "p-wplu-extra", "p-wplu-model", "p-wplu-states"],
+                      ["p-wplu-each", "p-wplu-chat", "p-wplu-google", "p-wplu-agent", "p-wplu-where", "p-wplu-family", "p-wplu-extra", "p-wplu-model", "p-wplu-states"],
                       "Claude's read (`auth usage`, issue #1340) with its limits for one family of models, Google's read, the last run that worked for each model, and when a plan was last full (`docs/subscription-auth.md`, How full each plan is).",
                       "WorkLoginsCalm, WorkConnectionsCalm, WorkPools and WorkSpendCalm draw their plans with these functions (`planuse.py`), so they can't disagree. The owner, 29 Dec, with a line of Models: look if the plans will show accurately, and also for OpenAI and Google.\n\n" + BOUND, PLN46),
 }

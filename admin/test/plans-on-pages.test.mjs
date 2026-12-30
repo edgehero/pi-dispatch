@@ -10,11 +10,12 @@ import { plansApi } from "../src/console/plans-api.mjs";
 import { planWatch, planWatchLines } from "../src/console/panels/plan-watch.mjs";
 import { plansPart } from "../src/console/panels/plans-part.mjs";
 import { explainWait } from "../src/console/wait-words.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
 import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscription-auth-view.mjs";
 import { drawLogins } from "./helpers/logins-goldens.mjs";
 import { loginsFixture } from "./helpers/logins-fixture.mjs";
 import { drawModels, modelsSnapshot } from "./helpers/models-goldens.mjs";
-import { chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
+import { agentsUsed, chatgptFull, plansUsed } from "./helpers/plan-use-fixture.mjs";
 import { drawSpend } from "./helpers/spend-goldens.mjs";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -133,4 +134,34 @@ test("a login's machine that is off keeps its last number, grey, with its time",
   const view = data(plansUsed), away = { id: "claude-far", provider: "anthropic", ownerHost: "mini9", state: "unknown", use: { reading: { observedAt: NOW - 2 * DAY, windows: [{ window: "seven-day", scope: "account", name: null, usedPercent: 71, resetAt: NOW + DAY, state: "available" }], models: [] }, failedAt: null, full: null, runs7d: null, runsToday: null, workedAt: null } };
   view.data.subscriptionAuth.away = [away];
   const html = String(plansPart(view).list); assert.match(wordsOf(html), /claude-far on mini9.*71%/); assert.match(wordsOf(html), /its machine is off/); assert.ok(bars(html).some((label) => /71% used, an old number/.test(label)));
+});
+
+test("REQ-AGENT-USE-SHOWN: Antigravity's limits stand by its machine, apart from every login, on Subscriptions, Models and in the terminal (#1778)", async () => {
+  const page = await drawLogins({ logins: agentsUsed() }), own = wordsOf(panel(page, "p-wlgc-agent"));
+  assert.match(own, /Antigravity on mini1.*5 hours, Gemini models only.*82%.*Week, Gemini models only.*35%.*it stops: Google AI credits are off/);
+  assert.match(own, /Antigravity on mini2.*It gave no number that could be read, so how much is used is not known\. When a limit is full it goes on with Google AI credits\./);
+  assert.match(own, /Antigravity on mini9.*Nobody is signed in to it there\. Whether it goes on with Google AI credits when a limit is full is not known\./);
+  assert.match(own, /none runs with Antigravity yet/);
+  assert.equal(bars(panel(page, "p-wlgc-agent")).length, 2, "no bar without a number");
+  assert.doesNotMatch(wordsOf(panel(page, "p-wlgc-each")), /Antigravity|82%/, "never in the row of a login");
+  const listed = wordsOf(panel(await models("models-all", agentsUsed()), "p-wm2-plans"));
+  for (const words of [/Antigravity on mini1/, /82%/, /Google AI credits are off/]) assert.match(listed, words);
+  const said = plansApi(data(agentsUsed())).plans.filter((plan) => plan.name.startsWith("Antigravity"));
+  assert.deepEqual(said.map((plan) => [plan.name, plan.provider]), [["Antigravity on mini1", "google"], ["Antigravity on mini2", "google"], ["Antigravity on mini9", "google"]]);
+  assert.match(said[0].lines.join("; "), /5 hours, Gemini models only: 82%.*; Week, Gemini models only: 35%.*; When a limit is full it stops/);
+  assert.match(said[2].lines[0], /nobody is signed in/);
+});
+
+test("what a machine says of Antigravity today is that it is not known, one without it has no panel, and an agent reads nothing of it", async () => {
+  const today = wordsOf(panel(await drawLogins({ logins: agentsUsed({ states: false }) }), "p-wlgc-agent"));
+  assert.match(today, /how much is used is not known/); assert.doesNotMatch(today, /%|has room/);
+  assert.doesNotMatch(await drawLogins({ logins: plansUsed }), /Antigravity/);
+  assert.match(wordsOf(panel(await drawLogins({ role: "viewer", logins: agentsUsed() }), "p-wlgc-agent")), /82%/, "it names no login, so a viewer reads it as it is");
+  assert.doesNotMatch(await drawLogins({ role: "agent", logins: agentsUsed() }), /Antigravity|82%/);
+  assert.doesNotMatch(await models("models-all", agentsUsed(), "agent"), /Antigravity/);
+  const { status } = loginsFixture(NOW, agentsUsed());
+  assert.doesNotMatch(JSON.stringify([agentReadProjection({ subscriptionAuth: status }), subscriptionAuthForAgent(subscriptionAuthView(status, { now: NOW }))]), /antigravity|Gemini models/i);
+  // A machine whose word is damaged is none, and one that is off is gone after a week, as a login is.
+  const odd = subscriptionAuthView({ ...status, agentUse: { mini1: { antigravity: { state: "fine" }, other: { state: "signed-in" } }, "<b>": status.agentUse.mini1, mini9: { antigravity: { ...status.agentUse.mini9.antigravity, askedAt: NOW - 40 * DAY } } } }, { now: NOW });
+  assert.equal(odd.agents, undefined);
 });

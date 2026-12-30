@@ -7,7 +7,7 @@
  * time beside it, so no colour says anything alone. After its reset a limit has no bar. ChatGPT has none at all, and no percent either: its
  * line says what pi-dispatch did on it, and where a person reads the number.
  */
-import { CHATGPT_USAGE_URL, fullestLimit, planHasRoom, planShare, planUseView, planWorthALook } from "@edgehero/pi-dispatch/plan-use-view";
+import { agentUseView, AGENT_OVERAGE_WORDS, CHATGPT_USAGE_URL, fullestLimit, planHasRoom, planShare, planUseView, planWorthALook } from "@edgehero/pi-dispatch/plan-use-view";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -84,6 +84,14 @@ export function planItem({ login, name, now, link = false, more = null, hold = n
   const use = planUseOf(login, now), page = link ? planElsewhere(login, use) : null;
   return html`<li><div class="plu-h"><b>${name}</b><small>${planRead(use, now)}</small></div>${planLines(use, now, { who: name, hold })}${planSaid(login, use, now, { stops: true })}${page === null ? null : html`<div class="plu-a">${page}</div>`}${more}</li>`;
 }
+/** An agent with limits of its own (issue #1778): Antigravity on a machine, apart from every login, since Google gives it other limits than apps such as pi. */
+export const agentUseOf = (at, now) => agentUseView(at, now, { away: at.away });
+export const agentTitle = (at) => `Antigravity on ${at.host}`;
+export function agentItem(at, now) {
+  const use = agentUseOf(at, now), said = at.state === "signed-out" ? "Nobody is signed in to it there." : use.at !== null && use.limits.length === 0 || use.at === null && at.state === "signed-in" ? "It gave no number that could be read, so how much is used is not known." : null;
+  return html`<li><div class="plu-h"><b>${agentTitle(at)}</b><small>${at.askedAt === null && use.at === null ? PLAN_USE_WORDS.neverRead : at.state === "signed-out" ? html`asked ${clockHtml(at.askedAt, now)}` : planRead(use, now)}</small></div>${planLines(use, now, { who: agentTitle(at) })}${said === null ? null : html`<p class="plu-q">${said}</p>`}<p class="plu-q">${AGENT_OVERAGE_WORDS[at.overage]}</p></li>`;
+}
+export const agentHeight = (at, now) => 2 + Math.max(1, agentUseOf(at, now).limits.length);
 /** A key with a budget, in dollars and apart from every plan. */
 export function keyItem({ name, usedMicros, limitMicros, usd, readAt, old, resetsAt, now }) {
   const usedPercent = Math.min(100, (100 * usedMicros) / limitMicros), gone = Number.isSafeInteger(resetsAt) && resetsAt <= now;
