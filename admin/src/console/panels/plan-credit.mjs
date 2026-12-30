@@ -73,7 +73,9 @@ export function creditForEach(view) {
   const could = m.logins.filter((l) => CREDIT_PROVIDERS.includes(l.provider)), unsaid = could.filter((l) => l.creditUnsaid !== null);
   const notKnown = unsaid.map((l) => html`<p class="wf-sys__l">Whether ${loginName(l)} has one is not known: ${unsaidWords({ host: l.host, unsaid: l.creditUnsaid })}.</p>`);
   if (rows.length === 0) return add === null && !unsaid.some((l) => l.creditUnsaid === "away") ? null : wfCard({ title: W.title, help: W.help, sub: null, end: add, body: html`${unsaid.length === could.length ? null : html`<p class="wf-sys__l">${W.none}</p>`}${notKnown}` });
-  const says = (word) => (view.data?.snapshot?.triggers?.triggers ?? null)?.filter((row) => row?.planCredit === word).length ?? null, marked = says(true), off = says(false);
+  // A file that is not there holds no automation (issue #1741): only one that could not be read leaves this unknown.
+  const file = view.data?.snapshot?.triggers;
+  const says = (word) => (file?.missing === true ? [] : file?.triggers ?? null)?.filter((row) => row?.planCredit === word).length ?? null, marked = says(true), off = says(false);
   const who = (credit) => (credit.usedBy === "every" ? html`<b>every automation on it</b><small>with a dollar limit${off === null ? ". Whether one turned it off could not be read" : off === 0 ? null : `. ${off} turned it off`}</small>` : html`<b>marked automations</b><small>${marked === null ? "how many are marked could not be read" : `${marked === 0 ? "none is" : marked === 1 ? "1 is" : `${marked} are`} marked`}</small>`);
   const heads = ["Login", "Its plan gives", "Renews", ...(operator ? ["Key"] : []), "Who may use it"];
   const body = rows.map((login, i) => {

@@ -25,7 +25,7 @@ import { canAct, deploymentUnread, hostAskBlocked, hostSecretForm, hostSettingFo
 import { fileTrouble, fileRefused, settingsTrouble } from "./config.mjs";
 import { filesOnlyText, filesSnapshot } from "./config-ui.mjs";
 import { acts, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
-import { fold, says } from "./machine-parts.mjs";
+import { LEFT_OUT_TEXT, fold, says } from "./machine-parts.mjs";
 import { fleetChatSettingsLine } from "./residents.mjs";
 import { SETTING_UNKNOWN, settingLines } from "./setting-lines.mjs";
 
@@ -303,13 +303,17 @@ export function changeSetting(view) {
 const DAY_WORDS = Object.freeze({ mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" });
 const WEEKDAYS = "mon,tue,wed,thu,fri";
 /** When a window holds, in words. */
-export function windowWhen(w) {
+export function windowWhen(w, { agent = false } = {}) {
+  // Its days and dates are not in an agent's copy, whether it has them or not (issue #1741).
+  if (agent) return `${w?.from ?? "?"} to ${w?.to ?? "?"} ${w?.tz ?? "UTC"}; on which days is ${LEFT_OUT_TEXT}`;
   const days = list(w?.days);
   const on = days.length === 0 || days.length === 7 ? "every day" : days.join(",") === WEEKDAYS ? "weekdays" : days.join(",") === "sat,sun" ? "weekends" : days.map((d) => DAY_WORDS[d] ?? d).join(", ");
   const dates = w?.dateFrom && w?.dateTo ? (w.dateFrom === w.dateTo ? `, on ${w.dateFrom}` : `, ${w.dateFrom} to ${w.dateTo}`) : w?.dateFrom ? `, from ${w.dateFrom}` : w?.dateTo ? `, until ${w.dateTo}` : "";
   return `${w?.from ?? "?"} to ${w?.to ?? "?"} ${w?.tz ?? "UTC"}, ${on}${dates}`;
 }
 const scopeWords = (scope) => (scope === "*" ? "every project" : typeof scope === "string" && /^project:/.test(scope) ? `project ${scope.slice(8)}` : shownPath(String(scope ?? "not named")));
+/** The same for who reads it: an agent's copy leaves out a scope that is no plain id, such as the one for everything (issue #1741). */
+const scopeFor = (view, scope) => (agentOf(view) && (scope === null || scope === undefined) ? LEFT_OUT_TEXT : scopeWords(scope));
 const rowAsked = (view, name) => { const at = view.query?.[name]; return at === "add" ? { add: true } : { add: false, index: Number(at) - 1 }; };
 // From a row's own form the page goes back to the list: the same address would hold the next row then, with its Delete ready to press.
 const deleteForm = (action, index, lands = null) => ui.actForm({ action, hidden: [["index", index, "int"]], label: "Delete", kind: ["sm", "ghost"], lands });
@@ -337,7 +341,7 @@ export function pauseWindows(view) {
   const rows = list(file?.windows);
   const body = trouble !== null && rows.length === 0
     ? says("attention", ui.mark("fix"), trouble)
-    : html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? html`<p class="wf-say">No pause window is set, so work starts at any hour.</p>` : tableOf("Pause windows", ["When", "Applies to", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((w, i) => [windowWhen(w), scopeWords(w.scope), ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { window: String(i + 1) }, "p-wdfc-xchange")}">Change</a>${deleteForm("pause-window-delete", i)}</div>`] : [])]), { stack: true })}`;
+    : html`${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? html`<p class="wf-say">No pause window is set, so work starts at any hour.</p>` : tableOf("Pause windows", ["When", "Applies to", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((w, i) => [windowWhen(w, { agent: agentOf(view) }), scopeFor(view, w.scope), ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { window: String(i + 1) }, "p-wdfc-xchange")}">Change</a>${deleteForm("pause-window-delete", i)}</div>`] : [])]), { stack: true })}`;
   return wfCard({
     title: "Pause windows",
     body: html`${whoseFile(view)}${body}${note("No new job starts inside a window; what runs goes on. A window for everything also holds councils, merge reviews and model checks.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { window: "add" }, "p-wdfc-xchange")}">Add a window</a>`]) : null}`,
@@ -373,7 +377,7 @@ export function scopedLimits(view) {
   const rows = list(file?.limits);
   return wfCard({
     title: "Scoped limits",
-    body: html`${whoseFile(view)}${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? (trouble === null ? html`<p class="wf-say">No project, repository or folder has a limit of its own.</p>` : null) : tableOf("Scoped limits", ["Applies to", "Limit", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((l, i) => [scopeWords(l.scope), limitWords(l) || "nothing", ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { limit: String(i + 1) }, "p-wdfc-xchange")}">Change</a>${deleteForm("limit-delete", i)}</div>`] : [])]), { stack: true })}${note("A folder runs one job at a time, always. A project's own limits are on its Settings too.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { limit: "add" }, "p-wdfc-xchange")}">Add a limit</a>`]) : null}`,
+    body: html`${whoseFile(view)}${trouble === null ? null : says("attention", ui.mark("fix"), trouble)}${rows.length === 0 ? (trouble === null ? html`<p class="wf-say">No project, repository or folder has a limit of its own.</p>` : null) : tableOf("Scoped limits", ["Applies to", "Limit", ...(may(view) ? [{ name: "Change" }] : [])], rows.map((l, i) => [scopeFor(view, l.scope), limitWords(l) || "nothing", ...(may(view) ? [html`<div class="st-acts"><a class="btn btn--sm btn--ghost" href="${hereHref(view, { limit: String(i + 1) }, "p-wdfc-xchange")}">Change</a>${deleteForm("limit-delete", i)}</div>`] : [])]), { stack: true })}${note("A folder runs one job at a time, always. A project's own limits are on its Settings too.")}${may(view) ? acts([html`<a class="btn btn--sm" href="${hereHref(view, { limit: "add" }, "p-wdfc-xchange")}">Add a limit</a>`]) : null}`,
   });
 }
 

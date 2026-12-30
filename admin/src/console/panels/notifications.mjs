@@ -12,10 +12,10 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { canAct, clockHtml, deploymentUnread, hostSettingForm, settingHosts, timeHtml, triggerNameAt } from "./common.mjs";
+import { canAct, clockHtml, deploymentUnread, hostSettingForm, noMachineText, settingHosts, timeHtml, triggerNameAt } from "./common.mjs";
 import { GRANTS_REFUSED, GRANTS_UNREAD } from "./connections.mjs";
 import { acts, list, note } from "./fleet-parts.mjs";
-import { says } from "./machine-parts.mjs";
+import { LEFT_OUT_TEXT, says } from "./machine-parts.mjs";
 import { SCRIPT_KEYS, SETTINGS_WORDS, hookResult, ownHost, scriptOn, shownHost } from "./settings.mjs";
 
 /** The most rows of the last ones that show; the others are one press away. */
@@ -77,10 +77,10 @@ function linesOf(view, { name, scripts, runs, unread }) {
     if (bad !== null) return { bad: true, mark: ui.mark("fix"), title, href, small: html`its last script ${endedWords(bad)} at ${clockHtml(bad.at, view.now)}, so nobody may know what ${bad.kind === "failure" ? "failed" : "waits"} there${older}`, button: press("See how it ended", name, saidHref(name), ["sm"], "eye") };
     const script = fileOf(scripts[kinds[0]].path) ?? "its script";
     const last = view.role === "agent" && ranLast === null ? "what it ran is not in an agent's read" : ranLast === null ? (unread ? "what it ran could not be read" : `${script} ran for nothing in 7 days`) : html`${script} ran last at ${clockHtml(ranLast.at, view.now)}, and ended well${unread ? ". More of its runs could not be read" : ""}`;
-    const only = kinds.length === 1 && set.length === 1 && unknown.length === 0 ? `, only for ${FOR[kinds[0]]}` : kinds.length === 1 && unknown.length > 0 ? `. Whether it has one for ${FOR[unknown[0]]} is not known` : "";
+    const only = kinds.length === 1 && set.length === 1 && unknown.length === 0 ? `, only for ${FOR[kinds[0]]}` : kinds.length === 1 && unknown.length > 0 ? `. Whether it has one for ${FOR[unknown[0]]} is ${view.role === "agent" ? LEFT_OUT_TEXT : "not known"}` : "";
     return { bad: false, mark: ranLast === null || silent ? "info" : ui.wellMark(), title, href, small: html`${last}${only}${older}`, button: act ? press("Change", name, changeHref(view, name, kinds[0]), ["sm", "ghost"]) : null };
   };
-  if (set.length === 0 && unknown.length > 0) return [{ bad: false, mark: "info", title: name, href, small: `whether it has a script is not ${name === ownHost(view) ? "known" : "read"}`, button: press("Open", name, hrefOf("host", { name }), ["sm", "ghost"]) }];
+  if (set.length === 0 && unknown.length > 0) return [{ bad: false, mark: "info", title: name, href, small: `whether it has a script is ${view.role === "agent" ? LEFT_OUT_TEXT : name === ownHost(view) ? "not known" : "not read"}`, button: press("Open", name, hrefOf("host", { name }), ["sm", "ghost"]) }];
   if (set.length === 0) return [{ bad: false, none: true, mark: "bell", title: name, href, small: `has no script, so it tells nobody${older}`, button: act ? press("Choose a script", name, changeHref(view, name, "needs"), ["sm"], "terminal") : null }];
   const apart = set.length === 2 && scripts.failure.path !== null && scripts.needs.path !== null && scripts.failure.path !== scripts.needs.path;
   return apart ? set.map((kind) => line([kind], `${name}, ${FOR[kind]}`)) : [line(set, name)];
@@ -97,7 +97,7 @@ export function notifyWork(view) {
   const nobody = lines.length > 0 && lines.every((l) => l.none === true);
   const rank = (l) => (l.bad ? 0 : l.none ? 1 : 2);
   const shown = [switched, ...(nobody && lines.length > 1 ? [{ mark: "bell", title: "Nobody is told", small: "no machine has a script yet" }] : []), ...lines.sort((a, b) => rank(a) - rank(b))];
-  return wfCard({ title, body: html`${ui.lineList(shown, { say: true }) ?? note("No machine is known here yet.")}${partial ? note("Some machines' runs could not be read, so a machine may be missing here.") : null}` });
+  return wfCard({ title, body: html`${ui.lineList(shown, { say: true }) ?? note(noMachineText(view))}${partial && view.role !== "agent" ? note("Some machines' runs could not be read, so a machine may be missing here.") : null}` });
 }
 
 /** `p-wntf-how`: the way from what happens to a person. */

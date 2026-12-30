@@ -227,7 +227,8 @@ export async function readConnections({ deploymentDir, env = {}, paths = {}, sna
   const incompleteKeys = new Set([...(metadata?.unread ?? []).map((r) => r.key), ...(metadata?.hazardSkipped ?? [])]);
   // What the files hold: the snapshot's views, or with no snapshot the file views themselves (issue #1073).
   const held = snapshot ?? (files !== null && typeof files === "object" ? files : null);
-  const triggers = held?.triggers?.triggers;
+  // A file that is not there holds no automation, which is an answer (issue #1741).
+  const triggers = held?.triggers?.missing === true ? [] : held?.triggers?.triggers;
   // The triggers file was read and is refused (issue #988): "does not load", where a file nobody could read "could not be read".
   const triggersRefused = !Array.isArray(triggers) && fileCaseOfView(held?.triggers, "triggers") === "refused";
   let defaultProvider = null;

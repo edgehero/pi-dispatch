@@ -4641,9 +4641,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
     const settled = (read, fallback) => askedOr(() => Promise.resolve().then(read).catch(() => fallback), fallback);
     // A conversation asked for and not read is `{ unread: true }`, never a new one; one that is not the person's (or no
     // longer kept) is `missing`, said, so a message sent from the page is not taken for that conversation's.
-    const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), []), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), { unread: true }) : null]);
+    const [state, conversations, conversation] = await Promise.all([settled(() => chat.state(), unread), settled(() => chat.conversations(person), null), typeof q.conv === "string" ? settled(() => chat.conversation(person, q.conv), { unread: true }) : null]);
     const signedIn = name === "chat" && state?.entry && typeof chat.signedInWith === "function" ? await settled(() => chat.signedInWith(state.entry), null) : null;
-    data.fleetChat = { state, ...(signedIn === null ? {} : { signedIn }), conversations: Array.isArray(conversations) ? conversations : [], conversation, ...(typeof q.conv === "string" && conversation === null ? { missing: q.conv } : {}) };
+    data.fleetChat = { state, ...(signedIn === null ? {} : { signedIn }), conversations: Array.isArray(conversations) ? conversations : [], ...(Array.isArray(conversations) ? {} : { conversationsUnread: true }), conversation, ...(typeof q.conv === "string" && conversation === null ? { missing: q.conv } : {}) };
     // Where none is declared, the page holds the form that switches it on, which offers the models this machine is signed in to.
     if (name === "chat" && state?.state === "none" && typeof deps.setup === "function") {
       try { data.setup = setupFacts(await drawn(() => deps.setup({ role: who.role, snapshot: data.snapshot, within })), { role: who.role }); } catch { /* the form then says to add a key first */ }

@@ -9,8 +9,9 @@
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { hrefOf } from "../addresses.mjs";
-import { canAct, clockHtml, dayText, deploymentUnread, exactTimeHtml, hostAskBlocked, hostAskOf, hostOperation, hostSettingForm, plural, settingHosts, timeHtml } from "./common.mjs";
+import { canAct, clockHtml, dayText, deploymentUnread, exactTimeHtml, hostAskBlocked, hostAskOf, hostOperation, hostSettingForm, noMachineText, plural, settingHosts, timeHtml } from "./common.mjs";
 import { wfCard } from "./automation-page.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { BACKUP_ENDING_WORDS, lastRunHtml, sizeText } from "../backup-words.mjs";
 
 const DAY = 86_400_000;
@@ -36,6 +37,10 @@ const hostsOf = (view) => {
   const own = ownHost(view);
   return [...new Set([...settingHosts(view), ...Object.keys(published(view) ?? {})])].sort((a, b) => (a === own ? -1 : b === own ? 1 : a.localeCompare(b)));
 };
+/** Whether the machines were not read, so that one may be missing here (issue #1741). */
+const mayMiss = (view) => noMachineText(view, null) !== null;
+/** An agent's copy says how the last one ended, and not whether it was a backup or a restore, what it held or which release made it. */
+const opHeld = (last) => last !== null && last !== undefined && last.op === undefined;
 const going = (rec) => rec?.last && (rec.last.state === "starting" || rec.last.state === "running");
 /** The last backup that did not end well, where no whole copy was made since; null otherwise. */
 function failedOf(rec) {
@@ -78,7 +83,7 @@ function hostLine(view, host, rec) {
   const link = (label, icon, href) => (reach(view) ? ui.btn({ kind: ["sm"], label, icon, href }) : null);
   const make = (label, icon) => link(label, icon, `${hrefOf("settings-backup", { now: host })}#p-wbkc-now`);
   if (rec === undefined) return { words: "its worker says nothing of its copies" };
-  if (going(rec)) return { words: html`${rec.last.op === "restore" ? "going back" : "backing up"} since ${clockHtml(rec.last.at, now)}` };
+  if (going(rec)) return { words: html`${opHeld(rec.last) ? "a backup or a restore runs" : rec.last.op === "restore" ? "going back" : "backing up"} since ${clockHtml(rec.last.at, now)}` };
   const ask = hostAskOf(view, host, "backup") ?? hostAskOf(view, host, "restore");
   if (ask && !(Number.isFinite(rec.last?.at) && rec.last.at >= ask.at - 60_000)) return { words: html`asked ${timeHtml(ask.at, now)}; it says how it ended once it is back` };
   if (rec.dirUnsafe) return { words: "another account can change its folder, so its copies are left out", bad: true, button: link("What to do", "chev-r", `${hrefOf("settings-backup", { folder: host })}#p-wbkc-folder`) };
@@ -94,7 +99,7 @@ function hostLine(view, host, rec) {
 export function backupDays(view) {
   const hosts = hostsOf(view);
   if (published(view) === null) return wfCard({ title: BACKUP_WORDS.can, body: html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>${BACKUP_WORDS.unread}</span></p>` });
-  if (hosts.length === 0) return wfCard({ title: BACKUP_WORDS.can, body: html`<p class="wf-sys__l">${BACKUP_WORDS.noHost}</p>` });
+  if (hosts.length === 0) return wfCard({ title: BACKUP_WORDS.can, body: html`<p class="wf-sys__l">${noMachineText(view, BACKUP_WORDS.noHost)}</p>` });
   const today = Math.floor(nowOf(view) / DAY);
   const days = Array.from({ length: BACKUP_DAYS }, (_, i) => (today - BACKUP_DAYS + 1 + i) * DAY);
   return wfCard({
@@ -113,7 +118,7 @@ export function backupCopies(view) {
   if (published(view) === null) return html``;
   const copies = copiesOf(view);
   const recs = hostsOf(view).map((host) => published(view)[host]), unsafe = recs.reduce((n, rec) => n + (rec?.unsafe ?? 0), 0);
-  if (copies.length === 0) return wfCard({ title: "Go back to one", body: html`<p class="wf-sys__l">${recs.every(allKnown) ? BACKUP_WORDS.none : BACKUP_WORDS.noneKnown}</p>` });
+  if (copies.length === 0) return wfCard({ title: "Go back to one", body: html`<p class="wf-sys__l">${recs.every(allKnown) && !mayMiss(view) ? BACKUP_WORDS.none : BACKUP_WORDS.noneKnown}</p>` });
   const now = nowOf(view);
   const all = hostsOf(view).reduce((n, host) => n + (published(view)[host]?.backups.length ?? 0) + (published(view)[host]?.more ?? 0), 0);
   const row = ({ host, b }) => ({
@@ -141,7 +146,7 @@ export function backupRest(view) {
   const dir = view.data?.updates?.backupDir ?? { unread: true };
   const lasts = hostsOf(view).map((host) => published(view)?.[host]?.last).filter((l) => l && !going({ last: l })).sort((a, b) => (b.endedAt ?? b.at) - (a.endedAt ?? a.at));
   const last = lasts[0] ?? null;
-  const took = last === null ? (hostsOf(view).some((host) => published(view)?.[host] === undefined) ? "not known of every machine" : "none asked from here yet") : [last.state === "completed" ? null : "it did not end well", Number.isSafeInteger(last.stoppedSec) ? plural(last.stoppedSec, "second") : null, Number.isSafeInteger(last.entries) ? plural(last.entries, "file") : null].filter((w) => w !== null).join(", ") || (last.op === "restore" ? "a way back" : "a copy");
+  const took = last === null ? (mayMiss(view) || hostsOf(view).some((host) => published(view)?.[host] === undefined) ? "not known of every machine" : "none asked from here yet") : [last.state === "completed" ? null : "it did not end well", Number.isSafeInteger(last.stoppedSec) ? plural(last.stoppedSec, "second") : null, Number.isSafeInteger(last.entries) ? plural(last.entries, "file") : null].filter((w) => w !== null).join(", ") || (opHeld(last) ? `what it was is ${LEFT_OUT_TEXT}` : last.op === "restore" ? "a way back" : "a copy");
   const copies = copiesOf(view).length;
   return wfCard({ title: ui.REST_TITLE, body: html`${ui.ways([
     own === null || !operator(view) ? null : { icon: "folder", title: `Folder on ${own}`, small: dir.unread ? "not known" : dir.value ?? "not set", href: "#p-wbkc-folder" },
@@ -202,13 +207,15 @@ export function backupFolder(view) {
   return wfCard({ title: "Its folder", sub: dir.unread ? "not known: the .env could not be read" : dir.value ?? "not set", body: html`<p class="wf-sys__l">A folder on ${own} that only its own account can change. Another machine names its own.</p>${hostSettingForm(view, { id: "up-backup-dir", key: "PI_BACKUP_DIR", host: own, label: "New folder for backups", restart: false, cls: "nd-one" })}` });
 }
 
+/** The last one as an agent's copy has it. */
+const heldRunHtml = (last, now) => html`What was asked last ${going({ last }) ? "still runs" : last.state === "completed" ? "ended well" : "did not end well"}, ${timeHtml(last.endedAt ?? last.at, now)}. Whether it was a backup or a restore is ${LEFT_OUT_TEXT}.`;
 /** `p-wbkc-last`: how the last one ended on each machine, whole. */
 export function backupLast(view) {
   if (published(view) === null) return html``;
   const now = nowOf(view);
   const rows = hostsOf(view).map((host) => ({ host, last: published(view)[host]?.last ?? null })).filter((r) => r.last !== null);
   const silent = hostsOf(view).filter((host) => published(view)[host] === undefined);
-  return wfCard({ title: "How the last one went", body: rows.length === 0 ? html`<p class="wf-sys__l">${silent.length === 0 ? "None was asked from the console yet." : `Not known: ${silent.join(", ")} says nothing of it.`}</p>` : html`<ul class="wf-list">${rows.map((r) => html`<li><b>${r.host}</b>. ${lastRunHtml(r.last, now)}</li>`)}</ul>` });
+  return wfCard({ title: "How the last one went", body: rows.length === 0 ? html`<p class="wf-sys__l">${silent.length > 0 ? `Not known: ${silent.join(", ")} says nothing of it.` : mayMiss(view) ? noMachineText(view) : "None was asked from the console yet."}</p>` : html`<ul class="wf-list">${rows.map((r) => html`<li><b>${r.host}</b>. ${opHeld(r.last) ? heldRunHtml(r.last, now) : lastRunHtml(r.last, now)}</li>`)}</ul>` });
 }
 
 /** `p-wbkc-xall`: every copy as a table, by machine, with what each holds. */
@@ -219,7 +226,7 @@ export function backupTable(view) {
   const rows = hostsOf(view).filter((host) => (published(view)[host]?.backups ?? []).length > 0).flatMap((host) => {
     const rec = published(view)[host];
     const left = rec.unsafe > 0 ? `, ${rec.unsafe} left out: another account can change ${rec.unsafe === 1 ? "it" : "them"}` : "";
-    return [{ group: `${host}${rec.more > 0 ? `, the newest ${rec.backups.length} of ${rec.backups.length + rec.more}` : ""}${left}` }, ...rec.backups.map((b) => ({ cells: [html`<b class="code">${b.id}</b>`, timeHtml(b.at, now), { html: html`<div class="up-line">${`${holds(b, host)}, ${plural(b.entries, "file")}`}, by ${b.release ? `pi-dispatch ${b.release}` : "a release not known"}</div>`, wide: true }, reach(view) ? { html: b.newer ? html`<span class="muted">Upgrade ${host} first</span>` : html`<a class="link" href="${copyHref(host, b)}">Restore<span class="sr"> ${b.id} on ${host}</span></a>`, wide: true } : ""] }))];
+    return [{ group: `${host}${rec.more > 0 ? `, the newest ${rec.backups.length} of ${rec.backups.length + rec.more}` : ""}${left}` }, ...rec.backups.map((b) => ({ cells: [html`<b class="code">${b.id}</b>`, timeHtml(b.at, now), { html: html`<div class="up-line">${holds(b, host)}${view.role === "agent" ? `; its number of files and its release are ${LEFT_OUT_TEXT}` : `, ${plural(b.entries, "file")}, by ${b.release ? `pi-dispatch ${b.release}` : "a release not known"}`}</div>`, wide: true }, reach(view) ? { html: b.newer ? html`<span class="muted">Upgrade ${host} first</span>` : html`<a class="link" href="${copyHref(host, b)}">Restore<span class="sr"> ${b.id} on ${host}</span></a>`, wide: true } : ""] }))];
   });
   return wfCard({ title: "All copies", body: ui.tbl({ label: "Every copy on each machine", heads: ["Copy", "Made", "Holds", { label: "" }], rows, stack: true }) });
 }

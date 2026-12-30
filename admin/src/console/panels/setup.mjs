@@ -14,6 +14,7 @@ import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { field } from "./config-ui.mjs";
 import { ageText, canAct, hostOperation, hostSealBlocked, settingHosts, timeHtml } from "./common.mjs";
+import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
 import { exactTimeHtml } from "../when.mjs";
 import { acts, note, tableOf } from "./fleet-parts.mjs";
 import { props, wfCard } from "./automation-page.mjs";
@@ -245,12 +246,12 @@ function services(view) {
   const rows = [
     serviceRow(view, state, "worker", "Worker", hostRow ? "running" : null),
     serviceRow(view, state, "receiver", "Receiver", beats(intake?.receivers)?.replace(/^not known.*/, "") || null),
-    ["Egress proxy", html`${egress.unread ? "not known" : egress.state === "ready" ? "running" : egress.state === "not-yet" ? "not running" : "not known until doctor runs"}. <a class="link" href="${hrefOf("network")}">${state.facts.allowlistCount === null ? "How many hosts it lets jobs reach is not known" : `Jobs reach ${state.facts.allowlistCount} hosts`}</a>`, egress.state === "ready" ? "" : doing(view, state, "setup-egress-start", "Start", { icon: "play" }) ?? ""],
+    ["Egress proxy", html`${egress.held ? LEFT_OUT_TEXT : egress.unread ? "not known" : egress.state === "ready" ? "running" : egress.state === "not-yet" ? "not running" : "not known until doctor runs"}. <a class="link" href="${hrefOf("network")}">${state.facts.allowlistCount === null ? "How many hosts it lets jobs reach is not known" : `Jobs reach ${state.facts.allowlistCount} hosts`}</a>`, egress.state === "ready" ? "" : doing(view, state, "setup-egress-start", "Start", { icon: "play" }) ?? ""],
     ["Valkey, the queue", queue.state === "ready" ? "answers" : "does not answer", ""],
     ["This console", own === null ? "running" : `running${own.version === null ? "" : ` ${own.version}`}, ${own.managed ? "as a service" : "in a terminal"}`, restart],
     // Issue #1311: no install or upgrade sets it up, so its state is said here and its command folds below.
     ["Model relay", html`${hostRow === null ? (host === null && view.role === "agent" ? "not in an agent's read" : "not known until the worker runs") : relayStateText(hostRow.modelRelay, hostRow)}. <a class="link" href="${hrefOf("settings-credentials")}">What jobs hold</a>`, ""],
-    ["Network keeper", keeper === null ? "only for rootless Podman; doctor names none here" : keeper === "ok" ? "running" : "doctor has something to say about it", ""],
+    ["Network keeper", view.role === "agent" && doctorHostsOf(view.data?.snapshot).length > 0 ? LEFT_OUT_TEXT : keeper === null ? "only for rootless Podman; doctor names none here" : keeper === "ok" ? "running" : "doctor has something to say about it", ""],
     ["GitHub poller", beats(intake?.pollers) ?? "none runs: only for GitHub without a webhook", ""],
     ["Watch collector", "says nothing of itself; its sources are under Automations, Watch", ""],
   ];

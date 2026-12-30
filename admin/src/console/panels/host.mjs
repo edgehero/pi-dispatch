@@ -30,7 +30,7 @@ import {
 import { labelsOf, machineProblems, slotTiles, waitsFor } from "./fleet.mjs";
 import { awayOf } from "../away-rows.mjs";
 import { WHAT_IT_IS, act, acts, cellActs, doctorOf, jobAct, jobTitle, list, moreLink, note, operatorOf, ref, rowSlots, runLink, tableOf, taskOf, venueHref, waitActs, waitHtml, waitIcon, whileJobEnded } from "./fleet-parts.mjs";
-import { ask, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, notSaid, pullImage, readOf, said, says, settingsHref } from "./machine-parts.mjs";
+import { LEFT_OUT_TEXT, ask, blockedNote, byHand, doctorGap, fold, line, machineOf, nameOf, noRow, notSaid, othersInPart, pullImage, readOf, said, says, settingsHref } from "./machine-parts.mjs";
 import { ptagHtml } from "./frame.mjs";
 import { probeNamesOf } from "./host-probes.mjs";
 import { HOST_NO_EXPIRY_TEXT, JOBS_UNREAD_TEXT, REGISTRY_UNREAD_TEXT, hostSkewText } from "./overview.mjs";
@@ -341,7 +341,7 @@ export function hostJobsList(view) {
   const looks = byHand(view, handOf(view, h, ["stopped", "late"]));
   return wfCard({
     title, sub: rows.length === 0 && gap === null && readWaits && floor === null ? null : parts.join(", "),
-    body: html`${rows.length > 0 ? tableOf(title, [{ name: WHAT_IT_IS }, "Task", "Attempt", "State", { words: "For", num: true }, { name: "What you can do" }], rows, { cls: "wt--close wt--at" }) : note(gap !== null || !readWaits ? "None was read." : floor !== null ? `${unlisted ? "None is known to run here." : "No job runs here."} Whether one waits for this machine is not known.` : unlisted ? "None is known to run here, and none waits for this machine." : "No job runs here, and none waits for this machine.")}${gap === null ? null : note(gap)}${h?.jobsUnreadable ? note(JOBS_UNREAD_TEXT) : null}${Number(h?.jobsMore) > 0 ? note(`${plural(Number(h.jobsMore), "more running job")} it did not list.`) : null}${waiting.length > MACHINE_LINE_MAX ? note(html`${waiting.length - MACHINE_LINE_MAX} more in line on <a class="link" href="${hrefOf("jobs")}#p-wjc-hall">Jobs</a>.`) : null}${readWaits ? null : note("Waiting jobs could not be read.")}${floor === null ? null : note(floor.text)}${pausedUnread === null ? null : note(pausedUnread.text)}${leftovers.length > 0 ? html`${unnamed > 0 ? note(`${unnamed === 1 ? "One of them did" : `${unnamed} of them did`} not publish which container it is; Remove all leftovers takes every one its container engine lists.`) : null}${acts([leftovers.length > 1 || unnamed > 0 ? ask(view, "host-leftover-remove", "Remove all leftovers", { hidden: [["all", "1"]], kind: "danger", icon: "cancel" }) : null])}${note("Its room comes back within seconds once the container is gone.")}${blockedNote(view)}${byHand(view, [...new Map(leftovers.map(orphanCommand).filter((argv) => argv !== null).map((argv) => [argv.join(" "), argv])).values()])}` : null}${looks}`,
+    body: html`${rows.length > 0 ? tableOf(title, [{ name: WHAT_IT_IS }, "Task", "Attempt", "State", { words: "For", num: true }, { name: "What you can do" }], rows, { cls: "wt--close wt--at" }) : note(gap !== null || !readWaits ? "None was read." : floor !== null ? `${unlisted ? "None is known to run here." : "No job runs here."} Whether one waits for this machine is not known.` : unlisted ? "None is known to run here, and none waits for this machine." : "No job runs here, and none waits for this machine.")}${gap === null ? null : note(gap)}${h?.jobsUnreadable ? note(JOBS_UNREAD_TEXT) : null}${Number(h?.jobsMore) > 0 ? note(`${plural(Number(h.jobsMore), "more running job")} it did not list.`) : null}${waiting.length > MACHINE_LINE_MAX ? note(html`${waiting.length - MACHINE_LINE_MAX} more in line on <a class="link" href="${hrefOf("jobs")}#p-wjc-hall">Jobs</a>.`) : null}${readWaits ? null : note("Waiting jobs could not be read.")}${floor === null ? null : note(floor.text)}${pausedUnread === null ? null : note(pausedUnread.text)}${leftovers.length > 0 ? html`${unnamed > 0 && view.role === "agent" ? note(`Which containers they are is ${LEFT_OUT_TEXT}.`) : unnamed > 0 ? note(`${unnamed === 1 ? "One of them did" : `${unnamed} of them did`} not publish which container it is; Remove all leftovers takes every one its container engine lists.`) : null}${acts([leftovers.length > 1 || unnamed > 0 ? ask(view, "host-leftover-remove", "Remove all leftovers", { hidden: [["all", "1"]], kind: "danger", icon: "cancel" }) : null])}${note("Its room comes back within seconds once the container is gone.")}${blockedNote(view)}${byHand(view, [...new Map(leftovers.map(orphanCommand).filter((argv) => argv !== null).map((argv) => [argv.join(" "), argv])).values()])}` : null}${looks}`,
   });
 }
 
@@ -363,7 +363,8 @@ function liveCheck(doctor) {
   if (doctor === null || doctor.unreadable) return null;
   const rows = list(doctor.checks).filter((c) => String(c.id).startsWith("live."));
   if (rows.length === 0) return null;
-  return { at: doctor.at, failed: rows.some((c) => c.level === "fail") };
+  // An agent's copy names a check and not how it ended.
+  return { at: doctor.at, failed: rows.some((c) => c.level === "fail"), unsaid: rows.some((c) => c.level === undefined || c.level === null) };
 }
 export function hostVenues(view) {
   const h = machineOf(view);
@@ -373,17 +374,18 @@ export function hostVenues(view) {
   if (!h.backends || !Array.isArray(h.backends.blessed)) return wfCard({ title, end, body: note(`Not known: ${h.name}'s worker does not publish its venues.`) });
   const seen = venuesView([h]);
   const live = liveCheck(doctorOf(view.data?.snapshot, h.name));
+  const gap = doctorGap(view, h.name);
   const only = h.backends.blessed.length === 1;
   const asks = (venue) => {
     const rows = venue.properties.flatMap((p) => p.flooredOn.map((f) => ({ property: p.property, ...f })));
-    if (rows.length === 0) return h.backends.blessed.includes(venue.name) ? "nothing" : "";
+    if (rows.length === 0) return !h.backends.blessed.includes(venue.name) ? "" : view.role === "agent" ? LEFT_OUT_TEXT : "nothing";
     return html`${rows.map((f, i) => html`${i > 0 ? ", " : null}<span class="code">${f.property}=${f.want}</span> ${f.meets ? "meets it" : "falls below it"}`)}`;
   };
   const rows = seen.venues.map((venue) => [
     html`<a class="link" href="${venueHref(venue.name)}">${venue.name}</a>`,
     h.backends.blessed.includes(venue.name) ? (h.backends.default === venue.name ? "allowed, the default" : "allowed") : "not allowed",
     asks(venue),
-    !h.backends.blessed.includes(venue.name) ? "" : live === null ? "not checked" : only ? html`${timeHtml(live.at, view.now)}, ${live.failed ? "failed" : "passed"}` : html`${timeHtml(live.at, view.now)}: which one is not said`,
+    !h.backends.blessed.includes(venue.name) ? "" : live === null ? (gap === null ? "not checked" : `not known: ${gap}`) : only ? html`${timeHtml(live.at, view.now)}, ${live.failed ? "failed" : live.unsaid ? `how it ended is ${LEFT_OUT_TEXT}` : "passed"}` : html`${timeHtml(live.at, view.now)}: which one is not said`,
   ]);
   for (const other of seen.others) rows.push([html`<span class="code">${other.name}</span>`, "allowed", "this console does not know it", ""]);
   const os = seen.venues.filter((v) => v.openshell !== null && v.blessedOn.length > 0).map((v) => ({ name: v.name, ...v.openshell[0] }));
@@ -408,7 +410,7 @@ export function hostKept(view) {
   const sub = hours === 0 ? (count > 0 ? `${count}, and no new one is kept here` : "none are kept here") : hours === null || hours === undefined ? "for how long is not published" : `${count === null ? "" : `${count}, `}for ${plural(Number(hours), "hour")} each`;
   if (!Array.isArray(h.sandboxes)) return wfCard({ title, sub, end, body: html`${note("Not known: its worker did not publish a list of kept sandboxes.")}${unread}` });
   const more = Number(h.sandboxesMore) > 0 ? note(`${plural(Number(h.sandboxesMore), "more kept sandbox", "more kept sandboxes")}, not listed here.`) : null;
-  if (h.sandboxes.length === 0) return wfCard({ title, sub, end, body: html`${note(hours === 0 ? "This machine keeps no sandbox of a run that ended." : "None is kept now.")}${more}${unread}` });
+  if (h.sandboxes.length === 0) return wfCard({ title, sub, end, body: html`${note(hours === 0 ? "This machine keeps no sandbox of a run that ended." : rowLastSeen(view.data?.snapshot, h) ? "None was kept when its row was last read." : "None is kept now.")}${more}${unread}` });
   const runs = list(view.data?.hostHistory?.records);
   let anyShell = false;
   const pins = [];
@@ -443,9 +445,11 @@ const shortDigest = (digest) => (digest.startsWith("sha256:") ? digest.slice(0, 
 function beside(view, h, key) {
   const peers = list(view.data?.snapshot?.hostBudgets).filter((p) => p && p.name !== h.name);
   if (!h[key]) return null;
-  if (peers.length === 0) return "the only machine";
+  const part = othersInPart(view, h);
+  if (peers.length === 0) return part ? "the others were not read" : "the only machine";
   if (peers.some((p) => !p[key])) return "whether the others have the same is not known: not every one publishes it";
   const apart = peers.filter((p) => p[key] !== h[key]).map((p) => p.name);
+  if (apart.length === 0 && part) return "the same where it was read";
   return apart.length === 0 ? (peers.length === 1 ? `the same as ${peers[0].name}'s` : "as the others") : `not the same as ${listed(apart.slice(0, 3))}${apart.length > 3 ? ` and ${apart.length - 3} more` : ""}`;
 }
 const PRINTS = Object.freeze([["Triggers file", "fpCron"], ["Dollar caps", "fpUsd"], ["Projects", "fpProjects"], ["Envelope", "fpEnvelope"]]);
@@ -489,13 +493,15 @@ export function hostLabels(view) {
 // ---- doctor ------------------------------------------------------------------------------------------------------------------
 
 /** One chip a section of doctor: how it ended there, or that it looked at nothing. */
-function sections(checks, whole) {
+function sections(checks, whole, bad) {
   return html`<div class="hd-secs">${DOCTOR_SECTIONS.map((section) => {
     const found = checks.filter((c) => String(c.id).startsWith(`${section}.`));
     const fails = found.filter((c) => c.level === "fail").length;
     const warns = found.filter((c) => c.level === "warn").length;
-    const state = fails > 0 ? "failing" : warns > 0 ? "warning" : found.length > 0 ? "passing" : whole ? "nothing to check here" : "nothing published";
-    return html`<span class="hd-sec${fails > 0 ? " tone-failed" : warns > 0 ? " tone-attention" : found.length > 0 ? "" : " hd-sec--off"}">${ui.icon(fails > 0 ? "failed" : warns > 0 ? "attention" : found.length > 0 ? "done" : "minus", { size: "sm" })}${section}<span class="sr">: ${state}</span></span>`;
+    // Its copy leaves out how a check ended: only where doctor counted nothing wrong did each of them pass.
+    const unsaid = bad && found.some((c) => c.level === undefined || c.level === null);
+    const state = fails > 0 ? "failing" : warns > 0 ? "warning" : unsaid ? `how it ended is ${LEFT_OUT_TEXT}` : found.length > 0 ? "passing" : whole ? "nothing to check here" : "nothing published";
+    return html`<span class="hd-sec${fails > 0 ? " tone-failed" : warns > 0 ? " tone-attention" : found.length > 0 && !unsaid ? "" : " hd-sec--off"}">${ui.icon(fails > 0 ? "failed" : warns > 0 ? "attention" : found.length > 0 && !unsaid ? "done" : "minus", { size: "sm" })}${section}<span class="sr">: ${state}</span></span>`;
   })}</div>`;
 }
 export function hostDoctor(view) {
@@ -516,7 +522,7 @@ export function hostDoctor(view) {
   const rows = problems.map((c) => said(c.level === "fail" ? ui.mark("fix") : null, c.label, [c.fix ?? null, html`<span class="code">${c.id}</span>`]));
   return wfCard({
     title, sub: html`${doctorCountsText(d)}, ${timeHtml(d.at, view.now)}`,
-    body: html`${doctorStale(d) ? says("attention", ui.mark("fix"), html`<b>This result is old.</b> It is older than two of its runs (every ${d.every}h), so it may no longer describe the machine.`) : null}${!operator ? (problems.length > 0 ? note("What it found is an operator's to read.") : null) : rows.length > 0 ? html`<ul class="wf-next">${rows}</ul>` : hidden > 0 ? null : note("Every check passed.")}${hidden > 0 ? note(`${plural(hidden, "more check")} not published; Run doctor on the machine itself names them all.`) : null}${run}${fold("What it looked at", `${DOCTOR_SECTIONS.length} parts`, html`${sections(checks, hidden === 0)}${note(`${DOCTOR_SECTIONS.length} parts. A part with a line ${hidden === 0 ? "has nothing to check here" : "has nothing to check here, or its checks were not published"}.${d.openshell ? " The openshell venue was judged." : ""}`)}${note(html`It was ${doctorByText(d)}${d.version ? `, pi-dispatch ${d.version}` : null}.${d.workerRun && !d.by?.worker ? ` It took the place of its worker's own run${operator && d.workerRun.uid !== undefined ? ` (uid ${d.workerRun.uid})` : ""}, so it shows what another account sees there.` : null}`)}`)}`,
+    body: html`${doctorStale(d) ? says("attention", ui.mark("fix"), html`<b>This result is old.</b> It is older than two of its runs (every ${d.every}h), so it may no longer describe the machine.`) : null}${!operator ? (problems.length > 0 ? note("What it found is an operator's to read.") : null) : rows.length > 0 ? html`<ul class="wf-next">${rows}</ul>` : hidden > 0 ? null : note("Every check passed.")}${hidden > 0 ? note(`${plural(hidden, "more check")} not published; Run doctor on the machine itself names them all.`) : null}${run}${fold("What it looked at", `${DOCTOR_SECTIONS.length} parts`, html`${sections(checks, hidden === 0, Number(d.counts?.fail ?? 1) + Number(d.counts?.warn ?? 1) > 0)}${note(`${DOCTOR_SECTIONS.length} parts. A part with a line ${hidden === 0 ? "has nothing to check here" : "has nothing to check here, or its checks were not published"}.${d.openshell ? " The openshell venue was judged." : ""}`)}${note(html`It was ${doctorByText(d)}${d.version ? `, pi-dispatch ${d.version}` : null}.${d.workerRun && !d.by?.worker ? ` It took the place of its worker's own run${operator && d.workerRun.uid !== undefined ? ` (uid ${d.workerRun.uid})` : ""}, so it shows what another account sees there.` : null}`)}`)}`,
   });
 }
 
@@ -552,12 +558,12 @@ function servedShort(h) {
   if (!rows.every((c) => ["idle", "busy"].includes(c.verdict))) return [...new Set(rows.filter((c) => !["idle", "busy"].includes(c.verdict)).map((c) => (VERDICTS[c.verdict] ?? VERDICTS.unknown)[1].toLowerCase()))].join(", ");
   return rows.length === 2 ? "both lines are served" : `${plural(rows.length, "line is", "lines are")} served`;
 }
-function keptShort(h) {
+function keptShort(view, h) {
   const hours = h.sandboxRetentionHours;
   if (!Array.isArray(h.sandboxes)) return "not known";
   const count = h.sandboxes.length + (Number(h.sandboxesMore) || 0);
   if (hours === 0) return count > 0 ? `${count}, and no new one is kept` : "none are kept here";
-  return `${count === 0 ? "none now" : count}${hours === null || hours === undefined ? "" : `, for ${plural(Number(hours), "hour")} each`}`;
+  return `${count === 0 ? (rowLastSeen(view.data?.snapshot, h) ? "none when its row was last read" : "none now") : count}${hours === null || hours === undefined ? "" : `, for ${plural(Number(hours), "hour")} each`}`;
 }
 /** The first of some names, and how many more there are. */
 const few = (names, none) => (names.length === 0 ? none : `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`);
@@ -578,9 +584,9 @@ export function hostRest(view) {
   const left = h.capsSeen === false || view.role === "agent";
   return wfCard({ title: ui.REST_TITLE, body: ui.ways([
     doctor,
-    { icon: "box", title: "Where jobs run here", small: blessed.length === 0 ? "not published" : `${few(blessed)}${live === null ? "" : live.failed ? ", its check failed" : ", checked"}`, href: "#p-whc-venues" },
+    { icon: "box", title: "Where jobs run here", small: blessed.length === 0 ? "not published" : `${few(blessed)}${live === null ? "" : live.failed ? ", its check failed" : live.unsaid ? "" : ", checked"}`, href: "#p-whc-venues" },
     { icon: "queue", title: "Who takes its jobs", small: servedShort(h), href: "#p-whc-takers" },
-    { icon: "terminal", title: "Kept sandboxes", small: keptShort(h), href: "#p-whc-kept" },
+    { icon: "terminal", title: "Kept sandboxes", small: keptShort(view, h), href: "#p-whc-kept" },
     { icon: "tag", title: "Labels and versions", small: few(labelsOf(h), left ? notSaid(view) : "no label"), href: "#p-whc-labels" },
     offer === null ? null : { icon: "rerun", title: `Upgrade to ${offer.to}`, small: `it runs ${h.version}`, href: "#p-whc-labels" },
     { icon: "beat", title: "Health probes", small: probes === null ? (view.role === "agent" ? notSaid(view) : "not known") : few(probes, "none"), href: "#p-whc-probes" },

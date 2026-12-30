@@ -159,7 +159,8 @@ export function upgradeWhat(view) {
     kind: "primary", icon: "eye",
     fields: html`${ui.field({ label: "Release", id: "wup-version", hint: `One exact version. This console runs ${to}.`, control: ui.input({ id: "wup-version", name: "version", value: to, maxlength: 64, needed: true, autocomplete: "off", spellcheck: false }) })}<h3 class="wf-h3">Machines</h3><ul class="wf-checks">${rows.map(box)}</ul>`,
   });
-  const none = leave.length === rows.length ? says(null, ui.mark(leave.some((l) => l.why === "no-version") ? undefined : "ready"), html`<b>No machine runs an older release than ${to}.</b>`) : null;
+  const asRead = hostsAsLastRead(view.data?.snapshot);
+  const none = leave.length === rows.length ? says(null, ui.mark(asRead || leave.some((l) => l.why === "no-version") ? undefined : "ready"), html`<b>No machine ${asRead ? "ran" : "runs"} an older release than ${to}${asRead ? ", as their rows were last read" : ""}.</b>`) : null;
   return wfCard({ title, body: html`${none}${blocked === null ? null : note(blocked)}${form}${note("Back up first. A machine can go back only until something was written that its old release cannot read.")}${acts([notes])}` });
 }
 
@@ -254,7 +255,7 @@ export function upgradeStands(view) {
     // What the form ticks: a machine whose worker takes no request, or this console's own where nothing runs it, goes by itself.
     const can = behind === null ? 0 : behind.take.filter((t) => hostAskBlocked(view, t.name) === null && !(t.own && got.managed !== true)).length;
     const start = known && rows.length === 0 ? null : opens("p-wupc-start", older === 0 ? "Another release" : view.readOnly ? "The machines" : "Choose the machines", older === 0 || view.readOnly ? "btn btn--sm" : "btn btn--sm btn--primary");
-    const next = known && rows.length === 0 ? "No machine reports, so there is nothing to upgrade." : older === null ? "Which machines run an older release is not known." : older === 0 ? (behind.leave.some((l) => l.why === "no-version") ? `No machine says that it runs an older release than ${to}.` : `Every machine runs ${to} or newer.`) : can === older && !view.readOnly ? `${plural(older, "machine")} can go to ${to}.` : `${plural(older, "machine")} ${older === 1 ? "runs" : "run"} an older release than ${to}, and ${can === 0 || view.readOnly ? "none can" : `${can} can`} go from here${view.readOnly ? ": this console is read-only" : ""}.`;
+    const next = known && rows.length === 0 ? "No machine reports, so there is nothing to upgrade." : older === null ? "Which machines run an older release is not known." : older === 0 ? (behind.leave.some((l) => l.why === "no-version") ? `No machine says that it runs an older release than ${to}.` : hostsAsLastRead(s) ? `Every machine ran ${to} or newer when their rows were last read.` : `Every machine runs ${to} or newer.`) : can === older && !view.readOnly ? `${plural(older, "machine")} can go to ${to}.` : `${plural(older, "machine")} ${older === 1 ? "runs" : "run"} an older release than ${to}, and ${can === 0 || view.readOnly ? "none can" : `${can} can`} go from here${view.readOnly ? ": this console is read-only" : ""}.`;
     if (r === null) return wfCard({ title: "No upgrade is open", body: html`${say(next, older === 0 ? null : heldBy(changingOf(view)))}${acts([start])}` });
     const back = r.machines.filter((m) => m.back && m.state === "done");
     const when = timeHtml(r.endedAt ?? r.resumedAt ?? r.at, view.now);

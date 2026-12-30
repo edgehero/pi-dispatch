@@ -31,7 +31,7 @@ import { labelsOf, machineProblems } from "./fleet.mjs";
 import { act, acts, doctorOf, list, note, tableOf, operatorOf } from "./fleet-parts.mjs";
 import { concurrencyAboveBudget, restartAsked } from "./host.mjs";
 import { budgetNowText } from "./host-room.mjs";
-import { ask, askBlocked, blockedNote, byHand, fold, line, machineOf, nameOf, noRow, pullRelease, readOf, said, says } from "./machine-parts.mjs";
+import { ask, askBlocked, blockedNote, byHand, doctorGap, fold, line, machineOf, nameOf, noRow, pullRelease, readOf, said, says } from "./machine-parts.mjs";
 import { relayModeText, relayStateText } from "./credentials.mjs";
 import { residentsOf } from "./residents.mjs";
 import { settingLines } from "./setting-lines.mjs";
@@ -302,6 +302,9 @@ export function settingsRequests(view) {
   });
 }
 
+/** Why a machine's row does not say every leftover of it, or null (issue #1753). */
+const leftoversGap = (view, h) => (rowLastSeen(view.data?.snapshot, h) ? "its row was not read" : Number(h.jobsMore ?? 0) !== 0 ? "its row does not list every job" : null);
+
 // ---- services ----------------------------------------------------------------------------------------------------------------
 
 export function settingsServices(view) {
@@ -310,7 +313,9 @@ export function settingsServices(view) {
   const read = readOf(view);
   const doctor = doctorOf(view.data?.snapshot, h.name);
   const older = restartNeededOf(h);
+  const last = rowLastSeen(view.data?.snapshot, h), late = machineProblems(view, h).some((p) => p.kind === "late");
   const leftovers = Array.isArray(h.jobs) && !h.jobsUnreadable ? h.jobs.filter((j) => j.o).length : null;
+  const lacks = leftoversGap(view, h);
   const took = read.receiver;
   const live = h.consumerHealth?.state;
   const restart = ask(view, "host-restart", "Restart", { hidden: [["mode", "drained"], ["deadlineMin", String(RESTART_DEADLINE_DEFAULT_MIN)]], icon: "rerun", kind: older.length > 0 ? "primary" : null });
@@ -318,10 +323,10 @@ export function settingsServices(view) {
     ? ["Metrics file", "a file for your own monitoring", html`<span class="formrow">${ask(view, "host-metrics-timer", "Turn it on", { hidden: [["on", "1"]], kind: "ghost", icon: "clock", fields: html`<select class="wf-box wf-box--sm" name="everyMin" aria-label="Write it every">${MACHINE_LIMITS.everyMin.map((n) => html`<option value="${String(n)}"${n === 5 ? html` selected` : null}>${n === 60 ? "every hour" : `every ${plural(n, "minute")}`}</option>`)}</select>` })}${ask(view, "host-metrics-timer", "Turn it off", { hidden: [["on", "0"]], kind: "ghost", icon: "cancel" })}</span>`]
     : ["Metrics file", "not known: this console found no metrics command in its own install", ""];
   const rows = [
-    ["Worker", `${h.notRead === true ? "its row was not read" : live === "unknown" ? "running, whether it takes jobs is not known" : "running"}${h.version ? ` ${h.version}` : ""}`, restart ?? ""],
+    ["Worker", last || late || live === "unknown" ? `${h.version ? `${h.version}, ` : ""}${last ? "its row was not read" : late ? "its last heartbeat is late, so whether it runs is not known" : "running, whether it takes jobs is not known"}` : `running${h.version ? ` ${h.version}` : ""}`, restart ?? ""],
     ["Receiver", took === undefined || took?.unread ? "could not be read" : took === null ? "none reports from here" : `running ${took.version}`, took && !took.unread ? ask(view, "receiver-restart", "Restart", { kind: "ghost", icon: "rerun" }) ?? "" : ""],
     ["Doctor", doctor === null ? "not known, or never run" : doctor.unreadable ? "its result cannot be read" : timeHtml(doctor.at, view.now), ask(view, "host-doctor", "Run doctor", { kind: "ghost", icon: "doctor" }) ?? ""],
-    ["Leftover containers", leftovers === null ? "not known" : leftovers === 0 ? "none" : `${leftovers}, from ${leftovers === 1 ? "a job" : "jobs"} that ended`, leftovers !== null && leftovers > 0 ? ask(view, "host-leftover-remove", leftovers === 1 ? "Remove" : "Remove all", { hidden: [["all", "1"]], kind: "ghost", icon: "cancel" }) ?? "" : ""],
+    ["Leftover containers", leftovers === null ? "not known" : leftovers === 0 ? (lacks === null ? "none" : `not known: ${lacks}`) : `${lacks === null ? "" : "at least "}${leftovers}, from ${leftovers === 1 ? "a job" : "jobs"} that ended`, leftovers !== null && leftovers > 0 ? ask(view, "host-leftover-remove", leftovers === 1 ? "Remove" : "Remove all", { hidden: [["all", "1"]], kind: "ghost", icon: "cancel" }) ?? "" : ""],
     metrics,
   ];
   const log = read.log;
@@ -344,10 +349,10 @@ export function settingsProxy(view) {
   const doctor = doctorOf(view.data?.snapshot, h.name);
   const checks = doctor === null || doctor.unreadable ? null : list(doctor.checks).filter((c) => /^egress\.proxy(?:-\d+)?$/.test(String(c.id)));
   const down = checks?.some((c) => c.level === "fail") === true;
-  const egress = plainOf(view, h, "PI_EGRESS");
+  const egress = plainOf(view, h, "PI_EGRESS"), gap = doctorGap(view, h.name);
   // The fence as a list held for it says it: a machine with no policy publishes no word at all (`egressLists`, `[]`).
   const on = egress.now === null ? null : egress.now === "1";
-  const state = checks === null ? "not known: doctor has not said" : down ? line("does not answer, says doctor ", timeHtml(doctor.at, view.now)) : checks.length === 0 ? (on === false ? "not used: jobs do not go through it" : "doctor had nothing to check of it") : line("answers, says doctor ", timeHtml(doctor.at, view.now));
+  const state = checks === null ? "not known: doctor has not said" : down ? line("does not answer, says doctor ", timeHtml(doctor.at, view.now)) : checks.length === 0 ? (on === false ? "not used: jobs do not go through it" : gap !== null ? `not known: ${gap}` : "doctor had nothing to check of it") : line("answers, says doctor ", timeHtml(doctor.at, view.now));
   return wfCard({
     title: "Network proxy",
     body: html`${props([["State", state], ["Rules", "the shipped ones and yours"]])}${acts([
@@ -403,7 +408,7 @@ export function settingsImage(view) {
     body: html`${props([["Job image", h.image ? code(h.image) : "not published"]])}${acts([pull])}${release === null ? html`${note("It does not publish its release, so which image to pull is not known here.")}${h.image ? byHand(view, [[list(h.backends?.blessed)[0] === "podman" ? "podman" : "docker", "pull", h.image]]) : null}` : null}${props([
       ["Model keys here", !Array.isArray(h.credProviders) ? "not published" : h.credProviders.length === 0 ? "none, so a job on a paid model is refused here" : `${h.credProviders.join(", ")}; a job on another provider is refused here`],
       ["Subscriptions it owns", subscriptionsOf(view, h.name)],
-      ["Always-on here", here === null ? "not known" : here.length === 0 ? "none" : line(here.map((r, i) => html`${i > 0 ? ", " : null}<a class="link" href="${hrefOf("resident", { name: r.name })}">${r.name}</a>`))],
+      ["Always-on here", here === null || (here.length === 0 && (residents.unknown || !["read", "none"].includes(residents.state))) ? "not known: the always-on automations were not read" : here.length === 0 ? (rowLastSeen(view.data?.snapshot, h) ? "none when its row was last read" : "none") : line(here.map((r, i) => html`${i > 0 ? ", " : null}<a class="link" href="${hrefOf("resident", { name: r.name })}">${r.name}</a>`))],
     ])}${acts([html`<a class="link" href="${hrefOf("connections")}">Add a key</a>`])}${relayPart(view, h)}${fold("Extensions of its own", now, html`${settingsTable(view, `Extensions of ${h.name}`, [setRow(view, { words: "Its overlay may load them", now, key: "PI_GLOBAL_ALLOW_EXTENSIONS", value: ext.next ?? "", options: onOff(ext.next) })])}${ext.now === null ? note(UNPUBLISHED) : null}${note("The overlay is this machine's own folder of pi settings. An extension in it runs inside every job here.")}`)}${blockedNote(view)}`,
   });
 }
@@ -500,14 +505,14 @@ export function settingsRuns(view) {
   const checks = proxyChecks(doctor);
   const down = checks?.some((x) => x.level === "fail") === true;
   const stale = doctor !== null && !doctor.unreadable && doctorStale(doctor);
-  const fence = plainOf(view, h, "PI_EGRESS").now;
+  const fence = plainOf(view, h, "PI_EGRESS").now, gap = doctorGap(view, h.name), lacks = leftoversGap(view, h);
   const leftovers = Array.isArray(h.jobs) && !h.jobsUnreadable ? h.jobs.filter((j) => j.o).length : 0;
   const lower = (t) => `${t.charAt(0).toLowerCase()}${t.slice(1)}`;
   const rows = [
     { mark: last ? ui.mark() : bad.length > 0 ? ui.mark("fix") : ui.mark("ready"), title: "Worker", small: [h.version ?? "its release is not published", ...(last ? ["its row was not read"] : bad.map((p) => lower(p.word)))].join(", "), href: "#p-whsc-f6", button: ask(view, "host-restart", "Restart", { hidden: [["mode", "drained"], ["deadlineMin", String(RESTART_DEADLINE_DEFAULT_MIN)]], icon: "rerun" }) },
     { mark: took && !took.unread ? ui.mark("ready") : ui.mark(), title: "Receiver", small: took === undefined || took?.unread ? "could not be read" : took === null ? "none reports from here" : took.version, href: "#p-whsc-f6", button: took && !took.unread ? ask(view, "receiver-restart", "Restart", { icon: "rerun" }) : null },
-    { mark: down ? ui.mark("fix") : checks !== null && checks.length > 0 && !stale ? ui.mark("ready") : ui.mark(), title: "Network proxy", small: checks === null ? "not known: doctor has not said" : down ? html`does not answer, ${timeHtml(doctor.at, view.now)}` : checks.length > 0 ? html`${stale ? "answered then" : "answers"}, ${timeHtml(doctor.at, view.now)}` : fence === "0" ? "not used" : "doctor had nothing to check of it", href: "#p-whsc-f7", button: down ? ask(view, "egress-start", "Start the proxy", { icon: "play" }) : null },
-    h.jobsUnreadable || !Array.isArray(h.jobs) ? { mark: ui.mark(), title: "Leftover containers", small: "not known: its jobs could not be read", href: "#p-whsc-f6" } : leftovers === 0 ? null : { mark: "box", title: plural(leftovers, "leftover container"), small: leftovers === 1 ? "of a job that ended" : "of jobs that ended", href: "#p-whsc-f6", button: ask(view, "host-leftover-remove", leftovers === 1 ? "Remove" : "Remove all", { hidden: [["all", "1"]] }) },
+    { mark: down ? ui.mark("fix") : checks !== null && checks.length > 0 && !stale ? ui.mark("ready") : ui.mark(), title: "Network proxy", small: checks === null ? "not known: doctor has not said" : down ? html`does not answer, ${timeHtml(doctor.at, view.now)}` : checks.length > 0 ? html`${stale ? "answered then" : "answers"}, ${timeHtml(doctor.at, view.now)}` : fence === "0" ? "not used" : gap !== null ? `not known: ${gap}` : "doctor had nothing to check of it", href: "#p-whsc-f7", button: down ? ask(view, "egress-start", "Start the proxy", { icon: "play" }) : null },
+    h.jobsUnreadable || !Array.isArray(h.jobs) ? { mark: ui.mark(), title: "Leftover containers", small: "not known: its jobs could not be read", href: "#p-whsc-f6" } : leftovers === 0 ? (lacks === null ? null : { mark: ui.mark(), title: "Leftover containers", small: `not known: ${lacks}`, href: "#p-whsc-f6" }) : { mark: "box", title: plural(leftovers, "leftover container"), small: leftovers === 1 ? "of a job that ended" : "of jobs that ended", href: "#p-whsc-f6", button: ask(view, "host-leftover-remove", leftovers === 1 ? "Remove" : "Remove all", { hidden: [["all", "1"]] }) },
     own,
     read.log === null || read.log === undefined ? null : { mark: "runs", title: "The worker's log", small: html`read ${timeHtml(read.log.at, view.now)}`, href: "#p-whsc-f6" },
   ].filter((r) => r !== null);
