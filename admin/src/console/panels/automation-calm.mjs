@@ -17,7 +17,9 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
+import { lastRunOn, lastRunsOf } from "@edgehero/pi-dispatch/model-pool-checks";
 import { followUpSettingsOf } from "../../follow-up-view.mjs";
+import { providerPlanOrKey } from "../../pool-cost-words.mjs";
 import { scheduledOccurrences } from "../../trigger-list.mjs";
 import { activeMatchesTrigger } from "../../trigger-match.mjs";
 import { shortRef } from "../../words.mjs";
@@ -280,13 +282,18 @@ function oneModel(view, t, another) {
   const ref = role === null && typeof t.model === "string" ? (typeof t.provider === "string" ? `${t.provider}/${t.model}` : t.model) : null;
   const title = role !== null ? `The role ${role}` : ref === null ? "The deployment's model" : shortOf([ref])(ref);
   const o = view.data?.delivered ?? null, n = o?.state === "ready" ? o.totals : null, decided = n === null ? 0 : n.merged + n.closedUnmerged, floor = o?.short ? "at least " : "";
+  // Issue #1746: a plan by its name where a machine has a login of it, and when its last run worked: of ChatGPT nobody gives another sign of room.
+  const connections = view.data?.snapshot?.subscriptionAuth?.connections, logins = list(connections).filter((c) => c?.provider === t.provider).map((c) => c.id);
+  const plan = logins.length > 0 ? providerPlanOrKey(t.provider, { subscription: true }) : t.provider;
+  const worked = ref === null || !historyKnown(view) ? null : lastRunOn(lastRunsOf(runsOf(view), { now: view.now }), ref, Array.isArray(connections) ? logins : null)?.workedAt ?? null;
   const facts = [
-    role !== null ? "whichever model that role has" : typeof t.provider === "string" ? `on ${t.provider}` : ref === null ? "as Settings says" : null,
+    role !== null ? "whichever model that role has" : typeof t.provider === "string" ? `on ${plan}` : ref === null ? "as Settings says" : null,
     list(t.fallbackModels).length > 0 ? `then ${shortOf(t.fallbackModels)(t.fallbackModels[0])}${t.fallbackModels.length > 1 ? ` and ${t.fallbackModels.length - 1} more` : ""}` : null,
     decided > 0 ? `merged ${floor}${n.merged} of ${floor}${decided} here` : null,
     n !== null && n.merged > 0 && n.costPerMergedMicros !== null ? `${usd(n.costPerMergedMicros)} paid each` : null,
   ].filter(Boolean).join(", ");
-  return wfCard({ title: W.models, end: another, body: html`${says([{ mark: icon("spend"), title, small: facts, href: you(view) ? editHref(view, "wae-draws") : hrefOf("models") }])}` });
+  const small = worked === null ? facts : html`${facts}${facts === "" ? "" : ", "}last worked ${clockHtml(worked, view.now)}`;
+  return wfCard({ title: W.models, end: another, body: html`${says([{ mark: icon("spend"), title, small, href: you(view) ? editHref(view, "wae-draws") : hrefOf("models") }])}` });
 }
 
 /** `p-wa1c-weights`: today above and after under it, redrawn with each number typed; for this one alone, or for all that draw from the pool. */

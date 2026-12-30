@@ -91,15 +91,15 @@ test("what a role takes next is said where it is not simply its model, by each a
 test("a pool says who draws what: its automation's name, each model's plan or key, its share as set and now, what stops it and until when, and its draws", async () => {
   const pools = said(await MODELS_DRAW["models-populated.operator"](), "p-wm2-pools");
   assert.match(pools, /Pools Answer @pi in comments 2 of 4 are left out now; the others keep their shares\. OpenRouter up to \$2\.00 a run, plans up to \$20\.00 at list price\./);
-  assert.match(pools, /claude-haiku-4-5 Claude 33% left out Needs signing in again 14 0 today/);
-  assert.match(pools, /gpt-5 ChatGPT 17% left out Cooling down until 2026-10-08 15:48 UTC 0 0 today/);
+  assert.match(pools, /claude-haiku-4-5 Claude left out you gave it 33% Needs signing in again 14 0 today/);
+  assert.match(pools, /gpt-5 ChatGPT left out you gave it 17% Cooling down until 2026-10-08 15:48 UTC 0 0 today/);
   assert.match(pools, /gh-random This run used openai\/gpt-5, chosen randomly after the previous selection reached a subscription limit\./);
   assert.match(said(await MODELS_DRAW["models-pool-all-out.operator"](), "p-wm2-pools"), /Every model is left out now/);
   const m = consoleModelsFixture(AT); m.cooldownsUnread = true;
   const unread = said(await render(m), "p-wm2-pools");
   assert.match(unread, /Which are left out now is not known, since the cooldowns could not be read\./);
   assert.doesNotMatch(unread, /No model is left out now/);
-  assert.match(unread, /gemini-3\.5-flash-lite Google AI Ultra 17% not known/, "no share now is drawn over cooldowns nobody read");
+  assert.match(unread, /gemini-3\.5-flash-lite Google AI Ultra not known you gave it 17%/, "no share now is drawn over cooldowns nobody read");
 });
 
 test("the comparison draws the count behind every share, no winner where a model has too few, and says which groups drew by chance (#1313)", async () => {
@@ -543,5 +543,5 @@ test("Change models: how full the plans are is not known where the logins were n
   assert.match(await rest((m) => { m.subscriptionAuth = { ...m.subscriptionAuth, connections: [], unread: true }; }), /How full each plan is ?not known/);
   assert.match(await rest((m) => { m.subscriptionAuth = { ...m.subscriptionAuth, connections: [] }; }), /How full each plan is ?none/);
   assert.match(await rest((m) => { m.subscriptionAuth = null; }), /How full each plan is ?not known/);
-  assert.match(await rest(() => {}), /How full each plan is ?the fullest at \d+%/);
+  assert.match(await rest(() => {}), /How full each plan is ?\d+, each with its time/);
 });

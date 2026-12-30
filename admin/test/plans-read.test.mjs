@@ -22,7 +22,7 @@ const UNREAD = "What the plans have left could not be read."; const UNREAD_SPEND
 const MISSING = "What a machine says of its plans was not read whole, so one may be missing here.";
 const PLAN = Object.freeze({
   id: "claude-work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "mini1", active: true, compatibility: "verified", state: "connected", extraUsage: "disabled",
-  quota: { observedAt: NOW - 60_000, fresh: true, state: "available", windows: [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: 41, resetAt: NOW + 3_600_000, state: "available" }] },
+  quota: { observedAt: NOW - 60_000, fresh: true, state: "available", windows: [{ id: "five-hour", window: "five-hour", scope: "account", usedPercent: 41, resetAt: null, state: "available" }] },
 });
 const says = (...connections) => JSON.stringify({ state: "ready", partial: false, connections });
 /** The status as the reader answers it, of `keys`, a machine's name to what its key holds; a name without one published nothing. */
@@ -59,7 +59,7 @@ test("one machine of three has a plan: it is drawn with what it has left, and th
   const pages = await pagesOver(status);
   assert.deepEqual([holds(pages, UNREAD), holds(pages, MISSING), holds(pages, "Partial subscription observations")], [[], [], []]);
   assert.deepEqual(holds(pages, "41%"), ["spend", "models", "full", "connections"]);
-  assert.deepEqual(holds(pages, "claude-work"), ["full", "connections", "settings"]);
+  assert.deepEqual(holds(pages, "claude-work"), ["connections", "settings"]);
   assert.match(pages.settings, /Subscriptions it owns claude-work (?!, and maybe)/);
 });
 

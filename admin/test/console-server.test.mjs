@@ -534,7 +534,7 @@ test("the route table: every route declares auth and write, writes are POST, and
   const fixed = Object.fromEntries(ROUTES.filter((r) => !r.page).map((r) => [`${r.method} ${r.path}`, r.auth]));
   assert.equal(fixed["GET /api/state"], "viewer");
   assert.equal(fixed["GET /api/events"], "viewer");
-  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) assert.equal(fixed[`GET ${path}`], "viewer", path);
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes", "/api/plans"]) assert.equal(fixed[`GET ${path}`], "viewer", path);
   assert.equal(fixed["GET /static/console.css"], "none");
   assert.equal(fixed["GET /favicon.ico"], "none");
   // Issue #642: two operator write routes per action, generated from the table; #640's paths stay as aliases.
@@ -2912,6 +2912,21 @@ test("the three JSON reads refuse a key they do not take, one given twice and a 
   assert.deepEqual([body.state, body.coverage, body.totals, body.byProject], ["unavailable", null, null, null]);
 });
 
+test("GET /api/plans says how full each plan is to a person, asks for a new number then, and answers an agent and an unread status with no plan (issue #1746)", async () => {
+  const { loginsFixture } = await import("./helpers/logins-fixture.mjs"), { plansUsed } = await import("./helpers/plan-use-fixture.mjs"), { subscriptionAuthView } = await import("../src/subscription-auth-view.mjs");
+  const published = loginsFixture(T0, plansUsed);
+  let looks = 0, view = subscriptionAuthView(published.status, { now: T0 });
+  const { c, get } = await dashboards({ planLook: async () => { looks += 1; }, connections: async () => ({ subscriptionAuth: view }), loginText: async () => published.text });
+  const viewer = await get("/api/plans"), body = viewer.json();
+  assert.equal(viewer.status, 200); assertSecurityHeaders(viewer, "/api/plans"); assert.equal(looks, 1);
+  assert.deepEqual([body.version, body.partial, body.plans.length], [1, false, 4]); assert.match(body.plans.find((plan) => plan.provider === "anthropic").lines.join(" "), /%/);
+  assert.doesNotMatch(viewer.text, /Claude, work/); assert.match((await get("/api/plans", OP_TOKEN)).text, /Claude, work/);
+  const agent = await get("/api/plans", AGENT_TOKEN); assert.equal(agent.status, 403); assert.doesNotMatch(agent.text, /claude|%/i); assert.equal(looks, 2, "an agent asks for no read");
+  assert.equal((await c.send({ path: "/api/plans" })).status, 401); assert.equal((await get("/api/plans?x=1")).status, 400);
+  view = subscriptionAuthView({ state: "unavailable", partial: true, connections: [] }, { now: T0 });
+  const down = await get("/api/plans"); assert.equal(down.status, 503); assert.doesNotMatch(down.text, /"plans"/);
+});
+
 test("who may read the dashboard's reads: the fleet chat's own session may not, and a console with no page's data gives no number", async () => {
   for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) {
     const { route } = lookupRoute("GET", path);
@@ -2922,6 +2937,6 @@ test("who may read the dashboard's reads: the fleet chat's own session may not, 
   const file = { ...FILE, tokens: [...FILE.tokens, { name: "fleet-chat", role: "fleet-chat", sha256: sha256(CHAT), createdAt: "2026-10-01T00:00:00.000Z" }] };
   const asked = [], c = await start({ pages: realPages, pageDeps: { outcomes: async () => { asked.push("outcomes"); return null; } }, readTokens: () => ({ file }) });
   const { cookie } = await c.login(CHAT);
-  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes"]) assert.equal((await c.send({ path, headers: { cookie } })).status, 403, path);
+  for (const path of ["/api/spend", "/api/zero-touch", "/api/outcomes", "/api/plans"]) assert.equal((await c.send({ path, headers: { cookie } })).status, 403, path);
   assert.deepEqual(asked, [], "refused before anything is read");
 });

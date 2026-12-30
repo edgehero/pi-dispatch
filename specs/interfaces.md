@@ -19949,6 +19949,8 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   something else by then; a link is published only for the site of the plan, and the record carries that `site`; one sign-in at a
   time on a host, of either kind. A sign-out's digest binds the state and when the person signed in, its answer `revoked`. A
   worker of an earlier release has neither operation and answers `unsupported`.
+- **AMENDED 2026-12-29 (#1746)**: `auth-usage` also reads a Google AI Ultra plan's month, and a window of its answer may be `monthly`. Its number
+  is written to `INT-PLAN-USE-KEY` and not to the quota evidence.
 - **AMENDED 2026-12-10 (#1293, PR 6b), `auth-login`, `auth-logout`, `auth-usage` and `auth-trial` as built**
   (`worker/src/host-auth.mjs`, the console's `admin/src/console/host-auth.mjs`): a subscription connection is signed in,
   signed out, read and trialled by the worker of the host that owns it (its `ownerHost`, where its credentials file
@@ -20485,6 +20487,11 @@ extension's tools too (`DES-OPERATOR-CONSOLE`, one audit chain; `REQ-CONSOLE-SEC
   `REQ-OPERATOR-CONSOLE-ACTIONS`, `REQ-CONSOLE-SECURITY`, `REQ-DEPLOYMENT-BOOTSTRAP`.
 
 ## INT-CONSOLE-STATE-API
+
+**The plans (AMENDED 2026-12-29, #1746).** `GET /api/plans` answers `{ version: 1, plans, partial }`, how full each plan is in the words of the pages
+(`planUseText`): each plan `{ name, provider, read, lines }`, `read` null for a number that was never read, `partial` true where a machine's status did
+not arrive whole. Auth viewer, a viewer's copy with the login's id for its name, and 403 for an agent token. No parameters. 503 where no login could be
+read. Asking counts as looking at a page with a plan (`INT-PLAN-USE-KEY`).
 
 **Spend, Zero touch and Outcomes as JSON (AMENDED 2026-12-25, #1312).** `GET /api/spend?range=&project=`,
 `GET /api/zero-touch?range=&project=` and `GET /api/outcomes?range=&project=` answer the numbers their pages draw, made by the same functions
@@ -23540,6 +23547,40 @@ project's council was asked about.
   on the credit: the run goes on from its checkpoint or ends (`plan-credit-after-tools`), and that end takes the word away, so a person's Retry
   starts it. No run that goes on with this one copies it.
 
+## INT-PLAN-USE-KEY
+
+**worker → console and terminal, and console → worker for the second key.** How full each plan was when it was last read (issue #1746,
+`REQ-PLAN-USE-SHOWN`, `worker/src/plan-use.mjs`), for showing alone. No reader that lets a job start opens either key.
+
+`dispatch:plan-use` is a hash with a field for each machine, written by that machine only:
+
+```json
+{ "version": 1, "at": 1798566060000, "logins": { "claude-main": {
+  "provider": "anthropic", "of": "9f86d081884c7d65",
+  "reading": { "observedAt": 1798566060000, "windows": [
+    { "window": "five-hour", "scope": "account", "name": null, "usedPercent": 61, "resetAt": 1798574400000, "state": "available" },
+    { "window": "seven-day", "scope": "scoped", "name": "Fable", "usedPercent": 84, "resetAt": 1798966800000, "state": "available" } ], "models": [] },
+  "askedAt": 1798566060000, "failedAt": null, "full": { "from": 1798380000000, "until": 1798390800000, "to": 1798390800000 },
+  "runs7d": 41, "runsToday": 6, "workedAt": 1798564860000 } } }
+```
+
+- `window` is `five-hour`, `seven-day`, `monthly` or `other`, `scope` `account` or `scoped`. `usedPercent` null is a limit whose number the
+  provider left out, and `state` is then `exhausted` or `unknown`. `name` is what the provider calls a scoped limit, words of at most 40
+  characters, for display and never to tell limits apart. `at`, where it is there, is when a limit that the newest answer left out was read itself. `models` is Google's part of the use for each model, `{ id, usedPercent }`.
+- `of` is 16 hex of a hash of the account, so a login that signs in to another account starts empty. `failedAt` is the last read that failed
+  since the reading. `full` is since when, until when and to when the plan was full, `to` null while it is. `runs7d`, `runsToday` and `workedAt`
+  are this machine's own runs on the login.
+- Bounds: 256 KiB a field, 64 machines, 128 logins, 16 limits, 16 models. Every value is rebuilt field by field, and a damaged field, one of
+  another `version` or one written over 90 days ago is left out. The key lives 90 days after its last change; a running machine writes each hour.
+- `dispatch:plan-use-looked` holds a time for 60 seconds: a person opened a page or an address that shows a plan. While it is there, each machine reads
+  every login whose last try is over five minutes ago. It says no more than that.
+- **Google's answer** (`GET https://generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota`, the plan's bearer, at most 15 seconds, no
+  redirect): `{ remainingPercentage?, resetTime?, modelUsages?: [{ modelId, usedPercentage? }] }`. With a reset still to come, a missing
+  `remainingPercentage` is nothing left, where the answer has no field but these three. A share outside 0 to 100, of another type, or above 0 and up to 1 (which may be a
+  fraction of 1) gives no number. Not confirmed on a live account (`OQ-064`).
+- **Mixed versions**: both keys are new, and an older release reads neither. A newer console draws an older worker's plan from its published
+  quota status.
+
 ## INT-PLAN-CREDIT-COUNTER
 
 **worker → the same worker (and the person who sets it, through that worker).** What was spent of a login's credit (issue #1606,
@@ -24798,6 +24839,9 @@ the terminal; job admission maps them to the closed actionable reason catalog.
 
 ## INT-SUBSCRIPTION-QUOTA-KEY
 
+**A limit's own name (AMENDED 2026-12-29, #1746).** A `scoped` window may have `name`, what the provider calls it, words of at most 40 characters
+(`limitName`). It is shown and nothing else: limits are told apart by `id`, and admission reads no name. An older worker drops it.
+
 **Owning workers and terminal CLI to Valkey (#781).** `worker/src/subscription-quota.mjs` owns the parser and
 store. `dispatch:subscription-quota:<sha256([connectionId, accountDigest, bucket])>` holds a closed JSON state
 with monotonic version, owner/generation binding, source, observation time, normalized windows, extra-usage
@@ -25388,6 +25432,7 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 
 | Date | Change |
 |---|---|
+| 2026-12-29 (#1746, how full each plan is) | **NEW `INT-PLAN-USE-KEY`**: `dispatch:plan-use`, `dispatch:plan-use-looked` and Google's answer. **`INT-CONSOLE-STATE-API` AMENDED**: `GET /api/plans`. **`INT-SUBSCRIPTION-QUOTA-KEY` AMENDED**: a scoped window's `name`, for display alone; an older worker leaves it out. **`INT-HOST-REQUESTS` AMENDED**: the answer of `auth-usage` has the window `monthly`. |
 | 2026-12-28 (#1716, Spend and Change models, calm) | **`INT-DOCTOR-RESULTS-KEY` AMENDED**: `retires`, the day of a retirement. `INT-CONSOLE-STATE-API` UNCHANGED, checked: `/api/spend` gives what it gave. |
 | 2026-12-28 (#1715, a machine's pages, calm) | **`INT-FLEET-UPGRADE` AMENDED**: a machine's `began`. `INT-HOST-REQUESTS` UNCHANGED, checked: Move them asks nothing of a machine. |
 | 2026-12-28 (#1688, days left of a part of the work) | **`INT-ROADMAP-ITEMS` AMENDED**: 400 items a project, the pages of each forge with it, Azure's items in calls of 200, and `itemsWhole` on a row cut by links alone. **`INT-ROADMAP-CONTRACT` AMENDED**: `items-unread` also with items on the path; the snapshot at most 256 KiB, the update 128 KiB and 400 waits. No version moved. **`INT-GOALS` UNCHANGED, checked**: `goalsNow` asks it of every project a goal names, has a part in or a task in, its subgoals' with them, and of one that holds a task kept as its own (`goals:items`, `own` in `goals:now`) which no read holds. A look at the forge between two updates keeps a read that holds every item over facts that do not, and that is no event. `shut` in `goals:items` is new, and nothing released reads that key yet. |

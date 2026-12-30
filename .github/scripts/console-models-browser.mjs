@@ -78,7 +78,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     };
     // Issue #1361: Models reads and Change models holds every form, so each is painted for who may do what on it. Issue #1683: Models is the calm
     // page, which holds no form, and what it was is Models in full.
-    const PAINTED = { calm: { path: "/spend/models", titles: ["Pools", "Who does what"] }, models: { path: "/spend/models/all", titles: ["Pools", "Who does what", "Cooling down", "Plans and the key", "Models in use"] }, "models-edit": { path: "/spend/models/edit", titles: ["Pools", "Roles", "Ask which models retire", "The rest of it", "Change a role", "In numbers", "Plans", "Model lifecycle checks"] } };
+    const PAINTED = { calm: { path: "/spend/models", titles: ["Pools", "Who does what"] }, models: { path: "/spend/models/all", titles: ["Pools", "Who does what", "Cooling down", "Plans and the key", "Models in use"] }, "models-edit": { path: "/spend/models/edit", titles: ["Pools", "Roles", "Ask which models retire", "The rest of it", "Change a role", "In numbers", "How full each plan is", "Model lifecycle checks"] } };
     const paintPage = async (page, { role, width, theme, readOnly = false, name = "models" }) => {
       const at = `${name} ${page} ${role} ${theme} ${width}`;
       await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
@@ -138,7 +138,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
       assert.ok(state.links.includes("/fleet/host?name=mini1"));
       if (page === "connections" && role === "agent" && theme === "light" && width === 1440) { await navigate("/settings/connections"); assert.ok(await evaluate("document.querySelector('#p-wcc-look').textContent.includes('Limited Connections view')&&!document.querySelector('#p-wcc-look').textContent.includes('could not read')")); await navigate("/settings/connections/subscriptions"); await openPart("p-wlgc-all"); }
       if (page === "connections") { assert.ok(state.text.includes("pi-anthropic-oauth@0.3.6")); assert.ok(state.text.includes("Pinned artifact verified; job checks remain")); assert.ok(state.text.includes("not a successful paid request")); }
-      else { assert.ok(state.text.includes("100% / 100%") && state.text.includes("42% / 100%")); assert.ok(state.text.includes("the dollar caps still apply")); assert.ok(state.text.includes("Not authorized for paid overage")); }
+      else { assert.ok(/5 hours\s*100%/.test(state.text) && /Week\s*42%/.test(state.text)); assert.ok(state.text.includes("the dollar caps still apply")); assert.ok(state.text.includes("Not authorized for paid overage")); }
       for (const fact of state.facts) {
         assert.equal(fact.overflow, false, `${name}: ${fact.text} must fit its field`);
         if (width <= 600) assert.ok(fact.width >= fact.parent * 0.95 && fact.width >= 180, `${name}: ${fact.text} squeezed to ${fact.width}px in ${fact.parent}px`);
@@ -213,12 +213,11 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
         await tab.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: width <= 760 });
         await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: width === 390 ? "dark" : "light" }] });
         await navigate("/spend/models/edit"); await openPart("p-wmec-quota");
-        const observed = await evaluate("(()=>{const e=document.querySelector('#p-wmec-quota');return{text:e.textContent,until:[...e.querySelectorAll('time[data-time=exact]')].map(time=>time.dateTime),rows:[...e.querySelectorAll('.meterrow')].map(row=>row.textContent),width:document.scrollingElement.scrollWidth}})()");
-        assert.ok(observed.width <= width && observed.text.includes("Five-hour account window") && observed.text.includes("12% / 100%"));
-        if (weeklyUsed < 100) { assert.equal(observed.rows.length, 1); assert.ok(!observed.text.includes("42% / 100%") && !observed.text.includes("Seven-day account window")); }
+        const observed = await evaluate("(()=>{const e=document.querySelector('#p-wmec-quota');return{text:e.textContent,until:[...e.querySelectorAll('time[data-time=exact]')].map(time=>time.dateTime),rows:[...e.querySelectorAll('.plu-l')].map(row=>row.textContent),width:document.scrollingElement.scrollWidth}})()");
+        assert.ok(observed.width <= width && /5 hours\s*12%/.test(observed.text));
+        if (weeklyUsed < 100) { assert.equal(observed.rows.length, 1); assert.ok(!observed.text.includes("42%") && !/Week\s*\d/.test(observed.text)); }
         else {
-          assert.equal(observed.rows.length, 2); assert.ok(observed.text.includes("Seven-day account window") && observed.text.includes("100% / 100%"));
-          assert.ok(observed.text.includes("Required exhaustion evidence outside the monitoring focus"));
+          assert.equal(observed.rows.length, 2); assert.ok(/Week\s*100%/.test(observed.text));
           // Its words are the reader's own zone (#1325), which is this machine's, so the instant is read from the element.
           assert.match(observed.text, /Waiting until \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
           assert.ok(observed.until.includes(new Date(admitted.until).toISOString()));
@@ -249,7 +248,7 @@ export async function checkModelsBrowser({ chrome, shots = null, sandbox = proce
     assert.ok(await evaluate("document.querySelector('#p-wlgc-all').textContent.includes('Refresh outcome uncertain')&&document.querySelector('#p-wlgc-all').textContent.includes('Conflicting provider overrides')"));
     await capture("subscription-connections-refresh-conflict");
     await navigate("/spend/models/edit");
-    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-wmec-quota').textContent;return t.includes('usage unknown')&&t.includes('Reset unknown')&&!t.includes('/ 100%')&&!t.includes('Quota observed available')})()"));
+    assert.ok(await evaluate("(()=>{const t=document.querySelector('#p-wmec-quota').textContent;return t.includes('not known')&&!/\\d%/.test(t)&&!t.includes('Quota observed available')})()"));
     await capture("subscription-models-unknown");
     stage = "both adapter families and precise compatibility states";
     for (const [adapter, provider, kind] of [["openai-chatgpt", "openai", "pi-dispatch built-in"], ["@gotgenes/pi-anthropic-auth@3.4.3", "anthropic", "community"]]) {

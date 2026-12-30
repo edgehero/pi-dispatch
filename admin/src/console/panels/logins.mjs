@@ -8,22 +8,22 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { loginOn, loginsView, machineChangesLogins } from "../../logins-view.mjs";
-import { subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { subscriptionAuthView, withoutPlanUse } from "../../subscription-auth-view.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, timeHtml, upgradeButton, upgradeOfferOf } from "./common.mjs";
+import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, upgradeButton, upgradeOfferOf } from "./common.mjs";
 import { editLoginForm, elsewhereForm, extraForm, nextLogins, unlinkForms } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
+import { fullestText, planElsewhere, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
 import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid, weekIsOver } from "./subscription-auth.mjs";
 
 export const LOGIN_WORDS = Object.freeze({
   title: "Each login, with everything on it",
   help: Object.freeze({ what: "A login", body: "One account at a provider, signed in on one machine and kept there. A machine can have several of one provider, and each has its own limits. One is the default of its provider.", docs: "docs/subscription-auth.md#several-logins-of-one-provider" }),
   intro: "Credentials stay on the machine that keeps them, apart from API keys.",
-  noUse: "Reports no use. A limit shows when it is met.",
   namesUnread: "What you called these logins could not be read just now, so they go by their ids. Reload to try again.",
   whoTitle: "Which work uses which login",
   whoNote: "The last one that is set wins, so two automations of one project can each have their own.",
@@ -41,8 +41,8 @@ export function loginsOf(view) {
   if (view && models.has(view)) return models.get(view);
   const data = view?.data ?? {};
   const now = view?.now ?? data.now ?? 0;
-  const auth = subscriptionAuthView(data.connections?.subscriptionAuth ?? data.models?.subscriptionAuth ?? data.subscriptionAuth ?? data.snapshot?.subscriptionAuth, { now });
-  const agent = view?.role === "agent";
+  const read = subscriptionAuthView(data.connections?.subscriptionAuth ?? data.models?.subscriptionAuth ?? data.subscriptionAuth ?? data.snapshot?.subscriptionAuth, { now });
+  const agent = view?.role === "agent", auth = agent ? withoutPlanUse(read) : read;
   const m = { now, auth, agent, ...loginsView({ auth, status: agent ? null : data.snapshot?.subscriptionAuth ?? data.subscriptionAuth ?? null, text: view?.role === "operator" ? data.loginText : undefined, files: agent ? null : data.snapshot ?? data.files ?? null, operator: view?.role === "operator" }) };
   if (view) models.set(view, m);
   return m;
@@ -83,25 +83,13 @@ export function stateOf(m, login) {
   return ["ok", "Signed in", null];
 }
 
-const WINDOWS = Object.freeze({ "five-hour": "5 hours", "seven-day": "Week", monthly: "Month", other: "Another limit" });
-const SPANS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week", monthly: "month", other: "limit" });
 /** The fullest of a login's own limits, whichever its plan has: "38% of its week", or null where nobody read any since it last began anew. */
-export function fullestOf(login, now) {
-  const [top] = login.quota.windows.filter((w) => w.scope === "account" && Object.hasOwn(SPANS, w.window) && w.usedPercent !== null && (w.resetAt === null || w.resetAt > now)).sort((a, b) => b.usedPercent - a.usedPercent);
-  return top === undefined ? null : `${Math.round(top.usedPercent)}% of its ${SPANS[top.window]}`;
-}
-/** A login's own limits as bars, the ones its plan has; one that could not be read has an empty bar and says so, and a provider that reports no use has none. */
+export const fullestOf = fullestText;
+/** A login's own limits as bars, the ones its plan has, with when they were read; a provider that gives apps no number has words in their place (plan-use.mjs). */
 export function loginMeters(m, login) {
-  if (!readsUsage(login)) return html`<p class="lgn__n">${W.noUse}</p>`;
-  // A refusal that names no limit has the word of one of another length too, and is no limit with a use.
-  const rows = Object.keys(WINDOWS).flatMap((kind) => login.quota.windows.filter((w) => w.window === kind && ["account", "scoped"].includes(w.scope) && w.id !== "provider-error")).map((w) => {
-    const label = w.scope === "account" ? WINDOWS[w.window] : `${WINDOWS[w.window]}, for some models`, known = w.usedPercent !== null;
-    const bar = known ? ui.meter({ value: w.usedPercent, max: 100, label: `${label}: ${w.usedPercent}% used`, hold: login.reservePercent }) : html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}: use not known"><rect class="pbar__bed" width="100%" height="10" rx="5"/></svg>`;
-    return html`<div class="meterrow"><span class="meterrow__l">${label}${w.resetAt === null ? null : html`<small>resets ${clockHtml(w.resetAt, m.now)}</small>`}</span>${bar}<span class="meterrow__v">${known ? `${w.usedPercent}%` : "not known"}</span></div>`;
-  });
-  const old = login.quota.observedAt !== null && !login.quota.fresh ? html`<p class="lgn__n">Read ${timeHtml(login.quota.observedAt, m.now)}, not since.</p>` : null;
+  const use = planUseOf(login, m.now), read = use.gives === true && use.at === null && awayOf(m, login) ? "not known" : planRead(use, m.now), page = m.agent ? null : planElsewhere(login, use);
   const held = heldByReserve(login, m.now) ? html`<p class="lgn__n">At its reserve of ${login.reservePercent}%: only work you marked for it starts.</p>` : null;
-  return html`<div class="lgn__m">${rows}</div>${old}${held}`;
+  return html`${use.gives === true && read !== null && !m.agent ? html`<p class="lgn__n">How full it is, ${read}</p>` : null}${use.limits.length === 0 ? null : html`<div class="lgn__m">${planLines(use, m.now, { who: login.title, hold: login.reservePercent })}</div>`}${planSaid(login, use, m.now, { cls: "lgn__n" })}${use.gives === false && read !== null ? html`<p class="lgn__n">${read}</p>` : null}${page === null ? null : html`<p class="lgn__n">${page}</p>`}${held}`;
 }
 
 /** One choice by its name. */

@@ -1,0 +1,35 @@
+/** What a machine keeps of each plan it has (issue #1746), on the four logins of `loginsFixture`: the WorkPlanUse card's own afternoon. */
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+const limit = (window, usedPercent, resetAt, more = {}) => ({ window, scope: "account", name: null, usedPercent, resetAt, state: usedPercent >= 100 ? "exhausted" : "available", ...more });
+const kept = (more = {}) => ({ reading: null, failedAt: null, full: null, runs7d: null, runsToday: null, workedAt: null, ...more });
+
+/** A `change` of `loginsFixture`: Claude with a limit of one family, ChatGPT with its runs and no number, Google with its month and each model's part. */
+export function plansUsed(s, { row, now }) {
+  const read = now - 9 * MINUTE + 5 * MINUTE;
+  Object.assign(row("claude-team").quota, { state: "available", until: null });
+  row("claude-team").use = kept({ reading: { observedAt: read, windows: [limit("five-hour", 38, now + 80 * MINUTE), limit("seven-day", 61, now + 5 * DAY), limit("seven-day", 84, now + 5 * DAY, { scope: "scoped", name: "Fable" })], models: [] }, runs7d: 48, runsToday: 2, workedAt: now - 12 * MINUTE });
+  row("claude-own").use = kept({ reading: { observedAt: now - 3 * HOUR, windows: [limit("five-hour", 22, now + 30 * MINUTE), limit("seven-day", 18, now + 2 * DAY)], models: [] }, runs7d: 3, runsToday: 0 });
+  row("chatgpt-main").use = kept({ full: { from: now - 5 * DAY, until: now - 5 * DAY + 2 * HOUR, to: now - 5 * DAY + 2 * HOUR }, runs7d: 53, runsToday: 9, workedAt: now - 4 * MINUTE });
+  row("ultra-main").use = kept({ reading: { observedAt: read, windows: [limit("monthly", 44, now + 14 * DAY)], models: [{ id: "gemini-4-neon", usedPercent: 31 }, { id: "gemini-3.5-flash-lite", usedPercent: 13 }] }, runs7d: 15, runsToday: 3 });
+}
+/** ChatGPT refused a run, and nobody knows until when. */
+export const chatgptFull = (s, tools) => {
+  plansUsed(s, tools);
+  const { row, now } = tools;
+  Object.assign(row("chatgpt-main").quota, { state: "exhausted", until: null, observedAt: now - 2 * HOUR, blockedUnknownReset: true, retestAt: now + 4 * HOUR });
+  row("chatgpt-main").use.full = { from: now - 2 * HOUR, until: null, to: null };
+};
+/**
+ * Each way a number is not there: a limit without one, one under a name nobody here knows and one past its reset on a login that is signed out; a read
+ * that failed after the last number; no run on ChatGPT yet; and an answer of Google that says nothing.
+ */
+export const plansStates = (s, tools) => {
+  plansUsed(s, tools);
+  const { row, now } = tools;
+  const team = row("claude-team").use.reading;
+  team.windows = [{ ...limit("five-hour", null, null), state: "unknown" }, limit("seven-day", 61, now + 5 * DAY), limit("other", 30, now + 2 * DAY, { scope: "scoped", name: "Night models" })];
+  row("claude-team").use.failedAt = now - 2 * MINUTE;
+  Object.assign(row("claude-own"), { state: "disconnected" }); row("claude-own").use.reading.windows[0].resetAt = now - HOUR;
+  row("chatgpt-main").use = kept({ runs7d: 0, runsToday: 0 });
+  row("ultra-main").use = kept({ reading: { observedAt: now - MINUTE, windows: [], models: [] } });
+};

@@ -6,6 +6,7 @@ import { builtinModel } from "./model-catalog.mjs";
 import { auxiliaryModelsProblem, subscriptionRoutes } from "./model-ref.mjs";
 import { CREDIT_PROVIDERS } from "./plan-credit.mjs";
 import { notionalConnection } from "./reserve-estimate.mjs";
+import { PLAN_USE_NORMALIZERS } from "./plan-use.mjs";
 import { normalizeSubscriptionQuotaError, SUBSCRIPTION_QUOTA_LIMITS, SUBSCRIPTION_QUOTA_NORMALIZERS, statusForModel } from "./subscription-quota.mjs";
 import { SUBSCRIPTION_LIMIT_KINDS } from "./subscription-limit.mjs";
 import { subscriptionRoute } from "./subscription-routes.mjs";
@@ -465,6 +466,12 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 		if (result.kind !== "observation") return result;
 		const row = (await auth.status({ only: id })).find((entry) => entry.id === id);
 		if (!row || row.provider !== result.provider || row.ownerHost !== result.ownerHost || row.accountGroup !== result.accountGroup || row.generation !== result.generation || expectedBinding && !sameBinding(row, expectedBinding)) return { kind: "unavailable", reason: "auth-binding-changed" };
+		// Issue #1746: a number that is only shown (plan-use.mjs) is handed back and recorded nowhere admission reads.
+		const { shown } = subscriptionRoute(row.provider).quota;
+		if (shown !== null) {
+			const reading = PLAN_USE_NORMALIZERS[shown](result.payload, { observedAt: result.observedAt });
+			return { kind: "observation", reason: null, shown: reading, quota: { observedAt: reading.observedAt, fresh: true, state: reading.windows[0]?.state ?? "unknown", windows: reading.windows } };
+		}
 		const observation = SUBSCRIPTION_QUOTA_NORMALIZERS[subscriptionRoute(row.provider).quota.normalizer](result.payload, { observedAt: result.observedAt });
 		let written = await quota.record(subscriptionIdentity(row), observation, { expectedVersion: version });
 		// Issue #1172: a write that lost to another write on the record (another usage read on the connection, a trial

@@ -1,6 +1,6 @@
 How full each plan is: can work go on on this plan, and how do I know?
 
-**Planned (#1746).** Not built. Today a Claude plan has its two bars, and ChatGPT and Google AI Ultra say that they report no use.
+**Built by #1746**, part of #1675, on Subscriptions, Connections, Models, Models in full, Change models, Spend and in the terminal. Google's number is not confirmed on a live account yet (`OQ-064`), and stops no job. #1751 builds the row of what pays for the next job, and what goes on when only the limit of one family is full.
 
 **How a person uses it.**
 - **A bar is a number that the provider gave.** pi-dispatch works out none itself, and its own runs are never drawn as a part of a plan.
@@ -18,7 +18,7 @@ How full each plan is: can work go on on this plan, and how do I know?
 
 **Panels.** `p-wplu-each`, `p-wplu-chat`, `p-wplu-google`, `p-wplu-where`, `p-wplu-family`, `p-wplu-extra`, `p-wplu-model`, `p-wplu-states`.
 
-**The server provides.** Claude's read (`auth usage`, issue #1340) with its limits for one family of models, which the page leaves out today. New are Google's read, the last run that worked for each model, and when a plan was last full.
+**The server provides.** Claude's read (`auth usage`, issue #1340) with its limits for one family of models, Google's read, the last run that worked for each model, and when a plan was last full (`docs/subscription-auth.md`, How full each plan is).
 
 **Why it works this way.** WorkLoginsCalm, WorkConnectionsCalm, WorkPools and WorkSpendCalm draw their plans with these functions (`planuse.py`), so they can't disagree. The owner, 29 Dec, with a line of Models: look if the plans will show accurately, and also for OpenAI and Google.
 

@@ -142,6 +142,7 @@ ${Array.from({ length: 22 }, (_, i) => `.bc .bc-w${i + 3} { flex: ${i + 3}; }`).
 .sb-b > small { grid-column: 1 / -1; }
 .sbs svg { display: block; width: 100%; margin-top: 3px; }
 .sb-t { min-width: max-content; text-align: right; font-size: 13.5px; }
+.sb-t small { width: 0; min-width: 100%; }
 .sb-t--wait { font-weight: 600; }
 @media (max-width: 760px) {
   .sbs a { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }

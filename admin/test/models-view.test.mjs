@@ -343,8 +343,8 @@ test("a weighted random pool's candidates carry their share of the whole pool, a
   const words = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const text = words(modelsPools({ data: { models: { ...view, state: "ready" } } }));
   assert.match(text, /A run draws its model once, when it starts, by these shares among the models that can run then\./);
-  assert.match(text, /Row 1 No model is left out now[^]*claude-haiku-4-5 Anthropic API 60% 60% [^]*gpt-5 OpenAI API 10% 10% [^]*gpt-5-mini OpenAI API 30% 30% [^]*Row 2/);
-  assert.match(text, /Row 2 No model is left out now[^]*claude-haiku-4-5 Anthropic API 50% 50% [^]*gpt-5 OpenAI API 50% 50% /, "without weights each has the same share");
+  assert.match(text, /Row 1 No model is left out now[^]*claude-haiku-4-5 Anthropic API 60% you gave it 60% [^]*gpt-5 OpenAI API 10% you gave it 10% [^]*gpt-5-mini OpenAI API 30% you gave it 30% [^]*Row 2/);
+  assert.match(text, /Row 2 No model is left out now[^]*claude-haiku-4-5 Anthropic API 50% you gave it 50% [^]*gpt-5 OpenAI API 50% you gave it 50% /, "without weights each has the same share");
 });
 
 test("model policy facts preserve an auxiliary grant without turning it into root candidates", () => {
@@ -391,11 +391,11 @@ test("a pool candidate's check line joins its key's free read from the doctor re
   // The panel and the banner draw the same words.
   const words = (markup) => String(markup).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const panel = words(modelsPools({ data: { models: { ...view, state: "ready" } } }));
-  assert.ok(panel.includes("deepseek/deepseek-chat OpenRouter 50% left out Cannot run: the workspace budget is spent, $50.00 of $50.00, resets 1 Jan, 00:00 UTC Free key read by doctor on mini1, 4 Dec, 15:27 UTC."), panel);
+  assert.ok(panel.includes("deepseek/deepseek-chat OpenRouter left out you gave it 50% Cannot run: the workspace budget is spent, $50.00 of $50.00, resets 1 Jan, 00:00 UTC Free key read by doctor on mini1, 4 Dec, 15:27 UTC."), panel);
   assert.ok(panel.includes("Not checked: anthropic has no free read A paid check makes one call."), "and nothing is said twice");
   // An agent's copy holds no words of a stop, so the page says what its state and share do, and never that nothing is left out.
   const agentPanel = words(modelsPools({ role: "agent", data: { models: agent } }));
-  assert.match(agentPanel, /1 of 2 is left out now[^]*deepseek\/deepseek-chat not known 50% left out Its key&#39;s budget is spent/);
+  assert.match(agentPanel, /1 of 2 is left out now[^]*deepseek\/deepseek-chat not known left out you gave it 50% Its key&#39;s budget is spent/);
 });
 
 // Issue #1108: a paid check's result, from its run record, for the row as it is now; and Check row N for an operator.
@@ -481,7 +481,7 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   const login = (id, { full = null, active = false, ownerHost = "a", credit = null } = {}) => ({ id, provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost, active, state: "connected", compatibility: "verified", credit,
     quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: false }, state: full === null ? "available" : "exhausted", until: full, windows: [] } });
   const hosts = (more = {}) => ({ a: { bound: { anthropic: { id: "work", ownerHost: "a" } }, logins: { work: { provider: "anthropic", ownerHost: "a" }, own: { provider: "anthropic", ownerHost: "a" }, spare: { provider: "anthropic", ownerHost: "a" } }, ...more } });
-  const claudeOf = ({ connections, runs = [{}], machines = hosts(), projects = [], cooldowns = [], partial = false, known = true }) => view({ projects, cooldowns, entries: runs.map((run) => ({ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, ...run } })), status: () => ({ known, priced: true }),
+  const claudeOf = ({ connections, runs = [{}], machines = hosts(), projects = [], cooldowns = [], partial = false, known = true, records = [] }) => view({ projects, cooldowns, records, entries: runs.map((run) => ({ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, ...run } })), status: () => ({ known, priced: true }),
     snapshot: { ...snapshot, subscriptionAuth: { state: partial ? "partial" : "ready", partial, missing: partial, connections, hosts: machines } } }).randomPools.map((one) => one.candidates[0]);
   const says = (c) => [c.state, c.stoppedCode ?? null, c.stoppedUntil ?? null, c.planOrKey, (c.logins ?? []).map((l) => l.id)];
   const both = [login("work", { full: NOW + H, active: true }), login("own"), login("spare")];
@@ -491,6 +491,10 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   assert.deepEqual(claudeOf({ connections: [login("work", { active: true }), login("own", { full: NOW + 2 * H })], runs: [{}, own] }).map((c) => c.stoppedUntil ?? null), [null, NOW + 2 * H]);
   // A project's choice stands for its automations.
   assert.deepEqual(says(claudeOf({ connections: both, projects: [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "own" } }] })[0]), ["available", null, null, "Claude", ["own"]]);
+  // And a run is a check of the login that paid for it alone (#1746): one on a key, or on another login, is none.
+  const ran = (id) => ({ jobId: `r-${id}`, outcome: "completed", endedAt: new Date(NOW - 60_000).toISOString(), provider: "anthropic", model: "claude-haiku-4-5", host: "a", ...(id === null ? {} : { logins: [{ provider: "anthropic", id, why: "default" }] }) });
+  const checks = (records, connections = both) => claudeOf({ connections, runs: [{}, own], records }).map((c) => c.check?.state === "worked");
+  assert.deepEqual([checks([ran("work")]), checks([ran("own")]), checks([ran(null)]), checks([ran(null)], [])], [[true, false], [false, true], [false, false], [true, false]], "with no login at all the key pays, but for a login that was chosen and is gone");
   // A cooldown is its payer's: the default's own keeps no other login's model out, and the other way round.
   const cool = (id) => [{ ref: pool.candidates[0], kind: "rate-limited", until: NOW + H, ...(id === null ? {} : { login: id }) }];
   const free = [login("work", { active: true }), login("own")];

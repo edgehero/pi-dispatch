@@ -4,6 +4,7 @@ import { publishedAdmission } from "./subscription-quota.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { CONNECTION_TEXT_FIELDS } from "./auth-policy.mjs";
 import { creditSaid } from "./plan-credit.mjs";
+import { readPlanUse } from "./plan-use.mjs";
 
 // One maximum quota record per connection plus its bounded safe projection fields.
 export const SUBSCRIPTION_STATUS_BYTES = SUBSCRIPTION_CONNECTION_LIMIT * (SUBSCRIPTION_QUOTA_BYTES + 16_384);
@@ -30,16 +31,22 @@ export async function publishSubscriptionStatus(redis, host, runtime) {
  * itself partial, a host past the bound, a connection whose owner did not say how it stands), and `silent`, a live host
  * published nothing, as one with no connections file does, so what it holds is not said here.
  *
+ * `uses` (issue #1746, plan-use.mjs), `{ host: { id: row } }`, is how full each plan was when it was last read, also of a machine that is off, for
+ * showing it and nothing else: no reader that lets a job start looks at it. It is not here where it could not be read.
+ *
  * What a person called a login and which plan they say it is (`CONNECTION_TEXT_FIELDS`) is an operator's, so it is left out
  * here, for every reader, unless the caller asks (`text: true`): one that shows it to an operator alone.
  */
-export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, text = false } = {}) {
+export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, text = false, now = Date.now } = {}) {
 	const requested = [...new Set(hosts)].filter((host) => SAFE_HOST.test(host));
 	const names = requested.slice(0, 64);
 	let timer;
 	let results;
+	// Beside the status and inside its time, and a failure of it is none of the status's.
+	const shown = typeof redis.hgetall === "function" ? Promise.race([readPlanUse(redis, { now }), new Promise((resolve) => { setTimeout(resolve, timeoutMs, null).unref?.(); })]).catch(() => null) : null;
 	try { results = await Promise.race([Promise.all(names.map((name) => redis.get(subscriptionStatusKey(name)))), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("subscription status unavailable")), timeoutMs); timer.unref?.(); })]); }
 	finally { clearTimeout(timer); }
+	const uses = await shown;
 	const silent = names.length === 0 || results.some((raw) => raw === null);
 	let missing = requested.length > names.length;
 	const connections = new Map();
@@ -73,7 +80,7 @@ export async function readSubscriptionStatus(redis, hosts, { timeoutMs = 2500, t
 	}
 	if ([...connections.values()].some((value) => !value.owner)) missing = true;
 	const partial = missing || silent;
-	return { state: partial ? "partial" : "ready", partial, missing, silent, connections: [...connections.values()].map((value) => value.row), hosts: said };
+	return { state: partial ? "partial" : "ready", partial, missing, silent, connections: [...connections.values()].map((value) => value.row), hosts: said, ...(uses === null ? {} : { uses }) };
 }
 
 /**
