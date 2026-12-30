@@ -384,7 +384,7 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 """
 BTSC = ("**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It took the place of WorkBoard and WorkRequests. "
         "As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first.")
-BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, but for this. **Planned (#1724)**: Start it, Tell me when it is done, and the next request after Send. **Planned (#1699)**: the time it takes from here. **Planned (#1734)**: the page of a task that waits for something that is not you. It took the place of WorkTask. "
+BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, **with Start it, Tell me when it is done and the next request after Send (#1724)**, but for this. **Planned (#1699)**: the time it takes from here. **Planned (#1734)**: the page of a task that waits for something that is not you. It took the place of WorkTask. "
         "As built, How should this end? and a protected change stand in the place of the request, each with its own buttons, and the answer rule has its own page at `/parked/rules`.")
 PCD = lambda old: PCLM.format(old=old)
 # a calm card whose page is built: the issue that built it, and what the page does otherwise than the card draws
@@ -392,7 +392,7 @@ BCD = lambda old, issue, note="": f"**Built (#{issue}, part of {CALM_NO}).** It 
 LIST_BUILT = ("**Built (#1710), by the rules of #1675**, at `/automation`, which the old Triggers addresses open too, with the starters at `/automation/starters`. It took the place of the card of #1359. "
               "Where the console differs: Say what you want hands the sentence to the Assistant, and says so where none is set up; Quiet hours in Settings are the windows for everything, a repository or a folder until #1693.")
 ONE_BUILT = ("**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>`, its tab Tasks included. It took the place of the card of #1359. "
-             "Where the console differs: Just made, After its first run and After a change wait for #1724, and Pause until for #1693; machines that load another triggers file, and one that is off or cannot start anything, are said on top.")
+             "Where the console differs: Just made and After its first run stand where Last 30 days stands (#1724), and Pause until waits for #1693; machines that load another triggers file, and one that is off or cannot start anything, are said on top.")
 README25 = {
     "WorkTasksCalm": rd("Tasks, calm: what needs you, with the first request in full, and the board under it.",
                         "- **The more it needs you, the more it says.** Needs you leads, in purple: the list at the left, and the one you picked in full beside it. The first is open.\n"
@@ -444,7 +444,7 @@ README25 = {
                               ["p-wac-look", "p-wac-list", "p-wac-pools", "p-wac-week", "p-wac-new", "p-wac-row", "p-wac-more", "p-wac-states"], "The triggers file with each automation's last runs, what waits on it, its schedules and the pause windows (#1359), its pool (#1683), and the outcome of its last 7 runs.",
                               "25 automations in six groups are a list to search, not to read. A person comes here for what is wrong, or to switch or add one. The owner asked on 27 Dec for the models here too: one plan that needs signing in changes what half of the list costs.\n\n" + BOUND, LIST_BUILT),
     "WorkAutomationCalm": rd("One automation, calm: does it do its job, which models do it, its steps, its latest tasks and its limits.",
-                             "- **Its first days, and a change (#1724)**: a new automation opens with Start it on an issue, Check an event and the most a first run may cost, and then says what that run came to. After a change of its models, limits or instructions the runs before stand beside the runs since, with Put it back. Under 10 runs it draws no conclusion.\n"
+                             "- **Its first days, and a change (#1724)**: a new automation opens with Start it on an issue, Check an event and the most a first run may cost, and then says what that run came to. After a change of its models, limits or instructions the runs before stand beside the runs since, with Put it back, in the place of Last 30 days. Under 10 runs it draws no conclusion.\n"
                              "- **Its sentence** stands under its name: what starts it and what pi then does. The switch and Edit stand beside it.\n"
                              "- **Needs you**: the first request of its tasks, to answer here with what it is about and why pi suggests an answer.\n"
                              "- **Last 30 days**: merged, first time right, the cost of each, and a bar for each week.\n"

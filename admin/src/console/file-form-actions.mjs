@@ -4,6 +4,7 @@
  * single-use ticket, audited under its own name and undone by the inverse write (`DES-BROWSER-MANAGED-DEPLOYMENT`).
  *
  *   trigger-run-set   one person-only key of a trigger's `run`, on its page (`file-forms.mjs`)
+ *   trigger-put-back  Put it back under After a change (issue #1724), on an automation's page
  *   trigger-arm       Arm again for a spent one-shot, on its page and from Triggers; with `disarmed`, its Undo
  *   watch-rule-set    a watch rule added, changed or deleted, on Watch
  *   watch-source-set  a watch source added, changed or deleted, on Watch
@@ -30,11 +31,12 @@ import { MAIN_ROUNDS_MAX } from "@edgehero/pi-dispatch/main-check";
 import { MAIN_FORM_FIELDS } from "../main-check-form.mjs";
 
 /** The actions, by name. */
-export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase", "main-set", "watch-set", "dispatcher-set", "health-set"]);
+export const FILE_FORM_ACTION_NAMES = Object.freeze(["trigger-run-set", "trigger-put-back", "trigger-arm", "watch-rule-set", "watch-source-set", "answer-rule-set", "trigger-follow-up", "envelope-rebase", "main-set", "watch-set", "dispatcher-set", "health-set"]);
 
 /** Each action's fields, the body keys its form and its Undo send. */
 const FIELDS = Object.freeze({
   "trigger-run-set": ["index", "pageDigest", "key", "value", "giveBack", "together", "keyOrder"],
+  "trigger-put-back": ["index", "pageDigest", "values"],
   "trigger-arm": ["index", "pageDigest", "disarmed"],
   "watch-rule-set": ["id", "rule", "at", "expectedDigest"],
   "watch-source-set": ["id", "source", "expectedDigest"],

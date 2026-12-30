@@ -17,13 +17,13 @@ from goals_time import *
 GOALS_NO, CALM_NO = "#1674", "#1675"
 PGOL = ("**Built (#1674, #1723)**, at `/goals`. As built, What pi proposes and Organise with pi each open under the rows, by pi suggests or the button in the head, and What pi may do stands under Organise with pi. "
         "It has one switch more than the card, first in the table: whether pi looks by itself, which is what costs money. A new goal and what it helps are one line of a proposal, since neither stands without the other.")
-PGLP = "**Built (#1674, #1723)**, at `/goals/<id>`, but for this. **Planned (#1724)**: Plan its tasks and Give it a task as lines in sight, and how a new goal opens."
+PGLP = "**Built (#1674, #1723, #1724)**, at `/goals/<id>`. As built, a goal without a task has Plan its tasks and Give it a task where what it still needs stands, and Undo on the day it was made."
 BRMP = ("**Built (#1674), by the rules of #1675**, at `/projects/<id>/roadmap`, **and completed and proven (#1723)**. As built, a subgoal that helps two goals stands under the one that ends first and names the other. It took the place of the card of #1363, whose other parts are drawn as they were: each stands on the page only while its line under The rest of it, or a link from before, names it. "
         "As built it draws otherwise: a title only where pi-dispatch worked on the item (the roadmap keeps no issue text), else its reference; the first 8 goals and 6 items of a goal in a lane, with a link to the rest; "
         "what is not planned, Add and Make a new item behind a line of their own; the timeline as a tab beside this one; **pi suggests** from what the roadmap's flow asked to move, so where it asked nothing the panel is not there, and Move it opens the preview; "
         "where no task of the project has a goal yet, a goal counts all of Now and Next, and its row says so.")
 BUILT_BOUND = "It stays inside the bounds of a calm page (design/system/README.md), which check.py measures. Each function of the page it replaced has a way here, which reach.py checked until that card went."
-BHMC = ("**Built (#1706), by the rules of #1675**, at `/`, but for this. **Planned (#1724)**: in the morning Today opens on the night. It took the place of WorkHome. "
+BHMC = ("**Built (#1706, #1724), by the rules of #1675**, at `/`. It took the place of WorkHome. "
         "As built, a goal's slack and subgoals are as Goals draws them today, a machine that does not answer stands beside System in the sidebar, and Home before the first task is WorkFirstHome.")
 BPJS = ("**Built (#1708), by the rules of #1675**, at `/projects`, **and a goal that is completed with the day it is proven (#1723)**. It took the place of WorkProjects. "
         "As built, a line keeps the days a goal has, New project is a page at `/projects/new`, and one more panel, The rest of it, stands there only when there is any: a change over several repositories, what is of no project, a machine that is gone.")

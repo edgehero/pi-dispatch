@@ -65,8 +65,8 @@ export const SETTINGS_WORDS = Object.freeze({
   perMachine: "Each machine reads its own .env and settings, so values can differ. Dollar caps are per machine. A change goes to the chosen machine alone.",
   operatorReads: "Only an operator can read another machine's settings.",
   notRead: "What it has set is not read yet. Its worker answers with every value but the secrets, and this console keeps the answer for ten minutes.",
-  noTransport: "pi-dispatch sends no messages itself. Each machine runs a script you choose when a job fails for good, and one when something waits for you. Finished work never sends.",
-  hook: Object.freeze({ what: "the two scripts", body: "On a failure the script gets the job, its outcome, the reason and the machine. When something waits for you it gets the job, what waits, its kind, the machine and the priority. Never a question's text. It is stopped when it takes too long.", docs: "docs/notifications.md#inspect-notifications-in-the-console" }),
+  noTransport: "pi-dispatch sends no messages itself. Each machine runs a script you choose when a job fails for good, and one when something waits for you. Finished work sends only where you asked for it, on its task.",
+  hook: Object.freeze({ what: "the two scripts", body: "On a failure the script gets the job, its outcome, the reason and the machine. When something waits for you it gets the job, what waits, its kind, the machine, the priority, the project, how many goals it holds up and its address. Never a question's text. It is stopped when it takes too long.", docs: "docs/notifications.md#inspect-notifications-in-the-console" }),
 });
 
 /** What the page draws from: the snapshot, or with Valkey down the deployment's files (issue #844). */
@@ -603,7 +603,7 @@ export function hookResult(run) {
 }
 const hookLine = (run) => html`${run.outcome === "policy" ? "refused job" : "failed job"}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
 /** What the script for a person was run for, in words (issue #1326). A word of a later release is said as something. */
-const NEEDED = Object.freeze({ question: "question", approval: "approval", "resident-question": "question of an always-on automation", todo: "step for a person", fault: "fault", main: "main stays broken", "sign-in": "sign-in of a subscription" });
+const NEEDED = Object.freeze({ question: "question", approval: "approval", "resident-question": "question of an always-on automation", todo: "step for a person", fault: "fault", main: "main stays broken", "sign-in": "sign-in of a subscription", done: "a task you asked to hear of is done" });
 const neededWords = (run) => (run.event === "approval" && run.cue === "change" ? "change to a protected file" : NEEDED[run.event] ?? "something that waits");
 const neededLine = (run) => html`${neededWords(run)}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
 /** What it was about, linked where it has a page: a job, a fault, or an always-on automation by its name. */
@@ -618,7 +618,7 @@ const SCRIPTS = Object.freeze({
   needs: Object.freeze({ key: "PI_ON_NEEDS_PERSON", title: "When it needs a person", line: neededLine, about: neededAbout, more: (run) => (run.priority === null ? "" : `, ${run.priority}`) }),
 });
 
-/** The setting that names each script, by its kind (`NOTIFY_KINDS`). */
+/** The setting that names each script, by the kind of its switch (`NOTIFY_KINDS`). */
 export const SCRIPT_KEYS = Object.freeze(Object.fromEntries(Object.entries(SCRIPTS).map(([kind, { key }]) => [kind, key])));
 
 /** The other way a person hears of a run: what pi writes on the forge. Always on; an automation can also keep one comment up to date. */
@@ -646,8 +646,9 @@ export function scriptOn(view, name, key) {
 
 /** Issue #1717: a kind that is switched off for every machine sends nothing whatever a script's row here says, so the page says it first. */
 function switchedOff(view) {
-  const off = Object.keys(SCRIPTS).filter((kind) => view.data?.notifySwitch?.[kind]);
-  return off.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>${off.map((kind) => SCRIPTS[kind].title).join(" and ")} ${off.length === 1 ? "is" : "are"} switched off</b> for every machine. <a class="link" href="${hrefOf("config")}#p-wsec-tell">Turn ${off.length === 1 ? "it" : "them"} on in Settings</a>`);
+  const titles = { ...Object.fromEntries(Object.entries(SCRIPTS).map(([kind, { title }]) => [kind, title])), done: "When a task you asked about is done" };
+  const off = Object.keys(titles).filter((kind) => view.data?.notifySwitch?.[kind]);
+  return off.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>${off.map((kind) => titles[kind]).join(" and ")} ${off.length === 1 ? "is" : "are"} switched off</b> for every machine. <a class="link" href="${hrefOf("config")}#p-wsec-tell">Turn ${off.length === 1 ? "it" : "them"} on in Settings</a>`);
 }
 
 export function notifications(view) {
@@ -679,7 +680,7 @@ export function notifications(view) {
   const warned = kinds.map((kind) => { const bad = failing(kind); return bad.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>The last script on ${bad.join(" and ")} did not end well${kind === "needs" ? " when a person was needed" : ""},</b> ${missed[kind]}.`); });
   // A worker from before the two switches runs its scripts whatever they say (issue #1717), so its row says that.
   const deaf = (name) => list(view.data?.snapshot?.hostBudgets).some((h) => h?.name === name && h.notifySwitch !== true);
-  const rows = names.map((name) => [html`<a class="link" href="${hrefOf("host", { name })}">${name}</a>${deaf(name) ? html`<small>an older release, which does not listen to the two switches</small>` : null}`, scriptOf(name, "failure"), scriptOf(name, "needs"), lastOf(name)]);
+  const rows = names.map((name) => [html`<a class="link" href="${hrefOf("host", { name })}">${name}</a>${deaf(name) ? html`<small>an older release, which does not listen to the switches</small>` : null}`, scriptOf(name, "failure"), scriptOf(name, "needs"), lastOf(name)]);
   const lasts = names.flatMap((name) => kinds.filter((kind) => by[kind].get(name)?.runs?.length > 0).map((kind) => fold(`The last ${by[kind].get(name).runs.length} on ${name}, ${SCRIPTS[kind].title.toLowerCase()}`, null, html`<ul class="wf-next">${by[kind].get(name).runs.map((run) => html`<li>${hookResult(run).ok ? ui.mark() : ui.mark("fix")}<span><b>${SCRIPTS[kind].about(run)}</b><small>${SCRIPTS[kind].line(run)}${SCRIPTS[kind].more(run)}</small></span></li>`)}</ul>`)));
   return wfCard({
     title: "Notifications",

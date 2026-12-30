@@ -78,7 +78,9 @@ export async function driveScopeOf({ member, ref, trigger, projectIdOf = async (
 	const m = memberRepo(member);
 	if (!m) return null;
 	if (m.kind === "azure") {
-		const project = /^azure:([^/#!]+)#/.exec(ref)?.[1];
+		// The board keeps a reference in lower case, and a job's window, its repository and its credential go by the name as it is written: so by the member's then.
+		const [named, own] = [/^azure:([^/#!]+)#/.exec(ref)?.[1], m.repo.split("/")[0]];
+		const project = named !== undefined && named === named.toLowerCase() && named === own.toLowerCase() ? own : named;
 		const repository = trigger?.run?.repository ?? m.repo.split("/").at(-1);
 		return project && repository ? { kind: "azure", repo: `${project}/${repository}`, azure: { project, repository } } : null;
 	}

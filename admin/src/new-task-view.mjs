@@ -58,6 +58,8 @@ export function makeNewTaskService({ redis, tasks = makeNewTasks({ redis }) }) {
     ask: (fields) => guarded(() => tasks.add(fields)),
     /** Whether these words were asked for already, on this repository, a moment ago: `{ id }`, null for none, or `{ unreadable }`. */
     sameAs: (fields) => guarded(async () => ({ id: await tasks.sameAs(fields) })),
+    /** The newest press of Start it on an issue, as it stands now (issue #1724): `{ ask }`, `ask` null for none, or `{ unreadable }`. */
+    startOf: (ref) => guarded(async () => ({ ask: await tasks.startOf(ref) })),
     /** One ask as it stands now, without the person's words: `{ ask }`, null for one that is gone, or `{ unreadable }`. */
     read: (id) => guarded(async () => {
       const ask = await tasks.read(id);
@@ -114,7 +116,10 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const offered = (member) => taskAutomationsOf(entries, member).filter((a) => a.not === null);
   const rows = projects.filter((p) => typeof p?.id === "string").map((p) => ({ id: p.id, repositories: repositoriesOf(p), folders: foldersOf(p).map(({ at, name }) => ({ at, name })) }));
   const starts = (p) => p.repositories.some((r) => offered(r.member).length > 0);
-  const project = rows.find((p) => p.id === query.project) ?? (query.project === undefined ? rows.find(starts) ?? rows.find((p) => p.repositories.length > 0) ?? rows[0] : undefined) ?? null;
+  // An automation that was named alone goes before both: its own page leads here, and says nothing of where.
+  const alone = query.project === undefined && query.repository === undefined && Number.isSafeInteger(query.automation) ? query.automation : null;
+  const takes = (r) => alone !== null && offered(r.member).some((a) => a.index === alone);
+  const project = rows.find((p) => p.id === query.project) ?? (query.project === undefined ? rows.find((p) => p.repositories.some(takes)) ?? rows.find(starts) ?? rows.find((p) => p.repositories.length > 0) ?? rows[0] : undefined) ?? null;
   const repositories = project?.repositories ?? [];
   // A folder of the project (issue #1358): the one the address names by its place, or, where no repository is there to take a task, the first.
   const folders = project?.folders ?? [];
@@ -122,7 +127,7 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const ofDraft = draftOf === undefined ? null : foldersOf(projects.find((p) => p?.id === draftOf.project)).find((f) => f.folder === draftOf.folder) ?? null;
   const at = query.folder ?? (query.repository === undefined && draftOf !== undefined && project?.id === draftOf.project ? ofDraft?.at ?? -1 : undefined);
   const folder = query.repository !== undefined ? null : Number.isSafeInteger(at) ? folders.find((f) => f.at === at) ?? null : repositories.length === 0 ? folders[0] ?? null : null;
-  const repository = folder !== null || at !== undefined ? null : repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
+  const repository = folder !== null || at !== undefined ? null : repositories.find((r) => r.member === query.repository) ?? (query.repository === undefined ? repositories.find(takes) ?? repositories.find((r) => offered(r.member).length > 0) ?? repositories[0] : undefined) ?? null;
   const found = repository === null ? [] : taskAutomationsOf(entries, repository.member);
   const placed = (run) => ({ ...run, kind: repository.kind, repo: repository.repo });
   const automations = found.map((a) => shownAutomation(a, (run) => mixOf(run, (own) => poolOf(placed(own)))));
@@ -132,14 +137,16 @@ export function taskPlaces({ projects, triggers, query = {}, reserveOf = () => n
   const fits = automations.find((a) => a.index === suggested?.index && a.digest === suggested?.digest && a.not === null);
   const picked = query.automation === undefined ? undefined : one(query.automation);
   // Where a draft of pi's placed the task with none of them, none is picked for the person either: Create task would start one nobody chose.
-  const unplaced = query.placed === false && query.automation === undefined && fits === undefined && automations.some((a) => a.not === null);
+  // Nor where the automation that was named alone serves no repository of a project.
+  const named = alone !== null && picked === undefined;
+  const unplaced = ((query.placed === false && query.automation === undefined && fits === undefined) || named) && automations.some((a) => a.not === null);
   // The one the person's options were set for, which they did not pick: it stays, with them, beside pi's suggestion. Where pi has none for the
   // task the options wait, and nothing is picked.
   const setFor = query.automation === undefined && !unplaced ? one(query.options) : undefined;
   const asked = picked ?? setFor ?? (query.automation === undefined ? fits : undefined);
   const automation = asked ?? (unplaced ? null : automations.find((a) => a.not === null)) ?? null;
   const reserve = automation === null ? (folder === null ? null : reserveOf({ kind: "local" })) : reserveOf(placed(found.find((a) => a.index === automation.index).entry.run));
-  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, ...(reserve?.pool ? { pool: reserve.pool } : {}), ...(reserve?.noLimit === true ? { capLifted: true } : {}), projects: rows, project, repositories, repository, ...(folder !== null && { folder }), ...(folder === null && at !== undefined && query.repository === undefined && { folderGone: true }), ...(ofDraft !== null && { draftOf: { at: ofDraft.at, name: ofDraft.name } }), automations, automation, ...(unplaced && { unplaced: true }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
+  return { limitMicros: reserve?.capMicros ?? null, holdMicros: reserve?.dollarsMicros ?? null, ...(reserve?.pool ? { pool: reserve.pool } : {}), ...(reserve?.noLimit === true ? { capLifted: true } : {}), projects: rows, project, repositories, repository, ...(folder !== null && { folder }), ...(folder === null && at !== undefined && query.repository === undefined && { folderGone: true }), ...(ofDraft !== null && { draftOf: { at: ofDraft.at, name: ofDraft.name } }), automations, automation, ...(unplaced && { unplaced: true, ...(named && { named: true }) }), ...(setFor && { optionsFor: true }), ...(triggers?.unread === true && { triggersUnread: true }) };
 }
 
 /**

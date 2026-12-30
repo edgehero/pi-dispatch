@@ -152,12 +152,35 @@ export function paidByDay(records, { sinceMs, nowMs, subscriptions = [], pricing
   return { days: daysOf(own), skills: [...skills].map(([key, list]) => ({ key, days: daysOf(list) })) };
 }
 
+/** How long the days are that Spend sets beside the ones before them (issue #1724). */
+export const CHANGE_MS = 7 * 86_400_000;
+/**
+ * How much more or less was paid in the 7 days to `nowMs` than in the 7 before, and what made most of it (issue #1724): `{ nowMicros, beforeMicros, moreMicros, runsBefore, most }`, or null where
+ * nobody can say, since a sum of either is too low: a run whose cost is not known, or one known in part. PAID DOLLARS ONLY: what a plan or its credit carried is in none of them.
+ *
+ * `most` is the one automation that made at least half of the difference, in its own direction, `{ index, label, moreMicros }`: `moreMicros` may pass the whole difference where others went the other way.
+ * Null where no one automation did, or where the triggers file was not read.
+ */
+export function paidChange(records, { nowMs, subscriptions = [], pricing, join = null }) {
+  const at = (from, to) => records.filter((r) => { const t = recordInstant(r); return t >= from && t < to; });
+  const [now, before] = [at(nowMs - CHANGE_MS, nowMs + 1), at(nowMs - 2 * CHANGE_MS, nowMs - CHANGE_MS)].map((own) => paidTables(own, { subscriptions, pricing, join }));
+  const sum = (tables) => paidSum(tables.project);
+  const [a, b] = [sum(now), sum(before)];
+  if ([a, b].some((s) => s.paidMicros === null || s.paidFloor || s.paidUnpriced > 0)) return null;
+  const moreMicros = a.paidMicros - b.paidMicros;
+  const was = new Map((before.trigger ?? []).map((row) => [row.key, row]));
+  const rows = [...(now.trigger ?? []), ...(before.trigger ?? []).filter((row) => !now.trigger.some((r) => r.key === row.key)).map((row) => ({ ...row, paidMicros: 0 }))];
+  const moved = rows.filter((row) => Number.isInteger(row.index)).map((row) => ({ index: row.index, label: row.label, moreMicros: row.paidMicros - (was.get(row.key)?.paidMicros ?? 0) }));
+  const most = moved.filter((row) => Math.sign(row.moreMicros) === Math.sign(moreMicros) && Math.abs(row.moreMicros) * 2 >= Math.abs(moreMicros)).sort((x, y) => Math.abs(y.moreMicros) - Math.abs(x.moreMicros) || x.index - y.index)[0] ?? null;
+  return { nowMicros: a.paidMicros, beforeMicros: b.paidMicros, moreMicros, runsBefore: b.runs, most: moreMicros === 0 ? null : most };
+}
+
 const DAY_MS = 86_400_000;
 const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 /**
  * What was merged in a window, from a 90 day outcome report (`readOutcomes`): `{ state, merged, priced, billedMicros,
- * costPerMergedMicros, costUnknown, inDoubt, notKnown, undated, byDay, passByDay, partial, reasons }`. `passByDay` is how many of a day were merged at the first pass, and of how many that is not known. A pull request counts on the day it was merged.
+ * costPerMergedMicros, costUnknown, inDoubt, notKnown, undated, byDay, passByDay, lastDay, partial, reasons }`. `lastDay` is when each of the last 24 hours was merged (#1724). `passByDay` is how many of a day were merged at the first pass, and of how many that is not known. A pull request counts on the day it was merged.
  * One whose last look read nothing is `notKnown`, never merged and never not merged. The cost of one is the mean over the merged
  * ones with a known cost, null where there is none; `costUnknown` are the others, and `inDoubt` is true where a run nobody followed
  * may be missing from one that has a cost. `followedFromMs` is the instant the report reaches back to where the window begins before it, else null: of a day before it nobody can say that nothing was merged. `missedFromMs` is when
@@ -200,7 +223,7 @@ export function deliveredIn(report, { sinceMs, nowMs, project = null }) {
   return {
     state: "ready", merged: merged.length, priced: priced.length, billedMicros: priced.length > 0 ? billedMicros : null, costPerMergedMicros: priced.length > 0 ? Math.round(billedMicros / priced.length) : null,
     ...(creditMicros > 0 ? { creditPerMergedMicros: Math.round(creditMicros / priced.length) } : {}),
-    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, passByDay, recordsGone, unplacedByDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
+    costUnknown: merged.length - priced.length, inDoubt: priced.some((p) => p.costInDoubt === true), notKnown, undated, byDay, passByDay, lastDay: merged.map((p) => p.mergedAt).filter((at) => at > nowMs - 86_400_000).sort((a, b) => a - b), recordsGone, unplacedByDay, followedFromMs: sinceMs < report.coverage.fromMs ? report.coverage.fromMs : null, missedFromMs: report.coverage.unfollowedFromMs ?? null, followedHere: report.followedHere !== false, partial: reasons.length > 0 || notKnown > 0 || undated > 0, reasons,
   };
 }
 

@@ -19,6 +19,7 @@ import { tempDir } from "./temp-dir.mjs";
 import { dirname, join } from "node:path";
 import { parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
 import { triggersFileVersionFor } from "@edgehero/pi-dispatch/triggers";
+import { automationMark } from "@edgehero/pi-dispatch/trigger-identity";
 import { makeAppliesReader } from "../../src/applies-view.mjs";
 import { readTriggers } from "../../src/read-model.mjs";
 import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -317,8 +318,23 @@ export async function drawNew({ query = "", role = "operator", readOnly = false,
 export const KNOWS_RUN = Object.freeze({ knowledge: true, proposeNotes: true, proposeViews: true, healthRepair: { project: "web" } });
 /** Issue #1321: what each machine of the story holds: both are arm64, and mini2 alone has a label of its own. */
 export const LABELS_HELD = Object.freeze({ mini1: ["arch:arm64"], mini2: ["arch:arm64", "gpu"] });
+/** Issue #1724: what the console kept of row `index` of the story's file: who made it (`made`), or its last change with how long ago (`changed`), as the store of `automation-changed.mjs` reads it. */
+export function keptOf(index, { made = null, changed = null, file = {} } = {}) {
+  const mark = () => automationMark(JSON.parse(readFileSync(deployment(JSON.stringify(file), file), "utf8")).triggers[index]);
+  return { automationChanged: { read: async () => ({ made: new Map(made === null ? [] : [[mark(), made]]), changes: new Map(changed === null ? [] : [[mark(), changed]]) }) } };
+}
+const MADE = Object.freeze({ at: NOW - 3 * HOUR, by: "sam" });
+const CHANGED = Object.freeze({ by: "sam", was: { maxCostUsd: "8.00" }, now: { maxCostUsd: "5.00" } });
+
 /** The goldens, `panels/<state>.<role>`: the card's page, its tabs and each state its card draws. */
 export const AUTOMATION_DRAW = Object.freeze({
+  // Issue #1724: one just made, one after its first run, and one whose limit a person changed: its runs before beside those since.
+  ...Object.fromEntries(["operator", "viewer"].flatMap((role) => [
+    [`automation-made.${role}`, () => drawAutomation({ role, index: 3, state: { records: [] }, beside: keptOf(3, { made: MADE }) })],
+    [`automation-first-run.${role}`, () => drawAutomation({ role, state: { records: AUTOMATION_RECORDS.filter((r) => r.jobId === "gh-516") }, beside: keptOf(1, { made: MADE }) })],
+    [`automation-changed.${role}`, () => drawAutomation({ role, beside: keptOf(1, { changed: { ...CHANGED, at: NOW - 96 * HOUR } }) })],
+  ])),
+  "automation-made-schedule.operator": () => drawAutomation({ index: 0, state: { records: [] }, beside: keptOf(0, { made: MADE }) }),
   "automation.operator": () => drawAutomation(),
   "automation.viewer": () => drawAutomation({ role: "viewer" }),
   "automation-agent.viewer": () => drawAutomation({ role: "agent" }),

@@ -276,7 +276,9 @@ export function makeGitHubHost({ log, octokitFor = (token) => new Octokit({ auth
 		const { data } = await octokit.request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: target?.number });
 		// An answer that says no state says nothing: it is not open, and not closed (issue #1241).
 		const state = typeof data?.state !== "string" ? null : data.state !== "closed" ? "open" : typeof data?.pull_request?.merged_at === "string" && data.pull_request.merged_at !== "" ? "merged" : "closed";
-		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(data?.closed_at), ...(state === "closed" || state === "merged" ? { closedBy: data?.closed_by?.id ?? null } : {}) };
+		return { labels: labelNames(data?.labels), title: typeof data?.title === "string" ? data.title : "", body: typeof data?.body === "string" ? data.body : "", state, closedAt: state === "open" ? null : forgeTimeOf(data?.closed_at), ...(state === "closed" || state === "merged" ? { closedBy: data?.closed_by?.id ?? null } : {}),
+			// Issue #1724: a number read as an issue's that is a pull request's, which its label starts as one.
+			...(target?.type !== "pull_request" && data?.pull_request ? { isPullRequest: true } : {}) };
 	}
 
 	/**

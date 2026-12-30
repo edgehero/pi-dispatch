@@ -10,6 +10,7 @@ import { GOAL_FORMS } from "../src/console/panels/goal-page.mjs";
 import { goalsData, goalsDeps } from "./helpers/goal-reads.mjs";
 import { DECIDE, ago, dayOn, drawGoals, EVENTS, gh, goalDepsOf, GOALS, GOALS_DRAW, ID, LOOK, lookOf, road, SAMPLE, TITLES } from "./helpers/goals-goldens.mjs";
 import { livePanels, PAGES_NOW } from "./helpers/project-page-goldens.mjs";
+import { wentTo } from "./helpers/press.mjs";
 
 // Issue #1674 (REQ-GOALS): the page Goals and the page of one goal. How a goal stands is the worker's to say and is tested there (`goals.test.mjs`, `goal-turn.test.mjs`); here is
 // what a person reads of it, who reads whose words, and that a page of many goals costs as much as a page of few.
@@ -189,6 +190,14 @@ test("what a person can do is one form at a time, and a console that takes no ch
   for (const form of GOAL_FORMS) assert.equal((await formOf(form, ID.exports, { readOnly: true })).includes("<form"), false, form);
   assert.deepEqual(actions(panel(await page("goals", "form=new"), "p-wgl-new")), ["goal-make"]);
   for (const name of ["goal-make", "goal-change", "goal-help", "goal-task", "goal-end", "goal-reached", "goal-place"]) assert.ok(GOAL_SET_ACTION_NAMES.includes(name));
+});
+
+test("a goal that was made opens on its own page, and one taken out again leads back to Goals (issue #1724)", async () => {
+  const form = await page("goals", "form=new");
+  assert.deepEqual(await wentTo("goal-make", form, "/goals?form=new", { goalMade: ID.exports }), [`/goals/${ID.exports}`]);
+  assert.deepEqual(await wentTo("goal-make", form, "/goals?form=new", { goalMade: "//elsewhere" }), [], "only a goal's id is followed");
+  const undo = form.replace('data-action="goal-make"', 'data-action="goal-unmake"');
+  assert.deepEqual(await wentTo("goal-unmake", undo, `/goals/${ID.exports}`, {}), ["/goals"], "its own page is gone");
 });
 
 test("a goal of projects.json is a goal at once with its tasks, and once it was changed here the page says that the file has another day", async () => {

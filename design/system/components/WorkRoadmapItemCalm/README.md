@@ -1,6 +1,6 @@
 One item of a roadmap, calm: when does its turn come, and why is it there?
 
-**Built (#1720), by the rules of #1675**, at `/projects/<id>/roadmap/<item>` (`admin/src/console/panels/roadmap-item.mjs`). It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: a chain shows up to three on each side and counts the rest; it says that a task can be started once it is in Now, not that it starts by itself, which only a roadmap whose real starts are on does. Not built yet: Start it (#1724).
+**Built (#1720), by the rules of #1675**, at `/projects/<id>/roadmap/<item>` (`admin/src/console/panels/roadmap-item.mjs`). It took the place of the card of #1363, whose anchors still open what took their part. Where the console differs: a chain shows up to three on each side and counts the rest; it says that a task can be started once it is in Now, not that it starts by itself, which only a roadmap whose real starts are on does. Start it came with #1724: it stands with what takes the task, or with why nothing does.
 
 **How a person uses it.**
 - **Start it (#1724)** stands beside Move and Pin here. Its preview names the automation and the most it may cost, and says when Now is full.

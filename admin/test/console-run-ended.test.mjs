@@ -276,7 +276,7 @@ test("what started a run: every way the worker starts one, from the worker's own
   const ways = [
     ["a label", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556666")), ROW],
     ["a comment", await forgeJob(event("0b7c1f7e-1111-4222-8333-444455556667", { event: "issue_comment", matched: { index: 2, type: "comment", phrase: "@pi" }, comment: { body: "@pi go" } })), "row 3 (comment)"],
-    ["New task", taken, `rosa, who made the task here${WITH}`],
+    ["New task", taken, `rosa, who started it here${WITH}`],
     ["a roadmap's drive", await forgeJob(drive), `a drive of its project's roadmap${WITH}`],
     ["a follow-up for checks", await forgeJob(followUp("checks")), `pi-dispatch, which sent the work back for failed checks, round 1 of 3${WITH}`],
     ["a follow-up for a conflict", await forgeJob(followUp("conflict", 2)), `pi-dispatch, which sent the work back for a conflict, round 2 of 3${WITH}`],
