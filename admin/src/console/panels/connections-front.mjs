@@ -16,17 +16,18 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { canAct, deploymentUnread, plural, settingHosts, triggerNameAt } from "./common.mjs";
+import { canAct, clockHtml, deploymentUnread, plural, settingHosts, triggerNameAt } from "./common.mjs";
 import { connectionsHost, deliveries, foldersOf, forgeName } from "./connections-edit.mjs";
 import { list, moreLink, note } from "./fleet-parts.mjs";
 import { addLoginForm } from "./login-forms.mjs";
 import { loginRoom } from "./logins-front.mjs";
 import { frontLogins, loginName, loginsOf, signInWanted, usedLine, usedParts } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
+import { planBar, planCompany, planRead, planUseOf, usedText } from "./plan-use.mjs";
 import { mcpNeedsSignIn } from "../../mcp-sign-ins.mjs";
 import { mcpNeedRows } from "./mcp-sign-ins.mjs";
 import { keyChanges } from "./provider-keys.mjs";
-import { readsUsage, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
+import { subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
 
 const read = (view) => view.data?.connections ?? null;
 const may = (view) => canAct(view) && !deploymentUnread(view);
@@ -35,25 +36,27 @@ const formHref = (view, query, anchor) => `${hrefOf("connections", { ...(typeof 
 
 // ---- the logins --------------------------------------------------------------------------------------------------------------------
 
-const BARS = Object.freeze({ "five-hour": "5 hours", "seven-day": "week", monthly: "month" });
-/** Two bars of a login's own limits, or in words why it has none. */
+/** Two bars of a login's own limits, the fullest of them (issue #1746), or in words why it has none. */
 function loginBars(m, login) {
   if (m.agent) return null;
-  const read = readsUsage(login) ? login.quota.windows.filter((w) => w.scope === "account" && Object.hasOwn(BARS, w.window) && w.usedPercent !== null).sort((a, b) => Object.keys(BARS).indexOf(a.window) - Object.keys(BARS).indexOf(b.window)).slice(0, 2) : [];
-  if (read.length > 0) return read.map((w) => html`<span><small>${BARS[w.window]}</small>${ui.meter({ value: w.usedPercent, max: 100, height: 8, hold: login.reservePercent, label: `${login.title}, ${BARS[w.window]}: ${w.usedPercent}% used` })}</span>`);
+  const use = planUseOf(login, m.now), known = use.limits.filter((row) => !row.gone && row.usedPercent !== null), shown = [...known].sort((a, b) => b.usedPercent - a.usedPercent).slice(0, 2);
+  if (use.gives === false) return html`<small>${planCompany(login.provider)} gives apps no number</small>`;
+  if (shown.length > 0) return known.filter((row) => shown.includes(row)).map((row) => html`<span><small>${row.name}, ${usedText(row.usedPercent)}</small>${planBar({ label: `${login.title}, ${row.name}: ${usedText(row.usedPercent)} used`, usedPercent: row.usedPercent, level: row.level, height: 8, hold: login.reservePercent })}</span>`);
   if (signInWanted(m, login)) return html`<small>its jobs wait for the sign-in</small>`;
-  if (login.state !== "connected") return html`<small>how much is used is not known</small>`;
-  return html`<small>${readsUsage(login) ? "how much is used was not read yet" : "says no use, until it meets a limit"}</small>`;
+  const gone = use.limits.find((row) => row.gone) ?? null;
+  return html`<small>${login.state !== "connected" ? "how much is used is not known" : gone !== null ? html`not known since ${clockHtml(gone.resetAt, m.now)}` : use.limits.length > 0 ? "how much is used is not known" : use.at !== null ? `${planCompany(login.provider)} gave no number` : "how much is used was not read yet"}</small>`;
 }
 /** `p-wcc-subs`: each login, what runs on it, how full it is and whether it has room. */
 export function connectedLogins(view) {
   const m = loginsOf(view), page = hrefOf("connections-subscriptions"), shown = frontLogins(m), end = link(`${page}#p-wlgc-all`, "Each in full");
   const add = may(view) && addLoginForm(view, m) !== null ? html`<div class="tk__acts">${ui.btn({ kind: "sm", icon: "plus", label: "Add a login", href: `${page}#p-wlgc-add` })}</div>` : null;
   const rows = shown.map((login) => {
-    const [tone, , words] = loginRoom(m, login), uses = usedParts(m, login, { plain: true });
-    return html`<li><a href="${page}"><span class="sb-n"><b>${loginName(login)}</b>${uses === null ? null : html`<small>${Array.isArray(uses) ? usedLine(uses, 2) : uses}</small>`}</span><span class="sb-b">${loginBars(m, login)}</span><span class="sb-t${tone === "ok" ? "" : " sb-t--wait"}">${words}</span></a></li>`;
+    const [tone, , words] = loginRoom(m, login), uses = usedParts(m, login, { plain: true }), use = planUseOf(login, m.now), read = m.agent || use.at === null || !use.old && use.failedAt === null ? null : planRead(use, m.now);
+    return html`<li><a href="${page}"><span class="sb-n"><b>${loginName(login)}</b>${uses === null ? null : html`<small>${Array.isArray(uses) ? usedLine(uses, 2) : uses}</small>`}</span><span class="sb-b">${loginBars(m, login)}</span><span class="sb-t${tone === "wait" ? " sb-t--wait" : ""}">${words}${read === null ? null : html`<small>${read}</small>`}</span></a></li>`;
   });
-  return wfCard({ title: "Subscriptions", end, body: html`${subscriptionPartial(m.auth)}${rows.length === 0 ? subscriptionEmpty(m.auth) : html`<ul class="sbs">${rows}</ul>`}${moreLink(m.logins.length - shown.length, page)}${add}` });
+  // One time for the numbers that are new, the oldest of them; a number that is old has its own on its line.
+  const reads = m.agent ? [] : shown.map((login) => planUseOf(login, m.now)).filter((use) => use.at !== null && !use.old).map((use) => use.at);
+  return wfCard({ title: "Subscriptions", sub: reads.length === 0 ? null : html`read ${clockHtml(Math.min(...reads), m.now)}`, end, body: html`${subscriptionPartial(m.auth)}${rows.length === 0 ? subscriptionEmpty(m.auth) : html`<ul class="sbs">${rows}</ul>`}${moreLink(m.logins.length - shown.length, page)}${add}` });
 }
 
 // ---- where the code is ------------------------------------------------------------------------------------------------------------

@@ -2,6 +2,7 @@ import { SUBSCRIPTION_QUOTA_BYTES } from "./subscription-limits.mjs";
 import { PLAN_ALLOWANCE_CODE, SUBSCRIPTION_QUOTA_CODES } from "./model-failover-protocol.mjs";
 import { MODEL_COOLDOWN_MAX_MS } from "./model-cooldowns.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "./subscription-routes.mjs";
+import { withoutUnseen } from "./unseen.mjs";
 /** Subscription evidence is account policy, separate from model cooldowns and dollar reservations. */
 import { createHash, randomUUID } from "node:crypto";
 
@@ -44,15 +45,26 @@ function atOf(options) {
 	if (!instant(options?.observedAt)) throw quotaError("subscription-invalid-observation");
 	return options.observedAt;
 }
-function reset(value, at, seconds = false) {
+export function quotaReset(value, at, seconds = false) {
 	const timestamp = typeof value === "string" ? /^(?:\d{4}-\d\d-\d\dT\d\d:\d\d)(?::\d\d(?:\.(\d{1,9}))?)?(?:Z|[+-]\d\d:\d\d)$/.exec(value) : null;
 	const parsed = timestamp ? Date.parse(value) : seconds && Number.isSafeInteger(value) ? value * 1000 : null;
 	// Claude supplies microseconds. Date.parse truncates them; round UP so admission never precedes the reset.
 	const rounded = timestamp && /[1-9]/.test(timestamp[1]?.slice(3) ?? "") ? parsed + 1 : parsed;
 	return instant(rounded) && rounded <= at + SUBSCRIPTION_QUOTA_LIMITS.resetFutureMs ? rounded : null;
 }
-function row(id, window, scope, usedPercent, resetAt, exhausted = false) {
-	return { id, window, scope, usedPercent, resetAt, state: exhausted || usedPercent !== null && usedPercent >= 100 ? "exhausted" : usedPercent === null ? "unknown" : "available" };
+/** The most characters of the name a provider gives a limit. */
+export const LIMIT_NAME_CHARS = 40;
+/**
+ * What a provider calls a limit that is for some models only (issue #1746), or null: for showing it, never to tell limits apart (its `id` does)
+ * and never authority. Words alone, so an address or a token that stands where a name should be is no name.
+ */
+export function limitName(value) {
+	if (typeof value !== "string" || value.length > 1000) return null;
+	const said = withoutUnseen(value).replace(/\s+/g, " ").trim();
+	return /^[\p{L}\p{N}][\p{L}\p{N} ._+&()/-]*$/u.test(said) ? [...said].slice(0, LIMIT_NAME_CHARS).join("").trim() : null;
+}
+function row(id, window, scope, usedPercent, resetAt, exhausted = false, name = null) {
+	return { id, window, scope, ...(name === null ? {} : { name }), usedPercent, resetAt, state: exhausted || usedPercent !== null && usedPercent >= 100 ? "exhausted" : usedPercent === null ? "unknown" : "available" };
 }
 function strongerRow(old, next) {
 	if (old.usedPercent === null || next.usedPercent !== null && next.usedPercent > old.usedPercent) return next;
@@ -80,7 +92,15 @@ function observation(source, at, windows, extraUsage = emptyExtra()) {
 	return { version: 1, source, observedAt: at, complete: completeOf(source, windows), windows, extraUsage };
 }
 
-/** Fixed fields only. Display labels from the community endpoint are not public identity or authority. */
+/**
+ * A scoped limit's own name as Anthropic gives it: of its model, else of its surface. A model whose name is no name (`limitName`) has none,
+ * and its surface is not put in its place, since it would then say less than the limit is for.
+ */
+const scopeName = scope => !object(scope) ? null : object(scope.model) ? limitName(scope.model.display_name) ?? limitName(scope.model.id) : limitName(scope.surface);
+/** The name of a limit that stands as a field of its own, `seven_day_opus`: the rest of the field's name, as words. */
+const fieldName = key => { const said = limitName(key.replace(/^seven_day_/, "").replaceAll("_", " ")); return said === null ? null : said[0].toUpperCase() + said.slice(1); };
+
+/** Fixed fields only. A label from the community endpoint is shown as a limit's name, and is never public identity or authority. */
 export function normalizeClaudeQuota(raw, options) {
 	const at = atOf(options), parsed = boundedObject(raw);
 	const base = new Map(["five-hour", "seven-day"].map(window => [window, row(window, window, "account", null, null)]));
@@ -91,7 +111,7 @@ export function normalizeClaudeQuota(raw, options) {
 	if (!parsed || parsed.limits !== undefined && parsed.limits !== null && (!Array.isArray(parsed.limits) || parsed.limits.length > SUBSCRIPTION_QUOTA_LIMITS.limits)) return observation("claude-community", at, [...base.values()]);
 	for (const [key, window] of [["five_hour", "five-hour"], ["seven_day", "seven-day"]]) {
 		const value = parsed[key];
-		if (object(value)) base.set(window, row(window, window, "account", percent(value.utilization), reset(value.resets_at, at)));
+		if (object(value)) base.set(window, row(window, window, "account", percent(value.utilization), quotaReset(value.resets_at, at)));
 	}
 	for (const value of parsed.limits ?? []) {
 		if (!object(value)) { absent.clear(); continue; }
@@ -100,7 +120,7 @@ export function normalizeClaudeQuota(raw, options) {
 		// without a reviewed mapping, an exhausted scoped limit conservatively blocks this application bucket.
 		const scope = object(value.scope) && (object(value.scope.model) || value.scope.surface !== undefined) || value.kind === "weekly_scoped" ? "scoped" : "account";
 		const id = scope === "account" && window !== "other" ? window : `${window}:${hash(JSON.stringify([value.kind ?? null, value.group ?? null, value.scope ?? null]))}`;
-		const next = row(id, window, scope, percent(value.percent ?? value.utilization), reset(value.resets_at, at));
+		const next = row(id, window, scope, percent(value.percent ?? value.utilization), quotaReset(value.resets_at, at), false, scope === "scoped" ? scopeName(value.scope) : null);
 		if (scope === "account" && window !== "other") {
 			absent.delete(window);
 			const old = base.get(window);
@@ -112,7 +132,7 @@ export function normalizeClaudeQuota(raw, options) {
 		if (!object(value)) { absent.clear(); continue; }
 		const id = `seven-day:${hash(key)}`;
 		if (scoped.length >= SUBSCRIPTION_QUOTA_LIMITS.windows - 2) return observation("claude-community", at, [...base.values()]);
-		scoped.push(row(id, "seven-day", "scoped", percent(value.utilization), reset(value.resets_at, at)));
+		scoped.push(row(id, "seven-day", "scoped", percent(value.utilization), quotaReset(value.resets_at, at), false, fieldName(key)));
 	}
 	return observation("claude-community", at, withoutAbsent([...base.values(), ...scoped], absent), extraOf(parsed.extra_usage));
 }
@@ -126,7 +146,7 @@ export function normalizeOpenAIQuota(raw, options) {
 		if (!["primary", "secondary"].includes(key) || !object(value)) continue;
 		const window = value.windowDurationMins === 300 ? "five-hour" : value.windowDurationMins === 10_080 ? "seven-day" : value.windowDurationMins >= 28 * 1440 && value.windowDurationMins <= 31 * 1440 ? "monthly" : "other";
 		const id = window === "other" ? `other:${key}` : window;
-		const next = row(id, window, "account", percent(value.usedPercent), reset(value.resetsAt, at, true));
+		const next = row(id, window, "account", percent(value.usedPercent), quotaReset(value.resetsAt, at, true));
 		rows.set(id, rows.has(id) ? strongerRow(rows.get(id), next) : next);
 	}
 	// Each limit says its own length, so where both places are said, one measured or null, a length nobody named is no limit of the plan.
@@ -182,7 +202,7 @@ function cleanObservation(value) {
 		if (!object(value) || !token(value.id) || ids.has(value.id) || !WINDOWS.includes(value.window) || !["account", "scoped"].includes(value.scope) || value.usedPercent !== null && percent(value.usedPercent) === null || value.resetAt !== null && (!instant(value.resetAt) || value.resetAt > parsed.observedAt + SUBSCRIPTION_QUOTA_LIMITS.resetFutureMs) || !["unknown", "available", "exhausted"].includes(value.state)) throw quotaError("subscription-invalid-observation");
 		ids.add(value.id);
 		if (value.state === "available" && (value.usedPercent === null || value.usedPercent >= 100) || value.state === "unknown" && value.usedPercent !== null || value.state === "exhausted" && value.usedPercent !== null && value.usedPercent < 100) throw quotaError("subscription-invalid-observation");
-		return row(value.id, value.window, value.scope, value.usedPercent, value.resetAt, value.state === "exhausted");
+		return row(value.id, value.window, value.scope, value.usedPercent, value.resetAt, value.state === "exhausted", value.scope === "scoped" ? limitName(value.name) : null);
 	});
 	const extra = parsed.extraUsage;
 	if (!object(extra)) throw quotaError("subscription-invalid-observation");

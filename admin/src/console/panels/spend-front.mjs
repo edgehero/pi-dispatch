@@ -10,6 +10,7 @@ import { WINDOW_WORDS } from "../../counter-restore.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { NO_PLAN_SIGNED_IN } from "../../pool-cost-words.mjs";
 import { plural } from "./common.mjs";
 import { moreLink } from "./fleet-parts.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
@@ -107,18 +108,16 @@ export function spendLimits(v, { rows, trouble }) {
   return card(title, html`${trouble === null ? null : small(trouble)}${shown.length === 0 ? none : shown.map((r) => r.short)}${moreLink(rows.length - shown.length, "#p-wspc-caps")}`, { end });
 }
 
-/** `p-wspc-plans`: what ran on a plan, which nobody was billed for, and how full each plan is. `plans` is `planRows`', `credits` `creditRows`'. */
-export function spendOnPlans(v, { plans, credits }) {
+/** `p-wspc-plans`: what ran on a plan, which nobody was billed for, and how full each plan is. `plans` is `plansPart`'s, each with the credit that came with it. */
+export function spendOnPlans(v, { plans }) {
   const n = numbersOf(v), { paid } = n, title = "On plans", end = endLink("Models", hrefOf("models"));
   const ran = paid === null ? say("The run records could not be read, so what ran on a plan is not known.")
     : paid.runs === 0 ? null
       : paid.planRuns === 0 ? html`<p class="rn-p">${capitalised(offPlans(n))}.${paid.paidMicros === null ? " What was paid is not known." : null}</p>`
         : html`<p class="rn-p"><b>${paid.planRuns}</b> of ${plural(paid.runs, "run")}, ${listText(paid)} at list price. Nothing of it is paid.</p>`;
   if (v.role === "agent") return card(title, html`${ran}${small(`What the plans have left is ${LEFT_OUT_TEXT}.`)}`, { end });
-  if (plans === null) return card(title, html`${ran}${say("What the plans and the credit they include have left could not be read.")}${credits}`, { end });
-  const { rows, stopped, none, part } = plans;
-  const shown = [...rows].sort((a, b) => b.used - a.used).slice(0, ROWS_SHOWN);
-  return card(title, html`${ran}${none === null ? null : say(none)}${stopped.map((words) => small(words))}${shown.map((r) => r.html)}${credits}${moreLink(rows.length - shown.length, "#p-wspc-planall")}${part ? small("A plan may be missing: not every machine answered.") : null}${none !== null && v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
+  if (plans === null) return card(title, html`${ran}${say("What the plans and the credit they include have left could not be read.")}`, { end });
+  return card(title, html`${ran}${plans.list ?? say(plans.none ?? NO_PLAN_SIGNED_IN)}${moreLink(plans.more, "#p-wspc-planall")}${plans.partial ? small("A plan may be missing: not every machine answered.") : null}${plans.list === null && v.role === "operator" ? acts(ui.btn({ label: "Sign one in", href: hrefOf("connections"), kind: "sm" })) : null}`, { end });
 }
 
 // ---- what if ---------------------------------------------------------------------------------------------------------------------

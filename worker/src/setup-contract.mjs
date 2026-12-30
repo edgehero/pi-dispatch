@@ -226,7 +226,7 @@ function loginInputOf(input) {
 /** One usage window as a usage read answers it: closed words, a whole percent, a reset time. */
 /** The latest instant a `Date` holds (8.64e15 ms): past it `toISOString` throws, so no reset time is ever later. */
 export const INSTANT_MAX_MS = 8_640_000_000_000_000;
-const usageWindow = (w) => keys(w, ["window", "scope", "usedPercent", "resetAt", "state"]) && ["five-hour", "seven-day", "other"].includes(w.window) && ["account", "scoped", "unknown"].includes(w.scope) && (w.usedPercent === null || count(w.usedPercent, 10_000)) && (w.resetAt === null || count(w.resetAt, INSTANT_MAX_MS)) && ["available", "exhausted", "unknown"].includes(w.state);
+const usageWindow = (w) => keys(w, ["window", "scope", "usedPercent", "resetAt", "state"]) && ["five-hour", "seven-day", "monthly", "other"].includes(w.window) && ["account", "scoped", "unknown"].includes(w.scope) && (w.usedPercent === null || count(w.usedPercent, 10_000)) && (w.resetAt === null || count(w.resetAt, INSTANT_MAX_MS)) && ["available", "exhausted", "unknown"].includes(w.state);
 
 /** What an auth operation's plan says it saw: the connection, its provider and state, and each step's own facts. */
 /** An https origin and nothing after it. */

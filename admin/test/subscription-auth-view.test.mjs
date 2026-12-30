@@ -3,6 +3,7 @@ import { SUBSCRIPTION_QUOTA_LIMITS } from "../../worker/src/subscription-quota.m
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { subscriptionAuthView, readSubscriptionAuthView, subscriptionAuthForAgent, notionalBoundProviders, SUBSCRIPTION_ADAPTERS, SUBSCRIPTION_VIEW_LIMITS } from "../src/subscription-auth-view.mjs";
+import { agentReadProjection } from "../src/agent-read.mjs";
 import { consoleSubscriptionFixture } from "./helpers/subscription-auth-fixture.mjs";
 
 const NOW = Date.UTC(2026, 9, 31, 12);
@@ -104,4 +105,15 @@ test("issue #1008: notionalBoundProviders names each provider bound to a connect
   assert.deepEqual(providers([row({ provider: "radius" })]), [], "a provider no connection can bind");
   assert.deepEqual([...notionalBoundProviders(null, { now: 1 })], []);
   assert.deepEqual([...notionalBoundProviders({ connections: [row({})] }, { now: -1 })], [], "a status that cannot be read names none");
+});
+
+test("an agent's copy has no word of how full a plan is or what ran on it, in the logins and in the snapshot (issue #1746)", () => {
+  const raw = consoleSubscriptionFixture(NOW), own = raw.connections[0];
+  const use = { provider: "anthropic", reading: { observedAt: NOW - 60_000, windows: [{ window: "seven-day", scope: "scoped", name: "Fable only", usedPercent: 73.5, resetAt: NOW + 3_600_000, state: "available" }], models: [] }, failedAt: null, full: null, runs7d: 7131, runsToday: 41, workedAt: NOW - 1000 };
+  const status = { ...raw, uses: { [own.ownerHost]: { [own.id]: use }, "mini-off": { "claude-off": use } } }, view = subscriptionAuthView(status, { now: NOW });
+  assert.equal(view.connections.find((row) => row.id === own.id).use.runs7d, 7131, "a person's has it"); assert.equal(view.away.length, 1);
+  for (const [what, copy] of [["the logins", subscriptionAuthForAgent(view)], ["the snapshot", agentReadProjection({ subscriptionAuth: status }, "snapshot").subscriptionAuth], ["the snapshot of a view", agentReadProjection({ subscriptionAuth: view }, "snapshot").subscriptionAuth]]) {
+    assert.ok(copy.connections.some((row) => row.id === own.id), `${what}: the login itself stays`);
+    assert.doesNotMatch(JSON.stringify(copy), /"use"|"uses"|"away"|runs7d|7131|73\.5|Fable only|claude-off/, what);
+  }
 });

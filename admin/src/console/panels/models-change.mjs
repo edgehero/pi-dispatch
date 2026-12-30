@@ -10,6 +10,7 @@ import * as ui from "../kit.mjs";
 import { mixLine, poolTitleOf, shortOf } from "../pool-mix.mjs";
 import { changesOffered, deploymentUnread, plural, triggerNameAt } from "./common.mjs";
 import { moreLink } from "./fleet-parts.mjs";
+import { loginsDrawn, loginsOf } from "./logins.mjs";
 import { CHECKS_STATES, canaryCount, modelsEditCanary, modelsEditChecks, modelsEditPools, modelsEditQuota, modelsEditRole, modelsEditStates } from "./models-edit.mjs";
 import { editHref, editOffered, list, modelsOf, roleTitle, stopOf } from "./models.mjs";
 import { partsOf, poolHref, roleMoved, roleThere } from "./pools.mjs";
@@ -149,13 +150,11 @@ export function changeRetire(view) {
   return card(title, html`<ul class="setl">${rows}</ul><ul class="sets">${days === null ? null : line("It warns", `${days} days before`)}${line("Replacements you checked", String(got.replacements))}${line("The same model, cheaper", got.routes === 0 ? "none" : String(got.routes))}</ul>${offered && !ready_ ? acts(ui.btn({ label: "Set it up", href: "#p-wmec-watch", kind: "sm" })) : null}`);
 }
 
-/** The fullest window of the logins that said, for the line Plans. */
+/** How many plans there are, each with its time, for the line that opens them. */
 function plansShort(view) {
-  const status = modelsOf(view).subscriptionAuth ?? null, rows = list(status?.connections);
-  if (status === null || status.unread === true) return "not known";
-  const said = rows.flatMap((r) => list(r.quota?.windows).filter((w) => Number.isFinite(w.usedPercent)).map((w) => w.usedPercent));
-  if (rows.length === 0) return "none";
-  return said.length === 0 ? plural(rows.length, "login") : `the fullest at ${Math.floor(Math.max(...said))}%`;
+  const m = loginsOf(view), n = loginsDrawn(m).length;
+  if (m.unread) return "not known";
+  return n === 0 ? (m.auth.state !== "ready" || m.auth.partial === true ? "not known" : "none") : `${n}, each with its time`;
 }
 /** `p-wmec-rest`. */
 export function changeRest(view) {

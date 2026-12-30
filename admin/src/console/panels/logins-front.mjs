@@ -14,73 +14,70 @@ import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { wfCard } from "./automation-page.mjs";
-import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, plural, timeHtml, waitingFloor, waitingOf } from "./common.mjs";
+import { canAct, clockHtml, dayText, deploymentUnread, hostRowOf, plural, waitingFloor, waitingOf } from "./common.mjs";
 import { jobTitle, moreLink, note, tableOf } from "./fleet-parts.mjs";
 import { addLoginForm, nextLogins } from "./login-forms.mjs";
 import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, signInHere, stateOf, usedLine, usedParts, whichWorkLogins } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
+import { planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
 import { creditCantSee, creditForEach } from "./plan-credit.mjs";
 import { creditLine, creditShut, creditStatus, spentText } from "./plan-credit-parts.mjs";
-import { heldByReserve, readsUsage, signIn, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
+import { planMore } from "./plan-more.mjs";
+import { AUTH_ACTION_OF, heldByReserve, readsUsage, signIn, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
 
 const fullPart = (words) => html`<a class="link" href="#p-wlgc-all">${words}</a>`;
-const LIMITS = Object.freeze({ "five-hour": "5 hours", "seven-day": "Week", monthly: "Month", other: "Another limit" });
 const lower = (words) => (typeof words === "string" ? words.charAt(0).toLowerCase() + words.slice(1) : words);
 
-/** Whether a login has room, as `[tone, glyph, words]`. "Has room" is said of a reading, never of one that is missing or old. */
+/**
+ * Whether a login has room, as `[tone, glyph, words]`. "Has room" is said of the provider's own number, never of one that is missing or old. A
+ * provider that gives apps none says when it was last full in that place, without a mark or a colour.
+ */
 export function loginRoom(m, login) {
-  const [status, words, icon] = stateOf(m, login), { quota } = login;
+  const [status, words, icon] = stateOf(m, login), { quota } = login, use = planUseOf(login, m.now);
   if (status !== "ok") return ["wait", icon === "hourglass" ? "clock" : icon ?? "attention", quota?.state === "exhausted" && quota.until !== null && icon === "hourglass" ? html`<span>full until ${clockHtml(quota.until, m.now)}</span>` : lower(words)];
   if (heldByReserve(login, m.now)) return ["wait", "clock", "at its reserve"];
-  return ["ok", "done", m.agent || readsUsage(login) && (quota.observedAt === null || !quota.fresh) ? "signed in" : "has room"];
+  if (use.gives === false) return ["say", null, planRead(use, m.now) ?? "signed in"];
+  return ["ok", "done", !m.agent && planHasRoom(use) ? "has room" : "signed in"];
 }
 
-const row = (label, small, bar, value) => html`<div class="meterrow"><span class="meterrow__l">${label}${small === null ? null : html`<small>${small}</small>`}</span>${bar}<span class="meterrow__v">${value}</span></div>`;
-const noBar = (label) => html`<svg class="pbar tone-idle" height="10" role="img" aria-label="${label}: use not known"><rect class="pbar__bed" width="100%" height="10" rx="5"/></svg>`;
-
-/** A login's own limits, each a bar with its reserve on it. */
-function limits(m, login) {
-  if (!readsUsage(login)) return null;
-  return login.quota.windows.filter((w) => w.scope === "account" && w.id !== "provider-error" && Object.hasOwn(LIMITS, w.window))
-    .sort((a, b) => Object.keys(LIMITS).indexOf(a.window) - Object.keys(LIMITS).indexOf(b.window))
-    .map((w) => {
-      const label = LIMITS[w.window], known = w.usedPercent !== null;
-      return row(label, w.resetAt === null ? null : html`resets ${clockHtml(w.resetAt, m.now)}`, known ? ui.meter({ value: w.usedPercent, max: 100, label: `${login.title}, ${label}: ${w.usedPercent}% used`, hold: login.reservePercent }) : noBar(`${login.title}, ${label}`), known ? html`${w.usedPercent}%<span> / 100%</span>` : "not known");
-    });
-}
 /** The credit its plan includes, in dollars, as one bar more. */
-function credit(login) {
+function credit(login, now) {
   const has = login.credit;
   if (has === null) return null;
-  const known = has.left !== null;
-  return row("Its credit", "in dollars", known ? ui.meter({ value: has.spent, max: has.amount, label: `${login.title}, its credit: ${spentText(has.spent)} of ${spentText(has.amount)} spent`, status: creditStatus(has) === "attention" ? "attention" : null }) : noBar(`${login.title}, its credit`), html`${known ? spentText(has.spent) : "not known"}<span> / ${spentText(has.amount)}</span>`);
+  if (has.left === null) return html`<div class="plu-l"><span class="plu-n">Its credit</span><small class="plu-g">not known of ${spentText(has.amount)}</small></div>`;
+  return planLine({ name: "Its credit", who: login.title, usedPercent: Math.min(100, (100 * has.spent) / Math.max(1, has.amount)), level: creditStatus(has) === "attention" ? "high" : "ok", value: spentText(has.spent), of: ` of ${spentText(has.amount)}`, resets: has.end === null ? null : `renews ${dayText(has.end, now)}` });
 }
 
 /** What a login's bars do not say, a line each. */
 function told(m, login) {
-  const { quota } = login, lines = [];
+  const lines = [], use = planUseOf(login, m.now);
   // An agent's read names no provider's way of reporting, so nothing is said of it.
   if (m.agent) return null;
   if (["disconnected", "reauth-required"].includes(login.state)) lines.push("Its jobs wait for the sign-in, 7 days at most.");
-  else if (login.state === "connected" && !readsUsage(login)) {
-    const end = login.provider === "google-ai-ultra" ? login.estimatedGrantEndAt ?? null : null;
-    lines.push(login.provider !== "google-ai-ultra" ? "It does not say how much is used. A limit shows once it is met." : html`It does not say how much is used. You sign in again every week${end === null ? null : end <= m.now ? ", and this one is over" : `, next on ${dayText(end, m.now)}`}.`);
-  } else if (login.state === "connected" && quota.observedAt === null) lines.push("How much is used was not read yet.");
-  else if (login.state === "connected" && !quota.fresh) lines.push(html`Read ${timeHtml(quota.observedAt, m.now)}, not since.`);
-  if (login.state === "connected" && quota.windows.some((w) => w.scope === "scoped" && w.usedPercent !== null && w.usedPercent >= 100 && (w.resetAt === null || w.resetAt > m.now))) lines.push("A limit for some models is full.");
+  else if (login.state === "connected") {
+    const full = use.limits.filter((row) => row.scope === "scoped" && row.level === "full");
+    if (use.gives === true && use.at === null) lines.push(use.failedAt === null ? "How much is used was not read yet." : html`How much is used could not be read at ${clockHtml(use.failedAt, m.now)}.${login.provider === "anthropic" ? " New runs on it wait, and it is tried again by itself." : null}`);
+    // Which models a limit is of, only its provider knows. Of the one it calls Fable the worker lets one other model go on (`statusForModel`).
+    for (const row of full) lines.push(`${row.name}, is full, so ${/^week, fable/i.test(row.name) ? "of its models only claude-opus-5-5 still starts" : "the whole login waits"}.`);
+    if (login.provider === "google-ai-ultra") { const end = login.estimatedGrantEndAt ?? null; lines.push(`You sign in again every week${end === null ? "" : end <= m.now ? ", and this one is over" : `, next on ${dayText(end, m.now)}`}.`); }
+  }
   if (login.credit !== null && creditShut(login.credit) !== null) lines.push(html`Its credit: ${creditLine(login.credit, m.now, { whole: false })}.`);
-  return lines.map((line) => html`<p class="lgc-q">${line}</p>`);
+  return html`${login.state === "connected" ? planSaid(login, use, m.now, { cls: "lgc-q" }) : null}${lines.map((line) => html`<p class="lgc-q">${line}</p>`)}`;
 }
 
 const USES = 2;
 function loginTile(view, m, login) {
-  const [tone, glyph, words] = loginRoom(m, login), uses = usedParts(m, login), several = m.providers.find((p) => p.provider === login.provider)?.logins.length > 1;
+  const [tone, glyph, words] = loginRoom(m, login), use = planUseOf(login, m.now), read = m.agent || use.gives !== true ? null : planRead(use, m.now), uses = usedParts(m, login), several = m.providers.find((p) => p.provider === login.provider)?.logins.length > 1;
   const again = login.state === "connected" || login.state === "reauth-required";
+  // Issue #1746: beside a number that is old, was never read or could not be: one read costs nothing. Opening the page asks for it too.
+  const reread = login.state === "connected" && use.gives === true && (use.old || use.at === null || use.failedAt !== null || use.limits.some((row) => row.gone)) && readsUsage(login) && askable(view, m, login);
   const buttons = [
     signInHere(view, m, login) ? signIn(view, login, login.host, { label: html`${again ? "Sign in again" : "Sign in"}<span class="sr"> to ${login.title}</span>`, kind: ["sm"] }) : null,
     several && login.active !== true && login.state === "connected" && askable(view, m, login) && machineChangesLogins(hostRowOf(view, login.host)) !== false ? ui.actForm({ action: "host-auth-default", hidden: [["host", login.host], ["connection", login.id]], label: html`Make it the default<span class="sr">: ${login.title}</span>`, kind: ["sm"] }) : null,
+    reread ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden: [["host", login.host], ["connection", login.id]], label: html`Read again<span class="sr">: ${login.title}</span>`, kind: ["sm", "ghost"], icon: "rerun" }) : null,
+    m.agent || view.role !== "operator" ? null : planElsewhere(login, use, { btn: ["ghost", "sm"], icon: "globe" }),
   ].filter((button) => button !== null);
-  return html`<li data-slot-here><div class="lgc-h"><h3><a href="#p-wlgc-all">${loginName(login)}</a>${login.active === true || login.defaultOn.length > 0 ? html`<small>default</small>` : null}</h3><span class="lgc-s lgc-s--${tone}">${ui.icon(glyph, { size: "sm" })}${words}</span></div><p class="lgc-p">${login.plan ?? login.label}${m.agent ? null : login.host === null ? ", its machine is not published" : `, kept on ${login.host}`}</p>${login.state === "connected" ? limits(m, login) : null}${credit(login)}${told(m, login)}${uses === null ? null : html`<p class="lgc-u">${Array.isArray(uses) ? html`<small>Used by</small>${usedLine(uses, USES)}` : uses}</p>`}${buttons.length === 0 ? null : html`<div class="tk__acts">${buttons}</div>`}</li>`;
+  return html`<li data-slot-here><div class="lgc-h"><h3><a href="#p-wlgc-all">${loginName(login)}</a>${login.active === true || login.defaultOn.length > 0 ? html`<small>default</small>` : null}</h3><span class="lgc-s lgc-s--${tone}">${glyph === null ? null : ui.icon(glyph, { size: "sm" })}${words}</span></div><p class="lgc-p">${login.plan ?? login.label}${m.agent ? null : login.host === null ? ", its machine is not published" : `, kept on ${login.host}`}${read === null ? null : html`, <span class="plu-t">${read}</span>`}</p>${m.agent ? null : planLines(use, m.now, { who: login.title, hold: login.reservePercent })}${credit(login, m.now)}${told(m, login)}${m.agent || login.state === "unknown" ? null : planMore(login, use, m.now, login.title)}${uses === null ? null : html`<p class="lgc-u">${Array.isArray(uses) ? html`<small>Used by</small>${usedLine(uses, USES)}` : uses}</p>`}${buttons.length === 0 ? null : html`<div class="tk__acts">${buttons}</div>`}</li>`;
 }
 
 /** `p-wlgc-each`: each login, whether it has room and who uses it. */
@@ -88,7 +85,7 @@ export function loginsEach(view) {
   const m = loginsOf(view), shown = frontLogins(m);
   const said = html`${subscriptionPartial(m.auth)}${m.namesUnread ? note(LOGIN_WORDS.namesUnread) : null}`;
   if (shown.length === 0) return wfCard({ title: "Each login", end: html`<a class="link" href="#wlgc-how">How each provider signs in</a>`, body: html`${said}${subscriptionEmpty(m.auth)}` });
-  const reserve = shown.some((login) => login.state === "connected" && login.reservePercent !== null && login.quota.windows.some((w) => w.usedPercent !== null));
+  const reserve = shown.some((login) => login.state === "connected" && login.reservePercent !== null && planUseOf(login, m.now).limits.length > 0);
   return wfCard({ title: "Each login", end: fullPart("Each in full"), body: html`${said}<ul class="lgc">${shown.map((login) => loginTile(view, m, login))}</ul>${moreLink(m.logins.length - shown.length, "#p-wlgc-all")}${reserve ? html`<p class="lgc-k"><i></i>from here only work you marked for the reserve starts</p>` : null}` });
 }
 

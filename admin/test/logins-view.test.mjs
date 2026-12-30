@@ -112,7 +112,7 @@ test("Connections: a card a login, its buttons for a person, its state before it
   assert.match(text(card(html, "claude-own")), /Used by project docs and Nightly tests/);
   assert.match(card(html, "claude-own"), /data-action="host-auth-default"[^>]*><input type="hidden" name="host" value="mini2"><input type="hidden" name="connection" value="claude-own">/);
   assert.doesNotMatch(card(html, "claude-team"), /data-action="host-auth-default"/);
-  assert.match(text(card(html, "chatgpt-main")), /Reports no use\. A limit shows when it is met\./);
+  assert.match(text(card(html, "chatgpt-main")), /OpenAI gives apps no number\./);
   for (const more of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.doesNotMatch(part(await drawLogins(more), "p-wlgc-all"), /<form|data-action=/, JSON.stringify(more));
   assert.equal(part(await drawLogins({ role: "agent" }), "p-wlgc-rules").trim(), "", "an agent token reads no choice of login");
 });
@@ -449,7 +449,7 @@ test("nobody but an operator reads a login's name on that tab, and one login wit
 });
 
 test("a login shows the limits its plan has, and one that could not be read stays not known (#1646)", async () => {
-  const bars = (html, id) => [...card(html, id).matchAll(/<span class="meterrow__l">([^<]*)/g)].map(([, word]) => word);
+  const bars = (html, id) => [...card(html, id).matchAll(/<span class="plu-n">([^<]*)/g)].map(([, word]) => word);
   const page = await drawLogins({ logins: weeklyAlone });
   assert.deepEqual([bars(page, "claude-team"), bars(page, "claude-own")], [["Week"], ["Month", "Another limit"]]);
   const listed = text(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); s.hosts.mini1.logins["claude-own"] = { provider: "anthropic", ownerHost: "mini2" }; } }));
@@ -464,11 +464,11 @@ test("a login shows the limits its plan has, and one that could not be read stay
   // One of another length that was not read says so too, and a limit of some models measures nothing of the account.
   const week = (s, tools) => tools.row("claude-team").quota.windows;
   assert.deepEqual(bars(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); week(s, tools).push({ id: "other:primary", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "unknown" }); } }), "claude-team"), ["Week", "Another limit"]);
-  assert.deepEqual(bars(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); week(s, tools)[0].scope = "scoped"; } }), "claude-team"), ["5 hours", "Week, for some models", "Week"]);
+  assert.deepEqual(bars(await drawLogins({ logins: (s, tools) => { weeklyAlone(s, tools); week(s, tools)[0].scope = "scoped"; } }), "claude-team"), ["5 hours", "Week", "Week, for some models"]);
   const limit = (window, scope, usedPercent, resetAt) => ({ window, scope, usedPercent, resetAt });
-  const fullest = (...windows) => fullestOf({ quota: { windows } }, 1_000);
+  const fullest = (...windows) => fullestOf({ provider: "anthropic", state: "connected", quota: { observedAt: 1_000, windows } }, 1_000);
   assert.equal(fullest(limit("seven-day", "account", 100, 999), limit("five-hour", "account", 10, 2_000)), "10% of its 5 hours", "a week that began anew");
-  assert.equal(fullest(limit("seven-day", "scoped", 90, 2_000), limit("seven-day", "account", 20, null)), "20% of its week");
+  assert.equal(fullest(limit("seven-day", "scoped", 90, 2_000), limit("seven-day", "account", 20, null)), "90% of its week, for some models", "the limit that fills first, whichever models it is of");
   assert.equal(fullest(limit("seven-day", "account", 100, 1_000)), null);
   // Only a refusal, or nothing at all: neither limit was read. The refusal's own row is no limit with a use.
   for (const windows of [[], [{ id: "provider-error", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "exhausted" }]]) assert.deepEqual(bars(await drawLogins({ logins: (s, { row }) => { row("claude-team").quota.windows = windows; } }), "claude-team"), ["5 hours", "Week"]);

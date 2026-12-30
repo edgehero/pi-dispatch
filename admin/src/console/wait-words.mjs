@@ -233,6 +233,13 @@ function loginLine(row, ctx) {
 	return [t("Waits for "), login];
 }
 
+/** Issue #1746: of a full plan nobody knows the end of, when one run tries it again. A person's words: an agent reads the kind alone. */
+function tryPart(row, c, until, ctx) {
+	const next = c?.quota?.retestAt;
+	if (row.why !== "subscription-quota" || row.payer === "credit" || until !== null || ctx?.role === "agent" || c?.quota?.state !== "exhausted" || !(instantOf(next) > ctx?.now)) return [];
+	return [t(", which did not say until when. The next try is at "), time(next)];
+}
+
 /** The trigger a record names by its index in the triggers file, or null. */
 function triggerOf(row, ctx) {
 	if (!Number.isSafeInteger(row.trigger)) return null;
@@ -377,9 +384,9 @@ function blockerOf(row, ctx) {
 		const state = LOGIN_STATES[c?.state] ?? "";
 		const line = loginLine(row, ctx), credit = creditSaidOf(row, ctx), ends = instantOf(row.giveUpAt), until = instantOf(row.resetAt);
 		// An agent reads the kind; a person the connection's id, as Connections names it.
-		const head = line === null ? (ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state)])
+		const head = line === null ? (ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state), ...tryPart(row, c, until, ctx)])
 			: [...line, ...(why === "login-signed-out" ? [] : [t(state)]), ...(why === "subscription-reserve" ? [t(", which is at its reserve")] : []), ...(until === null || signInByPerson ? [] : [t(" until "), time(until)]),
-				...(row.payer === "credit" ? [t(". This run started on that credit and never moves to the plan")] : []),
+				...tryPart(row, c, until, ctx), ...(row.payer === "credit" ? [t(". This run started on that credit and never moves to the plan")] : []),
 				...(credit === null ? [] : [t(`. ${credit.words}`), ...(credit.at === null || credit.at === until ? [] : [t(`; ${credit.opens} `), time(credit.at)])]),
 				...(ends === null ? [] : [t(". If nobody does that, the job ends at "), time(ends)])];
 		const others = Array.isArray(row.models) && row.models.length > 1 ? [t(`; ${modelsLead(row.strategy).toLowerCase()}`), ...modelsParts(row.models, { signInByPerson })] : [];

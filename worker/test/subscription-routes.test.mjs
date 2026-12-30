@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { PLAN_USE_NORMALIZERS } from "../src/plan-use.mjs";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { SUBSCRIPTION_ROUTE_LIMIT, SUBSCRIPTION_ROUTE_PROVIDERS, SUBSCRIPTION_ROUTES, SUBSCRIPTION_TOKEN_SHAPES, subscriptionRoute, subscriptionTokenShaped } from "../src/subscription-routes.mjs";
@@ -53,7 +54,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			decisions: false,
 			catalog: "openai-codex",
 			notionalTwin: null,
-			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", events: true, allowance: null },
+			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: "openai", shown: null, events: true, allowance: null },
 			refreshFetch: null,
 		},
 		anthropic: {
@@ -73,7 +74,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			decisions: true,
 			catalog: null,
 			notionalTwin: null,
-			quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", events: false, allowance: null },
+			quota: { usage: true, needsUsage: true, extraUsage: true, reserve: true, normalizer: "claude", shown: null, events: false, allowance: null },
 			refreshFetch: { path: "/v1/messages", header: "authorization", scheme: "Bearer", unless: ["x-api-key"] },
 		},
 		// Issue #1397, the owner's decisions of 10 Dec: pi's own provider, its token in a variable of pi-dispatch's own (pi
@@ -96,7 +97,7 @@ test("the table holds exactly the values the two-way branches held before issue 
 			decisions: false,
 			catalog: "google-ai-ultra",
 			notionalTwin: "google",
-			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, events: false, allowance: "monthly" },
+			quota: { usage: false, needsUsage: false, extraUsage: false, reserve: false, normalizer: null, shown: "google", events: false, allowance: "monthly" },
 			refreshFetch: null,
 		},
 	});
@@ -181,9 +182,11 @@ test("the table is held to the sources it restates: adapters, pi's key names, th
 	for (const route of routes) {
 		assert.equal(SUBSCRIPTION_ROUTES[route.provider].provider, route.provider);
 		assert.ok(Object.hasOwn(SUBSCRIPTION_TOKEN_SHAPES, route.token), `${route.provider}: a token shape the table defines`);
-		// A normalizer subscription-quota.mjs has, or none for a route whose adapters read no usage (issue #1397).
+		// A normalizer subscription-quota.mjs has, or none for a route whose adapters read no usage (issue #1397), or one whose usage is
+		// only shown: that has a normalizer of plan-use.mjs, and never both, so what is shown is judged by no admission (issue #1746).
 		const reads = Object.values(COMMUNITY_AUTH_ADAPTERS).filter((adapter) => adapter.provider === route.provider).some((adapter) => adapter.usage);
-		assert.ok(route.quota.normalizer === null ? !reads && !route.quota.usage : Object.hasOwn(SUBSCRIPTION_QUOTA_NORMALIZERS, route.quota.normalizer), `${route.provider}: a normalizer subscription-quota.mjs has`);
+		assert.ok(route.quota.normalizer === null ? reads === (route.quota.shown !== null) && !route.quota.usage : Object.hasOwn(SUBSCRIPTION_QUOTA_NORMALIZERS, route.quota.normalizer), `${route.provider}: a normalizer subscription-quota.mjs has`);
+		assert.ok(route.quota.shown === null || route.quota.normalizer === null && !route.quota.needsUsage && Object.hasOwn(PLAN_USE_NORMALIZERS, route.quota.shown), `${route.provider}: a number that is shown is not the one admission reads`);
 		// pi's own key variables for the provider (its env-api-keys table, generated into provider-key-names.mjs) are
 		// exactly the ones a request may not set to another value, and the token travels in one of them; where pi reads
 		// none (the Google AI Ultra plan, issue #1397), in a variable of pi-dispatch's own that the runner clears too.

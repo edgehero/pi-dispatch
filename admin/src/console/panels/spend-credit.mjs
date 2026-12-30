@@ -15,7 +15,7 @@ import { clockHtml } from "../when.mjs";
 import { plural } from "./common.mjs";
 import { fullestOf, loginsOf, planOf } from "./logins.mjs";
 import { LEFT_OUT_TEXT } from "./machine-parts.mjs";
-import { creditLine, creditMeter, creditStatus, creditUntilOf, leftText, spentText } from "./plan-credit-parts.mjs";
+import { creditLine, creditMeter, creditUntilOf, leftText, spentText } from "./plan-credit-parts.mjs";
 import { NOT_KNOWN, card, facts, fold, listText, note, numbersOf, rangeShort, runsWord, say, table, usd } from "./spend-parts.mjs";
 
 const SMALL_CHAINS = 5, METERS = 6;
@@ -164,16 +164,6 @@ export function spendOrder(v) {
   return card("The plan first, then its credit, then wait", html`${chain(first.steps, `What pays for the next job on ${first.name}`, false)}<p class="tc-why"><b>${first.title}</b> ${first.text}</p>${rest.length === 0 ? null : html`<ul class="tcs">${rest.slice(0, SMALL_CHAINS).map((one) => html`<li><div><b>${one.title}</b><p>${one.text}</p></div>${chain(one.steps, `What pays for the next job on ${one.name}`, true)}</li>`)}</ul>`}${more > 0 ? note(`${plural(more, "more login")} with a credit, by the same rule.`) : null}`, { sub: "decided for each job before it starts" });
 }
 
-/** The first screen's row of each login's credit (the WorkSpendCalm card's Included credit), the one work starts on first; the rest open with it. */
-export function creditRowsShort(v) {
-  const m = loginsRead(v), own = withCredit(m);
-  if (own.length === 0) return creditRan(numbersOf(v)) ? html`<a class="cl-more" href="#p-wspc-credit">What included credit paid</a>` : null;
-  return html`${own.slice(0, 1).map((l) => {
-    const { credit } = l, known = credit.left !== null, name = planOf(m, l);
-    const label = known ? `Included credit of ${name}: ${spentText(credit.spent)} of ${spentText(credit.amount)} spent` : `Included credit of ${name}: what was spent is not known`;
-    return html`<div class="meterrow"><span class="meterrow__l">Included credit<small>came with ${name}</small></span>${ui.meter({ value: known ? credit.spent : 0, max: Math.max(1, credit.amount), label, status: creditStatus(credit), height: 10 })}<span class="meterrow__v">${known ? spentText(credit.spent) : NOT_KNOWN} <span>/ ${spentText(credit.amount)}</span></span></div>`;
-  })}<a class="cl-more" href="#p-wspc-credit">${own.length > 1 ? `${own.length - 1} more, and what pays next` : "What pays for the next job"}</a>`;
-}
 /** The line of The rest of it, or null where no login has a credit and none paid for a run. */
 export function creditShort(v) {
   const own = withCredit(loginsRead(v));

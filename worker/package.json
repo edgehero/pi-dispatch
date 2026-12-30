@@ -112,6 +112,8 @@
     "./login-contract": "./src/login-contract.mjs",
     "./login-words": "./src/login-words.mjs",
     "./plan-credit": "./src/plan-credit.mjs",
+    "./plan-use": "./src/plan-use.mjs",
+    "./plan-use-view": "./src/plan-use-view.mjs",
     "./login-pins": "./src/login-pins.mjs",
     "./login-next": "./src/login-next.mjs",
     "./effective-job": "./src/effective-job.mjs",

@@ -136,7 +136,7 @@ export function usageLine(host, connection, plan) {
   // over a read that landed (security review of #1293 PR 6b; the host's contract refuses one too, `INSTANT_MAX_MS`).
   const when = (at) => (Number.isSafeInteger(at) && at >= 0 && at <= INSTANT_MAX_MS ? `, resets ${new Date(at).toISOString().replace("T", " ").slice(0, 16)} UTC` : "");
   const used = (p) => (Number.isSafeInteger(p) && p >= 0 && p <= 10_000 ? `${p}% used` : "usage unknown");
-  const words = windows.map((w) => `${w.window === "five-hour" ? "five-hour" : w.window === "seven-day" ? "seven-day" : "other"} ${w.scope === "scoped" ? "scoped " : ""}window ${used(w.usedPercent)}${when(w.resetAt)}${w.state === "exhausted" ? " (exhausted)" : ""}`);
+  const words = windows.map((w) => `${w.window === "five-hour" ? "five-hour" : w.window === "seven-day" ? "seven-day" : w.window === "monthly" ? "monthly" : "other"} ${w.scope === "scoped" ? "scoped " : ""}window ${used(w.usedPercent)}${when(w.resetAt)}${w.state === "exhausted" ? " (exhausted)" : ""}`);
   return `${host} read ${connection}'s usage: ${words.length > 0 ? words.join("; ") : "no window was reported"}. ${plan?.quota === "exhausted" ? "Its quota is exhausted." : plan?.quota === "available" ? "Its quota is available." : "Whether its quota is available is not known."}`;
 }
 
