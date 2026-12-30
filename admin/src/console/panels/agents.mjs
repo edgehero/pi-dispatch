@@ -64,7 +64,6 @@ export function venuesAgents(view, agents = AGENTS) {
   });
 }
 
-const SAFE = Object.freeze({ true: ["done", "ok"], false: ["minus", "idle"], null: ["info", "idle"] });
 /**
  * `p-wupc-xagent`, on Updates: the trial of an agent that is not pi, for an operator to start, and what the last one saw. `tryIt(agent, label)` is the page's own button.
  * What it can do stands on Fleet, once; here is what keeps it out of jobs, since that is why it is tried.
@@ -75,7 +74,7 @@ export function agentTrials(view, records, tryIt) {
     const says = Object.values(row.saw ?? {}), can = says.filter((s) => s.word === "asserted").length;
     return html`<h3 class="wf-h3">${row.label} ${row.version}</h3>${row.trial === null
       ? note(records === null ? "Whether it was tried could not be read just now." : `${row.describe}. ${row.older === null ? "It was not tried yet." : `Only ${row.older} was tried, and this release takes ${row.version}.`} A stand-in answers for its model, so it costs nothing.`)
-      : html`${note(html`Tried ${timeHtml(row.trial.at, nowOf(view))} on ${row.trial.host}. It can do ${String(can)} of the ${String(says.length)} things a job may ask for. <a class="link" href="${AGENTS_HREF}">See each</a>.`)}<h4 class="wf-h4">${AGENTS_WORDS.before}</h4><ul class="ny__list">${trialSafety(row.trial).map(({ ok, words }) => html`<li>${ui.badge(SAFE[ok][1], ok === true ? "fine" : ok === false ? "not yet" : "not known", { icon: SAFE[ok][0] })} ${words ?? "Not known"}</li>`)}</ul>`}${tryIt(name, row.trial === null ? `Try ${row.label}` : "Try it again")}`;
+      : html`${note(html`Tried ${timeHtml(row.trial.at, nowOf(view))} on ${row.trial.host}. It can do ${String(can)} of the ${String(says.length)} things a job may ask for. <a class="link" href="${AGENTS_HREF}">See each</a>.`)}<h4 class="wf-h4">${AGENTS_WORDS.before}</h4>${ui.setLines(trialSafety(row.trial).map(({ ok, words }) => ({ name: words ?? "Not known", value: ok === true ? "fine" : ok === false ? "not yet" : "not known", strong: ok !== true })))}`}${tryIt(name, row.trial === null ? `Try ${row.label}` : "Try it again")}`;
   };
   return wfCard({ title: AGENTS_WORDS.tryTitle, body: html`${note(`${AGENTS_WORDS.about} ${AGENTS_WORDS.noJob}`)}${rows.map(one)}` });
 }
