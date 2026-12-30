@@ -6,6 +6,8 @@ import { GOALS_LAYOUT, GOALS_PANELS, GOAL_FILTERS, NEWS_FILTERS, goalQuery, goal
 import { GOAL_FORMS, GOAL_LAYOUT, GOAL_PANELS, goalPageEnd, goalPageSub, goalPageTitle } from "./panels/goal-page.mjs";
 import { isGoalId } from "@edgehero/pi-dispatch/goals";
 import { spendNumbers } from "../spend-view.mjs";
+import { signInStands } from "../sign-in-view.mjs";
+import { subscriptionAuthView } from "../subscription-auth-view.mjs";
 import { QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { basename } from "node:path";
 import { repoOfTarget } from "../costs.mjs";
@@ -81,6 +83,7 @@ import { readTriggerDigests, readTriggerGetsEntry } from "../trigger-gets-view.m
 import { integrationDialog, integrationsList } from "./panels/integrations.mjs";
 import { credentialsAutomations, credentialsForge, credentialsLog, credentialsRelay } from "./panels/credentials.mjs";
 import { loginsAdd, loginsAgent, loginsAll, loginsCredit, loginsCreditEnds, loginsEach, loginsFull, loginsHeadEnd, loginsNext, loginsRest, loginsRules, loginsSet, loginsShows, loginsWho } from "./panels/logins-front.mjs";
+import { signInBefore, signInDone, signInHow, signInMessage, signInPaste, signInSteps, signInWhen } from "./panels/sign-in-again.mjs";
 import { mcpAdd, mcpEach, mcpHeadEnd, mcpHow, mcpNeeds, mcpOwnApp, mcpRest, mcpStops, mcpThen, mcpWhich } from "./panels/mcp-front.mjs";
 import { credentialsEnded, credentialsHold, credentialsKeys, credentialsLook, credentialsRest } from "./panels/credentials-front.mjs";
 import { DEFAULTS_WORDS, SETTINGS_WORDS, changeSetting, defaultsDay, defaultsJob, defaultsOwn, defaultsPick, defaultsQuiet, defaultsRest, everySetting, generalSettings, notSet, notifications, notifyScript, pauseWindows, scopedLimits } from "./panels/settings.mjs";
@@ -129,7 +132,7 @@ import { councilDoor, repliesHere, uncappedHere } from "../council-door.mjs";
 import { envelopeJobCap, gitPageTime, readSettingsView, readTriggerEditor, readTriggers, readTriggersWithInstructions, secretBundlesView, triggerDetailOf, TRANSCRIPT_ID_RE } from "../read-model.mjs";
 import { noChangeText, canAct, changesOffered, hostDescriptionOf, hostsUnread, registryReadInPart } from "./panels/common.mjs";
 import { WORKER_NAME_RE } from "@edgehero/pi-dispatch/config";
-import { machineName } from "@edgehero/pi-dispatch/setup-contract";
+import { connectionName, machineName } from "@edgehero/pi-dispatch/setup-contract";
 import { ARTIFACT_NAME_RE } from "@edgehero/pi-dispatch/artifacts-record";
 import { artifactAbout, artifactAlso, artifactAsk, artifactPanel, artifactRest, artifactSide, artifactStates, artifactTitleEnd } from "./panels/artifact.mjs";
 import { KEPT_SHOWS, KEPT_WORDS, keptAway, keptGrid, keptHosts, keptList, keptPins, keptRest, keptRunIds } from "./panels/kept.mjs";
@@ -376,6 +379,7 @@ export const PAGES = Object.freeze({
   secrets: Object.freeze({ path: PAGE_PATHS["secrets"], auth: "viewer", live: false, title: "Secrets", nav: null, icon: "config", section: "settings" }),
   connections: Object.freeze({ path: PAGE_PATHS["connections"], auth: "viewer", live: false, title: "Connections", nav: null, icon: "config", section: "settings" }),
   "connections-subscriptions": Object.freeze({ path: PAGE_PATHS["connections-subscriptions"], auth: "viewer", live: false, title: "Subscriptions", nav: null, icon: "config", section: "settings" }),
+  "connections-sign-in": Object.freeze({ path: PAGE_PATHS["connections-sign-in"], auth: "viewer", live: false, title: "Signing in again", nav: null, icon: "config", section: "settings" }),
   "connections-mcp": Object.freeze({ path: PAGE_PATHS["connections-mcp"], auth: "viewer", live: false, title: "MCP servers", nav: null, icon: "config", section: "settings" }),
   updates: Object.freeze({ path: PAGE_PATHS["updates"], auth: "viewer", live: false, title: "Updates", nav: null, icon: "config", section: "settings" }),
   // Issue #1362: Settings' other sections of the WorkSettingsCalm card.
@@ -505,6 +509,7 @@ const PAGE_PANELS = Object.freeze({
   devices: [["p-wacs-who", accessWho], ["p-wacs-may", accessMay], ["p-wacs-agents", accessAgents], ["p-wacs-rest", accessRest], ["p-wacs-xwho", accessPeople], ["p-wacs-xag", agentLimits], ["p-wacs-xbr", devicesList], ["p-dev-this", devicesThis], ["p-dev-invite", devicesInvite], ["p-dev-all", devicesEndAll]],
   connections: [["p-wcc-look", connectionsProblems], ["p-wcc-subs", connectedLogins], ["p-wcc-forge", connectedForges], ["p-wcc-keys", modelKeys], ["p-wcc-own", ownConnections], ["p-wcc-rest", connectionsRest], ["p-wcc-forges", connectionsForges], ["p-wcc-gitlab", connectionsForgeForm], ["p-wcc-folders", connectionsFolders], ["p-wcc-keyall", connectionsProviderKeys], ["p-wcc-ends", connectionsEndpoints], ["p-wcc-private", connectionsPrivateEndpoints], ["p-wcc-endform", connectionsEndpointForm], ["p-wcc-egress", connectionsEgress], ["p-wcc-import", connectionsPackages], ["p-wcc-global", connectionsGlobal], ["p-wcc-file", connectionsGlobalFile]],
   "connections-subscriptions": [["p-wlgc-each", loginsEach], ["p-wlgc-agent", loginsAgent], ["p-wlgc-who", loginsWho], ["p-wlgc-full", loginsFull], ["p-wlgc-rest", loginsRest], ["p-wlgc-all", loginsAll], ["p-wlgc-set", loginsSet], ["p-wlgc-next", loginsNext], ["p-wlgc-rules", loginsRules], ["p-wlgc-shows", loginsShows], ["p-wlgc-add", loginsAdd], ["p-wlgc-credit", loginsCredit], ["p-wlgc-ends", loginsCreditEnds]],
+  "connections-sign-in": [["p-wsia-steps", signInSteps], ["p-wsia-paste", signInPaste], ["p-wsia-done", signInDone], ["p-wsia-when", signInWhen], ["p-wsia-before", signInBefore], ["p-wsia-msg", signInMessage], ["p-wsia-how", signInHow]],
   "connections-mcp": [["p-wmcc-need", mcpNeeds], ["p-wmcc-all", mcpWhich], ["p-wmcc-how", mcpHow], ["p-wmcc-then", mcpThen], ["p-wmcc-rest", mcpRest], ["p-wmcc-each", mcpEach], ["p-wmcc-add", mcpAdd], ["p-wmcc-own", mcpOwnApp], ["p-wmcc-stops", mcpStops]],
   // Issue #1709: a project's Settings, the WorkProjectSettingsCalm card, and a page for each of its sections.
   project: [["p-wps-state", projectState], ["p-wpsc-look", settingsLook], ["p-wpsc-may", settingsMay], ["p-wpsc-spend", settingsSpend], ["p-wpsc-kept", settingsKept], ["p-wpsc-rest", settingsRest]],
@@ -658,7 +663,7 @@ function hostHeadline(view) {
 
 /** What each Settings section with a description of its own is called in the crumbs; the head says Settings on every one (issue #1362). */
 /** The pages of Settings that are drawn calm (issues #1717 and #1722): each under its own name, with the way back in the crumbs. Integrations and Backup have the list of sections still. */
-const SETTINGS_CALM = Object.freeze(["config", "settings-defaults", "settings-notifications", "connections", "connections-subscriptions", "connections-mcp", "settings-credentials", "secrets", "devices", "updates", "audit"]);
+const SETTINGS_CALM = Object.freeze(["config", "settings-defaults", "settings-notifications", "connections", "connections-subscriptions", "connections-sign-in", "connections-mcp", "settings-credentials", "secrets", "devices", "updates", "audit"]);
 const PAGE_HEADLINES = Object.freeze({ resident: residentHeadline, "resident-messages": residentHeadline, "resident-history": residentHeadline, goals: goalsHeadline, goal: goalPageSub, project: projectSettingsHeadline, ...Object.fromEntries(PROJECT_SECTIONS.map(([page]) => [page, projectSectionHeadline])), "project-main": projectMainHeadline, "project-views": projectViewsHeadline, "project-roadmap": roadmapHeadline, "project-roadmap-item": roadmapItemHeadline, "project-roadmap-update": roadmapUpdateHeadline, council: councilHeadline, overview: (view) => (isFirstRun(view) ? overviewHeadline(view) : homeHeadline(view)), system: systemHeadline, fleet: fleetHeadline, task: taskHeadline, run: runHeadline, host: hostHeadline, });
 
 /**
@@ -693,6 +698,8 @@ const PAGE_LAYOUT = Object.freeze({
   // The lists first with the form one of them opened beside them, the wide tables the width of the page, and the other forms under them.
   connections: [{ cls: "calm", items: ["p-wcc-look", "p-wcc-subs", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wcc-forge"] }, { cls: "nt-l", items: ["p-wcc-keys"] }] }, "p-wcc-own", "p-wcc-rest", { cls: "rg-part", items: ["p-wcc-forges", "p-wcc-gitlab", "p-wcc-folders", "p-wcc-keyall", "p-wcc-ends", "p-wcc-private", "p-wcc-endform", "p-wcc-egress", "p-wcc-import", "p-wcc-global", "p-wcc-file"] }] }],
   "connections-subscriptions": [{ cls: "calm", items: ["p-wlgc-each", "p-wlgc-agent", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wlgc-who"] }, { cls: "nt-l", items: ["p-wlgc-full"] }] }, "p-wlgc-rest", { cls: "rg-part", items: ["p-wlgc-all", "p-wlgc-set", "p-wlgc-next", "p-wlgc-rules", "p-wlgc-shows", "p-wlgc-add", "p-wlgc-credit", "p-wlgc-ends"] }] }],
+  // Issue #1756, the WorkSignInAgain card: the days, then the steps of the login a button opened, with its last page beside them.
+  "connections-sign-in": [{ cls: "calm", items: ["p-wsia-when", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wsia-before", "p-wsia-steps", "p-wsia-done"] }, { cls: "nt-l", items: ["p-wsia-msg", "p-wsia-paste"] }] }, "p-wsia-how"] }],
   "connections-mcp": [{ cls: "calm", items: ["p-wmcc-need", "p-wmcc-all", { cls: "nt nt--even", slotAfter: true, items: [{ cls: "nt-l", items: ["p-wmcc-how"] }, { cls: "nt-l", items: ["p-wmcc-then"] }] }, "p-wmcc-rest", { cls: "rg-part", items: ["p-wmcc-each", "p-wmcc-add", "p-wmcc-own", "p-wmcc-stops"] }] }],
   // Issue #1709, the WorkProjectSettingsCalm card: what needs a look, then what pi may do beside what it may spend, and what it does not ask
   // again beside every other setting. Each section stands beside the list of them.
@@ -965,6 +972,8 @@ const PAGE_PARAMS = Object.freeze({
   // Issue #1293 (PR 4): the host whose settings the Deployment environment card changes (this console's own by default).
   connections: ["host", "forge", "endpoint", "file"],
   "connections-subscriptions": [],
+  // Issue #1756: the login whose steps it opens, by its machine and id.
+  "connections-sign-in": ["host", "connection"],
   "connections-mcp": [],
   updates: [],
   devices: [],
@@ -1230,6 +1239,14 @@ export function parsePageQuery(name, searchParams) {
       if (value === null) return { refusal: `the ${name} page needs ?name=` };
       if (!WORKER_NAME_RE.test(value)) return { refusal: "name must be a worker name (letters, digits, '.', '_', '-', at most 64 characters)" };
       return { query: Object.freeze({ name: value }) };
+    }
+    case "connections-sign-in": {
+      const host = one("host"), connection = one("connection");
+      if (host === null && connection === null) return { query: Object.freeze({}) };
+      if (host === null || connection === null) return { refusal: "the sign-in page names a login by its host and its connection, both" };
+      if (!WORKER_NAME_RE.test(host)) return { refusal: "host must be a worker name" };
+      if (!connectionName(connection)) return { refusal: "connection must be a login's id" };
+      return { query: Object.freeze({ host, connection }) };
     }
     case "chat": {
       // Issue #1191: one of the person's conversations, by the id the chat service made, or none for a new one.
@@ -2068,6 +2085,7 @@ export const PAGE_READS = Object.freeze({
   connections: ["snapshot", "connections", "setup", "machineSettings"],
   // Issue #1717: with the jobs in line, for the ones that wait for a login, and an operator's titles of them.
   "connections-subscriptions": ["snapshot", "waiting", "workTitles", "connections"],
+  "connections-sign-in": ["snapshot", "waiting", "connections"],
   "connections-mcp": ["snapshot", "connections"],
   // Issue #1324: and the starters, for a row of one applied here whose copy this release changed.
   updates: ["snapshot", "updates", "starters"],
@@ -2603,15 +2621,15 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
   }
   // Issue #1293: the host requests this console saw a host apply lately, for the fleet and host pages' "asked" lines.
   // Issue #1293 (PR 6): Connections too, for an import asked whose staging has not shown yet.
-  if (["fleet", "jobs", "host", "host-disk", "host-settings", "host-retire", "connections", "connections-subscriptions"].includes(name) && typeof deps.hostAsks === "function") {
+  if (["fleet", "jobs", "host", "host-disk", "host-settings", "host-retire", "connections", "connections-subscriptions", "connections-sign-in"].includes(name) && typeof deps.hostAsks === "function") {
     try { data.hostAsks = deps.hostAsks(); }
     catch { data.hostAsks = []; }
   }
   // Issue #1293, PR 8: this console's own release, for a host's Upgrade on these pages and a newer-release wait's lever.
   // Issue #1356: and the System page, whose In line offers a host's upgrade where a job waits for one.
-  if (["overview", "system", "fleet", "jobs", "host", "host-disk", "host-settings", "host-add", "run", "connections", "connections-subscriptions", "updates"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
+  if (["overview", "system", "fleet", "jobs", "host", "host-disk", "host-settings", "host-add", "run", "connections", "connections-subscriptions", "connections-sign-in", "updates"].includes(name) && typeof deps.consoleVersion === "string") data.consoleVersion = deps.consoleVersion;
   // The run page's fix button is for a run refused on this console's own host (issue #849): what the console fixes, it fixes here.
-  if (["run", "resident-new", "config", "settings-defaults", "settings-notifications", "connections", "connections-subscriptions", "connections-mcp"].includes(name) && typeof deps.selfHost === "function") {
+  if (["run", "resident-new", "config", "settings-defaults", "settings-notifications", "connections", "connections-subscriptions", "connections-sign-in", "connections-mcp"].includes(name) && typeof deps.selfHost === "function") {
     try { data.selfHost = deps.selfHost(); }
     catch { data.selfHost = null; }
   }
@@ -4414,7 +4432,9 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.loginStatus = data.waitingSubscriptions ?? await drawn(() => deps.fleet.subscriptionAuth()).catch(() => ({ connections: null }));
     }
     if (data.loginText !== undefined || typeof readLoginText !== "function" || !ownOperator()) return;
-    if (!rowsOf("rows", data.snapshot?.waiting, data.waiting).some((row) => typeof row?.connection === "string") && !ran) return;
+    // Issue #1756: and for the ones Home and System say to sign in to again.
+    const soon = ["overview", "system"].includes(name) && subscriptionAuthView(data.snapshot?.subscriptionAuth, { now }).connections.some((login) => signInStands(login, now)?.soon === true);
+    if (!soon && !rowsOf("rows", data.snapshot?.waiting, data.waiting).some((row) => typeof row?.connection === "string") && !ran) return;
     data.loginText = await drawn(() => readLoginText()).catch(() => null) ?? null;
   };
   const endedRead = async () => {

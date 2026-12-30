@@ -26024,6 +26024,39 @@ read the row as invalid).
     billing-class.mjs; subscription-runtime.mjs -> check; processor.mjs -> takeCredit, withPlanCredit; index.mjs -> creditHold;
     subscription-config.mjs -> overlayPriced.
 
+- **Signing in again before it ends (2026-12-29, #1756, `REQ-WORK-LOGINS`)**:
+  - **One table says how long a sign-in lasts** (`sign-in-ends.mjs`, a leaf): the machine that keeps the login, the message and every page of the console judge by it, so
+    no two of them name another day. Its days come from each provider's documentation, and what a live account would show is `OQ-065`.
+  - **The browser step is outside the lock**, as an MCP server's is (`mcp-auth.mjs`). It was inside it, after a write of `disconnected`: each job of that login then waited for a
+    person at a browser, and a cancel left the login signed out. Two people cannot swap at once, since the swap reads the row again under the lock.
+  - **pi's sign-in code keeps the tokens of an answer and drops the rest**, so the transport under it notes what stands beside them (`sign-in-facts.mjs`), in
+    memory, by the token, taken once. An answer without it, or of another shape, never fails a sign-in: the day is then the expected one.
+  - **A mark in place of an account's id.** A subject is personal data that no step needs. The mark is over the row's own random id, so two stores, or a copy
+    of one, cannot be compared, and `same-as` stays what it was.
+  - **What was done last stands.** The swap refuses a login that was signed out since the browser opened, and compares ChatGPT's subject with the row as it is now: two first sign-ins
+    at once would else leave one account on the other's quota group.
+  - **What is known of a sign-in is tied to its id and stands beside `signIn`**, not in it and not in `registration`. An older release writes `signIn` anew at each renewal and copies
+    everything else, also into a sign-in of another account: the first would lose the day, the second would hold the account check to the wrong account.
+  - **A cancel ends the sign-in at any time, and its process says how it ended.** Once the code was sent nothing read its input, so the page said "Nothing changed" and the new sign-in
+    landed all the same. The abort is asked again right before the write, and a process that says nothing within 2 seconds is ended.
+    Once it is stored that is the first thing said, before any read of Valkey. Sign in here on Set up goes by the same word.
+  - **A marker without `outSince` while the lock is free** is a renewal whose process ended in the middle of it. The machine's hourly look dates it, so a person is told.
+  - **A renewal that never left the machine rotated nothing**, so it leaves the grant as it was, for ChatGPT and Claude alike. Without that a laptop that wakes without a network would lose a login to its own weekly renewal.
+    A certificate that is refused is one of those: a machine that starts with its clock behind meets one that is "not yet valid".
+  - **An instant that is still to come was a wrong clock's, then or now.** No day follows from it, and a ChatGPT login last renewed at one is renewed only when the next hourly look finds it
+    still so. `earliestRefreshAt` is the provider's own instant, and is waited for in each case.
+  - **One end, one message, and a login that lasts by its renewals has an end after each.** So its claim is by the sign-in and its last renewal: a warning that came to nothing takes none of the next one's.
+  - **The weekly renewal takes the path of a job's**, under the same lock, and passes over a login whose state is in doubt. It also asks once for a login whose
+    last day has passed, so that its machine finds out that it ended before a job does.
+  - **The console starts a sign-in at the press** only where the machine publishes `loginEnds` for that login or has no sign-in to lose, and its key is the known one. In every other case the preview is read first.
+  - **The pages never call well what nobody read.** A login whose machine is away, or a status that came in part, takes "No sign-in needs you now" back; an agent's copy names no login on
+    either side, so its waits are counted against the logins that are out and never drop one that ends soon. A login of an unknown state keeps its way to sign in: that can be what mends it.
+  - **The end of a sign-in goes with its outcome** (`ends` in the `done` frame), since the status with the new day follows some seconds later and the page is not live.
+  - REJECTED: ending the old sign-in at the provider after the swap (nothing says that the new one then stays); a countdown on every page (a day is not that certain); a second
+    message when it has ended (one end, one message); signing in to ChatGPT with a code (OpenAI has no such way for this kind of app).
+  - **Code evidence**: worker/src/sign-in-ends.mjs; sign-in-facts.mjs; sign-in-watch.mjs; auth-connections.mjs -> login, renew, renewIdle, signIns; admin/src/sign-in-view.mjs;
+    admin/src/console/panels/sign-in-lines.mjs; sign-in-again.mjs; admin/src/console/host-auth.mjs.
+
 - **Every step follows the job's own login (2026-12-24, #1605)**: a login is a row of the connections file, named by its
   `id`. A host kept several rows of one provider before this, and nothing but the bound one was ever used: every step asked
   for "the login of this provider", so a default that moved while a job ran changed whose plan the job was renewed,
@@ -26147,9 +26180,9 @@ read the row as invalid).
     `dpopNonce`, the `clientId` the grant was issued to and `grantStartedAt` (`INT-SUBSCRIPTION-CREDENTIAL-STORE`). A
     snapshot carries the access token alone; the refresh token, the key and the client secret never reach a snapshot,
     the credential drop, the safe status, Valkey, a log line or the console (held by
-    `worker/test/google-ai-ultra-connection.test.mjs`, which reads each for the values). No account subject is read or
+    `worker/test/google-ai-ultra-connection.test.mjs`, which reads each for the values). The account's subject is not
     kept: the ID token is checked as pi checks it and dropped, so two connections on one Google account are two
-    accounts here (`OQ-064`).
+    accounts here (`OQ-064`). AMENDED 2026-12-29 (#1756): it is read once at a sign-in for a mark that only this row can compare.
   - **The client, and its caveat.** A row names its client, with no default (`INT-AUTH-CONNECTIONS-FILE-CONTRACT`):
     `"pi"`, pi's own Desktop client, read at sign-in and renewal from the installed pi-coding-agent's
     `client-identity.js` (a module pi does not export) and held to a pinned hash, never copied into this repository,
@@ -30379,6 +30412,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1768, the width check in two halves) | **`DES-OPERATOR-CONSOLE` AMENDED**, two phrases: the job the width check runs in, and that CI makes its runs in two parts on two runners, since one run took 42 of its 44 minutes. **UNCHANGED, checked**: every page, width, theme and sign-in it measures, both controls in every lane, its deadline and its four lanes. |
 | 2026-12-28 (#1721, Home > Timeline is hours a server draws) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet of that name: `../hours.mjs` and `panels/timeline-hours.mjs`, every choice in the address, the interactive library behind one line and loaded when that is opened, and one list of what was not read; `DES-BROWSER-FIRST-RUN-SETUP`: the two pages' new panel ids. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`DES-OPERATOR-CONSOLE` AMENDED**, NEW bullet "Settings, Connections and Ask pi, calm": why the two switches are the deployment's, what the search reads, and one tree for a talk on its page and in the dock. |
+| 2026-12-29 (#1756, signing in again before it ends) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, NEW bullet "Signing in again before it ends": one table of how long a sign-in lasts, the browser step outside the lock, what is noted beside the tokens, a mark in place of an account's id, and when a start needs no confirm. |
 | 2026-12-29 (#1745, a To do a person does not agree with) | **`DES-SETTLED-ANSWERS` AMENDED**, NEW bullet "A no to a To do, and a rule": why both stand in the lists that were there, why the box for every time is never ticked beforehand, why a rule refuses no To do by itself, and why an opened site is no settled answer. |
 | 2026-12-28 (#1719, main of a project, and a fault's picture) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names. **`DES-MAIN-AFTER-MERGE` and `DES-ONE-FAULT-ONE-REQUEST` UNCHANGED, checked**: the page of main and the picture read what those two write. |
 | 2026-12-29 (#1720, a task by its title in time, and one view a page) | **`DES-OPERATOR-CONSOLE` AMENDED**, two NEW bullets of those names, and the roadmaps' timeline bullet names where the drawing with every arrow stands. |

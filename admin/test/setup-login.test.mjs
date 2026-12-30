@@ -59,7 +59,19 @@ test("a sign-in that is cancelled, runs past its time, writes too much, or has n
   assert.deepEqual(logins.cancel({ person: "rob", id: a.id }), { ok: true });
   await tick();
   assert.deepEqual(lines, [{ cancel: true }]);
+  assert.equal(logins.read({ person: "rob", id: a.id }).state, "running", "the child says how it ended");
+  child.stdout.write(`${JSON.stringify({ t: "failed", code: "auth-unavailable" })}\n`); await tick();
   assert.deepEqual(logins.read({ person: "rob", id: a.id }).frames.at(-1), { t: "failed", code: "auth-login-cancelled" });
+  // The new sign-in was stored just before the child heard it: that is what it says. And one that says nothing is ended after the grace.
+  const late = logins.start({ person: "rob", connection: "claude" });
+  logins.cancel({ person: "rob", id: late.id }); child.stdout.write(`${JSON.stringify({ t: "done", state: "connected" })}\n`); await tick();
+  assert.equal(logins.read({ person: "rob", id: late.id }).state, "done");
+  const mute = logins.start({ person: "rob", connection: "claude" });
+  child.stdout.write(`${JSON.stringify({ t: "ask", kind: "text" })}\n`); await tick();
+  logins.cancel({ person: "rob", id: mute.id });
+  assert.deepEqual([logins.read({ person: "rob", id: mute.id }).ask, logins.answer({ person: "rob", id: mute.id, text: "x" }).status, child.killed], [null, 409, []]);
+  timers.filter((t) => t.ms === 2000).at(-1).fn();
+  assert.deepEqual([logins.read({ person: "rob", id: mute.id }).frames.at(-1), child.killed], [{ t: "failed", code: "auth-login-cancelled" }, ["SIGKILL"]]);
   const b = logins.start({ person: "rob", connection: "claude" });
   timers.filter((t) => t.ms === 10 * 60_000).at(-1).fn();
   assert.deepEqual(logins.read({ person: "rob", id: b.id }).frames.at(-1), { t: "failed", code: "auth-login-timeout" });

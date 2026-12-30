@@ -18,7 +18,9 @@ import { canAct, clockHtml, deploymentUnread, hostRowOf, plural, upgradeButton, 
 import { editLoginForm, elsewhereForm, extraForm, nextLogins, unlinkForms } from "./login-forms.mjs";
 import { creditLine } from "./plan-credit-parts.mjs";
 import { fullestText, planElsewhere, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
-import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, signIn, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid, weekIsOver } from "./subscription-auth.mjs";
+import { signInStands } from "../../sign-in-view.mjs";
+import { signInButton } from "./sign-in-lines.mjs";
+import { AUTH_ACTION_OF, STATES, authRowState, commands, connectionFacts, connectionNote, googleTerms, heldByReserve, loginFacts, readsUsage, subscriptionEmpty, subscriptionGuides, subscriptionPartial, trialOffered, trialSaid } from "./subscription-auth.mjs";
 
 export const LOGIN_WORDS = Object.freeze({
   title: "Each login, with everything on it",
@@ -65,10 +67,10 @@ export function planOf(m, login) {
 }
 
 /** Whether the machine that keeps a login answers: false where only another machine's file still names it. */
-const awayOf = (m, login) => login.host !== null && login.state === "other-host" && !Object.hasOwn(m.machines, login.host);
+export const awayOf = (m, login) => login.host !== null && login.state === "other-host" && !Object.hasOwn(m.machines, login.host);
 
 /** Whether the machine that kept a login runs and does not say that it has it: it was taken out there, or that machine says nothing of its logins now. */
-const goneOf = (m, login) => login.host !== null && login.state === "other-host" && (m.machines[login.host] ?? null) !== null && !Object.hasOwn(m.machines[login.host].logins ?? {}, login.id);
+export const goneOf = (m, login) => login.host !== null && login.state === "other-host" && (m.machines[login.host] ?? null) !== null && !Object.hasOwn(m.machines[login.host].logins ?? {}, login.id);
 
 /** A login's state as `[status, words, icon]`: what stops its jobs comes before its limits. */
 export function stateOf(m, login) {
@@ -107,13 +109,13 @@ export function usedBy(m, login) {
   const said = usedWords(m, login);
   return said === null ? null : html`<p class="lgn__u">${said}</p>`;
 }
-/** What uses a login, each as a part of a sentence, linked but where `plain` says a line that is a link itself holds it; a string where that is not known or nothing does, and null for an agent. */
-export function usedParts(m, login, { plain = false } = {}) {
+/** What uses a login, each as a part of a sentence, linked but where `plain` says a line that is a link itself holds it, `first` where they begin the sentence; a string where that is not known or nothing does, and null for an agent. */
+export function usedParts(m, login, { plain = false, first = false } = {}) {
   if (m.agent) return null;
   const { defaults, logins } = m.providers.find((p) => p.provider === login.provider) ?? { defaults: [], logins: [login] };
   const chosen = logins.length > 1 || m.choices.some((c) => c.provider === login.provider);
   const parts = [];
-  if (login.defaultOn.length > 0 || login.active === true) parts.push(html`everything ${chosen ? "without a login of its own" : `on ${login.label}`}${defaults.length > 1 && login.defaultOn.length > 0 ? ` that runs on ${listed(login.defaultOn)}` : null}`);
+  if (login.defaultOn.length > 0 || login.active === true) parts.push(html`${first ? "Everything" : "everything"} ${chosen ? "without a login of its own" : `on ${login.label}`}${defaults.length > 1 && login.defaultOn.length > 0 ? ` that runs on ${listed(login.defaultOn)}` : null}`);
   parts.push(...login.uses.map((choice) => (plain ? choiceName(choice) : choiceLink(choice))));
   // A list a job may go on with holds it too, and Remove is refused for it.
   parts.push(...m.next.filter((n) => n.provider === login.provider && n.ids.some((id) => loginOn(m, n.host, n.provider, id) === login)).map((n) => `the list of next logins on ${n.host}`));
@@ -137,42 +139,39 @@ function sameLine(m, login) {
 }
 
 const CARDS = 4;
-/** Whether a login wants a person: it is signed out, or Google's week is over and it still works. */
-export const wantsSignIn = (m, login) => login.state !== "connected" || weekIsOver(login, m.now);
-/** Whether a sign-in is what it wants, and not its machine: one that is away, or that nobody could read, is not signed out. */
-export const signInWanted = (m, login) => ["disconnected", "reauth-required", "refresh-uncertain"].includes(login.state) || weekIsOver(login, m.now);
+/** Whether a login wants a person: it does not work, or its sign-in ends soon (#1756). */
+const wantsPerson = (m, login) => login.state !== "connected" || signInWanted(m, login);
+/** Whether a sign-in is what it wants now, and not its machine: one that is away, or that nobody could read, is not signed out. */
+export const signInWanted = (m, login) => signInStands(login, m.now)?.soon === true;
 /** The logins with a card on the page's front: all of a few, and of many the ones that need a look or that most work runs on, in the page's order. */
 export function frontLogins(m) {
   if (m.logins.length <= CARDS) return m.logins;
-  const rank = (login) => (wantsSignIn(m, login) ? 0 : stateOf(m, login)[0] !== "ok" ? 1 : login.active === true || login.defaultOn.length > 0 ? 2 : login.uses.length > 0 ? 3 : 4);
+  const rank = (login) => (wantsPerson(m, login) ? 0 : stateOf(m, login)[0] !== "ok" ? 1 : login.active === true || login.defaultOn.length > 0 ? 2 : login.uses.length > 0 ? 3 : 4);
   const first = [...m.logins].sort((a, b) => rank(a) - rank(b)).slice(0, CARDS);
   return m.logins.filter((login) => first.includes(login));
 }
 /** Whether a login's machine can be asked for something from here: it runs, takes requests, and has the login. */
 export const askable = (view, m, login) => canAct(view) && login.host !== null && !deploymentUnread(view) && ["ok", "unknown"].includes(authRowState(view, login.host)) && !awayOf(m, login) && !goneOf(m, login);
-/** Whether a login's sign-in is on its card at the front: its box is on the page once, so in full it is a link to that card. */
-export const signInHere = (view, m, login) => askable(view, m, login) && wantsSignIn(m, login) && frontLogins(m).includes(login);
 
-/** What a person can do with a login right on its card, and the words for a machine that cannot. `drawn` are the sign-in's own buttons there. */
+/** What a person can do with a login right on its card, and the words for a machine that cannot. `drawn` are the operations with a button there. */
 function actsOf(view, m, login, index) {
   if (!canAct(view) || login.host === null || deploymentUnread(view)) return { drawn: [], acts: null };
   if (!["ok", "unknown"].includes(authRowState(view, login.host)) || awayOf(m, login)) return { drawn: [], acts: null };
   // Nothing can be asked of a machine about a login it does not have. What is left is the row in another machine's file.
   if (goneOf(m, login)) { return { drawn: [], acts: unlinkForms(view, m, login) }; }
   const row = hostRowOf(view, login.host), hidden = [["host", login.host], ["connection", login.id]];
-  // A button stands beside the words that ask for it: also where Google's week is over and the login still works.
-  const out = login.state !== "connected", asks = wantsSignIn(m, login);
-  const sign = !asks ? null : signInHere(view, m, login) ? html`<a class="btn btn--sm btn--primary" href="#p-wlgc-each">${ui.icon("plug", { size: "sm" })}Sign in<span class="sr"> to ${login.title}, on its card</span></a>` : signIn(view, login, login.host);
+  const out = login.state !== "connected";
+  const sign = signInButton(view, login);
   if (machineChangesLogins(row) === false) {
     const offer = upgradeOfferOf(view, row);
-    return { drawn: asks ? ["login"] : [], acts: html`${sign === null ? null : html`<div class="tk__acts">${sign}</div>`}<p class="lgn__n">${login.host}'s worker is of an earlier release, which changes no login from here.</p>${offer ? upgradeButton(view, login.host, offer.to, { cls: "lgn__n" }) : null}` };
+    return { drawn: ["login"], acts: html`${sign === null ? null : html`<div class="tk__acts">${sign}</div>`}<p class="lgn__n">${login.host}'s worker is of an earlier release, which changes no login from here.</p>${offer ? upgradeButton(view, login.host, offer.to, { cls: "lgn__n" }) : null}` };
   }
   const first = login.active === true ? null : ui.actForm({ action: "host-auth-default", hidden, label: "Make it the default", kind: ["sm"] });
   const leave = login.state === "disconnected" ? null : ui.actForm({ action: AUTH_ACTION_OF.logout, hidden, label: "Sign out", kind: ["sm", "ghost"] });
   const usage = !out && readsUsage(login) ? ui.actForm({ action: AUTH_ACTION_OF.usage, hidden, label: "Read usage", kind: ["sm", "ghost"] }) : null;
   const trial = !out && trialOffered(login) ? ui.actForm({ action: AUTH_ACTION_OF.trial, hidden, label: "Authorize one quota trial", kind: ["sm"] }) : null;
   const remove = ui.actForm({ action: "host-auth-remove", hidden, label: "Remove", kind: ["sm", "ghost"] });
-  return { drawn: [...(asks ? ["login"] : []), "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${extraForm({ login, index })}${elsewhereForm(view, m, login, index)}${usage}${leave}${remove}</div>` };
+  return { drawn: ["login", "logout", ...(out ? [] : ["usage", "trial"])], acts: html`<div class="tk__acts">${sign}${trial}${first}${editLoginForm({ login, index, unread: m.namesUnread })}${extraForm({ login, index })}${elsewhereForm(view, m, login, index)}${usage}${leave}${remove}</div>` };
 }
 
 /** Whether a login's machine can be asked nothing from here, so its fold, which says why and holds the commands, stands open. */

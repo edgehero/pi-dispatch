@@ -125,9 +125,8 @@ test("Connections: a provider's logins stand together, whichever machine keeps t
 test("Connections: signed out, away and of an earlier release each say what its jobs do and offer only what works", async () => {
   const page = await drawLogins({ logins: (s, { row }) => { row("claude-own").state = "disconnected"; } }), out = card(page, "claude-own");
   assert.match(text(out), /Signed out.*7 days at most/);
-  assert.equal(page.match(/data-host-login-box data-host="mini2" data-connection="claude-own"/g).length, 1, "one box on the page follows its sign-in");
-  assert.match(part(page, "p-wlgc-each"), /data-host-login-box data-host="mini2" data-connection="claude-own"/, "on its card at the front");
-  assert.match(out, /<a class="btn btn--sm btn--primary" href="#p-wlgc-each">/, "in full it is a link to that card");
+  const steps = /<a class="btn [^"]*" href="\/settings\/connections\/subscriptions\/sign-in\?host=mini2&amp;connection=claude-own#p-wsia-steps">/;
+  assert.match(part(page, "p-wlgc-each"), steps, "on its card at the front"); assert.match(out, steps, "and in full");
   const away = card(await drawLogins({ logins: (s, { row }) => { s.partial = true; Object.assign(row("claude-own"), { state: "other-host", quota: undefined }); delete s.hosts.mini2; } }), "claude-own");
   assert.match(text(away), /Its machine is away.*its jobs wait for mini2/);
   assert.match(text(away), /not known/);

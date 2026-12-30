@@ -7187,7 +7187,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   `PAGE_UNASKABLE`), each with the fields `host` and `connection`, previewed from the owner host's own plan, confirmed and
   audited under its own name with `<host>/<connection>` as the row's target, the host's worker doing each where the
   connection's credentials are kept (`INT-HOST-REQUESTS`): `host-auth-login` starts a sign-in, its preview saying the
-  connection's state, that signing in again logs it out until it finishes, that the provider's page opens in a new tab and
+  connection's state, that the sign-in it has stays until the new one works (AMENDED 2026-12-29, #1756; it was logged out until it finished, which is
+  still said of a worker of an earlier release), that the provider's page opens in a new tab and
   what it asks is answered on this page, the seal key what is pasted is sealed to, and the five-minute bound, its answer
   the session's id; `host-auth-logout` signs it out behind a danger confirm (its jobs wait until it is signed in again);
   `host-auth-usage` reads its usage now, the confirm's answer saying each window's percent used and reset; `host-auth-trial`
@@ -16286,6 +16287,17 @@ says so in its own words.
   minutes), so another wait before it or a worker that was off takes nothing away; a sign-in ends the count, and a recovery keeps its own
   deadline. A login whose machine is away is waited for without an end. Once its container started the job ends as before. A resident says
   that it cannot start, as before.
+- **Until when, and signing in again (2026-12-29, #1756).** Each login says until when it is signed in, from the machine that keeps it, in one of five
+  forms: until a day, before a day (soon), it renews itself, signed out since, not known. A day its provider named is said as that, one worked out from the
+  day of the sign-in is called expected, and none is made up. A person is warned from 3 days before the first day a Claude login can end and from 1 day before for
+  Google: in Needs a look on Home and System, on Subscriptions and Models, and by one message for each end, the first morning. One that is out stands
+  there also while no job waits; it is in Needs you once one does. A machine renews a ChatGPT login that no job renewed for a week.
+  **The sign-in in use stays until the new one works**: running jobs go on, new ones start, and a cancel, a wrong code, a time that ran out or a restart changes
+  nothing. Where the provider says whose account it is, another one is refused, and is offered as a login of its own; where a person
+  signed the login out first, Claude and Google take the new one, with its own quota group. A sign-in is a person's who may change settings. A viewer and an agent
+  read the days, an agent without a name. No terminal is needed where the machine takes requests from the console.
+  Acceptance: `worker/test/sign-in-again.test.mjs`, `worker/test/sign-in-watch.test.mjs`, `admin/test/sign-in-view.test.mjs`, `admin/test/sign-in-page.test.mjs`,
+  `admin/test/console-client-states.test.mjs`. What only a live account shows is `OQ-065`.
 - **The next login, where a person allowed it.** Per provider a person may give an ordered list of logins and say that they read the
   terms of those plans and that they allow it. Off without a list, and a list without that word is refused. When a job is picked
   up, is new work, has no login written down and its own login is on the list and at its plan's limit for every model the job could
@@ -18686,5 +18698,6 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-28 (#1721, Home > Timeline from its calm card) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: `/timeline` is the WorkRunTimelineCalm card, a bar a run with its task's title, a length of 7 days, the picked bar, why the next ones wait, and the browser of every run behind A time of your own. |
 | 2026-12-28 (#1721, a calmer Set up and first Home) | **`REQ-BROWSER-FIRST-RUN-SETUP` AMENDED**: the two pages are the WorkSetupSteps and WorkFirstHome cards; Setup leads with one next step, and the services, doctor, a first automation, the GitHub App and the terminal's commands are each behind one line. |
 | 2026-12-29 (#1717, Settings, Connections and Ask pi, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, NEW bullet: Settings with its search, Connections, Subscriptions, MCP servers, What jobs hold and Ask pi from their calm cards, and Defaults for every job at an address of its own. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `notify-off` and `notify-on`. **`REQ-OPERATOR-FAILURE-NOTIFICATION` AMENDED**: either command can be off for the whole deployment. `REQ-FLEET-CHAT` UNCHANGED, checked: what the Assistant may do, and who may talk to it. |
+| 2026-12-29 (#1756, signing in again before it ends) | **`REQ-WORK-LOGINS` AMENDED**, NEW bullet "Until when, and signing in again": the five forms, when a person is warned and where, that the sign-in in use stays until the new one works, the same account or nothing changes, and the weekly renewal of a ChatGPT login. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: what the preview of `host-auth-login` says, and that a start by which nothing is lost confirms itself. **`REQ-OPERATOR-CONSOLE-SCREENS`**: the page `/settings/connections/subscriptions/sign-in`, from the WorkSignInAgain card. |
 | 2026-12-28 (#1719, the requests that had a look of their own) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: several questions, a change to a protected file and one fault are drawn as every other request is, and main of a project has a page of its own. **`REQ-MAIN-AFTER-MERGE`, `REQ-PROTECTED-CHANGE`, `REQ-ONE-FAULT-ONE-REQUEST` and `REQ-TASK-ROUNDS` UNCHANGED, checked**: what is asked, of whom, and what an answer does. |
 | 2026-12-29 (#1720, the timeline, the lists, one item, one update and a project's view, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the five pages lead with one answer, name a task by its title, and keep every other part behind a line. **`REQ-ROADMAPS` AMENDED** where it names the timeline's panels. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a title, a goal's name, a reason and what a request asks reach an operator's load alone. |

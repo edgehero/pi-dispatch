@@ -6,6 +6,7 @@
  * A POOL IS A LINE, never a panel: a pool more is a line more. Past eight a line is one row, with the projects above the list.
  */
 import { selfOf } from "../../doctor-view.mjs";
+import { signInStands } from "../../sign-in-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -14,8 +15,11 @@ import { NO_PLAN_REPORTED, PLAN_MAY_BE_MISSING } from "../../pool-cost-words.mjs
 import { mixLine, mixNow, mixParts, payerOf, poolTitleOf, shortOf, splitOf } from "../pool-mix.mjs";
 import { canAct, changesOffered, noChangeText, plural, waitingFloor } from "./common.mjs";
 import { CONFLICT_WORDS, MODELS_WORDS, comparisonDays, editHref, editOffered, list, modelsOf, modelsPlans, poolName, stopOf } from "./models.mjs";
+import { loginsOf } from "./logins.mjs";
 import { planWatch } from "./plan-watch.mjs";
 import { plansPart } from "./plans-part.mjs";
+import { waitsOf as signInWaitsOf } from "./sign-in-again.mjs";
+import { signInHref, signInProblems } from "./sign-in-lines.mjs";
 import { acts, card, field, note, pick, say, usd, wholeTime } from "./spend-parts.mjs";
 
 /** More pools than this, and each is one row. */
@@ -98,7 +102,7 @@ export function poolsList(view) {
 
 const SIGN_IN = /signing in|signed out|sign-in|Signed out|disconnected/i;
 /** One line of the calm lists: a mark, a title, what it means, and the one button that opens the way out. */
-const lookLine = ({ glyph, href, title, words, button = null }) => ({ mark: glyph, title, small: words, href, button: button === null ? null : ui.btn({ label: button.label, href: button.href ?? href, kind: "sm" }) });
+const lookLine = ({ glyph, href, title, words, button = null, act = null }) => ({ mark: glyph, title, small: words, href, button: button === null ? act : ui.btn({ label: button.label, href: button.href ?? href, kind: "sm" }) });
 const waitsOf = (m) => list(m.waiting).length;
 export function poolsLook(view) {
   const m = modelsOf(view);
@@ -106,15 +110,19 @@ export function poolsLook(view) {
   const items = [], can = changesOffered(view), pools = poolsOf(view), title = (pool) => poolTitle(view, pool);
   const waits = m.waitingUnread === true ? 0 : waitsOf(m), waiting = waits === 0 ? "" : `, and ${m.waitingIncomplete ? "at least " : ""}${plural(waits, "job")} wait${waits === 1 ? "s" : ""}`;
   // A stop of the same payer is one line: a plan that needs signing in takes each of its models out of every pool.
-  const stops = new Map();
+  const stops = new Map(), stopped = [];
   for (const pool of pools) for (const c of list(pool.candidates)) {
     const stop = stopOf(c);
     if (stop === null) continue;
     const byPlan = SIGN_IN.test(stop) || /^plan/.test(c.stoppedCode ?? ""), key = `${byPlan ? c.planOrKey : c.ref}\n${stop}`;
-    const row = stops.get(key) ?? { stop, on: byPlan ? c.planOrKey : null, ref: c.ref, until: c.stoppedUntil ?? null, pools: new Map() };
+    const row = stops.get(key) ?? { stop, on: byPlan ? c.planOrKey : null, ref: c.ref, until: c.stoppedUntil ?? null, logins: new Set(), pools: new Map() };
     row.pools.set(title(pool), pool);
+    if (SIGN_IN.test(stop)) stopped.push(c);
+    for (const l of list(c.logins)) row.logins.add(l?.id);
     stops.set(key, row);
   }
+  // The one login a line is about opens its own steps; more of them, or a reader who has no steps, the page with every login.
+  const plans = loginsOf(view), signInOf = (row) => { const out = plans.logins.filter((l) => row.logins.has(l.id) && signInStands(l, view.now)?.kind === "out"); return can && !plans.agent && out.length === 1 ? signInHref(out[0]) : hrefOf("connections-sign-in"); };
   const stopText = (row) => { const stop = row.on === null ? row.stop : row.stop.replace(/^plan /, ""); return `${row.on ?? shortOf([row.ref])(row.ref)}${row.on === null ? ": " : " "}${stop.charAt(0).toLowerCase()}${stop.slice(1)}`; };
   const names = (row) => { const all = [...row.pools.keys()]; return all.length > 3 ? `${all.slice(0, 3).join(", ")} and ${all.length - 3} more` : all.length === 1 ? all[0] : `${all.slice(0, -1).join(", ")} and ${all.at(-1)}`; };
   for (const b of list(m.banners)) {
@@ -126,8 +134,11 @@ export function poolsLook(view) {
   }
   for (const row of [...stops.values()].sort((a, b) => b.pools.size - a.pools.size)) {
     const login = SIGN_IN.test(row.stop);
-    items.push({ glyph: login ? ui.mark("fix") : ui.icon("clock", { size: "sm" }), title: html`${stopText(row)}${Number.isSafeInteger(row.until) ? html` until ${clockHtml(row.until, m.now ?? null)}` : null}`, words: `${names(row)} ${row.pools.size === 1 ? "leaves" : "each leave"} ${row.on ? "a model" : "it"} out${waiting}.`, href: login ? hrefOf("connections") : `${hrefOf("models-all")}#p-wm2-cool`, button: login && can ? { label: "Sign in" } : null });
+    items.push({ glyph: login ? ui.mark("fix") : ui.icon("clock", { size: "sm" }), title: html`${stopText(row)}${Number.isSafeInteger(row.until) ? html` until ${clockHtml(row.until, m.now ?? null)}` : null}`, words: `${names(row)} ${row.pools.size === 1 ? "leaves" : "each leave"} ${row.on ? "a model" : "it"} out${waiting}.`, href: login ? signInOf(row) : `${hrefOf("models-all")}#p-wm2-cool`, button: login && can ? { label: "Sign in" } : null });
   }
+  // Issue #1756: a login that ends soon, and one that is out and no line above speaks for: no pool draws on it, or its pools go on with another.
+  const said = (it) => it.kind !== "subscription-ends" && stopped.some((c) => (it.id !== null && list(c.logins).some((l) => typeof l?.id === "string") ? c.logins.some((l) => l.id === it.id) : String(c.ref).split("/")[0] === it.provider));
+  for (const it of signInProblems(view, [], signInWaitsOf(view, plans)).filter((one) => !said(one))) items.push({ signIn: true, glyph: it.mark, title: it.title, words: it.small, href: it.rowHref, act: it.acts });
   for (const p of list(m.proposals).filter((one) => one.kind === "retirement" && !one.stale && !roleMoved(view, one))) {
     const there = roleThere(view, p);
     items.push({ retires: true, glyph: ui.icon("info", { size: "sm" }), title: `${shortOf([p.model])(p.model)} retires`, words: `The role ${p.role}${p.scope === "default" || !p.scope ? "" : ` in ${p.scope}`} ${there === null ? "uses it" : `used it on ${there} when doctor last ran there`}.${p.candidate ? ` ${p.candidate} is newer.` : ""}`, href: there === null ? `${editHref({ role: p.role, scope: p.scope ?? "default", ...(p.candidate ? { replace: p.candidate } : {}) })}#p-wmec-role` : `${hrefOf("models-edit")}#p-wmec-try`, button: can && there === null ? { label: p.candidate ? "Replace it" : "Change the role" } : null });
@@ -137,8 +148,8 @@ export function poolsLook(view) {
   if (items.length === 0) return card("Needs a look", say(waits > 0 ? html`Every model of every pool can run now. ${plural(waits, "job")} wait on a model.` : list(m.sharedPools).length + list(m.randomPools).length === 0 ? "Nothing now." : "Nothing now. Every pool can draw all of its models."));
   const shown = items.slice(0, 3), left = items.slice(3);
   // Models in full names no model that retires: Change models does.
-  const inFull = [left.some((x) => !x.retires) ? html`<a class="link" href="${hrefOf("models-all")}#p-wm2-states">Models in full</a>` : null, left.some((x) => x.retires) ? html`<a class="link" href="${hrefOf("models-edit")}">Change models</a>` : null].filter(Boolean);
-  return card("Needs a look", html`<div data-ask>${ui.lineList(shown.map(lookLine), { say: true })}</div>${left.length > 0 ? note(html`${left.length} more in ${inFull[0]}${inFull.length > 1 ? html` and ${inFull[1]}` : null}.`) : null}`);
+  const inFull = [left.some((x) => !x.retires && !x.signIn) ? html`<a class="link" href="${hrefOf("models-all")}#p-wm2-states">Models in full</a>` : null, left.some((x) => x.signIn) ? html`<a class="link" href="${hrefOf("connections-sign-in")}">Signing in again</a>` : null, left.some((x) => x.retires) ? html`<a class="link" href="${hrefOf("models-edit")}">Change models</a>` : null].filter(Boolean);
+  return card("Needs a look", html`<div data-ask>${ui.lineList(shown.map(lookLine), { say: true })}</div>${left.length > 0 ? note(html`${left.length} more in ${inFull.map((link, i) => html`${i === 0 ? null : i === inFull.length - 1 ? " and " : ", "}${link}`)}.`) : null}`);
 }
 
 /**

@@ -2,6 +2,7 @@
 import { notionalConnection } from "@edgehero/pi-dispatch/reserve-estimate";
 import { AGENT_OVERAGES, AGENT_USE_STATES } from "@edgehero/pi-dispatch/plan-use-view";
 import { limitName } from "@edgehero/pi-dispatch/subscription-quota";
+import { signInEndSaid } from "@edgehero/pi-dispatch/sign-in-ends";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
 export const SUBSCRIPTION_ADAPTERS = Object.freeze({
   "openai-chatgpt": Object.freeze({ provider: "openai", package: null, version: null, community: false, usage: false }),
@@ -20,6 +21,18 @@ const number = value => typeof value === "number" && Number.isFinite(value) && v
 const percent = value => number(value) !== null && value <= 10_000 ? value : null;
 const bool = value => typeof value === "boolean" ? value : null;
 const list = value => Array.isArray(value) ? value : [];
+
+/**
+ * Until when its machine says a login is signed in (issue #1756), since when it is out, and whether that machine keeps the old sign-in while a
+ * person makes a new one: it does from the release on that publishes the first. An older one says Google's week alone. A view read again
+ * (an agent's) already has the three. No day is taken from a row whose adapter is another provider's (`fits`); that copy has none.
+ */
+function signInOf(row, state, fits) {
+  const keeps = Object.hasOwn(row, "loginEnds") || row.keepsSignIn === true;
+  const week = fits && row.provider === "google-ai-ultra" ? instant(row.estimatedGrantEndAt) || null : null;
+  const ends = state !== "connected" ? null : signInEndSaid(fits ? row.loginEnds ?? row.ends : null) ?? signInEndSaid({ basis: "expected", from: week, to: week }) ?? signInEndSaid({ basis: "unknown" });
+  return { ends, outSince: state === "connected" ? null : instant(row.outSince) || null, keepsSignIn: keeps };
+}
 
 function extraUsage(value) {
   return {
@@ -118,6 +131,8 @@ export function subscriptionAuthView(value, { now = Date.now() } = {}) {
         acceptsGoogleUnpaidServicesTerms: row.acceptsGoogleUnpaidServicesTerms === true ? true : null,
         estimatedGrantEndAt: state === "connected" ? instant(row.estimatedGrantEndAt) || null : null,
       } : {}),
+      // An agent's copy names no machine, and had these from its owner's row.
+      ...(ownerReported || (typeof row.keepsSignIn === "boolean" && !["other-host", "unknown"].includes(state)) ? signInOf(row, state, row.adapter === undefined || metadata?.provider === provider) : {}),
       extraUsageCreditMicros: Number.isSafeInteger(row.extraUsageCreditMicros) && row.extraUsageCreditMicros >= 0 ? row.extraUsageCreditMicros : null,
       extraUsage: ["enabled", "disabled"].includes(row.extraUsage) ? row.extraUsage : "unknown",
       quotaWindows, quota: quotaOf(row.quota, now, provider),

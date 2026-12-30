@@ -172,7 +172,7 @@ const SEAL_KEY = await (async () => {
 	return { privateKey, publicRaw, sealKey: publicRaw.toString("base64url"), keyId: createHash("sha256").update(publicRaw).digest("hex").slice(0, 16) };
 })();
 
-async function runStart({ env = {}, makeResidentAuditCopy, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, startFinishedJobSweep, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
+async function runStart({ env = {}, makeResidentAuditCopy, whileRunning, makeUpdatesRunner, makeDoctorSpawner, makeAuth, makeHost, makeGitLabAuth, makeGitLabHost, makeReaper, makeLogSink, makeRecordWriter, makeLogReaper, makeSandboxReaper, makeSandboxNetworkSweeper, makeRetentionSweep, makeSweepFollowUps, makeFollowUps, makeRunContainer, makeHostRegistry, makeScopeClaimSweeper, makeClaimSweeper, makeBackendRegistry, makeSignInWatch, extraBackends, order, stops, now, authResolveTimeoutMs, resolveDockerEndpoint, readDaemonFacts, jobUserIdentity, bootImage, observationFs, loadConfig, readPodmanInfo, makePodmanReaper, makePodmanBackend, readOpenshellVersions, makeOpenshellReaper, makeOpenshellBackend, listRunningSandboxes, ensureJobsDir, ensureUnderAccountRoot, ensureSandboxDir, judgeValkey, readPodmanService, sleep, watchFs, watchScopedLimits, watchProjects, readMirroredRecord, readCgroupFile, readProgressKey, readStepsKey, makeCpuReserve, makeDiskKeeping, execDockerBounded, listJobContainers, workerHostBudget, workerRunningJobs, makePrepareWorkspace, makeLiveTranscriptOpener, makeStatusCommenter, makeReceiptPoster: makeReceiptPosterOpt, makeRunMirror, makePortfolioSnapshot, finishModelAttempt, serveHistory, serveArtifacts, keepServing, makeLifecycleFeed, makeLifecycleFeedReaper, startLocalEventReconciler, startFinishedJobSweep, makeResidentSupervisor, makeResidentReapers, makeResidentRunner, makeImagePreflight, startHostRequestsWorker, makeHostLogins, makeResidentForgeReader, residentForgeFetch, makeCouncilRuntime, consumerSupervisor, durable = {} } = {}) {
 	// Every real socket in this helper must use the injected test service, including callers that only override other settings.
 	env = { VALKEY_URL, ...env };
 	const secretsResolverCalls = [];
@@ -435,6 +435,7 @@ async function runStart({ env = {}, makeResidentAuditCopy, whileRunning, makeUpd
 			makeDoctorSpawner: makeDoctorSpawner ?? (() => ({ start() {}, runOnce: async () => {}, close: async () => {} })),
 			...(startHostRequestsWorker ? { startHostRequestsWorker } : {}),
 			...(makeHostLogins ? { makeHostLogins } : {}),
+			...(makeSignInWatch ? { makeSignInWatch } : {}),
 			...(makeHostRegistry ? { makeHostRegistry } : {}),
 			...(makeScopeClaimSweeper ? { makeScopeClaimSweeper } : {}),
 			...(makeClaimSweeper ? { makeClaimSweeper } : {}),
@@ -3881,13 +3882,24 @@ test("issue #1293 PR 6b: a host with subscription connections signs one in as th
 	const { startHostRequestsWorker: real } = await import("../src/host-requests.mjs");
 	const made = [];
 	let operations = null;
+	const { hostLoginKey, hostLoginNowKey } = await import("../src/host-auth.mjs");
+	const left = "a".repeat(32), client = (await import("../src/connection.mjs")).makeRedisClient(VALKEY_URL);
+	await client.set(hostLoginNowKey("login-worker"), left, "PX", 60_000);
+	await client.set(hostLoginKey("login-worker", left), JSON.stringify({ v: 1, state: "running" }), "PX", 60_000);
+	const watched = [];
 	const handle = { busy: () => false, closed: 0, close() { handle.closed += 1; }, start: () => ({ refusal: "process-failed" }), openAsk: () => ({ refusal: "login-gone" }), stateOf: () => null, cancel: () => ({ refusal: "login-gone" }), answer: () => ({ refusal: "login-gone" }) };
 	const { captured } = await runStart({
 		env: { PI_WORKER_NAME: "login-worker", PI_AUTH_CONNECTIONS_FILE: policyFile, PI_AUTH_STORE_DIR: join(deployment, "store"), PI_SETTINGS_FILE: join(deployment, "settings.json"), PI_JOBS_DIR: join(deployment, "jobs"), PI_SWEEP_INTERVAL_HOURS: "0" },
 		makeAuth: async () => ({ mintToken: async () => "tok", selfId: 5, source: "gh" }), makeHost: () => fakeHost(),
 		makeHostLogins: (args) => (made.push(args), handle),
 		startHostRequestsWorker: (args) => ((operations = args.operations), real(args)),
+		makeSignInWatch: (args) => { const watch = { args, started: 0, closed: 0, start() { watch.started += 1; return watch; }, close() { watch.closed += 1; } }; watched.push(watch); return watch; },
 	});
+	// Issue #1756: the box of a sign-in that a killed worker left is taken back, and this machine's logins are watched as long as it runs.
+	for (let n = 0; n < 50 && (await client.exists(hostLoginKey("login-worker", left))) === 1; n += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.equal(await client.exists(hostLoginKey("login-worker", left)), 0, "its record says no more that it runs");
+	await client.quit();
+	assert.deepEqual([watched.length, watched[0].started, typeof watched[0].args.auth.renewIdle, typeof watched[0].args.auth.signIns, typeof watched[0].args.now()], [1, 1, "function", "function", "number"]);
 	assert.equal(made.length, 1);
 	assert.equal(made[0].host, "login-worker");
 	assert.match(made[0].cliPath, /[\\/]worker[\\/]src[\\/]cli\.mjs$/, "the worker's own CLI entry, never a path a request chose");
@@ -3895,6 +3907,7 @@ test("issue #1293 PR 6b: a host with subscription connections signs one in as th
 	assert.equal(typeof made[0].publish, "function");
 	await Promise.all(captured.extraClosers.map((c) => c?.close?.()));
 	assert.ok(handle.closed >= 1, "a shutdown ends a sign-in in flight");
+	assert.ok(watched[0].closed >= 1, "and waits for a renewal under way");
 	const plan = await operations.plan("auth-login", { connection: "chatgpt", step: "start" });
 	assert.ok(!["unsupported", "auth-unconfigured"].includes(plan.reason), JSON.stringify(plan));
 	assert.equal((await operations.plan("auth-usage", { connection: "nope" })).reason, "auth-connection-unknown");

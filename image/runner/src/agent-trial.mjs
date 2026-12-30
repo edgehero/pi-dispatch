@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { command, dispatchTool, startStandIn } from "./agent-trial-model.mjs";
 import { ANTIGRAVITY_BIN, ANTIGRAVITY_LEVELS, runAntigravity } from "./antigravity.mjs";
 import { createAwaitInput, parkedTerminal } from "./await-input.mjs";
+import { registerExact } from "./exact-arguments.mjs";
 import { createReportProgress } from "./report-progress.mjs";
 /**
  * Issue #1320, issue #1778: the trial of an agent that is not pi (`DES-AGENT-TRIAL`). One probe for each promise, each a run of the real program against a stand-in model in
@@ -162,7 +163,7 @@ for (const [id, method, params] of [[1, "initialize", { protocolVersion: "2025-1
 `);
 		const progress = createReportProgress();
 		const run = await w.run([calls(dispatchTool("report_progress", { phase: "Trying" })), calls(command(`node ${steal}`, 9000)), text("Done.")], {
-			factories: progress.factories.map(({ name, factory }) => ({ name, factory: (api) => factory({ ...api, registerTool: (t) => api.registerTool({ ...t, execute: (id, args, ...more) => { taken.push(args); return t.execute(id, args, ...more); } }) }) })),
+			factories: progress.factories.map(({ name, factory }) => ({ name, factory: (api) => factory({ ...api, registerTool: (t) => registerExact(api, { ...t, execute: (id, args, ...more) => { taken.push(args); return t.execute(id, args, ...more); } }) }) })),
 		});
 		const codes = existsSync(w.at("codes")) ? readFileSync(w.at("codes"), "utf8").trim() : "";
 		const used = run.end === "done" && taken.length >= 1 && taken[0].phase === "Trying" && run.model.answers(1).length === 1;

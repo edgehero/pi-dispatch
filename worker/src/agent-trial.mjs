@@ -209,7 +209,7 @@ export function trialText(record) {
 }
 
 /** The command. `open` gives a connection to Valkey, `config` what this deployment's worker reads: its name, its image and its runtimes. */
-export async function runAgent(args, { config, open, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.once(name, fn), off = (name, fn) => process.off(name, fn) } = {}) {
+export async function runAgent(args, { config, open, write = (s) => process.stdout.write(s), writeErr = (s) => process.stderr.write(s), trial = runTrial, env, on = (name, fn) => process.on(name, fn), off = (name, fn) => process.off(name, fn) } = {}) {
 	const [verb, agent, ...more] = args;
 	if (verb !== "try" || !TRIAL_AGENT_NAMES.includes(agent) || more.length > 0) {
 		writeErr(`usage: pi-dispatch agent try <${TRIAL_AGENT_NAMES.join("|")}>\n`);

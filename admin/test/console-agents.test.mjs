@@ -69,7 +69,7 @@ test("an automation lists what its own fields and its deployment ask, and no mor
   assert.deepEqual(items({ maxTurns: "none" }), ["Keep to the rules you set for every job: yes"]);
   assert.deepEqual(items({ maxTurns: "none", steer: true, flow: "fix" }, { capped: true }), ["Stop at your limit in dollars, or keep to the models you allow: yes", "Count what its helpers spend: yes", "Take a message while it works: yes", "Keep to the rules you set for every job: yes", "Use your skills: yes, by itself"]);
   assert.ok(String(agentNeedsHtml({})).includes(`href="${AGENTS_HREF}"`));
-  assert.match(text(agentNeedsHtml({}, {}, { subscriptionAuth: "where a plan pays", piExtensions: "where its machine has some" })), /Only known when a job starts, and not in this list: run on a subscription \(where a plan pays\); run your pi extensions and their commands \(where its machine has some\)\./);
+  assert.match(text(agentNeedsHtml({}, {}, { subscriptionAuth: "where a plan pays", piExtensions: "where its machine has some" })), /Only known when a job starts, and not in this list: Run on a subscription, where a plan pays Run your pi extensions and their commands, where its machine has some /);
   assert.ok(!text(agentNeedsHtml({}, { subscription: true }, { subscriptionAuth: "where a plan pays" })).includes("Only known when"), "what is known is not said twice");
 });
 

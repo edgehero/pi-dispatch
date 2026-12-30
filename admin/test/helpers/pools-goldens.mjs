@@ -94,6 +94,8 @@ export const drawPoolAutomation = (over = {}) => (page) => drawAutomation({
   state: { ...over.state },
 });
 
+const endsSoon = () => { const view = poolsView({ signedOut: false }); Object.assign(view.subscriptionAuth.connections[0], { loginEnds: { basis: "expected", from: NOW + 86_400_000, to: NOW + 4 * 86_400_000 } }); return view; };
+
 // ---- the stored states ----------------------------------------------------------------------------------------------------------------
 
 const models = (over) => drawPools("models", over);
@@ -131,6 +133,9 @@ export const POOLS_DRAW = Object.freeze({
   "pools-populated.viewer": () => models({ role: "viewer" }),
   "pools-agent.viewer": () => models({ role: "agent" }),
   "pools-readonly.operator": () => models({ readOnly: true }),
+  // Issue #1756: a sign-in that ends in one to four days, and nothing stopped yet.
+  "pools-sign-in-soon.operator": () => models({ view: endsSoon() }),
+  "pools-sign-in-soon.viewer": () => models({ role: "viewer", view: endsSoon() }),
   "pools-many.operator": () => models({ view: poolsView({ pools: MANY }), query: { show: "every" } }),
   "pools-long.operator": () => models({ view: longView(), entries: LONG_ENTRIES }),
   "pools-long-many.operator": () => models({ view: longView(MANY.default), entries: LONG_ENTRIES }),
