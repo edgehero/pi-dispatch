@@ -488,6 +488,27 @@ test("issue #1470: an open To do is drawn with its steps and takes its own comma
 	assert.deepEqual(parseTodoInput("/done", { id: QID, generation: 2 }).body, { ...at, outcome: "done" });
 });
 
+test("issue #1745: what pi tried is shown, with the site that was closed to it, and /open is the page's own act on it", async () => {
+	const { parseTodoInput } = await import("../src/question-todo.mjs");
+	const site = { host: "parcels.example", count: 4, runs: 2, at: 1, reason: "unlisted", from: { kind: "file", path: "docs/delivery.md", line: 3 } };
+	const said = todoLines({ steps: [], tried: [{ did: "It searched the web", ended: "the newest list is from 2024" }], closedSites: [site, { ...site, host: "blocked.example", count: 1, runs: 1, reason: "blocked-everyone" }, { ...site, host: "asked.example", count: 0, runs: 0 }] });
+	assert.match(said, /What pi tried first:\n- It could not open parcels\.example: it is on no list\. 4 times, in 2 runs\. \/open parcels\.example lets pi read it\n- It could not open blocked\.example: everyone's block list has it\. Once\n- It searched the web: the newest list is from 2024/);
+	assert.ok(!said.includes("asked.example"), "a site no run was refused was not tried");
+	for (const from of [null, { kind: "issue", by: "zed", writes: false }]) {
+		const strange = todoLines({ steps: [], closedSites: [{ ...site, from }] });
+		assert.match(strange, /may come from somebody who may not start a job, so look at it yourself before you type \/open parcels\.example/);
+		assert.ok(!strange.includes("lets pi read it"), "and it is not offered as it stands");
+	}
+	const at = { questionId: "c".repeat(64), generation: 2 };
+	const typed = (text) => parseTodoInput(text, { id: at.questionId, generation: 2 });
+	assert.deepEqual(typed("/open parcels.example"), { action: "todo-site", body: { ...at, site: "parcels.example" } });
+	assert.deepEqual(typed("/open parcels.example for project look at page 2").body, { ...at, site: "parcels.example", level: "project", note: "look at page 2" });
+	assert.deepEqual(typed("/open parcels.example for everyone").body, { ...at, site: "parcels.example", level: "everyone" });
+	assert.deepEqual(typed("/open parcels.example for projects we have").body, { ...at, site: "parcels.example", note: "for projects we have" });
+	assert.match(typed("/open").refusal, /takes one site by its name/);
+	assert.match(parseTodoInput("/again", { id: at.questionId, generation: 2, last: { outcome: "lookup", hosts: ["parcels.example"] } }).refusal, /\/open sends it again/);
+});
+
 test("issue #1470: a report whose run did not start is shown with why, and /again sends it as it was; with none there is nothing to send again", async () => {
 	const QID = "c".repeat(64);
 	const returned = { outcome: "done", reference: "AB-1234", note: "Two boxes.", by: "rob", at: 2, reason: "over-budget" };

@@ -175,8 +175,11 @@ export async function readSubscriptionAuthView({ snapshot = null, read = null, n
   catch { return subscriptionAuthView(null, { now }); }
 }
 
-/** Repeat the same allowlist for model context; never spread a DTO supplied by a caller. How full a plan is and what ran on it is a person's (issue #1746). */
+/** A view without how full each plan is and what ran on it: that is a person's (issue #1746). */
+export function withoutPlanUse({ away, ...view }) {
+  return { ...view, connections: view.connections.map(({ use, ...row }) => row) };
+}
+/** Repeat the same allowlist for model context; never spread a DTO supplied by a caller. */
 export function subscriptionAuthForAgent(view) {
-  const { away, ...closed } = subscriptionAuthView(view, { now: instant(view?.now) ?? 0 });
-  return { ...closed, connections: closed.connections.map(({ use, ...row }) => row) };
+  return withoutPlanUse(subscriptionAuthView(view, { now: instant(view?.now) ?? 0 }));
 }

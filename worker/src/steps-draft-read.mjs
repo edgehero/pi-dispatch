@@ -60,21 +60,21 @@ const ITEMS = Object.freeze({
 	github: async ({ request, repo, number }) => {
 		const [owner, name] = String(repo).split("/");
 		const { data } = await request("GET /repos/{owner}/{repo}/issues/{issue_number}", { owner, repo: name, issue_number: number, request: { signal: AbortSignal.timeout(MERGE_GATE_READ_MS) } });
-		return { title: data?.title, text: data?.body };
+		return { title: data?.title, text: data?.body, by: data?.user?.login };
 	},
 	forgejo: async ({ request, repo, number }) => {
 		const data = await request("GET", `/repos/${encoded(repo)}/issues/${number}`);
-		return { title: data?.title, text: data?.body };
+		return { title: data?.title, text: data?.body, by: data?.user?.login };
 	},
 	gitlab: async ({ request, repo, number, change }) => {
 		const data = await request("GET", `/projects/${encodeURIComponent(repo)}/${change ? "merge_requests" : "issues"}/${number}`);
-		return { title: data?.title, text: data?.description };
+		return { title: data?.title, text: data?.description, by: data?.author?.username };
 	},
 });
 /** The title and the text of the item a request stands on, or null where there is none to read. Throws where the forge did not answer. */
 export async function readItemText({ kind, request, repo, number, change = false }) {
 	if (!Object.hasOwn(ITEMS, kind) || !Number.isSafeInteger(number)) return null;
-	const { title, text } = await ITEMS[kind]({ request, repo, number, change });
+	const { title, text, by } = await ITEMS[kind]({ request, repo, number, change });
 	if (typeof text !== "string" || text.trim() === "") return null;
-	return { title: typeof title === "string" ? title.slice(0, 300) : "", text: new TextDecoder().decode(new TextEncoder().encode(text).subarray(0, STEPS_DRAFT_ITEM_BYTES), { stream: true }) };
+	return { title: typeof title === "string" ? title.slice(0, 300) : "", text: new TextDecoder().decode(new TextEncoder().encode(text).subarray(0, STEPS_DRAFT_ITEM_BYTES), { stream: true }), ...(typeof by === "string" && by !== "" ? { by } : {}) };
 }

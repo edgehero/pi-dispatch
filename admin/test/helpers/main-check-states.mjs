@@ -1,5 +1,7 @@
 /** What a worker keeps of a default branch after a merge (issue #1581), made with its own steps (`@edgehero/pi-dispatch/main-check`), so no page is drawn from a shape no worker writes. */
 import { branchMoved, freshMain, resultOf, testBegan, testQueued } from "@edgehero/pi-dispatch/main-check";
+import { mainHeldKey, mainStateKey } from "@edgehero/pi-dispatch/main-check-store";
+import { makeMainCheckService } from "../../src/main-check-view.mjs";
 
 const MIN = 60_000;
 export const shaOf = (n) => (n * 2_654_435_761).toString(16).padStart(12, "0").repeat(4).slice(0, 40);
@@ -30,3 +32,12 @@ export function makeStates({ now, repo, id }) {
 }
 /** The merges that wait: `[pull request, minutes ago]`. */
 export const heldOf = (now, rows) => Object.fromEntries(rows.map(([number, ago]) => [`gh-${number}`, JSON.stringify({ since: now - ago * MIN, at: now - MIN, jobId: `merge-gate-gh-${number}`, number })]));
+/** The service over kept states, by the automation's id: one that is absent was never looked at, `null` is a Valkey that does not answer. */
+export function mainCheckOver(states, held = {}) {
+  const strings = new Map(), hashes = new Map();
+  for (const [id, state] of Object.entries(states ?? {})) if (state !== undefined) strings.set(mainStateKey(id), JSON.stringify(state));
+  for (const [id, rows] of Object.entries(held)) hashes.set(mainHeldKey(id), rows);
+  const down = states === null;
+  const answer = (of) => async (key) => { if (down) throw new Error("ECONNREFUSED"); return of(key); };
+  return makeMainCheckService({ redis: { get: answer((key) => strings.get(key) ?? null), hgetall: answer((key) => hashes.get(key) ?? {}) } });
+}

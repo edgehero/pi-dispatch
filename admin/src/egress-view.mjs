@@ -60,7 +60,7 @@ export const refusedFloorOf = (got) => ({ requests: count(got?.more) > 0, hosts:
  * mark (`automationMark`) or its schedule's id; `{ is: "gone" }` where no entry has it; and `{ is: "unsure" }` where the row does not say
  * for certain which it was (its place alone, which the rows above it move) or two entries have one mark. Only `here` is given an Allow.
  */
-function automationNow(automation, entries) {
+export function automationNow(automation, entries) {
   if (automation === null || typeof automation !== "object") return { is: "none" };
   if (!automationCertain(automation)) return { is: "unsure" };
   const at = entries.flatMap((entry, index) => ((typeof automation.mark === "string" ? automationMark(entry) === automation.mark : entry?.on?.type === "cron" && entry.on.id === automation.id && (!automation.flow || entry.run?.flow === automation.flow)) ? [index] : []));
@@ -131,6 +131,19 @@ function projectsHeldTo(entry, projects) {
   return job === null
     ? { one: false, of: projectsOfTrigger(entry, projects).map((id) => ({ id, allows: true })) }
     : { one: true, of: listProjectsOf(job, projects).map(({ project, allows }) => ({ id: project.id, allows })) };
+}
+
+/**
+ * The list a site was opened on for a To do (issue #1745), as the body that takes it off again (`egress-remove`), or null where it is on none or which
+ * one is not certain. The narrowest that has every host by its own name: the one automation, then the task's project, then everyone.
+ */
+export function openedOn(lists, hosts, project = null) {
+  const has = (allow) => Array.isArray(allow) && hosts.length > 0 && hosts.every((host) => allow.includes(host));
+  const own = (lists.automations ?? []).filter((l) => has(l.allow));
+  if (own.length === 1) return { level: "automation", index: own[0].index, pageDigest: own[0].pageDigest, list: "allow", names: hosts.join(" ") };
+  if (own.length > 1) return null;
+  if (project !== null && has((lists.projects ?? []).find((p) => p.id === project)?.allow)) return { level: "project", project, list: "allow", names: hosts.join(" ") };
+  return has(lists.everyone?.allow) ? { level: "everyone", list: "allow", names: hosts.join(" ") } : null;
 }
 
 /**

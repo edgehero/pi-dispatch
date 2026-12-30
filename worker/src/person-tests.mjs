@@ -20,6 +20,7 @@
  * so nothing that reads the record can show one.
  */
 import { ANSWER_TEXT_MAX_BYTES } from "./console-answer.mjs";
+import { TODO_OUTCOMES, todoWay } from "./question-todo.mjs";
 import { REVIEW_FINDING_KEY_RE, REVIEW_FINDING_LINE_MAX, REVIEW_FINDINGS_MAX } from "./review-stage.mjs";
 
 export const PERSON_TESTS_VERSION = 1;
@@ -32,7 +33,7 @@ const ASKS_KEPT = 4;
 
 const SHA_RE = /^[0-9a-f]{40}$/;
 const REPORT_RE = /^[0-9a-f]{16}-[1-9][0-9]{0,8}$/;
-const OUTCOMES = Object.freeze(["done", "cannot"]);
+const OUTCOMES = TODO_OUTCOMES;
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 function reportOf(r) {
@@ -166,7 +167,7 @@ export function toAsk(current, head, pr = null) {
 
 /** The same for the next review, as its event file has it: what a person has to test or did, and what they said of it. */
 export const testsForReview = (current, pr = null) => (current?.tests ?? []).filter((t) => holds(t, pr)).map((t) => ({
-	key: t.key, test: t.line, state: t.done !== undefined ? "done" : t.report?.outcome === "cannot" ? "could not be done" : "open",
+	key: t.key, test: t.line, state: t.done !== undefined ? "done" : t.report?.outcome === "cannot" ? "could not be done" : todoWay(t.report?.outcome) ? "a person chose another way" : "open",
 	...(t.report !== undefined ? { commit: t.report.head, ...(t.report.note !== undefined ? { said: t.report.note } : {}) } : {}),
 }));
 

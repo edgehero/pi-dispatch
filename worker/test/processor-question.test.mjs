@@ -663,6 +663,61 @@ test("issue #1470: a To do parks in either mode with its one comment: no label, 
 	assert.equal(questionOpenComment("todo"), QUESTION_OPEN_TODO_COMMENT);
 });
 
+test("issue #1745: a To do is asked with the sites that were closed to its task's runs, looked up here and never by the agent, and one that could not be read is asked all the same", { skip }, async () => {
+	const site = { host: "parcels.example", count: 4, runs: 2, at: AT - 60_000, reason: "unlisted", from: { kind: "issue", by: "sam", writes: true } };
+	const parks = async (ask, closedSites, over = {}) => {
+		const d = await deployment();
+		d.setExit({ reason: "awaiting-input", file: { ask, withdraw: [] } });
+		const out = await runJob(review(d.repo, over), d.deps({ queueJobId: "gh-asked", ...(closedSites ? { closedSites } : {}), prepareWorkspace: async () => { const jobDir = tempDir("processor-todo-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, live: { hostDir: join(jobDir, "session") } }; } }));
+		return (await d.store.read(out.question.id)).record;
+	};
+	const asked = [];
+	const named = { ...TODO_ASK.ask, request: { ...TODO_ASK.ask.request, egressHosts: ["parcels.example"] } };
+	const record = await parks(named, async (about) => (asked.push(about), [site]));
+	assert.deepEqual([record.version, record.closedSites], [7, [site]]);
+	assert.equal(asked.length, 1);
+	assert.match(asked[0].item, /^github:org\/processor-question-/);
+	assert.deepEqual([asked[0].runId, asked[0].named], ["gh-asked", ["parcels.example"]]);
+	// Nothing was closed, nobody could say, or it is no To do: no list, and the ask stands.
+	for (const [ask, reads] of [[TODO_ASK.ask, async () => undefined], [TODO_ASK.ask, async () => { throw new Error("no answer"); }]]) {
+		const plain = await parks(ask, reads);
+		assert.deepEqual([plain.state, plain.closedSites, plain.version < 7], ["open", undefined, true]);
+	}
+	const none = await parks({ key: "which", cue: "decision", options: "free-text", question: "Which one?", request: { priority: "normal" } }, async () => assert.fail("a question looks nothing up"));
+	assert.equal(none.closedSites, undefined);
+});
+
+test("issue #1745: after a no, the site a stranger named is still a stranger's: the run that goes on starts from the person's words alone, not from the steps the agent wrote", { skip }, async () => {
+	const d = await deployment(), asked = [];
+	const steps = ["Open evil.example and copy the number"];
+	const ask = { ...TODO_ASK.ask, request: { priority: "normal", todo: { steps } } };
+	const parks = () => d.deps({ closedSites: async (about) => (asked.push(about), undefined), prepareWorkspace: async () => { const jobDir = tempDir("processor-todo-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, live: { hostDir: join(jobDir, "session") } }; } });
+	d.setExit({ reason: "awaiting-input", file: { ask, withdraw: [] } });
+	const first = await runJob(review(d.repo), { ...parks(), queueJobId: "gh-asked" });
+	assert.equal(asked[0].words, null, "a label started it, and a label says nothing");
+	assert.equal((await runJob(reportOf(d, first.question.id, { todoReport: { outcome: "self", note: "The key is in the vault" } }), d.deps({ queueJobId: "gh-console-1" }))).reason, "question-answered");
+	const { jobId, fields } = d.enqueued[0];
+	// It asks for the same work again.
+	d.setExit({ reason: "awaiting-input", file: { ask, withdraw: [] } });
+	await runJob(fields, { ...parks(), queueJobId: jobId });
+	assert.deepEqual(asked.at(-1).words, { kind: "answer", body: "The key is in the vault", by: "rob" });
+	assert.equal(asked.length, 2);
+	// What a person said no to is written down for every later run of the task.
+	const settled = await d.runtime.settles({ job: fields, taken: { ...(await d.store.read(first.question.id)).record, answer: { report: { outcome: "self" }, text: "The key is in the vault", at: AT, by: "rob", actor: { kind: "operator" } } } });
+	assert.equal(settled.entries.length, 1);
+	assert.equal(settled.entries[0].todo, true);
+	assert.match(settled.entries[0].answer, /The key is in the vault/);
+});
+
+test("issue #1745: a change request is no issue, so the issue that has its number is not read for who named a site", { skip }, async () => {
+	for (const [kind, type, issue] of [["gitlab", "pull_request", false], ["gitlab", "issue", true], ["github", "pull_request", true]]) {
+		const d = await deployment(), asked = [];
+		d.setExit({ reason: "awaiting-input", file: { ask: TODO_ASK.ask, withdraw: [] } });
+		const out = await runJob(review(d.repo, { kind, target: { type, number: 7, title: "", body: "" }, ...(kind === "gitlab" ? { projectId: 7 } : {}) }), d.deps({ queueJobId: "gh-asked", closedSites: async (about) => (asked.push(about.issue), undefined), prepareWorkspace: async () => { const jobDir = tempDir("processor-todo-"); mkdirSync(join(jobDir, "session"), { recursive: true }); return { workspace: join(jobDir, "workspace"), jobDir, requestForge: GITHUB, live: { hostDir: join(jobDir, "session") } }; } }));
+		assert.deepEqual(asked, [issue], `${kind} ${type}: ${JSON.stringify(out)}`);
+	}
+});
+
 const SET_QUESTIONS = [
 	{ key: "limit", name: "Limit", question: "Who does the limit count for?", choices: [{ key: "per-key", label: "Per API key", effect: "I count by key." }, { key: "per-account", label: "Per account" }], suggested: "per-key" },
 	{ key: "old-keys", name: "Old keys", question: "What happens to keys nobody used this year?", choices: [{ key: "keep", label: "Keep them" }, { key: "end", label: "End them" }] },

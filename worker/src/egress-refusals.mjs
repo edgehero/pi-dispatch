@@ -303,6 +303,8 @@ export function makeRefusalStore({ redis, host = null }) {
 				await bounded(redis.hset(key, `l:${id}`, String(when), `i:${id}`, sanitizeJobId(jobId), ...(host === null ? [] : [`m:${id}:${host}`, String(when)])));
 				const run = refusalRunKeyFor(jobId);
 				await bounded(redis.hset(run, id, String(when)));
+				// Issue #1745: how often, which a To do of its task says.
+				await bounded(redis.hincrby(run, `n:${id}`, 1));
 				keys.add(run);
 			}
 			const today = refusalKeyFor(at);
@@ -358,12 +360,12 @@ export async function readRefusals(redis, { now = () => Date.now() } = {}) {
 }
 
 /**
- * What one run was refused, off the same read (`got`): its rows with when it was refused each last, the latest first. A request that was no
+ * What one run was refused, off the same read (`got`): its rows with when it was refused each last and how often (`count`, null for a run of before that was kept), the latest first. A request that was no
  * certain run's is in no run's list.
  */
 export async function readRunRefusals(redis, jobId, got) {
 	const own = (await bounded(redis.hgetall(refusalRunKeyFor(jobId)))) ?? {};
-	return got.rows.filter((row) => Object.hasOwn(own, row.id)).map(({ id, host, hidden, reason, project, automation }) => ({ id, host, hidden, reason, project, automation, last: int(own[id]) || null })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
+	return got.rows.filter((row) => Object.hasOwn(own, row.id)).map(({ id, host, hidden, reason, project, automation }) => ({ id, host, hidden, reason, project, automation, last: int(own[id]) || null, count: int(own[`n:${id}`]) || null })).sort((a, b) => (b.last ?? 0) - (a.last ?? 0));
 }
 
 /**
@@ -376,12 +378,12 @@ export function refusalSuggestions(rows) {
 }
 
 /**
- * The reader: `{ tick(), stop() }`. `proxies` is `[{ bin, proxy }]`, one a runtime. `everyone()` is `{ allow, block }` as this
+ * The reader: `{ tick(), settle(), stop() }`. `proxies` is `[{ bin, proxy }]`, one a runtime. `everyone()` is `{ allow, block }` as this
  * host's two files say, and `listsOf(job)` the job's own, both read when a refusal is judged. It says a thing once: a log that is
  * not there (`egress_refusals_not_recorded`), one that did not answer, one it cannot empty, a store that did not take it.
  */
 export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spawnFn = nodeSpawn, run = runWithInput, log = () => {}, now = () => Date.now(), timers = { setInterval, clearInterval }, everyMs = REFUSAL_READ_MS }) {
-	const states = proxies.map(({ bin, proxy }) => ({ bin, proxy, readAt: 0, inFlight: false, said: null, place: null }));
+	const states = proxies.map(({ bin, proxy }) => ({ bin, proxy, readAt: 0, inFlight: false, reading: null, said: null, place: null }));
 	const say = (state, event, fields) => {
 		if (state.said === event) return;
 		state.said = event;
@@ -417,10 +419,15 @@ export function makeRefusalReader({ proxies, book, store, everyone, listsOf, spa
 			state.inFlight = false;
 		}
 	};
-	const tick = () => Promise.all(states.map(readOne));
+	const tick = () => Promise.all(states.map((state) => (state.inFlight ? undefined : (state.reading = readOne(state)))));
+	// Issue #1745: what was refused until now is counted: a read under way began before, so one more follows it.
+	const settle = async () => {
+		await Promise.all(states.map((state) => state.reading));
+		await tick();
+	};
 	const timer = timers.setInterval(tick, everyMs);
 	timer?.unref?.();
-	return { tick, stop: () => timers.clearInterval(timer) };
+	return { tick, settle, stop: () => timers.clearInterval(timer) };
 }
 
 /**

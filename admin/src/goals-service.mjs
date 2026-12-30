@@ -17,6 +17,7 @@ import { makeCouncilStore } from "@edgehero/pi-dispatch/council-record";
 import { costOf, makeGoalReader, readHolds, standing } from "@edgehero/pi-dispatch/goal-read";
 import { goalOrder, heldUp, partKey, tasksWithoutGoal } from "@edgehero/pi-dispatch/goal-state";
 import { makeGoalStore } from "@edgehero/pi-dispatch/goal-store";
+import { proofOf } from "@edgehero/pi-dispatch/goal-steps";
 import { GOAL_NEWS_KEPT } from "@edgehero/pi-dispatch/goal-story";
 import { heldChange } from "@edgehero/pi-dispatch/goal-turn";
 import { goalsUnder, helpedBy, isEnded, subgoalMap } from "@edgehero/pi-dispatch/goals";
@@ -41,6 +42,13 @@ const saidOf = (entry) => (entry === undefined || entry === null || entry.role =
 const stood = new WeakMap();
 const standsNow = (read) => stood.get(read) ?? stood.set(read, standing(read)).get(read);
 
+/** The two steps a goal ends in, as a page has them: who said it is an operator's to read. */
+const stepsShown = (steps, operator, parts = 0) => {
+  if (steps === null) return null;
+  const { at, on, ref, by, role } = steps.completed;
+  return { completed: { at, ...(on !== undefined && { on }), ...(ref !== undefined && { ref }), ...(role !== undefined && { said: true }), ...(operator && by !== undefined && { by }) }, tested: steps.tested, proven: steps.proven, tests: steps.from !== null || parts > 0 };
+};
+
 /** Every goal of `read` (`makeGoalReader`) as the pages draw it, what comes first first. */
 export function goalsShown(read, { operator = false } = {}) {
   const now = standsNow(read);
@@ -52,7 +60,8 @@ export function goalsShown(read, { operator = false } = {}) {
       : { name: null, made: goal.made ? { at: goal.made.at } : null, ...(goal.reached && { said: { at: goal.reached.at } }), ...(goal.ended && { ended: { at: goal.ended.at } }) };
     return {
       id, ...names, from: goal.from, ...(goal.day !== undefined && { own: goal.day }), ...(goal.days && { days: goal.days }), ...(goal.fileDay && { fileDay: goal.fileDay }),
-      day: row.day, dayOf: row.dayOf, state: row.state, since: kept !== null && kept.state === row.state ? kept.since : null, spans: kept?.spans ?? [], slack: row.slack,
+      day: row.day, dayOf: row.dayOf, state: row.state, since: row.steps !== null ? (row.steps.proven ?? row.steps.completed).at : kept !== null && kept.state === row.state ? kept.since : null, spans: kept?.spans ?? [], slack: row.slack,
+      steps: stepsShown(row.steps, operator, goal.parts.length), proof: proofOf(row.steps, read.at), ...(row.asks === true && { asks: true }),
       path: row.path, missing: row.missing, without: row.without, later: row.later, tasks: row.own, helps: helpedBy(read.goals, goal).map((g) => g.id), subgoals: row.subgoals, circle: row.circle === true,
       holds: row.holds.map(({ line, ...h }) => ({ ...h, ...(operator && line !== undefined && { line }) })), projects: row.projects, named: goal.projects,
       parts: goal.parts.map((p) => { const key = partKey(p.project, p.part); const at = read.parts.get(key); return { ...p, name: operator ? parts.get(key) ?? null : null, state: at?.state ?? null, since: at?.since ?? null }; }),

@@ -163,7 +163,8 @@ deploy on gh-9a10") and it drafts the answer as a card with `dispatch_answer`:
 For a [To do](questions.md#a-to-do) it writes down what you tell it ("I ordered the batteries of docs#93, they arrive on
 Saturday"): done, with the reference, the date and the note you gave, that you cannot do it and why, or the day it should
 ask again. The card shows each of them, and it is kept as your word once you confirm. It cannot tick a step, and while a
-report of the To do is in line it drafts no other.
+report of the To do is in line it drafts no other. Tell it that you [don't agree](questions.md#when-you-dont-agree) with a To do and it drafts that too: pi looks it up,
+does it itself, does it another way or leaves it out. It never drafts a site to open: that is a person's press on the To do itself.
 
 For [a set of questions](questions.md#a-set-of-questions) it drafts one card with every question and what is sent for it (#1364): a
 choice, your own words, or a question back to pi. One Confirm sends them together. What pi suggests is marked as pi's

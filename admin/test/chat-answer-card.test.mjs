@@ -385,7 +385,7 @@ test("issue #1470: a To do's card says what became of it from the body it binds,
   assert.equal(answerNoteText(done), 'You confirmed "Done" for the To do of run gh-ups, kept as your word through the Assistant.');
   assert.match(drawMessage(message, { conv, now: NOW, settled: new Map([["m:call_t", { at: NOW, left: false }]]) }), /Kept as your word, through the Assistant, at 12:00\./);
   assert.deepEqual(card("todo-hold", { hold: "ordered", day: "2026-12-20" }).answer.todo, { says: "Ordered, not in yet", facts: ["Asks again on Sun 20 Dec 2026"] });
-  assert.deepEqual(card("todo-report", { outcome: "cannot", note: "sold out" }).answer.todo, { says: "Can't do this", facts: [] });
+  assert.deepEqual(card("todo-report", { outcome: "cannot", note: "sold out" }).answer.todo, { says: "I can't do it", facts: [] });
   for (const [action, body, answer] of [["todo-report", { outcome: "maybe" }], ["todo-hold", { hold: "ordered" }], ["todo-hold", { hold: "ordered", day: "soon" }], ["question-answer", { text: "yes" }], ["todo-report", { outcome: "done" }, { kind: "question" }]]) assert.equal(card(action, body, answer), null, JSON.stringify([action, body]));
 });
 
@@ -622,6 +622,10 @@ test("issue #1470: a To do's report and its day are sent from the Assistant's ca
   const hold = await draft("call_h", { todo: "ordered", day: "2026-12-20", text: "order BX-2207" });
   assert.deepEqual([hold.kind, hold.action, hold.answer.kind], ["proposal", "todo-hold", "todo"]);
   const report = await draft("call_d", { todo: "done", reference: "BX-2207" });
+  // Issue #1745: a no to the work itself, in the person's words; another way needs them, and none takes what Done does.
+  const leave = await draft("call_l", { todo: "leave", text: "We dropped that page." });
+  assert.deepEqual([leave.action, leave.body.outcome, leave.body.note], ["todo-report", "leave", "We dropped that page."]);
+  for (const input of [{ todo: "another" }, { todo: "self", reference: "x" }, { todo: "lookup", day: "2026-12-20" }]) assert.equal(await draft(`call_${input.todo}`, input), undefined, input.todo);
   assert.equal(c.sent.length, 0, "nothing is changed by a draft");
   // Another body, and an ask with no card, reach neither.
   assert.equal((await c.send("/api/act/todo-hold/preview", { cookie: op, body: { ...hold.body, day: "2026-12-21" }, asked: answerAskedBy(c.conv, "call_h") })).status, 409);

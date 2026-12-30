@@ -1,7 +1,7 @@
 {
  "card": "WorkProjectsCalm",
  "pr": 1708,
- "words": "5c1c89a43da2ca1a5b964c2f0babdbbb221d01389fd68dcca25c3f0a71518af1",
+ "words": "bab589ea56581c887e6cc5b71961bde1efdbdadfbe0a798f3203bcc384bde785",
  "elements": [
   {
    "el": "p-wpc-list",
@@ -123,7 +123,7 @@
    "reason": "only where more than 12 projects stand; up to that the projects file's own order, which the sidebar has too"
   },
   {
-   "el": "Coming up: the next days that a goal has",
+   "el": "Coming up: the next days that a goal has, its own or the day it is proven",
    "kind": "readme",
    "status": "new",
    "panel": "p-wpc-soon",
@@ -135,7 +135,7 @@
     "Billing launch",
     "14 Oct"
    ],
-   "reason": "the day a goal is proven comes with #1723"
+   "reason": "a goal that is completed stands there with the day it can be proven (#1723); one whose days are over waits for a test and has no day"
   },
   {
    "el": "Merged: one bar for each project, over 30 days",

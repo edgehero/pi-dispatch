@@ -40,7 +40,8 @@
  */
 import { ownWordsIn, parseSetInput, questionSetOf, SET_COMMANDS, setLines } from "./question-set.mjs";
 import { requestCommandPlaces } from "./request-contract.mjs";
-import { isTodo, parseTodoInput, TODO_COMMANDS, todoUntilHere, todoWhereText } from "./question-todo.mjs";
+import { closedSiteTrusted } from "./closed-sites.mjs";
+import { isTodo, parseTodoInput, TODO_COMMANDS, todoSaidText, todoUntilHere, todoWhereText } from "./question-todo.mjs";
 
 /** The most bytes of one entry's text the screen keeps; the rest is cut and the cut is said. */
 export const ENTRY_MAX_BYTES = 64 * 1024;
@@ -734,6 +735,17 @@ function commandLines(command, width, measure) {
 	return [`   Do not copy it here: this window is too narrow, so a line goes on below itself, set in. Make it ${widest + 2} columns wide, or copy it on the task's page.`, "", ...broken, ""];
 }
 
+/** What pi tried before it asked (issue #1745): what was closed to it, as pi-dispatch counted it, and then what pi says it did. */
+function triedLines(todo) {
+	const sites = (Array.isArray(todo.closedSites) ? todo.closedSites : []).filter((site) => site.count > 0);
+	const tried = Array.isArray(todo.tried) ? todo.tried : [];
+	if (sites.length === 0 && tried.length === 0) return [];
+	const why = { unlisted: "it is on no list", "blocked-everyone": "everyone's block list has it", "blocked-project": "its project's block list has it" };
+	// As on the page: a name a stranger may have chosen is never offered as it stands (`closedSiteTrusted`).
+	const opening = (site) => (closedSiteTrusted(site) ? `. /open ${site.host} lets pi read it` : `. Its name may come from somebody who may not start a job, so look at it yourself before you type /open ${site.host}`);
+	return ["", "What pi tried first:", ...sites.map((site) => `- It could not open ${site.host}: ${why[site.reason] ?? "it is closed"}. ${site.count === 1 ? "Once" : `${site.count} times`}${site.runs > 1 ? `, in ${site.runs} runs` : ""}${site.reason === "unlisted" ? opening(site) : ""}`), ...tried.map((one) => `- ${one.did}: ${one.ended}`)];
+}
+
 function stepLines(step, i, steps, width, measure) {
 	const n = i + 1;
 	const over = typeof step.over === "string" ? step.over : "it is over already";
@@ -779,6 +791,7 @@ export function todoLines(todo, { width = Number.POSITIVE_INFINITY, measure = (t
 	return [
 		...(typeof todo.text === "string" && todo.text !== "" ? [todo.text] : []),
 		...(steps.length > 0 ? ["", ...steps.flatMap((step, i) => stepLines(step, i, steps, width, measure))] : []),
+		...triedLines(todo),
 		...(todo.neededBy ? ["", `Needed by ${todo.neededBy.date}: ${todo.neededBy.why}`] : []),
 		...(todo.outsideCost ? [`Costs outside: about ${todo.outsideCost.amount} ${todo.outsideCost.currency}${todo.outsideCost.note ? ` ${todo.outsideCost.note}` : ""}, pi's estimate. pi never buys or books; pi-dispatch pays none of it and counts none of it.`] : []),
 		...(typeof todo.for === "string" ? [`For ${todo.for}`] : []),
@@ -787,7 +800,7 @@ export function todoLines(todo, { width = Number.POSITIVE_INFINITY, measure = (t
 		...(typeof todo.effects?.done === "string" ? [`Once it is done: ${todo.effects.done}`] : []),
 		...(typeof todo.effects?.cannot === "string" ? [`If it cannot be done: ${todo.effects.cannot}`] : []),
 		...(hold ? [`${hold.kind === "ordered" ? "Ordered" : "Put off"} by ${hold.by} until ${todoUntilHere(hold.until)}${hold.moved ? `, a day ${hold.moved.by} moved it to` : ""}${!hold.note ? "" : hold.noteBy ? `. Note by ${hold.noteBy}: ${hold.note}` : `: ${hold.note}`}`] : []),
-		...(back ? ["", `${back.by} reported it ${back.outcome === "done" ? "done" : "as something that cannot be done"}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.photo ? ", with a photo" : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
+		...(back ? ["", `${back.by} ${todoSaidText(back.outcome)}${back.reference ? `, reference ${back.reference}` : ""}${back.date ? `, date ${back.date}` : ""}${back.photo ? ", with a photo" : ""}${back.note ? `: ${back.note}` : ""}`, `Its run did not start (${back.reason}), so it asks again. Once that is settled, /again sends that report once more.`] : []),
 	].join("\n");
 }
 
@@ -840,7 +853,7 @@ export async function runReplyView({ client, info, who, question, pi, terminal, 
 					return screen.setNotice(typed.refusal, "bad");
 				}
 				got = await client.act(typed.action, typed.body, { print: (l) => lines.push(l), confirm: () => screen.confirm(lines) });
-				if (!got.refusal && !got.declined && typed.action !== "todo-report") {
+				if (!got.refusal && !got.declined && !["todo-report", "todo-site"].includes(typed.action)) {
 					const now = await client.run({ id: jobId ?? info?.run?.id }).catch(() => null);
 					const fresh = now?.status === 200 ? now.json : null;
 					if (fresh?.todo) last = fresh.todo.returned ?? null;

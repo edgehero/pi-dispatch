@@ -1,6 +1,6 @@
 Projects > a project > Progress, calm: does it get better, and what happened?
 
-**Built (#1708), by the rules of #1675**, at `/projects/<id>/progress`. It took the place of WorkProgress. **Planned (#1723)**: a part that is proven has two checks. As built, a week opens in place of what is over all weeks.
+**Built (#1708), by the rules of #1675**, at `/projects/<id>/progress`. It took the place of WorkProgress. A part that is proven has two checks (#1723). As built, a week opens in place of what is over all weeks.
 
 **How a person uses it.**
 - **The top** has the newest picture, one sentence on what works, and three numbers.

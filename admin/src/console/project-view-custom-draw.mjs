@@ -1,5 +1,5 @@
 /**
- * How a custom view is drawn (issue #1329, `INT-PROJECT-VIEW`, the WorkViews card's `p-wv-custom` and `p-wv-adopt`): the console's own
+ * How a custom view is drawn (issue #1329, `INT-PROJECT-VIEW`, the WorkViewsCalm card's `p-wvc-custom` and `p-wvc-adopt`): the console's own
  * line over a sealed frame that shows the page, and the numbers the browser hands that frame.
  *
  * TWO PARTS, NEVER ONE. The frame stands in a panel that changes only when the view does, since a panel that is drawn again loads its

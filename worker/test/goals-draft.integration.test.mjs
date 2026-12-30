@@ -306,7 +306,7 @@ test("pi asks for a look once, by one worker, where there is something new, at m
 	assert.equal(await none.clock.look(), null, "where there is no goal pi does not begin");
 });
 
-test("a goal that takes a person's task along, and a set that would make a goal reached, are asked whatever the switches say", { skip }, async (t) => {
+test("a goal that takes a person's task along, and a set that would complete a goal, are asked whatever the switches say", { skip }, async (t) => {
 	const all = Object.fromEntries(Object.keys(OFF).map((k) => [k, "1"]));
 	const w = await world(t, { switches: all });
 	await w.store.write({ rev: (await w.store.read()).rev, set: new Map([[ref(1), { goal: id(1), at: 5, ...SAM }]]) });
@@ -324,7 +324,7 @@ test("a goal that takes a person's task along, and a set that would make a goal 
 	const reached = await r.look();
 	assert.deepEqual([reached.did.map((c) => c.k), reached.proposed.map((c) => c.k)], [["day"], ["join"]], "the rest of it goes on");
 	assert.notEqual(await r.said(), before);
-	assert.ok(!(await r.store.events()).some((e) => e.k === "reached"));
+	assert.ok(!(await r.store.events()).some((e) => ["completed", "proven"].includes(e.k)));
 });
 
 test("what pi did is what was done: a change that needs one that is asked is asked with it", { skip }, async (t) => {

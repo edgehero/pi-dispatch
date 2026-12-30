@@ -303,7 +303,7 @@ function agentFollowUpSettings(f) {
 function agentTodo(view) {
   const t = view.todo ?? {};
   const hold = TODO_HOLD_KINDS.includes(t.hold?.kind) && count(t.hold.until) !== null ? { kind: t.hold.kind, until: t.hold.until, at: count(t.hold.at) } : null;
-  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at), ...(view.answer.photo === true ? { photo: true } : {}) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
+  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...([...TODO_OUTCOMES, "way"].includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at), ...(view.answer.photo === true ? { photo: true } : {}) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
 }
 
 /**
@@ -452,7 +452,7 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "goals" && value !== null && typeof value === "object" && !Array.isArray(value) && (Array.isArray(value.goals) || "unreadable" in value)) return agentGoals(value);
   if (key === "goalNews" || key === "goalStory") return agentGoalStory(value);
   if (key === "goalDetail") return agentGoalDetail(value);
-  if (key === "goalTitles" || key === "goalParts") return undefined;
+  if (key === "goalTitles" || key === "goalParts" || key === "listTitles") return undefined;
   // Issue #1645: Home's open plans, as counts: a plan's words and its date are a person's.
   // Issue #1309: a run page's work read, rebuilt field by field from closed words and numbers (`agentWork`), never by the
   // rules below, which would drop its closed words as strings they do not know and leave an agent's page saying less.

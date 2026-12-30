@@ -8,7 +8,7 @@
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { loginOn, loginsView, machineChangesLogins } from "../../logins-view.mjs";
-import { subscriptionAuthForAgent, subscriptionAuthView } from "../../subscription-auth-view.mjs";
+import { subscriptionAuthView, withoutPlanUse } from "../../subscription-auth-view.mjs";
 import { listed } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
@@ -42,7 +42,7 @@ export function loginsOf(view) {
   const data = view?.data ?? {};
   const now = view?.now ?? data.now ?? 0;
   const read = subscriptionAuthView(data.connections?.subscriptionAuth ?? data.models?.subscriptionAuth ?? data.subscriptionAuth ?? data.snapshot?.subscriptionAuth, { now });
-  const agent = view?.role === "agent", auth = agent ? subscriptionAuthForAgent(read) : read;
+  const agent = view?.role === "agent", auth = agent ? withoutPlanUse(read) : read;
   const m = { now, auth, agent, ...loginsView({ auth, status: agent ? null : data.snapshot?.subscriptionAuth ?? data.subscriptionAuth ?? null, text: view?.role === "operator" ? data.loginText : undefined, files: agent ? null : data.snapshot ?? data.files ?? null, operator: view?.role === "operator" }) };
   if (view) models.set(view, m);
   return m;

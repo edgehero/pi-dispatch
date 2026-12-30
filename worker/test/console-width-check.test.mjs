@@ -98,6 +98,7 @@ import {
 	CALM,
 	CALM_HELD,
 	CALM_MORE,
+	CALM_SHEETS,
 	CALM_WIDTH,
 	calmProblems,
 	planShellRuns,
@@ -869,6 +870,13 @@ test("a calm page is held to its words, cards and length at a phone's width and 
 	assert.deepEqual(calmProblems(far, { id: "panels.automation-draws.operator" }), [], "with a part of it open");
 	assert.deepEqual(planRuns([docs[0], { id: "panels.automation-history.viewer", page: "trigger-history", html: '<main id="main" class="wf-main" tabindex="-1">' }]).filter((r) => r.width === CALM_WIDTH).map((r) => r.doc.id), ["panels.automation-history.viewer"]);
 	for (const id of CALM_HELD.filter((held) => held.endsWith(".operator"))) assert.ok(existsSync(new URL(`../../admin/test/fixtures/console/${id.replace(/^panels\./, "panels/")}.html`, import.meta.url)), `${id} is a page that is there`);
+	// A sheet of every view under one another is no page (issue #1720): it is not held to a page's length, and nothing but such a sheet is let off.
+	assert.deepEqual(calmProblems({ words: 900, panels: 9, end: 5000 }, { id: "panels.views-work.operator" }), []);
+	const panels = new URL("../../admin/test/fixtures/console/panels/", import.meta.url);
+	const sheets = readdirSync(panels).filter((name) => /<section id="p-pv-1"/.test(readFileSync(new URL(name, panels), "utf8"))).map((name) => `panels.${name.replace(/\.html$/, "")}`);
+	assert.ok(sheets.length > 0);
+	assert.deepEqual(sheets.filter((id) => !CALM_SHEETS.includes(id)), [], "every sheet is named");
+	assert.deepEqual(CALM_SHEETS.filter((id) => !sheets.includes(id)), [], "and only sheets are");
 	for (const id of Object.keys(CALM_MORE)) assert.ok(existsSync(new URL(`../../admin/test/fixtures/console/${id.replace(".", "/")}.html`, import.meta.url)), `${id} is a page that is there`);
 });
 

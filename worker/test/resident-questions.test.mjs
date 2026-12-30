@@ -79,7 +79,7 @@ if (!url && process.env.PI_DISPATCH_REQUIRE_WORKER_TESTS === "1") throw new Erro
 const skip = url ? false : "VALKEY_TEST_URL not set; the question store and the lease need real Valkey";
 let redis;
 const names = [];
-async function world() {
+async function world({ closedSites } = {}) {
 	if (!redis) {
 		const { makeRedisClient } = await import("../src/connection.mjs");
 		const liveUrl = new URL(url);
@@ -98,7 +98,7 @@ async function world() {
 	const logs = [];
 	const asked = [];
 	const opened = [];
-	const questions = makeResidentQuestions({ store, residentsDir, onAsked: (rows) => { asked.push(clock.now()); opened.push(...rows); }, now: clock.now, log: (event, fields) => logs.push([event, fields]) });
+	const questions = makeResidentQuestions({ store, residentsDir, ...(closedSites ? { closedSites } : {}), onAsked: (rows) => { asked.push(clock.now()); opened.push(...rows); }, now: clock.now, log: (event, fields) => logs.push([event, fields]) });
 	const inbox = join(residentsDir, name, "inbox");
 	const files = () => (fs.existsSync(inbox) ? fs.readdirSync(inbox).sort() : []);
 	const read = (file) => JSON.parse(fs.readFileSync(join(inbox, file), "utf8"));
@@ -565,6 +565,30 @@ test("issue #1495: a block's request reaches its record as a job's does, scrubbe
 	const { record: plain } = await w.store.read(residentQuestionId(w.name, "queue"));
 	assert.equal(questionRequestOf(plain), null);
 	assert.equal(publicQuestion(plain).request, undefined);
+});
+
+test("issue #1745: an always-on automation's To do about an item has the sites that were closed to that item's runs, looked up once a block, and no to it reaches its inbox", { skip }, async () => {
+	const site = { host: "parcels.example", count: 4, runs: 2, at: AT - 60_000, reason: "unlisted", from: { kind: "issue", by: "sam", writes: true } };
+	const looked = [];
+	const w = await world({ closedSites: async (about) => (looked.push(about), [site]) });
+	const TODO = { type: "question", key: "delivery-days", cue: "action", options: "todo", item: "github:Acme/web#556", question: "Can someone ask Parcels for the days?", request: { todo: { steps: ["Mail them"] } } };
+	const v2 = (...blocks) => {
+		const judged = judgeResidentPage(Buffer.from(JSON.stringify({ version: 2, updatedAt: "2026-12-01T09:00:00Z", tone: "attention", summary: "A To do waits.", blocks })), { questions: true });
+		assert.ok(judged.page, JSON.stringify(judged));
+		return residentPageQuestions(judged.page);
+	};
+	const bare = { ...TODO, key: "no-item" };
+	delete bare.item;
+	const sync = () => w.questions.sync({ name: w.name, lease: w.lease, worker: "mini2", questions: v2(TODO, bare, ROUTE) });
+	assert.equal((await sync()).opened, 3);
+	await sync();
+	assert.deepEqual(looked, [{ item: "github:acme/web#556", named: [] }], "once, and not for a block without an item or a question");
+	const read = async (key) => (await w.store.read(residentQuestionId(w.name, key))).record;
+	assert.deepEqual([(await read("delivery-days")).closedSites, (await read("delivery-days")).version, (await read("no-item")).closedSites], [[site], 7, undefined]);
+	assert.equal((await w.answer("delivery-days", { report: { outcome: "lookup", hosts: ["parcels.example"], note: "Page 2" } })).ok, true);
+	w.clock.set(AT + 1000);
+	assert.equal((await w.questions.deliver({ name: w.name, lease: w.lease })).delivered, 1);
+	assert.deepEqual(w.read(w.files().at(-1)).content.answer.report, { outcome: "lookup", hosts: ["parcels.example"], note: "Page 2" });
 });
 
 test("issue #1462: a To do on a version 2 page opens its record, a person's tick and report reach the /inbox as one file once, and its entry stopping leaves a held one", { skip }, async () => {

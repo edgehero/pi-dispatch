@@ -5,18 +5,19 @@
  *
  *   settled-drop           Let pi ask again: later runs and reviews no longer get the answer, and a run may ask the question again.
  *   settled-project-drop   The same for one a person kept for every run of a project; the task it was given on keeps it.
+ *   settled-rule-change    A rule a person wrote for every run of a project (issue #1745), in other words: one write, so it is never on the list twice or not at all.
  *
  * It starts nothing, changes no answer a run already has, and says nothing on the forge. The preview shows the question and its
  * answer to the operator who asked for it; the audit row names the task or the project alone, since an answer is a person's words.
  */
 import { isProjectId } from "@edgehero/pi-dispatch/projects";
-import { PROJECT_SETTLED_SOURCES } from "@edgehero/pi-dispatch/settled";
+import { PROJECT_SETTLED_SOURCES, projectEntries, replacedBy } from "@edgehero/pi-dispatch/settled";
 import { WORK_ITEM_RE } from "@edgehero/pi-dispatch/work-record";
 import { writeUnanswered } from "../job-actions.mjs";
 import { shortRef } from "../words.mjs";
-import { projectOfItem } from "./project-keep.mjs";
+import { goneLine, projectOfItem, ruleEntry } from "./project-keep.mjs";
 
-export const SETTLED_ACTION_NAMES = Object.freeze(["settled-drop", "settled-project-drop"]);
+export const SETTLED_ACTION_NAMES = Object.freeze(["settled-drop", "settled-project-drop", "settled-rule-change"]);
 /** An answer's id on its task, as the worker writes it: the question's id cut short, its generation and its place in a set. */
 const ID_RE = /^[0-9a-f]{16}-[1-9][0-9]{0,8}(?:-[1-5])?$/;
 const SHOWN_MAX = 280;
@@ -79,6 +80,7 @@ const projectDrop = {
     if (got.unread) return { ...refuse(PROJECT_UNREAD, 503), state: "valkey" };
     const entry = got.settled.find((e) => e.id === id);
     if (entry === undefined) return refuse(PROJECT_GONE, 404);
+    if (entry.source === "rule") return { target: project, payload: { project, id }, plan: { project, rule: entry.answer }, summary: [`Take the rule back in project ${project}`, `The rule: ${cut(entry.answer)}`, "Later runs of the project no longer read it. A run that works now has it still"] };
     return {
       target: project,
       payload: { project, id },
@@ -93,7 +95,40 @@ const projectDrop = {
   },
 };
 
-export const SETTLED_ACTIONS = [drop, projectDrop];
+const RULE_GONE = "This rule is not the project's any more: someone changed it or took it back. Read the list again.";
+const ruleChange = {
+  name: "settled-rule-change", kind: "settled-rule-change", paid: false, bulk: false, needs: ["fleet"],
+  async preview(body, ctx) {
+    const { project, id, rule } = body ?? {};
+    if (!isProjectId(project)) return refuse("project must name a project", 400);
+    if (typeof id !== "string" || !PROJECT_SETTLED_SOURCES.rule.test(id)) return refuse("id must name a rule of the project", 400);
+    const { entry, words, ...bad } = ruleEntry(rule, ctx, "Write what pi has to do every time. To have no rule, take it back", "Nothing was changed.");
+    if (bad.refusal) return bad;
+    const got = await ctx.a.fleet.settledAnswers.project(project);
+    if (got.unread) return { ...refuse(PROJECT_UNREAD, 503), state: "valkey" };
+    const was = got.settled.find((e) => e.id === id);
+    if (was === undefined) return refuse(RULE_GONE, 404);
+    if (was.answer === words) return refuse("These are the rule's words already. Nothing was changed.", 400);
+    const others = got.settled.filter((e) => e.id !== id);
+    if (others.some((e) => e.id === entry.id)) return refuse("The project has a rule with these words already. Take this one back in place of changing it.");
+    const gone = replacedBy(others, projectEntries([entry], { source: "rule", item: was.item }));
+    return {
+      target: project,
+      payload: { project, id, entry, item: was.item, replaces: gone.map(({ entry: one }) => one.id) },
+      plan: { project, id: entry.id, was: was.answer },
+      summary: [`Change a rule of project ${project}`, `It was: ${cut(was.answer)}`, `It becomes: ${cut(words)}`, "Every later run of the project reads it in these words. A run that works now has the old ones still", ...gone.map(goneLine(project))],
+    };
+  },
+  async apply(entry, ctx) {
+    const { project, id, entry: rule, item, replaces } = entry.payload ?? {};
+    const got = await ctx.a.fleet.settledAnswers.keepRule(project, rule, item, replaces, id);
+    if (got.error === "moved") return { invalid: RULE_GONE };
+    if (got.error !== undefined) return FAILED[got.error] === undefined ? writeUnanswered(got, { what: "The rule", done: "changed", asked: "changing it", next: "Read the list again before you try once more." }) : { invalid: FAILED[got.error] };
+    return { ok: true };
+  },
+};
+
+export const SETTLED_ACTIONS = [drop, projectDrop, ruleChange];
 
 export const SETTLED_WRITE_RULES = Object.freeze({
   "settled-drop": {
@@ -105,9 +140,16 @@ export const SETTLED_WRITE_RULES = Object.freeze({
   },
   "settled-project-drop": {
     fields: ["project", "id"], danger: false,
-    undo: () => "Answer the question again, with the box for the whole project ticked.",
+    undo: (out) => (out?.plan?.rule === undefined ? "Answer the question again, with the box for the whole project ticked." : "Write it again beside an answer to a To do, with the box for every time ticked."),
     inverse: () => null,
-    confirmLabel: () => "Let pi ask again",
-    done: (out) => `pi may ask again in project ${out.plan.project}`,
+    confirmLabel: (out) => (out?.plan?.rule === undefined ? "Let pi ask again" : "Take it back"),
+    done: (out) => (out.plan.rule === undefined ? `pi may ask again in project ${out.plan.project}` : `project ${out.plan.project} has this rule no more`),
+  },
+  "settled-rule-change": {
+    fields: ["project", "id", "rule"], danger: false,
+    undo: () => "Change it back to the words it had.",
+    inverse: (out) => ({ action: "settled-rule-change", body: { project: out.plan.project, id: out.plan.id, rule: out.plan.was } }),
+    confirmLabel: () => "Change the rule",
+    done: (out) => `a rule of project ${out.plan.project} has other words now`,
   },
 });

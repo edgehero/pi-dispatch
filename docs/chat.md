@@ -181,7 +181,15 @@ any newer run on it. It takes commands, each with its preview and your `y`:
 | `/now` | takes a hold off, so that it asks again now |
 | `/done Left at the back door.` | reports it done, with a note if you want one. On lines of their own (Shift+Enter), `reference: AB-1234` and `date: 2026-12-19` are sent as those |
 | `/cannot The shop stopped selling them` | reports that it cannot be done, with why |
+| `/open parcels.example Page 2 has them` | lets pi read a site that was closed to it, and tells it to look there itself. `for project` or `for everyone` behind the site opens it wider than for the automation that works on this. The preview says what opens |
+| `/lookup It is in last week's mail` | says that it is [no work for a person](questions.md#when-you-dont-agree) and tells pi to look it up itself, with a note if you want one |
+| `/self` | tells pi to do it itself, with a note if you want one |
+| `/leave` | tells pi to leave it out, with a note if you want one |
+| `/another Take the days from last year's orders` | tells pi to do it another way, in your words |
 | `/again` | sends the last report once more, where its run did not start |
+
+Under the steps stands **What pi tried first**, with the sites that were closed to it. Keeping an answer as a rule of the project is done in the console. An answer that opened
+a site is sent again with `/open`, which looks at the site once more. On a task on a folder no site opens: `/open` is refused with that reason.
 
 A step shows [what it holds](questions.md#a-to-do) under its line: where it is done, the whole command on lines of its own, the page's address, or the whole
 message. A command that holds `{role}` waits for what an earlier step showed: the view says which step, and you put it in that place yourself, inside

@@ -55,7 +55,7 @@ const HEX16 = /^[0-9a-f]{16}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * The keys a plan's top level may hold, in the contract's order; any other is refused (`unknown-key`). Exported so an update's
- * page (issue #1363, the WorkRoadmapRun card) lists the contract from the judge's own list, never a copy of it.
+ * page (issue #1363, the WorkRoadmapRunCalm card) lists the contract from the judge's own list, never a copy of it.
  */
 export const ROADMAP_PLAN_KEYS = Object.freeze(["version", "basis", "lanes", "why", "forecast", "dependsOn", "waitsFor", "goalsProposal", "mirror", "decisions", "forGoal"]);
 /** What `applyRoadmapPlan` makes of each change, and the kinds of change it names (issue #1363: the update's page says each). */

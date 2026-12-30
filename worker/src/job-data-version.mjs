@@ -19,7 +19,7 @@ import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 33;
+export const JOB_DATA_VERSION = 34;
 
 /** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
 export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
@@ -120,6 +120,9 @@ export const JOB_DATA_VALUE_VERSIONS = Object.freeze({
 	// Issue #1707: and one that drafts the tasks of a goal, at 32, for the same reason.
 	// Issue #1743: and one that writes a To do's steps anew, at 33, for the same reason.
 	taskDraft: (draft) => (draft === null || typeof draft !== "object" ? 1 : draft.steps === true ? 33 : draft.plan === true ? 32 : draft.goals === true ? 31 : draft.parts === true ? 29 : 1),
+	// Issue #1745: a report that sends pi another way, at 34. An older worker knows done and cannot alone and would refuse the job, with a word
+	// that the question could not be read; stamped, it waits for a worker that tells the run what the person said.
+	todoReport: (report) => (report !== null && typeof report === "object" && ["lookup", "self", "another", "leave"].includes(report.outcome) ? 34 : 1),
 	// Issue #1571: and a person's step on a proposed change to protected files, at 28 (the kind above). A job of a trigger that lets its runs propose
 	// one needs the same: an older worker would ask for an approval in words, and nothing would ever be applied.
 	gates: (gates) => Array.isArray(gates) && gates.includes(PROTECTED_CHANGE_GATE) ? 28 : 1,

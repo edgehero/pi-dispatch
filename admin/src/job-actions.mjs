@@ -44,7 +44,7 @@ import { RUN_ASKS_TEXT, makeQuestionPauseStore, runAsks } from "@edgehero/pi-dis
 import { requestStepDo } from "@edgehero/pi-dispatch/request-contract";
 import { askStands, goesOnFrom, makeQuestionStore, questionAskerOf, questionChoicesOf, questionRequestOf, questionReturnedOf, questionStateForRun, questionTodoOf, stepsStand } from "@edgehero/pi-dispatch/question-record";
 import { ownWordsIn, questionSetOf, setAnswerOf, setAnswerSaid } from "@edgehero/pi-dispatch/question-set";
-import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_HOLD_NOTE_MAX, TODO_NOTE_MAX, TODO_REFERENCE_MAX, todoDayMs, todoDayOf, todoHoldNote, todoHoldProblem, todoHoldStands, todoRecordHeld, todoReportText, todoWay, todoUnseen } from "@edgehero/pi-dispatch/question-todo";
 import { settledEntries } from "@edgehero/pi-dispatch/settled";
 import { questionRecordOf } from "@edgehero/pi-dispatch/run-history";
 import { QUEUE, makeQueue, closeWithin, consoleQueueConnection, enqueueForgeJob, enqueueLateForgeJob, enqueueLocalJobReporting, enqueueTriggerRunReporting, forgeDeliveryJobId, hostQueueName, swallowedRunSentence } from "@edgehero/pi-dispatch/queue";
@@ -3010,7 +3010,7 @@ async function folderPlan(record, { redis, who, folder, now, timeoutMs, random, 
   const got = await planFolderAnswer(record, { who, answer, folder, waits: pause?.live === true && pause.generation === record.generation, decisionId: consoleDeliveryId(random), reserveOf: (data) => continuedReserve(redis, goesOnFrom(record), data, { ...inputs, timeoutMs }) });
   if (got.refusal) return got;
   const said = answerSaid({ what: "question", data: { trigger: { comment: { body } }, ...(answer.report ? { todoReport: answer.report } : {}) } }, record);
-  return { ask: askOf(record), ...(answer.report ? {} : { settles: settlesOf(record, { words: body, choice: answer.choice, at: now() }) }), folder: { task: got.task, look: got.look, seen: got.seen }, plan: { kind: "question-answer", id: record.id, generation: record.generation, cue: record.cue, options: record.options, askedRunId: record.askedRunId, said, ...more, ...got.plan } };
+  return { ask: askOf(record), ...(answer.report ? { settles: todoSettles(record) } : { settles: settlesOf(record, { words: body, choice: answer.choice, at: now() }) }), folder: { task: got.task, look: got.look, seen: got.seen }, plan: { kind: "question-answer", id: record.id, generation: record.generation, cue: record.cue, options: record.options, askedRunId: record.askedRunId, said, ...more, ...got.plan } };
 }
 
 /**
@@ -3349,16 +3349,21 @@ const sessionEndRefusal = (record) => `pi goes on in the conversation it saved, 
  * asks refuses the report here, before anybody reads that it was taken. The job's comment body is for an operator's page to read back
  * and for nothing else: the worker builds pi's copy from the record, and posts who reported it alone.
  *
+ * Issue #1745: `outcome` is also one of the four that send pi another way (`TODO_WAYS`), with an optional `note`. `hosts` are the sites that were
+ * opened for `lookup`, which `todo-site` hands on and no form names. `settles` is what the report settles of the To do, for a person's rule.
+ *
  * `plan.leftOut` names what pi asked to have back and the report does not hold, by what pi calls it where it named it, for the
  * preview to say: the person may not have it, so it is never refused for that.
  */
-export async function planTodoReport({ url, id, generation, outcome, reference, date, note, photo, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
+export async function planTodoReport({ url, id, generation, outcome, reference, date, note, photo, hosts, folder = null, by, overlay = {}, env = {}, modelEndpoints = null, builtinModel = () => null, notional = null, pools = null, triggersPath = null, redisFn = makeRedisClient, queueFn = makeQueue, parseConnectionFn = parseConnection, random = randomBytes, now = () => Date.now(), timeoutMs = 2500 } = {}) {
   const who = consoleAnswerBy({ by });
   if (who === null || who === PANEL_ANSWER_BY) return { refusal: "the report needs a console token's name (lowercase letters, digits, . _ -) other than the panel's" };
   const unseen = todoUnseen({ reference, note });
   if (unseen !== null) return { refusal: `the ${unseen.field} holds ${unseen.why}. Nothing was queued` };
   const given = (text) => typeof text === "string" && text.trim() !== "";
-  const report = normalizeTodoReport({ outcome, ...(given(reference) ? { reference } : {}), ...(given(date) ? { date: date.trim() } : {}), ...(given(note) ? { note } : {}), ...(given(photo) ? { photo } : {}) });
+  const report = normalizeTodoReport({ outcome, ...(given(reference) ? { reference } : {}), ...(given(date) ? { date: date.trim() } : {}), ...(given(note) ? { note } : {}), ...(given(photo) ? { photo } : {}), ...(hosts !== undefined ? { hosts } : {}) });
+  if (report === null && outcome === "another") return { refusal: `say how pi is to do it, in at most ${TODO_NOTE_MAX} characters. Nothing was queued` };
+  if (report === null && todoWay(outcome)) return { refusal: `your words to pi take at most ${TODO_NOTE_MAX} characters, and no reference, date or photo with them. Nothing was queued` };
   if (report === null) return { refusal: outcome === "cannot" ? `say why it cannot be done, in at most ${TODO_NOTE_MAX} characters: pi plans again from your words, and takes no reference or date with them. Nothing was queued` : `a report is done or cannot, with a reference of one line (${TODO_REFERENCE_MAX} characters at most), a date written YYYY-MM-DD and a note (${TODO_NOTE_MAX} at most); nothing was queued` };
   const redis = boundedClient(redisFn, url);
   try {
@@ -3397,7 +3402,7 @@ export async function planTodoReport({ url, id, generation, outcome, reference, 
     const steps = record.todo?.steps?.length ?? 0;
     // Issue #1573: what a report does for the merge, in pi-dispatch's own words, where a review asked.
     const reviewSays = questionAskerOf(record)?.review === true ? questionTodoOf(record).effects?.[report.outcome] : undefined;
-    return { ask: record.text, plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs }) } };
+    return { ask: record.text, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, id: record.id, generation: record.generation, ...(record.same ? { same: record.same } : {}), said: answerSaid({ what: "question", data: job }, record), forge: record.kind, deliveryId, queue: QUEUE, cue: record.cue, options: record.options, report, leftOut, steps, ticked: record.ticks?.length ?? 0, ...(reviewSays !== undefined ? { reviewSays } : {}), ...(inLine.unread ? { lineUnread: true } : {}), ...(todoRecordHeld(record, now()) === null ? {} : { heldUntil: record.hold.until }), target: targetFor(record.kind, record), askedRunId: record.askedRunId, job, ...(next.job ? { runFields: runFieldsSummary(next.job) } : {}), reserve: await continuedReserve(redis, goesOnFrom(record), next.job ?? job, { overlay, env, modelEndpoints, builtinModel, notional, pools, timeoutMs }) } };
   } catch (err) {
     return { refusal: `could not read the To do (${boundedText(err?.message ?? String(err))}); nothing was queued` };
   } finally {
@@ -3414,7 +3419,13 @@ function planResidentReport(record, { who, report, random }) {
   const asks = questionTodoOf(record)?.report ?? {};
   const leftOut = report.outcome === "done" ? Object.entries(asks).filter(([part]) => report[part] === undefined).map(([part, name]) => (name === true ? `a ${part}` : name)) : [];
   const { note = "", ...closed } = report;
-  return { ask: record.text, item: record.item, plan: { kind: "question-answer", todo: true, resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, report, closed, text: note, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, by: who, target: null, free: true } };
+  return { ask: record.text, item: record.item, settles: todoSettles(record), plan: { kind: "question-answer", todo: true, resident: record.resident, id: record.id, generation: record.generation, decisionId: consoleDeliveryId(random), cue: record.cue, options: record.options, report, closed, text: note, leftOut, steps: record.todo?.steps?.length ?? 0, ticked: record.ticks?.length ?? 0, by: who, target: null, free: true } };
+}
+
+/** Where a To do stands, for a rule that a person keeps with their answer to it (issue #1745, `project-keep.mjs`), or null for one on no item. */
+function todoSettles(record) {
+  const item = record.mode === "page" ? (typeof record.item === "string" ? record.item : null) : localItemOfRecord(record) ?? workItemOf(record.kind, record.repo, record.target);
+  return item === null ? null : { item, ...(record.askedRunId !== undefined ? { run: record.askedRunId } : {}) };
 }
 
 /** Close a bounded client whose reads are over; one that is gone already stays gone. */
@@ -3853,6 +3864,9 @@ function oneLine(text) {
  * What `answer` said, for the operator's page it is drawn on (issue #1357): the chosen label, or the first words, and for an
  * approval its gate and the amount a raise asks for. `kept` is what its own store holds, which names a `/choose` key's label.
  */
+/** What a person chose in place of doing a To do (issue #1745), as its form names it. */
+const TODO_WAY_LABELS = Object.freeze({ lookup: "Look it up itself", self: "Do it itself", another: "Do it another way", leave: "Leave it out" });
+
 function answerSaid(answer, kept) {
   const body = typeof answer.data.trigger?.comment?.body === "string" ? answer.data.trigger.comment.body : "";
   const chosen = /^Chosen: [a-z][a-z0-9-]{0,23} \((.+)\)$/su;
@@ -3861,7 +3875,7 @@ function answerSaid(answer, kept) {
   if (set !== null) return { decision: null, label: null, words: null, set };
   if (answer.what === "answer") return { decision: null, label: chosen.exec(body)?.[1] ?? null, words: chosen.test(body) ? null : oneLine(body) };
   // Issue #1470: a To do's report, by what came of it. What was written with it is on its record, which an operator reads.
-  if (answer.data.todoReport !== undefined) return { decision: null, label: answer.data.todoReport.outcome === "done" ? "Done" : "Cannot be done", words: null };
+  if (answer.data.todoReport !== undefined) return { decision: null, label: { done: "Done", cannot: "Cannot be done" }[answer.data.todoReport.outcome] ?? TODO_WAY_LABELS[answer.data.todoReport.outcome] ?? null, words: null, outcome: answer.data.todoReport.outcome };
   const choices = answer.what === "approval" ? approvalChoicesOf(kept) : questionChoicesOf(kept);
   const reply = approvalReply(body, { phrase: answer.data.trigger?.matched?.phrase, choices });
   const decides = answer.what === "approval" || kept?.options === "approve-decline";

@@ -72,8 +72,8 @@ const dayText = (day) => new Date(day * 86_400_000).toISOString().slice(0, 10);
 
 // ---- what a look is about -------------------------------------------------------------------------------------------------------
 
-/** The goals that go on, the ones that come first first. One that is reached is over for pi: another task for it would take that back. */
-const goingOn = (read, now) => goalOrder(read.goals, now.goals).filter((id) => !isEnded(read.goals.get(id)) && now.goals.get(id).state !== "reached");
+/** The goals that go on, the ones that come first first. One that is completed is over for pi. */
+const goingOn = (read, now) => goalOrder(read.goals, now.goals).filter((id) => !isEnded(read.goals.get(id)) && now.goals.get(id).steps === null);
 /** The open tasks without a goal that a look is about: not those on a folder, whose words no look reads. */
 const looseTasks = (now) => tasksWithoutGoal(now).filter((t) => !LOCAL_ITEM_RE.test(t.ref));
 /** `{ goals, free }` of a read: a digest of what every goal says that goes on, and the open tasks without one, in small letters. */
