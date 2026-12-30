@@ -1,4 +1,5 @@
 import { ageText, machineWords, utcText } from "../src/console/panels/common.mjs";
+import { loginGroupDigest } from "../src/login-group-plans.mjs";
 import { LIMIT_ROWS } from "../src/console/panels/settings.mjs";
 import { SETUP_ACTION_NAMES } from "../src/setup-actions.mjs";
 import { MANAGER_FIELDS } from "../src/portfolio-manager.mjs";
@@ -472,7 +473,7 @@ test("the action table: unique names, the audit kind charset, two generated rout
     "host-settings-read": "host-settings-read", "host-bundle-try": "host-bundle-try", "host-updates-look": "host-updates-look", "host-global-read": "host-global-read", "host-global-write": "host-global-write", "host-endpoint-set": "host-endpoint-set", "host-forge-connect": "host-forge-connect",
     "host-rename": "host-rename", "host-name": "host-name", "valkey-listen": "valkey-listen", "host-retire": "host-retire", "host-retire-gone": "host-retire-gone", "host-jobs-move": "host-jobs-move", "host-image-pull": "host-image-pull", "host-proxy-reload": "host-proxy-reload", "host-proxy-rules": "host-proxy-rules", "host-log-read": "host-log-read", "host-venue-check": "host-venue-check", "host-agent-try": "host-agent-try", "host-metrics-timer": "host-metrics-timer", "dollar-counter-restore": "dollar-counter-restore", "plan-save": "plan-save", "plan-remove": "plan-remove", "model-checks-save": "model-checks-save", "portfolio-manager-setup": "portfolio-manager-setup", "split-remove": "split-remove", "fleet-upgrade-start": "fleet-upgrade-start", "fleet-upgrade-stop": "fleet-upgrade-stop", "fleet-upgrade-go-on": "fleet-upgrade-go-on", "fleet-upgrade-end": "fleet-upgrade-end", "fleet-upgrade-back": "fleet-upgrade-back", "fleet-upgrade-rerun": "fleet-upgrade-rerun",
     "egress-allow": "egress-allow", "egress-block": "egress-block", "egress-remove": "egress-remove", "egress-answer": "egress-answer", "todo-site": "todo-site",
-    "host-auth-add": "host-auth-add", "host-auth-edit": "host-auth-edit", "host-auth-default": "host-auth-default", "host-auth-next": "host-auth-next", "host-auth-credit": "host-auth-credit", "host-auth-credit-stop": "host-auth-credit-stop", "host-auth-credit-count": "host-auth-credit-count", "host-auth-extra": "host-auth-extra", "host-auth-extra-stop": "host-auth-extra-stop", "host-auth-remove": "host-auth-remove", "host-auth-link": "host-auth-link", "host-auth-unlink": "host-auth-unlink", "login-choose": "login-choose", "plan-credit-use": "plan-credit-use",
+    "login-group": "login-group", "host-auth-add": "host-auth-add", "host-auth-edit": "host-auth-edit", "host-auth-default": "host-auth-default", "host-auth-next": "host-auth-next", "host-auth-credit": "host-auth-credit", "host-auth-credit-stop": "host-auth-credit-stop", "host-auth-credit-count": "host-auth-credit-count", "host-auth-extra": "host-auth-extra", "host-auth-extra-stop": "host-auth-extra-stop", "host-auth-remove": "host-auth-remove", "host-auth-link": "host-auth-link", "host-auth-unlink": "host-auth-unlink", "login-choose": "login-choose", "plan-credit-use": "plan-credit-use",
     "host-env-set": "host-env-set", "host-env-unset": "host-env-unset", "host-setting-set": "host-setting-set", "host-setting-unset": "host-setting-unset", "setting-everywhere": "setting-everywhere", "console-restart": "console-restart",
     "host-secret-add": "host-secret-add", "host-secret-replace": "host-secret-replace", "host-webhook-secret": "host-webhook-secret", "project-bundle-set": "project-bundle-set", "project-bundle-unset": "project-bundle-unset",
     "host-auth-login": "host-auth-login", "host-auth-logout": "host-auth-logout", "host-auth-usage": "host-auth-usage", "host-auth-trial": "host-auth-trial",
@@ -634,7 +635,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-jobs-move": ["host"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-agent-try": ["host", "agent"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"], "todo-site": ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"],
-    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-extra": ["host", "connection", "usd", "confirmed"], "host-auth-extra-stop": ["host", "connection", "was"], "host-auth-remove": ["host", "connection"], "host-auth-link": ["host", "connection", "provider", "owner", "terms"], "host-auth-unlink": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "was"], "plan-credit-use": ["index", "pageDigest", "on"],
+    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-extra": ["host", "connection", "usd", "confirmed"], "host-auth-extra-stop": ["host", "connection", "was"], "host-auth-remove": ["host", "connection"], "host-auth-link": ["host", "connection", "provider", "owner", "terms"], "host-auth-unlink": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "only", "was"], "login-group": ["op", "name", "provider", "logins", "expected"], "plan-credit-use": ["index", "pageDigest", "on"],
     "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -736,7 +737,8 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
   // Issue #1734: a run started again on another machine, and one on another model. Issue #1762: the setup talk's four, and
   // Try again of a machine that gets ready by itself.
   // And the line of Add a machine and its three.
-  assert.equal(ACTIONS.length, 340 + SETUP_ACTION_NAMES.length);
+  // Issue #1778: a group of logins.
+  assert.equal(ACTIONS.length, 341 + SETUP_ACTION_NAMES.length);
   for (const name of CONFIG_FIX_ACTIONS) FIELDS[name].push("becauseRun");
   assert.deepEqual(Object.keys(FIELDS).sort(), ACTIONS.map((a) => a.name).sort());
   for (const a of ACTIONS) {
@@ -748,7 +750,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     // Issue #737: every one of the 38 says what it did, for the banner after the write.
     for (const fn of ["undo", "inverse", "confirmLabel", "done"]) assert.equal(typeof a[fn], "function", `${a.name}: ${fn}`);
   }
-  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-extra", "host-auth-extra-stop", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-disk-clean", "host-forge-connect", "host-join-drop", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "merge-grant-on", "pause-window-delete", "plan-credit-use", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
+  assert.deepEqual(ACTIONS.filter((a) => a.danger).map((a) => a.name).sort(), ["automation-delete", "board-clear", "board-freeze", "board-revert", "cancel-active", "cancel-all-held", "cancel-held", "cancel-queued", "council-decide-on", "device-remove", "fleet-pause", "fleet-upgrade-back", "fleet-upgrade-start", "folder-task-drop", "host-auth-credit", "host-auth-credit-count", "host-auth-credit-stop", "host-auth-default", "host-auth-extra", "host-auth-extra-stop", "host-auth-logout", "host-auth-next", "host-auth-remove", "host-disk-clean", "host-forge-connect", "host-join-drop", "host-leftover-remove", "host-mcp-logout", "host-proxy-rules", "host-rename", "host-restore", "host-retire", "host-retire-gone", "host-secret-replace", "host-upgrade", "limit-delete", "list-delete", "login-choose", "login-group", "merge-grant-on", "pause-window-delete", "plan-credit-use", "plan-remove", "project-bundle-unset", "project-view-delete", "queue-pause", "receiver-restart", "remove-all-failed", "remove-failed", "resident-delete", "roadmap-drive-on", "roadmap-drive-resume", "sandbox-end", "secret-bundle-remove", "secret-profile-remove", "sessions-end-all", "setup-provider-key-replace", "setup-receiver-restart", "setup-receiver-stop", "setup-receiver-uninstall", "setup-viewer-revoke", "setup-worker-restart", "setup-worker-stop", "setup-worker-uninstall", "split-remove", "starter-undo", "trigger-delete", "triggers-copy", "triggers-put-back", "valkey-listen", "workflow-cancel"]);
   assert.ok(Object.isFrozen(UNDO_SENTENCES));
   for (const [k, v] of Object.entries(UNDO_SENTENCES)) assert.match(v, /^(?:[A-Z]|pi )[^]*\.$/, `${k}: a sentence`);
 });
@@ -1036,6 +1038,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-auth-remove", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Add it again and sign it in"), null, "Remove the login", "Removed gpt-b from mini1"],
     ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "gpt-b", before: null } }, twice("Take the choice away again"), { action: "login-choose", body: { level: "project", project: "web", was: "gpt-b", provider: "openai", login: "" } }, "Use this login", "web runs on gpt-b"],
     ["login-choose", { plan: { level: "automation", index: 2, row: "trigger row 3", after: "d".repeat(64), provider: "openai", login: null, before: "gpt-b" } }, twice("Choose gpt-b again"), { action: "login-choose", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), provider: "openai", login: "gpt-b" } }, "Take it away", "trigger row 3 chooses no ChatGPT login any more"],
+    ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "only:gpt-b", before: "group:batch" } }, twice("Choose the group batch again"), { action: "login-choose", body: { level: "project", project: "web", was: "only:gpt-b", provider: "openai", login: "group:batch" } }, "Use only this login", "web runs on only gpt-b"],
+    ["login-group", { plan: { op: "new", name: "batch", provider: "openai", before: null, after: ["gpt-b"], digest: "d".repeat(64), uses: [] } }, twice("Delete it again"), { action: "login-group", body: { op: "delete", name: "batch", expected: "d".repeat(64) } }, "Make the group", "Made the group batch. Choose it on a project or an automation"],
+    ["login-group", { plan: { op: "change", name: "batch", provider: "openai", before: ["gpt-b"], after: ["gpt-c"], digest: "d".repeat(64), uses: [] } }, twice("Put its logins back"), { action: "login-group", body: { op: "change", name: "batch", logins: ["gpt-b"], expected: "d".repeat(64) } }, "Change the group", "Changed the group batch"],
+    ["login-group", { plan: { op: "delete", name: "batch", provider: "openai", before: ["gpt-b"], after: null, digest: null, uses: [] } }, twice("Make it again"), { action: "login-group", body: { op: "new", name: "batch", provider: "openai", logins: ["gpt-b"] } }, "Delete the group", "Deleted the group batch"],
     ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: true, was: false, after: "d".repeat(64) } }, twice("Turn it off here again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Use the credit", "trigger row 3 may use the included credit when its plan is full"],
     ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, was: true, after: "d".repeat(64) } }, twice("Let it use the credit again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: true } }, "Stop using it", "trigger row 3 uses no included credit any more"],
     ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, was: null, after: "d".repeat(64) } }, twice("Take what it says of the credit away again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: "unset" } }, "Stop using it", "trigger row 3 uses no included credit any more"],
@@ -10987,6 +10993,289 @@ test("a person chooses the login of a project and of an automation, one provider
   const before = [read(paths.triggersPath), read(paths.projectsFile)];
   for (const body of [{ provider: "nobody", login: "a" }, { provider: "openai", login: "../a" }, { provider: "openai", login: { a: 1 } }, { provider: "openai", login: "a", level: "host" }, { provider: "openai", login: "a", project: "nope" }]) assert.equal((await c.act("login-choose", { level: "project", project: "web", ...body })).status, 400, JSON.stringify(body));
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], before);
+});
+
+test("a person holds a project or an automation to one login or to a group, never past what its project allows, and one Undo puts it back (#1778)", async () => {
+  const { paths } = deployment();
+  const status = await loginStatus({ mini1: ["gpt-a", "gpt-b", "gpt-c"] })();
+  const c = await start({ paths, a: { readSubscriptionStatus: async () => status } });
+  const web = () => { const { logins, onlyLogins } = JSON.parse(read(paths.projectsFile)).projects.find((p) => p.id === "web"); return { logins, onlyLogins }; };
+  const mine = () => { const { logins, onlyLogins } = JSON.parse(read(paths.triggersPath)).triggers[0].run; return { logins, onlyLogins }; };
+  const groups = () => JSON.parse(read(paths.triggersPath)).loginGroups;
+  const project = (body) => ({ level: "project", project: "web", provider: "openai", ...body });
+  const automation = (body) => ({ level: "automation", index: 0, pageDigest: triggerDigest(paths), provider: "openai", ...body });
+
+  // The tick beside a login.
+  const only = await c.both("login-choose", project({ login: "gpt-b", only: true }));
+  assert.equal(only.confirm.status, 200, only.confirm.text);
+  assert.deepEqual(web(), { logins: { openai: "gpt-b" }, onlyLogins: { openai: true } });
+  assert.equal(JSON.parse(read(paths.projectsFile)).version, 9);
+  assert.match(only.preview.summary.join("\n"), /^Only gpt-b pays for it\. When its plan is full, or it can.t be used, its jobs wait, and no other login takes its place$/m);
+  assert.match((await c.act("login-choose", project({ login: "gpt-b", only: true }))).text, /web runs on only gpt-b already/);
+  const undo = only.confirm.json().change.inverse;
+  assert.deepEqual(undo.body, { level: "project", project: "web", was: "only:gpt-b", provider: "openai", login: "" });
+  // Without a login the tick holds the work to nothing, which is said and not dropped.
+  assert.match((await c.act("login-choose", project({ login: "", only: true }))).text, /Only this login needs a login/);
+  assert.equal((await c.act("login-choose", project({ login: "gpt-b", only: "maybe" }))).status, 400);
+
+  // A group: made, chosen by an automation, and never past its project.
+  const make = await c.both("login-group", { op: "new", name: "batch", provider: "openai", logins: ["gpt-c", "gpt-b"] });
+  assert.equal(make.confirm.status, 200, make.confirm.text);
+  assert.deepEqual(groups(), { batch: { provider: "openai", logins: ["gpt-c", "gpt-b"] } });
+  assert.deepEqual([make.preview.danger, make.preview.agent.mode], [true, "person"]);
+  assert.equal((await c.both("login-choose", automation({ login: "group:batch" }))).confirm.status, 200);
+  assert.deepEqual(mine(), { logins: undefined, onlyLogins: { openai: "batch" } });
+  assert.equal(JSON.parse(read(paths.triggersPath)).version, 28, "an older release refuses the file, since it would move this work to any login");
+  assert.match((await c.act("login-choose", automation({ login: "group:nobody" }))).text, /There is no group nobody any more/);
+
+  // What names it stands in the way of deleting it, and a change says whose plans pay.
+  const expected = () => loginGroupDigest(groups().batch);
+  const kept = await c.act("login-group", { op: "delete", name: "batch", expected: expected() });
+  assert.equal(kept.status, 409); assert.match(kept.json().error, /uses the group batch, and its jobs would be refused without it/);
+  assert.equal((await c.act("login-group", { op: "change", name: "batch", expected: "0".repeat(64), logins: ["gpt-b"] })).status, 409, "a page drawn before another change");
+  const before = expected(), change = await c.both("login-group", { op: "change", name: "batch", expected: before, logins: ["gpt-b", "gpt-a"] });
+  assert.equal(change.confirm.status, 200, change.confirm.text);
+  assert.match(change.preview.summary.join("\n"), /gpt-a can pay for .* from now on\ngpt-c pays no more for /);
+  const back = change.confirm.json().change.inverse;
+  assert.equal((await c.both(back.action, back.body)).confirm.status, 200);
+  assert.equal(expected(), before);
+
+  // Taking the choice away frees it, and its Undo makes it again.
+  assert.equal((await c.both("login-choose", automation({ login: "" }))).confirm.status, 200);
+  const gone = await c.both("login-group", { op: "delete", name: "batch", expected: expected() });
+  assert.equal(gone.confirm.status, 200, gone.confirm.text);
+  assert.equal(groups(), undefined);
+  assert.equal((await c.both(gone.confirm.json().change.inverse.action, gone.confirm.json().change.inverse.body)).confirm.status, 200);
+  assert.deepEqual(groups(), { batch: { provider: "openai", logins: ["gpt-c", "gpt-b"] } });
+
+  const files = [read(paths.triggersPath), read(paths.projectsFile)];
+  for (const body of [{ op: "make", name: "x" }, { op: "new", name: "Batch", provider: "openai", logins: ["gpt-b"] }, { op: "new", name: "b2", provider: "nobody", logins: ["gpt-b"] }, { op: "new", name: "b2", provider: "openai", logins: [] }, { op: "new", name: "b2", provider: "openai", logins: ["gpt-b", "gpt-b"] }, { op: "new", name: "b2", provider: "openai", logins: ["../x"] }, { op: "delete", name: "batch" }]) assert.equal((await c.act("login-group", body)).status, 400, JSON.stringify(body));
+  assert.equal((await c.act("login-group", { op: "new", name: "batch", provider: "openai", logins: ["gpt-b"] })).status, 409);
+  assert.equal((await c.act("login-group", { op: "new", name: "b2", provider: "openai", logins: ["gpt-b"] }, await c.cookieFor(AGENT_TOKEN))).status, 403);
+  assert.ok((await import("../src/console/actions.mjs")).PAGE_UNASKABLE.includes("login-group"));
+  assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], files);
+});
+
+test("a choice that its project leaves out is refused, and a project's says which automations it leaves out (#1778)", async () => {
+  const { paths } = deployment();
+  const file = JSON.parse(read(paths.triggersPath));
+  const index = file.triggers.findIndex((t) => t.on.type === "cron" && typeof t.run.repository === "string");
+  const at = index === -1 ? file.triggers.push({ name: "Nightly", on: { type: "cron", pattern: "0 3 * * *", id: "nightly-1778" }, run: { kind: "github", repository: "acme/web", flow: "tidy", task: "Tidy up." } }) - 1 : index;
+  const repo = file.triggers[at].run.repository;
+  writeFileSync(paths.triggersPath, JSON.stringify(file));
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 9, projects: [{ id: "web", members: [`github:${repo}`], logins: { openai: "gpt-b" }, onlyLogins: { openai: true } }] }));
+  const status = await loginStatus({ mini1: ["gpt-a", "gpt-b"] })();
+  const c = await start({ paths, a: { readSubscriptionStatus: async () => status } });
+  const mine = (login, more = {}) => ({ level: "automation", index: at, pageDigest: triggerDigest(paths, at), provider: "openai", login, ...more });
+  const no = await c.act("login-choose", mine("gpt-a"));
+  assert.equal(no.status, 409, no.text);
+  assert.match(no.json().error, /^web holds its work to only gpt-b, and that leaves gpt-a out: every job of .* would be refused\. An automation can only narrow what its project allows\. Nothing was changed\.$/);
+  { const got = await c.act("login-choose", mine("gpt-b", { only: true })); assert.equal(got.status, 200, got.text); }
+  // The project opens up, the automation chooses another, and then the project would shut it out.
+  assert.equal((await c.both("login-choose", { level: "project", project: "web", provider: "openai", login: "" })).confirm.status, 200);
+  assert.equal((await c.both("login-choose", mine("gpt-a"))).confirm.status, 200);
+  const shut = await c.act("login-choose", { level: "project", project: "web", provider: "openai", login: "gpt-b", only: true });
+  assert.equal(shut.status, 200, shut.text);
+  assert.match(shut.json().summary.join("\n"), /\(gpt-a\) chose a login that this leaves out: its jobs are refused before they start/);
+});
+
+/** Project web held as `web` says, one automation of its repository, one of every repository, and an always-on one, each with what `at` gives it (#1778). */
+function heldDeployment({ web = {}, nightly = {}, every = {}, desk = {}, groups, other = null } = {}) {
+  const { paths } = deployment();
+  const triggers = [
+    { name: "Nightly", on: { type: "cron", pattern: "0 3 * * *", id: "nightly-1778" }, run: { kind: "github", repository: "acme/web", flow: "tidy", task: "Tidy up.", ...nightly } },
+    { name: "Every repo", on: { type: "label", any: ["pi"] }, run: { kind: "github", flow: "fix", ...every } },
+  ];
+  const residents = { desk: { ...TRIAGE_ELSEWHERE, worker: "mini1", project: "web", models: ["anthropic/claude-haiku-5-5", "openai/gpt-6.1-sol"], dayHoldUsd: "1.00", ...desk } };
+  writeFileSync(paths.triggersPath, JSON.stringify({ version: 28, triggers, residents, ...(groups === undefined ? {} : { loginGroups: groups }) }));
+  writeFileSync(paths.projectsFile, JSON.stringify({ version: 9, projects: [{ id: "web", members: ["github:acme/web"], ...web }, ...(other === null ? [] : [{ id: "shop", members: ["github:acme/shop"], ...other }])] }));
+  return paths;
+}
+const openaiGroup = (...logins) => ({ provider: "openai", logins });
+const onLogin = (id, only = false) => ({ logins: { openai: id }, ...(only ? { onlyLogins: { openai: true } } : {}) });
+const inGroup = (name) => ({ onlyLogins: { openai: name } });
+
+test("a group's change names everyone it leaves without a login, whoever names the group (#1778)", async () => {
+  const paths = heldDeployment({ web: inGroup("batch"), nightly: onLogin("gpt-a"), every: onLogin("gpt-a"), desk: { logins: { openai: "gpt-a" } }, groups: { batch: openaiGroup("gpt-a", "gpt-b"), other: openaiGroup("gpt-a") } });
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-a", "gpt-b"] }) } });
+  const ask = (logins) => c.act("login-group", { op: "change", name: "batch", expected: loginGroupDigest(JSON.parse(read(paths.triggersPath)).loginGroups.batch), logins });
+  const out = await ask(["gpt-b"]); assert.equal(out.status, 200, out.text); const words = out.json().summary.join("\n");
+  assert.match(words, /^Nightly has no login left then, since its project allows none of these: its jobs are refused before they start$/m, words);
+  assert.match(words, /^desk has no login left then: it does not start again$/m, words);
+  assert.match(words, /^Every repo has no login left then for web: those jobs are refused before they start, and its others go on$/m, words);
+  assert.match((await ask(["gpt-b"])).json().html, /Some work has no login left then/);
+  assert.doesNotMatch((await ask(["gpt-b", "gpt-a"])).json().summary.join("\n"), /no login left/);
+  // The projects changed after the preview: it is asked again.
+  const drawn = (await ask(["gpt-b"])).json(), was = read(paths.projectsFile);
+  writeFileSync(paths.projectsFile, was.replace("acme/web", "acme/web2"));
+  assert.equal((await c.confirm("login-group", drawn.ticket)).status, 409);
+  writeFileSync(paths.projectsFile, "{");
+  for (const body of [{ op: "new", name: "more", provider: "openai", logins: ["gpt-b"] }, { op: "change", name: "batch", expected: "0".repeat(64), logins: ["gpt-b"] }]) assert.equal((await c.act("login-group", body)).status, 409, body.op);
+});
+
+test("a group that is made again says whose work starts again (#1778)", async () => {
+  const paths = heldDeployment({ web: inGroup("batch"), nightly: inGroup("batch") });
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-a"] }) } });
+  const out = (await c.act("login-group", { op: "new", name: "batch", provider: "openai", logins: ["gpt-a"] })).json();
+  assert.match(out.summary.join("\n"), /^Nightly and web name it already, and their jobs were refused without it: they start again\ngpt-a can pay for Nightly and web from now on$/m);
+  assert.doesNotMatch(out.summary.join("\n"), /Nothing uses it/);
+  assert.match((await c.act("login-group", { op: "new", name: "free", provider: "openai", logins: ["gpt-a"] })).json().summary.join("\n"), /Nothing uses it until/);
+});
+
+test("a group made again promises nothing to work it can't pay for, that is off, or that names it for another provider (#1778)", async () => {
+  const ask = async (paths, body) => { const got = await (await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-a", "gpt-b"] }) } })).act("login-group", { op: "new", name: "batch", ...body }); assert.equal(got.status, 200, got.text); return got.json(); };
+  // Its project holds the work to a login that this group has not.
+  const shut = (await ask(heldDeployment({ web: onLogin("gpt-b", true), nightly: inGroup("batch") }), { provider: "openai", logins: ["gpt-a"] })).summary.join("\n");
+  assert.match(shut, /^Nightly has no login left then/m);
+  assert.doesNotMatch(shut, /start again|can pay for/);
+  // Its uses name it for another provider, so it is no group for them.
+  const paths = heldDeployment({ web: { onlyLogins: { anthropic: "batch" } }, nightly: { onlyLogins: { anthropic: "batch" } } });
+  const apart = (await ask(paths, { provider: "openai", logins: ["gpt-a"] })).summary.join("\n");
+  assert.match(apart, /^Nightly and web name it for another provider, and their jobs stay refused$/m);
+  assert.doesNotMatch(apart, /start again|can pay for/);
+  // One that names a repository has no other jobs, and a login its project leaves out never paid for it.
+  const azure = heldDeployment({ web: onLogin("gpt-c", true), nightly: inGroup("batch"), groups: { batch: openaiGroup("gpt-b", "gpt-c") }, every: inGroup("batch") });
+  { const got = await (await start({ paths: azure, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-a", "gpt-b", "gpt-c"] }) } })).act("login-group", { op: "change", name: "batch", expected: loginGroupDigest(JSON.parse(read(azure.triggersPath)).loginGroups.batch), logins: ["gpt-c"] }); assert.match(got.json().summary.join("\n"), /^gpt-b pays no more for Every repo$/m); }
+  assert.deepEqual((await import("../src/login-holds.mjs")).leftOutOf({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "azure", repository: "site", ...onLogin("gpt-a") } }], projects: [{ id: "az", members: ["azure:proj/site"], ...onLogin("gpt-b", true) }], groups: {}, provider: "openai" }).map(({ whole, projects }) => [whole, projects]), [[true, ["az"]]]);
+  // Two projects with a repository of that name: only the one that leaves it out refuses, and the other's jobs go on.
+  assert.deepEqual((await import("../src/login-holds.mjs")).leftOutOf({ triggers: [{ on: { type: "label", any: ["pi"] }, run: { kind: "azure", repository: "site", ...onLogin("gpt-a") } }], projects: [{ id: "az", members: ["azure:proj/site"], ...onLogin("gpt-b", true) }, { id: "bz", members: ["azure:other/site"] }], groups: {}, provider: "openai" }).map(({ whole, projects }) => [whole, projects]), [[false, ["az"]]]);
+  // One that is off starts nothing.
+  const off = heldDeployment({ nightly: inGroup("batch") }), file = JSON.parse(read(off.triggersPath));
+  writeFileSync(off.triggersPath, JSON.stringify({ ...file, triggers: file.triggers.map((one, i) => (i === 0 ? { ...one, off: true } : one)) }));
+  const quiet = await ask(off, { provider: "openai", logins: ["gpt-a"] });
+  assert.doesNotMatch(quiet.summary.join("\n"), /start again/);
+  assert.match(quiet.summary.join("\n"), /^gpt-a can pay for Nightly from now on$/m);
+  assert.match(quiet.html, /Its plans pay for the work that uses it/);
+});
+
+test("work of a whole forge that was left out before a group's change is not said to be left out by it (#1778)", async () => {
+  const paths = heldDeployment({ web: inGroup("batch"), every: onLogin("gpt-c"), other: {}, groups: { batch: openaiGroup("gpt-a", "gpt-b") } });
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-a", "gpt-b", "gpt-c"] }) } });
+  const got = await c.act("login-group", { op: "change", name: "batch", expected: loginGroupDigest(JSON.parse(read(paths.triggersPath)).loginGroups.batch), logins: ["gpt-b"] });
+  assert.equal(got.status, 200, got.text);
+  assert.doesNotMatch(got.json().summary.join("\n"), /Every repo/);
+});
+
+test("the choice of an automation of every repository names each project that leaves it out, and one of a project is held to that file too (#1778)", async () => {
+  const paths = heldDeployment({ web: onLogin("gpt-b", true), other: {} });
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-a", "gpt-b"] }) } });
+  const ask = (index, login) => c.act("login-choose", { level: "automation", index, pageDigest: triggerDigest(paths, index), provider: "openai", login });
+  assert.match((await ask(1, "gpt-a")).json().summary.join("\n"), /^web \(only gpt-b\) holds its work to other logins: the jobs of Every repo \(trigger row 2\) for it are refused before they start$/m);
+  assert.doesNotMatch((await ask(1, "gpt-b")).json().summary.join("\n"), /holds its work to other logins/);
+  assert.equal((await ask(0, "gpt-a")).status, 409);
+  { const lost = heldDeployment({ web: inGroup("gone"), other: {} }), got = await (await start({ paths: lost, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-a"] }) } })).act("login-choose", { level: "automation", index: 1, pageDigest: triggerDigest(lost, 1), provider: "openai", login: "gpt-a" }); assert.match(got.json().summary.join("\n"), /^web \(the group gone\) names a group that is not there: every job for it is refused before it starts$/m); }
+  // Somebody holds the project to another login between the preview and the confirm.
+  const held = read(paths.projectsFile);
+  writeFileSync(paths.projectsFile, held.replace(/"logins":\{[^}]*\},"onlyLogins":\{[^}]*\}/, '"name":"Web"'));
+  const drawn = await ask(0, "gpt-a");
+  assert.equal(drawn.status, 200, drawn.text);
+  writeFileSync(paths.projectsFile, held);
+  assert.equal((await c.confirm("login-choose", drawn.json().ticket)).status, 409);
+  assert.equal(JSON.parse(read(paths.triggersPath)).triggers[0].run.logins, undefined, "nothing was written");
+  writeFileSync(paths.projectsFile, "{");
+  assert.match((await ask(0, "gpt-a")).json().summary.join("\n"), /^The projects file could not be read, so whether a project allows this is not known/m);
+});
+
+/** mini1 has gpt-b as its default and a list with a login nobody has, mini2 has gpt-d alone, and mini3 has none (#1778). */
+function twoMachines() {
+  const at = (ownerHost, ids) => Object.fromEntries(ids.map((id) => [id, { provider: "openai", ownerHost }])), row = (id, ownerHost, active = false) => ({ id, provider: "openai", ownerHost, active, state: "connected" });
+  return { connections: [row("gpt-b", "mini1", true), row("gpt-a", "mini1"), row("gpt-c", "mini1"), row("gpt-d", "mini2", true)], hosts: {
+    mini1: { logins: at("mini1", ["gpt-a", "gpt-b", "gpt-c"]), bound: { openai: { id: "gpt-b", ownerHost: "mini1" } }, next: { openai: ["gpt-b", "gpt-gone", "gpt-a", "gpt-c"] } },
+    mini2: { logins: at("mini2", ["gpt-d"]), bound: { openai: { id: "gpt-d", ownerHost: "mini2" } }, next: { openai: ["gpt-a", "gpt-c"] } }, mini3: { logins: {}, bound: {} },
+  } };
+}
+
+test("taking an automation's choice away names only logins its jobs can use (#1778)", async () => {
+  const GPT = { provider: "openai", model: "gpt-5" };
+  const ask = async (index, file, change = (entry) => entry, broken = false) => {
+    const paths = heldDeployment(file), doc = JSON.parse(read(paths.triggersPath));
+    writeFileSync(paths.triggersPath, JSON.stringify({ ...doc, triggers: doc.triggers.map((one, i) => (i === index ? change(one) : one)) }));
+    if (broken) writeFileSync(paths.projectsFile, "{");
+    const got = await (await start({ paths, a: { readSubscriptionStatus: async () => twoMachines() } })).act("login-choose", { level: "automation", index, pageDigest: triggerDigest(paths, index), provider: "openai", login: "" });
+    assert.equal(got.status, 200, got.text); return got.json().summary.join("\n");
+  };
+  assert.match(await ask(0, { nightly: { ...GPT, ...onLogin("gpt-c") } }), /^On mini1 gpt-b pays\. When its plan is full, new jobs go on with gpt-a, then gpt-c\nOn mini2 gpt-d pays/m);
+  const claude = await ask(0, { nightly: { provider: "anthropic", model: "claude-haiku-5-5", ...onLogin("gpt-c") } });
+  assert.match(claude, /^It uses no model of ChatGPT now, so no job of it changes$/m);
+  assert.doesNotMatch(claude, /gpt-b|gpt-a/);
+  // Its jobs were refused for that choice, whatever model they use.
+  const CLAUDE = { provider: "anthropic", model: "claude-haiku-5-5" };
+  const repaired = await ask(0, { nightly: { ...CLAUDE, ...inGroup("gone") } });
+  assert.match(repaired, /^It uses no model of ChatGPT now\nIts jobs were refused for the choice it had: they start again$/m);
+  assert.doesNotMatch(repaired, /no job of it changes/);
+  assert.doesNotMatch(await ask(0, { nightly: { ...CLAUDE, ...inGroup("gone") } }, (entry) => ({ ...entry, off: true })), /start again/, "it is off");
+  assert.doesNotMatch(await ask(0, { nightly: { ...CLAUDE, ...inGroup("gone") } }, undefined, true), /start again|no job of it changes/, "its projects are not known");
+  const part = await ask(1, { web: onLogin("gpt-b", true), every: { ...CLAUDE, ...onLogin("gpt-c") }, other: {} });
+  assert.match(part, /^Its jobs for web were refused for the choice it had: they start again$/m);
+  assert.doesNotMatch(part, /run on what that project chose/);
+  assert.doesNotMatch(await ask(1, { web: inGroup("gone"), every: { ...GPT, ...onLogin("gpt-c") }, other: {} }), /run on what that project chose|start again/);
+  const pinned = await ask(0, { nightly: { ...GPT, worker: "mini2", ...onLogin("gpt-c") } });
+  assert.match(pinned, /^On mini2 gpt-d pays/m);
+  assert.doesNotMatch(pinned, /mini1|mini3/);
+  const resumes = await ask(1, { every: { ...GPT, resume: true, ...onLogin("gpt-c") } }, (one) => ({ ...one, on: { type: "pull_request", action: ["labeled"], any: ["pi"] } }));
+  assert.match(resumes, /^On mini1 gpt-b pays, and no other login takes its place: a job on a pull request goes on with its conversation$/m);
+  assert.match(await ask(1, { web: onLogin("gpt-c", true), every: { ...GPT, ...onLogin("gpt-c") }, other: {} }), /^The jobs for web run on what that project chose$/m);
+});
+
+test("taking a hold away names every login the work can go on with, machine by machine (#1778)", async () => {
+  const paths = heldDeployment({ web: onLogin("gpt-b", true) });
+  const status = twoMachines();
+  const ask = async (read) => (await (await start({ paths, a: { readSubscriptionStatus: async () => read } })).act("login-choose", { level: "project", project: "web", provider: "openai", login: "" })).json().summary.join("\n");
+  assert.match(await ask(status), /^On mini1 gpt-b pays\. When its plan is full, new jobs go on with gpt-a, then gpt-c\nOn mini2 gpt-d pays, and no other login takes its place\nOn mini3 no login of .* is the default, so an API key pays there$/m);
+  assert.match(await ask({ ...status, hosts: { ...status.hosts, mini2: { ...status.hosts.mini2, bound: null } } }), /^Which login is the default on mini2 could not be read just now$/m);
+  assert.match(await ask(null), /^Which login is each machine's default, and which come next, could not be read just now$/m);
+});
+
+test("an always-on automation's login that its project leaves out is refused, and said where it was so already (#1778)", async (t) => {
+  const paths = heldDeployment({ web: onLogin("gpt-b", true), desk: { logins: { openai: "gpt-a" } } }), dir = dirname(paths.triggersPath);
+  t.after(() => rmSync(`${dir}.residents`, { recursive: true, force: true }));
+  const residentEntries = createResidentEntryActions({ paths, now: () => T0, readHosts: async () => ({ hosts: [{ name: "mini1", imageRepoDigests: [TRIAGE_ELSEWHERE.image] }] }), workerName: "mini1" });
+  const c = await start({ paths, a: { residentEntries, readSubscriptionStatus: loginStatus({ mini1: ["gpt-a", "gpt-b", "gpt-c"] }) } });
+  const ask = (body) => c.act("resident-edit", { name: "desk", expectedDigest: residentEntryDigestOf(JSON.parse(read(paths.triggersPath)).residents.desk), ...body });
+  const other = await ask({ logins: { openai: "gpt-c" } });
+  assert.equal(other.status, 409, other.text);
+  assert.match(other.json().error, /^web holds its work to only gpt-b, and that leaves gpt-c out: desk would not start\. An always-on automation can only narrow what its project allows\. Nothing was changed\.$/);
+  const purpose = await ask({ purpose: "Triage, daily" });
+  assert.equal(purpose.status, 200, purpose.text);
+  assert.match(purpose.json().summary.join("\n"), /^web holds its work to only gpt-b, and that leaves gpt-a out: desk would not start$/m);
+  const right = await ask({ logins: { openai: "gpt-b" } });
+  assert.equal(right.status, 200, right.text);
+  assert.doesNotMatch(right.json().summary.join("\n"), /holds its work to/);
+  // Somebody holds the project to another login between the preview and the confirm.
+  const files = [read(paths.triggersPath), read(paths.projectsFile)];
+  writeFileSync(paths.projectsFile, files[1].replace("gpt-b", "gpt-c"));
+  assert.equal((await c.confirm("resident-edit", right.json().ticket)).status, 409);
+  assert.equal(read(paths.triggersPath), files[0], "nothing was written");
+  // What nobody could read is said where the login or the project changes, and nowhere else.
+  writeFileSync(paths.projectsFile, "{");
+  const UNREAD = /^The projects file could not be read, so whether its project allows this login is not known$/m;
+  assert.match((await ask({ logins: { openai: "gpt-b" } })).json().summary.join("\n"), UNREAD);
+  assert.doesNotMatch((await ask({ purpose: "Triage, daily" })).json().summary.join("\n"), UNREAD);
+  // Moved into a project that leaves its login out.
+  writeFileSync(paths.projectsFile, files[1]);
+  const doc = JSON.parse(files[0]); delete doc.residents.desk.project; writeFileSync(paths.triggersPath, JSON.stringify(doc));
+  const moved = await ask({ project: "web" });
+  assert.equal(moved.status, 409, moved.text);
+  assert.match(moved.json().error, /leaves gpt-a out: desk would not start/);
+});
+
+test("a project's edit keeps what it is held to, and the words for a tick with no login say what to do (#1778)", async () => {
+  const paths = heldDeployment({ web: onLogin("gpt-b", true) });
+  const c = await start({ paths, a: { readSubscriptionStatus: loginStatus({ mini1: ["gpt-b"] }) } });
+  assert.match((await c.act("login-choose", { level: "project", project: "web", provider: "openai", login: "", only: true })).text, /choose the one its work may use, or take the tick off/);
+  assert.equal((await c.both("project-edit", { id: "web", name: "Web shop" })).confirm.status, 200);
+  // A repository that joins a project held to a group is paid by that group from then on.
+  const grouped = await start({ paths: heldDeployment({ web: inGroup("batch"), groups: { batch: openaiGroup("gpt-b") } }) });
+  assert.match((await grouped.act("project-edit", { id: "web", members: "github:acme/web\ngithub:acme/api" })).json().summary.join("\n"), /The next jobs of github:acme\/api run on web's logins: the group batch for openai\./);
+  { const [web] = JSON.parse(read(paths.projectsFile)).projects; assert.deepEqual([web.name, web.logins, web.onlyLogins], ["Web shop", { openai: "gpt-b" }, { openai: true }]); }
+  const { leavesOut, leftOutOf, projectsOfEntry } = await import("../src/login-holds.mjs");
+  const projects = JSON.parse(read(paths.projectsFile)).projects, [cron, label] = JSON.parse(read(paths.triggersPath)).triggers;
+  assert.deepEqual([projectsOfEntry(cron, projects).map((p) => p?.id), projectsOfEntry(label, projects).map((p) => p?.id)], [["web"], [undefined, "web"]]);
+  assert.deepEqual(leavesOut({ logins: { anthropic: "x" } }, projects, {}, "openai"), [], "another provider's choice is not judged here");
+  // A work item of Azure DevOps names its project by its short name, as the worker finds it.
+  const azure = [{ id: "site", members: ["azure:proj/site"], ...onLogin("gpt-b", true) }, { id: "docs", members: ["azure:proj/docs"] }];
+  assert.deepEqual(projectsOfEntry({ on: { type: "label", any: ["pi"] }, run: { kind: "azure", repository: "site" } }, azure).map((p) => p?.id), [undefined, "site"]);
+  assert.deepEqual(leftOutOf({ triggers: [cron, { ...cron, run: { ...cron.run, ...onLogin("gpt-a") } }], projects, groups: {}, provider: "openai" }).map(({ index, projects: by }) => [index, by]), [[1, ["web"]]]);
 });
 
 test("an Undo of a login's change puts nothing back over a later one: it says what stands there now, and changes nothing (#1605)", async () => {

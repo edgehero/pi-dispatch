@@ -19,7 +19,7 @@ import { PROTECTED_CHANGE_GATE } from "./protected-paths.mjs";
 import { neededVersion, valueNeededVersion } from "./store-version.mjs";
 
 /** The highest job data version this build reads. */
-export const JOB_DATA_VERSION = 34;
+export const JOB_DATA_VERSION = 35;
 
 /** What makes a job the recovery of a lost run (recovery-queue.mjs `recoveryDataOf`). A job made of a run's data for anything else is no recovery. */
 export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recoverBy", "recoveryOfCreatedAt"]);
@@ -84,6 +84,8 @@ export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recover
  * the job on a machine without them.
  * `loginsAsked` (issue #1605), at 28: the logins the job's automation named when it was queued. An older worker knows no choice and would
  * run the job on its host's default login, so another person's plan would pay for it.
+ * `onlyLoginsAsked` (issue #1778), at 35: the logins the job's automation is held to. An older worker knows no such limit, and would move the
+ * job to another person's plan when its own is full.
  * `byCouncil` (issue #1241), at 28: the run that goes on by what a project's council settled. A worker of an earlier release that asks councils knows no
  * settle: it would run it as one a person answered: past the check that its issue is still open, as a run that gives follow-ups their tries back, and with a
  * prompt that says a person did.
@@ -94,7 +96,7 @@ export const RECOVERY_FIELDS = Object.freeze(["recoveryOf", "recovery", "recover
  * `proposeViews` (issue #1328), at 28: an older worker would run the job without the tool its trigger offers, on a clean record.
  * `fixDraft` (issue #1314), at 28, and the kind that names one: a drafted fix, for `taskDraft`'s reasons.
  */
-export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ fixDraft: 28, proposeViews: 28, packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, requires: 28, loginsAsked: 28, byCouncil: 28, councilWord: 28, byChange: 28, mainCheck: 29, dispatcherStart: 29 });
+export const JOB_DATA_FIELD_VERSIONS = Object.freeze({ onlyLoginsAsked: 35, fixDraft: 28, proposeViews: 28, packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, requires: 28, loginsAsked: 28, byCouncil: 28, councilWord: 28, byChange: 28, mainCheck: 29, dispatcherStart: 29 });
 
 /**
  * Each EXISTING top-level field whose range a later release widens, as `field -> (value) => version` (the shared rule,

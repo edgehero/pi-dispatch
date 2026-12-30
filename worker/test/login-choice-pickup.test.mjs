@@ -155,7 +155,7 @@ test("a run that goes on is on the login of the run it goes on with, whatever wa
 		const { got } = await goesOn(how);
 		assert.deepEqual([got.logins, got.pinned, got.from], [{ openai: "chatgpt-b" }, true, "first"], what);
 		assert.deepEqual((await goesOn(how, { raw: "{}" })).got, { refused: "login-pin-missing" }, `${what}: a damaged note`);
-		assert.deepEqual((await goesOn(how, { raw: JSON.stringify({ v: 2 }) })).got, { newer: true }, `${what}: a later release's`);
+		assert.deepEqual((await goesOn(how, { raw: JSON.stringify({ v: 3 }) })).got, { newer: true }, `${what}: a later release's`);
 		assert.equal((await goesOn(how, { pin: null })).got.why.openai, how.data.kind === "local" ? "project" : "automation", `${what}: of a release before this one, as it was`);
 		const said = await goesOn({ ...how, data: { ...how.data, loginsAsked: { openai: "chatgpt-a" } } }, { pin: null });
 		if (how.data.parkedReply) assert.equal(said.got.why.openai, "automation", what); else assert.deepEqual(said.got, { refused: "login-pin-missing" }, `${what}: a login was chosen for it, and the note is gone`);

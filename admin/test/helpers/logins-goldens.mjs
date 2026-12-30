@@ -81,6 +81,13 @@ export const SIGNED_OUT = Object.freeze({
 });
 const noWork = (s) => { s.triggers = { triggers: [] }; s.projects = { missing: true }; };
 
+/** Work that is held to some logins (issue #1778): a project to one, an automation to a group in use, a group nobody uses, and one whose group is gone. */
+const heldWork = (s) => {
+  s.triggers.loginGroups = { batch: { provider: "anthropic", logins: ["claude-own", "claude-team"] }, spare: { provider: "anthropic", logins: ["claude-team"] } };
+  delete s.triggers.triggers[1].logins; s.triggers.triggers[1].onlyLogins = { anthropic: "batch" };
+  s.triggers.triggers[3].onlyLogins = { anthropic: "gone" };
+  s.projects.projects[0].onlyLogins = { anthropic: true };
+};
 /** The WorkLoginsCalm card's own morning: one job waits for the full login, and what a job reads when nobody could tell which wait. */
 const calmWork = (s) => {
   s.waiting = { at: NOW, rows: [{ jobId: "gh-api-41", item: "github:acme/api#41", queue: "pi-jobs", project: "api", why: "subscription-quota", bucket: "check", known: true, connection: "claude-team", host: "mini1", resetAt: NOW + 80 * 60_000, dueAt: NOW + 300_000, queuedAt: NOW - 1_200_000, recordedAt: NOW - 60_000 }], scheduled: [], byBucket: { check: 1 }, byQueue: [{ queue: "pi-jobs", inLine: 1, scheduled: 0, truncated: false }], truncated: false };
@@ -187,5 +194,7 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-logins-fable.operator": () => drawLogins({ logins: fableFull }),
   "connections-logins-extra.operator": () => drawLogins({ logins: allFull }),
   "connections-logins-fable.viewer": () => drawLogins({ logins: fableFull, role: "viewer" }),
+  "connections-logins-held.operator": () => drawLogins({ logins: both, work: heldWork }),
+  "connections-logins-held.viewer": () => drawLogins({ role: "viewer", logins: both, work: heldWork }),
   "connections-logins-twelve.operator": () => drawLogins({ logins: twelve }),
 });

@@ -220,7 +220,9 @@ test("BY SHAPE: the pickup project is resolved right above the pause gate, so ev
 	// The limits snapshot and the size stay below the pause gate, where a paused job never reads them.
 	assert.ok(at("const held = pauseHoldNow(judged, nowMs);") < at("const limits = scopedLimits();"));
 	assert.ok(at("const limits = scopedLimits();") < at("const size = resolveJobSize({ project, limits, env: jobSizeEnv, trigger: triggerSize });"));
-	assert.equal(body.replace(/\/\/[^\n]*/g, "").split("projects()").length - 1, 1, "still one read of the projects ref per pickup");
+	const code = body.replace(/\/\/[^\n]*/g, "");
+	assert.equal(code.split("loginProjectIn(projects())").length - 1, 1, "read anew once, right before the container, for the logins it may use and for nothing else (issue #1778)");
+	assert.equal(code.replace("loginProjectIn(projects())", "").split("projects()").length - 1, 1, "still one read of the projects ref per pickup");
 });
 
 test("the effective turn budget is captured at pickup and survives a settings edit while the job runs (#747)", { skip }, async () => {

@@ -12,7 +12,7 @@ GROUPS = {
     "Projects": ["WorkGoals", "WorkGoalPage", "WorkGoalDone", "WorkProjectsCalm", "WorkProjectCalm", "WorkRoadmapCalm", "WorkProgressCalm", "WorkAfterMergeCalm", "WorkRoadmapItemCalm", "WorkRoadmapRunCalm", "WorkTimelineCalm", "WorkListsCalm", "WorkViewsCalm", "WorkSkillsCalm", "WorkProjectSettingsCalm", "WorkProjectCouncilCalm", "WorkProjectRunsCalm", "WorkProjectTimelineCalm"],
     "Automations": ["WorkAutomationsCalm", "WorkAutomationCalm", "WorkAutomationEditCalm", "WorkQuietHours", "WorkMergingCalm", "WorkAutomationNewCalm", "WorkStartersCalm", "WorkStarterCalm", "WorkAlwaysOnCalm", "WorkAlwaysOnNewCalm"],
     "System": ["WorkRunCalm", "WorkOutcomesCalm", "WorkKeptPagesCalm", "WorkKeptPageCalm", "WorkHostCalm", "WorkDiskCalm", "WorkPlanCredit", "WorkSpendCapacityCalm", "WorkPoolMix", "WorkPools", "WorkPool", "WorkPoolPick", "WorkModelsCalm", "WorkModels", "WorkModelsEditCalm"],
-    "Settings": ["WorkDefaultsCalm", "WorkLoginsCalm", "WorkPlanUse", "WorkModelAgent", "WorkAgentTask", "WorkSignInAgain", "WorkMcpSignInCalm", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkAuditLogCalm", "WorkCredentialsCalm", "WorkNotificationsCalm", "WorkBackupCalm", "WorkIntegrationsCalm", "WorkSignIn"],
+    "Settings": ["WorkDefaultsCalm", "WorkLoginsCalm", "WorkOnlyLogin", "WorkPlanUse", "WorkModelAgent", "WorkAgentTask", "WorkSignInAgain", "WorkMcpSignInCalm", "WorkSecretsCalm", "WorkAccessCalm", "WorkViewerCalm", "WorkUpdatesCalm", "WorkAuditLogCalm", "WorkCredentialsCalm", "WorkNotificationsCalm", "WorkBackupCalm", "WorkIntegrationsCalm", "WorkSignIn"],
     "Sandbox gateway": ["SandboxWorkbench", "SandboxTerminal", "SandboxTerminalRun", "SandboxWatch", "SandboxGatewaySignIn", "SandboxGatewayStates"],
     "Components": ["Status", "Actions", "CardsAndBanners", "DataTable", "FactsAndLevels", "TimelineAndWaitlists", "Transcript", "FieldsDiffCommand", "ConfirmStates", "LiveStates"],
 }
@@ -84,6 +84,7 @@ STATUS = {
     "WorkKeptPageCalm": (BUILT, "Built by #1713, part of #1675. One kept page: the page itself, whose it is, and what is kept with it."),
     "WorkSecretsCalm": (BUILT, "Built by #1722, part of #1675. Settings, Secrets: what can't be read, who uses which, and where a value is."),
     "WorkTodoCalm": (BUILT, "Built by #1745, part of #1675. A To do on its task, and what you can do when you don't agree: let pi read a site, another way, or not at all."),
+    "WorkOnlyLogin": (BUILT, "Built by #1778. Which logins may pay for some work and that no other does: only this login, groups of logins, and what is said where they leave nothing."),
     "WorkSignInAgain": (BUILT, "Built by #1756, part of #1675. When each sign-in ends, and signing in again before it does, with a button and without a terminal."),
     "WorkPlanUse": (BUILT, "Built by #1746 and #1751: how full each plan is, by the number its provider gave with its time, words for ChatGPT, which gives none, and what pays for the next job when one limit is full."),
     "WorkAgentTask": (PLANNED, "#1778, #1320. An agent other than pi on a task: who did what, why a task keeps its agent, and what of pi-dispatch changes with it."),

@@ -16,7 +16,10 @@
  */
 import { saysLogins } from "@edgehero/pi-dispatch/capabilities";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
-import { creditOfRow } from "./login-reach.mjs";
+import { leftOutOf } from "./login-holds.mjs";
+import { choiceParts, choiceWord } from "./login-words.mjs";
+import { automationOfRow, creditOfRow } from "./login-reach.mjs";
+import { capitalised } from "./words.mjs";
 
 export const loginKey = (host, id) => `${host}:${id}`;
 /** A provider as a person knows its plans: Claude, ChatGPT, Google AI Ultra. */
@@ -24,15 +27,32 @@ export const planProviderName = (provider) => (SUBSCRIPTION_ROUTE_PROVIDERS.incl
 const own = (value, key) => (value !== null && typeof value === "object" && !Array.isArray(value) && Object.hasOwn(value, key) ? value[key] : undefined);
 const rowsOf = (value) => (Array.isArray(value) ? value : null);
 
-/** Every choice of a login a person made, in the order the last one that is set wins: `{ level, provider, login, ... }`. */
-function choicesOf({ projects, triggers, residents }) {
+/**
+ * Every choice of a login a person made, in the order the last one that is set wins: `{ level, provider, login, only, group, ids, unknown, ... }`. `login` is the
+ * one its work starts on, a group's first (issue #1778), `ids` every one the choice names, and `unknown` a group nobody has, of which there is neither (`unread` where the groups themselves could not be read).
+ */
+function choicesOf({ projects, triggers, residents, groups }) {
   const out = [];
-  const add = (level, logins, more) => { for (const [provider, login] of Object.entries(logins ?? {})) if (typeof login === "string") out.push({ level, provider, login, ...more }); };
-  for (const project of projects ?? []) add("project", project?.logins, { id: project?.id, name: project?.name ?? null });
-  for (const row of triggers ?? []) add("automation", row?.logins, { index: row?.index, row });
-  for (const row of residents ?? []) add("resident", row?.entry?.logins, { name: row?.name, project: row?.entry?.project ?? null });
+  const add = (level, at, more) => {
+    for (const provider of new Set([...Object.keys(at?.logins ?? {}), ...Object.keys(at?.onlyLogins ?? {})])) {
+      const word = choiceWord(at, provider);
+      if (typeof word !== "string") continue;
+      const { login, only, group } = choiceParts(word), of = group === null ? null : groupOf(groups, group, provider);
+      out.push({ level, provider, login: group === null ? login : of?.logins[0] ?? null, only, group, ids: group === null ? [login] : [...of?.logins ?? []], unknown: group !== null && of === null, ...more });
+    }
+  };
+  for (const project of projects ?? []) add("project", project, { id: project?.id, name: project?.name ?? null });
+  for (const row of triggers ?? []) add("automation", row, { index: row?.index, row });
+  // An always-on automation never goes on with another login, so it has no limit of its own.
+  for (const row of residents ?? []) add("resident", { logins: row?.entry?.logins }, { name: row?.name, project: row?.entry?.project ?? null });
   return out;
 }
+/** The group a choice of `provider` names, or null where there is none of that name for it. */
+export const groupOf = (groups, name, provider) => (Object.hasOwn(groups ?? {}, name) && groups[name].provider === provider ? groups[name] : null);
+/** A choice at the head of a line: its words with a capital, and a login by the name it has. */
+export const choiceHead = (c) => (c.only || c.group !== null ? capitalised(c.title) : c.title);
+/** A choice in a person's words, its logins by their names: `only Client B`, `group batch`. */
+const saidOf = (c, title) => (c.group !== null ? `group ${c.group}` : c.only ? `only ${title}` : title);
 
 /**
  * Whether a machine's worker can change its logins from here: false for one of an earlier release, by the row it publishes, null where
@@ -58,7 +78,14 @@ export function loginsView({ auth, status = null, text = undefined, files = null
   const triggers = rowsOf(files?.triggers?.triggers), projects = rowsOf(files?.projects?.projects), residents = rowsOf(files?.residents?.rows);
   const noProjects = files?.projects?.missing === true || files?.projects?.unset === true;
   const noTriggers = files?.triggers?.missing === true || files?.triggers?.unset === true;
-  const choices = choicesOf({ projects, triggers, residents });
+  const groups = files?.triggers?.loginGroups ?? {};
+  // Without the triggers file, or with a wrong group in it, nobody knows which groups there are: none is called missing then, and no project held to one is said to leave a choice out.
+  const groupsUnread = (triggers === null && !noTriggers) || files?.triggers?.loginGroupsUnread === true, heldToGroup = (row, provider) => typeof row?.onlyLogins?.[provider] === "string";
+  // Whose own choice their project leaves out (login-holds.mjs), by the project's id: such a choice starts nothing there.
+  const shut = new Map(SUBSCRIPTION_ROUTE_PROVIDERS.flatMap((provider) => leftOutOf({
+    triggers: (triggers ?? []).map(automationOfRow), residents: Object.fromEntries((residents ?? []).filter((row) => typeof row?.name === "string").map((row) => [row.name, row.entry])), projects: (projects ?? []).filter((row) => !(groupsUnread && heldToGroup(row, provider))), groups, provider,
+  }).map((one) => [`${one.kind}:${one.kind === "automation" ? triggers[one.index]?.index : one.name}:${provider}`, one.projects])));
+  const choices = choicesOf({ projects, triggers, residents, groups }).map((c) => ({ ...c, unknown: c.unknown && !groupsUnread, unread: c.unknown && groupsUnread, leftOutBy: c.level === "project" ? [] : shut.get(`${c.level}:${c.level === "automation" ? c.index : c.name}:${c.provider}`) ?? [] }));
   const logins = auth.connections.map((row) => {
     const key = loginKey(row.ownerHost, row.id), more = raw.get(key), words = operator ? said.get(key) : null;
     const word = (field) => (typeof words?.[field] === "string" && words[field] !== "" ? words[field] : null);
@@ -68,7 +95,7 @@ export function loginsView({ auth, status = null, text = undefined, files = null
       name: word("name"), plan: word("plan"), title: word("name") ?? row.id,
       defaultOn: Object.entries(machines).filter(([, m]) => { const b = own(m?.bound, row.provider); return b?.id === row.id && b.ownerHost === row.ownerHost; }).map(([host]) => host),
       sameAccount: operator && typeof more?.sameAccount === "string" ? more.sameAccount : null,
-      uses: choices.filter((c) => c.provider === row.provider && c.login === row.id),
+      uses: choices.filter((c) => c.provider === row.provider && c.ids.includes(row.id)),
     };
   });
   const partial = auth.partial === true || auth.unread === true;
@@ -77,12 +104,15 @@ export function loginsView({ auth, status = null, text = undefined, files = null
     provider, label: planProviderName(provider), logins: logins.filter((l) => l.provider === provider),
     defaults: [...new Set(logins.filter((l) => l.provider === provider && (l.defaultOn.length > 0 || l.active === true)))],
   }));
+  // What could not be read of who uses what; a file that is not there is no choice, and nothing unread.
+  const unreadFiles = [...(triggers === null && !noTriggers ? ["automations"] : []), ...(projects === null && !noProjects ? ["projects"] : []), ...(residents === null ? ["always-on automations"] : [])];
   return {
     // A provider's logins stand together, whatever machine keeps them.
     logins: [...providers.flatMap((p) => p.logins), ...logins.filter((l) => l.provider === null)], providers, machines, partial, unread: auth.unread === true,
-    choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: !partial && !has(c.provider, c.login), title: titleNamed({ logins }, c.provider, c.login) })),
-    // What could not be read of who uses what; a file that is not there is no choice, and nothing unread.
-    unreadFiles: [...(triggers === null && !noTriggers ? ["automations"] : []), ...(projects === null && !noProjects ? ["projects"] : []), ...(residents === null ? ["always-on automations"] : [])],
+    choices: choices.map((c) => ({ ...c, label: planProviderName(c.provider), missing: c.unknown || (!partial && !c.unread && !has(c.provider, c.login)), title: saidOf(c, c.login === null ? null : titleNamed({ logins }, c.provider, c.login)) })), groups,
+    unreadFiles, groupsUnread,
+    // The same of one login: a wrong group in a file that was read hides who uses the logins in it.
+    usesUnread: [...unreadFiles, ...(groupsUnread && triggers !== null ? ["groups of logins"] : [])],
     namesUnread: operator && text === null && logins.length > 0,
     next: Object.entries(machines).flatMap(([host, m]) => Object.entries(m?.next ?? {}).map(([provider, ids]) => ({ host, provider, ids: [...ids] }))),
   };

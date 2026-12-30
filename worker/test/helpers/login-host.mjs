@@ -18,7 +18,7 @@ export const boom = async () => { throw new InfraRetry("the machine", { reason: 
 export const done = async () => ({ code: 0, exitLineCode: 0, exitAuth: "verified", aborted: false });
 
 /** A host with a triggers file, projects and the pickup's own login parts. `file` null for none. */
-export async function host({ triggers = [entry()], file = undefined, projects = [], fleet = [], approvals = {}, questions = null, parked = null, auth, creditMarked, ...rest } = {}) {
+export async function host({ triggers = [entry()], file = undefined, projects = [], fleet = [], approvals = {}, questions = null, parked = null, auth, creditMarked, loginGroups, ...rest } = {}) {
 	const w = await world(rest);
 	w.redis.pexpire = async (key, ms) => (w.redis.store.has(key) ? (w.redis.ttls.set(key, ms), 1) : 0);
 	const set = w.redis.set;
@@ -26,8 +26,8 @@ export async function host({ triggers = [entry()], file = undefined, projects = 
 	// What a wait was recorded with, for the console: the last one of each pickup.
 	w.redis.multi = () => { const chain = { del: () => chain, pexpire: () => chain, hset: (_key, fields) => { w.redis.deferred = { ...fields }; return chain; }, exec: async () => [] }; return chain; };
 	w.triggersPath = join(tempDir("login-choice-"), "triggers.json");
-	w.write = (list, version = 24) => writeFileSync(w.triggersPath, typeof list === "string" ? list : JSON.stringify({ version, triggers: list }));
-	if (file !== null) w.write(file ?? triggers);
+	w.write = (list, version = 24, blocks = {}) => writeFileSync(w.triggersPath, typeof list === "string" ? list : JSON.stringify({ version, ...blocks, triggers: list }));
+	if (file !== null) w.write(file ?? triggers, loginGroups === undefined && !triggers.some((one) => one.run?.onlyLogins) ? 24 : 28, loginGroups === undefined ? {} : { loginGroups });
 	w.projects = projects;
 	w.fleet = fleet;
 	const deps = makeLoginDeps({
@@ -40,6 +40,8 @@ export async function host({ triggers = [entry()], file = undefined, projects = 
 	return w;
 }
 export const inProject = (logins, member = "org/repo") => ({ id: "shop", name: null, members: [`github:${member}`], ...(logins && { logins }) });
+/** The same, held to some of its logins (issue #1778). */
+export const heldTo = (onlyLogins, logins) => ({ ...inProject(logins), onlyLogins });
 export const at = (name, caps = [], staleMs = 1_000) => ({ name, staleMs, caps: serializeCaps(capabilityTokens({ backends: ["local"], labels: ["arch:arm64"], ...caps })) });
 /** The same of a worker of a release that shows no logins: it says nothing of them. */
 export const older = (name) => ({ name, staleMs: 1_000, caps: serializeCaps(capabilityTokens({ backends: ["local"] })) });

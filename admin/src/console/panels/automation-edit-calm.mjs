@@ -47,6 +47,7 @@ import { mixDrawn, mixLine, poolTitleOf } from "../pool-mix.mjs";
 import { automationPickHref, namedParts, reviewOfRow } from "../pool-named.mjs";
 import { labelsHeld } from "../trigger-sandbox.mjs";
 import { agentNeedsHtml } from "./agents.mjs";
+import { choiceSaid, choiceWord } from "../../login-words.mjs";
 import { automationLoginPart } from "./automation-login.mjs";
 import { automationWeek } from "./automation-week.mjs";
 import { grantPart } from "./automation-merging.mjs";
@@ -281,7 +282,7 @@ export function holds(key, value) {
   if (key === "replicas") return value > 1;
   if (["packages", "secretBundle", "retainSandbox"].includes(key)) return false; // `true` is what each is where nothing is set
   if (key === "egress") return (value.allow ?? 0) > 0;
-  if (key === "logins") return Object.keys(value).length > 0;
+  if (key === "logins" || key === "onlyLogins") return Object.keys(value).length > 0;
   return !Array.isArray(value) || value.length > 0;
 }
 
@@ -442,11 +443,11 @@ function getsLines(view, t, d) {
 /** `p-waec-model`: what it draws from, how hard it thinks, and whose plan pays. */
 function modelLines(view, t, d) {
   const m = d.got?.model ?? null, login = d.opens ? automationLoginPart(view, t, { index: view.query.index, pageDigest: view.data.triggerGets.pageDigest, slot: null })?.login ?? null : null;
-  const names = login?.names ?? Object.values(t.logins ?? {}), from = t.modelPool !== undefined ? W.shared : t.modelSelection !== undefined ? W.own : list(t.fallbackModels).length > 0 ? W.order : typeof t.model === "string" && t.model.startsWith("role:") ? W.role : W.one;
+  const names = login?.names ?? [...new Set([...Object.keys(t.logins ?? {}), ...Object.keys(t.onlyLogins ?? {})])].map((provider) => choiceSaid(choiceWord(t, provider))), from = t.modelPool !== undefined ? W.shared : t.modelSelection !== undefined ? W.own : list(t.fallbackModels).length > 0 ? W.order : typeof t.model === "string" && t.model.startsWith("role:") ? W.role : W.one;
   return [
     d.line("draws", "Draws from", ["model", "provider", "modelSelection", "fallbackModels", "models"], { value: `${from.charAt(0).toLowerCase()}${from.slice(1)}${list(t.models).length > 0 ? `, of ${count(t.models.length)} allowed` : ""}`, fields: () => (m === null ? null : drawsBody(d.got)), read: () => drawsRead(t) }),
     d.line("thinking", "Thinking", ["thinkingLevel"], { value: t.thinkingLevel ?? "medium", one: true, fields: () => own(view, "thinkingLevel", html`<select class="select" name="value" data-type="json" aria-label="Thinking"${OWN}><option value=""${t.thinkingLevel === undefined ? html` selected` : null}>medium, as pi has it</option>${FORK_THINKING_LEVELS.map((level) => html`<option value="${JSON.stringify(level)}"${level === t.thinkingLevel ? html` selected` : null}>${level}</option>`)}</select>`, { hint: "Each model takes the nearest level it has." }) }),
-    d.line("login", "Signed in as", ["logins"], { value: names.length === 0 ? "each plan's own" : listed(names), own: names.length > 0, one: true, fields: () => (login?.body ? html`<div data-slot-here>${login.body}</div>` : note("It can run on no plan, so there is no login to choose.")) }),
+    d.line("login", "Signed in as", ["logins", "onlyLogins"], { value: names.length === 0 ? "each plan's own" : listed(names), own: names.length > 0, one: true, fields: () => (login?.body ? html`<div data-slot-here>${login.body}</div>` : note("It can run on no plan, so there is no login to choose.")) }),
     d.line("side", "Side work", ["auxiliaryModels"], { value: list(t.auxiliaryModels).length === 0 ? "the same model" : listed(t.auxiliaryModels), one: true, fields: () => own(view, "auxiliaryModels", ownText("Models for side work", list(t.auxiliaryModels).join(", "), { type: "list", placeholder: "none" }), { hint: "Other models its extensions may call, each on its allowed list. They are paid on top." }) }),
   ];
 }

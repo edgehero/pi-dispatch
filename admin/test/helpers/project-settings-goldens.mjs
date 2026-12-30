@@ -59,7 +59,7 @@ export const EGRESS = Object.freeze({ allow: ["registry.npmjs.org", "api.stripe.
  * The page. `change` edits the project's own view; each other name is what one reader answers, null where it is not asked. `asked` is
  * told each reader's name and what it was asked with, the role it reads for among it.
  */
-export async function projectSettingsPage({ page = "project", give = null, pauseWindows = { windows: [] }, change = () => {}, role = "operator", readOnly = false, council = councilOf(), store = councilStoreOf(), health = HEALTH, refused = REFUSED, egress = EGRESS, settled = { settled: PROJECT_SETTLED }, skillsUsed = { read: 24, reported: 21, skills: [{ name: "fix-forge", runs: 15 }, { name: "money", runs: 6 }] }, triggersPath = triggersWith(), id = "billing", projects = null, view = null, status = 200, env = { PI_MAX_COST_USD: "2.00" }, hostBudgets = undefined, seen = () => {}, asked = () => {}, chat = false, logins = null, chosen = undefined, snapshotMore = {} } = {}) {
+export async function projectSettingsPage({ page = "project", give = null, pauseWindows = { windows: [] }, change = () => {}, role = "operator", readOnly = false, council = councilOf(), store = councilStoreOf(), health = HEALTH, refused = REFUSED, egress = EGRESS, settled = { settled: PROJECT_SETTLED }, skillsUsed = { read: 24, reported: 21, skills: [{ name: "fix-forge", runs: 15 }, { name: "money", runs: 6 }] }, triggersPath = triggersWith(), id = "billing", projects = null, view = null, status = 200, env = { PI_MAX_COST_USD: "2.00" }, hostBudgets = undefined, seen = () => {}, asked = () => {}, chat = false, logins = null, chosen = undefined, held: heldTo = undefined, snapshotMore = {} } = {}) {
   // Issue #1605: the logins of loginsFixture, with a change of them; `chosen` is what the project chose, `null` for names nobody could read.
   const held = logins === null ? null : loginsFixture(NOW, typeof logins === "function" ? logins : undefined);
   const value = view ?? { ...consoleProjectFixture(NOW), council, councilWho: council === null ? null : councilWho(council), councilEntry: council === null ? null : { id, council, members: COUNCIL_REPOSITORIES } };
@@ -68,7 +68,7 @@ export async function projectSettingsPage({ page = "project", give = null, pause
   const parsed = parsePageQuery(page, `id=${id}${give === null ? "" : `&give=${give}`}`);
   const failing = (reader, got) => async (...args) => { asked(reader, args); if (got instanceof Error) throw got; return got; };
   const fleet = {
-    snapshot: async () => ({ parked: [], pauseWindows, triggers: { triggers: LEAD.map((t, index) => ({ index, ...(t.name === undefined ? {} : { name: t.name }), flow: t.run.flow })) }, ...(hostBudgets === undefined ? {} : { hostBudgets }), projects: projects ?? { projects: [{ id, members: COUNCIL_REPOSITORIES, egress, ...(chosen === undefined ? {} : { logins: chosen }) }] }, ...(held === null ? {} : { subscriptionAuth: held.status }), ...snapshotMore }), parkedCount: async () => 0,
+    snapshot: async () => ({ parked: [], pauseWindows, triggers: { triggers: LEAD.map((t, index) => ({ index, ...(t.name === undefined ? {} : { name: t.name }), flow: t.run.flow })) }, ...(hostBudgets === undefined ? {} : { hostBudgets }), projects: projects ?? { projects: [{ id, members: COUNCIL_REPOSITORIES, egress, ...(chosen === undefined ? {} : { logins: chosen }), ...(heldTo === undefined ? {} : { onlyLogins: heldTo }) }] }, ...(held === null ? {} : { subscriptionAuth: held.status }), ...snapshotMore }), parkedCount: async () => 0,
     councilRecord: async (project, settings, options) => (asked("councilRecord", [project, settings, options]), store === null ? { unread: true } : countsOf(store, settings, { ...options, held: null })),
     councilSwitch: { standing: async (entry) => (store === null ? null : councilStanding({ entry, records: (await store.list()).records, held: null, lately: 0, now: NOW })), hosts: async () => [{ name: "mini1", jobDataVersion: "99", version: "9.9.9" }] },
     health: failing("health", health), refusedHosts: failing("refusedHosts", refused), settledAnswers: { project: failing("settledAnswers", settled) }, skillsUsedFor: failing("skillsUsedFor", skillsUsed),
@@ -169,6 +169,11 @@ export const PROJECT_SETTINGS_DRAW = Object.freeze({
   "project-settings-login-agent.viewer": () => withLogins({ role: "agent", chosen: { anthropic: "claude-own" } }),
   "project-settings-login-default.operator": () => withLogins(),
   "project-settings-login-read-only.operator": () => withLogins({ readOnly: true, chosen: { anthropic: "claude-own" } }),
+  // Issue #1778: held to one login, and to a group while an automation of it chose a login outside.
+  "project-settings-login-only.operator": () => withLogins({ chosen: { anthropic: "claude-team" }, held: { anthropic: true } }),
+  "project-settings-login-only.viewer": () => withLogins({ role: "viewer", chosen: { anthropic: "claude-team" }, held: { anthropic: true } }),
+  "project-settings-login-group-away.operator": () => withLogins({ held: { anthropic: "batch" }, snapshotMore: { ...LOGIN_WORK, triggers: { ...LOGIN_WORK.triggers, loginGroups: { batch: { provider: "anthropic", logins: ["claude-x"] } } } } }),
+  "project-settings-login-group.operator": () => withLogins({ held: { anthropic: "batch" }, snapshotMore: { ...LOGIN_WORK, triggers: { ...LOGIN_WORK.triggers, loginGroups: { batch: { provider: "anthropic", logins: ["claude-team"] } } } } }),
   "project-settings-login-gone.operator": () => withLogins({ chosen: { anthropic: "claude-gone" } }),
   "project-settings-login-away.operator": () => withLogins({ logins: away, chosen: { anthropic: "claude-own" } }),
   "project-settings-login-unread.operator": () => withLogins({ chosen: { anthropic: "claude-own" }, snapshotMore: { ...LOGIN_WORK, subscriptionAuth: { state: "unavailable" } } }),

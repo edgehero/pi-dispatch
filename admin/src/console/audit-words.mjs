@@ -185,6 +185,7 @@ list-move: moved a list
 list-pin: pinned a list
 list-unpin: unpinned a list
 login-choose: chose the login of an automation
+login-group: changed a group of logins
 main-let-go: let merges go on though main is red
 main-set: changed when main is tested
 main-test: tested main

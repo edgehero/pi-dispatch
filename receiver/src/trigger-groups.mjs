@@ -4,6 +4,7 @@ import { DISARMED_TYPE, FORGE_KINDS, PR_CLOSE_ACTIONS, asWritten, isOff, sourceF
 import { isForgeKind } from "@edgehero/pi-dispatch/forges";
 import { queuedByOf, routableFlows } from "@edgehero/pi-dispatch/trigger-identity";
 import { askedLogins } from "@edgehero/pi-dispatch/login-choice";
+import { askedOnlyLogins } from "@edgehero/pi-dispatch/login-limits";
 
 export function groupTriggers(parsed, { watchSources = {} } = {}) {
 	// Every forge gets a group whether or not the file names it, so the filter can read
@@ -73,10 +74,10 @@ export function groupTriggers(parsed, { watchSources = {} } = {}) {
 		}
 	}
 
-	// Issue #1605: the logins each automation names, by its place in the file, for the receiver to put on its jobs in one place
+	// Issue #1605: the logins each automation names and is held to (issue #1778), by its place in the file, for the receiver to put on its jobs in one place
 	// (`withAskedLogins`), and which row that is. The row for every job, since the login may be chosen after the job was queued.
 	const written = parsed.map(asWritten);
-	const logins = written.flatMap(({ run }, index) => (run?.logins === undefined ? [] : [[index, run.logins]]));
+	const logins = written.flatMap(({ run }, index) => (run?.logins === undefined && run?.onlyLogins === undefined ? [] : [[index, { logins: run.logins, onlyLogins: run.onlyLogins }]]));
 	return { ...groups, knownFlows, ...(logins.length > 0 && { logins: Object.fromEntries(logins) }), loginRows: written.map(loginsRowDigest), ...(Object.keys(watchSources).length ? { watchSources, watch: parsed.filter(t => t.on.type === "watch") } : {}) };
 }
 
@@ -99,5 +100,5 @@ function emptyGroup() {
 export function withAskedLogins(triggers, job) {
 	const index = job?.trigger?.matched?.index;
 	const row = triggers?.loginRows?.[index];
-	return row === undefined ? job : { ...job, ...askedLogins({ logins: triggers.logins?.[index] }), loginsRow: row };
+	return row === undefined ? job : { ...job, ...askedLogins(triggers.logins?.[index]), ...askedOnlyLogins(triggers.logins?.[index]), loginsRow: row };
 }

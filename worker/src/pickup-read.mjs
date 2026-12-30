@@ -98,7 +98,8 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  *     `loginCooldowns`, ref to a map of a login's id to its end (issue #1605); `spentOf(ref, window)`,
  *     a model window's micro-dollars, undefined when unread; `lookup`, the builtin catalog;
  *   - `jobLogins(data, { project })` (issue #1605), the logins the job uses, as the pickup asks for them (index.mjs), null
- *     for each host's default, awaited. Never `data`'s own.
+ *     for each host's default, awaited. Never `data`'s own. `jobLimits(data, { project })` (issue #1778) what holds it to some logins,
+ *     `{ allowed }` or `{ refused }` (login-limits.mjs `chooseLogins`).
  * `host` is `{ name, venue, credProviders, reservePercent }`, `credProviders` null where it says nothing.
  *
  * Answers `{ at, state, ... , left, servers }`: `state` `go` with `job` and `checked`, `holds` with `why` and `until`
@@ -117,10 +118,13 @@ export async function readModelStep(queued, facts, at) {
 	const { host } = at;
 	// As the pickup resolves them: the ones it chose, and for every other provider the host's default by its id.
 	const own = loginsAtPickup((await facts.jobLogins?.(data, { project: at.project })) ?? null, publishedDefaults(status, host.name));
+	// Issue #1778: what its project and its automation hold it to. A choice they do not agree on refuses it, before its model.
+	const held = (await facts.jobLimits?.(data, { project: at.project })) ?? {};
+	if (held.refused) return { at, state: "refuses", reason: held.refused, left: [], servers: [] };
 	// Where a person's list lets a job go on with the next login (login-next.mjs), a new job would.
 	const base = settings === null || settings === undefined ? null : effectiveJobOf(data, settings, allowedModels);
 	const asks = base === null ? null : modelsAsked(base, { modelRoles, project: at.project });
-	const nextOf = (part) => nextPublished({ logins: own, status, host: host.name, base, asked: asks, part, now: () => now, lookup, reserveGranted: async () => quotaReserve, creditMarked });
+	const nextOf = (part) => nextPublished({ logins: own, allowed: held.allowed, status, host: host.name, base, asked: asks, part, now: () => now, lookup, reserveGranted: async () => quotaReserve, creditMarked });
 	const logins = at.moved ?? (base === null ? own : await nextOf(false));
 	const missing = new Set();
 	const left = new Map();

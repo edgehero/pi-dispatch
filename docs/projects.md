@@ -88,6 +88,8 @@ and the worker logs `projects_reload_invalid`.
 - `logins`: optional, `{ "openai": "chatgpt-two" }`, the login this project's jobs run on for a provider, by its id
   ([which work uses which login](subscription-auth.md#which-work-uses-which-login)). The file then needs `"version": 5`. Only a person
   changes it, an edit of the project's name keeps it, and a change of its members changes who pays, so a tool may not make it.
+- `onlyLogins`: optional, `{ "openai": true }` for only the login that `logins` names, or `{ "openai": "<group>" }` for a group of `loginGroups` in triggers.json
+  ([only this login](subscription-auth.md#only-this-login)). Every job of the project is held to it. An automation can use fewer and no other. The file then needs `"version": 9`. Only a person changes it.
 
 The file is refused when two projects share an id, when one scope is in two projects (both ids are named), when
 `members` is empty, and when `version` is newer than this build reads.

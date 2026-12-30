@@ -23,6 +23,7 @@ import { configError } from "./config.mjs";
 import { councilOn, councilSettingsDigest, councilVersionFor, parseCouncilSettings } from "./council-settings.mjs";
 import { isEgressNearMiss, parseEgressBlock } from "./egress-names.mjs";
 import { isLoginsNearMiss, parseLogins } from "./login-choice.mjs";
+import { isMisplacedLimit, isOnlyLoginsNearMiss, parseOnlyLogins } from "./login-limits.mjs";
 import { fingerprint } from "./fingerprint.mjs";
 import { hash16 } from "./fleet-lease.mjs";
 import { parseProjectGoal } from "./project-goal.mjs";
@@ -35,7 +36,7 @@ import { parseTaskKinds } from "./task-kinds.mjs";
 import { hiddenCharacter, outOfSight, SHAPING, withoutHidden } from "./unseen.mjs";
 
 /** The highest schema version this build reads. A file declaring a higher one is refused loudly. */
-export const PROJECTS_VERSION = 8;
+export const PROJECTS_VERSION = 9;
 
 /**
  * Each project field whose ABSENCE an older build would misread, with the version that introduced it (issue #761,
@@ -56,8 +57,10 @@ export const PROJECTS_VERSION = 8;
  * `progress` (issue #1668), at 8: an older admin would drop the parts on its next write, of any project, and their weeks would stop with no word.
  * `logins` (issue #1605), at 5: an older admin would drop which login pays for a project's work on its next write, and an older worker
  * would run that work on its host's default login, on another person's plan, on a record that reads as clean.
+ * `onlyLogins` (issue #1778), at 9: an older admin would drop which logins a project's work is held to, and an older worker would move
+ * that work to another person's plan when its own is full.
  */
-export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6, taskKinds: 7, progress: 8, logins: 5 });
+export const PROJECTS_FIELD_VERSIONS = Object.freeze({ roadmap: 2, followUps: 3, council: 4, goal: 5, egress: 5, optOut: 6, taskKinds: 7, progress: 8, logins: 5, onlyLogins: 9 });
 
 /**
  * What a project may turn off that is on for every other one, each a word of `optOut` (issue #1315): `merge-shadow`, an agent putting a
@@ -97,7 +100,7 @@ export const ROADMAP_DEFAULTS = Object.freeze({ mode: "off", goals: null, hour: 
 export const roadmapVersionFor = (roadmap) => Math.max(PROJECTS_FIELD_VERSIONS.roadmap, ...(Array.isArray(roadmap?.alone) ? roadmap.alone : []).map((word) => ROADMAP_ALONE_VERSIONS[word] ?? 1));
 
 /**
- * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, taskKinds?, progress?, logins? }`) needs: the LOWEST that expresses
+ * The version a file of `rows` (the projects as written, `{ id, name?, members, roadmap?, followUps?, council?, goal?, egress?, optOut?, taskKinds?, progress?, logins?, onlyLogins? }`) needs: the LOWEST that expresses
  * them, 1 while no field needs more, and never above `PROJECTS_VERSION` (a table above this build's version is its own
  * bug, held by the table test). `version` is required in this file, so the writer always writes the number this
  * returns; it is a function rather than the constant so the file keeps the lowest version when the constant rises.
@@ -128,6 +131,8 @@ export { storedTaskKinds } from "./task-kinds.mjs";
 export { storedProgress };
 // Issue #1605: and of the logins it chose.
 export { storedLogins } from "./login-choice.mjs";
+// Issue #1778: and of the ones it is held to.
+export { storedOnlyLogins } from "./login-limits.mjs";
 
 // The id rule lives in an import-free module, so the run record can check an id without this module's graph.
 export { PROJECT_ID_RE, RESERVED_PROJECT_IDS, isProjectId };
@@ -225,6 +230,7 @@ function parseProjectsText(text, path, write) {
 	if (version > PROJECTS_VERSION) {
 		throw configError(`projects file written by a newer pi-dispatch (version ${version}; this build understands ${PROJECTS_VERSION}): ${path}`);
 	}
+	for (const key of Object.keys(parsed)) if (isMisplacedLimit(key)) throw configError(`projects file: top-level ${JSON.stringify(key)} has no place there: onlyLogins goes inside a project, and loginGroups at the top of the triggers file. A limit this file's readers drop lets another login pay: ${path}`);
 	if (!Array.isArray(parsed.projects)) throw configError(`projects file must have a "projects" array: ${path}`);
 	const projects = parsed.projects.map((entry, index) => normalizeProject(entry, index, path, write));
 	// Issue #1309 part 3: an opt-out in a file that does not say it needs version 3 would be dropped by an older admin, which
@@ -253,6 +259,9 @@ function parseProjectsText(text, path, write) {
 	// Issue #1605: and for the logins a project chose: a build that does not know the field has another person's plan pay.
 	const chose = projects.findIndex((project) => project.logins !== undefined);
 	if (chose !== -1 && version < PROJECTS_FIELD_VERSIONS.logins) throw configError(`project at index ${chose} ("${projects[chose].id}"): logins needs "version": ${PROJECTS_FIELD_VERSIONS.logins} in this file, so that an older release refuses the file rather than run its jobs on another login: ${path}`);
+	// Issue #1778: and for the ones it is held to.
+	const held = projects.findIndex((project) => project.onlyLogins !== undefined);
+	if (held !== -1 && version < PROJECTS_FIELD_VERSIONS.onlyLogins) throw configError(`project at index ${held} ("${projects[held].id}"): onlyLogins needs "version": ${PROJECTS_FIELD_VERSIONS.onlyLogins} in this file, so that an older release refuses the file rather than let another login pay: ${path}`);
 	const ids = new Map();
 	const owners = new Map();
 	projects.forEach((project, index) => {
@@ -306,13 +315,20 @@ function normalizeProject(entry, index, path, write) {
 	const taskKinds = parseTaskKinds(entry, `${at} ("${id}")`, path);
 	const progress = parseProgress(entry, `${at} ("${id}")`, path, { write, members });
 	const logins = parseProjectLogins(entry, `${at} ("${id}")`, path);
-	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }), ...(taskKinds.length > 0 && { taskKinds }), ...(progress !== null && { progress }), ...(logins !== null && { logins }) };
+	const onlyLogins = parseProjectOnlyLogins(entry, logins, `${at} ("${id}")`, path);
+	return { id, name, members, ...(roadmap !== null && { roadmap }), ...(followUps === false && { followUps }), ...(council !== null && { council }), ...(goal !== null && { goal }), ...(egress !== null && { egress }), ...(optOut.length > 0 && { optOut }), ...(taskKinds.length > 0 && { taskKinds }), ...(progress !== null && { progress }), ...(logins !== null && { logins }), ...(onlyLogins !== null && { onlyLogins }) };
 }
 
 /** The logins a project's work runs on (issue #1605, login-choice.mjs), or null where it chooses none and each host's default pays. */
 function parseProjectLogins(entry, at, path) {
 	for (const key of Object.keys(entry)) if (isLoginsNearMiss(key)) throw configError(`${at}: ${key} is not a field: did you mean "logins", with a provider and the id of its login in it? A choice this file's readers drop has another login pay, so a near miss is refused: ${path}`);
 	return entry.logins === undefined ? null : parseLogins(entry.logins, `${at} logins`, path);
+}
+
+/** The logins a project's work is held to (issue #1778, login-limits.mjs), or null where the machine's list of next logins decides. */
+function parseProjectOnlyLogins(entry, logins, at, path) {
+	for (const key of Object.keys(entry)) if (isOnlyLoginsNearMiss(key)) throw configError(`${at}: ${key} is not a field: did you mean "onlyLogins", with a provider and true or the name of a group in it? A limit this file's readers drop lets another login pay, so a near miss is refused: ${path}`);
+	return entry.onlyLogins === undefined ? null : parseOnlyLogins(entry.onlyLogins, logins, `${at} onlyLogins`, path);
 }
 
 /**

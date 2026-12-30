@@ -43,12 +43,12 @@ function fakeQueue(request = null) {
 const FORGE = { repo: "acme/web", target: { type: "issue", number: 7 }, flow: "fix", trigger: { deliveryId: "d-761", sender: { id: 1 } } };
 const LOCAL = { folder: "/srv/site", flow: "tidy", task: "t", now: new Date("2026-11-02T09:00:00Z") };
 
-test("the shipped table names what an older worker would misread, and this build reads version 34", () => {
+test("the shipped table names what an older worker would misread, and this build reads version 35", () => {
 	// Issue #796: an older worker would run a plain paid job in a canary's place. Issue #800: it would run the job with what its trigger takes away.
 	// Issue #888: it would run the job under its own fixed 30 minutes, past a ceiling the trigger set or short of a long run it allowed.
 	// Issue #1328: it would run the job without the tool its trigger offers, on a clean record.
 	// Issue #1268: it would run what a learning automation started with no check of its switch, and count it as a person's.
-	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { dispatcherStart: 29, fixDraft: 28, proposeViews: 28, packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, requires: 28, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, byCouncil: 28, councilWord: 28, byChange: 28, mainCheck: 29, loginsAsked: 28 });
+	assert.deepEqual(JOB_DATA_FIELD_VERSIONS, { dispatcherStart: 29, fixDraft: 28, proposeViews: 28, packageCanary: 2, excludeExtensions: 3, excludeExtensionTools: 3, idleTimeoutMinutes: 4, stallTimeoutMinutes: 4, maxMinutes: 4, mayMerge: 5, mayMergePolicy: 5, localEvent: 6, worker: 6, modelSelection: 7, modelSelectionGeneration: 7, privateEndpoints: 8, secretFiles: 9, duplicateOf: 10, windowEndsAt: 10, auxiliaryModels: 11, maxSubscriptionUsd: 12, deferredStart: 14, deferredStartWake: 14, questionAnswer: 15, questionContinuation: 15, requires: 28, cron: 16, mergeReview: 17, startedBy: 18, roadmapDrive: 18, locks: 19, thinkingLevel: 20, followUp: 21, council: 22, newTask: 23, taskDraft: 24, folderTask: 25, todoReport: 26, byCouncil: 28, councilWord: 28, byChange: 28, mainCheck: 29, loginsAsked: 28, onlyLoginsAsked: 35 });
 	// Issue #1605: an older worker would run the job on its host's default login, on a plan its automation did not name.
 	// Issue #932: it would read a notice that a request was dropped as a forge job and run its flow, the very request refused.
 	// Issue #918: it would start a paid job that cannot reach the device its trigger names.
@@ -83,7 +83,8 @@ test("the shipped table names what an older worker would misread, and this build
 	// Issue #1674: a look at the goals needs 31, by a value rule: an older worker would take it for a draft of a task and end it as one that is not there.
 	// Issue #1743: one that writes a To do's steps anew needs 33, by the same rule and for the same reason.
 	// Issue #1745: a report that sends pi another way needs 34: an older worker would refuse it as no report and drop what a person said.
-	assert.equal(JOB_DATA_VERSION, 34);
+	// Issue #1778: a job held to some logins needs 35: an older worker would move it to another login when its own is full.
+	assert.equal(JOB_DATA_VERSION, 35);
 	assert.equal(JOB_DATA_VERSION_FIELD, "dataVersion");
 });
 

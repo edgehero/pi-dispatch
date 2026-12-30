@@ -52,6 +52,7 @@ import { SCHEDULER_JOB_ID_OVERHEAD, SLOT_DIGITS_MAX } from "./bullmq-internals.m
 import { EGRESS_ENV_VARS, WORKER_ONLY_SECRET_VARS, configError } from "./config.mjs";
 import { isEgressNearMiss, parseEgressBlock } from "./egress-names.mjs";
 import { isLoginsNearMiss, parseLogins } from "./login-choice.mjs";
+import { isLoginGroupsNearMiss, isMisplacedLimit, isOnlyLoginsNearMiss, parseOnlyLogins, validateLoginGroups } from "./login-limits.mjs";
 import { imageRefProblem } from "./image-ref.mjs";
 import { LEFT_OUT_NAMES_MAX, LOADED_JOB_TOOLS, LOADED_OVERLAY_NAME_RE, LOADED_TOOL_NAME_RE } from "./loaded-record.mjs";
 // SKILL_NAME_RE is the single-sourced skill charset (flow-gate exports it for exactly this reason:
@@ -445,7 +446,7 @@ function isNonEmptyString(value) {
  */
 // Version 23 leaves room for deployments already using a different version 22.
 // An earlier reader must never silently discard the selector and enqueue an unlocked job.
-export const TRIGGERS_FILE_VERSION = 27;
+export const TRIGGERS_FILE_VERSION = 28;
 
 /**
  * Each `run` key whose ABSENCE an older build would misread, with the version that introduced it. The raw `run` keys
@@ -502,6 +503,9 @@ export const TRIGGERS_FILE_VERSION = 27;
  * `logins` (issue #1605), at 24: an older loader drops which login pays, and every job of the automation runs on its host's
  * default, on another person's plan, on a run that records as clean.
  *
+ * `onlyLogins` (issue #1778), at 28: an older loader drops which logins the work is held to, and a full plan moves its jobs on to another
+ * person's, on a run that records as clean. `loginGroups` beside it needs none of its own: only a job held to a group reads it.
+ *
  * NOT here: `followUp` (issue #1309 part 3). Every older loader drops it and has no follow-ups to send, so the absence it
  * reads is the truth for it, and every writer carries an entry's raw `run` keys whole. What an older worker must not touch
  * is the JOB a follow-up queues, and that one is stamped (`JOB_DATA_FIELD_VERSIONS`). Nor `council` (issue #1242): an older
@@ -513,7 +517,7 @@ export const TRIGGERS_FILE_VERSION = 27;
  * `onlyWhenOff` (issue #1626), at 26: an older worker drops it and runs the schedule every day, paid, while the file reads as
  * leaving out the days nothing is wrong. Stamped, it holds the job for an upgrade.
  */
-export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ onlyWhenOff: 26, proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, egress: 24, requires: 24, memory: 24, cpus: 24, healthRepair: 24, knowledge: 24, proposeNotes: 24, logins: 24 });
+export const TRIGGER_RUN_FIELD_VERSIONS = Object.freeze({ onlyLogins: 28, onlyWhenOff: 26, proposeViews: 24, excludeExtensions: 2, excludeExtensionTools: 2, idleTimeoutMinutes: 3, stallTimeoutMinutes: 3, maxMinutes: 3, mayMerge: 4, worker: 5, modelSelection: 6, privateEndpoints: 7, secretFiles: 8, auxiliaryModels: 9, maxSubscriptionUsd: 11, locks: 19, thinkingLevel: 20, repositoryLock: 23, egress: 24, requires: 24, memory: 24, cpus: 24, healthRepair: 24, knowledge: 24, proposeNotes: 24, logins: 24 });
 
 /**
  * Each top-level block (beside `triggers`) whose absence an older build would misread, as above.
@@ -783,6 +787,13 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 	let modelPools;
 	try { modelPools = validateModelPools(parsed.modelPools); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
 	for (const key of Object.keys(parsed)) if (isModelPoolsNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "modelPools"? A block the loader ignores leaves every automation that names one of its pools without a model, so a near miss is refused rather than dropped: ${path}`);
+	// Issue #1778: a group alone needs no version. An older build drops the block, and only a `run.onlyLogins` that names one needs it.
+	let loginGroups;
+	try { loginGroups = validateLoginGroups(parsed.loginGroups); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
+	const misplaced = (at, value, but) => { for (const key of value !== null && typeof value === "object" ? Object.keys(value) : []) if (key !== but && isMisplacedLimit(key)) throw configError(`triggers file: ${at}${JSON.stringify(key)} has no place there: onlyLogins goes inside an automation's run, and loginGroups at the top of this file. A limit the loader drops lets another login pay: ${path}`); };
+	for (const key of Object.keys(parsed)) if (isLoginGroupsNearMiss(key)) throw configError(`triggers file: top-level ${JSON.stringify(key)} is not a key -- did you mean "loginGroups"? A block the loader ignores leaves all work that is held to one of its groups refused: ${path}`);
+	misplaced("top-level ", parsed, "loginGroups");
+	for (const [index, entry] of (Array.isArray(parsed.triggers) ? parsed.triggers : []).entries()) misplaced(`trigger at index ${index}: `, entry, null);
 	let mergeFloor;
 	try { mergeFloor = validateMergeFloor(parsed.mergeFloor); } catch (error) { throw configError(`triggers file: ${error.message}: ${path}`); }
 	for (const key of Object.keys(parsed)) if (key !== "modelRoles" && isModelRolesField(key)) throw configError("triggers file: use modelRoles");
@@ -831,7 +842,7 @@ export function parseTriggersDocument(text, path, { supported = TRIGGERS_FILE_VE
 		const shortRun = valueUnderDeclared(entry.run, runValueTable, parsed.version);
 		if (shortRun) throw configError(`${triggerAt(index)}: run.${shortRun.field} holds a value that needs triggers file version ${shortRun.needs}, and the file declares ${declared}: ${path}`);
 	});
-	return { triggers, secretBundles, modelRoles, modelPools, ...(mergeFloor !== undefined ? { mergeFloor } : {}), ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
+	return { triggers, secretBundles, modelRoles, modelPools, loginGroups, ...(mergeFloor !== undefined ? { mergeFloor } : {}), ...(parsed.answerRules !== undefined ? { answerRules } : {}), ...(parsed.standingAnswers !== undefined ? { standingAnswers } : {}), ...(parsed.zeroTouch !== undefined ? { zeroTouch } : {}), ...(parsed.watchSources !== undefined ? { watchSources } : {}), ...(residents !== undefined ? { residents } : {}), ...(dispatchers !== undefined ? { dispatchers } : {}) };
 }
 
 /**
@@ -1253,11 +1264,12 @@ function repositoryRun(on, run, id, path, { mergeGrant, review, word = "cron", w
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const egress = validateEgress(on, run, at, path);
 	const logins = validateLogins(on, run, at, path);
+	const onlyLogins = validateOnlyLogins(on, run, at, path);
 	const locks = validateLocks(on, run, at, path);
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
 	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
-	return { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(steer !== undefined && { steer }) };
+	return { kind: run.kind, repository: raw, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, packages, image, ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(onlyLogins !== undefined && { onlyLogins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(steer !== undefined && { steer }) };
 }
 
 /** The `run` keys an after_merge trigger that reads the repository's own checks holds: it starts no run, so nothing of a run is set. */
@@ -1387,6 +1399,7 @@ function normalizeCron(on, run, index, path, state) {
 	const privateEndpoints = validatePrivateEndpoints(on, run, `cron trigger "${id}"`, path);
 	const egress = validateEgress(on, run, `cron trigger "${id}"`, path);
 	const logins = validateLogins(on, run, `cron trigger "${id}"`, path);
+	const onlyLogins = validateOnlyLogins(on, run, `cron trigger "${id}"`, path);
 	const locks = validateLocks(on, run, `cron trigger "${id}"`, path);
 	const thinkingLevel = validateThinkingLevel(on, run, `cron trigger "${id}"`, path);
 	const requires = validateRequires(on, run, `cron trigger "${id}"`, path);
@@ -1407,7 +1420,7 @@ function normalizeCron(on, run, index, path, state) {
 	// freeze today's default into every stored repeatable.
 	return {
 		on: { type: "cron", id, pattern },
-		run: { kind: "local", folder: run.folder, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, github: run.github, packages, image, resume, ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, `cron trigger "${id}"`, path), ...validateAgent(on, run, `cron trigger "${id}"`, path), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(portfolio !== undefined && { portfolio }), ...(roadmap !== undefined && { roadmap }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }) },
+		run: { kind: "local", folder: run.folder, ...(worker !== undefined && { worker }), flow: run.flow, task: run.task, provider: ref.provider, model: ref.model, maxTurns: ref.maxTurns, github: run.github, packages, image, resume, ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(onlyLogins !== undefined && { onlyLogins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, `cron trigger "${id}"`, path), ...validateAgent(on, run, `cron trigger "${id}"`, path), ...(requires !== undefined && { requires }), ...(ref.models !== undefined && { models: ref.models }), ...(ref.fallbackModels !== undefined && { fallbackModels: ref.fallbackModels }), ...(ref.modelSelection !== undefined && { modelSelection: ref.modelSelection }), ...(ref.auxiliaryModels !== undefined && { auxiliaryModels: ref.auxiliaryModels }), ...(ref.maxCostUsd !== undefined && { maxCostUsd: ref.maxCostUsd }), ...(ref.maxSubscriptionUsd !== undefined && { maxSubscriptionUsd: ref.maxSubscriptionUsd }), ...(ref.idleTimeoutMinutes !== undefined && { idleTimeoutMinutes: ref.idleTimeoutMinutes }), ...(ref.stallTimeoutMinutes !== undefined && { stallTimeoutMinutes: ref.stallTimeoutMinutes }), ...(ref.maxMinutes !== undefined && { maxMinutes: ref.maxMinutes }), ...(portfolio !== undefined && { portfolio }), ...(roadmap !== undefined && { roadmap }), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }) },
 	};
 }
 
@@ -3446,6 +3459,19 @@ function validateLogins(on, run, at, path) {
 	return run?.logins === undefined ? undefined : parseLogins(run.logins, `${at}: run.logins`, path);
 }
 
+/**
+ * `run.onlyLogins` (issue #1778, login-limits.mjs): the logins this automation's jobs are held to, or undefined for no limit but its
+ * project's. A near miss is refused: dropped, a job would move to a login the file reads as though it could not.
+ */
+function validateOnlyLogins(on, run, at, path) {
+	for (const [label, source] of [["run", run], ["on", on]]) {
+		for (const key of Object.keys(source ?? {})) {
+			if (isOnlyLoginsNearMiss(key) || key === "loginGroups" || (label === "on" && key === "onlyLogins")) throw configError(`${at}: ${label}.${key} is not a field -- did you mean run.onlyLogins, with a provider and true or the name of a group in it? A limit the loader drops lets another login pay, so a near miss is refused rather than dropped: ${path}`);
+		}
+	}
+	return run?.onlyLogins === undefined ? undefined : parseOnlyLogins(run.onlyLogins, run.logins, `${at}: run.onlyLogins`, path);
+}
+
 // Only operator-chosen names may become fleet keys. Use the same repository grammar for
 // configuration and delivery, and the same case folding on the receiver and every worker.
 function githubLockKey(repo) {
@@ -3953,6 +3979,7 @@ function normalizeLabel(on, run, index, path) {
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const egress = validateEgress(on, run, at, path);
 	const logins = validateLogins(on, run, at, path);
+	const onlyLogins = validateOnlyLogins(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
 	const requires = validateRequires(on, run, at, path);
@@ -3964,7 +3991,7 @@ function normalizeLabel(on, run, index, path) {
 	const healthRepair = validateHealthRepair(run, command, at, path);
 	return {
 		on: { type: "label", any: predicate.any, all: predicate.all, none: predicate.none },
-		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(followUp !== undefined && { followUp }), ...(roadmapDrive !== undefined && { roadmapDrive }), ...(healthRepair !== undefined && { healthRepair }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), ...(followUp !== undefined && { followUp }), ...(roadmapDrive !== undefined && { roadmapDrive }), ...(healthRepair !== undefined && { healthRepair }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(onlyLogins !== undefined && { onlyLogins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 
@@ -4015,13 +4042,14 @@ function normalizeComment(on, run, index, path, state) {
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const egress = validateEgress(on, run, at, path);
 	const logins = validateLogins(on, run, at, path);
+	const onlyLogins = validateOnlyLogins(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
 	const requires = validateRequires(on, run, at, path);
 	const ref = validateRunModel(on, run, at, path);
 	return {
 		on: { type: "comment", phrase: on.phrase },
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
+		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(repository !== undefined && { repository }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(onlyLogins !== undefined && { onlyLogins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 
@@ -4099,6 +4127,7 @@ function normalizeIssue(on, run, index, path) {
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const egress = validateEgress(on, run, at, path);
 	const logins = validateLogins(on, run, at, path);
+	const onlyLogins = validateOnlyLogins(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
 	const requires = validateRequires(on, run, at, path);
@@ -4114,7 +4143,7 @@ function normalizeIssue(on, run, index, path) {
 			...(number !== undefined && { number }),
 			...(once !== undefined && { once }),
 		},
-		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
+		run: { kind: run.kind, flow: run.flow, ...(mergeGrant !== undefined && { mergeGrant }), ...(review !== undefined && { review }), packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(onlyLogins !== undefined && { onlyLogins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 
@@ -4203,6 +4232,7 @@ function normalizePullRequest(on, run, index, path) {
 	const privateEndpoints = validatePrivateEndpoints(on, run, at, path);
 	const egress = validateEgress(on, run, at, path);
 	const logins = validateLogins(on, run, at, path);
+	const onlyLogins = validateOnlyLogins(on, run, at, path);
 	const locks = validateLocks(on, run, at, path, { replicas });
 	const thinkingLevel = validateThinkingLevel(on, run, at, path);
 	const requires = validateRequires(on, run, at, path);
@@ -4221,7 +4251,7 @@ function normalizePullRequest(on, run, index, path) {
 			...(number !== undefined && { number }),
 			...(once !== undefined && { once }),
 		},
-		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
+		run: { kind: run.kind, flow: run.flow, packages, image, resume, replicas, ...(awaitInput !== undefined && { awaitInput }), ...validateApprovalConfig(run), ...(progress !== undefined && { progress }), ...(proposeViews !== undefined && { proposeViews }), ...(statusComment !== undefined && { statusComment }), ...(recover !== undefined && { recover }), ...(steer !== undefined && { steer }), ...(command !== undefined && { command }), ...(skillsDir !== undefined && { skillsDir }), ...(instructions !== undefined && { instructions }), ...(run.mayMerge === true && { mayMerge: true }), ...(secrets !== undefined && { secrets }), ...(secretFiles !== undefined && { secretFiles }), ...(secretsProfile !== undefined && { secretsProfile }), ...(secretBundle !== undefined && { secretBundle }), ...(waitFor !== undefined && { waitFor }), ...(backend !== undefined && { backend }), ...(excludeTools !== undefined && { excludeTools }), ...(excludeExtensions !== undefined && { excludeExtensions }), ...(excludeExtensionTools !== undefined && { excludeExtensionTools }), ...(mcp !== undefined && { mcp }), ...(privateEndpoints !== undefined && { privateEndpoints }), ...(egress !== undefined && { egress }), ...(logins !== undefined && { logins }), ...(onlyLogins !== undefined && { onlyLogins }), ...(locks !== undefined && { locks }), ...(thinkingLevel !== undefined && { thinkingLevel }), ...validateKnowledgeFlags(run, at, path), ...validateAgent(on, run, at, path), ...(requires !== undefined && { requires }), ...ref },
 	};
 }
 

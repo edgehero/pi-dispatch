@@ -5,19 +5,26 @@ import { lineOf } from "./helpers/edit-lines.mjs";
 import { AUTOMATION_DRAW, drawAutomation } from "./helpers/automation-page-goldens.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { agentReadProjection } from "../src/agent-read.mjs";
+import { loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { subscriptionAuthView } from "../src/subscription-auth-view.mjs";
 import { loginsView, machineChangesLogins, planProviderName } from "../src/logins-view.mjs";
 import { creditMarkRefusal } from "../src/login-plans.mjs";
 import { creditLine, creditShut, leftText, spentText } from "../src/console/panels/plan-credit-parts.mjs";
-import { readSubscriptionStatusOf } from "../src/read-model.mjs";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { readSubscriptionStatusOf, readTriggers } from "../src/read-model.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { keptLoginLines } from "../src/console/login-leaving.mjs";
 import { parseDocument } from "./helpers/script-dom.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./helpers/logins-fixture.mjs";
 import { SIGNED_OUT, weeklyAlone, drawLogins } from "./helpers/logins-goldens.mjs";
 import { PROJECT_SETTINGS_DRAW, projectSettingsPage } from "./helpers/project-settings-goldens.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
+const loginPlanAdvice = (plan) => loginReasonWords("login-in-use", { host: "mini1", connection: "gpt-b", plan });
 const text = (value) => String(value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#39;", "'").replace(/ ([.,;])/g, "$1");
 const part = (html, id) => new RegExp(`<section id="${id}" data-panel>([^]*?)</section>`).exec(html)?.[1] ?? null;
 const card = (html, title) => part(html, "p-wlgc-all").split('<article class="lgn"').slice(1).find((one) => one.includes(title)) ?? null;
@@ -515,4 +522,156 @@ test("a full limit of one family stops its models alone on every line of the pag
   assert.match(other.all, /A limit nobody here knows is full, so everything on it waits\./);
   const both = await page((s, tools) => { only(fable)(s, tools); Object.assign(tools.row("claude-own").quota.windows.find((w) => w.id === "seven-day"), { usedPercent: 100, state: "exhausted" }); });
   assert.doesNotMatch(both.all, /other Claude models go on|nobody here knows/); assert.match(both.all, /Full until/);
+});
+
+test("work that is held to some logins: each choice says who may pay, and a group nobody has reads as refused jobs (#1778)", async () => {
+  const held = (f) => {
+    f.triggers.loginGroups = { batch: { provider: "anthropic", logins: ["claude-own", "claude-team"] }, other: { provider: "openai", logins: ["chatgpt-main"] } };
+    delete f.triggers.triggers[1].logins; f.triggers.triggers[1].onlyLogins = { anthropic: "batch" };
+    f.triggers.triggers.push({ index: 7, name: "Gone", onlyLogins: { anthropic: "gone" } }, { index: 8, name: "Of another provider", onlyLogins: { anthropic: "other" } });
+    f.projects.projects[0].onlyLogins = { anthropic: true };
+  };
+  const v = view({ work: held }), of = (at) => v.choices.find((c) => (at === "project" ? c.level === "project" : c.index === at));
+  assert.deepEqual([of("project"), of(1), of(7), of(8)].map((c) => [c.title, c.login, c.ids, c.unknown, c.missing]), [
+    ["only Claude, own", "claude-own", ["claude-own"], false, false], ["group batch", "claude-own", ["claude-own", "claude-team"], false, false],
+    ["group gone", null, [], true, true], ["group other", null, [], true, true],
+  ]);
+  assert.deepEqual(login(v, "claude-team").uses.map((u) => u.index), [1], "a login is used by what a group lets use it");
+  assert.equal(view({ work: held, operator: false }).choices.find((c) => c.level === "project").title, "only claude-own");
+  const page = await drawLogins({ logins: (s) => s, work: held }), who = text(part(page, "p-wlgc-who") ?? page);
+  assert.match(who, /A project held to some logins holds its automations to them/);
+});
+
+const HELD = { batch: { provider: "anthropic", logins: ["claude-own", "claude-team"] } };
+const picked = (html) => /<select[^>]*name="login"[^]*?<option value="([^"]*)" selected>([^<]*)/.exec(html)?.slice(1);
+test("an automation's Edit tab: only this login is a tick, a group stands with the logins, and no tick where there is no other login (#1778)", async () => {
+  const forms = (html) => Object.fromEntries([...html.matchAll(/<form class="act" data-action="login-choose"[^]*?<\/form>/g)].map(([form]) => [/name="provider" value="([^"]+)"/.exec(form)[1], form]));
+  const drawn = async (run, more = {}) => loginPart(await drawAutomation({ page: "trigger-edit", logins: true, file: { groups: HELD, run: { maxCostUsd: "2.00", ...run } }, ...more }));
+  const free = forms(await drawn({ logins: { anthropic: "claude-own" } })), only = forms(await drawn({ logins: { anthropic: "claude-own" }, onlyLogins: { anthropic: true } })), group = forms(await drawn({ onlyLogins: { anthropic: "batch" } }));
+  const tick = (form) => /<input[^>]*name="only"[^>]*>/.exec(form)?.[0] ?? null;
+  assert.deepEqual([tick(free.anthropic), tick(only.anthropic)].map((input) => / checked/.test(input)), [false, true]);
+  assert.deepEqual([tick(free.openai), tick(free["google-ai-ultra"])], [null, null], "one login of a provider leaves nothing to keep out");
+  assert.match(picked(group.anthropic)[1], /batch/);
+  assert.match(text(group.anthropic), /A group uses no login outside it already/);
+  const viewer = await drawn({ logins: { anthropic: "claude-own" }, onlyLogins: { anthropic: true } }, { role: "viewer" });
+  assert.doesNotMatch(viewer, /<form|<select|Claude, own/);
+  assert.match(text(viewer), /only claude-own/i);
+});
+
+test("a project that leaves an automation's login out says so on both pages (#1778)", async () => {
+  assert.match(plain(await project("login-group.operator")), /Nightly tests\s+chose a login that is left out here: its jobs are refused before they start/);
+  assert.match(text(loginPart(await edit("login-left-out.operator"))), /Its project web allows only Claude, work, and this is none of it: its jobs are refused/);
+});
+
+test("a choice its project leaves out is no ordinary one on Subscriptions, a group with no login anywhere warns, and groups nobody could read are not none (#1778)", async () => {
+  const work = (f) => {
+    f.triggers.loginGroups = { away: { provider: "anthropic", logins: ["claude-x", "claude-y"] } };
+    f.projects.projects = [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "claude-team" }, onlyLogins: { anthropic: true } }];
+    f.triggers.triggers = [
+      { index: 0, name: "Nightly", type: "cron", runKind: "github", forge: "github", repository: "acme/web", logins: { anthropic: "claude-own" } },
+      { index: 1, name: "Every repo", type: "label", runKind: "github", forge: "github", logins: { anthropic: "claude-own" } },
+      { index: 2, name: "Right", type: "cron", runKind: "github", forge: "github", repository: "acme/web", logins: { anthropic: "claude-team" } },
+    ];
+    f.residents.rows = [{ name: "desk", entry: { project: "web", logins: { anthropic: "claude-own" } } }];
+  };
+  const v = view({ work });
+  assert.deepEqual(v.choices.map((c) => [c.name ?? c.row?.name ?? c.id, c.leftOutBy]), [[null, []], ["Nightly", ["web"]], ["Every repo", ["web"]], ["Right", []], ["desk", ["web"]]].map(([name, by]) => [name ?? "web", by]));
+  const page = await drawLogins({ logins: (s) => s, work });
+  assert.match(text(page), /web leaves this out, so its jobs there are refused before they start/);
+  assert.match(text(page), /web leaves this out, so it does not start/, "an always-on automation has no jobs");
+  assert.match(text(part(page, "p-wlgc-who")), /Nightly set on the automation Claude, own web leaves it out/, "the card in front says it too");
+  const unread = text(await drawLogins({ logins: (s) => s, work: (f) => { f.triggers = { invalid: "broken" }; } }));
+  assert.match(unread, /The groups could not be read just now/);
+  assert.doesNotMatch(unread, /No group yet/);
+  const away = await drawAutomation({ page: "trigger-edit", logins: true, file: { groups: { away: { provider: "anthropic", logins: ["claude-x", "claude-y"] } }, run: { maxCostUsd: "2.00", onlyLogins: { anthropic: "away" } } } });
+  assert.match(text(loginPart(away)), /No machine has a login of the group away: its jobs wait, and are refused after ten minutes\. Choose another\./);
+  const settings = await PROJECT_SETTINGS_DRAW["project-settings-login-group-away.operator"]();
+  assert.match(plain(settingsPart(settings)), /No machine has a login of the group batch: its jobs wait, and are refused after ten minutes\. Choose another\./);
+  // An automation of every repository is in no one project: the one that leaves its choice out is named.
+  const every = await drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" } }, projects: [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "claude-team" }, onlyLogins: { anthropic: true } }] } });
+  assert.match(text(loginPart(every)), /web \(only claude-team\) holds its work to other logins: the jobs of this automation for it are refused before they start/);
+});
+
+test("a group's form lists every login of its provider, and says so where there are more than it can hold (#1778)", async () => {
+  const more = (count) => (s, { row }) => { for (let i = 0; i < count; i += 1) { const id = `claude-n${i}`; s.connections.push({ ...structuredClone(row("claude-own")), id, name: `Night ${i}`, active: false }); s.hosts.mini2.logins[id] = { provider: "anthropic", ownerHost: "mini2" }; } };
+  const drawn = async (count) => { const page = await drawLogins({ logins: more(count), work: (f) => { f.triggers.loginGroups = { batch: { provider: "anthropic", logins: ["claude-own"] } }; } }); return [new Set([...part(page, "p-wlgc-groups").matchAll(/value="(claude-n\d+)"/g)].map(([, id]) => id)).size, /Tick at most 16\./.test(page)]; };
+  assert.deepEqual([await drawn(3), await drawn(20)], [[3, false], [20, true]]);
+});
+
+test("an agent reads a group's name and the ids in it, and a login that a group lists says where to take it out (#1778)", async () => {
+  const groups = { batch: { provider: "openai", logins: ["gpt-a", "gpt-b"] } };
+  assert.deepEqual(agentReadProjection({ loginGroups: groups }).loginGroups, groups);
+  assert.equal(agentReadProjection({ loginGroups: { batch: { provider: "openai", logins: ["someone@example.com"] } } }).loginGroups, undefined, "no group that would not load");
+  const kept = loginPlanAdvice({ provider: "openai", uses: [{ kind: "group", name: "batch" }] });
+  assert.match(kept, /used by the group batch\. Take gpt-b out of the group batch first, under Groups of logins on Subscriptions\.$/);
+  assert.doesNotMatch(kept, /Give the work that names it/);
+});
+
+test("a project's limit is said at the provider it is of, and never of one that has none (#1778)", async () => {
+  const drawn = async (row, role = "operator") => {
+    const loginGroups = { some: { provider: "anthropic", logins: ["claude-team", "claude-own"] } };
+    return plain(settingsPart(await projectSettingsPage({ page: "project-money", role, logins: true, snapshotMore: { triggers: { triggers: [], loginGroups }, projects: { projects: [{ id: "billing", members: ["github:acme/billing"], ...row }] } } })));
+  };
+  const free = /An automation's own choice wins over this one\./, others = /Without a limit, an automation's own choice wins\./, held = /Its automations can use no [^.]*\./g;
+  for (const role of ["operator", "viewer"]) {
+    const none = await drawn({}, role), named = await drawn({ logins: { anthropic: "claude-team" } }, role);
+    for (const page of [none, named]) assert.deepEqual([free.test(page), others.test(page), page.match(held)], [true, false, null], role);
+    const one = await drawn({ logins: { anthropic: "claude-team" }, onlyLogins: { anthropic: true } }, role);
+    assert.deepEqual([free.test(one), others.test(one), one.match(held)], [false, true, ["Its automations can use no other Claude login."]], role);
+    const group = await drawn({ onlyLogins: { anthropic: "some" } }, role);
+    assert.deepEqual([others.test(group), group.match(held)], [true, ["Its automations can use no Claude login outside the group."]], role);
+    const gone = await drawn({ onlyLogins: { anthropic: "nobody" } }, role);
+    assert.deepEqual([others.test(gone), gone.match(held), /its jobs are refused/.test(gone)], [true, null, true], role);
+    const all = await drawn({ logins: { anthropic: "claude-team", openai: "chatgpt-main", "google-ai-ultra": "ultra-main" }, onlyLogins: { anthropic: true, openai: true, "google-ai-ultra": true } }, role);
+    assert.deepEqual([free.test(all), others.test(all), all.match(held).length], [false, false, 3], role);
+  }
+});
+
+test("the groups can be reached from the top of the page, also where no login is left (#1778)", async () => {
+  const links = async (o) => ((await drawLogins(o)).match(/href="#p-wlgc-groups"/g) ?? []).length;
+  const work = (f) => { f.triggers.loginGroups = { some: { provider: "anthropic", logins: ["claude-team"] } }; };
+  const noLogin = (s) => { s.connections = []; for (const host of Object.values(s.hosts)) { host.logins = {}; host.bound = {}; } };
+  assert.equal(await links({ logins: noLogin, work }), 1);
+  assert.equal(await links({ logins: (s) => s, work }), 1);
+});
+
+test("a group is not called gone where the file it stands in could not be read (#1778)", async () => {
+  const row = { id: "billing", members: ["github:acme/billing"], onlyLogins: { anthropic: "some" } };
+  const residents = [{ name: "desk", entry: { project: "billing", logins: { anthropic: "claude-own" } } }];
+  for (const triggers of [{ unreadable: "EACCES" }, { invalid: "broken" }]) {
+    const settings = plain(settingsPart(await projectSettingsPage({ page: "project-money", logins: true, snapshotMore: { triggers, projects: { projects: [row] } } })));
+    assert.match(settings, /The logins of group some could not be read just now\./);
+    assert.match(settings, /Its automations can use no Claude login outside the group\./, "the limit itself is known");
+    assert.doesNotMatch(settings, /There is no group|its jobs are refused|Choose another/);
+    const page = plain(await drawLogins({ logins: (s) => s, work: (f) => { f.triggers = triggers; f.projects.projects = [row]; f.residents.rows = residents; } }));
+    assert.match(page, /its logins could not be read/);
+    assert.match(page, /Which logins are in this group could not be read just now\./);
+    assert.doesNotMatch(page, /There is no group|there is no such group|leaves (?:it|this) out/);
+  }
+  // One wrong group leaves the file unread by the worker, and the others in it are no more gone than before.
+  const triggersPath = join(tempDir("login-groups-"), "triggers.json");
+  const read = (loginGroups) => { writeFileSync(triggersPath, JSON.stringify({ version: 28, triggers: [], loginGroups })); return readTriggers({ triggersPath }); };
+  const some = { provider: "anthropic", logins: ["claude-team"] };
+  const wrong = read({ some, oops: { provider: "anthropic", logins: [] } }), right = read({ some });
+  assert.deepEqual([wrong.loginGroupsUnread, wrong.loginGroups, right.loginGroupsUnread, right.loginGroups], [true, undefined, undefined, { some }]);
+  const page = plain(await drawLogins({ logins: (s) => s, work: (f) => { f.triggers = { ...f.triggers, loginGroups: undefined, loginGroupsUnread: true }; f.projects.projects = [row]; f.residents.rows = residents; } }));
+  assert.match(page, /The groups could not be read just now/);
+  assert.doesNotMatch(page, /There is no group|there is no such group|No group yet|leaves (?:it|this) out/);
+  // Nor is a login unused, or its credit not to be had, where who is in a group could not be read.
+  const { status } = loginsFixture(NOW), auth = subscriptionAuthView(status, { now: NOW }), files = (triggers) => ({ triggers, projects: { projects: [{ ...row, onlyLogins: { anthropic: "some" } }] }, residents: { rows: [] } });
+  const left = (triggers) => keptLoginLines(loginsView({ auth, status, files: files(triggers) }), "mini2", "remove").join(" ");
+  assert.match(left({ triggers: [], loginGroups: { some: { provider: "anthropic", logins: ["claude-own"] } } }), /claude-own \(Claude\) is used by [^.]*billing/);
+  assert.match(left({ triggers: [], loginGroupsUnread: true }), /claude-own \(Claude\) is used by nothing that could be read\..*the groups of logins could not be read\./);
+  const groups = { some, oops: { provider: "anthropic", logins: [] } }, web = { id: "web", members: ["/srv/site"], onlyLogins: { anthropic: "some" } };
+  for (const [index, run, projects, words] of [
+    [1, { onlyLogins: { anthropic: "some" } }, undefined, /The logins of group some could not be read just now\./],
+    [0, {}, [web], /Its project web is held to group some, whose logins could not be read just now\./],
+  ]) {
+    const edit = text(loginPart(await drawAutomation({ page: "trigger-edit", index, logins: true, file: { groups, run: { maxCostUsd: "2.00", ...run }, ...(projects === undefined ? {} : { projects }) } })));
+    assert.match(edit, words);
+    assert.doesNotMatch(edit, /No login it can run on has an included credit/);
+    assert.doesNotMatch(edit, /There is no group|names a group that is not there|jobs are refused|Choose another/);
+  }
+  const missing = plain(settingsPart(await projectSettingsPage({ page: "project-money", logins: true, snapshotMore: { triggers: { triggers: [] }, projects: { projects: [row] } } })));
+  assert.match(missing, /There is no group some for it: its jobs are refused\. Choose another\./, "and one that is not in the file still is");
 });

@@ -141,6 +141,18 @@ test("choosing a login says what takes its place: nothing, the list with each lo
   const resumes = { on: { type: "pull_request" }, run: { ...MINE.run, resume: true } }, KEEPS = "No other login takes its place, and no list does: a job on a pull request goes on with its conversation, so it stays on its login";
   assert.equal(lines(listOn, "claude-team", "anthropic", resumes), `${KEEPS}\nWork that may use an included credit goes on with claude-team's once the plan is full`);
   assert.equal(takesItsPlaceLines(null, { provider: "anthropic", login: "x", ...resumes }).join(), KEEPS, "whatever the machines say");
+  // Issue #1778: a group opens no login that the machine's own list has not, and the machine's list none that the group has not.
+  const within = (may, change = listOn) => takesItsPlaceLines(loginsFixture(NOW, change).status, { provider: "anthropic", login: "claude-team", may, ...MINE }).join("\n");
+  // A third login that mini1 has and its list has not, and then one that is on the list and not in the group.
+  const spare = (s, tools) => { listOn(s, tools); s.connections.push({ ...structuredClone(tools.row("claude-own")), id: "claude-spare", ownerHost: "mini1" }); s.hosts.mini1.logins["claude-spare"] = { provider: "anthropic", ownerHost: "mini1" }; };
+  const onList = (s, tools) => { spare(s, tools); s.hosts.mini1.next = { anthropic: ["claude-spare", "claude-own", "claude-team"] }; };
+  assert.match(within(["claude-team", "claude-own", "claude-spare"], spare), /new jobs go on with claude-own$/m);
+  assert.match(within(["claude-team", "claude-own", "claude-spare"], onList), /new jobs go on with claude-own and claude-spare, in this order$/m);
+  assert.match(within(["claude-team", "claude-own"], onList), /new jobs go on with claude-own$/m);
+  assert.match(within(["claude-team", "claude-own", "claude-spare"]), /new jobs go on with claude-own$/m);
+  assert.match(within(["claude-team", "claude-own", "claude-spare"]), /^claude-spare can't take its place on mini1: the list of next logins there does not have it\. A group opens no login by itself$/m);
+  assert.doesNotMatch(within(["claude-team", "claude-own"], () => {}), /go on with claude-own/, "no list is on for it");
+  assert.match(within(["claude-team"]), /^Only claude-team pays for it/);
   assert.match(lines(listOn, "claude-team", "anthropic", { on: { type: "label" }, run: resumes.run }), /new jobs go on with claude-own/, "an issue's job is moved");
   const allowed = { on: MINE.on, run: { ...MINE.run, models: ["anthropic/claude-opus-4-1", "openai/gpt-5"] } };
   assert.equal(lines(() => {}, "claude-team", "anthropic", allowed), "No other login takes its place\nIt uses models of Claude and ChatGPT, and a credit pays for one provider alone. So its jobs spend none, and wait for the plan");

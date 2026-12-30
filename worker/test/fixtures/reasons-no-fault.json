@@ -153,6 +153,8 @@
 	"lock-invalid",
 	"lock-wait-expired",
 	"login-automation-changed",
+	"login-group-unknown",
+	"login-not-allowed",
 	"login-pin-missing",
 	"login-project-unknown",
 	"login-sign-in-expired",

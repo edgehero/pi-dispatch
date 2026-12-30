@@ -5,10 +5,10 @@ import { folderTaskOfJob } from "./local-item.mjs";
 import { makeRoleHolds, makeRoleLimited } from "./role-holds.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { modelsAsked, waitForFirst } from "./login-next.mjs";
-import { heldLogin, loginsAtPickup, payerOf, pinLogins, withLogins } from "./job-logins.mjs";
+import { heldLogin, loginsAtPickup, payerOf, pinLogins, withLogins, needsLogin } from "./job-logins.mjs";
 import { creditNeedsPerson, creditRefusalOf } from "./plan-credit.mjs";
 import { storedBilling } from "./billing-class.mjs";
-import { heldToPlan, nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
+import { heldToPlan, isNewWork, nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
 import { pickPaidLast } from "./what-pays.mjs";
 import { LOGIN_SIGNED_OUT_WAIT, LOGIN_SIGN_IN_MAX_MS, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
 import { hasNoTools, limitMayRepeatTools, noToolRan } from "./subscription-limit.mjs";
@@ -935,7 +935,11 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		const project = grouping ? sourceProject : isCouncil(job.data) ? (pickupProjects.some((row) => row.id === job.data.council?.project) ? job.data.council.project : null) : projectOf(judged, pickupProjects);
 		// Issue #1683: the job's data with the shared pool it names as that pool stands now (`resolveModelPool`), read anew at each ask and never
 		// kept with the job. A review runs in no folder: a project's version of its pool is the reviewed repository's.
-		const poolNow = () => resolveModelPool(job.data, namedPoolOf(job.data?.modelSelection) === null ? {} : readModelPools(), isMergeReview(job.data) ? projectOf(reviewedRepository(job.data), pickupProjects) : project);
+		// Which logins may pay for it is that project's to say as well (issue #1778).
+		const loginProject = isMergeReview(job.data) ? projectOf(reviewedRepository(job.data), pickupProjects) : project;
+		// The same of the projects as they are later. A grouping and a council name their project themselves, so only that it is still there can change.
+		const loginProjectIn = (rows) => isMergeReview(job.data) ? projectOf(reviewedRepository(job.data), rows) : grouping ? project : isCouncil(job.data) ? (rows.some((row) => row.id === project) ? project : null) : projectOf(judged, rows);
+		const poolNow = () => resolveModelPool(job.data, namedPoolOf(job.data?.modelSelection) === null ? {} : readModelPools(), loginProject);
 		// BullMQ marks this pickup active before entering here. The canary takes its exclusive
 		// lease before proving all active lists empty, so either side of that race sees the other.
 		if (await deps?.canaryBusy?.()) await deferTo(job, token, nowMs + SCOPE_BUSY_RECHECK_MS, "canary", { project });
@@ -1037,7 +1041,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// this host's job budget is 4 GiB" and point at the size, the share or another host.
 				// Issue #1605: and the login a person chose for it, where no other machine keeps that one, so none can take the job.
 				const askedNow = await Promise.resolve().then(poolNow).then((pooled) => pooled.data ?? job.data, () => job.data);
-				const connection = (await deps?.onlyLoginHere?.(job, effectiveJobOf(askedNow, await Promise.resolve().then(getSettings).catch(() => null) ?? {}, deps?.allowedModels ?? null), { project })) ?? null;
+				const connection = (await deps?.onlyLoginHere?.(job, effectiveJobOf(askedNow, await Promise.resolve().then(getSettings).catch(() => null) ?? {}, deps?.allowedModels ?? null), { project: loginProject })) ?? null;
 				await deferTo(job, token, nowMs + NEVER_FITS_RECHECK_MS, "size-never-fits", { project, memMiB: size.memMiB, cpuCenti: size.cpuCenti, ...(misfitOf(size, budgetNow, share) ?? {}), ...(connection === null ? {} : { connection }) });
 			}
 		}
@@ -1919,11 +1923,12 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		// asked for on a credit, until its image shows that no tool of it ran.
 		let payerWritten = false;
 		let ranWritten = false;
+		let freshWritten = false;
 		let creditAfterTools = false;
 		// An earlier attempt of this job that ran on a credit handed the run to a recovery: what this pickup returns.
 		let handedOn = null;
 		const pinWithout = async (more) => {
-			try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), ran: false, ...more }); }
+			try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), ran: false, fresh: false, ...more }); }
 			catch (cause) { deps?.log?.("login_payer_kept", { jobId: job.id, reason: typeof cause?.code === "string" ? cause.code : "error" }); }
 		};
 		/**
@@ -1987,7 +1992,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1605: which login the job uses for each provider (job-logins.mjs), from this worker's own files and never from
 				// the job's data. A provider the source says nothing of, or all of them where none is wired, takes the host's default
 				// as it is now. Resolved here once, so every step of this attempt has the one answer when a default moves meanwhile.
-				loginSource = (await deps?.loginSource?.(job, { project, priorRecord: recordReadable(priorAttemptRecord) ? priorAttemptRecord : null })) ?? null;
+				loginSource = (await deps?.loginSource?.(job, { project: loginProject, priorRecord: recordReadable(priorAttemptRecord) ? priorAttemptRecord : null })) ?? null;
 				if (loginSource?.pinned && !loginSource.moved) loginsRan = recordedLoginsOf(asked, loginSource);
 				if (loginSource?.newer) throw new NewerReleaseHold("the run's logins");
 				// Before anything is asked of the credit, which might make it wait first. A recovery goes on from a checkpoint.
@@ -2127,7 +2132,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: failoverSnapshot, builtinModel: deps?.builtinModel }),
 						subscriptionCheck,
 						checkCandidate: async (candidate) => {
-							const bad = await (deps?.checkFailoverCandidate ? deps.checkFailoverCandidate(candidate, { models, endpoints }) : checkFailoverCandidate(candidate, { models, endpoints, credential: deps?.checkProviderCredential, lookup: deps?.builtinModel }));
+							// Issue #1778: held to a login, on a machine that knows of none: its API key is no way out.
+							const bad = !deps?.subscriptionRuntime && needsLogin(candidate, candidate.provider) ? "provider-unconfigured" : await (deps?.checkFailoverCandidate ? deps.checkFailoverCandidate(candidate, { models, endpoints }) : checkFailoverCandidate(candidate, { models, endpoints, credential: deps?.checkProviderCredential, lookup: deps?.builtinModel }));
 							// Issue #1580: a model whose provider, or whose payer, is behind a fault is not drawn while another is free.
 							const held = bad || faultFacts === null ? null : await deps.faults.holds(job, deps.faults.facts(job, candidate), { look: true });
 							if (held) faultOfPool = held;
@@ -3058,8 +3064,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				} : {}),
 				// Issue #1605: whether the logins above are still the right ones now that the conversation this run resumes is known, which a
 				// pull request's is only after the mint. Else they are written down as they should be and the job is taken up again.
-				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers, extra: onExtraUsage }, session, { project }) } : {}),
-				...(Object.keys(loginSource?.chosen ?? {}).length > 0 ? { chosenLogins: loginSource.chosen } : {}),
+				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers, extra: onExtraUsage }, session, { project: loginProject }) } : {}),
+				...(Object.keys(loginSource?.chosen ?? {}).length > 0 ? { chosenLogins: loginSource.chosen, heldProviders: Object.keys(loginSource.allowed ?? {}) } : {}),
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
 				...(deps?.checkItemClosed ? { checkItemClosed: (j, facts) => deps.checkItemClosed(j, { ...facts, askedAt, attemptsMade: Number.isSafeInteger(job.attemptsMade) ? job.attemptsMade : 0, jobId: job.id }) } : {}),
@@ -3117,11 +3123,19 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const goesOn = ctx.waking !== null && ctx.waking !== undefined;
 					// Issue #1605: what every later attempt and every run that goes on with this one is held to, before anything is paid for.
 					if (loginSource !== null && deps?.writeLoginPin && !goesOn) {
+						// Issue #1778: whether its project and its automation still let it run there. A person who holds work to one login while this job was
+						// being prepared is obeyed: the next pickup asks again, and nothing was spent.
+						const started = wholeLogins(loginSource.logins, selectedEffective?.logins);
+						// The project it is in now as well as the one it had at its pickup: a repository may have been put in a held project meanwhile.
+						let allowed = true;
+						try { if (isNewWork(loginSource)) for (const one of new Set([loginProject, loginProjectIn(projects())])) allowed &&= (await deps.loginsStillAllowed?.(job, started, { project: one, source: loginSource })) !== false; }
+						catch (cause) { throw cause instanceof InfraRetry ? cause : new InfraRetry("the logins this work may use could not be read just before its start", { cause, reason: "container-never-started", budgetReserved: false }); }
+						if (!allowed) throw new InfraRetry("the logins this work may use changed just before its start", { reason: "container-never-started", budgetReserved: false });
 						// Issue #1606: and what pays there. Before the write, since one that failed may have been made all the same.
 						const payers = { ...loginSource.payers, ...selectedEffective?.payers };
 						payerWritten = JSON.stringify(payers) !== JSON.stringify(loginSource.payers ?? {});
 						ranWritten = Object.values(payers).includes("credit") && !hasNoTools(effectiveJob);
-						try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), payers, extra: onExtraUsage, ran: ranWritten }); }
+						try { await deps.writeLoginPin(job, { ...loginSource, logins: started, payers, extra: onExtraUsage, ran: ranWritten, fresh: false }); freshWritten = isNewWork(loginSource); }
 						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
 						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
 					}
@@ -3471,8 +3485,8 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			// (processor.mjs `isNeverStartedRetry`): nothing ran, so the provider was never asked.
 			if (retryable && error.reason === "container-never-started") await releaseUnstartedTrial();
 			// Issue #1606: nor is anything paid for yet, so what pays is decided again: the plan first. A write that fails leaves the payer
-			// this attempt had, which can only make the run wait for it.
-			if (retryable && error.reason === "container-never-started" && (payerWritten || ranWritten)) await pinWithout({ payers: loginSource.payers ?? {} });
+			// this attempt had, which can only make the run wait for it. Issue #1778: new work is still in line, for a limit set since.
+			if (retryable && error.reason === "container-never-started" && (payerWritten || ranWritten || freshWritten)) await pinWithout({ payers: loginSource.payers ?? {}, fresh: freshWritten });
 			// Issue #1606: the credit a full plan's job was to go on with was gone at its start. Nothing ran, or the provider refused what did at no cost, so it is the wait for that plan again.
 			const creditGone = error?.creditHold !== undefined;
 			if (creditGone) error = new SubscriptionWait({ wait: "subscription-quota", until: now() + 60_000, resetAt: error.creditHold.until, connection: error.creditHold.connection, credit: error.creditHold.why });

@@ -4,6 +4,7 @@
  * EVERY preview of its action, or asks the preview (`has`, `pick`, `plan`, `p`): a line that is sometimes false is worse
  * than none, since the whole text stands one press away.
  */
+import { choiceParts, choiceSaid } from "../login-words.mjs";
 import { plural } from "./confirm-view.mjs";
 
 const ask = (q, go, say, back = null, more = {}) => Object.freeze({ q, go, say, back, ...more });
@@ -271,7 +272,12 @@ export const PREVIEW_ASKS = Object.freeze({
   "triggers-copy": ask(({ body, host, p }) => `Replace the automations of ${host} with those of ${p.from ?? "the other machine"}`, "Replace the automations", ({ has }) => [["fleet", "They count there once it has read them", ""], ["layers", has(/has no triggers file yet/) ? "It is the first file there" : "It keeps its own file beside the new one", ""]], ["Undo puts its own file back", ""]),
   "triggers-put-back": ask(({ host }) => `Put the automations of ${host} back`, "Put back", [["fleet", "It uses the file it had before", ""], ["done", "Only where nobody changed it since", ""]], ["No Undo", "you can copy them again"]),
   "plan-credit-use": ask(({ t }) => t.replace(/ when the plan is full$/, ""), ({ plan }) => (plan.on ? "Use the credit" : null), ({ plan }) => (plan.on === null ? [["spend", "What everyone set for the credit counts for it", ""]] : plan.on ? [["spend", "Only once its plan is full", "and never past what is left of the credit"]] : [["spend", "Its jobs never use the credit", "on a full plan they take the next login, or your bill where you allowed it, or they wait"]]), null, { wide: true }),
-  "login-choose": ask(({ t }) => t.replace(/^Run (.*) on (\S+)$/, "Use $2 for the jobs of $1"), ({ plan }) => (plan.login === null ? null : `Use ${plan.login}`), ({ plan, has }) => [has(/^No machine that runs now says it has/m) ? ["attention", "No machine that runs now has that login", "its jobs wait, and may be refused after ten minutes"] : null, ["spend", plan.login === null ? "The default login's plan pays again" : "That login's plan pays for them", ""], ["running", "What runs now stays on the login it has", ""]]),
+  "login-group": ask(null, ({ plan }) => (plan.op === "new" ? "Make the group" : plan.op === "delete" ? "Delete the group" : "Change the group"), ({ plan, has }) => (plan.op === "delete" ? [["done", "Nothing uses it", "so no job changes"]] : [
+    has(/no login left then/m) ? ["attention", "Some work has no login left then", "its jobs are refused before they start"] : null,
+    ["spend", plan.uses.length === 0 ? "No plan pays more or less yet" : "Its plans pay for the work that uses it", plan.uses.length === 0 ? "nothing uses it" : ""],
+    ["running", "What runs now stays on the login it has", ""],
+  ])),
+  "login-choose": ask(({ t }) => t.replace(/^Run (.*) on ((?:only |the group )?\S+)$/, "Use $2 for the jobs of $1"), ({ plan }) => (plan.login === null ? null : `Use ${choiceSaid(plan.login)}`), ({ plan, has }) => [has(/^No machine that runs now says it has/m) ? ["attention", "No machine that runs now has that login", "its jobs wait, and may be refused after ten minutes"] : null, ["spend", plan.login === null ? "The default login's plan pays again" : choiceParts(plan.login).group !== null ? "The plans of that group pay for them" : "That login's plan pays for them", ""], choiceParts(plan.login).only ? ["shield", "No other login pays for them", "when its plan is full, they wait"] : choiceParts(plan.login).group !== null ? ["shield", "No login outside it pays for them", ""] : null, has(/chose a login that this leaves out/m) ? ["attention", "Some automations chose another login", "their jobs are refused until that is changed"] : null, ["running", "What runs now stays on the login it has", ""]]),
   "learned-later": ask("Not now for this pattern", "Not now", [["clock", "Nobody sees it for 30 days", ""], ["done", "Nothing else changes", ""]]),
 
   // ---- starters and residents

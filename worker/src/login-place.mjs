@@ -30,7 +30,7 @@ export const LOGIN_MISSING_MS = 10 * 60_000;
 export const LOGIN_MISSING_STEP_MS = 2 * 60_000;
 
 /**
- * The logins a job must have on its machine: of its model and its auxiliary models, or where a random pool has not drawn yet of its
+ * The logins a job must have on its machine: of its model, its auxiliary models and the one it decides with, or where a random pool has not drawn yet of its
  * candidates (`any`: one is enough, a candidate whose login is elsewhere leaves this draw). A fallback's is not asked: it is only
  * for a primary that failed, and the walk passes over one that is not here. Only what was chosen or is held to; never a default.
  */
@@ -39,7 +39,7 @@ export function loginNeedsOf(job, { logins, why, pinned }) {
 	const provider = (ref) => String(ref).slice(0, String(ref).indexOf("/"));
 	const drawn = typeof job.provider === "string" && job.provider !== "";
 	const pool = drawn ? [] : [...new Set((job.modelSelection?.candidates ?? []).map(provider))];
-	const must = [...new Set([...(drawn ? [job.provider] : []), ...(job.auxiliaryModels ?? []).map(provider)])].filter(held);
+	const must = [...new Set([...(drawn ? [job.provider] : []), ...(job.auxiliaryModels ?? []).map(provider), ...[job.watchDecisionModel, job.questionGroupModel, job.answerDecisionModel].flatMap((role) => (role?.provider ? [role.provider] : []))])].filter(held);
 	return {
 		must: must.map((one) => ({ provider: one, id: logins[one] })),
 		any: pool.length > 0 && pool.every(held) ? pool.map((one) => ({ provider: one, id: logins[one] })) : [],

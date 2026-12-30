@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { jobDataNewer, withJobDataVersion } from "../src/job-data-version.mjs";
+import { JOB_DATA_VERSION, jobDataNewer, withJobDataVersion } from "../src/job-data-version.mjs";
 import { REQUEST_TODO_STEPS_MAX, requestStepAsked, requestStepsWith } from "../src/request-contract.mjs";
 import { STEPS_DRAFT_FILES, STEPS_DRAFT_FILE_BYTES, STEPS_DRAFT_ITEM_BYTES, STEPS_DRAFT_KEEP_MS, STEPS_DRAFT_RUN_MS, STEPS_DRAFT_WAIT_MS, stepsDraftDigest, stepsDraftMember, stepsDraftStands, stepsWanted, storedStepsDraft } from "../src/steps-draft.mjs";
 import { filesNamed, pathNamed, readItemText } from "../src/steps-draft-read.mjs";
@@ -93,5 +93,5 @@ test("its job is a task draft about steps, at a version an older worker leaves t
 	const data = { kind: "task-draft", taskDraft: { id: RECORD.id, steps: true } };
 	assert.deepEqual([isTaskDraft(data), isStepsDraft(data), isPlanDraft(data), stepsDraftJobId(RECORD.id)], [true, true, false, `steps-draft-${RECORD.id}`]);
 	assert.equal(withJobDataVersion(data).dataVersion, 33);
-	assert.ok(jobDataNewer({ ...data, dataVersion: 35 }));
+	assert.ok(jobDataNewer({ ...data, dataVersion: JOB_DATA_VERSION + 1 }));
 });

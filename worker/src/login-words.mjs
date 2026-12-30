@@ -112,7 +112,7 @@ export function loginPlanLines(op, plan, { host }) {
 	}
 }
 
-const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, dispatcher: (name) => `learning automation ${name}`, job: (name) => `job ${name}`, run: (name) => `run ${name}, which waits for a person`, machine: (name) => `the connections file on ${name}` };
+const USE = { default: () => "the default", next: () => "the list of next logins", project: (name) => `project ${name}`, automation: (name) => name, resident: (name) => `resident ${name}`, dispatcher: (name) => `learning automation ${name}`, group: (name) => `the group ${name}`, job: (name) => `job ${name}`, run: (name) => `run ${name}, which waits for a person`, machine: (name) => `the connections file on ${name}` };
 const UNREAD = { projects: "the projects file", automations: "the triggers file", jobs: "the jobs in line", runs: "the runs that wait for a person", machines: "the other machines", settings: "the settings" };
 
 /** What uses a login, in one sentence, from a refused removal's plan. */
@@ -129,7 +129,9 @@ function giveUp({ uses = [], usesMore = 0, only = false, provider }, it, host) {
 		? `It is ${host}'s only login of that provider, and no command takes a default away: remove "${provider}" from "bindings" in the connections file there by hand. Work that chose no login then uses the provider's API key, which is billed by use.`
 		: "Make another login of that provider the default first.");
 	for (const { name } of uses.filter((use) => use.kind === "machine")) lines.push(`On ${name}, take ${it} off the list of next logins, then out of its file: on Connections there is a button for it, or pi-dispatch auth unlink ${it} on that machine. A worker of an earlier release has neither: upgrade it, or take the row out by hand. If it is the default there, make another login the default first, or remove it from "bindings" by hand. Without a default there, work that chose no login uses the provider's API key on that machine.`);
-	if (usesMore > 0 || uses.some((use) => !["default", "machine"].includes(use.kind))) lines.push("Give the work that names it another login, and let the jobs and runs on it end first.");
+	const groups = uses.filter((use) => use.kind === "group").map(({ name }) => name);
+	if (groups.length > 0) lines.push(`Take ${it} out of the ${groups.length === 1 ? "group" : "groups"} ${listed(groups)} first, under Groups of logins on Subscriptions.`);
+	if (usesMore > 0 || uses.some((use) => !["default", "machine", "group"].includes(use.kind))) lines.push("Give the work that names it another login, and let the jobs and runs on it end first.");
 	return lines.join(" ");
 }
 

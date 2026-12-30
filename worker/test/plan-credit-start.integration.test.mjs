@@ -14,7 +14,7 @@ import { loginPinKey } from "../src/login-pins.mjs";
 import { makeCreditSpend } from "../src/plan-credit-start.mjs";
 import { planCreditKey } from "../src/plan-credit-counter.mjs";
 import { M, SLOT, credited as creditedOn, ranFor } from "./helpers/credited-host.mjs";
-import { boom, delivery, entry } from "./helpers/login-host.mjs";
+import { boom, delivery, entry, heldTo, inProject } from "./helpers/login-host.mjs";
 import { CHATGPT, CLAUDE, HOUR, MODEL, NOW, refOf } from "./helpers/login-world.mjs";
 import { deploymentSecretValues, makeRedactor } from "../src/redact-secrets.mjs";
 import { makeModelRelayGate, relayPlan } from "../src/model-relay-job.mjs";
@@ -869,6 +869,33 @@ it("what is full here goes to a next login before paid extra usage, also where t
 	w.clock.at += 80 * HOUR;
 	await fill();
 	assert.deepEqual(await ran(LISTED), ["claude-fable-5-2", w.id]);
+});
+
+it("work that is held to some logins takes a full model's next step inside them alone, also where that is said while it is prepared (issues #1751 and #1778)", async () => {
+	/** Fable is full on the job's own login and something else holds its other model: only another login or paid extra usage can go on. */
+	const held = async (logins) => {
+		const made = await fableFull(), { w, b } = made;
+		await markModelCooldown(w.redis, TWO[1], { kind: "quota-exhausted", resetAt: w.clock.at + 6 * HOUR }, { now: () => w.clock.at, login: w.id });
+		made.hold = (ids) => { w.write([entry({ provider: "anthropic", maxCostUsd: 3 })], 28, { loginGroups: { some: { provider: "anthropic", logins: ids } } }); w.projects = [heldTo({ anthropic: "some" })]; };
+		if (logins !== undefined) made.hold(logins(w.id, b));
+		return made;
+	};
+	const free = await held();
+	assert.deepEqual([(await free.ran(LISTED))[1], await free.ran(LISTED)], ["login-choice", ["claude-fable-5-2", free.b]], "held to nothing, it goes to the next login");
+	const both = await held((own, next) => [own, next]);
+	assert.deepEqual([(await both.ran(LISTED))[1], await both.ran(LISTED)], ["login-choice", ["claude-fable-5-2", both.b]], "a group with both does too");
+	const one = await held((own) => [own]);
+	assert.deepEqual(await one.ran(LISTED), ["claude-fable-5-2", one.w.id], "a group of its own login pays with that login's extra usage");
+	assert.equal(await one.w.pinned().then((pin) => pin?.moved ?? null), null);
+	// The limit comes between the choice of the next login and the container: on the project it is in, or by putting its repository in such a project.
+	for (const [what, projects] of [["its project is held", [inProject(null)]], ["its repository is put in a held project", []]]) {
+		const late = await held();
+		late.w.projects = projects;
+		assert.equal((await late.ran(LISTED))[1], "login-choice", what);
+		const out = await late.w.start({ data: LISTED, container: ranFor(1), attempts: 1, deps: { checkFailoverCandidate: async () => null, mintToken: async () => (late.hold([late.w.id]), "token") } });
+		assert.deepEqual([out.handed.length, out.end?.reason, slotsHeld(late.w)], [0, "container-never-started", []], `${what}: no container, and nothing stays set aside`);
+		assert.deepEqual(await late.ran(LISTED), ["claude-fable-5-2", late.w.id], `${what}: the next look keeps to it`);
+	}
 });
 
 it("a role that names models of two providers holds to the order: no credit can pay for it, so its next model on the plan goes before paid extra usage (issue #1751)", async () => {

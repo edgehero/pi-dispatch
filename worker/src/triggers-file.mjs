@@ -51,7 +51,7 @@ import { judgeOnlyWhenOff } from "./only-when-off.mjs";
 import nodeFs from "node:fs";
 import { basename, dirname } from "node:path";
 import { OWN_START_TYPES, PAUSE_HOURS_MAX, declaredRunLocks, lockPauseRules, selectedLocks, asWritten, entriesAsWritten, isOff, isRequiresList, parseTriggers, parseTriggersDocument, triggerAt, triggersFileNewer, triggersFileVersionFor, triggersFileVersionProblem } from "./triggers.mjs";
-import { automationMark, cronJobId, isCronTriggerOf, isForgeTriggerOf, queuedByRows } from "./trigger-identity.mjs";
+import { automationMark, cronJobId, entryOfSubject, isCronTriggerOf, isForgeTriggerOf, queuedByRows } from "./trigger-identity.mjs";
 import { scheduledForMillis } from "./bullmq-internals.mjs";
 import { causeOf } from "./work-record.mjs";
 import { heldDocument } from "./held-document.mjs";
@@ -64,6 +64,7 @@ import { createHash } from "node:crypto";
 import { automationNameProblem } from "./automation-name.mjs";
 import { ELSEWHERE_LIMITS } from "./setup-contract.mjs";
 import { loginsAskedOf } from "./login-choice.mjs";
+import { onlyLoginsAskedOf } from "./login-limits.mjs";
 import { loginsRowDigest, loginsRowOf } from "./merge-policy.mjs";
 
 /**
@@ -1500,7 +1501,7 @@ function makeLiveEntriesRead({ triggersPath, fs = nodeFs, log = () => {}, event 
 			written.forEach(({ run }, i) => {
 				if (run?.repositoryLock) entries[i].run.repositoryLock = run.repositoryLock;
 			});
-			return good({ entries, answers: parsed.standingAnswers ?? [], written }, st);
+			return good({ entries, answers: parsed.standingAnswers ?? [], written, loginGroups: parsed.loginGroups }, st);
 		} catch (error) {
 			return fail(error?.newer === true ? "newer" : "invalid");
 		}
@@ -1714,7 +1715,7 @@ export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council"
  * Issue #1605: `(job) => answer`, the logins the job's automation chooses (`run.logins`, login-choice.mjs), read at pickup from this
  * host's LIVE triggers file by the identity every live read shares (`rawEntryOfJob`), from the last version that validated:
  *
- *   - `{ logins }`: the automation as it is now, undefined where it names none. Also `{}` for a job that is no automation's.
+ *   - `{ logins, onlyLogins }`: the automation as it is now, each undefined where it says nothing. Also `{}` for a job that is no automation's.
  *   - `{ changed: true }`: the file no longer holds the automation as it was, and a login may have been chosen: some automation in
  *     it names one, or the job says its own did when it was queued. Refused, since who should pay is a person's to say again.
  *   - `{ unreadable }`: the file was never read well in this process, or this host has none while the job says its automation chose.
@@ -1731,12 +1732,20 @@ export const NO_AUTOMATION_FIELDS = Object.freeze(["purpose", "watch", "council"
  *   - none has it, so the row was edited or deleted: a row that could have queued the job counts where it says of the logins what the
  *     job says. One that says something else may be another automation that moved into the place, and is not taken;
  *   - the job has no digest (a producer before it): the same, and the only such row at the job's own place counts too, as it is now.
- * Anything else is `changed`: nobody can say which was the job's.
+ * Anything else is `changed`: nobody can say which was the job's. `held` with it where some automation of the file holds its work to logins (issue #1778): then the
+ * job's may be one of those, and what it said before is no answer either.
+ *
+ * What it says of its logins is both: the ones it names, and the ones it is held to (`onlyLogins`, issue #1778).
+ *
+ * `findLogins.groups()` is this file's groups of logins (`loginGroups`), as last read well, or null where it was never read here or this host
+ * has none: a name nobody can look up is a doubt, and not a group that is gone.
  */
-const sameLoginsAs = (asked) => (logins) => asked !== undefined && JSON.stringify(Object.entries(asked ?? {}).sort()) === JSON.stringify(Object.entries(logins ?? {}).sort());
+const sameMap = (asked, held) => asked !== undefined && JSON.stringify(Object.entries(asked ?? {}).sort()) === JSON.stringify(Object.entries(held ?? {}).sort());
+const holds = (doc) => doc.entries.some((one) => one?.run?.onlyLogins !== undefined);
+const saysOfLogins = (run) => run?.logins !== undefined || run?.onlyLogins !== undefined;
 function rowOfJob(doc, job) {
-	const asked = sameLoginsAs(loginsAskedOf(job));
-	const agrees = (rows) => rows.find((one) => asked(one?.run?.logins)) ?? null;
+	const asked = loginsAskedOf(job), only = onlyLoginsAskedOf(job);
+	const agrees = (rows) => rows.find((one) => sameMap(asked, one?.run?.logins) && sameMap(only, one?.run?.onlyLogins)) ?? null;
 	const mark = loginsRowOf(job);
 	if (mark !== null) {
 		doc.loginRows ??= doc.written.map(loginsRowDigest);
@@ -1748,16 +1757,30 @@ function rowOfJob(doc, job) {
 }
 export function makeFindLogins({ triggersPath, fs = nodeFs, log = () => {} } = {}) {
 	const read = makeLiveEntriesRead({ triggersPath, fs, log, event: "logins_last_good" });
-	return function findLogins(job) {
+	const groups = () => { const doc = read(); return doc.unreadable !== undefined || doc.missing === true ? null : doc.loginGroups ?? {}; };
+	/**
+	 * Issue #1778: a merge review runs on its project's login, and is held to what the automation whose change it reads is held to: that
+	 * limit, and the login it needs beside it. An automation with no limit has no word on its reviews, so one that is gone is a doubt only where some automation has one.
+	 */
+	const ofReview = (subject) => {
+		const doc = read();
+		if (doc.unreadable !== undefined || doc.missing === true) return { unreadable: doc.unreadable ?? "missing" };
+		const entry = entryOfSubject(doc.entries, subject);
+		if (entry === null) return holds(doc) ? { changed: true, held: true } : {};
+		const only = entry.run?.onlyLogins;
+		return only === undefined ? {} : { onlyLogins: only, logins: Object.fromEntries(Object.entries(entry.run.logins ?? {}).filter(([provider]) => Object.hasOwn(only, provider))) };
+	};
+	return Object.assign(function findLogins(job) {
+		if (job?.mergeReview?.subject !== undefined) return ofReview(job.mergeReview.subject);
 		if (NO_AUTOMATION_FIELDS.some((key) => job?.[key] !== undefined) || triggerIdentityOf(job) === null) return {};
-		const said = loginsAskedOf(job) !== null;
+		const said = loginsAskedOf(job) !== null || onlyLoginsAskedOf(job) !== null;
 		const doc = read();
 		if (doc.unreadable !== undefined) return { unreadable: doc.unreadable };
 		if (doc.missing === true) return said ? { unreadable: "missing" } : {};
 		const entry = triggerIdentityOf(job) === "forge" ? rowOfJob(doc, job) : rawEntryOfJob(doc.entries, job);
-		if (entry !== null) return { logins: entry.run?.logins };
-		return said || doc.entries.some((one) => one?.run?.logins !== undefined) ? { changed: true } : {};
-	};
+		if (entry !== null) return { logins: entry.run?.logins, ...(entry.run?.onlyLogins !== undefined && { onlyLogins: entry.run.onlyLogins }) };
+		return said || doc.entries.some((one) => saysOfLogins(one?.run)) ? { changed: true, ...(holds(doc) && { held: true }) } : {};
+	}, { groups });
 }
 
 /**

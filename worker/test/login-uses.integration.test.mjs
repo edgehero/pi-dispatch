@@ -28,6 +28,17 @@ test.after(async () => {
 	await redis.quit();
 });
 
+test("a login that a job waits for is used, though the job was given another", { skip }, async () => {
+	const [given, held, id] = [`gpt-given-${RUN}`, `gpt-held-${RUN}`, `gh-held-${RUN}`];
+	const uses = async (login) => (await makeLoginUses({ redis, queues: async () => [{ getJobs: async () => [{ id, data: {}, timestamp: 1 }] }], machines: async () => [] })({ provider: "openai", id: login }, { bindings: {} })).uses.map(({ kind, name }) => `${kind} ${name}`).filter((one, i, all) => all.indexOf(one) === i);
+	const pin = (more) => writeLoginPin(redis, { runId: id, queuedAt: 1, logins: { openai: given }, allowed: { openai: [held] }, ...more });
+	cleanups.push(() => redis.del(loginPinKey(id)));
+	await pin({ fresh: true });
+	assert.deepEqual([await uses(given), await uses(held)], [[`job ${id}`], [`job ${id}`]]);
+	await pin({});
+	assert.deepEqual(await uses(held), [], "one that ran stays where it is");
+});
+
 test("a login a sleeping run holds is used, by a question and by an approval, until each ended", { skip }, async () => {
 	const login = `gpt-${RUN}`;
 	const item = { kind: "github", repo: `acme/uses-${RUN}`, target: { type: "issue", number: 7 } };

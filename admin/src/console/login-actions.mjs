@@ -5,6 +5,8 @@
  *                      connections file (`INT-HOST-REQUESTS`). The plan and the apply are that worker's; the words are
  *                      login-words.mjs', the same as `pi-dispatch auth` prints there.
  *   login-choose       which login a project or an automation runs on, in the deployment's own files (login-plans.mjs)
+ *                      and whether it may use no other, or a group of them (issue #1778)
+ *   login-group        a group of logins that work can be held to: made, changed or deleted (login-group-plans.mjs)
  *   plan-credit-use    whether an automation's jobs may go on with the credit their login's plan includes (issue #1606), in the triggers file
  *
  * Each decides who pays, so each is a person's, previewed and confirmed, audited by the machine and the login's id: never by a name
@@ -15,9 +17,12 @@ import { LOGIN_ID_RE } from "@edgehero/pi-dispatch/login-choice";
 import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
-import { creditMarkRefusal, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
+import { choiceParts, choiceSaid, choiceWord } from "../login-words.mjs";
+import { groupsOf, planLoginGroup, LOGIN_GROUP_FIELDS } from "../login-group-plans.mjs";
+import { leavesOut, projectsOfEntry } from "../login-holds.mjs";
+import { creditMarkRefusal, limitsAfter, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
-import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, loginReach, mayCall, runsNoModel, takesItsPlaceLines } from "../login-reach.mjs";
+import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, loginReach, mayCall, noChoiceLines, runsNoModel, takesItsPlaceLines } from "../login-reach.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { poolsIn, projectOfRun, runWithPool } from "../pool-names.mjs";
 import { readProjects, readSettingsView, readTriggers } from "../read-model.mjs";
@@ -30,7 +35,8 @@ import { hostReasonWords } from "./host-actions.mjs";
 export const HOST_LOGIN_ACTION_NAMES = Object.freeze(["host-auth-add", "host-auth-edit", "host-auth-default", "host-auth-next", "host-auth-credit", "host-auth-credit-stop", "host-auth-credit-count", "host-auth-extra", "host-auth-extra-stop", "host-auth-remove", "host-auth-link", "host-auth-unlink"]);
 export const LOGIN_CHOOSE_ACTION = "login-choose";
 export const PLAN_CREDIT_USE_ACTION = "plan-credit-use";
-export const LOGIN_ACTION_NAMES = Object.freeze([...HOST_LOGIN_ACTION_NAMES, LOGIN_CHOOSE_ACTION, PLAN_CREDIT_USE_ACTION]);
+export const LOGIN_GROUP_ACTION = "login-group";
+export const LOGIN_ACTION_NAMES = Object.freeze([...HOST_LOGIN_ACTION_NAMES, LOGIN_CHOOSE_ACTION, LOGIN_GROUP_ACTION, PLAN_CREDIT_USE_ACTION]);
 const FIELDS = Object.freeze({
   "host-auth-add": Object.freeze(["host", "connection", "provider", "name", "plan", "client", "terms"]),
   "host-auth-edit": Object.freeze(["host", "connection", "name", "plan", "was"]),
@@ -129,7 +135,7 @@ function chooseAsk(body) {
   if (choice.refusal) return choice;
   if (level === "project") {
     if (typeof project !== "string" || !PROJECT_RE.test(project)) return bad("project must be a project's id.");
-    if (was !== undefined && was !== "" && (typeof was !== "string" || !LOGIN_ID_RE.test(was))) return bad("was must be the login the change to undo chose, or empty for none.");
+    if (was !== undefined && (typeof was !== "string" || loginChoiceOf({ provider: choice.provider, login: was }).refusal !== undefined)) return bad("was must be what the change to undo chose, or empty for none.");
     return { level, id: project, ...choice, ...(was === undefined ? {} : { was: was === "" ? null : was }) };
   }
   if (level !== "automation") return bad("level must be project or automation.");
@@ -185,6 +191,16 @@ export async function residentLoginLines(entry, ctx) {
   return Object.entries(entry.logins ?? {}).map(line);
 }
 
+/** What its project's hold does to an always-on automation's own logins, `{ line, unread }`, or null: its models do not start on one that is left out. */
+export function residentHoldLine(name, entry, ctx) {
+  if (Object.keys(entry?.logins ?? {}).length === 0 || typeof entry.project !== "string") return null;
+  const projects = projectsHere(ctx);
+  if (projects === null) return { unread: true, line: "The projects file could not be read, so whether its project allows this login is not known" };
+  const project = projects.find((row) => row.id === entry.project) ?? null, groups = groupsHere(ctx);
+  const out = Object.keys(entry.logins).find((provider) => leavesOut({ logins: entry.logins }, [project], groups, provider).length > 0);
+  return out === undefined ? null : { unread: false, line: `${project.id} holds its work to ${choiceSaid(choiceWord(project, out))}, and that leaves ${entry.logins[out]} out: ${name} would not start` };
+}
+
 /** The entry a preview is about, as the file has it now, and what the deployment runs where it names no model. */
 const entryOf = ({ index, pageDigest }, ctx) => triggerToMark({ index, pageDigest, paths: ctx.a.paths, surface: "console", fs: ctx.fs }).entry;
 const modelsHere = (ctx) => {
@@ -194,11 +210,27 @@ const modelsHere = (ctx) => {
   return settings?.invalid || env === null ? null : deploymentModelsOf(env, settings?.overlay);
 };
 
+/** The groups of the triggers file as it stands; none where it does not read, which the plan beside this line refuses. */
+const groupsHere = (ctx) => { try { return groupsOf(JSON.parse(ctx.fs.readFileSync(ctx.a.paths.triggersPath, "utf8"))) ?? {}; } catch { return {}; } };
+const projectsHere = (ctx) => { const read = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }); return read?.invalid || read?.unreadable ? null : read?.projects ?? []; };
+
 /** Where the login is now and what may take its place, in the preview's words: no machine that says it keeps it is no refusal, since one that is off may. */
-async function whereLines({ provider, login, level, index, pageDigest }, ctx) {
-  if (login === null) return [];
+async function whereLines({ provider, level, index, pageDigest }, { starts: login, may }, ctx) {
+  if (login === null) {
+    const was = level === "automation" ? entryOf({ index, pageDigest }, ctx) : undefined, projects = projectsHere(ctx), reached = was === undefined ? [] : projectsOfEntry(was, projects ?? []);
+    const { [provider]: _login, ...logins } = was?.run?.logins ?? {}, { [provider]: _only, ...onlyLogins } = was?.run?.onlyLogins ?? {};
+    const lines = noChoiceLines(await statusOf(ctx), { provider, ...(was === undefined ? {} : { on: was.on, run: { ...was.run, logins, onlyLogins }, deployment: modelsHere(ctx) }) });
+    // Its jobs were refused for the choice it had, whatever model they use, and are not any more: they start again, and spend.
+    const refusedNow = was === undefined ? [] : leavesOut(was.run, reached, groupsHere(ctx), provider).map(({ project }) => project), still = leavesOut({ logins, onlyLogins }, reached, groupsHere(ctx), provider).map(({ project }) => project);
+    // With the projects unread nobody knows whom it was refused for, and the plan says that they are.
+    const back = was?.off === true || projects === null ? [] : refusedNow.filter((project) => !still.includes(project)), all = back.length === reached.length;
+    const start = back.length === 0 ? [] : [`${all ? "Its jobs" : `Its jobs for ${cut(back.map((project) => project?.id ?? "a repository of no project"))}`} were refused for the choice it had: they start again`];
+    if (was !== undefined && !mayCall(was.run ?? {}, modelsHere(ctx), provider)) return start.length === 0 && projects !== null ? lines : [`It uses no model of ${planName(provider)} now`, ...start];
+    const chose = reached.length < 2 ? [] : reached.filter((project) => choiceWord(project, provider) !== null && !still.includes(project)).map((project) => project.id);
+    return [...lines, ...start, ...(chose.length === 0 ? [] : [`The jobs for ${cut(chose)} run on what ${chose.length === 1 ? "that project" : "those projects"} chose`])];
+  }
   const status = await statusOf(ctx), entry = level === "automation" ? entryOf({ index, pageDigest }, ctx) : undefined;
-  const instead = takesItsPlaceLines(status, { provider, login, ...(entry === undefined ? {} : { on: entry.on, run: entry.run ?? {}, deployment: modelsHere(ctx) }) });
+  const instead = takesItsPlaceLines(status, { provider, login, may, ...(entry === undefined ? {} : { on: entry.on, run: entry.run ?? {}, deployment: modelsHere(ctx) }) });
   if (!status?.hosts) return [...instead, `Which machine has ${login} could not be read just now`];
   const keepers = Object.entries(status.hosts).filter(([host, said]) => said?.logins?.[login]?.provider === provider && said.logins[login].ownerHost === host).map(([host]) => host);
   if (keepers.length > 0) return [...instead, `${listed(keepers)} ${keepers.length === 1 ? "has" : "have"} this login, so the jobs run there`];
@@ -214,22 +246,30 @@ const cut = (names) => listed(names.length > NAMED_MAX + 1 ? [...names.slice(0, 
  * login of their own and keep it, those that use no model of it now, and the always-on automations of the project. An automation of a whole forge
  * changes for this project's jobs alone. A file that was not read is said, and then no count is.
  */
-function projectChoiceLines({ id, provider }, ctx) {
+function projectChoiceLines({ id, provider, login }, ctx) {
   const list = readTriggers({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs }), rows = list.missing ? [] : list.triggers;
   const projects = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }), starts = projectStartsOf({ triggers: { ...list, triggers: rows }, projects }, id);
   const block = readResidentsBlock({ triggersPath: ctx.a.paths.triggersPath, fs: ctx.fs });
   if (starts === null || block.entries === undefined) return ["Which of its automations change could not be read", KEEPS_ITS_OWN];
   const deployment = modelsHere(ctx), nameAt = (row) => automationName(row, row.index), plan = planName(provider);
   // A project's page keeps its watch rules apart from what starts work there, so they are matched to its folders here.
-  const members = projects.projects.find((p) => p.id === id).members ?? [], looks = (row) => investigates(row) && triggerMembers({ ...row, type: "cron" }, members).length > 0;
+  const project = projects.projects.find((p) => p.id === id), members = project.members ?? [], looks = (row) => investigates(row) && triggerMembers({ ...row, type: "cron" }, members).length > 0;
   const here = rows.filter((row) => starts.here.includes(row.index) || looks(row)), always = Object.entries(block.entries).filter(([, entry]) => entry?.project === id);
-  const keeps = [...here.filter((row) => row.logins?.[provider] !== undefined).map((row) => `${nameAt(row)} (${row.logins[provider]})`), ...always.filter(([, entry]) => entry.logins?.[provider] !== undefined).map(([name, entry]) => `${name} (${entry.logins[provider]})`)];
-  const free = here.filter((row) => row.logins?.[provider] === undefined), changes = free.map((row) => ({ row, its: automationOfRow(row) })).filter(({ row, its }) => (!runsNoModel(its) || investigates(row)) && mayCall(its.run, deployment, provider)).map(({ row }) => row), idle = free.filter((row) => !changes.includes(row));
-  const wide = changes.filter((row) => starts.anywhere.includes(row.index)), residents = always.filter(([, entry]) => entry.logins?.[provider] === undefined).map(([name]) => name);
+  // An own choice is one of its two fields: a login, or a group (`choiceWord`). One that the project now leaves out starts nothing, and is named apart.
+  const groups = groupsHere(ctx), owns = [...here.map((row) => ({ name: nameAt(row), own: row })), ...always.map(([name, entry]) => ({ name, own: entry }))].map((one) => ({ ...one, word: choiceWord(one.own, provider) })).filter(({ word }) => word !== null);
+  const after = { ...project, logins: { ...project.logins }, onlyLogins: { ...project.onlyLogins } };
+  const { login: chosen, only, group } = choiceParts(login);
+  delete after.logins[provider]; delete after.onlyLogins[provider];
+  if (chosen !== null) after.logins[provider] = chosen;
+  if (only || group !== null) after.onlyLogins[provider] = only ? true : group;
+  const shut = owns.filter(({ name, own }) => limitsAfter({ automation: own, project: after, groups, provider, whose: name }).refusal !== undefined), keeps = owns.filter((one) => !shut.includes(one)).map(({ name, word }) => `${name} (${choiceSaid(word)})`);
+  const free = here.filter((row) => choiceWord(row, provider) === null), changes = free.map((row) => ({ row, its: automationOfRow(row) })).filter(({ row, its }) => (!runsNoModel(its) || investigates(row)) && mayCall(its.run, deployment, provider)).map(({ row }) => row), idle = free.filter((row) => !changes.includes(row));
+  const wide = changes.filter((row) => starts.anywhere.includes(row.index)), residents = always.filter(([, entry]) => choiceWord(entry, provider) === null).map(([name]) => name);
   return [
     changes.length === 0 ? `No automation of it uses a model of ${plan} without a login of its own now` : `${changes.length} ${changes.length === 1 ? "automation changes" : "automations change"}: ${cut(changes.map(nameAt))}`,
     ...(wide.length === 0 ? [] : [`${wide.length === changes.length ? (wide.length === 1 ? "It" : "They") : cut(wide.map(nameAt))} ${wide.length === 1 ? "takes" : "take"} the events of every repository: only the jobs for ${id} change`]),
     ...(residents.length === 0 ? [] : [`${residents.length === 1 ? "Its always-on automation" : "Its always-on automations"} ${cut(residents)} ${residents.length === 1 ? "takes" : "take"} it for ${plan} the next time ${residents.length === 1 ? "it starts" : "they start"}`]),
+    ...(shut.length === 0 ? [] : [`${cut(shut.map(({ name, word }) => `${name} (${choiceSaid(word)})`))} chose a login that this leaves out: ${shut.length === 1 ? "its" : "their"} jobs are refused before they start, until ${shut.length === 1 ? "its" : "their"} own choice is changed or taken away`]),
     ...(keeps.length === 0 ? [] : [`${cut(keeps)} ${keeps.length === 1 ? "keeps the login it" : "keep the logins they"} chose`]),
     ...(idle.length === 0 ? [] : [`${cut(idle.map(nameAt))} ${idle.length === 1 ? "uses" : "use"} no model of ${plan} now`]),
   ];
@@ -244,7 +284,7 @@ async function creditLines({ index, pageDigest, on }, ctx) {
   if (entry === undefined) return { lines: [], never: false };
   const read = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs });
   const projects = read?.invalid || read?.unreadable ? null : read?.projects ?? [];
-  const reach = loginReach({ status: await statusOf(ctx), on: entry.on, run: runWithPool(entry.run, poolsHere(ctx), projects === null ? undefined : projectOfRun(entry.run, projects)), projects, deployment: modelsHere(ctx) });
+  const reach = loginReach({ status: await statusOf(ctx), on: entry.on, run: runWithPool(entry.run, poolsHere(ctx), projects === null ? undefined : projectOfRun(entry.run, projects)), projects, groups: groupsHere(ctx), deployment: modelsHere(ctx) });
   return { lines: creditMarkLines(reach, on, { limited: creditMarkRefusal(entry.on, entry.run) === null, was: typeof entry.run?.planCredit === "boolean" ? entry.run.planCredit : null }), never: reach !== null && reach.credits.length === 0 && apartWords(reach) !== null };
 }
 
@@ -255,18 +295,19 @@ async function creditLines({ index, pageDigest, on }, ctx) {
 export function makeLoginActions({ fileAction, writeProjects, writeTriggers, jobsOf = async () => null }) {
   const name = LOGIN_CHOOSE_ACTION;
   const files = {
-    project: fileAction({ name, kind: name, build: (ask, ctx) => planProjectLogin({ params: ask, paths: ctx.a.paths, env: ctx.a.env, fs: ctx.fs }), target: (ctx) => ctx.a.paths.projectsFile, write: writeProjects }),
-    automation: fileAction({ name, kind: name, build: (ask, ctx) => planTriggerLogin({ params: ask, paths: ctx.a.paths, fs: ctx.fs }), target: (ctx) => ctx.a.paths.triggersPath, write: writeTriggers }),
+    project: fileAction({ name, kind: name, build: (ask, ctx) => planProjectLogin({ params: ask, paths: ctx.a.paths, env: ctx.a.env, groups: groupsHere(ctx), fs: ctx.fs }), target: (ctx) => ctx.a.paths.projectsFile, write: writeProjects }),
+    automation: fileAction({ name, kind: name, build: (ask, ctx) => planTriggerLogin({ params: ask, paths: ctx.a.paths, groups: groupsHere(ctx), projects: projectsHere(ctx), fs: ctx.fs }), target: (ctx) => ctx.a.paths.triggersPath, write: writeTriggers }),
   };
   const creditUse = fileAction({ name: PLAN_CREDIT_USE_ACTION, kind: PLAN_CREDIT_USE_ACTION, build: (ask, ctx) => planTriggerCredit({ params: ask, paths: ctx.a.paths, fs: ctx.fs }), target: (ctx) => ctx.a.paths.triggersPath, write: writeTriggers });
-  return [...hostActions, {
+  const group = fileAction({ name: LOGIN_GROUP_ACTION, kind: LOGIN_GROUP_ACTION, build: (ask, ctx) => planLoginGroup({ body: ask, paths: ctx.a.paths, projects: projectsHere(ctx), fs: ctx.fs }), target: (ctx) => ctx.a.paths.triggersPath, write: writeTriggers });
+  return [...hostActions, group, {
     ...files.project,
     async preview(body, ctx) {
       const ask = chooseAsk(body);
       if (ask.refusal) return ask;
       const out = await files[ask.level].preview(ask, ctx);
       if (!out.plan) return out;
-      const [where, line] = await Promise.all([whereLines(ask, ctx), lineOfJobs(() => jobsOf(ctx, ask.level === "project" ? { project: ask.id } : { index: ask.index }))]);
+      const [where, line] = await Promise.all([whereLines(ask, out.plan, ctx), lineOfJobs(() => jobsOf(ctx, ask.level === "project" ? { project: ask.id } : { index: ask.index }))]);
       return { ...out, summary: [...out.summary, ...(ask.level === "project" ? projectChoiceLines(ask, ctx) : []), ...where, line] };
     },
   }, {
@@ -305,6 +346,13 @@ export const LOGIN_WRITE_RULES = Object.freeze({
   "host-auth-link": { fields: FIELDS["host-auth-link"], danger: false, undo: () => "Take it out of that file again", inverse: (out) => ({ action: "host-auth-unlink", body: { host: at(out), connection: id(out) } }), confirmLabel: () => "Name it there", done: (out) => `${at(out)} now names ${id(out)}, which ${out.payload.plan.owner} keeps` },
   // A Google row holds a person's word on its terms, which no Undo gives.
   "host-auth-unlink": { fields: FIELDS["host-auth-unlink"], danger: false, undo: () => "Name it there again", inverse: (out) => (out.payload.plan.provider === "google-ai-ultra" ? null : { action: "host-auth-link", body: { host: at(out), connection: id(out), provider: out.payload.plan.provider, owner: out.payload.plan.owner } }), confirmLabel: () => "Take it out", done: (out) => `${at(out)} names ${id(out)} no more. ${out.payload.plan.owner} still keeps it` },
-  [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login", "was"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${p.before} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${p.login}`) },
+  [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login", "only", "was"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${choiceSaid(p.before)} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : choiceParts(p.login).group !== null ? "Use this group" : choiceParts(p.login).only ? "Use only this login" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${choiceSaid(p.login)}`) },
+  [LOGIN_GROUP_ACTION]: {
+    fields: LOGIN_GROUP_FIELDS, danger: true,
+    undo: ({ plan: p }) => (p.op === "new" ? "Delete it again" : p.op === "delete" ? "Make it again" : "Put its logins back"),
+    inverse: ({ plan: p }) => ({ action: LOGIN_GROUP_ACTION, body: p.op === "new" ? { op: "delete", name: p.name, expected: p.digest } : p.op === "delete" ? { op: "new", name: p.name, provider: p.provider, logins: p.before } : { op: "change", name: p.name, logins: p.before, expected: p.digest } }),
+    confirmLabel: ({ plan: p }) => (p.op === "new" ? "Make the group" : p.op === "delete" ? "Delete the group" : "Change the group"),
+    done: ({ plan: p }) => (p.op === "new" ? `Made the group ${p.name}. Choose it on a project or an automation` : p.op === "delete" ? `Deleted the group ${p.name}` : `Changed the group ${p.name}`),
+  },
   [PLAN_CREDIT_USE_ACTION]: { fields: Object.freeze(["index", "pageDigest", "on"]), danger: true, undo: ({ plan: p }) => (p.was === null ? "Take what it says of the credit away again" : p.was ? "Let it use the credit again" : "Turn it off here again"), inverse: ({ plan: p }) => ({ action: PLAN_CREDIT_USE_ACTION, body: { index: p.index, pageDigest: p.after, on: p.was === null ? "unset" : p.was } }), confirmLabel: ({ plan: p }) => (p.on === null ? "Let it follow" : p.on ? "Use the credit" : "Stop using it"), done: ({ plan: p }) => (p.on === null ? `${p.row} says nothing of the included credit itself any more` : p.on ? `${p.row} may use the included credit when its plan is full` : `${p.row} uses no included credit any more`) },
 });

@@ -3163,6 +3163,18 @@ Stopped before starting: this run was started on a login before, and the note of
 
 What to do: Start the work again as a new run, which chooses its login anew. After a restore of Valkey, check that the `dispatch:job-logins:*` keys came back with the queue.
 
+### login-not-allowed
+
+Stopped before starting: the login this run would use is not one its project lets it use (login-not-allowed). No other login and no API key took its place. No container was started and nothing was spent.
+
+What to do: Look at both choices: the automation's login, on its Edit tab, and the project's, on its Settings. An automation can choose from the logins its project is held to and not from others. Change one of them, then start the work again.
+
+### login-group-unknown
+
+Stopped before starting: this work is held to a group of logins that does not exist, or that is a group of another provider (login-group-unknown). No other login and no API key took its place. No container was started and nothing was spent.
+
+What to do: Make the group again under Connections, Subscriptions, or choose another one for the project or the automation that names it, then start the work again. In the file it is `loginGroups` in triggers.json.
+
 ### auth-refresh-uncertain
 
 Stopped: the renewal of the login this run uses was cut short, and repeating it could end the sign-in, so a person must sign in again (auth-refresh-uncertain). No other login and no API key took its place. A job whose login is in this state before it starts does not end: it waits, at no cost, until a person signs in.

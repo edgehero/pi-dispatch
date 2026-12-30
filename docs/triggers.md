@@ -781,7 +781,7 @@ a lock written as an object ([while a question waits](locks.md#while-a-question-
 `run.followUp` without `run.resume` ([a new run](follow-ups.md#without-a-session)), an [`after_merge`](#after-a-merge) automation, `mergeFloor`, and `classes`, `together` or a mode for each class on a
 [merge grant](merge-grant.md) need version 25.
 `run.onlyWhenOff` ([only while a health target is off](#only-while-a-health-target-is-off)) needs version 26. A
-[shared model pool](model-pools.md) named by `run.modelSelection` or by a review needs version 27; the `modelPools` block alone needs none.
+[shared model pool](model-pools.md) named by `run.modelSelection` or by a review needs version 27; the `modelPools` block alone needs none. `run.onlyLogins` ([only this login](subscription-auth.md#only-this-login)) needs version 28, and the `loginGroups` block alone needs none.
 A file without a field or value
 needing a newer version still needs only version 1. A
 file that uses such a field or value with a lower `version`, or with none, is refused like any malformed file.
@@ -908,6 +908,9 @@ how much room each job gets.
 - `"logins": { "openai": "chatgpt-two" }` has this trigger's jobs run on that login of the provider, before their project's and the
   default ([which work uses which login](subscription-auth.md#which-work-uses-which-login)). It makes the file `"version": 24`. A watch
   rule takes its project's. The worker reads it when a job starts, and the admin's tools cannot set it.
+- `"onlyLogins": { "openai": true }` beside it holds this trigger's jobs to that login: when it is full they wait, and no other login pays. With the name of a group in place of
+  `true`, and no `logins` for that provider, they use that group's logins and no other ([only this login](subscription-auth.md#only-this-login)). It makes the file `"version": 28`. A
+  top-level `loginGroups` holds the groups, `{ "<name>": { "provider": "openai", "logins": ["chatgpt-two", "chatgpt-main"] } }`, at most 32 with 16 logins each. A watch rule takes its project's.
 
 - `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
   for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys

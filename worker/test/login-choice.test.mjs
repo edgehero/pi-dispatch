@@ -112,11 +112,11 @@ test("a job that names a login needs a machine that keeps it, for a provider it 
 
 test("the worker's start wires every part, over the same stores as the pickup", () => {
 	const start = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
-	for (const wired of [/const loginDeps = makeLoginDeps\(\{ redis, host: config\.workerName \?\? null, auth: subscriptions\?\.auth, /, /logins: keptLogins\.look\(\)/, /^\t\t\t\.\.\.loginDeps,$/m, /loginHere: \(\.\.\.args\) => folderLoginHere\(\.\.\.args\)/, /makeFolderLoginHere\(\{ \.\.\.loginDeps, getSettings, /, /finishLoginPin\(redis, job\)/, /keepLoginPin\(redis, job\.id\)/, /projectLogins: \(id\) => /]) assert.match(start, wired);
+	for (const wired of [/const loginDeps = makeLoginDeps\(\{ redis, host: config\.workerName \?\? null, auth: subscriptions\?\.auth, /, /logins: keptLogins\.look\(\)/, /^\t\t\t\.\.\.loginDeps,$/m, /loginHere: \(\.\.\.args\) => folderLoginHere\(\.\.\.args\)/, /makeFolderLoginHere\(\{ \.\.\.loginDeps, getSettings, /, /finishLoginPin\(redis, job\)/, /keepLoginPin\(redis, job\.id\)/, /projectChoice: \(id\) => /, /loginGroups: \(\) => loginDeps\.loginGroups\(\)/]) assert.match(start, wired);
 });
 
 test("nothing that queues or resolves a job reads what it carries as a choice", () => {
-	for (const file of ["index.mjs", "processor.mjs", "subscription-runtime.mjs", "effective-job.mjs", "job-logins.mjs"]) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""), /loginsAsked/, file);
+	for (const file of ["index.mjs", "processor.mjs", "subscription-runtime.mjs", "effective-job.mjs", "job-logins.mjs"]) assert.doesNotMatch(readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ""), /loginsAsked/i, file);
 	// A child or a run that goes on, where the note it needs is gone, is refused by it, and it is read for nothing else there.
-	assert.deepEqual(readFileSync(new URL("../src/login-source.mjs", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "").match(/loginsAskedOf\(.*?null/g), Array(2).fill("loginsAskedOf(data) !== null"));
+	assert.deepEqual(readFileSync(new URL("../src/login-source.mjs", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, "").match(/loginsAskedOf\(.*?null/gi), ["loginsAskedOf(data) !== null", "LoginsAskedOf(data) !== null"]);
 });

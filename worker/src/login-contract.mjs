@@ -40,7 +40,7 @@ export const LOGIN_REASONS = Object.freeze(["login-exists", "login-name-taken", 
 export const LOGIN_USES_LISTED = 12;
 export const LOGIN_LIST_MAX = 16;
 /** What can name a login (login-uses.mjs), and what could not be read when one was to be taken away, or an amount set (login-over.mjs). */
-export const LOGIN_USE_KINDS = Object.freeze(["default", "next", "project", "automation", "resident", "job", "run", "machine"]);
+export const LOGIN_USE_KINDS = Object.freeze(["default", "next", "project", "group", "automation", "resident", "job", "run", "machine"]);
 export const LOGIN_UNREAD = Object.freeze(["projects", "automations", "jobs", "runs", "machines", "settings"]);
 
 const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);

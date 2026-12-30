@@ -76,6 +76,7 @@ const entries = ({ grant = GRANT, off = false, mayMerge = false, run = {}, once 
   ...more,
 ];
 
+const GROUPS = Object.freeze({ batch: { provider: "anthropic", logins: ["claude-own", "claude-team"] } });
 const folders = new Map();
 /**
  * A deployment's folder for one variant of the file, written once: its triggers file. The schedule's folder is a fixed path, so
@@ -84,9 +85,9 @@ const folders = new Map();
 function deployment(key, opts) {
   if (folders.has(key)) return folders.get(key);
   const dir = tempDir("pd-automation-golden-");
-  const doc = { ...(opts.watch || opts.sources ? { watchSources: { ...(opts.watch ? WATCH_SOURCES : {}), ...opts.sources } } : {}), triggers: entries(opts), ...(opts.floor ? { mergeFloor: opts.floor } : {}), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}), ...(opts.pools ? { modelPools: opts.pools } : {}), ...(opts.roles ? { modelRoles: opts.roles } : {}) };
+  const doc = { ...(opts.watch || opts.sources ? { watchSources: { ...(opts.watch ? WATCH_SOURCES : {}), ...opts.sources } } : {}), triggers: entries(opts), ...(opts.floor ? { mergeFloor: opts.floor } : {}), ...(opts.watch ? { dispatchers: DISPATCHERS } : {}), ...(opts.pools ? { modelPools: opts.pools } : {}), ...(opts.roles ? { modelRoles: opts.roles } : {}), ...(opts.groups ? { loginGroups: opts.groups } : {}) };
   writeFileSync(join(dir, "triggers.json"), `${JSON.stringify({ version: triggersFileVersionFor(doc), ...doc }, null, 2)}\n`);
-  if (opts.projects) writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: 6, projects: opts.projects }));
+  if (opts.projects) writeFileSync(join(dir, "projects.json"), JSON.stringify({ version: opts.projects.some((p) => p.onlyLogins) ? 9 : 6, projects: opts.projects }));
   const path = join(dir, "triggers.json");
   folders.set(key, path);
   return path;
@@ -258,6 +259,7 @@ export async function drawAutomation({ page = "trigger", index = 1, role = "oper
   // Issue #1605: the logins of loginsFixture, with a change of them: the Edit tab's choice of one and its included credit.
   const held = logins === null ? null : loginsFixture(NOW, typeof logins === "function" ? logins : undefined);
   if (held !== null) snapshot.subscriptionAuth = held.status;
+  if (held !== null && file.projects) snapshot.projects = { projects: file.projects };
   const deps = {
     ...(held === null ? {} : { loginText: async () => held.text }),
     // Issue #1416: the lists as this file holds them, and what the proxies refused.
@@ -368,6 +370,11 @@ export const AUTOMATION_DRAW = Object.freeze({
   "automation-edit-reach-read-only.operator": () => drawAutomation({ page: "trigger-edit", readOnly: true, file: { run: { egress: { allow: ["storybook.js.org"] } } } }),
   "automation-edit-reach-unread.operator": () => drawAutomation({ page: "trigger-edit", network: { entries: null } }),
   "automation-edit-login.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, planCredit: true } } }),
+  // Issue #1778: held to its one login, to a group, and to a login that its project does not allow.
+  "automation-edit-login-only.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { groups: GROUPS, run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, onlyLogins: { anthropic: true } } } }),
+  "automation-edit-login-only.viewer": () => drawAutomation({ page: "trigger-edit", role: "viewer", logins: true, file: { groups: GROUPS, run: { maxCostUsd: "2.00", logins: { anthropic: "claude-own" }, onlyLogins: { anthropic: true } } } }),
+  "automation-edit-login-group.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { groups: GROUPS, run: { maxCostUsd: "2.00", onlyLogins: { anthropic: "batch" } } } }),
+  "automation-edit-login-left-out.operator": () => drawAutomation({ page: "trigger-edit", index: 4, logins: true, file: { groups: GROUPS, more: [{ name: "Nightly tidy", on: { type: "cron", id: "nightly-web", pattern: "0 3 * * *" }, run: { kind: "github", repository: "acme/web", flow: "tidy", task: "Tidy up.", logins: { anthropic: "claude-own" } } }], projects: [{ id: "web", members: ["github:acme/web"], logins: { anthropic: "claude-team" }, onlyLogins: { anthropic: true } }] } }),
   "automation-edit-login-default.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00" } } }),
   "automation-edit-login-gone.operator": () => drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "none", logins: { anthropic: "claude-gone" } } } }),
   "automation-edit-login-every.operator": () => drawAutomation({ page: "trigger-edit", logins: (s) => { for (const row of s.connections) if (row.credit) row.credit.usedBy = "every"; }, file: { run: { maxCostUsd: "2.00" } } }),

@@ -231,3 +231,12 @@ export function isCronTriggerOf(entry, job) {
 	if (job.kind === "local") return ["folder", "flow", "command", "task"].every((key) => run[key] === job[key]);
 	return run.kind === job.kind && run.repository === job.repo && run.command === undefined && run.flow === job.flow && run.task === job.task;
 }
+
+/** The entry that queued the run a merge review or the merge gate is about (`subject`, merge-gate.mjs), in the file as it is now, or null. */
+export function entryOfSubject(entries, subject) {
+	const job = subject.type === "cron"
+		? { kind: subject.kind, repo: subject.repo, cron: true, flow: subject.flow, task: subject.task, trigger: subject.trigger }
+		: { kind: subject.kind, flow: subject.flow, target: subject.target, trigger: subject.trigger };
+	const entry = subject.type === "cron" ? entries.find((e) => isCronTriggerOf(e, job)) : entries[subject.trigger?.matched?.index];
+	return entry === undefined || (subject.type !== "cron" && !isForgeTriggerOf(entries, entry, job)) ? null : entry;
+}

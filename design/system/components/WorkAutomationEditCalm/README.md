@@ -40,7 +40,7 @@ An automation's Edit tab, calm: every setting it can have, a line each, with its
 | No step by the model | `run.stallTimeoutMinutes` |
 | Draws from | `run.models`, `run.model`, `run.provider`, `run.modelSelection`, `run.fallbackModels`, `run.agent` |
 | Thinking | `run.thinkingLevel` |
-| Signed in as | `run.logins` |
+| Signed in as | `run.logins`, `run.onlyLogins` |
 | Side work | `run.auxiliaryModels` |
 | May ask you | `run.awaitInput`, `run.question` |
 | Council first | `run.council` |

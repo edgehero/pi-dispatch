@@ -14,11 +14,12 @@ import { QUEUE_KEY, queueKey } from "./bullmq-internals.mjs";
 import { carriedQuestion } from "./cancel-state.mjs";
 import { ROUTE_FRESH_MS } from "./capabilities.mjs";
 import { writeLoginPin } from "./login-pins.mjs";
+import { loginsAllowed } from "./login-limits.mjs";
 import { makeLoginPlace, makeOnlyLoginHere } from "./login-place.mjs";
 import { nameNowOf } from "./machine-journal.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { makeNextLogins, modelsAsked, publishedCheck, servesJob } from "./login-next.mjs";
-import { makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
+import { isNewWork, makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
@@ -85,10 +86,11 @@ export function makeListsOf({ redis, host, auth }) {
 export const NO_LOGINS = Object.freeze({ defaults: async () => null, kept: async () => [], ownerOf: async () => null, next: async () => ({}) });
 
 export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, projects, approvals, questions, readParkedInfo, readFleet, runtime = null, reserveGranted, creditMarked, now = Date.now, log = () => {} }) {
+	const findLogins = makeFindLogins({ triggersPath, log });
 	const loginSource = makeLoginSource({
 		redis, projects, now, host,
 		listsOf: makeListsOf({ redis, host, auth }),
-		findLogins: makeFindLogins({ triggersPath, log }),
+		findLogins,
 		sourceOf: makeSourceOf({ approvals, questions, readParkedInfo }),
 		defaults: () => auth.defaults(),
 	});
@@ -96,9 +98,20 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
 	const write = (job, source, more) => writeLoginPin(redis, pinOfSource(job, source, host, more));
 	return {
 		loginSource,
+		loginGroups: findLogins.groups,
 		loginPlace: makeLoginPlace({ host, now, readFleet, nameNow: (name) => nameNowOf(redis, name, { inUse: async (one) => Number(await redis.exists(queueKey(hostQueueName(one), QUEUE_KEY.meta))) > 0 }), ownerOf: auth.ownerOf, keeps }),
 		onlyLoginHere: makeOnlyLoginHere({ host, loginSource, keeps, readFleet }),
 		writeLoginPin: (job, source) => write(job, source),
+		/**
+		 * Issue #1778: whether new work may still run on `logins`, by the files as they are now. False where one of them is no login it may use, or
+		 * the choice was refused since. `source` is what was decided: an automation that was edited or deleted meanwhile says no more than it said then. A wait, or a file nobody can read for a moment, changes nothing that was decided from the one before.
+		 */
+		loginsStillAllowed: async (job, logins, { project = null, source = null } = {}) => {
+			const now_ = await loginSource(job, { project, was: source });
+			// A job whose container never ran says its own login here, which need not be the one it was just prepared on: that one is judged too.
+			if (now_.newer || now_.wait || (now_.pinned && !isNewWork(now_))) return true;
+			return now_.refused === undefined && loginsAllowed(now_.allowed, logins);
+		},
 		nextLogins: runtime === null || typeof auth.next !== "function" ? null : makeNextLogins({
 			keeps, ownerOf: auth.ownerOf, lists: () => auth.next(), check: (job) => runtime.check(job), log,
 			readUsage: async (id) => (await runtime.usage(id, { signal: AbortSignal.timeout(USAGE_READ_MS) }).catch(() => null))?.kind === "observation",

@@ -109,7 +109,9 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   repositories starts no job of its own. Where a repository's own checks test main nothing runs, so there is no login to choose.
 - **It cannot be known.** Where the automation is gone or changed and may have named a login, the job is refused
   ([`login-automation-changed`](reasons.md#login-automation-changed)). It never takes the default instead, nor the login of another automation like it. An edit of
-  the logins alone reaches the jobs in line; an edit of the logins and something else at once has them refused.
+  the logins alone reaches the jobs in line; an edit of the logins and something else at once has them refused. A job that has its login
+  already keeps it through such an edit, also where its first container never started, with every limit that was set for it since. Only where an automation of the file is
+  held to [only some logins](#only-this-login) is it refused as well, since that one may be its own.
 - **Where.** The job runs on a machine that has the login. Another machine hands it back, at no cost, and the job says which machine it
   waits for. When no machine has the login for ten minutes, the job is refused
   ([`auth-connection-missing`](reasons.md#auth-connection-missing)). Give a login the same id on two machines, each signed in there, and
@@ -125,6 +127,40 @@ sets it: the tools, the Assistant, starters and a repository's own files cannot.
   itself within a minute of the sign-in. That is so for the default login too, and for a renewal that was cut short. After
   seven days of waiting for a sign-in the job ends ([`login-sign-in-expired`](reasons.md#login-sign-in-expired)); sign in and run it again. Time the job waited for something
   else does not count, nor does the time a worker was off. A login whose machine is away is waited for without an end. A sign-in that ends while the job runs ends the job, as before.
+
+### Only this login
+
+A choice says where work starts. Where the machine has [a list of next logins](#going-on-with-the-next-login), a full plan can still move that work to another
+login, which may be another person's. **Only this login** stops that:
+
+```json
+"logins": { "anthropic": "client-b" }, "onlyLogins": { "anthropic": true }
+```
+
+It stands on a project or under `run` of an automation, beside `logins`. In the console it is a tick under the login, on the project's Settings and on the
+automation's Edit tab. When that login is full, signed out or not on a machine that runs, the work waits. No other login pays, and no API key.
+
+A **group of logins** is for work that may use a few of them and no other. It has a name and one provider, and its logins are used in the order you give:
+
+```json
+"loginGroups": { "batch": { "provider": "anthropic", "logins": ["client-b", "own"] } }
+```
+
+`loginGroups` stands at the top of [triggers.json](triggers.md). A project or an automation then names the group in place of a login: `"onlyLogins": { "anthropic": "batch" }`, with no
+`logins` for that provider. In the console: **Groups of logins** on Subscriptions, and the group in the same list as the logins.
+
+- **A group only narrows.** Work moves from one of its logins to another only where the machine's own list of next logins has both, with its terms read by you.
+  Without such a list it stays on the group's first login and waits for it.
+- **An automation can narrow its project, and not widen it.** Where the project is held to some logins, its automations use fewer of them and no other. An automation that chose a login
+  its project leaves out has its jobs refused ([`login-not-allowed`](reasons.md#login-not-allowed)), and both pages say so before that.
+- **An automation that takes the events of every repository** is judged for each job, by that repository's project. A project that leaves its choice out has only its own jobs refused, and the preview names it.
+- **Always-on automations** have no such choice of their own. One that belongs to a project is held to what the project is. A login that the project leaves out can't be chosen for it.
+- **Everything the work starts** is held too: its roles and helper models, a pool, a chained automation, a merge review, a try again and an included credit. A
+  decision or a step of a [learning automation](dispatchers.md) is the exception: it belongs to no project, so it uses the machine's default login.
+- **On a machine with no connections file** held work never uses that machine's API key. It waits for the machine that has the login.
+- **A change reaches the jobs in line.** A run that started keeps its login. A job whose container never came up is still in line. The preview names every login the work could use after the change, and each automation that would be left out.
+- **A group that is gone** has the jobs that name it refused ([`login-group-unknown`](reasons.md#login-group-unknown)). The console does not delete one that is in use.
+- **Only a person** sets it, as with `logins`. A viewer and an agent read a group's name and the ids in it.
 
 ### Changing the logins of a machine
 
@@ -188,6 +224,7 @@ the terms. **Take the list away** ends it.
   back on its own login. It also goes back when its own login has room again; else it takes the first of the list that has room.
 - **When.** The job's own login is on the list, and its plan's limit is reached for every model the job could start on. A login that is
   signed out, kept back by [the quota reserve](#quota-reserve) or whose usage cannot be read keeps its jobs waiting as before.
+- **Not for work that is held** to [one login or a group](#only-this-login): it uses those of the list that it is held to, in its own order, and waits where that leaves only its own.
 - **Which login.** The first of the list that can carry it: with room in its plan, or else with [an included credit](#the-credit-that-comes-with-a-plan) the
   job may use. Each login's own reserve counts. Where none can, the job waits for the one that comes free first, and says which.
 - **No paid extra usage.** The job runs inside the next login's plan or on its credit. A used-up plan counts as full, also where

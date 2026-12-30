@@ -122,6 +122,7 @@ import { residentContainerName, residentNameProblem } from "./container-names.mj
 import { REATTACH_LOST_REASONS } from "./endpoint-grants.mjs";
 import { residentReservationsOf } from "./host-budget.mjs";
 import { pinLogins, withLogins } from "./job-logins.mjs";
+import { chooseLogins } from "./login-limits.mjs";
 import { RESIDENT_SEGMENT_BACKSTOP_REASON } from "./resident-container.mjs";
 import { RESIDENT_LEASE_RENEW_MS, parseLeaseValue } from "./resident-lease.mjs";
 import { judgeResidentPage, RESIDENT_PAGE_TOO_BIG, residentPageQuestions } from "./resident-page.mjs";
@@ -331,7 +332,7 @@ export function makeResidentEntriesReader({ triggersPath, fs = nodeFs, log = () 
  *
  * Returns `{ boot, tick, stop, snapshot, reservations }`.
  */
-export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, projectLogins = () => null, pages = null, questions = null, messages = null, pins = null, roadmap = null, notes = null, views = null, chat = null, forgeHosts = {}, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
+export function makeResidentSupervisor({ entries, workerName, host = workerName, venues = {}, leaseFor, readLease = async () => null, state, hostBudget = () => null, egress, records, audit, feedFilter = null, isPaused, preStart = async () => null, withdraw = null, spend = null, models = null, credentials = null, subscriptions = null, projectChoice = () => null, loginGroups = () => ({}), pages = null, questions = null, messages = null, pins = null, roadmap = null, notes = null, views = null, chat = null, forgeHosts = {}, residentsDir, maxTurns, now = () => Date.now(), monotonic = () => performance.now(), timers = { setInterval, clearInterval }, fs = nodeFs, log = () => {} }) {
 	const entriesNow = typeof entries === "function" ? entries : () => entries ?? {};
 	/**
 	 * The withdrawal that leads every stop: the caller's, else the credentials seam's for the slot's name, with the
@@ -1310,10 +1311,14 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 		if (typeof answer?.wait === "string") return { wait: answer.wait, until: answer.until ?? null };
 		return { refused: typeof answer?.reason === "string" ? answer.reason : "auth-store-unavailable" };
 	};
-	/** The logins a person chose for `entry` (issue #1605): its own, and its project's for a provider it names none for. */
+	/**
+	 * The logins a person chose for `entry` (issue #1605): its own, and its project's for a provider it names none for, held to the ones its
+	 * project may use (issue #1778, login-limits.mjs). It never goes on with a next login, so of a group it uses the first.
+	 */
+	const loginsSaid = (entry) => chooseLogins({ automation: { logins: entry.logins }, project: entry.project ? projectChoice(entry.project) : null, groups: loginGroups() ?? {} });
 	const chosenLogins = (entry) => {
-		const chosen = { ...(entry.project ? projectLogins(entry.project) : null), ...entry.logins };
-		return Object.keys(chosen).length === 0 ? null : chosen;
+		const { logins = {} } = loginsSaid(entry);
+		return Object.keys(logins).length === 0 ? null : logins;
 	};
 	/**
 	 * The job-like request a resident's session is judged by, its day hold the bound of a paid connection's credit. `logins`
@@ -1329,6 +1334,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	 * or a refusal.
 	 */
 	const checkSubscription = async (slot, entry, sessionModel) => {
+		const said = loginsSaid(entry);
+		if (said.refused) return { refused: said.refused };
 		if (subscriptions === null || typeof subscriptions.check !== "function") {
 			// A host with no logins: a session a login was chosen for does not run on its key instead.
 			const chosen = chosenLogins(entry) ?? {};

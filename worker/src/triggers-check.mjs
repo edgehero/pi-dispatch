@@ -57,6 +57,7 @@ import { envelopeJobPaths, loadSchedules } from "./schedules.mjs";
 import { formatMicros, optionalUsdMicros, parseUsdMicros, triggerCapAboveDeployment } from "./money.mjs";
 import { AFTER_MERGE_TYPE, declaredRunLocks, DISARMED_TYPE, OFF_TYPE, entriesAsWritten, isOff, parseTriggersDocument, sourceForgeOf } from "./triggers.mjs";
 import { isHealthSource, watchSecretsMissing } from "./watch-contract.mjs";
+import { loginGroupNoteText, loginGroupNotes } from "./login-limits.mjs";
 import { modelPoolNoteText, modelPoolNotes } from "./model-pool-notes.mjs";
 import { sizedTriggers } from "./trigger-projects.mjs";
 
@@ -182,6 +183,7 @@ export function checkTriggersText(text, path, { env = process.env, existsSync = 
 	if (currentCollects && !collects) notes.push(`the watch collector here refuses to start on it (exit 2, "watch: no pull sources configured"): the current file has a pull source and this one has none; one already running goes on and collects nothing. Stop it if that is what you meant`);
 	// Issue #1683: an automation whose shared pool is not there, or may mix plans and keys with no dollar limit. The file loads, and its jobs are refused.
 	for (const note of modelPoolNotes(document.triggers, document.modelPools)) notes.push(modelPoolNoteText(note, (index) => automationLabel(written[index], index)));
+	for (const note of loginGroupNotes(document.triggers, document.loginGroups, isOff)) notes.push(loginGroupNoteText(note, (index) => automationLabel(written[index], index)));
 	const readers = TRIGGERS_READERS.filter((r) => (r === "worker" ? workerReads : r === "watch collector" ? collects : true));
 	const refusals = [];
 	let foldersUnjudged = false;

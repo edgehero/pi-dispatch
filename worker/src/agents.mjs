@@ -98,7 +98,7 @@ export const RUN_NEEDS = Object.freeze({
 	maxCostUsd: needs(["costCapPerCall", "childMetering"], (usd) => set(usd) && !isNoLimit(usd)), maxSubscriptionUsd: needs(["costCapPerCall", "childMetering"]),
 	models: needs(["costCapPerCall", "childMetering"], some), auxiliaryModels: needs(["costCapPerCall", "childMetering"], some),
 	maxTurns: needs("tokenBudget", (turns) => !isNoLimit(turns)),
-	provider: null, model: null, fallbackModels: null, modelSelection: null, logins: null, planCredit: null, quotaReserve: null, agent: null,
+	provider: null, model: null, fallbackModels: null, modelSelection: null, logins: null, onlyLogins: null, planCredit: null, quotaReserve: null, agent: null,
 	// What stands around the job, the same for each agent.
 	kind: null, folder: null, repository: null, task: null, instructions: null, github: null, worker: null, requires: null, image: null, backend: null,
 	secrets: null, secretFiles: null, secretsProfile: null, secretBundle: null, privateEndpoints: null, egress: null, locks: null, repositoryLock: null, waitFor: null, pauseHours: null,
