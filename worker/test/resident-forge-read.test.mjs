@@ -323,7 +323,7 @@ test("the outbox's reader never waits on a forge: a read that never answers leav
 	fs.writeFileSync(join(residentsDir, NAME, "pages", RESIDENT_OUTBOX_FILE), JSON.stringify({ version: 1, out: [{ id: "slow", read: TARGET }, { id: "odd", read: { repo: "github:acme/api" } }] }));
 	const audit = { append: () => {} };
 	const reads = makeResidentForgeRead({ store: flowStore, residentsDir, audit, host: "mini2", forge, now: () => AT, timers });
-	const flow = makeResidentMessageFlow({ store: flowStore, residentsDir, audit, host: "mini2", reads, now: () => AT });
+	const flow = makeResidentMessageFlow({ store: flowStore, seqs: { take: async () => assert.fail("no number is taken") }, residentsDir, audit, host: "mini2", reads, now: () => AT });
 	const block = { [NAME]: ENTRY };
 	const out = await flow.outbox({ name: NAME, block, lease: LEASE });
 	assert.deepEqual(out, { sent: 0, refused: 1, failed: 0 }, "the pass ends with the read still out");

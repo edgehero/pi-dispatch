@@ -613,14 +613,16 @@ at once. The file:
 
 `answer` is `{"choice": "<key>"}`, `{"approve": true}`, `{"decline": "<reason, maybe empty>"}` or `{"text": "<the
 answer>"}`, cleaned of control characters and at most 8 KiB. `generation` counts the times the block's words changed, so
-an answer is to the words with that generation. The sequence number comes from a counter the worker keeps beside the
-folder (`inbox.seq`, never mounted): no number is ever used twice, even for a file that was removed.
+an answer is to the words with that generation. The sequence number comes from a counter the worker keeps in Valkey and
+beside the folder (`inbox.seq`, never mounted): no number is ever used twice, even for a file that was removed, and also
+where the folder was emptied or another worker took the resident over.
 
 How a resident reads its inbox:
 
 - List `/inbox` and take only the names `^\d{6}-[0-9a-f]{32}\.json$`, in the order of their numbers. Skip names that
   start with a dot: a file being written.
-- Keep the highest number it has acted on in `/state`, so a restart does not act twice.
+- Keep the ids it has acted on in `/state`, so a restart does not act twice. An id never comes back. Keeping only the
+  highest number works too, except after a restore of both Valkey and the residents' folder from an older backup.
 - Match `content.key` to its question block. Act on the answer, then take the block off its page; the worker then closes
   the question and removes the file.
 
@@ -696,8 +698,11 @@ The folder and its counter live on the host that runs the resident. An answer al
 on that host or another: its question is marked delivered, so a worker that takes the resident over writes only the
 answers still waiting. To move the resident to another worker, move its own `folder` (its `/state`) and
 `<PI_RESIDENTS_DIR>/<name>/inbox.seq` with `inbox/` together, as one, before that worker starts it, so the files it was
-given go with it and the numbers go on: a counter left behind starts again at 1 on the new host, and a resident whose
-`/state` keeps the highest number it acted on would skip every new answer numbered at or below it.
+given and has not read yet go with it. The numbers go on by themselves, since Valkey keeps them too.
+
+**Set `PI_RESIDENTS_DIR` to a folder that stays** where a resident has pages, questions or messages. The default is in the system's
+temporary folder, which is emptied by itself: an answer the resident has not read yet, and a page the worker has not copied yet,
+would be gone. `pi-dispatch doctor` warns while it is there.
 
 ## Its messages
 

@@ -14,8 +14,8 @@
  * resident's the pair from its sender named by both entries, and a resident's answer its original's pair, from this
  * resident to the one answering. One that is not declared is refused `not-declared` by the store, never delivered, and
  * audited. One that is: its file first, `<seq:06d>-<id>.json` in `<residentsDir>/<name>/inbox/messages`, written under a
- * temporary name with mode 0444 and renamed (`writeResidentInboxFile`), `seq` raised in `messages.seq` beside the
- * folder before the file takes it (`residentInboxNextSeq`), `held()` asked before each file; then the store's fenced
+ * temporary name with mode 0444 and renamed (`writeResidentInboxFile`), `seq` taken in Valkey and raised in `messages.seq`
+ * beside the folder before the file takes it (`residentInboxNextSeq`), `held()` asked before each file; then the store's fenced
  * `deliver` with that `seq`; then the `message-delivered` row. A file of that id already there (a crash between the
  * rename and the claim, or a claim the lease refused) counts as written: only the claim runs, under the file's own
  * number, so a message never reaches the resident under two. After each pass that read every record on the thread, the
@@ -170,14 +170,14 @@ function fenceOf(lease) {
 }
 
 /**
- * The holder's seam (start.mjs wires it; the supervisor asks it). `store` is `makeResidentMessages`'s, `residentsDir`
+ * The holder's seam (start.mjs wires it; the supervisor asks it). `store` is `makeResidentMessages`'s, `seqs` `makeResidentInboxSeq`'s, `residentsDir`
  * `PI_RESIDENTS_DIR`, `audit` `makeResidentAudit`'s, `host` this worker's name (the records' and the rows'), `reads` the
  * item reads runtime (`makeResidentForgeRead`'s, issue #1263) or null for a build without it. Each method
  * answers counts, `{ fenced: true }` where the lease was no longer held, `{ skipped: true }` where nothing changed, or
  * `{ failed: code }`.
  */
-export function makeResidentMessageFlow({ store, residentsDir, audit, host, reads = null, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
-	if (!store || typeof residentsDir !== "string" || residentsDir === "" || typeof audit?.append !== "function" || typeof host !== "string") throw new TypeError("makeResidentMessageFlow needs the message store, the residents directory, the audit and the host");
+export function makeResidentMessageFlow({ store, seqs, residentsDir, audit, host, reads = null, now = () => Date.now(), fs = nodeFs, log = () => {} } = {}) {
+	if (!store || typeof seqs?.take !== "function" || typeof residentsDir !== "string" || residentsDir === "" || typeof audit?.append !== "function" || typeof host !== "string") throw new TypeError("makeResidentMessageFlow needs the message store, the inbox numbers, the residents directory, the audit and the host");
 	/** Name -> `{ version, judged, at }`: the thread's counter before this process's last full delivery pass, what it judged by, when. */
 	const passed = new Map();
 	/** Name -> `{ source, at }`: the outbox file's facts (or `"absent"`) at its last read that settled and answered every entry. */
@@ -345,7 +345,8 @@ export function makeResidentMessageFlow({ store, residentsDir, audit, host, read
 					if (!held()) return { ...counts, fenced: true };
 					try {
 						fs.mkdirSync(paths.messages, { recursive: true, mode: 0o700 });
-						seq = residentInboxNextSeq(paths.messagesSeq, folder.files, { fs });
+						seq = await residentInboxNextSeq(paths.messagesSeq, folder.files, { seqs, name, kind: "messages", delivered: read.records.map((r) => r.seq), fs });
+						if (!held()) return { ...counts, fenced: true };
 						const fileName = residentAnswerFileName(seq, record.id);
 						writeResidentInboxFile(paths.messages, fileName, file.text, { fs });
 						folder.files.set(record.id, { seq, name: fileName });

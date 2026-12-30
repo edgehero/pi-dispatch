@@ -1,0 +1,416 @@
+{
+ "forge": "Forgejo 15.0.13",
+ "measured": "2026-12-30",
+ "repository": "human/web, a repository on a container started for this lab and removed after",
+ "note": "Issue #1738: branches with two pull requests that both ended (merged twice; merged, then closed; closed, then merged), and a later comment on the oldest. The lookup by base and head answers the oldest of the two each time. The closed list without a sort comes by number, newest first; with sort=recentupdate the comment moves the oldest up. A `head` in the query is ignored. Each answer is trimmed to the fields the readers read.",
+ "calls": [
+  {
+   "label": "base and head pi/issue-13",
+   "method": "GET",
+   "path": "/api/v1/repos/human/web/pulls/main/pi/issue-13",
+   "status": 200,
+   "answer": {
+    "number": 1,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "merged_at": "2026-12-30T10:15:59Z",
+    "created_at": "2026-12-30T10:15:59Z",
+    "updated_at": "2026-12-30T10:16:09Z",
+    "merge_commit_sha": "b1a11c9e2da286050d3a1ef658d722cc8323d177",
+    "changed_files": 2,
+    "user": {
+     "id": 1
+    },
+    "head": {
+     "ref": "pi/issue-13",
+     "sha": "6c5acdd1175fe452db5557a296e17366c96abb45",
+     "repo": {
+      "full_name": "human/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "base and head pi/issue-20",
+   "method": "GET",
+   "path": "/api/v1/repos/human/web/pulls/main/pi/issue-20",
+   "status": 200,
+   "answer": {
+    "number": 3,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "merged_at": "2026-12-30T10:16:03Z",
+    "created_at": "2026-12-30T10:16:03Z",
+    "updated_at": "2026-12-30T10:16:03Z",
+    "merge_commit_sha": "ea99162c5ac92b09cfa73dd6cd055ebbf120783b",
+    "changed_files": 2,
+    "user": {
+     "id": 1
+    },
+    "head": {
+     "ref": "pi/issue-20",
+     "sha": "9ce2d634d2392079bdfb86768c0b8ac8b4f8b9eb",
+     "repo": {
+      "full_name": "human/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "base and head pi/issue-30",
+   "method": "GET",
+   "path": "/api/v1/repos/human/web/pulls/main/pi/issue-30",
+   "status": 200,
+   "answer": {
+    "number": 5,
+    "state": "closed",
+    "draft": false,
+    "merged": false,
+    "merged_at": null,
+    "created_at": "2026-12-30T10:16:06Z",
+    "updated_at": "2026-12-30T10:16:06Z",
+    "merge_commit_sha": null,
+    "changed_files": 2,
+    "user": {
+     "id": 1
+    },
+    "head": {
+     "ref": "pi/issue-30",
+     "sha": "9e246172ead52da46376fcd4fce370c81bb8a28b",
+     "repo": {
+      "full_name": "human/web"
+     }
+    },
+    "base": {
+     "ref": "main"
+    }
+   }
+  },
+  {
+   "label": "closed, recent update",
+   "method": "GET",
+   "path": "/api/v1/repos/human/web/pulls?state=closed&sort=recentupdate&limit=50&page=1",
+   "status": 200,
+   "answer": [
+    {
+     "number": 6,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:16:08Z",
+     "created_at": "2026-12-30T10:16:08Z",
+     "updated_at": "2026-12-30T10:16:09Z",
+     "merge_commit_sha": "f13457f12d499bf6259b1678bc8d80c7548c1d62",
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-30",
+      "sha": "9e246172ead52da46376fcd4fce370c81bb8a28b",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 1,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:15:59Z",
+     "created_at": "2026-12-30T10:15:59Z",
+     "updated_at": "2026-12-30T10:16:09Z",
+     "merge_commit_sha": "b1a11c9e2da286050d3a1ef658d722cc8323d177",
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-13",
+      "sha": "6c5acdd1175fe452db5557a296e17366c96abb45",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 5,
+     "state": "closed",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "created_at": "2026-12-30T10:16:06Z",
+     "updated_at": "2026-12-30T10:16:06Z",
+     "merge_commit_sha": null,
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-30",
+      "sha": "9e246172ead52da46376fcd4fce370c81bb8a28b",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 4,
+     "state": "closed",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "created_at": "2026-12-30T10:16:04Z",
+     "updated_at": "2026-12-30T10:16:04Z",
+     "merge_commit_sha": null,
+     "changed_files": 1,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-20",
+      "sha": "9ce2d634d2392079bdfb86768c0b8ac8b4f8b9eb",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 3,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:16:03Z",
+     "created_at": "2026-12-30T10:16:03Z",
+     "updated_at": "2026-12-30T10:16:03Z",
+     "merge_commit_sha": "ea99162c5ac92b09cfa73dd6cd055ebbf120783b",
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-20",
+      "sha": "9ce2d634d2392079bdfb86768c0b8ac8b4f8b9eb",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 2,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:16:01Z",
+     "created_at": "2026-12-30T10:16:01Z",
+     "updated_at": "2026-12-30T10:16:02Z",
+     "merge_commit_sha": "d6c9de710654216f9c46d8b88e9836d4f4aad018",
+     "changed_files": 1,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-13",
+      "sha": "6c5acdd1175fe452db5557a296e17366c96abb45",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ]
+  },
+  {
+   "label": "closed, no sort",
+   "method": "GET",
+   "path": "/api/v1/repos/human/web/pulls?state=closed&limit=50&page=1",
+   "status": 200,
+   "answer": [
+    {
+     "number": 6,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:16:08Z",
+     "created_at": "2026-12-30T10:16:08Z",
+     "updated_at": "2026-12-30T10:16:09Z",
+     "merge_commit_sha": "f13457f12d499bf6259b1678bc8d80c7548c1d62",
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-30",
+      "sha": "9e246172ead52da46376fcd4fce370c81bb8a28b",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 5,
+     "state": "closed",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "created_at": "2026-12-30T10:16:06Z",
+     "updated_at": "2026-12-30T10:16:06Z",
+     "merge_commit_sha": null,
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-30",
+      "sha": "9e246172ead52da46376fcd4fce370c81bb8a28b",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 4,
+     "state": "closed",
+     "draft": false,
+     "merged": false,
+     "merged_at": null,
+     "created_at": "2026-12-30T10:16:04Z",
+     "updated_at": "2026-12-30T10:16:04Z",
+     "merge_commit_sha": null,
+     "changed_files": 1,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-20",
+      "sha": "9ce2d634d2392079bdfb86768c0b8ac8b4f8b9eb",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 3,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:16:03Z",
+     "created_at": "2026-12-30T10:16:03Z",
+     "updated_at": "2026-12-30T10:16:03Z",
+     "merge_commit_sha": "ea99162c5ac92b09cfa73dd6cd055ebbf120783b",
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-20",
+      "sha": "9ce2d634d2392079bdfb86768c0b8ac8b4f8b9eb",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 2,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:16:01Z",
+     "created_at": "2026-12-30T10:16:01Z",
+     "updated_at": "2026-12-30T10:16:02Z",
+     "merge_commit_sha": "d6c9de710654216f9c46d8b88e9836d4f4aad018",
+     "changed_files": 1,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-13",
+      "sha": "6c5acdd1175fe452db5557a296e17366c96abb45",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    },
+    {
+     "number": 1,
+     "state": "closed",
+     "draft": false,
+     "merged": true,
+     "merged_at": "2026-12-30T10:15:59Z",
+     "created_at": "2026-12-30T10:15:59Z",
+     "updated_at": "2026-12-30T10:16:09Z",
+     "merge_commit_sha": "b1a11c9e2da286050d3a1ef658d722cc8323d177",
+     "changed_files": 2,
+     "user": {
+      "id": 1
+     },
+     "head": {
+      "ref": "pi/issue-13",
+      "sha": "6c5acdd1175fe452db5557a296e17366c96abb45",
+      "repo": {
+       "full_name": "human/web"
+      }
+     },
+     "base": {
+      "ref": "main"
+     }
+    }
+   ]
+  },
+  {
+   "label": "closed, page past the last",
+   "method": "GET",
+   "path": "/api/v1/repos/human/web/pulls?state=closed&sort=recentupdate&limit=50&page=2",
+   "status": 200,
+   "answer": []
+  },
+  {
+   "label": "no such branch",
+   "method": "GET",
+   "path": "/api/v1/repos/human/web/pulls/main/pi/issue-99",
+   "status": 404,
+   "answer": null
+  }
+ ]
+}

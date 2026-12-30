@@ -13,12 +13,14 @@ import { newTaskDeliveryId } from "./new-task-job.mjs";
 import { QUESTION_RECORD_PREFIX } from "./question-record.mjs";
 import { hostQueueName } from "./queue.mjs";
 import { roadmapKeys } from "./roadmap-store.mjs";
-import { datedLeaseKey, itemIndexKey } from "./wait-state.mjs";
+import { datedLeaseKey, itemIndexKey, leaseKey } from "./wait-state.mjs";
 import { workRecordKey } from "./work-record.mjs";
 
 export const CLAIM_KEYS = Object.freeze({
 	"a new task's ask": NEW_TASKS_KEY, "a start of the roadmap's drive": roadmapKeys("*").claims, "a review's job": placedKey("*"),
 	"a follow-up": workRecordKey("*"), "a dated job's lease": datedLeaseKey("*"), "an item's dated jobs": itemIndexKey("*"),
+	// Issue #1737: a second request for the same item asks for its holder there, and would run beside it where that queue is gone.
+	"a wait's lease": leaseKey("*"),
 	// Its answer goes on where its run was, however much later.
 	"a question to a person": `${QUESTION_RECORD_PREFIX}*`,
 });

@@ -3010,6 +3010,7 @@ refactor apart.
   | `resident:elsewhere:<name>` (#1153) | JSON, the duplicate-name note: `{ v: 1, host, holder, seenMs, at, writer }`, `holder` the lease token found under the writer's own worker name, `seenMs` how long the writer has found that token by its monotonic clock, `at` when it wrote the note (its wall clock, judged by nothing), `writer` the writing process's id | a supervisor whose acquire finds the lease held under its own name by another token, every tick while it does; a script that writes only where no other writer's note stands | `PX 60000`, never deleted | no: its writer holds no lease | no, ephemeral |
   | `resident:restart:<name>` (#1191) | JSON, a person's restart: `{ by, at }`, `by` the CLI's `cli@<host>` or the console's session name | the CLI and the console's `resident-restart` (`askResidentRestart`), set only if absent; taken (deleted, compare-and-delete of the value read) by the holder's supervisor on its next tick (`takeResidentRestart`), which then stops the resident in the stop's one order, segment reason `restart-asked`, and starts it again at once, counting no restart toward a crash loop; a kill switch or a stored pause outranks it, and the ask is taken and dropped | `PX 120000` (`RESIDENT_RESTART_TTL_MS`): an ask no holder took lapses and restarts nothing | the take is; the ask is not (any host may ask) | no, ephemeral |
   | `resident:page:<name>` (#1164) | A hash, the resident's living page: `page` (its `page.json` as the worker judged and cleaned it, `judgeResidentPage`), `head` (`{ tone, summary, updatedAt, counts }`, what every console's live state reads), `readAt` (the worker's time when it first read this page), `sha` (the page's digest) and, after a refusal, `refusal` (`{ reason, at }`, `RESIDENT_PAGE_REFUSALS`) beside the last good page. Written behind the fence by the supervisor at each pages read where the page changed (`writeResidentPage`: a page whose digest is the stored one keeps its `readAt` and only clears a refusal) or was refused (`refuseResidentPage`), 35 days on each write, and written again unchanged once its last write is a day old (`RESIDENT_PAGE_RENEW_MS`: the same page keeps its `readAt`, the same refusal its first `at`), so the key never lapses under a page that stays the same; deleted behind the fence when the entry or its `pages` goes (`clearResidentPage`). Read by `readResidents` (the head, the time and a refusal, for the entries with `pages`) and `readResidentPage` (`full`, the page judged again by the reader's own rules). Derived, not backed up. |
+  | `resident:inbox-seq:<name>` (#1761) | a hash, `answers` and `messages`: the highest number taken for a file in the resident's `/inbox` and in its `/inbox/messages` | the holder, before it writes the file (`makeResidentInboxSeq`, resident-seq.mjs) | none: it outlives any time a resident stands still | no: a holder that lost its lease can only leave a gap | yes: lost beside its counter file, a resident skips its next answers |
   | `resident:gen:<name>` | an integer, raised by `INCR` | the acquire script | none | no | no, safe to lose: the lease's random part still fences |
   | `resident:paused` | a hash: name to `{by, at, kind}`, `kind` one of `person`, `exit-2`, `crash-loop` | a person's pause (the CLI, the console's `resident-pause`) for `person`, set-if-absent (`HSETNX`; the CLI's since #1153), so never over a stored pause; the supervisor for `exit-2` and `crash-loop`; Resume clears one field | none | the supervisor's writes are; a person's pause and resume are not | yes: losing it restarts a resident a person paused **AMENDED 2026-12-06 (#1234)**: a row may hold `for`, whom the fleet chat paused it for (its audit row's `for`, the same name rule as `by`); the fleet chat's own pause is kind `person` with `by` `fleet-chat`, never a new kind, which an earlier worker would read as no pause. |
   | `resident:status:<name>` | JSON: the state as its closed word (never `elsewhere`, since #1153: a worker without the lease writes none, and a reader refuses a row that says it, as an older worker could write for one tick) and reason code, the segment's start, the heartbeat's age, restarts, today's spend against the hold, the credentials held by name, the exchange partner; since #1152 `egress`, null or `{ lost: { at, why, detach? } }` while the running segment's grant has not held since a check (`at` the first such check, `why` the reattach's word, `detach` `blocked` or `failed` where the proxy stayed on its network), which an older reader ignores; since #1158 `login` (AMENDED 2026-12-05, #1218): the running segment's subscription login, `{ providers, notional }` (its providers' words, 1 to 4, and whether every call is notional), present only for a segment on a subscription; an older reader drops it. AMENDED 2026-12-10 (#1266): `messages`, `{ people }`, top-level and present only while the entry declares messages (its worker delivers them), `people` whether a person may send one; a console reads its presence as this worker delivering messages, and an older reader builds the row from the fields it knows and drops it, so `v` stays 1. Also `egressUnread`, null or `{ since }` while no check has read the proxy since one could not (`proxy-unread`: removed, or not answering), `since` the first such check (`since` is checked, and any other key inside it is dropped, never refused, so a later release may add one without this reader taking the row for no status), top-level because a 5.5.0 reader refuses any key in `egress` but `lost`: a 5.5.0 reader builds the row from the fields it knows and drops this one, which an older release never knew, so `v` stays 1 | the supervisor, every tick | 1 day | yes | no: the next tick writes it again |
@@ -9704,7 +9705,11 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
 - **Forgejo's reads (NEW 2026-12-13, #1309 part 3)**, in `worker/src/merge-gate-forgejo-reads.mjs`, **MEASURED** on Forgejo
   14.0.5 (`worker/test/fixtures/work-lab/forgejo.json`). No route sent an ETag or a rate header, so every read is whole.
   - `findWorkPullRequest`: the open list first, then `GET .../pulls/{base}/{head}`, which answers a merged or closed pull
-    request of the branch and goes on answering an older merged one while a new one is open.
+    request of the branch and goes on answering an older merged one while a new one is open. CORRECTED 2026-12-30 (#1738), MEASURED on
+    Forgejo 15.0.13 (`worker/test/fixtures/work-lab/forgejo-ended.json`): of two that ended it answers the OLDEST, however each ended.
+    So where it finds one that ended, `GET .../pulls?state=closed` without a `sort` (by number, newest first) is read back to that
+    number, at most `FORGEJO_PULL_PAGES` pages, and the highest number of the branch on the run's own repository is the answer. Pages
+    that run out before it answer `ambiguous`. `sort=recentupdate` is not used: a comment on the older one puts it first.
   - `lookPullRequestOf`: `mergeable` is ONE boolean. It is `false` for a conflict, for a draft whatever it holds, and for the
     0.2 to 1.1 seconds in which Forgejo checks the branch again, which begin 0.9 to 2 seconds after a push to the branch or
     to its base; until then it still holds the old answer. Missing approvals and checks do not make it `false`. So the read
@@ -16301,6 +16306,17 @@ that only the jobs of the triggers naming them may reach through the egress prox
 
 ## INT-WAIT-PROFILES-CONTRACT
 
+- **Where a wait's holder is (AMENDED 2026-12-30, #1737).** `wait:key:<dedupId>`, the lease a second request for the same item is
+  judged by, holds `<job id>` for a job on the shared queue, as every release wrote it, and `<queue name> <job id>` for one on a
+  machine's own queue; a move to another queue (`CLAIM_KEYS`, machine-claims.mjs) rewrites the name and may leave `pi-jobs <job id>`.
+  `leaseHolder` (wait-state.mjs) is the one reader. The holder's liveness is asked for on the queue the lease names: asked for on the
+  shared one alone, a job on a machine's own was "gone", the second request took its place, and both ran and were paid. It is GONE only
+  where it is on none of three: the queue the lease names, the shared one (a retired machine's jobs move before their leases are written
+  again), and `leaseQueue` of its `wait:job:<id>`, the queue it was on at its last hold, empty for the shared one (a lease that an older
+  release wrote, or wrote again after a rollback, names none). Where the lease names no queue and the hash has a `since` and no `leaseQueue`,
+  an older release wrote both, and a holder not found on the shared queue is NOT KNOWN: the second request asks again
+  (`SUPERSEDE_RECHECK_MS`) and decides nothing. It is held meanwhile, so that whichever of the two goes first says so in `wait:done:<dedupId>`
+  and the other ends. A job that finds its own lease in another form writes it again.
 - **A job that cleared (AMENDED 2026-12-24, #1602).** `wait:cleared:<jobId>` STRING `<epoch ms>`, the job's own `timestamp`, PX 25 hours, written by
   the wait gate each time the job's own `run.waitFor` conditions let it through, and read by that gate alone: while it stands, no
   other job's `wait:key:` or `wait:done:` ends this job. Its conditions are asked again at each pickup, as before, and an answer that
@@ -17978,7 +17994,10 @@ panel read (part 3): never the text.
   refuses leaves its file in place, since the resident may have read it, and the next holder finds it by its id and only
   claims it, so one answer never reaches the resident under two numbers. `<seq>` is six digits
   from a counter beside the folder (`inbox.seq`, never mounted), raised before the file is written and never lowered, so
-  no number is used twice, a removed file's included; `<id>` is the first 32 hex of
+  no number is used twice, a removed file's included. AMENDED 2026-12-30 (#1761): the number is one past the highest that Valkey
+  (`resident:inbox-seq:<name>`), the counter file, the files in the folder and the `seq` of the resident's delivered records know, taken in
+  Valkey by one script first, then written to the counter file, then to the file's name. A crash in between costs a gap. Without
+  Valkey's answer, or with a value there that is no number (`counter-invalid`), nothing is written in that pass; `<id>` is the first 32 hex of
   `sha256("<record id>:<firstAskedAt>:<generation>")`, `firstAskedAt` the record's own time of its first ask (set when
   the record is made, kept while it lives), so an id never repeats across the record's lives: the record id is the
   resident's and the key's, and an expired record that is gone starts again at generation 1 when its block asks again.
@@ -17995,9 +18014,9 @@ panel read (part 3): never the text.
   resident, and a leftover temporary name too: an answer's in the folder at the next pass, and the counter's beside it
   (`.inbox.seq.<hex>`, left by a crash between its write and its rename) at the worker's first pass after a restart.
   The folder and its counter are the host's that runs the resident: a claimed record is never written again, so a
-  worker that takes the resident over (a move to another worker) writes only the answers still waiting, numbered from
-  the counter it finds; the folder and `inbox.seq` move with the resident's own `folder`, as one, or the numbers start
-  again at 1 under a resident that kept the highest it acted on.
+  worker that takes the resident over (a move to another worker) writes only the answers still waiting. AMENDED 2026-12-30
+  (#1761): its numbers go on from Valkey's, also where the folder or `inbox.seq` stayed behind or was emptied (the default
+  `PI_RESIDENTS_DIR` is in the operating system's temporary folder); a file not read yet is still only in the folder.
 - **A resident's messages (AMENDED 2026-12-10, issue #1266).** The same file discipline again, in the subfolder
   `<residentsDir>/<name>/inbox/messages` of the same read-only mount, for the messages to a resident whose entry has
   `messages` (`INT-RESIDENT-MESSAGES-KEY`), read only by the resident's own code and its message tools, never by the
@@ -18011,7 +18030,7 @@ panel read (part 3): never the text.
   a claim the lease refused leaves it, so a message never reaches the resident under two numbers. `<seq>` is six digits
   from its own counter beside the folder (`messages.seq`, never mounted; CORRECTED 2026-12-10, #1263: the items' folder
   takes no number, each item's file is named by its outbox entry's id), raised before the file is written and never
-  lowered; `<id>` is the message's own. The body is exactly `{"v":1,"id":"<id>","kind":
+  lowered, and since 2026-12-30 (#1761) taken in Valkey first, as an answer's is, under `messages`; `<id>` is the message's own. The body is exactly `{"v":1,"id":"<id>","kind":
   "message","from":{"kind":"person","by":"<session>"} | {"kind":"resident","name":"<name>"},"at":"<ISO>","replyTo":
   "<id>" | null,"text":"<text>","framed":"<frame>"}`, `text` the stored text (scrubbed by the steer inbox's rule, at
   most 8 KiB) and `framed` the worker's frame of it for a model (`frameResidentMessage`, `worker/src/steer-framing.mjs`:
@@ -26663,3 +26682,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-30 (#1320, try an agent) | **NEW `INT-AGENT-TRIAL-KEYS`**. **`INT-HOST-REQUESTS` AMENDED**: `agent-try`. The image's capabilities label gains `agentTrial`. UNCHANGED, checked: `INT-TRIGGERS-FILE-CONTRACT` (`run.agent` is `"pi"` alone), the job data version and the run record. |
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.planCredit: false` turns the credit off. **`INT-AUTH-CONNECTIONS-FILE-CONTRACT` AMENDED**: what is written for a new credit's `usedBy` is `every`; absent still means `marked`. **The stored record of a job's logins** gains the optional `extra` and `moved.<provider>.part`. No version changes. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `INT-AGENT-USE-KEY`**: `dispatch:agent-use` and what is run for it. **`INT-CONSOLE-STATE-API` AMENDED**: a row in `GET /api/plans`. |
+| 2026-12-30 (#1737, #1738, #1761: a wait's holder, a branch's newest pull request, the numbers of a resident's inbox) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: `wait:key:<dedupId>` names the queue of a holder on a machine's own queue, and `wait:job:<id>` gains `leaseQueue`. **`INT-WORK-RECORD` CORRECTED**, Forgejo's reads: of two pull requests that ended, the lookup by base and head answers the oldest. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: NEW `resident:inbox-seq:<name>`. **`INT-STEER-INBOX-CONTRACT` AMENDED**: a resident's numbers are taken in Valkey first. UNCHANGED, checked: `INT-DEFERRED-START`, whose lease named its queue already. |

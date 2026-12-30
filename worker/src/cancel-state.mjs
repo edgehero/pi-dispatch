@@ -62,7 +62,7 @@ import { JOB_WENT_TO, jobKeyOf } from "./bullmq-internals.mjs";
 import { windowsLeft } from "./machine-queue.mjs";
 import { askStands, makeQuestionStore } from "./question-record.mjs";
 import { sessionKeyFor } from "./session-key.mjs";
-import { HELD_SET, jobKey, leaseKey } from "./wait-state.mjs";
+import { HELD_SET, jobKey, leaseHolder, leaseKey } from "./wait-state.mjs";
 import { lifecycleRemovalLines } from "./lifecycle-feed.mjs";
 
 /** How long an unanswered request may sit before redis reaps it (the requester deletes it sooner). */
@@ -276,8 +276,7 @@ export async function removeHeldJob({ redis, queue, jobId, timeoutMs = 2_000, dr
 		step = null;
 		await redis.srem(HELD_SET, jobId).catch(() => {});
 		if (hash.dedupId) {
-			const holder = await redis.get(leaseKey(hash.dedupId));
-			if (holder === jobId) await redis.del(leaseKey(hash.dedupId));
+			if (leaseHolder(await redis.get(leaseKey(hash.dedupId))).jobId === jobId) await redis.del(leaseKey(hash.dedupId));
 		}
 		const store = touchStore === undefined ? (typeof redis?.eval === "function" ? makeTouchStore({ redis, now }) : null) : touchStore;
 		const remove = async () => {
