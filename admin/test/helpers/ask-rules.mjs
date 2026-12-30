@@ -18,6 +18,7 @@ export const HELD_ELSEWHERE = Object.freeze({
   "disk-actions.test.mjs": ["fleet-upgrade-back"],
   "council-plans.test.mjs": ["council-mandate", "council-notes"],
   "console-preview-ask.test.mjs": ["fleet-upgrade-end", "fleet-upgrade-rerun", "host-auth-unlink", "valkey-listen"],
+  "network-wired.test.mjs": ["todo-site"],
 });
 
 /** Words that carry nothing: a button says "Cancel it" of a question about one run. */
@@ -36,15 +37,21 @@ export function unsaidWord(ask) {
   return null;
 }
 
-export function faults(ask, { undoable }) {
+/** The previews whose card draws more than four lines (issue #1745): a To do that a person says no to ends, and more hangs on it. */
+export const ROOMS = Object.freeze({ "todo-site": 7, "todo-report": 5 });
+
+/** A button its card words by itself: what it allows is the question's own subject (the WorkTodoCalm card). */
+const CARD_BUTTON = /^Allow it, and let \S+ go on(?:,|$)/;
+
+export function faults(ask, { undoable, lines = ASK_LIMITS.lines }) {
   const said = [ask.title, ask.go, ...(ask.change ?? []), ...ask.lines.flatMap((l) => [l.words, l.small])];
   const last = ask.lines.at(-1);
   return [
     !/[^?]\?$/.test(ask.title) || ask.title.length > ASK_LIMITS.question + 1 ? "the title is no question that fits" : null,
     ask.title.includes("…?") ? "its question is cut" : null,
     ask.go.length > ASK_LIMITS.button ? "its button is too long" : null,
-    unsaidWord(ask) === null ? null : `its button says "${unsaidWord(ask)}", which its question does not`,
-    ask.lines.length < 2 || ask.lines.length > ASK_LIMITS.lines ? `it has ${ask.lines.length} lines` : null,
+    unsaidWord(ask) === null || CARD_BUTTON.test(ask.go) ? null : `its button says "${unsaidWord(ask)}", which its question does not`,
+    ask.lines.length < 2 || ask.lines.length > lines ? `it has ${ask.lines.length} lines` : null,
     /^(There is an Undo|No Undo|Undo |Withdraw |Take it back undoes )/.test(last?.words ?? "") ? null : "its last line says nothing of an Undo",
     /^(?:There is an Undo|Undo |Withdraw )/.test(last?.words ?? "") && !undoable ? "it promises an Undo there is none of" : null,
     /^No Undo$/.test(last?.words ?? "") && undoable ? "it says No Undo where there is one" : null,

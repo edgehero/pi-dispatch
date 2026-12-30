@@ -3824,7 +3824,14 @@ export async function loadPageData(name, query, deps = {}, who = {}) {
       data.agentWrites = { unavailable: true, partial: true };
     }
   };
-  const answerBack = (id, queue = null) => (typeof deps.fleet?.answerBackCheck === "function" ? askedOr(() => deps.fleet.answerBackCheck(id, queue).catch(() => null), null) : null);
+  const answerBack = async (id, queue = null) => {
+    const got = typeof deps.fleet?.answerBackCheck === "function" ? await askedOr(() => deps.fleet.answerBackCheck(id, queue).catch(() => null), null) : null;
+    // Issue #1745: an answer that opened a site too names the list it stands on, for Close the site again.
+    const { hosts = null, target = null } = { hosts: (got?.plan ?? got?.answer)?.report?.hosts, target: (got?.plan ?? got?.answer)?.target };
+    if (!Array.isArray(hosts) || typeof deps.fleet?.siteOpenedOn !== "function") return got;
+    const asker = (data.snapshot?.parked ?? []).find((p) => p?.target === target);
+    return { ...got, opened: deps.fleet.siteOpenedOn(hosts, typeof asker?.project === "string" ? asker.project : null) };
+  };
   const parkedChecksRead = async () => {
     if (reads.includes("parkedChecks") && data.snapshot && formsDrawn(who)) {
       // Issue #737: whether each parked run that could take an answer can take one here, the planner's own check

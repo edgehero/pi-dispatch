@@ -72,7 +72,8 @@ import { goesOf, LOST, WOKEN, WOKEN_TTL_MS, wokenKey } from "./question-pause-st
 import { residentNameProblem } from "./container-names.mjs";
 import { isNoLimit } from "./no-limit.mjs";
 import { normalizeChoices, QUESTION_CHOICE_KEY_RE, QUESTION_CUES, QUESTION_KEY_RE, QUESTION_MODES, QUESTION_OPTIONS, QUESTION_TODO_CUE, QUESTION_TODO_OPTIONS, questionTextValid } from "./question-contract.mjs";
-import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoFactsOf, todoHoldNote, todoHoldProblem, todoStepOf } from "./question-todo.mjs";
+import { closedSitesOk } from "./closed-sites.mjs";
+import { normalizeTodoReport, TODO_HOLD_KINDS, TODO_HOLD_MAX_MS, TODO_OUTCOMES, todoPublicOutcome, todoWay, todoFactsOf, todoHoldNote, todoHoldProblem, todoStepOf } from "./question-todo.mjs";
 import { questionSetOf } from "./question-set.mjs";
 import { RECORD_REASON_RE } from "./record-reason.mjs";
 import { REQUEST_DEFAULT_PRIORITY, REQUEST_PRIORITIES, REQUEST_STEP_KINDS, REQUEST_TODO_REPORT, REQUEST_TODO_STEPS_MAX, requestCounts } from "./request-contract.mjs";
@@ -84,7 +85,7 @@ import { WORKER_NAME_RE } from "./worker-name.mjs";
  * The highest record version this build reads (DES-STORE-VERSION-WHEN-NEEDED). A record is written at the LOWEST version
  * its content needs (`questionRecordVersionFor`), so a record of today's content stays at 1 and an older build reads it.
  */
-export const QUESTION_RECORD_VERSION = 6;
+export const QUESTION_RECORD_VERSION = 7;
 /**
  * The record version each answer option needs, beside 1 for the rest (issue #1165): an older build refuses an option it
  * does not know, and one unreadable record fails a console's whole read of the store, where a newer one is skipped.
@@ -136,14 +137,21 @@ export const QUESTION_PHOTO_VERSION = 5;
 export const QUESTION_STEPS_VERSION = 6;
 const holdsSteps = (todo) => Array.isArray(todo?.steps) && todo.steps.some((step) => typeof step !== "string");
 
+/**
+ * The version of a To do that says what was tried first, names a site or holds the sites that were closed to its task, and of one a person sent
+ * another way (issue #1745): an older build refuses the key, the request or the outcome, and one broken record fails a console's whole read.
+ */
+export const QUESTION_WAYS_VERSION = 7;
+const waysIn = ({ options, todo, request, closedSites, answer, returned }) => options === QUESTION_TODO_OPTIONS && (todo?.tried !== undefined || request?.todo?.tried !== undefined || request?.egressHosts !== undefined || request?.changed !== undefined || closedSites !== undefined || todoWay(answer?.report?.outcome) || todoWay(returned?.report?.outcome));
+
 /** Whether a To do's object, or an ask's request that holds one, wants a photo back (issue #1475). */
 const asksPhoto = (todo) => todo?.report?.photo !== undefined;
 
 /** The version a record of these fields needs: the highest its item, its options, its cue, its subject, a resident's To do, a photo, a step that is an object, a returned answer and a kept job's lifted limit need, else 1. */
-export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request } = {}) {
+export function questionRecordVersionFor({ kind, options, cue, resident, sends, continueJob, todo, request, closedSites, answer, returned } = {}) {
 	const of = (table, value) => (typeof value === "string" && Object.hasOwn(table, value) ? table[value] : 1);
 	const residentOf = resident !== undefined && resident !== null;
-	return Math.max(of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
+	return Math.max(waysIn({ options, todo, request, closedSites, answer, returned }) ? QUESTION_WAYS_VERSION : 1, of(QUESTION_OPTION_VERSIONS, options), of(QUESTION_CUE_VERSIONS, cue), residentOf ? QUESTION_SUBJECT_VERSIONS.resident : 1, residentOf && options === QUESTION_TODO_OPTIONS ? QUESTION_RESIDENT_TODO_VERSION : 1, sends !== undefined ? QUESTION_RETURNED_VERSION : 1, isNoLimit(continueJob?.maxTurns) || isNoLimit(continueJob?.maxCostUsd) ? QUESTION_LIFTED_VERSION : 1, kind === LOCAL_KIND ? QUESTION_FOLDER_TASK_VERSION : 1, options === QUESTION_TODO_OPTIONS && (asksPhoto(todo) || asksPhoto(request?.todo)) ? QUESTION_PHOTO_VERSION : 1, options === QUESTION_TODO_OPTIONS && (holdsSteps(todo) || holdsSteps(request?.todo)) ? QUESTION_STEPS_VERSION : 1);
 }
 /**
  * The record-only ask mode of a resident's question (issue #1166): no run parks and no continuation runs, so it is none
@@ -364,12 +372,13 @@ function normalizedPageAsk(ask) {
 	if ((ask.options === "choice") !== (choices !== null) || (ask.options !== "choice" && ask.choices !== undefined)) return null;
 	const text = scrubAnswerText(ask.text);
 	if (!questionTextValid(text)) return null;
-	const out = { resident: subject.resident, key: ask.key, cue: ask.cue, options: ask.options, mode: QUESTION_PAGE_MODE, runId: ask.runId, at: ask.at, text, worker: ask.worker, needed: questionRecordVersionFor({ options: ask.options, resident: subject.resident, request: ask.request }) };
+	const out = { resident: subject.resident, key: ask.key, cue: ask.cue, options: ask.options, mode: QUESTION_PAGE_MODE, runId: ask.runId, at: ask.at, text, worker: ask.worker, needed: questionRecordVersionFor({ options: ask.options, resident: subject.resident, request: ask.request, closedSites: todo ? ask.closedSites : undefined }) };
 	if (choices !== null) {
 		out.choices = normalizeChoices(choices.map((choice) => ({ key: choice.key, label: scrubAnswerText(choice.label) })));
 		if (out.choices === null) return null;
 	}
 	if (ask.item !== undefined) out.item = ask.item;
+	if (!closedOn(ask, out)) return null;
 	// Issue #1495: its request fields, as a job's ask's are kept (`normalizedAsk`): PRIVATE like `text`, judged against its
 	// item's forge when its page was, scrubbed before it got here (resident-questions.mjs, `scrubRequest`), kept only as a
 	// plain object of bounded size, and with the block's digest as the ask that wrote them, so `questionRequestOf` reads them
@@ -382,6 +391,14 @@ function normalizedPageAsk(ask) {
 		if (asked === undefined || Object.keys(fields).length > 0) out.request = { ...fields, askedRunId: ask.runId };
 	}
 	return out;
+}
+
+/** The sites that were closed to a To do's task (issue #1745, `closed-sites.mjs`), put on `out`: false for a list this build did not make. */
+function closedOn(ask, out) {
+	if (ask.closedSites === undefined) return true;
+	if (ask.options !== QUESTION_TODO_OPTIONS || !closedSitesOk(ask.closedSites)) return false;
+	out.closedSites = structuredClone(ask.closedSites);
+	return true;
 }
 
 /** A new ask, held to the contract before it reaches the script. Returns the record's fields, or null. */
@@ -410,6 +427,7 @@ function normalizedAsk(ask) {
 		out.choices = normalizeChoices(choices.map((choice) => ({ key: choice.key, label: scrubAnswerText(choice.label) })));
 		if (out.choices === null) return null;
 	}
+	if (!closedOn(ask, out)) return null;
 	if (ask.projectId !== undefined) out.projectId = ask.projectId;
 	if (ask.azure !== undefined) out.azure = ask.azure;
 	if (typeof ask.text === "string") out.text = scrubAnswerText(ask.text);
@@ -694,7 +712,7 @@ if op == 'publish' then
  local needed = tonumber(p.needed) or 1
  local same = role == 're-asked' and (not page or r.options == 'todo') and sameAsk(r, p)
  if r.version < needed then r.version = needed end
- for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker'}) do r[f] = p[f] end
+ for _, f in ipairs({'kind', 'repo', 'target', 'projectId', 'azure', 'flow', 'key', 'cue', 'options', 'choices', 'mode', 'text', 'commentId', 'triggerIndex', 'configDigest', 'sessionKey', 'host', 'continueJobJson', 'queue', 'resident', 'item', 'worker', 'request', 'todo', 'sessionUntil', 'asker', 'closedSites'}) do r[f] = p[f] end
  r.askedRunId = p.runId; r.askedAt = at; r.expiresAt = at + expiry
  if not same then r.ticks = nil; r.hold = nil; r.returned = nil; r.same = nil; r.restepped = nil; redis.call('DEL', photos .. r.id)
  else
@@ -815,6 +833,7 @@ if op == 'answer' then
  if r.mode == 'page' or r.options == 'todo' or r.kind == 'local' then r.answer.by = p.by end
  if r.kind == 'local' then r.answer.base = p.base end
  if r.options == 'todo' then r.answer.report = p.report end
+ if p.needed and r.version < p.needed then r.version = p.needed end
  r.returned = nil
  -- Waiting for its continuation: due at claimBy (then 'unclaimed'), and on the check schedule, where the sweep queues
  -- the continuation again under its own id. The decision key finds the record from the answering job's id on a retry.
@@ -1132,6 +1151,7 @@ return due`;
 function todoFieldsOk(record) {
 	const todo = record.options === QUESTION_TODO_OPTIONS;
 	if ((record.cue === QUESTION_TODO_CUE) !== todo) return false;
+	if (record.closedSites !== undefined && (!todo || !closedSitesOk(record.closedSites))) return false;
 	if (!todo) return record.todo === undefined && record.ticks === undefined && record.hold === undefined && record.sessionUntil === undefined && record.answer?.report === undefined;
 	// Issue #1462: a resident's To do is one too, of version 4 (`QUESTION_RESIDENT_TODO_VERSION`), with no saved conversation to bound it.
 	if ((record.mode === QUESTION_PAGE_MODE && (record.sessionUntil !== undefined || record.version < QUESTION_RESIDENT_TODO_VERSION)) || (record.todo !== undefined && !todoAsked(record.todo)) || (record.sessionUntil !== undefined && !instant(record.sessionUntil))) return false;
@@ -1250,7 +1270,7 @@ export function publicQuestion(record) {
 			...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 			// Issue #1495: its request's priority and counts, which every role reads of a job's request too.
 			...(pageRequestFacts(record) !== null ? { request: pageRequestFacts(record) } : {}),
-			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome, ...(record.answer.report.photo ? { photo: true } : {}) } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
+			...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: todoPublicOutcome(record.answer.report.outcome), ...(record.answer.report.photo ? { photo: true } : {}) } : {}), ...(Number.isSafeInteger(record.answer.delivered?.at) ? { deliveredAt: record.answer.delivered.at } : {}) } } : {}),
 			...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at } } : {}),
 		};
 	}
@@ -1275,7 +1295,7 @@ export function publicQuestion(record) {
 		// moves `askedAt` and leaves this, so the console says how long it has waited rather than when it was last asked.
 		...(Number.isSafeInteger(record.openedAt) ? { openedAt: record.openedAt } : {}),
 		...(freshRequestFacts(record) !== null ? { request: freshRequestFacts(record) } : {}),
-		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: record.answer.report.outcome, ...(record.answer.report.photo ? { photo: true } : {}) } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
+		...(record.answer ? { answer: { at: record.answer.at, actorKind: record.answer.actor?.kind ?? null, ...(record.answer.decision ? { decision: record.answer.decision } : {}), ...(record.answer.choice ? { choice: record.answer.choice } : {}), ...(record.answer.report ? { outcome: todoPublicOutcome(record.answer.report.outcome), ...(record.answer.report.photo ? { photo: true } : {}) } : {}), ...(record.answer.continuation ? { continuation: record.answer.continuation } : {}) } } : {}),
 		...(record.closed ? { closed: { cause: record.closed.cause, at: record.closed.at, ...(record.closed.cause === "cancel" && record.closed.by === "agent" ? { agent: true } : {}) } } : {}),
 	};
 }
@@ -1335,12 +1355,17 @@ export function questionTodoOf(record) {
 	const ticks = new Map((record.ticks ?? []).map((t) => [t.step, t]));
 	const a = record.answer;
 	const stands = todoStandsAt(record);
+	// Issue #1745: the sites that were closed to its task, as the worker counted them, beside the ones the agent named and what it says changed.
+	const request = questionRequestOf(record);
 	return {
 		// Issue #1743: what a step's links are built from. Not one a reader follows as it stands: each link is judged where it is drawn.
 		...(steps.length > 0 && stands !== null ? { stands } : {}),
 		steps: steps.map((text, i) => { const t = ticks.get(i + 1); return { ...todoStepOf(text), done: t !== undefined, ...(t ? { by: t.by, at: t.at, ...(t.skip !== undefined ? { skip: t.skip } : {}) } : {}) }; }),
 		// In one order whoever draws them: the script's codec keeps none.
 		...asked, report: Object.fromEntries(REQUEST_TODO_REPORT.filter((part) => report[part] !== undefined).map((part) => [part, report[part]])),
+		...(record.closedSites !== undefined ? { closedSites: structuredClone(record.closedSites) } : {}),
+		...(request?.egressHosts !== undefined ? { egressHosts: request.egressHosts } : {}),
+		...(request?.changed !== undefined ? { changed: request.changed } : {}),
 		// Also once it was reported: that it was ordered, by whom and for when, stays true.
 		...(isObject(record.hold) ? { hold: { ...record.hold } } : {}),
 		...(record.sessionUntil !== undefined ? { sessionUntil: record.sessionUntil } : {}),
@@ -1503,7 +1528,7 @@ export function makeQuestionStore({ redis, now = () => Date.now(), prefix = QUES
 			if (!Number.isSafeInteger(generation) || !RUN_ID.test(decisionId ?? "") || (continuation !== null && !RUN_ID.test(continuation)) || (by !== null && (typeof by !== "string" || !BY.test(by))) || !["forge", "operator", "panel"].includes(actor?.kind) || !word(actor?.id, 200) || (decision !== null && !["approved", "declined"].includes(decision)) || (choice !== null && (typeof choice !== "string" || !QUESTION_CHOICE_KEY_RE.test(choice))) || (decision !== null && choice !== null) || typeof text !== "string" || Buffer.byteLength(text) > ANSWER_TEXT_MAX_BYTES || (typeof text.isWellFormed === "function" && !text.isWellFormed())) return Promise.resolve({ refused: "answer-invalid" });
 			// Issue #1166: a resident's question takes `by` (the console token's name) and no continuation, and queues
 			// nothing; the script refuses a fresh record without a continuation and a resident's from anyone but an operator.
-			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}), ...(base !== null ? { base: normalizedAnswerBase(base) } : {}) });
+			return move("answer", id, { generation, decisionId, actor: { kind: actor.kind, id: actor.id }, decision: decision ?? "", choice: choice ?? "", text: scrubAnswerText(text), ...(reported !== null ? { report: closed, ...(todoWay(closed.outcome) ? { needed: QUESTION_WAYS_VERSION } : {}) } : {}), ...(continuation !== null ? { continuation, decisionKey: keys.decision(decisionId) } : {}), ...(by !== null ? { by } : {}), ...(base !== null ? { base: normalizedAnswerBase(base) } : {}) });
 		},
 		/**
 		 * Issue #1743: `steps` in place of an open To do's own, as steps-draft-runtime.mjs made and cleaned them, `from` the number each had

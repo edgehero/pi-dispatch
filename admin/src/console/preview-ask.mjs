@@ -15,7 +15,7 @@
  *
  * WHAT NO ENTRY CAN FORGET. The composer adds these itself: what it may cost (out of the reserve, or out of the
  * button's own words), what it lets a job do more (`widens`), how many jobs in line it refuses, and, last and always, whether there is an Undo. They have
- * their places first; an entry's own lines fill what is left of the four, and the rest of them stands under Every detail.
+ * their places first; an entry's own lines fill what is left of the four (`room` where an entry's card draws more), and the rest of them stands under Every detail.
  * `console-preview-ask.test.mjs` goes over every action of the console and holds all of it.
  *
  * REJECTED: writing the words in each planner. A planner's lines are also what an agent's tool result, the Assistant's
@@ -130,7 +130,7 @@ export function askOf(name, { out = {}, body = {}, label = "Confirm", undo = nul
   const says = (valueOf(entry.say, ask) ?? []).filter(Boolean);
   const changed = entry.changed === true ? changedOf(summary) : { change: null, line: null };
   const fixed = [olderLine(said), refusedLine(said, says), cost, more && entry.wide !== true ? ["shield", "It lets its jobs do more than now", widerSmall(summary)] : null].filter(Boolean);
-  const own = [changed.line, ...says].filter(Boolean).slice(0, Math.max(0, ASK_LIMITS.lines - 1 - fixed.length));
+  const own = [changed.line, ...says].filter(Boolean).slice(0, Math.max(0, (valueOf(entry.room ?? null, ask) ?? ASK_LIMITS.lines) - 1 - fixed.length));
   const lines = [...own, ...fixed, undoLine(valueOf(entry.back, ask), undo, undoable)].map(([icon, words, small]) => ({ icon, words: cut(String(words), ASK_LIMITS.words), small: cut(String(small ?? ""), ASK_LIMITS.small) }));
   const title = subject?.text ?? null;
   const titled = title !== null && title.length <= 60 && question.includes(subject.ref) ? question.replace(subject.ref, () => title) : question;

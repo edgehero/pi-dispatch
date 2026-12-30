@@ -85,7 +85,7 @@ const panelOf = (state, id) => {
 	throw new Error(`no ${id} in ${state}`);
 };
 /** The address each golden is served at, whose `open` is the one its golden was drawn for. */
-const PAGES = Object.freeze({ "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks": "tasks-goals", "/tasks?q=export": "tasks-goals-search", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/tasks?todo": "tasks-todo-open", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
+const PAGES = Object.freeze({ "/tasks/github%3Aacme%2Fweb%23556?do=no": "task-todo-no", "/tasks?open=github:acme/web%23516": "tasks-ready", "/tasks?open=github:acme/api%23131": "tasks-asks", "/tasks?open=github:acme/web%23415": "tasks-approval", "/tasks?open=github:acme/docs%2388": "tasks-words", "/parked": "needs-story", "/parked?raised": "needs-raised", "/tasks": "tasks-goals", "/tasks?q=export": "tasks-goals-search", "/?kind=do": "overview-decisions-do", "/tasks/new?project=web": "task-new", "/tasks/new": "task-new", "/tasks/new?ask=0123456789abcdef": "task-new-pending", "/tasks/new?project=billing&automation=4": "task-new-choices", "/tasks/new?project=ops&folder=0": "task-new-folder", "/tasks/local%3Aops%2315": "task-folder-change", "/tasks/local%3Aops%2315?change=1": "task-folder-seen", "/tasks/local%3Aops%2315?kept": "task-folder-kept", "/": "../overview", "/tasks?todo": "tasks-todo-open", "/tasks/github%3Aacme%2Fdocs%2393?do=done": "task-todo-done", "/tasks/github%3Aacme%2Fdocs%2393?do=remind": "task-todo-remind", "/tasks/github%3Aacme%2Fdocs%2393?held": "task-todo-held", "/tasks/github%3Aacme%2Fdocs%2393?reported": "task-todo-reported" });
 /** A To do's own page, whose address has no choice in it, and the id its form, its steps and its preview name it by. */
 const TODO = "/tasks/github%3Aacme%2Fdocs%2393";
 const TODO_STEPS = [...golden("task-todo").matchAll(/data-type="int"><label class="do-t"><input type="checkbox"[^>]*><b>([^<]+)<\/b>/g)].map((m) => m[1]);
@@ -165,7 +165,7 @@ async function listen() {
 		// A To do (issue #1470): its page, with the banner of what was just confirmed, and a tick as the console makes one, its steps drawn by its own module.
 		if (req.method === "GET" && req.url === TODO) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(serving.done ? landed({ page: "task-todo-reported" }) : golden("task-todo"));
 		if (req.method === "GET" && (req.url === HELD || req.url === OLDER)) return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(golden(req.url === HELD ? "task-todo-steps" : "task-todo-steps-ask"));
-		const todo = /^\/api\/act\/(steps-draft|todo-tick|todo-report|todo-hold|answer-withdraw)\/(preview|confirm)$/.exec(url.pathname);
+		const todo = /^\/api\/act\/(steps-draft|todo-tick|todo-report|todo-site|todo-hold|answer-withdraw)\/(preview|confirm)$/.exec(url.pathname);
 		if (req.method === "POST" && todo !== null) {
 			const chunks = [];
 			req.on("data", (chunk) => chunks.push(chunk));
@@ -941,7 +941,24 @@ export async function checkTasksBrowser({ chrome, sandbox = process.env.GITHUB_A
 			await key("ArrowDown", 40);
 			assert.deepEqual(await shownFields(), ["reference", "date", "note"], "the arrow keys pick the next way, with its own fields");
 			await key("ArrowDown", 40);
-			assert.deepEqual(await shownFields(), ["note"]);
+			assert.deepEqual(await shownFields(), ["day", "note"], "and after the last one the first: I don't agree is a page of its own");
+			// I don't agree, a page of its own (issue #1745): each way has its own words, a rule shows once its box is ticked, and what is sent is that way's.
+			await open("/tasks/github%3Aacme%2Fweb%23556?do=no");
+			const asks = async () => (await shownFields()).filter((name) => !name.endsWith("-tick") && name !== "keep");
+			assert.deepEqual(await asks(), ["site", "note"], "the site that was closed to it is picked, and no rule is asked for");
+			await click(await wayOf("_leave"));
+			assert.deepEqual(await asks(), ["note"]);
+			await click(await pressed(`${todoForm} input[name="keep"]`));
+			assert.deepEqual(await asks(), ["note", "rule"], "the rule of the way that is picked, and of no other");
+			await put("note", "The page can do without");
+			await click(await pressed(`${todoForm} button[type=submit]`));
+			await previewed("a no's preview");
+			assert.deepEqual((({ outcome, note, keep, rule }) => [outcome, note, keep, typeof rule])(askedOf("todo-report")), ["leave", "The page can do without", "web", "string"]);
+			await open("/tasks/github%3Aacme%2Fweb%23556?do=no");
+			await click(await pressed(`${todoForm} button[type=submit]`));
+			await previewed("the preview of a site");
+			assert.deepEqual((({ sites, keep }) => [sites, keep])(askedOf("todo-site")), [["parcels.example"], undefined]);
+			await open(TODO);
 			// The order: its preview right under the form, what it sends, and the task's own page after it.
 			server.serving.preview = PREVIEWS.order;
 			await click(await wayOf("_wait"));

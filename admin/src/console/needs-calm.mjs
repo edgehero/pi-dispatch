@@ -18,11 +18,11 @@ import * as ui from "./kit.mjs";
 import { NEED_FLAGGED, NEED_KINDS, NEED_READ_ONLY_TEXT, figuresHtml, heldUnnamedText, hostOf, imagesCounted, itemMark, itemWordOf, linkOf, needImagesWhole, needViewerText, prioHtml } from "./needs-you.mjs";
 import { listed } from "../words.mjs";
 import { RESIDENT_WORDS_WHOLE, timeHtml } from "./panels/common.mjs";
-import { todoBackText, todoFacts, todoForOne, todoHoldNoteHtml, todoReturnedHtml } from "./todo-part.mjs";
+import { TODO_WORDS, todoBackText, todoFacts, todoForOne, todoHoldNoteHtml, todoReturnedHtml } from "./todo-part.mjs";
 
 /** The headings of a request in full, for the ledger and the tests. */
 export const CALM_WORDS = Object.freeze({
-  answer: "Your answer", report: "Your report", decide: "Your decision", act: "What you can do", answered: "Its answer", reported: "Its report",
+  answer: "Your answer", report: "Your answer", decide: "Your decision", act: "What you can do", answered: "Its answer", reported: "Its answer",
   why: "Why you", whyViewer: "Why a person", suggests: (label) => html`Why pi suggests ${label}`, unsure: "Why pi suggests nothing", matters: "Why it matters", advises: "What the council advises",
   holds: "It holds up", happened: "What happened", links: "Links", steps: "What to do", today: "how it works today", up: "what it holds up", past: "what happened", rest: "its task", page: "its page",
 });
@@ -149,7 +149,7 @@ export function needCalmHtml(item, { now = null, viewer = false, heading = true,
   const links = linksHtml(bits.links);
   const found = [
     ...(parts.found ? [parts.found] : []),
-    ...todos.map(([k, v]) => html`<h3>${k === "Steps" ? CALM_WORDS.steps : k}</h3>${k === "Steps" ? v : html`<p>${v}</p>`}`),
+    ...todos.map(([k, v]) => html`<h3>${k === "Steps" ? CALM_WORDS.steps : k}</h3>${k === "Steps" || k === TODO_WORDS.tried ? v : html`<p>${v}</p>`}`),
     ...details.map((d) => html`<h3>${d.title}</h3>${words(d.body)}${figuresHtml(imagesOf(d), bits.run)}${small(imagesCounted(d))}`),
     ...(small(heldUnnamedText(bits.held ?? 0)) ?? []),
     ...(drawn < 0 ? [] : small(needImagesWhole(bits.run))),

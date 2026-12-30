@@ -54,6 +54,11 @@
  * work for a person that is asked with a field for words (`requestAsksForWork`): there nobody could say Done. Both are the agent's to
  * mend in the same run, so only the tool judges them. What was asked already, and an always-on automation's page, is never refused for
  * either: a console helps the reader there.
+ *
+ * WHAT WAS TRIED FIRST (issue #1745) is `todo.tried`: one to three lines on what the run did itself before it asked a person, each with how
+ * that ended, sent only under PI_REQUEST_TRIED. Under the same flag a To do may name `egressHosts`, the sites whose refusal is why a person
+ * is asked at all, and `changed`, since a To do a person said no to does not come back unless the call says what changed. All three are the
+ * agent's own word: what the worker counted itself stands apart from them, and nothing here opens a site.
  */
 
 /** The fields this contract adds, in the order a refusal names them. */
@@ -122,7 +127,7 @@ export const REQUEST_SUMMARY_MAX = 16384;
  * field. A photo (issue #1475) is asked for only under PI_REQUEST_PHOTO, and is never required. `effects` says, as a choice's
  * effect does, what pi does once it is reported done and once it cannot be done.
  */
-export const REQUEST_TODO_KEYS = Object.freeze(["steps", "neededBy", "outsideCost", "report", "for", "effects"]);
+export const REQUEST_TODO_KEYS = Object.freeze(["steps", "neededBy", "outsideCost", "report", "for", "effects", "tried"]);
 export const REQUEST_TODO_STEPS_MAX = 8;
 export const REQUEST_TODO_STEP_MAX = 200;
 export const REQUEST_TODO_AMOUNT_RE = /^(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?$/;
@@ -136,6 +141,11 @@ export const REQUEST_TODO_REPORT_NAME_MAX = 40;
 /** What a To do's `effects` may say something of: the two things a person can report. */
 export const REQUEST_TODO_EFFECTS = Object.freeze(["done", "cannot"]);
 export const REQUEST_TODO_FOR_MAX = 60;
+/** What the run tried itself before it asked (issue #1745): what it did, and how that ended. */
+export const REQUEST_TRIED_MAX = 3;
+export const REQUEST_TRIED_KEYS = Object.freeze(["did", "ended"]);
+export const REQUEST_TRIED_DID_MAX = 140;
+export const REQUEST_TRIED_ENDED_MAX = 140;
 
 /**
  * A step a person can do where it stands (issue #1743): what to do, where (`computer`, `page`, `message` or `place`, with its name), and
@@ -360,11 +370,11 @@ export function requestStepsWith(steps, wanted, said) {
  * pastes it, so a quote after it opens there and what is filled in further on would stand outside its own quotes and run. A place is quoted
  * where either reads it so, and `comment` says that it is for the second reason alone. Both take a `!` with more
  * behind it for a command typed before: that zsh takes a `!"` out and that bash the whole line, and a quote that stood there is gone. So every
- * place after one is `quoted` too, and `bang` says so.
+ * place after one is `quoted` too, and `bang` says so. That bash does the same with `!(` inside a quoted text, and with a line that begins with `^`.
  */
 export function requestCommandPlaces(command, names) {
 	const pasted = new Set(placesRead(command, names, false).filter((place) => place.quoted).map((place) => place.at));
-	const bang = command.search(/![^\s=(]/);
+	const bang = command.search(/![^\s=]|^\^/m);
 	return placesRead(command, names, true).map((place) => (bang !== -1 && place.at > bang ? { ...place, quoted: true, bang: true } : place.quoted || !pasted.has(place.at) ? place : { ...place, quoted: true, comment: true }));
 }
 
@@ -488,7 +498,7 @@ function stepsTogether(steps) {
 		if (typeof step?.command !== "string") return;
 		const places = requestCommandPlaces(step.command, names);
 		if (places.length > 0 && /<<-?\s*['"\\]?\w/.test(step.command.replaceAll("<<<", ""))) out.push(`todo.steps[${i}].command has a value's place and a here document: use one of the two.`);
-		else if (places.some((place) => place.bang)) out.push(`todo.steps[${i}].command has a ! before a value's place: a shell takes it for a command typed before and can leave a quote open, so leave the ! out.`);
+		else if (places.some((place) => place.bang)) out.push(`todo.steps[${i}].command has a ! or a line that begins with ^ before a value's place: a shell takes it for a command typed before and can leave a quote open, so leave it out.`);
 		else if (places.some((place) => place.comment)) out.push(`todo.steps[${i}].command has a quote in a # comment before a value's place: a Mac's shell reads on inside that quote, so leave it out of the comment.`);
 		else if (places.some((place) => place.quoted)) out.push(`todo.steps[${i}].command has a value's place inside quotes: let it stand outside them, since what is filled in is quoted.`);
 		if (places.some((place) => named.indexOf(place.name) >= i)) out.push(`todo.steps[${i}].command needs a value that only a later step shows.`);
@@ -499,10 +509,24 @@ function stepsTogether(steps) {
 }
 
 /** The problems with a To do's own object (issue #1470), as sentences, in field order. `wire` is the form a runner hands over; `photo` false is a worker that reads no photo in a report (issue #1475). */
-function todoProblems(todo, { wire = false, photo = true, steps = undefined, files = true } = {}) {
+function todoProblems(todo, { wire = false, photo = true, steps = undefined, files = true, tried = true } = {}) {
 	const parts = photo ? REQUEST_TODO_REPORT : REQUEST_TODO_REPORT.filter((part) => part !== "photo");
-	if (!isObject(todo) || unknownKeys(todo, REQUEST_TODO_KEYS)) return [`todo is ${shape(REQUEST_TODO_KEYS)}.`];
+	const keys = tried ? REQUEST_TODO_KEYS : REQUEST_TODO_KEYS.filter((key) => key !== "tried");
+	if (!isObject(todo) || unknownKeys(todo, keys)) return [`todo is ${shape(keys)}.`];
 	const out = [];
+	if (todo.tried !== undefined) {
+		if (!Array.isArray(todo.tried)) out.push("todo.tried is a list.");
+		else {
+			if (todo.tried.length > REQUEST_TRIED_MAX) out.push(`todo.tried holds at most ${REQUEST_TRIED_MAX}.`);
+			todo.tried.slice(0, REQUEST_TRIED_MAX).forEach((one, i) => {
+				if (!isObject(one) || unknownKeys(one, REQUEST_TRIED_KEYS)) return void out.push(`todo.tried[${i}] is ${shape(REQUEST_TRIED_KEYS)}.`);
+				for (const [field, max] of [["did", REQUEST_TRIED_DID_MAX], ["ended", REQUEST_TRIED_ENDED_MAX]]) {
+					const why = textProblem(`todo.tried[${i}].${field}`, one[field], { max });
+					if (why) out.push(why);
+				}
+			});
+		}
+	}
 	if (todo.steps !== undefined) {
 		if (!Array.isArray(todo.steps)) out.push("todo.steps is a list.");
 		else {
@@ -739,7 +763,8 @@ function imageProblems(path, images) {
  * here (the tool's schema and the question contract judge those). `images` false (issue #1405) is a runner whose worker did
  * not say it reads a detail's images: a detail that has any is then refused as one with any unknown key is, and so is a report
  * that asks for a photo with `photo` false (issue #1475). `steps` (issue #1743) is true where the runner offers a step that is an object, and
- * then judges what a step points at; false refuses one that is not a line of text; left out it takes both and gives nothing back. A To do's object (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
+ * then judges what a step points at; false refuses one that is not a line of text; left out it takes both and gives nothing back. `tried`
+ * (issue #1745) false refuses what was tried, and a To do that names a site or says what changed. A To do's object (issue #1470) comes with `options: "todo"` and only with it; `wire` true judges the form a runner handed over.
  */
 export function requestFieldProblems(args, ctx = {}) {
 	const out = [];
@@ -759,7 +784,7 @@ export function requestFieldProblems(args, ctx = {}) {
 	// Issue #1470: whether the runner offers a To do at all is its tool's to say (PI_REQUEST_TODO); here it is judged.
 	if (args.todo !== undefined) {
 		if (approval || options !== "todo") out.push("todo comes with options todo, and only with it.");
-		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true, photo: ctx.photo !== false, steps: ctx.steps, files: ctx.images !== false }));
+		else out.push(...todoProblems(args.todo, { wire: ctx.wire === true, photo: ctx.photo !== false, steps: ctx.steps, files: ctx.images !== false, tried: ctx.tried !== false }));
 	}
 
 	// Issue #1743: work for a person is a To do. Asked with a field for words, nobody can say Done.
@@ -769,9 +794,11 @@ export function requestFieldProblems(args, ctx = {}) {
 		else if (typeof args.question === "string" && requestAsksForWork(args.question)) out.push(`question ${work}`);
 	}
 
-	// Issue #1568: what changed since a settled answer. In a set it stands with the question that asks again.
+	// Issue #1568: what changed since a settled answer. In a set it stands with the question that asks again. Issue #1745: and since a no
+	// to a To do.
+	const onTodo = options === "todo" && ctx.tried !== false;
 	if (args.changed !== undefined) {
-		if (approval || options === "todo") out.push("changed comes with a question, and only with one.");
+		if (approval || (options === "todo" && !onTodo)) out.push("changed comes with a question, and only with one.");
 		else if (args.questions !== undefined) out.push("changed goes in each question of a set, not beside it.");
 		else {
 			const changed = textProblem("changed", args.changed, { max: REQUEST_CHANGED_MAX });
@@ -779,9 +806,10 @@ export function requestFieldProblems(args, ctx = {}) {
 		}
 	}
 
-	// Issue #1416: hosts to reach, on one free-text question: any other answer could be read as a yes that opened them.
+	// Issue #1416: hosts to reach, on one free-text question: any other answer could be read as a yes that opened them. Issue #1745: or on
+	// a To do, whose report opens nothing either.
 	if (args.egressHosts !== undefined) {
-		if (approval || options !== "free-text") out.push("egressHosts comes with options free-text, and only with it.");
+		if (approval || (options !== "free-text" && !onTodo)) out.push(`egressHosts comes with options free-text${ctx.tried === false ? "" : " or todo"}, and only with it.`);
 		else if (args.questions !== undefined) out.push("egressHosts goes with one question, never with a set.");
 		else if (!Array.isArray(args.egressHosts) || args.egressHosts.length < 1 || args.egressHosts.length > REQUEST_EGRESS_HOSTS_MAX) out.push(`egressHosts holds 1 to ${REQUEST_EGRESS_HOSTS_MAX} host names.`);
 		else {
@@ -917,6 +945,7 @@ function pickTodo(todo) {
 	if (todo.for !== undefined) out.for = todo.for;
 	const effects = sent(todo.effects, REQUEST_TODO_EFFECTS);
 	if (Object.keys(effects).length > 0) out.effects = effects;
+	if (Array.isArray(todo.tried) && todo.tried.length > 0) out.tried = todo.tried.map((one) => ({ did: one.did.trim(), ended: one.ended.trim() }));
 	return Object.keys(out).length > 0 ? out : null;
 }
 
@@ -998,7 +1027,8 @@ export function pickRequestFields(args, { kind } = {}) {
 // terms, only under PI_REQUEST_TODO. Issue #1566: and `questions`, only under PI_REQUEST_QUESTIONS. Issue #1568:
 // and `changed`, there and in a set's question, only under PI_REQUEST_SETTLED. Issue #1416: and `egressHosts`, only under PI_REQUEST_EGRESS.
 // Issue #1475: and a photo in a To do's report, only under PI_REQUEST_PHOTO. Issue #1706: and `read`, only under PI_REQUEST_READ.
-// Issue #1743: and a step that is an object, only under PI_REQUEST_STEPS.
+// Issue #1743: and a step that is an object, only under PI_REQUEST_STEPS. Issue #1745: and what was tried, with a To do's sites and what
+// changed, only under PI_REQUEST_TRIED.
 const WIRE_KEYS = Object.freeze({ question: ["summary", "changed", "todo", "questions", "egressHosts", "read", "priority", "blocks", "effects", "recommendation", "details", "links"], approval: ["priority", "blocks", "choices", "recommendation", "details", "links"] });
 
 /**
@@ -1018,7 +1048,7 @@ export function requestWireProblems(request, ctx = {}) {
 	if (Array.isArray(request.questions)) request.questions.forEach((q, i) => { for (const field of ["details", "choices"]) if (Array.isArray(q?.[field]) && q[field].length === 0) empty.push(`questions[${i}].${field}`); });
 	if (isObject(request.todo)) {
 		if (Object.keys(request.todo).length === 0) empty.push("todo");
-		if (Array.isArray(request.todo.steps) && request.todo.steps.length === 0) empty.push("todo.steps");
+		for (const list of ["steps", "tried"]) if (Array.isArray(request.todo[list]) && request.todo[list].length === 0) empty.push(`todo.${list}`);
 		if (Array.isArray(request.todo.steps)) request.todo.steps.forEach((step, i) => { for (const [field, list] of [["parts", step?.parts], ["message.files", step?.message?.files]]) if (Array.isArray(list) && list.length === 0) empty.push(`todo.steps[${i}].${field}`); });
 		for (const part of ["report", "effects"]) if (isObject(request.todo[part]) && Object.keys(request.todo[part]).length === 0) empty.push(`todo.${part}`);
 	}

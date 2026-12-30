@@ -1,7 +1,7 @@
 {
   "card": "WorkTasksCalm",
   "pr": 1706,
-  "words": "9797a1a516e387225e6d37f58511a9a7ac0c5eceb70c74eadadd7a678f5ce66e",
+  "words": "112af60eb9fd8d1959d5d74d89c9398845d4340b9763b95c7304b6c170fa4121",
   "elements": [
     {"el":"p-wtc-you","kind":"panel","status":"new","source":"admin/src/console/panels/needs.mjs#needsPanel","golden":["tasks.operator","tasks.viewer","parked.operator","parked.viewer"],"shows":"docs/console.md"},
     {"el":"p-wtc-board","kind":"panel","status":"new","source":"admin/src/console/panels/tasks-calm.mjs#calmBoard","golden":["tasks.operator","tasks.viewer"],"shows":["The board","In line","Ready to merge"]},
@@ -34,7 +34,7 @@
     {"el":"Part of the work could not be read","kind":"state","status":"new","panel":"p-wtc-board","source":"admin/src/console/panels/tasks-calm.mjs#calmBoard","golden":["panels/tasks-partial.operator"],"shows":"Part of the work could not be read, so a lane may hold more."},
     {"el":"As a viewer: which request waits, and none of its words","kind":"state","status":"new","panel":"p-wtc-you","source":"admin/src/console/panels/needs.mjs#rowTitle","golden":["panels/needs-todo.viewer"],"shows":["A person decides or does it","Question, api#131","To do, docs#93"]},
     {"el":"What Tasks has today, with each task's goal (#1674)","kind":"provides","status":"new","source":"admin/src/console/panels/tasks-calm.mjs#calmQuery"},
-    {"el":"Something to do has its steps with the place, the page of the shop and the small steps of the work by hand, and I don't agree","kind":"readme","status":"new","source":"admin/src/console/todo-steps.mjs#todoStepsInner","golden":["panels/needs-todo-steps.operator"],"shows":["The UPS manual, page 14","Pull the tray out by its tab.","At the UPS, beside mini1"],"reason":"WorkTodo has each part of a step. I don't agree is #1745."},
+    {"el":"Something to do has its steps with the place, the page of the shop and the small steps of the work by hand, and I don't agree","kind":"readme","status":"new","source":"admin/src/console/todo-steps.mjs#todoStepsInner","golden":["panels/needs-todo-steps.operator"],"shows":["The UPS manual, page 14","Pull the tray out by its tab.","At the UPS, beside mini1"],"reason":"WorkTodo has each part of a step, and WorkTodoCalm I don't agree (#1745)."},
     {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw their own fixed deployment"}
   ]
 }

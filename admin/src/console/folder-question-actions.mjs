@@ -6,11 +6,13 @@
 import { createHash } from "node:crypto";
 import { changeSetAside } from "@edgehero/pi-dispatch/folder-tasks";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
+import { todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { MISFIT_WORDS, changeUnseen } from "../folder-task-view.mjs";
 import { reportShown } from "../job-actions.mjs";
 import { textHtml } from "./confirm-view.mjs";
 import { runLines, workLines } from "./folder-task-actions.mjs";
 import { html } from "./html.mjs";
+import { todoReportTitle, todoWayLines } from "./todo-ways.mjs";
 
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
 const line = (text, bar = text) => ({ text, bar });
@@ -70,14 +72,14 @@ export function folderAnswerPreview({ plan, ask, folder }, kept, ctx) {
   return preview(plan, { ask, folder, title, text, by: ctx.session.name, name: "question-answer", keep: kept.keep, more: kept.lines.map((l) => line(l)), lead: said?.asks ? [line("pi answers your question first and then asks again what is still open. What you answered already goes with it and stands")] : [] }, ctx);
 }
 
-/** A To do's report. */
-export function folderReportPreview({ plan, ask, folder }, ctx) {
+/** A To do's report, with what the person keeps of it for the whole project (`ruleAsked`). */
+export function folderReportPreview({ plan, ask, folder }, ctx, kept = { lines: [], keep: null }) {
   const name = localShort(plan.target);
   const unticked = plan.report.outcome === "done" && plan.ticked < plan.steps;
   return preview(plan, {
-    ask, folder, title: plan.report.outcome === "done" ? `Report the To do on ${name} as done` : `Report that the To do on ${name} cannot be done`, text: reportShown(plan.report), by: ctx.session.name, name: "todo-report",
+    ask, folder, title: todoReportTitle(plan.report.outcome, `the To do on ${name}`), text: reportShown(plan.report), by: ctx.session.name, name: "todo-report", keep: kept.keep, more: kept.lines.map((l) => line(l)),
     lead: [
-      line("pi-dispatch cannot check it: pi goes on with your word"),
+      ...(todoWay(plan.report.outcome) ? todoWayLines(plan.report.outcome).map((l) => line(l.replace(/\.$/, ""))) : [line("pi-dispatch cannot check it: pi goes on with your word")]),
       ...(plan.leftOut.length > 0 ? [line(`pi asked to have back: ${plan.leftOut.join(", ")}. Your report has none, and goes as it is`)] : []),
       ...(unticked ? [line(`${plan.ticked} of its ${plural(plan.steps, "step")} ${plan.ticked === 1 ? "is" : "are"} ticked; pi reads which`)] : []),
     ],

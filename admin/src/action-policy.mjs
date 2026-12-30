@@ -260,6 +260,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "goals-may": rule("person", "What pi may change about the goals without asking is a person's to say; no tool can."),
   "part-mark": rule("person", "Only a test of main or a person says that a part works; no tool can."),
   "project-repair": rule("person", "Which label says that a task is repair is a person's to say, on the project's Progress."),
+  "settled-rule-change": rule("person", "A rule of a whole project is written by a person, in the project's Settings."),
   "settled-project-drop": rule("person", "Whether pi may ask again what a person settled for a whole project is a person's to say, in the project's Settings."),
   // Issue #1573: what a goal waits for is decided by a person, whom it binds and whom no council and no job stands in for.
   "decision-answer": rule("person", "Only a person decides what a project's goal waits for, on Home or on its Roadmap; no council, job or tool can."),
@@ -336,6 +337,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "egress-allow": rule("person", "Allowing a host lets jobs send what they hold to it; only a person opens one."),
   "egress-block": rule("person", "Which hosts jobs may never reach is a person's to say."),
   "egress-answer": rule("person", "Opening the hosts a question asks to reach is a person's, under the question; no answer from anywhere else opens one."),
+  "todo-site": rule("person", "Opening a site for a To do lets jobs send what they hold to it, so only a person does it, on the To do itself; no answer from anywhere else opens one."),
   "egress-remove": rule("person", "Taking a host off a list opens or shuts it for jobs; only a person does it."),
   // Issue #1361: what a machine is asked to do about itself, and the fleet upgrade. Each is one person's preview and Confirm; the
   // machine's own worker refuses one that does not carry what that Confirm makes.

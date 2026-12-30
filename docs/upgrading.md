@@ -512,6 +512,17 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 - **Your script for what waits for you** gets [two more arguments](notifications.md#pi_on_needs_person-when-something-waits-for-you) for such a To do, behind the priority. One that reads the first five goes on as it is.
 - **Going back to 5.9.0**: finish or withdraw the requests that have such a step first, on this release. 5.9.0 shows none of them, and their runs wait.
 
+### You can say no to a To do, and open the site that was closed to pi (#1745)
+
+- **[I don't agree](questions.md#when-you-dont-agree)** is a new answer of every To do, also of one that is open already: pi looks it up, does it itself, does it another way or leaves it out. **Can't do this** moved into it.
+- **[What pi tried first](questions.md#what-pi-tried-first)** stands on a To do that pi asks after the upgrade. A site that was closed to it can be opened from there. Nothing opens by itself.
+- **Upgrade the workers and the consoles together.** Such an answer, and a To do that says what was tried or names a site, is a question record of version 7, which an older worker or console leaves alone and says it cannot read. The run of
+  such an answer is a job at data version 34, which an older worker leaves for one that reads it.
+- **Upgrade every machine before you tick Do this every time.** An older worker or console that writes to the project's list of settled answers drops the rules from it.
+- **Upgrade the job image with the workers.** An older image does not ask the agent what it tried, and refuses the same To do no second time. All answers work with it.
+- **An [always-on automation](residents.md#a-to-do)** may read `lookup`, `self`, `another` or `leave` as `outcome` in its inbox. Look whether yours goes on well with a word it does not know.
+- **Going back to 5.9.0**: answer or withdraw the To dos of this release first, on this release, and take back the rules you kept. Sites you opened stay open there too, as every site on a list does.
+
 ### New task is a page, and pi can draft a goal's tasks (#1707)
 
 - **[New task](console.md#new-task)** is a page of its own in place of a window over the board. Its address, its options and N are as they were. **Escape no longer leaves it.** It closes an open preview.

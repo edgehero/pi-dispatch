@@ -75,6 +75,7 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 		return answer;
 	};
 	const book = makeRefusalBook({ now, mono });
+	let reading = null;
 	const helperOld = () => {
 		try {
 			return !/^\s*pass\)/m.test(read(join(PRIVATE_DIR_NAME, GRANT_HELPER_NAME)) ?? "pass)");
@@ -95,6 +96,8 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 		},
 		blocklist,
 		everyoneOps: (o) => makeEveryoneLists({ ...o, dir, armed, proxy, bins, readFileSync, statSync, held: (ask) => heldBy(ask), log, ...(spawnFn ? { spawnFn } : {}) }),
+		/** Issue #1745: every refusal until now is counted, where this host counts them. */
+		settle: async () => reading?.settle(),
 		// A host with no proxy of its own runs its jobs on a venue that writes these lists into each job's policy itself (openshell).
 		field: () => heldField(bins.length === 0 ? [["openshell", everyoneBlocks() === null ? "unreadable" : "held"]] : [...states].map(([bin, state]) => [bin, state.word]), { armed }),
 		start() {
@@ -104,6 +107,7 @@ export function makeEgressWiring({ dir, armed, proxy = DEFAULT_EGRESS_PROXY, bin
 			const timer = timers.setInterval(prove, HELD_EVERY_MS);
 			timer?.unref?.();
 			const reader = redis === null ? null : makeRefusalReader({ proxies: bins.map((bin) => ({ bin, proxy })), book, store: makeRefusalStore({ redis, host }), everyone: () => ({ allow: everyoneAllows(), block: everyoneBlocks() ?? [] }), listsOf: (job) => jobEgress.listsOf(job), log, now, timers, ...(spawnFn ? { spawnFn } : {}) });
+			reading = reader;
 			return {
 				async close() {
 					closed = true;

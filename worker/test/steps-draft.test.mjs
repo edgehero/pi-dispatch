@@ -93,5 +93,5 @@ test("its job is a task draft about steps, at a version an older worker leaves t
 	const data = { kind: "task-draft", taskDraft: { id: RECORD.id, steps: true } };
 	assert.deepEqual([isTaskDraft(data), isStepsDraft(data), isPlanDraft(data), stepsDraftJobId(RECORD.id)], [true, true, false, `steps-draft-${RECORD.id}`]);
 	assert.equal(withJobDataVersion(data).dataVersion, 33);
-	assert.ok(jobDataNewer({ ...data, dataVersion: 34 }));
+	assert.ok(jobDataNewer({ ...data, dataVersion: 35 }));
 });

@@ -128,6 +128,9 @@ export function parseRunnerEnv(env, { steerFrames = false, resident = false } = 
 		// Issue #1743: whether a To do's step may be an object with its command, page or message, which only a worker that reads one
 		// writes beside PI_REQUEST_TODO. `false` keeps the tool's schema and words byte for byte what they were.
 		requestSteps: parseRequestSteps(env, "PI_REQUEST_STEPS", env.PI_REQUEST_TODO === "1"),
+		// Issue #1745: whether a To do says what the run tried first, may name a site and may say what changed since a no, which only a worker
+		// that reads all three writes beside PI_REQUEST_TODO.
+		requestTried: parseRequestTried(env, "PI_REQUEST_TRIED", env.PI_REQUEST_TODO === "1"),
 		...parseApprovalEnv(env),
 		// INT-CONTAINER-JOB-INPUTS (issue #644): the trigger's run.progress -- whether the job is offered the
 		// report_progress tool. `false` (the default) is byte-identical to every job before the feature.
@@ -459,6 +462,16 @@ function parseRequestSteps(env, name, requestTodo) {
 	if (raw === undefined || raw === "") return false;
 	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer a step with its command, page or message, or leave it unset)`);
 	if (!requestTodo) throw configError(`${name} is set but PI_REQUEST_TODO is not: a worker that reads such a step reads a To do too`);
+	return true;
+}
+
+// env-internal PI_REQUEST_TRIED: the worker's own per-job input (issue #1745), "1" or absent. A runner offers what was tried only then: a
+// worker of an earlier release refuses a To do with a key it does not know. Strict and refused alone for parseRequestSummary's reasons.
+function parseRequestTried(env, name, requestTodo) {
+	const raw = env[name];
+	if (raw === undefined || raw === "") return false;
+	if (raw !== "1") throw configError(`invalid ${name}: ${JSON.stringify(raw)} (want "1" to offer what a To do was tried with first, or leave it unset)`);
+	if (!requestTodo) throw configError(`${name} is set but PI_REQUEST_TODO is not: a worker that reads what was tried reads a To do too`);
 	return true;
 }
 

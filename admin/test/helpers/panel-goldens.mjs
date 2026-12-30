@@ -2124,6 +2124,8 @@ const DRAW = {
   // Issue #1470: a To do on its task, the board, Needs you and Home, in every state, and the preview of a report and of an order.
   ...TODO_ACTS_DRAW,
   "task-todo-report-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-done.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.report, here: ["form", "Tell pi</span></button>"] }),
+  // Issue #1745: what opens, for whom and that the To do ends, as `network-wired.test.mjs` read it from the console.
+  "task-todo-site-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-no.operator"]()), "p-wkc-ask", { inner: JSON.parse(nodeFs.readFileSync(new URL("../fixtures/console/todo-site-preview.json", import.meta.url), "utf8")).html, here: ["form", "See what happens</button>"] }),
   "task-todo-order-preview.operator": async () => openSlotAfter(String(await TODO_ACTS_DRAW["task-todo-order.operator"]()), "p-wkc-ask", { inner: ANSWER_PREVIEWS.order, here: ["form", "Wait until that day</span></button>"] }),
   // Issue #1566: a set of questions on its task, the board and in Needs you, in every state, and the preview of its answers.
   ...QUESTION_SET_DRAW,

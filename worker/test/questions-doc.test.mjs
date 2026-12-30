@@ -13,9 +13,9 @@ import { STEPS_DRAFT_FILE_BYTES, STEPS_DRAFT_FILES, STEPS_DRAFTS_DAY, STEPS_DRAF
 import { stepsDraftCap } from "../src/task-draft-cap.mjs";
 import { WORK_KEPT_MS } from "../src/retention.mjs";
 import { SETTLED_MAX, SETTLED_MAX_BYTES, settledEntries, settledForRun } from "../src/settled.mjs";
-import { REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGES_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_KEYS, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICE_KEYS, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_EFFECTS, REQUEST_TODO_FOR_MAX, REQUEST_TODO_KEYS, REQUEST_TODO_REPORT, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_REPORT_NAMED, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_WHY_MAX } from "../src/request-contract.mjs";
+import { REQUEST_CHANGED_MAX, REQUEST_CHOICE_LABEL_MAX, REQUEST_CHOICE_WHY_MAX, REQUEST_EFFECT_MAX, REQUEST_IMAGES_MAX, REQUEST_NOTE_MAX, REQUEST_QUESTION_KEYS, REQUEST_QUESTION_LINE_MAX, REQUEST_QUESTION_NAME_MAX, REQUEST_QUESTION_TEXT_MAX, REQUEST_QUESTIONS_MAX, REQUEST_SET_CHOICE_KEYS, REQUEST_SET_CHOICES_MAX, REQUEST_SET_DETAIL_BODY_MAX, REQUEST_SET_DETAILS_MAX, REQUEST_UNDO_MAX, REQUEST_TODO_COST_NOTE_MAX, REQUEST_TODO_EFFECTS, REQUEST_TRIED_DID_MAX, REQUEST_TRIED_ENDED_MAX, REQUEST_TRIED_KEYS, REQUEST_TRIED_MAX, REQUEST_TODO_FOR_MAX, REQUEST_TODO_KEYS, REQUEST_TODO_REPORT, REQUEST_TODO_REPORT_NAME_MAX, REQUEST_TODO_REPORT_NAMED, REQUEST_TODO_STEP_MAX, REQUEST_TODO_STEPS_MAX, REQUEST_WHY_MAX } from "../src/request-contract.mjs";
 import { parseSetInput, SET_COMMANDS, setAnswerOf } from "../src/question-set.mjs";
-import { parseTodoInput, TODO_COMMANDS, TODO_HOLD_MAX_MS } from "../src/question-todo.mjs";
+import { parseTodoInput, TODO_COMMANDS, TODO_HOLD_MAX_MS, TODO_WAYS } from "../src/question-todo.mjs";
 import { isFreshAskRun, parseTriggers, TRIGGERS_FILE_VERSION } from "../src/triggers.mjs";
 
 /**
@@ -98,6 +98,7 @@ test("issue #1470: the To do's fields and bounds on the page are the contract's"
 		report: [...REQUEST_TODO_REPORT.map((part) => `\`${part}\``), `For ${new Intl.ListFormat("en-GB").format(REQUEST_TODO_REPORT_NAMED.map((part) => `\`${part}\``))} it may be the name`, `at most ${REQUEST_TODO_REPORT_NAME_MAX}`],
 		for: [`at most ${REQUEST_TODO_FOR_MAX}`],
 		effects: [...REQUEST_TODO_EFFECTS.map((outcome) => `\`${outcome}\``), `at most ${REQUEST_EFFECT_MAX}`],
+		tried: [`1 to ${REQUEST_TRIED_MAX}`, ...REQUEST_TRIED_KEYS.map((key) => `\`${key}\``), `at most ${REQUEST_TRIED_DID_MAX}`, `at most ${REQUEST_TRIED_ENDED_MAX}`],
 	};
 	for (const [field, bounds] of rows) {
 		const text = field === "effects" ? tableUnder(page, "## A To do").find(([name]) => name === "`effects`").join(" ") : bounds;
@@ -164,8 +165,8 @@ test("issue #1470: the commands on the chat page and on its screen are the ones 
 		assert.equal(got.refusal, undefined, typed);
 	}
 	const source = readFileSync(new URL("../src/question-todo.mjs", import.meta.url), "utf8");
-	const taken = [...new Set([...source.slice(source.indexOf("export function parseTodoInput")).matchAll(/name === "([a-z]+)"/g)].map((m) => m[1]))].sort();
-	assert.ok(taken.length >= 8, taken.join(" "));
+	const taken = [...new Set([...source.slice(source.indexOf("export function parseTodoInput")).matchAll(/name === "([a-z]+)"/g)].map((m) => m[1]).concat(TODO_WAYS))].sort();
+	assert.ok(taken.length >= 12, taken.join(" "));
 	assert.deepEqual([...new Set(rows.flatMap((row) => named(row.join(" "))))].sort(), taken, "docs/chat.md");
 	assert.deepEqual([...new Set(named(TODO_COMMANDS.join(" ")))].sort(), taken, "the screen");
 	for (const name of taken) assert.doesNotMatch(parseTodoInput(`/${name}`, todo).refusal ?? "", /reported with a command/, `/${name} is one`);

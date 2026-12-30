@@ -201,6 +201,8 @@ export function knowledgeKept(view) {
   const act = changesOffered(view);
   const standing = wholeOf(view)?.answers ?? [];
   const row = (e) => {
+    // Issue #1745: a rule is changed and taken back where the answers are, and is no question to adopt an answer to.
+    if (e.source === "rule") return { mark: "shield", title: e.question, href: `${hrefOf("project-answers", { id })}#p-wpsc-kept-open`, small: joined([e.answer === e.question ? "A person's rule for every run" : short(e.answer), clockHtml(e.at, view.now)]) };
     const stands = standing.some((a) => a.text === e.answer && a.title === e.question);
     return {
       mark: "done", title: e.question, href: act && !stands ? knowledgeFormHref(id, "kept", e.id) : typeof e.item === "string" ? hrefOf("task", { item: e.item }) : null,

@@ -2316,22 +2316,31 @@ grey and says "saving", and leaving the page asks first. A tick that could not b
 the steps; press the box again to try once more. Where somebody else pressed the step meanwhile, the steps show as they now
 stand. It costs nothing and starts nothing.
 
+**What pi tried first** stands above the steps, at most 3 lines, with the sites pi-dispatch itself saw closed to the task's runs
+([what is counted](questions.md#what-pi-tried-first)). A site that was closed to it is the first answer, **Let pi read** that site, with **no work for you**, unless
+a stranger may have named it. Its press opens the preview of what opens, and for whom.
+
 **Its form** has three choices, nothing picked before you are, and each shows its own fields:
 
 | You pick | It asks for | What it does |
 |---|---|---|
 | **Ordered, not in yet** | The day it comes on, and a note | The To do leaves Needs you until that day. Free |
 | **Done** | What pi asked to have back, under the name pi gave it (the order number, a date), and a note. Nothing of it is required, and the preview says what is missing | pi goes on with your report in one more run |
-| **Can't do this** | What stops you | Your words go to pi, which plans again, in one more run |
+| **I don't agree** | What pi should do in its place, on a form of its own | The To do ends, and pi goes on another way in one more run |
 
-Beside Done and Can't do this stands what pi said it does next, and the limit of the run. **Tell pi** opens a preview:
+**What should pi do?** is that form, with **Back**. pi looks it up itself on the sites you tick there, does it itself, does it another way in your words, or leaves it
+out; and **I can't do it**, which was **Can't do this** and a choice of its own before, is its last one: what stops you goes to pi, which plans again. [What pi is told with
+each](questions.md#when-you-dont-agree). Where a site was closed to pi, the first is picked. **Do this every time** keeps it as a rule of the project, and is never ticked for you.
+**See what happens** opens the preview.
+
+Beside Done stands what pi said it does next, and the limit of the run. **Tell pi** opens a preview:
 what pi gets, which run starts and what it may cost, and that the reference and the note go to pi and to operators, never
 into the comment on the issue or pull request. For an order the button names the day, "Wait until Sat 12 Dec", since pi is
 told nothing until the To do is reported. After Confirm the banner says what became of it.
 
 **Once it is reported** the To do is off every list that asks a person: Home and Needs you say under their items that it was
 reported, its card waits in In line, and its task and the page of the run that asked show what was sent, with **Withdraw**,
-which takes it back while its run has not started. One report waits at a time: a second one, from another tab, another person
+which takes it back while its run has not started. Where you opened a site with it, **Close the site again** stands there too. One report waits at a time: a second one, from another tab, another person
 or the Assistant's card, is refused with who sent the first, and so is another day. A report of what pi asked before, still in
 line when pi asks for something else, stops neither. A choice that cannot be sent any more,
 since a worker took the report meanwhile or pi asked again, is refused with that reason, and nothing starts. A report that is
@@ -2580,7 +2589,7 @@ it was not scrubbed. All of the agent's text is scrubbed of the job's secrets an
 and drawn as plain text, never as instructions. Where its words could not be read the item says so under who asked.
 
 A [To do](#a-to-do-on-its-task) says in place of **pi suggests** and **Blocks** its steps, the day it is needed by and why,
-and what it costs outside pi-dispatch, each only where pi wrote it. Its buttons, **Done…**, **Remind me…** and **Can't do this**, open its form on its task,
+and what it costs outside pi-dispatch, each only where pi wrote it. Its buttons, **Done…** and **Remind me…**, open its form on its task, where **I don't agree** stands too,
 and **Send it again…** stands before them where the run of a report did not start.
 
 A question an [automation that is always on](residents.md#its-questions) asked on its page is in Home and Needs you too
@@ -4020,12 +4029,13 @@ banner and without reading the page again, so it drops nothing you are typing. E
 | Needs you, a goal's page, a project's Roadmap | Decide | `decision-answer`: keeps what you decided of something the project's goal waits for ([above](#needs-you)). Free, and it starts nothing. Every later run of the project and the next roadmap update get it. Refused where the roadmap asks it otherwise since the page was drawn, or somebody decided it. The audit row names the project and none of the words. A person's action, which no tool reaches. |
 | A project's Roadmap | Undo, Take the answer back | `decision-undo`: the decision is open again, or the answer before it stands again. Free, and it starts nothing. A run that works keeps what it was told. A person's action, which no tool reaches. |
 | A project's Settings, Answers | Let pi ask again | `settled-project-drop`: takes one answer off the project, so a later run of any of its tasks may ask that question again ([above](#what-is-settled-for-a-project)). Free, and it starts nothing. The audit row names the project and none of the words. A person's action, which no tool reaches. |
+| A project's Settings, Answers, and its Knowledge page | Take it back, Change it | A rule you kept with [Do this every time](questions.md#when-you-dont-agree): `settled-project-drop` takes it off, and `settled-rule-change` puts other words in its place. Free, and neither starts anything. Every run that starts after it reads the rule as it then is. Change it has an Undo. The audit row names the project and none of the words. A person's actions, which no tool reaches. |
 | A project's views | Save view, Delete, Open the project with it, Adopt, Replace, Dismiss | `project-view-set` and its neighbours, for a [project's own views](project-views.md). Free, each after a Confirm whose preview draws the view, and Delete, Save and Adopt have an Undo, but not over a view this release cannot read. Such a view can only be deleted or replaced, and such a proposal only dismissed. A person's actions, but for two: an agent may propose a view (`project-view-propose`) and choose which of the ones that stand the project opens with (`project-view-default`). The pages that hold these buttons come next. |
 | A task's page, What is settled | Let pi ask again | `settled-drop`: takes one answer off the task, so a later run may ask that question again ([above](#what-is-settled-on-a-task)). Free, and it starts nothing. The audit row names the task and none of the words. A person's action, which no tool reaches. |
 | A task's page, after an answer | Withdraw | `answer-withdraw`: takes back an answer, a decline, a question back or an approval whose run has not started ([below](#answering-a-parked-run)). Free. A person's action, which no tool reaches. |
 | The Assistant | Review and confirm, on an answer card | The Assistant's draft of an answer to a parked question, or a decision on an approval (`parked-answer`, `question-answer`), or of what you told it of a To do (`todo-report`, `todo-hold`): the same preview as on the question's task, of exactly the answer the card shows, which only you confirm, in your session; recorded as yours, given through the Assistant ([Assistant](fleet-chat.md#answering-for-you)). A card sends one answer. |
 | A task | Answer a question, Withdraw the question | Answers a question a skill asked without a saved conversation, or withdraws any open question ([below](#answering-a-question-a-skill-asked)), and on the run page one whose new run never went on. An answer costs money: it starts the asking flow's new run. An answer to a question a resident asked is given on its page, costs nothing and starts no run, and that question has no Withdraw. |
-| A task's page, the run page, beside the board | Tell pi, Send it again | What a person says of [a To do](questions.md#a-to-do) ([above](#a-to-do-on-its-task)): done, or that it cannot be done, through `todo-report`. It costs money, since it starts the asking flow's new run, and its preview says that run's model and limit first. Its banner offers Withdraw. |
+| A task's page, the run page, beside the board | Tell pi, Send it again | What a person says of [a To do](questions.md#a-to-do) ([above](#a-to-do-on-its-task)): done, that it cannot be done, or what pi should do in its place, through `todo-report`. With a site to open it is `todo-site`, which puts the site on the list you pick and sends the answer in one Confirm, and which no tool, card or comment reaches. It costs money, since it starts the asking flow's new run, and its preview says that run's model and limit first. Its banner offers Withdraw. |
 | The same places | Ordered, Remind me, Not yet, another day, Another day, Take it back, Show it now | `todo-hold` keeps a To do out of Needs you until a day, and `todo-release` takes that back. Free, each after a Confirm, and nothing starts. |
 | A task's page, the run page, beside the board, Home | A To do's steps | `todo-tick`: ticks a step, or takes a tick back. Free, and it applies at once. No tool reaches any of these four. The Assistant may draft a report or a day on its card (above), never a tick. |
 | Run | Run again | Runs the same thing again ([below](#re-running-a-run)). Costs money. Its banner's Undo cancels the new run before it starts. |
@@ -6468,7 +6478,8 @@ name, and the triggers that started them. **All its runs** opens Runs on this pr
 
 **What pi does not ask again**, on the project's Settings with its newest ones and whole at `/projects/<id>/settings/answers`, lists the answers a person kept for
 [all its tasks](questions.md#an-answer-for-the-whole-project) (issue #1568), the newest first: what was asked, when and on which task it was
-answered, and the answer. **Let pi ask again** takes one off, with one free preview; the task it was given on keeps it. What a person decided of [what the goal waits for](roadmaps.md#what-a-goal-waits-for) is listed too. A viewer reads how many
+answered, and the answer. A rule you kept with **Do this every time** ([when you don't agree](questions.md#when-you-dont-agree)) stands there in its own words: **Take it back**
+takes it off, and **Change it** opens its words. **Let pi ask again** takes one off, with one free preview; the task it was given on keeps it. What a person decided of [what the goal waits for](roadmaps.md#what-a-goal-waits-for) is listed too. A viewer reads how many
 there are, and none of their words. Where they could not be read the page says so.
 
 ### What a project's runs load

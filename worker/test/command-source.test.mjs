@@ -54,6 +54,12 @@ test("a repository's commit says which file holds a command, that none does, or 
 	const got = await read([COMMAND, other, "npm ci", "only in the big one"]);
 	assert.deepEqual([...got], [[COMMAND, { path: "docs/live-test.md", from: 8, to: 11 }], ["npm ci", { path: "bin/a.sh", from: 7, to: 7 }]], "a page of text before a script, never a link, and nothing is said of what no small file has while one past the bound was left out");
 	assert.equal((await read([other], { commit: plain })).get(other), null, "a picture holds no command");
+	// Nor does a lock file or a script somebody packed, however large.
+	for (const name of ["package-lock.json", "yarn.lock", "app.min.js"]) {
+		git(dir, "mv", readdirSync(dir).find((file) => ["big.png", "package-lock.json", "yarn.lock"].includes(file)), name);
+		git(dir, "commit", "-qm", name);
+		assert.equal((await read([other], { commit: git(dir, "rev-parse", "HEAD") })).get(other), null, name);
+	}
 	// A later commit is not the one the run began with.
 	writeFileSync(join(dir, "docs/live-test.md"), "gone\n");
 	writeFileSync(join(dir, "bin/a.sh"), "gone\n");

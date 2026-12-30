@@ -303,7 +303,7 @@ function agentFollowUpSettings(f) {
 function agentTodo(view) {
   const t = view.todo ?? {};
   const hold = TODO_HOLD_KINDS.includes(t.hold?.kind) && count(t.hold.until) !== null ? { kind: t.hold.kind, until: t.hold.until, at: count(t.hold.at) } : null;
-  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...(TODO_OUTCOMES.includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at), ...(view.answer.photo === true ? { photo: true } : {}) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
+  return { state: word(QUESTION_STATE_WORDS, view.state), options: "todo", cue: "action", cueWords: questionCueWords("action"), todo: { steps: count(t.steps) ?? 0, ticked: count(t.ticked) ?? 0, neededBy: /^\d{4}-\d{2}-\d{2}$/.test(t.neededBy ?? "") ? t.neededBy : null, hold }, ...([...TODO_OUTCOMES, "way"].includes(view.answer?.outcome) ? { answer: { outcome: view.answer.outcome, at: count(view.answer.at), ...(view.answer.photo === true ? { photo: true } : {}) } } : {}), ...(count(view.returned?.at) !== null ? { returned: { at: view.returned.at, reason: agentReasonToken(view.returned.reason) } } : {}) };
 }
 
 /**

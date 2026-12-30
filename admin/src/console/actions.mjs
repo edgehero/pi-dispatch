@@ -78,7 +78,7 @@ import { PAUSE_WINDOW_FIELDS, heldPauseWindows, parsePauseWindows, pauseWindowsT
 import { AGENT_REFUSED, AGENT_UNCONFIRMED, auditedWrite } from "../audited-write.mjs";
 import { pauseWindowsNewerRefusal } from "../newer-release.mjs";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
-import { todoRecordHeld, todoReportText } from "@edgehero/pi-dispatch/question-todo";
+import { todoRecordHeld, todoReportText, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { todoClock, todoDayText, todoUntilHtml, todoUntilText } from "./todo-part.mjs";
 import { todoStepsInner } from "./todo-steps.mjs";
 import { outcomeKey, recordReason } from "../words.mjs";
@@ -127,7 +127,9 @@ import { FILE_FORM_ACTIONS, FILE_FORM_ACTION_NAMES, FILE_FORM_WRITE_RULES, eachC
 import { FOLLOW_UP_COST_MOVED } from "../follow-up-words.mjs";
 import { FOLLOW_UP_ASK_ACTIONS, FOLLOW_UP_ASK_ACTION_NAMES, FOLLOW_UP_ASK_WRITE_RULES } from "./follow-up-ask-actions.mjs";
 import { FINISH_ACTIONS, FINISH_ACTION_NAMES, FINISH_WRITE_RULES } from "./finish-actions.mjs";
-import { dropKept, keepAsked, keepBar, keepNow, keptByAnswer } from "./project-keep.mjs";
+import { dropKept, keepAsked, keepBar, keepNow, keptByAnswer, ruleAsked } from "./project-keep.mjs";
+import { makeTodoSite } from "./todo-site-actions.mjs";
+import { todoReportDone, todoReportTitle, todoWayLines } from "./todo-ways.mjs";
 import { DECISION_ACTIONS, DECISION_ACTION_NAMES, DECISION_WRITE_RULES } from "./decision-actions.mjs";
 import { SETTLED_ACTIONS, SETTLED_ACTION_NAMES, SETTLED_WRITE_RULES } from "./settled-actions.mjs";
 import { ROADMAP_ALONE_NOW } from "@edgehero/pi-dispatch/projects";
@@ -1943,22 +1945,23 @@ const todoReader = (p) => (typeof p.resident === "string" ? p.resident : "pi");
  * Issue #1462: the preview of a resident's To do's report: what is reported, what it asked to have back and does not get, and that
  * it reaches its /inbox, starting no run and spending nothing, as a resident's answer does. Its words in the preview alone.
  */
-function residentReportPreview(p, got, ctx) {
+function residentReportPreview(p, got, ctx, kept) {
   const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; ${p.resident} reads which.`] : [];
   return {
     target: p.id,
-    payload: { plan: p },
+    payload: { plan: p, keep: kept.keep },
     about: got.ask ? `${p.resident} asked${got.item ? ` on ${got.item}` : ""}: “${got.ask}”` : null,
     reserve: null,
     free: true,
     afterDigest: sha256(todoReportText(p.report)),
     summary: [
-      p.report.outcome === "done" ? `Report the To do ${p.resident} asked on its page as done, as ${ctx.session.name}` : `Report that the To do ${p.resident} asked on its page cannot be done, as ${ctx.session.name}`,
-      `pi-dispatch cannot check it: ${p.resident} goes on with your word.`,
+      `${todoReportTitle(p.report.outcome, `the To do ${p.resident} asked on its page`, p.resident)}, as ${ctx.session.name}`,
+      ...(todoWay(p.report.outcome) ? todoWayLines(p.report.outcome, { held: false }) : [`pi-dispatch cannot check it: ${p.resident} goes on with your word.`]),
       ...(p.leftOut.length > 0 ? [`${p.resident} asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
       ...unticked,
       `Your report reaches ${p.resident} as a file in its read-only /inbox, written by its own worker: within seconds while it runs, or when it next starts.`,
       "It starts no run and spends nothing.",
+      ...kept.lines,
       "Audited as todo-report, with your name.",
     ],
     diff: textHtml(todoReportText(p.report)),
@@ -3028,36 +3031,41 @@ const jobActions = [
     bulk: false,
     forgetsQuestions: true,
     answers: true,
-    async preview(body, ctx) {
+    async preview(body, ctx, { hosts } = {}) {
       const id = str(body, "questionId", { required: true, max: 64 });
       const outcome = str(body, "outcome", { required: true, max: 16 });
       const words = (key) => (typeof body[key] === "string" ? body[key] : undefined);
-      const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), photo: words("photo"), folder: folderOf(body, ctx), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
+      const rule = { outcome, keep: body.keep, rule: body.rule };
+      // `hosts` are the ones `todo-site` opened: no page names them here, since saying Open to you now of a site opens none.
+      const got = planned(await ctx.a.rm.planTodoReport({ url: ctx.a.paths.valkeyUrl, id, generation: Number(body.generation), outcome, reference: words("reference"), date: words("date"), note: words("note"), photo: words("photo"), ...(hosts !== undefined ? { hosts } : {}), folder: folderOf(body, ctx), by: ctx.session.name, triggersPath: ctx.a.paths.triggersPath ?? null, ...(await reserveInputsLive(ctx)), now: ctx.now }));
       if (!got.plan) return got;
       const p = got.plan;
-      if (typeof p.resident === "string") return residentReportPreview(p, got, ctx);
-      if (p.folder === true) return folderReportPreview(got, ctx);
+      const kept = await ruleAsked(rule, got.settles, ctx);
+      if (kept.refusal) return kept;
+      if (typeof p.resident === "string") return residentReportPreview(p, got, ctx, kept);
+      if (p.folder === true) return folderReportPreview(got, ctx, kept);
       const report = String(p.job?.trigger?.comment?.body ?? "");
       const item = shortItem(p.target);
       const unticked = p.report.outcome === "done" && p.ticked < p.steps ? [`${p.ticked} of its ${p.steps} ${p.steps === 1 ? "step is" : p.ticked === 1 ? "steps is" : "steps are"} ticked; pi reads which.`] : [];
       return {
         target: p.id,
-        payload: { plan: p },
+        payload: { plan: p, keep: kept.keep },
         about: askLine(got.ask, p),
         reserve: p.reserve ?? null,
         holds: holdsOf(p),
         afterDigest: sha256(report),
         summary: [
-          p.report.outcome === "done" ? `Report the To do on ${item} as done` : `Report that the To do on ${item} cannot be done`,
+          todoReportTitle(p.report.outcome, `the To do on ${item}`),
           ...(askLine(got.ask, p) === null ? answeredWhere(p) : []),
-          "pi-dispatch cannot check it: pi goes on with your word.",
+          ...(todoWay(p.report.outcome) ? todoWayLines(p.report.outcome) : ["pi-dispatch cannot check it: pi goes on with your word."]),
           ...(p.reviewSays === undefined ? [] : [p.reviewSays]),
           ...(p.lineUnread === true ? ["Whether a report of it waits in line already could not be read. The worker takes the first one alone, and refuses any other with a comment on the item."] : []),
           ...(p.leftOut.length > 0 ? [`pi asked to have back: ${p.leftOut.join(", ")}. Your report has none, and goes as it is.`] : []),
           ...unticked,
           "The worker takes the report before it spends anything, then starts a new run of the flow that asked, under its automation as it is now, with this report and the steps as its input; that run is the one that costs money. Where a limit or a gate stops it before it starts, the To do asks again with your report kept.",
           ...runFieldsLines(p.runFields, "It runs as its trigger says now"),
-          `Then a comment on ${item} says that ${ctx.session.name} reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.`,
+          todoWay(p.report.outcome) ? `Then a comment on ${item} says that ${ctx.session.name} chose another way for it, and not which. What you write here goes to pi and to operators, never into that comment.` : `Then a comment on ${item} says that ${ctx.session.name} reported it and whether it was done. What you write here goes to pi and to operators, never into that comment.`,
+          ...kept.lines,
           "Audited as todo-report, with your name.",
         ],
         diff: textHtml(report),
@@ -3065,7 +3073,10 @@ const jobActions = [
     },
     async apply(entry, ctx) {
       const res = await ctx.a.rm.enqueueQuestionAnswer(entry.payload.plan, { url: ctx.a.paths.valkeyUrl, now: ctx.now });
-      return funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const out = funnelResult(res, { jobIds: Array.isArray(res?.jobIds) ? res.jobIds.map(String) : [], queue: res?.queue ?? null });
+      const unkept = out.ok ? await keepNow(entry.payload.keep, ctx) : null;
+      if (unkept !== null) out.note = unkept;
+      return out;
     },
   },
   // Issue #1470: the three changes that leave a To do open, each a person's, free, and queuing nothing: a step ticked or not,
@@ -3165,6 +3176,7 @@ const jobActions = [
       const said = p.said?.label ?? p.said?.words ?? null;
       // Issue #1568: and what it kept for the whole project goes with it.
       const kept = p.todo === true ? null : await keptByAnswer(p.settles, ctx);
+      const opened = !(p.report?.hosts?.length > 0) ? [] : typeof ctx.a.fleet?.sitesStillOpen === "function" ? await ctx.a.fleet.sitesStillOpen(p.questionId, p.report.hosts) : p.report.hosts;
       return {
         target: jobId,
         payload: { plan: p, item, kept },
@@ -3173,6 +3185,7 @@ const jobActions = [
           ...(said === null ? [] : [`It says: ${said}`]),
           ...(p.report ? [["Reference", p.report.reference], ["Date", p.report.date === undefined ? undefined : todoDayText(Date.parse(`${p.report.date}T00:00:00Z`))], [p.report.outcome === "cannot" ? "What stops them" : "Note", p.report.note?.replace(/\s+/g, " ")]].filter(([, value]) => value !== undefined).map(([part, value]) => `${part}: ${value}`) : []),
           `Its run has not started, so nothing was posted${p.what === "approval" ? ", decided" : ""} or spent: ${jobId} leaves the line.`,
+          ...(opened.length > 0 ? [`What you opened stays open: ${opened.join(", ")}. Close ${opened.length === 1 ? "it" : "them"} on the To do, or on Fleet > Network.`] : []),
           p.waits && p.todo === true ? (Number.isSafeInteger(p.heldUntil) ? `It does not ask again now: the To do goes on waiting for ${todoUntilText(p.heldUntil)}, in In line, with its ticks as they are.` : "The To do asks again, with its ticks as they are and the day it expires as it was.") : p.waits ? "The request waits for a person again, with its choices and the day it expires as they were." : "No open question of it is on record: it closed since, or an older release asked it, so it may not ask again.",
           ...(kept === null ? [] : [`It is no longer kept for the whole project ${kept.project} either.`]),
           ...(p.drafted ? ["The draft it came from counts as dropped: the next answer is in your own words."] : []),
@@ -4408,9 +4421,11 @@ const WRITE_RULES = {
   "question-answer": { fields: ["questionId", "generation", "text", "decision", "choice", "answers", "keep", "again", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentAnswer : toFolder(out) ? FOLDER_ANSWER_UNDO : answerUndo(result)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true || (out.payload?.plan?.aboutMain !== undefined && out.reserve === null) ? "Send the answer" : paidLabel("Answer", out.reserve)), done: (out) => answeredQuestion(out.payload.plan) },
   // Issue #1416: the answer can be taken back as any other; the list keeps the host, which its own Take off undoes.
   "egress-answer": { fields: ["questionId", "generation"], danger: false, atConfirm: true, undo: (out, body, result) => `${answerUndo(result).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The host stays" : "The hosts stay"} on the automation's list until a person takes ${out.payload.hosts.length === 1 ? "it" : "them"} off on Fleet > Network`, inverse: (out, body, result) => answerBack(result), confirmLabel: (out) => paidLabel("Allow and answer", out.reserve), done: (out) => `Allowed ${out.payload.hosts.length === 1 ? "1 host" : `${out.payload.hosts.length} hosts`} and answered` },
+  // Issue #1745: the site stays open when the answer is taken back, and the page of what followed has Close the site again.
+  "todo-site": { fields: ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : `${reportUndo(result, out.payload.plan.heldUntil).replace(/\.$/, "")}. ${out.payload.hosts.length === 1 ? "The site stays" : "The sites stay"} open until a person closes ${out.payload.hosts.length === 1 ? "it" : "them"} on Fleet > Network`), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? `Allow it, and let ${out.payload.who} go on` : paidLabel("Allow it, and let pi go on", out.reserve)), done: (out) => `Opened ${plural(out.payload.hosts.length, "site")}, and told ${out.payload.who} to look it up itself` },
   "question-withdraw": { fields: ["questionId", "generation"], danger: false, undo: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? UNDO_SENTENCES.todoWithdrawn : UNDO_SENTENCES.questionWithdrawn), inverse: none, confirmLabel: (out) => (out.payload.plan?.cue === QUESTION_TODO_CUE ? "Withdraw the To do" : "Withdraw the question"), done: (out) => `Withdrew the ${out.payload.plan?.cue === QUESTION_TODO_CUE ? "To do" : "question"} on ${answeredItem(out.payload.plan.target, out.payload.plan.askedRunId)}` },
   // Issue #1470: a report's Undo is Withdraw, as an answer's is; a tick's is its own opposite, and a hold's is to take it off.
-  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : toFolder(out) ? FOLDER_ANSWER_UNDO : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => `Reported ${todoNamed(out.payload.plan)} as ${out.payload.plan.report.outcome === "done" ? "done" : "something that cannot be done"}` },
+  "todo-report": { fields: ["questionId", "generation", "outcome", "reference", "date", "note", "photo", "keep", "rule", "fromFolder", "fromEarlier", "uncommitted"], danger: false, atConfirm: true, undo: (out, body, result) => (toResident(out) ? UNDO_SENTENCES.residentReport : toFolder(out) ? FOLDER_ANSWER_UNDO : reportUndo(result, out.payload.plan.heldUntil)), inverse: (out, body, result) => (toResident(out) ? null : answerBack(result)), confirmLabel: (out) => (out.free === true ? "Send the report" : paidLabel("Report it", out.reserve)), done: (out) => todoReportDone(out.payload.plan.report.outcome, todoNamed(out.payload.plan), todoReader(out.payload.plan)) },
   // A tick's way back is its own opposite for the steps it changed, which the confirm alone knows: one somebody else ticked in
   // between, or had ticked before, is theirs. Nothing changed, nothing to take back.
   "todo-tick": {
@@ -5158,6 +5173,8 @@ export const CONFIG_FIX_ACTIONS = Object.freeze(configActions.map((action) => ac
 const EGRESS_ACTIONS = makeEgressActions({ fileAction, writeProjects: writeProjectsOf, writeTriggers: writeTriggersOf, snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 // And the one press that opens the hosts a question asks to reach and answers it.
 EGRESS_ACTIONS.push(makeEgressAnswer({ allow: EGRESS_ACTIONS[0], remove: EGRESS_ACTIONS.find((a) => a.name === "egress-remove"), fresh: jobActions.find((a) => a.name === "question-answer"), resumed: jobActions.find((a) => a.name === "parked-answer") }));
+// Issue #1745: and the one that opens a site in place of a To do, for whom the person says.
+EGRESS_ACTIONS.push(makeTodoSite({ allow: EGRESS_ACTIONS[0], remove: EGRESS_ACTIONS.find((a) => a.name === "egress-remove"), report: jobActions.find((a) => a.name === "todo-report") }));
 /** Issue #1323: outside tools, asked of every machine that runs. */
 const INTEGRATION_ACTIONS = makeIntegrationActions({ snapshotOf: (ctx) => snapshotOf(ctx, {}, 3000) });
 /** Issue #1362: one runtime setting on every machine that runs. */
@@ -5592,7 +5609,7 @@ export async function previewAction(ctx, action) {
     confirmLabel,
     ask: { title: ask.title, lines: ask.lines, button: ask.go, undoable: meta.undoable },
     undo: meta.undo,
-    html: String(previewBarHtml({ ask, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
+    html: String(previewBarHtml({ ask, choices: session.role === "agent" ? null : out.choices ?? null, clock: session.role === "agent" ? null : holdClock(action, out), from, policy: html`<b>${AGENT_POLICY_TITLES[judged.policy.mode]}:</b> ${judged.policy.reason}`, title: meta.title, about: session.role === "agent" ? null : out.about ?? null, lines, reserve: [reserveText(out.reserve) ?? out.costNote ?? null, leftText(left, out.holds?.length)].filter((t) => t !== null).join(" ") || null, diff: session.role === "agent" ? null : out.diff ?? null, undo: meta.undo, undoable: meta.undoable, look: session.role === "agent" ? null : out.look ?? null, waits: session.role === "agent" ? null : out.waits ?? null, paid: paid && !meta.danger, danger: meta.danger, widens: out.widens === true && !paid && !meta.danger, expiresAt, now: clockOf(deps), ...(out.wayOut === "Keep it" ? { wayOut: out.wayOut } : {}) })),
   });
 }
 
