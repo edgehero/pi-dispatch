@@ -10833,6 +10833,8 @@ test("doctor.mjs reads no service key from this shell outside the resolver: ever
 		observeHost: (e) => runtimeObs.observeHost({ endpoint: rootfulEndpoint, daemon: rootfulDaemon, fs: noFs, unit: null, env: e }),
 		observeRootfulConf: (e) => runtimeObs.observeRootfulConf({ endpoint: rootfulEndpoint, daemon: rootfulDaemon, fs: noFs, readService: async () => ({ code: 1, stdout: "" }), env: e, unit: { read: false, reason: "probe" } }),
 		pauseWindowsFilePath: (e) => cfg.pauseWindowsFilePath(e),
+		// Issue #1761: the residents' folder, which doctor names while it is in the temporary folder.
+		residentsDirPath: (e) => cfg.residentsDirPath(e),
 		// Issue #879: the receiver's transport setting, which doctor judges by the receiver's own parse.
 		githubIngestFrom: (e) => cfg.githubIngestFrom(e),
 		// Issue #596: the default job size, as the worker's config reads it.

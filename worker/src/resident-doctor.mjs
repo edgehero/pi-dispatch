@@ -7,8 +7,9 @@
  * Words and counts only: the state and its closed reason, the segment, the heartbeat's age, the restarts inside the
  * crash-loop window, the stored pause's kind, one more line where its egress grant has not held since a check (issue
  * #1152), one more where no check could read its egress proxy since a first one (issue #1158), and for a model-side
- * resident one more line with today's hold, settled and held amounts. Never a path, a value, or anything a resident
- * wrote.
+ * resident one more line with today's hold, settled and held amounts. Issue #1761: one line for all of them where their
+ * folder is in the operating system's temporary folder and one of them has pages, questions or messages, since what it has not
+ * read yet is only there. Never a path, a value, or anything a resident wrote.
  */
 
 import { formatMicros } from "./money.mjs";
@@ -157,7 +158,7 @@ function spendLine(entry, spend) {
  * answered for the assigned names (`{ residents, unreadable }`, or null when Valkey could not be asked at all), `egress`
  * the readiness of the proxy for residents (`{ ok }`, `{ ok: false, reason, why }`), or null when not asked.
  */
-export function residentDoctorChecks({ entries, workerName, read, egress }) {
+export function residentDoctorChecks({ entries, workerName, read, egress, tempFolder = false }) {
 	const assigned = Object.values(entries ?? {}).filter((entry) => entry?.worker === workerName);
 	if (assigned.length === 0) return [];
 	const checks = [];
@@ -203,6 +204,7 @@ export function residentDoctorChecks({ entries, workerName, read, egress }) {
 		if (entry.side === "model" && status.segment) checks.push(loginLine(entry, status));
 		if (entry.side === "model") checks.push(spendLine(entry, read.spend?.[entry.name]));
 	}
+	if (tempFolder && assigned.some((entry) => entry.pages || entry.messages)) checks.push({ ok: false, warn: true, label: "Residents: their folder is in the temporary folder, which this system empties by itself: their pages, and the answers and messages they have not read yet, can be lost", fix: "set PI_RESIDENTS_DIR to a folder that stays, move what is in the old one there while the worker is stopped, and start it again (docs/residents.md)" });
 	if (egress) {
 		if (egress.ok) checks.push({ ok: true, label: "Residents: the running egress proxy holds the residents' rules (a CONNECT to 443 of each resident's own hosts only)" });
 		else if (egress.reason === "egress-off") checks.push({ ok: false, label: "Residents: refused while PI_EGRESS=0", fix: REFUSAL_FIX["egress-off"] });

@@ -446,6 +446,13 @@ nothing.
 
 ## 5.10.0
 
+### Two requests for one issue no longer run twice, and a resident's answers keep their numbers (#1737, #1761)
+
+- **A second request for an issue whose job waits on one machine's own queue** now ends beside it. Before, it took that job's place and both ran. While a machine still runs an earlier
+  release, it can do so for the requests it picks up, so upgrade the workers together. Nothing to do for what waits already.
+- **If a resident of yours has pages, questions or messages**, run `pi-dispatch doctor`: it warns where their folder is in the system's temporary folder, which is emptied by itself. Set
+  `PI_RESIDENTS_DIR` to a folder that stays, and move what is there while the worker is stopped.
+
 ### pi looks at your goals by itself, and that costs money (#1674)
 
 **After this upgrade pi [organises your goals](goals.md#let-pi-organise-them) without being asked, for at most $0.40 a look and 4 looks a day: up to $1.60 a day for the whole
@@ -2464,6 +2471,15 @@ as `subscription_auth_hold`. See [subscription renewal](subscription-auth.md#adm
 Release numbers come from the git tags.
 
 ### 5.10.0
+
+#### A wait's holder and a resident's numbers (#1737, #1761)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `wait:key:*` in Valkey | Names the queue before the job's id, only for a job that waits on a machine's own queue. An earlier release beside it does not find that job and takes its place, as it did before. A wait that an earlier release began names no queue. A second request for that item then asks again every 15 seconds, until this release picks the first one up or one of the two goes on. |
+| `wait:job:*` in Valkey | NEW `leaseQueue`: the queue the job waits on, empty for the shared one. An earlier release ignores it. |
+| `resident:inbox-seq:*` in Valkey | NEW: the highest number of each resident's answers and messages ([backup](backup.md)). The first answer after the upgrade goes on from `inbox.seq` in the residents' folder, which is still written. |
+| Rolling back | Nothing to do: an earlier release goes on from the file. |
 
 #### Goals with subgoals (#1674)
 

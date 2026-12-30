@@ -100,7 +100,7 @@ test("the pages pass never keeps outbox.json as a page: it is the resident's ask
 test("the flow refuses to be built without its store, folder, audit and host, and a lease that holds nothing is fenced before any read (#1266)", async () => {
 	assert.throws(() => makeResidentMessageFlow({}), /needs the message store/);
 	const untouched = new Proxy({}, { get: () => () => { throw new Error("the store was asked"); } });
-	const flow = makeResidentMessageFlow({ store: untouched, residentsDir: tempDir("flow-fenced-"), audit: { append() {} }, host: "mini2" });
+	const flow = makeResidentMessageFlow({ store: untouched, seqs: { take: async () => assert.fail("no number is taken") }, residentsDir: tempDir("flow-fenced-"), audit: { append() {} }, host: "mini2" });
 	const lapsed = { key: "resident:lease:triage", value: () => null };
 	assert.deepEqual(await flow.deliver({ name: "triage", block: {}, lease: lapsed }), { fenced: true });
 	assert.deepEqual(await flow.outbox({ name: "triage", block: {}, lease: lapsed }), { fenced: true });

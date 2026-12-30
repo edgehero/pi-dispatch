@@ -1404,9 +1404,10 @@ export function ensureAccountTempRoot(root, { uid = currentUid(), fs = { mkdirSy
 
 /**
  * The residents' host folders' default (issue #1136, `INT-RESIDENT-RUNTIME-CONTRACT`, "Mounts"): `residents` under the
- * per-account root, beside the jobs dir and never inside it. What a resident's folders there hold (a heartbeat, a copy of
- * the lifecycle feed, a writer's renewed token) is rebuilt at each start, so a swept temp dir costs nothing; the state a
- * resident keeps is its own `folder`, never here.
+ * per-account root, beside the jobs dir and never inside it. A heartbeat, a copy of the lifecycle feed and a writer's
+ * renewed token are rebuilt at each start, and the state a resident keeps is its own `folder`, never here. A swept temp dir
+ * does cost what is only here: the pages it wrote, and the answers and messages in its `/inbox` that it has not read yet. The
+ * numbers of those files go on, since Valkey keeps them too (issue #1761, resident-seq.mjs), and doctor says where the folder is.
  */
 export function defaultResidentsDir(env = process.env, uid = currentUid()) {
 	return `${accountTempRoot(env, uid)}/residents`;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { makeResidentInboxSeq } from "../src/resident-seq.mjs";
 import { randomBytes } from "node:crypto";
 import * as fs from "node:fs";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ async function world() {
 	const calls = [];
 	const forge = { configured: () => true, read: async (args) => (calls.push(args), { title: `${MARK} title`, body: `${MARK} body`, state: "open", comments: [{ author: `${MARK}-author`, at: null, body: `${MARK} comment` }] }) };
 	const reads = makeResidentForgeRead({ store, residentsDir, audit, host: "mini2", forge, now: clock.now, log });
-	const flow = makeResidentMessageFlow({ store, residentsDir, audit, host: "mini2", reads, now: clock.now, log });
+	const flow = makeResidentMessageFlow({ store, seqs: makeResidentInboxSeq({ redis }), residentsDir, audit, host: "mini2", reads, now: clock.now, log });
 	const lease = makeResidentLease({ redis, name, host: "mini2", now: clock.now });
 	assert.equal((await lease.acquire()).held, true);
 	leases.push(lease);

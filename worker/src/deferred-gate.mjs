@@ -303,7 +303,7 @@ export async function deferredStartGate(ctx) {
 			deps?.log?.("deferred_start_moved", { jobId: job.id, from: claim.replaced });
 		}
 		if (claim.tookOverFrom) deps?.log?.("deferred_start_lease_taken_over", { jobId: job.id, from: claim.tookOverFrom });
-		await waitState.hold(job.id, { dedupId: key, target: ctx.target, label: ctx.label, untilMs, afterMs: untilMs, source: dated.source, dateLabel: dated.label ?? null });
+		await waitState.hold(job.id, { dedupId: key, target: ctx.target, label: ctx.label, untilMs, afterMs: untilMs, source: dated.source, dateLabel: dated.label ?? null, ownQueue: typeof job.queueName === "string" && job.queueName !== ctx.queueName ? job.queueName : null });
 		await waitState.indexItem(item, job.id, { queueName: job.queueName ?? ctx.queueName, key, untilMs });
 		deps?.log?.("deferred_start_held", { jobId: job.id, until: new Date(untilMs).toISOString(), source: dated.source });
 		// A first hold that lands after a wake notice for its item, from its own enqueue on (a polling cycle queues the job

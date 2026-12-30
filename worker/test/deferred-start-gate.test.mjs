@@ -139,6 +139,15 @@ test("an invalid date is refused with the grammar comment, as a policy outcome t
 	}
 });
 
+test("issue #1737: a dated hold says the queue its job is on, empty for the shared one", { skip }, async () => {
+	for (const [queueName, held] of [["pi-jobs@mini-1", "pi-jobs@mini-1"], ["pi-jobs", ""]]) {
+		const { job } = spyJob(labelJob(dated()), { queueName });
+		const { processor, redis } = harness();
+		await assert.rejects(run(processor, job), isDelayed);
+		assert.equal((redis.hashes.get(jobKey("gh-1")) ?? new Map()).get("leaseQueue"), held);
+	}
+});
+
 test("a date beyond the horizon is refused at first pickup, with a comment naming the days; the horizon is its own variable", { skip }, async () => {
 	const { job } = spyJob(labelJob(dated(NOW + 61 * DAY)));
 	const { processor, seen } = harness();
