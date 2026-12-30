@@ -138,6 +138,8 @@ export const PAGE_PATHS = Object.freeze({
   secrets: "/settings/secrets",
   connections: "/settings/connections",
   "connections-subscriptions": "/settings/connections/subscriptions",
+  // Issue #1756: when each sign-in ends, and the steps of signing in again (the WorkSignInAgain card).
+  "connections-sign-in": "/settings/connections/subscriptions/sign-in",
   "connections-mcp": "/settings/connections/mcp",
   devices: "/settings/access",
   audit: "/settings/audit",

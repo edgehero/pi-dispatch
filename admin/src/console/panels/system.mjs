@@ -231,10 +231,10 @@ export function systemNow(view) {
 
 /** One problem on a line: what it is, what it stops (its reason, or what its doctor found first), and its fix, a link or a preview. */
 function problemRow(item, operator) {
-  const why = typeof item.lead === "string" && item.lead !== "" ? item.lead : typeof item.why === "string" ? `${capFirst(item.why)}.` : null;
+  const why = item.small ?? (typeof item.lead === "string" && item.lead !== "" ? item.lead : typeof item.why === "string" ? `${capFirst(item.why)}.` : null);
   // The fix in words is an operator's: a doctor's names the command it takes.
   const todo = operator && item.kind === "doctor" && typeof item.todo === "string" ? capFirst(item.todo) : null;
-  return { mark: ui.mark("fix"), title: item.title, small: why === null && todo === null ? null : html`${why}${why !== null && todo !== null ? " " : null}${todo}`, href: typeof item.rowHref === "string" ? item.rowHref : null, button: item.acts ?? null };
+  return { mark: item.mark ?? ui.mark("fix"), title: item.title, small: why === null && todo === null ? null : html`${why}${why !== null && todo !== null ? " " : null}${todo}`, href: typeof item.rowHref === "string" ? item.rowHref : null, button: item.acts ?? null };
 }
 
 /**
@@ -255,9 +255,8 @@ export function systemLook(view) {
     queueErrorsText(s),
     others.length === 0 ? null : `Not read: ${others.length === 1 ? others[0] : `${others.slice(0, -1).join(", ")} and ${others[others.length - 1]}`}, so a problem may be missing.`,
   ].filter((n) => n !== null);
-  // Issue #1746: a plan that is nearly full or may stop is no problem yet, so it stands under them and is in no number. One that is signed out and
-  // that a job waits on is a problem above already.
-  const waited = problems.filter((it) => it.kind === "subscription-sign-in"), plans = (s.subscriptionAuth ? planWatch(view) : []).filter((row) => row.kind !== "plan-signed-out" || waited.length === 0);
+  // Issue #1746: a plan that is nearly full or may stop is no problem yet, so it stands under them and is in no number.
+  const plans = s.subscriptionAuth ? planWatch(view) : [];
   if (problems.length === 0 && notes.length === 0 && plans.length === 0) return null;
   const more = problems.length - LOOK_MAX;
   const all = hrefTo(view, "parked", { kind: "do" });

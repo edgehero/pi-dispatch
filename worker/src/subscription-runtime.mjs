@@ -509,8 +509,8 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 	 * same connection under the same binding as the snapshot the job started with: a binding changed since (another
 	 * account, another adapter) is never handed to a job that started under the old one. A new sign-in on the same
 	 * connection is handed on, by `current` too: it is the remedy where a renewal was refused, and a resident always
-	 * runs. It may be another account's, which nothing here can tell, so `observe` and `settleTrial` compare the
-	 * sign-in its container was started under (issue #1592). No quota admission and no trial: the job was admitted at
+	 * runs. Another account's has a group of its own where its provider says whose it is, and is not handed on (issue #1756). Where it does not,
+	 * nothing here can tell, so `observe` and `settleTrial` compare the sign-in its container was started under (issue #1592). No quota admission and no trial: the job was admitted at
 	 * its pickup.
 	 */
 	async function extend(snapshot, { deadlineAt, signal } = {}) {

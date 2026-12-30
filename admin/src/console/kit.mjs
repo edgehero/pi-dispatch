@@ -286,7 +286,7 @@ export function icon(name, { size = null } = {}) {
  * The status marks (the WorkShell card's, issue #1325): each its glyph or sprite icon and its word. THE SHAPE SAYS THE STATE and
  * colour only repeats it, at 3:1 or more on every ground of both themes (`console-contrast.test.mjs`), so a row is scanned
  * without being read; the word is its name to a screen reader and its tooltip. `ask` a question, `decide` an approval or a
- * merge, `todo` something only a person can do outside pi-dispatch (#1470), `fix` what broke or cannot start, `ready`
+ * merge, `todo` something only a person can do outside pi-dispatch (#1470), `fix` what broke or cannot start, `soon` what still works and ends soon (#1756), `ready`
  * done with nothing left for a person, `run` something at work beside a tile that waits for it. `person` is the word of one that
  * names its reader, for a reader who can do nothing about it: a viewer and an agent.
  */
@@ -295,6 +295,7 @@ export const MARKS = Object.freeze({
   decide: Object.freeze({ word: "Yours to decide", person: "A person's to decide", glyph: "!" }),
   todo: Object.freeze({ word: "Yours to do", person: "A person's to do", icon: "box" }),
   fix: Object.freeze({ word: "Needs a fix", icon: "attention" }),
+  soon: Object.freeze({ word: "Ends soon", icon: "clock" }),
   ready: Object.freeze({ word: "Ready", icon: "done" }),
   run: Object.freeze({ word: "Working", icon: "running" }),
 });

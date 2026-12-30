@@ -23,7 +23,7 @@
  *                 the apply alone, bound to the request, this host, the session and the question's number
  *                 (`loginSealKey`), opened here and written to the child's stdin as one JSON line, its buffer zeroed.
  *                 It is never in a plan, a result, the published record, a log line or an error.
- *     cancel      the session ended at once: a cancel line to the child, then its group killed after 2 seconds. A
+ *     cancel      the session ended at once: a cancel line to the child, which says how it ended; its group killed after 2 seconds. A
  *                 worker that stops ends a session the same way (issue #1293 PR 6c), and waits for it, bounded.
  *
  *   mcp-login, mcp-logout (issue #1264)  this host's sign-in to an MCP server and its end. The session is the same one,
@@ -38,10 +38,28 @@ import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { LOGIN_ASK_HINTS, LOGIN_LINK_ORIGINS, LOGIN_NOTICES } from "./auth-login-frames.mjs";
 import { AUTH_STATES, HOST_LIMITS, INSTANT_MAX_MS, connectionName, loginOp } from "./setup-contract.mjs";
+import { signInEndSaid } from "./sign-in-ends.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 
 /** A sign-in session's published record (the family `host:*` already names, `docs/backup.md`): never an answer. */
 export const hostLoginKey = (host, session) => `host:login:${host}:${session}`;
+/** Which session this host runs now, for the worker that starts after one that was killed. Its own prefix: no session is named so. */
+export const hostLoginNowKey = (host) => `host:login-now:${host}`;
+
+/**
+ * Takes back the record of a sign-in that ran when this host's last worker was killed (issue #1756). Its child died with its
+ * input, and the record would offer a box that nothing reads until its time ran out. Only that session's record goes, so a
+ * sign-in this worker starts meanwhile is not touched, nor is one that ended and still says how. A store that does not
+ * answer leaves it to its time.
+ */
+export async function clearLeftLogin(redis, host) {
+	try {
+		const id = await redis.get(hostLoginNowKey(host));
+		if (typeof id !== "string" || !/^[a-f0-9]{32}$/.test(id)) return;
+		const raw = await redis.get(hostLoginKey(host, id));
+		if (typeof raw === "string" && JSON.parse(raw)?.state === "running") await redis.del(hostLoginKey(host, id));
+	} catch { /* it runs out by itself */ }
+}
 /**
  * The binding's key name a sign-in's answer is sealed under (`INT-HOST-SEAL-KEY`'s additional data): the connection, the
  * session and the question's number, so an answer opens only for the one question it was typed for.
@@ -61,6 +79,7 @@ const INSPECT_MS = 8_000;
 /** An instant a `Date` can hold: past 8.64e15 ms `toISOString` throws, so a later one is no instant. */
 const instant = (v) => Number.isSafeInteger(v) && v >= 0 && v <= INSTANT_MAX_MS;
 
+const CANCELLED = Object.freeze({ t: "failed", code: "auth-login-cancelled" });
 /**
  * One frame as the child wrote it, held to its shape again (`auth-login-frames.mjs` writes them; the console reads them
  * back through this too), or null: a link only to a provider's https sign-in page, a device code, a notice by its closed
@@ -87,7 +106,7 @@ export function loginFrameShape(frame, site = null) {
 			}
 			return frame.kind === "text" ? { t: "ask", kind: "text", hint: LOGIN_ASK_HINTS.includes(frame.hint) ? frame.hint : "code" } : null;
 		case "done":
-			return { t: "done", state: AUTH_STATES.includes(frame.state) ? frame.state : "unknown" };
+			return { t: "done", state: AUTH_STATES.includes(frame.state) ? frame.state : "unknown", ...(signInEndSaid(frame.ends) === null ? {} : { ends: signInEndSaid(frame.ends) }) };
 		case "failed":
 			return { t: "failed", code: typeof frame.code === "string" && FAILED_RE.test(frame.code) ? frame.code : "auth-unavailable" };
 		default:
@@ -149,6 +168,8 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 	}
 	function push(s) {
 		const ttlMs = s.state === "running" ? Math.max(1, s.endsAt - Number(now())) + keepMs : keepMs;
+		// Named once, for a next worker (`clearLeftLogin`): its time is the session's from the start.
+		if (!s.named) { s.named = true; void Promise.resolve().then(() => publish(hostLoginNowKey(host), s.id, ttlMs)).catch(() => {}); }
 		return Promise.resolve().then(() => publish(hostLoginKey(host, s.id), JSON.stringify(recordOf(s)), ttlMs)).catch(() => log("host_login_unpublished", { session: s.id }));
 	}
 	function kill(s) {
@@ -188,7 +209,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		}
 		const at = Number(now());
 		let exited;
-		const s = { id, op: mcp ? "mcp-login" : "auth-login", connection, site: mcp?.site ?? null, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + boundMs, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false, done: new Promise((resolve) => { exited = resolve; }) };
+		const s = { id, op: mcp ? "mcp-login" : "auth-login", connection, site: mcp?.site ?? null, child, frames: [], ask: null, asks: 0, state: "running", outcome: null, startedAt: at, endsAt: at + boundMs, endedAt: null, timer: null, bytes: 0, buffer: "", closed: false, cancelled: false, done: new Promise((resolve) => { exited = resolve; }) };
 		current = s;
 		child.stdout?.setEncoding?.("utf8");
 		child.stdout?.on?.("data", (chunk) => {
@@ -208,7 +229,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 				try { parsed = JSON.parse(line); } catch { continue; }
 				const frame = loginFrameShape(parsed, s.site);
 				if (frame === null || s.state !== "running") continue;
-				if (frame.t === "done" || frame.t === "failed") { finish(s, frame); continue; }
+				if (frame.t === "done" || frame.t === "failed") { finish(s, frame.t === "failed" && s.cancelled ? CANCELLED : frame); continue; }
 				if (frame.t === "ask") {
 					s.asks += 1;
 					// The CLI ends a login past its asks itself (`LOGIN_ASKS_MAX`); one that asks on anyway is ended here.
@@ -227,7 +248,7 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		child.on?.("close", () => {
 			s.closed = true;
 			exited();
-			finish(s, { t: "failed", code: "auth-unavailable" });
+			finish(s, s.cancelled ? CANCELLED : { t: "failed", code: "auth-unavailable" });
 		});
 		s.timer = setTimer(() => {
 			finish(s, { t: "failed", code: "auth-login-timeout" });
@@ -270,9 +291,20 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 		const s = current;
 		if (!s || s.id !== session) return { refusal: "login-gone" };
 		if (s.state !== "running") return { unchanged: true };
-		try { s.child.stdin?.write?.(`${JSON.stringify({ cancel: true })}\n`); } catch { /* killed below */ }
-		finish(s, { t: "failed", code: "auth-login-cancelled" });
+		stop(s);
 		return { ok: true };
+	}
+	/**
+	 * Ask the child to stop, and let it say how it ended (issue #1756): the new sign-in may be written just then, and "cancelled" would be untrue of
+	 * it. One that says nothing within the grace is ended here.
+	 */
+	function stop(s) {
+		if (s.cancelled) return;
+		s.cancelled = true;
+		try { s.child.stdin?.write?.(`${JSON.stringify({ cancel: true })}\n`); } catch { /* ended below */ }
+		if (s.ask !== null) { s.ask = null; push(s); }
+		const late = setTimer(() => { finish(s, CANCELLED); kill(s); }, killGraceMs);
+		late?.unref?.();
 	}
 
 	return {
@@ -294,15 +326,13 @@ export function makeHostLogins({ host, cliPath, cwd, env = process.env, execPath
 			closed = true;
 			const s = current;
 			if (!s || s.closed) return;
-			if (s.state === "running") {
-				try { s.child.stdin?.write?.(`${JSON.stringify({ cancel: true })}\n`); } catch { /* killed below */ }
-				finish(s, { t: "failed", code: "auth-login-cancelled" });
-			}
+			if (s.state === "running") stop(s);
 			const within = (ms) => new Promise((resolve) => {
 				const t = setTimeout(() => resolve(false), ms);
 				s.done.then(() => { clearTimeout(t); resolve(true); });
 			});
 			if (await within(killGraceMs)) return;
+			finish(s, CANCELLED);
 			kill(s);
 			await within(CLOSE_REAP_MS);
 		},

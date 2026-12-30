@@ -51,8 +51,11 @@ export function setupLoginFrame(frame) {
  */
 export function makeSetupLogins({ cliPath, deployment, env = process.env, execPath = process.execPath, spawn = nodeSpawn, random = randomBytes, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, loginMs = SETUP_LOGIN_MS } = {}) {
   let current = null;
-  const finish = (session, frame) => {
+  const CANCELLED = Object.freeze({ t: "failed", code: "auth-login-cancelled" });
+  const finish = (session, said) => {
     if (session.state !== "running") return;
+    // Issue #1756: however a cancelled one fails, the person stopped it.
+    const frame = said?.t === "failed" && session.cancelled ? CANCELLED : said;
     if (frame) session.frames.push(frame);
     session.state = frame?.t === "done" ? "done" : "failed";
     session.endedAt = now();
@@ -115,14 +118,14 @@ export function makeSetupLogins({ cliPath, deployment, env = process.env, execPa
   function read({ person, id }) {
     if (!owned(person, id)) return { refusal: "No sign-in of yours has that id.", status: 404 };
     const s = current;
-    const open = s.state === "running" && s.asks > s.answered ? s.frames.filter((f) => f.t === "ask").at(-1) : null;
+    const open = s.state === "running" && !s.cancelled && s.asks > s.answered ? s.frames.filter((f) => f.t === "ask").at(-1) : null;
     return { id: s.id, connection: s.connection, state: s.state, frames: s.frames.filter((f) => f.t !== "ask"), ask: open ?? null, startedAt: s.startedAt, endedAt: s.endedAt };
   }
 
   function answer({ person, id, text }) {
     if (!owned(person, id)) return { refusal: "No sign-in of yours has that id.", status: 404 };
     const s = current;
-    if (s.state !== "running" || s.asks <= s.answered) return { refusal: "The sign-in asks nothing now.", status: 409 };
+    if (s.state !== "running" || s.cancelled || s.asks <= s.answered) return { refusal: "The sign-in asks nothing now.", status: 409 };
     if (typeof text !== "string" || text.trim() === "" || text.length > 4096) return { refusal: "The answer is text of at most 4096 characters.", status: 400 };
     s.answered += 1;
     s.child.stdin?.write?.(`${JSON.stringify({ answer: text.trim() })}\n`);
@@ -132,11 +135,12 @@ export function makeSetupLogins({ cliPath, deployment, env = process.env, execPa
   function cancel({ person, id }) {
     if (!owned(person, id)) return { refusal: "No sign-in of yours has that id.", status: 404 };
     const s = current;
-    if (s.state !== "running") return { ok: true };
+    if (s.state !== "running" || s.cancelled) return { ok: true };
+    // The new sign-in may be written just then, and "cancelled" would be untrue of it: the child says how it ended, within the grace.
+    s.cancelled = true;
     s.child.stdin?.write?.(`${JSON.stringify({ cancel: true })}\n`);
-    const killer = setTimer(() => s.child.kill?.("SIGKILL"), 2000);
+    const killer = setTimer(() => { finish(s, CANCELLED); s.child.kill?.("SIGKILL"); }, 2000);
     killer?.unref?.();
-    finish(s, { t: "failed", code: "auth-login-cancelled" });
     return { ok: true };
   }
 

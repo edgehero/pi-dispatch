@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { authError, validOpenAIAccessToken } from "./auth-store.mjs";
 import { readAuthJson } from "./community-auth-helper.mjs";
+import { neverSent } from "./mcp-auth-fetch.mjs";
 
 const ISSUER = "https://auth.openai.com";
 const RESOURCE = "https://api.openai.com/v1";
@@ -76,7 +77,9 @@ export function createOpenAIAuthAdapter({ fetch = globalThis.fetch, now = () => 
 	async function tokenRequest(body, signal) {
 		let response;
 		try { response = await fetch(`${ISSUER}/api/accounts/oauth/token`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(body), signal: AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(15_000)]) }); }
-		catch { throw authError("auth-network-unavailable", { transient: true, uncertain: true }); }
+		// Issue #1756: a request that never left (no name, no route, nobody there) rotated nothing, so the grant is as it was. Without this a
+		// machine that wakes without a network would lose its sign-in to its own renewal.
+		catch (error) { throw neverSent(error) ? Object.assign(authError("auth-network-unavailable", { transient: true }), { beforeRefresh: true }) : authError("auth-network-unavailable", { transient: true, uncertain: true }); }
 		const data = await readAuthJson(response);
 		if (!response.ok) {
 			const code = typeof data?.error === "string" ? data.error : data?.error?.code;
