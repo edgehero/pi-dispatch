@@ -298,7 +298,7 @@ test("the blocker fields' rules are the owners' rules: a connection id is AUTH_I
 	assert.equal(DEFER_CONNECTION_RE.source, AUTH_ID_RE.source);
 	assert.equal(DEFER_DISPATCHER_RE.source, DISPATCHER_ID_RE.source);
 	assert.equal(DEFER_DIGEST_RE.source, "^[0-9a-f]{16}$");
-	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer"]);
+	assert.deepEqual([...DEFER_BLOCKER_FIELDS], ["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer", "passed"]);
 	// Issue #1606: the credit's words are the one decision's, each with something a page can say.
 	assert.deepEqual(Object.keys(DEFER_CREDIT_WHYS), [...CREDIT_WHYS]);
 	// Issue #1580: this leaf imports nothing, so the kinds are restated and held equal here.

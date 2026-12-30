@@ -10,6 +10,7 @@ import * as nodeFs from "node:fs";
 import { LOGIN_ID_RE, storedLogins } from "@edgehero/pi-dispatch/login-choice";
 import { chooseLogins, isLoginGroupName, storedOnlyLogins } from "@edgehero/pi-dispatch/login-limits";
 import { SUBSCRIPTION_ROUTE_PROVIDERS, subscriptionRoute } from "@edgehero/pi-dispatch/subscription-routes";
+import { goesOtherWay } from "./login-how.mjs";
 import { choiceParts, choiceSaid, choiceWord, onlyChoice } from "./login-words.mjs";
 import { runsNoModel } from "./login-reach.mjs";
 import { capText, isNoLimit } from "./no-limit-words.mjs";
@@ -63,8 +64,8 @@ const groupProblem = (name, groups, provider) => (Object.hasOwn(groups, name) ? 
 
 const same = (whose, { provider, login }) => ({ unchanged: login === null ? `${whose} chooses no ${planName(provider)} login; nothing was changed` : `${whose} runs on ${choiceSaid(login)} already; nothing was changed` });
 const title = (whose, { provider, login }) => (login === null ? `Take away the ${planName(provider)} login ${whose} chose` : `Run ${whose} on ${choiceSaid(login)}`);
-const said = (jobs, { provider, login }, behind) => [
-  login === null ? `${jobs} use ${behind} for ${planName(provider)} again` : choiceParts(login).group !== null ? `${jobs} run on the logins of the group ${choiceParts(login).group}, the first of them first, and those plans pay, where they use ${planName(provider)}. No API key and no other login takes their place` : `${jobs} run on ${choiceParts(login).login}, and its plan pays, where they use ${planName(provider)}. No API key takes its place: where it cannot be used they wait or are refused`,
+const said = (jobs, { provider, login }, behind, groups = {}) => [
+  login === null ? `${jobs} use ${behind} for ${planName(provider)} again` : choiceParts(login).group !== null ? `${jobs} run on the logins of the group ${choiceParts(login).group}${goesOtherWay(groups[choiceParts(login).group]) ? "" : ", the first of them first"}, and those plans pay, where they use ${planName(provider)}. No API key and no other login takes their place` : `${jobs} run on ${choiceParts(login).login}, and its plan pays, where they use ${planName(provider)}. No API key takes its place: where it cannot be used they wait or are refused`,
   "Jobs in line take it when they start. A job that started stays on the login it has, and so do its later attempts and the run after an answer",
 ];
 
@@ -85,7 +86,7 @@ export function planProjectLogin({ params, paths, env, groups = {}, fs = nodeFs 
   return projectPlan({
     paths, env, mutate, planned: judged.planned, fs, title: title(cur.id, params),
     // Which automations change and which keep a login of their own is the preview's to name (`projectChoiceLines`, login-actions.mjs).
-    message: said(`The jobs of ${cur.id}`, params, "their machine's default login, or an API key where it has none,").join("\n"),
+    message: said(`The jobs of ${cur.id}`, params, "their machine's default login, or an API key where it has none,", groups).join("\n"),
     extra: { level: "project", project: cur.id, provider: params.provider, login: params.login, before: edit.before, starts: held.login, may: held.may },
   });
 }
@@ -127,7 +128,7 @@ export function planTriggerLogin({ params, paths, groups = {}, projects = [], fs
       mutate: (raw) => raw.map((t, i) => (i === index ? marked(t) : t)),
       target: paths.triggersPath, expect,
       ...confirmOf(title(row, params), [
-        ...said(`The jobs of ${row}`, params, "their project's login, or their machine's default,"),
+        ...said(`The jobs of ${row}`, params, "their project's login, or their machine's default,", groups),
         ...(projects === null ? ["The projects file could not be read, so whether a project allows this is not known. Where it does not, those jobs are refused before they start"] : reached.length === 1 ? [] : [leftOutLine(row, after, reached, groups, params.provider)].filter((line) => line !== null)),
       ].join("\n")),
     },

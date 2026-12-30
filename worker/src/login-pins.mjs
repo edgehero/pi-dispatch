@@ -9,12 +9,14 @@
  *   - `chosen`: what its automation or project had named, for a job it chains;
  *   - `allowed`: for each provider that work was held to some logins of (issue #1778), which ones, for a job it chains. A pin with it is
  *     version 2: an earlier release would let that job move past them. Every other pin stays version 1;
+ *   - `prefer`: "room" for each provider whose group takes the login with the most room (issue #1778), for a job it chains;
+ *   - `how`: for each login that was chosen from several, by what, and why each other one was passed over (`parseHow`): what the run's record and its page say;
  *   - `queuedAt`: when the job was queued (BullMQ's own timestamp, which a move between queues keeps), so a later job that got the
  *     same id is not taken for it;
  *   - `host`: the machine that wrote it, which kept those logins then;
  *   - `moved`: only until its first container is asked for, for each provider whose login that machine's list of next logins chose:
  *     `{ from, why }`, the login it would have been and who had chosen that one. While it stands the list may still take it back.
- *     `credit: true` with it where it moved for that login's credit, no plan of the list having room (issue #1606), and `part: true`
+ *     `credit: true` with it where it moved for that login's credit, no plan of the list having room (issue #1606), `room: true` where it had the most room (issue #1778), and `part: true`
  *     where only some of its models were full on its own login (issue #1751). A release before this one does not read `part`, and puts the job back;
  *   - `payers`: for each provider with a login, `plan` or `credit`, whichever a container was asked for on. A provider that is not in
  *     it is undecided: no container of this run started yet. Without the field, a run of the plan, as all were before there was one;
@@ -36,6 +38,7 @@
  * Light on purpose, `node:crypto` and leaves alone, since cancel-state.mjs, which the admin imports, ends it.
  */
 import { createHash } from "node:crypto";
+import { DEFER_TIME_MAX_MS } from "./defer-reasons.mjs";
 import { LOGIN_ID_RE } from "./login-choice.mjs";
 import { dropKey } from "./model-attempts.mjs";
 import { MODEL_ATTEMPT_FINISHED_TTL_MS } from "./retention.mjs";
@@ -47,12 +50,25 @@ export const LOGIN_PIN_FINISHED_TTL_MS = MODEL_ATTEMPT_FINISHED_TTL_MS;
 /** Who chose a login: the automation, the project, nobody (the host's default), or the list of next logins (section 4 of #1605). */
 export const LOGIN_WHYS = Object.freeze(["automation", "project", "default", "next"]);
 
+const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+/** By what one of several logins was taken: the most room, the hours a group has, the order, or that a job which was moved for room stays there while it has any. */
+export const LOGIN_BYS = Object.freeze(["room", "hours", "order", "kept"]);
+/** Why another login was passed over (login-next.mjs). */
+export const LOGIN_PASSED = Object.freeze(["full", "less-room", "as-much", "later", "reserve", "cooling", "signed-out", "not-known", "not-listed", "not-allowed"]);
+/** The most of them that are kept. */
+export const LOGIN_PASSED_MAX = 16;
+/** How one login was chosen, `{ by, passed: [{ id, why, until? }] }`, or null for anything else: ids and words of a closed list alone. */
+export function parseHow(value) {
+	if (!object(value) || !LOGIN_BYS.includes(value.by) || !Array.isArray(value.passed) || value.passed.length > LOGIN_PASSED_MAX) return null;
+	const passed = value.passed.map((one) => (object(one) && typeof one.id === "string" && LOGIN_ID_RE.test(one.id) && LOGIN_PASSED.includes(one.why) && (one.until === undefined || (Number.isSafeInteger(one.until) && one.until >= 0 && one.until <= DEFER_TIME_MAX_MS)) ? { id: one.id, why: one.why, ...(one.until === undefined ? {} : { until: one.until }) } : null));
+	return passed.includes(null) ? null : { by: value.by, passed };
+}
+
 export const loginPinKey = (runId) => `dispatch:job-logins:${createHash("sha256").update(String(runId)).digest("hex")}`;
 
 const PAYERS = ["plan", "credit"];
 const PROVIDER = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
-const object = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const mapOf = (value, fits) => object(value) && Object.keys(value).length <= 16 && Object.entries(value).every(([provider, one]) => PROVIDER.test(provider) && fits(one));
 
 /** One stored pin, judged whole: the pin, `{ newer: true }`, or `{ invalid: true }`. */
@@ -65,13 +81,15 @@ export function parseLoginPin(raw) {
 		|| !mapOf(row.why, (why) => LOGIN_WHYS.includes(why))
 		|| !mapOf(row.chosen, (id) => typeof id === "string" && LOGIN_ID_RE.test(id))
 		|| !(row.allowed === undefined ? row.v === 1 : row.v === 2 && mapOf(row.allowed, (ids) => Array.isArray(ids) && ids.length > 0 && ids.length <= 16 && ids.every((id) => typeof id === "string" && LOGIN_ID_RE.test(id))))
-		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why) && (one.credit === undefined || one.credit === true) && (one.part === undefined || one.part === true)))
+		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why) && (one.credit === undefined || one.credit === true) && (one.part === undefined || one.part === true) && (one.room === undefined || one.room === true)))
+		|| !(row.prefer === undefined || (row.v === 2 && mapOf(row.prefer, (word) => word === "room")))
+		|| !(row.how === undefined || mapOf(row.how, (one) => parseHow(one) !== null))
 		|| !(row.payers === undefined || mapOf(row.payers, (payer) => PAYERS.includes(payer)))
 		|| !(row.ran === undefined || row.ran === true)
 		|| !(row.extra === undefined || (Array.isArray(row.extra) && row.extra.length <= 16 && row.extra.every((provider) => typeof provider === "string" && PROVIDER.test(provider))))
 		|| !(row.fresh === undefined || row.fresh === true)
 		|| !(row.host === null || (typeof row.host === "string" && HOST.test(row.host)))) return { invalid: true };
-	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, allowed: row.allowed ?? {}, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.fresh === true ? { fresh: true } : {}), ...(row.ran === true ? { ran: true } : {}), ...(row.extra?.length > 0 ? { extra: row.extra } : {}) };
+	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, allowed: row.allowed ?? {}, prefer: row.prefer ?? {}, how: row.how ?? {}, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.fresh === true ? { fresh: true } : {}), ...(row.ran === true ? { ran: true } : {}), ...(row.extra?.length > 0 ? { extra: row.extra } : {}) };
 }
 
 /**
@@ -100,8 +118,8 @@ export async function creditLoginOf(redis, runId, { queuedAt = null } = {}) {
 }
 
 /** Write `runId`'s pin, for its whole life again. Rejects as the client does: the caller starts no container then. */
-export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, allowed = {}, host = null, moved = null, payers = null, ran = false, fresh = false, extra = [] }) {
-	const raw = JSON.stringify({ v: Object.keys(allowed).length > 0 ? 2 : 1, runId: String(runId), queuedAt, logins, why, chosen, ...(Object.keys(allowed).length > 0 ? { allowed } : {}), host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}), ...(fresh === true ? { fresh: true } : {}), ...(extra.length > 0 ? { extra } : {}) });
+export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, allowed = {}, prefer = {}, how = {}, host = null, moved = null, payers = null, ran = false, fresh = false, extra = [] }) {
+	const raw = JSON.stringify({ v: Object.keys(allowed).length > 0 ? 2 : 1, runId: String(runId), queuedAt, logins, why, chosen, ...(Object.keys(allowed).length > 0 ? { allowed } : {}), ...(Object.keys(prefer).length > 0 ? { prefer } : {}), ...(Object.keys(how).length > 0 ? { how } : {}), host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}), ...(fresh === true ? { fresh: true } : {}), ...(extra.length > 0 ? { extra } : {}) });
 	if (parseLoginPin(raw).invalid) throw new Error("invalid login pin");
 	await redis.set(loginPinKey(runId), raw, "PX", LOGIN_PIN_TTL_MS);
 }

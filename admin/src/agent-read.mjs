@@ -446,7 +446,10 @@ export function agentReadProjection(value, key = "", depth = 0) {
   // Issue #1778: what holds work to them: true, or a group by its name.
   if (key === "onlyLogins") return onlyLoginsAskedOf({ [ONLY_LOGINS_ASKED]: value }) ?? undefined;
   if (key === "loginGroups") { try { return validateLoginGroups(value); } catch { return undefined; } }
-  if (key === "logins") return Array.isArray(value) ? recordedLogins(value) ?? undefined : loginsAskedOf({ [LOGINS_ASKED]: value }) ?? undefined;
+  // Issue #1778: why it was that login and not another is a person's: it names logins this work never ran on, and when their plans are full.
+  if (key === "how" && ["room", "hours", "order", "kept"].includes(value?.by)) return undefined;
+  if (key === "passed" && Array.isArray(value) && value.some((one) => one !== null && typeof one === "object" && "why" in one)) return undefined;
+  if (key === "logins") return Array.isArray(value) ? recordedLogins(value)?.map(({ how: _how, ...one }) => one) ?? undefined : loginsAskedOf({ [LOGINS_ASKED]: value }) ?? undefined;
   // Issue #1192: the pins, rebuilt from what the worker's reader held to its rules: each pin's id, kind, host, run or
   // resident, file name, kind of file and who pinned it by role. Never the person's name, and never a byte of the file.
   if (key === "pins") return agentPins(value);

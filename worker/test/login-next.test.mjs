@@ -44,7 +44,7 @@ test("a full login's job goes on with the first of the list that has room, and s
 		const out = await w.pickup("openai");
 		assert.deepEqual(out.logins, [[want]], JSON.stringify([out.end, out.logs]));
 		const why = full.length === 0 ? "default" : "next";
-		assert.deepEqual(recordedLogins(out.records.at(-1).result.logins), [{ provider: "openai", id: want, why }]);
+		assert.deepEqual(recordedLogins(out.records.at(-1).result.logins).map(({ how: _how, ...row }) => row), [{ provider: "openai", id: want, why }]);
 		assert.deepEqual([(await w.pinned()).logins.openai, (await w.pinned()).why.openai], [want, why]);
 	}
 	// A login somebody chose is on the list like any other, and what a child inherits stays the choice.
@@ -218,7 +218,8 @@ test("the next login may be another machine's: written down and handed over, and
 	assert.equal((await one.pickup("openai", shared)).deferred.owner, "h2", "again here: still the other machine's");
 	const there = await two.pickup("openai", shared);
 	assert.deepEqual(there.logins, [["chatgpt-b"]], JSON.stringify([there.end, there.logs]));
-	assert.deepEqual(recordedLogins(there.records.at(-1).result.logins), [{ provider: "openai", id: "chatgpt-b", why: "next" }]);
+	const { how, ...ran } = recordedLogins(there.records.at(-1).result.logins)[0];
+	assert.deepEqual([ran, how.by, how.passed.map(({ id, why }) => [id, why])], [{ provider: "openai", id: "chatgpt-b", why: "next" }, "order", [["chatgpt-a", "full"]]], "and why it is there, which the first machine found (#1778)");
 	// Full or signed out there by the time it arrives: back on its own login, whose machine alone moves it on again. No swing.
 	for (const [what, change] of [["full", (two) => two.full("chatgpt-b", 9)], ["signed out", (two) => two.auth.logout("chatgpt-b")]]) {
 		const late = await twoMachines();
@@ -278,7 +279,7 @@ test("a moved job with no container yet is decided again at each look: its own l
 		await change(w);
 		const out = await w.pickup("openai");
 		assert.deepEqual(out.logins, [[want]], `${what}: ${JSON.stringify([out.end, out.logs])}`);
-		assert.deepEqual(recordedLogins(out.records.at(-1).result.logins), [{ provider: "openai", id: want, why }], what);
+		assert.deepEqual(recordedLogins(out.records.at(-1).result.logins).map(({ how: _how, ...row }) => row), [{ provider: "openai", id: want, why }], what);
 	}
 	const none = await moved();
 	await none.full("chatgpt-b", 2);

@@ -162,6 +162,34 @@ A **group of logins** is for work that may use a few of them and no other. It ha
 - **A group that is gone** has the jobs that name it refused ([`login-group-unknown`](reasons.md#login-group-unknown)). The console does not delete one that is in use.
 - **Only a person** sets it, as with `logins`. A viewer and an agent read a group's name and the ids in it.
 
+### The login with the most room
+
+A group uses its logins in the order you give. It can choose in two other ways, for new work:
+
+```json
+"loginGroups": { "batch": { "provider": "anthropic", "logins": ["client-b", "own"], "prefer": "room",
+  "hours": [{ "from": "22:00", "to": "07:00", "tz": "Europe/Amsterdam", "days": ["mon", "tue"], "first": "own" }] } }
+```
+
+- **`"prefer": "room"`** starts new work on the login with the most left of its tightest limit, less the part you [keep back](#quota-reserve). One that is full goes last.
+  It compares the logins of the group that are also on the machine's own [list of next logins](#going-on-with-the-next-login), and no other. It counts only where each of those that is not full says how much it has, by a
+  reading of the last five minutes. Where one does not, they go in their order. A login its provider just refused for this model has no room.
+  Only Claude says how much is left before a job starts. A group of ChatGPT or Google logins with `"prefer": "room"` is refused.
+- **A login another machine keeps** is read there: when that machine starts work on it, or while somebody looks at a page that shows it. One that nobody used for a while has an old reading, so the group then goes by its order.
+- **`hours`** puts another login first at some hours, at most 8 of them. `from`, `to`, `tz` and `days` are as in a [pause window](pause-windows.md): `tz` is UTC when left out, and hours past midnight belong to the day they
+  start. `first` is a login of the group. In its place `"prefer": "room"` or `"prefer": "order"` says how the group chooses then. The first hours that are on count.
+- **It opens no login**, as a group never does. Without a list of next logins with both on the machine, work stays on the first, or on the one that goes first at that hour.
+- **Hours name a login, as you do when you choose one.** So they need no list of next logins and no accepted terms, and work on that login may use the paid extra usage you allowed on it. Leave a login out of the hours where you want neither.
+- **What a run chains** starts from the login its parent was given, also when those hours are over by then.
+- **A job that waits** for a full login looks again when the hours of its group begin or end.
+- **Only new work is moved.** A job that started, a try again, an answer and a recovery stay on their login and with who pays. A login that an automation or a project names itself is not a group's to choose.
+- **Two jobs that start at once** read the same numbers and can take the same login. The next one sees what they used.
+- **An always-on automation** in a project with such a group starts on the group's first login, at every hour.
+
+In the console it is **Which goes first** in the group's form. The preview of an automation and a run say which login it is and why. Those and
+a job that waits say why not another: it is full and until when, it has less room or as much, it comes later in the order, it has only what you keep back, its provider just refused this model, it is signed out, it does
+not say how much it has, no list of next logins has it together with the other, or it is not for this work. An agent token reads which login a run was on, and none of these reasons.
+
 ### Changing the logins of a machine
 
 On the console's Subscriptions page (Settings, Connections) each login has its own card: **Add a login** in the page's head, and on a card **Make it the

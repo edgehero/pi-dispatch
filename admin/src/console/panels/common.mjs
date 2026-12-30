@@ -17,6 +17,7 @@ import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { replyErrorWords } from "@edgehero/pi-dispatch/reply-error-class";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { recordedLogins } from "@edgehero/pi-dispatch/run-history";
+import { byWords, namedOn, passedParts } from "../../login-how.mjs";
 import { classifiedRows, recordCreditMicros, refusedBeforeSpend } from "../../costs.mjs";
 import { beatAgeOf } from "../../doctor-view.mjs";
 import { fmtCost, usd2 } from "../../panel.mjs";
@@ -1589,19 +1590,21 @@ export function runLoginOf(record, view, provider = record?.provider) {
   const of = Array.isArray(said) ? said.filter((c) => c?.provider === row.provider && c.state !== "other-host") : null;
   if (of !== null && of.length === 1 && of[0].id === row.id && of[0].ownerHost === record.host) return null;
   const text = view?.role === "operator" && Array.isArray(view.data?.loginText?.connections) ? view.data.loginText.connections : [];
-  const name = text.find((c) => c?.id === row.id && c.ownerHost === record.host)?.name;
-  return { id: row.id, name: typeof name === "string" && name !== "" ? name : null, why: row.why };
+  const nameOf = (id) => ((name) => (typeof name === "string" && name !== "" ? name : null))(text.find((c) => c?.id === id && c.ownerHost === record.host)?.name);
+  return { id: row.id, name: nameOf(row.id), why: view?.role === "agent" && row.why === "next" ? "list" : row.why, how: view?.role === "agent" ? null : row.how ?? null, nameNear: (id) => namedOn([...text, ...(Array.isArray(said) ? said : [])].map((c) => ({ id: c?.id, host: c?.ownerHost, name: c?.name })), id, record.host) };
 }
 
 /** That login as text beside a model, by its name for an operator and its id for everyone else, or null. */
 export const runLoginText = (record, view) => ((login) => login?.name ?? login?.id ?? null)(runLoginOf(record, view));
 
 /** Who chose the login a run was started on, by the record's word (`LOGIN_WHYS`). */
-const LOGIN_CHOSEN = Object.freeze({ automation: "its automation chose it", project: "its project chose it", default: "its machine's default", next: "the next one, as the one before it was full" });
+const LOGIN_CHOSEN = Object.freeze({ automation: "its automation chose it", project: "its project chose it", default: "its machine's default", next: "the next one, as the one before it was full",
+  // What an agent reads of the same: whether another plan was full or had less room is not its to know.
+  list: "its list of next logins chose it" });
 /** Every login a run was started on, with who chose it (`runLoginOf`), or null where the page has nothing to add to the plan's name. */
 export function runLoginsHtml(record, view) {
   const said = (recordedLogins(record?.logins) ?? []).map((one) => runLoginOf(record, view, one.provider)).filter((one) => one !== null);
-  return said.length === 0 ? null : html`${said.map((one, i) => html`${i > 0 ? "; " : null}${one.name ?? html`<span class="code">${one.id}</span>`}, ${LOGIN_CHOSEN[one.why]}`)}`;
+  return said.length === 0 ? null : html`${said.map((one, i) => html`${i > 0 ? "; " : null}${one.name ?? html`<span class="code">${one.id}</span>`}, ${byWords(one.how?.by) ?? LOGIN_CHOSEN[one.why]}${((passed) => (passed.length === 0 ? null : html`: ${passed.map((part) => part.text ?? (part.at !== undefined ? clockHtml(part.at, view?.now) : one.nameNear(part.login) ?? html`<span class="code">${part.login}</span>`))}`))(passedParts(one.how?.passed))}`)}`;
 }
 
 /** A typed cost as text (`fmtCost`'s shapes), or "not metered" for a run that measured nothing. */

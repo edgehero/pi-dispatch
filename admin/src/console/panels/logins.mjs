@@ -7,6 +7,7 @@
  * read a name, a plan or an account is decided in logins-view.mjs: here a login without one is its id.
  */
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
+import { groupLead } from "../../login-how.mjs";
 import { choiceHead, loginOn, loginsView, machineChangesLogins, titleNamed } from "../../logins-view.mjs";
 import { subscriptionAuthView, withoutPlanUse } from "../../subscription-auth-view.mjs";
 import { listed } from "../../words.mjs";
@@ -221,6 +222,7 @@ export function connectionsSubscriptionAuth(view) {
 
 const LEVELS = Object.freeze({ project: [2, "Set on the project, for each of its runs."], automation: [3, "Set on the automation, before its project's."], resident: [3, "Set on the always-on automation, before its project's."] });
 
+const own = (map, key) => (map !== null && typeof map === "object" && Object.hasOwn(map, key) ? map[key] : undefined), firstUp = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 /** Whether a choice is a project's that holds its work to some logins. */
 export const heldProject = (c) => c.level === "project" && (c.only || c.group !== null);
 /** What a choice comes to: that it can't start, the logins it may use where it is held to some, else where it was set. */
@@ -230,7 +232,7 @@ function choiceNote(m, c) {
   if (c.leftOutBy.length > 0) return `${listed(c.leftOutBy)} ${c.leftOutBy.length === 1 ? "leaves" : "leave"} this out, so ${c.level === "resident" ? "it does not start" : "its jobs there are refused before they start"}.`;
   if (c.missing) return `No machine that runs now has ${c.group === null ? `this login of ${c.label}` : c.login}. Its jobs wait for one, and are refused after ten minutes.`;
   const names = c.ids.map((id) => titleNamed(m, c.provider, id));
-  return c.group !== null ? `${names.length === 1 ? names[0] : names.join(", then ")}, and no other login. ${LEVELS[c.level][1]}` : c.only ? `No other login pays for it: when this one is full, it waits. ${LEVELS[c.level][1]}` : LEVELS[c.level][1];
+  return c.group !== null ? `${groupLead(own(m.groups, c.group), names)}, and no other login. ${LEVELS[c.level][1]}` : c.only ? `No other login pays for it: when this one is full, it waits. ${LEVELS[c.level][1]}` : LEVELS[c.level][1];
 }
 
 export function whichWorkLogins(view) {

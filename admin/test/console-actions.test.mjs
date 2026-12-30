@@ -635,7 +635,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "host-settings-read": ["host"], "host-bundle-try": ["host", "bundle"], "host-updates-look": ["host"], "host-global-read": ["host"], "host-global-write": ["host", "file", "name", "was", "text", "remove"], "host-endpoint-set": ["host", "list", "id", "address", "slots", "keyless", "remove"], "host-forge-connect": ["host", "forge", "url", "botId", "value"],
     "host-rename": ["host", "to"], "host-name": ["host"], "valkey-listen": ["address"], "host-retire": ["host", "jobs", "deadlineMin"], "host-retire-gone": ["host", "jobs"], "host-jobs-move": ["host"], "host-image-pull": ["host", "release"], "host-proxy-reload": ["host"], "host-proxy-rules": ["host"], "host-log-read": ["host"], "host-venue-check": ["host", "venue"], "host-agent-try": ["host", "agent"], "host-metrics-timer": ["host", "on", "everyMin"], "dollar-counter-restore": ["window"], "plan-save": [...PLAN_FORM_FIELDS], "plan-remove": ["id"], "model-checks-save": ["seen", "anthropic", "openai", "proxyUrl", "noticeDays", "replacements", "routes"], "portfolio-manager-setup": [...MANAGER_FIELDS], "split-remove": [], "fleet-upgrade-start": ["version", "hosts"], "fleet-upgrade-stop": [], "fleet-upgrade-go-on": [], "fleet-upgrade-end": [], "fleet-upgrade-rerun": [], "fleet-upgrade-back": ["host"],
     "egress-allow": ["level", "project", "index", "pageDigest", "names", "host"], "egress-block": ["level", "project", "index", "pageDigest", "names", "host"], "egress-remove": ["level", "project", "index", "pageDigest", "names", "host", "list"], "egress-answer": ["questionId", "generation"], "todo-site": ["questionId", "generation", "sites", "site", "level", "note", "keep", "rule"],
-    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-extra": ["host", "connection", "usd", "confirmed"], "host-auth-extra-stop": ["host", "connection", "was"], "host-auth-remove": ["host", "connection"], "host-auth-link": ["host", "connection", "provider", "owner", "terms"], "host-auth-unlink": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "only", "was"], "login-group": ["op", "name", "provider", "logins", "expected"], "plan-credit-use": ["index", "pageDigest", "on"],
+    "host-auth-add": ["host", "connection", "provider", "name", "plan", "client", "terms"], "host-auth-edit": ["host", "connection", "name", "plan", "was"], "host-auth-default": ["host", "connection", "was"], "host-auth-next": ["host", "provider", "logins", "terms", "was"], "host-auth-credit": ["host", "connection", "usd", "renews", "nextBilling", "usedBy", "spent", "key", "confirmed"], "host-auth-credit-stop": ["host", "connection", "was"], "host-auth-credit-count": ["host", "connection", "spent"], "host-auth-extra": ["host", "connection", "usd", "confirmed"], "host-auth-extra-stop": ["host", "connection", "was"], "host-auth-remove": ["host", "connection"], "host-auth-link": ["host", "connection", "provider", "owner", "terms"], "host-auth-unlink": ["host", "connection"], "login-choose": ["level", "project", "index", "pageDigest", "provider", "login", "only", "was"], "login-group": ["op", "name", "provider", "logins", "expected", "prefer", "hours", ...Array.from({ length: 8 }, (_, i) => ["from", "to", "days", "tz", "first"].map((box) => `${box}_${i}`)).flat()], "plan-credit-use": ["index", "pageDigest", "on"],
     "host-env-set": ["host", "key", "value", "restart", "seen"], "host-env-unset": ["host", "key", "restart", "seen"], "host-setting-set": ["host", "key", "value"], "host-setting-unset": ["host", "key"], "setting-everywhere": ["key", "value", "unset"], "console-restart": [],
     "host-secret-add": ["host", "key", "value", "restart"], "host-secret-replace": ["host", "key", "value", "restart"], "host-webhook-secret": ["host", "key", "mode"], "project-bundle-set": ["project", "bundle", "profile", "ref", "forkReviews"], "project-bundle-unset": ["project"],
     "host-auth-login": ["host", "connection"], "host-auth-logout": ["host", "connection"], "host-auth-usage": ["host", "connection"], "host-auth-trial": ["host", "connection"],
@@ -1040,7 +1040,7 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["login-choose", { plan: { level: "automation", index: 2, row: "trigger row 3", after: "d".repeat(64), provider: "openai", login: null, before: "gpt-b" } }, twice("Choose gpt-b again"), { action: "login-choose", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), provider: "openai", login: "gpt-b" } }, "Take it away", "trigger row 3 chooses no ChatGPT login any more"],
     ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "only:gpt-b", before: "group:batch" } }, twice("Choose the group batch again"), { action: "login-choose", body: { level: "project", project: "web", was: "only:gpt-b", provider: "openai", login: "group:batch" } }, "Use only this login", "web runs on only gpt-b"],
     ["login-group", { plan: { op: "new", name: "batch", provider: "openai", before: null, after: ["gpt-b"], digest: "d".repeat(64), uses: [] } }, twice("Delete it again"), { action: "login-group", body: { op: "delete", name: "batch", expected: "d".repeat(64) } }, "Make the group", "Made the group batch. Choose it on a project or an automation"],
-    ["login-group", { plan: { op: "change", name: "batch", provider: "openai", before: ["gpt-b"], after: ["gpt-c"], digest: "d".repeat(64), uses: [] } }, twice("Put its logins back"), { action: "login-group", body: { op: "change", name: "batch", logins: ["gpt-b"], expected: "d".repeat(64) } }, "Change the group", "Changed the group batch"],
+    ["login-group", { plan: { op: "change", name: "batch", provider: "openai", before: ["gpt-b"], after: ["gpt-c"], digest: "d".repeat(64), how: { before: { prefer: "order", hours: [] }, after: { prefer: "room", hours: [] } }, uses: [] } }, twice("Put it back as it was"), { action: "login-group", body: { op: "change", name: "batch", logins: ["gpt-b"], prefer: "order", hours: [], expected: "d".repeat(64) } }, "Change the group", "Changed the group batch"],
     ["login-group", { plan: { op: "delete", name: "batch", provider: "openai", before: ["gpt-b"], after: null, digest: null, uses: [] } }, twice("Make it again"), { action: "login-group", body: { op: "new", name: "batch", provider: "openai", logins: ["gpt-b"] } }, "Delete the group", "Deleted the group batch"],
     ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: true, was: false, after: "d".repeat(64) } }, twice("Turn it off here again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Use the credit", "trigger row 3 may use the included credit when its plan is full"],
     ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, was: true, after: "d".repeat(64) } }, twice("Let it use the credit again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: true } }, "Stop using it", "trigger row 3 uses no included credit any more"],
@@ -11054,6 +11054,135 @@ test("a person holds a project or an automation to one login or to a group, neve
   assert.equal((await c.act("login-group", { op: "new", name: "b2", provider: "openai", logins: ["gpt-b"] }, await c.cookieFor(AGENT_TOKEN))).status, 403);
   assert.ok((await import("../src/console/actions.mjs")).PAGE_UNASKABLE.includes("login-group"));
   assert.deepEqual([read(paths.triggersPath), read(paths.projectsFile)], files);
+});
+
+test("the preview of a group says what its jobs will really do: by its machine's list, by what its project leaves, and which hours go (#1778)", async () => {
+  const team = { provider: "anthropic", logins: ["cl-a", "cl-b", "cl-c"], prefer: "room" }, ids = ["cl-a", "cl-b", "cl-c"];
+  const status = (next) => async () => ({ connections: ids.map((id) => ({ id, provider: "anthropic", ownerHost: "mini1", state: "connected", active: id === "cl-a", quota: {}, credit: null })), hosts: { mini1: { bound: { anthropic: { id: "cl-a", ownerHost: "mini1" } }, logins: Object.fromEntries(ids.map((id) => [id, { provider: "anthropic", ownerHost: "mini1" }])), next } } });
+  const lines = (r) => { assert.equal(r.status, 200, r.text); return r.json().summary.join("\n"); };
+  const pick = { level: "project", project: "web", provider: "anthropic", login: "group:team" };
+  const paths = heldDeployment({ groups: { team } });
+  const none = lines(await (await start({ paths, a: { readSubscriptionStatus: status({}) } })).act("login-choose", pick));
+  assert.match(none, /^The group team can't compare room: no list of next logins has cl-a together with another of its logins that this work can use\. New work starts on cl-a$/m);
+  assert.doesNotMatch(none, /the first of them first|with the most room:/);
+  const some = lines(await (await start({ paths, a: { readSubscriptionStatus: status({ anthropic: ["cl-b", "cl-a"] }) } })).act("login-choose", pick));
+  assert.match(some, /^The group team starts new work on the one with the most room: cl-a or cl-b\. If that can't be compared, they go in their order$/m, "of those that are compared, and no other");
+  // Its project leaves one: neither the room nor the hours change anything.
+  const held = heldDeployment({ web: { logins: { anthropic: "cl-b" }, onlyLogins: { anthropic: true } }, groups: { team: { ...team, hours: [{ from: "00:00", to: "23:59", first: "cl-c" }] } } });
+  const one = lines(await (await start({ paths: held, a: { readSubscriptionStatus: status({ anthropic: ids }) } })).act("login-choose", { level: "automation", index: 0, pageDigest: triggerDigest(held), provider: "anthropic", login: "group:team" }));
+  assert.match(one, /Only cl-b pays for it/); assert.doesNotMatch(one, /most room|cl-c/);
+  // A change of the group says the hours that stay, and names each that goes.
+  const hours = [{ from: "22:00", to: "07:00", first: "cl-b" }], timed = heldDeployment({ groups: { team: { ...team, prefer: undefined, hours } }, nightly: { onlyLogins: { anthropic: "team" } } }), c = await start({ paths: timed });
+  const change = async (more) => c.act("login-group", { op: "change", name: "team", expected: loginGroupDigest(JSON.parse(read(timed.triggersPath)).loginGroups.team), logins: ids, ...more });
+  assert.match(lines(await change({ hours: [] })), /^Taken away: from 22:00 to 07:00, new work starts on cl-b$/m);
+  assert.match(lines(await change({ logins: ["cl-b", "cl-a"] })), /^From 22:00 to 07:00, new work starts on cl-b$/m);
+  const row = lines(await change({ from_1: "10:00", to_1: "11:00", first_1: "cl-c" }));
+  assert.match(row, /^Taken away: from 22:00/m); assert.match(row, /^From 10:00 to 11:00, new work starts on cl-c$/m);
+  const lone = await c.act("login-group", { op: "change", name: "team", expected: loginGroupDigest(JSON.parse(read(timed.triggersPath)).loginGroups.team), logins: ["cl-a"], prefer: "room", hours: [] });
+  assert.equal(lone.json().error, "A group with one login has no other to compare it with. Choose the order, or tick another login. Nothing was changed.");
+});
+
+test("the preview says it for each machine, for a job no list moves, and for hours whose login is another machine's; a form's refusal names the form's row (#1778)", async () => {
+  const L3 = ["cl-a", "cl-b", "cl-c"], G = (more) => ({ provider: "anthropic", logins: L3, ...more }), haiku = { models: ["anthropic/claude-haiku-5-5"], provider: "anthropic", model: "claude-haiku-5-5" };
+  const status = (keep, nexts, extra) => async () => {
+    const connections = Object.entries(keep).flatMap(([host, ids]) => ids.map((id) => ({ id, provider: "anthropic", ownerHost: host, state: "connected", active: false, quota: {}, credit: null, extraUsageCreditMicros: extra[id] ?? null })));
+    return { connections, hosts: Object.fromEntries(Object.entries(keep).map(([host, ids]) => [host, { bound: {}, logins: Object.fromEntries(connections.map((r) => [r.id, { provider: "anthropic", ownerHost: ids.includes(r.id) ? host : r.ownerHost }])), next: nexts[host] ? { anthropic: nexts[host] } : {} }])) };
+  };
+  const auto = async ({ group, keep = { mini1: L3 }, nexts = { mini1: L3 }, run = {}, on, extra = {}, settings, env } = {}) => {
+    const paths = heldDeployment({ groups: { team: G(group) }, nightly: { ...haiku, ...run } });
+    if (settings) writeFileSync(paths.settingsFile, JSON.stringify(settings));
+    if (on) { const f = JSON.parse(read(paths.triggersPath)); f.triggers[0].on = on; for (const k of ["repository", "task"]) delete f.triggers[0].run[k]; writeFileSync(paths.triggersPath, JSON.stringify(f)); }
+    const c = await start({ paths, a: { readSubscriptionStatus: status(keep, nexts, extra), ...(env === undefined ? {} : { modelsEnv: () => env }) } }), got = await c.act("login-choose", { level: "automation", index: 0, pageDigest: triggerDigest(paths), provider: "anthropic", login: "group:team" });
+    assert.equal(got.status, 200, got.text); return got.json().summary.join("\n");
+  };
+  const room = { prefer: "room" }, night = (first) => [{ from: "22:00", to: "07:00", first }];
+  const two = await auto({ group: room, keep: { mini1: ["cl-a", "cl-b"], mini2: ["cl-a", "cl-c"] }, nexts: { mini1: ["cl-a", "cl-b"], mini2: ["cl-a", "cl-c"] } });
+  assert.match(two, /starts new work on mini1 on the one with the most room: cl-a or cl-b\./); assert.match(two, /starts new work on mini2 on the one with the most room: cl-a or cl-c\./);
+  assert.match(await auto({ group: room, keep: { mini1: L3, mini2: ["cl-a"] } }), /can't compare room on mini2: no list of next logins there has cl-a together/);
+  const mixed = await auto({ group: room, keep: { mini1: ["cl-a"], mini2: ["cl-b", "cl-c"] }, run: { models: ["anthropic/claude-haiku-5-5", "openai/gpt-6.1-sol"], fallbackModels: ["openai/gpt-6.1-sol"] } });
+  assert.match(mixed, /can't compare room:/); assert.doesNotMatch(mixed, /most room:/, "a job of two providers goes on with no other machine's login");
+  const talk = await auto({ group: room, on: { type: "pull_request", action: ["synchronize"] }, run: { resume: true } });
+  assert.match(talk, /goes by the most room, but not for a job that goes on with a pull request's conversation: that one starts on cl-a$/m); assert.doesNotMatch(talk, /most room:/);
+  assert.match(await auto({ group: room }), /new jobs go on with the one with the most room: cl-b or cl-c/);
+  assert.match(await auto({ group: {} }), /new jobs go on with cl-b and cl-c, in this order/);
+  const evening = { hours: [{ from: "22:00", to: "07:00", prefer: "room" }] }, some = await auto({ group: evening });
+  assert.match(some, /new jobs go on with cl-b and cl-c$/m, "in this order would be untrue at night"); assert.match(some, /From 22:00 to 07:00, new work starts on the one with the most room/);
+  assert.doesNotMatch(await auto({ group: evening, on: { type: "pull_request", action: ["synchronize"] }, run: { resume: true } }), /most room/, "it goes by its order, and by room for no such job");
+  assert.match(await auto({ group: { hours: night("cl-b") }, keep: { mini1: ["cl-a"] }, nexts: {} }), /^No machine that runs now says it has cl-b: in the hours it goes first, new jobs wait, and are refused after ten minutes where none is known to have it$/m);
+  const dear = await auto({ group: room, run: { maxCostUsd: "5.00" }, extra: { "cl-c": 1_000_000 } });
+  assert.match(dear, /^The group team can't compare room: a run of it may cost more than the paid extra usage allowed on cl-c\. New work starts on cl-a$/m); assert.doesNotMatch(dear, /most room:|is refused/, "no job starts on cl-c");
+  const REFUSED = (id) => new RegExp(`^A job that starts on ${id} is refused: a run of it may cost more than the paid extra usage allowed there\\. Give it a dollar limit within that amount, or allow more there$`, "m");
+  const five = { maxCostUsd: "5.00" }, low = (id) => ({ [id]: 1_000_000 });
+  assert.match(await auto({ group: room, run: five, extra: low("cl-a") }), REFUSED("cl-a"));
+  // Also by night, for a pull request that goes on, and for a login that only its hours put first.
+  const dark = await auto({ group: evening, run: five, extra: low("cl-a") }); assert.match(dark, REFUSED("cl-a")); assert.doesNotMatch(dark, /takes? only a run whose/, "cl-b and cl-c allow no such amount");
+  assert.match(await auto({ group: room, on: { type: "pull_request", action: ["synchronize"] }, run: { ...five, resume: true }, extra: low("cl-a") }), REFUSED("cl-a"));
+  const night2 = await auto({ group: { hours: night("cl-b") }, run: five, extra: low("cl-b") }); assert.match(night2, REFUSED("cl-b")); assert.doesNotMatch(night2, REFUSED("cl-a"));
+  // The worker takes the lower of its limit and the deployment's, and with "none" the deployment's.
+  for (const maxCostUsd of ["5.00", "none"]) {
+    assert.match(await auto({ group: room, run: { maxCostUsd }, extra: low("cl-a") }), REFUSED("cl-a"));
+    const under = await auto({ group: room, run: { maxCostUsd }, extra: { ...low("cl-a"), ...low("cl-c") }, settings: {}, env: { PI_MAX_COST_USD: "0.50" } });
+    assert.doesNotMatch(under, /is refused|can't compare/); assert.match(under, /most room: cl-a, cl-b or cl-c/);
+    assert.doesNotMatch(await auto({ group: room, run: { maxCostUsd }, extra: low("cl-a"), settings: { maxCostUsd: "0.50" }, env: {} }), /is refused/, "a setting goes before the .env");
+  }
+  assert.doesNotMatch(await auto({ group: room, run: five, extra: low("cl-a"), settings: {}, env: null }), /is refused/, "a lower limit of the deployment would let it start, and nobody could read that");
+  const far = await auto({ group: { hours: night("cl-b") }, keep: { mini1: ["cl-a", "cl-c"], mini2: ["cl-b"] }, nexts: {} });
+  assert.match(far, /^mini1 has cl-a, so the jobs run there outside those hours$/m); assert.match(far, /^mini2 has cl-b, so in the hours it goes first the jobs start there$/m);
+  const order = await auto({ group: { hours: [{ from: "22:00", to: "07:00", prefer: "room" }] }, nexts: {} });
+  assert.doesNotMatch(order, /goes by the most room/); assert.match(order, /From 22:00 to 07:00, they go in their order/);
+  const both = await auto({ group: { ...room, hours: night("cl-b") }, nexts: {} });
+  assert.match(both, /New work starts on cl-a outside these hours\nFrom 22:00 to 07:00, new work starts on cl-b/);
+
+  const paths = heldDeployment({ groups: { team: G(room) } }), c = await start({ paths });
+  const form = async (more) => (await c.act("login-group", { op: "change", name: "team", expected: loginGroupDigest(JSON.parse(read(paths.triggersPath)).loginGroups.team), logins: [...L3], prefer: "room", from_0: "22:00", to_0: "07:00", first_0: "cl-a", from_1: "", to_1: "", first_1: "", ...more })).json().error;
+  for (const [more, says] of [[{ from_2: "", to_2: "11:00", first_2: "cl-b" }, /^Row 3 of the hours needs a start time, such as 22:00\./], [{ to_0: "7am" }, /^Row 1 of the hours needs an end time, such as 07:00\./], [{ tz_0: "Amsterdam" }, /^Row 1 of the hours has a time zone nobody knows\. Write it as Europe\/Amsterdam/],
+    [{ days_0: "weekend" }, /^Row 1 of the hours has a day that is not one\. Write the days as mon, tue\./], [{ to_0: "22:00" }, /^Row 1 of the hours starts and ends at the same time/], [{ tz_1: "Europe/Amsterdam" }, /^Row 2 of the hours has a time zone and no times\./], [{ first_0: "*none", from_2: "10:00", to_2: "11:00", first_2: "cl-z" }, /^Row 3 of the hours: The login that goes first then is not in the group/]]) assert.match(await form(more), says);
+});
+
+test("a group is given a way to choose and its hours, a form's rows and an Undo mean the same, and a change of its logins alone keeps them (#1778)", async () => {
+  const paths = heldDeployment({ groups: { team: { provider: "anthropic", logins: ["cl-a", "cl-b"] }, batch: openaiGroup("gpt-b", "gpt-c") }, nightly: { onlyLogins: { anthropic: "team" } } });
+  const c = await start({ paths }), groups = () => JSON.parse(read(paths.triggersPath)).loginGroups, expected = (name) => loginGroupDigest(groups()[name]);
+  const change = (more, name = "team", logins = [...groups()[name].logins]) => c.both("login-group", { op: "change", name, expected: expected(name), logins, ...more });
+  const plain = expected("team"), room = await change({ prefer: "room" });
+  assert.equal(room.confirm.status, 200, room.confirm.text);
+  assert.deepEqual(groups().team, { provider: "anthropic", logins: ["cl-a", "cl-b"], prefer: "room" });
+  assert.match(room.preview.summary.join("\n"), /^New work starts on the one with the most room: cl-a or cl-b\. If that can't be compared, they go in this order: cl-a, then cl-b$/m);
+  const back = room.confirm.json().change.inverse;
+  assert.equal((await c.both(back.action, back.body)).confirm.status, 200);
+  assert.equal(expected("team"), plain);
+
+  // As the form sends it: a row with no login picked is none.
+  const form = { prefer: "room", from_0: "22:00", to_0: "07:00", days_0: "mon, tue", tz_0: "Europe/Amsterdam", first_0: "cl-b", from_1: "12:00", to_1: "13:00", days_1: [], tz_1: "", first_1: "*order", from_2: "", to_2: "", days_2: [], tz_2: "", first_2: "" };
+  const hours = await change(form);
+  assert.equal(hours.confirm.status, 200, hours.confirm.text);
+  const stored = [{ from: "22:00", to: "07:00", tz: "Europe/Amsterdam", days: ["mon", "tue"], first: "cl-b" }, { from: "12:00", to: "13:00", prefer: "order" }];
+  assert.deepEqual(groups().team.hours, stored);
+  assert.match(hours.preview.summary.join("\n"), /^From 22:00 to 07:00 on Mon, Tue, Europe\/Amsterdam, new work starts on cl-b\nFrom 12:00 to 13:00, they go in their order\nThe first of these hours that is on decides$/m);
+  assert.match((await c.act("login-group", { op: "change", name: "team", expected: expected("team"), logins: ["cl-a", "cl-b"], ...form })).text, /is like that already/);
+  // Who picks it reads how it chooses, and not its order alone.
+  const picked = await c.act("login-choose", { level: "project", project: "web", provider: "anthropic", login: "group:team" });
+  assert.equal(picked.status, 200, picked.text);
+  assert.match(picked.json().summary.join("\n"), /^The group team starts new work on the one with the most room: cl-a or cl-b, where the list of next logins of the machine has them\. .*\nFrom 22:00 to 07:00 on Mon, Tue, Europe\/Amsterdam, new work starts on cl-b$/m);
+  const more = await change({}, "team", ["cl-b", "cl-a", "cl-c"]);
+  assert.equal(more.confirm.status, 200, more.confirm.text);
+  assert.deepEqual([groups().team.logins, groups().team.prefer, groups().team.hours], [["cl-b", "cl-a", "cl-c"], "room", stored]);
+  // Every row taken away, and the order again.
+  const none = await c.act("login-group", { op: "change", name: "team", expected: expected("team"), logins: ["cl-b", "cl-a", "cl-c"], prefer: "order", from_0: "22:00", to_0: "07:00", first_0: "", from_1: "", to_1: "", first_1: "" });
+  assert.match(none.text, /Row 1 of the hours has a time and does not say which login goes first then/);
+  const cleared = await change({ prefer: "order", from_0: "22:00", to_0: "07:00", first_0: "*none", from_1: "12:00", to_1: "13:00", first_1: "*none", from_2: "", first_2: "" });
+  assert.equal(cleared.confirm.status, 200, cleared.confirm.text);
+  assert.deepEqual(groups().team, { provider: "anthropic", logins: ["cl-b", "cl-a", "cl-c"] });
+  const was = cleared.confirm.json().change.inverse;
+  assert.equal((await c.both(was.action, was.body)).confirm.status, 200);
+  assert.deepEqual(groups().team.hours, stored, "its Undo has the hours again");
+
+  const file = read(paths.triggersPath);
+  for (const [name, more, says] of [["batch", { prefer: "room" }, /does not say how much of a plan is left/], ["team", { hours: [{ from: "25:00", to: "07:00", first: "cl-a" }] }, /The group team, row 1 of its hours/], ["team", { hours: [{ from: "22:00", to: "07:00", first: "cl-z" }] }, /^Row 1 of the hours: The login that goes first then is not in the group/], ["team", { from_0: "", to_0: "", first_0: "", days_0: "mon" }, /^Row 1 of the hours has days and no times/], ["team", { prefer: "whim" }, /must be "room"/]]) {
+    const got = await c.act("login-group", { op: "change", name, expected: expected(name), logins: [...groups()[name].logins], ...more });
+    assert.equal(got.status, 400, got.text); assert.match(got.json().error, says);
+  }
+  assert.match((await c.act("login-group", { op: "change", name: "team", expected: expected("team"), logins: ["cl-a", "cl-c"] })).text, /The login that goes first then is not in the group/, "a login its hours put first can't leave unseen");
+  assert.equal(read(paths.triggersPath), file);
 });
 
 test("a choice that its project leaves out is refused, and a project's says which automations it leaves out (#1778)", async () => {

@@ -415,8 +415,8 @@ test("issue #1008: a run on a subscription alone counts as billed $0 on the trig
 test("what the .env says of the models is null where it could not be read whole, and never the worker's default (issue #1606)", () => {
   const dir = tempDir("pd-models-env-"), file = join(dir, ".env"), models = (env = {}) => readModelsEnv({ env, deploymentDir: dir, platform: "linux" });
   assert.deepEqual(models({ PI_MODEL: "gpt-5" }), { PI_MODEL: "gpt-5" }, "no file at all is a deployment that says it in its environment");
-  writeFileSync(file, "PI_PROVIDER=openai\nPI_MODEL=gpt-5\nWEBHOOK_SECRET=PRIVATE\n", { mode: 0o600 });
-  assert.deepEqual(models(), { PI_PROVIDER: "openai", PI_MODEL: "gpt-5" }, "and no other key of it is taken");
+  writeFileSync(file, "PI_PROVIDER=openai\nPI_MODEL=gpt-5\nPI_MAX_COST_USD=0.50\nWEBHOOK_SECRET=PRIVATE\n", { mode: 0o600 });
+  assert.deepEqual(models(), { PI_PROVIDER: "openai", PI_MODEL: "gpt-5", PI_MAX_COST_USD: "0.50" }, "and no other key of it is taken");
   // A line the service's loader reads in another way, a file others may write, and one that is no file.
   writeFileSync(file, "PI_PROVIDER=openai\nPI_MODEL=$(cat model)\n");
   assert.equal(models(), null);

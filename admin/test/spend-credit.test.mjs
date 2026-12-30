@@ -109,7 +109,7 @@ const lookup = (provider, id) => ({ provider, id, api: "anthropic-messages", bas
 /** What the engine does with one new job of claude-team: `{ id, pays }`, or null where it waits or is refused. */
 async function engine(status, marked) {
   const facts = { now: () => NOW, lookup, reserveGranted: async () => false, creditMarked: async () => marked };
-  const at = (await nextPublished({ logins: { anthropic: "claude-team" }, status, host: "mini1", base: JOB, asked: modelsAsked(JOB), ...facts })).anthropic;
+  const at = (await nextPublished({ logins: { anthropic: "claude-team" }, status, host: "mini1", base: JOB, asked: modelsAsked(JOB), ...facts })).logins.anthropic;
   const answer = await publishedCheck(status, at === "claude-team" ? "mini1" : "mini2", facts)({ ...JOB, logins: { anthropic: at }, payers: {}, planOnly: at === "claude-team" ? [] : ["anthropic"] });
   if (!answer.ok) return null;
   const [row] = answer.managed, quota = status.connections.find((one) => one.id === at).quota;

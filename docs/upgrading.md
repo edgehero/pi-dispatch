@@ -2606,6 +2606,18 @@ Nothing changes until you hold a project or an automation to a login. Upgrade ev
 | Audit log | NEW rows `login-group`. |
 | Rolling back | Take each `onlyLogins` out first, and let the jobs of those automations end. The work can then move to a next login again. |
 
+#### The login with the most room (#1778)
+
+Nothing changes until you give a group of logins `prefer` or `hours`. Upgrade every host first.
+
+| Stored state | What changes and how to move it |
+|---|---|
+| `triggers.json` | NEW, optional: `prefer` and `hours` in a group of `loginGroups`. They need no version of their own: a build that knows groups and not these refuses the file and names the group. |
+| `dispatch:job-logins:*` in Valkey | NEW, optional: `prefer`, and `how`, why it is that login. They move no version. An earlier worker reads the record without them. |
+| `defer:job:*` in Valkey | NEW, optional: `passed`, the other logins a waiting job could not start on. |
+| Run records | NEW, optional: `how` in a row of `logins`. An earlier console leaves it out. |
+| Rolling back | Take `prefer` and `hours` out of the groups first. |
+
 #### New task and a goal's tasks (#1707)
 
 | Stored state | What changes and how to move it |

@@ -910,7 +910,7 @@ how much room each job gets.
   rule takes its project's. The worker reads it when a job starts, and the admin's tools cannot set it.
 - `"onlyLogins": { "openai": true }` beside it holds this trigger's jobs to that login: when it is full they wait, and no other login pays. With the name of a group in place of
   `true`, and no `logins` for that provider, they use that group's logins and no other ([only this login](subscription-auth.md#only-this-login)). It makes the file `"version": 28`. A
-  top-level `loginGroups` holds the groups, `{ "<name>": { "provider": "openai", "logins": ["chatgpt-two", "chatgpt-main"] } }`, at most 32 with 16 logins each. A watch rule takes its project's.
+  top-level `loginGroups` holds the groups, `{ "<name>": { "provider": "openai", "logins": ["chatgpt-two", "chatgpt-main"] } }`, at most 32 with 16 logins each. With `"prefer": "room"` or `hours` a group [chooses another way](subscription-auth.md#the-login-with-the-most-room). A watch rule takes its project's.
 
 - `repositoryLock` selects one [named lock by repository](locks.md#choose-one-lock-by-repository)
   for a GitHub issue label trigger. A non-empty `byRepo` map names exact `github:owner/name` keys

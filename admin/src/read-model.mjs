@@ -4323,11 +4323,11 @@ export function configLocationsOf({ paths = {}, deploymentDir = null, home = hom
 }
 
 /**
- * What this deployment's `.env` says of the models a job runs on that names none (issue #1605), by the service's own rule for its keys: null
- * where the file or a line that names one could not be read, which is no answer, and never the worker's default.
+ * What this deployment's `.env` says of the models a job runs on that names none (issue #1605), and of what any run may cost (issue #1778), by the service's own rule for its keys: null
+ * where the file or a line that says one could not be read, which is no answer, and never the worker's default.
  */
 export function readModelsEnv({ env = {}, deploymentDir, platform = process.platform, uid = process.geteuid?.(), fs = nodeFs }) {
-  const read = deploymentServiceEnv({ env, dir: deploymentDir, keys: ["PI_PROVIDER", "PI_MODEL", "PI_ALLOWED_MODELS"], platform, fs, uid });
+  const read = deploymentServiceEnv({ env, dir: deploymentDir, keys: ["PI_PROVIDER", "PI_MODEL", "PI_ALLOWED_MODELS", "PI_MAX_COST_USD"], platform, fs, uid });
   return read.unreadable || read.untrusted || read.hazardSkipped.length > 0 || read.unread.length > 0 ? null : read.env;
 }
 
@@ -4395,6 +4395,8 @@ export function readTriggerEditor({ paths, env = {}, folder = null, deploymentDi
   let models = null;
   try { provider = overlay.provider ?? providerFrom(hints); model = overlay.model ?? modelFrom(hints); image = jobImageFrom(hints); models = allowedModelsFrom(hints); } catch {}
   return {
+    // What any run may cost by the deployment's own limit, null for none; left out where it was not read, as `limits` is.
+    ...(limits === undefined ? {} : { capUsd: overlay.maxCostUsd ?? (hints.PI_MAX_COST_USD || null) }),
     defaults: { flow: "required by the trigger", kind: "selected by the trigger kind", folder: "required for cron", task: "required for cron", repository: "forge routing", backend: backends[0]?.name ?? null, provider, model, image, models: models ?? "unrestricted", maxCostUsd: overlay.maxCostUsd ?? hints.PI_MAX_COST_USD ?? "no per-job dollar cap", packages: true, github: false, replicas: 1, resume: false, awaitInput: false, secrets: "none", secretFiles: "none", secretsProfile: "none", secretBundle: "project default", waitFor: "none", skillsDir: "none", instructions: "none", mayMerge: false, privateEndpoints: "none", locks: "none", command: "none", portfolio: false, fallbackModels: "none", auxiliaryModels: "none", modelSelection: "fixed or ordered fallback", excludeTools: "none", excludeExtensions: "none", excludeExtensionTools: "none", mcp: "none unless named by the trigger", memory: "its project's", cpus: "its project's", gates: "none", gateTimeout: "no trigger expiry override", gateBudgetRaiseUsd: "none", maxTurns: overlay.maxTurns ?? (isNoLimit(hints.PI_MAX_TURNS?.trim?.()) ? NO_LIMIT : parseNonNegInt(hints.PI_MAX_TURNS, DEFAULT_MAX_TURNS)), progress: false, statusComment: false, recover: false, steer: false,
       // Issue #888: the deployment's job limits, as its service env says them (the worker's own defaults when unset).
       idleTimeoutMinutes: parseNonNegInt(hints.PI_JOB_IDLE_MINUTES, JOB_IDLE_MINUTES_DEFAULT), stallTimeoutMinutes: parseNonNegInt(hints.PI_JOB_STALL_MINUTES, JOB_STALL_MINUTES_DEFAULT), maxMinutes: hints.PI_JOB_MAX_MINUTES ? parseNonNegInt(hints.PI_JOB_MAX_MINUTES, null) : "none" },

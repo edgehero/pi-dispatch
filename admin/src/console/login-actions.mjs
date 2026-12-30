@@ -18,11 +18,12 @@ import { loginInputOf } from "@edgehero/pi-dispatch/login-contract";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { loginPlanLines, loginReasonWords } from "@edgehero/pi-dispatch/login-words";
 import { choiceParts, choiceSaid, choiceWord } from "../login-words.mjs";
-import { groupsOf, planLoginGroup, LOGIN_GROUP_FIELDS } from "../login-group-plans.mjs";
+import { goesOtherWay } from "../login-how.mjs";
+import { groupsOf, planLoginGroup, wayLines, LOGIN_GROUP_FIELDS } from "../login-group-plans.mjs";
 import { leavesOut, projectsOfEntry } from "../login-holds.mjs";
 import { creditMarkRefusal, limitsAfter, loginChoiceOf, planName, planProjectLogin, planTriggerCredit, planTriggerLogin } from "../login-plans.mjs";
 import { listed } from "../egress-plans.mjs";
-import { apartWords, automationOfRow, creditMarkLines, deploymentModelsOf, loginReach, mayCall, noChoiceLines, runsNoModel, takesItsPlaceLines } from "../login-reach.mjs";
+import { apartWords, automationOfRow, comparedOn, creditMarkLines, deploymentModelsOf, loginReach, mayCall, noChoiceLines, refusedOn, runsNoModel, takesItsPlaceLines } from "../login-reach.mjs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { poolsIn, projectOfRun, runWithPool } from "../pool-names.mjs";
 import { readProjects, readSettingsView, readTriggers } from "../read-model.mjs";
@@ -215,7 +216,7 @@ const groupsHere = (ctx) => { try { return groupsOf(JSON.parse(ctx.fs.readFileSy
 const projectsHere = (ctx) => { const read = readProjects({ projectsPath: ctx.a.paths.projectsFile, fs: ctx.fs }); return read?.invalid || read?.unreadable ? null : read?.projects ?? []; };
 
 /** Where the login is now and what may take its place, in the preview's words: no machine that says it keeps it is no refusal, since one that is off may. */
-async function whereLines({ provider, level, index, pageDigest }, { starts: login, may }, ctx) {
+async function whereLines({ provider, level, login: asked, index, pageDigest }, { starts: login, may }, ctx) {
   if (login === null) {
     const was = level === "automation" ? entryOf({ index, pageDigest }, ctx) : undefined, projects = projectsHere(ctx), reached = was === undefined ? [] : projectsOfEntry(was, projects ?? []);
     const { [provider]: _login, ...logins } = was?.run?.logins ?? {}, { [provider]: _only, ...onlyLogins } = was?.run?.onlyLogins ?? {};
@@ -230,11 +231,20 @@ async function whereLines({ provider, level, index, pageDigest }, { starts: logi
     return [...lines, ...start, ...(chose.length === 0 ? [] : [`The jobs for ${cut(chose)} run on what ${chose.length === 1 ? "that project" : "those projects"} chose`])];
   }
   const status = await statusOf(ctx), entry = level === "automation" ? entryOf({ index, pageDigest }, ctx) : undefined;
-  const instead = takesItsPlaceLines(status, { provider, login, may, ...(entry === undefined ? {} : { on: entry.on, run: entry.run ?? {}, deployment: modelsHere(ctx) }) });
+  const { group } = choiceParts(asked), of = groupsHere(ctx)[group];
+  const asks = { provider, login, may, ...(entry === undefined ? {} : { on: entry.on, run: entry.run ?? {}, deployment: modelsHere(ctx) }) }, all = may ?? of?.logins ?? [];
+  const way = group === null ? [] : wayLines(group, of, { may: all, compared: comparedOn(status, { ...asks, may: all }) });
+  const instead = [...way, ...takesItsPlaceLines(status, { ...asks, room: of?.prefer === "room" ? true : (of?.hours ?? []).some((row) => row.prefer === "room") ? "hours" : false })];
+  // Where its jobs may start, by the order and by the hours: the ones that are refused there are said once, and that is so whenever they start there.
+  const starts = [login, ...(all.length < 2 ? [] : of?.hours ?? []).map((row) => row.first).filter((id) => all.includes(id))];
+  instead.push(...refusedOn(status, { ...asks, ids: starts }).map(({ id, hosts }) => `A job that starts on ${id}${hosts === null ? "" : ` on ${listed(hosts)}`} is refused: a run of it may cost more than the paid extra usage allowed there. Give it a dollar limit within that amount, or allow more there`));
   if (!status?.hosts) return [...instead, `Which machine has ${login} could not be read just now`];
-  const keepers = Object.entries(status.hosts).filter(([host, said]) => said?.logins?.[login]?.provider === provider && said.logins[login].ownerHost === host).map(([host]) => host);
-  if (keepers.length > 0) return [...instead, `${listed(keepers)} ${keepers.length === 1 ? "has" : "have"} this login, so the jobs run there`];
-  return [...instead, `No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
+  const keepersOf = (id) => Object.entries(status.hosts).filter(([host, said]) => said?.logins?.[id]?.provider === provider && said.logins[id].ownerHost === host).map(([host]) => host), keepers = keepersOf(login);
+  // A login its hours put first may be another machine's, and the jobs then run there.
+  const turns = [...new Set((all.length < 2 ? [] : of?.hours ?? []).map((row) => row.first).filter((id) => id !== undefined && id !== login && all.includes(id)))].map((id) => ({ id, on: keepersOf(id) }))
+    .filter(({ on }) => on.length === 0 || on.join() !== keepers.join()).map(({ id, on }) => (on.length === 0 ? `No machine that runs now says it has ${id}: in the hours it goes first, new jobs wait, and are refused after ten minutes where none is known to have it` : `${listed(on)} ${on.length === 1 ? "has" : "have"} ${id}, so in the hours it goes first the jobs start there`));
+  if (keepers.length > 0) return [...instead, `${listed(keepers)} ${keepers.length === 1 ? "has" : "have"} ${turns.length === 0 ? "this login" : login}, so the jobs run there${turns.length === 0 ? "" : " outside those hours"}`, ...turns];
+  return [...instead, ...turns, `No machine that runs now says it has ${login}: until one does, these jobs wait, and are refused after ten minutes where none is known to have it`];
 }
 
 /** A watch rule names no login of its own, but its investigation runs an agent on its project's. */
@@ -268,7 +278,7 @@ function projectChoiceLines({ id, provider, login }, ctx) {
   return [
     changes.length === 0 ? `No automation of it uses a model of ${plan} without a login of its own now` : `${changes.length} ${changes.length === 1 ? "automation changes" : "automations change"}: ${cut(changes.map(nameAt))}`,
     ...(wide.length === 0 ? [] : [`${wide.length === changes.length ? (wide.length === 1 ? "It" : "They") : cut(wide.map(nameAt))} ${wide.length === 1 ? "takes" : "take"} the events of every repository: only the jobs for ${id} change`]),
-    ...(residents.length === 0 ? [] : [`${residents.length === 1 ? "Its always-on automation" : "Its always-on automations"} ${cut(residents)} ${residents.length === 1 ? "takes" : "take"} it for ${plan} the next time ${residents.length === 1 ? "it starts" : "they start"}`]),
+    ...(residents.length === 0 ? [] : [`${residents.length === 1 ? "Its always-on automation" : "Its always-on automations"} ${cut(residents)} ${residents.length === 1 ? "takes" : "take"} it for ${plan} the next time ${residents.length === 1 ? "it starts" : "they start"}${group !== null && goesOtherWay(groups[group]) ? `. ${residents.length === 1 ? "It always starts on the first login it" : "They always start on the first login each"} may use, whatever the hours or the room` : ""}`]),
     ...(shut.length === 0 ? [] : [`${cut(shut.map(({ name, word }) => `${name} (${choiceSaid(word)})`))} chose a login that this leaves out: ${shut.length === 1 ? "its" : "their"} jobs are refused before they start, until ${shut.length === 1 ? "its" : "their"} own choice is changed or taken away`]),
     ...(keeps.length === 0 ? [] : [`${cut(keeps)} ${keeps.length === 1 ? "keeps the login it" : "keep the logins they"} chose`]),
     ...(idle.length === 0 ? [] : [`${cut(idle.map(nameAt))} ${idle.length === 1 ? "uses" : "use"} no model of ${plan} now`]),
@@ -349,8 +359,8 @@ export const LOGIN_WRITE_RULES = Object.freeze({
   [LOGIN_CHOOSE_ACTION]: { fields: Object.freeze(["level", "project", "index", "pageDigest", "provider", "login", "only", "was"]), danger: true, undo: ({ plan: p }) => (p.before === null ? "Take the choice away again" : `Choose ${choiceSaid(p.before)} again`), inverse: chooseBack, confirmLabel: ({ plan: p }) => (p.login === null ? "Take it away" : choiceParts(p.login).group !== null ? "Use this group" : choiceParts(p.login).only ? "Use only this login" : "Use this login"), done: ({ plan: p }) => (p.login === null ? `${whose(p)} chooses no ${planName(p.provider)} login any more` : `${whose(p)} runs on ${choiceSaid(p.login)}`) },
   [LOGIN_GROUP_ACTION]: {
     fields: LOGIN_GROUP_FIELDS, danger: true,
-    undo: ({ plan: p }) => (p.op === "new" ? "Delete it again" : p.op === "delete" ? "Make it again" : "Put its logins back"),
-    inverse: ({ plan: p }) => ({ action: LOGIN_GROUP_ACTION, body: p.op === "new" ? { op: "delete", name: p.name, expected: p.digest } : p.op === "delete" ? { op: "new", name: p.name, provider: p.provider, logins: p.before } : { op: "change", name: p.name, logins: p.before, expected: p.digest } }),
+    undo: ({ plan: p }) => (p.op === "new" ? "Delete it again" : p.op === "delete" ? "Make it again" : "Put it back as it was"),
+    inverse: ({ plan: p }) => ({ action: LOGIN_GROUP_ACTION, body: p.op === "new" ? { op: "delete", name: p.name, expected: p.digest } : p.op === "delete" ? { op: "new", name: p.name, provider: p.provider, logins: p.before, ...p.how?.before } : { op: "change", name: p.name, logins: p.before, ...p.how?.before, expected: p.digest } }),
     confirmLabel: ({ plan: p }) => (p.op === "new" ? "Make the group" : p.op === "delete" ? "Delete the group" : "Change the group"),
     done: ({ plan: p }) => (p.op === "new" ? `Made the group ${p.name}. Choose it on a project or an automation` : p.op === "delete" ? `Deleted the group ${p.name}` : `Changed the group ${p.name}`),
   },

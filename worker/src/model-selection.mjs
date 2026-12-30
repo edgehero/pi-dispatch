@@ -90,7 +90,7 @@ function waiting(blockers, at, states = []) {
 const REDRAW_ON = Object.freeze(["cooldown", "window", "endpoint"]);
 
 /** Read-only admission precedes endpoint leases and the durable CAS; a losing pickup releases its own leases. */
-export async function selectRandomModelJob(job, { redis, id, retry = false, retryNeverStarted = false, lockedModel = null, recoveryModel = null, attempt = 1, limits = [], now = Date.now, randomInt = cryptoRandomInt, checkCandidate, subscriptionCheck = null, subscriptionPolicyCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, releaseEndpoints = async () => {}, log = () => {} } = {}) {
+export async function selectRandomModelJob(job, { redis, id, retry = false, retryNeverStarted = false, lockedModel = null, recoveryModel = null, attempt = 1, limits = [], now = Date.now, randomInt = cryptoRandomInt, checkCandidate, subscriptionCheck = null, subscriptionPolicyCheck = null, reservationFor = (candidate) => candidate.maxCostMicros, acquireEndpoints = async () => true, releaseEndpoints = async () => {}, loginTurns = false, log = () => {} } = {}) {
 	// Internal decision jobs and canaries have independently reviewed fixed routes, not this ordinary-flow policy.
 	if (job?.command !== undefined || job?.canary === true || ["packageCanary", "watch", "answerDraft", "questionGrouping", "watchDecisionModel", "answerDecisionModel", "questionGroupModel", "modelPoolCheck", "dispatcherDecision", "dispatcherDecisionModel", "council", "taskDraft", "fixDraft"].some((field) => job?.[field] != null)) return { refused: "model-selection-no-candidate" };
 	if (modelSelectionProblem(job?.modelSelection) !== null || modelListProblem(job.models) !== null) return { refused: "model-selection-no-candidate" };
@@ -163,6 +163,13 @@ export async function selectRandomModelJob(job, { redis, id, retry = false, retr
 				replaced = claimed.state;
 				state = null;
 			} else if (!candidates.includes(state.ref) && !(phase === "quota-reselectable" && !locked)) return { refused: "model-selection-policy-changed" };
+		}
+		// Issue #1778: the hours of a group turned, so another login pays now. A choice nothing ran on is drawn again for that one; the clock alone ends no job.
+		if (state && loginTurns && !locked && !continuity && unstartedChoice(state) && state.binding && Object.hasOwn(bindings, state.ref) && bindings[state.ref] !== state.binding) {
+			const claimed = await reuseModelSelection(redis, id, state, { attempt });
+			if (!claimed.ok) continue;
+			replaced = claimed.state;
+			state = null;
 		}
 		// The committed ref's CURRENT class against the one it was drawn under: a class change of a candidate the run never
 		// drew is nothing to this run, and does not refuse it.
