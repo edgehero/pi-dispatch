@@ -1,6 +1,6 @@
 How full each plan is: can work go on on this plan, and how do I know?
 
-**Built by #1746 and #1751**, part of #1675, on Subscriptions, Connections, Models, Models in full, Change models, Spend and in the terminal. Google's number is not confirmed on a live account yet (`OQ-064`), and stops no job. What pays for the next job stands on Subscriptions, When one is full, and on Spend, in Included credit.
+**Built by #1746 and #1751**, part of #1675, on Subscriptions, Connections, Models, Models in full, Change models, Spend and in the terminal. Google's number is confirmed on a live account for a month that was used up (`OQ-064`), and stops no job. What pays for the next job stands on Subscriptions, When one is full, and on Spend, in Included credit.
 
 **How a person uses it.**
 - **A bar is a number that the provider gave.** pi-dispatch works out none itself, and its own runs are never drawn as a part of a plan.

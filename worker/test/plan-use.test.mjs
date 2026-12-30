@@ -27,6 +27,12 @@ test("issue #1746: a share that is left out is nothing left beside a reset that 
 	assert.deepEqual(google({ resetTime: GOOGLE.resetTime, modelUsages: [{ modelId: "gemini-4-neon" }] }).models, [{ id: "gemini-4-neon", usedPercent: 0 }]);
 	for (const raw of [{}, { modelUsages: [] }, { resetTime: "soon" }, { resetTime: "2026-12-01T08:00:00Z" }, { resetTime: "2028-01-01T08:00:00Z" }]) assert.deepEqual(google(raw), { observedAt: NOW, windows: [], models: [] }, JSON.stringify(raw));
 });
+test("issue #1778: the answer of a live account whose month was used up is full until its reset", () => {
+	// As it came on 2026-12-30: the zero is sent, and the one model that was used has all of it.
+	assert.deepEqual(google({ remainingPercentage: 0, resetTime: "2027-01-01T08:00:00Z", modelUsages: [{ modelId: "gemini-4-neon", usedPercentage: 100 }] }, Date.UTC(2026, 11, 30, 16, 34)), {
+		observedAt: Date.UTC(2026, 11, 30, 16, 34), windows: [{ window: "monthly", scope: "account", name: null, usedPercent: 100, resetAt: Date.UTC(2027, 0, 1, 8), state: "exhausted" }], models: [{ id: "gemini-4-neon", usedPercent: 100 }],
+	});
+});
 test("issue #1746: an answer in another shape gives no number, and never 0% or 100%", () => {
 	for (const raw of [null, [], "56", 56, { remainingPercentage: "56" }, { remainingPercentage: null, resetTime: GOOGLE.resetTime }, { remainingPercentage: -1 }, { remainingPercentage: 101 }, { remainingPercentage: Number.NaN },
 		// A field nobody here knows may hold the number, and one up to 1 may be a fraction of 1.

@@ -447,9 +447,11 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 1. Install Antigravity's command-line program on the machine and sign in with it, as the account that runs the worker.
 2. Set where it is in that machine's `.env`, as a whole path: `PI_ANTIGRAVITY_BIN=/home/me/.local/bin/agy`. Start the worker again.
 
-- **The worker asks the program, and not Google.** It runs `agy login --status` and `agy usage --json`, at most once in five minutes, and only while somebody has a page with a plan open. Google says that both cost
-  nothing. The program gets no key of pi-dispatch, and nothing it says of the account is kept.
-- **"Not known" is what it says for now.** Google does not document what the answer holds, and no answer of a signed-in account was recorded yet, so no number is taken from it.
+- **The worker asks the program, and not Google.** It runs `agy login --status` and `agy usage --json`, at most once in five minutes, and only while somebody has a page with a plan open. Reading
+  them used nothing when it was measured: the answer counts its own turns and tokens, and both were 0. The program gets no key of pi-dispatch, and nothing it says of the account is kept.
+- **Each limit is of a group of models**: five hours and a week for the Gemini models, and the same two for the models of others. One that nobody has used yet shows no reset, since its time only starts with the first use.
+- **A number can lag behind.** Right after one question Antigravity said 0.025%, and five minutes later 1%. So a little more may be used than a page shows.
+- **"Not known" is said of an answer that can't be read.** Google does not document what the answer holds. pi-dispatch reads the one that version 1.6.6 gave on Google AI Ultra, and a later version may answer in another way.
 - **What happens when a limit is full** stands beside it: Antigravity stops, or it goes on with Google AI credits, which cost money. pi-dispatch reads that from Antigravity's own settings. Where they do not say, it is
   "not known", since the desktop app can have turned the credits on.
 - **A machine that is signed out** is asked nothing more, so no browser opens on it. The page says what the program said, and when. Which account is signed in is not said.
@@ -939,16 +941,16 @@ not end the grant at Google, which ends at the week's end, or at once from your 
 page.
 
 The refresh token, its key and the client secret stay in the owner host's private store and connections file; a job
-gets only the access token. What a live account would show and nothing has measured (the exact week, Google's error
-answers, its quota answers, whether pi's client is accepted) is in
+gets only the access token. What only a live account shows (the exact week, Google's error
+answers, its quota answers, whether pi's client is accepted), and what of it is measured so far, is in
 [OQ-064](../specs/open-questions.md#oq-064-what-only-a-live-google-ai-ultra-account-shows).
 
 ### The plan's monthly allowance
 
 The plan models share a [third-party coding allowance](https://ai.dev/connect) separate from the Gemini app's
 usage meters. What makes a job wait, this adapter learns from Google's refusals alone. How much of the month is used is
-[read for showing it](#how-full-each-plan-is), from the address Google gives for other apps. That read is not confirmed on a live
-account: an answer in another shape shows as "not known" (one with a field pi-dispatch does not know in place of the share, or with a share above 0 and up to 1, which may
+[read for showing it](#how-full-each-plan-is), from the address Google gives for other apps. A live account confirmed
+that read for a month that was used up, and not yet for one in use. An answer in another shape shows as "not known" (one with a field pi-dispatch does not know in place of the share, or with a share above 0 and up to 1, which may
 be a fraction), and neither a full month nor a read that fails holds a job. A quota id or the exact monthly
 third-party allowance sentence at the start of Google's measured error identifies that limit. A short retry
 hint by itself cannot reopen the plan. A zero quota value still takes priority.

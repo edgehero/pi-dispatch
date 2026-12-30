@@ -38,7 +38,7 @@ export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 /**
  * How much of the plan's month is used in apps such as pi (issue #1746): one read, free, with the plan's access token as a plain
  * bearer. The scope it needs (`generative-language.peruserquota`) is one the sign-in asks for already. The address and the answer's
- * fields are from the public code of two tools that use them and from Google's page; no live account confirmed them here (`OQ-064`).
+ * fields are from the public code of two tools that use them and from Google's page; a live account whose month was used up confirmed them (`OQ-064`).
  */
 export const GOOGLE_PLAN_USE_URL = "https://generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota";
 const PROVIDER = "google-ai-ultra";

@@ -35,13 +35,14 @@ export const plansStates = (s, tools) => {
 };
 /**
  * Antigravity on the machines that have it (issue #1778), apart from the logins: read and near a limit on mini1, an answer nobody can read on mini2, whose credits are on, and
- * nobody signed in on one that is off. `states` false is what a machine says today: signed in, and no number.
+ * nobody signed in on one that is off. `states` false is an answer nobody can read, and `unused` what 1.6.6 answered on Google AI Ultra with nothing used.
  */
-export const agentsUsed = ({ states = true } = {}) => (s, tools) => {
+export const agentsUsed = ({ states = true, unused = false } = {}) => (s, tools) => {
   plansUsed(s, tools);
   const { now } = tools, said = (more) => ({ antigravity: { state: "signed-in", overage: "unknown", reading: null, askedAt: now - 4 * MINUTE, failedAt: null, ...more } });
   const windows = [["five-hour", 82, now + 2 * HOUR], ["seven-day", 35, now + 3 * DAY]].map(([window, usedPercent, resetAt]) => limit(window, usedPercent, resetAt, { scope: "scoped", name: "Gemini models" }));
-  s.agentUse = !states ? { mini1: said({ failedAt: now - 4 * MINUTE }) } : {
+  const fresh = ["Gemini Models", "Claude and GPT models"].flatMap((name) => ["seven-day", "five-hour"].map((window) => limit(window, 0, null, { scope: "scoped", name })));
+  s.agentUse = unused ? { mini1: said({ reading: { observedAt: now - 4 * MINUTE, windows: fresh, models: [] } }) } : !states ? { mini1: said({ failedAt: now - 4 * MINUTE }) } : {
     mini1: said({ overage: "off", reading: { observedAt: now - 4 * MINUTE, windows, models: [] } }), mini2: said({ overage: "on", failedAt: now - 4 * MINUTE }), mini9: said({ state: "signed-out", askedAt: now - 2 * DAY }),
   };
 };

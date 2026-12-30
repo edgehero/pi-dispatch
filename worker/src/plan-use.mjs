@@ -7,7 +7,7 @@
  *
  * IT IS APART FROM THE QUOTA EVIDENCE, ON PURPOSE. `subscription-quota.mjs` holds what admission judges. Nothing that lets a job
  * start or wait reads this file's key, so a number that is wrong, old or could not be read holds no job (Google AI Ultra's, whose
- * answer nobody here could confirm on a live account, `OQ-064`). Putting Google's number in the quota store was the other way, and
+ * answer a live account confirmed for a used-up month alone, `OQ-064`). Putting Google's number in the quota store was the other way, and
  * there a full month of a misread answer would have stopped every job on the plan.
  *
  * ONE HASH, A FIELD FOR EACH MACHINE (`PLAN_USE_KEY`), written by that machine alone: for each login it keeps, the last number, when a read
@@ -53,7 +53,7 @@ const tidy = (value) => Math.round(value * 100) / 100;
 /**
  * Google's answer about a plan in other apps, `v1alpha:getUsagePerUserQuota`:
  * `{ remainingPercentage?, resetTime?, modelUsages?: [{ modelId, usedPercentage? }] }`, read from the public code of two tools that ask
- * for it and from Google's page, on no live account here. Google leaves a zero out of its JSON, so with a reset that is still to come a
+ * for it and from Google's page. A live account whose month was used up answered so (2026-12-30, `OQ-064`), with its zero sent. Google can leave a zero out of its JSON, so with a reset that is still to come a
  * missing `remainingPercentage` is nothing left; without one it says nothing, as `{}` does. A share outside 0 to 100, or of another
  * type, is another shape than this one and gives no number at all. So is an answer without one that has a field nobody here knows, which may hold
  * the number, and one above 0 and up to 1, which may be a fraction of 1: nobody could ask which (`OQ-064`), and a plan at 99% that is "not known" does less

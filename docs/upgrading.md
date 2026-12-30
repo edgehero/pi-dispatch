@@ -621,7 +621,7 @@ Subscriptions, Connections, Models, Change models, Spend and `/plans` in `pi-dis
 Claude by each limit, Google AI Ultra by its month, and ChatGPT without a percent, since OpenAI gives apps none.
 
 - **The worker reads a plan's use while somebody looks**, at most once in five minutes for each login. Until now it read Claude's only when a job
-  asked for it, and Google's never. The read is free. Google's is not confirmed on a live account, holds no job, and says "not known" where it fails.
+  asked for it, and Google's never. The read is free. Google's is confirmed on a live account for a month that was used up and not for one in use, holds no job, and says "not known" where it fails.
 - **New in Valkey:** `dispatch:plan-use` and `dispatch:plan-use-looked`. Older releases do not read them.
 - **A stored quota observation has a `name` for a limit of one family of models.** An older worker reads it as before and leaves the name out.
 - **Mixed versions:** a machine on an older release publishes what its quota status measured, and its Google plan shows no number. Upgrade a machine to

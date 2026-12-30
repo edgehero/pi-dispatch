@@ -5,7 +5,7 @@ Google gives one since December. OpenAI gives an app none, and asks it to open i
 pi-dispatch knows by itself, and what stands there when a number is old, missing or not given."""
 from gen_work44 import *
 
-PLN46 = "**Built by #1746 and #1751**, part of #1675, on Subscriptions, Connections, Models, Models in full, Change models, Spend and in the terminal. Google's number is not confirmed on a live account yet (`OQ-064`), and stops no job. What pays for the next job stands on Subscriptions, When one is full, and on Spend, in Included credit."
+PLN46 = "**Built by #1746 and #1751**, part of #1675, on Subscriptions, Connections, Models, Models in full, Change models, Spend and in the terminal. Google's number is confirmed on a live account for a month that was used up (`OQ-064`), and stops no job. What pays for the next job stands on Subscriptions, When one is full, and on Spend, in Included credit."
 
 
 def share_(was, now):
@@ -57,7 +57,7 @@ def plan_page():
         state_tile(None, "Paid extra usage is off", "So it is from the start. It is not in the row, and what nothing else can pay for waits.", ""),
         state_tile(None, "A plan without that limit", "No line for it. So it is with the 5 hours, which some plans do not have.", ""),
         state_tile(None, "It started again since", "An old number says nothing after its reset. The bar goes, and it says not known since 17:10.", btn("Read again", "", "rerun")),
-        state_tile(None, "Antigravity gives no number that can be read", "It says not known, with the time, and draws no bar. So it is until its answer was seen on a real account.", ""),
+        state_tile(None, "Antigravity gives no number that can be read", "It says not known, with the time, and draws no bar. So it is for any answer in another shape than the one a real account gave.", ""),
         state_tile(None, "Nobody is signed in to Antigravity", "It says that the program said so, by its machine and with the time. It is asked nothing more there, so no browser opens.", ""),
         state_tile(None, "As a viewer", "Each bar with its time. No button, and not whose account it is.", "")), id_="p-wplu-states")
     body = cols2_(each + goog, chat + agent + where) + fam + extra + model + states
