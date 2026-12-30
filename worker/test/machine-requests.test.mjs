@@ -10,7 +10,7 @@ const at = 1_800_000_000_000;
 const id = "a".repeat(32);
 const INPUTS = {
 	rename: { to: "worker-b" }, retire: { jobs: "move", deadlineMin: 30 }, "image-pull": { release: "5.8.1" }, "proxy-reload": {}, "proxy-rules": {},
-	"service-log": { service: "worker" }, "venue-check": { venue: "local" }, "metrics-timer": { on: true, everyMin: 5 },
+	"service-log": { service: "worker" }, "venue-check": { venue: "local" }, "agent-try": { agent: "antigravity" }, "metrics-timer": { on: true, everyMin: 5 },
 	"settings-read": {}, "bundle-try": { bundle: "web-prod" }, "updates-look": {}, "global-files": {}, "global-write": { file: "skill", name: "triage", was: null, becomes: textDigest("x") },
 	"mcp-servers": { set: { docs: { type: "http", url: "https://mcp.example.com/mcp", description: "Docs" } }, remove: ["old"] },
 	"endpoint-set": { list: "model", id: "ollama", endpoint: { host: "10.0.0.7", port: 11434, slots: 2, keyless: true } },
@@ -28,7 +28,7 @@ test("each operation has an input here, and one with anything more or other is r
 		assert.deepEqual(hostInputOf(op, INPUTS[op]), INPUTS[op], op);
 		for (const extra of [{ path: "/etc" }, { command: "sh" }, { image: "evil/image:1" }]) assert.equal(hostInputOf(op, { ...INPUTS[op], ...extra }), null, `${op} ${JSON.stringify(extra)}`);
 	}
-	const bad = { rename: [{}, { to: "a:b" }, { to: "../x" }, { to: "run.json" }, { to: ["worker-b"] }], retire: [{ jobs: "cancel", deadlineMin: 5 }, { jobs: "none" }, { jobs: "none", deadlineMin: 0 }, { jobs: "none", deadlineMin: 241 }], "image-pull": [{}, { release: "latest" }, { release: "5.8.1@sha256" }, { release: "5.8.1/../x" }], "service-log": [{}, { service: "receiver" }], "venue-check": [{}, { venue: "--fix" }], "metrics-timer": [{ on: true }, { on: true, everyMin: 2 }, { on: false, everyMin: 5 }, { on: "yes" }], "bundle-try": [{}, { bundle: "../x" }, { bundle: "" }], "global-write": [{ file: "persona", was: null, becomes: null }, { file: "skill", name: "../x", was: null, becomes: textDigest("x") }, { file: "skill", was: null, becomes: textDigest("x") }, { file: "persona", name: "x", was: null, becomes: textDigest("x") }, { file: "/etc/passwd", was: null, becomes: textDigest("x") }],
+	const bad = { rename: [{}, { to: "a:b" }, { to: "../x" }, { to: "run.json" }, { to: ["worker-b"] }], retire: [{ jobs: "cancel", deadlineMin: 5 }, { jobs: "none" }, { jobs: "none", deadlineMin: 0 }, { jobs: "none", deadlineMin: 241 }], "image-pull": [{}, { release: "latest" }, { release: "5.8.1@sha256" }, { release: "5.8.1/../x" }], "service-log": [{}, { service: "receiver" }], "venue-check": [{}, { venue: "--fix" }], "agent-try": [{}, { agent: "pi" }, { agent: "constructor" }, { agent: "antigravity", version: "9.9.9" }], "metrics-timer": [{ on: true }, { on: true, everyMin: 2 }, { on: false, everyMin: 5 }, { on: "yes" }], "bundle-try": [{}, { bundle: "../x" }, { bundle: "" }], "global-write": [{ file: "persona", was: null, becomes: null }, { file: "skill", name: "../x", was: null, becomes: textDigest("x") }, { file: "skill", was: null, becomes: textDigest("x") }, { file: "persona", name: "x", was: null, becomes: textDigest("x") }, { file: "/etc/passwd", was: null, becomes: textDigest("x") }],
 		"mcp-servers": [{}, { set: {}, remove: [] }, { set: { "Bad name": {} }, remove: [] }, { set: { docs: "x" }, remove: [] }, { set: { docs: {} }, remove: ["docs"] }, { set: {}, remove: ["a", "a"] }, { set: { docs: { description: "x".repeat(25_000) } }, remove: [] }],
 		"endpoint-set": [{}, { list: "model", id: "ollama" }, { list: "other", id: "a", endpoint: null }, { list: "model", id: "A b", endpoint: null }, ...[{ host: "a b" }, { port: 0 }, { port: 70000 }, { slots: 65 }, { slots: 0 }, { keyless: "yes" }, { path: "/etc" }].map((over) => ({ list: "model", id: "ollama", endpoint: { host: "10.0.0.7", port: 11434, slots: 2, keyless: true, ...over } }))],
 		"forge-connect": [{ forge: "gitlab" }, { forge: "bitbucket", url: "https://x.example" }, { forge: "gitlab", url: "https://user:pw@x.example" }, { forge: "gitlab", url: "https://x.example?a=1" }, { forge: "gitlab", url: "file:///etc/passwd" }, { forge: "gitlab", url: "https://x.example", botId: "5" }, { forge: "forgejo", url: "https://x.example", botId: "0" }] };
@@ -118,6 +118,7 @@ test("each plan is read back through its own closed facts: a path, a text or an 
 		"proxy-rules": { proxies: ["docker"], own: 1, added: 2, removed: 0, fresh: ["acl refused http_status 403"], gone: [], yours: [], jobs: [{ id: "gh-1", ageSec: 9 }], jobsMore: 0 },
 		"service-log": { service: "worker", source: "journal", shown: null },
 		"venue-check": { venue: "local", running: false, boundSec: 300, last: null },
+		"agent-try": { agent: "antigravity", version: "1.6.5", running: false, boundSec: 1500, last: null },
 		"metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
 		"settings-read": { shown: { env: { PI_CONCURRENCY: "3" }, set: ["GITHUB_TOKEN"], pending: [], unread: [], overlay: { dailyCap: "20" } } },
 		"bundle-try": { bundle: "web-prod", shown: { state: "ok", names: ["DATABASE_URL"], more: 0 } },

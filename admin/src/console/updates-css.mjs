@@ -21,6 +21,9 @@ export const UPDATES_CSS = `
 .up-bk select{width:auto;justify-self:end}
 .up-bk>.muted{display:block;text-align:left}
 #p-wupc-xrecent .rowpill{padding-top:6px;padding-bottom:6px;padding-right:12px;border-radius:var(--radius-md)}
+#p-wupc-xagent form.act:has(select){display:grid;gap:12px;justify-items:start;margin-top:var(--space-3)}
+#p-wupc-xagent form.act:has(select) .field{width:min(320px,100%)}
+#p-wupc-xagent .sets{margin-bottom:var(--space-3)}
 .up-foot{display:flex;gap:8px;align-items:flex-start;padding:var(--space-3) 0 0;font-size:12px;line-height:18px;color:var(--ink-muted);border-top:1px solid var(--line)}
 .up-foot .ic{flex:none;margin-top:2px}
 @media (max-width:1000px){.up-line{min-width:180px}.up-act select{max-width:150px}}

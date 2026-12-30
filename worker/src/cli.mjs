@@ -112,6 +112,10 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            try one more sentence of instructions on up to five retained runs of a trigger, the
                            same way [--count 1..5] [--json]; Zero touch copies the whole command
 
+  pi-dispatch agent try antigravity
+                           try Google's own agent on this machine, on a stand-in model that costs nothing: it says what
+                           that agent can and can't do. No job runs with it (docs/agents.md)
+
   pi-dispatch worker       drain the queue (run this in another terminal, or as a service)
   pi-dispatch relay        hold the model keys of this machine's jobs, each of which gets a token of its own instead
                            (docs/model-relay.md); run it as a service beside the worker
@@ -332,6 +336,11 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 		// a deployment whose forge auth is broken.
 		const { runResident } = await import("./resident-cli.mjs");
 		return runResident(argv.slice(1), { env, cwd, write, writeErr, valkeyRefusal, now: () => Number(now()), deploymentEnv: cliDeploymentEnv });
+	}
+	if (cmd === "agent") {
+		// Issue #1320: a trial of an agent that is not pi. It reads what this deployment's worker runs its jobs with, and starts no job.
+		const { agentTrialParts, runAgent } = await import("./agent-trial.mjs");
+		return runAgent(argv.slice(1), { env, write, writeErr, ...agentTrialParts({ env, cwd }) });
 	}
 	if (cmd === "opener") {
 		const { runOpener } = await import("./opener-cli.mjs");

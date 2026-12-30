@@ -1,6 +1,7 @@
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { readUpdates } from "../../src/updates-view.mjs";
+import { agentTrial } from "./agent-trial.mjs";
 import { noSnapshotFleet } from "./no-snapshot.mjs";
 
 const HOUR = 3600000;
@@ -21,7 +22,7 @@ const applied = (fields = {}) => JSON.stringify({ v: 1, generation: 5, state: "a
 const FACTS = JSON.stringify({ v: 1, host: "mini1", at: NOW - 2 * HOUR, digest: "a".repeat(64), excerpt: "## 1.4.3\n\nFixes the <b>path</b> rule on Windows." });
 
 /** A Valkey that answers from these keys. Everything else about the page goes through the real read. */
-function valkey({ looks = [look("mini1"), look("mini2"), look("build3", { hostPi: hostPi({ version: null, state: "absent" }) })], desiredRows = {}, appliedRows = {}, appliedUnread = [], facts = {}, down = false, doctorHosts = [], backups = {} } = {}) {
+function valkey({ looks = [look("mini1"), look("mini2"), look("build3", { hostPi: hostPi({ version: null, state: "absent" }) })], desiredRows = {}, appliedRows = {}, appliedUnread = [], facts = {}, down = false, doctorHosts = [], backups = {}, trials = [] } = {}) {
 	// Issue #1322 (#1293 PR 11): each host's published backups, `host:backups:<host>`.
 	const strings = new Map([...looks.map((l) => [`updates:h:${l.host}`, JSON.stringify(l)]), ...Object.entries(facts), ...Object.entries(backups).map(([host, record]) => [`host:backups:${host}`, JSON.stringify({ v: 1, host, at: NOW, more: 0, unsafe: 0, ...record })])]);
 	const refuse = async () => { throw new Error("down"); };
@@ -33,6 +34,7 @@ function valkey({ looks = [look("mini1"), look("mini2"), look("build3", { hostPi
 		// `appliedUnread`: the hosts whose applied rows Valkey does not answer for, while it answers everything else.
 		hgetall: async (key) => {
 			if (key === "updates:desired") return desiredRows;
+			if (key.startsWith("agents:trial:")) return Object.fromEntries(trials.map((t) => [t.host, JSON.stringify(t)]));
 			const host = key.slice("updates:applied:".length);
 			if (appliedUnread.includes(host)) throw new Error("Valkey does not answer");
 			return appliedRows[host] ?? {};
@@ -93,6 +95,10 @@ export const UPDATES_DRAW = {
 	"updates-partial.operator": () => draw({ facts: { records: [canaryRecord()], redis: { desiredRows: { "pi-lint": desired() }, appliedRows: { ...ALL_APPLIED, mini2: { "pi-lint": applied({ state: "cannot-adopt", reason: "overlay-read-only", version: "1.4.2", digest: null }) } } } } }),
 	"updates-undoing.operator": () => draw({ facts: { redis: { desiredRows: { "pi-lint": desired({ generation: 6, op: "undo", version: "1.4.2", from: "1.4.3", undoOf: 5 }) }, appliedRows: { mini1: { "pi-lint": applied({ generation: 6, state: "undone", version: "1.4.2" }) } } } } }),
 	"updates-recent.operator": () => draw({ facts: { audit: [{ action: "write-applied", kind: "package-adopt", outcome: "ok", target: "pi-lint@1.4.2", actor: { name: "ops", role: "operator", session: null }, at: "2026-10-01T10:00:00.000Z" }, { action: "write-applied", kind: "package-undo", outcome: "ok", target: "pi-test-runner@0.8.2", actor: { name: "ops", role: "operator", session: null }, at: "2026-10-02T10:00:00.000Z" }, { action: "write", kind: "package-adopt", outcome: "ok", target: "not-applied@1.0.0" }] } }),
+	// Issue #1320: an agent that was tried, and one tried at an older version than this release takes.
+	"updates-agent-tried.operator": () => draw({ facts: { redis: { trials: [agentTrial({ at: NOW - 2 * HOUR })] } } }),
+	"updates-agent-tried.viewer": () => draw({ role: "viewer", facts: { redis: { trials: [agentTrial({ at: NOW - 2 * HOUR })] } } }),
+	"updates-agent-older.operator": () => draw({ facts: { redis: { trials: [agentTrial({ at: NOW - 2 * HOUR, version: "1.6.4" })] } } }),
 	"updates-unavailable.operator": () => draw({ unavailable: true }),
 	"updates-adopting.viewer": () => draw({ role: "viewer", facts: { records: [canaryRecord()], redis: { desiredRows: { "pi-lint": desired() }, appliedRows: { mini1: { "pi-lint": applied() } } } } }),
 	"updates-partial.viewer": () => draw({ role: "viewer", facts: { records: [canaryRecord()], redis: { desiredRows: { "pi-lint": desired() }, appliedRows: { ...ALL_APPLIED, mini2: { "pi-lint": applied({ state: "cannot-adopt", reason: "overlay-read-only", version: "1.4.2", digest: null }) } } } } }),

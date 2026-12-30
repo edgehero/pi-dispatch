@@ -3349,6 +3349,8 @@ adversarial passes did.
   - `service-log`: at most 100 scrubbed lines of the worker's log, which it may not read otherwise. It may hold issue text and repository names. A secret that is
     none of this deployment's own values and has no known shape is not recognised, on that page as in every other scrubbed text.
   - `venue-check`: a small container started and removed, one at a time.
+  - `agent-try` (ADDED 2026-12-30, #1320): about 400 MB of disk, one fetch of a fixed file from its maker, and a container without a network that ends within ten minutes, one at a time. It may
+    write a trial's record itself as well: that opens no job, for nothing reads one to decide.
   - `metrics-timer`: a timer that runs one fixed command and writes one fixed file, or none.
   - `settings-read`, `global-files` (AMENDED 2026-12-25, #1362): how a machine is set up and what its jobs are told, no secret among them. `bundle-try`: the names of a
     project's secrets, and one call of the resolver. `updates-look`: one look at the npm registry.
@@ -3461,6 +3463,22 @@ adversarial passes did.
 - **What would close it**: one sign-in and one renewal of each plan by its owner, with the names of the fields in the answer (never their values), a second sign-in while a job runs, one with another account, and a
   ChatGPT login that nothing used for two weeks.
 - **Traces**: `REQ-WORK-LOGINS`, `INT-SUBSCRIPTION-CREDENTIAL-STORE`, `DES-HOST-OWNED-SUBSCRIPTION-AUTH`.
+
+## OQ-066: Whether an agent's sign-in can be kept from what it runs
+
+- **Status**: **OPEN** (2026-12-30, issues #1320 and #1778).
+- **Question**: Antigravity 1.6.5 keeps its sign-in in a file of the job's own user where there is no keyring, and each command it runs is that user. The trial plants a made-up one and a command
+  finds it. Can a job have a sign-in that a repository's code, run by the agent, can't read?
+- **Measured** (offline, with a made-up sign-in): with the file removed after the start, the program went on, and no file held it. A command can also ask the program's own local server, with the
+  address and the token it is given, and none of the reading methods tried gave the sign-in. That is no proof for a method nobody tried, or for the moment a sign-in is renewed.
+- **Beside it, the same door** (measured with the stand-in): with that address and token a command can ask the model directly and start a conversation of its own. The event lines hold neither, so no limit counts them.
+  It can also start the program once more by itself, with the sign-in or key it was given and without that address or token, and nothing here sees that one at all.
+  An answer to this question that leaves that server open to a command, or lets a command start the program with a sign-in, answers half of it.
+- **And the talk it keeps**: a file of the same user, so a command can change what the next run reads. pi's is no different, so this alone is no reason against it, and the same two users would close it.
+- **Until it is answered**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
+  (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`).
+- **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users where the commands get no address and no token of it and can't start it with a sign-in, each measured by the trial's own probe with a yes that has a control.
+- **Traces**: `REQ-AGENT-TRIAL`, `DES-AGENT-TRIAL`, `DES-DISPATCH-TOOLS-MCP`.
 
 ## Revision History
 
@@ -3675,3 +3693,4 @@ adversarial passes did.
 | 2026-12-25 (#1363, pi 1.12.0) | `OQ-005` gains its pi 1.12.0 re-check bullet. No status changes. |
 | 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |
 | 2026-12-29 (#1756, signing in again before it ends) | NEW **`OQ-065`**, what only a live sign-in at Claude and ChatGPT shows. **`OQ-064` AMENDED**, words only: a mark of the account is kept, not its subject. |
+| 2026-12-30 (#1320, try an agent) | **NEW `OQ-066`**, OPEN: whether an agent's sign-in can be kept from what it runs. **`OQ-063` AMENDED**: what a writer of Valkey gets from `agent-try`. |

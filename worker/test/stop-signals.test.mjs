@@ -34,6 +34,7 @@ const STOP_REMOVAL = [
 	new RegExp(String.raw`${ON_PROCESS}(removeListener|off|removeAllListeners)\s*(\?\.)?\s*\(\s*[A-Za-z_$][\w$]*\s*[,)]`),
 ];
 const REMOVAL_EXEMPTIONS = [
+	["worker/src/agent-trial.mjs", "off = (name, fn) => process.off(name, fn)", "an agent trial's, taken away in its finally, once its container is gone and what it saw is kept: a repeat before that does nothing"],
 	["worker/src/backup.mjs", 'ctx.signals.off?.("SIGTERM", onTerm);', "a backup or restore run's own halt, taken away once the run has started everything again"],
 	["worker/src/backup.mjs", 'ctx.signals.off?.("SIGINT", onInt);', "the same, for SIGINT"],
 	["worker/src/canary-runtime.mjs", "signals.removeListener?.(sig, onStopSignal)", "the canary's handler, taken away at the end of its close(), once its containers are gone"],

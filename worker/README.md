@@ -61,6 +61,7 @@ with at least one commit, and `run` refuses any other folder before it queues an
 | `setup github` | create a GitHub App in one browser click |
 | `auth` | manage host owned subscription authentication: `status`, `login`, `logout`, `usage`, `trial` |
 | `canary` | replay up to three retained jobs on another model in disposable workspaces, under one experiment cap |
+| `agent try antigravity` | try an agent that is not pi, on a stand-in model: it costs nothing, and [no job runs with it](https://github.com/edgehero/pi-dispatch/blob/main/docs/agents.md) |
 | `updates` | which pi and which extensions jobs run, what is newer, and adopting it |
 | `opener install` | register `pi-dispatch-open`, so the console can open a sandbox in your own terminal |
 | `mcp` | sign this host in to MCP servers that take only an OAuth sign-in: `status`, `login`, `logout` |

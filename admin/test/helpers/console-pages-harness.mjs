@@ -1,3 +1,4 @@
+import { agentTrial } from "./agent-trial.mjs";
 import { WATCH_FILE, watchStoreFixture } from "./watch-fixture.mjs";
 import { cannedOutcomes, LEARNED, weekGot } from "./outcome-goldens.mjs";
 import { dispatchersFixture, WORKFLOW_ID } from "./dispatcher-fixture.mjs";
@@ -707,6 +708,8 @@ async function renderInChild() {
       connections: (snapshot) => readConnections({ snapshot, env, deploymentDir: deployment, paths: fleetPaths, now: NOW, redis: admin }),
       // Issue #1322 (#1293 PR 11): this console's own host's folder for backups, as `readDeploymentUpdates` reads it.
       updates: async () => ({ backupDir: { value: "/srv/pi-dispatch/backups" }, ...(await readUpdates({ redis: admin, staged: readStaged({ globalPiDir: fleetPaths.globalPiDir }), triggersDocument: readTriggersDocument({ triggersPath: fleetPaths.triggersPath }), records: [], audit: [], pinned: pricing.piAiVersion(), now: NOW })) }),
+      // Issue #1320: Venues beside what the trial of another agent saw.
+      agentTrials: async () => [agentTrial({ at: NOW - 7_200_000 })],
       projectView: (id, snapshot) => readProjectView({ id, snapshot, env, paths: fleetPaths, now: NOW, fleet: reader, pricing }),
       // Issue #1254: billing's roadmap, from the store seeded above, as serve hands it (`fleet.roadmap`).
       roadmap: reader.roadmap,

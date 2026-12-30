@@ -368,6 +368,7 @@ export const ACTION_AGENT_POLICIES = Object.freeze({
   "mcp-server-add": rule("person", "It gives jobs an outside tool and opens its host to every one of them; only a person adds one."),
   "integration-remove": rule("person", "Jobs that use the tool stop before they start; only a person takes it out."),
   "host-forge-connect": rule("person", "It gives a machine's jobs a forge's token and opens its receiver to that forge; only a person does it."),
+  "host-agent-try": rule("person", "A trial builds an image and starts a container on a machine; only a person asks for one."),
   "host-venue-check": rule("person", "A live check starts a container on a machine; only a person asks for one."),
   "dollar-counter-restore": rule("person", "A spend counter is what holds paid runs back; only a person raises one that was lost, on Spend."),
   "plan-save": rule("person", "A plan decides which runs count as paid, so only a person says what they pay for, on Spend."),

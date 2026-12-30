@@ -13,6 +13,7 @@
  *                  starts again, which ends the tunnels of the jobs that run.
  *   service-log    `{ service }`. The end of the worker's log, scrubbed; its answer is kept apart for two minutes.
  *   venue-check    `{ venue }`. Doctor's live check of one venue.
+ *   agent-try      `{ agent }`. The trial of an agent that is not pi (issue #1320), by its name in this release's own table.
  *   metrics-timer  `{ on, everyMin }`. The timer that runs `pi-dispatch metrics --out` turned on or off.
  *
  * Issue #1362, what a person manages on one machine (`machine-manage.mjs`, `forge-connect.mjs`):
@@ -35,10 +36,11 @@
  * out what only passes a plan on: a replayed apply, a tool or an older console that never asked a person.
  */
 import { createHash } from "node:crypto";
+import { TRIAL_AGENT_NAMES } from "./agent-trial-record.mjs";
 import { MCP_SERVER_NAME_RE } from "./mcp-config.mjs";
 import { sealedShape } from "./seal-shape.mjs";
 
-export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "endpoint-set", "forge-connect"]);
+export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "agent-try", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "endpoint-set", "forge-connect"]);
 /** Those that only look: they go on beside whatever else runs there. */
 export const MACHINE_LOOKS = Object.freeze(["service-log", "settings-read", "bundle-try", "global-files"]);
 /** Those whose answer or whose apply is kept apart and out of a job (`keptApart`, host-requests.mjs). */
@@ -133,6 +135,7 @@ export function machineInputOf(op, input) {
 	if (op === "image-pull") return of(["release"], release(rest.release), { release: rest.release });
 	if (op === "service-log") return of(["service"], MACHINE_LOG_SERVICES.includes(rest.service), { service: rest.service });
 	if (op === "venue-check") return of(["venue"], venue(rest.venue), { venue: rest.venue });
+	if (op === "agent-try") return of(["agent"], TRIAL_AGENT_NAMES.includes(rest.agent), { agent: rest.agent });
 	if (op === "metrics-timer") return of(["on", "everyMin"], bool(rest.on) && (rest.on ? MACHINE_LIMITS.everyMin.includes(rest.everyMin) : rest.everyMin === undefined), rest.on ? { on: true, everyMin: rest.everyMin } : { on: false });
 	if (op === "bundle-try") return of(["bundle"], bundleId(rest.bundle), { bundle: rest.bundle });
 	if (op === "mcp-servers") return of(["set", "remove"], serversAsk(rest), { set: rest.set, remove: rest.remove });
@@ -170,6 +173,7 @@ export function machinePlanOk(op, p) {
 	if (op === "proxy-rules") return keys(p, ["proxies", "own", "added", "removed", "fresh", "gone", "yours", "jobs", "jobsMore"]) && [p.fresh, p.gone, p.yours].every((v) => listOf(v, proxyRule, 64)) && listOf(p.proxies, runtime, 2) && [p.own, p.added, p.removed].every((n) => count(n)) && jobs();
 	if (op === "service-log") return keys(p, ["service", "source", "shown"]) && MACHINE_LOG_SERVICES.includes(p.service) && ["journal", "file"].includes(p.source) && logShown(p.shown);
 	if (op === "venue-check") return keys(p, ["venue", "running", "boundSec", "last"]) && venue(p.venue) && bool(p.running) && count(p.boundSec, 3600) && last(p.last, ["venue"], (l) => venue(l.venue));
+	if (op === "agent-try") return keys(p, ["agent", "version", "running", "boundSec", "last"]) && TRIAL_AGENT_NAMES.includes(p.agent) && release(p.version) && bool(p.running) && count(p.boundSec, 3600) && last(p.last, ["agent"], (l) => TRIAL_AGENT_NAMES.includes(l.agent));
 	if (op === "metrics-timer") return keys(p, ["before", "after", "manager"]) && timer(p.before) && timer(p.after) && word(p.manager);
 	if (op === "settings-read") return keys(p, ["shown"]) && kept(p.shown, settingsShown);
 	if (op === "bundle-try") return keys(p, ["bundle", "shown"]) && bundleId(p.bundle) && kept(p.shown, bundleShown);

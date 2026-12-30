@@ -14,7 +14,7 @@ import { ICON_NAMES } from "../../src/console/pulse-icons.mjs";
  */
 export const HELD_ELSEWHERE = Object.freeze({
   "goals-actions.valkey.test.mjs": ["goals-organise", "goals-organise-stop", "goals-keep", "goals-leave", "goals-undo", "goals-may", "goal-make", "goal-change", "goal-help", "goal-reached", "goal-end", "goal-task", "goal-unmake", "goal-place"],
-  "machine-actions.test.mjs": ["host-bundle-try", "host-endpoint-set", "host-global-read", "host-global-write", "host-image-pull", "host-jobs-move", "host-log-read", "host-metrics-timer", "host-name", "host-proxy-reload", "host-proxy-rules", "host-rename", "host-retire", "host-retire-gone", "host-settings-read", "host-updates-look", "host-venue-check", "fleet-upgrade-start", "fleet-upgrade-stop", "fleet-upgrade-go-on"],
+  "machine-actions.test.mjs": ["host-agent-try", "host-bundle-try", "host-endpoint-set", "host-global-read", "host-global-write", "host-image-pull", "host-jobs-move", "host-log-read", "host-metrics-timer", "host-name", "host-proxy-reload", "host-proxy-rules", "host-rename", "host-retire", "host-retire-gone", "host-settings-read", "host-updates-look", "host-venue-check", "fleet-upgrade-start", "fleet-upgrade-stop", "fleet-upgrade-go-on"],
   "disk-actions.test.mjs": ["fleet-upgrade-back"],
   "council-plans.test.mjs": ["council-mandate", "council-notes"],
   "console-preview-ask.test.mjs": ["fleet-upgrade-end", "fleet-upgrade-rerun", "host-auth-unlink", "valkey-listen"],

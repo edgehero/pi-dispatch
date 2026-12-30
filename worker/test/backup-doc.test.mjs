@@ -358,6 +358,7 @@ const KEY_FAMILIES = new Map([
 	["console:trail:*", [["worker/src/processor.mjs", "`console:trail:"]]],
 	["sandbox:*", [["worker/src/sandbox-sessions.mjs", '"sandbox:shells"'], ["worker/src/sandbox-inventory.mjs", '"sandbox:inventory:hosts"'], ["worker/src/sandbox-prepare-requests.mjs", "`sandbox:prepare:pending:"]]],
 	["sandbox-gateway:*", [["worker/src/sandbox-gateway-protocol.mjs", 'prefix = "sandbox-gateway:"']]],
+	["agents:trial:*", [["worker/src/agent-trial-record.mjs", "`agents:trial:"]]],
 	["updates:*", [["worker/src/updates.mjs", '"updates:hosts"']]],
 	["artifact:pins*", [["worker/src/artifact-pins.mjs", '"artifact:pins"'], ["worker/src/artifact-pins.mjs", '"artifact:pins:held"']]],
 	["poll:*", [["receiver/src/poller.mjs", "`poll:"]]],

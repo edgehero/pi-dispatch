@@ -444,6 +444,7 @@ export const PREVIEW_ASKS = Object.freeze({
   "host-endpoint-set": ask(null, ({ t }) => /^(Take away|Add|Change)/.exec(t)?.[0] ?? "Save", ({ body, p }) => [["globe", p.input?.endpoint === null ? "Jobs there can't reach it any more" : body.list === "model" ? "Every job there may reach it" : "Only automations you allow may reach it", ""], ["running", "No open connection ends", ""]]),
   "host-metrics-timer": ask(({ p, host }) => `Turn ${p.input?.on ? "on" : "off"} the numbers of ${host}`, ({ p }) => (p.input?.on ? "Turn on" : "Turn off"), ({ p }) => [["clock", p.input?.on ? `They are written every ${p.input.everyMin} minutes` : "They are written no more", ""], RUNNING_ON]),
   "host-log-read": ask(({ host }) => `Read the log of ${host}`, null, [["terminal", "Its last lines, for ten minutes", ""]], READS),
+  "host-agent-try": ask(null, "Try it", [["shield", "It reaches nothing: no network, login or token", ""], ["spend", "It costs nothing", "a stand-in answers for the model"], ["box", "It takes about 400 MB of that disk", "its image is built once"], ["done", "Every job goes on with pi", ""]], ["No Undo needed", "no job changes"]),
   "host-venue-check": ask(null, "Check", [["doctor", "It looks whether jobs can run there", ""]], READS),
   "host-settings-read": ask(({ host }) => `Read the settings of ${host}`, "Read the settings", [["config", "They show here for ten minutes", ""]], READS),
   "host-global-read": ask(({ host }) => `Read the files every job on ${host} gets`, "Read the files", [["layers", "They show here for ten minutes", ""]], READS),

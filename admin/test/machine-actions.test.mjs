@@ -23,6 +23,7 @@ const PLANS = {
   "proxy-rules": { proxies: ["docker"], own: 2, added: 3, removed: 1, fresh: ["http_access deny blocked", "http_access allow CONNECT SSL_ports"], gone: ["http_access allow old"], yours: [], jobs: [{ id: "gh-1", ageSec: 90 }], jobsMore: 0 },
   "service-log": { service: "worker", source: "journal", shown: null },
   "venue-check": { venue: "podman", running: false, boundSec: 300, last: null },
+  "agent-try": { agent: "antigravity", version: "1.6.5", running: false, boundSec: 1500, last: null },
   "metrics-timer": { before: { on: false, everyMin: null }, after: { on: true, everyMin: 5 }, manager: "systemd" },
   "settings-read": { shown: null }, "bundle-try": { bundle: "web-prod", shown: null }, "updates-look": { running: false }, "global-files": { shown: null },
   "global-write": { file: "persona", name: null, before: { bytes: 9 }, after: "written" },
@@ -30,7 +31,7 @@ const PLANS = {
 };
 const BODIES = {
   "host-rename": { host: "mini1", to: "attic" }, "host-retire": { host: "mini1", jobs: "move", deadlineMin: "30" }, "host-image-pull": { host: "mini1", release: "5.9.0" }, "host-proxy-reload": { host: "mini1" }, "host-proxy-rules": { host: "mini1" },
-  "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "podman" }, "host-metrics-timer": { host: "mini1", on: "1", everyMin: "5" },
+  "host-log-read": { host: "mini1" }, "host-venue-check": { host: "mini1", venue: "podman" }, "host-metrics-timer": { host: "mini1", on: "1", everyMin: "5" }, "host-agent-try": { host: "mini1", agent: "antigravity" },
   "host-settings-read": { host: "mini1" }, "host-bundle-try": { host: "mini1", bundle: "web-prod" }, "host-updates-look": { host: "mini1" }, "host-global-read": { host: "mini1" },
   "host-global-write": { host: "mini1", file: "persona", was: textDigest("Be brief.\n"), text: "Be kind.\r\nAlways.\r\n" },
   "host-endpoint-set": { host: "mini1", list: "model", id: "ollama", address: " 10.0.0.7:11434 ", slots: "2", keyless: "1" },
@@ -105,9 +106,24 @@ test("no answer to an apply is not known, never nothing; one taken back is nothi
   assert.match((await at({ state: "refused", reason: "plan-stale" })).invalid, /changed since the preview/);
 });
 
+test("the preview of a trial says that it costs nothing, reaches nothing and changes no job (issue #1320)", async () => {
+  const out = await act("host-agent-try").preview(BODIES["host-agent-try"], world().ctx);
+  assert.match(out.summary.join("\n"), /^Try Antigravity 1\.6\.5 on mini1 now\n[^]*no network, no login, no token[^]*costs nothing[^]*every automation goes on with pi/);
+  const going = (plan, over = {}) => act("host-agent-try").preview(BODIES["host-agent-try"], world({ plan: () => ({ state: "planned", reason: "ready", digest: D, plan: { ...PLANS["agent-try"], ...plan }, ...over }) }).ctx);
+  assert.match((await going({ running: true })).summary.join("\n"), /starts no second one/);
+  assert.match((await going({ last: { at: 1_000, agent: "antigravity", state: "refused", reason: "image-older" } })).summary.join("\n"), /The last trial there, of Antigravity, was/);
+  const ended = async (reason) => (await going({ last: { at: 1_000, agent: "antigravity", state: "refused", reason } })).summary.join("\n");
+  assert.match(await ended("image-older"), /it was not done\. The job image is from before pi-dispatch could try an agent/);
+  assert.match(await ended("process-failed"), /Run pi-dispatch agent try on the machine itself/);
+  assert.doesNotMatch(await ended("image-older"), /image-older/);
+  // What the worker really answers while one is going (`makeAgentTry`): no other thing is said to be going there.
+  assert.equal((await going({ running: true }, { state: "unchanged", reason: "running", digest: undefined })).unchanged, "A trial is going on mini1 already. Updates shows what it saw once it is done.");
+  assert.match((await act("host-agent-try").preview(BODIES["host-agent-try"], world({ plan: () => ({ state: "refused", reason: "venue-unknown" }) }).ctx)).refusal, /without Docker or Podman/);
+});
+
 test("a body out of shape asks nothing", async () => {
   const w = world();
-  for (const [name, body] of [["host-rename", { host: "mini1", to: "a b" }], ["host-rename", { host: "mini1", to: "x.log" }], ["host-retire", { host: "mini1", jobs: "cancel" }], ["host-retire", { host: "mini1", deadlineMin: "0" }], ["host-image-pull", { host: "mini1", release: "latest" }], ["host-image-pull", { host: "mini1", release: "acme/x:1" }], ["host-venue-check", { host: "mini1", venue: "-x" }], ["host-metrics-timer", { host: "mini1", on: "1", everyMin: "2" }], ["host-proxy-reload", { host: "../x" }]]) {
+  for (const [name, body] of [["host-rename", { host: "mini1", to: "a b" }], ["host-rename", { host: "mini1", to: "x.log" }], ["host-retire", { host: "mini1", jobs: "cancel" }], ["host-retire", { host: "mini1", deadlineMin: "0" }], ["host-image-pull", { host: "mini1", release: "latest" }], ["host-image-pull", { host: "mini1", release: "acme/x:1" }], ["host-venue-check", { host: "mini1", venue: "-x" }], ["host-agent-try", { host: "mini1", agent: "constructor" }], ["host-agent-try", { host: "mini1" }], ["host-metrics-timer", { host: "mini1", on: "1", everyMin: "2" }], ["host-proxy-reload", { host: "../x" }]]) {
     assert.equal((await act(name).preview(body, w.ctx)).status, 400, `${name} ${JSON.stringify(body)}`);
   }
   assert.deepEqual(w.asked, []);

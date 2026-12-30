@@ -44,8 +44,8 @@ test("every field of a run has said what it needs of the agent, or that it needs
 test("what a job needs comes from its fields and from what its deployment adds, in the table's order, with the fields that ask", () => {
 	assert.deepEqual(names(agentNeedsOf({ maxTurns: "none" })), ["personaInSystemPrompt"], "the least a job can need");
 	assert.deepEqual(names(agentNeedsOf({})), ["tokenBudget", "personaInSystemPrompt"], "a turn limit is there unless a person lifted it");
-	assert.deepEqual(agentNeedsOf({ flow: "fix", maxCostUsd: "2.00", steer: true, mcp: ["docs"], progress: true, awaitInput: true }).filter((n) => ["steer", "mcpTools", "costCapPerCall"].includes(n.guarantee)), [
-		{ guarantee: "costCapPerCall", from: ["maxCostUsd"] }, { guarantee: "steer", from: ["steer"] }, { guarantee: "mcpTools", from: ["mcp", "progress", "awaitInput"] },
+	assert.deepEqual(agentNeedsOf({ flow: "fix", maxCostUsd: "2.00", steer: true, mcp: ["docs"], progress: true, awaitInput: true }).filter((n) => ["steer", "mcpTools", "mcpServers", "costCapPerCall"].includes(n.guarantee)), [
+		{ guarantee: "costCapPerCall", from: ["maxCostUsd"] }, { guarantee: "steer", from: ["steer"] }, { guarantee: "mcpTools", from: ["progress", "awaitInput"] }, { guarantee: "mcpServers", from: ["mcp"] },
 	]);
 	const least = { maxTurns: "none" };
 	for (const off of [{ steer: false }, { excludeTools: [] }, { mcp: [] }, { maxCostUsd: "none" }, { awaitInput: false }, { packages: false }, { locks: ["a"], requires: ["gpu"], mayMerge: true, backend: "podman" }]) {
@@ -183,7 +183,7 @@ test("a job of pi is asked nothing new and its record holds no new key", async (
 // ── The page ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 test("docs/agents.md has the table as this release holds it: each guarantee, the fields that need it, and pi's word", () => {
-	const rows = DOC.split("\n").filter((line) => /^\| (?!It can|---)/.test(line)).map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()));
+	const rows = DOC.slice(0, DOC.indexOf("## Try another agent")).split("\n").filter((line) => /^\| (?!It can|---)/.test(line)).map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()));
 	assert.deepEqual(rows.map((row) => row[0]), GUARANTEE_NAMES.map((name) => GUARANTEES[name].can));
 	for (const [i, name] of GUARANTEE_NAMES.entries()) {
 		assert.equal(rows[i][2], AGENTS.pi.declares[name]);

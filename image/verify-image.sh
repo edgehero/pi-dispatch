@@ -351,6 +351,14 @@ else
 				[ "$rs_code" = 0 ] && echo "$rs_out" | grep -q '^steps draft capability holds$' \
 					|| fail "the image declares 'stepsDraft' but its offline proof failed (exit $rs_code): $rs_out"
 				;;
+			agentTrial)
+				# Issue #1320. The baked program of an agent's trial, with no such agent in the image: it says its version is not there, gives every probe an answer, and
+				# not one of them a yes. What it says of a real one is the trial's own to show, in an image that is never published.
+				at_out=$(docker run --rm --init --network none --cap-drop=ALL --security-opt no-new-privileges \
+					--entrypoint node "$IMAGE_REF" /app/image/runner/test/fixtures/agent-trial-smoke.mjs 2>&1) && at_code=0 || at_code=$?
+				[ "$at_code" = 0 ] && echo "$at_out" | grep -q '^agent trial capability holds$' \
+					|| fail "the image declares 'agentTrial' but its offline proof failed (exit $at_code): $at_out"
+				;;
 			commands)
 				# The claim is about the RUNNER, so the evidence is the baked runner source: the reason string
 				# only the command classification emits. A runner without it would run a PI_COMMAND job to
