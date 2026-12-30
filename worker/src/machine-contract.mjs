@@ -29,6 +29,7 @@
  *   endpoint-set   `{ list, id, endpoint }`. One model server or private device of that machine declared, changed, or taken away
  *                  (`endpoint` null), with the proxy's rules made again.
  *   forge-connect  `{ forge, url, botId, sealed }`. A forge's address, and its token and webhook secret sealed, with the apply alone.
+ *   valkey-own     `{ user, sealed }` (issue #1762). A password of its own for Valkey, sealed, with the apply alone (`valkey-own.mjs`).
  *
  * A PERSON'S CONFIRM. An apply of any of these carries `confirm: { at, name }`: when a person confirmed, and the machine's name as
  * they saw it. A plan may not carry it, and the worker refuses an apply without one, one for another machine or an old one
@@ -40,7 +41,7 @@ import { TRIAL_AGENT_NAMES } from "./agent-trial-record.mjs";
 import { MCP_SERVER_NAME_RE } from "./mcp-config.mjs";
 import { sealedShape } from "./seal-shape.mjs";
 
-export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "agent-try", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "endpoint-set", "forge-connect"]);
+export const MACHINE_OPERATIONS = Object.freeze(["rename", "retire", "image-pull", "proxy-reload", "proxy-rules", "service-log", "venue-check", "agent-try", "metrics-timer", "settings-read", "bundle-try", "updates-look", "global-files", "global-write", "mcp-servers", "endpoint-set", "forge-connect", "valkey-own"]);
 /** Those that only look: they go on beside whatever else runs there. */
 export const MACHINE_LOOKS = Object.freeze(["service-log", "settings-read", "bundle-try", "global-files"]);
 /** Those whose answer or whose apply is kept apart and out of a job (`keptApart`, host-requests.mjs). */
@@ -101,6 +102,9 @@ export const forgeUrl = (v) => {
 	if (typeof v !== "string" || v.length > 512 || !/^https?:\/\/[^\s@?#\\]+$/.test(v)) return false;
 	try { return new URL(v).hostname !== ""; } catch { return false; }
 };
+const valkeyUser = (v) => typeof v === "string" && /^machine-[a-z0-9]{8}$/.test(v);
+/** What binds a machine's own Valkey password to its request, as a forge's pair is below. */
+export const VALKEY_OWN_SEAL_KEY = "valkey/own";
 /** What binds a forge's sealed pair to its request, beside the request's id, machine and stamp (`additionalData`, host-seal.mjs). */
 export const forgeSealKey = (forge) => `forge/${forge}`;
 const sealedOf = (s) => ({ v: s.v, keyId: s.keyId, epk: s.epk, nonce: s.nonce, ct: s.ct });
@@ -140,6 +144,7 @@ export function machineInputOf(op, input) {
 	if (op === "bundle-try") return of(["bundle"], bundleId(rest.bundle), { bundle: rest.bundle });
 	if (op === "mcp-servers") return of(["set", "remove"], serversAsk(rest), { set: rest.set, remove: rest.remove });
 	if (op === "endpoint-set") return of(["list", "id", "endpoint"], endpointAt(rest.list, rest.id) && (rest.endpoint === null || endpoint(rest.endpoint)), { list: rest.list, id: rest.id, endpoint: rest.endpoint === null ? null : { host: rest.endpoint?.host, port: rest.endpoint?.port, slots: rest.endpoint?.slots, keyless: rest.endpoint?.keyless } });
+	if (op === "valkey-own") return of(["user", "sealed"], valkeyUser(rest.user) && (rest.sealed === undefined || sealedShape(rest.sealed)), { user: rest.user, ...(rest.sealed === undefined ? {} : { sealed: sealedOf(rest.sealed) }) });
 	if (op === "global-write") return of(["file", "name", "was", "becomes", "text"], globalWriteOk(rest), { file: rest.file, ...(rest.file === "skill" ? { name: rest.name } : {}), was: rest.was, becomes: rest.becomes, ...(rest.text === undefined ? {} : { text: rest.text }) });
 	if (op === "forge-connect") return of(["forge", "url", "botId", "sealed"], FORGES_CONNECTED.includes(rest.forge) && forgeUrl(rest.url) && (rest.botId === undefined || (rest.forge === "forgejo" && userNumber(rest.botId))) && (rest.sealed === undefined || sealedShape(rest.sealed)), { forge: rest.forge, url: rest.url, ...(rest.botId === undefined ? {} : { botId: rest.botId }), ...(rest.sealed === undefined ? {} : { sealed: sealedOf(rest.sealed) }) });
 	return MACHINE_OPERATIONS.includes(op) ? of([], true, {}) : null;
@@ -179,6 +184,7 @@ export function machinePlanOk(op, p) {
 	if (op === "bundle-try") return keys(p, ["bundle", "shown"]) && bundleId(p.bundle) && kept(p.shown, bundleShown);
 	if (op === "updates-look") return keys(p, ["running"]) && bool(p.running);
 	if (op === "global-files") return keys(p, ["shown"]) && kept(p.shown, globalShown);
+	if (op === "valkey-own") return keys(p, ["user"]) && valkeyUser(p.user);
 	if (op === "global-write") return keys(p, ["file", "name", "before", "after"]) && fileName(p.file, p.name) && sized(p.before) && ["written", "gone"].includes(p.after);
 	if (op === "mcp-servers") return keys(p, ["added", "changed", "removed", "before", "stays"]) && [p.added, p.changed, p.removed].every(serverNames) && serverSet(p.before) && listOf(p.stays, (h) => plainText(h, 253) && h !== "", 16);
 	if (op === "endpoint-set") return keys(p, ["list", "id", "before", "after"]) && endpointAt(p.list, p.id) && [p.before, p.after].every((e) => e === null || endpoint(e)) && !(p.before === null && p.after === null);

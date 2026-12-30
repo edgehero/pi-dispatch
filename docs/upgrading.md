@@ -2493,6 +2493,22 @@ Release numbers come from the git tags.
 | A question's record | NEW, optional: `read`, the files pi says it rests on. An earlier worker offers it to no job, and an earlier console does not show it. |
 | Audit log | NEW rows `request-pass`. |
 
+#### A machine with one line, and a password for each (#1762)
+
+| Stored state | What changes and how to move it |
+|---|---|
+| A fleet that runs already | Nothing to do. Every machine keeps the shared password until you press **Give it its own** in its Settings. |
+| `valkey-machines.json` beside the triggers file | NEW, on the machine that has Valkey, once a line was made: which machines have a password of their own, as hashes ([backup](backup.md)). |
+| `.env` of a machine | With a password of its own, its `VALKEY_URL` names a user (`redis://machine-...@10.0.0.5:6379`), and `VALKEY_PASSWORD` is that user's. |
+| Users in Valkey | NEW: `machine-<8>` for each such machine, and `join-<4>` for an hour while a line waits. pi-dispatch changes no other user. |
+| `pi-dispatch:join:*`, `pi-dispatch:joined:*` in Valkey | NEW: what waits for a line, encrypted, and the name that a machine took. |
+| `host:*` in Valkey | NEW, optional: `valkeyUser`, which user a machine signs in as. An earlier console ignores it. |
+| Host requests | NEW `valkey-own`. A worker of an earlier release refuses it, and the page says to upgrade that machine first. |
+| Audit log | NEW rows `host-join-line`, `host-join-drop`, `host-own-password` and `host-key-send`, none with a code, a password or a key. |
+| `/fleet/add` | Opens on the one line. The four steps are at `/fleet/add?by=hand`, and an address into one of them goes there, with the machine's name it had. |
+| Mixed versions | Upgrade Valkey's own machine first: its worker and its console give the users back after Valkey restarts. |
+| Rolling back | Before you put Valkey's own machine back to an earlier release, give each machine the shared password again in its `.env` (no user in `VALKEY_URL`, the shared `VALKEY_PASSWORD`). An earlier release does not know the list, so at Valkey's next restart they would be shut out. Start each worker again after that. The console refuses to put that machine back until then. For a machine that went back itself, take its own password off on its Settings first. |
+
 #### Setting up is a subscription and a talk (#1762)
 
 | Stored state | What changes and how to move it |

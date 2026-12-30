@@ -6013,6 +6013,8 @@ function hostRowOf(h) {
     hostRequests: parseHostRequests(h?.hostRequests),
     // Issue #1293 (PR 5, INT-HOST-SEAL-KEY): the id of the host's seal key (the reader checked it is the key's own), null
     // for none, so a page can say a host takes no sealed secret before anything is asked.
+    // Issue #1762: the name its worker signs in to Valkey under, where it has a password of its own; "" for the shared one, null from before it.
+    valkeyUser: typeof h?.valkeyUser === "string" && /^(?:machine-[a-z0-9]{8})?$/.test(h.valkeyUser) ? h.valkeyUser : null,
     sealKeyId: typeof h?.sealKeyId === "string" && /^[a-f0-9]{16}$/.test(h.sealKeyId) ? h.sealKeyId : null,
     // Issue #1416: whether its egress proxy holds the allow and block lists and records what it refuses, a word a runtime: `[]` with
     // no policy, null where it does not say.

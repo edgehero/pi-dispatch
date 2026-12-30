@@ -3,8 +3,8 @@
  * refused, and a refused run that runs again once. The place is one key for a whole fleet, so this file has a database of its own.
  */
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { QUEUE_KEY, queueKey } from "@edgehero/pi-dispatch/bullmq-internals";
@@ -13,6 +13,7 @@ import { pauseKey, pausedRunKey } from "@edgehero/pi-dispatch/question-pause";
 import { FLEET_UPGRADE_FILE, FLEET_UPGRADE_KEY, FLEET_UPGRADE_LEASE_KEY, FLEET_UPGRADE_RERUNS_KEY, confirmedHere, makeFleetUpgradeService, newFleetUpgrade } from "../src/fleet-upgrade.mjs";
 import { hostKey, HOST_SET, makeHostRegistry } from "@edgehero/pi-dispatch/host-registry";
 import { FLEET_UPGRADE_ACTIONS } from "../src/console/fleet-upgrade-actions.mjs";
+import { makeJoinLines } from "../src/join-lines.mjs";
 import { hostRowsOf, readHosts } from "../src/read-model.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
 
@@ -289,6 +290,46 @@ test("Start, Go on and Put back count the sandboxes that wait off the machines' 
   } finally {
     for (const r of registries) await r.close();
     await redis.del(...names.map(hostKey));
+    await redis.srem(HOST_SET, ...names);
+  }
+});
+
+test("Put it back asks whose password each machine uses off the machines' own rows, as the registry gives them (#1762)", { skip }, async () => {
+  const names = ["pd-fown-a", "pd-fown-b"], url = BASE.replace(/\/\d+$/, "").concat("/11"), USER = "machine-0a1b2c31", path = join(tempDir("pd-fleet-own-"), "valkey-machines.json");
+  await redis.del(...KEYS, ...names.map(hostKey));
+  let clock = 1_800_000_000_000;
+  const worker = (name) => makeHostRegistry({ redis, name, now: () => clock }), a = worker(names[0]), b = worker(names[1]), again = worker(names[1]);
+  const service = makeFleetUpgradeService({
+    redis, dir: tempDir("pd-fleet-own-c-"), version: "5.10.0", self: () => null, doctorOf: async () => null, consoleRestart: { managed: () => true },
+    hostRequests: { askHost: async () => ({ state: "planned", plan: { undo: true, stores: { triggers: 1, settings: 1, pauseWindows: 1, projects: 1 } } }) },
+    fleet: { snapshot: async () => ({ queueCounts: [{ queue: "pi-jobs", paused: false, counts: { active: 0 } }] }) },
+    readRows: async () => hostRowsOf((await readHosts({ url, prune: false, now: () => clock })).hosts), timers: { setTimer: () => ({ unref() {} }), clearTimer() {} },
+  });
+  const made = [];
+  const linesAt = (place) => { const lines = makeJoinLines({ redis, paths: { triggersPath: join(dirname(path), "triggers.json") }, at: () => place, readEnv: () => ({ env: {} }) }); made.push(lines); return lines; };
+  const back = (place) => act("fleet-upgrade-back").preview({ host: names[0] }, { ...ctxOf(service), a: { ...ctxOf(service).a, joinLines: linesAt(place) } });
+  const here = { here: true, local: true, self: names[0] }, elsewhere = { here: false, local: false, self: "another" };
+  try {
+    await a.start({ version: "5.10.0", valkeyUser: "" });
+    await b.start({ version: "5.10.0", valkeyUser: USER });
+    writeFileSync(path, JSON.stringify({ v: 1, machines: [{ user: USER, hash: "1".repeat(64), name: names[1], at: clock, until: null, line: null }] }), { mode: 0o600 });
+    const record = { ...upgrade({ machines: names.map((name) => ({ name, from: "5.9.0" })) }), phase: "machines", state: "stopped", reason: "asked" };
+    await redis.set(FLEET_UPGRADE_KEY, JSON.stringify({ ...record, machines: [{ ...record.machines[0], state: "done", step: "doctor" }, record.machines[1]] }));
+    assert.match((await back(here)).refusal, /^pd-fown-a has the queue, and pd-fown-b has a password of its own there\./);
+    assert.match((await back(elsewhere)).summary.join("\n"), /\npd-fown-b has a password of its own for the queue\. If pd-fown-a is the machine with the queue/);
+    // It started again on the shared one, as the refusal asks.
+    clock += 60_000;
+    await b.close();
+    await again.start({ version: "5.10.0", valkeyUser: "" });
+    const now = await back(here);
+    assert.ok(now.summary, now.refusal);
+    assert.doesNotMatch((await back(elsewhere)).summary.join("\n"), /password/);
+  } finally {
+    await service.close();
+    for (const r of [a, b, again]) await r.close();
+    for (const lines of made) await lines.close();
+    await redis.call("ACL", "DELUSER", USER);
+    await redis.del(...KEYS, ...names.map(hostKey));
     await redis.srem(HOST_SET, ...names);
   }
 });

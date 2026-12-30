@@ -220,7 +220,8 @@ test("the README's one command and its lines by hand name the release in each pa
   assert.ok(install.includes(byHand), "the lines by hand, at the same release");
   assert.ok(read("docs/console.md").includes(byHand), "and docs/console.md's lines by hand");
   // A new empty folder: up --console refuses one that holds other files; Mac and Linux: the setup host refuses Windows.
-  assert.match(install, /\*\*In one command\*\*, from a new empty folder, on a Mac or Linux/);
+  assert.match(install, /\*\*With npx\*\*, the same from a new empty folder, on a Mac or Linux/);
+  assert.match(install, /\*\*In one line\*\*, on a Mac or Linux/);
   assert.match(read("docs/console.md"), /one that holds other files and is not a deployment/);
 });
 

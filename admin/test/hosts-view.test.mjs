@@ -603,6 +603,7 @@ test("the tick's snapshot carries each row's live fields through the worker's al
     triggersVersion: null, jobDataVersion: null, settingsVersion: null, pauseWindowsVersion: null, credProviders: null,
     // Issue #1264: null for a worker that says nothing of its sign-ins to MCP servers, [] for one with none.
     mcpSignIns: null, modelRelay: null, githubLogin: null, // issue #1311
+    valkeyUser: null, // issue #1762: whose password it has for the queue, null where it does not say
     sandboxes: null, sandboxesMore: null, sandboxRetentionHours: null, budgetFrom: null, cpuReserve: null,
     heldMemMiB: undefined, heldCpuCenti: undefined,
     budgetMemMiB: "8192",

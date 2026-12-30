@@ -39,6 +39,7 @@
         "panels/fault-night-readonly",
         "panels/fleet-read-only",
         "panels/goals-read-only",
+        "panels/host-add-line-read-only",
         "panels/host-add-read-only",
         "panels/host-probes-read-only",
         "panels/host-read-only",
@@ -173,6 +174,30 @@
     },
     {
       "kind": "by-hand",
+      "snippet": "Do it by hand",
+      "until": "D",
+      "reason": "It is the name of a way on the page itself, to the same join in four steps (issue #1762): a machine that has nothing of pi-dispatch yet has no browser that could do them, and the one line above it is the short way.",
+      "pages": [
+        "panels/host-add",
+        "panels/host-add-came",
+        "panels/host-add-came-more",
+        "panels/host-add-came-part",
+        "panels/host-add-let",
+        "panels/host-add-let-none",
+        "panels/host-add-line-read-only",
+        "panels/host-add-lines",
+        "panels/host-add-lost",
+        "panels/host-add-make",
+        "panels/host-add-off",
+        "panels/host-add-refused",
+        "panels/host-add-silent",
+        "panels/host-add-slow",
+        "panels/host-add-starts",
+        "panels/host-add-undone"
+      ]
+    },
+    {
+      "kind": "by-hand",
       "snippet": "It is off by default and enabled by hand per host.",
       "until": "D",
       "reason": "The sandbox gateway's browser terminal stays a host step (section D, issue #1293 PR 6c): enabling it needs the gateway's own HTTPS origin, a hostname apart from the console's with a certificate and a TLS front a browser cannot make, a separate program installed on the host with its runtime socket, and an enrollment in the console's protected sandbox-gateways.json that names the origins the console takes a sign-in from, which REQ-SANDBOX-BROWSER-GATEWAY says no browser request may change. The page says so after the sentence.",
@@ -243,6 +268,16 @@
     },
     {
       "kind": "by-hand",
+      "snippet": "On Windows, run it in WSL 2, or do it by hand .",
+      "until": "D",
+      "reason": "Windows has no line of its own (issue #1762): the script is for Linux and a Mac, so it names WSL 2, where the line works, and the four steps on the same page.",
+      "pages": [
+        "panels/host-add-lines",
+        "panels/host-add-slow"
+      ]
+    },
+    {
+      "kind": "by-hand",
       "snippet": "Somebody took it out of the file by hand, so this automation starts nothing until you choose.",
       "until": "D",
       "reason": "It says how the pool went away, not what to do: a pool in use can only go by a hand in the file, since the console refuses to delete one (issue #1683). The way on is on the same card: choose another pool there.",
@@ -271,7 +306,7 @@
     },
     {
       "kind": "dotenv",
-      "snippet": "Then set these three lines in the .env of that folder, in place of what stands there:",
+      "snippet": "Set these three lines in the .env of that folder in place of what stands there",
       "until": "D",
       "reason": "The step on a machine that has no pi-dispatch yet, so no worker there can carry out a request: a person types it there (issue #1361, #1293's section D).",
       "pages": [

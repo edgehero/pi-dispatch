@@ -42,6 +42,7 @@ import { SETUP_REASON_WORDS } from "../setup-reason-words.mjs";
 import { backupLines, restoreLines } from "./backup-words.mjs";
 import { ageText } from "./panels/common.mjs";
 import { plural } from "../words.mjs";
+import { ownPasswordsBefore } from "./own-passwords.mjs";
 import { pausedCloseOf } from "./paused-close.mjs";
 
 export const HOST_ACTION_NAMES = Object.freeze(["host-doctor", "host-restart", "receiver-restart", "egress-start", "host-leftover-remove", "host-import-pi", "host-upgrade", "host-pi-update", "host-canary", "host-backup", "host-restore"]);
@@ -399,6 +400,8 @@ async function upgradePreview(req, got, ctx) {
   // last upgrade replaced, and this console only from the banner's Undo.
   if (got.plan.undo && !req.undo) return { refusal: `${to} is older than what ${host} runs. Going back is only the Undo of the upgrade that replaced it, from its banner. Nothing was changed.`, status: 409 };
   if (!got.plan.undo && req.undo) return { refusal: `There is no upgrade of ${host} to put back to ${to}. Nothing was changed.`, status: 409 };
+  const own = got.plan.undo ? ownPasswordsBefore({ joinLines: ctx.a.joinLines ?? null, host, to, rows: await Promise.resolve().then(() => ctx.a.fleetUpgrade?.rows() ?? null).catch(() => null) }) : null;
+  if (own?.refusal) return { ...own, status: 409 };
   let facts = null;
   try { facts = typeof ctx.a.upgradeFacts === "function" ? await ctx.a.upgradeFacts() : null; } catch { facts = null; }
   const from = got.plan.packages.find((p) => p.name === WORKER_PACKAGE)?.from ?? null;
@@ -407,7 +410,7 @@ async function upgradePreview(req, got, ctx) {
     payload: { transport: "queue", host, op: "upgrade", input: req.input, digest: got.digest, undo: got.plan.undo, from, to },
     beforeDigest: got.digest,
     afterDigest: sha({ host, op: "upgrade", input: req.input }),
-    summary: afterFacts(upgradeLines(host, got.plan, { to, consoleVersion: facts?.consoleVersion ?? null, hosts: facts?.hosts ?? null }), await pausedCloseOf(ctx, host)),
+    summary: afterFacts(upgradeLines(host, got.plan, { to, consoleVersion: facts?.consoleVersion ?? null, hosts: facts?.hosts ?? null }), [...(own?.line ? [own.line] : []), ...await pausedCloseOf(ctx, host)]),
     danger: true,
   };
 }

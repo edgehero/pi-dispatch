@@ -6,7 +6,7 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 import { makeHostOperations } from "../src/host-operations.mjs";
 import { runSetupHost } from "../src/setup-host.mjs";
 import { defaultWorkerName, loadConfig } from "../src/config.mjs";
-import { planEnvChange } from "../src/host-env-ops.mjs";
+import { planEnvChange, writeEnvChange } from "../src/host-env-ops.mjs";
 import { HOST_CHILD_OPERATIONS, HOST_OPERATIONS, SETUP_ENV_OPERATIONS, SETUP_OPERATIONS, hostInputOf, validHostResult, validSetupResult } from "../src/setup-contract.mjs";
 import { hostSealOpener, loadHostSealKey, sealForHost } from "../src/host-seal.mjs";
 
@@ -387,4 +387,18 @@ test("the setup child gives a machine with no name the one it goes by, and no ot
 	assert.equal((await runSetupHost(request("plan", own), deps(d))).reason, "key-never", "a name is changed by a rename alone");
 	assert.equal((await runSetupHost({ version: 1, id: "a".repeat(32), phase: "plan", operation: "setup-env-unset", input: { key: "PI_WORKER_NAME" } }, deps(d))).reason, "key-never");
 	assert.equal(planEnvChange({ op: "env-set", key: "PI_WORKER_NAME", value: own, dir: deployment("").dir, origin: "queue" }).refusal, "key-never");
+});
+
+test("a write that failed is refused only where the file is as it was, and else not known", () => {
+	const dir = tempDir("env-failed-"), path = join(dir, ".env"), before = "PI_DAILY_CAP=5\n";
+	const go = (renameSync) => {
+		fs.writeFileSync(path, before, { mode: 0o600 });
+		const uid = process.geteuid?.(), plan = planEnvChange({ dir, uid, platform: process.platform, processEnv: {}, bootCheck: null, op: "env-set", key: "PI_DAILY_CAP", value: "6" });
+		assert.equal(plan.refusal, undefined, plan.refusal);
+		return writeEnvChange(plan, { dir, uid, fs: { ...fs, renameSync } });
+	};
+	assert.deepEqual(go(() => { throw Object.assign(new Error("full"), { code: "ENOSPC" }); }), { state: "refused", reason: "process-failed" });
+	assert.equal(fs.readFileSync(path, "utf8"), before);
+	// It landed, and what followed failed: whoever asked may not take that for no change.
+	assert.deepEqual(go((from, to) => { fs.renameSync(from, to); throw Object.assign(new Error("gone"), { code: "EIO" }); }), { state: "unknown", reason: "process-failed" });
 });

@@ -1,12 +1,12 @@
 {
   "card": "WorkSetupCalm",
   "pr": 1762,
-  "words": "b69e96274c5c807d815d96d983af57480d6d0a9e211bcdeead4c9eaa0ae8d913",
+  "words": "950f7801a46066c0bbcc998ffa8e6d5230c9c221b1b3af3bbbbf326eb7fe32fb",
   "elements": [
     {"el":"p-wsuc-login","kind":"panel","status":"new","source":"admin/src/console/panels/setup-talk.mjs#setupLoginAsk","golden":["panels/setup-ask.operator","panels/setup-ask.viewer"]},
     {"el":"p-wsuc-empty","kind":"panel","status":"new","as":"p-wsuc-login","source":"admin/src/console/panels/setup-talk.mjs#setupLoginAsk","golden":["panels/setup-ask-empty.operator"],"shows":"I have an API key instead","reason":"The same question before the first subscription; Go on is not there yet."},
     {"el":"p-wsuc-signin","kind":"panel","status":"new","source":"admin/src/console/panels/setup-talk.mjs#setupSignIn","golden":["panels/setup-ask-signin.operator","panels/setup-ask-google.operator"],"shows":"Open the sign-in page"},
-    {"el":"p-wsuc-line","kind":"panel","status":"illustrative","reason":"What a person sees in the terminal before this page. The line that installs is the second half of #1762; until then it is `up --console` (docs/console.md)."},
+    {"el":"p-wsuc-line","kind":"panel","status":"illustrative","reason":"What a person sees in the terminal before this page. install.sh and then `up --console` say it there, and it is no part of the console."},
     {"el":"p-wsuc-stuck","kind":"panel","status":"new","source":"admin/src/console/panels/setup-talk.mjs#setupStuck","golden":["panels/setup-ask-stuck.operator"],"shows":"Try again"},
     {"el":"p-wsuc-self","kind":"panel","status":"new","source":"admin/src/console/panels/setup-talk.mjs#setupSelf","golden":["panels/setup-ask.operator","panels/talk-look-long.operator"],"shows":["mini1 is getting ready, 3 of 4","The box that jobs run in"],"reason":"The four parts open under the one small line. The download says that it is over a gigabyte, since Docker tells no number of bytes for a whole image."},
     {"el":"p-wsuc-hand","kind":"panel","status":"new","source":"admin/src/console/panels/setup.mjs#setupHand","golden":["panels/setup-by-hand.operator","panels/setup-ready.operator","panels/setup-ready.viewer"],"shows":"Do it by hand"},

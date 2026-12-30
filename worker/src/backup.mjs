@@ -68,6 +68,7 @@ import { BLOCKLIST_NAME, PRIVATE_DIR_NAME } from "./egress-proxy-state.mjs";
 import { markCouncilsRestored } from "./council-restored.mjs";
 import { readEnvAssignments } from "./env-file.mjs";
 import { HOST_SEAL_KEY_FILE } from "./host-seal.mjs";
+import { machinesPath } from "./valkey-machines.mjs";
 import { UPGRADE_RECORD_FILE } from "./host-upgrade.mjs";
 import { IMAGE_RECORD_FILE } from "./image-record.mjs";
 import { MODEL_ENDPOINTS_INCLUDE_NAME } from "./model-endpoints.mjs";
@@ -163,6 +164,8 @@ export const BACKUP_STORES = Object.freeze([
 	{ id: "mcp-auth", kind: "dir", secret: true, at: ({ env, home, cwd }) => mcpAuthStoreDir({ authStoreDir: env.PI_AUTH_STORE_DIR ? resolve(cwd, env.PI_AUTH_STORE_DIR) : null, settingsFile: resolve(cwd, settingsFilePath(env, home)) }) },
 	{ id: "auth-connections", kind: "file", at: setOnly("PI_AUTH_CONNECTIONS_FILE") },
 	{ id: "triggers", kind: "file", at: triggersAt },
+	// Issue #1762: who may sign in to this machine's Valkey, as hashes alone. Without it every machine with a password of its own is shut out.
+	{ id: "valkey-machines", kind: "file", at: (c) => machinesPath(triggersAt(c)) },
 	{ id: "starters", kind: "dir", at: (c) => join(dirname(triggersAt(c)), "starters") },
 	// Issue #1361: the portfolio manager's flow and the person's priorities, as Spend's Budget split writes them (`admin/src/portfolio-manager.mjs`).
 	{ id: "portfolio-manager", kind: "dir", at: (c) => join(dirname(triggersAt(c)), "portfolio-manager") },

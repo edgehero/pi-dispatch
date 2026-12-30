@@ -52,7 +52,7 @@ export const hostRequestSlotKey = (host, slot) => `host:req:pending:${host}:${sl
 /** A sealed request's answer once its job is gone (issue #1293 PR 5), for the request's two minutes: never a value. */
 export const hostRequestResultKey = (host, id) => `host:req:result:${host}:${id}`;
 /** Whether a request carries a sealed value (a secret's set, a sign-in's answer): its job is removed when it ends, and its answer kept apart. */
-export const carriesSealed = (request) => (request?.op === "env-set" || request?.op === "forge-connect" || loginAnswerOp(request?.op, request?.input)) && request?.input?.sealed !== undefined;
+export const carriesSealed = (request) => (request?.op === "env-set" || ["forge-connect", "valkey-own"].includes(request?.op) || loginAnswerOp(request?.op, request?.input)) && request?.input?.sealed !== undefined;
 /**
  * Issue #1359 (row 11): whether a request's job is removed when it ends and its answer kept apart for its two minutes, as a
  * sealed one's: one that carries a value, and the apply of a copy of a triggers file (it carries the file's text) and of a
@@ -87,7 +87,7 @@ export function hostRequestOf(raw) {
 	// Issue #1361: a person's confirm rides the apply of a machine operation alone; one without it is refused by the operations.
 	if (MACHINE_OPERATIONS.includes(raw.op) && raw.phase === "plan" && input.confirm !== undefined) return { refused: "invalid-request" };
 	// Issue #1362: a forge's token and a global file's text ride their apply alone, as every value does.
-	if (raw.op === "forge-connect" && (raw.phase === "apply") !== (input.sealed !== undefined)) return { refused: "invalid-request" };
+	if (["forge-connect", "valkey-own"].includes(raw.op) && (raw.phase === "apply") !== (input.sealed !== undefined)) return { refused: "invalid-request" };
 	if (raw.op === "global-write" && (raw.phase === "apply" && input.becomes !== null) !== (input.text !== undefined)) return { refused: "invalid-request" };
 	return { request: { version: HOST_REQUESTS_VERSION, id: raw.id, host: raw.host, by: raw.by, op: raw.op, phase: raw.phase, ...(raw.phase === "apply" ? { expected: raw.expected } : {}), input } };
 }

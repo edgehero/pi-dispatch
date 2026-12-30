@@ -899,6 +899,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
   let announcer = null;
   let restart = null;
   let fleetUpgrade = null;
+  let joinLines = null;
   // Issue #842: the confirms in flight, which a stop waits for before it closes what they write through.
   const writes = makeWritesInFlight();
   try {
@@ -1662,6 +1663,14 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
     // read what each page reads for the person's role, never a read of their own.
     const chat = redis ? makeChatService({ redis, fleetChat: () => fleetChatState({ residents: actionDeps.residents, now: now() }), deps: { rm: m.readModel, paths: side.paths, env: side.env, agentLimits, residents: actionDeps.residents, applies, pins: actionDeps.pins, lifecycleFeed: actionDeps.lifecycleFeed, audit, fleet, readOnly: () => Boolean(config.readOnly), starters: actionDeps.starters, plan: (action, body, { person, role, conv }) => m.consoleActions.planForCard({ actionDeps, config, now, fs, log, pageDeps, writePauseWindows: m.readModel.writePauseWindows }, action, body, { id: null, name: person, role }, { text: `fleet-chat:${conv}`, chat: conv }), heldModels: async () => (await import("../held-models.mjs")).readHeldModels({ deploymentDir: config.dir, env: shellEnv, paths: side.paths, fs }), pages: m.pages, pageDeps }, skill: () => readOperateSkill({ fs }), now, log }) : null;
     pageDeps.fleetChat = chat;
+    // Issue #1762: the lines of Add a machine, and each machine's own password for Valkey.
+    const { makeJoinLines } = await import("../join-lines.mjs");
+    const { PROVIDER_KEY_NAMES } = await import("@edgehero/pi-dispatch/provider-key-names");
+    joinLines = redis && typeof side.paths?.triggersPath === "string" ? makeJoinLines({
+      redis, paths: side.paths, at: () => m.fleetChangesRead.valkeyAtOf({ readEnv: readHostEnv, self: () => m.readModel.doctorSelfName?.(side.env) ?? null }), hostSetup: () => setup?.granted?.() === true, readOnly: () => Boolean(config.readOnly),
+      readEnv: readHostEnv, providers: () => Object.keys(PROVIDER_KEY_NAMES), hostRequests, pins: sealPins, fs, uid, now, ...(random ? { random } : {}), log: (event, facts) => log(`console: ${event} ${JSON.stringify(facts)}`),
+    }) : null;
+    actionDeps.joinLines = pageDeps.joinLines = joinLines;
     // Issue #1360: what a paid preview's reserve is judged against, so a run's page names the figure its preview will.
     if (typeof m.consoleActions?.reserveInputsLive === "function") pageDeps.reserveInputs = () => m.consoleActions.reserveInputsLive({ a: actionDeps, fs, now });
     // Issue #1193: a subscription's sign-in from the browser, on a console with host setup, by the worker's own entry.
@@ -1825,6 +1834,7 @@ async function serve({ io, m, config, layered, audit, fs, now, uid, random }) {
         });
       }
       await fleetUpgrade?.close();
+      joinLines?.close();
       restart?.close();
       setup?.close();
       privateInputs?.close();

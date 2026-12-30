@@ -14,11 +14,11 @@ const INPUTS = {
 	"settings-read": {}, "bundle-try": { bundle: "web-prod" }, "updates-look": {}, "global-files": {}, "global-write": { file: "skill", name: "triage", was: null, becomes: textDigest("x") },
 	"mcp-servers": { set: { docs: { type: "http", url: "https://mcp.example.com/mcp", description: "Docs" } }, remove: ["old"] },
 	"endpoint-set": { list: "model", id: "ollama", endpoint: { host: "10.0.0.7", port: 11434, slots: 2, keyless: true } },
-	"forge-connect": { forge: "gitlab", url: "https://gitlab.example.com" },
+	"forge-connect": { forge: "gitlab", url: "https://gitlab.example.com" }, "valkey-own": { user: "machine-ab12cd34" },
 };
 /** What rides an apply of it alone, beside the confirm. */
 const SEALED = { v: 1, keyId: "a".repeat(16), epk: "A".repeat(43), nonce: "A".repeat(16), ct: "A".repeat(60) };
-const WITH = { "global-write": { text: "x" }, "forge-connect": { sealed: SEALED } };
+const WITH = { "global-write": { text: "x" }, "forge-connect": { sealed: SEALED }, "valkey-own": { sealed: SEALED } };
 const confirm = { at, name: "worker-a" };
 const request = (op, over = {}) => ({ version: 1, id, host: "worker-a", by: "alice", op, phase: "plan", input: INPUTS[op], ...over });
 
@@ -31,6 +31,7 @@ test("each operation has an input here, and one with anything more or other is r
 	const bad = { rename: [{}, { to: "a:b" }, { to: "../x" }, { to: "run.json" }, { to: ["worker-b"] }], retire: [{ jobs: "cancel", deadlineMin: 5 }, { jobs: "none" }, { jobs: "none", deadlineMin: 0 }, { jobs: "none", deadlineMin: 241 }], "image-pull": [{}, { release: "latest" }, { release: "5.8.1@sha256" }, { release: "5.8.1/../x" }], "service-log": [{}, { service: "receiver" }], "venue-check": [{}, { venue: "--fix" }], "agent-try": [{}, { agent: "pi" }, { agent: "constructor" }, { agent: "antigravity", version: "9.9.9" }], "metrics-timer": [{ on: true }, { on: true, everyMin: 2 }, { on: false, everyMin: 5 }, { on: "yes" }], "bundle-try": [{}, { bundle: "../x" }, { bundle: "" }], "global-write": [{ file: "persona", was: null, becomes: null }, { file: "skill", name: "../x", was: null, becomes: textDigest("x") }, { file: "skill", was: null, becomes: textDigest("x") }, { file: "persona", name: "x", was: null, becomes: textDigest("x") }, { file: "/etc/passwd", was: null, becomes: textDigest("x") }],
 		"mcp-servers": [{}, { set: {}, remove: [] }, { set: { "Bad name": {} }, remove: [] }, { set: { docs: "x" }, remove: [] }, { set: { docs: {} }, remove: ["docs"] }, { set: {}, remove: ["a", "a"] }, { set: { docs: { description: "x".repeat(25_000) } }, remove: [] }],
 		"endpoint-set": [{}, { list: "model", id: "ollama" }, { list: "other", id: "a", endpoint: null }, { list: "model", id: "A b", endpoint: null }, ...[{ host: "a b" }, { port: 0 }, { port: 70000 }, { slots: 65 }, { slots: 0 }, { keyless: "yes" }, { path: "/etc" }].map((over) => ({ list: "model", id: "ollama", endpoint: { host: "10.0.0.7", port: 11434, slots: 2, keyless: true, ...over } }))],
+		"valkey-own": [{}, { user: "default" }, { user: "machine-AB12CD34" }, { user: "machine-ab12cd34", sealed: "x" }, { user: "machine-ab12cd34", password: "x" }],
 		"forge-connect": [{ forge: "gitlab" }, { forge: "bitbucket", url: "https://x.example" }, { forge: "gitlab", url: "https://user:pw@x.example" }, { forge: "gitlab", url: "https://x.example?a=1" }, { forge: "gitlab", url: "file:///etc/passwd" }, { forge: "gitlab", url: "https://x.example", botId: "5" }, { forge: "forgejo", url: "https://x.example", botId: "0" }] };
 	for (const [op, inputs] of Object.entries(bad)) for (const input of inputs) assert.equal(hostInputOf(op, input), null, `${op} ${JSON.stringify(input)}`);
 });
@@ -46,7 +47,7 @@ test("a person's confirm rides an apply alone, in its own closed shape", () => {
 	assert.equal(keptApart(request("service-log", { phase: "apply" })), true, "the worker's own log is never kept in a job");
 	assert.equal(keptApart(request("rename", { phase: "apply" })), false);
 	for (const op of ["settings-read", "bundle-try", "global-files", "global-write"]) assert.equal(keptApart(request(op, { phase: "apply" })), true, op);
-	assert.equal(keptApart(request("forge-connect", { phase: "apply", input: { ...INPUTS["forge-connect"], sealed: SEALED } })), true);
+	for (const op of ["forge-connect", "valkey-own"]) assert.equal(keptApart(request(op, { phase: "apply", input: { ...INPUTS[op], sealed: SEALED } })), true, op);
 });
 
 test("a token and a file's text ride their apply alone, and the text is the one the person saw", () => {
@@ -128,6 +129,7 @@ test("each plan is read back through its own closed facts: a path, a text or an 
 		"mcp-servers": { added: ["docs"], changed: [], removed: ["old"], before: { old: { type: "http", url: "https://mcp.example.com/old", description: "Old" } }, stays: ["mcp.example.com"] },
 		"endpoint-set": { list: "private", id: "dev-board", before: null, after: { host: "10.0.0.20", port: 8443, slots: null, keyless: false } },
 		"forge-connect": { forge: "gitlab", keepsHook: false, url: { before: null, after: "https://gitlab.example.com" }, token: false, hook: true, receiver: "restart", managed: true, account: "pi-bot" },
+		"valkey-own": { user: "machine-ab12cd34" },
 	};
 	const result = (op, plan) => ({ version: 1, id, op, phase: "plan", state: "planned", reason: "ready", digest: "d".repeat(64), plan });
 	for (const op of MACHINE_OPERATIONS) {

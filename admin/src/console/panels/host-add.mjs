@@ -1,6 +1,6 @@
 /**
- * Add a machine (issue #1361, the WorkHostAdd card), an operator's page: where the new machine reaches Valkey, the one step typed on it,
- * its first beat, and how it compares with the others once it is here.
+ * Add a machine by hand (issue #1361, and since #1762 the second half of the WorkHostAddCalm card), an operator's page: where the new machine
+ * reaches Valkey, the one step typed on it, its first beat, and how it compares with the others once it is here. The one line is `host-join.mjs`.
  *
  * NO PASSWORD ON THE PAGE. The step says which line of which file holds it and never the value, so a page left open gives nothing away.
  * Valkey's address changes only on Valkey's own machine, by a console that may set that machine up (`valkey-listen`), and by no request.
@@ -17,6 +17,7 @@ import { wfCard } from "./automation-page.mjs";
 import { HOSTS_UNREAD_TEXT, beatAgeOf, changesOffered, deploymentUnread, hostsAsLastRead, hostsUnread, registryReadInPart, rowLastSeen, timeHtml, unreadHostsMore, unreadHostsOf } from "./common.mjs";
 import { copyActs, copyTargetsOf } from "./elsewhere-parts.mjs";
 import { acts, doctorOf, hostHref, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
+import { HOST_JOIN_PANELS, addsByHand, othersInPart } from "./host-join.mjs";
 import { said, says, settingsHref } from "./machine-parts.mjs";
 
 const valkeyOf = (view) => view.data?.valkeyAt ?? { unread: true };
@@ -36,14 +37,15 @@ export function valkeyAddress(view) {
 
 /** What the new machine's `.env` says: the address with the scheme, the user name and the database this console's own has, and no password. */
 const valkeyUrl = (v, address) => `${v.scheme}://${v.user === null ? "" : `${v.user}@`}${address}${v.db === null ? "" : `/${v.db}`}`;
-const trustOf = (v) => html`<b>Whoever holds the address with its password can do anything in this fleet.</b> ${v.encrypted ? "What goes over the network to it is encrypted." : "Nothing on the way is encrypted, so use a network you trust."}`;
+const trustOf = (v) => html`<b>Whoever has its password can do anything in this fleet.</b> ${v.encrypted ? "The way to it is encrypted." : "Nothing on the way is encrypted."}`;
 export function addValkey(view) {
   const v = valkeyOf(view);
   const title = "1. Let the new machine reach Valkey";
+  // The risk is said where an address is open or is opened from here, and the preview says it once more.
   if (v.unread) return wfCard({ title, body: says("attention", ui.mark("fix"), html`<b>Where Valkey listens could not be read</b> from this deployment's .env.`) });
   const address = valkeyAddress(view);
   const trust = says("attention", ui.mark("fix"), trustOf(v));
-  if (!v.local) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It is on the network already.</b> The machines here reach it at ${html`<span class="code">${address}</span>`}.`)}${note("Let the new machine through its firewall, where it has one.")}${trust}` });
+  if (!v.local) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It is on the network already,</b> at ${html`<span class="code">${address}</span>`}.`)}${trust}` });
   const own = v.self === null ? null : v.self;
   const closed = Object.hasOwn(VALKEY_FINISHED_WORDS, v.finished ?? "") ? VALKEY_FINISHED_WORDS[v.finished] : null;
   if (address !== null) return wfCard({ title, body: html`${says(null, ui.mark("ready"), html`<b>It listens on ${html`<span class="code">${address}</span>`}</b> besides this machine itself.`)}${v.hostSetup && own !== null ? acts([html`<a class="link" href="${settingsHref(own)}#p-whsc-f10">Change the address</a>`]) : null}${trust}` });
@@ -53,8 +55,8 @@ export function addValkey(view) {
   }) : null;
   const how = form !== null ? null : view.readOnly ? note("This console is read-only, so it does not change the address.")
     : v.hostSetup && deploymentUnread(view) ? note("The deployment could not be read, so the address is not changed from here. Reload to try again.")
-    : html`${note("This console was not started to set its machine up, so it does not change the address. Install it with that right, then come back.")}${ui.cmd(["npx", "pi-dispatch", "service", "install", "--console", "--host-setup"], { host: "On the machine Valkey runs on, in its deployment folder." })}`;
-  return wfCard({ title, body: html`${closed === null ? null : says("attention", ui.mark("fix"), closed)}${note("Valkey listens on this machine alone. The new one needs an address it can reach.")}${form}${how}${trust}` });
+    : html`${note("Valkey listens on this machine alone, and this console may not change that. Install it with that right first.")}${ui.cmd(["npx", "pi-dispatch", "service", "install", "--console", "--host-setup"], { host: "Here, in the deployment folder." })}`;
+  return wfCard({ title, body: html`${closed !== null ? says("attention", ui.mark("fix"), closed) : form === null && !view.readOnly && !(v.hostSetup && deploymentUnread(view)) ? null : note("Valkey listens on this machine alone.")}${form}${how}${form === null || closed !== null ? null : trust}` });
 }
 
 // ---- 2. the step on the machine ------------------------------------------------------------------------------------------------
@@ -63,7 +65,9 @@ export function addValkey(view) {
  * Three readers take that file: Node, the shell on a Mac and systemd. Between single quotes each takes every sign as it is but the quote
  * itself; bare, Node ends a value at #; between double quotes the shell changes $, ` and a backslash (`fleet-changes.test.mjs` reads them).
  */
-const PASSWORD_QUOTES = Object.freeze(["Write it between the quotes: there every sign arrives as it is, but a single quote.", "One that has a single quote in it goes between double quotes instead, and then it may not have $, `, \" or \\ in it."]);
+const PASSWORD_QUOTES = "Write it between the quotes. One with a single quote in it goes between double quotes, and may then not have $, `, \" or \\ in it.";
+/** One step of it: what to do, what goes with it, and what is typed. */
+const does = (icon, title, small, inside = null) => html`<li><i class="st-i">${ui.icon(icon, { size: "sm" })}</i><span><b>${title}</b><small>${small}</small>${inside}</span></li>`;
 /** The folder the step makes, and the package's own settings a server needs none of. */
 const FOLDER = "pi-dispatch";
 /** A command typed in its folder: it reads Valkey's address and password from the .env there (docs/secrets.md). */
@@ -75,7 +79,7 @@ export function addInstall(view) {
   const name = newNameOf(view);
   const title = "2. On the new machine";
   const v = valkeyOf(view);
-  const pick = html`<form method="get" action="${hrefOf("host-add")}">${ui.field({ label: "Its name", id: "wha-name", hint: "A name no other machine has: letters, digits, dots, dashes and underscores.", control: ui.input({ id: "wha-name", name: "name", value: name ?? "", maxlength: 64, required: true, autocomplete: "off", spellcheck: false }) })}${acts([ui.btn({ kind: [name === null ? "primary" : "ghost", "sm"], label: name === null ? "Show its step" : "Change the name", type: "submit" })])}</form>`;
+  const pick = html`<form method="get" action="${hrefOf("host-add")}"><input type="hidden" name="by" value="hand">${ui.field({ label: "Its name", id: "wha-name", hint: name === null ? "A name no other machine has: letters, digits, dots, dashes and underscores." : null, control: ui.input({ id: "wha-name", name: "name", value: name ?? "", maxlength: 64, required: true, autocomplete: "off", spellcheck: false }) })}${acts([ui.btn({ kind: [name === null ? "primary" : "ghost", "sm"], label: name === null ? "Show its step" : "Change the name", type: "submit" })])}</form>`;
   if (name === null) return wfCard({ title, body: html`${pick}${note("Its step is typed there, because pi-dispatch is not on it yet.")}` });
   if (rowOf(view) !== null) return wfCard({ title, body: html`${pick}${says(null, ui.mark("ready"), html`<b>${name} is in the fleet.</b> For another machine, give another name.`)}` });
   const address = valkeyAddress(view);
@@ -86,7 +90,7 @@ export function addInstall(view) {
   const where = v.local && v.self !== null ? `on ${v.self}` : "on a machine that is in the fleet";
   return wfCard({
     title,
-    body: html`${pick}${note("It needs Docker or Podman, and Node.js 22.19 or newer. First, in its terminal:")}${ui.cmd(installLines(version))}${note("Then set these three lines in the .env of that folder, in place of what stands there:")}<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>${note(v.inUrl ? html`<b>The password is not shown here.</b> It stands in VALKEY_URL, right before the @, in the .env of the deployment folder ${where}.` : html`<b>The password is not shown here.</b> It is the line VALKEY_PASSWORD in the .env of the deployment folder ${where}.`)}${v.inUrl ? note("There a sign may be written as % and two characters. In VALKEY_PASSWORD, write the sign itself.") : null}${PASSWORD_QUOTES.map((line) => note(line))}${note("Last, in the same folder:")}${ui.cmd([...THERE, "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}${note("Its logs, jobs and sandboxes stay on the machine itself. One worker for each container engine. It needs its own key for a model.")}`,
+    body: html`${pick}<ol class="nt-s">${does("terminal", "Get pi-dispatch, in its terminal", "with Docker or Podman, and Node.js 22.19 or newer", ui.cmd(installLines(version)))}${does("config", "Set these three lines in the .env of that folder", "in place of what stands there", html`<pre class="as-pre">${env.map((l, i) => (i === 0 ? l : html`\n${l}`))}</pre>`)}${does("key", "Write the password in", html`The password is not shown here. ${v.inUrl ? "It stands in VALKEY_URL, right before the @," : "It is the line VALKEY_PASSWORD"} in the .env of the deployment folder ${where}.${v.inUrl ? " A sign that is written there as % and two characters is that sign itself here." : null} ${PASSWORD_QUOTES}`)}${does("play", "Start it, in the same folder", "one worker for each container engine, and with its own key for a model", html`${ui.cmd([...THERE, "up"])}${ui.cmd(["npx", "pi-dispatch", "service", "install"])}`)}</ol>`,
   });
 }
 
@@ -113,14 +117,6 @@ export function addWait(view) {
 // ---- 4. beside the others ------------------------------------------------------------------------------------------------------
 
 const said_ = (value) => (typeof value === "string" && value !== "" ? value : null);
-/** Whether another machine's row than `h` may be missing or old: then only the rows that were read were compared. A read in part that names `h` alone read every other. */
-function othersInPart(view, h) {
-  const s = view.data?.snapshot;
-  if (!s || hostsUnread(s) || hostsAsLastRead(s)) return true;
-  if (!registryReadInPart(s)) return false;
-  const unread = unreadHostsOf(s);
-  return unread.length === 0 || unreadHostsMore(s) > 0 || unread.some((u) => u.name !== h.name);
-}
 /** One field of the new machine beside the others': `[mark, theirs]`. */
 function beside(view, h, key, { why = null } = {}) {
   const others = rowsOf(view).filter((x) => x.name !== h.name);
@@ -135,7 +131,7 @@ function beside(view, h, key, { why = null } = {}) {
 export function addChecks(view) {
   const h = rowOf(view);
   const title = "4. After it joins";
-  if (h === null) return wfCard({ title, body: note("Its release, image, clock, triggers file, projects, keys and dollar caps stand here beside the others' once it reports.") });
+  if (h === null) return wfCard({ title, body: note("What differs from the others stands here once it reports.") });
   const s = view.data?.snapshot;
   const whys = new Set();
   const row = (words, value, [mark, theirs, why = null]) => { if (why !== null) whys.add(why); return [mark, html`<b>${words}</b>`, value, theirs]; };
@@ -156,5 +152,8 @@ export function addChecks(view) {
   const copy = copyTargetsOf(view);
   const mine = copy === null || copy.unknown || copy.minority ? copy : { ...copy, targets: copy.targets.filter((n) => n === h.name), clockOnly: copy.clockOnly.filter((n) => n === h.name) };
   const copies = mine === null || (!mine.unknown && !mine.minority && mine.targets.length + mine.clockOnly.length === 0) ? null : copyActs(view, mine);
-  return wfCard({ title, body: html`${tableOf(title, [{ name: "Whether it is right" }, "What", h.name, "Others"], rows)}${[...whys].map((why) => note(why))}${copies}${operatorOf(view) ? note(doctor === null ? "Doctor has not run on it yet." : html`Doctor ran on it: <a class="link" href="${hostHref(h.name)}#p-whc-doctor">what it saw</a>.`) : null}` });
+  return wfCard({ title, body: html`${tableOf(title, [{ name: "Whether it is right" }, "What", h.name, "Others"], rows)}${[...whys].map((why) => note(why))}${copies}${operatorOf(view) && doctor !== null ? acts([ui.btn({ kind: ["sm"], icon: "doctor", label: "What doctor saw there", href: `${hostHref(h.name)}#p-whc-doctor` })]) : null}` });
 }
+
+const byHand = (render) => (view) => (addsByHand(view) ? render(view) : html``);
+export const HOST_ADD_PANELS = Object.freeze([...HOST_JOIN_PANELS, ["p-whac-s1", byHand(addValkey)], ["p-whac-s2", byHand(addInstall)], ["p-whac-s3", byHand(addWait)], ["p-whac-s4", byHand(addChecks)]]);

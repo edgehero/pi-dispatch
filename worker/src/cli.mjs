@@ -68,6 +68,9 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
   pi-dispatch up [--console] [--yes] [--adopt-volume] [--restart-proxy] [--refresh-proxy-rules]
       with --console also: [--ask-each] [--no-open] [--name NAME]
                            one consented pass: pull+tag the job image, start Valkey, init, doctor
+  pi-dispatch join ADDRESS CODE [--name NAME]
+                           make this machine one of a fleet, in an empty folder: the address and the code are on
+                           System > Fleet > Add a machine, and the code works once within an hour
   pi-dispatch setup github mint GitHub App credentials in one browser click (App Manifest flow);
                            every write shown first and individually consented — no --yes here
                            (--webhook-url <URL> | --no-webhook) [--org <org>] [--name <appName>]
@@ -294,6 +297,15 @@ export async function main(argv = process.argv.slice(2), env = process.env, { wr
 	if (cmd === "up") {
 		const { runUp } = await import("./up.mjs");
 		return runUp(argv.slice(1), { env });
+	}
+
+	// Issue #1762: this machine joins a fleet, with the address and the code of Add a machine. `install.sh` types it.
+	if (cmd === "join") {
+		const { runJoin } = await import("./join.mjs");
+		const stop = new AbortController(), end = () => stop.abort();
+		// Kept armed (DES-STOP-HANDLERS-STAY-ARMED): a second Ctrl-C while the join takes itself away again would leave half of it behind.
+		process.on("SIGINT", end).on("SIGTERM", end).on("SIGHUP", end);
+		return runJoin(argv.slice(1), { env, signal: stop.signal });
 	}
 
 	if (cmd === "console") {

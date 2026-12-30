@@ -412,3 +412,8 @@ export function envChangeWidens(name, before, after) {
 		return true;
 	}
 }
+
+/** The PEM as one `.env` line: its newlines written `\n`, the form `normalizeAppPrivateKey` reads back (config.mjs). */
+export function flattenPem(pem) {
+	return String(pem).trim().replace(/\r?\n/g, "\\n");
+}

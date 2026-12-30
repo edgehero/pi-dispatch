@@ -5,6 +5,7 @@ import { readerOf } from "./draw-as.mjs";
 import assert from "node:assert/strict";
 import { DEFER_BUCKETS, DEFER_WHYS } from "@edgehero/pi-dispatch/defer-reasons";
 import { parseHostBackends } from "@edgehero/pi-dispatch/backends";
+import { CANNOT_WORDS } from "../../src/join-lines.mjs";
 import { withGoneHosts } from "../../src/read-model.mjs";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
@@ -87,11 +88,16 @@ const PROBED = () => snapshot({ doctorSelf: "build3", hostBudgets: [host({ caps:
 /** Its settings file as an operator reads it: the probe its worker has, and one added since it started. */
 const PROBES = Object.freeze({ state: "read", probes: [{ name: "error-rate", path: "/srv/pi/probes/error-rate.sh" }, { name: "coverage", path: "/srv/pi/probes/coverage.sh" }] });
 
-async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null, probes = null, granted = true, loginText = null } = {}) {
+/** Issue #1762: what Add a machine reads of its lines (`join-lines.mjs` `view`). */
+export const joins = (over = {}) => ({ cannot: null, words: null, address: "10.0.0.5", addresses: [], waiting: [], opened: [], came: [], undone: null, own: {}, sendable: [], sendUnread: false, sent: {}, ...over });
+export const LINE = (over = {}) => ({ user: "machine-00000001", at: NOW - 20_000, until: NOW + 59 * MIN, code: "K7QX-9M2D-4TFA", ...over });
+export const SENDS = [{ id: "provider:openrouter", kind: "provider", name: "openrouter" }, { id: "forge:gitlab", kind: "forge", name: "gitlab" }];
+
+async function draw(page, { role = "operator", name = page === "venues" ? null : "build3", q = null, locks = null, snap = snapshot(), plan = null, history = [], readOnly = false, cap = capacity(), fleet = null, over = {}, asks = [], consoleVersion = null, zones = null, elsewhere = null, setupGranted = false, machine = {}, sandboxHosts = null, changes = null, probes = null, granted = true, loginText = null, joinLines = null } = {}) {
   role = readerOf(page, role);
   const parsed = parsePageQuery(page, new URLSearchParams(q ?? (name === null || ["fleet", "jobs", "locks", "upgrade"].includes(page) ? "" : { name })));
   assert.ok(parsed.query, parsed.refusal);
-  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(probes === null ? {} : { healthProbes: () => ({ host: "build3", ...probes }) }), ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted || (probes !== null && granted), ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(loginText === null ? {} : { loginText }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
+  const data = await loadPageData(page, parsed.query, { now: () => NOW, fleet: fleet ?? { snapshot: async () => snap, runsPage: async () => ({ runs: history, mirror: "ok", next: null }), parkedCount: async () => 0, ...(probes === null ? {} : { healthProbes: () => ({ host: "build3", ...probes }) }), ...(locks === null ? {} : { locks: async () => locks }), ...over }, killSwitchPlan: () => plan, hostCapacity: async () => cap, hostAsks: () => asks, setupGranted: () => setupGranted || (probes !== null && granted), ...(machine === null ? {} : { machine: machineReads(machine) }), ...(sandboxHosts === null ? {} : { sandboxes: { hosts: () => ({ config: { hosts: sandboxHosts } }) } }), ...(consoleVersion ? { consoleVersion } : {}), ...(changes === null ? {} : { fleetChanges: fleetChanges(changes) }), ...(loginText === null ? {} : { loginText }), ...(joinLines === null ? {} : { joinLines: { words: CANNOT_WORDS, view: async () => joinLines, machines: async () => joinLines } }), ...(zones === null ? {} : { scheduleZones: async () => zones }), ...(elsewhere === null ? {} : { elsewhereAsks: async () => elsewhere }) }, { role, readOnly });
   const result = await renderPage(page, { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200, `${page}/${q ?? name}`);
   return String(result.html);
@@ -175,6 +181,13 @@ function loginsThere(change = () => {}, up = ["mini1", "mini2"]) {
   Object.assign(snap, { subscriptionAuth: status, hostBudgets: up.map((name) => host({ name, sandboxes: [], jobs: [] })) });
   return { snap, loginText: async () => text };
 }
+/** Issue #1762: machines by the name each signs in to Valkey under. */
+const OWN_PASSWORDS = (users) => snapshot({ doctorSelf: "build3", hostBudgets: Object.entries(users).map(([name, valkeyUser]) => host({ name, valkeyUser })) });
+/** Issue #1762: build4 came by a line: the logins of the others are not on it, and it has the settings of the machine that made it. */
+export const CAME = (over = {}) => { const got = loginsThere(() => {}, ["mini1", "build4"]); Object.assign(got.snap.hostBudgets.find((h) => h.name === "build4"), { concurrency: 4, credProviders: [], valkeyUser: "machine-00000003" }, over); return got; };
+/** Issue #1762: a page of Add a machine over what the lines say (`j`), on a console whose queue listens at 10.0.0.5. */
+export const drawJoin = (j = {}, more = {}) => draw("host-add", { q: {}, consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) }, joinLines: joins(j), ...more });
+export const BUILD4 = Object.freeze({ user: "machine-00000003", name: "build4", at: NOW - 40_000, line: NOW - 4 * MIN });
 const LIVING = () => ({ state: "read", unreadable: null, rows: [{ name: "labeler", worker: "build3", host: "build3", state: "running" }] });
 const CHANGES = () => ({ changing: [{ host: "build3", op: "rename" }, { host: "mini2", op: "retire" }], ended: [retired(), retired({ host: "mini5", steps: retired().steps.map((s) => (s.step === "proxy" ? { ...s, state: "failed" } : s)) }), retired({ host: "mini1", done: false, steps: [], off: "machine-bound" }), retired({ host: "mini6", done: false })] });
 const states = {
@@ -343,6 +356,12 @@ const states = {
   "host-row-part.operator": () => draw("host", { snap: snapshot({ hostBudgets: [host({ notRead: true, staleMs: null, ttlAgeMs: null, consumerHealth: { state: "unknown", rows: [] } })], queue: { ...snapshot().queue, fleetDegraded: "registry", registryPartial: true, registryUnread: ["build3"], registryLastSeen: ["build3"] } }) }),
   "host-retired.operator": () => draw("host", { machine: { retired: { v: 1, host: "build3", at: NOW - 48 * HOUR, by: "ops", from: "machine", done: true, steps: [{ step: "worker", state: "done" }, { step: "proxy", state: "failed" }] } }, snap: snapshot({ hostBudgets: [], doctor: { hosts: [], more: 0 } }) }),
   "host-long.operator": () => draw("host", { name: LONG, snap: LONG_SNAPSHOT() }),
+  // Issue #1762: a machine on the shared password, one with its own, one whose worker has yet to start with it, and Valkey's own once no other is on it.
+  "host-settings-shared.operator": () => draw("host-settings", { name: "mini1", snap: OWN_PASSWORDS({ mini1: "" }), joinLines: { cannot: null, words: null, own: {} } }),
+  "host-settings-shared-elsewhere.operator": () => draw("host-settings", { name: "mini1", snap: OWN_PASSWORDS({ mini1: "" }), joinLines: { cannot: "elsewhere", words: CANNOT_WORDS.elsewhere, own: {} } }),
+  "host-settings-own-waits.operator": () => draw("host-settings", { name: "mini1", snap: OWN_PASSWORDS({ mini1: "" }), joinLines: { cannot: null, words: null, own: { mini1: "machine-00000001" } } }),
+  "host-settings-own.operator": () => draw("host-settings", { name: "mini1", snap: OWN_PASSWORDS({ mini1: "machine-00000001" }), joinLines: { cannot: null, words: null, own: { mini1: "machine-00000001" } } }),
+  "host-settings-shared-ends.operator": () => draw("host-settings", { machine: { self: "build3" }, snap: OWN_PASSWORDS({ build3: "", mini1: "machine-00000001", mini2: "machine-00000002" }), setupGranted: true, joinLines: { cannot: null, words: null, own: {} } }),
   "host-settings.operator": () => draw("host-settings", { machine: { self: "build3", log: LOG(), images: IMAGES() }, snap: snapshot({ doctorSelf: "build3", hostDescriptions: { build3: "Linux build box in the office" } }), setupGranted: true, sandboxHosts: { build3: { target: "ops@build3", deployment: "/srv/pi", nodePath: "/usr/bin/node", cliPath: "/srv/pi/cli.mjs", shell: "posix" } } }),
   // Issue #1361: the pages that change the fleet itself.
   "host-retire.operator": () => draw("host-retire", { changes: { leaving: bound() }, snap: snapshot({ residents: LIVING(), subscriptionAuth: { state: "ready", partial: false, connections: [{ id: "claude-one", ownerHost: "build3" }] }, hostBudgets: [host({ mcpSignIns: [] }), host({ name: "mini1" })] }) }),
@@ -369,12 +388,30 @@ const states = {
   "host-retire-read-only.operator": () => draw("host-retire", { readOnly: true, changes: { leaving: bound() } }),
   "host-retire-no-snapshot.operator": () => draw("host-retire", { fleet: noSnapshotFleet(), changes: { leaving: { unread: true }, upgrade: { unread: true } } }),
   "host-retire-long.operator": () => draw("host-retire", { name: LONG, snap: LONG_SNAPSHOT(), changes: { leaving: bound({ bound: [{ what: "queued", count: 60, names: Array.from({ length: 5 }, (_, i) => `gh-an-id-that-is-as-long-as-a-delivery-id-can-be-0123456789-${i}`) }] }) } }),
-  "host-add.operator": () => draw("host-add", { q: {}, consoleVersion: "5.9.0", changes: {} }),
+  // Issue #1762: one line. The first time, a line that waits, one that took long, the machine that came, and why no line is made here.
+  "host-add.operator": () => drawJoin({ waiting: [LINE()] }),
+  "host-add-make.operator": () => drawJoin(),
+  "host-add-let.operator": () => drawJoin({ address: null, addresses: ["10.0.0.5", "192.168.1.20"] }, { changes: {} }),
+  "host-add-let-none.operator": () => drawJoin({ address: null }, { changes: {} }),
+  "host-add-slow.operator": () => drawJoin({ waiting: [LINE({ at: NOW - 6 * MIN, until: NOW + 54 * MIN })] }),
+  "host-add-lines.operator": () => drawJoin({ waiting: [LINE(), LINE({ user: "machine-00000002", at: NOW - 2 * MIN, until: NOW + 58 * MIN, code: null }), LINE({ user: "machine-00000006", at: NOW - 9 * MIN, until: NOW + 51 * MIN, code: "HT4N-2RBW-8YCE" })] }),
+  "host-add-lost.operator": () => drawJoin({ waiting: [LINE({ code: null })] }),
+  "host-add-undone.operator": () => drawJoin({ undone: NOW - 12 * MIN }),
+  "host-add-came.operator": () => drawJoin({ came: [BUILD4], sendable: SENDS }, CAME()),
+  "host-add-came-more.operator": () => drawJoin({ waiting: [LINE()], opened: [{ user: "machine-00000004", name: null, at: NOW - 20_000, line: NOW - 3 * MIN }], came: [BUILD4, { user: "machine-00000005", name: "build3", at: NOW - 15 * MIN, line: NOW - 20 * MIN }] }, CAME()),
+  "host-add-came-part.operator": () => { const got = CAME({ tz: "Europe/Amsterdam" }); Object.assign(got.snap.subscriptionAuth, { state: "unavailable", connections: [], hosts: undefined }); return drawJoin({ came: [BUILD4], sendUnread: true }, got); },
+  "host-add-starts.operator": () => drawJoin({ opened: [{ user: "machine-00000004", name: "build9", at: NOW - 20_000, line: NOW - 3 * MIN }] }),
+  "host-add-silent.operator": () => drawJoin({ opened: [{ user: "machine-00000004", name: "build9", at: NOW - 3 * HOUR, line: NOW - 4 * HOUR }] }),
+  "host-add-off.operator": () => drawJoin({ came: [{ user: "machine-00000004", name: "build9", at: NOW - 3 * HOUR, line: NOW - 4 * HOUR }] }),
+  "host-add-for.operator": () => drawJoin({ sendable: SENDS, sent: { build4: ["forge:gitlab"] } }, { q: { for: "build4" }, ...CAME() }),
+  "host-add-refused.operator": () => draw("host-add", { q: {}, consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ local: false, here: false, host: "valkey.lan" }) }, joinLines: joins({ cannot: "elsewhere", words: CANNOT_WORDS.elsewhere }) }),
+  "host-add-line-read-only.operator": () => draw("host-add", { q: {}, readOnly: true, consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) }, joinLines: joins({ cannot: "read-only", words: CANNOT_WORDS["read-only"] }) }),
+  "host-add-hand.operator": () => draw("host-add", { q: { by: "hand" }, consoleVersion: "5.9.0", changes: {} }),
   "host-add-step.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) } }),
   "host-add-joined.operator": () => draw("host-add", { name: "build3", consoleVersion: "5.9.0", elsewhere: [], changes: { valkey: valkeyAt({ listen: "10.0.0.5" }) }, snap: snapshot({ doctorSelf: "mini1", hostBudgets: [host({ fpCron: "d".repeat(16), tz: "UTC", credProviders: ["anthropic"], imageDigest: `sha256:${"b".repeat(64)}` }), host({ name: "mini1", credProviders: ["anthropic", "openai"] }), host({ name: "mini2", fpUsd: null, credProviders: null })] }) }),
   "host-add-elsewhere.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ scheme: "valkeys", host: "valkey.lan", port: 6399, db: "2", local: false, encrypted: true, inUrl: true, here: false }) } }),
   "host-add-no-setup.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ hostSetup: false }) } }),
-  "host-add-closed.operator": () => draw("host-add", { q: {}, consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ listen: "10.0.0.5", finished: "closed" }) } }),
+  "host-add-closed.operator": () => draw("host-add", { q: { by: "hand" }, consoleVersion: "5.9.0", changes: { valkey: valkeyAt({ listen: "10.0.0.5", finished: "closed" }) } }),
   "host-add-unread.operator": () => draw("host-add", { name: "build4", consoleVersion: "5.9.0", changes: { valkey: { unread: true } }, snap: snapshot({ hostBudgets: [], queue: { ...snapshot().queue, fleetDegraded: "registry" }, hostsReadAt: null }) }),
   "host-add-read-only.operator": () => draw("host-add", { name: "build4", readOnly: true, consoleVersion: "5.9.0", changes: {} }),
   "upgrade-none.operator": () => draw("upgrade", { changes: {} }),

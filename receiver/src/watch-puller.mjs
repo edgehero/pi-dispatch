@@ -111,15 +111,15 @@ export async function startWatchPuller(env = process.env, deps = {}) {
 		},
 	});
 	if (!Object.values(cfg.triggers?.watchSources ?? {}).some(source => source.pull)) throw configError("watch: no pull sources configured");
+	const log = (event, fields) => out({ event, ...fields });
 	const ownedRedis = !deps.redis; const ownedQueue = !deps.enqueue;
-	if (ownedRedis || ownedQueue) await (deps.judgeValkey ?? judgeValkeyAtStart)(cfg.valkeyUrl, valkeyClientContext({ env }), { now });
+	if (ownedRedis || ownedQueue) await (deps.judgeValkey ?? judgeValkeyAtStart)(cfg.valkeyUrl, valkeyClientContext({ env }), { now, log, ...(sleep ? { sleep } : {}) });
 	const redis = deps.redis ?? makeRedisClient(cfg.valkeyUrl);
 	const queue = ownedQueue ? (deps.makeQueueFn ?? makeQueue)(parseConnection(cfg.valkeyUrl)) : null;
 	const enqueue = deps.enqueue ?? (fields => enqueueWatchJob(queue, fields, { now }));
 	const store = deps.store ?? makeWatchStore(redis, { now }); const due = new Map(); const failing = new Map();
 	const triggersFollower = makeTriggersFollower(env, cfg, { readFile: fsDeps.readFile, fileExists: fsDeps.fileExists, baseline: triggersAtBoot, log: out, now });
 	let stopped = false; let wake; let timer;
-	const log = (event, fields) => out({ event, ...fields });
 	const wait = () => (sleep ? sleep(1000) : new Promise(resolve => { wake = resolve; timer = setTimeout(resolve, 1000); }));
 	const stop = () => {
 		stopped = true; clearTimeout(timer); wake?.();

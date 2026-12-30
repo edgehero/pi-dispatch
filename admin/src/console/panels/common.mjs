@@ -798,7 +798,8 @@ const PAGE_UNREAD = Object.freeze({
   // Issue #1715: a machine's disk, a page of its own: its record alone.
   "host-disk": (d) => d.machine?.disk?.unread === true || ((d.host === null || d.host === undefined) && d.machine?.retired?.unread === true),
   "host-retire": (d) => d.leaving?.unread === true || d.fleetUpgrade?.unread === true,
-  "host-add": (d) => d.valkeyAt?.unread === true,
+  // Issue #1762: with one line, also why none is made, and once a machine came what of this fleet it could be given.
+  "host-add": (d) => d.valkeyAt?.unread === true || (d.joinLines !== undefined && (["valkey-unread", "list-unread"].includes(d.joinLines.cannot) || ((joinersOf(d).length > 0 || typeof d.hostName === "string") && (d.joinLines.sendUnread === true || (d.snapshot?.subscriptionAuth?.missing ?? d.snapshot?.subscriptionAuth?.partial) === true || ["unavailable", "unknown"].includes(d.snapshot?.subscriptionAuth?.state))))),
   upgrade: (d) => d.fleetUpgrade?.unread === true || d.fleetUpgrade?.left?.unread === true || d.fleetUpgrade?.left?.short === true || (mayStartUpgrade(d) && d.changes?.unread === true),
   jobs: (d) => partUnread(d.snapshot, ["waiting", "failed", "held"]) || waitingMarked(d.snapshot) || queueErrorsOf(d.snapshot).length > 0 || schedulesShort(d.snapshot) || pausesNotRead(d),
   setup: (d) => partUnread(d.snapshot, ["doctor"]) || Boolean(d.snapshot?.triggers?.unreadable),
@@ -1003,18 +1004,20 @@ const refusedRunOf = (data) => {
  *   - host: where its row is one that read did not reach, or it has no row and that read did not read it or may
  *     not have (`hostPartCase`). A host whose row was read is drawn as read now, and one the read names as none of
  *     the rows it missed has gone: neither page says anything of another host's row.
- *   - host-retire: as host. host-add: where the machine it waits for has no row that read reached. upgrade: where it offers a start.
+ *   - host-retire: as host. host-add: where the machine it waits for, or one that came by a line, has no row that read reached. upgrade: where it offers a start.
  *   - run: where the host a refused run was on has no row that read reached.
  */
+/** Issue #1762: the machines Add a machine speaks of that came by a line, by the names they said. */
+const joinersOf = (d) => [...(Array.isArray(d?.joinLines?.opened) ? d.joinLines.opened : []), ...(Array.isArray(d?.joinLines?.came) ? d.joinLines.came : [])].map((m) => m?.name).filter((name) => typeof name === "string");
 function registryUnreadOn(page, data, s) {
   if (!s.queue?.fleetDegraded) return false;
   if (page === "upgrade") return mayStartUpgrade(data);
-  if (page === "host-add" && typeof data.hostName !== "string") return false;
+  if (page === "host-add" && typeof data.hostName !== "string" && joinersOf(data).length === 0) return false;
   if (s.queue.registryReadInPart !== true || ["overview", "fleet", "jobs"].includes(page)) return true;
   const rows = Array.isArray(s.hostBudgets) ? s.hostBudgets : [];
   const reached = (name) => rows.some((h) => h?.name === name && h.notRead !== true);
   if (page === "setup") return !rows.some((h) => h?.notRead !== true && beatFresh(h));
-  if (page === "host-add") return !reached(data.hostName);
+  if (page === "host-add") return typeof data.hostName === "string" ? !reached(data.hostName) : joinersOf(data).some((name) => !reached(name) && (rows.some((h) => h?.name === name) || hostPartCase(s, name) !== null));
   if (["host", "host-disk", "host-retire"].includes(page)) {
     // A row that read did not reach is drawn as last seen; with no row, the page says so only where this host's row
     // is one that read did not read, or may be (`hostPartCase`): a host it names as none of them has gone.

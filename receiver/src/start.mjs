@@ -92,7 +92,7 @@ export async function startReceiver(
 		// Issue #464 (gate round 3): whose Valkey VALKEY_URL reaches, judged before the queue is built and before `listen`,
 		// by the rule every client of this project applies (`judgeValkeyAtStart`). A seam: the real one probes this
 		// host's addresses and reads /proc.
-		judgeValkey = (url, opts) => judgeValkeyAtStart(url, valkeyClientContext({ env: opts.env }), { now: opts.now, ...(opts.sleep ? { sleep: opts.sleep } : {}) }),
+		judgeValkey = (url, opts) => judgeValkeyAtStart(url, valkeyClientContext({ env: opts.env }), { now: opts.now, log: opts.log, ...(opts.sleep ? { sleep: opts.sleep } : {}) }),
 		// Issue #1136: the job lifecycle feed's writer (`{ write(event, fields) }`) and the reaper of its day files. Left out
 		// on a boot whose server is injected (a test's), neither is built, as no signal handler is below: a test that wires
 		// fakes writes and removes nothing in a logs folder.
@@ -199,7 +199,7 @@ export async function startReceiver(
 	// Issue #464 (gate round 3): a refused Valkey stops the receiver here (a configError, exit 2, as the worker's boot),
 	// and one that answers nothing for 20 s ends it with exit 1 so the service manager starts it again. It used to keep
 	// running and listening with a queue that could never connect.
-	await judgeValkey(cfg.valkeyUrl, { env, now, sleep });
+	await judgeValkey(cfg.valkeyUrl, { env, now, sleep, log: (event, fields) => log({ event, ...fields }) });
 	const queue = makeQueueFn(parseConnection(cfg.valkeyUrl));
 
 	// Multi-host routing for deliveries that bind a host-local resource (issue #57, `OQ-032`). A trigger

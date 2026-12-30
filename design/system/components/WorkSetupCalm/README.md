@@ -1,6 +1,6 @@
 Set up: which subscription may pi use?
 
-**Built (#1762), by the rules of #1675**, at `/setup`, but for this. The one line in a terminal that installs comes with the second half of #1762. The download says that it is over a gigabyte, not how far it is. It took the place of WorkSetupSteps, whose anchors still open what took their part.
+**Built (#1762), by the rules of #1675**, at `/setup`, but for this. The download says that it is over a gigabyte, not how far it is. It took the place of WorkSetupSteps, whose anchors still open what took their part.
 
 **How a person uses it.**
 - **One question on the page**, and nothing else: no menu, no search, no list of steps. Claude, ChatGPT and Google AI Ultra are a line each, with Sign in. One that is signed in says so, and Add another is for a second plan of the same provider.
