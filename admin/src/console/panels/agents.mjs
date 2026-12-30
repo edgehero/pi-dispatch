@@ -50,7 +50,7 @@ export function venuesAgents(_view, agents = AGENTS) {
  */
 export function agentNeedsHtml(run, added = {}, unsure = {}) {
   const row = agentFor(run?.agent), needs = agentNeedsOf(run, added), maybe = Object.entries(unsure).filter(([name]) => !needs.some((need) => need.guarantee === name));
-  return html`<h3 class="wf-h4">${AGENTS_WORDS.needs}</h3><ul class="ny__list">${needs.map(({ guarantee }) => html`<li>${upper(GUARANTEES[guarantee].can)}: ${agentSays(row?.declares[guarantee])}</li>`)}</ul>${maybe.length === 0 ? null : note(`Only known when a job starts, and not in this list: ${maybe.map(([name, when]) => `${GUARANTEES[name].can} (${when})`).join("; ")}.`)}${note(html`${AGENT_NAMES.length === 1 ? `${DEFAULT_AGENT} runs it. ` : null}<a class="link" href="${AGENTS_HREF}">${AGENTS_WORDS.title}</a>`)}`;
+  return html`<h3 class="wf-h4">${AGENTS_WORDS.needs}</h3><ul class="ny__list">${needs.map(({ guarantee }) => html`<li>${upper(GUARANTEES[guarantee].can)}: ${agentSays(row?.declares[guarantee])}</li>`)}</ul>${maybe.length === 0 ? null : html`${note("Only known when a job starts, and not in this list:")}<ul class="ny__list">${maybe.map(([name, when]) => html`<li>${upper(GUARANTEES[name].can)}, ${when}</li>`)}</ul>`}${note(html`${AGENT_NAMES.length === 1 ? `${DEFAULT_AGENT} runs it. ` : null}<a class="link" href="${AGENTS_HREF}">${AGENTS_WORDS.title}</a>`)}`;
 }
 
 /** What an agent could not do for a run that was refused for it, off its record in this table's order; null (no row) for any other run. */
