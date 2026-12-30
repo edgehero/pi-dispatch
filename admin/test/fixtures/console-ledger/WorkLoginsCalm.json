@@ -1,9 +1,9 @@
 {
   "card": "WorkLoginsCalm",
   "pr": 1717,
-  "words": "562a7704889147454a694b91968cc796c55b1777b7d6616ef21d2c91fc723a22",
+  "words": "a6219b3585d5f23bbfea30ff811f3d0937daa146e26cd3501ef755396461cf80",
   "elements": [
-    {"el":"p-wlgc-each","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsEach","golden":["panels/connections-subscriptions-calm.operator","panels/connections-subscriptions-calm.viewer"],"shows":"Each login"},
+    {"el":"p-wlgc-each","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsEach","golden":["panels/connections-subscriptions-calm.operator","panels/connections-subscriptions-calm.viewer"],"shows":"Each login","reason":"Each login also repeats who uses it, which the card has once, in Which work uses which: #1792 takes it off."},
     {"el":"p-wlgc-who","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsWho","golden":["panels/connections-subscriptions-calm.operator"],"shows":"Which work uses which"},
     {"el":"p-wlgc-full","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsFull","golden":["panels/connections-subscriptions-calm.operator"],"shows":"When one is full"},
     {"el":"p-wlgc-out","kind":"panel","status":"illustrative","reason":"#1734 moves it to the first place: today a login that is signed out says since when in its own place, with Sign in."},

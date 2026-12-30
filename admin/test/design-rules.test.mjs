@@ -49,6 +49,7 @@ const DESIGN_RULES = Object.freeze({
     "A sign-in that ends is said before it ends, and one button renews it",
     "Setting up is one question at a time, and a new machine is one line",
     "A model brings its agent",
+    "A part has a headline and at most 25 words",
   ],
 });
 

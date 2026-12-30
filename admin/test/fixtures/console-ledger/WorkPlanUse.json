@@ -1,7 +1,7 @@
 {
   "card": "WorkPlanUse",
   "pr": 1746,
-  "words": "8c322cef0fb52f8426746e7bebb2af2a76da8a82ea27d7ecb1676cc5a1d31566",
+  "words": "5fb9d4cffe12b346f62ba12a050ff7040c54b7b538fb3960315dffab19b19092",
   "elements": [
     {"el": "p-wplu-each", "kind": "panel", "status": "new", "as": "p-wpls-plans", "source": "admin/src/console/panels/pools.mjs#poolsPlans", "golden": ["panels/pools-populated.operator", "panels/pools-populated.viewer"], "shows": ["How full each plan is", "5 hours", "Month", "OpenAI gives apps no number.", "OpenRouter key"], "reason": "Read again stands beside a number that is old, on the login's own card."},
     {"el": "p-wplu-google", "kind": "panel", "status": "new", "as": "p-wlgc-each", "source": "admin/src/console/panels/plan-more.mjs#planMore", "golden": ["panels/connections-plans.operator"], "shows": ["By model", "gemini-4-neon", "What you use in Gemini yourself", "Google asks for it every week", "Google calls this a pilot, and has not said that it goes on", "See what uses it"]},

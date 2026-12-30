@@ -1,11 +1,11 @@
 {
   "card": "WorkTaskCalm",
   "pr": 1706,
-  "words": "51c685c4ae39df3723ae9758a3bba573c0a32684ad25aecb241143b253bb3b3d",
+  "words": "2ee86257affaa955d2bcff77b28dd3e6e28e7921e1214e97e4bd7dda4496e560",
   "elements": [
     {"el":"p-wkc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"Needs you"},
     {"el":"p-wkc-done","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"When is it done?"},
-    {"el":"p-wkc-way","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWay","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"What happened"},
+    {"el":"p-wkc-way","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskWay","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"What happened","reason":"Its runs and its questions are there. The card also has who opened the issue and who replied, what started it, what pi read and its plan: #1792 builds those."},
     {"el":"p-wkc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/task.mjs#taskRest","golden":["panels/task-question.operator","panels/task-question.viewer"],"shows":"The rest of it"},
     {"el":"p-wkc-goes","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-finish-working.operator"],"shows":["now:","step 3 of 5"],"reason":"the same panel, while pi is at work"},
     {"el":"p-wkc-end","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/panels/task.mjs#taskAsk","golden":["panels/task-end.operator"],"shows":["How should this task end?"],"reason":"the same panel: how it ends stands in the place of the request"},

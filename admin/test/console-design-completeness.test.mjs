@@ -76,6 +76,34 @@ test("the design holds one layout: no card draws the old bar, and no old card is
   }
 });
 
+// Design rule 15 (no page is left out), asked from the console's side (#1792). The design's own check walks the cards, so a page that a calm page
+// only opens by a line, such as Starters, was built as it was for weeks and nothing said that nobody had drawn it.
+const NOT_CALM = Object.freeze({
+  "answer-rules": "#1792 draws it.",
+  "error-400": "One sentence and a way back (WorkSignIn).",
+  "error-404": "One sentence and a way back (WorkSignIn).",
+  fault: "One request in full, which has no limit (WorkFaultCalm).",
+  "host-add": "#1762 draws it as one line to paste (WorkHostAddCalm).",
+  "models-all": "Every pool, model and wait in numbers, behind a line of Models (WorkModels).",
+  "project-runs": "#1792 draws it.",
+  "resident-new": "#1792 draws it.",
+  residents: "#1792 draws it.",
+  "settings-backup": "#1792 draws it.",
+  "settings-integrations": "#1792 draws it.",
+  "settings-notifications": "#1792 draws it.",
+  starter: "#1792 draws it.",
+  starters: "#1792 draws it.",
+  "trigger-tasks": "The list of an automation's tasks, behind its tab (WorkAutomationCalm).",
+});
+
+test("every page of the console is drawn calm, or is named here with its reason (design rule 15, #1792)", () => {
+  const pages = readdirSync(PAGE_GOLDENS).filter((name) => name.endsWith(".operator.html"));
+  assert.ok(pages.length > 100, `${pages.length} recorded pages`);
+  const calm = (name) => /class="(?:[^"]* )?calm(?: [^"]*)?"/.test(readFileSync(new URL(name, PAGE_GOLDENS), "utf8").match(/<main[\s\S]*<\/main>/)[0]);
+  assert.deepEqual(pages.filter((name) => !calm(name)).map((name) => name.replace(".operator.html", "")).sort(), Object.keys(NOT_CALM).sort(),
+    "a page that is not calm needs a drawing or a reason here, and a page that became calm leaves this list");
+});
+
 /** The recorded pages that stand outside the one shell: nobody is signed in there, or there is no page to draw it around. */
 const OUTSIDE_SHELL = /^(?:panels\/)?(?:login|error)[\w-]*\.anonymous\.html$/;
 /** What the old layout drew, and no page may draw again: its bar, its end, its More menu and its title bar. */

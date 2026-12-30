@@ -1,7 +1,7 @@
 {
   "card": "WorkApproveChangeCalm",
   "pr": 1719,
-  "words": "a6067970a58cc5ad8e1099ae7157f427aecae07706d7a920f0d59e9174ccb9f2",
+  "words": "754db173d7a1e17fb566173cd5ec1c70a53721a67c67ddfe71bc8fe6cae47c42",
   "elements": [
     {"el":"p-wacc-ask","kind":"panel","status":"new","as":"p-wkc-ask","source":"admin/src/console/protected-change-part.mjs#changeWays","golden":["panels/task-change.operator"],"shows":["The 5 lines it adds, to 1 file","Approve and apply","Ask for something else","Decline","What it can reach"]},
     {"el":"p-wacc-done","kind":"panel","status":"new","as":"p-wkc-done","source":"admin/src/console/panels/task.mjs#taskWhen","golden":["panels/task-change.operator"],"shows":["When is it done?","a protected file"]},

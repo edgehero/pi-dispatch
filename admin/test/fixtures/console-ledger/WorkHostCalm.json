@@ -1,7 +1,7 @@
 {
   "card": "WorkHostCalm",
   "pr": 1715,
-  "words": "61477998645e0514ed29ac2aecb40491e05d4570ea9b7888018857089c2895e7",
+  "words": "10ec24f367ce028a7730a50bf46ead3028c9c65bcd884e4804301efa6da40ebf",
   "elements": [
     {"el":"p-whc-look","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostLook","golden":["panels/host-fresh.operator"],"shows":["Needs a look","Free the slot"]},
     {"el":"p-whc-jobs","kind":"panel","status":"new","source":"admin/src/console/panels/host.mjs#hostJobs","golden":["panels/host-fresh.operator","panels/host-fresh.viewer"],"shows":["Jobs on build3","Room for one job"]},
@@ -25,6 +25,7 @@
     {"el":"p-whc-pause","kind":"panel","status":"illustrative","reason":"The card draws the button's preview: on the page the one confirm shows it, from the action's own preview."},
     {"el":"p-whc-run","kind":"panel","status":"illustrative","reason":"The card draws the button's preview: on the page the one confirm shows it, from the action's own preview."},
     {"el":"p-whc-away","kind":"panel","status":"illustrative","reason":"#1734 builds it: today a machine that does not answer is a line of Needs a look, and Who takes its jobs says what waits for it."},
+    {"el":"p-whc-tries","kind":"panel","status":"illustrative","reason":"#1734 builds it: what 2 more things to try opens, on a machine that stays away."},
     {"el":"p-whc-msg","kind":"panel","status":"illustrative","reason":"#1734 builds it: today no message says that a machine does not answer."},
     {"el":"p-whc-back","kind":"panel","status":"illustrative","reason":"#1734 builds it: today a machine that is back leaves Needs a look."},
     {"el":"**When it does not answer (#1734)** the page opens on that","kind":"readme","status":"illustrative","reason":"#1734 builds it, and what the page says once it is back"},

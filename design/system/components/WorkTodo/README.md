@@ -10,7 +10,7 @@ The steps of a To do: what do I do, where, and how do I see that it worked?
 - **Steps can build on each other.** What a step shows is filled in once, and stands marked in the commands after it. A step that may be over already has a button for that.
 - **What it changes, and what you see when it worked** stand under the command. What deletes, or can't be taken back, says so above it.
 - **Where a command comes from**: a file on main that has the same lines, with a link to them. Otherwise it says that pi wrote it. pi-dispatch compares the two, and pi can't say so itself.
-- **The name of a file is no step**, and neither is in this issue. The tool gives such a step back to pi. For an older request the page makes a button of the name, and Ask pi for the steps asks for the rest.
+- **The name of a file is no step**, and neither is in this issue. The tool gives such a step back to pi. For an older request and for one of an always-on automation, the page makes a button of the name, and Ask pi for the steps asks for the rest: its preview is one short run, the request stays, and it gets its steps.
 - **A secret never stands in a command.** Where one was, it is taken out, and there is no Copy.
 - **On a phone** the steps come before the answer.
 - **When all steps are ticked** Done is picked, and the person still sends it.

@@ -1,7 +1,7 @@
 {
   "card": "WorkSignInAgain",
   "pr": 1756,
-  "words": "d050fa71390c50d79b5fe7f68acca4e8beda5d6ed6af18f5ab4ed8fed489ba5d",
+  "words": "af058e7677abd32c39eaff991007be86988ef8e4341bd3a3de54d47253ea608f",
   "elements": [
     {"el":"p-wsia-when","kind":"panel","status":"new","source":"admin/src/console/panels/sign-in-again.mjs#signInWhen","golden":["panels/connections-sign-in-soon.operator","panels/connections-sign-in-soon.viewer"],"shows":["When each sign-in ends"]},
     {"el":"p-wsia-before","kind":"panel","status":"new","source":"admin/src/console/panels/sign-in-again.mjs#signInBefore","golden":["panels/connections-sign-in-days.operator","panels/connections-sign-in-soon.viewer"],"shows":"ends between Sun and Wed"},
