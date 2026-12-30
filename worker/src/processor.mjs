@@ -18,6 +18,8 @@ import { validateFork, forkBranch, forkArchiveFact, FORK_THINKING_LEVELS, THINKI
 import { sessionKeyFor } from "./session-key.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { jobProviders } from "./job-credentials.mjs";
+import { AGENTS, AGENT_NAME_RE, DEFAULT_AGENT, agentNeedsOf, agentShortfall } from "./agents.mjs";
 import { ABSENT, OPENSHELL_BIND_LINGERING, backendFor, DAEMON_APPLIES_BOUNDS, DEFAULT_BACKEND, DOCKER_ENDPOINT_LOCAL, DOCKER_NEVER_STARTED_EXITS, PODMAN_ADDS_NO_MOUNTS, PODMAN_BACKEND, PODMAN_BOUNDS_DELEGATED, PODMAN_CONF_WIDENS_JOB, OPENSHELL_GATEWAY_LOCAL, PODMAN_SERVICE_LOCAL, RUNTIME_ADDS_NO_MOUNTS } from "./backends.mjs";
 import { resolveBackendName } from "./backend-registry.mjs";
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
@@ -87,7 +89,7 @@ import { keepJobDirYoung, withWhatIsLeft } from "./question-pause-files.mjs";
 import { makePauseAsk } from "./question-pause-run.mjs";
 import { renewedForStart } from "./credential-refresh.mjs";
 import { lifecycleJobFields } from "./lifecycle-feed.mjs";
-import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
+import { MODEL_AGENTS_INVALID_COMMENT, APPROVAL_CHOICE_COMMENT, APPROVAL_COMMENTS, PROTECTED_CHANGE_COMMENT, APPROVAL_PARK_NEWER_COMMENT, BRANCH_PROTECTION_UNREADABLE, BUNDLE_COMMENTS, DOLLAR_WINDOW_UNCAPPED_COMMENT, ENVELOPE_MISMATCH_COMMENTS, HELD_TAKEN_COMMENT, JOB_USER_COMMENTS, MODEL_NOT_ALLOWED_COMMENTS, MODEL_UNKNOWN_COMMENT, agentRefusalComment, modelUnknownComment, NETNS_KEEPER_CRASH_LOOP, NETNS_KEEPER_NOT_HOLDING, OVERLAY_REFUSED_COMMENT, PARKED_COMMENT, PARKED_COMMENT_PR, PODMAN_CONF_COMMENTS, RECOVERY_COMMENTS, REFUSAL_COMMENTS, TERMINAL_COMMENTS, VENUE_BUNDLE_REFUSED_COMMENT, VENUE_REFUSED_COMMENT, parkedComment } from "./comment-tables.mjs";
 import { ROADMAP_LANES_FILE, editMovesOf, ownPrefixOf } from "./roadmap-edit.mjs";
 import { mayProposeView } from "./project-view-collect.mjs";
 
@@ -1173,6 +1175,9 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 		// read the job alone and hold none, so a wiring that forgot them refuses a job that asks for a label.
 		findRequires = (job) => ({ requires: job?.requires ?? [] }),
 		machineLabels = async () => ({ labels: [], archUnknown: false }),
+		// Issue #1320: the agents this worker has (agents.mjs), and whether this machine has pi packages staged for its jobs.
+		agents = AGENTS,
+		packagesStaged = () => false,
 		// #227. The exit codes THIS JOB'S venue uses for "the runner never ran" -- a function of the job,
 		// not of the wiring, because which venue ran it is a per-job fact and the registry resolves it per
 		// job for every other backend function too. Docker's triple is the default because it is the only
@@ -1673,6 +1678,19 @@ async function runAttempt(job, deps, durable, bundleFacts = { bundle: null, bund
 				log("refused_host_requirement", { missing, invalid: held === null });
 				return { outcome: "policy", reason: "host-requirement-unmet", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(held !== null && { requires: required.requires, lacksLabels: missing }) }; // return => not retried
 			}
+		}
+		// Issue #1320: and WHAT RUNS IT. A job's agent has to do everything its fields ask for, or nothing is started: an agent that
+		// drops a limit, a tool or a message in silence is the one thing the table exists against. Free and determinate, so it
+		// stands with the venue's own check, before anything is minted, cloned or reserved, and is returned, never retried. pi does
+		// all of it, so no job of pi reaches the refusal. No other agent takes the job over: it would draw from another limit.
+		const agentNeeds = agentNeedsOf(job, { capped: Number.isSafeInteger(job.maxCostMicros), subscription: jobProviders(job).some((provider) => typeof job.logins?.[provider] === "string"), packages: packagesStaged() });
+		const agentMisses = agentShortfall(job.agent, agentNeeds, agents);
+		if (agentMisses === null || agentMisses.length > 0) {
+			const agent = typeof job.agent === "string" && AGENT_NAME_RE.test(job.agent) ? job.agent : job.agent === undefined ? DEFAULT_AGENT : null;
+			await comment(job, agentRefusalComment(agent, agentMisses));
+			// The agent's name is operator-authored config and the guarantees are this build's own words, so both are PII-safe.
+			log("refused_agent_guarantee", { agent, missing: agentMisses?.map((miss) => miss.guarantee) ?? null });
+			return { outcome: "policy", reason: "agent-guarantee-missing", exitCode: null, turns: null, tokens: null, provider: job.provider ?? null, model: job.model ?? null, budgetReserved: false, ...(agentMisses !== null && { lacksGuarantees: agentMisses.map((miss) => miss.guarantee) }) }; // return => not retried
 		}
 		// Issue #683: a folder job (a local run, a cron trigger's folder) on a venue that declares `localFolders` absent.
 		// The loader refuses a trigger that NAMES such a venue (`refusesLocalWorkspace`); this is the one it could not

@@ -99,7 +99,7 @@ import { FORGE_TOKEN_SOURCES, countedCredentials } from "@edgehero/pi-dispatch/j
 import { parseRelayField } from "@edgehero/pi-dispatch/model-relay-field";
 import { FORGE_TOKEN_ENDS } from "@edgehero/pi-dispatch/forge-token-end";
 import { relayOfRecord } from "@edgehero/pi-dispatch/model-relay-record";
-import { lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, recordedLogins, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
+import { recordedAgentLacks, lacksOfRecord, needsOfRecord, questionRecordOf, requestRecordOf, modelRolesTelemetryOf, recordedLogins, roleChoiceOf, approvalRecordOf, recordedMainCredential, BUNDLE_SKIPPED_REASONS, LIVE_SKIPPED_REASONS, OPENSHELL_RULE_HOSTS_MAX, RECOVER_SKIPPED_REASONS, STEER_SKIPPED_REASONS, recordedBundle, recordedSecretFiles, recordedCheckpoints, recordedOpenshell, recordedPrivateEndpoints, recordedSecretsProfile, recordedRecovered, makeReadRecord, recordedRecoveryOf, sanitizeJobId, targetFor, queuedAtOf, UNREADABLE_RECORD } from "@edgehero/pi-dispatch/run-history";
 import { LOADED_BASE_SHA_RE } from "@edgehero/pi-dispatch/loaded-record";
 import { pendingFactsOf, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { consoleAnswerBy } from "@edgehero/pi-dispatch/console-answer";
@@ -118,6 +118,7 @@ import { danglingProjectRows, dollarKeyPrefixFor, isModelScope, isProjectScope, 
 import { compareVersions } from "@edgehero/pi-dispatch/updates";
 import { PROJECT_ID_RE, RESERVED_PROJECT_IDS, followUpsBackOn, mergeShadowFreed, followUpsOptedOut, parseProjects, projectOf, projectsVersionFor, projectWordsUnseen, storedCouncil, storedGoal, storedLogins, storedEgress, storedProgress, storedTaskKinds, storedRoadmap } from "@edgehero/pi-dispatch/projects";
 import { BUNDLE_FORMATS, parseSecretBundleProfiles, parseSecretProfiles, withinRoots } from "@edgehero/pi-dispatch/secret-profiles";
+import { AGENT_NAMES } from "@edgehero/pi-dispatch/agents";
 import { ABSENT, BACKEND_NAMES, BACKENDS, CREDENTIAL_CUSTODY, OBSERVATIONS, OPENSHELL_BACKENDS, PROPERTY_NAMES, SERVES, UNATTRIBUTED_BACKEND, declarationOf, effectiveWord, meets, isDeclaration, parseBackendList, parseHostBackends, servesOf } from "@edgehero/pi-dispatch/backends";
 import { automationIndex, automationOfRun } from "@edgehero/pi-dispatch/run-automation";
 import { localEventDigest } from "@edgehero/pi-dispatch/local-event";
@@ -4970,6 +4971,8 @@ function displayByKind(entry) {
     ...(Array.isArray(run.requires) && run.requires.length > 0 && run.requires.every((name) => typeof name === "string") && { requires: [...run.requires] }),
     // Issue #1409: the thinking level its jobs ask pi for, a closed word, only where the file sets one.
     ...(typeof run.thinkingLevel === "string" && FORK_THINKING_LEVELS.includes(run.thinkingLevel) && { thinkingLevel: run.thinkingLevel }),
+    // Issue #1320: the agent it names, one of this build's own.
+    ...(AGENT_NAMES.includes(run.agent) && { agent: run.agent }),
   };
   switch (on.type) {
     case "watch":
@@ -12771,7 +12774,7 @@ export function modelRunRecord(record, { list = false } = {}) {
   // far a run got from `progress`, as numbers.
   const hasSteps = Object.hasOwn(record, "skillSteps");
   // Issue #1321: what its job asked of a host, rebuilt from the tokens the worker knows.
-  const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks");
+  const hasNeeds = Object.hasOwn(record, "needs") || Object.hasOwn(record, "lacks") || Object.hasOwn(record, "agentLacks");
   // Issue #1311: what its container was handed, the relay's counts beside the meter's, and how its forge token ended.
   const hasHanded = Object.hasOwn(record, "credentials") || Object.hasOwn(record, "relay") || Object.hasOwn(record, "forgeTokenEnd");
   if (!hasSecretFiles && !hasBundle && !hasLoaded && !hasOpenshell && !hasProfile && !freeReason && !hasFailover && !hasRoles && !hasCredential && !hasProviderMessage && !hasSteps && !hasNeeds && !hasLogins && !hasHanded) return record;
@@ -12790,7 +12793,7 @@ export function modelRunRecord(record, { list = false } = {}) {
     }
   }
   if (hasNeeds) {
-    for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)]]) {
+    for (const [key, tokens] of [["needs", needsOfRecord(record)], ["lacks", lacksOfRecord(record)], ["agentLacks", recordedAgentLacks(record.agentLacks) ?? []]]) {
       delete out[key];
       if (tokens.length > 0) out[key] = tokens;
     }

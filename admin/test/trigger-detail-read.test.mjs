@@ -374,8 +374,8 @@ test("the trigger field inventory is the loader's normalized run contract, inclu
   };
   for (const body of normalized) {
     // The names a validator is handed are no fields of the run.
-    addKeys(body.replace(/(\.\.\.validateKnowledgeFlags)\([^)]*\)/g, "$1"));
-    for (const spread of body.matchAll(/\.\.\.([A-Za-z_]\w*)/g)) assert.ok(["ref", "validateApprovalConfig", "validateKnowledgeFlags"].includes(spread[1]), `account for spread ${spread[1]} in the field inventory`);
+    addKeys(body.replace(/(\.\.\.validate(?:KnowledgeFlags|Agent))\([^)]*\)/g, "$1"));
+    for (const spread of body.matchAll(/\.\.\.([A-Za-z_]\w*)/g)) assert.ok(["ref", "validateApprovalConfig", "validateKnowledgeFlags", "validateAgent"].includes(spread[1]), `account for spread ${spread[1]} in the field inventory`);
   }
   const model = readFileSync(new URL("../../worker/src/model-ref.mjs", import.meta.url), "utf8");
   for (const match of model.matchAll(/\bout\.([A-Za-z_]\w*)\s*=/g)) keys.add(match[1]);
@@ -387,6 +387,9 @@ test("the trigger field inventory is the loader's normalized run contract, inclu
   const flags = source.slice(source.indexOf("function validateKnowledgeFlags(")).match(/for \(const key of \[([^\]]+)\]\)/);
   assert.ok(flags, "the knowledge switches must be found");
   for (const match of flags[1].matchAll(/"([A-Za-z]\w*)"/g)) keys.add(match[1]);
+  // Issue #1320: the agent, as its one validator hands it on.
+  assert.match(source, /return \{ agent: run\.agent \};/, "the agent's validator must be found");
+  keys.add("agent");
   // Issue #1626: the condition a schedule runs on, set beside the literal because only a schedule has it.
   assert.match(source, /const onlyWhenOff = validateOnlyWhenOff\(/, "the condition's validator must be found");
   keys.add("onlyWhenOff");

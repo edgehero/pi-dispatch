@@ -12,13 +12,15 @@
  *
  * THE PAGE (issue #1714, the WorkVenuesCalm card): `p-wvc-list`, where a job can run and the five things a person asks of a place;
  * `p-wvc-floors`, what each machine asks for; `p-wvc-gate`, where each OpenShell gateway is. What its links open, on this page and only
- * while the address names it: the venues as a table, all promises compared, one venue in full with what it can do, and both in full.
+ * while the address names it: the venues as a table, all promises compared, one venue in full with what it can do, both in full, and what each agent can do
+ * (`agents.mjs`).
  */
 import { OBSERVATION_FIX } from "@edgehero/pi-dispatch/backends";
 import { GATEWAY_TEXT, venuesView } from "../../read-model.mjs";
 import { VENUE_LABEL, listed } from "../../words.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
+import { AGENTS_HREF, AGENTS_WORDS } from "./agents.mjs";
 import { props, wfCard } from "./automation-page.mjs";
 import { hostsAsLastRead, hostsUnread, plural, registryPartText, registryReadInPart, unreadHostsOf } from "./common.mjs";
 import { hostHref, linkHost, list, note, operatorOf, tableOf, venueHref } from "./fleet-parts.mjs";
@@ -149,7 +151,7 @@ export function venuesCompare(view) {
   ];
   return wfCard({
     title: VENUES_WORDS.compare, sub: `${first.properties.length} promises, and ${first.serves.length} things it can do`,
-    body: html`${tableOf(VENUES_WORDS.compare, [{ name: "What" }, ...venues.map((v) => v.name)], rows, { cls: "wt--ven" })}<p class="wf-sys__l vn-key">${["enforced", "asserted", "absent"].map((w) => html`<span>${word(w)} ${VENUES_WORDS.legend[w]}</span>`)}</p>`,
+    body: html`${tableOf(VENUES_WORDS.compare, [{ name: "What" }, ...venues.map((v) => v.name)], rows, { cls: "wt--ven" })}<p class="wf-sys__l vn-key">${["enforced", "asserted", "absent"].map((w) => html`<span>${word(w)} ${VENUES_WORDS.legend[w]}</span>`)}</p>${note(html`What works inside the container: <a class="link" href="${AGENTS_HREF}">${AGENTS_WORDS.title}</a>`)}`,
   });
 }
 

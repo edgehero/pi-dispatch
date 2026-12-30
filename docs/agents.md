@@ -1,0 +1,59 @@
+# Agents: what runs a model inside a job
+
+An agent is the program that works in the job's container: it reads the task, asks the model, runs tools and writes the
+answer. pi-dispatch is built on [pi](https://github.com/earendil-works/pi), and pi runs every job. This page says what a job can need of its agent, so
+that another one can be tried without anything getting lost in silence.
+
+## What each agent can do
+
+The table is this release's own (`worker/src/agents.mjs`). Each word says who makes it true, in the words the
+[venues](backends.md) use:
+
+- **enforced**: pi-dispatch builds it around the agent, and a test proves it.
+- **asserted**: the agent does it by itself, and pi-dispatch can only see that it does.
+- **absent**: it can't.
+- **not tried**: nobody measured it, so it counts as absent.
+
+| It can | A job needs it for | pi |
+|---|---|---|
+| stop at your limit in dollars, or keep to the models you allow | `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.models`, `run.auxiliaryModels`, a dollar limit of the deployment | enforced |
+| count what its helpers spend | `run.maxCostUsd`, `run.maxSubscriptionUsd`, `run.models`, `run.auxiliaryModels`, a dollar limit of the deployment, [model roles](model-roles.md) | enforced |
+| start the helpers you set up, each on its own model | [model roles](model-roles.md) | enforced |
+| stop at your limit of turns or tokens | `run.maxTurns`, a token limit of the deployment | enforced |
+| say what it loaded | nothing: a run's page shows it | enforced |
+| leave out tools you forbid | `run.excludeTools`, `run.excludeExtensionTools` | enforced |
+| ask you, and go on with the answer | `run.awaitInput`, `run.gates` | enforced |
+| take a message while it works | `run.steer` | enforced |
+| go on after a crash | `run.recover` | enforced |
+| go on in the same talk in a later run | `run.resume`, a fork of a run | enforced |
+| show live what it does | `run.progress`, `run.statusComment` | enforced |
+| run on a subscription | a login that is a subscription | enforced |
+| keep to the rules you set for every job | every job | enforced |
+| use your skills | `run.flow`, `run.skillsDir` | asserted |
+| run your pi extensions and their commands | `run.command`, `run.excludeExtensions`, `run.excludeExtensionTools`, pi packages on the machine | enforced |
+| use pi-dispatch's own tools and the MCP servers you allow | `run.mcp`, `run.progress`, `run.proposeViews`, `run.proposeNotes`, `run.awaitInput`, `run.gates`, `run.main`, a review for a merge grant | enforced |
+| think as hard as you set it to | `run.thinkingLevel` | asserted |
+
+pi leaves two of them to itself: a run says when a skill did not load and goes on, and a level its model lacks becomes the nearest one it has.
+
+Money takes `enforced` and nothing less: a limit that only the agent keeps is one nobody here could hold it to. Everything
+else takes `asserted` too.
+
+The rest stands around the agent and is the same for each: the container, the network list, the token of one repository, the
+queue, the locks, the hours and the merge rule.
+
+## When something is missing
+
+Before it spends anything, the worker compares what a job needs with what its agent can do. If something is missing, it
+refuses the job as [`agent-guarantee-missing`](reasons.md#agent-guarantee-missing) and names it, on the item and on the run's page. No other
+agent takes the job over by itself, since that one would draw from another limit.
+
+Tools a job is only offered are no need: an agent that can't use pi-dispatch's own tools goes on without the ones that move a
+roadmap's items.
+
+## Choosing one
+
+`run.agent` in a trigger names its agent. This release takes only `"pi"`, which is also what leaving it out means, so there is
+nothing to set yet. Any other name refuses the file.
+
+The console shows the table on Fleet, under Venues, and what one automation needs on its Edit tab.

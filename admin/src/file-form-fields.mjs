@@ -14,7 +14,7 @@ import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
  * trigger of another kind is a new trigger. The keys of What its jobs get (`CARD_FIELDS`) and of the Edit form keep their
  * own forms.
  */
-export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "pauseHours", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "healthRepair", "proposeViews", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "requires", "thinkingLevel", "auxiliaryModels", "retainSandbox", "council", "review", "knowledge", "proposeNotes", "onlyWhenOff"]);
+export const TRIGGER_RUN_PERSON_KEYS = Object.freeze(["image", "skillsDir", "secrets", "secretFiles", "secretsProfile", "secretBundle", "resume", "awaitInput", "pauseHours", "waitFor", "replicas", "instructions", "task", "folder", "repository", "command", "worker", "github", "mayMerge", "mergeGrant", "portfolio", "roadmap", "roadmapDrive", "healthRepair", "proposeViews", "gates", "gateTimeout", "gateBudgetRaiseUsd", "idleTimeoutMinutes", "stallTimeoutMinutes", "maxMinutes", "privateEndpoints", "locks", "requires", "thinkingLevel", "auxiliaryModels", "retainSandbox", "council", "review", "knowledge", "proposeNotes", "onlyWhenOff", "agent"]);
 
 const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 

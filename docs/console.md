@@ -1269,6 +1269,9 @@ which can fail a floor even on a host that does not bless the venue. Capability 
 are not guarantees compared by floors. Commands and queue error details are operators' alone; viewers see sentence
 fixes, and read-only consoles offer no mutations.
 
+Under the comparison, **What each agent can do** opens the table of [agents](agents.md), which searching for `agents` opens too. An automation's Edit tab
+says under **Runs in** what its own jobs need of one, and a run that was refused for it says under its machine what its agent can't.
+
 ### Network
 
 Fleet's Network tab (`/fleet/network`) shows what jobs may reach and what they were refused ([allow and block a

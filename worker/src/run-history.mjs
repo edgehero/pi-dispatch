@@ -29,6 +29,7 @@ import { MODEL_ROLE_RE, ROLE_CHOICE_ROLES_MAX, ROLE_CLASSES } from "./model-role
 import { isProjectId } from "./project-id.mjs";
 import { HOST_CPUS_MAX, HOST_MEMORY_MAX_MIB, HOST_SLOTS_MAX, recordedJobSize } from "./job-size.mjs";
 import { afterMs, waitArmed } from "./wait-for.mjs";
+import { GUARANTEE_NAMES } from "./agents.mjs";
 import { jobNeeds, parseCaps, secretProfileNeeded } from "./capabilities.mjs";
 import { cronRunPrefixes, scheduledForMillis } from "./bullmq-internals.mjs";
 import { EARLIER_MAX, recordedEarlier } from "./run-earlier.mjs";
@@ -1063,6 +1064,15 @@ export function recordedLacks(missing) {
 	return lacks.length > 0 ? lacks.slice(0, RECORD_NEEDS_MAX) : null;
 }
 
+/**
+ * The record's `agentLacks` (issue #1320): the guarantees (agents.mjs) a job needed and the agent it was refused for does not have, in
+ * the table's order, else null. This build's own closed words, never anything a job said.
+ */
+export function recordedAgentLacks(missing) {
+	const lacks = Array.isArray(missing) ? GUARANTEE_NAMES.filter((name) => missing.includes(name)) : [];
+	return lacks.length > 0 ? lacks : null;
+}
+
 /** A record's `needs` read back: its known tokens, or an empty list for a record without any. */
 export function needsOfRecord(record) {
 	return tokensOf(record?.needs);
@@ -1616,6 +1626,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 	const secretsProfile = recordedSecretsProfile(data);
 	const needs = recordedNeeds(data, source.requires);
 	const lacks = recordedLacks(source.lacksLabels);
+	const agentLacks = recordedAgentLacks(source.lacksGuarantees);
 	const secretFiles = recordedSecretFiles(source.secretFiles);
 	// Issue #704: only for a job whose project has a secret bundle, so no other record can carry either key.
 	const bundle = recordedBundle(source.bundle);
@@ -2023,6 +2034,7 @@ export function buildRecord({ job, result, error, startedAt, endedAt, host = nul
 		...(needs !== null ? { needs } : {}),
 		// Which of its labels the machine that refused it did not hold. CONDITIONAL, after `needs`: on that refusal alone.
 		...(lacks !== null ? { lacks } : {}),
+		...(agentLacks !== null ? { agentLacks } : {}),
 		// Why this failed attempt was not its job's end (issue #1422, INT-RUN-HISTORY-FILE-CONTRACT): the fault of the machine it
 		// waits for, one closed word (`HOST_FAULT_CAUSES`). CONDITIONAL, after `lacks`: gone from the record once the job ends
 		// without another run, and replaced with the record by that run. Additive, so `v` stays.

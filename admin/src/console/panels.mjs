@@ -68,6 +68,7 @@ export { hostDisk, hostDiskAlone, hostDiskShort, hostDoctor, hostHead, hostJobs,
 export { hostDiskWhen } from "./panels/host-settings.mjs";
 export { settingsAsked, settingsConsole, settingsHolds, settingsIdentity, settingsImage, settingsImages, settingsIs, settingsKeeps, settingsProxy, settingsRequests, settingsRoom, settingsRuns, settingsServices, settingsStays, settingsTakes, settingsTerminal, settingsValkey, settingsVenues } from "./panels/host-settings.mjs";
 export { noRow } from "./panels/machine-parts.mjs";
+export { venuesAgents } from "./panels/agents.mjs";
 export { venuesList, venuesCompare, venuesOne, venuesServes, venuesFloors, venuesGateway, venuesShort, venuesAsks, venuesGate } from "./panels/venues.mjs";
 export { locksList, locksLine, locksHeld, locksHow, locksStates, locksAsks, locksWho, locksWorks } from "./panels/locks.mjs";
 export { networkRefused, networkSuggest, networkLists, networkEdit, networkReach, networkInbound, networkStates, networkShort, networkSum, networkListsShort, networkIn } from "./panels/network.mjs";

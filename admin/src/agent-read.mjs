@@ -1,4 +1,5 @@
 import { partsNowCounts, progressCounts } from "./progress-view.mjs";
+import { recordedAgentLacks } from "@edgehero/pi-dispatch/run-history";
 import { dayNumberOf } from "@edgehero/pi-dispatch/project-goal";
 import { ROADMAP_SETTING_ALONE } from "@edgehero/pi-dispatch/projects";
 import { ROADMAP_PLACERS } from "@edgehero/pi-dispatch/roadmap-store";
@@ -492,6 +493,8 @@ export function agentReadProjection(value, key = "", depth = 0) {
   if (key === "refusals" && Number.isSafeInteger(value?.count)) return { count: value.count };
   // And what the proxies refused, numbers alone whatever the block carries.
   if (key === "refusedHosts") return value?.read === "whole" ? { read: "whole", recorded: RECORDED_WORDS.includes(value.recorded) ? value.recorded : "unknown", ...Object.fromEntries(["requests", "hosts", "suggested"].map((field) => [field, Number.isSafeInteger(value[field]) ? value[field] : null])) } : { read: "unreadable" };
+  // Issue #1320: what a run's agent could not do, this build's own closed words.
+  if (key === "agentLacks") return recordedAgentLacks(value) ?? [];
   // Issue #1363: a project's health targets and its network, as its Settings read them, rebuilt (project-agent.mjs).
   if (key === "projectHealth") return agentProjectHealth(value);
   if (key === "projectNetwork") return agentProjectNetwork(value);

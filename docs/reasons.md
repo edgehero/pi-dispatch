@@ -1255,6 +1255,17 @@ a machine the label, start the one that holds it, or change the trigger's `run.r
 label cannot be given: it is the processor the machine's container runtime names. `pi-dispatch doctor` names every
 trigger no live machine can run. See [triggers.md](triggers.md#which-machine-runs-it).
 
+### agent-guarantee-missing
+
+An agent is what runs the model inside a job. The one this job names can't do something the job asks for, or was never
+tried for it, or the worker does not have an agent by that name. The run's page says what is missing: "take a message while
+it works", for example; for an agent the worker does not have, the comment on the item names that agent instead. Nothing was spent, the job is not tried again, and no other agent took it over, since that one would
+draw from another limit.
+
+pi is the only agent of this release and can do all of it, so you only meet this for a job that was made by hand.
+
+What to do: take what is missing out of the automation, or run it with pi. See [agents](agents.md).
+
 ### backend-floor-unobserved
 
 `PI_BACKEND_FLOOR` asks for guarantees, and this host is not observed to give one of them right now. Examples: the

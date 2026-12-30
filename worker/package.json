@@ -218,6 +218,7 @@
     "./named-locks": "./src/named-locks.mjs",
     "./backend-local": "./src/backend-local.mjs",
     "./container-names": "./src/container-names.mjs",
+    "./agents": "./src/agents.mjs",
     "./backends": "./src/backends.mjs",
     "./backend-registry": "./src/backend-registry.mjs",
     "./container-spec": "./src/container-spec.mjs",

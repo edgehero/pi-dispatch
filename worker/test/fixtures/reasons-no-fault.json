@@ -1,5 +1,6 @@
 [
 	"agent-cancel",
+	"agent-guarantee-missing",
 	"allocation-cap",
 	"answer-draft-config-changed",
 	"answer-draft-refused",

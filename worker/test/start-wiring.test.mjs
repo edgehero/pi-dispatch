@@ -1622,9 +1622,10 @@ test("staged packages: a re-stage after boot reaches the NEXT job, with no worke
 	const makeAuth = async () => ({ mintToken: async () => "tok", selfId: 1, source: "gh" });
 	const overlay = tempDir("pi-global-");
 	try {
-		const { runContainerCalls } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay }, makeAuth, makeHost: () => fakeHost() });
+		const { captured, runContainerCalls } = await runStart({ env: { PI_GLOBAL_PI_DIR: overlay }, makeAuth, makeHost: () => fakeHost() });
 		const resolve = runContainerCalls[0].packagePaths;
 		assert.deepEqual(resolve(), [], "nothing staged at boot");
+		assert.equal(captured.deps.packagesStaged(), false, "and no job needs an agent that runs any (issue #1320)");
 
 		mkdirSync(join(overlay, "packages"), { recursive: true });
 		writeFileSync(join(overlay, "packages", "packages.json"), JSON.stringify({ stagedAt: null, packages: [{ name: "@a/b", version: "1.0.0", dir: "a__b" }] }));
@@ -1632,6 +1633,7 @@ test("staged packages: a re-stage after boot reaches the NEXT job, with no worke
 		const first = whileCapturingLogs(() => resolve());
 		assert.deepEqual(first.value, ["/opt/pi-global/packages/a__b"], "the next job sees what the stager just wrote");
 		assert.equal(first.logs.filter((l) => l.event === "packages_stage_changed").length, 1, "the change is logged");
+		assert.equal(captured.deps.packagesStaged(), true);
 		const second = whileCapturingLogs(() => resolve());
 		assert.deepEqual(second.value, ["/opt/pi-global/packages/a__b"]);
 		assert.equal(second.logs.filter((l) => l.event === "packages_stage_changed").length, 0, "logged once per CHANGE, not once per job");

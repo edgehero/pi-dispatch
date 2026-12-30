@@ -6004,6 +6004,8 @@ export async function startWorker(
 				return { labels: heldLabels({ labels: readOverlay(settingsFile).overlay?.hostLabels, arch: own }), archUnknown: own === null && !hostArchNever() };
 			},
 			findRequires: makeFindRequires({ triggersPath: onceTriggersFile, log }),
+			// Issue #1320: staged pi packages load into every job that does not refuse them, so its agent has to be one that runs them.
+			packagesStaged: () => getPackagePaths().length > 0,
 			runContainer: backends.runContainer,
 			// #227. Resolved through the registry like every other per-job backend fact, so the integers the
 			// processor treats as "never started" are the ones the venue that ran the job actually uses.

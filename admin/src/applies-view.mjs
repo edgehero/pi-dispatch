@@ -95,7 +95,7 @@ export const APPLIES_ROWS = Object.freeze({
   allowed: ["model-choice", "model-allowed"], drawn: ["model-choice", "subscription", "model-cooldown", "model-window"], key: ["model-key"], endpoints: ["model-endpoint"],
   machines: ["host-room", "job-size", "host-slots"],
   gates: ["approval"], questions: ["question"],
-  venue: ["venue"], labels: ["labels"], floor: ["venue-floor"], image: ["image"], egress: ["egress"], "private-endpoints": ["private-endpoint", "private-endpoint-slots"], secrets: ["secrets"], branch: ["branch-protection"],
+  venue: ["venue"], labels: ["labels"], agent: ["agent"], floor: ["venue-floor"], image: ["image"], egress: ["egress"], "private-endpoints": ["private-endpoint", "private-endpoint-slots"], secrets: ["secrets"], branch: ["branch-protection"],
   tokens: ["tokens-day"], "jobs-scope": ["jobs-scope"], "jobs-project": ["jobs-project"], "jobs-everyone": ["jobs-deployment"], split: ["envelope", "dollars-other"],
   "dollars-everyone": ["dollars-deployment"], "dollars-scope": ["dollars-scope"], "dollars-project": ["dollars-project"], "dollars-model": ["dollars-model"], "one-run": ["job-cap"],
 });
@@ -1002,6 +1002,7 @@ function whereRows({ facts, subject, hosts, add, skip, here, branch }) {
     const them = run.requires.length === 1 ? "it" : "them all";
     add("labels", ["labels"], "Labels", yes.length === 0 ? `${listed(run.requires)}: no live host can run this, since none${judged.length < hosts.length ? " that runs its venue" : ""} holds ${them}. Refused before it spends anything` : `${listed(run.requires)}, which ${listed(yes)} ${yes.length === 1 ? "holds" : "hold"}${no.length > 0 ? `; ${listed(no)} would refuse it` : ""}`, yes.length === 0 ? "refuses" : no.length > 0 ? "depends" : "clear", here, yes.length > 0 && no.length > 0 ? byMachine : {});
   }
+  skip("agent", "it runs with pi, which can do all it asks for");
   const able = (hosts ?? []).filter((h) => h.blessed !== false && h.lacksLabels === undefined).map((h) => h.name);
   const budgets = (s?.hostBudgets ?? []).filter((h) => able.includes(h.name));
   {

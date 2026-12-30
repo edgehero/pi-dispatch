@@ -94,17 +94,20 @@ export const runsTake = (words) => parseRunFilter({ q: words }).filter?.q === wo
 
 /** Issue #1361: the words that name one of Fleet's views whole. */
 const FLEET_VIEWS = Object.freeze({ fleet: "fleet", machines: "fleet", jobs: "jobs", queues: "jobs", locks: "locks", network: "network", venues: "venues" });
-/** The machine, the venue or the view of Fleet that `words` name whole, as a page and its query, or null. */
+/** Issue #1320: and the words that name a part of one, by its address. */
+const FLEET_PARTS = Object.freeze({ agent: ["venues", "p-wvc-agents"], agents: ["venues", "p-wvc-agents"] });
+/** The machine, the venue or the view of Fleet that `words` name whole, as a page, its query and the part of it to open, or null. */
 function fleetPlaceOf(snapshot, words) {
   const name = folded(words);
   const machine = (Array.isArray(snapshot?.hostBudgets) ? snapshot.hostBudgets : []).find((h) => typeof h?.name === "string" && folded(h.name) === name);
   if (machine) return { page: "host", query: { name: machine.name } };
   if (BACKEND_NAMES.includes(name)) return { page: "venues", query: { name } };
+  if (Object.hasOwn(FLEET_PARTS, name)) return { page: FLEET_PARTS[name][0], query: {}, part: FLEET_PARTS[name][1] };
   return Object.hasOwn(FLEET_VIEWS, name) ? { page: FLEET_VIEWS[name], query: {} } : null;
 }
 
 /**
- * Where `words` lead, `{ page, query }` for `pageHref`: the run of that id, the project of that id or name, the task that alone has that number, else
+ * Where `words` lead, `{ page, query }` for `pageHref`, with the `part` of the page to open where they name one: the run of that id, the project of that id or name, the task that alone has that number, else
  * Tasks as a list, filtered by them. A number is a task's before it is a run's. What could not be read finds nothing and stops nothing: Tasks
  * says itself what it could not read. The board's tasks alone are looked at, today's done among them. `role` is who asks: a project's name
  * is matched for an operator and a viewer alone.

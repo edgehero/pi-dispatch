@@ -31,7 +31,7 @@ const KINDS = Object.freeze({
 const REFS = ["anthropic/claude-haiku-4-5", "openai/gpt-5.2"];
 /** A value of each field, and what the loader wants beside it. */
 const VALUES = Object.freeze({
-  image: ["pi-job:9"], skillsDir: ["/srv/skills"], secrets: [{ A_B: "op://a/b/c" }], secretFiles: [{ A_B_FILE: "op://a/b/c" }], secretsProfile: ["ci", { secrets: { A_B: "op://a/b/c" } }], secretBundle: [false],
+  agent: ["pi"], image: ["pi-job:9"], skillsDir: ["/srv/skills"], secrets: [{ A_B: "op://a/b/c" }], secretFiles: [{ A_B_FILE: "op://a/b/c" }], secretsProfile: ["ci", { secrets: { A_B: "op://a/b/c" } }], secretBundle: [false],
   resume: [true], awaitInput: [true, { resume: true }], pauseHours: [4, { resume: true, awaitInput: true }], waitFor: [[{ after: "2027-09-01T09:00:00Z" }]], replicas: [2], instructions: ["Be brief."], task: ["Do that."], github: [true],
   mayMerge: [true], portfolio: [true], proposeViews: [true], proposeNotes: [true], knowledge: [true], healthRepair: [{ project: "web" }], locks: [["web"]], requires: [["gpu"]], worker: ["mini1"], thinkingLevel: ["low"],
   gates: [["protected-change"], { resume: true }], gateTimeout: [3, { resume: true, gates: ["protected-change"] }], gateBudgetRaiseUsd: ["3", { resume: true, gates: ["budget-raise"], maxCostUsd: "1" }],
@@ -80,7 +80,7 @@ test("each kind of automation is offered the settings the loader takes from it, 
 const SAID_ELSEWHERE = Object.freeze({ kind: "the sentence under its name", whilePaused: "Shares a lock", modelPool: "Draws from", pool: "Draws from" });
 /** Rows that together set every field, each where it does something. */
 const SETS = Object.freeze([
-  ["label", ["image", "skillsDir", "resume", "awaitInput", "pauseHours", "waitFor", "locks", "requires", "thinkingLevel", "gates", "gateTimeout", "council", "review", "knowledge", "proposeNotes", "proposeViews", "quotaReserve", "logins", "egress", "backend", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "maxMinutes", "idleTimeoutMinutes", "stallTimeoutMinutes", "instructions", "mayMerge", "privateEndpoints"]],
+  ["label", ["agent", "image", "skillsDir", "resume", "awaitInput", "pauseHours", "waitFor", "locks", "requires", "thinkingLevel", "gates", "gateTimeout", "council", "review", "knowledge", "proposeNotes", "proposeViews", "quotaReserve", "logins", "egress", "backend", "maxTurns", "memory", "cpus", "progress", "statusComment", "steer", "maxMinutes", "idleTimeoutMinutes", "stallTimeoutMinutes", "instructions", "mayMerge", "privateEndpoints"]],
   ["label", ["auxiliaryModels", "provider", "model", "models", "maxCostUsd", "maxSubscriptionUsd", "planCredit", "mcp", "packages", "excludeTools", "excludeExtensions", "excludeExtensionTools"]],
   ["label", ["secrets", "secretFiles", "secretsProfile", "secretBundle"]], ["label", ["fallbackModels"]], ["label", ["modelSelection"]], ["label", ["replicas"]], ["label", ["healthRepair"]], ["label", ["recover"]], ["label", ["followUp"]], ["label", ["repositoryLock"]], ["label", ["gateBudgetRaiseUsd"]],
   ["folder", ["portfolio", "github", "onlyWhenOff", "worker", "task"]], ["folderCommand", ["retainSandbox"]],

@@ -1,4 +1,5 @@
 import { UNATTRIBUTED_BACKEND, declarationOf, servesOf } from "@edgehero/pi-dispatch/backends";
+import { agentLacksText } from "./agents.mjs";
 import { CHAT_REFUSALS, QUEUED_STATES } from "@edgehero/pi-dispatch/chat-mode";
 import { localShort } from "@edgehero/pi-dispatch/local-item";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
@@ -557,6 +558,7 @@ export function runLiveFacts(view) {
     ["Let go on by", letGoOnBy(view)],
     ["Machine", facts.host ? `${facts.host}${facts.backend ? `, ${facts.backend}` : ""}` : inLine ? "none yet" : r === null ? "not known yet" : "not known"],
     ["Its host needs", neededText(r)],
+    ["Its agent can't", agentLacksText(r)],
     ["Its login", r === null ? null : runLoginsHtml(r, view)],
     ["Model", model === "" ? (inLine ? "chosen when it starts" : "not known") : model],
     [r === null ? "Draws from" : "Drew from", r === null ? poolAheadHtml(view, facts) : poolDrawnHtml(view, r)],
