@@ -22,13 +22,16 @@ The quick way. A release comes with a few servers worked out: the address, the h
 
 `grafana` and `sonarqube` need the address of an MCP server you run yourself.
 
-1. **Add it** in the console, to every machine or to one (`integration-add`). The preview says which tools it offers, which tokens to make with
-   which scopes, and that its host opens on the egress allow list, which every job can then reach.
+1. **Add it** in the console, under Settings, Integrations, to every machine or to one (`integration-add`). It only reads, unless you tick **pi may write too**, which adds the
+   second name. The preview says which tools it offers, which tokens to make with which scopes, and that its host opens on the egress allow list, which every job can then reach.
 2. **Store the token** under Secrets, under the name the preview gives.
 3. **Turn it on for an automation**: name it in `run.mcp`, and pass its token ([below](#naming-servers-in-a-trigger)). Until then no job has it.
 
 - **Reading and writing are two names with two tokens.** Give an automation `jira` and it cannot reach for a tool that changes anything. Make
   the reading token without writing scopes: the scopes are what stops it, hiding a tool only keeps pi from trying.
+- **Change your mind on its page**: **Let it write too** adds the second name, **Only let it read** takes it out, both on this console's machine. A job that names a name that is gone is refused
+  before it starts. For another machine, use **Add it on another machine** there.
+- **A name in your own `mcp.json` too is refused in both lists.** The page says so: take it out of one.
 - **Every other tool is hidden**, also one the vendor adds later. None merges, approves, deploys, publishes or deletes.
 - **Add a server of your own** the same way (`mcp-server-add`): its address, or a command your job image carries, a header with `${NAME}` for the
   token, and the tools for reading and for writing. For a server that takes only OAuth, name the machine that

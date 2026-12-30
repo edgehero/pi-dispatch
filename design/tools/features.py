@@ -14,7 +14,7 @@ FEATURES = [  # issue, what a person has from it, card, words, where
     (1232, "A request says what it blocks and what pi suggests", "WorkTaskCalm", r"pi suggests.*it holds up|it holds up.*pi suggests", ON),
     (1239, "The whole request, with its images", "WorkTasksCalm", r"how it works today", ON),
     (1240, "A council's votes, each with its reason", "WorkTaskCalm", r"the council voted 2 to 1.*risk: per api key", ON),
-    (1264, "Tools that sign in through the host", "WorkSettingsCalm", r"signs in with oauth", OPENS),
+    (1264, "Tools that sign in through the host", "WorkMcpSignInCalm", r"sign in to notion", OPENS),
     (1268, "Workflows of one that learns", "WorkWatchCalm", r"workflows", ON),
     (1271, "Kept pages, and the pinned ones", "WorkHomeCalm", r"pinned.*all kept pages", ON),
     (1293, "Every setting in the browser", "WorkAutomationEditCalm", r"signed in as", ON),

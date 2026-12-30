@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { DRAFT_DROP_UNCONFIRMED, makeAnswererService, answererStats } from "../src/answerer-data.mjs";
 import { planStandingAnswerAdd, applyStandingAnswerAdd, planAnswerDraftDrop } from "../src/answerer-actions.mjs";
 import { tempDir } from "./helpers/temp-dir.mjs";
-import { answerRules } from "../src/console/panels/rules.mjs";
+import { RULES_PANELS } from "../src/console/panels/rules.mjs";
 import { answererFixture } from "./helpers/answerer-goldens.mjs";
 
 const AT = Date.parse("2026-10-31T12:00:00Z");
@@ -59,7 +59,7 @@ test("an operator's rule view names a rule's declared provider keys, apart the o
   assert.deepEqual(got.rules[0].secretsNotPassed, ["ANTHROPIC_API_KEY"], "neither model runs on anthropic");
   assert.equal(got.rules[0].secretsProfile, "vault");
   assert.equal(JSON.stringify(got).includes(reference), false);
-  const page = String(answerRules({ role: "operator", now: 0, env: {}, data: { answerer: got } }));
+  const page = RULES_PANELS.map(([, draw]) => String(draw({ role: "operator", now: 0, env: {}, query: {}, data: { answerer: got } }))).join("");
   assert.equal(page.includes(reference), false, "the rule's JSON on its page carries the names alone");
   assert.match(page, /<dt>Keys<\/dt><dd>OPENAI_API_KEY and OPENROUTER_API_KEY, declared in the rule&#39;s own secrets and passed to its draft jobs; references are not shown<\/dd>/);
   assert.match(page, /<dt>Not passed<\/dt><dd>ANTHROPIC_API_KEY: declared, but neither of the rule&#39;s models runs on a provider that reads it, so the draft jobs do not receive it<\/dd>/);

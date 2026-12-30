@@ -922,8 +922,8 @@ test("a part of a calm page says at most 25 words in sentences, and the parts th
 	const ids = new Set(pages.flatMap((html) => [...html.matchAll(/\sid="(p-[a-z0-9-]+)"/g)].map((m) => m[1])));
 	assert.deepEqual(Object.keys(SAY_MORE).filter((part) => !ids.has(part)), [], "a part that is gone leaves the list");
 	assert.deepEqual(Object.entries(SAY_MORE).filter(([, words]) => words <= SAY), [], "and so does one that is short enough");
-	assert.ok(Object.keys(SAY_MORE).length <= 106, "no part is added to it");
-	assert.ok(Object.values(SAY_MORE).reduce((sum, words) => sum + words, 0) <= 5101, "and no number in it goes up");
+	assert.ok(Object.keys(SAY_MORE).length <= 105, "no part is added to it");
+	assert.ok(Object.values(SAY_MORE).reduce((sum, words) => sum + words, 0) <= 4965, "and no number in it goes up");
 });
 
 test("configuration details and every canned exceptional state get full-content widths in both themes, independent of the shell sweep", () => {

@@ -158,6 +158,14 @@ test("New always-on automation sends every field a person gave, its page asking,
   const call = w.fetch.calls.at(-1);
   assert.match(call.url, /\/api\/act\/resident-add\/preview$/);
   assert.deepEqual(call.body, { purpose: "Keep the release notes up to date", models: ["openrouter/deepseek/deepseek-v3.2"], name: "release-notes", command: "/release-notes", dayHoldUsd: "2.00", pages: { questions: true } });
+  // Issue #1792: what is filled in stands in a part of its own, its fields of the form by their `form`, and one typed there is sent too.
+  const part = w.document.getElementById("p-waon-change"), outside = part.querySelectorAll("[data-entry]");
+  assert.deepEqual(outside.map((el) => el.getAttribute("data-entry")), ["worker", "venue", "image", "folder", "egress", "memory", "cpus"]);
+  for (const el of outside) assert.equal(el.getAttribute("form"), form.getAttribute("id"));
+  part.querySelector('[data-entry="egress"]').value = "a.example, b.example";
+  part.querySelector('[data-entry="memory"]').value = "2g";
+  w.submit(form);
+  assert.deepEqual([w.fetch.calls.at(-1).body.egress, w.fetch.calls.at(-1).body.memory, Object.hasOwn(w.fetch.calls.at(-1).body, "venue")], [["a.example", "b.example"], "2g", false], "a venue left as it is says nothing");
   // The address `new` is this page's: an always-on automation added here never takes the name.
   assert.deepEqual(parsePageQuery("resident-new", new URLSearchParams("fill=1")).query, { fill: "1" });
   assert.match(parsePageQuery("resident-new", new URLSearchParams("from=nowhere")).refusal, /from must be starter/);
@@ -255,14 +263,14 @@ test("the change in words: one line a changed field, a secret by its names alone
 
 test("the Always on list: what needs a look first and a pair together, each with its machine, its day and its one action; Needs a look with Resume and Open; a viewer's without a button", async () => {
   const doc = parseDocument(String(await RESIDENTS_DRAW["residents-needs.operator"]()));
-  const rows = doc.getElementById("p-wrec-list").querySelectorAll("tbody tr");
-  assert.deepEqual(rows.map((r) => textOf(r.querySelector("a.link"))), ["triage", "labeler"]);
-  assert.match(textOf(rows[0]), /in a crash loop .*Crash loop build3 \$2\.04 of \$4\.00 Resume/);
-  const look = doc.getElementById("p-wrec-look");
+  const rows = doc.getElementById("p-waoc-all").querySelectorAll("li[data-resident]");
+  assert.deepEqual(rows.map((r) => r.getAttribute("data-resident")), ["triage", "labeler"]);
+  assert.match(textOf(rows[0]), /^triage .*stopped at .* build3 \$2\.04 of \$4\.00$/);
+  assert.equal(rows[0].querySelector("form").getAttribute("data-action"), "resident-resume");
+  const look = doc.getElementById("p-waoc-look");
   assert.deepEqual(look.querySelectorAll("form").map((f) => f.getAttribute("data-action")), ["resident-resume"]);
-  assert.match(textOf(look), /triage: crash loop, at .* labeler: refused image-capability .*Resume triage Open labeler/);
-  const stats = textOf(doc.getElementById("p-wrec-sum"));
-  assert.match(stats, /^Always on 2 on build3 Running 0 1 in a crash loop Settled today \$2\.04 of \$4\.00 in day holds Reserved on build3 1\.5 GiB 0\.75 cores, outside the job slots$/);
+  assert.match(textOf(look), /triage stopped at .* 6 failures in 10 minutes\. It starts again when you resume it Resume triage labeler can't start image-capability ?: its page says what to fix Open it ?: labeler/);
+  assert.match(textOf(doc.getElementById("p-waoc-room")), /build3 .*1\.5 of 25\.5 GiB/);
   const viewer = String(await RESIDENTS_DRAW["residents.viewer"]());
   assert.ok(!viewer.includes('data-action="resident-') && !viewer.includes("New always-on automation"), "a viewer reads it without a button");
 });

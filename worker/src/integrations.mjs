@@ -122,14 +122,14 @@ export function judgedEntries(entries) {
 
 /**
  * The overlay entries one integration of the catalogue adds, `{ entries, hosts, refs }` or `{ problem }`. `url` is the address a
- * person gives where the vendor's server is one they run themselves (`server.address`).
+ * person gives where the vendor's server is one they run themselves (`server.address`). With `write` false it is the reading name alone.
  */
-export function integrationEntries(doc, { url } = {}) {
+export function integrationEntries(doc, { url, write = true } = {}) {
 	const at = doc.server.url ?? url;
 	if (typeof at !== "string") return { problem: "it needs the address of your own server", name: doc.name };
 	const headersFor = (token) => Object.fromEntries(Object.entries(doc.server.headers).map(([name, value]) => [name, value.replace(TOKEN_MARK, `\${${token.name}}`)]));
 	const entries = { [doc.name]: entryOf({ url: at, headers: headersFor(doc.read.token), description: `${doc.label}, reading only: ${doc.summary}`, tools: doc.read.tools }) };
-	if (doc.write) entries[writeNameOf(doc.name)] = entryOf({ url: at, headers: headersFor(doc.write.token), description: `${doc.label}, reading and writing (it ${doc.write.does}): ${doc.summary}`, tools: [...doc.read.tools, ...doc.write.tools] });
+	if (doc.write && write) entries[writeNameOf(doc.name)] = entryOf({ url: at, headers: headersFor(doc.write.token), description: `${doc.label}, reading and writing (it ${doc.write.does}): ${doc.summary}`, tools: [...doc.read.tools, ...doc.write.tools] });
 	return judgedEntries(entries);
 }
 

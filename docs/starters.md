@@ -101,7 +101,7 @@ same `starters/` folder.
 
 Every doctor run reads each `starters/<name>/` beside its triggers file and prints one line per starter: how many files
 its copy holds and the start of their digest. It publishes the digest with what the host's jobs can load, so the Starters
-page can compare it with the console's own copy and name a machine whose copy differs ("Differs on build3"). Copy the
+page can compare it with the console's own copy and name a machine whose copy differs ("build3 has another copy of its folder"). Copy the
 folder from the console's computer to that machine, then run `pi-dispatch doctor` there to check again. A copy that does
 not read as a starter's (a link, a file outside `starter.json`, `README.md`, `skills/` and `desk/`) is a warning line, and
 a machine whose doctor has not run since its upgrade is not named: its copy is not known.
@@ -134,13 +134,13 @@ switches either on by itself. A desk whose starter has no `desk/` folder on its 
 
 ## Upgrading one
 
-When a release changes a built-in starter, Applied here says **A newer copy** for each deployment that applied it, with how
-many files and parts differ, and Settings, Updates lists it beside pi and its extensions. Nothing applies it by itself.
+When a release changes a built-in starter, its line under Yours says that the new version is out, for example **5.8.0 is out**,
+and Settings, Updates lists it beside pi and its extensions. Nothing applies it by itself.
 
-**Upgrade**, on the starter's own page, shows the change before its Confirm, with the answers you gave when you applied it
+**See the upgrade**, on the starter's own page, says what changes, and **Upgrade** opens the preview with its Confirm, with the answers you gave when you applied it
 (the forge, the repository, the folder, the parts you left out or added, your lower cap):
 
-- each file that changes, as a diff; a file you edited is kept and named, unless you tick **Replace my edit** for it;
+- each file that changes, as a diff; a file you edited is kept and named, unless you tick **Take** the new version's for it;
 - each trigger and desk the starter added: replaced where it is still as it was written; kept and named where you changed
   it, with the new version beside it to copy from;
 - a part the new version adds: added if it is required, offered if it is optional (tick it to add it), never added unasked;
@@ -155,45 +155,44 @@ The upgrade can carry nothing an apply could not: the new copy passes the same c
 preview read, and a refused one puts back the earlier ones.
 
 A starter from a folder or a repository is upgraded by typing its newer commit (never a branch or a tag; nothing here looks for
-one), on From a folder or GitHub or on its page. Its files are read only at the preview, so you tick **Replace my edits** and
-**Add the parts it offers** for all of them at once. Replace my edits replaces the files its ledger lists; a file you added
+one), on From a folder or GitHub or on its page. Its files are read only at the preview, so you tick **Take its version of what I
+changed** and **Add the parts it offers** for all of them at once. The first replaces the files its ledger lists; a file you added
 yourself stays. Both are yours to tick: the Assistant's card proposes an upgrade without them.
 
 A starter whose ledger is from before version 2 kept no digest of its files. Of a built-in starter they are known all the same:
-the built-in starters had not changed, and this release keeps a record of their files as they shipped. So its page says A
-newer copy and Edited here as for any other, its upgrade replaces what you did not edit, and where nothing else differs it
-offers **Record what it wrote**, which writes version 2 and changes nothing else. A starter from a folder or a repository says
-**Not known**: its upgrade records what it wrote, and a file that differs from the new copy is kept unless you tick it, since
+the built-in starters had not changed, and this release keeps a record of their files as they shipped. So its page names a
+newer version and what you changed as for any other, its upgrade replaces what you did not edit, and where nothing else differs it
+offers **Record it**, which writes version 2 and changes nothing else. Of a starter from a folder or a repository the page says
+that what it wrote was not kept: its upgrade writes that down first, and a file that differs from the new copy is kept unless you tick it, since
 nothing can tell your edit from what was written. Doctor names each such ledger as older state until then ([upgrading a
 deployment](upgrading.md#a-starters-ledger-version-2-its-upgrade-and-each-machines-copy-1324)).
 
 ### Rolling back, one step
 
-Before an upgrade writes, what is there moves to `starters/<name>/.previous/`, with the ledger as it was. **Roll back** on the
-starter's page puts it back through the same preview, in one Confirm: the files and entries the upgrade replaced, the parts it
+Before an upgrade writes, what is there moves to `starters/<name>/.previous/`, with the ledger as it was. **Back to** the version before, on the
+starter's page, puts it back through the same preview, in one Confirm: the files and entries the upgrade replaced, the parts it
 removed, and it removes what it added. What you changed since, and what the upgrade kept of yours, stays. One step only: a
 second upgrade replaces what is kept, and after a roll back there is nothing older to go back to. The Undo of an upgrade is its
 roll back, and the Undo of a roll back is the upgrade again. A part you removed stays removed through each of them.
 
 While an upgrade writes, what was there is in `starters/<name>/.previous.next/`, and a second change of the same starter
 waits for it. If the console stops in the middle, that copy stays and the ledger still says what was there: the page says the
-change stopped half way, and **Roll back** puts back what was there before it. Leave the folder in place; it is the only copy.
+change stopped half way, and the way back puts back what was there before it. Leave the folder in place; it is the only copy.
 
 ### Its state
 
 | State | When it says so |
 |---|---|
-| Differs on build3 | build3's doctor read other files in its copy of the folder ([each machine's copy](#each-machines-copy)) |
-| A newer copy | this release's copy differs from the one applied |
-| Edited here | a file or an entry is not what was written; an upgrade keeps it and names it |
-| Up to date | its files and entries are this release's, or its commit's |
-| Not known | from a folder or a repository, with a ledger from before version 2: its upgrade records it first |
+| build3 has another copy of its folder | build3's doctor read other files in its copy of the folder ([each machine's copy](#each-machines-copy)) |
+| 5.8.0 is out | this release's copy differs from the one applied |
+| what it wrote was not kept | from a folder or a repository, with a ledger from before version 2: its upgrade writes that down first |
+| Up to date | its files and entries are this release's, or its commit's. A file or an entry you changed is named on its page, and an upgrade keeps it |
 
-When several are true, the first stands in the row and the next under it.
+The first that is true stands in its line, and its page says them all.
 
 ## Undoing one
 
-**Undo** on the Starters page removes what the ledger says the starter added and is still as it added it: its triggers,
+**Undo** on the starter's own page removes what the ledger says the starter added and is still as it added it: its triggers,
 its desks, its day cap, its project and its folder. An entry you changed since is kept and named, and so is its folder
 while a kept trigger still names its flows (a worker refuses to start on a missing `skillsDir`). A desk's own folder and
 its pages stay, as a deleted resident's do.

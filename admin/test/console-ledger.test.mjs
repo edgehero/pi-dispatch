@@ -46,10 +46,10 @@ const GOLDEN_DIR = new URL("./fixtures/console/", import.meta.url);
 /** The cards whose ledgers are in, each with the pull request of issue #737 that builds it. Each page's pull request adds its own. */
 const IN_SCOPE_CARDS = Object.freeze({
   // Issue #1362: Settings, its pages and forms, sign-in and the pages around it, which took the cards of the old Configuration, Secrets,
-  // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage; and #1323's one Confirm for an integration.
+  // Connections, Updates, Devices, Audit, SignIn, AccessStates and ErrorPage.
   // Issue #1717: Settings, Connections, what jobs hold and Ask pi, calm, which took the cards of #1362, #1311, #1264, #1605 and #1364.
   WorkSettingsCalm: 1717, WorkConnectionsCalm: 1717, WorkLoginsCalm: 1717, WorkMcpSignInCalm: 1717, WorkCredentialsCalm: 1717, WorkAssistantCalm: 1717,
-  WorkSignIn: 1362, WorkIntegrations: 1362,
+  WorkSignIn: 1362,
   // Issue #1756: signing in to a subscription again, before it ends.
   WorkSignInAgain: 1756,
   // Issue #1714: System and Fleet's pages, calm, which took the cards of #1360, #1361 and #1416.
@@ -130,6 +130,10 @@ const IN_SCOPE_CARDS = Object.freeze({
   WorkTimelineCalm: 1720, WorkListsCalm: 1720, WorkRoadmapItemCalm: 1720, WorkRoadmapRunCalm: 1720, WorkViewsCalm: 1720,
   // Issue #1721: Home > Timeline, drawn calm. Issue #1762: Set up as one question and a talk, which took the cards of #1721.
   WorkRunTimelineCalm: 1721, WorkSetupCalm: 1762, WorkFirstRunCalm: 1762,
+  // Issue #1792: the ten pages nobody had drawn: Starters and one starter, three pages of Settings, the always-on automations and a new one,
+  // the answer rules, and a project's Runs and Timeline.
+  WorkStartersCalm: 1792, WorkStarterCalm: 1792, WorkBackupCalm: 1792, WorkIntegrationsCalm: 1792, WorkNotificationsCalm: 1792,
+  WorkAlwaysOnCalm: 1792, WorkAlwaysOnNewCalm: 1792, WorkAnswerRulesCalm: 1792, WorkProjectRunsCalm: 1792, WorkProjectTimelineCalm: 1792,
   TimelineAndWaitlists: 3,
   DataTable: 4,
 });

@@ -99,6 +99,7 @@ import { WORK_SET_DRAW } from "./work-set-goldens.mjs";
 import { PROJECT_SETTLED, SETTLED, SETTLED_DRAW, SETTLED_ITEM } from "./settled-goldens.mjs";
 import { PROJECT_SETTINGS_CONFIRM } from "./project-settings-previews.mjs";
 import { PROJECT_SETTINGS_DRAW } from "./project-settings-goldens.mjs";
+import { PROJECT_RUNS_DRAW } from "./project-runs-goldens.mjs";
 import { ORDERED as TODO_ORDERED, REPORT_PLAN, TICKED as TODO_TICKED, TODO_ACTS_DRAW, TODO_ID, todoRecord, todoRow, todoTexts } from "./todo-acts-goldens.mjs";
 import * as nodeFs from "node:fs";
 import { dirname, join } from "node:path";
@@ -1379,19 +1380,19 @@ async function starterAnswer(op, body, { kind = "start", status = 200 } = {}) {
 }
 const STARTERS_CONFIRM = Object.freeze({
   // Upgrade's preview, under the card that asked: what it replaces, adds, removes and keeps, and what it may do more of.
-  "starter-upgrade-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-upgrade.operator"](), "p-wau-upgrade", { inner: await starterAnswer("starter-upgrade", { name: "dev-light" }), here: ["form", "Preview the upgrade</button>"] }),
+  "starter-upgrade-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-upgrade.operator"](), "p-wsrc-up", { inner: await starterAnswer("starter-upgrade", { name: "dev-light" }), here: ["form", "Upgrade</button>"] }),
   // Roll back's, after the upgrade.
-  "starter-back-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-back.operator"](), "p-wau-back", { inner: await starterAnswer("starter-rollback", { name: "dev-light" }, { kind: "upgraded" }), here: ["form", "Roll back Light dev help</button>"] }),
+  "starter-back-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-back.operator"](), "p-wsrc-back", { inner: await starterAnswer("starter-rollback", { name: "dev-light" }, { kind: "upgraded" }), here: ["form", "Back to 5.7.9</button>"] }),
   // Apply's: every write, each file in full (p-wau-apply-preview).
-  "starter-apply-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
+  "starter-apply-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wsrc-where", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
   // Two starters in one Confirm: every write of both in one bar.
-  "starter-apply-two-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }, { name: "research" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
+  "starter-apply-two-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wsrc-where", { inner: await starterAnswer("starter-apply", { starters: [{ name: "marketing" }, { name: "research" }], folder: `${STARTERS_ROOT}/site` }), lift: true }),
   // A clash is refused before anything is written: dev-team's label is dev-light's already.
-  "starter-apply-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wau-apply", { inner: await starterAnswer("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/api" }, { status: 409 }), lift: true }),
+  "starter-apply-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starter-apply.operator"](), "p-wsrc-where", { inner: await starterAnswer("starter-apply", { starters: [{ name: "dev-team" }], forge: "github", repo: "acme/api" }, { status: 409 }), lift: true }),
   // From a folder: the digest of what was read, and every file in full.
-  "starters-outside-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny`, folder: `${STARTERS_ROOT}/site` }), here: ["form", "Read it</button>"] }),
+  "starters-outside-preview.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-place.operator"](), "p-wstc-place", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny`, folder: `${STARTERS_ROOT}/site` }), here: ["form", "Read it</button>"] }),
   // A source that pins another digest: refused, and nothing is written.
-  "starters-outside-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-states.operator"](), "p-wau-outside", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny#sha256:${"9c41e07b".repeat(8)}`, folder: `${STARTERS_ROOT}/site` }, { status: 409 }), here: ["form", "Read it</button>"] }),
+  "starters-outside-refused.operator": async () => openSlotAfter(await STARTERS_DRAW["starters-place.operator"](), "p-wstc-place", { inner: await starterAnswer("starter-apply", { starters: [{ name: "tiny" }], source: `folder:${STARTERS_ROOT}/incoming/tiny#sha256:${"9c41e07b".repeat(8)}`, folder: `${STARTERS_ROOT}/site` }, { status: 409 }), here: ["form", "Read it</button>"] }),
 });
 
 const FOLLOW_CONFIRM = Object.freeze({
@@ -1550,7 +1551,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "answer-rule-preview.operator": async () => {
     const answer = await fileFormWorld().preview("answer-rule-set", { id: FF_ANSWER.id, expectedDigest: fileFormValueDigest(FF_ANSWER), rule: { ...FF_ANSWER, maxCostUsd: "0.10" } });
-    return openSlotAfter(await renderAnswererState("rules", "operator", { now: NOW }), "p-wt-rule", { inner: answerHtml(answer, 200, "an answer rule's cap raised"), here: ["div", "Preview the change"], fold: "Change the rule" });
+    return openSlotAfter(await renderAnswererState("rules", "operator", { now: NOW }), "p-warc-set", { inner: answerHtml(answer, 200, "an answer rule's cap raised") });
   },
   // Issue #1359, the WorkResidentEditCalm card: its Edit tab's change beside the form, a day at most and a host it may reach, the host
   // a widening on its own line; a value the loader refuses, in the planner's words; a model its sign-in does not offer, said and
@@ -1569,7 +1570,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "resident-add-preview.operator": async () => {
     const answer = await fileFormWorld().preview("resident-add", { name: "release-notes", purpose: "Keep the release notes up to date", models: ["openrouter/deepseek/deepseek-v3.2"], command: "/release-notes", dayHoldUsd: "2.00", pages: { questions: true }, folder: "/srv/pi/residents/release-notes" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wrec-add", { inner: answerHtml(answer, 200, "adding one from nothing") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-waon-own", { inner: answerHtml(answer, 200, "adding one from nothing") });
   },
   // Resume from the list's Needs a look, and Restart at its page's head: what each preview says before its Confirm.
   // Resume from Needs a look: triage, which the list draws stopped by a crash loop its worker on build3 stored two minutes ago,
@@ -1582,7 +1583,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
       read: async () => ({ residents: [{ name: "triage", spend: { day: new Date(NOW).toISOString().slice(0, 10), settledMicros: 2_040_000, heldMicros: 0, spent: false } }] }),
     };
     const answer = await actionWorld({ residents, fleet: { snapshot: async () => ({ ...SNAPSHOT, queue: { ...SNAPSHOT.queue, paused: false, queues: [] } }) } }).preview("resident-resume", { name: "triage" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["residents-needs.operator"]()), "p-wrec-look", { inner: answerHtml(answer, 200, "Resume from Needs a look") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["residents-needs.operator"]()), "p-waoc-look", { inner: answerHtml(answer, 200, "Resume from Needs a look") });
   },
   "resident-restart-preview.operator": async () => {
     const residents = {
@@ -1596,7 +1597,7 @@ const FILE_FORM_CONFIRM = Object.freeze({
   },
   "resident-add-new-refused.operator": async () => {
     const answer = await fileFormWorld().preview("resident-add", { name: "new", purpose: "Keep the release notes up to date", models: ["openrouter/deepseek/deepseek-v3.2"], command: "/release-notes", dayHoldUsd: "2.00" });
-    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-wrec-add", { inner: answerHtml(answer, 400, "the name new") });
+    return openSlotAfter(String(await RESIDENTS_DRAW["resident-new.operator"]()), "p-waon-own", { inner: answerHtml(answer, 400, "the name new") });
   },
   // Issue #1359: Delete of a pair, one preview and one Confirm that also takes it out of each entry that names it, with an Undo
   // that puts every entry back; one that stands alone; and a plain delete of a pair's, refused in the planner's words.
@@ -2181,6 +2182,7 @@ const DRAW = {
   },
   // Issue #1363: a project's Settings, and what its new forms preview.
   ...PROJECT_SETTINGS_DRAW,
+  ...PROJECT_RUNS_DRAW,
   ...PROJECT_SETTINGS_CONFIRM({ actionWorld, followUpWorld, entry: FOLLOW_ENTRY, answerHtml, openSlotAfter }),
   // Issue #1359: a paused dispatcher's Resume is a paid preview of what it may spend; a workflow's Cancel is red and says Keep it; a
   // stopped workflow's Resume is paid too, and one whose dispatcher's step changed since it started is refused, nothing changed.

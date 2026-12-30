@@ -140,7 +140,7 @@ function checkField(name, id, label, control, { hidden = false } = {}) {
 }
 
 /** The repositories the projects here have, each by its forge, in the file's order. */
-function knownRepositories(v) {
+export function knownRepositories(v) {
   const members = (v?.data?.snapshot?.projects?.projects ?? []).flatMap((p) => (Array.isArray(p?.members) ? p.members : []));
   const seen = new Set();
   return members.flatMap((m) => {

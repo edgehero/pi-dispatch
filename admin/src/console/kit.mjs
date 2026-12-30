@@ -443,6 +443,8 @@ export function slots({ run = 0, hold = 0, free = 0, label = null } = {}) {
 export const REST_TITLE = "The rest of it";
 /** What a line or a way starts with: a mark a page drew itself, or a sprite icon's name, drawn small. */
 const lead = (glyph) => (glyph === null ? null : isSafeHtml(glyph) ? glyph : icon(glyph, { size: "sm" }));
+/** The mark of something that goes well, for a line of a list: a tick on green. `word` is what it says to who does not see it. */
+export const wellMark = (word = "Works") => html`<i class="gl-m gl-m--reached tone-ok" role="img" aria-label="${word}" title="${word}">${icon("done", { size: "sm" })}</i>`;
 /** A line without `href` is an anchor without one: it opens nothing, and the stylesheet draws no arrow on it. */
 const lineHref = (href, helper) => (href === null ? null : html` href="${hrefOf(href, helper)}"`);
 
@@ -887,13 +889,15 @@ export function field({ label, id, control, hint = null, error = null }) {
 
 /**
  * A text input (`type` text, password, number, search, url, email, date); `code` sets it in the code face. `min` and `max` are a date
- * field's days, `YYYY-MM-DD`, and `maxlength` the most characters a text one takes.
+ * field's days, `YYYY-MM-DD`, `maxlength` the most characters a text one takes, `list` the id of a `<datalist>` it offers, and
+ * `sends: "list"` sends what is typed, one a comma or a line, as a list.
  */
-export function input({ id, label = null, name = null, value = null, type = "text", code = false, placeholder = null, autocomplete = null, spellcheck = null, min = null, max = null, maxlength = null, ...rest }) {
+export function input({ id, label = null, name = null, value = null, type = "text", code = false, placeholder = null, autocomplete = null, spellcheck = null, min = null, max = null, maxlength = null, list = null, sends = null, ...rest }) {
   if (!INPUT_TYPES.has(type)) throw new RangeError(`kit.input: unknown type ${JSON.stringify(type)}`);
   if ([min, max].some((day) => day !== null && (type !== "date" || !DAY_RE.test(day)))) throw new RangeError("kit.input: min and max are a date field's days, written YYYY-MM-DD");
   if (maxlength !== null && (!Number.isSafeInteger(maxlength) || maxlength < 1)) throw new RangeError(`kit.input: maxlength is a whole number of 1 or more, not ${JSON.stringify(maxlength)}`);
-  return html`<input id="${idOf(id, "input")}" class="${classes("input", code && "input--code")}"${type === "text" ? null : html` type="${type}"`}${label === null ? null : html` aria-label="${label}"`}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${min === null ? null : html` min="${min}"`}${max === null ? null : html` max="${max}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${autocomplete === null ? null : html` autocomplete="${autocomplete}"`}${spellcheck === null ? null : html` spellcheck="${spellcheck ? "true" : "false"}"`}${controlAttrs(rest, "input")}>`;
+  if (sends !== null && sends !== "list") throw new RangeError(`kit.input: sends is "list" or nothing, not ${JSON.stringify(sends)}`);
+  return html`<input id="${idOf(id, "input")}" class="${classes("input", code && "input--code")}"${type === "text" ? null : html` type="${type}"`}${label === null ? null : html` aria-label="${label}"`}${name === null ? null : html` name="${name}"`}${sends === null ? null : html` data-type="${sends}"`}${value === null ? null : html` value="${value}"`}${min === null ? null : html` min="${min}"`}${max === null ? null : html` max="${max}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${autocomplete === null ? null : html` autocomplete="${autocomplete}"`}${spellcheck === null ? null : html` spellcheck="${spellcheck ? "true" : "false"}"`}${list === null ? null : html` list="${refOf(list, "input")}"`}${controlAttrs(rest, "input")}>`;
 }
 
 /** A closed list as a select: `options` are strings, or `{ value, label }`; the one equal to `value` is selected. */
@@ -952,6 +956,9 @@ export function cmd(argv, { host = null } = {}) {
   const box = html`<div class="cmd"><code>${line}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>`;
   return given(host) ? html`${box}<p class="card__sub">${host}</p>` : box;
 }
+
+/** A line to paste into a file, as it is: no shell reads it, so nothing of it is quoted. */
+export const fileLine = (line) => html`<div class="cmd"><code>${line}</code><button class="btn btn--sm" type="button" data-copy hidden>Copy</button></div>`;
 
 /** The one summary of `fallback`'s fold, which `console-host-pointers.test.mjs` reads a fold by. */
 export const FALLBACK_SUMMARY = "Or on the host";

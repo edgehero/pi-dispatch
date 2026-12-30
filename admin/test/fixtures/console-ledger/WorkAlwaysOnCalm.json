@@ -1,0 +1,23 @@
+{
+  "card": "WorkAlwaysOnCalm",
+  "pr": 1792,
+  "words": "91d12645d8492e99cbef0122a8d33555b8aa3691c286009c54b733313425aa06",
+  "elements": [
+    {"el":"p-waoc-look","kind":"panel","status":"new","source":"admin/src/console/panels/always-on.mjs#residentsLook","golden":["panels/residents-seven.operator","panels/residents-seven.viewer"],"shows":"Needs a look"},
+    {"el":"p-waoc-all","kind":"panel","status":"new","source":"admin/src/console/panels/always-on.mjs#residentsTable","golden":["panels/residents-seven.operator","panels/residents-seven.viewer"],"shows":"All of them"},
+    {"el":"p-waoc-room","kind":"panel","status":"new","source":"admin/src/console/panels/always-on.mjs#residentsRoom","golden":["panels/residents-seven.operator","panels/residents-seven.viewer"],"shows":"What they hold"},
+    {"el":"p-waoc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/always-on.mjs#residentsRest","golden":["panels/residents-seven.operator","panels/residents-seven.viewer"],"shows":"The rest of it"},
+    {"el":"p-waoc-resume","kind":"panel","status":"illustrative","reason":"The preview of Resume, in the slot beside its row (WorkConfirmCalm)."},
+    {"el":"p-waoc-pair","kind":"panel","status":"new","source":"admin/src/console/panels/always-on.mjs#residentsPair","golden":["panels/residents-seven.operator","panels/residents-seven.viewer"],"shows":"Which work together"},
+    {"el":"p-waoc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"None yet","kind":"state","status":"new","panel":"p-waoc-all","source":"admin/src/console/panels/always-on.mjs#residentsTable","golden":["panels/residents-none.operator"],"shows":"None yet"},
+    {"el":"One that stopped by itself, and one that asks","kind":"state","status":"new","panel":"p-waoc-look","source":"admin/src/console/panels/always-on.mjs#residentsLook","golden":["panels/residents-seven.operator"],"shows":"It starts again when you resume it"},
+    {"el":"Two machines with one name","kind":"state","status":"new","panel":"p-waoc-look","source":"admin/src/console/panels/always-on.mjs#residentsLook","golden":["panels/residents-lease-elsewhere.operator"],"shows":"only one runs"},
+    {"el":"One that spent its day","kind":"state","status":"new","panel":"p-waoc-look","source":"admin/src/console/panels/always-on.mjs#residentsLook","golden":["panels/residents-fleet-chat.operator"],"shows":"it runs on without a model until"},
+    {"el":"Its own list of sites is not in force","kind":"state","status":"new","panel":"p-waoc-look","source":"admin/src/console/panels/always-on.mjs#residentsLook","golden":["panels/residents-egress-lost.operator"],"shows":"its own list is not in force until the next check. It keeps running"},
+    {"el":"What one does is not known, and no zero stands for it","kind":"state","status":"new","panel":"p-waoc-all","source":"admin/src/console/panels/always-on.mjs#residentsTable","golden":["panels/residents-unknown.operator"],"shows":"Some of these could not be read, so they say Not known."},
+    {"el":"Valkey could not be read","kind":"state","status":"new","panel":"p-waoc-all","source":"admin/src/console/panels/always-on.mjs#residentsTable","golden":["panels/residents-no-snapshot.viewer"],"shows":"The next refresh tries again."},
+    {"el":"The Assistant is one of them","kind":"state","status":"new","panel":"p-waoc-all","source":"admin/src/console/panels/always-on.mjs#residentsTable","golden":["panels/residents-only-chat.operator"],"shows":"The Assistant"},
+    {"el":"What they hold on a machine, beside its jobs","kind":"state","status":"new","panel":"p-waoc-room","source":"admin/src/console/panels/always-on.mjs#residentsRoom","golden":["panels/residents-needs.operator"],"shows":"2 of them"}
+  ]
+}

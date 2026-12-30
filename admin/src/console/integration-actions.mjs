@@ -29,6 +29,7 @@ const bad = (refusal) => ({ refusal: `${refusal} ${NOTHING}`, status: 400 });
 const byOf = (ctx) => (/^[a-z0-9][a-z0-9._-]{0,31}$/.test(ctx.session?.name ?? "") ? ctx.session.name : "console");
 const nowOf = (ctx) => Number(typeof ctx.now === "function" ? ctx.now() : Date.now());
 const typed = (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : undefined);
+const ticked = (v) => v === true || v === "1" || v === "on";
 const toolsOf = (v) => (typeof v === "string" ? [...new Set(v.split(/[\s,]+/).filter(Boolean))] : []);
 
 /** The catalogue, read once per process: it is part of the release. */
@@ -48,7 +49,8 @@ function askOf(name, body) {
   if (name === "integration-add") {
     const doc = integrationCatalogue().find((d) => d.name === body.name);
     if (!doc) return bad("name must be one of this release's integrations.");
-    const got = integrationEntries(doc, { url: doc.server.url === undefined ? typed(body.url) : undefined });
+    // Issue #1792: it reads, and writes only where a person says so. Asked again without that, a name that writes is taken out.
+    const got = integrationEntries(doc, { url: doc.server.url === undefined ? typed(body.url) : undefined, write: ticked(body.write) });
     return got.problem ? bad(`${doc.label} was not added: ${got.problem}.`) : { kind: "add", host, name: doc.name, doc, set: got.entries, hosts: got.hosts, refs: got.refs };
   }
   const server = typed(body.server) ?? "";
@@ -152,29 +154,37 @@ async function previewOf(name, body, ctx, snapshotOf) {
   const staying = [...new Set(asks.flatMap(({ plan }) => plan?.stays ?? []))].filter((h) => ask.close?.includes(h));
   // One step back is offered where it puts every machine back as it was: nothing replaced, and the same hosts opened on each.
   const alike = !changed && asks.length === answers.length && asks.every((a) => a.servers !== null && JSON.stringify(a.net?.state === "planned" ? a.net.plan?.names : []) === JSON.stringify(asks[0].net?.state === "planned" ? asks[0].net.plan?.names : []));
+  const opens = openedNames.length > 0;
   const body2 = { ...(ask.host === null ? {} : { host: ask.host }) };
   let undo = null;
-  if (adds && alike) undo = { action: "integration-remove", body: { name: ask.name, ...body2, ...(openedNames.length > 0 ? { close: openedNames.join(" ") } : {}) } };
+  // Issue #1792: a tool that was there and may write from now on, or no longer: one step back is the same Add with the other answer.
+  const twin = writeNameOf(ask.name), only = (names) => names.length === 1 && names[0] === twin;
+  const turned = !adds || !ask.doc || asks.length !== answers.length || asks.some(({ servers }) => servers === null) ? null
+    : asks.every(({ plan }) => only(plan?.added ?? []) && (plan?.changed ?? []).length === 0 && (plan?.removed ?? []).length === 0) ? "on"
+      : asks.every(({ plan }) => only(plan?.removed ?? []) && (plan?.added ?? []).length === 0 && (plan?.changed ?? []).length === 0) ? "off" : null;
+  const address = ask.doc?.server.url === undefined && ask.doc ? { url: Object.values(ask.set)[0].url } : {};
+  if (turned !== null && !opens) undo = { action: "integration-add", body: { name: ask.name, ...body2, ...(turned === "off" ? { write: "1" } : {}), ...address } };
+  else if (adds && alike && turned === null) undo = { action: "integration-remove", body: { name: ask.name, ...body2, ...(openedNames.length > 0 ? { close: openedNames.join(" ") } : {}) } };
   if (!adds && alike) {
     const doc = integrationCatalogue().find((d) => d.name === ask.name);
     const was = asks[0].plan?.before ?? {};
-    const again = doc ? integrationEntries(doc, { url: was[ask.name]?.url }) : null;
+    const wrote = Object.hasOwn(was, writeNameOf(ask.name)), again = doc ? integrationEntries(doc, { url: was[ask.name]?.url, write: wrote }) : null;
     // What was taken out is this release's own entry on every machine: the same Add makes it again.
-    if (again?.entries && asks.every(({ plan }) => sameEntries(plan?.before, again.entries))) undo = { action: "integration-add", body: { name: ask.name, ...body2, ...(doc.server.url === undefined ? { url: was[ask.name].url } : {}) } };
+    if (again?.entries && asks.every(({ plan }) => sameEntries(plan?.before, again.entries))) undo = { action: "integration-add", body: { name: ask.name, ...body2, ...(wrote ? { write: "1" } : {}), ...(doc.server.url === undefined ? { url: was[ask.name].url } : {}) } };
   }
   return {
     target: on.join(", "),
-    payload: { kind: ask.kind, label, name: ask.name, input, named: Array.isArray(users) && users.length > 0, asks: asks.map(({ host, servers, egress: net, asked }) => ({ host, servers, egress: net, asked })), undo },
+    payload: { kind: ask.kind, label, name: ask.name, ...(turned === null ? {} : { turned }), input, named: Array.isArray(users) && users.length > 0, asks: asks.map(({ host, servers, egress: net, asked }) => ({ host, servers, egress: net, asked })), undo },
     plan: { kind: ask.kind, name: ask.name, label },
     beforeDigest: sha(asks.map(({ host, servers, egress: net }) => [host, servers, net])),
     afterDigest: sha({ input, egress }),
     danger: adds && openedNames.length > 0,
     summary: [
-      `${adds ? (changed ? "Change" : "Add") : "Remove"} ${label} on ${listed(on)}`,
+      `${turned === "on" ? `Let pi write in ${label}` : turned === "off" ? `Keep ${label} to reading` : `${adds ? (changed ? "Change" : "Add") : "Remove"} ${label}`} on ${listed(on)}`,
       ...(adds ? entryLines(ask) : [`${listed([...new Set(asks.flatMap(({ plan }) => plan?.removed ?? []))]) || ask.name}: no job gets it from its next start`]),
-      ...(adds && ask.doc ? [`Make for reading: ${ask.doc.read.token.make} Scopes: ${ask.doc.read.token.scopes}`, ...(ask.doc.write ? [`Make for writing: ${ask.doc.write.token.make} Scopes: ${ask.doc.write.token.scopes}. The token's scopes are the boundary: hiding a tool only keeps pi from reaching for it`] : [])] : []),
+      ...(adds && ask.doc ? [`Make for reading: ${ask.doc.read.token.make} Scopes: ${ask.doc.read.token.scopes}`, ...(Object.hasOwn(ask.set, writeNameOf(ask.name)) ? [`Make for writing: ${ask.doc.write.token.make} Scopes: ${ask.doc.write.token.scopes}. The token's scopes are the boundary: hiding a tool only keeps pi from reaching for it`] : [])] : []),
       ...(ask.oneAccount ? [`Both names are the same account at the server: only the list of tools keeps ${ask.name} from writing`] : []),
-      ...(twinGone ? [`${writeNameOf(ask.name)} goes: this names no tool that writes. A job that uses that name is refused before it starts`] : []),
+      ...(twinGone ? [`${writeNameOf(ask.name)} goes: ${ask.doc ? "it only reads from then on" : "this names no tool that writes"}. A job that uses that name is refused before it starts`] : []),
       ...(staying.length > 0 ? [`${listed(staying)} stays on the allow list: another server there still uses it`] : []),
       ...(adds ? [users === null ? "Which automations name it could not be read" : users.length === 0 ? "No automation uses it yet. Turn it on for one on its page, and give it the token there under Secrets" : `Already named by ${listed(users)}, whose next job gets it`]
         : [users === null ? "Which automations name it could not be read: one that does is refused before it starts" : users.length === 0 ? "No automation of this console's file names it" : `Named by ${listed(users)}: their jobs are refused before they start, until it is taken off there`]),
@@ -222,12 +232,12 @@ const inverse = (out) => out.payload?.undo ?? null;
 const label = (out) => out.payload?.label ?? out.plan?.label ?? "it";
 const add = (fields) => ({
   fields: Object.freeze(fields), danger: false, inverse,
-  undo: (out) => (inverse(out) ? `Remove ${label(out)} again${out.payload.undo.body.close ? `, and take ${out.payload.undo.body.close.split(" ").join(" and ")} off the allow list` : ""}` : "No single step back: some machines had part of it already. Remove it machine by machine."),
-  confirmLabel: (out) => `Add ${label(out)}`,
-  done: (out) => `Added ${label(out)} on ${out.target}${out.payload?.named ? "" : ". No automation uses it until you turn it on there"}`,
+  undo: (out) => (out.payload?.turned && !inverse(out) ? "No single step back: it opens an address too. Press the other way here, and close that address under Network." : out.payload?.turned ? (out.payload.turned === "on" ? `Keep ${label(out)} to reading again` : `Let pi write in ${label(out)} again`) : inverse(out) ? `Remove ${label(out)} again${out.payload.undo.body.close ? `, and take ${out.payload.undo.body.close.split(" ").join(" and ")} off the allow list` : ""}` : "No single step back: some machines had part of it already. Remove it machine by machine."),
+  confirmLabel: (out) => (out.payload?.turned === "on" ? "Let it write" : out.payload?.turned === "off" ? "Only let it read" : `Add ${label(out)}`),
+  done: (out) => out.payload?.turned ? `pi ${out.payload.turned === "on" ? "may write in" : "only reads"} ${label(out)} on ${out.target}` : `Added ${label(out)} on ${out.target}${out.payload?.named ? "" : ". No automation uses it until you turn it on there"}`,
 });
 export const INTEGRATION_WRITE_RULES = Object.freeze({
-  "integration-add": add(["name", "url", "host"]),
+  "integration-add": add(["name", "url", "host", "write"]),
   "mcp-server-add": add(["name", "server", "description", "header", "readValue", "writeValue", "signInHost", "readTools", "writeTools", "allTools", "host"]),
   "integration-remove": {
     fields: Object.freeze(["name", "host", "close"]), danger: false, inverse,

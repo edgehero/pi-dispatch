@@ -8,7 +8,7 @@ Cards:
 - WorkAutomationEdit moved to gen_work12.py on 15 Dec, with an automation's other pages.
 - WorkSignIn: signing in, access and error pages (replaces SignIn, AccessStates, ErrorPage, DevicesScreen).
 - WorkSecurity: Settings > Secrets, Access, Updates, Audit log (replaces SecretsScreen, UpdatesScreen, AuditScreen).
-- WorkZeroTouch (#1314), WorkKnowledge (#1317), WorkViews (#1328), WorkIntegrations (#1323), WorkCredentials (#1311),
+- WorkZeroTouch (#1314), WorkKnowledge (#1317), WorkViews (#1328), WorkCredentials (#1311),
   WorkGoal (#1310): the open epics, each on its own page."""
 from gen_work2 import *
 import datetime as _dt
@@ -710,37 +710,6 @@ def views_page():
     return wshell("Projects", ["Projects", "api", "Exports migration"], inner)
 
 
-# ---------------------------------------------------------------- WorkIntegrations (#1323)
-def integrations_page():
-    diff = """mcp.integrations.json
-<span class="ae-add">+ linear        mcp.linear.app, ${LINEAR_READ_TOKEN}, read tools only
-+ linear-write  mcp.linear.app, ${LINEAR_WRITE_TOKEN}, read and write tools</span>
-egress-allowlist.conf, every host
-<span class="ae-add">+ mcp.linear.app</span>"""
-    dialog = f"""<div class="wf-dlg" role="dialog" aria-modal="true" aria-labelledby="wi-t" id="p-wi2-dialog" data-panel>
-  <div class="wf-dlg__h"><h2 id="wi-t">Add Linear</h2><button class="roundbtn wf-x" type="button" aria-label="Close">{ic("failed", "ic ic--sm")}</button></div>
-  <div class="wf-dlg__cols">
-    <section class="wf-dlg__in" aria-label="What it adds">
-      {props([("Reads", "issues, projects, cycles"), ("Writes", "comments, issue state; never merge, approve, deploy or delete"),
-              ("Its server", "Linear&#39;s, over HTTPS. Nothing is installed."), ("Two names", code("linear") + " reads; " + code("linear-write") + " also writes")])}
-      <h4 class="wf-h4">Tokens to make at Linear</h4>
-      {props([(code("LINEAR_READ_TOKEN"), "read scope"), (code("LINEAR_WRITE_TOKEN"), "write scope. Leave it out and linear-write stays refused.")])}
-      <p class="wf-hint">Bind each in an automation&#39;s secrets (an op:// reference) or in PI_FORWARD_ENV. Values never pass through this page. <a class="link" href="#">How Linear makes a token</a></p>
-    </section>
-    <section class="wf-dlg__draft" aria-label="The change">
-      <h3 class="wf-h3">The change</h3>
-      {yaml_block(diff, "Lines added to the deployment files")}
-      {nexts([("plug", "2 server names", "linear and linear-write"), ("globe", "A widening: jobs on every host may reach mcp.linear.app", "egress is per host, not per automation"),
-              ("info", "No automation uses it yet", "turn it on from an automation&#39;s page"), ("audit", "Saved with your name", "with Undo; Remove later on Integrations")])}
-    </section>
-  </div>
-  <div class="wf-dlg__f">{btn("Cancel", "ghost")}{btn("Add Linear", "primary", "done", sm=False)}</div>
-</div>"""
-    under = head("Settings", "Known outside tools, added in one Confirm.")
-    inner = f'<div class="wf-under" aria-hidden="true">{under}</div><div class="wf-scrim">{dialog}</div>'
-    return wshell("Settings", ["System", "Settings", "Integrations", "Add Linear"], inner)
-
-
 # ---------------------------------------------------------------- WorkCredentials (#1311)
 def credentials_page():
     host = lambda name: f'<a class="link" href="#">{name}</a>'
@@ -1053,11 +1022,6 @@ README3 = {
                     ["p-wv-view", "p-wv-custom", "p-wv-adopt", "p-wv-matrix", "p-wv-timeline", "p-wv-board", "p-wv-counts", "p-wv-shape", "p-wv-form", "p-wv-proposed", "p-wv-resident", "p-wv-all", "p-wv-repository", "p-wv-states"],
                     "The lanes and work records, runs, the roadmap, spend and always-on automations' pages, each through its own page's reader; view specs and their closed fields, proposals, the repository's files (#1328).",
                     "A project shapes its own view from data pi-dispatch already holds, without an outside query.", "**Built by #1328**, part of #1363: the page at `/projects/<id>/views`, a tab for each adopted view. A page an agent drew, shown as a view with live numbers, came with **#1329**."),
-    "WorkIntegrations": rd("Settings > Integrations > Add Linear: a known outside tool in one Confirm: what it reads and writes, its two server names, the egress it widens, the tokens to make and where to bind them.",
-                           "- **What it adds**: what it reads and writes; `linear` reads, `linear-write` also writes; no package is installed.\n- **Tokens**: a read token and a write token, and where to bind each. Values never pass through the page.\n- **The change**: two entries in mcp.integrations.json and the egress line, a widening for every host; no automation uses it until turned on on its page; Undo.",
-                           ["p-wi2-dialog"],
-                           "The catalogue of known tools, the console's own overlay file, the egress allowlist, secret names (#1323).",
-                           "One Confirm with the whole change visible is safer than a page per file.", "**Built by #1323**, with #1362: `/settings/integrations`. As built, Sentry and Jira have a writing server of their own; Linear, Grafana and SonarQube are added for reading alone, Linear because its vendor publishes no list of the tools that write."),
     "WorkGoal": rd("New task, as a goal: the goal in a person's words for one project, its tasks in order with each text to read, where each goes on the roadmap, the preview, what became of each, and the plan's record.",
                    "- **Where**: `/tasks/new?goal=1`, the second tab of New task (WorkNewTaskCalm). `?project=` opens it on a project, and after Confirm the address keeps the plan, so a reload and a link show what became of it.\n"
                    "- **The goal**: the person's words, up to 600 characters, and one project with a roadmap. **By** is a date, if it has one: Home's Coming up names the open plan with the nearest. The form says \"goal\" because that is what a person writes; what comes of it is a plan, on every card, since a project has goals of its own (a setting of its roadmap: here the billing launch, with its path and its slack). The preview says that those stay as they are. **Draft its tasks with the Assistant** opens the chat with these words; it answers with a card of its own, the same plan with each task's text, which a person confirms in their own session. There is no paid draft button, and writing the tasks by hand is free.\n"
@@ -1091,7 +1055,6 @@ CARDS3 = [
     ("WorkZeroTouch", 1100, 1440, "Zero touch: how often an attempt needed a person, and the fix", "Zero touch", zerotouch_page),
     ("WorkKnowledge", 1500, 1440, "Project knowledge: standing answers, their files, notes pi proposes", "Project api, Knowledge", knowledge_page),
     ("WorkViews", 2900, 1440, "A project's own views: five drawings, their shape and its form, the proposed ones", "Exports migration", views_page),
-    ("WorkIntegrations", 900, 1440, "Add a known outside tool in one Confirm", "Add Linear", integrations_page),
     ("WorkCredentials", 1100, 1440, "What jobs hold: relay, forge tokens, revocations", "What jobs hold", credentials_page),
     ("WorkGoal", 1000, 1440, "A goal as several tasks of one project: the form, its preview, what became of each, the plan", "New task, a goal", goal_page),
 ]

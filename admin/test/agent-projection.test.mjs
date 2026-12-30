@@ -6,7 +6,6 @@ import { loadPageData, pagePanels, parsePageQuery, renderPage } from "../src/con
 import { outcomeParts } from "../src/console/panels/common.mjs";
 import { fileTrouble } from "../src/console/panels/config.mjs";
 import { failedWhy } from "../src/console/panels/jobs.mjs";
-import { worstRunOf } from "../src/console/panels/project.mjs";
 import { NO_REASON_FAILED, REASON_HELD_SHORT, REASON_HELD_TEXT, shortSentence } from "../src/words.mjs";
 import { createFleetReader, readProjects, readTriggers, readTriggersWithStalls } from "../src/read-model.mjs";
 import { answeredWith, discoveryRedis, quietQueue } from "./helpers/fleet-reader-fakes.mjs";
@@ -40,7 +39,6 @@ test("an agent whose copy holds a run's reason back reads that there is one, and
     assert.ok(!page.includes(reason), "and never the reason itself");
     assert.equal(outcomeParts(copy).why, REASON_HELD_SHORT);
     assert.equal(String(failedWhy(copy)), `<span class="muted">${plain(REASON_HELD_TEXT)}</span>`);
-    assert.equal(worstRunOf({ worst: { ...copy, outcome: "failed" } }).short, REASON_HELD_SHORT);
   }
   // A record that names none says so still, to an agent as to anyone.
   const none = agentReadProjection({ jobId: "gh-1", outcome: "failed", reason: null, hasRecord: true });
@@ -355,10 +353,10 @@ test("dispatch_automation's starters section is counts for an agent token, and t
 test("the starters pages, loaded for an agent token, say how many are applied and in which state, and name none (#1324)", async () => {
   const { startersPage } = await import("./helpers/starters-goldens.mjs");
   const page = await startersPage("starters", { role: "agent" });
-  assert.ok(page.includes("An agent token reads counts only: 5 starters applied here of 9 built in; 1 differs on a machine, 3 up to date and 1 not known."));
-  const shown = page.slice(page.indexOf('id="p-wau-applied"'));
+  const shown = page.slice(page.indexOf('id="p-wstc-yours"')), words = (html) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+  assert.match(words(shown), /Yours 5 of 9 older on a machine 1 up to date 3 not known 1 An agent reads how many, and not which\./);
   assert.doesNotMatch(shown, /Light dev help|dev-light|oncall|nightly|founder-weekly|build3|sha256:/);
   const one = await startersPage("starter", { role: "agent", query: "name=dev-light" });
-  assert.match(one, /An agent token reads counts only/);
-  assert.doesNotMatch(one.slice(one.indexOf('id="p-wau-upgrade"')), /Upgrade Light dev help|skills\/fix|Roll back Light/);
+  assert.match(words(one), /An agent reads how many, and not which/);
+  assert.doesNotMatch(one.slice(one.indexOf('id="p-wsrc-other"')), /Light dev help|skills\/fix|Back to 5|build3/);
 });

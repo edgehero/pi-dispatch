@@ -126,7 +126,7 @@ def settings_calm():
         state_tile(None, "A console that only reads", "Every value, and no switch. It says why.", ""),
         state_tile(None, "As a viewer", "Which connections work and the last backup. No name of a key, no address.", "")), id_="p-wsec-states")
     return calm("Settings", "Settings", "", f'<div class="nt nt--even"><div class="nt-l">{con}{safe}</div><div class="nt-l">{tell}{gen}{tools}</div></div>' + more, search="Search settings", crumbs=("System",),
-                below=find + part(S, "p-wse-general", "p-wsec-g") + part(S, "p-wse-notify", "p-wsec-notify", "Per machine opens this").replace("Finished work never sends.", "Finished work sends only where you asked for it, on its task.") + part(S, "p-wse-integrations", "p-wsec-int") + part(S, "p-wse-connections", "p-wsec-conn", "Every connection") + part(S, "p-wse-backup", "p-wsec-backup") + part("WorkLogins", "p-wlg-logins", "p-wsec-logins", "Subscriptions opens this") + states)
+                below=find + part(S, "p-wse-general", "p-wsec-g") + part(S, "p-wse-connections", "p-wsec-conn", "Every connection") + part("WorkLogins", "p-wlg-logins", "p-wsec-logins", "Subscriptions opens this") + states)
 
 
 # ---------------------------------------------------------------- Fleet

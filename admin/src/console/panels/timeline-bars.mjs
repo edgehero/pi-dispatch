@@ -38,7 +38,7 @@ const pct = (v) => `${ui.svgNum(v, 0, 100, 2)}%`;
 /**
  * The chart of `groups` over the weeks `win` (`{ from, to }`, epoch ms) at `now`. A group is `{ head, rows, goals }`, `head` drawn over its
  * rows; a row `{ title, href, kind, goal, start, end, words, say }`, `say` what a screen reader hears of its bar; a goal
- * `{ title, href, at, words, done }`, `at` its days in epoch ms, `done` one that is completed or proven: a check at the day of it.
+ * `{ title, href, at, words, done }`, `at` its days in epoch ms, `late` one that ends after its day, `done` one that is completed or proven: a check at the day of it.
  *
  * WHOSE GOAL (issue #1723). A row's `says` stands behind its bar in the place of its words while a person points at it, and `point(row)` gives
  * the classes by which the rest steps back (`HOVER_CSS`, goals-css.mjs); a chart without either has neither. What finds no room at either side
@@ -76,7 +76,7 @@ export function barsHtml({ groups, win, now, day, point = null }) {
     const days = g.at.map(x);
     const { drawn, under } = placed(g.words, days[0], days.at(-1), "tl9-t", GOAL_GAP_PX);
     const mark = g.done ? html`<circle class="tl9-ok" cy="13" r="8"/><path class="tl9-okp" d="M-3.6 13.2l2.4 2.5 4.8-5.2"/>` : html`<path d="M0 5l8 8-8 8-8-8z"/>`;
-    return html`<li class="${`tl9-goal${point === null ? "" : ` ${point(g).stays}`}`}"><a${over(g)} href="${g.href}"><span>${g.title}${under}</span><svg height="26" width="100%" role="img" aria-label="${`${g.title}: ${g.words}`}">${days.map((d) => html`<svg x="${pct(d)}" overflow="visible">${mark}</svg>`)}${drawn}</svg></a></li>`;
+    return html`<li class="${`tl9-goal${g.late ? " tl9-goal--late" : ""}${point === null ? "" : ` ${point(g).stays}`}`}"><a${over(g)} href="${g.href}"><span>${g.title}${under}</span><svg height="26" width="100%" role="img" aria-label="${`${g.title}: ${g.words}`}">${days.map((d) => html`<svg x="${pct(d)}" overflow="visible">${mark}</svg>`)}${drawn}</svg></a></li>`;
   };
   const lines = Array.from({ length: weeks }, (_, i) => html`<line x1="${pct(at(i))}" x2="${pct(at(i))}" y1="0" y2="100%"/>`);
   const names = Array.from({ length: Math.ceil(weeks / step) }, (_, i) => html`<text x="${pct(at(i * step))}" y="13">${day(win.from + i * step * 7 * DAY_MS)}</text>`);

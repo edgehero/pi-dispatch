@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderPage } from "../src/console/pages.mjs";
+import { parsePageQuery, renderPage } from "../src/console/pages.mjs";
 import { automationsOf } from "../src/console/panels/automation.mjs";
 import { automationsList, automationsLook } from "../src/console/panels/automations-calm.mjs";
 import { triggerListOf } from "../src/trigger-list.mjs";
@@ -74,7 +74,12 @@ test("Projects says a parked read that failed and a waiting read cut short as su
 test("a project's runs page its runs on its own tab, and a project the file does not hold is the no-project 404", async () => {
   const page = { runs: [{ jobId: "gh-1", endedAt: "2026-10-08T10:00:00Z", outcome: "completed" }], next: 4 };
   const model = runsTableModel({ page: "project-runs", query: { id: "billing", filter: { project: "billing" }, before: 9 }, data: { runsPage: page } });
-  assert.deepEqual(model.pager, { newer: "/projects/billing/runs", older: "/projects/billing/runs?before=4", newerLabel: "Newest" });
+  assert.deepEqual(model.pager, { newer: "/projects/billing/runs#p-runs", older: "/projects/billing/runs?before=4#p-runs", newerLabel: "Newest" });
+  // Issue #1792: narrowed by how they ended, it stays narrowed.
+  const failed = { id: "billing", filter: { project: "billing", outcome: "failed" }, before: 9 };
+  assert.deepEqual(runsTableModel({ page: "project-runs", query: failed, data: { runsPage: page } }).pager, { newer: "/projects/billing/runs?outcome=failed#p-runs", older: "/projects/billing/runs?outcome=failed&before=4#p-runs", newerLabel: "Newest" });
+  assert.deepEqual({ ...parsePageQuery("project-runs", "id=billing&outcome=failed").query.filter }, { project: "billing", outcome: "failed" });
+  assert.ok(parsePageQuery("project-runs", "id=billing&outcome=broken").refusal);
   const runs = runsTableModel({ page: "runs", query: { filter: { project: "billing" }, before: 9 }, data: { runsPage: page } });
   assert.equal(runs.pager.older, "/runs?project=billing&before=4#p-wrsn-all", "the Runs page keeps its own");
   const absent = await renderPage("project-runs", { query: { id: "nope", filter: { project: "nope" }, before: null }, session: { name: "ops", role: "operator" }, data: { now: 0, snapshot: { projects: { projects: [{ id: "billing", members: [] }] } }, runsPage: page } });
@@ -87,4 +92,5 @@ test("Reload on a project's older runs stays on that page", async () => {
   const { pageQueryString } = await import("../src/console/pages.mjs");
   assert.equal(pageQueryString("project-runs", { id: "billing", filter: { project: "billing" }, before: 4 }), "id=billing&before=4");
   assert.equal(pageQueryString("project-runs", { id: "billing", filter: { project: "billing" }, before: null }), "id=billing");
+  assert.equal(pageQueryString("project-runs", { id: "billing", filter: { project: "billing", outcome: "failed" }, before: null }), "id=billing&outcome=failed");
 });

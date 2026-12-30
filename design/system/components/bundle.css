@@ -578,6 +578,8 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .wf-tools__f > .select { width: auto; align-self: center; }
 .wf-tools__f > .input { width: auto; flex: 0 1 220px; align-self: center; }
 .wf-tools__f > .seg { align-self: center; }
+#wptc-repos .seg { flex-wrap: wrap; max-width: 100%; border-radius: 18px; }  /* a project may have more repositories than fit in a row */
+#wptc-repos .seg a, #wptc-repos .seg span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .wf-tools__f > .projseg, .wf-tools__f > .seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }  /* more projects than room: it scrolls inside the row */
 
 /* cards */
@@ -663,7 +665,7 @@ a.tk__ref:hover, .tk__t a:hover, .ny--card a.ny__ref:hover, .ny--card .ny__t a:h
 .wf-fold summary > b > .mk { vertical-align: -4px; }
 .wf-fold summary > b > .badge { vertical-align: middle; }
 .wf-fold__b { padding: 2px 12px 12px; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
-.wf-fold__b > p .code, .wf-say .code, .wf-sys__l .code, .sets-b > p .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command and a file's name in a sentence wrap in their card */
+.wf-fold__b > p .code, .wf-say .code, .wf-sys__l .code, .sets-b > p .code, .cl small .code { white-space: normal; overflow-wrap: anywhere; }  /* a folded command and a file's name in a sentence wrap in their card */
 .wf-fold summary > b, .wf-fold__b > p, .wf-say { min-width: 0; overflow-wrap: anywhere; }  /* a choice of 40 letters and a reason of 600 with nowhere to break wrap in their card */
 .wf-fold summary > span { flex-shrink: 1000; }  /* beside a title what stands there gives way first, so a title keeps its words whole */
 .wf-fold__b .wf-fold, .wf-fold__b .seg, .wf-fold__b .agent-policy { background: var(--surface); }  /* on a fold's own ground a fold, or a choice of one, needs the other to be seen */
@@ -965,29 +967,11 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-sw--on { background: var(--ok); }
 .wf-sw--on::after { left: 19px; }
 
-/* a dialog over the page it was opened from (WorkIntegrations) */
-.wf-under { grid-area: 2 / 1; display: grid; gap: 18px; opacity: .35; filter: saturate(.4); pointer-events: none; max-height: 620px; overflow: hidden; }
-.wf-scrim { grid-area: 2 / 1; z-index: 1; display: grid; justify-items: center; align-items: start; padding-top: 24px; }
-.wf-dlg { display: grid; gap: 18px; width: min(920px, 100%); box-sizing: border-box; padding: 24px; border-radius: 22px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-.wf-dlg > [data-panel]:not(:has(> :not(template))) { display: none; }  /* a live panel with nothing to say takes no room */
-.wf-dlg__h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-.wf-dlg__h .wf-x { margin-left: auto; }
-.wf-dlg__h h2 { font-size: 22px; font-weight: 800; }
-.wf-dlg__cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 18px; }
-.wf-dlg__in, .wf-dlg__draft { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; min-width: 0; }
-.wf-dlg__draft { padding: 16px; border-radius: 16px; background: var(--surface-2); }
-.wf-dlg__draft .wf-props { grid-template-columns: minmax(0, 1fr); }
-.wf-dlg__draft .wf-fold, .wf-dlg__draft .stt { background: var(--surface); }
-.wf-dlg__draft .wf-fold .wf-props { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.wf-dlg__draft .wf-fold .wf-props > :is(:first-child, :last-child) { grid-column: 1 / -1; }  /* a model with its provider, and an image, are long names */
 .wf-box { padding: 12px 14px; border-radius: 14px; box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 .wf-hint { color: var(--ink-faint); font-size: 12.5px; line-height: 17px; }
 .wf-h3 .wf-pi { vertical-align: middle; margin-left: 4px; }
 .wf-h4 { margin-bottom: 6px; font-size: 13px; font-weight: 750; }
 .wf-n { display: inline-grid; flex: none; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--surface); font-size: 11px; font-weight: 800; }
-.wf-dlg__f { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; }
-.wf-dlg__f > .btn:first-child, .wf-dlg__f > :not(.btn) + .btn { margin-left: auto; }  /* its first button, a link or not */
-.wf-dlg__f > .muted { flex: 1 1 160px; min-width: 0; }  /* the line beside the choice gives way, never the buttons */
 .wf-check { display: inline-flex; gap: 8px; align-items: center; font-weight: 650; }
 .wf-check input { accent-color: var(--ink); }
 .wf-box--sm { display: inline-block; min-width: 140px; padding: 2px 8px; }
@@ -1000,7 +984,7 @@ tr.tk--asked { outline-offset: 2px; }
 .wf-pick:has(.wf-pick__s:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .wf-pick:has(.wf-pick__s) .ic { pointer-events: none; }
 .wf-pick__s { appearance: none; field-sizing: content; position: relative; flex: 0 1 auto; align-self: stretch; box-sizing: border-box; min-width: 0; max-width: 350px; margin: 0 -34px 0 -96px; padding: 0 34px 0 96px; border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 700; text-overflow: ellipsis; cursor: pointer; outline: none; }  /* the list that names the pill, over all of it: what it adds on each side it takes back, so its name stands where it would */
-@media (max-width: 1180px) { .chs:not(.chs--4) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .wf-dlg__draft .wf-fold .wf-props { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1180px) { .chs:not(.chs--4) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 760px) {
   .wf-panel { padding: 16px; }
   .chs:not(.chs--4) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1010,11 +994,6 @@ tr.tk--asked { outline-offset: 2px; }
   .confirm { gap: var(--space-2); padding: var(--space-3) 14px; }  /* an approval's whole preview, its title too, stands over the tab bar of a 390 by 844 window */
   .confirm__list, .confirm__note, .confirm__undo { line-height: 18px; }
   .confirm__act .btn { height: auto; min-height: 38px; padding: 8px 14px; white-space: normal; }  /* a long Confirm wraps inside its bar */
-  .wf-dlg { grid-template-columns: minmax(0, 1fr); padding: 16px; }
-  .wf-dlg__h > .seg { max-width: 100%; overflow-x: auto; }  /* what to add scrolls in its row on the narrowest phone */
-  .wf-dlg__cols { grid-template-columns: minmax(0, 1fr); }
-  .wf-dlg__f > .btn:first-child, .wf-dlg__f > :not(.btn) + .btn { margin-left: 0; }
-  .wf-dlg__f > .muted { flex-basis: 100%; }
 }
 
 /* ============ a skill's declared steps (WorkSkillsCalm, WorkAutomationCalm, #1355) ============ */
@@ -1950,7 +1929,7 @@ input.cst-n { width: 76px; }
 #p-wnc-ref .wf-card__end .seg, #p-wnc-all .wf-card__end .seg { flex-wrap: wrap; }  /* three choices are 3px wider than the narrowest phone (#1786) */
 #p-woc-table .wf-card__end .seg { flex-wrap: wrap; }  /* six splits: a phone shows them all */
 /* Its list: a long repository breaks in its own cell, and a short run id stands on one line. */
-#p-woc-table th, #p-wse-notify th { white-space: normal; }
+#p-woc-table th { white-space: normal; }
 #p-woc-list td:nth-child(2) { min-width: 160px; overflow-wrap: anywhere; }
 #p-woc-list td:nth-child(3) { min-width: 92px; }
 .wr-find { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }

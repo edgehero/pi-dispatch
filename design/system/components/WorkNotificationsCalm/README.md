@@ -1,13 +1,13 @@
 Settings > Notifications, calm: does a message reach me?
 
-**Planned (#1792).** Not built. The page of today stays until it is.
+**Built (#1792).** Every address of the page from before still opens what took its place.
 
 **How a person uses it.**
-- **Does it work?** leads: a machine whose last message failed, one that has no script, and what works in one line.
+- **Does it work?** leads: a machine whose last script did not end well, one that has no script, and what works in one line.
 - **How it reaches you** is drawn in three steps. What the script gets, and that it never gets the text of a question, stands behind the ?.
-- **A script to start from**: ntfy, Pushover, Slack or mail. A press copies it.
-- **On GitHub it needs no script**: pi comments on the task.
-- **The last ones** of 7 days, by the title of the task, and whether the script ended well.
+- **A script to start from**: ntfy, Slack or Pushover. A press opens it in the guide, to copy.
+- **On a forge it needs no script**: pi comments on the task.
+- **The last ones** of 7 days: what each was for, and whether the script ended well. That is all that is known: an exit does not say that a message arrived.
 - **When it tells you** has its switches in Settings, and this page only leads there.
 - A script for a job that fails and one for what waits may differ. They are one line until a person makes them two.
 - **Its other states** stand under the page on this card, never on it.

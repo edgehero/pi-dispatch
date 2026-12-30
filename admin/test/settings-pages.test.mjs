@@ -94,44 +94,75 @@ test("Connections: a machine's folders are said as not read where they were not,
   assert.match(await folders({ set: ["PI_DISPATCH_RUN_ROOTS"] }), /set, not shown/);
   assert.match(await folders({}), /none/);
 });
-test("Notifications: another machine that answered shows its own script; one that did not is not read, and a viewer reads no path", async () => {
-  const at = async (over) => panel(await drawSettings("settings-notifications", "", over), "p-wse-notify");
+/** A page's lines in one of its parts, each `{ said, row }`. */
+const linesIn = (html, id) => [...panel(html, id).querySelectorAll("ul.cl > li")].map((row) => ({ said: words(row), row }));
+const lineOf = (html, name, id = "p-wntf-work") => linesIn(html, id).find(({ said }) => said.includes(name));
+const none = (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [] }); reads.needsRuns = () => ({ partial: false, more: 0, hosts: [] }); };
+const runsOf = (failure, needs = {}) => (_, reads) => {
+  const hosts = (by) => ({ partial: false, more: 0, hosts: Object.entries(by).map(([name, runs]) => ({ name, runs })) });
+  reads.hookRuns = () => hosts(failure); reads.needsRuns = () => hosts(needs);
+};
+const failedJob = (jobId, code, ago) => buildHookRun({ jobId, outcome: "failed", reason: "infra", detail: "exit", code }, NOW - ago * 60_000);
+const waited = (jobId, code, ago, more = {}) => buildNeedsRun({ jobId, event: "question", cue: "decision", priority: "high", detail: "exit", code, ...more }, NOW - ago * 60_000);
+
+test("Notifications: another machine that answered shows its own script by its name, and a viewer reads no path, no file and no button", async () => {
+  const at = (over) => drawSettings("settings-notifications", "", { change: none, ...over });
   const answered = await at({ answers: { build3: BUILD3_SETTINGS } });
-  assert.match(words(rowOf(answered, "build3")), /\/opt\/hooks\/page\.sh/);
-  assert.match(words(rowOf(answered, "mini1")), /\/srv\/scripts\/notify\.sh/);
-  assert.match(words(rowOf(await at({}), "build3")), /not read|set, as its last runs show/);
-  const viewer = words(await at({ role: "viewer", answers: { build3: BUILD3_SETTINGS } }));
-  for (const path of HIDDEN_PATHS) assert.ok(!viewer.includes(path), path);
-  const form = panel(await drawSettings("settings-notifications", "host=build3&change=PI_ON_FAILURE", { answers: { build3: BUILD3_SETTINGS } }), "p-wse-script");
-  assert.match(words(form), /build3 takes a script from here only inside the folders its own PI_SCRIPT_ROOTS names/);
+  assert.match(lineOf(answered, "build3").said, /page\.sh ran for nothing in 7 days, only for a job that fails/);
+  assert.match(lineOf(answered, "mini1").said, /notify\.sh ran for nothing in 7 days/);
+  assert.match(lineOf(await at({}), "build3").said, /whether it has a script is not read/);
+  assert.match(lineOf(await at({ change: runsOf({ build3: [failedJob("gh-1", 0, 5)] }) }), "build3").said, /its script ran last at/, "one ran there, so it has one");
+  const viewer = await at({ role: "viewer", answers: { build3: BUILD3_SETTINGS }, change: runsOf({ mini1: [failedJob("gh-1", 0, 5)] }) });
+  for (const path of [...HIDDEN_PATHS, "notify.sh", "page.sh"]) assert.ok(!viewer.includes(path), path);
+  assert.deepEqual(forms(panel(viewer, "p-wntf-work")), []);
+  assert.doesNotMatch(words(panel(viewer, "p-wntf-work")), /Change|Choose/);
+  const form = panel(await at({ answers: { build3: BUILD3_SETTINGS } }).then(() => drawSettings("settings-notifications", "host=build3&change=PI_ON_FAILURE", { answers: { build3: BUILD3_SETTINGS } })), "p-wntf-pick");
+  assert.match(words(form), /only from a folder that PI_SCRIPT_ROOTS names on build3/);
   assert.equal(form.querySelector('form[data-action="host-env-set"] [name="value"]').getAttribute("value"), "/opt/hooks/page.sh");
-  assert.ok(forms(form).includes("host-env-unset"), "and Run no script");
+  assert.ok(forms(form).includes("host-env-unset"), "and Tell nobody");
+  // Nothing opens for who may change nothing, or for a name that is no script.
+  for (const over of [{ role: "viewer" }, { role: "agent" }, { readOnly: true }]) assert.equal(words(panel(await drawSettings("settings-notifications", "host=build3&change=PI_ON_FAILURE", over), "p-wntf-pick")), "", JSON.stringify(over));
+  assert.match(words(panel(await drawSettings("settings-notifications", "change=PI_JOB_MEMORY"), "p-wntf-pick")), /There is no script by that name/);
 });
 
-test("Notifications: the script for what waits for you stands beside the failure script, each with its own Change and its own last results (#1326)", async () => {
-  const told = (_, reads) => { reads.needsRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [["gh-4b10", "question", "decision", "high"], ["gh-2c77", "approval", "change", null], ["issue-helper", "resident-question", "page", null], ["0b19ab7c0b19ab7c", "fault", "provider", null]].map(([jobId, event, cue, priority], i) => buildNeedsRun({ jobId, event, cue, priority, detail: "exit", code: i === 0 ? 7 : 0 }, NOW - i * 60_000)) }] }); };
-  const html = await drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS }, change: told });
-  const list = panel(html, "p-wse-notify");
-  assert.match(words(rowOf(list, "mini1")), /question, exit 7/);
-  assert.match(words(rowOf(list, "build3")), /not set/);
-  assert.match(words(list), /The last script on mini1 did not end well when a person was needed, so what waits there may have reached nobody\./);
-  const links = [...rowOf(list, "mini1").querySelectorAll("a.btn")].map((a) => a.getAttribute("href"));
-  assert.deepEqual(links, ["/settings/notifications?change=PI_ON_FAILURE#p-wse-script", "/settings/notifications?change=PI_ON_NEEDS_PERSON#p-wse-script"]);
-  const about = [...list.querySelectorAll("details a.link")].map((a) => a.getAttribute("href"));
-  for (const href of ["/run?id=gh-4b10", "/parked/fault?id=0b19ab7c0b19ab7c"]) assert.ok(about.includes(href), `${href} in ${about}`);
-  assert.ok(about.some((href) => /residents\/issue-helper/.test(href)), String(about));
-  assert.match(words(list), /change to a protected file, exit 0/);
-  // The last result is the newest run of either script.
-  for (const [failed, asked, says] of [[1, 5, /failed job, exit 0/], [5, 1, /question, exit 0/]]) {
-    const both = (_, reads) => { reads.hookRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildHookRun({ jobId: "gh-1", outcome: "failed", reason: "infra", detail: "exit", code: 0 }, NOW - failed * 60_000)] }] }); reads.needsRuns = () => ({ partial: false, more: 0, hosts: [{ name: "mini1", runs: [buildNeedsRun({ jobId: "gh-2", event: "question", cue: "input", detail: "exit", code: 0 }, NOW - asked * 60_000)] }] }); };
-    assert.match(words([...rowOf(panel(await drawSettings("settings-notifications", "", { change: both }), "p-wse-notify"), "mini1").querySelectorAll("td")].at(-1)), says);
-  }
-  const form = panel(await drawSettings("settings-notifications", "host=build3&change=PI_ON_NEEDS_PERSON", { answers: { build3: BUILD3_SETTINGS } }), "p-wse-script");
-  assert.match(words(form), /once each time something on build3 starts to wait for a person/);
-  assert.equal(form.querySelector('form[data-action="host-env-set"] [name="key"]').getAttribute("value"), "PI_ON_NEEDS_PERSON");
-  const viewer = panel(await drawSettings("settings-notifications", "", { role: "viewer", change: told }), "p-wse-notify");
-  assert.equal(viewer.querySelectorAll("a.btn").length, 0);
-  assert.ok(!words(viewer).includes("/srv/scripts"), "a path is an operator's");
+test("Notifications: a script that did not end well stands first, with how it ended, and never that a message came or did not (#1326, #1792)", async () => {
+  const at = (change, over = {}) => drawSettings("settings-notifications", "", { answers: { build3: BUILD3_SETTINGS }, change, ...over });
+  const html = await at(runsOf({ mini1: [failedJob("gh-9", 0, 9)] }, { build3: [waited("0b19ab7c0b19ab7c", 7, 5, { event: "fault", cue: "provider", priority: null })] }));
+  const [first, second] = linesIn(html, "p-wntf-work");
+  assert.match(first.said, /^build3 ?its last script ended with error 7 at .*, so nobody may know what waits there/);
+  assert.equal(first.row.querySelector("a.btn").getAttribute("href"), "/settings/notifications?said=build3#p-wntf-said");
+  assert.match(second.said, /^mini1 ?notify\.sh ran last at .*, and ended well/);
+  assert.doesNotMatch(words(panel(html, "p-wntf-work")) + words(panel(html, "p-wntf-last")), /deliver|sent|arrived|healthy/, "an exit says how the script ended, never that a message arrived");
+  // One file for both: the newest run speaks for it. Two files, or files nobody read: one that went well says nothing of the other.
+  const both = { mini1: [failedJob("gh-1", 7, 60)] }, later = { mini1: [waited("gh-2", 0, 1)] };
+  const own = (env) => ({ ownSettings: { ...OWN_SETTINGS, env: { ...OWN_SETTINGS.env, ...env } } });
+  const one = own({ PI_ON_FAILURE: "/srv/scripts/notify.sh", PI_ON_NEEDS_PERSON: "/srv/scripts/notify.sh" }), two = own({ PI_ON_FAILURE: "/srv/scripts/fail.sh", PI_ON_NEEDS_PERSON: "/srv/scripts/ask.sh" });
+  assert.match(lineOf(await at(runsOf(both, later), one), "mini1").said, /notify\.sh ran last at .* ended well/);
+  assert.match(lineOf(await at(runsOf(both, later), { role: "viewer" }), "mini1").said, /ended with error 7 .* what failed there/);
+  const apart = linesIn(await at(runsOf(both, later), two), "p-wntf-work").filter(({ said }) => said.startsWith("mini1"));
+  assert.deepEqual(apart.map(({ said }) => [said.startsWith("mini1, a job that fails"), /error 7/.test(said)]), [[true, true], [false, false]]);
+  assert.match(apart[1].said, /^mini1, what waits for you ?ask\.sh ran last/);
+  // No script anywhere is said once over the machines, each with its button.
+  const { PI_ON_FAILURE: _f, PI_ON_NEEDS_PERSON: _n, ...bare } = OWN_SETTINGS.env;
+  const nobody = await drawSettings("settings-notifications", "", { change: none, ownSettings: { ...OWN_SETTINGS, env: bare }, answers: { build3: { ...BUILD3_SETTINGS, env: {}, set: [], unread: [] } } });
+  assert.match(linesIn(nobody, "p-wntf-work")[0].said, /^Nobody is told/);
+  assert.match(lineOf(nobody, "mini1").said, /has no script, so it tells nobody ?Choose a script/);
+});
+
+test("Notifications: how a script ended opens by its machine, and the last ones say what each was for and where that is", async () => {
+  const told = runsOf({}, { mini1: [waited("gh-4b10", 7, 0), waited("gh-2c77", 0, 1, { event: "approval", cue: "change", priority: null }), waited("issue-helper", 0, 2, { event: "resident-question", cue: "page", priority: null }), waited("0b19ab7c0b19ab7c", 0, 3, { event: "fault", cue: "provider", priority: null }), waited("gh-5", 0, 4)] });
+  const html = await drawSettings("settings-notifications", "said=mini1", { answers: { build3: BUILD3_SETTINGS }, change: told });
+  const said = panel(html, "p-wntf-said");
+  assert.match(words(said), /How it ended on mini1 .*notify\.sh ended with error 7 ?For a question, high, /);
+  assert.equal(said.querySelector('a.btn[href="/run?id=gh-4b10"]') !== null, true);
+  const last = linesIn(html, "p-wntf-last");
+  assert.equal(last.length, 4); assert.match(words(panel(html, "p-wntf-last")), /1 more/); assert.equal(linesIn(html, "p-wntf-all").length, 5);
+  assert.match(last[1].said, /^A change to a protected file ?gh-2c77: the script ended well ?mini1/);
+  const hrefs = last.map(({ row }) => row.querySelector("a").getAttribute("href"));
+  assert.ok(hrefs[0] === "/run?id=gh-4b10" && hrefs[3] === "/parked/fault?id=0b19ab7c0b19ab7c" && /residents\/issue-helper/.test(hrefs[2]), String(hrefs));
+  const agent = await drawSettings("settings-notifications", "said=mini1", { role: "agent", change: told });
+  assert.ok(!/gh-4b10|issue-helper/.test(agent), "what ran is not in an agent's page");
+  assert.match(words(panel(await drawSettings("settings-notifications", "said=nobody", { change: told }), "p-wntf-said")), /No script ran there in 7 days/);
 });
 
 test("Connections: one form at a time, on the machine that was asked; a global file that holds a secret is not shown", async () => {

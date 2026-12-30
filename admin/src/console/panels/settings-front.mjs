@@ -26,7 +26,7 @@ import { filesOnlyText } from "./config-ui.mjs";
 import { deliveries, foldersOf } from "./connections-edit.mjs";
 import { forgeLines, folderWords } from "./connections-front.mjs";
 import { filesRead, list, moreLink, note } from "./fleet-parts.mjs";
-import { integrationState } from "./integrations.mjs";
+import { integrationStands, integrationState } from "./integrations.mjs";
 import { loginsOf, signInWanted, stateOf } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
 import { signInHref } from "./sign-in-lines.mjs";
@@ -263,12 +263,12 @@ const TOOLS = 3;
 export function settingsTools(view) {
   if (settingsAsked(view)) return html``;
   const title = "Tools pi can use", page = hrefOf("settings-integrations"), end = link(page, "All of them"), v = view.data?.connections ?? null;
-  const at = (name) => `${hrefOf("settings-integrations", { add: name })}#p-wi2-dialog`;
+  const at = (name) => `${hrefOf("settings-integrations", { add: name })}#p-witc-one`;
   const all = integrationCatalogue().map((doc) => ({ doc, state: integrationState(view, doc.name) }));
   const servers = view.role !== "agent" && v?.mcp && !v.mcp.unreadable ? list(v.mcp.servers).length : null, packages = view.role !== "agent" && v?.packages && !v.packages.unreadable ? list(v.packages.packages).length : null;
-  const on = all.filter(({ state }) => state === "added" || state === "own"), off = all.filter(({ state }) => state === "none");
+  const on = all.filter(({ state }) => state !== "none" && state !== null), off = all.filter(({ state }) => state === "none");
   const rows = [
-    ...on.slice(0, TOOLS).map(({ doc }) => ({ mark: "eye", title: doc.label, small: doc.write ? "reads and writes" : "reads", end: works("on"), href: at(doc.name) })),
+    ...on.slice(0, TOOLS).map(({ doc }) => { const { mark, words } = integrationStands(view, doc.name); return { mark: mark ?? "eye", title: doc.label, small: words, end: mark === null ? works("on") : null, href: at(doc.name) }; }),
     { mark: view.role !== "agent" && (servers === null || packages === null) ? ui.mark("fix") : "layers", title: "MCP servers and pi packages", small: view.role === "agent" ? "not in an agent's read" : servers === null && packages === null ? "could not be read" : `${servers ?? "not known"} and ${packages ?? "not known"}`, href: hrefOf("connections-mcp") },
   ];
   const add = may(view) && off.length > 0 ? html`<div class="tk__acts">${off.slice(0, TOOLS).map(({ doc }) => ui.btn({ kind: "sm", icon: "plus", label: `Add ${doc.label}`, href: at(doc.name) }))}</div>` : null;

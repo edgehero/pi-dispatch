@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { PAGES, renderPage, pagePanels, parsePageQuery, loadPageData } from "../src/console/pages.mjs";
 import { requestForm } from "../src/console/kit.mjs";
 import { requestFull } from "../src/console/panels/request.mjs";
-import { answerRules, standingAnswers } from "../src/console/panels/rules.mjs";
+import { RULES_PANELS, rulesDid, rulesMay, rulesOwn, rulesSent, rulesSet, rulesWhat } from "../src/console/panels/rules.mjs";
 import { answererNotes, offeredAnswerDraft } from "../src/console/panels/answerer.mjs";
 import { needsPanel } from "../src/console/panels/needs.mjs";
 import { taskAsk, taskRest, taskStates } from "../src/console/panels/task.mjs";
@@ -15,6 +15,8 @@ import { answererFixture, answererParkedRows, renderAnswererState } from "./help
 import { drawnRules } from "./helpers/drawn-css.mjs";
 import { openRequest } from "./helpers/open-request.mjs";
 import { withoutShellSearch } from "./helpers/shell-search.mjs";
+import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
+import { runConsoleScript } from "./helpers/script-dom.mjs";
 
 const AT = Date.parse("2026-10-31T12:00:00Z");
 
@@ -36,7 +38,7 @@ test("a drafted question has its draft over its answer: the words quoted, the ev
   assert.ok(task.includes(`href="${opens}"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-edit"></use></svg>Open the draft</a>`), task);
   assert.match(task, /docs\/CONTRIBUTING\.md/);
   assert.match(task, /convention, 0\.86, and answerable from its sources, 0\.91: both reach the rule&#39;s 0\.80/);
-  assert.match(task, /href="\/parked\/rules#narrow-known-conventions-convention">Don&#39;t draft these<\/a>/);
+  assert.match(task, /href="\/parked\/rules\?rule=known-conventions#narrow-known-conventions-convention">Don&#39;t draft these<\/a>/);
   assert.ok(!task.includes('data-action="parked-answer"'), "no answer is asked for before the draft is opened or left aside");
 });
 
@@ -139,16 +141,15 @@ test("a read-only operator keeps sources and rule facts but has no answer, drop 
   assert.ok(!own(page).includes("<form"));
   const rules = await renderAnswererState("rules", "operator", { now: AT, readOnly: true });
   assert.match(rules, /example\/drafter/);
-  assert.match(rules, /Only a person changes this rule, here/);
   assert.doesNotMatch(rules, /data-action="answer-rule-set"/, "a read-only console draws no rule form");
-  assert.match(rules, /Remove convention; every other field stays\./);
-  assert.match(rules, /<button type="button" aria-pressed="false" disabled>Classify only<\/button>/, "its level is told, and nothing here changes it");
+  assert.match(rules, /role="img" aria-label="How we do things here: on"/, "what it may do is told, and nothing here changes it");
   assert.ok(!own(rules).includes("<form"));
 });
 
 test("the rule detail route is operator-only, has no query authority and stays navigable without scripts", async () => {
   assert.deepEqual(parsePageQuery("answer-rules", "").query, {});
-  assert.ok(parsePageQuery("answer-rules", "mode=send").refusal);
+  assert.deepEqual({ ...parsePageQuery("answer-rules", "rule=known-conventions").query }, { rule: "known-conventions" });
+  for (const bad of ["mode=send", "rule=Known", "rule=", "rule=a&rule=b"]) assert.ok(parsePageQuery("answer-rules", bad).refusal, bad);
   for (const role of ["viewer", "agent"]) assert.equal((await renderPage("answer-rules", { session: { role }, data: { now: AT }, query: {} })).status, 403);
   const page = await renderAnswererState("rules", "operator", { now: AT });
   assert.match(page, /<fieldset data-answerer-control disabled>/);
@@ -156,45 +157,87 @@ test("the rule detail route is operator-only, has no query authority and stays n
   assert.match(page, /Reading and navigation work without JavaScript/);
 });
 
-test("the answer rules' page is the card's: what each rule drafts, how its drafts did, how much it may do, each change a person's preview; nothing for a viewer", async () => {
-  const page = await renderAnswererState("rules", "operator", { now: AT });
-  const rule = page.slice(page.indexOf('id="p-wt-rule" data-panel>'), page.indexOf('id="p-wt-standing" data-panel>'));
-  const at = (...words) => words.map((w) => { const i = rule.indexOf(w); assert.ok(i >= 0, w); return i; });
-  const order = at("Draft answers for web and api from what is already decided.", "Last 30 days", "How much it may do", "Never", "Don&#39;t draft questions like this", "Sent from a draft today", "The rule as its file holds it", "Change the rule", "Only a person changes this rule, here", "Add a rule");
-  assert.deepEqual(order, [...order].sort((a, b) => a - b), "in the card's order");
-  assert.match(rule, /<dt>May draft<\/dt><dd>conventions, how-to and what is already decided, each at 0\.80 or more<\/dd>/);
-  assert.match(rule, /sent by ops as drafted<\/span><span class="muted"><time [^>]*>\d+[mh] ago<\/time><\/span>/);
-  const value = (form, name) => JSON.parse(new RegExp(`name="${name}" value="([^"]*)"`).exec(form)[1].replace(/&quot;/g, '"'));
-  const forms = [...rule.matchAll(/<form[^]*?data-action="answer-rule-set"[^]*?<\/form>/g)].map((m) => m[0]);
-  // The other level, one a kind to stop, the whole rule as JSON, its delete, and one to add: none asks to send alone.
-  assert.equal(forms.length, 1 + 3 + 2 + 1);
-  assert.equal(value(forms[0], "rule").mode, "classify");
-  assert.match(rule, /<button type="button" aria-pressed="true">Draft for me<\/button>/);
-  assert.match(rule, /<button type="button" aria-pressed="false" disabled>(?:(?!<\/button>).)*Send without me<\/button>/);
-  assert.ok(!forms.some((f) => /&quot;mode&quot;:&quot;send/.test(f)), "no form sends without a person (OQ-051)");
-  // The rule's JSON keeps the file's lines, and is read back as JSON.
-  assert.match(rule, /name="rule" rows="16" maxlength="16384" data-type="json" required>\{\n {2}&quot;id&quot;: &quot;known-conventions&quot;,\n/);
-  const [stop] = forms.filter((f) => f.includes("Stop drafting how-to"));
-  assert.deepEqual(value(stop, "rule").categories, ["convention", "decided"]);
-  assert.match(rule, /id="narrow-known-conventions-how-to"/, "where Don't draft these lands");
-  // The last kind cannot be taken away: the rule goes to classify-only instead.
-  const rules = (over, state = {}) => String(answerRules({ role: "operator", now: AT, env: {}, data: { answerer: { ...answererFixture(AT), rules: [{ ...answererFixture(AT).rules[0], ...over }], ...state }, fileForms: { answerRules: [{ id: "known-conventions", digest: "d".repeat(64), rule: { id: "known-conventions", ...over } }] } } }));
-  const last = /<form[^]*?Stop drafting how-to[^]*?<\/form>/.exec(rules({ categories: ["how-to"] }).split('id="narrow-')[1])[0];
-  assert.deepEqual([value(last, "rule").mode, value(last, "rule").categories], ["classify", ["how-to"]]);
-  // What was not read is said, never a zero.
-  const unread = rules({}, { state: "unavailable", rows: [] });
-  assert.match(unread, /How its drafts did could not be read; no count is inferred\./);
-  assert.ok(!unread.includes("No answer was sent from a draft today"), unread);
-  assert.match(String(standingAnswers({ role: "operator", now: AT, env: {}, data: { answerer: { state: "ok", rules: [] } } })), /could not be read/);
-  assert.match(String(standingAnswers({ role: "operator", now: AT, env: {}, data: { answerer: { state: "ok", rules: [], standing: [] } } })), /No standing answer has been adopted\./);
-  // Issue #1317: the person's own agreement counts as when it was adopted, and an answer with a character nobody sees is named, by its character.
-  const drawn = (over) => String(standingAnswers({ role: "operator", now: AT, env: {}, data: { answerer: { state: "ok", rules: [], standing: [{ id: "tests", title: "Tests?", text: "npm test", projects: ["web"], repo: "github:acme/web", used: 0, ...over }] } } }));
-  assert.match(drawn({}), /when it was adopted is not recorded/);
-  assert.match(drawn({ adopted: { by: "rob", at: "2026-10-30T08:00:00Z" } }), /adopted 2026-10-30T08:00:00/);
-  assert.match(drawn({ adoptedAt: "2026-10-29T08:00:00.000Z" }), /adopted 2026-10-29T08:00:00/);
+/** One panel of the page, as text. */
+const panelOf = (page, id) => new RegExp(`<section id="${id}" data-panel>([^]*?)</section>`).exec(page)?.[1] ?? "";
+const formsIn = (html) => [...html.matchAll(/<form[^]*?data-action="answer-rule-set"[^]*?<\/form>/g)].map((m) => m[0]);
+const sentBy = (form, name) => JSON.parse(new RegExp(`name="${name}" value="([^"]*)"`).exec(form)[1].replace(/&quot;/g, '"'));
+
+test("the answer rules' page is the card's: how much a rule may do, what became of its drafts, a switch a kind, each change a person's; nothing for a viewer (#1792)", async () => {
+  const page = await renderAnswererState("two", "operator", { now: AT });
+  const may = panelOf(page, "p-warc-may");
+  assert.match(may, /in web and api/);
+  assert.match(may, /<div class="op opk opk--on" aria-current="true">(?:(?!<\/li>)[^])*Draft, and I send/);
+  assert.match(may, /<div class="op opk nd-off">(?:(?!<\/li>)[^])*Send without me/, "locked, whatever the rule is");
+  assert.deepEqual(formsIn(may).map((f) => [sentBy(f, "rule").mode, f.includes("data-at-once")]), [["classify", true]], "the one other way, and no form sends without a person (OQ-051)");
+  assert.deepEqual([...panelOf(page, "p-warc-did").matchAll(/<b>(\d+)<\/b><span>([^<]+)/g)].map((m) => [m[1], m[2]]), [["14", "sent as drafted"], ["3", "you edited"], ["1", "dropped"], ["6", "left to you"]]);
+  const what = panelOf(page, "p-warc-what");
+  assert.equal(formsIn(what).length, 3);
+  assert.deepEqual(sentBy(formsIn(what)[1], "rule").categories, ["convention", "decided"], "off takes that kind away, and no other field");
+  assert.match(what, /id="narrow-known-conventions-how-to"/, "where Don't draft these lands");
+  assert.match(panelOf(page, "p-warc-rest"), /href="\/parked\/rules\?rule=billing-only"/, "the other rule is a line");
+  assert.match(panelOf(page, "p-warc-sent"), /How we do things here<\/b><small>from Test command<\/small>[^]*ops, as drafted/);
+  // The whole rule keeps the file's lines, and is read back as JSON.
+  assert.match(panelOf(page, "p-warc-file"), /name="rule" rows="16" maxlength="16384"[^>]*data-type="json"[^>]*>\{\n {2}&quot;id&quot;: &quot;known-conventions&quot;,\n/);
+  for (const role of ["viewer", "agent"]) for (const [id, draw] of RULES_PANELS) assert.equal(String(draw({ role, now: AT, env: {}, query: {}, data: { answerer: answererFixture(AT) } })), "", `${role}: ${id}`);
+});
+
+test("a rule that only sorts: what it would draft, no draft to send, and its last kind has no switch; on the last kind of one that drafts, off means that it only sorts (#1792)", async () => {
+  const page = await renderAnswererState("sorts", "operator", { now: AT });
+  assert.match(panelOf(page, "p-warc-may"), /in billing/);
+  assert.deepEqual(formsIn(panelOf(page, "p-warc-may")).map((f) => sentBy(f, "rule").mode), ["draft"]);
+  assert.match(panelOf(page, "p-warc-what"), /What it would draft/);
+  assert.deepEqual(formsIn(panelOf(page, "p-warc-what")).map((f) => sentBy(f, "rule").categories), [["convention", "decided"], ["how-to", "decided"]]);
+  assert.match(panelOf(page, "p-warc-did"), /<b>at least \$0\.0040<\/b> paid/, "a cost that was not all read is a floor");
+  const rule = { ...answererFixture(AT).rules[0], categories: ["how-to"] }, { stats, ...file } = rule;
+  const last = String(rulesWhat({ role: "operator", now: AT, env: {}, query: {}, data: { answerer: { ...answererFixture(AT), rules: [rule] }, fileForms: { answerRules: [{ id: rule.id, digest: "d".repeat(64), rule: file }] } } }));
+  const off = formsIn(last).map((f) => sentBy(f, "rule")).find((r) => r.mode === "classify");
+  assert.deepEqual(off.categories, ["how-to"], "a rule with no kind at all is no rule");
+});
+
+test("an address with a rule that is gone says so, a bar with a part of a percent is shown whole, and a standing answer says whose questions it is for (#1792)", () => {
+  const draw = Object.fromEntries(RULES_PANELS), fixture = answererFixture(AT);
+  const rule = { ...fixture.rules[0], confidence: 0.925 }, { stats, ...file } = rule;
+  const view = (over = {}) => ({ role: "operator", now: AT, env: {}, query: {}, ...over, data: { answerer: { ...fixture, rules: [rule] }, modelChoices: [], fileForms: { answerRules: [{ id: rule.id, digest: "d".repeat(64), rule: file }] } } });
+  assert.match(String(draw["p-warc-may"](view({ query: { rule: "old-rule" } }))), /There is no rule <span class="code">old-rule<\/span> any more\. This is <span class="code">known-conventions/);
+  assert.doesNotMatch(String(draw["p-warc-may"](view())), /There is no rule/);
+  assert.match(String(draw["p-warc-set"](view())), /name="sure"[^>]*value="92\.5"|value="92\.5"[^>]*name="sure"/, "saved again, it stays what it was");
+  const add = String(draw["p-warc-add"](view()));
+  assert.match(add, rule.projects.length === 1 ? /type="hidden" name="projects"/ : /<input id="warc-projects"[^>]*value="web, api"/);
+});
+
+test("the answer rules' page says what was not read, and draws no zero for it (#1792)", () => {
+  const view = (answerer) => ({ role: "operator", now: AT, env: {}, query: {}, data: { answerer } });
+  const unread = view({ ...answererFixture(AT), state: "unavailable", rows: [] });
+  for (const draw of [rulesDid, rulesSent]) assert.match(String(draw(unread)), /How its drafts did could not be read; no count is inferred\./);
+  assert.match(String(rulesDid(view({ ...answererFixture(AT), partial: true }))), /Some kept results could not be read, so these are the least it can be\./);
+  assert.match(String(rulesMay(view({ state: "configuration-unavailable", configuration: "unreadable", rules: [] }))), /could not be read/);
+  assert.match(String(rulesMay(view({ state: "ok", rules: [], standing: [] }))), /pi drafts nothing yet/);
+  assert.match(String(rulesOwn(view({ state: "ok", rules: [] }))), /could not be read/);
+  assert.match(String(rulesOwn(view({ state: "ok", rules: [], standing: [] }))), /No standing answer has been adopted\./);
+  // Issue #1317: an answer with a character nobody sees is named, by its character, in place of its words.
+  const drawn = (over) => String(rulesOwn(view({ state: "ok", rules: [], standing: [{ id: "tests", title: "Tests?", text: "npm test", projects: ["web"], repo: "github:acme/web", used: 0, ...over }] })));
   assert.ok(!drawn({}).includes("nobody sees"));
-  for (const over of [{ title: "Tests?\u200b" }, { text: "npm test\u200b" }]) assert.match(drawn(over), /It holds a character nobody sees \(U\+200B\), so nothing reads this answer\. Take it out in triggers\.json\./);
-  for (const role of ["viewer", "agent"]) for (const draw of [answerRules, standingAnswers]) assert.equal(String(draw({ role, now: AT, env: {}, data: { answerer: answererFixture(AT) } })), "", role);
+  for (const over of [{ title: "Tests?\u200b" }, { text: "npm test\u200b" }]) assert.match(drawn(over), /It holds a character nobody sees \(U\+200B\), so nothing reads this answer\./);
+});
+
+test("what a rule's form asks goes into the whole rule; what it does not ask stays as it is, and a new rule drafts for the projects that have none (#1792)", async () => {
+  const w = runConsoleScript(CONSOLE_SCRIPT, await renderAnswererState("two", "operator", { now: AT }));
+  const send = (id) => { w.submit(w.document.getElementById(id).querySelector("form")); return w.fetch.calls.at(-1).body; };
+  const set = w.document.getElementById("p-warc-set");
+  set.querySelector('[name="sure"]').value = "85%";
+  set.querySelector('[name="maxCostUsd"]').value = "$0.08";
+  const { stats, ...before } = answererFixture(AT).rules[0];
+  const changed = send("p-warc-set");
+  assert.deepEqual(changed.rule, { ...before, confidence: 0.85, maxCostUsd: "0.08" });
+  assert.match(changed.expectedDigest, /^[a-f0-9]{64}$/);
+  // A bar with a part of a percent is sent as the number the file holds, not as what a division makes of it: 53.3 / 100 is 0.5329999999999999.
+  for (const bar of [0.533, 0.9999, 0.507, 0.925]) { set.querySelector('[name="sure"]').value = String(Number((bar * 100).toFixed(4))); assert.equal(send("p-warc-set").rule.confidence, bar); }
+  const none = runConsoleScript(CONSOLE_SCRIPT, await renderAnswererState("empty", "operator", { now: AT }));
+  const form = none.document.getElementById("p-warc-new").querySelector("form");
+  for (const [name, value] of [["model", "anthropic/claude-haiku-4-5"], ["decisionModel", "openrouter/typesafe/jev-1.13"], ["flow", "answer-question"]]) form.querySelector(`[name="${name}"]`).value = value;
+  none.submit(form);
+  assert.deepEqual(none.fetch.calls.at(-1).body, { id: "answers", rule: { id: "answers", projects: ["web", "api", "billing"], categories: ["convention", "how-to", "decided"], confidence: 0.9, mode: "draft", flow: "answer-question", model: "anthropic/claude-haiku-4-5", decisionModel: "openrouter/typesafe/jev-1.13", maxCostUsd: "0.10" } });
+  assert.match(String(rulesSet({ role: "operator", now: AT, env: {}, query: {}, data: { answerer: answererFixture(AT) } })), /<dt>At most<\/dt><dd>\$0\.05 a draft<\/dd>/, "with no form it is told");
 });
 
 test("a draft run's way is words on its question's open task, never an id in code type", () => {

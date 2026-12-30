@@ -119,7 +119,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       assert.ok(list.says.includes("answer drafted"), `${role}: its line says that an answer is drafted: ${list.says}`);
       assert.ok(list.open.includes(role === "operator" ? "Drafted for you" : "A draft is ready"), list.open);
       assert.equal(list.task, TASK_PAGE, `${role}: the open request leads to its task`);
-      assert.deepEqual(list.ways, role === "operator" ? [["Open the draft", DRAFT_OPEN], ["Answer myself", `${TASK_PAGE}?draft=own`], ["Don't draft these", "/parked/rules#narrow-known-conventions-convention"]] : []);
+      assert.deepEqual(list.ways, role === "operator" ? [["Open the draft", DRAFT_OPEN], ["Answer myself", `${TASK_PAGE}?draft=own`], ["Don't draft these", "/parked/rules?rule=known-conventions#narrow-known-conventions-convention"]] : []);
       assert.equal(list.cut, 0, `${role} ${theme} ${width}: every button of the open request is inside it`);
       assert.equal(list.clamped, false, "The draft is read whole before it is sent");
       passed = list.passed;
@@ -141,7 +141,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
     };
     const checkRules = async ({ width, theme }) => {
       const result = await checkPaint({ role: "operator", width, theme });
-      for (const section of ["Answer rule", "How much it may do", "Standing answers"]) assert.ok(result.heads.some(head => head.includes(section)), section);
+      for (const section of ["When pi asks something you decided before", "What it may draft", "Your standing answers"]) assert.ok(result.heads.some(head => head.includes(section)), section);
       return result;
     };
     const widths = [320, 375, 390, 760, 761, 800, 1024, 1181, 1280, 1440];
@@ -381,7 +381,7 @@ export async function checkAnswererBrowser({ chrome, shots = null, sandbox = pro
       }
       if ([375, 761, 800, 1024, 1440].includes(width)) {
         await navigate("/parked/rules");
-        const standingTitle = await evaluate(`(()=>{const title=[...document.querySelectorAll('#p-wt-standing b')].find(e=>e.textContent===${JSON.stringify(fixture.model.standing[0].title)}),card=title.closest('.wf-card'),range=document.createRange();range.selectNodeContents(title);return{width:document.scrollingElement.scrollWidth,text:title.textContent,card:{left:card.getBoundingClientRect().left,right:card.getBoundingClientRect().right},lines:[...range.getClientRects()].map(r=>({left:r.left,right:r.right})),hidden:[...function*(node){for(;node&&node!==card;node=node.parentElement)yield node}(title)].some(n=>{const style=getComputedStyle(n);return ['hidden','clip'].includes(style.overflowX)||style.textOverflow==='ellipsis'})}})()`);
+        const standingTitle = await evaluate(`(()=>{const title=[...document.querySelectorAll('#p-warc-own .cl a>span')].find(e=>e.firstChild.nodeValue===${JSON.stringify(fixture.model.standing[0].title)}),card=title.closest('.wf-card'),range=document.createRange();range.selectNodeContents(title.firstChild);return{width:document.scrollingElement.scrollWidth,text:title.firstChild.nodeValue,card:{left:card.getBoundingClientRect().left,right:card.getBoundingClientRect().right},lines:[...range.getClientRects()].map(r=>({left:r.left,right:r.right})),hidden:[...function*(node){for(;node&&node!==card;node=node.parentElement)yield node}(title)].some(n=>{const style=getComputedStyle(n);return ['hidden','clip'].includes(style.overflowX)||style.textOverflow==='ellipsis'})}})()`);
         assert.ok(standingTitle.width <= width + 1); assert.equal(standingTitle.text, fixture.model.standing[0].title);
         assert.equal(standingTitle.hidden, false); assert.ok(standingTitle.lines.length > 0 && standingTitle.lines.every(line=>line.left>=standingTitle.card.left-0.5&&line.right<=standingTitle.card.right+0.5), "The rule page preserves every standing-title byte in visible wrapped lines at phone, intermediate and desktop widths");
         if (width <= 800) assert.ok(standingTitle.lines.length > 1, "A standing title wider than the rule card actually wraps");

@@ -1098,33 +1098,30 @@ pause flag the worker cannot read starts nothing.
 Always on is a tab of Automations (`/automation/residents`), and each resident has its own page (`/automation/residents/triage`).
 Each says a fact once and folds the rest.
 
-The tab (issue #1359, on the WorkResidentEditCalm card) opens with four numbers: how many the triggers file declares and on which
-machines, how many run (and how many are in a crash loop or paused), today's money settled against their day holds, and
-what they reserve outside the job slots. Then **All of them**, one row each, what needs a look first and the two of one
-exchange together: its name and what it does now (its purpose, an operator's alone; a pause and whose; a crash loop),
-its state, its machine, today's money of its day hold, and its one action, **Pause** or, over a stored pause,
-**Resume**. Beside it **Needs a look** is the one place it says a problem: a crash loop, a refusal, an exit 2, an egress
-grant a check found not holding with what it reaches meanwhile, an egress proxy no check has read for more than a minute
-(two of its worker's checks; its page says it from the first), a worker name two workers carry with "give each machine
-its own `PI_WORKER_NAME`", questions it asks on its page, a spent hold of one that runs, and then one a person paused, in
-that order, with **Resume** for the first a person resumes and **Open** for the first answered on its page. Resume's
-preview opens under both. Where Valkey did not answer for a state or for the questions, it says so, and its count is "at
-least", never "nothing". What they reserve is "not known" where no machine's worker says it. What each state means is said under [Running, restarting and
-stopping](#running-restarting-and-stopping); a refusal names what to fix, as [Before a start](#before-a-start) does, and
-**New always-on automation** stands in the tab's head ([Adding one in the console](#adding-one-in-the-console)).
+**Needs a look** leads the tab, where one needs a person: a crash loop, a refusal, an exit 2, an egress grant a check found not
+holding with what it reaches meanwhile, an egress proxy no check has read for more than a minute (two of its worker's
+checks; its page says it from the first), a worker name two workers carry with "give each its own `PI_WORKER_NAME`", questions
+it asks on its page, and a spent hold of one that runs. Each has the one button that helps: **Answer**, **Resume** or **Open**.
+Then **All of them**, a line each: a switch, its name with what it does now (its purpose, an operator's alone; a pause and
+whose; a crash loop), its machine, and today's money of its day hold. Over the lines stand today's sum and All, Running and
+Not running. The switch pauses at once, and on again opens Resume's preview. **What they hold** says per machine what they
+reserve beside the job slots, and "not known" where no machine's worker says it. The rest of it has the starters with one,
+and which work together. Where Valkey did not answer for a state or for the questions, it says so, and no count then reads as
+"nothing". What each state means is said under [Running, restarting and stopping](#running-restarting-and-stopping); a refusal names what to fix, as [Before a start](#before-a-start) does, and
+**New always-on automation** stands in the tab's head ([Adding one in the console](#adding-one-in-the-console))
 
 The [Assistant](fleet-chat.md), the entry with `console: true`, is a resident to its worker (its lease, its segments,
-its day hold, the kill switch), but no list of residents draws it or counts it (issue #1292): not this tab, its summary
-line, its money or its Needs a look, not Home's Always on chips and not Automations' All. It is the console's own
+its day hold, the kill switch), but no list of residents draws it or counts it (issue #1292): not this tab, its
+money or its Needs a look, not Home's Always on chips and not Automations' All. It is the console's own
 helper, reached from the chat button, so its state is in the chat's header and on one line under Settings, which links
 its own page here (`/automation/residents/<name>`, which says it is the Assistant). Where it runs on a host that
-publishes what its residents reserve, the summary line says the Assistant's share is in that number, and the host's
+publishes what its residents reserve, What they hold says that the Assistant's share is in that number, and the host's
 page names it. A need of its own, such as a crash loop or a refusal, is still in Home's Needs you, as the
 Assistant's.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-29">
-  <img src="images/console/console-residents.png?v=2026-12-29" alt="The Always on tab: four numbers (two always on, none running with one in a crash loop, today's money of the day holds, what they reserve), then each one in a row with its state, machine, day and one action, beside Needs a look with a crash loop, a refusal and two questions, and Resume and Open">
+  <source media="(prefers-color-scheme: dark)" srcset="images/console/console-residents-dark.png?v=2026-12-30">
+  <img src="images/console/console-residents.png?v=2026-12-30" alt="The Always on tab: Needs a look with the button that helps each, then each one on a line with its switch, what it does, its machine and today's money of its day, and what they hold of each machine">
 </picture>
 
 A resident's page (issue #1359, drawn calm since #1712) has four views, each its own address: **Overview**
@@ -1224,19 +1221,16 @@ its own machine may hold a key for it. Started there, the top of its page names 
 
 ### Adding one in the console
 
-**New always-on automation** on the Always on tab opens `/automation/residents/new`: six things a person says (what it
-does, its model with its provider first, its name, its command, its day's money, and whether its page may ask), and what
-is filled in for them (this release's job image on the console's machine by its digest, that machine, venue `local`, a new
-folder beside the deployment that only its owner reads, the hosts its models need, 1 GiB and 0.5 cores), each of which
-**Change what is filled in** opens to change. Its preview says what it reaches and reads and that its folder is made at the
-Confirm; its Undo deletes it and leaves its folder. The name `new` is that page's own address, so no resident is added
-under it. A desk from a starter is the other way in: Starters applies one with its entry.
+**New always-on automation** on the Always on tab opens `/automation/residents/new`. **Take one that is ready** leads: each
+belongs to a [starter](starters.md), which applies it with its entry. **Or make your own** asks what it should do all day, its
+name, its day's money, its model with its provider first, its command, and whether its page may ask. **Filled in for you**
+says the rest: this release's job image on the console's machine by its digest, that machine, venue `local`, a new folder
+beside the deployment that only its owner reads, the hosts its models need, 1 GiB and 0.5 cores. **Change what is filled in**
+opens those. Its preview says what it reaches and reads and that its folder is made at the Confirm; its Undo deletes it and
+leaves its folder. The name `new` is that page's own address, so no resident is added under it.
 
-The Always on tab lists every one with its state, its machine, today's money of its day hold and its one action (Pause,
-or Resume over a stored pause), what needs a look first and the two of a pair together, beside **Needs a look**, which
-leads with Resume for one a person resumes and Open for one that is answered on its page. Resume and Restart preview
-first, and are a person's: an agent token may pause one (`dispatch_resident_pause`), which only stops it spending, and is
-refused both.
+Resume and Restart preview first, and are a person's: an agent token may pause one (`dispatch_resident_pause`), which only
+stops it spending, and is refused both.
 
 ### Deleting one
 

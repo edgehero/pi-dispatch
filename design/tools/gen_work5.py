@@ -135,7 +135,7 @@ def size_chart():
 
 
 def project_runs_parts():
-    """What its runs load, and its runs and triggers of a day: reports, which left Settings for the project's tab Runs (#1709)."""
+    """What its runs load: a report, which left Settings for the project's tab Runs (#1709). WorkProjectRunsCalm draws the rest of that page."""
     def loads_card(id_, sub, tone, icon_, top, small, rows, hosts=None, foot="", link=""):
         body = say(top + (f' <a class="link" href="#">{link}</a>' if link else ""), tone, icon_) + "".join(f'<p class="wf-hint">{x}</p>' for x in small)
         if rows:
@@ -152,11 +152,7 @@ def project_runs_parts():
         ("Used", f'{code("frontend-fix")} in 9 runs, {code("triage")} in 4 runs', "of the 21 runs that say which skills they used")],
         [[wps_cell("build3", "podman"), "18", "15", '<span class="wt__t">pi-lint, git-guard <span class="muted">(overlay)</span></span>', f'<span class="wt__t">{code("fix-issue")}</span>'], [wps_cell("mini2", "docker"), "6", "6", '<span class="wt__t">pi-lint</span>', f'<span class="wt__t">{code("review")}</span>']],
         "Two builds of one image tag have different ids, so an id is never counted as a difference.", "Open build3")
-    runs = wcard("Runs and triggers here", stats([("Runs", "11", "9 completed, 1 failed, 1 refused"), ("In line", "2", "")]) +
-        say('<b>Worst:</b> <a class="link" href="#">gh-e9a0</a> failed on build3: the tests did not pass.', "failed", "fix") +
-        wt([("Trigger that ran here", False), ("Runs", True)], [[wps_cell('<a class="link" href="#">Fix api issues</a>', "issue on github, fix-issue"), "9"], [wps_cell('<a class="link" href="#">Review api pull requests</a>', "pull request on github, review"), "2"]], "wt--wrap") +
-        note("A forge&#39;s events come from any member that sends them. A schedule runs here when its folder is a member."), id_="p-wps-runs", sub="last 24 hours", end='<a class="link" href="#">All its runs</a>')
-    return loads + runs + (
+    return loads + (
         loads_card("p-wps-loads-incomplete", "24 runs in the last 7 days", "attention", "fix", "<b>Read from 9 of its 24 runs in the last 7 days, so runs may differ in ways this does not show.</b>", ["15 runs were not read: an older release wrote 15.", "The records of build3 were cut to fit, so they keep no whole list to compare."], [("pi", "pi 1.11.0 in pi-job:5.8.1", "the 9 recorded"), ("Extensions", "pi-lint, git-guard", ""), ("Missing", "nothing in the 9 recorded", "a run with no record cannot say")])
         + loads_card("p-wps-loads-same", "8 runs in the last 7 days", "ok", "ready", "<b>Runs load the same on each host: build3 and mini2.</b>", [], [("pi", "pi 1.11.0 in pi-job:5.8.1", "every recorded run"), ("Extensions", "pi-lint", "")], foot="Compared by pi, image tag, packages and overlay.")
         + loads_card("p-wps-loads-none", "2 runs in the last 7 days", "", "", "No recorded run says what it loaded.", [], []))

@@ -974,14 +974,23 @@ const PLANNERS = {
       return out;
     };
     const projects = Array.isArray(next?.projects) ? next.projects : [];
+    // Issue #1792: a rule that only sorts from now on, or drafts fewer kinds, is taken at its press; more kinds, or a lower bar, are said.
+    const kinds = current === undefined || next === undefined ? [] : added(current.categories, next.categories);
+    const lower = current !== undefined && next !== undefined && next.confidence < current.confidence;
+    const percent = (n) => `${Number((n * 100).toFixed(4))}%`;
+    const less = current !== undefined && next !== undefined && kinds.length === 0 && !(current.mode === "classify" && next.mode !== "classify") && same({ ...current, mode: next.mode, categories: next.categories }, next);
     return {
+      ...(less && { atOnce: true }),
       row: `answer rule ${id}`,
       title: next === undefined ? `Delete answer rule ${id}` : current === undefined ? `Add answer rule ${id}` : `Change answer rule ${id}`,
       edit,
       lines: next === undefined
         ? [`Answer rule ${id} is removed: a question that parks from now on waits for a person alone, as with no rule`]
-        : [`Answer rule ${id}: ${next.mode === "classify" ? "classifies" : "drafts an answer to"} the questions of ${listed(projects) || "no project"}; a person still sends every answer, and no tool can set this rule`],
-      widenings: next !== undefined && (current === undefined || !same(current.maxCostUsd, next.maxCostUsd) || added(current.projects, next.projects).length > 0 || current.mode !== next.mode) ? [`Starts: a question that parks in ${listed(projects) || "its projects"} may start a ${next.mode === "classify" ? "classifying" : "drafting"} job, up to $${next.maxCostUsd ?? "?"} each, with ${next.model ?? "its model"}.`] : [],
+        : [`Answer rule ${id}: ${next.mode === "classify" ? "classifies" : current?.mode === "classify" ? "from now on drafts an answer to" : "drafts an answer to"} the questions of ${listed(projects) || "no project"}; a person still sends every answer, and no tool can set this rule`],
+      widenings: next === undefined ? [] : [
+        ...(current === undefined || !same(current.maxCostUsd, next.maxCostUsd) || added(current.projects, next.projects).length > 0 || (current.mode === "classify" && next.mode !== "classify") ? [`Starts: a question that parks in ${listed(projects) || "its projects"} may start a ${next.mode === "classify" ? "classifying" : "drafting"} job, up to $${next.maxCostUsd ?? "?"} each, with ${next.model ?? "its model"}.`] : []),
+        ...(kinds.length > 0 || lower ? [`It ${next.mode === "classify" ? "sorts" : "drafts"} more: ${[kinds.length > 0 ? `${listed(kinds)} too` : null, lower ? `from ${percent(next.confidence)} sure on, and not ${percent(current.confidence)}` : null].filter(Boolean).join(", and ")}.`] : []),
+      ],
       inverseOf: (afterDoc) => {
         if (next === undefined) return { id, rule: structuredClone(current), at: index };
         const now = (afterDoc.answerRules ?? []).find((r) => r?.id === id);
@@ -1195,7 +1204,7 @@ export function createFileFormActions({ paths, fs = nodeFs, now = Date.now, vers
         expect: plan.expect,
         beforeText: plan.beforeText ?? "",
         afterText,
-        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.tests === undefined ? {} : { tests: plan.tests }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
+        plan: { row: plan.row, title: plan.title, undo, inverse: inverse === null ? null : { action: name, body: inverse }, done: plan.done, widenings: plan.widenings, ...(plan.atOnce === true && { atOnce: true }), ...(plan.followUp === undefined ? {} : { followUp: plan.followUp }), ...(plan.follows === undefined ? {} : { follows: plan.follows }), ...(plan.tests === undefined ? {} : { tests: plan.tests }), ...(plan.stopsWorkflows ? { stopsWorkflows: true } : {}) },
         summary,
         // The file's own digests, for the audit row (INT-CONSOLE-AUDIT-LOG), as a trigger edit's are.
         beforeDigest: sha(plan.beforeText ?? ""),

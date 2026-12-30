@@ -32,13 +32,13 @@ export const ROADMAP_TITLES = Object.freeze({ [R(12)]: "Export filters, in the A
 
 /** Every goal over the page's own roadmap and those of the projects that share it. */
 const goalsOver = (at, roadmap, sharers, role) => goalsData({ projects: at.projects?.projects ?? [], roadmaps: (id) => (id === "web" ? roadmap : sharers?.rows?.find((r) => r.project === id)?.read), now: NOW }, role === "operator");
-async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined, councils = null, titles = ROADMAP_TITLES, settings = {}, own = {}, sharers = null }) {
+async function draw({ mode = "keep", roadmap, role = "operator", readOnly = false, query = "id=web", live = {}, residentItems = null, members = undefined, councils = null, titles = ROADMAP_TITLES, settings = {}, own = {}, sharers = null, asks = null, goalsRead = null }) {
   const parsed = parsePageQuery("project-roadmap", new URLSearchParams(query));
   assert.ok(parsed.query, parsed.refusal);
   // Which item a resident's question names is read for an operator's load alone (`residentItems`), as the loader does, and
   // so are the titles of the items (`roadmapTitles`).
-  const items = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }) } : {};
-  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, settings, own), roadmap, now: NOW, goals: goalsOver(snapshot(mode, live, members, settings, own), roadmap, sharers, role), ...items, ...(sharers === null ? {} : { goalRoadmaps: sharers }), ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
+  const items = role === "operator" ? { ...(residentItems !== null && { residentItems }), ...(titles !== null && { roadmapTitles: { titles } }), ...(asks !== null && { requestTexts: { texts: asks } }) } : {};
+  const result = await renderPage("project-roadmap", { query: parsed.query, session: { name: role === "operator" ? "ops" : "watcher", role }, data: { snapshot: snapshot(mode, live, members, settings, own), roadmap, now: NOW, goals: goalsRead ?? goalsOver(snapshot(mode, live, members, settings, own), roadmap, sharers, role), ...items, ...(sharers === null ? {} : { goalRoadmaps: sharers }), ...(councils === null ? {} : { roadmapCouncils: councils }) }, readOnly, theme: null, maxStreams: 4 });
   assert.equal(result.status, 200);
   return String(result.html);
 }
@@ -217,7 +217,44 @@ const ROADMAP_ITEM_DRAW = Object.freeze({
   "roadmap-item-unread.operator": () => drawItem({ item: R(15), roadmap: { unreadable: "timeout" }, cost: { unread: true }, work: { unread: true } }),
 });
 
+/**
+ * Issue #1792: a project's Timeline as its card draws it: two goals with a day, one task that waits for a person's answer and holds up
+ * another, two at work, and four planned, two of them without days. A second repository, for One repository and for what was not read.
+ */
+const DOCS = "github:acme/web-docs";
+const TIME = Object.freeze({
+  titles: { [R(12)]: "Export limit", [R(9)]: "Clear error for expired keys", [R(15)]: "Export filters", [`${DOCS}#4`]: "Rate limit docs page", [R(21)]: "Retry exports on HTTP 429", [R(22)]: "Cursor pagination", [R(23)]: "Refund events in exports", [R(26)]: "Bump the SDK pin", [R(27)]: "Name the failing field", [R(28)]: "Old export format" },
+  forecast: { [R(12)]: { start: "2026-10-06", days: 5 }, [R(9)]: { start: "2026-10-07", days: 3 }, [R(15)]: { start: "2026-10-07", days: 4 }, [`${DOCS}#4`]: { start: "2026-10-11", days: 5 }, [R(21)]: { start: "2026-10-12", days: 6 } },
+});
+const timed = ({ forecast = TIME.forecast, repos = null } = {}) => {
+  const roadmap = { ...ROADMAP, lanes: { now: [R(12), R(9), R(15)], next: [`${DOCS}#4`, R(21)], later: [R(22), R(23)], notPlanned: [] }, forecast, dependsOn: { [`${DOCS}#4`]: [R(12)] }, why: {} };
+  const items = [R(12), R(9), R(15), `${DOCS}#4`, R(21), R(22), R(23)].map((ref) => ({ ...FACTS.items[0], ref, member: ref.startsWith(DOCS) ? DOCS : "github:acme/web", blockedBy: [], blocks: [] }));
+  return kept({ current: { id: ID, at: "2026-10-08T14:00:00.000Z", roadmap }, pins: { [R(21)]: "next" }, facts: { ...FACTS, repos: repos ?? ["github:acme/web", DOCS].map((member) => ({ member, state: "read", done: "read" })), items, done: DONE } });
+};
+const TIME_LIVE = { active: [{ jobId: "gh-7a1b", queue: "pi-jobs", kind: "github", target: "acme/web#9" }, { jobId: "gh-7a1c", queue: "pi-jobs", kind: "github", target: "acme/web#15" }], parked: [{ kind: "github", target: "acme/web#12", jobId: "gh-5c2d", answered: false, parkedAt: NOW - 2 * 86_400_000, question: { id: "7".repeat(64), state: "open", role: "ask", cue: "awaiting-input" } }] };
+const timeline = ({ goal = GOAL("2026-10-25"), roadmap = timed(), live = TIME_LIVE, query = "id=web&view=timeline", ...rest } = {}) => draw({ roadmap, live, query, members: ["github:acme/web", DOCS], titles: TIME.titles, own: goal === null ? {} : { goal }, asks: { ["7".repeat(64)]: { text: "Per API key or per account?" } }, ...rest });
+/** The same with what one test changes: goals that were not read, or other lanes, with nothing of theirs but what was done. */
+export const drawTimeline = ({ goals = null, lanes = null, waitsFor = null, ...rest } = {}) => {
+  const roadmap = timed();
+  if (waitsFor !== null) roadmap.current.roadmap = { ...roadmap.current.roadmap, waitsFor };
+  if (lanes !== null) { roadmap.current.roadmap = { ...roadmap.current.roadmap, lanes, forecast: {}, dependsOn: {} }; roadmap.facts = { ...roadmap.facts, items: [] }; roadmap.pins = {}; }
+  return timeline({ roadmap, goalsRead: goals, ...rest });
+};
+/** The states of a project's Timeline (`p-wptc-*`), each a whole page. */
+const PROJECT_TIMELINE_DRAW = Object.freeze({
+  "project-timeline.operator": () => timeline(),
+  "project-timeline.viewer": () => timeline({ role: "viewer" }),
+  "project-timeline-late.operator": () => timeline({ goal: GOAL("2026-10-12") }),
+  // No day of its own for any task: each an estimate, in the roadmap's order.
+  "project-timeline-guess.operator": () => timeline({ roadmap: timed({ forecast: {} }), goal: null, live: {} }),
+  "project-timeline-repo.operator": () => timeline({ query: `id=web&view=timeline&repo=${DOCS}` }),
+  "project-timeline-part.operator": () => timeline({ roadmap: timed({ repos: [{ member: "github:acme/web", state: "read", done: "read" }, { member: DOCS, state: "unread", done: "unread" }] }) }),
+  "project-timeline-none.operator": () => timeline({ mode: "off", roadmap: { current: null, proposal: null, pins: {}, last: null, log: [], facts: null, asks: [] }, goal: null, live: {} }),
+  "project-timeline-unread.operator": () => timeline({ roadmap: { unreadable: "timeout" }, goal: null }),
+});
+
 export const ROADMAP_DRAW = Object.freeze({
+  ...PROJECT_TIMELINE_DRAW,
   // Issue #1310: a plan on the lanes and in short beside them, as an operator and a viewer read it.
   "roadmap-plan.operator": () => draw({ roadmap: { ...kept(), plans: [ROADMAP_PLAN] } }),
   "roadmap-plan.viewer": () => draw({ roadmap: { ...kept(), plans: [ROADMAP_PLAN] }, role: "viewer" }),

@@ -91,12 +91,12 @@ test("the lanes: each reference short with the whole one in its title, each item
   // What it depends on and what depends on it: short, in pi-dispatch's facts.
   assert.match(factsOf(itemOf(html, R(3))), /depends on <span class="code" title="github:acme\/web#2">web#2<\/span>/);
   assert.match(factsOf(two), /needed by <span class="code" title="github:acme\/web#3">web#3<\/span>/);
-  // The table in the timeline's fold keeps the whole reference and its words, for a viewer and a phone too.
+  // The timeline's table keeps the whole reference in its title and says what each is doing, for a viewer and a phone too.
   const timeline = await page("project-roadmap", "id=web&view=timeline", data(), { role: "viewer" });
   const table = timeline.slice(timeline.indexOf("<table"));
   // Issue #1363: each the way to its item's own page.
-  assert.match(table, /<a class="link code" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%235">github:acme\/web#5<\/a> \(pinned\)/);
-  assert.match(table, /<a class="link code" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%233">github:acme\/web#3<\/a> \(closed on the forge\)/);
+  assert.match(table, /<a class="link" href="\/projects\/web\/roadmap\/github%3Aacme%2Fweb%235" title="github:acme\/web#5">[^<]+<\/a><\/td><td data-l="Lane">\w+, pinned<\/td>/);
+  assert.match(table, /title="github:acme\/web#3">[^<]+<\/a><\/td><td data-l="Lane">[^<]+<\/td><td data-l="Now">closed on the forge<\/td>/);
   assert.match(table, /<td[^>]*>blocked<\/td>/);
 });
 
@@ -124,15 +124,16 @@ test("the WorkRoadmapCalm card's layout: the rows, what pi suggests beside what 
   const html = await page("project-roadmap", "id=web", data());
   assert.match(html, /<section id="p-wrc-road" data-panel>[\s\S]*?<div class="wf-cols wf-cols--even rg-two"><div class="wf-stack"><section id="p-wrc-tip" data-panel>[\s\S]*?<section id="p-wrc-changed" data-panel>[\s\S]*?<section id="p-wrc-rest" data-panel>[\s\S]*?<div class="rg-part"><section id="p-wrc-more" data-panel>/);
   const parts = html.slice(html.indexOf('<div class="rg-part">'));
-  assert.deepEqual([...parts.matchAll(/<section id="([a-z-]+)" data-panel>/g)].map((m) => m[1]), ["p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep", "p-wrm-timeline"]);
+  assert.deepEqual([...parts.matchAll(/<section id="([a-z-]+)" data-panel>/g)].map((m) => m[1]), ["p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep", "p-wrm-timeline", "p-wptc-chart", "p-wptc-you", "p-wptc-rest", "p-wptc-table"]);
+  for (const id of ["p-wptc-chart", "p-wptc-you", "p-wptc-rest", "p-wptc-table"]) assert.ok(parts.includes(`<section id="${id}" data-panel></section>`), `${id}: the timeline's own cards draw nothing beside the lanes`);
   assert.match(PAGE, /\.rg-part > section:not\(:target\):not\(:has\(:target\)\):not\(\[data-part-open\]\)\{display: none;?\s*\}/, "a part is drawn while the address names it, or something in it, and stays when an update takes that away");
   // Each line of The rest of it that opens a part names one the page has.
   const rest = panel(html, "p-wrc-rest");
   for (const [, id] of rest.matchAll(/<a href="#([a-z-]+)"/g)) assert.ok(parts.includes(`<section id="${id}"`), id);
   assert.match(parts, /<section id="p-wrm-timeline" data-panel><div class="wf-card">[\s\S]*?<a class="link" href="\/projects\/web\/roadmap\?view=timeline">Open it<\/a>/, "a link from before finds the way to the timeline");
   const first = await page("project-roadmap", "id=web&view=timeline", data());
-  assert.deepEqual([...first.matchAll(/<section id="(p-wr[a-z-]+)" data-panel>/g)].map((m) => m[1]), ["p-wrm-timeline", "p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", "p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep"]);
-  assert.match(first, /<\/nav>\s*<section id="p-wrm-timeline" data-panel>[\s\S]*?<\/section><div class="rg-part"><section id="p-wrc-road"/, "the timeline alone on its tab, and each other part where a link names it");
+  assert.deepEqual([...first.matchAll(/<section id="(p-w(?:r|pt)[a-z-]+)" data-panel>/g)].map((m) => m[1]), ["p-wptc-chart", "p-wptc-you", "p-wptc-rest", "p-wrm-timeline", "p-wptc-table", "p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", "p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep"]);
+  assert.match(first, /<\/nav>\s*<section id="p-wptc-chart" data-panel>[\s\S]*?<section id="p-wptc-rest" data-panel>[\s\S]*?<\/section><div class="rg-part"><section id="p-wrm-timeline"/, "the timeline's cards on its tab, and each other part where a link names it");
   assert.match(PAGE, /@media \(max-width: 760px\) ?\{[\s\S]*\.rg-c--0\{display: none;?\s*\}/, "an empty lane takes no room on a phone");
 });
 

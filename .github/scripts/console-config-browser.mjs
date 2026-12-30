@@ -194,10 +194,10 @@ export async function checkConfigBrowser({
     }, { width, docOverride: docs.find((d) => d.file.endsWith("automation-new-learning-shadow.operator.html")) });
   await run(
     "sections-without-javascript",
-    "settings-integrations",
+    "config",
     async ({ evaluate }) => {
       ensure(
-        await evaluate(`!!document.querySelector('.st__nav a[href="/settings/notifications"]')&&!!document.querySelector('.st__nav a[href="/settings/defaults"]')&&document.querySelector('[data-theme-toggle]').hidden`),
+        await evaluate(`["connections","defaults","notifications","integrations","access","updates","backup","audit"].every(s=>[...document.querySelectorAll('main a[href="/settings/'+s+'"]')].some(a=>a.getClientRects().length>0))&&document.querySelector('[data-theme-toggle]').hidden`),
         "Without a script the sections of Settings are gone, or a switch shows that only a script can work",
       );
     },

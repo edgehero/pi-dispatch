@@ -114,7 +114,7 @@ test("what the flow says an item waits for: drawn as a parked one from that day,
   assert.ok(of(R(3)).start >= of(R(2)).end, "never before what it waits on");
   assert.ok(!seed.rows.some((r) => r.ref === R(4)), "a dropped item is no bar, wait or not");
   assert.match(html, /waits for you<\/td>|waits for you</);
-  assert.match(html, /2026-10-03 \(waiting since\)/);
+  assert.match(html, /3 Oct \(waiting since\)/);
   const vseed = barsOf("id=web", data({ roadmap }), "viewer");
   assert.match(svgOf(await page("id=web&view=timeline", data({ roadmap }), "viewer")), /waits for a person since 6 Oct/, "the timeline's note in the viewer's words");
   assert.equal(vseed.rows.find((r) => r.ref === R(5)).parkedWho, "a person", "the flow's label is an operator's");
@@ -142,7 +142,7 @@ test("what was done in the last 14 days: finished bars under the lanes from wher
   assert.equal(of(R(7)).label, "web#7", "its label short by the project's one member (#1291)");
   assert.match(html, /Done \(14 days\)/);
   assert.match(html, /closed: not planned/, "the table tells a not-planned close apart");
-  assert.match(html, /2026-09-29 \(entered the roadmap\)/);
+  assert.match(html, /29 Sep \(entered the roadmap\)/);
   // The timeline's own band, as the WorkRoadmap card draws it: a check for a done item, a cross for a not-planned one, every role's.
   const lanes = svgOf(await page("id=web&view=timeline", data(), "viewer"));
   assert.match(lanes, /<text class="gt-grp" x="10" y="[\d.]+">Done \(14 days\)<\/text>/);

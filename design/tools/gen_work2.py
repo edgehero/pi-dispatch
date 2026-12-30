@@ -583,7 +583,7 @@ ISSUES = [
     (1320, "Agents other than pi: a guarantee table", "WorkAutomationCalm (What its jobs hold) keeps its place"),
     (1321, "Fleet: route by venue and host labels", "WorkFleetCalm (labels); WorkAutomationEditCalm (Machine labels) keeps its place"),
     (1322, "Backup and restore as checked commands", "WorkSettingsCalm (Kept safe)"),
-    (1323, "Integrations in one Confirm", "WorkIntegrations, WorkSettingsCalm (Tools pi can use)"),
+    (1323, "Integrations in one Confirm", "WorkIntegrationsCalm, WorkSettingsCalm (Tools pi can use)"),
     (1324, "Starters: upgrade and roll back", "WorkAutomationsCalm (Applied here, the upgrade&#39;s preview, Roll back, From a folder or GitHub)"),
     (1325, "Show less until it is needed", "WorkShell (marks, the ? popover, rules) and every card; WorkAutomationCalm (What applies to its jobs), WorkEventCheckCalm (Every check), WorkAutomationsCalm (Never takes effect); one layout, so no Simple or Full"),
     (1326, "Notifications to a phone", "WorkSettingsCalm (When it tells you)"),

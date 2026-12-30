@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { NOW } from "../../../launch/fixture-deployment.mjs";
 import { BUILTIN_STARTERS_DIR, builtinStarters, readAppliedStarterFiles, readStarterFolder, starterFilesDigestOf, starterFromFiles } from "@edgehero/pi-dispatch/starter-format";
+import { readTriggers } from "../../src/read-model.mjs";
 import { createStarterActions } from "../../src/starter-apply.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../../src/console/pages.mjs";
 import { rootedFs } from "./rooted-fs.mjs";
@@ -198,11 +199,24 @@ export async function startersWorld(kind = "start") {
   return world;
 }
 
+/** What a week of each rule came to, by its row: runs, and what they cost. */
+const WEEKS = Object.freeze([[1, 0.62], [9, 12.4], [14, 3.1], [7, 1.2], [6, 2.35], [1, 0.4]]);
+/** The deployment those files are of: its projects, its rules with their week, and its always-on automations, one of them the Assistant. */
+export function snapshotOf(world, { assistant = true } = {}) {
+  const read = (path) => { try { return JSON.parse(world.fs.readFileSync(path, "utf8")); } catch { return {}; } };
+  const raw = read(world.paths.triggersPath), projects = read(world.paths.projectsFile).projects ?? [];
+  const { triggers } = readTriggers({ triggersPath: world.paths.triggersPath, projects, fs: world.fs });
+  const rows = [...Object.keys(raw.residents ?? {}).map((name) => ({ name, entry: raw.residents[name], status: null })), ...(assistant ? [{ name: "assistant", entry: { console: true, worker: "mini1" }, status: null }] : [])];
+  const list = { rows: (triggers ?? []).map((trigger) => { const [n, usd] = WEEKS[trigger.index % WEEKS.length]; return { index: trigger.index, trigger, stats: { weekRuns: n, runs30d: n * 4, weekCost: { class: "metered", usd, floor: false } }, recent: [], nextFire: null, lastRun: null }; }) };
+  return { snapshot: { projects: { projects }, triggers: { triggers, modelRoles: raw.modelRoles }, residents: { state: "read", rows }, doctor: { hosts: [{ name: "mini1", ageMs: 240_000, checks: [{ id: "github.app", level: "ok" }] }] } }, list };
+}
+
 /** Page `page` (`starters`, `starter` or `automation`) of `world` as `role` reads it, on a console that takes changes or not. */
-export async function startersPage(page, { kind = "start", query = "", role = "operator", readOnly = false, fleet = {} } = {}) {
+export async function startersPage(page, { kind = "start", query = "", role = "operator", readOnly = false, fleet = {}, assistant = true, none = false, starters = null } = {}) {
   const world = await startersWorld(kind);
   const parsed = parsePageQuery(page, query);
-  const deps = { now: () => NOW, fleet: { snapshot: async () => ({}), parkedCount: async () => 0, ...fleet }, starters: world.starters, hostLoads: world.hostLoads };
+  const { snapshot, list } = snapshotOf(world, { assistant });
+  const deps = { now: () => NOW, fleet: { snapshot: async () => snapshot, parkedCount: async () => 0, ...fleet }, triggerList: async () => list, starters: starters ?? (none ? async (asked) => ({ ...(await world.starters(asked)), applied: [] }) : world.starters), hostLoads: world.hostLoads };
   const data = await loadPageData(page, parsed.query, deps, { role, readOnly });
   const name = role === "operator" ? "ops" : role === "viewer" ? "watcher" : "bot";
   const out = await renderPage(page, { data, query: parsed.query, session: { role, name }, readOnly });
@@ -213,6 +227,10 @@ export async function startersPage(page, { kind = "start", query = "", role = "o
 export const STARTERS_DRAW = Object.freeze({
   // /automation/starters: what is applied with the five states, the nine, one from outside and the Assistant's card.
   "starters-states.operator": () => startersPage("starters"),
+  // One kind, on a deployment that has none yet and no Assistant.
+  "starters-first.operator": () => startersPage("starters", { query: "kind=text", none: true, assistant: false }),
+  // One from outside, the rest that is asked before it is read.
+  "starters-place.operator": () => startersPage("starters", { query: `from=folder:${STARTERS_ROOT}/incoming/tiny` }),
   "starters-states.viewer": () => startersPage("starters", { role: "viewer" }),
   // A starter's own page: dev-light applied, with its upgrade to 5.8.0 file by file and part by part, and no step kept yet.
   "starter-upgrade.operator": () => startersPage("starter", { query: "name=dev-light" }),
@@ -230,6 +248,9 @@ export const STARTERS_DRAW = Object.freeze({
   "starter-outside.operator": () => startersPage("starter", { query: "name=oncall" }),
   // Not applied: its README, parts, the apply form and its files.
   "starter-apply.operator": () => startersPage("starter", { query: "name=marketing" }),
+  "starter-apply.viewer": () => startersPage("starter", { query: "name=marketing", role: "viewer" }),
+  // One whose label and phrase start something already.
+  "starter-taken.operator": () => startersPage("starter", { query: "name=dev-team" }),
   "starter-readonly.operator": () => startersPage("starter", { query: "name=dev-light", readOnly: true }),
 });
 export const STARTERS_PANEL_STATES = Object.freeze(Object.keys(STARTERS_DRAW));

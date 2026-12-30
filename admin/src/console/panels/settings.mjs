@@ -11,22 +11,18 @@
  * ONE FORM AT A TIME. Change is a link that names the setting, the window or the limit in the page's address, and its form stands
  * beside the list. It works with no script, and a page of 180 keys carries one form.
  */
-import { faultId } from "../../faults-view.mjs";
 import { capText, isNoLimit, NO_LIMIT_WORDS } from "../../no-limit-words.mjs";
 import { DEFAULT_MAX_TURNS } from "@edgehero/pi-dispatch/no-limit";
 import { ENV_REGISTRY, envKeyOf } from "@edgehero/pi-dispatch/env-registry";
-import { hookRunsView } from "@edgehero/pi-dispatch/hook-runs";
 import { KNOWN_KEYS } from "@edgehero/pi-dispatch/runtime-settings";
 import { LOCK_WAIT_MAX_DEFAULT_MS } from "@edgehero/pi-dispatch/named-locks";
-import { docsHref } from "../../words.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { PROBES_KEY, probesText } from "../probe-change.mjs";
 import { props, wfCard } from "./automation-page.mjs";
-import { ageText, canAct, deploymentUnread, hostAskBlocked, hostSecretForm, hostSettingForm, settingHosts, shownPath, timeHtml, triggerNameAt, webhookSecretForm, WEBHOOK_SECRET_KEYS } from "./common.mjs";
+import { canAct, deploymentUnread, hostAskBlocked, hostSecretForm, hostSettingForm, settingHosts, shownPath, timeHtml, webhookSecretForm, WEBHOOK_SECRET_KEYS } from "./common.mjs";
 import { fileTrouble, fileRefused, settingsTrouble } from "./config.mjs";
-import { GRANTS_REFUSED, GRANTS_UNREAD } from "./connections.mjs";
 import { filesOnlyText, filesSnapshot } from "./config-ui.mjs";
 import { acts, list, note, operatorOf, tableOf } from "./fleet-parts.mjs";
 import { fold, says } from "./machine-parts.mjs";
@@ -65,7 +61,6 @@ export const SETTINGS_WORDS = Object.freeze({
   perMachine: "Each machine reads its own .env and settings, so values can differ. Dollar caps are per machine. A change goes to the chosen machine alone.",
   operatorReads: "Only an operator can read another machine's settings.",
   notRead: "What it has set is not read yet. Its worker answers with every value but the secrets, and this console keeps the answer for ten minutes.",
-  noTransport: "pi-dispatch sends no messages itself. Each machine runs a script you choose when a job fails for good, and one when something waits for you. Finished work sends only where you asked for it, on its task.",
   hook: Object.freeze({ what: "the two scripts", body: "On a failure the script gets the job, its outcome, the reason and the machine. When something waits for you it gets the job, what waits, its kind, the machine, the priority, the project, how many goals it holds up and its address. Never a question's text. It is stopped when it takes too long.", docs: "docs/notifications.md#inspect-notifications-in-the-console" }),
 });
 
@@ -593,6 +588,7 @@ export function defaultsRest(view) {
 }
 
 // ---- Notifications ---------------------------------------------------------------------------------------------------------------
+// Its page is notifications.mjs (issue #1792); what follows is what Settings' front page says of it too.
 
 const BAD_DETAILS = Object.freeze({ timeout: "took too long and was stopped", spawn: "could not be started", unresolvable: "was not run: no script that may run is there", "argv-unusable": "was not run: its arguments could not be made" });
 /** How one run of the hook ended, in words. */
@@ -601,32 +597,8 @@ export function hookResult(run) {
   if (String(run.detail).startsWith("signal-")) return { ok: false, words: `was stopped by ${run.detail === "signal-unknown" ? "a signal" : run.detail.slice(7)}` };
   return run.code === 0 ? { ok: true, words: "exit 0" } : { ok: false, words: run.code === null ? "its exit is not known" : `exit ${run.code}` };
 }
-const hookLine = (run) => html`${run.outcome === "policy" ? "refused job" : "failed job"}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
-/** What the script for a person was run for, in words (issue #1326). A word of a later release is said as something. */
-const NEEDED = Object.freeze({ question: "question", approval: "approval", "resident-question": "question of an always-on automation", todo: "step for a person", fault: "fault", main: "main stays broken", "sign-in": "sign-in of a subscription", done: "a task you asked to hear of is done" });
-const neededWords = (run) => (run.event === "approval" && run.cue === "change" ? "change to a protected file" : NEEDED[run.event] ?? "something that waits");
-const neededLine = (run) => html`${neededWords(run)}, ${hookResult(run).words}, ${timeHtml(run.at)}`;
-/** What it was about, linked where it has a page: a job, a fault, or an always-on automation by its name. */
-const neededAbout = (run) => {
-  if (run.jobId === null) return "something";
-  const to = run.event === "fault" ? (faultId(run.jobId) === null ? null : hrefOf("fault", { id: run.jobId })) : run.event === "resident-question" ? hrefOf("resident", { name: run.jobId }) : run.event === "main" ? null : run.event === "sign-in" ? hrefOf("connections-sign-in") : `/run?id=${encodeURIComponent(run.jobId)}`;
-  return to === null ? run.jobId : html`<a class="link" href="${to}">${run.jobId}</a>`;
-};
-/** The two scripts of a machine: the setting that names each, its column, and how a run of it is said. */
-const SCRIPTS = Object.freeze({
-  failure: Object.freeze({ key: "PI_ON_FAILURE", title: "On a failure", line: hookLine, about: (run) => (run.jobId === null ? "a job" : html`<a class="link" href="${`/run?id=${encodeURIComponent(run.jobId)}`}">${run.jobId}</a>`), more: (run) => `, for ${run.reason}` }),
-  needs: Object.freeze({ key: "PI_ON_NEEDS_PERSON", title: "When it needs a person", line: neededLine, about: neededAbout, more: (run) => (run.priority === null ? "" : `, ${run.priority}`) }),
-});
-
 /** The setting that names each script, by the kind of its switch (`NOTIFY_KINDS`). */
-export const SCRIPT_KEYS = Object.freeze(Object.fromEntries(Object.entries(SCRIPTS).map(([kind, { key }]) => [kind, key])));
-
-/** The other way a person hears of a run: what pi writes on the forge. Always on; an automation can also keep one comment up to date. */
-function forgeComments(view, v) {
-  const kept = list(v.notify?.triggers);
-  const which = v.notify?.triggersUnread === true ? ` Which automations also keep a status comment up to date is ${v.notify.triggersRefused === true ? GRANTS_REFUSED : GRANTS_UNREAD}.` : kept.length === 0 ? "" : html` ${kept.map((i, n) => html`${n ? ", " : null}<a class="link" href="${hrefOf("trigger", { index: i })}">${triggerNameAt(view, i, `automation ${i + 1}`)}</a>`)} also ${kept.length === 1 ? "keeps" : "keep"} one status comment up to date.`;
-  return note(html`On a forge, pi writes a comment on the task when a paid run fails or needs you.${which}`);
-}
+export const SCRIPT_KEYS = Object.freeze({ failure: "PI_ON_FAILURE", needs: "PI_ON_NEEDS_PERSON" });
 
 /**
  * The script that `key` names on machine `name`: `{ state: "set" | "not set" | "unknown", path }`, the path an operator's alone. This console's
@@ -642,67 +614,4 @@ export function scriptOn(view, name, key) {
   const row = name === ownHost(view) ? list(view.data?.connections?.environment).find((e) => e.key === key) : undefined;
   if (typeof row?.value !== "string" || row.value.startsWith("unknown")) return { state: "unknown", path: null };
   return { state: row.value.startsWith("not set") ? "not set" : "set", path: null };
-}
-
-/** Issue #1717: a kind that is switched off for every machine sends nothing whatever a script's row here says, so the page says it first. */
-function switchedOff(view) {
-  const titles = { ...Object.fromEntries(Object.entries(SCRIPTS).map(([kind, { title }]) => [kind, title])), machine: "When a machine with work goes away", done: "When a task you asked about is done" };
-  const off = Object.keys(titles).filter((kind) => view.data?.notifySwitch?.[kind]);
-  return off.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>${off.map((kind) => titles[kind]).join(" and ")} ${off.length === 1 ? "is" : "are"} switched off</b> for every machine. <a class="link" href="${hrefOf("config")}#p-wsec-tell">Turn ${off.length === 1 ? "it" : "them"} on in Settings</a>`);
-}
-
-export function notifications(view) {
-  const v = view.data?.connections ?? null;
-  if (v === null) return wfCard({ title: "Notifications", body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${says("attention", ui.mark("fix"), "What the machines have set and how their scripts ended could not be read. Reload to try again.")}` });
-  const histories = { failure: hookRunsView(v.notify?.history), needs: hookRunsView(v.notify?.needsHistory, { kind: "needs" }) };
-  const by = Object.fromEntries(Object.entries(histories).map(([kind, h]) => [kind, new Map(h.hosts.map((host) => [host.name, host]))]));
-  const kinds = Object.keys(SCRIPTS);
-  const own = ownHost(view);
-  const names = [...new Set([...settingHosts(view), ...kinds.flatMap((kind) => [...by[kind].keys()])])];
-  const scriptOf = (name, kind) => {
-    const { state, path } = scriptOn(view, name, SCRIPTS[kind].key);
-    const said = path !== null ? html`<span class="code">${path}</span>` : state !== "unknown" ? state
-      : name === own ? html`<span class="muted">not known</span>` : by[kind].get(name)?.runs?.length > 0 ? "set, as its last runs show" : html`<span class="muted">not read</span>`;
-    return may(view) ? html`<span class="formrow">${said}<a class="btn btn--sm btn--ghost" href="${hrefOf(view.page, { ...(name === own ? {} : { host: name }), change: SCRIPTS[kind].key })}#p-wse-script" aria-label="${`Change the script on ${name}: ${SCRIPTS[kind].title.toLowerCase()}`}">Change</a></span>` : said;
-  };
-  // The newest of both scripts' runs. A history that could not be read beside one that could is said, since the newer run may be there.
-  const lastOf = (name) => {
-    const rows = kinds.map((kind) => ({ kind, host: by[kind].get(name) }));
-    const newest = rows.filter(({ host }) => host?.runs?.length > 0).sort((a, b) => b.host.runs[0].at - a.host.runs[0].at)[0];
-    const unread = rows.some(({ kind, host }) => host?.unreadable || (host === undefined && histories[kind].partial));
-    // What ran is not in an agent's copy, and it does not say so of itself.
-    if (newest === undefined && agentOf(view)) return "not in an agent's read";
-    if (newest === undefined) return unread ? "could not be read" : "none in 7 days";
-    return html`${SCRIPTS[newest.kind].line(newest.host.runs[0])}${unread ? ", and more that could not be read" : null}`;
-  };
-  const failing = (kind) => names.filter((name) => { const run = by[kind].get(name)?.runs?.[0]; return run && !hookResult(run).ok; });
-  const missed = { failure: "so a failure there may have reached nobody", needs: "so what waits there may have reached nobody" };
-  const warned = kinds.map((kind) => { const bad = failing(kind); return bad.length === 0 ? null : says("attention", ui.mark("fix"), html`<b>The last script on ${bad.join(" and ")} did not end well${kind === "needs" ? " when a person was needed" : ""},</b> ${missed[kind]}.`); });
-  // A worker from before the two switches runs its scripts whatever they say (issue #1717), so its row says that.
-  const deaf = (name) => list(view.data?.snapshot?.hostBudgets).some((h) => h?.name === name && h.notifySwitch !== true);
-  const rows = names.map((name) => [html`<a class="link" href="${hrefOf("host", { name })}">${name}</a>${deaf(name) ? html`<small>an older release, which does not listen to the switches</small>` : null}`, scriptOf(name, "failure"), scriptOf(name, "needs"), lastOf(name)]);
-  const lasts = names.flatMap((name) => kinds.filter((kind) => by[kind].get(name)?.runs?.length > 0).map((kind) => fold(`The last ${by[kind].get(name).runs.length} on ${name}, ${SCRIPTS[kind].title.toLowerCase()}`, null, html`<ul class="wf-next">${by[kind].get(name).runs.map((run) => html`<li>${hookResult(run).ok ? ui.mark() : ui.mark("fix")}<span><b>${SCRIPTS[kind].about(run)}</b><small>${SCRIPTS[kind].line(run)}${SCRIPTS[kind].more(run)}</small></span></li>`)}</ul>`)));
-  return wfCard({
-    title: "Notifications",
-    help: SETTINGS_WORDS.hook,
-    body: html`<p class="wf-say">${SETTINGS_WORDS.noTransport}</p>${switchedOff(view)}${forgeComments(view, v)}${warned}${names.length === 0 ? html`<p class="wf-say">No machine is known here yet.</p>` : tableOf("Notifications", ["Machine", ...kinds.map((kind) => SCRIPTS[kind].title), "Last result"], rows, { stack: true })}${kinds.some((kind) => histories[kind].partial) ? note("Some machines' results could not be read, so a machine may be missing here.") : null}${lasts}${note(html`Forge comments need no script: an automation can also keep a status comment up to date on its issue. <a class="link" href="${hrefOf("automation")}">Automations</a>`)}`,
-  });
-}
-
-/** One script of one machine, as a form beside the list. */
-export function notifyScript(view) {
-  if (!may(view)) return html``;
-  const host = shownHost(view);
-  const kind = Object.keys(SCRIPTS).find((one) => SCRIPTS[one].key === view.query?.change);
-  if (kind === undefined || host === null) {
-    return wfCard({ title: "A script to start from", body: html`<p class="wf-say">The guide has scripts for ntfy, Pushover, Slack and mail that are ready to copy.</p>${acts([ui.outLink({ href: docsHref("docs/notifications.md"), label: "Scripts to copy" })])}` });
-  }
-  const own = isOwn(view);
-  const { key } = SCRIPTS[kind];
-  const { state, path: now } = scriptOn(view, host, key);
-  const isSet = now !== null || state === "set";
-  return wfCard({
-    title: kind === "failure" ? `The script on ${host}` : `The script on ${host} for what waits`,
-    body: html`<p class="wf-say">It runs outside every sandbox, as the worker's own account, ${kind === "failure" ? `each time a job on ${host} fails for good` : `once each time something on ${host} starts to wait for a person. The script for failures can serve here too`}.</p>${own ? null : note(`${host} takes a script from here only inside the folders its own PI_SCRIPT_ROOTS names.`)}${hostSettingForm(view, { id: "wse-script", key, host, value: now, label: "Path on that machine" })}${acts([isSet ? ui.actForm({ action: "host-env-unset", hidden: [["host", host], ["key", key], ["restart", "drained"]], label: "Run no script", kind: ["sm", "ghost"] }) : null, html`<a class="btn btn--sm btn--ghost" href="${hrefOf(view.page)}">Close</a>`])}`,
-  });
 }

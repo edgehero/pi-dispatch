@@ -5181,6 +5181,7 @@ function mcpProblemForDisplay(name, problem) {
   if (name === FORGE_MCP_SERVER_NAME) return "forge is reserved for the worker’s own forge server";
   const why = typeof problem === "string" ? problem : "";
   if (why.startsWith("the name must")) return "the server name must use lowercase letters and digits, joined by single hyphens, up to 32 characters";
+  if (why.startsWith("it stands in both")) return "it is in mcp.json and in the console's own list; take it out of one";
   if (why === "the entry is not an object") return "the server declaration must be an object";
   if (why.startsWith("the legacy SSE")) return "the legacy SSE transport is not supported; use a streamable HTTP URL";
   if (why.startsWith("`type`") || why.startsWith("the entry needs exactly one")) return "declare exactly one HTTP URL or stdio command, with a matching supported transport type";
@@ -5241,7 +5242,7 @@ export function readOverlayMcpView({ globalPiDir, read = readOverlayMcp } = {}) 
   const refused = (parsed.refused ?? []).filter((r) => typeof r.name === "string");
   const invalidNameCount = refused.filter((r) => !MCP_SERVER_NAME_RE.test(r.name)).length;
   const displayName = (name) => MCP_SERVER_NAME_RE.test(name) ? name : "invalid server name";
-  return { servers, refused: refused.map((r) => displayName(r.name)), problems: refused.map((r) => ({ name: displayName(r.name), problem: mcpProblemForDisplay(r.name, r.problem) })), ...(invalidNameCount > 0 ? { invalidNameCount } : {}), unreadable: null };
+  return { servers, refused: refused.map((r) => displayName(r.name)), problems: refused.map((r) => ({ name: displayName(r.name), problem: mcpProblemForDisplay(r.name, r.problem), ...(r.added === true ? { added: true } : {}) })), ...(invalidNameCount > 0 ? { invalidNameCount } : {}), unreadable: null };
 }
 
 /** One manifest entry as `name@version`, or bare `name` when the entry pins no version string. */

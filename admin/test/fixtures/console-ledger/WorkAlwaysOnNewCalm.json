@@ -1,0 +1,15 @@
+{
+  "card": "WorkAlwaysOnNewCalm",
+  "pr": 1792,
+  "words": "7dd3347cfc44fd5c0d75f3b0650b1890ef823e23366ca78a0b05a4d54f8bb790",
+  "elements": [
+    {"el":"p-waon-ready","kind":"panel","status":"new","source":"admin/src/console/panels/always-on-new.mjs#newReady","golden":["panels/resident-new-starter.operator"],"shows":"Take one that is ready"},
+    {"el":"p-waon-own","kind":"panel","status":"new","source":"admin/src/console/panels/always-on-new.mjs#newOwn","golden":["panels/resident-new-starter.operator"],"shows":"Or make your own"},
+    {"el":"p-waon-fill","kind":"panel","status":"new","source":"admin/src/console/panels/always-on-new.mjs#newFilled","golden":["panels/resident-new-starter.operator"],"shows":"Filled in for you"},
+    {"el":"p-waon-sure","kind":"panel","status":"illustrative","reason":"The preview each change here has, drawn on this card for its words; the console draws it as WorkConfirmCalm's, in the slot under the page."},
+    {"el":"p-waon-change","kind":"panel","status":"new","source":"admin/src/console/panels/always-on-new.mjs#newChange","golden":["panels/resident-new-starter.operator"],"shows":"Change what is filled in"},
+    {"el":"p-waon-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"Its three questions, then two choices","kind":"state","status":"new","panel":"p-waon-own","source":"admin/src/console/panels/always-on-new.mjs#newOwn","golden":["panels/resident-new-starter.operator"],"shows":"What should it do all day?"},
+    {"el":"A field left empty keeps what is filled in","kind":"state","status":"new","panel":"p-waon-change","source":"admin/src/console/panels/always-on-new.mjs#newChange","golden":["panels/resident-new-starter.operator"],"shows":"one left empty stays as it is"}
+  ]
+}

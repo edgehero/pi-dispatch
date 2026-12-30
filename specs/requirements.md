@@ -3602,7 +3602,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     `/secrets` and `/repositories`, viewer pages, not live, with the list of them beside the one that is open and the way back alone on a phone. Each reads the
     project and what only it draws beside it, and shall fail alone. What an agent's copy does not hold (the council, the kinds) is no way in its list, and that page says so. The facts, rules and bounds of the bullet of 2026-12-24 below hold on the section that took each panel, and what a viewer,
     an agent's token and a read-only console may read or press is as it was. Why nothing can be changed shall be said once a page.
-  - What its runs load and Runs and triggers here (`p-wps-loads`, `p-wps-runs`) are on the project's tab Runs, under its table.
+  - What its runs load (`p-wps-loads`) is on the project's tab Runs, behind a line of What they load. Its runs of a day are that tab's own (AMENDED 2026-12-30, #1792: `p-wprn-day`, `p-wprn-who`; `p-wps-runs` until then).
   - **The council's settings** shall lead with how far it may go, the four modes side by side with what each means, then its shadow record as the newest ten requests
     marked one by one; each member and each group of settings opens from a line. It is still one form with one preview, one validator and one Undo (`REQ-PROJECT-COUNCIL`).
   - **A council's run** (`/projects/<id>/council?run=<id>`) shall be drawn as the WorkCouncilCalm card: first what came of it with Answer, or what stopped it with the one thing to do, then what each member
@@ -4060,11 +4060,10 @@ writes retain their existing interactive confirmation. This adds no unattended p
   paid, as Resume and Restart are (its worker starts it in a new segment that may spend), and free where the entry names no
   model (`mayBeFree`). Only moved fields are sent, each whole, an emptied one or a whole group emptied unset (a page
   switched off on New left out), with the digest of the entry the page drew. A To do held until a day that has not come
-  asks nobody: Needs a look and Home's Always on leave it out, as Needs you does, and say a To do as one. `/automation/residents/new` (operators, `p-wrec-add`) adds one
+  asks nobody: Needs a look and Home's Always on leave it out, as Needs you does, and say a To do as one. `/automation/residents/new` (operators; `p-waon-own` since #1792, `p-wrec-add` until then) adds one
   from nothing (six things a person says, six filled in, each changeable), refusing the name `new`, its address. Residents
-  (`/automation/residents`) shall draw the numbers (`p-wrec-sum`), each one with what it does now, its machine, its day and
-  its one action, a pair together and what needs a look first (`p-wrec-list`), and Needs a look (`p-wrec-look`) with Resume and
-  Open; a viewer the same with no button. A refused start names each of its models no sign-in's catalog offers. A resident's
+  (`/automation/residents`) shall draw what the bullet of 2026-12-30 (#1792) says, each one with what it does now, its machine and its day, and what
+  needs a look first with the button that helps; a viewer the same with no button. A refused start names each of its models no sign-in's catalog offers. A resident's
   To do (#1462, a page of version 2) shall be drawn in its Needs you as a task's (its steps ticked at once, a day held, a report
   with what it asked to have back), its report free (`todo-report` `mayBeFree`) and written on its record alone, starting no
   run, reaching its `/inbox`; Home and the board lead to its form on its page. Acceptance:
@@ -4232,6 +4231,21 @@ writes retain their existing interactive confirmation. This adds no unattended p
   skill, a stopped worker and a Valkey that does not answer, each has a test: `worker/test/repository-skills.test.mjs`,
   `worker/test/skill-listing.test.mjs`, `worker/test/skill-asks.integration.test.mjs`,
   `admin/test/console-skills.test.mjs`, the WorkSkillsCalm ledger (`admin/test/console-ledger.test.mjs`).
+- **AMENDED 2026-12-30 (#1792), ten pages that had no card of their own, drawn calm** (the WorkStartersCalm, WorkStarterCalm, WorkBackupCalm, WorkIntegrationsCalm, WorkNotificationsCalm, WorkAlwaysOnCalm, WorkAlwaysOnNewCalm, WorkAnswerRulesCalm,
+  WorkProjectRunsCalm and WorkProjectTimelineCalm cards; WorkIntegrations is gone, and so are the parts of these pages on other cards). Each page keeps its address, its reads, its roles and its actions, and an anchor of a part that is gone opens what
+  took its place. What was not read shall be said in its place, never as a zero, as none or as an empty list.
+  - **Starters** (`p-wstc-yours`, `-all`, `-ask`, `-out`, `-place`, `-fine`): those a person added with something to do first, by the first that holds of: half written, another copy on a named machine, a newer version, what it wrote not kept; the others in one line. Then each that comes with
+    pi-dispatch with a typical day and the most a day.
+  - **One starter** (`p-wsrc-*`): before it is added its parts lead, each a tick with what starts it and the most a run may cost, one that cannot work here not ticked and saying why. Once added, what its automations did in 7 days, the newer version, and one step back.
+  - **Backup** (`p-wbkc-*`): 14 days for each machine with a mark for each copy; a machine whose worker says nothing, one with no folder and one whose folder is not its own are told apart, and none of them is "no copy".
+  - **Integrations** (`p-witc-*`): what is on, by what it reads and for which automation, then what there is to add; one tool by its address (`?add=`). A viewer reads no key's name and no address.
+  - **Notifications** (`p-wntf-*`): each machine and how its last script ended, the one that did not end well first. An exit shall not be said to be a message that arrived.
+  - **Always on** (`p-waoc-*`): what needs a person with its one button; each one with a switch, whose off pauses at once and whose on opens Resume's preview; what they hold of each machine, the Assistant counted and named. Last said and not known count as neither running nor stopped.
+  - **New always-on automation** (`p-waon-*`): the starters that keep a page, then one of one's own, with what is filled in said and changeable.
+  - **Answer rules** (`p-warc-*`): how much a rule may do, one of three with the third locked; what became of its questions; its kinds, a switch each; the standing answers.
+  - **A project's Runs** (`p-wprn-*`) and **Timeline** (`p-wptc-*`): Runs' and Projects > Timeline's own models over one project, so two pages never say two numbers. The words of requests are read on the Timeline view alone. The chart of every arrow (`p-wrm-timeline`) and the table are a line each.
+  - Acceptance: `admin/test/console-starters.test.mjs`, `console-answerer.test.mjs`, `console-actions.test.mjs` ("an answer rule set by a person on the rules' page"), `console-always-on.test.mjs`, `console-addresses.test.mjs`, the goldens `starters*`, `starter*`, `updates-backup*`, `settings-integrations*`,
+    `settings-notifications*`, `residents*`, `resident-new*`, `answerer-*`, `project-runs*`, `project-loads*` and `project-timeline*`, and the ledgers of the ten cards.
 - **AMENDED 2026-12-29 (#1720), the timeline, the lists, one item, one update and a project's own view, drawn calm** (the WorkTimelineCalm, WorkListsCalm, WorkRoadmapItemCalm, WorkRoadmapRunCalm and WorkViewsCalm cards;
   WorkTimeline, WorkLists, WorkRoadmapItem, WorkRoadmapRun and WorkViews, which the bullets of #1363 and #1328 name, are gone). Each page keeps its address, its reads, its roles and its actions; what changes is what stands first and what
   is behind a line of The rest of it. A task is named by its title where the reader may read it and pi-dispatch keeps it, else by its reference.
@@ -4427,12 +4441,13 @@ writes retain their existing interactive confirmation. This adds no unattended p
   - Home's and Tasks' Needs you, the task beside the board (Open the task) and the run page (Open its task) lead
     here. Tests: `admin/test/console-task-page.test.mjs`, `admin/test/request-pass.test.mjs`, the `task-*` panel goldens, the WorkTaskCalm ledger,
     `admin/test/console-page-deadline.test.mjs`, `admin/test/console-chat.test.mjs`, `admin/test/approval.test.mjs`.
-- **AMENDED 2026-12-13 (#1357), the answer rules' page**: `/parked/rules` (operator) shall be the answer rules'
+- **AMENDED 2026-12-13 (#1357) and 2026-12-30 (#1792, drawn from the WorkAnswerRulesCalm card), the answer rules' page**: `/parked/rules` (operator) shall be the answer rules'
   and standing answers' own page: for each rule what it drafts and what its job may cost, 30 days of answers sent, edited, dropped
   and passed on with their cost, how much it may do (Send without me locked, `OQ-051`), what it may draft and never drafts,
   the answers sent from a draft today and the rule as its file holds it; and each standing answer with how often it was
-  cited. Each change is a person's form with its preview (`answer-rule-set`, `standing-answer-add`): the other level, one
-  kind to stop drafting (where Don't draft these leads), the rule as JSON, its delete and a new one. What was not read is
+  cited. Each change is a person's form (`answer-rule-set`, `standing-answer-add`): the other level, one
+  kind to stop drafting (where Don't draft these leads), the fields of a rule, the rule as JSON, its delete and a new one. One that only lets the
+  rule do less (only sorting, or fewer kinds, and nothing else moved) is taken at its press, with its Undo (#1792); any other opens its preview. What was not read is
   said and never drawn as a zero. Tests: `admin/test/console-answerer.test.mjs`.
 - **AMENDED 2026-12-14 (#1240), a project's council**: `/projects/<id>/council` (viewer, live) shall list the project's latest
   councils, newest first and 30 at most, each with what it came to, what the person then chose and its cost, how often its
@@ -4481,7 +4496,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
   preview its page opens (`question-answer`), pi's suggestion first and solid; a free-text question keeps Answer, which opens
   its page. Tests: `admin/test/console-home-resident-words.test.mjs`, the panel goldens
   `overview-question-resident-request.operator` and `resident-page-request.operator`.
-- **Starters (2026-12-05, #1193)**: `/automation/starters` (since #1359 the starters page of the WorkAutomations card, which #1710 took over as it is: applied here with Undo, the nine, a starter from a
+- **Starters (2026-12-05, #1193)**: `/automation/starters` (since #1792 the WorkStartersCalm and WorkStarterCalm cards, whose bullet of 2026-12-30 says what stands where; what each may read, write and plan is as here: applied here with Undo, the nine, a starter from a
   folder or GitHub at one commit) and `/automation/starters/<name>` (the StarterApply card: its README drawn as text with no
   link followed, its parts, its apply form and its files), both viewer pages under Configuration, their forms an
   operator's. Their data is the release's own starters and the ledgers on this computer, never a ledger's answers.
@@ -5197,7 +5212,7 @@ writes retain their existing interactive confirmation. This adds no unattended p
     the panel that holds it now. The filters and the list are the same for both roles, since the runs list holds no free text
     and no action (`PAGE_PANELS.runs`, `admin/src/console/panels/runs.mjs`). Each part is a pure model (`runsFiltersModel`,
     `runsShowModel`, `runsSummaryModel`, `runsTableModel`, `runsAsksModel`) that its renderer draws through the kit, so a test
-    reads what a panel shows without parsing its markup. A project's own Runs tab (`p-runs`) draws the same table.
+    reads what a panel shows without parsing its markup. A project's own Runs tab draws the same day, list and table (`p-wprn-day`, `p-wprn-list`, `p-runs`), narrowed to it (#1792).
     - (b1) **The filter grammar** (`parseRunFilter` and `runMatches`, `admin/src/run-filter.mjs`). Given the filters
       `repo`, `kind`, `flow`, `trigger` (a triggers-file position, 0-based as the record holds it, or a cron trigger's
       scheduler id), `project`, `host`, `backend` (a venue name, a newer worker's included; a record naming none is a
@@ -7163,9 +7178,8 @@ writes retain their existing interactive confirmation. This adds no unattended p
   with them (a wait with the shared queue paused, or an interruption, a danger confirm), the size, how long the last one
   kept the services stopped, the secret entries and where the folder goes; `host-restore` (fields `host`, `backup`, an id
   of the host's own list, and `jobs`), a danger confirm, its preview `restore --check`'s list. Neither takes a path, a
-  folder or a command. Both are on the Backup card of Settings > Updates (the WorkSettings card's Backup section, on
-  today's page until #1362 draws it), with each host's last backup or restore, its list of backups with Restore on each,
-  and this console's own host's `PI_BACKUP_DIR` with its change form; the commands fold below their buttons
+  folder or a command. Both are on Settings > Backup (`/settings/backup`, the WorkBackupCalm card since 2026-12-30, #1792), with each host's last backup or restore, its list of backups with Restore on each,
+  and this console's own host's `PI_BACKUP_DIR` with its change form; the commands fold at the end of The rest of it
   (`REQ-BACKUP-RESTORE`, AMENDED the same day).
 - **AMENDED 2026-12-10 (#1293, PR 6c), Update pi on a host and Run canary are buttons.** Two more person-only actions (no
   tool, no agent token, no fleet chat card, no kept page, `PAGE_UNASKABLE`), each previewed by the host's own plan,
@@ -11540,7 +11554,9 @@ without suggesting an OpenAI compatibility-field fix. `DES-DOLLAR-RESERVE-AND-SE
   **Integrations (AMENDED 2026-12-25, #1323, `DES-INTEGRATIONS`)**: a person shall be able to add one of the release's reviewed integrations,
   or a server they describe, in one preview and Confirm (`integration-add`, `mcp-server-add`), and take it out again (`integration-remove`).
   It goes in a list of the console's own on every machine that runs, or on one, and its host on everyone's egress allow list there. Reading
-  and writing are two names with two tokens; each name offers a list of tools and hides every other. Adding one turns it on for no
+  and writing are two names with two tokens; each name offers a list of tools and hides every other. An add shall give the name that reads
+  alone, unless the person asks for writing in the same form, and one asked again without it shall take the name that writes out, said in its
+  preview (AMENDED 2026-12-30, #1792). Adding one turns it on for no
   automation. No tool that merges, approves, deploys, publishes or deletes is in a reviewed entry, no literal credential is taken, and
   no agent, tool or page can ask for any of the three. Tests: `worker/test/integrations.test.mjs`, `admin/test/console-actions.test.mjs`.
   **The one exception to "the operator's file" is the forge's own server** (`DES-FORGE-MCP`): a github or gitlab
@@ -13056,7 +13072,7 @@ What a person answered on a task stays settled for its later runs and reviews (i
     preview and confirm, edits it first, answers otherwise, or drops it.
   - The trail is the console's own, "Answered from the operator console by <token name>", and names the draft
     job's run id when the person uses that draft, which is in the run-id charset, as where the words came from.
-  - *Don’t draft these* links to the rule’s category-removal proposal for a reviewed hand edit; removing the last category proposes `classify` mode. It never changes the rule silently.
+  - *Don’t draft these* links to the kinds the rule drafts, a switch each (AMENDED 2026-12-30, #1792: a press takes that kind out, audited, with its Undo; until then a proposal). The last kind has no switch: only sorting takes its place. The link itself changes nothing.
 - **Spend.** The draft job reserves and settles like any job (`CONST-BUDGET-BEFORE-TOKENS`), against its own per-job
   cap and the deployment's windows. A pass costs its classification. Nothing waits in a container while the person
   decides.
@@ -18894,3 +18910,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-29 (#1720, the timeline, the lists, one item, one update and a project's view, calm) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: the five pages lead with one answer, name a task by its title, and keep every other part behind a line. **`REQ-ROADMAPS` AMENDED** where it names the timeline's panels. **`REQ-CONSOLE-SECURITY` UNCHANGED, checked**: a title, a goal's name, a reason and what a request asks reach an operator's load alone. |
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`REQ-PLAN-CREDIT` AMENDED**, NEW bullets "One order of what pays" and "For every automation from the start": the credit goes before a next login and paid extra usage goes last, also in a pool, a list and a role, a run that began on the plan waits for it, a new credit is for every automation, `run.planCredit: false` turns it off, and two reasons are new. **`REQ-WORK-LOGINS` AMENDED**: each login's credit before the plan of the next. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-credit-use` writes `false` and takes the field away. **`REQ-LOGIN-WAIT-IS-SAID` AMENDED**: the panel of a waiting task names a limit of some models, and has the button that helps with the credit. |
 | 2026-12-30 (#1792, a task's whole story, and a goal's request) | **NEW `REQ-TASK-STORY`**: who opened a task and who replied, each with a first sentence, and what picked it up. **`REQ-GOALS` AMENDED**: a goal's first request is answered on the goal's own page. |
+| 2026-12-30 (#1792, the pages that had no card of their own) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: Starters and one starter, Backup, Integrations, Notifications, Always on and a new always-on automation, Answer rules, and a project's Runs and Timeline lead with one answer and keep every other part behind a line. **`REQ-PARKED-ANSWERER` AMENDED**: a change that only lets a rule do less is taken at its press, with its Undo. **`REQ-BACKUP-RESTORE`** and **`REQ-RESIDENT-SERVICES`** UNCHANGED, checked: what a backup, a restore, a pause and a resume do, and who may ask for one. |

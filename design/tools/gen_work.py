@@ -1455,7 +1455,7 @@ def task_page():
                   end=btn("Open on GitHub", "ghost", "globe") + btn("Message pi", "", "steer")) +
              f'<div class="wf-cols wf-cols--task"><div class="wf-stack">{ask}{story_card}</div>{side}</div>' +
              cols(task_approval(), task_preview()) + cols(task_draft(), task_cannot() + task_viewer()) +
-             cols(task_rule(), task_standing()) + task_parts() + task_journey() + task_states())
+             task_parts() + task_journey() + task_states())
     return wshell("Tasks", ["Tasks", "api#131"], inner, tab="Tasks")
 
 
@@ -1568,38 +1568,6 @@ def task_viewer(id_="p-wt-viewer"):
   <ul class="wf-att"><li><span class="tk__ref">api#152</span><span>a draft is ready: an operator reads and sends it</span></li>
     <li><span class="tk__ref">web#498</span><span>answered by ops, from a draft</span><span class="muted">14:10</span></li></ul>""" +
                  note("No title, words, choices, file names or check names, and no buttons. The story keeps its times and what happened; a skill&#39;s declared steps show (#1355)."), id_=id_)
-
-
-def task_rule(id_="p-wt-rule"):
-    """The answer rule (`/parked/rules`): what it drafts, how it did, how much it may do; a person's alone to change (#1293)."""
-    def level(p, cur):
-        names = ["Classify only", "Draft for me", "Send without me"]
-        seg = "".join(f'<button type="button" aria-pressed="{"true" if n == cur else "false"}"{" disabled" if n == names[2] else ""}>{sm("slot-held") if n == names[2] else ""}{n}</button>' for n in names)
-        return f'<li class="setr"><span>{ptag(p)}</span><div class="seg" role="group" aria-label="How much it may do in {p}">{seg}</div></li>'
-    sent = "".join(f'<li>{code(r)}<span>{w}</span><span class="muted">{a}</span></li>' for r, w, a in [
-        ("gh-5a02", "web#498, sent by ops as drafted", "14:10"), ("gh-03b7", "api#126, sent by sam after an edit", "09:26")])
-    row = diff("Row 11 of triggers.json, read only", [("ctx", '"answer": { "projects": ["api", "web"], "mode": "draft",'), ("ctx", '  "allow": ["convention", "how-to", "decided"], "minConfidence": 0.8 },'),
-                                                      ("ctx", '"run": { "flow": "draft-answer", "maxCostUsd": 0.05 }')])
-    return wcard("Answer rule", say("<b>Draft answers for api and web from what is already decided.</b> You send them.") +
-                 props([("When", "a question of api or web waits for you; never an approval, or one a council votes on"), ("Starts", "a draft job: draft-answer, deepseek-v3.2 on OpenRouter, read only tools, $0.05 a job"),
-                        ("Classifies", "with Jev, inside the same $0.05"), ("Reads", "your standing answers, the default branch, earlier replies on the project&#39;s issues")]) +
-                 '<h3 class="wf-h4">Last 30 days</h3>' + stats([("Sent as drafted", "11", ""), ("Edited, then sent", "4", ""), ("Dropped", "2", "for your own words"), ("Passed to you", "9", "no draft")]) +
-                 note("26 draft jobs cost $0.38.") +
-                 f'<h3 class="wf-h4">How much it may do</h3><ul class="setl">{level("api", "Draft for me")}{level("web", "Draft for me")}</ul>' +
-                 note("Send without me is locked: an answer the rule wrote is always sent by a person (OQ-051).") +
-                 props([("May draft", "conventions, how-to and what is already decided, each at 0.80 or more"), ("Never", "product decisions, security, money, scope, approvals, or what its sources do not cover")]) +
-                 '<h3 class="wf-h4">Sent from a draft today</h3>' + f'<ul class="wf-att">{sent}</ul>' +
-                 fold("The rule as its file holds it", row) +
-                 acts(btn("Change the rule", "", "edit"), btn("Add a rule", "ghost", "plus")) +
-                 note("Only a person changes a rule, after a preview. No tool can set one."), id_=id_, sub="/parked/rules, from any drafted answer")
-
-
-def task_standing(id_="p-wt-standing"):
-    rows = [("export tests", "npm run test:export, with the fake exporter", "cited 6 times"), ("branch names", "pi/issue- and the number, one branch an issue", "cited 9 times"),
-            ("migrations", "one migration a pull request; never edit an old one", "cited twice")]
-    li_ = "".join(f'<li>{sm("flag")}<span><b>{n}</b><small>{a}</small><small>{u}</small></span></li>' for n, a, u in rows)
-    return wcard("Standing answers", f'<ul class="wf-next">{li_}</ul><a class="link" href="#">All 14</a>' + acts(btn("Add one", "", "plus")) +
-                 note("You adopt each one, with its own preview. A draft cites them, and the council reads them."), id_=id_, sub="adopted by you")
 
 
 def task_parts(id_="p-wt-parts"):
@@ -2249,7 +2217,7 @@ def map_page():
            ("Automation", "Automations", "in sentences, and a new one from a sentence: WorkAutomationsCalm, WorkAutomationCalm, WorkAutomationNewCalm"),
            ("Fleet", "System > Fleet", "machines, jobs, and one machine in full: WorkFleetCalm, WorkJobsCalm, WorkHostCalm"),
            ("Spend", "System > Spend", "cost and what it delivered, models: WorkSpendCalm, WorkModels"),
-           ("Settings", "System > Settings", "general, defaults, secrets, access, what jobs hold, integrations: WorkSettingsCalm, WorkDefaultsCalm, WorkSecretsCalm, WorkAccessCalm, WorkCredentialsCalm, WorkIntegrations"),
+           ("Settings", "System > Settings", "general, defaults, secrets, access, what jobs hold, integrations: WorkSettingsCalm, WorkDefaultsCalm, WorkSecretsCalm, WorkAccessCalm, WorkCredentialsCalm, WorkIntegrationsCalm"),
            ("Sign in, errors", "Sign in", "sign-in and its one-time link stay outside the shell; a 404 keeps the sidebar: WorkSignIn"),
            ("Fleet chat", "Ask pi (Assistant)", "same powers; most changes wait for Confirm: WorkAssistant")]
     nv = "".join(f'<tr><th scope="row">{a}</th><td><b>{b}</b></td><td>{c}</td></tr>' for a, b, c in nav)
@@ -2466,7 +2434,7 @@ README = {
 | | `p-wt-preview` | the bar under `p-wt-ask` once Send answer or Decide is pressed, and the banner after Confirm |
 | | `p-wt-viewer` | what a viewer reads in place of `p-wt-ask` |
 | | `p-wt-states` | the card's table of the other states, each a line and at most one action at the top of the page |
-| The answer rule, `/parked/rules` | `p-wt-rule`, `p-wt-standing` | its own page, opened from a drafted answer and from Don't draft these |
+| The answer rule, `/parked/rules` | WorkAnswerRulesCalm | its own page, opened from a drafted answer and from Don't draft these |
 
 **How a person uses a task's page.**
 - **Needs you** is the Needs you item in full (WorkNeedsYou), the same component Home and the board draw: the ask, quoted, with who asked; In short; Why you, with the council's reasons; pi suggests and what would change its mind; Blocks; Spent; the choices, each with what it does, the one pi suggests or the council advises marked; Something else, the last one, opens a box for an answer in your own words once it is picked; on each part the agent wrote, that it did; Send answer; then an accordion, under it the line that says where its words and images come from and that the images were not scrubbed: Details with their images (#1405), the first open; Links, each with its host and the mark of a link that leaves the console; **Council**, each member's vote and its reason; Checked by pi-dispatch.
@@ -2486,7 +2454,7 @@ README = {
 
 **What a viewer sees** (`p-wt-viewer`). What it is, its priority and how long it has waited; how many blocks, choices, details, images and links pi sent (Something else is the page's own, so it is not counted); the council's outcome; that there is a draft, or who answered and when; the story's times. No title, words, choices or file names.
 
-**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`, `p-wt-approval`, `p-wt-preview`, `p-wt-draft`, `p-wt-cannot`, `p-wt-viewer`, `p-wt-rule`, `p-wt-standing`, `p-wt-parts`, `p-wt-journey`, `p-wt-states`.
+**Panels.** `p-wt-ask`, `p-wt-story`, `p-wt-props`, `p-wt-approval`, `p-wt-preview`, `p-wt-draft`, `p-wt-cannot`, `p-wt-viewer`, `p-wt-parts`, `p-wt-journey`, `p-wt-states`.
 
 **The server provides.** The request's fields and the council's outcome (#1238, #1240), the planner's check of whether an answer can be built here and what it would hold, the answer rule, its drafts and the standing answers (#753), the work record, and the run's facts. Agent text is shown to operators only, inside a frame that says pi wrote it.
 

@@ -29,6 +29,7 @@ import { testNow } from "./main-check.mjs";
 import { dayText } from "../when.mjs";
 import { decisionsOpenOf, roadmapDecisions } from "./goal-decisions.mjs";
 import { roadmapPlans } from "./goal.mjs";
+import { projectTimelineChart, projectTimelineRest, projectTimelineTable, projectTimelineYou } from "./project-timeline.mjs";
 import { ROADMAP_LANE_LABELS, roadmapModel } from "./roadmap.mjs";
 import {
   ROADMAP_KEEP_MODES, ROADMAP_PARTS, addHtml, changeLines, itemHtml, itemMarkHtml, laneList, movedWords, repoFilter, roadmapChangedTab, roadmapKeep, roadmapPlanTab, roadmapTimelineTab,
@@ -288,7 +289,7 @@ export function roadmapBeside(view) {
   return card({ title: W.more, body: html`${m.act ? addHtml(m) : null}${ROADMAP_PARTS.fold("Not planned", String(m.lanes.notPlanned.length), laneList(m, "notPlanned", workOf(m)), { cls: "rm-lane" })}` });
 }
 
-/** `p-wrm-timeline`: the timeline on its own tab; on the page by goal the way there, for a link from before. */
+/** `p-wrm-timeline`: the drawing with every arrow behind its line on the Timeline tab; on the page by goal the way there, for a link from before. */
 export function roadmapTimelinePart(view) {
   const m = roadmapModel(view);
   if (m.timeline) return roadmapTimelineTab(view);
@@ -297,11 +298,13 @@ export function roadmapTimelinePart(view) {
 
 export const ROADMAP_PANELS = Object.freeze([
   ["p-wrc-road", roadmapRoad], ["p-wrc-tip", roadmapTipPanel], ["p-wrc-changed", roadmapChangedToday], ["p-wrc-rest", roadmapRest], ["p-wrc-more", roadmapBeside],
-  ["p-wrm-decisions", roadmapDecisions], ["p-wrm-plan", roadmapPlanTab], ["p-wrm-waiting", roadmapWaitingTab], ["p-wrm-changed", roadmapChangedTab], ["p-wrm-keep", roadmapKeep], ["p-wrm-timeline", roadmapTimelinePart],
+  ["p-wrm-decisions", roadmapDecisions], ["p-wrm-plan", roadmapPlanTab], ["p-wrm-waiting", roadmapWaitingTab], ["p-wrm-changed", roadmapChangedTab], ["p-wrm-keep", roadmapKeep], ["p-wptc-chart", projectTimelineChart], ["p-wptc-you", projectTimelineYou], ["p-wptc-rest", projectTimelineRest], ["p-wrm-timeline", roadmapTimelinePart], ["p-wptc-table", projectTimelineTable],
 ]);
+/** The timeline's own cards (`project-timeline.mjs`), which draw nothing while the page shows its lanes. */
+const TIMELINE_CARDS = Object.freeze(["p-wptc-chart", "p-wptc-you", "p-wptc-rest", "p-wptc-table"]);
 /** The parts a line of The rest of it opens (`.rg-part`, goals-css.mjs). */
-const PARTS = Object.freeze({ cls: "rg-part", items: ["p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep", "p-wrm-timeline"] });
+const PARTS = Object.freeze({ cls: "rg-part", items: ["p-wrc-more", "p-wrm-waiting", "p-wrm-decisions", "p-wrm-plan", "p-wrm-changed", "p-wrm-keep", "p-wrm-timeline", ...TIMELINE_CARDS] });
 export const ROADMAP_LAYOUT = Object.freeze(["p-wrc-road", { cls: "wf-cols wf-cols--even rg-two", items: [{ cls: "wf-stack", items: ["p-wrc-tip"] }, { cls: "wf-stack", items: ["p-wrc-changed"] }] }, "p-wrc-rest", PARTS]);
-/** The timeline's tab: it alone, and every other part while the address names it, as a link or a bookmark to a project whose Roadmap opens on the timeline may. */
-export const ROADMAP_TIMELINE_LAYOUT = Object.freeze(["p-wrm-timeline", { cls: "rg-part", items: ["p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", ...PARTS.items.filter((id) => id !== "p-wrm-timeline")] }]);
+/** The timeline's tab: its own cards, and every other part while the address names it, as a link or a bookmark to a project whose Roadmap opens on the timeline may. */
+export const ROADMAP_TIMELINE_LAYOUT = Object.freeze(["p-wptc-chart", "p-wptc-you", "p-wptc-rest", { cls: "rg-part", items: ["p-wrm-timeline", "p-wptc-table", "p-wrc-road", "p-wrc-tip", "p-wrc-changed", "p-wrc-rest", ...PARTS.items.filter((id) => id !== "p-wrm-timeline" && !TIMELINE_CARDS.includes(id))] }]);
 export const roadmapLayoutOf = (view) => (roadmapModel(view).timeline ? ROADMAP_TIMELINE_LAYOUT : ROADMAP_LAYOUT);

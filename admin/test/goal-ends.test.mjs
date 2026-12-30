@@ -87,8 +87,9 @@ test("an address of before asks for what took its place", () => {
 test("which goal a task is for is shown by the stylesheet: by the keyboard as by the mouse, for every number the page gives, and it stands in words too", async () => {
   for (let n = 0; n < HOVER_GOALS; n++) for (const how of ["hover", "focus-visible"]) assert.ok(ROADMAP_CSS.includes(`.gof:not(.rm-lanes--dragging):has(.gof-o${n}:${how}) .gof-u:not(.gof-k${n})`), `${n} ${how}`);
   // Where there is no pointer to take away, on a phone, and while a task is dragged, nothing fades.
-  const rules = ROADMAP_CSS.indexOf("@media (hover: hover) and (min-width: 761px) {");
-  assert.ok(rules > 0 && ROADMAP_CSS.indexOf("opacity: .26") > rules && ROADMAP_CSS.lastIndexOf("opacity: .26") < ROADMAP_CSS.indexOf("\n}", rules));
+  const pointed = [...ROADMAP_CSS.matchAll(/@media \(hover: hover\) and \(min-width: 761px\) \{[^]*?\n\}/g)].map((m) => m[0]).join("");
+  const fades = (css) => css.split("opacity: .26").length - 1;
+  assert.ok(fades(pointed) > HOVER_GOALS && fades(pointed) === fades(ROADMAP_CSS));
   assert.doesNotMatch(GOALS_CSS, /gof-o/, "the Roadmap's alone");
   const { html } = await drawGoals("project-roadmap", { query: "id=api" });
   const road = panel(html, "p-wrc-road");

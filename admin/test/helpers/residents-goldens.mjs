@@ -9,6 +9,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { builtinStarters } from "@edgehero/pi-dispatch/starter-format";
+import { starterGalleryView } from "../../src/starter-apply.mjs";
 import { questionTodoOf, residentQuestionId } from "../../../worker/src/question-record.mjs";
 import { todoFactsOf } from "../../../worker/src/question-todo.mjs";
 import { questionCueWords } from "../../../worker/src/question-contract.mjs";
@@ -364,6 +366,9 @@ async function depsFor(page, { stepsDrafts = null, question = null, name = "tria
     killSwitchPlan: () => null,
     // Issue #1359: the console's own machine, which New always-on automation fills in.
     selfHost: () => selfHost,
+    // Issue #1792: the starters of this release, those with an always-on page of which it offers, and the models a person may name.
+    starters: async () => starterGalleryView({ builtins: builtinStarters(), applied: [] }),
+    pricedModels: () => ["openrouter/deepseek/deepseek-v3.2", "anthropic/claude-sonnet-5-5"],
     // Issue #1266: `local` stands for the page's own read of the file where a drawing needs it to differ from the
     // snapshot's (the two are read apart, so a file can turn unreadable, or be rewritten, between them).
     residentLocal: local ? async () => local : (n, { operator, logs = false, logSegment = null, items = false }) => readResidentLocal({ name: n, triggersPath: w.triggersPath, logsDir: w.logsDir, residentsDir: w.residentsDir, artifactsDir: w.artifactsDir, selfHost, operator, logs, logSegment, items, now: NOW }),
@@ -529,7 +534,36 @@ const LOG_READ = Object.freeze({
   shown: { segment: 42, lines: ["15:19:05 question export-page opened", "15:24:10 api#174 may repeat api#160, asking labeler", "15:31:20 inbox 000040 message from ops", "15:33:02 read api#171 title body comments=2", "15:35:40 api#171 -> pi:fix, sent to labeler (seq 311)", "15:38:57 page written, 2.1 KiB"], size: 217_088, cut: false, dropped: 0 },
 });
 
+// ── Issue #1792: the list as a week of work leaves it: seven on three machines, each in a state of its own ──────────────────────────────
+const deskOf = (worker, purpose, over = {}) => ({ purpose, image: IMAGE, command: "/board", folder: `/srv/residents/${purpose.split(" ")[0].toLowerCase()}-${worker}-${purpose.length}`, worker, venue: "local", memory: "1g", cpus: 0.5, project: "web", ...over });
+const modelDesk = (worker, purpose, dayHoldUsd, models = ["openrouter/deepseek/deepseek-v3.2"]) => deskOf(worker, purpose, { models, secrets: { OPENROUTER_API_KEY: "op://vault/openrouter/key" }, dayHoldUsd });
+const SEVEN_FILE = Object.freeze({ version: 14, triggers: [], residents: {
+  ...RESIDENTS_FILE.residents,
+  "docs-bot": modelDesk("mini1", "Writes the changelog", "1.00"),
+  "inbox-desk": modelDesk("mini1", "Sorts new support issues", "1.00"),
+  "lint-desk": modelDesk("mini2", "Watches web's pull requests, and says which of them wait for a review longer than a day", "2.00"),
+  "ops-desk": modelDesk("mini1", "Keeps the page of today's runs", "2.00"),
+  "release-desk": modelDesk("mini1", "Drafts the release notes", "1.00"),
+} });
+const spentOf = (settledMicros) => ({ day: DAY, settledMicros, heldMicros: 0, spent: false });
+const SEVEN_READ = Object.freeze({ unreadable: null, residents: [
+  { ...RESIDENTS_READ.residents[0], status: status({ exchange: "labeler" }), spend: spentOf(840_000) },
+  RESIDENTS_READ.residents[1],
+  { name: "docs-bot", paused: null, status: status({ host: "mini1" }), lease: { generation: 2, host: "mini1" }, segments: [], spend: spentOf(210_000) },
+  { name: "inbox-desk", paused: null, status: status({ host: "mini1" }), lease: { generation: 1, host: "mini1" }, segments: [], spend: spentOf(220_000) },
+  { name: "lint-desk", paused: null, status: status({ host: "mini2", state: "refused", reason: "image-capability", segment: null, heartbeatAgeMs: null }), lease: null, segments: [], spend: spentOf(0) },
+  { name: "ops-desk", paused: { by: "mini1", at: iso(NOW - 21 * MIN), kind: "crash-loop" }, status: status({ host: "mini1", state: "crash-loop", reason: "crash-loop", segment: null, heartbeatAgeMs: null, restarts: 5 }), lease: null, segments: [], spend: spentOf(400_000) },
+  { name: "release-desk", paused: { by: "ops", at: iso(NOW - 97 * MIN), kind: "person" }, status: status({ host: "mini1", state: "paused", reason: "paused", segment: null, heartbeatAgeMs: null }), lease: null, segments: [], spend: spentOf(120_000) },
+] });
+const KEEPS = { build3: ["1536", "75", "2"], mini1: ["2048", "100", "2"], mini2: ["1024", "50", "1"] };
+const SEVEN_BUDGETS = () => FLEET_CARD_SNAPSHOT().hostBudgets.map((h) => (KEEPS[h.name] ? { ...h, residentMemMiB: KEEPS[h.name][0], residentCpuCenti: KEEPS[h.name][1], residentCount: KEEPS[h.name][2] } : h));
+const SEVEN = Object.freeze({ file: SEVEN_FILE, read: SEVEN_READ, over: { hostBudgets: SEVEN_BUDGETS(), parked: [askedRow("triage", "e")] } });
+
 export const RESIDENTS_DRAW = Object.freeze({
+  // Issue #1792: Always on with seven of them, those that do not run alone, and as a viewer reads it.
+  "residents-seven.operator": () => draw("residents", SEVEN),
+  "residents-seven-off.operator": () => draw("residents", { ...SEVEN, params: { show: "off" } }),
+  "residents-seven.viewer": () => draw("residents", { role: "viewer", ...SEVEN }),
   // Issue #1192: Overview with its Pinned row, for both roles, and the row where the pins could not be read.
   "overview-pins.operator": () => draw("overview", { pins: OVERVIEW_PINS }),
   "overview-pins.viewer": () => draw("overview", { role: "viewer", pins: OVERVIEW_PINS }),

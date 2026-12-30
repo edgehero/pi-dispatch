@@ -241,18 +241,18 @@ test("/settings/defaults with no snapshot: what the files hold, once why no chan
 
 test("/parked/rules: unread answer results draw no zero, and an unlisted standing list says it was not read", async () => {
   const none = wordsOf(await ANSWERER_DRAW["answerer-no-snapshot.operator"]());
-  for (const said of ["No retained answer from a draft today", "cited 0 times", "sent as drafted"]) assert.ok(!none.includes(said), said);
-  assert.match(none, /Test command .* how often it was cited is not known/);
+  for (const said of ["No answer was sent from a draft today", "0 today", "sent as drafted"]) assert.ok(!none.includes(said), said);
+  assert.match(none, /Test command .*Run npm test for the complete suite\./, "the answers are the file's, which was read");
   assert.match(none, /How its drafts did could not be read; no count is inferred\./);
   const draw = async (answerer) => wordsOf((await renderPage("answer-rules", { session: { name: "ops", role: "operator" }, data: { now: NOW, env: {}, answerer, snapshot: null }, query: {} })).html);
   const unread = await draw({ ...answererFixture(NOW), state: "unavailable", partial: true, rows: [] });
-  for (const said of ["No retained answer from a draft today", "cited 0 times"]) assert.ok(!unread.includes(said), said);
+  for (const said of ["No answer was sent from a draft today", "0 today", "$0.00"]) assert.ok(!unread.includes(said), said);
   // The standing list unlisted (the file that holds it did not load): not "none adopted".
   const { standing, ...unlisted } = answererFixture(NOW);
   const noList = await draw({ ...unlisted, state: "configuration-unavailable" });
   assert.ok(noList.includes(ANSWERER_STANDING_UNREAD) && !noList.includes("No standing answer has been adopted"));
   // The controls: everything read says its counts, and an empty standing list says none.
-  assert.match(await draw(answererFixture(NOW)), /cited 2 times/);
+  assert.match(await draw(answererFixture(NOW)), /Sent from a draft 1 today/);
   assert.match(await draw({ ...answererFixture(NOW), standing: [] }), /No standing answer has been adopted\./);
 });
 

@@ -493,14 +493,14 @@ test("one word per case wherever a page words a file: Models, a project's page, 
   const pagesOf = async (make, names = ["project", "project-secrets", "project-runs", "project-repositories", "project-money"]) => ({ words: (await Promise.all(names.map(async (name) => (await drawn(name, "id=web", make(), "operator")).words))).join(" ") });
   for (const state of ["invalid", "unreadable"]) {
     const got = await pagesOf(() => on({ triggers: state }));
-    for (const tail of ["so whether this project has a secret bundle is unknown.", "so which triggers ran here is unknown.", "so this project's change cannot be checked."]) {
+    for (const tail of ["so whether this project has a secret bundle is unknown.", "so what started them is not known.", "so this project's change cannot be checked."]) {
       assert.ok(got.words.includes(`The triggers file ${WORD[state]}, ${tail}`) && !got.words.includes(`The triggers file ${OTHER[state]}, ${tail}`), `${state}: ${tail}`);
     }
     assert.ok(!got.words.includes("could not be loaded") && !got.words.includes("The triggers file does not exist"), state);
   }
   const noFile = await pagesOf(() => on({ triggers: "absent" }));
-  assert.ok(noFile.words.includes("The triggers file does not exist, so no secret bundle is bound to this project.") && noFile.words.includes("The triggers file does not exist, so no run here is attributed to a trigger."));
-  assert.ok(!/The triggers file (?:could not be read|does not load|could not be loaded)/.test(noFile.words) && !noFile.words.includes("is unknown"), "absent is said as absent, and nothing is unknown of it");
+  assert.ok(noFile.words.includes("The triggers file does not exist, so no secret bundle is bound to this project.") && noFile.words.includes("The triggers file does not exist, so no automation has started one."));
+  assert.ok(!/The triggers file (?:could not be read|does not load|could not be loaded)/.test(noFile.words) && !noFile.words.includes("started them is not known") && !noFile.words.includes("is unknown"), "absent is said as absent, and nothing is unknown of it");
   const read = await pagesOf(() => on({}));
   assert.ok(!/The triggers file (?:could not be read|does not load|does not exist|could not be loaded)/.test(read.words), "a file that was read is not worded at all");
   // The Caps card (the System page's since #1356), with the pill: an overlay that was read and is refused is not a read

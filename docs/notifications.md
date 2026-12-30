@@ -17,9 +17,10 @@ reason below has its own entry there.
 
 ## Inspect notifications in the console
 
-`/settings/notifications` has a row for each machine: its script on a failure, its script when it needs a person, and how the last
-run of either ended. Below them the last 20 of each, with what it was run for. A script that did not end well is named above the
-list. An operator changes either script there; a viewer reads which machines have one.
+`/settings/notifications` leads with each machine: whether it has a script, how the last one ended, and one button to choose or change
+it. A script that did not end well stands first. One file may serve both kinds, so they are one line until you give a machine two.
+**A script to start from** opens an example for ntfy, Slack or Pushover. **The last ones** are those of 7 days, four of them and the rest
+a press away. An operator changes a script there; a viewer reads which machines have one.
 
 A result that could not be read is said as that, never as "none". The lists go seven days after their last entry. An exit code says
 how your script ended, never that a message arrived. The agent's `dispatch_connections` reads the same facts, with no path.

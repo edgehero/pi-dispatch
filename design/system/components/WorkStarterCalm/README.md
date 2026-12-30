@@ -1,6 +1,6 @@
 A starter, calm: what will it do, what may it cost, and what does it need from me?
 
-**Planned (#1792).** Not built. The page of today stays until it is.
+**Built (#1792).** Every address of the page from before still opens what took its place.
 
 **How a person uses it.**
 - **What it sets up** is the choice itself: each part with what starts it, what pi then does and the most a run may cost. It took the place of a table with the same parts and a list of ticks under it. All are ticked but those that can't work here, and those say why.

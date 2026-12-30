@@ -33,9 +33,9 @@ import { decisionsOpenOf, goalDecisionsOf } from "./goal-decisions.mjs";
 import { NOT_YET, forPersons, itsCouncilLink, withItsCouncil } from "./project-list-parts.mjs";
 import { roadmapUpdateText } from "./run.mjs";
 import { clockHtml, dayText, exactTimeHtml, residentQuestionHref, withCreditHtml } from "./common.mjs";
-import { ROADMAP_DONE_DAYS, ROADMAP_DONE_MAX, ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
+import { ROADMAP_DONE_DAYS, ROADMAP_ESTIMATE_DAYS, WITH_COUNCIL } from "../roadmap-status.mjs";
 import { COUNCIL_LANE_WORDS } from "../task-board.mjs";
-import { DONE_WORDS, DRIVE_LINKS_UNREAD, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
+import { DRIVE_LINKS_UNREAD, ROADMAP_LANE_LABELS, ROADMAP_LANE_ORDER, ROADMAP_LANE_ROWS, roadmapDoneRows, roadmapModel, roadmapTimelineRows, waitWho, writerText } from "./roadmap.mjs";
 import { DRIVE_BAR, shadowBar } from "@edgehero/pi-dispatch/roadmap-drive";
 import { GANTT_RANGES, GANTT_RANGE_WORDS, GANTT_TO_GOAL, GANTT_WEEKS_MAX, councilDrawnText, ganttLegend, ganttOutside, ganttSvg } from "./roadmap-gantt.mjs";
 
@@ -48,13 +48,13 @@ export const ROADMAP_TAB_WORDS = Object.freeze({
   goalFor: "Which goal it is for",
   goalGive: "Give it this goal",
   noscript: "Moving and pinning need JavaScript, as every change on the console does.",
-  timelineTitle: "Timeline: what waits on what",
+  timelineTitle: "What waits on what",
   timelineEmpty: "Nothing on Now, Next or Later, and nothing done in the last 14 days.",
   timelineFoot: "A forecast is the flow's estimate, and an estimate is the roadmap's order drawn in time: neither is a promise.",
   aloneTitle: "What it may change alone",
   runsTitle: "When and how it runs",
   timelineDrag: "Drag a row by its label up or down its lane to move the item there, as on the lanes; a move to another lane is made on the lanes.",
-  asTable: "The same, as a table",
+  howDrawn: "How the bars are drawn",
   waitingTitle: (you) => `Waiting for ${you}`,
   waitingNone: (you) => `Nothing waits for ${you} on this roadmap.`,
   waitingFoot: "The flow may not make these alone; each is judged again against the roadmap as it is when it is answered.",
@@ -413,58 +413,47 @@ export function roadmapPlanTab(view) {
 
 // ---- the timeline -------------------------------------------------------------------------------------------------------------
 
-const isoDay =(ms) => new Date(ms).toISOString().slice(0, 10);
-const STATUS_WORDS = Object.freeze({ parked: "parked", council: WITH_COUNCIL, held: "held", running: "being worked" });
-const nowWords = (r) => (r.parkedWho ? `waits for ${r.parkedWho}` : r.status ? STATUS_WORDS[r.status] : r.blocked ? "blocked" : "-");
-const fromWords = (r) => (r.waiting ? `${isoDay(Number.isFinite(r.since) ? r.since : r.start)} (${r.status === "council" ? "asked" : "waiting since"})` : `${isoDay(r.start)}${r.estimated ? " (estimated)" : ""}`);
-const DONE_FROM_WORDS = Object.freeze({ lane: "entered the roadmap", created: "opened", closed: "" });
-
 /**
- * `p-wrm-timeline`: the roadmap as a timeline the server draws (`roadmap-gantt.mjs`): Now, Next and Later as bars and what each
- * waits on as arrows, Done (14 days) under them; the range two weeks or the whole roadmap, to the goal where it has one (`?range=`); the legend, what an
- * estimate is and what was cut, and the same facts as a table in a fold, which a screen reader and a phone read too.
+ * `p-wrm-timeline` (What waits on what, a line of the Timeline tab's The rest of it): the drawing with every arrow (`roadmap-gantt.mjs`): Now,
+ * Next and Later as bars and what each waits on, Done (14 days) under them, over the same weeks as the chart (`?range=`). An operator drags a
+ * row by its name here. What the drawing leaves out stands under it, and how it draws a bar in a fold.
  */
 export function roadmapTimelineTab(view) {
   const m = roadmapModel(view);
-  if (m.project === null || m.unreadable) return null;
-  const range = GANTT_RANGES.includes(m.query.range) ? m.query.range : "all";
-  const at = (r) => hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), ...(m.query.view ? { view: m.query.view } : {}), ...(r === "all" ? {} : { range: r }) });
+  if (m.project === null || m.unreadable || m.roadmap === null) return null;
+  const range = timelineRange(m);
   const own = goalOf(view);
-  // With a goal on it the whole reaches its day, as the card says.
-  const seg = ui.seg(GANTT_RANGES.map((r) => ({ label: r === "all" && own !== null ? GANTT_TO_GOAL : GANTT_RANGE_WORDS[r], href: at(r), on: r === range })), { label: "Range" });
-  if (m.roadmap === null) return card({ title: W.timelineTitle, end: seg, body: ui.empty({ status: "idle", icon: "folder", title: W.noRoadmap, body: "The timeline appears after the first update is kept." }) });
   const rows = roadmapTimelineRows(m, m.now);
   const done = roadmapDoneRows(m);
+  if (rows.length + done.length === 0) return card({ title: W.timelineTitle, body: note(W.timelineEmpty) });
   const goal = own === null ? null : goalOnGantt(own.goal, { now: m.now, operator: m.operator });
   const svg = ganttSvg(m, { goal, rows, done, now: m.now, range, titles: m.titles, fromPlan: (ref) => fromPlanTag(m.read, ref) !== null, label: `${m.id}'s roadmap, Now, Next, Later and what closed in ${ROADMAP_DONE_DAYS} days` });
   const out = ganttOutside(rows, done, m.now, range, goal);
-  const refs = (list) => (list.length === 0 ? "-" : html`${list.map((a, i) => html`${i ? ", " : null}<span class="code">${a}</span>`)}`);
-  const table = ui.tbl({
-    label: "The roadmap's order",
-    stack: true,
-    heads: ["Item", "Lane", "Now", "From", "Until", "Depends on", "Blocks"],
-    rows: [
-      ...rows.map((r) => [html`<a class="link code" href="${roadmapItemHref(m.id, r.ref)}">${r.ref}</a>${r.pinned ? " (pinned)" : ""}${r.closed ? " (closed on the forge)" : ""}`, laneLabel(r.lane), nowWords(r), fromWords(r), isoDay(r.end), refs(r.after), refs([...new Set([...r.blocks, ...r.neededBy])])]),
-      ...done.map((d) => [html`<a class="link code" href="${roadmapItemHref(m.id, d.ref)}">${d.ref}</a>`, `Done (${ROADMAP_DONE_DAYS} days)`, DONE_WORDS[d.reason] ?? "closed", `${isoDay(d.began)}${DONE_FROM_WORDS[d.from] ? ` (${DONE_FROM_WORDS[d.from]})` : ""}`, isoDay(d.end), "-", "-"]),
-    ],
-    empty: W.timelineEmpty,
-  });
   const estimated = rows.filter((r) => r.estimated && !r.waiting).length;
   const waiting = rows.filter((r) => r.waiting && r.status !== "council").length;
   const notes = [
+    outsideWords(out, range, m.now),
+    goal !== null && goal.at.some((ms) => ms < out.from || ms >= out.to) ? `The goal's day, ${goalDays(own.goal, m.now)}, lies outside the weeks drawn.` : null,
+    svg !== null && m.act ? W.timelineDrag : null,
+  ].filter(Boolean);
+  const how = [
     estimated > 0 ? `${estimated} item${estimated === 1 ? " has" : "s have"} no forecast yet: ${estimated === 1 ? "it is" : "they are"} drawn as an estimate of ${ROADMAP_ESTIMATE_DAYS} days each, in the roadmap's order, ${Number.isSafeInteger(m.settings?.nowLimit) ? m.settings.nowLimit : 2} at a time, after what ${estimated === 1 ? "it depends" : "each depends"} on.` : null,
     waiting > 0 ? `${waiting} item${waiting === 1 ? " waits" : "s wait"} for a person: drawn from the day ${waiting === 1 ? "it" : "each"} began waiting to ${ROADMAP_ESTIMATE_DAYS} days after today, and what depends on ${waiting === 1 ? "it" : "them"} after that.` : null,
     councilDrawnText(rows.filter((r) => r.waiting && r.status === "council").length),
-    m.facts?.doneCut === true ? `The forge's closed lists were cut at ${ROADMAP_DONE_MAX} items, so one closed earlier in the window may be missing.` : null,
-    doneUnreadOf(m.facts) > 0 ? `The closed lists of ${doneUnreadOf(m.facts)} repositor${doneUnreadOf(m.facts) === 1 ? "y" : "ies"} did not answer at the last read, so what ${doneUnreadOf(m.facts) === 1 ? "it" : "they"} closed is not shown.` : null,
-    outsideWords(out, range, m.now),
-    goal !== null && goal.at.some((ms) => ms < out.from || ms >= out.to) ? `The goal's day, ${goalDays(own.goal, m.now)}, lies outside the weeks drawn.` : null,
     W.timelineFoot,
-    svg !== null && m.act ? W.timelineDrag : null,
   ].filter(Boolean);
-  const count = rows.length + done.length;
-  const body = count === 0 ? html`${note(W.timelineEmpty)}${notes.map(note)}` : html`${svg}${svg === null ? null : ganttLegend({ goals: goal !== null })}${notes.map(note)}${fold(W.asTable, `${count} row${count === 1 ? "" : "s"}`, table)}`;
-  return card({ title: W.timelineTitle, end: seg, body: html`${repoFilter(m)}${body}${opensOn(m)}` });
+  return card({ title: W.timelineTitle, end: timelineSeg(m, { goals: own !== null, at: "#p-wrm-timeline" }), body: html`${svg}${svg === null ? null : ganttLegend({ goals: goal !== null })}${notes.map(note)}${fold(W.howDrawn, null, how.map(note))}` });
+}
+
+/** The weeks the Timeline tab draws: two around today, or every one of the roadmap. */
+export const timelineRange = (m) => (GANTT_RANGES.includes(m.query.range) ? m.query.range : "all");
+
+/** The choice of those weeks, for the chart and for the drawing with every arrow (`at` where on the page it leads back to). */
+export function timelineSeg(m, { goals, at = "" }) {
+  const range = timelineRange(m);
+  const href = (r) => `${hrefOf("project-roadmap", { id: m.id, ...(m.repo ? { repo: m.repo } : {}), ...(m.query.view ? { view: m.query.view } : {}), ...(r === "all" ? {} : { range: r }) })}${at}`;
+  // With a goal on it the whole reaches its day, as the card says.
+  return ui.seg(GANTT_RANGES.map((r) => ({ label: r === "all" && goals ? GANTT_TO_GOAL : GANTT_RANGE_WORDS[r], href: href(r), on: r === range })), { label: "Range" });
 }
 
 /**
@@ -474,22 +463,20 @@ function outsideWords(out, range, now) {
   if (out.count === 0) return null;
   const items = `${out.count} item${out.count === 1 ? "" : "s"}`;
   const are = out.count === 1 ? "is" : "are";
-  if (range === "all" && out.cut) return `The timeline draws ${GANTT_WEEKS_MAX} weeks, to ${dayText(out.to, now)}, so its bars stay readable: ${items} after that ${are} in the table below.`;
-  return `${items} outside these weeks ${are} in the table below.`;
+  if (range === "all" && out.cut) return `The timeline draws ${GANTT_WEEKS_MAX} weeks, to ${dayText(out.to, now)}, so its bars stay readable: ${items} after that ${are} in the table.`;
+  return `${items} outside these weeks ${are} in the table.`;
 }
 
 /**
- * Which the tab opens with first, the lanes or the timeline (`roadmap-view`, the project's default, a person's or an agent's),
+ * `{ first, press }`: which the tab opens with first, the lanes or the timeline (`roadmap-view`, the project's default, a person's or an agent's),
  * and the press that makes it the other: an address that names a view (`?view=`) still opens that one.
  */
-function opensOn(m) {
+export function opensOn(m) {
   const first = m.shownDefault === "timeline" ? "the timeline" : "the lanes";
   const other = m.shownDefault === "timeline" ? "lanes" : "timeline";
   const press = m.act ? ui.actForm({ action: "roadmap-view", hidden: [["project", m.id], ["view", other]], label: `Open it on the ${other} first`, kind: ["sm", "ghost"] }) : null;
-  return html`<div class="tk__acts">${note(`This tab opens on ${first} first.`)}${press}</div>`;
+  return { first, press };
 }
-
-const doneUnreadOf = (facts) => (Array.isArray(facts?.repos) ? facts.repos.filter((r) => r?.done === "unread").length : 0);
 
 // ---- what waits for you ----------------------------------------------------------------------------------------------------
 

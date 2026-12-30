@@ -790,10 +790,32 @@ export function createStarterActions({ paths, env = {}, fs = nodeFs, now = Date.
       };
       const previous = isDir(join(startersDir(), a.name, PREVIOUS_DIR)) || isDir(join(startersDir(), a.name, PREVIOUS_NEXT_DIR));
       const builtin = a.ledger.source === "builtin" ? list.find((b) => b.name === a.name && !b.refused) ?? null : null;
-      return { ...a, previous, copy: appliedStateOf({ name: a.name, ledger: a.ledger, copy: readAppliedStarterFiles(join(startersDir(), a.name), { fs }), builtin, raw, hosts, release }) };
+      return { ...a, previous, holds: plain(raw) ? heldBy(raw, a) : null, copy: appliedStateOf({ name: a.name, ledger: a.ledger, copy: readAppliedStarterFiles(join(startersDir(), a.name), { fs }), builtin, raw, hosts, release }) };
     });
-    return starterGalleryView({ builtins: list, applied });
+    return starterGalleryView({ builtins: list, applied, here: hereOf(raw) });
   };
+
+  /** What of an applied starter stands in the triggers file now: its rules by their row, its always-on automations by name, and its project (issue #1792). Asked of a file that was read alone. */
+  const heldBy = (raw, a) => ({
+    rules: (Array.isArray(raw?.triggers) ? raw.triggers : []).flatMap((t, i) => (t?.starter === a.name ? [i] : [])),
+    residents: Object.entries(plain(raw?.residents) ? raw.residents : {}).filter(([, e]) => e?.starter === a.name).map(([n]) => n),
+    project: typeof a.ledger?.projectId === "string" ? a.ledger.projectId : typeof a.ledger?.project?.id === "string" ? a.ledger.project.id : null,
+  });
+  /**
+   * What an apply asks of this deployment, as it is now (issue #1792), so that a page says it before a preview refuses: which roles have a model, and
+   * on which forges comments are answered and which labels start something already, each on its forge, as the planner refuses them. Null where the triggers file could not be read, which is not "none".
+   */
+  function hereOf(raw) {
+    if (!plain(raw)) return null;
+    const entries = roleEntriesFor(raw.modelRoles, null);
+    const triggers = Array.isArray(raw.triggers) ? raw.triggers : [];
+    return {
+      host: workerName,
+      roles: Object.fromEntries(["strong", "cheap", "explorer"].map((r) => [r, typeof roleModelOf(entries[r]) === "string"])),
+      comments: [...new Set(triggers.flatMap((t) => (t?.on?.type === "comment" ? [t.run?.kind === "local" ? t.on?.forge : t.run?.kind] : [])).filter((f) => typeof f === "string"))],
+      labels: [...new Set(triggers.flatMap((t) => (t?.on?.type === "label" ? [...(t.on.any ?? []), ...(t.on.all ?? [])].map((label) => `${t.run?.kind}:${label}`) : [])))],
+    };
+  }
 
   /**
    * One applied starter's own page (issue #1324): its state, the plan of its upgrade and of its roll back, and its copy here as
@@ -840,20 +862,22 @@ export function starterCardOf({ name, doc, files }) {
     needs: [...(doc.needs ?? [])],
     readme: files.find((f) => f.path === "README.md")?.text ?? "",
     files: files.map((f) => ({ path: f.path, bytes: Buffer.byteLength(f.text) })),
-    parts: doc.parts.map((p) => ({ key: p.key, where: p.where, optional: p.optional === true, forges: p.forges ?? null, when: starterPartWhen(p.trigger.on), flow: p.trigger.run.flow, role: p.trigger.run.model.slice(5), maxCostUsd: p.trigger.run.maxCostUsd })),
+    parts: doc.parts.map((p) => ({ key: p.key, where: p.where, optional: p.optional === true, forges: p.forges ?? null, on: structuredClone(p.trigger.on), when: starterPartWhen(p.trigger.on), flow: p.trigger.run.flow, role: p.trigger.run.model.slice(5), maxCostUsd: p.trigger.run.maxCostUsd })),
     residents: Object.entries(doc.residents ?? {}).map(([key, d]) => ({ key, where: d.where, skill: d.entry.command.split(" ")[1], role: d.entry.models[0].slice(5), dayHoldUsd: d.entry.dayHoldUsd })),
     ...(doc.health ? { health: { intervalMinutes: doc.health.intervalMinutes, forges: [...doc.health.forges], targets: doc.health.targets.map((t) => t.id) } } : {}),
   };
 }
 
-export function starterGalleryView({ builtins = [], applied = [] } = {}) {
+export function starterGalleryView({ builtins = [], applied = [], here = null } = {}) {
   return {
+    here,
     builtins: builtins.filter((s) => s.doc).map(starterCardOf),
     // Issue #1324: what its copy is (`appliedStateOf`), the release or the commit it came from, its digest, and whether one step
     // back is kept. A commit and a digest name nothing of this host; the source's place stays the ledger's.
     applied: applied.map((a) => ({
       name: a.name, state: a.state, at: a.at ?? null, source: a.source === "builtin" ? "builtin" : typeof a.source === "string" ? a.source.split(":")[0] : null,
       ...(a.ledger ? { version: Number.isSafeInteger(a.ledger.version) ? a.ledger.version : null, release: typeof a.ledger.release === "string" ? a.ledger.release : null, commit: typeof a.ledger.commit === "string" ? a.ledger.commit : null, filesDigest: typeof a.ledger.filesDigest === "string" ? a.ledger.filesDigest : null } : {}),
+      ...(a.holds ? { holds: a.holds } : {}),
       ...(a.copy ? { copy: { states: a.copy.states, differsOn: a.copy.differsOn, newer: a.copy.newer, edited: a.copy.edited }, previous: a.previous === true } : {}),
     })),
   };

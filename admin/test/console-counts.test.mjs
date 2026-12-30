@@ -40,7 +40,7 @@ test("/automation, a trigger's page and a project's page count every run of a ru
       // And so does the project's page, over its own read of the fleet's day.
       const project = await drawn("project-runs", "id=web", deps, "operator");
       assert.deepEqual([project.data.projectView.triggers.map((t) => [t.index, t.count]), project.data.projectView.historyIncomplete], [[[0, n + local]], false], where);
-      assert.match(project.words, new RegExp(`Trigger that ran here Runs Trigger 1 label on github, fix ${n + local} `), where);
+      assert.match(project.words, new RegExp(`Automation 1 label on github, fix ${n + local} `), where);
     }
   }
 });
@@ -93,7 +93,7 @@ test("one history, three pages: /automation, a trigger's own page and a project'
   assert.deepEqual(counts, [7, 2], "each trigger's own page");
   const project = await drawn("project-runs", "id=web", deps(), "operator");
   assert.deepEqual(Object.fromEntries(project.data.projectView.triggers.map((t) => [t.index, t.count])), { 0: 7, 1: 2 }, "the project's page");
-  assert.match(project.words, /Trigger that ran here Runs Trigger 1 label on github, fix 7 Trigger 2 cron nightly, tidy 2 /);
+  assert.match(project.words, /Automation 1 label on github, fix 7 Automation 2 cron, tidy 2 /);
   // The project's page counts its own runs, twelve of them, of which three are no trigger's.
   assert.equal(project.data.projectView.runs24h.total, 12);
 });

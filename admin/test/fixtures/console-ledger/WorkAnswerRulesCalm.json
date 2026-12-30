@@ -1,0 +1,27 @@
+{
+  "card": "WorkAnswerRulesCalm",
+  "pr": 1792,
+  "words": "4d0c3054133267c27c9ed93cbc759a988d860693be20356708cadc144e21ee10",
+  "elements": [
+    {"el":"p-warc-may","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesMay","golden":["panels/answerer-rules.operator"],"shows":"When pi asks something you decided before"},
+    {"el":"p-warc-did","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesDid","golden":["panels/answerer-rules.operator"],"shows":"In 30 days"},
+    {"el":"p-warc-what","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesWhat","golden":["panels/answerer-rules.operator"],"shows":"What it may draft"},
+    {"el":"p-warc-own","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesOwn","golden":["panels/answerer-rules.operator"],"shows":"Your standing answers"},
+    {"el":"p-warc-rest","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesRest","golden":["panels/answerer-rules.operator"],"shows":"The rest of it"},
+    {"el":"p-warc-none","kind":"panel","status":"new","as":"p-warc-may","source":"admin/src/console/panels/rules.mjs#rulesMay","golden":["panels/answerer-rules.operator"],"shows":"When pi asks something you decided before","reason":"Without a rule the first part says so, with its one button."},
+    {"el":"p-warc-add","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesAdd","golden":["panels/answerer-rules.operator"],"shows":"A standing answer"},
+    {"el":"p-warc-new","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesNew","golden":["panels/answerer-rules.operator"],"shows":"Another rule"},
+    {"el":"p-warc-sure","kind":"panel","status":"illustrative","reason":"The preview each change here has, drawn on this card for its words; the console draws it as WorkConfirmCalm's, in the slot under the page."},
+    {"el":"p-warc-sent","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesSent","golden":["panels/answerer-rules.operator"],"shows":"Sent from a draft"},
+    {"el":"p-warc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"p-warc-set","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesSet","golden":["panels/answerer-rules.operator"],"shows":"How sure, what it may cost, and its models","reason":"A line of the page opens it; the card names the line."},
+    {"el":"p-warc-file","kind":"panel","status":"new","source":"admin/src/console/panels/rules.mjs#rulesFile","golden":["panels/answerer-rules.operator"],"shows":"This rule, as its file has it","reason":"A line of the page opens it; the card names the line."},
+    {"el":"No rule yet: it drafts nothing","kind":"state","status":"new","panel":"p-warc-may","source":"admin/src/console/panels/rules.mjs#rulesMay","golden":["panels/answerer-empty.operator"],"shows":"pi drafts nothing yet"},
+    {"el":"It only sorts","kind":"state","status":"new","panel":"p-warc-may","source":"admin/src/console/panels/rules.mjs#rulesMay","golden":["panels/answerer-sorts.operator"],"shows":"Only sort them"},
+    {"el":"What it would draft, while it only sorts","kind":"state","status":"new","panel":"p-warc-what","source":"admin/src/console/panels/rules.mjs#rulesWhat","golden":["panels/answerer-shadow.operator"],"shows":"What it would draft"},
+    {"el":"Part of the results was not read","kind":"state","status":"new","panel":"p-warc-did","source":"admin/src/console/panels/rules.mjs#rulesDid","golden":["panels/answerer-partial.operator"],"shows":"Some kept results could not be read, so these are the least it can be."},
+    {"el":"The results were not read, and no zero stands for them","kind":"state","status":"new","panel":"p-warc-did","source":"admin/src/console/panels/rules.mjs#rulesDid","golden":["panels/answerer-no-snapshot.operator"],"shows":"How its drafts did could not be read"},
+    {"el":"A standing answer with a hidden character","kind":"state","status":"new","panel":"p-warc-own","source":"admin/src/console/panels/rules.mjs#rulesOwn","golden":["panels/answerer-sorts.operator"],"shows":"It holds a character nobody sees (U+200B), so nothing reads this answer."},
+    {"el":"None was sent today","kind":"state","status":"new","panel":"p-warc-sent","source":"admin/src/console/panels/rules.mjs#rulesSent","golden":["panels/answerer-sorts.operator"],"shows":"No answer was sent from a draft today."}
+  ]
+}

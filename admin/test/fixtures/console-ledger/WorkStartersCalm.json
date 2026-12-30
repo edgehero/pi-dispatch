@@ -1,0 +1,20 @@
+{
+  "card": "WorkStartersCalm",
+  "pr": 1792,
+  "words": "278a839d9457029e0e2cd198d2931d001894196b72f26735d78748882656a565",
+  "elements": [
+    {"el":"p-wstc-yours","kind":"panel","status":"new","source":"admin/src/console/panels/starters.mjs#startersYours","golden":["starters.operator","starters.viewer"],"shows":"Yours"},
+    {"el":"p-wstc-all","kind":"panel","status":"new","source":"admin/src/console/panels/starters.mjs#startersAll","golden":["starters.operator","starters.viewer"],"shows":"Add one"},
+    {"el":"p-wstc-ask","kind":"panel","status":"new","source":"admin/src/console/panels/starters.mjs#startersAsk","golden":["starters.operator"],"shows":"Not sure which?"},
+    {"el":"p-wstc-out","kind":"panel","status":"new","source":"admin/src/console/panels/starters.mjs#startersOutside","golden":["starters.operator"],"shows":"From a folder or GitHub"},
+    {"el":"p-wstc-read","kind":"panel","status":"illustrative","reason":"What Read it opens is the preview of adding it, in the slot under the form (WorkConfirmCalm)."},
+    {"el":"p-wstc-place","kind":"panel","status":"new","source":"admin/src/console/panels/starters.mjs#startersPlace","golden":["panels/starters-outside-preview.operator"],"shows":"Where it is, and where it works"},
+    {"el":"p-wstc-states","kind":"panel","status":"illustrative","reason":"The card's own drawing of the page in its other states: each is drawn in place, where it holds; the elements below name them."},
+    {"el":"p-wstc-fine","kind":"panel","status":"new","source":"admin/src/console/panels/starters.mjs#startersFine","golden":["panels/starters-outside-preview.operator"],"shows":"Up to date","reason":"A line of the page opens it; the card names the line."},
+    {"el":"Without the Assistant the part leads to setting it up","kind":"state","status":"new","panel":"p-wstc-ask","source":"admin/src/console/panels/starters.mjs#startersAsk","golden":["panels/starters-first.operator"],"shows":"It is not set up here yet."},
+    {"el":"Yours: a machine with another copy, and a newer version","kind":"state","status":"new","panel":"p-wstc-yours","source":"admin/src/console/panels/starters.mjs#startersYours","golden":["panels/starters-states.operator"],"shows":"has another copy of its folder, and"},
+    {"el":"Yours: what one from outside wrote was not kept","kind":"state","status":"new","panel":"p-wstc-yours","source":"admin/src/console/panels/starters.mjs#startersYours","golden":["panels/starters-states.operator"],"shows":"what it wrote was not kept, so an upgrade writes that down first"},
+    {"el":"Yours: up to date, and its files not written down yet","kind":"state","status":"new","panel":"p-wstc-yours","source":"admin/src/console/panels/starters.mjs#startersYours","golden":["panels/starters-states.operator"],"shows":"is up to date. Write down its files once, and upgrades know yours"},
+    {"el":"Where one from outside is, and where it works","kind":"state","status":"new","panel":"p-wstc-place","source":"admin/src/console/panels/starters.mjs#startersPlace","golden":["panels/starters-place.operator"],"shows":"Folder on mini1"}
+  ]
+}

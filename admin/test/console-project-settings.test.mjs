@@ -14,7 +14,8 @@ import { PROJECT_SETTINGS_PAGES, hrefOf } from "../src/console/addresses.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { HEALTH_REASON_WORDS, projectHealth } from "../src/console/panels/project-health.mjs";
 import { PROJECT_ROWS_SHOWN, sizeText } from "../src/console/panels/project-parts.mjs";
-import { projectLoads, projectRunsHere, projectSettingsHeadline, projectSkillsUsedRow, projectState } from "../src/console/panels/project-settings.mjs";
+import { STARTED_SHOWN, projectRunsRest, projectRunsWho } from "../src/console/panels/project-runs.mjs";
+import { projectLoads, projectSettingsHeadline, projectSkillsUsedRow, projectState } from "../src/console/panels/project-settings.mjs";
 import { projectKinds, projectMoney, projectRepositories, projectSecrets, projectSectionNav } from "../src/console/panels/project-sections.mjs";
 import { councilStandsText, quietText, settingsLook, settingsMay, settingsRest, settingsSpend } from "../src/console/panels/project-settings-home.mjs";
 import { parsePauseWindows } from "@edgehero/pi-dispatch/pause-windows";
@@ -223,17 +224,18 @@ test("over a registry read in part the size names each host whose row did not an
 
 // ---- runs, members, money, limits, secrets, delete ---------------------------------------------------------------------------
 
-test("Runs and triggers here names the worst run by one catalog reason, and each trigger with its forge and its count", () => {
+test("What started its runs names each automation with its forge and its count, the most first, and says how many more there are", () => {
   const p = fixture();
-  p.runs24h.worst = { jobId: "gh-stop", host: "build3", outcome: "refused", reason: "egress-proxy-missing", reasonSentence: "PRIVATE_DIAGNOSTIC" };
-  assert.match(words(projectRunsHere(view(p))), /Worst: gh-stop refused on build3: its allowlist proxy is not on this host\./);
-  assert.doesNotMatch(String(projectRunsHere(view(p))), /PRIVATE_DIAGNOSTIC/);
   const others = ["local", "bitbucket", "constructor", undefined];
   p.triggers = [...FORGE_KINDS, ...others].map((forge, index) => ({ index, type: "pull_request", ...(forge === undefined ? {} : { forge }), flow: "review", count: index + 1 }));
-  const rows = doc(String(projectRunsHere(view(p)))).querySelectorAll("tbody tr");
+  const drawn = (triggers) => doc(String(projectRunsWho(view({ ...p, triggers }))));
+  const rows = p.triggers.map((t) => drawn([t]).querySelector(".bz li"));
   assert.deepEqual(rows.map((row) => textOf(row.querySelector("small"))), [...FORGE_KINDS.map((forge) => `pull request on ${forge}, review`), ...others.map(() => "pull request, review")]);
   assert.equal(rows[2].querySelector("a").getAttribute("href"), "/automation/triggers/3");
-  assert.equal(textOf(rows[2].querySelectorAll("td").at(-1)), "3");
+  assert.equal(textOf(rows[2].querySelector("b")), "3");
+  const all = drawn(p.triggers), n = p.triggers.length;
+  assert.deepEqual(all.querySelectorAll(".bz li").map((row) => textOf(row.querySelector("b"))), [n, n - 1, n - 2, n - 3, n - 4].map(String));
+  assert.equal(textOf(all.querySelector(".cl-more")), `${n - STARTED_SHOWN} more automations`);
   // Two forge names side by side are a copy of the list, which a forge added to FORGES would not reach (#824).
   const names = FORGE_KINDS.join("|");
   for (const file of ["project", "project-settings", "project-health", "project-size"]) assert.doesNotMatch(readFileSync(new URL(`../src/console/panels/${file}.mjs`, import.meta.url), "utf8"), new RegExp(`\\b(?:${names})\\b\\W+\\b(?:${names})\\b`), file);
@@ -243,10 +245,14 @@ test("a history read in part gives floors, and an unread in-line count is unknow
   const p = fixture();
   Object.assign(p, { historyIncomplete: true });
   p.runs24h = { ...p.runs24h, inLine: null, inLineIncomplete: true };
-  const said = words(projectRunsHere(view(p)));
-  assert.match(said, /Runs at least 10/);
-  assert.match(said, /In line unknown/);
-  assert.doesNotMatch(said, /at least unknown/);
+  Object.assign(p, { triggersKnown: true, triggers: [{ index: 0, type: "label", forge: "github", flow: "fix", count: 3 }] });
+  assert.match(words(projectRunsWho(view(p))), /label on github, fix ≥3 Not every run was read, so each is at least this\./);
+  assert.match(words(projectRunsWho(view({ ...p, triggers: [] }))), /None that was read was started by an automation\. Not every run was read\./);
+  const rest = (over) => words(projectRunsRest(view({ ...p, runs24h: { ...p.runs24h, ...over } }, { query: { id: "billing" } })));
+  assert.match(rest({}), /In line not known/);
+  assert.match(rest({ inLine: 0 }), /In line not every queue was read/);
+  assert.match(rest({ inLine: 2 }), /In line at least 2 wait/);
+  assert.match(rest({ inLine: 1, inLineIncomplete: false }), /In line 1 waits/);
   assert.match(words(projectRepositories(view(p))), /at least 18/);
 });
 
@@ -526,7 +532,7 @@ test("under the heading stand the project's tag and its members; an agent's copy
 /** Every page of a project's Settings, one after another: what the one long page was before issue #1709, its Runs tab with it. */
 const pagesOf = async (over) => { const out = {}; for (const page of [...PROJECT_SETTINGS_PAGES, "project-runs"]) out[page] = await projectSettingsPage({ page, ...(over ?? {}) }); return out; };
 /** The panel each section holds, with what the opening page's lines lead to. */
-const PANEL_OF = Object.freeze({ "project-council": "p-wpcc-mode", "project-answers": "p-wpsc-kept-open", "project-health": "p-wpsc-health", "project-money": "p-wpsc-money", "project-kinds": "p-wpsc-kinds", "project-secrets": "p-wpsc-secret", "project-repositories": "p-wpsc-repos", "project-runs": "p-wps-runs" });
+const PANEL_OF = Object.freeze({ "project-council": "p-wpcc-mode", "project-answers": "p-wpsc-kept-open", "project-health": "p-wpsc-health", "project-money": "p-wpsc-money", "project-kinds": "p-wpsc-kinds", "project-secrets": "p-wpsc-secret", "project-repositories": "p-wpsc-repos", "project-runs": "p-wprn-who" });
 const SECRETS = Object.freeze(["telemetry.vendor.io", "api.stripe.com", "fix-forge", "Account, everywhere", "Keep API behaviour stable", "Open build3"]);
 
 test("a viewer's pages have every fact and no form, no delete, no notes, no way to a host, no host or skill by name and no answer", async () => {

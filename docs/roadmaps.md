@@ -439,7 +439,15 @@ items API. A parent the host's GitLab account cannot see is not named.
 
 ### The Timeline
 
-**Timeline: what waits on what** has a tab of its own beside the Roadmap (`?view=timeline`) and draws the roadmap in time:
+A project's **Timeline** has a tab of its own beside the Roadmap (`?view=timeline`, the WorkProjectTimelineCalm card since #1792). It is
+this project's part of Projects, Timeline, so the two never say two days for one task:
+
+- **What is done when** has its goals with a day, then up to 12 of its tasks by title, over the weeks. What a task waits for stands behind its bar.
+- **Your answer moves this** lists what waits for a person, by what it asks, with what it holds up and a button to answer it.
+- **The rest of it** has what waits on what, the same as a table, what was done in 14 days, one repository alone, the Timeline of every project,
+  and which of the two views opens first.
+
+**What waits on what** is the full drawing, with an arrow for everything that waits:
 a band each for Now, Next and Later, a row per item with its short reference (whole when you point at it)
 and, for an operator, its title where pi-dispatch knows it. Every item is a bar: the flow's forecast where it made one
 (dashed, in the running tint), otherwise an estimate (dashed, grey): the roadmap's order in time, three days an item,
@@ -460,7 +468,7 @@ after those weeks, and the table holds every one. A legend under it names each m
 table**, folded, says every row in words with whole references, for a screen reader and a phone.
 
 The server draws it, in the page itself: it needs no script, and the same roadmap on the same day draws the same
-picture. A project's [goal](#a-goal-and-its-day) is a diamond at its day, with its slack in words beside it and the bars and
+picture. In it a project's [goal](#a-goal-and-its-day) is a diamond at its day, with its slack in words beside it and the bars and
 links of its path outlined; the range is then **To the goal** instead of The whole roadmap. Other projects' items that wait
 on this one are not drawn here; Projects, Timeline draws them.
 
@@ -470,12 +478,12 @@ ending the day it closed. An item a lane still holds that was closed on the forg
 starts where the roadmap first held the item on Now, Next or Later, else when it was opened, and never more than 28
 days back (the table says the real day).
 
-On a project's own timeline an operator drags a row by its label up or down within its lane, which moves the item there
+In What waits on what an operator drags a row by its label up or down within its lane, which moves the item there
 as a drag on the lanes does, with its Undo; its bar's dates stay the flow's forecast. A line shows where it will land,
 and Escape puts it back. A move to another lane is made on the lanes or from the item's Move.
 
 A project's Roadmap opens with its rows by goal, unless you (or an agent, the Assistant included: `dispatch_roadmap_view`) made the
-timeline the project's default with **Open it on the timeline first** under it. An address that names a view
+timeline the project's default with **Open it on the timeline first**, behind What opens first. An address that names a view
 (`?view=lanes` or `?view=timeline`) opens that one.
 
 **Projects, Timeline** (`/projects/timeline`, the WorkTimelineCalm card since #1720) answers when what is done over all projects, and what it waits for.

@@ -138,6 +138,12 @@ function runsHref(filter, extra = {}) {
 
 /** The table's part of the page, which a link inside the table stays on. */
 const ALL = "#p-wrsn-all";
+/** The project whose own Runs tab this is (issue #1259), or null on System > Runs: its list and its table stay on that tab. */
+const ownOf = (view) => (view.page === "project-runs" && typeof view.query?.id === "string" ? view.query.id : null);
+/** Where every run stands as a table: the last part of each of the two pages. */
+const tableOf = (view) => (ownOf(view) === null ? ALL : "#p-runs");
+/** A list of runs that `filter` narrows, on the page this one is. */
+const listHref = (view, filter, extra = {}) => { const id = ownOf(view); return id === null ? runsHref(filter, extra) : hrefOf("project-runs", { id, ...(filter?.outcome === undefined ? {} : { outcome: filter.outcome }), ...extra }); };
 
 /** `filter` without the fields named. */
 function without(filter, ...fields) {
@@ -476,8 +482,7 @@ export function runsTableModel(view) {
   const page = view.data?.runsPage ?? null;
   const filter = view.query?.filter ?? {};
   const before = view.query?.before;
-  // Issue #1259: on a project's Runs tab the pager stays on that tab, under the project's own tabs.
-  const pageHref = (extra = {}) => (view.page === "project-runs" && typeof view.query?.id === "string" ? hrefOf("project-runs", { id: view.query.id, ...extra }) : `${runsHref(filter, extra)}${ALL}`);
+  const pageHref = (extra = {}) => `${listHref(view, filter, extra)}${tableOf(view)}`;
   const newer = before !== null && before !== undefined ? pageHref() : null;
   if (!page || typeof page.refusal === "string") return { rows: null, foot: [page ? page.refusal : RUNS_UNREADABLE], said: [page ? page.refusal : RUNS_UNREADABLE], pager: { newer, older: null, newerLabel: "Newest" } };
   const subs = Array.isArray(view.data?.subscriptions) ? view.data.subscriptions : [];
@@ -627,11 +632,11 @@ function moreNow(over, f) {
   return html`<a class="cl-more" href="${hrefOf("jobs")}#p-wjc-active">${words}${f.project === undefined ? null : ", beside those of every project"}</a>`;
 }
 
-/** `p-wrsn-list`: a line a run, with the filters most used over them. */
+/** `p-wrsn-list`, and `p-wprn-list` on a project's Runs tab: a line a run, with the filters most used over them. */
 export function runsList(view) {
   const m = runsTableModel(view);
   const f = view.query?.filter ?? {};
-  const now = runsNow(view);
+  const now = runsNow(view), own = ownOf(view);
   const marks = pageMarks(view);
   const subs = Array.isArray(view.data?.subscriptions) ? view.data.subscriptions : [];
   const runs = (Array.isArray(view.data?.runsPage?.runs) ? view.data.runsPage.runs : []).filter((r) => !now.gone.has(r?.jobId));
@@ -640,8 +645,8 @@ export function runsList(view) {
   const more = runs.length - first.length;
   const older = m.pager.older !== null;
   return wfCard({
-    title: "Every run", sub: view.data?.runsWindow ? RUNS_WINDOW_TEXT : "newest first", end: html`<a class="link" href="#p-wrsn-find">More filters</a>`,
-    body: html`${runsPicks(view, f)}${lines.length === 0 ? null : html`<ul class="rn">${lines.map((x) => lineOf(x, view))}</ul>`}${moreNow(now.over, f)}${now.faultsOver > 0 ? html`<a class="cl-more" href="${hrefOf("parked")}">${plural(now.faultsOver, "more fault")}</a>` : null}${more > 0 || older ? html`<a class="cl-more" href="${ALL}">${more > 0 ? `${count(more)} more${older ? ", and older ones" : ""}` : "Older ones"}</a>` : null}${now.unread ? note("What runs now could not be read.") : null}${m.said.map((x) => note(x))}`,
+    title: "Every run", sub: own === null && view.data?.runsWindow ? RUNS_WINDOW_TEXT : "newest first", end: own === null ? html`<a class="link" href="#p-wrsn-find">More filters</a>` : html`<a class="link" href="${`${runsHref(f)}#p-wrsn-find`}">Filter them in Runs</a>`,
+    body: html`${runsPicks(view, f)}${lines.length === 0 ? null : html`<ul class="rn">${lines.map((x) => lineOf(own === null ? x : { ...x, project: null }, view))}</ul>`}${moreNow(now.over, f)}${now.faultsOver > 0 ? html`<a class="cl-more" href="${hrefOf("parked")}">${plural(now.faultsOver, "more fault")}</a>` : null}${more > 0 || older ? html`<a class="cl-more" href="${tableOf(view)}">${more > 0 ? `${count(more)} more${older ? ", and older ones" : ""}` : "Older ones"}</a>` : null}${now.unread ? note("What runs now could not be read.") : null}${m.said.map((x) => note(x))}`,
   });
 }
 
@@ -657,18 +662,14 @@ function runsPicks(view, f) {
   const model = runsFiltersModel(view);
   const [every, ...projects] = model.projects;
   const named = [...projects.slice(0, PROJECTS_FIRST), ...projects.slice(PROJECTS_FIRST).filter((p) => p.on)];
-  const seg = projects.length === 0 ? null : html`<div class="seg" role="group" aria-label="Project">${[{ ...every, label: "All projects" }, ...named].map((p) => html`<a href="${p.href}"${p.on ? html` aria-current="page"` : null}>${p.name ?? p.label}</a>`)}</div>`;
-  const applied = model.applied.filter((c) => !(c.field === "project" || (c.field === "outcome" && kinds.some(([key]) => key === f.outcome))));
-  return html`<div class="flt rn-f"><div class="gl-pick" role="group" aria-label="How they ended">${chip(`All${n(null)}`, runsHref(rest), f.outcome === undefined && f.problems === undefined)}${kinds.map(([key, words]) => chip(`${words}${n(key)}`, runsHref({ ...rest, outcome: key }), f.outcome === key))}</div>${seg}</div>${applied.length === 0 ? null : html`<div class="wf-chips wr-on" role="group" aria-label="Applied filters">${applied.map((c) => ui.fchip(c))}${ui.btn({ kind: ["sm", "ghost"], label: "Clear filters", href: "/runs" })}</div>`}`;
+  const seg = projects.length === 0 || ownOf(view) !== null ? null : html`<div class="seg" role="group" aria-label="Project">${[{ ...every, label: "All projects" }, ...named].map((p) => html`<a href="${p.href}"${p.on ? html` aria-current="page"` : null}>${p.name ?? p.label}</a>`)}</div>`;
+  const applied = model.applied.filter((c) => !(c.field === "project" || (c.field === "outcome" && kinds.some(([key]) => key === f.outcome)))).map((c) => (ownOf(view) === null ? c : { ...c, href: listHref(view, without(f, c.field)) }));
+  return html`<div class="flt rn-f"><div class="gl-pick" role="group" aria-label="How they ended">${chip(`All${n(null)}`, listHref(view, rest), f.outcome === undefined && f.problems === undefined)}${kinds.map(([key, words]) => chip(`${words}${n(key)}`, listHref(view, { ...rest, outcome: key }), f.outcome === key))}</div>${seg}</div>${applied.length === 0 ? null : html`<div class="wf-chips wr-on" role="group" aria-label="Applied filters">${applied.map((c) => ui.fchip(c))}${ui.btn({ kind: ["sm", "ghost"], label: "Clear filters", href: listHref(view, {}) })}</div>`}`;
 }
 
 /** `p-wrsn-rest`: the ways on, each with its value now where this page's own reads have it. */
 export function runsRest(view) {
-  const o = view.data?.delivered;
-  const merged = o?.state === "ready" ? `${countText(o.totals.merged, o.short)} merged in 7 days` : o?.state === "unavailable" ? "not known" : o === undefined || o === null ? null : "not followed yet";
-  const m = operatorOf(view) ? runsAsksModel(view) : null;
-  const least = m?.part ? "at least " : "";
-  const asks = m === null ? "for operators" : m.state === "groups" ? `${least}${plural(m.groups.length + m.more, "question")}, asked ${plural(m.times, "time")}` : { none: "nothing in 7 days", part: "not every run was read", unread: "not known" }[m.state] ?? "not grouped yet";
+  const { merged, asks } = runsWaysSaid(view);
   return wfCard({
     title: ui.REST_TITLE, body: ui.ways([
       { icon: "pr", title: "Outcomes", small: merged, href: "#p-wrsn-out" },
@@ -681,9 +682,19 @@ export function runsRest(view) {
   });
 }
 
-/** `p-runs`: a project's Runs tab (issue #1259), the same table without the day's counts, which are of every project's filter. */
+/** `p-runs`: the same table on a project's Runs tab (issue #1259), behind its list. */
 export function runsTable(view) {
-  return wfCard({ title: "Every attempt", sub: "newest first", body: runsBody(view) });
+  return wfCard({ title: "Every run, as a table", sub: "newest first", body: runsBody(view) });
+}
+
+/** What the runs of the last 7 days delivered and what they kept asking, each as one line says it, "not known" where it was not read. */
+export function runsWaysSaid(view) {
+  const o = view.data?.delivered;
+  const merged = o?.state === "ready" ? `${countText(o.totals.merged, o.short)} merged in 7 days` : o?.state === "unavailable" ? "not known" : o === undefined || o === null ? null : "not followed yet";
+  const m = operatorOf(view) ? runsAsksModel(view) : null;
+  const least = m?.part ? "at least " : "";
+  const asks = m === null ? "for operators" : m.state === "groups" ? `${least}${plural(m.groups.length + m.more, "question")}, asked ${plural(m.times, "time")}` : { none: "nothing in 7 days", part: "not every run was read", unread: "not known" }[m.state] ?? "not grouped yet";
+  return { merged, asks };
 }
 
 // ---- beside the list ------------------------------------------------------------------------------------------------

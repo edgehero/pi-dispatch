@@ -110,7 +110,7 @@ export function roadmapMetrics() {
 	// project's timeline is the WorkTimelineCalm card's chart across the page, with its row of three cards under it; a central list's
 	// board is the WorkListsCalm card's, the first card of a column beside its side cards.
 	const listBoard = document.querySelector("#p-wlc-board");
-	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? ["#p-wrc-road", "#p-wrm-timeline", "#p-wtlc-chart"].map((at) => document.querySelector(at)).find((e) => e && shown(e)) ?? null;
+	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? ["#p-wrc-road", "#p-wptc-chart", "#p-wtlc-chart"].map((at) => document.querySelector(at)).find((e) => e && shown(e)) ?? null;
 	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".gt-row3");
 	return {
 		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row && shown(row)), when, whenFrom, chart,

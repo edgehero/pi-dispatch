@@ -328,7 +328,7 @@ function offeredFor(p, view) {
  */
 function draftHtml(p, draft, view, at) {
   const { row, rule } = draftOf(p, view) ?? { row: draft.meta, rule: null };
-  const narrow = rule === null ? null : `${hrefTo(view, "answer-rules")}#narrow-${encodeURIComponent(rule.id)}-${encodeURIComponent(row.category ?? "unknown")}`;
+  const narrow = rule === null ? null : `${hrefTo(view, "answer-rules", { rule: rule.id })}#narrow-${encodeURIComponent(rule.id)}-${encodeURIComponent(row.category ?? "unknown")}`;
   const picked = view.query?.draft ?? null;
   const acts = !canAct(view) ? null : html`${ui.btn({ href: at({ draft: "open" }), kind: picked === null ? ["sm", "answer"] : ["sm"], icon: "edit", label: "Open the draft" })}${ui.btn({ href: at({ draft: "own" }), kind: ["sm"], label: "Answer myself" })}${ui.actForm({ action: "answer-draft-drop", hidden: [["runId", draft.meta.runId], ["draftRunId", draft.meta.draftRunId], ["digest", draft.digest]], label: "Drop the draft", kind: ["sm", "ghost"], scripted: true })}${narrow === null ? null : ui.btn({ href: narrow, kind: ["sm", "ghost"], label: "Don't draft these" })}`;
   return html`<h3 class="wf-h4">${REQUEST_WORDS.drafted}</h3>${draftFactsHtml(draft, row, rule, { item: shortItem(p.target) })}${acts === null ? null : html`<div class="ny__acts" data-slot-here>${acts}</div>`}`;

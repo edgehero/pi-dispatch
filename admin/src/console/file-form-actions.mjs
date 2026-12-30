@@ -111,7 +111,7 @@ const fileActions = Object.keys(FIELDS).filter((name) => !["trigger-follow-up", 
     if (out.afterText === undefined) return out;
     // Issue #1359: a watch rule's or a source's Delete takes it away, so its preview is red, as the WorkWatchCalm card draws it;
     // the same action adding or changing one is not.
-    return { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(watchDelete(name, body) ? { danger: true } : {}) };
+    return { ...out, diff: diffHtmlOf(out.beforeText, out.afterText, { file: out.target }), ...(watchDelete(name, body) ? { danger: true } : {}), ...(out.plan.atOnce === true && { extra: { ...out.extra, atOnce: true } }) };
   },
   apply(entry, ctx) {
     return ctx.a.fileForms.apply(name, entry, who(ctx));
