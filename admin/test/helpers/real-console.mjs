@@ -162,6 +162,7 @@ export const NOT_THE_PILLS = [
   [/\bconnect ETIMEDOUT: the egress proxy did not answer\b/g, "what a stopped run got (issue #1580): the machine's words, and no read of the console's"],
   [/The last try, [^.]{1,60}, failed: the forge did not answer\./g, "a worker's own read of a repository's views (issue #1363), which it tries again by itself"],
   [/\b[Tt]he worker could not read (?:how much of its subscription's plan is used|its plan's usage)\b|\bon a subscription whose usage the worker could not read\b/g, "why a job waits (issue #1593): its worker asked the plan's provider and got no usable answer, not a read of the console's"],
+  [/\bits machine could not read (?:this file, or keep a copy, when it asked|or keep)\./g, "why an always-on automation's question has no picture (issue #1704): its own machine could not read the file as it asked, which its record keeps"],
 ];
 /** Whether a page's words say a read could not be made: any of `UNREAD_WORDS`, but for the sentences above. */
 export const saysUnread = (words) => { const left = NOT_THE_PILLS.reduce((rest, [sentence]) => rest.replace(sentence, " "), words); return UNREAD_WORDS.some((phrase) => phrase.test(left)); };

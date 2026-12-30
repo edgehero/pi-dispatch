@@ -109,7 +109,9 @@ test("the sweep takes the pictures of a question that ended, asks for something 
 	for (const id of Object.values(ids)) w.settle(request("ask-board.png"), { id });
 	fs.mkdirSync(join(w.storeDir, ".asks", ".tmp-left"));
 	const old = new Date(w.clock.at - ASK_PICTURES_SETTLE_MS - 1000);
-	for (const name of w.kept()) if (name !== folder("young")) fs.utimesSync(join(w.storeDir, ".asks", name), old, old);
+	// Each folder's time is written, the young one's too: the file system's own clock is not the one this test holds.
+	const just = new Date(w.clock.at);
+	for (const name of w.kept()) { const at = name === folder("young") ? just : old; fs.utimesSync(join(w.storeDir, ".asks", name), at, at); }
 	const at = (word, state, askedRunId = digestOf("one")) => [ids[word], { id: ids[word], state, askedRunId }];
 	const records = new Map([at("open", "open"), at("claimed", "claimed"), at("closed", "closed"), at("asked-anew", "open", digestOf("two")), [ids.newer, { newer: true, id: ids.newer }], [ids.gone, null]]);
 	assert.deepEqual(await w.pictures.sweep({ records: async () => ({ error: "question-store-timeout" }) }), { removed: 1 }, "only what a stopped write left");
