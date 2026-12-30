@@ -61,6 +61,8 @@ export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS, sig
 	const chunks = [];
 	try { child = spawnFn(bin, args, { cwd: "/", env: environmentOf(env), stdio: ["ignore", "pipe", "ignore"], shell: false, detached: true, windowsHide: true }); } catch { return resolve(none); }
 	const endGroup = () => { try { if (Number.isSafeInteger(child.pid)) process.kill(-child.pid, "SIGKILL"); } catch { /* It is gone, which is what this wants. */ } };
+	// With no file left to open there is no pipe, and the error comes after this.
+	if (!child.stdout) { child.on("error", () => {}); endGroup(); return resolve(none); }
 	const finish = (answer) => {
 		if (done) return;
 		done = true;
@@ -68,7 +70,7 @@ export const runAgent = (bin, args, { env = process.env, timeoutMs = RUN_MS, sig
 		clearTimeout(tail);
 		signal?.removeEventListener("abort", stop);
 		endGroup();
-		child.stdout?.destroy();
+		child.stdout.destroy();
 		resolve(answer);
 	};
 	const stop = () => finish(none), timer = setTimeout(stop, timeoutMs);

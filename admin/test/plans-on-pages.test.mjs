@@ -177,4 +177,6 @@ test("a machine that is off is said to be off without a number too, and Antigrav
     const drawn = wordsOf(panel(await models(name, none), id));
     assert.match(drawn, /No plan is signed in, and no key has a budget to read\..*Antigravity on mini1/, name);
   }
+  // Spend draws its plans twice: on its front and with every one.
+  assert.equal(wordsOf(await spend(none)).match(/No plan is signed in, so every run is paid by its key\. Antigravity on mini1/g)?.length, 2);
 });

@@ -837,6 +837,7 @@ test("issue #1746: /plans writes what the console says of each plan, scrubbed an
 	const agent = { name: "Antigravity on mini1", agent: true, read: null, lines: ["not read yet"] };
 	assert.match(plansText({ plans: [agent] }), /^No machine says that it has a plan signed in\.\nAntigravity on mini1\n/);
 	assert.doesNotMatch(plansText({ plans: [answer.plans[0], agent] }), /No machine says/);
+	assert.equal(plansText({ plans: [agent], partial: true }).match(/every machine/g).length, 1, "said once");
 });
 
 test("issue #1743: where the window is too narrow for a command it says so and how wide to make it, and a line that goes on is set in", () => {

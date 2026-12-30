@@ -16381,7 +16381,7 @@ says so in its own words.
   - It is asked only while somebody looks, at most once in five minutes for each machine, and one that is signed out is asked nothing but that.
   - Old, gone and away mean what they mean of a plan (`REQ-PLAN-USE-SHOWN`), and a machine that is off is said to be off with or without a number. A machine that signs out keeps no number, and the page says that the program said so, and when.
   - Wherever it is listed it says that no job runs with it, and it never stands in for the sentence that no plan is signed in.
-  - No process of it is left behind, whether it ends, hangs or the worker stops.
+  - No process of its group is left behind, whether it ends, hangs or the worker stops. One it put in a session of its own can stay.
 - **Showing is not acting**: no code that lets a job start reads it, and no job runs with this agent.
 - **Who reads it**: operators and viewers. An agent token gets nothing of it, on no page and in no answer.
 - **Verified by**: `worker/test/agent-use.test.mjs`, `admin/test/plans-on-pages.test.mjs`. What the answer of a signed-in account holds is not measured (`OQ-066`).

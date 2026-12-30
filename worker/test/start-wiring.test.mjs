@@ -1442,6 +1442,8 @@ test("issue #1778: the worker asks the agent its .env names, for a page that is 
 		},
 	});
 	assert.equal(said === null ? null : JSON.parse(said).antigravity.state, "signed-out", "within its first look at 15 seconds");
+	const src = readFileSync(new URL("../src/start.mjs", import.meta.url), "utf8");
+	assert.match(src, /extraClosers\.push\(\{ close: \(\) => \{ clearInterval\(agentTick\); agentUse\.close\(\); \} \}\);/, "a program still at work ends with the worker");
 });
 
 test("issue #1746: each record this worker writes of a run that ended is told to what counts a plan's runs", { skip }, () => {

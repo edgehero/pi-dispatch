@@ -106,13 +106,35 @@ test("a path that is no program is no answer, stored with its time, and never a 
 	}
 	const redis = valkey({ looked: true });
 	await makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => NOW, read: () => { throw new Error("x"); } }).tick();
-	assert.equal(parseAgentUse(redis.hash.get("mini1"), { now: NOW }).state, "failed");
+	const thrown = parseAgentUse(redis.hash.get("mini1"), { now: NOW });
+	assert.deepEqual([thrown.state, thrown.failedAt], ["failed", NOW]);
+	// No file left to open: the child has no pipe, and says why only later.
+	const { EventEmitter } = await import("node:events");
+	let bare;
+	assert.deepEqual(await runAgent("/opt/agy", [], { env: {}, spawnFn: () => { bare = new EventEmitter(); return bare; } }), { code: null, stdout: "" });
+	assert.doesNotThrow(() => bare.emit("error", new Error("EMFILE")));
+});
+
+test("both questions end with the worker, and an answer whose pipe another program holds is given all the same", async () => {
+	const { signal } = new AbortController(), given = [];
+	await readAntigravityUse({ bin: "/opt/agy", now: () => NOW, signal, env: {}, readFile: () => "{}", run: async (bin, args, options) => { given.push(options.signal); return { code: 0, stdout: "" }; } });
+	assert.deepEqual(given.map((one) => one === signal), [true, true]);
+	const { EventEmitter } = await import("node:events"), { PassThrough } = await import("node:stream");
+	const child = Object.assign(new EventEmitter(), { stdout: new PassThrough() }), answer = runAgent("/opt/agy", [], { env: {}, timeoutMs: 20_000, spawnFn: () => child });
+	child.stdout.write("{}");
+	setImmediate(() => child.emit("exit", 0));
+	const from = Date.now();
+	assert.deepEqual(await answer, { code: 0, stdout: "{}" });
+	assert.ok(Date.now() - from < 15_000, "it does not wait for the limit of the whole question");
 });
 
 test("it says that it asks before it asks, and says its word again each hour", async () => {
 	let now = NOW;
-	const redis = valkey({ looked: true }), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { assert.equal(parseAgentUse(redis.hash.get("mini1"), { now }).askedAt, NOW, "a worker that stops half way asks no second time"); return { state: "signed-in", overage: "off", windows: null }; } });
+	// Kept and compared after the round, which stores whatever is thrown inside the read.
+	let asked;
+	const redis = valkey({ looked: true }), use = makeAgentUse({ redis, host: "mini1", bin: "/opt/agy", now: () => now, read: async () => { asked = redis.hash.get("mini1"); return { state: "signed-in", overage: "off", windows: null }; } });
 	await use.tick();
+	assert.equal(parseAgentUse(asked, { now })?.askedAt, NOW, "a worker that stops half way asks no second time");
 	redis.looked = false;
 	const said = redis.said.length;
 	now += 59 * MIN; await use.tick();

@@ -437,8 +437,8 @@ installed on a machine that runs a worker, and signed in there, Subscriptions, M
 - **What happens when a limit is full** stands beside it: Antigravity stops, or it goes on with Google AI credits, which cost money. pi-dispatch reads that from Antigravity's own settings. Where they do not say, it is
   "not known", since the desktop app can have turned the credits on.
 - **A machine that is signed out** is asked nothing more, so no browser opens on it. The page says what the program said, and when. Which account is signed in is not said.
-- **Nothing is left running.** What the program starts beside it is ended with it, also when the worker stops.
-- A machine that gets another name leaves its old answer behind, and gives one under the new name.
+- **It is ended when it has answered**, with what it started beside it, also when the worker stops. Only a program that it puts in a session of its own can stay.
+- When a machine gets another name, the answer under its old name is taken away, and it gives one under the new name.
 - Take the line out of `.env` to stop it. The worker then takes its last answer away.
 
 ### What a number does
