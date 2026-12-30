@@ -257,12 +257,9 @@ function harness({ entries = block(), residentsDir = tempDir("resident-sup-"), b
 				calls.push(["q-deliver", name, l === lease, held()]);
 				return { delivered: 0, removed: 0, failed: 0 };
 			},
-			async withdrawAll({ name, lease: l }) {
-				calls.push(["q-withdraw-all", name, l === lease]);
+			async withdrawAll({ name, lease: l, gone = false }) {
+				calls.push(["q-withdraw-all", name, l === lease, ...(gone ? ["gone"] : [])]);
 				return { withdrawn: 0, failed: 0 };
-			},
-			clearAnswers({ name }) {
-				calls.push(["q-clear-answers", name]);
 			},
 		} } : {}),
 		// Issue #1266: the messages seam, logging each call with the lease it was handed and what it was handed with it.
@@ -742,7 +739,7 @@ test("questions: an entry that stops asking withdraws them once behind the lease
 	await tickAt(QUESTIONS_LOOK_MS);
 	await tickAt(RESIDENT_TICK_MS);
 	assert.equal(of("q-withdraw-all", from).length, 2);
-	assert.deepEqual(of("q-clear-answers", from), [], "and it is not removed");
+	assert.deepEqual(of("q-withdraw-all", from).at(-1), ["q-withdraw-all", "triage", true], "and it is not removed");
 	from = h.calls.length;
 	h.entries = block({ heartbeat: false, pages: { questions: true } });
 	await tickAt(RESIDENT_TICK_MS);
@@ -751,7 +748,22 @@ test("questions: an entry that stops asking withdraws them once behind the lease
 	h.entries = {};
 	from = h.calls.length;
 	await tickAt(RESIDENT_TICK_MS);
-	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "q-clear-answers", "page-clear", "lease-release"].includes(n)), ["q-withdraw-all", "q-clear-answers", "page-clear", "lease-release"], "and its answers, with their photos, are removed behind the lease (issue #1653)");
+	assert.deepEqual(h.calls.slice(from).filter(([n]) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)).map(([n, , , gone]) => [n, ...(gone === "gone" ? [gone] : [])]), [["q-withdraw-all", "gone"], ["page-clear"], ["lease-release"]], "and its answers, with their photos, end behind the lease before it is given up (issue #1653)");
+	// One that asked nothing any more has delivered answers there still, and they end with it too.
+	h.entries = block({ heartbeat: false, pages: {} });
+	await tickAt(RESIDENT_TICK_MS);
+	h.entries = {};
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(of("q-withdraw-all", from), [["q-withdraw-all", "triage", true, "gone"]]);
+	// A worker that does not hold the lease ends nothing and removes nothing: another may run it by now.
+	h.entries = block({ heartbeat: false, pages: { questions: true } });
+	h.leaseHeld = false;
+	await tickAt(RESIDENT_TICK_MS);
+	h.entries = {};
+	from = h.calls.length;
+	await tickAt(RESIDENT_TICK_MS);
+	assert.deepEqual(of("q-withdraw-all", from), []);
 });
 
 test("questions: an entry moved to another worker keeps its questions for the worker that runs it now; one removed withdraws them (#1166)", async () => {
@@ -761,7 +773,7 @@ test("questions: an entry moved to another worker keeps its questions for the wo
 	h.entries = block({ heartbeat: false, pages: { questions: true }, worker: "mini3" });
 	const from = h.calls.length;
 	await tickAt(RESIDENT_TICK_MS);
-	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "q-clear-answers", "page-clear", "lease-release"].includes(n)), ["page-clear", "lease-release"], "moved: its page goes with this worker's lease, its questions and the answers in its inbox stay");
+	assert.deepEqual(h.names(from).filter((n) => ["q-withdraw-all", "page-clear", "lease-release"].includes(n)), ["page-clear", "lease-release"], "moved: its page goes with this worker's lease, its questions and the answers in its inbox stay");
 });
 
 test("a lease another process of this worker's name holds: each tick leaves the duplicate-name note, outside the fence, kept from when that holder was first seen; another host's holder, or its own lease, leaves none (#1153)", async () => {

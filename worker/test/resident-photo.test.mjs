@@ -195,8 +195,7 @@ test("the photo goes with an automation that is removed, and with its question w
 	assert.equal((await w.questions.withdrawAll({ name: w.name, lease: w.lease })).failed, 0);
 	assert.equal(w.files().filter((file) => /^\d{6}-/.test(file)).length, 2);
 	assert.equal(w.files().includes(".half.tmp"), false);
-	await w.store.close({ id: w.id, fence: { key: w.lease.key, value: w.lease.value() } });
-	await redis.del(`${PREFIX}q:${w.id}`);
+	assert.equal((await w.store.close({ id: w.id, cause: "page", fence: { key: w.lease.key, value: w.lease.value() } })).ok, true);
 	assert.equal((await w.questions.withdrawAll({ name: w.name, lease: w.lease })).failed, 0);
 	assert.deepEqual(w.files(), ["messages", "pins.json"], "its question is over");
 	// Removed: all at once, and nothing that is not an answer's.
@@ -204,10 +203,42 @@ test("the photo goes with an automation that is removed, and with its question w
 	await gone.report(photoOf());
 	assert.equal((await gone.deliver()).delivered, 1);
 	fs.writeFileSync(join(gone.inbox, "own-notes.jpg"), "not of an answer");
-	gone.questions.clearAnswers({ name: gone.name });
+	const held = gone.files();
+	assert.deepEqual(await gone.questions.withdrawAll({ name: gone.name, lease: null, gone: true }), { fenced: true });
+	assert.deepEqual(gone.files(), held, "nothing goes without the lease");
+	assert.deepEqual(await gone.questions.withdrawAll({ name: gone.name, lease: gone.lease, gone: true }), { withdrawn: 0, failed: 0, closed: 1 });
 	assert.deepEqual(gone.files(), ["own-notes.jpg"]);
-	gone.questions.clearAnswers({ name: `g${randomBytes(5).toString("hex")}` });
-	assert.deepEqual(gone.logs.filter(([event]) => event !== "resident_answers_delivered"), [], "an automation that never had an inbox is no fault");
+	// Put back with the block it had: it may never have read that report, so the person is asked again and it is not lost without a word.
+	assert.equal((await gone.sync(block())).opened, 1);
+	assert.deepEqual([(await gone.record()).state, (await gone.store.photo(gone.id)).photo], ["open", null]);
+	const never = await world({ blocks: [] });
+	await never.questions.withdrawAll({ name: never.name, lease: never.lease, gone: true });
+	assert.deepEqual(never.logs, [], "an automation that never had an inbox is no fault");
+});
+
+test("a file stays where its question could not be read or ended, so nothing given is removed on a guess (issue #1653)", { skip }, async () => {
+	const broken = { onResident: null, close: null };
+	const w = await world({ over: (real) => ({
+		onResident: async (name) => ({ ...(await real.onResident(name)), ...broken.onResident }),
+		close: async (arg) => broken.close ?? real.close(arg),
+	}) });
+	await w.report(photoOf());
+	assert.equal((await w.deliver()).delivered, 1);
+	const held = w.files();
+	const end = () => w.questions.withdrawAll({ name: w.name, lease: w.lease, gone: true });
+	// A later release wrote its record, or there are more than one read takes: which files are whose is not known.
+	for (const said of [{ records: [], unreadable: 1 }, { records: [], complete: false }]) {
+		broken.onResident = said;
+		await end();
+		assert.deepEqual(w.files(), held, JSON.stringify(said));
+	}
+	broken.onResident = null;
+	broken.close = { error: "ECONNRESET" };
+	assert.equal((await end()).failed, 1);
+	assert.deepEqual(w.files(), held, "Valkey went away in between");
+	broken.close = null;
+	await end();
+	assert.deepEqual(w.files(), []);
 });
 
 test("a report nobody handed over yet goes with an automation that stops asking, and its half written photo too (issue #1653)", { skip }, async () => {

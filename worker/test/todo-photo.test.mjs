@@ -194,12 +194,21 @@ test("a report that came back keeps its photo with the question, and another one
 	await store.addPhoto({ id, generation: 1, photo, by: "ada" });
 	await store.answer(report(id));
 	await store.claim({ id, generation: 1, jobId: "c-1" });
+	// What all photos take together stays known for as long as this one may stay, whatever was left of that, and never for less than it was.
+	const known = QUESTION_EXPIRY_MS + QUESTION_FINISHED_TTL_MS;
+	await redis.pexpire(keys.photos, 60_000);
 	const back = await store.giveBack({ id, jobId: "c-1", reason: "over-budget" });
 	assert.equal(back.ok, true);
 	assert.equal(questionTodoOf(back.record).returned.photo, photo.digest);
 	assert.equal(await redis.pttl(keys.photo(id)), -1, "as long as the open question");
+	assert.ok(await redis.pttl(keys.photos) > known - 60_000);
+	await redis.pexpire(keys.photos, 60_000);
 	await store.addPhoto({ id, generation: 1, photo: other, by: "ada" });
 	assert.equal(await redis.pttl(keys.photo(id)), -1);
+	assert.ok(await redis.pttl(keys.photos) > known - 60_000, "a new photo says so too");
+	await redis.pexpire(keys.photos, known + 3_600_000);
+	await store.addPhoto({ id, generation: 1, photo: other, by: "ada" });
+	assert.ok(await redis.pttl(keys.photos) > known);
 	assert.equal((await store.answer(report(id, { continuation: "c-2" }))).refused, "question-photo-missing", "the first one was replaced");
 	assert.equal((await store.answer(report(id, { continuation: "c-2", report: { outcome: "done" } }))).ok, true);
 	assert.equal((await store.photo(id)).photo, null, "a report without it keeps none");

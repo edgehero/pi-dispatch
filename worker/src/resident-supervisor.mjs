@@ -532,12 +532,12 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 	/**
 	 * Issue #1166: the entry stopped asking questions, or went: its open and answered records withdrawn behind the fence
 	 * (`questions.withdrawAll`, cause `policy`), once per slot until it asks again, and once a day after that, since what is in
-	 * its inbox goes with its question (issue #1653). Never a throw.
+	 * its inbox goes with its question (issue #1653). `gone`: the entry was removed, so the delivered ones end too and their files go. Never a throw.
 	 */
-	const withdrawQuestions = async (slot) => {
+	const withdrawQuestions = async (slot, { gone = false } = {}) => {
 		if (questions === null || !held(slot)) return;
 		try {
-			const out = await questions.withdrawAll({ name: slot.name, lease: slot.lease });
+			const out = await questions.withdrawAll({ name: slot.name, lease: slot.lease, ...(gone && { gone: true }) });
 			if (out?.fenced !== true && out?.failed === 0) {
 				slot.questionsWithdrawn = true;
 				slot.questionsLookedAt = now();
@@ -546,13 +546,13 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			log("resident_questions_failed", { name: slot.name, code: codeOf(err), error: classOf(err) });
 		}
 	};
-	/** Issue #1653: the answers and the photos in the inbox of an automation that was removed, and of none whose block cannot be read. Never a throw. */
-	const clearAnswers = (name) => {
+	/** Issue #1653: whether the block, read now, has no such automation at all: not one that moved, and not where the block cannot be read. */
+	const isGone = (name) => {
 		try {
 			const block = entriesNow();
-			if (block !== null && typeof block === "object" && block[name] === undefined) questions?.clearAnswers?.({ name });
-		} catch (err) {
-			log("resident_questions_failed", { name, code: codeOf(err), error: classOf(err) });
+			return block !== null && typeof block === "object" && block[name] === undefined;
+		} catch {
+			return false;
 		}
 	};
 	/** Whether the block still holds `name` for another worker (moved, not removed); false where it cannot be read. */
@@ -1456,8 +1456,8 @@ export function makeResidentSupervisor({ entries, workerName, host = workerName,
 			// #1166: one moved keeps them, for the worker that runs it now) and its page deleted (issue #1164), the lease given
 			// up, the slot forgotten.
 			if (slot.run !== null) await stopRun(slot, "entry-removed");
-			if (!slot.questionsWithdrawn && !movedAway(slot.name)) await withdrawQuestions(slot);
-			clearAnswers(slot.name);
+			const gone = isGone(slot.name);
+			if (gone || (!slot.questionsWithdrawn && !movedAway(slot.name))) await withdrawQuestions(slot, { gone });
 			await clearPage(slot);
 			// Issue #1266: removed, its outbox's settlements go too; moved, they stay for the worker that runs it now.
 			if (!movedAway(slot.name)) await clearOutbox(slot);

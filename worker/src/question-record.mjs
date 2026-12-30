@@ -969,7 +969,8 @@ elseif op == 'return' then
  if r.version < returnedVersion then r.version = returnedVersion end
  r.expiresAt = at + expiry
  if type(r.hold) == 'table' then r.expiresAt = math.max(r.expiresAt, tonumber(r.hold['until']) + expiry) end
- -- Its photo has no end while it is open again; the index is kept for as long as that can take.
+ -- Its photo has no end while it is open again; the index is kept for as long as that takes as it stands now. Put off after this it can take longer:
+ -- then it is counted for less than there is, until the next photo.
  redis.call('PERSIST', KEYS[1]); keepPhoto(r.id, r.expiresAt - at + ttl); redis.call('PERSIST', photos .. r.id)
  redis.call('SADD', KEYS[2], r.id); redis.call('ZADD', KEYS[3], r.askedAt, r.id); redis.call('ZADD', KEYS[4], r.expiresAt, r.id); redis.call('ZADD', KEYS[5], at + interval, r.id)
  save(KEYS[1], r, false)

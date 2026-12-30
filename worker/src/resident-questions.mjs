@@ -535,8 +535,11 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 		/**
 		 * `name`'s open and answered records, withdrawn with cause `policy`: its entry stopped asking, or went. No pass of `deliver` follows for it, so
 		 * the files in its `/inbox` whose question is over go here (issue #1653), photos too. One already delivered stays with its question: the entry may ask again.
+		 *
+		 * `gone`, the automation itself was removed: a delivered question is closed as well, as when its block leaves the page, and its files go with it. So one that is
+		 * put back asks it again, where a report that was given and never read would otherwise be missed by everybody. What could not be ended keeps its files.
 		 */
-		async withdrawAll({ name, lease } = {}) {
+		async withdrawAll({ name, lease, gone = false } = {}) {
 			const fence = fenceOf(lease);
 			if (fence === null) return { fenced: true };
 			const listed = await store.onResident(name);
@@ -544,25 +547,22 @@ export function makeResidentQuestions({ store, seqs, residentsDir, forgeHosts = 
 			const counts = { withdrawn: 0, failed: 0 };
 			const keep = new Set(listed.records.filter((r) => r.state === "answered" || r.state === "claimed").map((r) => residentAnswerId(r.id, r.firstAskedAt, r.generation)));
 			for (const record of listed.records) {
-				if (record.state !== "open" && record.state !== "answered") continue;
-				const out = await store.withdraw({ id: record.id, cause: "policy", fence });
+				const delivered = record.state === "claimed";
+				if (record.state !== "open" && record.state !== "answered" && !(gone && delivered)) continue;
+				const out = delivered ? await store.close({ id: record.id, cause: "page", fence }) : await store.withdraw({ id: record.id, cause: "policy", fence });
 				if (out.refused === "question-fenced") return { ...counts, fenced: true };
 				// Issue #1462: a To do a person holds was ordered all the same: it goes once its day came, as a job's does.
 				if (out.refused === "question-held") counts.held = (counts.held ?? 0) + 1;
 				else if (out.ok) {
-					counts.withdrawn++;
+					if (delivered) counts.closed = (counts.closed ?? 0) + 1;
+					else counts.withdrawn++;
 					keep.delete(residentAnswerId(record.id, record.firstAskedAt, record.generation));
 					pictures?.drop(record.id);
 				} else counts.failed++;
 			}
 			if (listed.unreadable === 0 && listed.complete !== false) clearInbox(name, keep);
+			if (gone) passed.delete(name);
 			return counts;
-		},
-
-		/** Issue #1653: every answer in the `/inbox` of `name` and every photo, once the automation itself is removed. Its messages and its own folder are not touched. */
-		clearAnswers({ name } = {}) {
-			passed.delete(name);
-			clearInbox(name, new Set());
 		},
 	};
 }
