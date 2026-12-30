@@ -15,12 +15,6 @@ REACH = {
     "WorkHostAdd": {"to": ["WorkHostAddCalm"],
         "behind": {"Fleet": ["Jobs", "Locks", "Machines", "Network", "Venues"]}, "panel": {"Do it by hand": ["p-wha-valkey", "p-wha-install", "p-wha-wait", "p-wha-checks", "p-wha-states"]}},
     # drawn on 28 Dec, after the owner asked whether all pages were checked
-    "WorkTimeline": {"to": ["WorkTimelineCalm"], "named": {"To the goal": "To the last goal"}, "behind": {"Every link between tasks": ["Its council"]}},
-    "WorkLists": {"to": ["WorkListsCalm"], "named": {"Move api#131": "Move Export limit", "Move web#527": "Move Filter controls for exports", "Move billing#261": "Move Usage metering", "Move docs#95": "Move Pages of the old API"}},
-    "WorkRoadmapItem": {"to": ["WorkRoadmapItemCalm"], "panel": {"Not on the roadmap": ["p-wri-off"]}},
-    "WorkRoadmapRun": {"to": ["WorkRoadmapRunCalm"], "state": {"The roadmap in its other states": ["Add a goal", "Open the update"]}},
-    "WorkViews": {"to": ["WorkViewsCalm"], "named": {"All of them, on Tasks": "All of them, on Tasks: 18 more", "Back to the default view": "The board", "The work board": "The board", "Delete": "Delete this view"},
-        "panel": {"New view": ["p-wv-form"], "Look at it": ["p-wv-proposed", "p-wv-adopt"], "Support desk": ["p-wv-resident"], "The way to the launch": ["p-wv-timeline"], "Views from the repository": ["p-wv-repository"]}, "state": {"Its other states": ["Its settings", "Open those settings"]}, "data": [r"(api|web|billing|docs)#"]},
     "WorkSetupSteps": {"to": ["WorkSetupCalm", "WorkFirstRunCalm"], "behind": {"Go on": ["Home"]}, "panel": {"Do it by hand": ["p-wsuc-next", "p-wsuc-todo", "p-wsuc-done", "p-wsuc-look", "p-wsuc-rest", "p-wsuc-xservices", "p-wsuc-xfirst", "p-wsuc-xviewer", "p-wsuc-xall"], "I have an API key instead": ["p-wsuc-model", "p-wsuc-xkey"]}},
     "WorkFirstHome": {"to": ["WorkFirstRunCalm"], "named": {"Ask": "Send"},
         "state": {"2. What pi may do": ["Fix issues with a label", "Answer questions with a label", "Triage new issues", "Review pull requests", "What you work on"], "4. One look, before anything is made": ["Turn it on", "The lines it writes"],

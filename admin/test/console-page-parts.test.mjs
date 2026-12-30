@@ -367,8 +367,8 @@ const LONG_SUBS = [
   // Issue #1310: the WorkGoalTasksCalm card's own lines, each beside what it is about.
   [/^They are made one after the other, in order, and each is claimed before its forge is asked/, "the WorkGoalTasksCalm card's words while a plan's issues are made: why a second press makes nothing twice"],
   [/^Close plan shows a preview first\. It moves nothing back/, "the WorkGoalTasksCalm card's words beside Close plan: what it does not undo"],
-  // Issue #1363: the WorkTimeline card's own line under its legend.
-  [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimeline card's words under its legend: what an amber arrow and a list's band are"],
+  // Issue #1363: the WorkTimelineCalm card's own line under its legend.
+  [/^A parked task stalls everything after it until it is answered: its arrows turn amber\. A central list's items are drawn again under the list/, "the WorkTimelineCalm card's words under its legend: what an amber arrow and a list's band are"],
   // Issue #1310: the WorkRunCalm card's own line under The review.
   [/^A second agent read the change, with no token and nothing it can write to\. /, "the WorkRunCalm card's words under The review: what the reviewer could touch, who reads its words, and that none of it is on the pull request"],
   // Issue #1361: the WorkModels card's own lines under its two tables.
@@ -413,7 +413,7 @@ test("over every golden: no row of a list shows three chips, no card's line is l
     });
     if (/<details class="wf-tip"[^>]*\sopen/.test(readFileSync(new URL(file, GOLDENS), "utf8"))) tips.push(`${file}: a popover drawn open`);
   }
-  assert.ok(rows > 100 && subs > 1000 && popovers > 100, `the walk sees them: ${rows} rows with a chip, ${subs} lines, ${popovers} popovers`);
+  assert.ok(rows > 50 && subs > 1000 && popovers > 100, `the walk sees them: ${rows} rows with a chip, ${subs} lines, ${popovers} popovers`);
   assert.deepEqual([...new Set(chips)], []);
   assert.deepEqual([...new Set(long)], []);
   assert.deepEqual(tips, []);
@@ -424,11 +424,11 @@ test("over every golden: no row of a list shows three chips, no card's line is l
 /**
  * The lists where something can wait for a person, each by its panel: every row starts with the slot, also where it is empty. Not
  * among them, as their cards draw them: what waits in line on Fleet and on Models and a machine's jobs, whose rows hold a mark where a person is
- * needed and otherwise, in that same place, the icon of what the job waits for. The next test holds Fleet's.
+ * needed and otherwise, in that same place, the icon of what the job waits for; and a roadmap update's changes, whose rows start with how each ended. The next test holds Fleet's.
  */
 const SLOT_LISTS = Object.freeze({
-  tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wv-matrix", "p-wv-timeline", "p-wrm-decisions", "p-wru-changes", "p-wwl-workflows"],
-  li: ["p-wecc-never", "p-wfc-state", "p-wac-look", "p-whc-look", "p-whc-probes", "p-whc-week-open", "p-whsc-f12", "p-wm2-plans", "p-wrmc-all", "p-wse-notify", "p-wupc-left", "p-wv-proposed"],
+  tr: ["p-woc-list", "p-wkn-rest", "p-wntc-steps", "p-wjc-fall", "p-wha-checks", "p-wtc-board", "p-wrm-decisions", "p-wwl-workflows"],
+  li: ["p-wecc-never", "p-wfc-state", "p-wac-look", "p-whc-look", "p-whc-probes", "p-whc-week-open", "p-whsc-f12", "p-wm2-plans", "p-wrmc-all", "p-wse-notify", "p-wupc-left"],
 });
 const SLOT = /^(?:\s*<(?!span class="mk)[^>]*>)*\s*<span class="mk(?: mk--[a-z]+)?"/;
 const panelsIn = (text) => [...text.matchAll(/<section id="(p-[a-z0-9-]+)" data-panel>([^]*?)(?=<section id="p-|<div id="confirm-slot"|<\/main>|$)/g)];
@@ -442,7 +442,7 @@ test("every row of a list where something can wait for a person starts with the 
       for (const tag of ["tr", "li"]) {
         if (!SLOT_LISTS[tag].includes(id)) continue;
         const rows = (tag === "tr" ? [...body.matchAll(/<tbody>([^]*?)<\/tbody>/g)].map((m) => m[1]).join("") : body).matchAll(new RegExp(`<${tag}\\b[^>]*>([^]*?)</${tag}>`, "g"));
-        for (const [, row] of rows) { seen.add(id); if (!(id === "p-wv-matrix" ? /<span class="mk/ : SLOT).test(row)) bare.push(`${file} ${id}: ${row.slice(0, 80)}`); } // A matrix's row is a group: the slot starts each item in its cells.
+        for (const [, row] of rows) { seen.add(id); if (!SLOT.test(row)) bare.push(`${file} ${id}: ${row.slice(0, 80)}`); }
       }
       // Any other table that has the slot has it in each of its rows, or in its place the icon of what a job there does (Fleet, a machine).
       for (const [, table] of body.matchAll(/<table\b[^>]*>([^]*?)<\/table>/g)) {

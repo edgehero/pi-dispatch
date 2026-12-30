@@ -2,7 +2,7 @@
  * Goals (issue #1674, `REQ-GOALS`, `INT-GOALS`): what a goal is, which goals help which, and which goal a task is for. Pure: no store, no
  * clock, no network. The store is goal-store.mjs, the state and the slack goal-state.mjs.
  *
- * A GOAL STANDS BY ITSELF: `{ id, name, why?, day?, helps, projects, parts, label?, made, reached?, ended? }`. It helps any number of other goals,
+ * A GOAL STANDS BY ITSELF: `{ id, name, why?, day?, helps, projects, parts, label?, made, reached?, notYet?, ended? }`. It helps any number of other goals,
  * and is the same goal under each of them. Three levels at most, `GOAL_SUBGOALS_MAX` subgoals under one goal, and no circles; an ended goal
  * holds nobody up, so it counts for none of the three.
  *
@@ -15,6 +15,7 @@
  *
  * A name and a sentence are a person's words, or pi's that a person confirmed: for operators, and in no log line and no refusal.
  */
+import { isOver } from "./goal-steps.mjs";
 import { createHash } from "node:crypto";
 import { GOAL_ID_RE, isGoalId } from "./goal-id.mjs";
 import { PLAN_ENDED } from "./goal-plan.mjs";
@@ -77,7 +78,8 @@ export function goalRecordOf(raw) {
 	if (!plain(v) || v.v !== GOAL_VERSION || !isGoalId(v.id) || goalNameProblem(v.name) !== null) return null;
 	const made = stampOf(v.made);
 	if ((v.made !== undefined && made === null) || (v.day !== undefined && dayNumberOf(v.day) === null)) return null;
-	const [reached, ended] = [stampOf(v.reached), stampOf(v.ended)];
+	// `reached`: that a person said it is completed. The field keeps the name it was written by before #1723, so a release of then reads it too.
+	const [reached, notYet, ended] = [stampOf(v.reached), stampOf(v.notYet), stampOf(v.ended)];
 	const list = (value, fits, max) => (Array.isArray(value) ? value.filter(fits).slice(0, max) : []);
 	return {
 		v: GOAL_VERSION, id: v.id, name: v.name,
@@ -87,7 +89,7 @@ export function goalRecordOf(raw) {
 		projects: uniq(list(v.projects, isProjectId, GOAL_PROJECTS_MAX)),
 		parts: list(v.parts, (p) => plain(p) && isProjectId(p.project) && typeof p.part === "string" && PART_ID_RE.test(p.part), GOAL_PARTS_MAX).map(({ project, part }) => ({ project, part })),
 		...(typeof v.label === "string" && taskLabelProblem(v.label) === null && { label: v.label.trim() }),
-		...(made !== null && { made }), ...(reached !== null && { reached }), ...(ended !== null && { ended }),
+		...(made !== null && { made }), ...(reached !== null && { reached }), ...(notYet !== null && { notYet }), ...(ended !== null && { ended }),
 	};
 }
 
@@ -164,11 +166,11 @@ export function goalsOf({ stored = [], projects = [], plans = [] }) {
 }
 /**
  * The goal the roadmap of project `id` is kept for, `{ name, day }`, or null: of the ones that name it or a part of it and are not over, the one with the first day. `kept` what the last look
- * kept of each: whether it is reached. Where the projects of a goal of projects.json say two days, it is the project's own.
+ * kept of each: whether it is completed. Where the projects of a goal of projects.json say two days, it is the project's own.
  */
 export function goalOfProject(goals, id, { kept = new Map(), projects = [] } = {}) {
 	const own = projects.find((p) => p.id === id)?.goal ?? null;
-	const over = (g) => isEnded(g) || (kept.has(g.id) ? kept.get(g.id).state === "reached" : g.reached !== undefined);
+	const over = (g) => isEnded(g) || (kept.has(g.id) ? isOver(kept.get(g.id).state) : g.reached !== undefined);
 	return [...goals.values()].filter((g) => !over(g) && (g.projects.includes(id) || g.parts.some((p) => p.project === id)))
 		.map((g) => ({ name: g.name, day: g.days !== undefined && own !== null && fileGoalId(own.name) === g.id ? own.date : g.day })).filter((g) => g.day !== undefined).sort((a, b) => a.day.localeCompare(b.day))[0] ?? null;
 }

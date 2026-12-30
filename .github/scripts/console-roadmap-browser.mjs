@@ -17,7 +17,7 @@
  *   - where the page draws a chart, it is drawn (vis-timeline's labels are made in the browser), one row label per row
  *     of its seed, and no row label's reference is cut by its label or by the chart's left panel; the legend shows;
  *   - the board (the lanes, or the Timeline) is as wide as the page's content, and the cards under it start no further
- *     right than it ends; since #1363 a central list's board is the WorkLists card's, in a column beside its side cards,
+ *     right than it ends; since #1363 a central list's board is the WorkListsCalm card's, in a column beside its side cards,
  *     so it is held to be drawn and not to the page's width;
  *   - the page does not scroll sideways, and no CSP violation or script error.
  * The page reports boxes alone (`roadmapMetrics`); every rule is `roadmapProblems`', which the worker test drives on
@@ -40,12 +40,14 @@ export const ROADMAP_DOCS = Object.freeze([
 	"panels.roadmap-gantt.operator", "panels.roadmap-gantt.viewer",
 	// Issue #1674: a row for each goal, with all its items, and what one goal alone has.
 	"panels.roadmap-by-goal.operator", "panels.roadmap-by-goal.viewer", "panels.roadmap-by-goal-many.operator", "panels.roadmap-by-goal-all.operator", "panels.roadmap-by-goal-none.operator",
-	// Central lists: the Lists tab's board, its four lanes as the WorkLists card draws them (#1363), and its long names.
+	// Central lists: the Lists tab's board, its four lanes as the WorkListsCalm card draws them (#1363), and its long names.
 	"projects-lists.operator", "projects-lists.viewer",
 	"panels.lists-board.operator", "panels.lists-board.viewer", "panels.lists-long.operator",
 ]);
 /** Sub-pixel slack on "ends past": layout rounding, not overflow. */
 const SLACK = 0.5;
+/** The most room between the lanes and the column with when each goal is completed and proven. */
+const WHEN_GAP = 48;
 /** How long the chart may take to draw after the page settled: it loads the timeline's stylesheet and script first. */
 const CHART_MS = 10_000;
 
@@ -81,6 +83,11 @@ export function roadmapMetrics() {
 		return { name: (lane.querySelector(".rm-lane__t") ?? lane.querySelector(".wf-h3"))?.textContent.trim().split(/\s+/)[0] ?? "a lane", fold: lane.matches(".rm-lane--fold"), outer: edge.right, ...inner, parts };
 	});
 	const row = document.querySelector(".rm-lanes");
+	// Issue #1723: when a goal is completed and proven stands at the end of its row, a column beside the lanes; in a narrower window it is a line under them.
+	const ends = [...document.querySelectorAll(".rm-lanes .rg-r > .ge")].filter(shown).map(box);
+	const lanesEnd = Math.max(0, ...lanes.map((l) => l.outer));
+	const when = ends.length > 0 && ends.every((e) => e.left >= lanesEnd) ? Math.max(...ends.map((e) => e.right)) : null;
+	const whenFrom = when === null ? null : Math.min(...ends.map((e) => e.left));
 	const seed = document.querySelector(".rm-chart[data-roadmap-seed]");
 	let chart = null;
 	// A page with a chart seed reports it at every desktop width, shown or not, so a chart that is hidden or never drawn
@@ -100,13 +107,13 @@ export function roadmapMetrics() {
 	const mainStyle = getComputedStyle(main);
 	const content = { left: box(main).left + parseFloat(mainStyle.paddingLeft), right: box(main).right - parseFloat(mainStyle.paddingRight) };
 	// Issue #1674: a project's Roadmap tab is its rows across the page, or its timeline on that tab; issue #1363: every
-	// project's timeline is the WorkTimeline card's chart across the page, with its row of three cards under it; a central list's
-	// board is the WorkLists card's, the first card of a column beside its side cards.
-	const listBoard = document.querySelector("#p-wl-board");
-	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? ["#p-wrc-road", "#p-wrm-timeline", "#p-wtl-chart"].map((at) => document.querySelector(at)).find((e) => e && shown(e)) ?? null;
+	// project's timeline is the WorkTimelineCalm card's chart across the page, with its row of three cards under it; a central list's
+	// board is the WorkListsCalm card's, the first card of a column beside its side cards.
+	const listBoard = document.querySelector("#p-wlc-board");
+	const boardEl = (listBoard && listBoard.childElementCount > 0 ? listBoard : null) ?? ["#p-wrc-road", "#p-wrm-timeline", "#p-wtlc-chart"].map((at) => document.querySelector(at)).find((e) => e && shown(e)) ?? null;
 	const cards = document.querySelector(".rm-cards") ?? document.querySelector(".gt-row3");
 	return {
-		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row && shown(row)), chart,
+		width: innerWidth, scrollWidth: document.scrollingElement.scrollWidth, content, lanes, lanesRow: row && shown(row) ? box(row) : null, lanesInPage: Boolean(row && shown(row)), when, whenFrom, chart,
 		board: boardEl && shown(boardEl) ? box(boardEl) : null, boardInColumn: Boolean(boardEl && boardEl === listBoard), cards: cards && shown(cards) ? box(cards) : null,
 		errors: { csp: window.__pdCsp || [], errors: window.__pdErrors || [] },
 	};
@@ -126,7 +133,10 @@ export function roadmapProblems(m, { width }) {
 	// Now, Next and Later share the row: an empty track beside them is the width each lane went without (#1291).
 	const open = (m.lanes ?? []).filter((l) => !l.fold);
 	if (m.lanesInPage && open.length < 3) out.push(`the lanes view draws ${open.length} of Now, Next and Later`);
-	if (m.lanesRow && open.length > 0 && Math.max(...open.map((l) => l.outer)) < m.lanesRow.right - 1) out.push(`the lanes leave ${(m.lanesRow.right - Math.max(...open.map((l) => l.outer))).toFixed(0)} px of their row empty beside them`);
+	const filled = Math.max(m.when ?? 0, ...open.map((l) => l.outer));
+	if (m.lanesRow && open.length > 0 && filled < m.lanesRow.right - 1) out.push(`the lanes leave ${(m.lanesRow.right - filled).toFixed(0)} px of their row empty beside them`);
+	const lanesTo = Math.max(0, ...open.map((l) => l.outer));
+	if (Number.isFinite(m.whenFrom) && lanesTo > 0 && m.whenFrom - lanesTo > WHEN_GAP) out.push(`${(m.whenFrom - lanesTo).toFixed(0)} px of the lanes' row are empty before the column with their goals' days`);
 	if (m.chartTimedOut) out.push("the chart was not ready within its wait");
 	if (m.chart && m.chart.shown === false) out.push("the chart is not shown at a desktop width");
 	else if (m.chart) {

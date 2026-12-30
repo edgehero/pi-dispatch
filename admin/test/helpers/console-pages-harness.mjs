@@ -201,7 +201,7 @@ export const SHOTS = Object.freeze([
   ["project-roadmap-none", "project-roadmap", "id=api"],
   // The same roadmap as a timeline: its forecasts and what each waits on, with the table beside the chart.
   ["project-roadmap-timeline", "project-roadmap", "id=billing&view=timeline"],
-  // Issue #1363: one item of billing's roadmap, its own page (the WorkRoadmapItem card): #44, which the flow added to Next,
+  // Issue #1363: one item of billing's roadmap, its own page (the WorkRoadmapItemCalm card): #44, which the flow added to Next,
   // alice moved to Later and a job put into Now, so its history has three rows; no portfolio snapshot has measured billing.
   ["project-roadmap-item", "project-roadmap-item", "id=billing&item=github%3Aacme%2Fbilling%2344"],
   // Issue #1363: billing's newest update, from the same store: its changes, its requests, its checks and the failed mirror.
@@ -1068,7 +1068,7 @@ export function assertPanelsMatch(key, page) {
   for (const { id, html } of page.panels) {
     // A card's ids may hold a digit (WorkAutomation's `p-wa1-`, issue #1359), as the card names them.
     assert.match(id, /^(?:p|cf)-[a-z0-9-]+$/, `${key}: panel id ${id}`);
-    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
+    const tag = SHELL_PANEL_IDS.includes(id) && id !== "p-nav-projects" ? "span" : ["p-nav-projects", "p-wt-head", "p-wco-head", "p-wamc-head", "p-wlc-head", "p-wsc-head", "p-wfc-head", "p-wjc-head", "p-whc-head", "p-wr-crumbs", "p-wr-title", "p-wr-acts"].includes(id) ? "div" : "section";
     assert.ok(page.html.includes(`<${tag} id="${id}" data-panel>${html}</${tag}>`), `${key}: panel ${id} is the page's ${tag}, byte for byte`);
   }
 }

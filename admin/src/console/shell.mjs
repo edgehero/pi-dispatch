@@ -478,12 +478,12 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
   else if (PROJECT_SETTINGS_PAGES.includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project", { id: query?.id }) ?? PAGES.projects.path}">Settings</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1719: its main is a page of it, which its title names whole.
   else if (name === "project-main") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">main</span>`);
-  // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViews card's crumbs); issue #1708: and what it knows, its skills
+  // Issue #1328: one of its views is a page of it too, by the view's own name (the WorkViewsCalm card's crumbs); issue #1708: and what it knows, its skills
   // and its progress, by what each page is called.
   else if (["project-views", "project-skills", "project-knowledge", "project-progress"].includes(name)) parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<span aria-current="page">${heading}</span>`);
-  // Issue #1363: one roadmap item is a page under its project's Roadmap tab, by the item (the WorkRoadmapItem card's crumbs).
+  // Issue #1363: one roadmap item is a page under its project's Roadmap tab, by the item (the WorkRoadmapItemCalm card's crumbs).
   else if (name === "project-roadmap-item") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
-  // Issue #1363: an update is a page of its project's roadmap, named by when it ran (the WorkRoadmapRun card's "06:00 update").
+  // Issue #1363: an update is a page of its project's roadmap, named by when it ran (the WorkRoadmapRunCalm card).
   else if (name === "project-roadmap-update") parts.push(html`<a href="${ui.pageHref(PAGES, "project-home", { id: query?.id }) ?? PAGES.projects.path}">${query?.id ?? "Project"}</a>`, html`<a href="${ui.pageHref(PAGES, "project-roadmap", { id: query?.id }) ?? PAGES.projects.path}">${PAGES["project-roadmap"].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   // Issue #1361: retiring a machine is a page of that machine.
   else if (name === "host-disk") parts.push(html`<a href="${ui.pageHref(PAGES, "host", { name: query?.name }) ?? PAGES.fleet.path}">${query?.name ?? "Machine"}</a>`, html`<span aria-current="page">${PAGES[name].title}</span>`);
@@ -494,7 +494,7 @@ export function crumbsInner(name, here, heading, query = null, own = null) {
     if (query?.run) parts.push(html`<a href="${ui.pageHref(PAGES, "council", { id: query.id })}">${PAGES[name].title}</a>`);
     parts.push(html`<span aria-current="page">${query?.run ? heading : PAGES[name].title}</span>`);
   } else if (name === "projects-lists" && String(heading) !== PAGES[name].title) {
-    // Issue #1363: a list drawn whole is a page under Lists, as the WorkLists card's crumbs say it: "Projects / Lists / Launch".
+    // Issue #1363: a list drawn whole is a page under Lists, as the WorkListsCalm card's crumbs say it: "Projects / Lists / Launch".
     parts.push(html`<a href="${PAGES[name].path}">${PAGES[name].title}</a>`, html`<span aria-current="page">${heading}</span>`);
   } else if (name === "fault") {
     // Issue #1580: a fault is a page under Needs you, by what it is with, as the WorkFaultCalm card's crumbs say it.
@@ -552,7 +552,7 @@ function tabbarHtml({ here, role, chat }) {
 }
 /** The sections with a tab of their own; the menu has the others. */
 /** The pages drawn as the calm cards draw them (#1675): their cards have more room inside, and a head of a title and one line. */
-export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "projects", "project-new", "project-home", "project-skills", "project-knowledge", "project-progress", "secrets", "devices", "updates", "audit", "settings-defaults", "setup", "timeline", "project-main"]);
+export const CALM_PAGES = new Set(["overview", "task", "tasks", "parked", "task-new", "projects", "project-new", "project-home", "project-skills", "project-knowledge", "project-progress", "secrets", "devices", "updates", "audit", "settings-defaults", "goals", "goal", "project-roadmap", "setup", "timeline", "project-main", "projects-lists", "projects-timeline", "project-roadmap-item", "project-roadmap-update", "project-views"]);
 
 const TAB_SECTIONS = Object.freeze(["home", "goals", "tasks"]);
 

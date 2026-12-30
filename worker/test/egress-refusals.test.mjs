@@ -335,6 +335,25 @@ test("the log is read every 10 seconds while jobs run and once after the last, n
 	assert.equal(h.timers.cleared, true);
 });
 
+test("issue #1745: settle counts what was refused until now, also where a read that began before is still under way", async () => {
+	let end;
+	const h = reading({ answer: () => new Promise((resolve) => (end = resolve)) });
+	openJob(h.book);
+	h.clock.t += 10_000;
+	const first = h.reader.tick();
+	let settled = false;
+	const done = h.reader.settle().then(() => (settled = true));
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual([h.calls.length, settled], [1, false], "it waits for the read that runs");
+	end({ code: 0, stdout: readAt({ at: T0 + 10_000 }, "") });
+	await first;
+	for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual([h.calls.length, settled], [2, false], "and then asks once more, since that one began too early");
+	end({ code: 0, stdout: readAt({ at: T0 + 10_000 }, line("new.example", { at: T0 + 9_000 })) });
+	await done;
+	assert.equal(h.recorded.at(-1).rows[0].row.host, "new.example");
+});
+
 test("a command that hangs is never joined by a second one, and one that fails is asked again and said once", async () => {
 	let release;
 	const h = reading({ answer: () => new Promise((resolve) => (release = resolve)) });
@@ -467,6 +486,19 @@ test("past 500 hosts in a day the rest are counted and not listed, and a listed 
 	assert.deepEqual([back.rows.length, back.more], [DAY_HOSTS_MAX, 21]);
 	assert.equal(back.rows.find((r) => r.host === "h0.example").count, 2);
 	assert.equal(back.rows.some((r) => r.host === "h510.example"), false);
+});
+
+test("issue #1745: a run's own rows say how often it was refused each, at the pace its day counts, and one of before says that nobody counted", async () => {
+	const redis = fakeRedis();
+	const store = makeRefusalStore({ redis });
+	const seen = (jobId, n) => Array.from({ length: n }, (_, i) => ({ row: rowOf("parcels.example"), jobId, at: T0 + i * 60_000, first: i === 0 }));
+	await store.record({ rows: [...seen("a", 3), ...seen("b", 1), { row: rowOf("other.example"), jobId: "a", at: T0, first: true }], untied: 0, held: 0 }, T0);
+	const back = await readRefusals(redis, { now: () => T0 });
+	const of = async (run) => (await readRunRefusals(redis, run, back)).map((r) => [r.host, r.count]);
+	assert.deepEqual([await of("a"), await of("b")], [[["parcels.example", 3], ["other.example", 1]], [["parcels.example", 1]]]);
+	// What an earlier release left: when it was refused, and no count.
+	await redis.hset(refusalRunKeyFor("old"), back.rows.find((r) => r.host === "other.example").id, String(T0));
+	assert.deepEqual(await of("old"), [["other.example", null]]);
 });
 
 test("a row says which machines refused it, and a run's own page has that run's rows alone, a retried one's among them", async () => {

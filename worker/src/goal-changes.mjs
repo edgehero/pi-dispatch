@@ -3,10 +3,10 @@
  * goals-draft.mjs, what a list does to each goal's state and slack is goal-turn.mjs' `heldChange`.
  *
  * SIX KINDS AND NO OTHER: a task gets a goal or needs none (`task`), a goal helps another (`help`), a goal is made (`new`), becomes part of another (`join`), or gets another name or day
- * (`name`, `day`). That a goal is reached and that one is over are a person's to say, so there is no change that says so. A goal that becomes part of another ends with it, for nothing is left of it.
+ * (`name`, `day`). That a goal is completed and that one is over are a person's to say, so there is no change that says so. A goal that becomes part of another ends with it, for nothing is left of it.
  *
  * WHAT PI MAY DO ALONE is a person's to say, a switch for each row of the page (`GOAL_SWITCHES`): a change whose switch is off is proposed. Three things are asked whatever the switches say: another goal for
- * a task that a person gave one, also where the whole goal becomes part of another; what makes a goal reached (goals-draft-runtime.mjs `settle`); and what hangs on a change that is asked itself.
+ * a task that a person gave one, also where the whole goal becomes part of another; what completes a goal (goals-draft-runtime.mjs `settle`); and what hangs on a change that is asked itself.
  */
 import { randomBytes } from "node:crypto";
 import { standing } from "./goal-read.mjs";
@@ -65,7 +65,7 @@ export function changesOver(read, changes, who) {
 	const taken = new Set();
 	const joined = new Map();
 	const [named, dated] = [new Set(), new Set()];
-	const live = (id) => goals.has(id) && !isEnded(goals.get(id)) && now.goals.get(id)?.state !== "reached";
+	const live = (id) => goals.has(id) && !isEnded(goals.get(id)) && (now.goals.get(id)?.steps ?? null) === null;
 	const sameName = (name, but = null) => [...goals.values()].some((g) => g.id !== but && !isEnded(g) && goalKeyOf(g.name) === goalKeyOf(name));
 	/** The records in `next` in place of the ones there are, unless something can not be so. */
 	const put = (next) => {
@@ -146,7 +146,7 @@ export function byDoor(changes, read, switches) {
 
 // ---- taking it back -------------------------------------------------------------------------------------------------------------
 
-/** What a goal says, apart from who made it and when it was reached. */
+/** What a goal says, apart from who made it and when it was completed. */
 export const wordsOfGoal = (g) => (g === undefined || g === null ? null : JSON.stringify([g.name, g.why ?? null, g.day ?? null, [...g.helps].sort(), [...g.projects].sort(), g.parts.map((p) => `${p.project}/${p.part}`).sort(), g.label ?? null, isEnded(g)]));
 /** What somebody said of a task, as a word that can be put back: a goal's id, `none`, or null where nobody said anything. */
 export const wordOfTask = (entry) => (entry === undefined || entry === null || entry.role === "plan" ? null : entry.goal ?? "none");
@@ -171,8 +171,8 @@ export function undoOver(read, back, who) {
 		if (before !== after) set.set(ref, before === null ? null : { goal: before === "none" ? null : before, ...who });
 	}
 	const same = (id, after) => wordsOfGoal(read.goals.get(id)) === wordsOfGoal(after);
-	/** A goal as it was, with what a person has said since of whether it is reached: that is no word of pi's to take back. */
-	const asWas = ({ reached, ...before }, now) => ({ ...before, ...(now.reached !== undefined && { reached: now.reached }) });
+	/** A goal as it was, with what a person has said since of whether it is completed: that is no word of pi's to take back. */
+	const asWas = ({ reached, notYet, ...before }, now) => ({ ...before, ...(now.reached !== undefined && { reached: now.reached }), ...(now.notYet !== undefined && { notYet: now.notYet }) });
 	for (const [id, before, after] of back.goals) {
 		if (!read.goals.has(id) || !same(id, after)) kept += 1;
 		else if (before === null) gone.push(id);

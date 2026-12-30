@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "a1bec7a36d3a3bdaf4ff60a17687fb7f319b54a46e96dc7b2fa3bcadcb5533b6";
+export const PULSE_CSS_SHA256 = "d04a68c5554101b027ee5619c38a5d553cf1d13f9588796f3b0be4df093849ca";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -607,7 +607,7 @@ time:not([data-time="exact"]), time > span { white-space: nowrap; }
 .wf-ptag { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px 0 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink); font-size: 11px; font-weight: 750; white-space: nowrap; }
 .wf-ptag::before { flex: none; content: ""; width: 7px; height: 7px; border-radius: 2px; background: var(--ink-faint); }
 /* a name longer than its card or its column wraps in its tag, never past the edge */
-.tk__top .wf-ptag, .ny__top .wf-ptag, .wl2 .wf-ptag, .wf-props .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+.tk__top .wf-ptag, .tk__acts .wf-ptag, .ll-off .wf-ptag, .ny__top .wf-ptag, .wl2 .wf-ptag, .wf-props .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
 /* a project's colour is its slot, the first four projects in the projects file's order; after the faint default */
 .wf-pdot--1, .wf-ptag--1::before { background: var(--running); }
 .wf-pdot--2, .wf-ptag--2::before { background: var(--ok); }
@@ -1430,7 +1430,7 @@ input.cst-n { width: 76px; }
   .rsum .tax--wide { display: none; }
 }
 
-/* ============ a project's roadmap (WorkRoadmapCalm, WorkTimeline, WorkRoadmapItem, #1363): Now, Next and Later, and the timeline ============ */
+/* ============ a project's roadmap (WorkRoadmapCalm, WorkTimelineCalm, WorkRoadmapItemCalm, #1363): Now, Next and Later, and the timeline ============ */
 /* Moved from the Work cards' page style. The lanes are three columns of their items that stack on a narrow screen; the
    timeline is an SVG whose every position is an attribute, so it needs no style attribute, and it scrolls inside its frame. */
 .rms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -1530,34 +1530,92 @@ input.cst-n { width: 76px; }
 .gt-drop { stroke: var(--focus); stroke-width: 2; }
 @media (max-width: 1180px) { .rms, .gt-row3 { grid-template-columns: minmax(0, 1fr); } }  /* the bundle's narrow width, where the card's page style said 1100 px for the timeline's row of three */
 
-/* ============ lists that span projects (WorkLists, #1363): a list's four lanes ============ */
-/* Moved from the Work cards' page style. Now, Next, Later and Not planned side by side where each has 160 px (as a field
-   row's fields), else as many as fit a row: a list's board stands in a column beside its side cards, so its width is not the
-   page's. One under another on a phone. An item is one row: its project, its reference, its mark and its Move at the row's end;
-   its marks stand on a line of their own under it. Move is a fold whose summary is the round button: opened, its menu takes a
-   line of its own under the item, the dots at its right. */
-.rms--4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
-.rms--4 .rm li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-items: initial; }
-.rms--4 .rm li > .wf-ptag { flex: 0 1 auto; max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }  /* a project's id of 64 characters wraps in its lane */
-.rms--4 .rm li > .tk__acts { order: 1; flex-basis: 100%; }
-.rm li > .wl-move { margin-left: auto; }
+/* ============ lists that span projects (WorkListsCalm, #1720): a list's four lanes ============ */
+/* Tasks as bars in time, a row each by its title (issue #1720, Projects > Timeline). */
+.tl9 ul { margin: 0; padding: 0; list-style: none; }
+.tl9-x { display: block; width: calc(100% - 228px); margin: 0 0 8px 228px; overflow: visible; }
+.tl9-x text { fill: var(--ink-muted); font-size: 13px; }
+.tl9-in { position: relative; }
+.tl9-p { position: relative; padding: 8px 0; }
+.tl9-p + .tl9-p { border-top: 1px solid var(--line); }
+.tl9-p h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 0; font-size: 13.5px; line-height: 24px; }
+.tl9-p h3 .cl-more { font-size: 13px; font-weight: 450; }
+.tl9 li a { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 16px; align-items: center; padding: 1px 0; color: var(--ink); font-size: 14px; line-height: 20px; text-decoration: none; }
+.tl9 li a:hover > span { text-decoration: underline; }
+.tl9 li a > span { overflow-wrap: anywhere; }
+.tl9 li small { display: block; color: var(--ink-muted); font-size: 13px; font-weight: 450; line-height: 18px; }
+.tl9 li small.tl9-phone { display: none; }
+.tl9 li svg { display: block; overflow: visible; }
+.tl9-goal { font-weight: 650; }
+.tl9-goal path { fill: var(--ink); }
+.tl9-t { fill: var(--ink-muted); font-size: 13px; font-weight: 450; stroke: var(--surface); stroke-width: 4; paint-order: stroke; }
+.tl9-t--you { fill: var(--parked-ink); font-weight: 650; }
+.tl9-b { stroke-width: 1; }
+.tl9-b--you { fill: var(--parked); }
+.tl9-b--work { fill: var(--running); }
+.tl9-b--to { fill: var(--surface); stroke: var(--line-strong); stroke-dasharray: 4 3; }
+.tl9-b--yout { fill: var(--parked-tint); stroke: var(--parked); }
+.tl9-b--workt, .tl9-b--plant { fill: var(--running-tint); stroke: var(--running); }
+.tl9-b--holdt { fill: var(--attention-tint); stroke: var(--attention); }
+.tl9-b--g { stroke: var(--ink); stroke-width: 2; stroke-dasharray: none; }
+.tl9-n { margin: 8px 0 0; }
+.sl-k .tl9-k { width: 20px; height: 10px; border-radius: 4px; }
+.tl9-k--you { background: var(--parked); }
+.tl9-k--work { background: var(--running); }
+.tl9-k--hold { background: var(--attention-tint); box-shadow: inset 0 0 0 1px var(--attention); }
+.tl9-k--plan { background: var(--running-tint); box-shadow: inset 0 0 0 1px var(--running); }
+.tl9-k--guess { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.tl9-k--goal { box-shadow: inset 0 0 0 2px var(--ink); }
+@media (max-width: 760px) {
+  .tl9-x { width: 100%; margin-left: 0; }
+  .tl9-x text:nth-child(even), .tl9 .tl9-wide { display: none; }
+  .tl9 li small.tl9-phone { display: block; }
+  .tl9 li a { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 3px 0; }
+  .tl9 li a > span { justify-self: start; padding-right: 8px; background: var(--surface); }
+  .tl9 .tl9-grid { inset: 0; width: 100%; }
+}
+
+/* Moved from the card's page style as its page was built. Now, Next, Later and Not planned side by side, one under another on a phone. A
+   task is one block: its title, which opens its page, its project and marks under it, and its Move at the row's end, a fold whose
+   summary is the round button: opened, its menu takes a line of its own under the task. A long lane holds every row and shows the
+   first four until its last line is opened, so a drop at the end of what is seen has the row it lands above. */
+.ll { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ll-c { min-width: 0; padding: 12px; border-radius: 18px; background: var(--surface-2); }
+.ll-c h3 { display: flex; justify-content: space-between; margin: 0 4px 10px; font-size: 14px; line-height: 20px; }
+.ll-c h3 small { color: var(--ink-muted); font-size: 13px; font-weight: 450; }
+.ll-c ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ll-c li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px; min-width: 0; padding: 11px 8px 11px 13px; border-radius: 14px; background: var(--surface); }
+.ll-i { display: grid; flex: 1 1 0; gap: 7px; min-width: 0; color: var(--ink); font-size: 14px; line-height: 19px; text-decoration: none; }
+.ll-i:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.ll-i b { overflow-wrap: anywhere; font-weight: 600; }
+.ll-i > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.ll-i .wf-ptag, .ll-i .wf-tag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
+.ll-i .wf-tag { border-radius: 10px; }  /* a long name wraps in it */
+.ll-c > .wf-note { margin: 0 4px; }
+.ll-c:not(:has(> .ll-more[open])) .rm-items > li:nth-child(n+5) { display: none; }
+.ll-more > summary { list-style: none; margin: 10px 4px 0; cursor: pointer; }
+.ll-more > summary::-webkit-details-marker { display: none; }
+.ll-more:not([open]) > summary > span + span, .ll-more[open] > summary > span:first-child { display: none; }
+.ll-older > summary { list-style: none; cursor: pointer; }
+.ll-older > summary::-webkit-details-marker { display: none; }
+.cl--act.ll-off .tk__acts { flex: 0 1 auto; justify-content: flex-end; }  /* its three buttons go under one another where the line is a phone's */
 .wl-move > summary { list-style: none; width: 26px; height: 26px; }
 .wl-move > summary::-webkit-details-marker { display: none; }
 .wl-move:not([open]) > :not(summary), .wl-open:not([open]) > :not(summary) { display: none; }  /* folded, its menu is not laid out at all: a closed details only hides what it holds, which still lays out at the button's width, past the lane */
 .wl-move[open] { display: grid; flex-basis: 100%; gap: 6px; justify-items: end; }
 .wl-move[open] > summary { background: var(--surface-2); color: var(--ink); }
 .wl-move[open] > .tk__acts { justify-self: stretch; }
-/* A button that opens its own form (WorkLists' Add a list in its card's head, and Change): the button is the fold's summary, so one
+/* A button that opens its own form (WorkListsCalm's Change): the button is the fold's summary, so one
    control opens the form under it with no script, and the same press shuts it. In a card's head, opened, it takes the head's width
    under the title, the button at its right. */
-.wl-open > summary { list-style: none; }
+.wl-open > summary { list-style: none; cursor: pointer; }
 .wl-open > summary::-webkit-details-marker { display: none; }
 .wl-open[open] { display: grid; gap: 12px; justify-items: start; }
 .wl-open[open] > :not(summary) { justify-self: stretch; }
 .wf-card__h:has(> .wf-card__end > .wl-open[open]) { flex-wrap: wrap; }
 .wf-card__h > .wf-card__end:has(> .wl-open[open]) { flex-basis: 100%; }
 .wf-card__end > .wl-open[open] { flex-basis: 100%; justify-items: end; }
-@media (max-width: 760px) { .rms--4 { grid-template-columns: minmax(0, 1fr); } .wl-move > summary { width: 44px; height: 44px; } }  /* a phone's press, as the bundle's round buttons there */
+@media (max-width: 760px) { .ll { grid-template-columns: minmax(0, 1fr); } .wl-move > summary { width: 44px; height: 44px; } }  /* a phone's press, as the bundle's round buttons there */
 
 /* ============ a set of questions (WorkQuestionsCalm, #1566): asked at once, answered together ============ */
 /* Moved from the card's page style as its page was built. The questions stand across the top with Submit last; a question has its
@@ -2557,6 +2615,7 @@ td > .wnet-host { display: inline-block; min-width: 184px; }
 .ask1__t b { color: var(--ink); }
 .calm-lead { margin: -8px 0 0; max-width: 70ch; font-size: 15.5px; line-height: 23px; }
 .cl--say.cl--say a { align-items: flex-start; }
+.cl a > span > small { display: block; font-weight: 400; }
 .cl--say a > span > small { display: block; margin-top: 2px; font-weight: 400; line-height: 18px; }
 .ask1 + .cl--say { margin-top: 14px; }
 .ask1 .tk__acts { flex-wrap: wrap; }
@@ -2704,7 +2763,7 @@ button.link { padding: 0; background: none; font-size: inherit; }
 .st-l { margin: 0; padding: 0; list-style: none; }
 .st-l li { position: relative; display: grid; grid-template-columns: 68px 22px minmax(0, 1fr); gap: 12px; padding-bottom: 14px; font-size: 14px; line-height: 20px; }
 .st-l li:not(:last-child)::before { content: ""; position: absolute; left: 90px; top: 22px; bottom: 0; width: 2px; background: var(--line); }
-.st-l time { color: var(--ink-muted); font-size: 12.5px; line-height: 21px; font-variant-numeric: tabular-nums; }
+.st-l time { white-space: normal; color: var(--ink-muted); font-size: 12.5px; line-height: 21px; font-variant-numeric: tabular-nums; }
 .st-l b { font-weight: 650; }
 .st-l small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
 .st-l .mk { width: 22px; height: 22px; }
@@ -3475,6 +3534,19 @@ a.pn__n:hover { text-decoration: underline; }
 .do-tr .ic { margin-top: 2px; color: var(--ink-muted); }
 .do-tr b { font-weight: 600; }
 .do-tr small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+/* No to a To do (#1745): the row that opens the ways on, a site's tick beside the box for another, and a rule that shows once it is asked for. */
+.ny__opt--to { color: var(--ink); text-decoration: none; }
+.ny__opt--to:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.ny__opt .wf-tag { justify-self: start; }
+.ny__opts:not(:has([value="_lookup"]:checked)) ~ .field[data-with="_lookup"], .ny__opts:not(:has([value="_self"]:checked)) ~ .field[data-with="_self"], .ny__opts:not(:has([value="_another"]:checked)) ~ .field[data-with="_another"], .ny__opts:not(:has([value="_leave"]:checked)) ~ .field[data-with="_leave"], .ny__opts:not(:has([value="_cannot"]:checked)) ~ .field[data-with="_cannot"] { display: none; }
+.ny:has(.ak-keep input):not(:has(.ak-keep input:checked)) .field:has(> .td-rule) { display: none; }
+.td-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .td-h .field__check { display: inline-flex; gap: 8px; align-items: flex-start; font-size: 14.5px; font-weight: 600; } .td-n { min-width: 0; overflow-wrap: anywhere; } .td-h .field__check small { margin: 0 0 0 8px; color: var(--ink-muted); font-weight: 450; } .td-h .input { flex: 1 1 150px; min-width: 0; }
+.cl--act > li > form + .wf-fold { margin-top: 8px; }  /* on a phone the row's button stands right above what opens under it */
+button.op { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 21px; text-align: left; cursor: pointer; }
+button.op.op--on { background: var(--parked-tint); }
+.op > span:last-child { min-width: 0; }
+.td-on { display: grid; justify-items: start; gap: 8px; margin: 14px 0 18px; } .td-on p { margin: 0; }
+.pv .ops { grid-template-columns: minmax(0, 1fr); margin: 8px 0 16px; }
 .rq .rq-1 h3 { margin-top: 16px; }
 @media (max-width: 760px) {
   .rq--do .rq-3.rq-3 { display: block; order: 2; }  /* the steps come first, and then what you say about them */
@@ -3608,4 +3680,81 @@ a.pn__n:hover { text-decoration: underline; }
   .mln li:not(:last-child)::before { top: 34px; bottom: 0; left: 16px; right: auto; border-top: 0; border-left: 2px solid var(--line-strong); }
   .mln .mln--bad:not(:last-child)::before, .mln .mln--bad ~ li:not(:last-child)::before { border-left-style: dashed; }
 }
+
+/* ---- a roadmap item, calm (#1720) ---- */
+.rli, .chn { margin: 0; padding: 0; list-style: none; }
+.rli { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.rli li { display: grid; gap: 9px; padding: 14px 16px; border-radius: 16px; background: var(--surface-2); font-size: 14.5px; line-height: 20px; }
+.rli span { display: flex; gap: 6px; min-height: 14px; }
+.rli i { flex: 0 1 34px; height: 14px; border-radius: 5px; background: var(--line-strong); }
+.rli .rli-on { background: var(--ink); }
+.rli small { color: var(--ink-muted); font-size: 13px; }
+.rli .rli-me { box-shadow: inset 0 0 0 2px var(--ink); background: none; }
+.wf-card > .rli + * { margin-top: 16px; }
+.chn { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 44px; }
+.chn li { position: relative; display: grid; gap: 8px; align-content: center; }
+.chn a { display: block; padding: 12px 16px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); text-decoration: none; }
+.chn a[href]:hover { background: var(--surface-2); }
+.chn b { display: block; font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; }
+.chn small { color: var(--ink-muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.chn .chn-me a { background: var(--ink); color: var(--surface); }
+.chn .chn-me small { color: inherit; opacity: .8; }
+.chn li + li::before { content: ""; position: absolute; left: -36px; top: 50%; width: 26px; border-top: 2px solid var(--line-strong); }
+.chn li + li::after { content: ""; position: absolute; left: -16px; top: calc(50% - 4px); width: 8px; height: 8px; border: solid var(--line-strong); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.ptd { display: flex; align-items: center; gap: 13px; margin: 0 0 10px; font-size: 14px; }
+.ptd span { display: flex; gap: 5px; }
+.ptd i { width: 26px; height: 10px; border-radius: 4px; background: var(--surface-3); }
+.ptd .on { background: var(--ok); }
+.ptd b { font-weight: 600; }
+@media (max-width: 760px) {
+  .rli { gap: 8px; }
+  .rli li { padding: 11px 12px; }
+  .rli span { gap: 3px; }
+  .chn { grid-auto-flow: row; gap: 26px; }
+  .chn li + li::before { left: 24px; top: -20px; width: 0; height: 14px; border-top: 0; border-left: 2px solid var(--line-strong); }
+  .chn li + li::after { left: 21px; top: -15px; transform: rotate(135deg); }
+  .ptd span { flex-shrink: 1; min-width: 0; }
+  .ptd i { flex: 0 1 18px; width: 18px; }
+}
+
+/* ---- a roadmap update, calm (#1720) ---- */
+.mvs { margin: 0; padding: 0; list-style: none; }
+.mvs li + li { border-top: 1px solid var(--line); }
+.mvs a { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 0; color: var(--ink); text-decoration: none; }
+.mvs a[href]:hover b { text-decoration: underline; }
+.mvs a > .ic, .mvs a > .mk { justify-self: center; }
+.mvs a > .ic { color: var(--ink-muted); }
+.mvs .mv--ok a > .ic { color: var(--ok); }
+.mv-t b { display: block; font-size: 14.5px; line-height: 20px; overflow-wrap: anywhere; }
+.mv-t small { color: var(--ink-muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.mv-w { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink-muted); }
+.mv-w i { padding: 4px 12px; border-radius: 999px; background: var(--surface-2); font-style: normal; font-size: 13.5px; line-height: 19px; }
+.mv--ok .mv-to { background: var(--ok-tint); color: var(--ok-ink); font-weight: 650; }
+.mv--you .mv-to { background: var(--parked-tint); color: var(--parked-ink); font-weight: 650; }
+.mv--no .mv-w { text-decoration: line-through; }
+#p-wruc-you .ask1 + .ask1 { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+@media (max-width: 760px) {
+  .mvs a { grid-template-columns: 24px minmax(0, 1fr); }
+  .mv-w { grid-column: 2; }
+}
+
+/* ---- a project's view, calm (#1720) ---- */
+.vwl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.vws { display: grid; gap: 1px; align-content: start; height: 100%; padding: 12px; border-radius: 16px; background: var(--surface-2); color: var(--ink); font-size: 14px; line-height: 19px; text-decoration: none; }
+.vws:hover b { text-decoration: underline; }
+.vws svg { display: block; width: 100%; margin-bottom: 9px; border-radius: 10px; background: var(--surface); }
+.vws rect { fill: var(--line-strong); rx: 2px; }
+.vws b { overflow-wrap: anywhere; }
+.vws small { color: var(--ink-muted); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.vws--on { box-shadow: inset 0 0 0 2px var(--ink); }
+#p-wric-where .kn-w, #p-wric-cost .kn-w { margin: 16px 0 0; }
+.kn-w b { color: var(--ink); }
+/* Four in two rows on a phone, the open one among them: a fifth would take a row alone, and the head's All leads to every one. */
+@media (max-width: 760px) {
+  .vwl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vwl--more li:nth-child(5) { display: none; }
+  .vws { padding: 10px; }
+  .vws svg { height: 30px; margin-bottom: 7px; }
+}
+@media (max-width: 760px) { #p-wtlc-chart .seg, #p-wtlc-rest .seg { flex-wrap: wrap; border-radius: 18px; } }
 `;

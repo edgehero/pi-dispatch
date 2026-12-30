@@ -11,15 +11,16 @@ import { html } from "./html.mjs";
 import * as ui from "./kit.mjs";
 import { count, plural } from "./panels/common.mjs";
 import { shortRefOf } from "./roadmap-status.mjs";
+import { PROVEN_DAYS, isOver } from "@edgehero/pi-dispatch/goal-steps";
 import { clockHtml, dayText } from "./when.mjs";
 
 export const DAY_MS = 86_400_000;
 /** The most lines a story holds on a page; the rest are behind a link (design/system/README.md, "A calm page"). */
-export const STORY_SHOWN = 8;
+export const STORY_SHOWN = 4;
 /** Each state's class, icon, tone and word. `person` for a reader who can do nothing about it. */
 const LOOKS = Object.freeze({
   waits: Object.freeze(["you", "comment", "parked", "Waits for you"]), late: Object.freeze(["late", "clock", "failed", "Late"]), work: Object.freeze(["work", "running", "running", "Being worked on"]),
-  none: Object.freeze(["no", "clock", "idle", "Not started"]), reached: Object.freeze(["reached", "done", "ok", "Reached"]), ended: Object.freeze(["no", "cancel", "idle", "Ended"]),
+  none: Object.freeze(["no", "clock", "idle", "Not started"]), completed: Object.freeze(["done", "done", "ok", "Completed, not proven yet"]), proven: Object.freeze(["reached", "proven", "ok", "Proven"]), ended: Object.freeze(["no", "cancel", "idle", "Ended"]),
 });
 /** The state a page draws a goal in: an ended one is ended, whatever its parts say. */
 export const stateOf = (g) => (g.ended !== undefined ? "ended" : g.state);
@@ -32,29 +33,46 @@ export function goalMark(state, operator = true) {
 export const nameOf = (g) => (g === null || g === undefined ? "a goal that is gone" : g.name ?? "a goal");
 const first = (text) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
-/** A goal's day and slack in one line: "By 8 Jan, 2 days of slack", "Reached since 7 Dec", "No day". */
+/** Whether a goal needs nothing more of anybody, or was ended. */
+export const isDone = (g) => g.ended !== undefined || isOver(g.state);
+/** How a goal that was completed on `at` stood to its day: "3 days early". Null where it had none. */
+export function earlyWords(g) {
+  if (g.day === null || g.steps === null) return null;
+  const days = numberOf(g.day) - dayOf(g.steps.completed.at);
+  return days === 0 ? "on its day" : `${plural(Math.abs(days), "day")} ${days > 0 ? "early" : "late"}`;
+}
+/** How far a completed goal is with its proof: "2 of 7 days", or that only a test is missing. Null for one that nothing tests, and one that is proven. */
+export const proofWords = (g) => (g.proof === null ? null : g.proof.tested === null && g.proof.days >= g.proof.of ? "waits for a test" : `${g.proof.days} of ${g.proof.of} days`);
+
+/** A goal's day and slack in one line: "By 8 Jan, 2 days of slack", "Completed on 7 Dec, 3 days early", "Proven since 14 Dec", "No day". */
 export function dayLine(g, today, { by = "By" } = {}) {
   if (g.ended !== undefined) return "Ended";
-  if (g.state === "reached") return g.since === null ? "Reached" : `Reached since ${dayText(g.since, today * DAY_MS)}`;
+  if (g.state === "proven") return `${by === "By" ? "Proven" : "proven"} since ${dayText(g.steps.proven.at, today * DAY_MS)}`;
+  if (g.state === "completed") return by === "By" ? [`Completed on ${dayText(g.steps.completed.at, today * DAY_MS)}`, earlyWords(g)].filter((w) => w !== null).join(", ") : ["completed", proofWords(g) ?? `since ${dayText(g.steps.completed.at, today * DAY_MS)}`].join(", ");
   if (g.days !== undefined) return `${g.days.map((d) => dayWords(d, today)).join(" or ")}, ${goalSlackWords(g.slack)}`;
   if (g.day === null) return "No day";
   return `${by} ${dayWords(g.day, today)}, ${goalSlackWords(g.slack)}`;
 }
-export const isLate = (g) => g.ended === undefined && g.state !== "reached" && ((g.slack.days !== null && g.slack.days < 0) || g.slack.word === "later");
+export const isLate = (g) => !isDone(g) && ((g.slack.days !== null && g.slack.days < 0) || g.slack.word === "later");
 
-const STATE_FIRST = ["late", "waits", "work", "none", "reached", "ended"];
+const STATE_FIRST = ["late", "waits", "work", "none", "completed", "proven", "ended"];
+/** How many of a goal's subgoals are proven: "1 of 3 proven", and how many are completed where that is another number. */
+export function countedWords(subs) {
+  const [proven, completed] = [subs.filter((x) => stateOf(x) === "proven").length, subs.filter((x) => isOver(stateOf(x))).length];
+  return proven === completed ? `${count(proven)} of ${count(subs.length)} proven` : `${count(completed)} of ${count(subs.length)} completed, ${count(proven)} proven`;
+}
 /**
  * A goal as a line of a list that opens it: its name and day, the marks of its subgoals with those that need a look first (its own mark where it has
- * none), and under them the projects that work toward it, its days of slack and how many of its subgoals are reached. `by` the goals by id, `tag`
+ * none), and under them the projects that work toward it, its days of slack and how many of its subgoals are proven. `by` the goals by id, `tag`
  * draws a project.
  */
 export function goalRow(g, { by, operator, today, tag }) {
   const subs = g.subgoals.map((id) => by.get(id)).filter((x) => x !== undefined).sort((a, b) => STATE_FIRST.indexOf(stateOf(a)) - STATE_FIRST.indexOf(stateOf(b)));
-  const open = g.ended === undefined && g.state !== "reached" && (g.day !== null || g.days !== undefined);
+  const open = !isDone(g) && (g.day !== null || g.days !== undefined);
   const day = !open ? dayLine(g, today) : `By ${g.days === undefined ? dayWords(g.day, today) : g.days.map((d) => dayWords(d, today)).join(" or ")}`;
   const marks = subs.length === 0 ? goalMark(stateOf(g), operator) : subs.map((x) => goalMark(stateOf(x), operator));
-  const reached = subs.length === 0 ? null : html`<span>${count(subs.filter((x) => stateOf(x) === "reached").length)} of ${count(subs.length)} reached</span>`;
-  return html`<li><a class="gl-row" href="${hrefOf("goal", { id: g.id })}"><span class="gl-row__n"><b>${operator && g.name !== null ? g.name : "A goal"}</b><small>${day}</small></span><span class="gl-ms">${marks}</span><span class="gl-row__s"><span class="gl-ps">${g.projects.map((id) => tag(id))}</span>${open ? html`<span>${goalSlackWords(g.slack)}</span>` : null}${reached}</span></a></li>`;
+  const counted = subs.length === 0 ? null : html`<span>${countedWords(subs)}</span>`;
+  return html`<li><a class="gl-row" href="${hrefOf("goal", { id: g.id })}"><span class="gl-row__n"><b>${operator && g.name !== null ? g.name : "A goal"}</b><small>${day}</small></span><span class="gl-ms">${marks}</span><span class="gl-row__s"><span class="gl-ps">${g.projects.map((id) => tag(id))}</span>${open ? html`<span>${goalSlackWords(g.slack)}</span>` : null}${counted}</span></a></li>`;
 }
 
 // ---- over time ----------------------------------------------------------------------------------------------------------------
@@ -65,7 +83,7 @@ const numberOf = (date) => dayOf(Date.parse(`${date}T00:00:00Z`));
 /** The days the chart runs over: from the first thing known of the goals to the last of their days, at most four months back and six ahead. `at(day)` where a day stands, in per cent. */
 export function axisOf(goals, today) {
   const began = goals.flatMap((g) => g.spans.slice(0, 1).map(([, at]) => dayOf(at)));
-  const ends = goals.filter((g) => g.state !== "reached" && g.ended === undefined && g.day !== null).map((g) => numberOf(g.day));
+  const ends = goals.flatMap((g) => (g.ended !== undefined ? [] : g.state === "completed" && g.proof !== null ? [dayOf(g.proof.due)] : isDone(g) || g.day === null ? [] : [numberOf(g.day)]));
   const from = Math.max(today - BACK_MAX, Math.min(today - SPAN_MIN, ...began));
   const to = Math.min(today + AHEAD_MAX, Math.max(today + SPAN_MIN, ...ends.map((d) => d + 4)));
   const at = (day) => (Math.min(to, Math.max(from, day)) - from) / (to - from) * 100;
@@ -86,37 +104,78 @@ export function axisRow(axis) {
 }
 
 /** What a mark on a bar is of: its shape, and what it says. */
-const MARK_PATHS = Object.freeze({ reached: "M-3.4 .2l2.3 2.4 4.4-4.8", back: "M-2.6-2.6l5.2 5.2M2.6-2.6l-5.2 5.2", moved: "M-2.8 0h5M.4-2.4l2.4 2.4-2.4 2.4", you: "M0-3.4v3.6M0 3v.2", made: "M0-3v6M-3 0h6" });
-const MARK_WORDS = Object.freeze({ reached: "reached", back: "it went back, or got late", moved: "its day moved", you: "it waited for you", made: "it was made" });
-const MARK_ICONS = Object.freeze({ reached: ["done", "ok"], back: ["failed", "failed"], moved: ["clock", "idle"], you: ["comment", "parked"], made: ["plus", "idle"] });
-/** The mark of a line of a story: which of the five shapes. */
-const KIND_MARK = Object.freeze({ made: "made", ended: "back", again: "made", reached: "reached", back: "back", late: "back", intime: "reached", day: "moved", waits: "you", waited: "reached", slack: "moved", done: "reached", helps: "made", unhelps: "moved", words: "moved" });
+const MARK_PATHS = Object.freeze({ done: "M-3.4 .2l2.3 2.4 4.4-4.8", reached: "M-4.6 .3l2 2.1 3.7-4.2M-.4 2l.4.4 4.6-5.2", back: "M-2.6-2.6l5.2 5.2M2.6-2.6l-5.2 5.2", moved: "M-2.8 0h5M.4-2.4l2.4 2.4-2.4 2.4", you: "M0-3.4v3.6M0 3v.2", made: "M0-3v6M-3 0h6" });
+const MARK_WORDS = Object.freeze({ done: "completed", reached: "proven", back: "it went back, or got late", moved: "its day moved", you: "it waited for you", made: "it was made" });
+const MARK_ICONS = Object.freeze({ done: ["done", "ok"], reached: ["proven", "ok"], test: ["running", "running"], back: ["failed", "failed"], moved: ["clock", "idle"], you: ["comment", "parked"], made: ["plus", "idle"] });
+/** The mark of a line of a story: which of the shapes. A passed test has one in the list alone. */
+const KIND_MARK = Object.freeze({ made: "made", ended: "back", again: "made", completed: "done", tested: "test", proven: "reached", back: "back", late: "back", intime: "done", day: "moved", waits: "you", waited: "done", slack: "moved", done: "done", helps: "made", unhelps: "moved", words: "moved" });
 export const markOf = (e) => (e.k === "part" ? (e.to === "broke" ? "back" : "reached") : KIND_MARK[e.k]);
-/** What of a story stands on the bar: the five things a person looks for, and no line for each small change. */
-const ON_BAR = new Set(["made", "reached", "back", "late", "day", "waits"]);
+/** What a line's mark says where it is not what the shape says on a bar. */
+const LINE_WORDS = Object.freeze({ tested: "a test passed", intime: "on time again", waited: "answered", done: "a task is done", again: "it goes on", helps: "it helps a goal" });
+/** What of a story stands on the bar: the things a person looks for, and no line for each small change. */
+const ON_BAR = new Set(["made", "completed", "proven", "back", "late", "day", "waits"]);
 const wordOfMark = (mark, operator) => (mark === "you" && !operator ? "it waited for a person" : MARK_WORDS[mark]);
 const markAt = (mark, x, title) => html`<svg x="${x}" y="16" overflow="visible"><g class="gt-e gt-e--${mark}"><title>${title}</title><circle r="7.5"/><path d="${MARK_PATHS[mark]}"/></g></svg>`;
 
-/** What a goal was from day to day until now, then dashed to its own day. `events` its lines, the newest first. */
+/** What a goal was from day to day until now, then dashed to its own day, or to the day it is proven. `events` its lines, the newest first. */
 export function lifeSvg(g, axis, events, operator) {
   const { at, today, from } = axis;
   const spans = g.spans.map(([state, ms]) => [state, dayOf(ms)]);
   const bars = spans.map(([state, day], i) => [state, day, spans[i + 1]?.[1] ?? today]).filter(([, , end], i) => end >= from || i === spans.length - 1);
-  const [now, open] = [at(today), stateOf(g) !== "reached" && g.ended === undefined && g.day !== null];
+  const [now, open] = [at(today), !isDone(g) && g.day !== null];
+  const proves = stateOf(g) === "completed" && g.proof !== null ? dayOf(g.proof.due) : null;
   const end = open ? at(numberOf(g.day)) : 0;
   const seen = new Set();
   const marks = events.filter((e) => ON_BAR.has(e.k) && dayOf(e.at) >= from).filter((e) => { const key = `${markOf(e)} ${dayOf(e.at)}`; return seen.has(key) ? false : seen.add(key); }).reverse();
-  const says = [...bars.map(([state, day]) => `${stateWord(state, operator).toLowerCase()} from ${dayText(day * DAY_MS, today * DAY_MS)}`), ...(g.day === null ? [] : [`its day is ${dayWords(g.day, today)}`])].join(", ") || "nothing is known of it before today";
-  return html`<svg class="gt-x" height="32" role="img" aria-label="${first(nameOf(g))}: ${says}">${axis.months.map((m) => html`<line class="gt-m" x1="${n(at(m))}%" x2="${n(at(m))}%" y1="0" y2="32"/>`)}${bars.map(([state, a, b]) => html`<rect class="gt-b gt-b--${LOOKS[state][0]}" x="${n(Math.min(at(a), 98.6))}%" y="11" width="${n(Math.max(at(b) - at(a), 1.4))}%" height="10" rx="5"/>`)}${!open ? null : html`${end > now ? html`<rect class="gt-d" x="${n(now)}%" y="11.5" width="${n(end - now)}%" height="9" rx="4.5"/>` : null}<rect class="gt-f${isLate(g) ? " gt-f--late" : ""}" x="${n(Math.min(end, 99.6))}%" y="6" width="3" height="20" rx="1.5"/>`}<line class="gt-n" x1="${n(now)}%" x2="${n(now)}%" y1="0" y2="32"/>${marks.map((e) => markAt(markOf(e), `${n(at(dayOf(e.at)))}%`, `${dayText(e.at, today * DAY_MS)}: ${wordOfMark(markOf(e), operator)}`))}</svg>`;
+  const says = [...bars.map(([state, day]) => `${stateWord(state, operator).toLowerCase()} from ${dayText(day * DAY_MS, today * DAY_MS)}`), ...(proves !== null ? [proves > today ? `proven from ${dayText(proves * DAY_MS, today * DAY_MS)}` : proofWords(g)] : g.day === null || isDone(g) ? [] : [`its day is ${dayWords(g.day, today)}`])].join(", ") || "nothing is known of it before today";
+  return html`<svg class="gt-x" height="32" role="img" aria-label="${first(nameOf(g))}: ${says}">${axis.months.map((m) => html`<line class="gt-m" x1="${n(at(m))}%" x2="${n(at(m))}%" y1="0" y2="32"/>`)}${bars.map(([state, a, b]) => html`<rect class="gt-b gt-b--${LOOKS[state][0]}" x="${n(Math.min(at(a), 98.6))}%" y="11" width="${n(Math.max(at(b) - at(a), 1.4))}%" height="10" rx="5"/>`)}${proves === null || at(proves) <= now ? null : html`<rect class="gt-d gt-d--ok" x="${n(now)}%" y="11.5" width="${n(at(proves) - now)}%" height="9" rx="4.5"/>`}${!open ? null : html`${end > now ? html`<rect class="gt-d" x="${n(now)}%" y="11.5" width="${n(end - now)}%" height="9" rx="4.5"/>` : null}<rect class="gt-f${isLate(g) ? " gt-f--late" : ""}" x="${n(Math.min(end, 99.6))}%" y="6" width="3" height="20" rx="1.5"/>`}<line class="gt-n" x1="${n(now)}%" x2="${n(now)}%" y1="0" y2="32"/>${marks.map((e) => markAt(markOf(e), `${n(at(dayOf(e.at)))}%`, `${dayText(e.at, today * DAY_MS)}: ${wordOfMark(markOf(e), operator)}`))}</svg>`;
 }
 /** What the marks mean. */
 export const marksKey = (operator) => html`<p class="gt-key">${Object.keys(MARK_WORDS).map((mark) => html`<span><svg width="16" height="16" aria-hidden="true"><svg x="8" y="8" overflow="visible"><g class="gt-e gt-e--${mark}"><circle r="7.5"/><path d="${MARK_PATHS[mark]}"/></g></svg></svg>${wordOfMark(mark, operator)}</span>`)}<span><i class="gt-kd"></i>its day</span><span><i class="gt-kn"></i>today</span></p>`;
 
 /** The right end of a row: its day over its slack. */
 export function dayCell(g, today) {
-  const [day, slack] = g.ended !== undefined ? ["Ended", dayText(g.ended.at, today * DAY_MS)] : g.state === "reached" ? ["Reached", g.since === null ? "" : `since ${dayText(g.since, today * DAY_MS)}`]
+  const [day, slack] = g.ended !== undefined ? ["Ended", dayText(g.ended.at, today * DAY_MS)] : g.state === "proven" ? ["Proven", `since ${dayText(g.steps.proven.at, today * DAY_MS)}`]
+    : g.state === "completed" ? ["Completed", proofWords(g) ?? `since ${dayText(g.steps.completed.at, today * DAY_MS)}`]
     : g.days !== undefined ? [g.days.map((d) => dayWords(d, today)).join(" or "), goalSlackWords(g.slack)] : g.day === null ? ["No day", ""] : [dayWords(g.day, today), goalSlackWords(g.slack)];
   return html`<span class="gt-s${isLate(g) ? " tone-attention" : ""}"><b>${day}</b>${slack}</span>`;
+}
+
+// ---- the two steps ------------------------------------------------------------------------------------------------------------
+
+/** The days a completed goal has to hold, those that went by filled. */
+export const proofBars = (days) => html`<span class="pf" role="img" aria-label="${days} of ${PROVEN_DAYS} days without a fault">${Array.from({ length: PROVEN_DAYS }, (_, i) => (i < days ? html`<i class="on"></i>` : html`<i></i>`))}</span>`;
+/** Whether a goal can be proven at all: something of it is tested. */
+const provable = (g) => (g.steps === null ? g.parts.length > 0 || g.subgoals.length > 0 : g.steps.tests || g.steps.proven !== null);
+/**
+ * The two steps a goal ends in, `[{ step, on, day, small }]`: the day each was, or by when and from when it is to be. `day` null where no day can be said, `small` what else the
+ * step has to say. `again` for a goal that was completed and went back.
+ */
+export function goalSteps(g, today, { again = false } = {}) {
+  const day = (ms) => dayText(ms, today * DAY_MS);
+  const to = (date) => dayWords(date, today);
+  const { steps, proof } = g;
+  const own = g.days ?? (g.day === null ? [] : [g.day]);
+  const completed = steps !== null ? { on: true, day: day(steps.completed.at) } : { on: false, day: own.length === 0 ? null : `${again ? "again by" : "by"} ${own.map(to).join(" or ")}` };
+  const proven = steps?.proven ? { on: true, day: day(steps.proven.at) } : { on: false, day: proof !== null ? `from ${day(proof.due)}` : steps === null && own.length === 1 && provable(g) ? `from ${day((numberOf(own[0]) + PROVEN_DAYS) * DAY_MS)}` : null };
+  return [{ step: "completed", ...completed }, { step: "proven", ...proven, provable: provable(g), proof }];
+}
+const stepMark = (step) => html`<i class="ge-m${step === "proven" ? " ge-m--2" : ""}" aria-hidden="true">${ui.icon(step === "proven" ? "proven" : "done", { size: "sm" })}</i>`;
+const STEP_WORDS = Object.freeze({ completed: "Completed", proven: "Proven" });
+/** Both steps with their days, at the end of a goal's row. A step still to come is an outline, and is read as one. */
+export function goalEnds(g, today) {
+  return html`<ul class="ge">${goalSteps(g, today).map((s) => html`<li class="ge-1${s.on ? " ge-1--on" : ""}">${stepMark(s.step)}<span><b>${STEP_WORDS[s.step]}</b> ${s.day ?? (s.step === "proven" ? (s.provable ? "7 days later" : "needs a part") : "no day yet")}${s.proof ? html`<small>${proofBars(s.proof.days)}${proofWords(g)}</small>` : null}</span></li>`)}</ul>`;
+}
+/** A goal from its start to its proof, three steps with their days: the strip on top of its page. `left` what the middle step says of what is still to do. */
+export function goalTrack(g, today, { left = null, again = false } = {}) {
+  const began = g.spans.find(([state]) => state !== "none")?.[1] ?? (g.steps === null ? null : g.steps.completed.at);
+  // A task that was done before the goal was made, or before a worker wrote down its days, is a start without a day.
+  const started = began !== null || g.done > 0;
+  const [completed, proven] = goalSteps(g, today, { again });
+  const step = (on, now, mark, word, day, small) => html`<li class="gk-s${on ? " gk-s--on" : ""}${now ? " gk-s--now" : ""}"${now ? html` aria-current="step"` : null}>${mark}<span><b>${word}</b> ${day}${small === null ? null : html`<small>${small}</small>`}</span></li>`;
+  const flag = html`<i class="ge-m" aria-hidden="true">${ui.icon("flag", { size: "sm" })}</i>`;
+  const end = proven.proof ? html`${proofBars(proven.proof.days)}${proofWords(g)}` : proven.provable ? `${PROVEN_DAYS} days without a fault` : "nothing tests it";
+  return html`<div class="wf-card gk"><h2 class="sr">From its start to its proof</h2><ol>${step(started, false, flag, started ? "Started" : "Not started", began === null ? "" : dayText(began, today * DAY_MS), null)}${step(completed.on, !completed.on && started, stepMark("completed"), "Completed", completed.day ?? "no day yet", completed.on ? (g.steps.completed.said ? "a person said so" : earlyWords(g)) : left)}${step(proven.on, completed.on && !proven.on && proven.provable, stepMark("proven"), "Proven", proven.day ?? (proven.provable ? "7 days later" : "not by itself"), end)}</ol></div>`;
 }
 
 // ---- what happened ------------------------------------------------------------------------------------------------------------
@@ -130,8 +189,8 @@ export function slackPair(pair) {
   if (was === null) return markWords(now);
   return [was, now].every((v) => typeof v === "number" && v >= 0) ? `${was} to ${plural(now, "day")}` : `${markWords(was)}, then ${markWords(now)}`;
 }
-/** What it did to a goal it helps: how many of its subgoals are reached now, or its slack. */
-const aboveWords = (row, by) => `${first(nameOf(by.get(row.goal)))}: ${row.count === undefined ? slackPair(row.slack) : `${row.count[0]} of ${row.count[1]}`}`;
+/** What it did to a goal it helps: how many of its subgoals are proven or completed now, or its slack. */
+const aboveWords = (row, by) => `${first(nameOf(by.get(row.goal)))}: ${row.proven !== undefined ? `${row.proven[0]} of ${row.proven[1]} proven` : row.count !== undefined ? `${row.count[0]} of ${row.count[1]} completed` : slackPair(row.slack)}`;
 const waitedWords = (ms) => (ms < 3_600_000 ? "in under an hour" : ms < DAY_MS ? `after ${plural(Math.floor(ms / 3_600_000), "hour")}` : `after ${plural(Math.floor(ms / DAY_MS), "day")}`);
 const pullsWords = (pulls, short) => (pulls?.length > 0 ? `after ${pulls.map((ref) => short(ref)).join(", ")}` : null);
 /** A reference as short as the repositories of every project together let it be read without doubt: a goal's tasks can be of several projects. */
@@ -158,8 +217,11 @@ export function eventWords(e, { own = false, by, parts = new Map(), titles = {},
     made: () => [`${who} made ${own ? "this goal" : name}`, null],
     ended: () => [`${who} ended ${own ? "this goal" : name}`, null],
     again: () => [`${who} went on with ${own ? "this goal" : name}`, null],
-    reached: () => [`${It} is reached`, e.role === "person" ? `${who} said so` : part !== null ? `${part} is proven` : other !== null ? `${other} is reached` : pullsWords(e.pulls, short)],
-    back: () => [`${It} is not reached any more`, part !== null ? `${part} broke` : other !== null ? `${other} is not reached` : e.role === "person" ? `${who} took it back` : task],
+    completed: () => [`${own ? "This goal" : It} is completed`, e.role === "person" ? `${who} said so` : part !== null ? `${part} works` : other !== null ? `${other} was the last` : task !== null ? `${task} was the last` : pullsWords(e.pulls, short)],
+    tested: () => ["A test of main passed", own ? null : `for ${name}`],
+    proven: () => [`${own ? "This goal" : It} is proven`, other !== null ? `${other} was the last` : `it held for ${PROVEN_DAYS} days`],
+    back: () => (e.to === "completed" ? [`${It} is not proven any more`, other !== null ? `${other} is not` : null]
+      : [`${It} is not completed any more`, part !== null ? `${part} broke` : other !== null ? `${other} is not completed` : e.role === "person" ? `${who} took it back` : task]),
     part: () => [`${first(part ?? "a part")} ${e.to === "broke" ? "broke" : "is proven"}`, [own ? null : `for ${name}`, pullsWords(e.pulls, short)].filter((w) => w !== null).join(", ") || null],
     late: () => [`${It} is late`, task],
     intime: () => [`${It} is on time again`, task],
@@ -186,7 +248,7 @@ export function storyList(events, ctx) {
     const [icon, tone] = MARK_ICONS[mark];
     // On a goal's own page a line goes to the task it is about, else nowhere; on Goals to the goal.
     const href = ctx.own ? (e.ref === undefined ? null : hrefOf("task", { item: e.ref })) : ctx.by.has(e.goal) ? hrefOf("goal", { id: e.goal }) : null;
-    return html`<li><a${href === null ? null : html` href="${href}"`}>${clockHtml(e.at, now)}<i class="gl-m gl-m--ev tone-${tone}" role="img" aria-label="${wordOfMark(mark, ctx.operator)}">${ui.icon(icon, { size: "sm" })}</i><span><b>${title}</b>${text === null ? null : html`<small>${text}</small>`}</span>${effect === null ? null : html`<em>${effect}</em>`}</a></li>`;
+    return html`<li><a${href === null ? null : html` href="${href}"`}>${clockHtml(e.at, now)}<i class="gl-m gl-m--ev tone-${tone}" role="img" aria-label="${LINE_WORDS[e.k] ?? wordOfMark(mark, ctx.operator)}">${ui.icon(icon, { size: "sm" })}</i><span><b>${title}</b>${text === null ? null : html`<small>${text}</small>`}</span>${effect === null ? null : html`<em>${effect}</em>`}</a></li>`;
   })}</ul>`;
 }
 

@@ -99,7 +99,7 @@ const COMPARED = {
 	"triggers.json residents.*.worker": ["entry.worker", "e.worker"], "dollars/*.json host": ["t.host"], "triggers.json run.worker": ["run.worker", "t.run.worker", "entry.run.worker"], "backup manifests": ["manifest.host"], "plan-credit/*.json host": ["doc.host"],
 	"a row, a request or a lease in Valkey, or a job's data": ["answer.holder.host", "ask.host", "draft.host", "found.request.host", "input.owner", "h.name", "holder.host", "row.name", "source.host", "job.data.worker", "known.host", "m.host", "one.name", "opened.host", "pin.host", "prior.request.host", "q.host", "r.host", "read.request.host", "record.host", "record.worker", "request.host", "row.draft.host", "row.host", "status.host", "task.change.host", "task.host", "v.host"],
 	"the journal of the change itself, or its Confirm": ["journal.from", "journal.host", "journal.to", "planned.before", "confirm.name"],
-	"another host altogether: a proxy's list": ["b.allow", "b.block"], "the name itself": ["config.workerName"],
+	"another host altogether: a proxy's list, or a site": ["b.allow", "b.block", "host.toLowerCase"], "the name itself": ["config.workerName"],
 };
 function comparedWithTheName(files) {
 	const own = "(?:(?:config\\.workerName|workerName|hostName|host)(?![\\w.(])|workerName\\(env\\))";

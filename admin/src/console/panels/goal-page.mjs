@@ -1,20 +1,25 @@
 /**
- * One goal (`/goals/:id`), the WorkGoalPage card (issue #1674, `REQ-GOALS`): what waits for a person, what it helps, what it still needs, what happened to it with its days of
+ * One goal (`/goals/:id`), the WorkGoalPage card, and the WorkGoalDone card once its work is done (issues #1674 and #1723, `REQ-GOALS`): the strip from its start to its proof, what waits for a person, what it helps, what it still needs, what happened to it with its days of
  * slack, its parts, and under The rest of it everything a person can do with it.
  *
- * PURE, over `data.goals` (`goalsShown`), `data.goalDetail` (`goalDetail`), `data.goalStory`, `data.goalTitles` and, for its parts, `data.goalParts` (each part's weeks, as the Progress tab has them).
+ * A GOAL WHOSE WORK IS DONE has the panels of its own card (`p-wgd-…`) in the place of those of one on its way (`p-wgp-…`): whether it holds, its subgoals, what it took. Nothing is worked
+ * out here: both steps, their days and how far the proof is are the worker's (`goal-steps.mjs`).
+ *
+ * PURE, over `data.goals` (`goalsShown`), `data.mainChecks` (the button that tests main), `data.goalDetail` (`goalDetail`), `data.goalStory`, `data.goalTitles` and, for its parts, `data.goalParts` (each part's weeks, as the Progress tab has them).
  *
  * WHO SEES WHAT. As on Goals: names, sentences, titles, lines, decisions and who did it are an operator's; a viewer gets days, states, references and counts. Every change is a person's, with a
  * preview and an Undo (goals-actions.mjs).
  */
 import { hrefOf } from "../addresses.mjs";
-import { DAY_MS, STORY_SHOWN, dayLine, goalMark, goalRow, isLate, nameOf, slackSvg, stateOf, storyList } from "../goals-draw.mjs";
+import { DAY_MS, STORY_SHOWN, countedWords, dayLine, goalEnds, goalMark, goalRow, goalTrack, isDone, isLate, nameOf, slackSvg, stateOf, storyList } from "../goals-draw.mjs";
 import { dayWords, missingWords } from "../goal-part.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { changesOffered, count, plural } from "./common.mjs";
 import { decisionLines, decisionsOfGoal } from "./goal-decisions.mjs";
 import { GOALS_WORDS, byId, goalForm, goalQuery, goalsOf, holdHref, holdWords, storyCtx } from "./goals-page.mjs";
+import { mainRowsFor } from "../../main-check-view.mjs";
+import { mainFactsOf, testNow } from "./main-check.mjs";
 import { PART_LOOKS, partLines, weeksHead } from "./progress-parts.mjs";
 import { card, line, operatorOf, projectTag } from "./project-list-parts.mjs";
 import { usd2 } from "../../panel.mjs";
@@ -25,16 +30,36 @@ export const GOAL_WORDS = Object.freeze({
   ask: "It waits for you", askReader: "It waits for a person", helps: "It helps", needs: "What it still needs", needsNone: "Nothing is open for it.", subgoals: "Its subgoals",
   story: "What happened", storyNone: "Nothing yet. A worker looks every 10 minutes and writes down what changed.", storyUnread: "What happened to it could not be read just now.",
   slack: "Days of slack", works: "Its parts", rest: ui.REST_TITLE, change: "Change it", close: "Close",
+  held: "Does it hold?", took: "What it took", broke: "It has to be made to work again", said: "Said by a person", asks: "All of its tasks are done",
   circle: "It helps a goal that helps it, so its state is not known. Change what it helps.",
 });
 const W = GOAL_WORDS;
 /** What opens under The rest of it. */
-export const GOAL_FORMS = Object.freeze(["change", "help", "task", "reached", "end"]);
+export const GOAL_FORMS = Object.freeze(["change", "part", "belongs", "help", "task", "reached", "end"]);
 
 const goalOf = (view) => (goalsOf(view) ?? []).find((g) => g.id === view.query?.id) ?? null;
 const here = (view, more = {}, hash = "") => `${hrefOf("goal", goalQuery({ ...view.query, ...more }))}${hash}`;
 const formHref = (view, form) => here(view, { form }, "#p-wgp-form");
 const link = (href, words) => html`<a class="link" href="${href}">${words}</a>`;
+/** Whether the page is the one of a goal whose work is done, and where `part` of it stands then. */
+const isOver = (g) => g !== null && g.ended === undefined && isDone(g);
+const placeOf = (g, part) => `#p-${isOver(g) ? "wgd" : "wgp"}-${part}`;
+/** A panel of a goal on its way, and one of a goal whose work is done. */
+/** A form has the page to itself, with the goal's name and its strip: what it is about stands in it, and Close brings the rest back. */
+const alone = (view) => view.query?.form !== undefined && goalFormPanel(view) !== null;
+const beside = (draw) => (view) => (alone(view) ? null : draw(view));
+const onWay = (draw) => beside((view) => (isOver(goalOf(view)) ? null : draw(view)));
+const whenOver = (draw) => beside((view) => (isOver(goalOf(view)) ? draw(view) : null));
+const subsOf = (view, g) => { const by = byId(goalsOf(view)); return g.subgoals.map((id) => by.get(id)).filter((x) => x !== undefined && x.ended === undefined); };
+/** That a goal was completed and is not any more: the line of its story that says so, or null. */
+function wentBack(view, g) {
+  if (isDone(g)) return null;
+  // A subgoal that was never completed is a new one: nothing of it broke.
+  const fresh = (on) => { const sub = goalsOf(view).find((x) => x.id === on); return sub !== undefined && !sub.spans.some(([state]) => state === "completed" || state === "proven"); };
+  const events = view.data.goalStory?.events ?? [];
+  const last = events.find((e) => (e.k === "back" && e.to === undefined) || e.k === "completed");
+  return last?.k === "back" && !fresh(last.on) ? last : null;
+}
 
 export const goalPageTitle = (view) => { const g = goalOf(view); return g === null ? "Goal" : g.name ?? "A goal"; };
 export function goalPageSub(view) {
@@ -42,7 +67,7 @@ export function goalPageSub(view) {
   if (g === null) return goalsOf(view) === null ? GOALS_WORDS.unread : W.goneSay;
   const s = view.data.snapshot ?? null;
   const { today } = view.data.goals;
-  const from = g.dayOf !== null && g.dayOf !== g.id ? ` It takes the day of ${nameOf(byId(goalsOf(view)).get(g.dayOf))}.` : "";
+  const from = g.dayOf !== null && g.dayOf !== g.id ? `. It takes the day of ${nameOf(byId(goalsOf(view)).get(g.dayOf))}.` : "";
   return html`${g.projects.map((id) => projectTag(id, s, hrefOf("project-home", { id })))} ${dayLine(g, today)}${from}`;
 }
 export function goalPageEnd(view) {
@@ -64,6 +89,139 @@ export function goalLead(view) {
   ].filter((w) => w !== null);
   if (g.why === undefined && said.length === 0) return null;
   return html`${g.why === undefined ? null : html`<p class="calm-lead">${g.why}</p>`}${said.map((w) => html`<p class="wf-say tone-attention">${ui.mark("fix")}<span>${w}</span></p>`)}`;
+}
+
+/** `p-goal-track`: what the goal is for, and from its start to its proof. On every goal's page; one that was ended has the first alone. */
+export function goalStrip(view) {
+  const g = goalOf(view);
+  if (g === null) return null;
+  const lead = goalLead(view);
+  if (g.ended !== undefined) return lead;
+  const { today } = view.data.goals;
+  const subs = subsOf(view, g);
+  const open = subs.filter((x) => !isDone(x)).length;
+  const needs = (view.data.goalDetail?.needs ?? g.path).map((t) => t.ref);
+  const tasks = new Set([...needs, ...g.later]).size;
+  const back = wentBack(view, g);
+  const broke = g.parts.some((p) => p.state === "broke");
+  const left = subs.length > 0 ? `${plural(open, "subgoal")} to go` : tasks > 0 ? `${plural(tasks, "task")} to go` : broke ? "a part of it broke" : g.asks ? "all of its tasks are done" : g.parts.length > 0 && g.done > 0 ? `${g.parts.length === 1 ? "its part does" : "its parts do"} not work yet` : g.done > 0 ? (g.done === 1 ? "its one task is done" : "all of its tasks are done") : "no tasks yet";
+  return html`${lead}${goalTrack(g, today, { left, again: back !== null })}`;
+}
+
+/** What is known of main in the repositories of these projects, or null where this console reads none or nobody could read it. */
+export function mainOf(view, ids) {
+  const facts = mainFactsOf(view);
+  if (facts?.state !== "read") return null;
+  const projects = view.data.snapshot?.projects?.projects;
+  return mainRowsFor(facts, (Array.isArray(projects) ? projects : []).filter((p) => ids.includes(p.id)).flatMap((p) => p.members ?? [])).filter((r) => !r.off);
+}
+
+/** `p-wgd-broke`: what took it back, while it is broken; with main's own word on it, the merge it came in with and who repairs it. */
+export function goalBroke(view) {
+  const g = goalOf(view);
+  const back = g === null ? null : wentBack(view, g);
+  if (back === null) return null;
+  const by = byId(goalsOf(view));
+  const { now } = view.data;
+  const when = `${dayText(back.at, now)}, `;
+  const part = g.parts.find((p) => p.state === "broke");
+  const sub = subsOf(view, g).find((x) => !isDone(x));
+  if (part !== undefined) {
+    const main = mainOf(view, [part.project])?.find((r) => r.word === "fails") ?? null;
+    const came = main === null || main.came.length === 0 ? null : ` The test of main fails since ${main.repo}#${main.came.slice(0, 2).join(" or #")}${main.came.length > 2 ? " or an earlier one" : ""} was merged.`;
+    const repair = main !== null && main.fix !== null && main.fix.number !== null ? main.fix : null;
+    const link = repair === null ? null : ui.btn({ href: hrefOf("task", { item: `${main.forge}:${main.repo}#${repair.number}` }), kind: ["sm", "ghost"], icon: "chev-r", label: "Open the repair" });
+    return card({ title: W.broke, body: html`<p class="wf-say tone-failed">${ui.mark("fix")}<span><b>${part.name ?? "A part of it"} broke on ${dayText(part.since ?? back.at, now)}.</b>${came}${repair?.word === "works" ? " pi repairs it." : null} The goal is completed again once it works.</span></p><div class="tk__acts">${ui.btn({ href: hrefOf("project-progress", { id: part.project }), kind: ["sm"], label: "Open the part" })}${link}</div>${line("Its 7 days start again once the part works. What happened keeps the first time.")}` });
+  }
+  if (sub === undefined || back.on === undefined || !by.has(back.on)) return null;
+  return card({ title: W.broke, body: html`<p class="wf-say tone-failed">${ui.mark("fix")}<span><b>${nameOf(by.get(back.on)).replace(/^a goal$/, "A subgoal of it")} is not completed any more</b> since ${when.slice(0, -2)}.</span></p><div class="tk__acts">${ui.btn({ href: hrefOf("goal", { id: back.on }), kind: ["sm"], label: "Open it" })}</div>` });
+}
+
+/** The parts a goal's proof stands on: its own, or with subgoals those of the ones that are not proven yet. */
+export function partsToProve(view, g, seen = new Set()) {
+  if (seen.has(g.id)) return [];
+  seen.add(g.id);
+  const subs = subsOf(view, g);
+  return subs.length === 0 ? (g.state === "proven" ? [] : g.parts) : subs.flatMap((x) => partsToProve(view, x, seen));
+}
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+/** `p-wgd-held`: the days it has to hold, whether a test passed in them, and the button that asks for one. */
+export function goalHeld(view) {
+  const g = goalOf(view);
+  if (g.proof === null) return null;
+  const { today } = view.data.goals;
+  const { now } = view.data;
+  const { days, of, due, tested } = g.proof;
+  const first = Math.floor(due / DAY_MS) - of;
+  const tests = new Set([...(tested === null ? [] : [tested]), ...(view.data.goalStory?.events ?? []).filter((e) => e.k === "tested").map((e) => e.at)].map((at) => Math.floor(at / DAY_MS)));
+  const waits = days >= of && tested === null;
+  const box = (_, i) => {
+    const day = first + i + 1;
+    const kind = day === today ? "now" : day < today ? "ok" : i === of - 1 ? "end" : "to";
+    const did = tests.has(day) || (i === 0 && tests.has(first)) ? "a test passed" : "nothing broke";
+    const says = kind === "now" ? `today, ${did}` : kind === "ok" ? did : kind === "end" ? (tested === null ? "proven, if a test passed" : "proven") : null;
+    return html`<li class="d7-${kind}"${kind === "now" ? html` aria-current="date"` : null}><i aria-hidden="true">${kind === "to" ? null : ui.icon(kind === "end" ? "proven" : "done", { size: "sm" })}</i><b>${WEEKDAY.format(day * DAY_MS)} ${String(new Date(day * DAY_MS).getUTCDate())}</b>${says === null ? null : html`<small>${says}</small>`}</li>`;
+  };
+  const ids = [...new Set(partsToProve(view, g).map((p) => p.project))];
+  const facts = mainFactsOf(view);
+  const rows = mainOf(view, ids) ?? [];
+  const buttons = rows.slice(0, 3).map((r) => testNow(r, view, rows.length === 1 ? "Test main now" : `Test main of ${r.repo.split("/").at(-1)}`)).filter((b) => b !== null);
+  const none = facts !== null && facts.state !== "read" ? line("Whether main is tested could not be read just now.") : rows.length > 0 || tested !== null ? null : line(html`Nothing tests main of ${ids.length === 0 ? "its project" : ids.slice(0, 3).join(", ")}, so it stays completed until a test passes.${changesOffered(view) ? html` ${link(hrefOf("trigger-add", { starts: "merge" }), "Set up a test")}` : null}`);
+  const need = waits ? "Its 7 days went by, and it waits for a test of main. Only a passed test makes it proven." : `One test of main has to pass in these days. ${tested === null ? "None did yet." : `One did, on ${dayText(tested, now)}.`}`;
+  return card({ title: W.held, body: html`<p class="pg-say">${count(days)} of ${count(of)} days, and nothing broke</p><ol class="d7">${Array.from({ length: of }, box)}</ol><p class="ask1__t">${need}</p>${none}${buttons.length === 0 ? null : html`<div class="tk__acts">${buttons}</div>`}` });
+}
+
+/** `p-wgd-said`: that a person said it, and what they can do about it. Only where nothing tests it: else its days say more. */
+export function goalSaid(view) {
+  const g = goalOf(view);
+  if (!g.steps.completed.said || g.proof !== null || g.steps.proven !== null) return null;
+  const { by, at } = g.steps.completed;
+  const who = by === undefined ? "a person" : by === view.name ? "you" : by;
+  const acts = !changesOffered(view) || g.subgoals.length > 0 ? null : html`<div class="tk__acts">${g.parts.length > 0 ? null : html`${ui.btn({ href: formHref(view, "part"), kind: ["sm"], icon: "plus", label: "Give it a part" })}`}${ui.btn({ href: formHref(view, "reached"), kind: ["sm", "ghost"], icon: "rerun", label: "Take it back" })}</div>`;
+  return card({ title: W.said, body: html`<p class="pg-say">Completed, ${who} said so on ${dayText(at, view.data.now)}</p><p class="ask1__t">${g.steps.tests ? "Its 7 days start once all of its parts work." : "Nothing tests it, so it does not become proven by itself."}</p>${acts}` });
+}
+
+/** `p-wgd-asks`: once, when its last task is done and no part of it can say that it is completed. */
+export function goalAsks(view) {
+  const g = goalOf(view);
+  if (g === null || g.asks !== true || !changesOffered(view)) return null;
+  const act = (body, label, kind, icon = null) => ui.actForm({ action: "goal-reached", hidden: [["goal", g.id], ...body], label, kind, ...(icon !== null && { icon }) });
+  return card({ title: W.asks, body: html`<p class="pg-say">${g.done === 1 ? "Its one task is" : `All ${count(g.done)} tasks are`} done. Is this goal completed?</p><div class="tk__acts">${act([["on", true, "json"]], "Completed", ["sm", "primary"], "done")}${act([["later", true, "json"]], "Not yet", ["sm"])}${ui.btn({ href: formHref(view, "change"), kind: ["sm", "ghost"], icon: "plus", label: "Give it a part" })}</div>` });
+}
+
+/** `p-wgd-subs`: its subgoals, each with its own two steps. */
+export function goalSubs(view) {
+  const g = goalOf(view);
+  const subs = subsOf(view, g);
+  if (subs.length === 0) return null;
+  const { today } = view.data.goals;
+  const operator = operatorOf(view);
+  const project = subs[0].projects[0];
+  return card({ title: W.subgoals, sub: countedWords(subs), end: project === undefined ? null : link(hrefOf("project-roadmap", { id: project }), "Roadmap"), body: html`<ul class="gsub">${subs.map((x) => html`<li><a href="${hrefOf("goal", { id: x.id })}">${goalMark(stateOf(x), operator)}<span><b>${operator && x.name !== null ? x.name : "A goal"}</b><small>${plural(x.done, "task")} done</small></span></a>${goalEnds(x, today)}</li>`)}</ul>` });
+}
+
+/** `p-wgd-took`: what it took to get there, from its story and its tasks. */
+export function goalTook(view) {
+  const g = goalOf(view);
+  const got = view.data.goalDetail ?? null;
+  if (got === null || got.unreadable) return card({ title: W.took, body: line(GOALS_WORDS.unread) });
+  const at = g.steps.completed.at;
+  const began = g.spans.find(([state]) => state !== "none")?.[1] ?? null;
+  const events = view.data.goalStory?.events ?? null;
+  const waited = (events ?? []).filter((e) => e.k === "waited" && Number.isSafeInteger(e.ms));
+  const long = waited.reduce((sum, e) => sum + e.ms, 0);
+  const moved = (events ?? []).filter((e) => e.k === "day").length;
+  const times = (n) => (n === 0 ? "never" : n === 1 ? "once" : `${count(n)} times`);
+  const span = (ms) => (ms < 3_600_000 ? "under an hour" : ms < DAY_MS ? plural(Math.floor(ms / 3_600_000), "hour") : plural(Math.floor(ms / DAY_MS), "day"));
+  const { titles, short } = storyCtx(view, true);
+  const given = view.data.goals.tasks;
+  const since = given === undefined ? null : [...Object.entries(given).filter(([, t]) => t.goal === g.id || t.over === g.id).map(([ref]) => ref), ...got.done.filter((d) => d.at > at).map((d) => d.ref)];
+  const big = (value, words) => html`<span><b>${value}</b> ${words}</span>`;
+  const [n, days] = [got.done.length - got.done.filter((d) => d.at > at).length, began === null ? null : Math.max(1, Math.round((at - began) / DAY_MS))];
+  return card({ title: W.took, body: html`<p class="wk__tot">${big(count(n), n === 1 ? "task" : "tasks")}${days === null ? null : big(count(days), days === 1 ? "day" : "days")}${got.micros === undefined ? null : big(usd2(got.micros), "paid")}</p>${ui.facts([
+    [operatorOf(view) ? "It waited for you" : "It waited for a person", events === null ? "not known" : waited.length === 0 ? "never" : `${times(waited.length)}, ${span(long)}`], ["Its day moved", events === null ? "not known" : times(moved)],
+    since !== null && ["Tasks since", since.length === 0 ? "none" : `${count(since.length)}, ${since.slice(0, 2).map((ref) => titles[ref] ?? short(ref)).join(", ")}${since.length > 2 ? ` and ${count(since.length - 2)} more` : ""}`],
+  ].filter(Boolean), { cols: 1 })}` });
 }
 
 /** What waits for a person: the request whose answer frees the most, the others a line each, and the decisions it waits for, to answer here. */
@@ -116,7 +274,7 @@ export function goalNeeds(view) {
   const grid = html`${ticks.map((d) => html`<line class="way-g" x1="${x(d)}%" x2="${x(d)}%" y1="0" y2="100%"/>`)}<line class="way-n" x1="${x(today)}%" x2="${x(today)}%" y1="0" y2="100%"/>${goalDay === null ? null : html`<line class="way-day" x1="${x(goalDay)}%" x2="${x(goalDay)}%" y1="0" y2="100%"/>`}`;
   const why = (t) => {
     const waits = t.after.length === 0 ? null : `after ${titles[t.after[0]] ?? short(t.after[0])}${t.after.length > 1 ? ` and ${count(t.after.length - 1)} more` : ""}`;
-    const when = t.lane === "later" ? "in Later, so it is not reached in time" : t.end === null ? "no forecast" : t.end <= today ? "its forecast went by" : `until ${dayText((t.end - 1) * DAY_MS, view.data.now)}`;
+    const when = t.lane === "later" ? "in Later, so it is not in time" : t.end === null ? "no forecast" : t.end <= today ? "its forecast went by" : `until ${dayText((t.end - 1) * DAY_MS, view.data.now)}`;
     return [t.state === "you" ? (operator ? "waits for you" : "waits for a person") : t.state === "work" ? "being worked on" : null, waits, when, t.mine || subs.length > 0 ? null : "it is waited for"].filter((w) => w !== null).join(", ");
   };
   const mark = (state) => (state === "you" ? goalMark("waits", operator) : state === "work" ? goalMark("work", operator) : html`<i class="gl-m gl-m--line tone-idle" role="img" aria-label="In line" title="In line">${ui.icon("hourglass", { size: "sm" })}</i>`);
@@ -137,7 +295,7 @@ export function goalStory(view) {
   const shown = all ? got.events : got.events.slice(0, STORY_SHOWN);
   const slack = slackSvg(got.slack, { today: view.data.goals.today, day: g.day });
   const list = got.events.length === 0 ? line(W.storyNone) : storyList(shown, storyCtx(view, true));
-  const end = got.events.length <= STORY_SHOWN ? null : link(here(view, { all: all ? null : "1" }, "#p-wgp-story"), all ? "Less" : "Everything");
+  const end = got.events.length <= STORY_SHOWN ? null : link(here(view, { all: all ? null : "1" }, placeOf(g, "story")), all ? "Less" : "Everything");
   return card({ title: W.story, end, body: slack === null ? list : html`<div class="gl-2 gl-2--in"><div>${list}</div><div><p class="sk-l">${W.slack}</p>${slack}</div></div>` });
 }
 
@@ -162,7 +320,8 @@ const partWord = (state) => ({ none: "not started", planned: "planned", building
 
 /** What belongs to it, in words. */
 function belongs(g) {
-  const parts = g.parts.map((p) => (p.name === null ? `a part of ${p.project}` : `the part ${p.name} of ${p.project}`));
+  const one = g.parts.length === 2 && g.parts.every((p) => p.name !== null && p.project === g.parts[0].project);
+  const parts = one ? [`the parts ${g.parts.map((p) => p.name).join(" and ")} of ${g.parts[0].project}`] : g.parts.map((p) => (p.name === null ? `a part of ${p.project}` : `the part ${p.name} of ${p.project}`));
   return [...parts, ...g.named.map((id) => `the project ${id}`), ...(g.label === undefined ? [] : [`the label ${g.label}`])];
 }
 export function goalRest(view) {
@@ -172,11 +331,12 @@ export function goalRest(view) {
   const live = g.ended === undefined;
   const leaf = g.subgoals.length === 0;
   const own = belongs(g);
-  const by = g.made?.by === undefined ? null : g.made.by;
-  const when = leaf ? g.parts.length > 0 ? `${g.parts.length === 1 ? "its part is" : `its ${g.parts.length} parts are`} proven, or ${operatorOf(view) ? "you say so" : "a person says so"}` : `${operatorOf(view) ? "you say" : "a person says"} so` : `its ${plural(g.subgoals.length, "subgoal")} ${g.subgoals.length === 1 ? "is" : "are"} reached`;
+  const done = isOver(g);
+  const says = operatorOf(view) ? "you say so" : "a person says so";
+  const when = leaf ? g.parts.length > 0 ? `its tasks are done and ${g.parts.length === 1 ? "its part works" : `its ${g.parts.length} parts work`}, or ${says}` : says : `its ${plural(g.subgoals.length, "subgoal")} ${g.subgoals.length === 1 ? "is" : "are"}`;
   const micros = view.data.goalDetail?.micros;
   const row = (icon, title, text, href = null) => ({ icon, title, small: text, href });
-  return card({ title: W.rest, body: ui.ways([row("flag", "Reached when", when), row("tag", "What belongs to it", own.length === 0 ? "only the tasks somebody gave it" : `${own.slice(0, 3).join(", ")}${own.length > 3 ? ` and ${count(own.length - 3)} more` : ""}`, act && live ? formHref(view, "change") : null), row("spend", "What it cost", micros === undefined ? "not known" : `${usd2(micros)}, each task once`), row("info", "Made", g.made === null ? "from projects.json" : `${by === null ? "" : `by ${by}, `}${dayText(g.made.at, view.data.now)}`), ...(!act ? [] : live ? [row("chain", "Help another goal", g.helps.length === 0 ? "it helps none now" : `it helps ${count(g.helps.length)} now`, formHref(view, "help")), row("plus", "Give it a task", "or say that a task is for none", formHref(view, "task")), leaf ? row("done", g.said === undefined ? "Say it is reached" : "Take back that it is reached", null, formHref(view, "reached")) : null, row("cancel", "End it", null, formHref(view, "end"))] : [row("rerun", "Go on with it", null, formHref(view, "end"))])]) });
+  return card({ title: W.rest, body: ui.ways([row("done", "Completed when", when), row("tag", "What belongs to it", own.length === 0 ? "only the tasks somebody gave it" : `${own.slice(0, 3).join(", ")}${own.length > 3 ? ` and ${count(own.length - 3)} more` : ""}`, act && live ? formHref(view, "belongs") : null), row("spend", "What it cost", micros === undefined ? "not known" : `${usd2(micros)}, each task once`), g.made === null ? row("info", "Made", "from projects.json") : null, ...(!act ? [] : live ? [row("chain", "Help another goal", g.helps.length === 0 ? "it helps none now" : `it helps ${count(g.helps.length)} now`, formHref(view, "help")), row("issue", "Give it a task", done ? "it stays completed" : "or say it is for none", formHref(view, "task")), done ? row("plus", "Add a subgoal", "it opens again", `${hrefOf("goals", { form: "new", helps: g.id })}#p-wgl-new`) : null, leaf && (!done || g.said !== undefined) ? row("flag", g.said === undefined ? "Say it is completed" : "Take back that it is completed", null, formHref(view, "reached")) : null, row("cancel", "End it", null, formHref(view, "end"))] : [row("rerun", "Go on with it", null, formHref(view, "end"))])]) });
 }
 
 /** The one form that is open, under The rest of it. */
@@ -184,7 +344,8 @@ export function goalFormPanel(view) {
   const g = goalOf(view);
   const form = view.query?.form;
   if (g === null || form === undefined || !changesOffered(view)) return null;
-  const end = link(here(view, { form: null }, "#p-wgp-rest"), W.close);
+  // Back to where it was opened: Change it stands on top, Give it a part beside who said it, the others under The rest of it.
+  const end = link(here(view, { form: null }, form === "change" || (form === "part" && !isOver(g)) ? "" : placeOf(g, form === "part" ? "said" : "rest")), W.close);
   const goals = goalsOf(view).filter((x) => x.ended === undefined && x.id !== g.id);
   const at = (title, body) => card({ title, end, body });
   const pick = (id, name, options, label) => ui.field({ label, id, control: ui.select({ id, name, options }) });
@@ -193,7 +354,7 @@ export function goalFormPanel(view) {
       : at("End it", html`${line("Its own tasks are for no goal then, and none is closed. Its subgoals stay with the other goals they help.")}${ui.actForm({ action: "goal-end", hidden: [["goal", g.id]], label: "Preview the end" })}`);
   }
   if (g.ended !== undefined) return null;
-  if (form === "change") return at(W.change, goalForm(view, g));
+  if (["change", "part", "belongs"].includes(form)) return at(W.change, goalForm(view, g, { parts: form !== "change" }));
   if (form === "help") {
     const more = goals.filter((x) => !g.helps.includes(x.id) && !x.helps.includes(g.id));
     return at("Help another goal", html`${more.length === 0 ? line("There is no other goal it could help.") : ui.actForm({ action: "goal-help", hidden: [["goal", g.id]], fields: pick("wgp-helps", "helps", more.map((x) => ({ value: x.id, label: x.name })), "Let it help"), label: "Preview the link" })}${g.helps.map((id) => goals.find((x) => x.id === id)).filter((x) => x !== undefined).map((x) => html`<div class="tk__acts"><span>It helps ${x.name}.</span>${ui.actForm({ action: "goal-help", hidden: [["goal", g.id], ["helps", x.id], ["stop", true, "json"]], kind: ["sm", "ghost"], label: "No longer" })}</div>`)}`);
@@ -205,7 +366,7 @@ export function goalFormPanel(view) {
     const words = (ref) => (titles[ref] === undefined ? ref : `${titles[ref]} (${short(ref)})`);
     return at("Give it a task", html`${free.length === 0 ? line("Every open task that is read has a goal, or needs none.") : ui.actForm({ action: "goal-task", hidden: [["goal", g.id]], fields: pick("wgp-task", "ref", free.map((t) => ({ value: t.ref, label: words(t.ref) })), "A task without a goal"), label: "Preview it" })}${ui.actForm({ action: "goal-task", hidden: [["goal", g.id]], fields: ui.field({ label: "Or any open task", id: "wgp-ref", hint: "As the roadmap spells it, such as github:acme/web#12. It leaves the goal it was for.", control: ui.input({ id: "wgp-ref", name: "ref", required: true, describedBy: "wgp-ref-hint" }) }), label: "Preview it" })}${mine.length === 0 ? null : html`<h3 class="wf-h4">Its own tasks</h3>${mine.map((t) => html`<div class="tk__acts"><span>${words(t.ref)}</span>${ui.actForm({ action: "goal-task", hidden: [["ref", t.ref], ["goal", "none"]], kind: ["sm", "ghost"], label: "For no goal" })}</div>`)}`}`);
   }
-  if (form === "reached" && g.subgoals.length === 0) return at(g.said === undefined ? "Say it is reached" : "Take back that it is reached", html`${line(g.said === undefined ? "It stays reached until a part of it breaks, or you take it back." : "Its parts alone say then whether it is reached.")}${ui.actForm({ action: "goal-reached", hidden: [["goal", g.id], ["on", g.said === undefined, "json"]], label: "Preview it" })}`);
+  if (form === "reached" && g.subgoals.length === 0) return at(g.said === undefined ? "Say it is completed" : "Take back that it is completed", html`${line(g.said === undefined ? "It stays completed until a part of it breaks, or you take it back. Your word alone does not make it proven." : "Its tasks and parts alone say then whether it is completed.")}${ui.actForm({ action: "goal-reached", hidden: [["goal", g.id], ["on", g.said === undefined, "json"]], label: "Preview it" })}`);
   return null;
 }
 
@@ -214,5 +375,10 @@ export function goalMissing(view) {
   if (goalOf(view) !== null) return null;
   return card({ title: goalsOf(view) === null ? "Goal" : W.gone, body: html`${line(goalsOf(view) === null ? GOALS_WORDS.unread : W.goneSay)}<p>${link(hrefOf("goals"), "All goals")}</p>` });
 }
-export const GOAL_PANELS = Object.freeze([["p-wgp-lead", goalLead], ["p-wgp-ask", goalAsk], ["p-wgp-helps", goalHelps], ["p-wgp-needs", goalNeeds], ["p-wgp-story", goalStory], ["p-wgp-works", goalParts], ["p-wgp-rest", goalRest], ["p-wgp-form", goalFormPanel], ["p-wgp-missing", goalMissing]]);
-export const GOAL_LAYOUT = Object.freeze([{ cls: "calm", items: ["p-wgp-lead", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wgp-ask"] }, { cls: "wf-stack", items: ["p-wgp-helps"] }] }, "p-wgp-needs", "p-wgp-story", "p-wgp-works", "p-wgp-rest", "p-wgp-form", "p-wgp-missing"] }]);
+export const GOAL_PANELS = Object.freeze([
+  ["p-goal-track", goalStrip], ["p-wgd-broke", beside(goalBroke)], ["p-wgd-asks", beside(goalAsks)], ["p-wgp-ask", beside(goalAsk)], ["p-wgp-helps", beside(goalHelps)], ["p-wgp-needs", onWay(goalNeeds)], ["p-wgp-story", onWay(goalStory)], ["p-wgp-works", onWay(goalParts)], ["p-wgp-rest", onWay(goalRest)],
+  ["p-wgd-held", whenOver(goalHeld)], ["p-wgd-said", whenOver(goalSaid)], ["p-wgd-subs", whenOver(goalSubs)], ["p-wgd-took", whenOver(goalTook)], ["p-wgd-story", whenOver(goalStory)], ["p-wgd-parts", whenOver(goalParts)], ["p-wgd-rest", whenOver(goalRest)],
+  ["p-wgp-form", goalFormPanel], ["p-wgp-missing", goalMissing],
+]);
+export const GOAL_LAYOUT = Object.freeze(["p-goal-track", "p-wgd-broke", "p-wgd-asks", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wgp-ask"] }, { cls: "wf-stack", items: ["p-wgp-helps"] }] }, "p-wgp-needs", "p-wgp-story", "p-wgp-works", "p-wgp-rest",
+  "p-wgd-held", "p-wgd-said", { cls: "wf-cols wf-cols--even", items: [{ cls: "wf-stack", items: ["p-wgd-subs"] }, { cls: "wf-stack", items: ["p-wgd-took"] }] }, "p-wgd-story", "p-wgd-parts", "p-wgd-rest", "p-wgp-form", "p-wgp-missing"]);

@@ -46,6 +46,8 @@ export const SETTLED_DRAW = Object.freeze({
   "task-settled-project.operator": () => draw(SETTLED_ITEM, SETTLED, { project: PROJECT_SETTLED }),
   "task-settled-project-only.viewer": () => draw(SETTLED_ITEM, [], { project: PROJECT_SETTLED.slice(0, 1), role: "viewer" }),
   "project-settled.operator": () => drawProject({ settled: PROJECT_SETTLED }),
+  // Issue #1745: a rule a person wrote beside a no to a To do, to change or take back.
+  "project-settled-rule.operator": () => drawProject({ settled: [...PROJECT_SETTLED, ...projectEntries([{ id: "rule-5e1f0a7c93b2d468", question: "Look on a site before you ask a person to write to somebody.", answer: "Look on a site before you ask a person to write to somebody.\nIf it is closed to you, ask for the site.", at: ago(2 * HOUR), by: "operator" }], { source: "rule", item: "github:acme/billing#131" })] }),
   "project-settled.viewer": () => drawProject({ settled: PROJECT_SETTLED }, { role: "viewer" }),
   "project-settled-none.operator": () => drawProject({ settled: [] }),
   "project-settled-unread.operator": () => drawProject({ unread: true }),

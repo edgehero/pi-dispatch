@@ -701,7 +701,7 @@ test("What pi may send, in the documentation, says the contract's own bounds and
   assert.ok(changed.includes(says.changed), `${says.changed} in ${JSON.stringify(changed)}`);
   assert.deepEqual([REQUEST_PARTS, REQUEST_GOES].map((rows) => rows.some(([part]) => part === "What changed")), [true, true]);
   // Issue #1470: a To do is a part of its own in all three, and what a person reports of it.
-  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-3, -1).map(([part]) => part)], [16, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do"]]);
+  assert.deepEqual([REQUEST_PARTS.length, REQUEST_PARTS.slice(-2).map(([part]) => part), REQUEST_GOES.slice(-4, -1).map(([part]) => part)], [16, ["A To do", "A report"], ["A To do's steps, day and cost", "A report of a To do", "What pi tried, and the sites that were closed to it"]]);
   for (const row of REQUEST_GOES) assert.equal(row.length, 5);
   assert.equal(table("How an answer travels").length, 6);
 });

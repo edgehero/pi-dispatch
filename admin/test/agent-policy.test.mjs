@@ -154,7 +154,7 @@ test("parked-answer, question-answer and a To do's report and day (#1470) are ch
   assert.equal(TOOL_ACTIONS.dispatch_answer, "parked-answer");
   assert.deepEqual(await toolActionRequest("dispatch_answer", { jobId: "gh-1", text: "use main", why: "the issue says main" }), { action: "parked-answer", body: { jobId: "gh-1", text: "use main" } });
   // Issue #1470: what became of a To do is a report of it, or a hold on it; a tick and a hold taken off are no tool's and no card's.
-  for (const [todo, action] of [["done", "todo-report"], ["cannot", "todo-report"], ["ordered", "todo-hold"], ["remind", "todo-hold"]]) assert.equal((await toolActionRequest("dispatch_answer", { jobId: "gh-1", todo, why: "x" })).action, action);
+  for (const [todo, action] of [["done", "todo-report"], ["cannot", "todo-report"], ["lookup", "todo-report"], ["leave", "todo-report"], ["ordered", "todo-hold"], ["remind", "todo-hold"]]) assert.equal((await toolActionRequest("dispatch_answer", { jobId: "gh-1", todo, why: "x" })).action, action);
   for (const name of ["todo-tick", "todo-release"]) assert.deepEqual([actionAgentPolicy(name).mode, [...actionAgentPolicy(name).tools]], ["person", []], name);
   assert.deepEqual(await toolActionRequest("dispatch_answer", { questionId: "a".repeat(64), choice: "b", why: "x" }), { action: "question-answer", body: { questionId: "a".repeat(64), choice: "b" } });
 });

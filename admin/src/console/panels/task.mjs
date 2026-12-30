@@ -13,6 +13,7 @@
  * names and no buttons. A skill's declared steps are the repository's own words and show to every role (#1355).
  */
 import { isTodo, todoHeld } from "@edgehero/pi-dispatch/question-todo";
+import { todoClosedSites, todoWordsOf } from "../todo-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { councilHas } from "../../council-view.mjs";
 import { followUpAsksEnd, followUpEndLeft, followUpFactText, followUpItemText, followUpMachineText, followUpStoppedText, followUpWhyText, isAsked, meanwhileText } from "../../follow-up-words.mjs";
@@ -55,7 +56,7 @@ export const TASK_PAGE_WORDS = Object.freeze({
   freshMain: "Only Try once more and your own words start a new run of the fix.",
   needs: "Needs you",
   answered: "Its answer",
-  reported: "Its report",
+  reported: "Its answer",
   now: "Now",
   when: "When is it done?",
   story: "What happened",
@@ -707,6 +708,8 @@ export function taskRest(view) {
   const answers = operator && requests.some((p) => p.reason !== "awaiting-approval" && !isTodo(p.question));
   // Issues #1241 and #1566: no rule drafts the answers to a set, whoever looked at it.
   const together = answers && requests.every((p) => isTodo(p.question) || p.reason === "awaiting-approval" || p.request?.questions > 0);
+  // Issue #1745: every site its runs were refused, as the worker counted them on what it asks a person to do. An operator's alone.
+  const closed = !operator ? null : requests.filter((p) => isTodo(p.question)).map((p) => todoClosedSites(todoWordsOf(view, p.question.id), { project: p.project ?? null, act: canAct(view) })).find((found) => found !== null) ?? null;
   const props = (list) => html`<dl class="wf-props">${list.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
   const change = loneChange(view);
   // Beside a change the story stands in its request, so how long it took and what pi read stand with all of it.
@@ -719,6 +722,7 @@ export function taskRest(view) {
     guarded && operator && Array.isArray(applied?.changes) && applied.changes.length === 0 ? { icon: "done", title: "Applied", small: "none yet on this task", id: "task-applied", body: html`<p>${CHANGE_WORDS.none}</p>` } : null,
     index === null || hrefTo(view, "trigger", { index }) === null ? null : { icon: "bolt", title: "Its automation", small: (trigger === null ? null : triggerWords(trigger, view.role)) ?? `Trigger ${index + 1}`, href: hrefTo(view, "trigger", { index }) },
     record === null || runs === 0 ? null : { icon: "runs", title: "Runs of this task", small: count(runs), id: "task-runs", body: workBody(record, view, { now: view.now, asked: requests.length > 0 }) },
+    closed === null ? null : { icon: "globe", title: "What was closed to pi", small: `${plural(closed.count, "site")}, ${plural(closed.times, "time")}`, id: "task-closed", body: closed.html },
     lines.length === 0 ? null : { icon: "clock", title: "Everything that happened", small: plural(lines.length, "event"), id: "task-all", body: html`${storyHtml(lines, view)}${all}` },
     asks.length === 0 ? null : { icon: "shield", title: "What was checked", small: "by pi-dispatch", id: "task-checked", body: asks.map((x) => props(x.checked)) },
     settled === null ? null : { icon: "done", title: TASK_PAGE_WORDS.settled, small: settled.small, id: "task-settled", body: settled.body },

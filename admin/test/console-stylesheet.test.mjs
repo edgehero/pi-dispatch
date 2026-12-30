@@ -60,14 +60,14 @@ test("no class sets again what one of its kinds before it set: the kind would lo
 });
 
 test("bundle.css and tokens.json are pasted verbatim: each module's text hashes to the design file's", () => {
-  assert.equal(PULSE_CSS_SHA256, "a1bec7a36d3a3bdaf4ff60a17687fb7f319b54a46e96dc7b2fa3bcadcb5533b6", "the pin is the file's, measured when it was pasted");
+  assert.equal(PULSE_CSS_SHA256, "d04a68c5554101b027ee5619c38a5d553cf1d13f9588796f3b0be4df093849ca", "the pin is the file's, measured when it was pasted");
   assert.equal(sha256(PULSE_CSS), PULSE_CSS_SHA256, "PULSE_CSS is bundle.css, every byte");
   assert.equal(PULSE_TOKENS_SHA256, "23a272327010840ed86e4138c3d2c904831b7a33a24d7a9dcb67a58cb1c1c868");
   assert.equal(sha256(JSON.stringify(PULSE_TOKENS, null, 1)), PULSE_TOKENS_SHA256, "PULSE_TOKENS is tokens.json, every value");
 });
 
 /** Classes a page draws that no rule names: a test, the script or a colour of its parent's reads each. One that gains a rule comes off. */
-const NO_RULE = new Set("fr-t--n fr-t--u sp__s--done as-conv as-conv--on as-modes cn-problem-act fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done transcript undo up--to up-look vwc__strip wl__do wt--ven".split(" "));
+const NO_RULE = new Set("fr-t--n fr-t--u gl-m--done sp__s--done as-conv as-conv--on as-modes cn-problem-act d7-end fmap__n--t hd-p lgn__m pk-hosts rm-lane rm-lanes run-cp--written run-failed-calls sa-facts sandbox-browser sandbox-watch stt--fix su-act tc__s--done transcript undo up--to up-look vwc__strip wl__do wt--ven".split(" "));
 test("every class a recorded page draws has a rule in the stylesheet, so a join or a clean-up that drops a block of them shows (#1366)", () => {
   const GOLDENS = new URL("./fixtures/console/", import.meta.url);
   const ruled = new Set([...[CONSOLE_CSS, ...Object.values(PAGE_CSS)].join("\n").matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
@@ -134,8 +134,8 @@ test("PAGE_CSS holds the converted pages' rules (PR 2: sign-in, error, audit; PR
   assert.equal(Object.hasOwn(PAGE_CSS, "parked"), false, "Needs you (issue #1357) is drawn with the bundle's rules alone");
   // Issue #1709: a project's Settings, each section of it and a council's run share one set of rules.
   for (const page of PROJECT_SETTINGS_PAGES) assert.equal(PAGE_CSS[page], PAGE_CSS.project, `${page} is drawn with the rules of Settings`);
-  assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimeline) with them too");
-  assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkLists card) is drawn with the bundle's rules alone, its drag's included");
+  assert.equal(Object.hasOwn(PAGE_CSS, "projects-timeline"), false, "and every project's timeline (issue #1363, WorkTimelineCalm) with them too");
+  assert.equal(Object.hasOwn(PAGE_CSS, "projects-lists"), false, "Projects > Lists (issue #1363, the WorkListsCalm card) is drawn with the bundle's rules alone, its drag's included");
   // Issue #1717: Ask pi's page has the card's own rules; the dock beside every other page is the bundle's.
   assert.doesNotMatch(SHELL_CSS, /\.as-(?:m|l|today)\b/);
   assert.ok(PAGE_CSS.models.includes(PAGE_CSS["task-new"]) && PAGE_CSS["task-new"].includes(".mx__b "), "New task draws a pool's mix with the rules of the pools (#1707)");

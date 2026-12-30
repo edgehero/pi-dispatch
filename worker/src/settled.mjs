@@ -10,7 +10,9 @@
  *
  * WHAT COUNTS. A question somebody answered: a choice, an approval or a decline, or words. In a set each question by itself, so one
  * a person asked something back about is not settled and the ones decided beside it are; so too a reply in words that ends in a
- * question mark. Never a To do, which is an act and no answer, and never an approval's decision, which is about one action of one
+ * question mark. Of a To do its report done is an act and no answer, and settles nothing; a no is one (issue #1745): look it up, do it yourself,
+ * do it another way, leave it out, or it cannot be done. Such an entry says `todo: true` and stands beside a question's with the same words,
+ * since "do it yourself, and ask for what you lack" sends a run to ask about the very same thing. Never an approval's decision, which is about one action of one
  * run. Nor an approve or a decline on a pull request: it is about the change as it stood, and the next push may bring what its owner
  * has to see, or what they asked for, so that is asked again as it always was.
  *
@@ -32,6 +34,7 @@ import { questionLine } from "./request-contract.mjs";
 import { fenceBlock } from "./prompt-fence.mjs";
 import { questionSetOf, readSetAnswer } from "./question-set.mjs";
 import { QUESTION_DEFAULT_KEY, QUESTION_KEY_RE } from "./question-contract.mjs";
+import { TODO_OUTCOMES, todoWayLine } from "./question-todo.mjs";
 
 export const SETTLED_VERSION = 1;
 /**
@@ -47,9 +50,10 @@ const ID_RE = /^[0-9a-f]{16}-[1-9][0-9]{0,8}(?:-[1-5])?$/;
 /**
  * What an entry of a project's list is, by its source word, with the ids that source gives: a person's answer kept for the project
  * (`answer`), under the id it has on its task, and a decision of the project's plan (`goal`), which names no flow, so that its line
- * alone is its question. A list holds one bound for all of them.
+ * alone is its question. A list holds one bound for all of them. `rule` (issue #1745) is what a person wrote for every run, `Do this every time`
+ * under a To do they said no to: it answers no question, so its words stand in both places and a run is refused nothing by it.
  */
-export const PROJECT_SETTLED_SOURCES = Object.freeze({ answer: ID_RE, goal: /^goal-[A-Za-z0-9._-]{1,80}$/ });
+export const PROJECT_SETTLED_SOURCES = Object.freeze({ answer: ID_RE, goal: /^goal-[A-Za-z0-9._-]{1,80}$/, rule: /^rule-[0-9a-f]{16}$/ });
 const ITEM_RE = /^(?:github|gitlab|forgejo|azure|local):\S{1,280}$/;
 const FLOW_RE = /^[A-Za-z0-9._-]{1,64}$/;
 /** A run's id, as a standing answer's `adopted.from` holds one (`knowledge.mjs`). */
@@ -72,7 +76,8 @@ function entryOf(e, { ids = ID_RE, flowless = false } = {}) {
 		if (!isObject(q) || typeof q.key !== "string" || !QUESTION_KEY_RE.test(q.key) || !text(q.question, 200)) return null;
 		covers.push({ key: q.key, question: q.question });
 	}
-	return { id: e.id, ...(e.flow !== undefined ? { flow: e.flow } : {}), ...(key !== undefined ? { key } : {}), question: e.question, answer: e.answer, at: e.at, by: e.by, ...(covers.length > 0 ? { covers } : {}) };
+	if (e.todo !== undefined && e.todo !== true) return null;
+	return { id: e.id, ...(e.flow !== undefined ? { flow: e.flow } : {}), ...(key !== undefined ? { key } : {}), question: e.question, answer: e.answer, at: e.at, by: e.by, ...(e.todo === true ? { todo: true } : {}), ...(covers.length > 0 ? { covers } : {}) };
 }
 
 /**
@@ -131,10 +136,15 @@ const asksBack = (words) => /\?\s*$/.test(words);
  * The entries an answer to `record` (a question's record) settles, or none. `words` is the answer as it was sent; `decision` and
  * `choice` (`{ key, label }`) what it chose, where the question takes one. A set answered in the console or the terminal is one
  * entry a question, those asked back left out; one answered in a comment, which nothing holds to its questions, is one entry
- * for all of them (`covers`), since pi reads there what each was told.
+ * for all of them (`covers`), since pi reads there what each was told. `report` is a To do's, whose note may stand in `words`.
  */
-export function settledEntries(record, { words = "", decision = null, choice = null, at, by }) {
-	if (!record || typeof record.id !== "string" || record.options === "todo" || !Number.isSafeInteger(at) || !SETTLED_BY.includes(by)) return [];
+export function settledEntries(record, { words = "", decision = null, choice = null, report = null, at, by }) {
+	if (!record || typeof record.id !== "string" || !Number.isSafeInteger(at) || !SETTLED_BY.includes(by)) return [];
+	if (record.options === "todo") {
+		if (!isObject(report) || !TODO_OUTCOMES.includes(report.outcome) || report.outcome === "done") return [];
+		const note = report.note ?? (words.trim() === "" ? undefined : words.trim());
+		return [entryOf({ id: `${record.id.slice(0, 16)}-${record.generation}`, flow: record.flow, ...(record.key === QUESTION_DEFAULT_KEY ? {} : { key: record.key }), question: questionLine(record.text ?? "") || record.key, answer: todoWayLine({ ...report, note }), at, by, todo: true })].filter((e) => e !== null);
+	}
 	if (record.options === "approve-decline" && record.target?.type === "pull_request") return [];
 	const id = `${record.id.slice(0, 16)}-${record.generation}`;
 	const set = questionSetOf(record.request);
@@ -156,7 +166,7 @@ export const questionWords = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]
  * Whether one of `entries` answers what `kept` answered: by its id, its key within the same flow, or the same words. Where either is a project's, a key says
  * nothing: the two may be of two tasks.
  */
-const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || (kept.covers === undefined && asksOf(e).some((a) => (kept.source === undefined && e.source === undefined && kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || questionWords(kept.question) === questionWords(a.question))));
+const answeredBy = (kept, entries) => entries.some((e) => e.id === kept.id || ((kept.todo === true) === (e.todo === true) && (kept.source === "rule") === (e.source === "rule") && kept.covers === undefined && asksOf(e).some((a) => (kept.source === undefined && e.source === undefined && kept.flow !== undefined && kept.flow === e.flow && kept.key !== undefined && kept.key === a.key) || questionWords(kept.question) === questionWords(a.question))));
 
 /**
  * `list` with `entries` added: the newest answer to a question is the one that stands, so an older one to the same question goes,
@@ -191,7 +201,7 @@ const dayOf = (at) => new Date(at).toISOString().slice(0, 10);
 
 /**
  * What a run of `flow` gets in /job/event.json under `settled`, the oldest first: `{ question, answer, answered, key?, covers?, for? }`,
- * `for: "project"` on one that a person kept for the whole project.
+ * `for: "project"` on one that a person kept for the whole project, `todo: true` on a no to a To do and `rule: true` on a rule (issue #1745).
  * A key names a question within the flow that asked it on this task, so another flow's goes without one, and a project's: there the same line
  * alone is the same question.
  */
@@ -205,6 +215,8 @@ export function settledForRun(list, flow) {
 			answered: dayOf(e.at),
 			...(e.covers !== undefined ? { covers: e.covers.map((q) => ({ ...(own ? { key: q.key } : {}), question: q.question })) } : {}),
 			...(e.source !== undefined ? { for: "project" } : {}),
+			...(e.todo === true ? { todo: true } : {}),
+			...(e.source === "rule" ? { rule: true } : {}),
 		};
 	});
 }
@@ -221,7 +233,7 @@ export function withSettled(prompt, list, { except = null } = {}) {
 	const quoted = [];
 	let size = 0;
 	for (const e of [...shown].reverse()) {
-		const one = `${e.question}\n   ${e.answer.split("\n").join("\n   ")}\n   (answered ${dayOf(e.at)}${e.source !== undefined ? ", for the whole project" : ""})`;
+		const one = e.source === "rule" ? `A person's rule for every run of this project:\n   ${e.answer.split("\n").join("\n   ")}\n   (written ${dayOf(e.at)})` : `${e.todo === true ? "Asked of a person, who said it is not for them: " : ""}${e.question}\n   ${e.answer.split("\n").join("\n   ")}\n   (answered ${dayOf(e.at)}${e.source !== undefined ? ", for the whole project" : ""})`;
 		if (size + one.length > SETTLED_PROMPT_MAX) break;
 		size += one.length;
 		quoted.unshift(one);

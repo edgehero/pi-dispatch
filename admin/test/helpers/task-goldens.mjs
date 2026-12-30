@@ -336,6 +336,18 @@ export const TASK_GOALS = Object.freeze({
   holds: [{ id: QUESTION_ID, kind: "question", item: gh("api", 131), at: ago(26 * MIN), line: "Per API key, or per account?" }, { id: APPROVAL_ID, kind: "approval", item: gh("web", 415), at: ago(12 * MIN), line: "Raise the limit?" }],
 });
 
+/** Issue #1723: beside those a goal that was completed two days ago, an earlier one that waits for a test, and one that is proven. */
+const daysAgo = (n) => TASKS_NOW - n * 86_400_000;
+const worked = (state, days, passed) => ({ state, since: daysAgo(days), works: daysAgo(days), passed: passed === null ? null : daysAgo(passed) });
+const endedAt = (days, tested, proven = null) => ({ v: 2, at: ago(MIN), state: proven === null ? "completed" : "proven", since: daysAgo(proven ?? days), slack: 0, began: true, day: null, spans: [["work", daysAgo(days + 9)], ["completed", daysAgo(days)]], parts: {}, holds: [], path: {}, own: {}, lates: false,
+  steps: { completed: { at: daysAgo(days) }, from: daysAgo(days), tested: tested === null ? null : daysAgo(tested), proven: proven === null ? null : { at: daysAgo(proven) } } });
+export const ENDED_GOALS = Object.freeze({
+  ...TASK_GOALS,
+  goals: [...TASK_GOALS.goals, goalRow(4, "The API is safe to build on", 12, { parts: [{ project: "api", part: "limits" }] }), goalRow(5, "Customers can sign in", null, { parts: [{ project: "web", part: "sign-in" }] }), goalRow(6, "Search finds it", null, { parts: [{ project: "web", part: "search" }] })],
+  parts: { "api/limits": worked("works", 2, 1), "web/sign-in": worked("proven", 30, 1), "web/search": worked("works", 9, 12) },
+  kept: { [goalId(4)]: endedAt(2, 1), [goalId(5)]: endedAt(30, 28, 23), [goalId(6)]: endedAt(9, null) },
+});
+
 export const TASKS_DRAW = Object.freeze({
   "tasks-no-step.operator": () => drawNoStep({ query: open520 }),
   "tasks-no-step.viewer": () => drawNoStep({ role: "viewer", query: "view=list" }),
@@ -344,6 +356,8 @@ export const TASKS_DRAW = Object.freeze({
   // Issue #1706: with goals: a card names the one that ends first, the filter and the bars name them all, and one of them alone.
   "overview-goals.operator": () => drawTasks({ page: "overview", goals: goalsDeps(TASK_GOALS) }), "overview-goals.viewer": () => drawTasks({ page: "overview", role: "viewer", goals: goalsDeps(TASK_GOALS) }),
   "overview-goals-late.operator": () => drawTasks({ page: "overview", goals: goalsDeps({ ...TASK_GOALS, goals: TASK_GOALS.goals.map((g, i) => (i === 0 ? { ...g, day: goalDay(-3) } : g)) }) }),
+  "overview-goals-held.operator": () => drawTasks({ page: "overview", goals: goalsDeps(ENDED_GOALS) }), "overview-goals-held.viewer": () => drawTasks({ page: "overview", role: "viewer", goals: goalsDeps(ENDED_GOALS) }),
+  "overview-goals-proven.operator": () => drawTasks({ page: "overview", goals: goalsDeps({ ...ENDED_GOALS, set: {}, goals: ENDED_GOALS.goals.filter((g) => g.id === goalId(5)) }) }),
   "overview-goals-read-only.operator": () => drawTasks({ page: "overview", readOnly: true, goals: goalsDeps(TASK_GOALS) }),
   "tasks-goals.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS) }), "tasks-goals.viewer": () => drawTasks({ role: "viewer", goals: goalsDeps(TASK_GOALS) }),
   "tasks-goal.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: `goal=${TASK_GOALS.goals[0].id}` }), "tasks-goal-none.operator": () => drawTasks({ goals: goalsDeps(TASK_GOALS), query: "goal=none" }),

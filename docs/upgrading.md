@@ -479,6 +479,14 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 - **Secrets, Access, Updates and the audit log** say in lines what they said in tables. The tables are one click away, on the same page.
 - **Nothing is stored in another way**, and no setting, action or permission changed. An older console beside a new one shows the same facts.
 
+### A goal is completed, and then proven (#1723)
+
+- **"Reached" is two steps now**: [completed](goals.md#completed-and-then-proven), its work is done, and proven, it held for 7 days and a test passed. Only a build of `main` from before this change had goals that were reached. One that was so by its parts is proven, on the same day; one you called reached is completed, on the same day.
+- **Every goal whose parts work and whose tasks are done is completed** at the first look after the upgrade, on the day that became so. The old rule waited until its parts were proven.
+- **Upgrade the workers together.** While an older one runs beside a newer one, each look of the older one forgets the two steps: What happened says "completed" again, the 7 days and the day it was proven start from that look, a goal that
+  got a task since is open until that task is done, and a "Not yet" can be lost when the older one writes the goal. Only builds of `main` from before this change do so. 5.9.0 reads none of it.
+- **Old links** to Goals with `show=reached` or `news=reached` open Proven.
+
 ### Goals have subgoals and a page of their own (#1674)
 
 [Goals](goals.md) is a new page in the sidebar, and each goal has one too: its subgoals, its tasks, its slack from day to day and what happened to it.
@@ -486,7 +494,7 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 - **Your goals are there at once.** The `goal` of each project in `projects.json` is one, and so is every plan of New task that is still kept. Nothing is written to `projects.json`, now or later.
 - **A goal is set in another place.** The form on a project's Roadmap tab is gone: a goal is made on Goals, and changed on its own page. A goal that a project no longer has is ended there. From its first
   change in the console what you saved counts, and a later edit of the file changes that goal no more; its page says so where the two have another day.
-- **A goal with a task of its own in Later is not reached in time**, on every page. Give no task to a goal and nothing of its slack changes.
+- **A goal with a task of its own in Later is not in time**, on every page. Give no task to a goal and nothing of its slack changes.
 - **A part on [Progress](progress.md) counts its tasks on the roadmap.** 5.9.0 never saw them there, so a part whose tasks were only on the roadmap read as not started. It says planned after the upgrade.
 - **A project's Roadmap has a row for each goal** in place of three lanes, and its timeline has a tab of its own. Everything else of the page is behind a line under **The rest of it**. Old links and bookmarks open what they opened.
 - **A move that changes a goal asks first.** It used to apply at once. Its preview says the slack of each goal before and after. A project without goals keeps the old way.
@@ -513,6 +521,17 @@ pi could not read the first lines of `state-of-things` (`founder-weekly`), `voic
 - **An always-on automation** writes such a step on a page of version 3, and only where its worker says that it reads one (`PI_RESIDENT_PAGE_VERSION=3`).
 - **Your script for what waits for you** gets [two more arguments](notifications.md#pi_on_needs_person-when-something-waits-for-you) for such a To do, behind the priority. One that reads the first five goes on as it is.
 - **Going back to 5.9.0**: finish or withdraw the requests that have such a step first, on this release. 5.9.0 shows none of them, and their runs wait.
+
+### You can say no to a To do, and open the site that was closed to pi (#1745)
+
+- **[I don't agree](questions.md#when-you-dont-agree)** is a new answer of every To do, also of one that is open already: pi looks it up, does it itself, does it another way or leaves it out. **Can't do this** moved into it.
+- **[What pi tried first](questions.md#what-pi-tried-first)** stands on a To do that pi asks after the upgrade. A site that was closed to it can be opened from there. Nothing opens by itself.
+- **Upgrade the workers and the consoles together.** Such an answer, and a To do that says what was tried or names a site, is a question record of version 7, which an older worker or console leaves alone and says it cannot read. The run of
+  such an answer is a job at data version 34, which an older worker leaves for one that reads it.
+- **Upgrade every machine before you tick Do this every time.** An older worker or console that writes to the project's list of settled answers drops the rules from it.
+- **Upgrade the job image with the workers.** An older image does not ask the agent what it tried, and refuses the same To do no second time. All answers work with it.
+- **An [always-on automation](residents.md#a-to-do)** may read `lookup`, `self`, `another` or `leave` as `outcome` in its inbox. Look whether yours goes on well with a word it does not know.
+- **Going back to 5.9.0**: answer or withdraw the To dos of this release first, on this release, and take back the rules you kept. Sites you opened stay open there too, as every site on a list does.
 
 ### New task is a page, and pi can draft a goal's tasks (#1707)
 
@@ -1755,7 +1774,7 @@ release for them, and a rollback is the console's package alone. Page by page:
   each change with its reason and result, what the flow read, the checks and every state a roadmap can be in. Last update on
   the Roadmap tab opens it, where it opened the update's run before. It reads what the roadmap's store and the run history
   already keep. Rolling the console back takes the page away, and Last update opens the run again.
-- **Projects > Timeline** ([Projects, Timeline](roadmaps.md#the-timeline)) is the WorkTimeline card's page at the address it
+- **Projects > Timeline** ([Projects, Timeline](roadmaps.md#the-timeline)) is a page of the one layout at the address it
   had: every project's roadmap drawn by the server in the marks a project's own timeline has, each central list's band under
   them and Done (14 days) at the foot, then the path to a goal (a tile until #1363), what needs you with what each item holds up
   and Decide, and what is blocked and for how long. The browser's chart no longer draws it, so nothing loads the timeline

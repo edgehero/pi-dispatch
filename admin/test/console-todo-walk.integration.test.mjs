@@ -236,7 +236,7 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   for (const said of ["Reference: BX-2207", "Note: 21 minutes on the test.", "a new run of the flow that asked", "model openrouter/qwen/qwen3-coder", "$1.00", "never into that comment"]) assert.ok(bar.includes(said), `${said}: ${bar}`);
   const [job] = await waitsFor(w);
   const reported = panel(await w.get(w.taskAt()), "p-wkc-ask");
-  assert.match(reported, /Its report .*Reported .*#93 as done Sent by sam\. .* is in line\. Audit row \d+ ?\. Until it starts, Withdraw takes the report back, and the To do asks again\. .*BX-2207 Date Sun 22 Nov Note 21 minutes on the test\./);
+  assert.match(reported, /Its answer .*Reported .*#93 as done Sent by sam\. .* is in line\. Audit row \d+ ?\. Until it starts, Withdraw takes the report back, and the To do asks again\. .*BX-2207 Date Sun 22 Nov Note 21 minutes on the test\./);
 
   // One report at a time: a preview that was open, a second person's and another day each say who reported it, and no job is added.
   const second = await w.confirm("todo-report", open.ticket);
@@ -247,7 +247,7 @@ test("a To do, from the run that asks to the run that goes on: ticked, ordered f
   assert.match(panel(await w.get("/parked"), "p-wtc-you"), /Nothing needs you/);
   assert.match(panel(await w.get("/"), "p-whc-you"), /Nothing needs you/);
   assert.match(panel(await w.get("/tasks"), "p-wtc-board"), /In line 1 .*Reported by sam: its run is in line/);
-  assert.match(wordsOf(await w.get(`/run?id=${encodeURIComponent(asked.job.id)}`)), /Its report .*as done Sent by sam/);
+  assert.match(wordsOf(await w.get(`/run?id=${encodeURIComponent(asked.job.id)}`)), /Its answer .*as done Sent by sam/);
 
   // Withdrawn while it waits, and sent again.
   const withdrawn = await w.act("answer-withdraw", { jobId: String(job.id), queue: QUEUE }, "sam");

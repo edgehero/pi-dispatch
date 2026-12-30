@@ -1,11 +1,11 @@
 {
   "card": "WorkHomeCalm",
   "pr": 1706,
-  "words": "0e9d70841f3c8137be83027150ef0a62a359632262bab0ca6c62ef4b11ae963c",
+  "words": "c5338af3e753d85c143a1bce790dad5c81220c9a94340f63391604581b975146",
   "elements": [
     {"el":"p-whc-start","kind":"panel","status":"new","as":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Fix a bug"]},
     {"el":"p-whc-you","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeYou","golden":["overview.operator","overview.viewer"],"shows":["All 4 on Tasks"]},
-    {"el":"p-whc-goals","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals.operator"],"shows":["Goals","0 of 2 reached"]},
+    {"el":"p-whc-goals","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals.operator"],"shows":["Goals","0 of 2 proven"]},
     {"el":"p-whc-work","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["overview.operator","overview.viewer"],"shows":["In line","Ready to merge","Done"]},
     {"el":"p-whc-today","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["overview.operator","overview.viewer"],"shows":["Today","What pi did"]},
     {"el":"p-whc-pins","kind":"panel","status":"new","source":"admin/src/console/panels/home.mjs#homePins","golden":["panels/overview-pins.operator","panels/overview-pins.viewer"],"shows":["Pinned","All kept pages"]},
@@ -18,7 +18,7 @@
     {"el":"What should pi do next? is one line that takes the sentence to New task","kind":"readme","status":"new","panel":"p-whc-next","source":"admin/src/console/panels/new-task.mjs#homeLine","golden":["overview.operator"],"shows":["Write the task","Review a pull request"]},
     {"el":"Needs you: the first request, to answer here, with what it is about, what pi suggests and why, the choices and your own words","kind":"readme","status":"new","panel":"p-whc-you","source":"admin/src/console/panels/home.mjs#homeYou","golden":["panels/overview-council.operator"],"shows":["Holds up 2 tasks","Per API key, or per account?","The issue mentions both.","pi suggests Per API key.","Something else","Details"]},
     {"el":"Two more are lines that say what they are about, the rest a number","kind":"readme","status":"new","panel":"p-whc-you","source":"admin/src/console/panels/needs.mjs#HOME_ROWS","golden":["panels/overview-council.operator"],"shows":["Holds up 1 task","api&#39;s roadmap waits with 1 request.","All 9 on Tasks"]},
-    {"el":"Goals: each with its day, its projects, its slack, its subgoals and how many are proven","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals.operator"],"shows":["Billing launch","0 of 2 reached","24 Oct"],"reason":"as built a goal has one end, Reached; #1723 parts it into completed and proven"},
+    {"el":"Goals: each with its day, its projects, its slack, its subgoals and how many are proven","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals.operator"],"shows":["Billing launch","0 of 2 proven","24 Oct"]},
     {"el":"Where the work is: the six lanes as numbers","kind":"readme","status":"new","panel":"p-whc-work","source":"admin/src/console/panels/home.mjs#homeFlow","golden":["overview.operator"],"shows":["In line","Working","Needs you","In review","Ready to merge","Done"]},
     {"el":"Today: what ran and what is next, as bars; What pi did opens the same as a list","kind":"readme","status":"new","panel":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["overview.operator"],"shows":["What pi did","24h","Timeline"]},
     {"el":"In the morning Today opens on the night","kind":"readme","status":"illustrative","reason":"#1724, not in #1706"},
@@ -34,6 +34,7 @@
     {"el":"The run history could not be read","kind":"state","status":"new","panel":"p-whc-today","source":"admin/src/console/panels/home.mjs#homeRuns","golden":["panels/overview-residents.operator"],"shows":"so only what runs and waits is drawn."},
     {"el":"What Home has today","kind":"provides","status":"real","source":"admin/src/console/panels/overview.mjs#needsItemsOf"},
     {"el":"The order of Needs you by how many goals a request holds up (#1674)","kind":"provides","status":"new","source":"admin/src/console/panels/needs.mjs#queueOf"},
-    {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw their own fixed deployment"}
+    {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw their own fixed deployment"},
+    {"el":"A goal that was completed and is not proven yet","kind":"readme","status":"new","panel":"p-whc-goals","source":"admin/src/console/panels/home.mjs#homeGoals","golden":["panels/overview-goals-held.operator"],"shows":["The API is safe to build on","completed, 2 of 7 days"]}
   ]
 }
