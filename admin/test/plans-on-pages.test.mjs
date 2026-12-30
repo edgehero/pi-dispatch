@@ -152,9 +152,11 @@ test("REQ-AGENT-USE-SHOWN: Antigravity's limits stand by its machine, apart from
   assert.match(said[2].lines[0], /nobody is signed in/); assert.equal(said[2].lines[1], "its machine is off");
 });
 
-test("what a machine says of Antigravity today is that it is not known, one without it has no panel, and an agent reads nothing of it", async () => {
+test("an answer of Antigravity that nobody can read is not known, one that nobody used is at 0% without a reset, one without it has no panel, and an agent reads nothing of it", async () => {
   const today = wordsOf(panel(await drawLogins({ logins: agentsUsed({ states: false }) }), "p-wlgc-agent"));
   assert.match(today, /how much is used is not known/); assert.doesNotMatch(today, /%|has room/);
+  const unused = panel(await drawLogins({ logins: agentsUsed({ unused: true }) }), "p-wlgc-agent");
+  assert.equal(bars(unused).length, 4); assert.match(wordsOf(unused), /5 hours, Gemini Models only ?0%/); assert.match(wordsOf(unused), /Week, Claude and GPT models only ?0%/); assert.doesNotMatch(wordsOf(unused), /resets|not known since/);
   assert.doesNotMatch(await drawLogins({ logins: plansUsed }), /Antigravity/);
   assert.match(wordsOf(panel(await drawLogins({ role: "viewer", logins: agentsUsed() }), "p-wlgc-agent")), /82%/, "it names no login, so a viewer reads it as it is");
   assert.doesNotMatch(await drawLogins({ role: "agent", logins: agentsUsed() }), /Antigravity|82%/);

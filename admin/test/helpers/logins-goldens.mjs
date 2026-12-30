@@ -152,6 +152,7 @@ export const LOGINS_DRAW = Object.freeze({
   "connections-plans-agent.operator": () => drawLogins({ logins: agentsUsed() }),
   "connections-plans-agent.viewer": () => drawLogins({ role: "viewer", logins: agentsUsed() }),
   "connections-plans-agent-today.operator": () => drawLogins({ logins: agentsUsed({ states: false }) }),
+  "connections-plans-agent-unused.operator": () => drawLogins({ logins: agentsUsed({ unused: true }) }),
   "connections-plans.viewer": () => drawLogins({ role: "viewer", logins: plansUsed }),
   "connections-plans-full.operator": () => drawLogins({ logins: chatgptFull }),
   "connections-plans-states.operator": () => drawLogins({ logins: plansStates }),

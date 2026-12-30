@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AGENT_USE_KEY, makeAgentUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent } from "../src/agent-use.mjs";
+import { AGENT_USE_KEY, makeAgentUse, overageOf, parseAgentUse, readAgentUse, readAntigravityUse, runAgent, normalizeAntigravityUse } from "../src/agent-use.mjs";
 import { AGENT_OVERAGE_WORDS, AGENT_OVERAGES, agentUseView } from "../src/plan-use-view.mjs";
 import { PLAN_USE_LOOKED_KEY } from "../src/plan-use.mjs";
 import { parseAntigravityBin } from "../src/config.mjs";
@@ -41,6 +41,40 @@ test("a program that is signed out is asked nothing more, so it opens no browser
 	assert.deepEqual(asked, ["login --status", "usage --json"]);
 	// Signed in, with an answer nobody here can read: no number, and no guess.
 	for (const stdout of ["", "All good", "[]", '{"left":"99%"}']) assert.deepEqual(await read([{ code: 0, stdout: "" }, { code: 0, stdout }]), { state: "signed-in", overage: "off", windows: null });
+});
+
+/** What 1.6.6 answered on a Google AI Ultra account on 2026-12-30, with nothing used; it names no account. */
+const answered = (change = () => {}) => {
+	const bucket = (id, name, window, reset_time) => ({ id, name, window, remaining_fraction: 1, ...(reset_time ? { reset_time } : {}) });
+	const said = { conversation_id: "", status: "SUCCESS", response: "Gemini Models\tWeekly Limit Remaining\t100%\t2027-01-06T16:18:44Z\n", duration_seconds: 0, num_turns: 0, usage: { input_tokens: 0, output_tokens: 0, thinking_tokens: 0, cache_read_tokens: 0, total_tokens: 0 },
+		command: { name: "usage", data: { description: "Within each group, models share a weekly limit and a 5-hour limit.", groups: [
+			{ name: "Gemini Models", description: "Models within this group: Gemini Neon", buckets: [bucket("gemini-weekly", "Weekly Limit Remaining", "weekly", "2027-01-06T16:18:44Z"), bucket("gemini-5h", "Five Hour Limit Remaining", "5h", "2026-12-30T21:18:44Z")] },
+			{ name: "Claude and GPT models", description: "Models within this group: Claude Opus 5.5", buckets: [bucket("3p-weekly", "Weekly Limit Remaining", "weekly"), bucket("3p-5h", "Five Hour Limit Remaining", "5h")] }] } } };
+	change(said.command.data.groups, said);
+	return said;
+};
+
+test("the answer that was seen is read, and a limit nobody used has no reset", () => {
+	const row = (name, window) => ({ window, scope: "scoped", name, usedPercent: 0, resetAt: null, state: "available" });
+	assert.deepEqual(normalizeAntigravityUse(answered()), ["Gemini Models", "Claude and GPT models"].flatMap((name) => [row(name, "seven-day"), row(name, "five-hour")]));
+	const used = (left) => normalizeAntigravityUse(answered(([gemini]) => { gemini.buckets[1].remaining_fraction = left; }))[1];
+	assert.deepEqual(used(0.58), { window: "five-hour", scope: "scoped", name: "Gemini Models", usedPercent: 42, resetAt: Date.parse("2026-12-30T21:18:44Z"), state: "available" });
+	assert.deepEqual([used(0).usedPercent, used(0).state], [100, "exhausted"]);
+	assert.deepEqual([used(0.000001).usedPercent, used(0.000001).state], [99.99, "available"], "a little left is not full");
+	// One short question: its share is next to nothing, and the time of the limit has begun all the same.
+	assert.deepEqual([used(0.99974686).usedPercent, used(0.99974686).resetAt], [0.03, Date.parse("2026-12-30T21:18:44Z")]);
+	assert.deepEqual([used(0.999999).usedPercent, used(0.999999).resetAt], [0, Date.parse("2026-12-30T21:18:44Z")]);
+});
+
+test("an answer without a share is never room, and one of another shape is no number", () => {
+	for (const left of [undefined, null, "100%", 7, -1, Number.NaN]) {
+		const row = normalizeAntigravityUse(answered(([gemini]) => { if (left === undefined) delete gemini.buckets[1].remaining_fraction; else gemini.buckets[1].remaining_fraction = left; }))[1];
+		assert.deepEqual([row.usedPercent, row.state, row.resetAt], [null, "unknown", Date.parse("2026-12-30T21:18:44Z")], String(left));
+	}
+	assert.equal(normalizeAntigravityUse(answered(([gemini]) => { gemini.buckets[0].window = "daily"; }))[0].window, "other");
+	assert.equal(normalizeAntigravityUse(answered(([gemini]) => { gemini.name = "<b>"; }))[0].name, null);
+	for (const bad of [null, [], {}, "x", answered((_, said) => { said.status = "ERROR"; }), answered((_, said) => { said.command.name = "model"; }), answered((groups) => { groups.length = 0; }), answered((groups) => { for (const group of groups) group.buckets = null; }), answered((_, said) => { delete said.command; })]) assert.equal(normalizeAntigravityUse(bad), null);
+	assert.equal(normalizeAntigravityUse(answered(([gemini]) => { gemini.buckets = Array.from({ length: 99 }, () => gemini.buckets[0]); })).length, 16);
 });
 
 test("the program gets no key, no input and no updater, and one that hangs is stopped", async () => {

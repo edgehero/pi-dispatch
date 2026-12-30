@@ -16510,6 +16510,7 @@ says so in its own words.
 - **Statement (2026-12-30, #1778)**: Where a machine has Antigravity, Google's own agent, and its `.env` says where, a page that shows plans shall say how full that agent's limits are on that machine, apart from every login, and shall say that it
   is not known where the program gave no number that could be read.
   - It is never one row with a login of pi-dispatch, and no number of it is said of pi's month: Google gives the two their own limits on one account. Which account is signed in is not said, since the program does not say it.
+  - Each limit is said with the group of models it is for. One without a share is not known, and one that nobody used has no reset.
   - Whether it goes on with paid credits once a limit is full is said always: on or off by its own settings, and else not known. A setting that is missing is not "off".
   - The program is asked, and no address of Google's: its sign-in may not be used outside of it. Nothing here opens its token, a keyring or its store. It gets no key of the deployment.
   - It is asked only while somebody looks, at most once in five minutes for each machine, and one that is signed out is asked nothing but that.
@@ -16518,7 +16519,7 @@ says so in its own words.
   - No process of its group is left behind, whether it ends, hangs or the worker stops. One it put in a session of its own can stay.
 - **Showing is not acting**: no code that lets a job start reads it, and no job runs with this agent.
 - **Who reads it**: operators and viewers. An agent token gets nothing of it, on no page and in no answer.
-- **Verified by**: `worker/test/agent-use.test.mjs`, `admin/test/plans-on-pages.test.mjs`. What the answer of a signed-in account holds is not measured (`OQ-066`).
+- **Verified by**: `worker/test/agent-use.test.mjs`, `admin/test/plans-on-pages.test.mjs`. The answer they read is the one of a signed-in account (Antigravity 1.6.6, Google AI Ultra, 2026-12-30), before and after one question. One with a limit that is full was not seen (`OQ-066`).
 - **Traces**: `DES-AGENT-USE-SHOWN`, `INT-AGENT-USE-KEY`, `INT-CONSOLE-STATE-API`, `REQ-PLAN-USE-SHOWN`, `OQ-066`.
 
 ## REQ-PLAN-CREDIT
@@ -17894,6 +17895,7 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 
 | Date | Change |
 |---|---|
+| 2026-12-30 (#1778, the numbers of Antigravity) | **`REQ-AGENT-USE-SHOWN` AMENDED**: each limit is said with its group of models. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `REQ-AGENT-USE-SHOWN`**: an agent with limits of its own says how full they are, by its machine and apart from every login. UNCHANGED, checked: `REQ-PLAN-USE-SHOWN`, whose words and ages it takes over, and `REQ-SUBSCRIPTION-AUTHENTICATION`: this sign-in is none of pi-dispatch's. |
 | 2026-12-29 (#1746, how full each plan is) | **NEW `REQ-PLAN-USE-SHOWN`**: only the number a provider gave, with its time, the same on every page and in the terminal, and none of it acted on. **`REQ-TERMINAL-CHAT` AMENDED**: `/plans`. **`REQ-SUBSCRIPTION-AUTHENTICATION`, `REQ-MODEL-POLICY` and `REQ-PLAN-CREDIT` UNCHANGED, checked**: what admission judges is as it was. **The rule that a view writes nothing (#1036) AMENDED**: a page with a plan on it says that somebody looks, in one key that lives a minute. |
 | 2026-12-30 (#1320, try an agent) | **NEW `REQ-AGENT-TRIAL`**. **`REQ-AGENT-GUARANTEES` AMENDED**: pi-dispatch's own tools and the MCP servers a person allows are two guarantees, eighteen in all. **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**: the trial on Updates, its action, and what it saw on Venues. `REQ-PACKAGE-UPDATES` UNCHANGED, checked: a trial is no canary, runs no job and adopts nothing. |

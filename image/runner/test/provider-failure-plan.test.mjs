@@ -1,7 +1,7 @@
 // Issue #1397: the Google AI Ultra plan's quota evidence. pi 1.9.0's google-interactions api tells a per-minute limit, the
 // plan's monthly allowance (one pool every plan model shares) and a model outside the plan apart from Google's answer,
 // and keeps only Google's message on the terminal message. The observer accepts one exact lead sentence in the measured
-// error beside the structured details. Every Google body here is a stub in the three shapes pi parses (google-interactions-errors.js
+// error beside the structured details. But for one (#1778), every Google body here is a stub in the three shapes pi parses (google-interactions-errors.js
 // `parseErrorBody`); the quota ids and Retry-After values a live account sends are not measured (OQ-064).
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -242,6 +242,12 @@ test("issue #1397: googleInteractionsEvidence bounds quota details and rejects u
 	assert.deepEqual(read(status([Object.assign(Object.create({ "@type": "type.googleapis.com/google.rpc.QuotaFailure" }), { violations: [MONTHLY] })])), { googleQuota: "short" });
 	// A generic upgrade hint alone still cannot pause the plan.
 	assert.deepEqual(read(status([], "Rate limit exceeded for model gemini-4-hydrogen (limit: 0 requests per month). Please upgrade your tier.")), { googleQuota: "short" });
+});
+
+test("issue #1778: the refusal of a live account whose month was used up is the allowance, and its retry of 30 seconds is no reset", async () => {
+	// As it came on 2026-12-30: no detail, no quota id and no status, a code pi-dispatch does not know, and a Retry-After two days short of the month's end.
+	const answer = new Response(JSON.stringify({ error: { message: `${MONTHLY_MESSAGE} Switch to a Gemini API key (https://aistudio.google.com/apikey) or wait for it to reset.`, code: "too_many_requests" } }), { status: 429, headers: { "content-type": "application/json; charset=UTF-8", "retry-after": "30" } });
+	assert.deepEqual(await googleInteractionsFailureFromResponse(answer, { now }), { googleQuota: "allowance" });
 });
 
 test("issue #1397: a plan 429 is read from a clone, within 64 KiB, in pi's three shapes, and a header date is no Retry-After", async () => {

@@ -107,13 +107,29 @@ export async function readAntigravityUse({ bin, now = Date.now, run = runAgent, 
 	return { state: "signed-in", overage, windows: normalizeAntigravityUse(raw) };
 }
 
+/** The program's own words for the limits it has. One it adds later is shown as a limit of another length. */
+const ANTIGRAVITY_WINDOWS = Object.freeze({ "5h": "five-hour", weekly: "seven-day" });
+/** How much of a limit is used, or null where the answer has no share: a full one may leave its zero out, so no share is never room. Any part that is left is under 100. */
+function usedOf(left) {
+	if (typeof left !== "number" || !(left >= 0 && left <= 1)) return null;
+	return left === 0 ? 100 : Math.min(99.99, Number(((1 - left) * 100).toFixed(2)));
+}
 /**
  * The limits of an answer, `[{ window, scope, name, usedPercent, resetAt, state }]` as a plan's are (plan-use.mjs), or null where it is not the shape that was seen.
- * Google's page says a row holds a group of models, a limit, how much is left (a percentage or a count) and when it starts again, and names no field
- * (https://antigravity.google/docs/cli/commands/usage/). Until an answer of a signed-in account was recorded (`OQ-066`) no shape is known, so there is no number:
- * a guess that reads a full limit as an empty one is worse than none.
+ *
+ * Google names no field on its page (https://antigravity.google/docs/cli/commands/usage/), so this is what 1.6.6 answered on a Google AI Ultra account (2026-12-30, `OQ-066`):
+ * `command.data.groups`, each with a `name` and its `buckets` of `{ window: "weekly" | "5h", remaining_fraction, reset_time }`. Every limit is of a group of models and none of the whole account.
+ * One that nobody used has no reset: its `reset_time` is a week or five hours from the question, later each time, or is not there. The first use sets it, however small: one short question left 0.99974686 of the five hours.
  */
-export const normalizeAntigravityUse = () => null;
+export function normalizeAntigravityUse(raw) {
+	const groups = object(raw) && raw.status === "SUCCESS" && raw.command?.name === "usage" ? raw.command.data?.groups : null;
+	if (!Array.isArray(groups)) return null;
+	const rows = groups.flatMap((group) => (Array.isArray(group?.buckets) ? group.buckets.filter(object).map((bucket) => {
+		const usedPercent = usedOf(bucket.remaining_fraction), at = typeof bucket.reset_time === "string" ? Date.parse(bucket.reset_time) : null;
+		return { window: Object.hasOwn(ANTIGRAVITY_WINDOWS, bucket.window) ? ANTIGRAVITY_WINDOWS[bucket.window] : "other", scope: "scoped", name: limitName(group.name), usedPercent, resetAt: bucket.remaining_fraction === 1 ? null : orNull(at), state: stateOf(usedPercent) };
+	}) : []));
+	return rows.length === 0 ? null : rows.slice(0, LIMITS.windows);
+}
 
 const stateOf = (usedPercent, said) => (usedPercent === null ? (said === "exhausted" ? "exhausted" : "unknown") : usedPercent >= 100 ? "exhausted" : "available");
 const windowOf = (row) => (!object(row) || !WINDOWS.includes(row.window) || row.usedPercent !== null && !(Number.isFinite(row.usedPercent) && row.usedPercent >= 0 && row.usedPercent <= 100) ? null

@@ -3410,9 +3410,13 @@ adversarial passes did.
     hours until the month turns), whether the error event of a 200 stream ever
     carries the allowance, and what a per-minute limit looks like beside the monthly one (a per-minute answer with a
     `Retry-After` of 300 seconds or more is read as a rate limit on the model, never as the allowance).
+    **Measured on a live account whose month was used up (2026-12-30, #1778)**: status 429 with `{"error":{"message","code":"too_many_requests"}}`, the sentence above first in `message`, no `details`, no `status`, no quota id, and
+    `Retry-After: 30`, two days before the reset. So the sentence alone tells it from a rate limit, and the reset is only in the answer about the month's use. It is a test now (`image/runner/test/provider-failure-plan.test.mjs`).
+    **Still not measured**: a model outside the plan, a per-minute limit, and an error event in a 200 stream.
   - **The access token's format.** The route's token shape (`google-bearer`) refuses only what a bearer cannot be
     (whitespace, non-ASCII, under 20 or over 4096 characters, a Gemini API key's `AIza` start). Not measured: whether
     the plan's tokens are today's `ya29.` tokens, and their lifetime (pi assumes 3599 seconds when Google names none).
+    **Measured (2026-12-30, #1778)**: one token of pi's own sign-in starts with `ya29.`, has 253 characters and passes this shape.
   - **Whether Google accepts pi's client for pi-dispatch.** pi says Google approved its Desktop client for pi only and
     that other apps register their own. pi-dispatch runs pi, and a row may name `"client": "pi"`, but whether Google
     treats that as pi, refuses it, or later revokes it is not known; the docs recommend an operator's own client.
@@ -3440,6 +3444,9 @@ adversarial passes did.
     other apps. Not measured: that the plan's token is accepted there, that the fields come as read, that a missing `remainingPercentage` beside a
     reset is nothing left, how fine the number is, and whether each model's part adds up to the whole. Until then the number is shown and acted on by
     nothing (`DES-PLAN-USE-SHOWN`), and another shape shows as not known, a share above 0 and up to 1 too, since nobody could ask whether it is a fraction.
+    **Measured on a live account whose month was used up (2026-12-30, #1778)**: a token of pi's own sign-in is accepted there, and the answer has these three fields and no other: `remainingPercentage` 0, sent and not left out,
+    `resetTime` 1 January 08:00 UTC, and `modelUsages` with one model at 100. pi's question right after was refused with status 429 as the monthly allowance, before any token was counted. Antigravity, signed in for the same
+    test, had 99% of its five hours left, so the month is a limit of its own. **Still not measured**: a month that is partly used, so whether a small share is a fraction, and whether each model's part adds up.
   - **No account subject is kept.** The ID token's `sub` is checked as pi checks it and dropped (since #1756 with a mark of it that only that login's row can compare). So two connections
     signed in to one Google account are two accounts here: each keeps its own quota record and its own allowance, while
     Google counts one. Whether that matters depends on how Google counts the allowance, which only a live account shows.
@@ -3475,8 +3482,10 @@ adversarial passes did.
   It can also start the program once more by itself, with the sign-in or key it was given and without that address or token, and nothing here sees that one at all.
   An answer to this question that leaves that server open to a command, or lets a command start the program with a sign-in, answers half of it.
 - **And the talk it keeps**: a file of the same user, so a command can change what the next run reads. pi's is no different, so this alone is no reason against it, and the same two users would close it.
-- **How full it is** (2026-12-30): signed out and offline, `agy login --status` and `agy usage --json` both end with 1 and open nothing. What `usage --json` answers on a signed-in account is not recorded: Google's page says that a row has a group of models, a limit, what is
-  left and the reset, and names no field. So a page says "not known" (`DES-AGENT-USE-SHOWN`). It closes with one recorded answer, which holds no account.
+- **How full it is** (2026-12-30): signed out and offline, `agy login --status` and `agy usage --json` both end with 1 and open nothing. Signed in on Google AI Ultra, 1.6.6 answers with a group of models, its limits, the share that
+  is left and the reset (`INT-AGENT-USE-KEY`), names no account, and counts 0 turns and 0 tokens for the question. Two questions 23 seconds apart moved nothing but the reset of the limits nobody had used. One short question to a Gemini model (12,378 tokens, nearly all of them the program's own words) took 0.025% of
+  the five hours and 0.006% of the week, set both resets for good, and moved nothing of the group of other makers' models. Five minutes later 1% of the five hours and 0.6% of the week were used,
+  with no other request in this program's own logs on that machine: why is not known, so a reading right after a run can be lower than what Google counts. **Not seen**: a limit that is full, and a plan other than Ultra.
 - **Until it is answered**: no job runs with Antigravity, and no setting changes that. pi's sign-ins are not touched by this: they never reach the job's user as a file
   (`DES-HOST-OWNED-SUBSCRIPTION-AUTH`).
 - **What would close it**: a relay on the machine that holds the sign-in and lends the job none, or the agent and its commands as two users where the commands get no address and no token of it and can't start it with a sign-in, each measured by the trial's own probe with a yes that has a control.
@@ -3696,4 +3705,6 @@ adversarial passes did.
 | 2026-12-26 (#1311, the model relay) | **`OQ-011` AMENDED**: the accepted risk is narrower for a job whose key goes through the relay. No status changes. |
 | 2026-12-29 (#1756, signing in again before it ends) | NEW **`OQ-065`**, what only a live sign-in at Claude and ChatGPT shows. **`OQ-064` AMENDED**, words only: a mark of the account is kept, not its subject. |
 | 2026-12-30 (#1320, try an agent) | **NEW `OQ-066`**, OPEN: whether an agent's sign-in can be kept from what it runs. **`OQ-063` AMENDED**: what a writer of Valkey gets from `agent-try`. |
+| 2026-12-30 (#1778, pi's month on a live account) | **`OQ-064` AMENDED**, still OPEN: the answer of a month that is used up, how Google refuses a call then, and the form of one token are recorded. |
+| 2026-12-30 (#1778, the numbers of Antigravity) | **`OQ-066` AMENDED**, still OPEN for the sign-in: the answer of a signed-in account is recorded. |
 | 2026-12-30 (#1778, how full Antigravity is) | **`OQ-066` AMENDED**, still OPEN: what `agy usage --json` answers on a signed-in account is not recorded, so no number is shown. |
