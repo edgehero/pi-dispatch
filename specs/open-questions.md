@@ -3390,6 +3390,11 @@ adversarial passes did.
     refresh inside the week ever extends it. Connections shows an estimate of seven days from `grantStartedAt`, not
     a date Google reported. Compare that estimate to the first refused renewal on a live account, including one
     renewed shortly before the week ends. No admission or renewal decision uses the estimate.
+    **AMENDED 2026-12-30 (#1756), measured on one live account**: every renewal carried `refresh_token_expires_in`, which counted down to
+    one instant, 75 minutes after the sign-in, and no renewal moved it. The access token's `expires_in` never passed that instant. Six
+    seconds after it a renewal answered HTTP 400 `invalid_grant`, "Token has been expired or revoked.", which is `auth-reauth-required` as
+    built. So the week is a guess, and the named end is kept as `said`. Still not measured: why it was 75 minutes, whether another sign-in
+    gets a week, and whether the answer to a sign-in itself names the end (only renewals were read).
   - **The DPoP nonce exchange.** pi sends no nonce on the first refresh after a sign-in, expects `use_dpop_nonce` with a
     `DPoP-Nonce` header, retries once, and keeps the newest nonce. Not measured: whether Google asks for a nonce at all,
     how long one lives, whether it changes on every answer, and whether a clock skew past Google's 10 seconds is
@@ -3711,3 +3716,4 @@ adversarial passes did.
 | 2026-12-30 (#1778, pi's month on a live account) | **`OQ-064` AMENDED**, still OPEN: the answer of a month that is used up, how Google refuses a call then, and the form of one token are recorded. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`OQ-066` AMENDED**, still OPEN for the sign-in: the answer of a signed-in account is recorded. |
 | 2026-12-30 (#1762, a machine with one line) | **`OQ-063` AMENDED**, still OPEN: a password for each machine narrows who can write, not what a writer can do. |
+| 2026-12-30 (#1756, a live Google sign-in) | **`OQ-064` AMENDED**, still OPEN: a renewal names the end of the sign-in, and one ended after 75 minutes with `invalid_grant`. |

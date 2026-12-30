@@ -17,6 +17,7 @@ import { publishSubscriptionStatus, readSubscriptionStatus } from "../src/subscr
 import { makeCredentialRefresher } from "../src/credential-refresh.mjs";
 import { runAuth } from "../src/auth-cli.mjs";
 import { makeHostLogins, parseLoginRecord } from "../src/host-auth.mjs";
+import { makeSignInWatch } from "../src/sign-in-watch.mjs";
 import { subscriptionAuthView } from "../../admin/src/subscription-auth-view.mjs";
 
 const instant = 1_800_000_000_000;
@@ -328,4 +329,35 @@ test("the default Google adapter reads pi's pinned source through the host's fil
 	const adapters = { "google-ai-ultra": withRead((path, ...rest) => (pinned(path) ? "altered" : fs.readFileSync(path, ...rest))) };
 	const service = createAuthService({ policy, host: "host-a", store: createAuthStore({ dir: join(tempDir("dispatch-google-"), "private") }), adapters });
 	assert.deepEqual([(await service.status())[0].state, (await service.status())[0].compatibility], ["adapter-unavailable", "unpinned"]);
+});
+
+test("the end that Google names at a renewal is the end, not a week (#1756, OQ-064)", async () => {
+	// As a live account answered on 2026-12-30: the access and the sign-in end together, and both count down to one moment.
+	const ends = (left) => ({ call }) => Response.json({ access_token: `ya29.access-from-refresh-${call}-0123456789`, expires_in: Math.min(left, 3599), refresh_token_expires_in: left, token_type: "Bearer" }, { headers: { "DPoP-Nonce": "nonce-from-google-1" } });
+	const w = world({ answers: [undefined, ends(75 * 60 - 3600), ends(75 * 60 - 3660)] });
+	await w.service.login("ultra", { interaction: interaction(w.stub) });
+	const end = async () => (await w.service.status())[0].loginEnds;
+	assert.deepEqual(await end(), { basis: "expected", from: instant + WEEK, to: instant + WEEK }, "nothing was named at the sign-in");
+	for (const minutes of [60, 61]) {
+		w.at(instant + minutes * MIN);
+		await w.service.prepareSnapshot("google-ai-ultra", { login: "ultra", leaseMs: 1_000 });
+		assert.deepEqual(await end(), { basis: "said", from: instant + 75 * MIN, to: instant + 75 * MIN, short: true }, `renewed after ${minutes} minutes`);
+	}
+	const text = JSON.stringify(await w.service.status());
+	assertNoSecret(text, secretsOf(w.storeDir), "the status");
+});
+
+test("a Google login no job uses learns its end once, and one of 75 minutes is told of when it ended, not when it was made (#1756)", async () => {
+	const end = instant + 75 * MIN, left = (at) => ({ call }) => Response.json({ access_token: `ya29.access-from-refresh-${call}-0123456789`, expires_in: Math.floor((end - at) / 1000), refresh_token_expires_in: Math.floor((end - at) / 1000), token_type: "Bearer" }, { headers: { "DPoP-Nonce": "nonce-from-google-1" } });
+	const over = () => Response.json({ error: "invalid_grant", error_description: "Token has been expired or revoked." }, { status: 400, headers: { "DPoP-Nonce": "nonce-from-google-1" } });
+	const w = world({ answers: [undefined, left(instant + 61 * MIN), over] }), told = [], logged = [];
+	await w.service.login("ultra", { interaction: interaction(w.stub) });
+	let at = instant;
+	const watch = makeSignInWatch({ auth: w.service, tell: (cue) => told.push([cue.cue, (at - instant) / MIN]), now: () => at, log: (event) => logged.push([event, (at - instant) / MIN]) });
+	for (let minute = 0; minute <= 200; minute += 1) { at = instant + minute * MIN; w.at(at); await watch.look(); }
+	const [row] = await w.service.status();
+	assert.equal(row.state, "reauth-required");
+	assert.ok(logged.every(([event]) => event.startsWith("sign_in_renew")), JSON.stringify(logged));
+	assert.deepEqual(told.map(([cue]) => cue), ["ended"], JSON.stringify({ told, logged }));
+	assert.ok(told[0][1] <= 121, `told ${told[0][1]} minutes after the sign-in`);
 });

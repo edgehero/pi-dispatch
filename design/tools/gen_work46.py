@@ -25,7 +25,7 @@ def sign_page():
                  ends_row("ChatGPT", "everything on ChatGPT", 30, 0, "<b>Renews itself</b><small>mini1 does it</small>", "ok", btn("Sign in again", "ghost", "plug")) + "</ul>" +
                  '<p class="sia-k"><i></i>Anthropic can end it 3 days sooner</p>', id_="p-wsia-when", sub="the next 30 days, the first to end on top")
     before = wcard("Before it ends", lines_act([(sm("clock"), "Claude, own ends between Thu and Sun<small>docs and Nightly tests use it. Sign in now, and nothing waits.</small>", btn("Sign in now", "", "plug"))]) +
-                   note("On Home, System and Models, from 3 days before. For Google from 1 day before, since its week is short."), id_="p-wsia-before")
+                   note("On Home, System and Models, from 3 days before. For Google from 1 day before, since it lasts a week at most."), id_="p-wsia-before")
     msg = wcard("The message on your phone", phm([("Claude, own: sign in before Thursday", "2 automations use it.", "Mon 09:00"), ("Google: sign in before Monday", "2 pools use it.", "Sun 09:00"), ("Claude, work is signed out", "3 tasks wait for it.", "15:31")]) +
                 note("One message for each end, in the morning. It opens the steps below. The last one comes at once."), id_="p-wsia-msg")
     steps = wcard("Sign in now opens this", '<p class="pg-say">Claude, own goes on working while you do this</p>' + in_steps("mini2", "claude.ai", "If it is the same account, the new sign-in takes the place of the old one") +

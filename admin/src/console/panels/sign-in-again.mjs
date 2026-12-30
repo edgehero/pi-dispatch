@@ -4,7 +4,7 @@
  * the provider gives and asks into the steps, so a login's box is on this page alone.
  */
 import { SIGN_IN_LASTS } from "@edgehero/pi-dispatch/sign-in-ends";
-import { byEnd, endsShort, signInStands, signInText } from "../../sign-in-view.mjs";
+import { byEnd, endedText, endsShort, signInStands, signInText } from "../../sign-in-view.mjs";
 import { hrefOf } from "../addresses.mjs";
 import { html } from "../html.mjs";
 import * as ui from "../kit.mjs";
@@ -49,6 +49,7 @@ function dayOf(m, login, at, now) {
   if (at.kind === "out") return { big: "Signed out", small: at.since === null ? null : html`since ${clockHtml(at.since, now)}` };
   if (at.kind === "unknown") return { big: "Not known", small: "when it ends" };
   if (at.kind === "renews") return { big: "Renews itself", small: m.agent || login.host === null ? "its machine does it" : `${login.host} does it` };
+  if (at.kind === "over" && at.named) return { big: "Ended", small: endedText(at, now) };
   if (at.kind === "over") return { big: `Expected ${dayText(at.to, now)}`, small: "it still works" };
   const [big, small] = endsShort(at, now);
   return { big, small: login.ends.basis === "expected" ? `${small}, expected` : small };
@@ -81,7 +82,7 @@ export function signInBefore(view) {
   // What nobody read is never well: a login whose machine is away, or a status that came in part.
   const short = m.partial || m.logins.some((login) => signInStands(login, now) === null);
   const none = !short ? "No sign-in needs you now" : m.logins.every((login) => signInStands(login, now) === null) ? "Whether a sign-in needs you is not known" : "No sign-in that could be read needs you now";
-  const rule = `Home, System and Models say it from ${SIGN_IN_LASTS.anthropic.warn} days before, and for Google from ${SIGN_IN_LASTS["google-ai-ultra"].warn} day before, since its week is short.`;
+  const rule = `Home, System and Models say it from ${SIGN_IN_LASTS.anthropic.warn} days before, and for Google from ${SIGN_IN_LASTS["google-ai-ultra"].warn} day before, since it lasts a week at most.`;
   return wfCard({ title: "Before it ends", body: html`${lines.length === 0 ? html`<p class="pg-say">${none}</p>` : ui.lineList(lines.slice(0, SIGN_INS_MAX).map((it) => (more > 0 && !it.waits ? { ...it, small: null } : it)), { say: true })}${more > 0 ? note(`${plural(more, "more login")}, in the list above${m.agent ? "" : ", with what uses each"}.`) : null}${lines.length > 0 && short ? note("Not every login could be read, so one may be missing.") : null}${note(rule)}` });
 }
 

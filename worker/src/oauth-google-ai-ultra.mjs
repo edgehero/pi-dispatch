@@ -186,8 +186,8 @@ export function googleTokenFetch({ fetch = globalThis.fetch, facts = null } = {}
 		if (facts !== null && response.status === 200) {
 			let body = null;
 			try { body = JSON.parse(text); } catch { /* pi says what is wrong with it */ }
-			// An ID token comes with a sign-in, not with a renewal.
-			if (typeof body?.id_token === "string") facts.note(body.access_token, { accountId: subjectOf(body.id_token) });
+			// A live renewal (2026-12-30, OQ-064) said how long the sign-in itself still lasts, and that was not a week.
+			facts.note(body?.access_token, { endsIn: body?.refresh_token_expires_in, accountId: typeof body?.id_token === "string" ? subjectOf(body.id_token) : undefined });
 		}
 		return new Response([204, 205, 304].includes(response.status) ? null : text, { status: response.status, headers: response.headers });
 	};
@@ -334,7 +334,7 @@ const REFRESH_MS = 15_000;
  * The adapter `auth-connections.mjs` drives: `validate()`, `issuedFor({ connection, credential })`,
  * `login({ interaction, signal, connection })` and `refresh({ credential, connection, signal })`. No `usage` (Google
  * publishes none for the plan) and no `revoke` (a DPoP-bound grant's revocation is not in pi's pinned code; a sign-out
- * clears this host's store, and the grant ends at Google within its 7 days). `client`, when given, signs every connection in with that client (a test's); otherwise each
+ * clears this host's store, and the grant ends at Google when its days are over). `client`, when given, signs every connection in with that client (a test's); otherwise each
  * connection's policy `client` decides. `validationError` maps a local read failure of the pinned source to a closed
  * code (community-auth-adapters.mjs passes its own).
  */

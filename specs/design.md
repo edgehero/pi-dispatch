@@ -26118,6 +26118,12 @@ read the row as invalid).
     person at a browser, and a cancel left the login signed out. Two people cannot swap at once, since the swap reads the row again under the lock.
   - **pi's sign-in code keeps the tokens of an answer and drops the rest**, so the transport under it notes what stands beside them (`sign-in-facts.mjs`), in
     memory, by the token, taken once. An answer without it, or of another shape, never fails a sign-in: the day is then the expected one.
+    AMENDED 2026-12-30: Google's `refresh_token_expires_in` is noted too, at every answer. It was dropped, and the page named a day a week on for a sign-in that ended after 75 minutes.
+  - **A sign-in can be shorter than its own warning (2026-12-30).** Google's is warned of a day before, so one of 75 minutes asked for a new sign-in a minute after it
+    was made, and the message of its end was used up by that. Its end carries `short`, up to half a day beyond the warning, so that one of a day is not now this and now that: no warning, and the message and Needs a look come when it has ended. The machine asks the
+    provider in the minute after an end that was named, not at the next hour. A named end less than a day off is said as a time. A Google login whose end nobody named yet is renewed
+    once, when its access token is over (`asks`), else an idle one says a week for a week. Google does not replace the refresh token at a renewal, so a lost answer loses no sign-in (a process that
+    ends in the middle of one still leaves it in doubt, as at any renewal); Claude's can, so it is not asked. A passed end that was named is said as ended; an expected one stays "still works", since its day was a guess.
   - **A mark in place of an account's id.** A subject is personal data that no step needs. The mark is over the row's own random id, so two stores, or a copy
     of one, cannot be compared, and `same-as` stays what it was.
   - **What was done last stands.** The swap refuses a login that was signed out since the browser opened, and compares ChatGPT's subject with the row as it is now: two first sign-ins
@@ -26293,12 +26299,13 @@ read the row as invalid).
     It uses the sign-in's `LOGIN_NOTICES` text and link, not strings from a host. No inferred date from the hourly
     token or last refresh: each moves during the same week. No local expiry gate either: the seven days have not
     been measured (`OQ-064`). A past estimate prompts a person without turning an estimate into a provider refusal:
-    its value is marked for attention, and the card's state stays Connected.
+    its value is marked for attention, and the card's state stays Connected. AMENDED 2026-12-30: Google names the end at a renewal, and that
+    end is shown in place of the estimate ("Signing in again before it ends"). It still refuses nothing by itself.
     **Code evidence**: `worker/src/auth-connections.mjs`, `worker/src/auth-store.mjs`, `admin/src/subscription-auth-view.mjs`,
     `admin/src/console/panels/subscription-auth.mjs`, `worker/test/google-ai-ultra-connection.test.mjs`,
     `admin/test/console-subscription-auth.test.mjs`.
-  - **The weekly sign-in, and renewal.** Google is expected to end the grant 7 days after the sign-in, and a person signs in again.
-    A renewal runs only when a job's lease needs a fresh token (`prepareSnapshot`), so between jobs the access token
+  - **The weekly sign-in, and renewal.** Google is expected to end the grant within 7 days of the sign-in (one ended after 75 minutes, 2026-12-30), and a person signs in again.
+    A renewal runs when a job's lease needs a fresh token (`prepareSnapshot`), and by the hourly look where it asks for the end (`renewIdle`), so between jobs the access token
     reads expired an hour after its last renewal, as expected, the connection stays signed in, and the console says the
     token lives an hour and the host renews it when a job needs it (`expiredWords`), not that the host must refresh it. When a renewal runs it maps pi's outcomes to closed codes: pi's "sign in again"
     (`invalid_grant`, `unauthorized_client`, a stored key it cannot read) is `auth-reauth-required` and clears the grant;
@@ -30545,6 +30552,7 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `DES-AGENT-USE-SHOWN`**: the worker runs the program a person named, asks for the sign-in first, takes no number from an answer nobody saw, and calls silence about credits not known. |
 | 2026-12-30 (#1778, the numbers of Antigravity) | **`DES-AGENT-USE-SHOWN` AMENDED**: the shape that was seen is read, a limit without its share is not known, and an unused one has no reset. |
 | 2026-12-30 (#1742, #1771, #1772, #1773, #1786, five faults of the console's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**. A banner's text keeps 340 px, or what a phone has beside the tile, and buttons that do not fit beside it stand under it, on every page: `.banner` wraps where it had three columns, whose last took the width its buttons asked for. "Two checks hold the look": the width check fails a banner higher than 300 px above a phone's width, and runs three named pages at the width where each was wrong (`EXTRA_WIDTHS`). Secrets leads who may change nothing to a value and never to its form. An automation's Keys counts a key file once, and its raise and what it waits for are said as not shown to an agent. `secretBundlesView` gives an automation that starts on an event `maybe`, the bundles of the projects with a repository on its forge, and What jobs hold names them. **Code evidence**: design/system/components/bundle.css; .github/scripts/console-width-check.mjs -> bannerProblems, EXTRA_WIDTHS; admin/src/console/panels/secrets.mjs -> envChange; admin/src/console/panels/automation-edit-calm.mjs -> getsLines, askLines, whenLines; admin/src/read-model.mjs -> secretBundlesView; admin/src/console/held-by-jobs.mjs -> jobsHold, jobsHoldShort. |
+| 2026-12-30 (#1756, a live Google sign-in) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**, "Signing in again before it ends": the end that Google names at a renewal is kept, in place of a week from the sign-in, and one shorter than its warning is told of when it has ended. |
 | 2026-12-30 (#1792, a task's story begins with the people) | **`DES-OPERATOR-CONSOLE` AMENDED**, "The visual system": the comments are read on the look that is made anyway and one sentence of each is kept, with what was rejected. |
 | 2026-12-30 (#1778, only this login) | **NEW `DES-LOGIN-LIMITS`**: one function, that it narrows the list of next logins and is no list of its own, and why `true` needs the login beside it. UNCHANGED, checked: `DES-WORK-LOGINS`, whose rules of a next login all stand. |
 | 2026-12-30 (#1778, the login with the most room) | **`DES-LOGIN-LIMITS` AMENDED**: room is an order of the list of next logins, all or none of the readings, the hours of a pause window, and why a login was taken is kept where it was. |

@@ -16204,7 +16204,8 @@ instead of drifting.
   through Google's loopback or a pasted final address, with Google's notice before the link; a person signs in again
   weekly, when Google ends the grant. **AMENDED 2026-12-19 (#1397)**: Connections shows the client choice, including
   pi's approval caveat for its client, acceptance of the terms, Google's notice and link, and the expected weekly end
-  (sign-in plus seven days), separately from access expiry. Missing observations stay unknown. The estimate alone
+  (sign-in plus seven days), separately from access expiry. AMENDED 2026-12-30 (#1756): where Google named the end at a sign-in or a
+  renewal, that day is shown, and the page says that Google named it. Missing observations stay unknown. The estimate alone
   never changes credential health or admission (`OQ-064`). The owner host renews the access token when a job needs it, so between jobs it
   reads expired an hour after its last renewal and the connection stays signed in. The refresh token, the DPoP key and
   the client secret stay on the owner host. AMENDED 2026-12-10 (#1397, the job path): a job or a resident on one of the
@@ -16486,7 +16487,8 @@ says so in its own words.
 - **Until when, and signing in again (2026-12-29, #1756).** Each login says until when it is signed in, from the machine that keeps it, in one of five
   forms: until a day, before a day (soon), it renews itself, signed out since, not known. A day its provider named is said as that, one worked out from the
   day of the sign-in is called expected, and none is made up. A person is warned from 3 days before the first day a Claude login can end and from 1 day before for
-  Google: in Needs a look on Home and System, on Subscriptions and Models, and by one message for each end, the first morning. One that is out stands
+  Google: in Needs a look on Home and System, on Subscriptions and Models, and by one message for each end, the first morning. AMENDED 2026-12-30: one that was within that warning when it was made, or half a day later, is not warned of, and stands there, with the
+  message, from when it ended; a named end less than a day off is said as a time. One that is out stands
   there also while no job waits; it is in Needs you once one does. A machine renews a ChatGPT login that no job renewed for a week.
   **The sign-in in use stays until the new one works**: running jobs go on, new ones start, and a cancel, a wrong code, a time that ran out or a restart changes
   nothing. Where the provider says whose account it is, another one is refused, and is offered as a login of its own; where a person
@@ -18972,3 +18974,4 @@ plans because text from outside asks it to. Tests: `admin/test/console-goal.test
 | 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`REQ-PLAN-CREDIT` AMENDED**, NEW bullets "One order of what pays" and "For every automation from the start": the credit goes before a next login and paid extra usage goes last, also in a pool, a list and a role, a run that began on the plan waits for it, a new credit is for every automation, `run.planCredit: false` turns it off, and two reasons are new. **`REQ-WORK-LOGINS` AMENDED**: each login's credit before the plan of the next. **`REQ-OPERATOR-CONSOLE-ACTIONS` AMENDED**: `plan-credit-use` writes `false` and takes the field away. **`REQ-LOGIN-WAIT-IS-SAID` AMENDED**: the panel of a waiting task names a limit of some models, and has the button that helps with the credit. |
 | 2026-12-30 (#1792, a task's whole story, and a goal's request) | **NEW `REQ-TASK-STORY`**: who opened a task and who replied, each with a first sentence, and what picked it up. **`REQ-GOALS` AMENDED**: a goal's first request is answered on the goal's own page. |
 | 2026-12-30 (#1792, the pages that had no card of their own) | **`REQ-OPERATOR-CONSOLE-SCREENS` AMENDED**, a dated bullet: Starters and one starter, Backup, Integrations, Notifications, Always on and a new always-on automation, Answer rules, and a project's Runs and Timeline lead with one answer and keep every other part behind a line. **`REQ-PARKED-ANSWERER` AMENDED**: a change that only lets a rule do less is taken at its press, with its Undo. **`REQ-BACKUP-RESTORE`** and **`REQ-RESIDENT-SERVICES`** UNCHANGED, checked: what a backup, a restore, a pause and a resume do, and who may ask for one. |
+| 2026-12-30 (#1756, a live Google sign-in) | **`REQ-SUBSCRIPTION-AUTHENTICATION` AMENDED**: the page shows the end that Google named, and the week only where it named none. |
