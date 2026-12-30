@@ -22,6 +22,7 @@ import { PROJECT_SECTIONS, hrefOf } from "../addresses.mjs";
 import { html, linesOf } from "../html.mjs";
 import * as ui from "../kit.mjs";
 import { foldHtml } from "../needs-you.mjs";
+import { RULE_MAX } from "../project-keep.mjs";
 import { canAct, changesOffered, clockHtml, moneyHtml, plural, runLink, triggerNameAt, usdText } from "./common.mjs";
 import { field } from "./config-ui.mjs";
 import { NETWORK_WORDS, networkHref } from "./network-parts.mjs";
@@ -34,6 +35,10 @@ import { KIND_WORDS } from "./week.mjs";
 export const PROJECT_SECTION_WORDS = Object.freeze({
   kept: "What pi does not ask again",
   keptAgain: "Let pi ask again",
+  ruleBack: "Take it back",
+  ruleChange: "Change it",
+  ruleWords: "What pi has to do every time",
+  ruleSee: "See what changes",
   keptNone: "Nothing yet. Answer a question on its task and tick the box for the whole project, and the answer stands here.",
   keptDoes: "Later runs and reviews of every task here work by them. pi can't ask one again, unless it says what changed since.",
   keptViewer: "Its runs and reviews work by them. An operator reads what was asked and answered.",
@@ -122,7 +127,15 @@ export function projectAnswers(v) {
   if (got.unread) return frame(note(W.keptUnread));
   if (got.count === 0) return frame(note(W.keptNone));
   if (!Array.isArray(got.answers)) return frame(note(W.keptViewer), plural(got.count, "answer"));
+  // Issue #1745: a rule a person wrote beside a no to a To do. pi was asked nothing here, so its words are the whole of it.
+  const ruleRow = (e) => ({
+    mark: ui.icon("shield", { size: "sm" }), href: e.item === undefined ? null : hrefOf("task", { item: e.item }), title: e.question,
+    small: html`${e.answer === e.question ? null : html`<b>${linesOf(e.answer.slice(e.answer.indexOf("\n") + 1))}</b><br>`}A rule for every run, written ${clockHtml(e.at, v.now)}${e.item === undefined ? null : ` on ${shortRef(e.item)}`}`,
+    act: canAct(v) ? ui.actForm({ action: "settled-project-drop", hidden: [["project", p.id], ["id", e.id]], label: W.ruleBack }) : null,
+    below: canAct(v) ? foldHtml(W.ruleChange, html`<form class="act" data-action="settled-rule-change" autocomplete="off"><input type="hidden" name="project" value="${p.id}"><input type="hidden" name="id" value="${e.id}">${ui.field({ label: W.ruleWords, id: `wpsc-${e.id}`, control: ui.textarea({ id: `wpsc-${e.id}`, name: "rule", rows: 3, maxlength: RULE_MAX, value: e.answer }) })}<div class="tk__acts"><button class="btn btn--sm" type="submit">${W.ruleSee}</button></div></form>`) : null,
+  });
   const row = (e) => {
+    if (e.source === "rule") return ruleRow(e);
     const line = e.answer.replace(/\s+/g, " ").trim(), long = line.length > ANSWER_LINE;
     return {
       mark: ui.icon("done", { size: "sm" }), href: e.item === undefined ? null : hrefOf("task", { item: e.item }), title: e.question,

@@ -61,7 +61,7 @@ export const TAKEN_TODO = Object.freeze({ state: "claimed", answer: { decisionId
 /** One with nothing but its words, and one for one named person, which its day makes High. */
 export const BARE = todoRecord({ id: "34".repeat(32), repo: "acme/web", target: { type: "issue", number: 534 }, flow: "fix", askedRunId: "gh-2d7f", askedAt: ago(18 * MIN), openedAt: ago(18 * MIN), runs: ["gh-2d7f"], text: "The card the checkout tests pay with has expired. Can someone put a new one in the test shop?", todo: undefined });
 export const FOR_SAM = todoRecord({ id: "68".repeat(32), repo: "acme/billing", target: { type: "issue", number: 268 }, flow: "fix", askedRunId: "gh-8b20", askedAt: ago(45 * MIN), openedAt: ago(45 * MIN), runs: ["gh-8b20"], text: "The new bank wants its form signed before it opens the test account. Can sam sign it?", todo: { neededBy: { date: "2026-10-09", why: "the bank closes the request after that" }, for: "sam" } });
-export const TODO_TITLES = Object.freeze({ ...TITLES, [DOCS93]: "Find out why the UPS beeps", [gh("web", 534)]: "Pay with the test card again", [gh("billing", 268)]: "Test payouts to the new bank", [gh("docs", 88)]: "Move the changelog", [gh("web", 552)]: "Test the live shop every night" });
+export const TODO_TITLES = Object.freeze({ ...TITLES, [DOCS93]: "Find out why the UPS beeps", [gh("web", 534)]: "Pay with the test card again", [gh("billing", 268)]: "Test payouts to the new bank", [gh("docs", 88)]: "Move the changelog", [gh("web", 552)]: "Test the live shop every night", [gh("web", 556)]: "Show when a parcel arrives" });
 /**
  * Issue #1743, the WorkTodo card: a To do whose steps hold the thing itself, one of each kind, with a value that stands in the commands
  * after it. And one of an earlier release, whose steps name a file and the issue, with a command that held a key.
@@ -90,6 +90,15 @@ export const OLDER_STEPS = Object.freeze([
 ]);
 const ASKED = Object.freeze({ id: "5e".repeat(8), provider: "anthropic", model: "claude-sonnet-5-5", capMicros: 200_000, host: "mini1" });
 const stepsAsked = (draft) => ({ request: null, beside: { stepsDrafts: { terms: () => ({ capMicros: 200_000 }), latest: async () => ({ draft: draft === null ? null : { ...ASKED, ...draft } }) } } });
+/**
+ * Issue #1745, the WorkTodoCalm card: a To do whose way out was a site that was closed to its runs. The worker counted that, and pi said what it tried.
+ */
+export const CARRIER = (over = {}, todo = {}) => todoRecord({
+  version: 7, repo: "acme/web", target: { type: "issue", number: 556 }, flow: "fix", askedRunId: "gh-4c19", askedAt: ago(22 * MIN), openedAt: ago(22 * MIN), runs: ["gh-4c19"], mode: "fresh",
+  text: "Customers want to see on which day a parcel arrives. Parcels does not say on which days it delivers in 14 countries. Can you ask them?",
+  todo: { steps: [SHOP_STEPS[5]], tried: [{ did: "It searched the web", ended: "The newest list it found is from 2024" }], effects: { done: "pi writes the days in the table and opens a pull request" }, ...todo },
+  closedSites: [{ host: "parcels.example", count: 4, runs: 2, at: ago(62 * MIN), reason: "unlisted", from: { kind: "file", path: "docs/shipping.md", line: 12 } }], ...over,
+});
 const EACH = SHOP_STEPS.map((_, i) => ({ step: i + 1, at: ago((9 - i) * MIN), by: "ops" }));
 
 const LONG = "W".repeat(140);
@@ -101,6 +110,8 @@ const IN_LINE = Object.freeze({ answering: ANSWER_JOB, answeringBy: "ops" });
 const IN_LINE_ROW = Object.freeze([waitRow({ jobId: ANSWER_JOB, item: DOCS93, project: "docs", state: "waiting", bucket: "slot", queuedAt: ago(MIN) })]);
 export const REPORT_PLAN = Object.freeze({ ...PLAN, what: "question", target: "acme/docs#93", questionId: TODO_ID, generation: 1, said: { decision: null, label: "Done", words: null }, todo: true, report: { outcome: "done", reference: "BX-2207", date: "2026-10-08", note: "21 minutes on the test.\nThe old ones went to the shop." } });
 const REPORTED = Object.freeze({ row: IN_LINE, waiting: IN_LINE_ROW, over: { answerBackCheck: async () => ({ plan: REPORT_PLAN, auditSeq: 45 }) } });
+/** Issue #1745: the same of an answer that opened a site in place of the work. */
+const WAY_PLAN = Object.freeze({ ...REPORT_PLAN, target: "acme/web#556", said: { decision: null, label: "Look it up itself", outcome: "lookup", words: "Look at page 2." }, report: { outcome: "lookup", hosts: ["parcels.example"], note: "Look at page 2." } });
 const records = (record) => ({ [gh(record.repo.split("/")[1], record.target.number)]: recordOf(gh(record.repo.split("/")[1], record.target.number), record.repo.split("/")[1], { runs: [run(record.askedRunId, { flow: record.flow, settledMicros: 60_000, endedAt: record.askedAt })], spentMicros: 60_000, since: record.askedAt - 5 * MIN }) });
 const FACTS = { [TODO_ID]: { flow: "answer", host: "mini1" } };
 /** One To do's own page; `opts` are `drawTask`'s. */
@@ -141,6 +152,14 @@ export const TODO_ACTS_DRAW = Object.freeze({
   "task-todo-order.operator": () => drawTodo(todoRecord(), { query: "do=ordered" }),
   "task-todo-done.operator": () => drawTodo(todoRecord({ ticks: TICKED }), { query: "do=done" }),
   "task-todo-cannot.operator": () => drawTodo(todoRecord(), { query: "do=cannot" }),
+  // Issue #1745: the site that was closed to it as the first answer, the ways on under I don't agree, and one from a stranger that leads nowhere.
+  "task-todo-site.operator": () => drawTodo(CARRIER(), { request: null }),
+  "task-todo-site.viewer": () => drawTodo(CARRIER(), { request: null, role: "viewer" }),
+  "task-todo-no.operator": () => drawTodo(CARRIER(), { request: null, query: "do=no" }),
+  "task-todo-sent.operator": () => drawTodo(CARRIER(), { ...REPORTED, request: null, over: { answerBackCheck: async () => ({ plan: WAY_PLAN, auditSeq: 46 }), siteOpenedOn: () => ({ level: "project", project: "web", list: "allow", names: "parcels.example" }) } }),
+  "task-todo-stranger.operator": () => drawTodo(CARRIER({ closedSites: [{ host: "evil.example", count: 2, runs: 1, at: ago(62 * MIN), reason: "unlisted", from: { kind: "issue", by: "somebody", writes: false } }, { host: "blocked.example", count: 1, runs: 1, at: ago(70 * MIN), reason: "blocked-everyone", from: null }] }), { request: null }),
+  "task-todo-open-again.operator": () => drawTodo(CARRIER({ closedSites: [{ host: "parcels.example", count: 4, runs: 2, at: ago(62 * MIN), reason: "unlisted", from: { kind: "file", path: "docs/shipping.md", line: 12 }, open: { level: "automation", index: 1, pageDigest: "d".repeat(64), names: "parcels.example" } }] }), { request: null }),
+  "task-todo-stranger-no.operator": () => drawTodo(CARRIER({ closedSites: [{ host: "evil.example", count: 2, runs: 1, at: ago(62 * MIN), reason: "unlisted", from: { kind: "issue", by: "somebody", writes: false } }] }), { request: null, query: "do=no" }),
   "task-todo-remind.operator": () => drawTodo(todoRecord(), { query: "do=remind" }),
   "task-todo-held.operator": () => drawTodo(todoRecord({ ticks: TICKED, ...held(ORDERED) })),
   "task-todo-held.viewer": () => drawTodo(todoRecord({ ticks: TICKED, ...held(ORDERED) }), { role: "viewer" }),

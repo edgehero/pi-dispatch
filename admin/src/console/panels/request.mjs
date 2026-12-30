@@ -23,13 +23,14 @@ import { parkedVerdictOf } from "@edgehero/pi-dispatch/chat-mode";
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { QUESTION_TODO_CUE } from "@edgehero/pi-dispatch/question-contract";
 import { questionSetOf } from "@edgehero/pi-dispatch/question-set";
-import { isTodo } from "@edgehero/pi-dispatch/question-todo";
+import { isTodo, todoWay } from "@edgehero/pi-dispatch/question-todo";
 import { onClock } from "../when.mjs";
 import { questionSetForm } from "../question-set-part.mjs";
 import { CHANGE_WORDS, changeWays } from "../protected-change-part.mjs";
 import { isProtectedChange } from "../../protected-change-view.mjs";
 import { keepBox } from "../project-keep.mjs";
 import { TODO_WORDS, returnedHtml, todoReportFacts, todoClock, todoReportedText, todoUntilText, todoWays, todoWordsOf } from "../todo-part.mjs";
+import { TODO_WAY_WORDS, todoReportDone } from "../todo-ways.mjs";
 import { forgeLinkOf, questionOpenSince } from "../../read-model.mjs";
 import { askedAgainAt, waitingSinceOf } from "../../work-view.mjs";
 import { comesFirst, runPauseOf, waitsPaused } from "../pause-part.mjs";
@@ -414,7 +415,11 @@ export function answeredHtml(p, view) {
     // What was sent, an operator's: each part under the name pi asked for it by.
     const sentParts = todo ? todoReportFacts(answer?.report ?? null, todoWordsOf(view, p.question.id)?.report ?? p.question.todoWords?.report, p.question) : [];
     const report = sentParts.length === 0 ? null : html`<dl class="wf-props">${sentParts.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
-    const title = todo && answer !== null ? `Reported ${item} as ${answer.said?.label === "Done" ? "done" : "something that cannot be done"}` : answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
+    const title = todo && answer !== null ? todoReportDone(answer.said?.outcome ?? "done", `the To do on ${item}`) : answeredWords({ item: p.target, said: answer?.said ?? null, amount: Number.isSafeInteger(got?.raiseMicros) ? `$${formatMicros(got.raiseMicros)}` : null });
+    // Issue #1745: a site that was let in stays open for the next job too, so its way back stands here, beside the answer's own.
+    const opened = got?.opened ?? null;
+    const shut = opened === null || !canAct(view) ? null : html`<div>${ui.actForm({ action: "egress-remove", hidden: Object.entries(opened).map(([k, v]) => (k === "index" ? [k, v, "int"] : [k, v])), label: TODO_WAY_WORDS.shut, kind: ["sm", "ghost"], icon: "cancel" })}</div>`;
+    const goes = !todoWay(answer?.report?.outcome) ? null : html`<div class="td-on"><p>${answer.report.hosts ? TODO_WAY_WORDS.looks : TODO_WAY_WORDS.goes}</p>${shut}</div>`;
     const by = chat ? html`${given.by} confirmed it on the Assistant's card, ${exactTimeHtml(given.at)}: the Assistant drafted it. Only operators read this. ` : answer === null ? null : html`Sent by ${answer.by}. `;
     const row = answer === null ? null : html` ${auditRowHtml(got.auditSeq, view)}`;
     const run = runLinkOf(view, id);
@@ -422,13 +427,13 @@ export function answeredHtml(p, view) {
       const { plan } = got;
       const act = canAct(view) ? ui.actForm({ action: "answer-withdraw", hidden: [["jobId", id], ["queue", plan.queue]], label: REQUEST_WORDS.withdraw, kind: ["sm", "ghost"] }) : null;
       const back = todo ? `takes the report back, and the To do ${Number.isSafeInteger(plan.heldUntil) ? `goes on waiting for ${todoUntilText(plan.heldUntil)}` : "asks again"}` : plan.waits === false ? "takes the answer back; no open question of it is on record, so it may not ask again" : "takes the answer back and the request waits again";
-      return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${onClock(back, todo ? todoClock(plan.heldUntil) : null)}.`, actions: act })}</div>${report}`;
+      return html`<div data-slot-here>${ui.banner({ status: "ok", sm: true, title, body: html`${by}${run} is in line.${row} Until it starts, Withdraw ${onClock(back, todo ? todoClock(plan.heldUntil) : null)}.`, actions: act })}</div>${goes}${report}`;
     }
     if (Object.hasOwn(DECIDES_NOTHING, got?.why ?? "")) return ui.banner({ status: "attention", sm: true, title: `${answer.by}'s ${todo ? "report" : "answer"} decides nothing`, body: html`It said: ${title}. ${DECIDES_NOTHING[got.why]}${row}` });
     if (got?.why === "unread") return ui.banner({ status: "attention", sm: true, title, body: html`${by}Whether a worker has taken it could not be read. The next refresh tries again.${row}` });
     const wait = active === null ? heldLine(id, view) : null;
     const where = active !== null && Number.isFinite(active.startedAt) ? html`${run} started at ${exactTimeHtml(active.startedAt)}.` : active !== null ? html`${run} is running.` : wait !== null ? html`A worker took it, and ${run} waits again: ${wait}.` : html`${run} took it.`;
-    return html`${ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${todo ? REQUEST_WORDS.noUndoReport : REQUEST_WORDS.noUndo}` })}${report}`;
+    return html`${ui.banner({ status: "ok", sm: true, title, body: html`${by}${where}${row} ${todo ? REQUEST_WORDS.noUndoReport : REQUEST_WORDS.noUndo}` })}${goes}${report}`;
   }
   if (todo) return html`<article class="stt">${ui.mark()}<div><b>${todoReportedText(operator ? p.answeringBy ?? null : null)}</b><p>${runLinkOf(view, id)} takes the report on ${item}${operator ? ". What was sent could not be read just now" : ""}.</p></div></article>`;
   const sent = sentDraftOf(p.jobId, view);
@@ -451,7 +456,7 @@ export function answersOf(requests, record, view) {
   for (const p of requests) {
     const got = operatorOf(view) ? own(view.data?.requestAnswers, p.jobId) : null;
     const answer = got?.plan ?? got?.answer ?? null;
-    if (answer !== null && !Object.hasOwn(DECIDES_NOTHING, got.why ?? "")) out.push({ jobId: answeringJobOf(p, view), run: p.jobId, by: answer.by, at: Number.isSafeInteger(answer.at) ? answer.at : null, draft: answer.drafted !== null && answer.drafted !== undefined, ...(answer.todo === true ? { todo: true } : {}) });
+    if (answer !== null && !Object.hasOwn(DECIDES_NOTHING, got.why ?? "")) out.push({ jobId: answeringJobOf(p, view), run: p.jobId, by: answer.by, at: Number.isSafeInteger(answer.at) ? answer.at : null, draft: answer.drafted !== null && answer.drafted !== undefined, ...(answer.todo === true ? { todo: true, outcome: answer.report?.outcome ?? answer.said?.outcome ?? "done" } : {}) });
   }
   const runs = new Set([...requests.map((p) => p.jobId), ...(Array.isArray(record?.runs) ? record.runs : []).map((run) => run.runId)]);
   for (const run of runs) {

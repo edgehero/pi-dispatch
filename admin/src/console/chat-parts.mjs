@@ -147,7 +147,7 @@ function askRolesOf(out) {
 export const CHAT_ANSWER_KINDS = Object.freeze(["approval", "question", "resident", "todo"]);
 export const CHAT_ANSWER_DECISIONS = Object.freeze({ approve: "Approve", decline: "Decline" });
 /** Issue #1470: what a To do's card says became of it, by its body's own word, and what it says once confirmed. */
-export const CHAT_TODO_SAYS = Object.freeze({ done: "Done", cannot: "Can't do this", ordered: "Ordered, not in yet", remind: "Remind me" });
+export const CHAT_TODO_SAYS = Object.freeze({ done: "Done", cannot: "I can't do it", lookup: "Look it up itself", self: "Do it itself", another: "Do it another way", leave: "Leave it out", ordered: "Ordered, not in yet", remind: "Remind me" });
 const ANSWER_ACTIONS = Object.freeze(["parked-answer", "question-answer", "todo-report", "todo-hold"]);
 /** A day of a card's body (`YYYY-MM-DD`) in words, or null: with its year always, since a conversation is read long after it was held and a card has no clock. */
 function dayWords(day) {
@@ -156,7 +156,7 @@ function dayWords(day) {
 }
 /** What a To do's card binds, from its body alone: `{ says, facts, text }`, or null where the body says nothing a To do takes. */
 function todoSaid(action, body) {
-  const word = action === "todo-report" ? (["done", "cannot"].includes(body.outcome) ? body.outcome : null) : ["ordered", "remind"].includes(body.hold) ? body.hold : null;
+  const word = action === "todo-report" ? (["done", "cannot", "lookup", "self", "another", "leave"].includes(body.outcome) ? body.outcome : null) : ["ordered", "remind"].includes(body.hold) ? body.hold : null;
   const day = dayWords(action === "todo-report" ? body.date : body.day);
   if (word === null || (action === "todo-hold" && day === null)) return null;
   return { says: CHAT_TODO_SAYS[word], facts: [...(text(body.reference) !== "" ? [`Reference: ${body.reference}`] : []), ...(day === null ? [] : [action === "todo-report" ? `Date: ${day}` : `Asks again on ${day}`])], text: text(body.note) || null };

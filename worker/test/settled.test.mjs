@@ -40,6 +40,25 @@ test("an answer settles its question: a choice by label and key, a decision by i
 	assert.deepEqual(settledEntries(record(), { words: "x", at: undefined, by: "operator" }), []);
 });
 
+test("issue #1745: a no to a To do is settled as one, beside a question with the same words, and a rule of a person's answers no question", () => {
+	const todo = (report, over = {}) => settledEntries(record({ options: "todo", ...over }), { ...given, report });
+	assert.deepEqual(todo({ outcome: "done", note: "They are in." }), [], "what was done is no answer");
+	const [mine] = todo({ outcome: "self", note: "With the test key." });
+	assert.deepEqual(mine, { id: "abababababababab-1", flow: "fix", key: "limit", question: "Export limit: per API key or per account?", answer: "Do it yourself, and ask only for what you lack: With the test key.", at: AT, by: "operator", todo: true });
+	assert.equal(settledEntries(record({ options: "todo" }), { ...given, words: "Sold out.", report: { outcome: "cannot" } })[0].answer, "Cannot be done: Sold out.", "a record keeps the note beside the report");
+	assert.equal(todo({ outcome: "maybe" }).length, 0);
+	const answer = { ...mine, id: "cdcdcdcdcdcdcdcd-1", answer: "Per key", todo: undefined };
+	delete answer.todo;
+	assert.deepEqual(mergeSettled([mine], [answer]), [mine, answer], "neither takes the other's place");
+	assert.deepEqual(mergeSettled([mine, answer], [{ ...mine, id: "efefefefefefefef-1", answer: "Leave it out" }]).map((e) => e.answer), ["Per key", "Leave it out"], "a later no does");
+	const rule = { id: `rule-${"1".repeat(16)}`, question: "Look on a site before you ask a person to write to somebody.", answer: "Look on a site before you ask a person to write to somebody. If it is closed to you, ask for the site.", at: AT, by: "operator" };
+	const [kept] = projectEntries([rule], { source: "rule", item: "github:acme/api#131" });
+	assert.equal(kept.source, "rule");
+	assert.deepEqual(projectEntries([{ ...rule, id: "rule-x" }], { source: "rule" }), []);
+	const run = settledForRun([kept, mine, answer], "fix");
+	assert.deepEqual(run.map((e) => [e.rule === true, e.todo === true]), [[true, false], [false, true], [false, false]]);
+});
+
 test("a set settles each question by itself; one asked back stays open; a comment that answers it is one answer to all of them", () => {
 	const set = record({ request: { questions: SET } });
 	const all = setAnswerOf(SET, [{ key: "limit", choice: "per-key" }, { key: "at-limit", choice: "refuse" }, { key: "start", words: "On 1 Feb.\n2. Not before\n\nthe mail" }]).text;
@@ -129,7 +148,7 @@ test("an answer kept for the whole project: the source word says what an entry i
 	assert.deepEqual(kept, { ...mine, source: "answer", item: "github:acme/api#131" });
 	const decided = { id: "goal-g1-start", question: "When does the limit start?", answer: "In February", at: AT, by: "operator" };
 	assert.deepEqual(projectEntries([decided], { source: "goal" }), [{ ...decided, source: "goal" }], "a goal's decision names no flow and no item");
-	assert.deepEqual(Object.keys(PROJECT_SETTLED_SOURCES), ["answer", "goal"]);
+	assert.deepEqual(Object.keys(PROJECT_SETTLED_SOURCES), ["answer", "goal", "rule"]);
 	const bad = [[mine, "council"], [mine, "toString"], [mine, undefined], [decided, "answer"], [{ ...mine, id: decided.id }, "answer"], [mine, "goal"], [{ ...mine, flow: undefined }, "answer"], [{ ...decided, flow: "NO FLOW" }, "goal"], [{ ...mine, answer: "" }, "answer"]];
 	for (const [entry, source] of bad) assert.deepEqual(projectEntries([entry], { source }), [], `${entry.id} ${source}`);
 	assert.deepEqual(projectSettledOf(JSON.stringify({ v: 1, answers: [kept, mine, { ...kept, source: "root" }, { ...kept, item: "no item" }] })), [kept, (({ item: _item, ...rest }) => rest)(kept)], "one without a source is none of the project's");
@@ -269,6 +288,9 @@ test("on Valkey: a project's list is its own by its id, bounded apart from a tas
 		await Promise.all([1, 2, 3].map((n) => store.keepForProject("api", [entry(n)], { item })));
 		assert.deepEqual((await store.settledForProject("api")).settled.map((e) => [e.answer, e.source, e.item]).sort(), [["a1", "answer", item], ["a2", "answer", item], ["a3", "answer", item]]);
 		assert.deepEqual([(await store.settledForProject("web")).settled, (await store.settledOn(item)).settled], [[], []], "no other project's, and no task's");
+		// Issue #1745: one the list would not hold is refused, and takes nothing with it.
+		assert.deepEqual(await store.keepForProject("api", [entry(9, { question: "x".repeat(201) })], { item, instead: entry(1).id }), { error: "entry-invalid" });
+		assert.equal((await store.settledForProject("api")).settled.length, 3);
 		await store.keepForProject("shop", [entry(1)], { item, run: "gh-7c21" });
 		assert.equal((await store.settledForProject("shop")).settled[0].run, "gh-7c21");
 		const key = projectSettledKey("api", prefix);

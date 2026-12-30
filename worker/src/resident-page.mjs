@@ -80,7 +80,7 @@ export const RESIDENT_PAGE_VERSION = 3;
 export const RESIDENT_PAGE_VERSIONS = Object.freeze([1, 2, 3]);
 /** The first version a To do may stand on (issue #1462). */
 export const RESIDENT_PAGE_TODO_VERSION = 2;
-/** The first version a step of a To do may be an object on (issue #1743). */
+/** The first version a step of a To do may be an object on (issue #1743), and a To do may say what was tried, name a site and say what changed (#1745). */
 export const RESIDENT_PAGE_STEPS_VERSION = 3;
 /** A page's tones, and a number's or a status cell's. */
 export const RESIDENT_PAGE_TONES = Object.freeze(["ok", "attention", "failed", "idle"]);
@@ -214,9 +214,14 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {
 	const choices = b.options === "choice" ? normalizeChoices(b.choices) : null;
 	if ((b.options === "choice") !== (choices !== null) || (b.options !== "choice" && b.choices !== undefined)) return false;
 	if (b.request === undefined) return true;
-	const steps = version >= RESIDENT_PAGE_STEPS_VERSION ? undefined : false;
-	// Issue #1416: a resident asks for no host: what it may reach is its own trigger's, and a person changes that there.
-	if (!isPlainObject(b.request) || b.request.egressHosts !== undefined || b.request.read !== undefined) return false;
+	const newest = version >= RESIDENT_PAGE_STEPS_VERSION;
+	const steps = newest ? undefined : false;
+	// Issue #1416: a resident asks for no host of its own: what it may reach is its entry's, and a person changes that there. Issue #1745: on a To
+	// do about an item it may name what was closed to that item's runs, since that opens for the automation that works on it. On an older page all
+	// three are refused, so a worker of 5.9.0 and this one agree on what a page of its version holds.
+	const todo = b.options === QUESTION_TODO_OPTIONS;
+	if (!isPlainObject(b.request) || b.request.read !== undefined || (b.request.egressHosts !== undefined && !(todo && newest && b.item !== undefined))) return false;
+	const tried = newest;
 	// A page its worker judged and stored (`stored`): what depends on the item's forge, a block's ref and a link's host, was judged
 	// against the instance that worker is configured with, which a reader elsewhere (a console) may not know; so here a block and a
 	// link are held to their shape, and every other field to the contract as before. Rejected: refusing a stored page whose forge this
@@ -238,9 +243,9 @@ function questionBlockOk(b, { forgeHosts = {}, stored = false, version = 1 } = {
 			}
 		};
 		const linkOk = (e) => keysOk(e, ["label", "url"]) && lineOk(e.label, REQUEST_LINK_LABEL_MAX) && urlOk(e.url);
-		return shaped(blocks, REQUEST_BLOCKS_MAX, blockOk) && shaped(links, REQUEST_LINKS_MAX, linkOk) && (Object.keys(rest).length === 0 || requestWireProblems(rest, { kind: "question", options: b.options, choices: choices ?? [], forge: null, images: false, photo: false, steps }).length === 0);
+		return shaped(blocks, REQUEST_BLOCKS_MAX, blockOk) && shaped(links, REQUEST_LINKS_MAX, linkOk) && (Object.keys(rest).length === 0 || requestWireProblems(rest, { kind: "question", options: b.options, choices: choices ?? [], forge: null, images: false, photo: false, steps, tried }).length === 0);
 	}
-	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false, photo: false, steps }).length === 0;
+	return requestWireProblems(b.request, { kind: "question", options: b.options, choices: choices ?? [], forge: residentRequestForge(b.item, forgeHosts), images: false, photo: false, steps, tried }).length === 0;
 }
 
 /** Why `b` is not a block this release takes on a page of `version`: `page-question-unsupported`, `page-invalid`, or null. */

@@ -218,15 +218,6 @@ export function makeEgressAnswer({ allow, remove, fresh, resumed }) {
     }
     return { ...asked, says, opens, goesOn, pageDigest };
   };
-  /** Whether what a press put on the list is off it again. */
-  const takeOff = async (body, entry, ctx) => {
-    try {
-      const out = await remove.preview(body, ctx);
-      return Boolean(out?.payload) && (await remove.apply({ ...entry, ...out }, ctx))?.ok === true;
-    } catch {
-      return false;
-    }
-  };
   return {
     name: "egress-answer",
     kind: "egress-answer",
@@ -246,7 +237,7 @@ export function makeEgressAnswer({ allow, remove, fresh, resumed }) {
         ...says,
         // The same opening as `egress-allow`'s, so it weighs the same: an answer that opens nothing new does not.
         danger: opens.plan ? opens.danger === true : false,
-        payload: { mode: record.mode, questionId: record.id, generation: record.generation, goesOn, pageDigest, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest, back: back(opens)?.body ?? null } : null, says: says.payload, hosts },
+        payload: { mode: record.mode, questionId: record.id, generation: record.generation, goesOn, pageDigest, opens: opens.plan ? { target: opens.target, expect: opens.expect, payload: opens.payload, beforeDigest: opens.beforeDigest, afterDigest: opens.afterDigest, back: listBack(opens)?.body ?? null } : null, says: says.payload, hosts },
         summary: [
           ...(opens.plan ? opens.summary : [`${listed(hosts)} ${hosts.length === 1 ? "is" : "are"} on this automation's list already`]),
           ...inside.map(({ whose, names }) => `${listed(names)} ${names.length === 1 ? "stays" : "stay"} blocked: ${whose} has ${names.length === 1 ? "it" : "them"}, and a block wins over every allow`),
@@ -281,7 +272,7 @@ export function makeEgressAnswer({ allow, remove, fresh, resumed }) {
       // `unreachable` is only ever an answer that was not sent, and `partial` one that may have been.
       const refused = answered?.partial !== true && (typeof answered?.invalid === "string" || answered?.unreachable === true);
       if (refused && opens.back !== null) {
-        const off = await takeOff({ ...opens.back, list: "allow" }, entry, ctx);
+        const off = await takeOffList(remove, { ...opens.back, list: "allow" }, entry, ctx);
         const reason = typeof answered.invalid === "string" ? answered.invalid.replace(/\s*Nothing was changed\.$/, "").replace(/([^.!?])$/, "$1.") : "Valkey did not answer.";
         if (off) return { invalid: `The answer was not sent: ${reason} ${one ? "The host was on the automation's list for a moment and is" : "The hosts were on the automation's list for a moment and are"} off it again.` };
       }
@@ -294,8 +285,18 @@ export function makeEgressAnswer({ allow, remove, fresh, resumed }) {
 const FIELDS = Object.freeze(["level", "project", "index", "pageDigest", "names", "host"]);
 const VERB = Object.freeze({ allow: "Allow", block: "Block" });
 const hosts = (p) => plural(p.names.length, "host");
+/** Whether what a press put on a list is off it again, by `egress-remove` (`remove`): bound to the entry as the press left it. */
+export async function takeOffList(remove, body, entry, ctx) {
+  try {
+    const out = await remove.preview(body, ctx);
+    return Boolean(out?.payload) && (await remove.apply({ ...entry, ...out }, ctx))?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The write that puts a list back, or null where none does (everyone's lists where a machine had some of it already). */
-function back(out) {
+export function listBack(out) {
   const p = out.plan;
   const where = p.level === "project" ? { project: p.project } : p.level === "automation" ? { index: p.index, pageDigest: p.after } : out.payload?.undo ? { ...(out.payload.undo.host ? { host: out.payload.undo.host } : {}) } : null;
   if (where === null) return null;
@@ -304,13 +305,13 @@ function back(out) {
 }
 const undoWords = (out) => {
   const p = out.plan;
-  if (back(out) === null) return "No single step back: some machines had part of it already. Take the hosts off again machine by machine.";
+  if (listBack(out) === null) return "No single step back: some machines had part of it already. Take the hosts off again machine by machine.";
   return p.change === "remove" ? `${VERB[p.list]} ${listed(p.names.slice(0, 3))}${p.names.length > 3 ? ` and ${p.names.length - 3} more` : ""} again` : `Take ${p.names.length === 1 ? p.names[0] : `the ${p.names.length} hosts`} off the list again`;
 };
 const forWhom = (p) => (p.level === "everyone" ? "everyone" : p.level === "project" ? p.project : p.row);
 
 export const EGRESS_WRITE_RULES = Object.freeze({
-  "egress-allow": { fields: FIELDS, danger: false, undo: undoWords, inverse: back, confirmLabel: (out) => `Allow ${hosts(out.plan)}`, done: (out) => `Allowed ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
-  "egress-block": { fields: FIELDS, danger: false, undo: undoWords, inverse: back, confirmLabel: (out) => `Block ${hosts(out.plan)}`, done: (out) => `Blocked ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
-  "egress-remove": { fields: Object.freeze([...FIELDS, "list"]), danger: false, undo: undoWords, inverse: back, confirmLabel: (out) => `Take ${hosts(out.plan)} off`, done: (out) => `Took ${listed(out.plan.names)} off the ${out.plan.list} list of ${forWhom(out.plan)}` },
+  "egress-allow": { fields: FIELDS, danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Allow ${hosts(out.plan)}`, done: (out) => `Allowed ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
+  "egress-block": { fields: FIELDS, danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Block ${hosts(out.plan)}`, done: (out) => `Blocked ${listed(out.plan.names)} for ${forWhom(out.plan)}` },
+  "egress-remove": { fields: Object.freeze([...FIELDS, "list"]), danger: false, undo: undoWords, inverse: listBack, confirmLabel: (out) => `Take ${hosts(out.plan)} off`, done: (out) => `Took ${listed(out.plan.names)} off the ${out.plan.list} list of ${forWhom(out.plan)}` },
 });

@@ -888,11 +888,11 @@ export function field({ label, id, control, hint = null, error = null }) {
  * A text input (`type` text, password, number, search, url, email, date); `code` sets it in the code face. `min` and `max` are a date
  * field's days, `YYYY-MM-DD`, and `maxlength` the most characters a text one takes.
  */
-export function input({ id, name = null, value = null, type = "text", code = false, placeholder = null, autocomplete = null, spellcheck = null, min = null, max = null, maxlength = null, ...rest }) {
+export function input({ id, label = null, name = null, value = null, type = "text", code = false, placeholder = null, autocomplete = null, spellcheck = null, min = null, max = null, maxlength = null, ...rest }) {
   if (!INPUT_TYPES.has(type)) throw new RangeError(`kit.input: unknown type ${JSON.stringify(type)}`);
   if ([min, max].some((day) => day !== null && (type !== "date" || !DAY_RE.test(day)))) throw new RangeError("kit.input: min and max are a date field's days, written YYYY-MM-DD");
   if (maxlength !== null && (!Number.isSafeInteger(maxlength) || maxlength < 1)) throw new RangeError(`kit.input: maxlength is a whole number of 1 or more, not ${JSON.stringify(maxlength)}`);
-  return html`<input id="${idOf(id, "input")}" class="${classes("input", code && "input--code")}"${type === "text" ? null : html` type="${type}"`}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${min === null ? null : html` min="${min}"`}${max === null ? null : html` max="${max}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${autocomplete === null ? null : html` autocomplete="${autocomplete}"`}${spellcheck === null ? null : html` spellcheck="${spellcheck ? "true" : "false"}"`}${controlAttrs(rest, "input")}>`;
+  return html`<input id="${idOf(id, "input")}" class="${classes("input", code && "input--code")}"${type === "text" ? null : html` type="${type}"`}${label === null ? null : html` aria-label="${label}"`}${name === null ? null : html` name="${name}"`}${value === null ? null : html` value="${value}"`}${min === null ? null : html` min="${min}"`}${max === null ? null : html` max="${max}"`}${maxlength === null ? null : html` maxlength="${String(maxlength)}"`}${placeholder === null ? null : html` placeholder="${placeholder}"`}${autocomplete === null ? null : html` autocomplete="${autocomplete}"`}${spellcheck === null ? null : html` spellcheck="${spellcheck ? "true" : "false"}"`}${controlAttrs(rest, "input")}>`;
 }
 
 /** A closed list as a select: `options` are strings, or `{ value, label }`; the one equal to `value` is selected. */
@@ -1167,20 +1167,22 @@ export function questionButtons({ questionId, generation, options, choices = [],
  * (`action`, else the form's) and a value that is not the row's (`posts`), and be `picked` where the person already pressed it on the
  * way here. `fields` are the boxes a row takes beside words, `[{ with, cells }]`, each cell `{ name, label, control }` with `control`
  * the kit's own (`input`, `textarea`) at the id `cell(with, name)` names; they show side by side while their row is picked. `anchor`
- * is the form's id, for a link that leads to it, `also` what stands beside its button, `lands` the page read again once it is made,
+ * is the form's id, for a link that leads to it (issue #1745: an option with an `href` is one, a row that opens its own answers in the form's place and
+ * picks nothing here, and `badge` stands beside a row's name), `also` what stands beside its button, `lands` the page read again once it is made,
  * and `unscripted` what a browser without JavaScript reads, since no write of this console is made without it.
  */
 export function requestForm({ action = "parked-answer", hidden = [], options = [], words = [], fields = [], suggested = null, suggestedBy = "pi suggests", id, anchor = null, submit, icon: glyph = "comment", solid = true, also = null, after = null, above = null, extra = null, lands = null, unscripted = "Reading and navigation work without JavaScript; sending an answer requires it." }) {
   const fid = idOf(id, "requestForm");
   if (options.length === 0 && words.length === 0 && fields.length === 0) throw new TypeError("kit.requestForm: a way to answer");
-  const values = options.map((o) => o.value);
+  const values = options.filter((o) => o.href === undefined).map((o) => o.value);
   if (new Set(values).size !== values.length || values.some((v) => !/^[a-z_][a-z0-9-]{0,23}$/.test(v))) throw new TypeError("kit.requestForm: one row a way, each with its own value");
   // Only what is suggested is picked before the person is: with no suggestion nothing is, and the browser asks for one.
   const picked = options.find((o) => o.picked === true)?.value ?? (values.includes(suggested) ? suggested : null);
   const postsTo = (o) => (o.action === undefined ? null : ACTION_RE.test(o.action) ? html` data-action-is="${o.action}"` : (() => { throw new RangeError(`kit.requestForm: an action is a name the script posts, not ${JSON.stringify(o.action)}`); })());
   // What one row posts beside its own key: sent only while it is picked (`data-with`), so rows of two actions share a form (issue #1706).
   const own = options.filter((o) => Array.isArray(o.hidden) && o.hidden.length > 0).map((o) => html`<div data-with="${o.value}" hidden>${o.hidden.map(([k, v, t]) => hiddenOf([k, v, t]))}</div>`);
-  const row = (o) => html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.posts === undefined ? null : html` data-posts="${o.posts}"`}${postsTo(o)}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>${suggestedBy}</em>` : null}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
+  const badge = (o) => (given(o.badge) ? html`<span class="wf-tag">${o.badge}</span>` : null);
+  const row = (o) => o.href !== undefined ? html`<a class="ny__opt ny__opt--to" href="${hrefOf(o.href, "requestForm")}"><span class="op__r" aria-hidden="true"></span><span><b>${o.label}</b>${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></a>` : html`<label class="ny__opt${o.value === suggested ? " ny__opt--rec" : ""}"><input type="radio" name="${fid}" value="${o.value}"${o.send === null || o.send === undefined ? null : html` data-key="${o.send}"`}${o.posts === undefined ? null : html` data-posts="${o.posts}"`}${postsTo(o)}${o.value === picked ? html` checked` : picked === null ? html` required` : null}><span><b>${o.label}</b>${o.value === suggested ? html`<em>${suggestedBy}</em>` : null}${badge(o)}${given(o.effect) ? html`<small>${o.effect}</small>` : null}</span></label>`;
   const box = (w, i) => {
     const at = `${fid}-w${i + 1}`;
     return html`<div class="field"${w.with === undefined ? null : html` data-with="${w.with}"`}><label for="${at}">${w.label}</label>${textarea({ id: at, name: "text", value: w.value ?? "", rows: w.rows ?? 2, maxlength: ANSWER_MAX, placeholder: w.placeholder, required: w.with === undefined && w.required === true })}</div>`;

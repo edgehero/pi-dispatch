@@ -11,7 +11,7 @@
  */
 
 /** The sha256 of `PULSE_CSS` as UTF-8, which is the sha256 of `components/bundle.css` itself. */
-export const PULSE_CSS_SHA256 = "999b7c942648e39724762489f91754a18bddba324f182d9c979724b204948e13";
+export const PULSE_CSS_SHA256 = "d04a68c5554101b027ee5619c38a5d553cf1d13f9588796f3b0be4df093849ca";
 
 /** `components/bundle.css`, every byte. */
 export const PULSE_CSS = `/* pi-dispatch console, Pulse. One stylesheet for every page.
@@ -3534,6 +3534,19 @@ a.pn__n:hover { text-decoration: underline; }
 .do-tr .ic { margin-top: 2px; color: var(--ink-muted); }
 .do-tr b { font-weight: 600; }
 .do-tr small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+/* No to a To do (#1745): the row that opens the ways on, a site's tick beside the box for another, and a rule that shows once it is asked for. */
+.ny__opt--to { color: var(--ink); text-decoration: none; }
+.ny__opt--to:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.ny__opt .wf-tag { justify-self: start; }
+.ny__opts:not(:has([value="_lookup"]:checked)) ~ .field[data-with="_lookup"], .ny__opts:not(:has([value="_self"]:checked)) ~ .field[data-with="_self"], .ny__opts:not(:has([value="_another"]:checked)) ~ .field[data-with="_another"], .ny__opts:not(:has([value="_leave"]:checked)) ~ .field[data-with="_leave"], .ny__opts:not(:has([value="_cannot"]:checked)) ~ .field[data-with="_cannot"] { display: none; }
+.ny:has(.ak-keep input):not(:has(.ak-keep input:checked)) .field:has(> .td-rule) { display: none; }
+.td-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .td-h .field__check { display: inline-flex; gap: 8px; align-items: flex-start; font-size: 14.5px; font-weight: 600; } .td-n { min-width: 0; overflow-wrap: anywhere; } .td-h .field__check small { margin: 0 0 0 8px; color: var(--ink-muted); font-weight: 450; } .td-h .input { flex: 1 1 150px; min-width: 0; }
+.cl--act > li > form + .wf-fold { margin-top: 8px; }  /* on a phone the row's button stands right above what opens under it */
+button.op { width: 100%; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; line-height: 21px; text-align: left; cursor: pointer; }
+button.op.op--on { background: var(--parked-tint); }
+.op > span:last-child { min-width: 0; }
+.td-on { display: grid; justify-items: start; gap: 8px; margin: 14px 0 18px; } .td-on p { margin: 0; }
+.pv .ops { grid-template-columns: minmax(0, 1fr); margin: 8px 0 16px; }
 .rq .rq-1 h3 { margin-top: 16px; }
 @media (max-width: 760px) {
   .rq--do .rq-3.rq-3 { display: block; order: 2; }  /* the steps come first, and then what you say about them */
