@@ -388,7 +388,7 @@ function blockerOf(row, ctx) {
 		// An agent reads the kind; a person the connection's id, as Connections names it.
 		const head = line === null ? (ctx?.role === "agent" ? [t(`A subscription${state}`)] : [t("Subscription "), code(row.connection), t(state), ...tryPart(row, c, until, ctx)])
 			: [...line, ...(why === "login-signed-out" ? [] : [t(state)]), ...(why === "subscription-reserve" ? [t(", which is at its reserve")] : []), ...(until === null || signInByPerson ? [] : [t(" until "), time(until)]),
-				...tryPart(row, c, until, ctx), ...(row.payer === "credit" ? [t(". This run started on that credit and never moves to the plan")] : []),
+				...tryPart(row, c, until, ctx), ...(row.payer === "credit" ? [t(". This run never moves to the plan")] : []),
 				...(credit === null ? [] : [t(`. ${credit.words}`), ...(credit.at === null || credit.at === until ? [] : [t(`; ${credit.opens} `), time(credit.at)])]),
 				...(ends === null || signedInAgain(row, ctx) ? [] : [t(". If nobody does that, the job ends at "), time(ends)])];
 		const others = Array.isArray(row.models) && row.models.length > 1 ? [t(`; ${modelsLead(row.strategy).toLowerCase()}`), ...modelsParts(row.models, { signInByPerson })] : [];
@@ -474,6 +474,15 @@ const limits = page("Change the limit", "settings-defaults", null, "p-wdfc-xlim"
 const budgetLimit = (row, ctx) => (row.budgetWhy === "share" || nameOf(row.host) === null ? [limits] : sees(ctx) && row.budgetWhy !== "running-here" && row.budgetWhy !== "unseeded" ? [page("Change the limit", "host-settings", { name: row.host }, "p-whsc-f2")] : []);
 const pauseWindows = page("Edit the pause windows", "settings-defaults", null, "p-wdfc-xwin");
 const models = page("See the models", "models-all", null, "p-wm2-pools");
+/**
+ * Issue #1751: what helps a job that a full plan's credit can't carry, by why it can't: its automation's own switch, or the credit on
+ * Subscriptions. A dollar limit helps the next jobs alone, and says so: this one keeps the limit it was queued with. Nothing helps a run that began on the plan: it never changes what pays for it.
+ */
+const CREDIT_SPEND = Object.freeze({ "no-limit": "Give its next jobs a dollar limit", "too-little-left": "Lower its next jobs' limit", "turned-off": "Let it use the credit", "not-marked": "Let it use the credit" });
+const creditHelp = (row) => [
+	...(Object.hasOwn(CREDIT_SPEND, row.credit ?? "") && Number.isSafeInteger(row.trigger) ? [page(CREDIT_SPEND[row.credit], "trigger-edit", { index: row.trigger }, "p-waec-spend")] : []),
+	...(CREDIT_NEEDS.includes(row.credit) ? [page("Put its credit right", "connections-subscriptions", null, "p-wlgc-credit")] : ["used-up", "provider-closed", "too-little-left"].includes(row.credit) ? [page("See its credit", "connections-subscriptions", null, "p-wlgc-credit")] : []),
+];
 /** Issue #1337: where a person clears a model's cooldown. */
 const cooldowns = page("Clear a cooldown", "models-all", null, "p-wm2-cool");
 /** Issue #1336: where a person starts a held job now: its own run page, which draws the button. */
@@ -503,7 +512,7 @@ export const WAIT_REASONS = Object.freeze({
 	"scope-project": { short: "on a full project limit", selfClears: true, levers: () => [limits] },
 	endpoint: { short: "on a busy model endpoint", selfClears: true, levers: () => [page("See the endpoints", "connections", null, "p-wcc-ends")] },
 	"private-endpoint": { short: "on a busy private endpoint", selfClears: true, levers: () => [page("See the private endpoints", "connections", null, "p-wcc-private")] },
-	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, ...(CREDIT_NEEDS.includes(row.credit) ? [page("Put its credit right", "connections-subscriptions", null, "p-wlgc-credit")] : []), models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
+	"subscription-quota": { short: "on a used-up subscription", selfClears: true, levers: (row) => [subscriptions, ...creditHelp(row), models, ...(typeof row.connection === "string" ? [cli("Let one job try it now", `pi-dispatch auth trial ${row.connection}`)] : []), ...editTrigger(row)] },
 	"login-choice": { short: "waiting until the login is known", selfClears: true, levers: () => [subscriptions] },
 	// Issue #1605: only a person ends it, and then it goes on by itself.
 	"login-signed-out": { short: "on a login that is signed out", selfClears: false, levers: (row) => [subscriptions, ...(typeof row.connection === "string" ? [cli("Sign it in there", `pi-dispatch auth login ${row.connection}`)] : [])] },

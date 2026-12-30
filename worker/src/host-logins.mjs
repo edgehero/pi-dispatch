@@ -120,7 +120,7 @@ export function makeLoginOperations({ host, path = null, stagedAdapters = () => 
 			}
 			// The amount a person says is all that is spent, so it says that the provider adds nothing to it.
 			if (input.confirmed !== true) return refused("credit-unconfirmed");
-			const credit = { usd: input.usd, renews: input.renews, nextBilling: input.nextBilling, key: input.key ?? row.credit?.key ?? creditKeyNameOf(row.id), usedBy: input.usedBy ?? row.credit?.usedBy ?? "marked", confirmsNoPaidCredits: true };
+			const credit = { usd: input.usd, renews: input.renews, nextBilling: input.nextBilling, key: input.key ?? row.credit?.key ?? creditKeyNameOf(row.id), usedBy: input.usedBy ?? row.credit?.usedBy ?? "every", confirmsNoPaidCredits: true };
 			const counted = doc !== null;
 			return {
 				edit: { op: "credit", id: row.id, credit },

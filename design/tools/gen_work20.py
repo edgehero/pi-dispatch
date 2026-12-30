@@ -3,12 +3,12 @@
 Cards:
 - WorkLogins (#1605): several logins side by side, which work uses which one, what a full one does, and going on with the next
   one, off by default. A part of Connections, of a project's Settings and of an automation's Edit tab, so the console gains no page.
-- WorkPlanCredit (#1606): the plan first, then the credit it includes, then wait. A third line on Spend, set up on Connections."""
+- WorkPlanCredit (#1606): the plan first, then the credit it includes, then the next login. A third line on Spend, set up on Connections."""
 from gen_work19 import *
 
 PLOG = ("**Built by #1605.** Its logins are the Subscriptions card of WorkConnectionsCalm (`panels/logins.mjs`, #1630), Which work uses which login and Go on with the next login stand beside it, and Choose a login "
         "is on a project's Settings (`panels/project-login.mjs`) and an automation's Edit tab (`panels/automation-login.mjs`). Models draws a pool's logins only where its automations run on different ones.")
-PCRD = ("**Built by #1606.** Spend has its number, its order and each login's credit (`panels/spend-credit.mjs`), Connections sets one up (`panels/plan-credit.mjs`), and an automation's Edit tab has the switch (`panels/automation-login.mjs`). "
+PCRD = ("**Built by #1606 and #1751.** Spend has its number, its order and each login's credit (`panels/spend-credit.mjs`), Connections sets one up (`panels/plan-credit.mjs`), and an automation's Edit tab has the switch (`panels/automation-login.mjs`). "
         "What every state says is the engine's own answer (`admin/src/login-reach.mjs` asks it).")
 
 
@@ -74,18 +74,10 @@ def logins_page():
 
 
 # ---------------------------------------------------------------- WorkPlanCredit
-STEPS3 = ["The plan", "Its included credit", "Wait"]
-PC = {"now": ("running", "running", "now"), "full": ("hourglass", "attention", "full"), "later": ("", "idle", "not used"), "wait": ("clock", "attention", "now")}
-
-
-def credit_line(rows, small=False, label="What pays for the next job"):
-    out = []
-    for name, (state, text) in zip(STEPS3, rows):
-        glyph, tone, word = PC[state]
-        cls = {"now": "now", "full": "back", "later": "skip", "wait": "back"}[state]
-        cur = ' aria-current="step"' if state in ("now", "wait") else ""
-        out.append(f'<li class="tc__s tc__s--{cls} tone-{tone}"{cur}><span class="tc__m">{ic(glyph, "ic ic--sm") if glyph else ""}</span><b>{name}</b><span class="sr">{word}:</span><small>{text}</small></li>')
-    return f'<ol class="tc{" tc--sm" if small else ""} tc--3" aria-label="{label}">{"".join(out)}</ol>'
+def pays20(rows):
+    """The one row of what pays (#1751), drawn by the part every page shares (planuse.py), which imports this file's own parts."""
+    from planuse import pays_
+    return pays_(*rows)
 
 
 def credit_meter(name, plan, renews, spent, aside, amount, why_="the plan has room"):
@@ -100,11 +92,11 @@ def credit_page():
     spend = wcard("What it cost", f"""<dl class="wac-facts">{fact("Paid, today", "$15.04", "of $25.00, on OpenRouter")}{fact("On plans, 7 days", "214 runs", "$188.40 at list price, not paid")}{fact("Included credit, this cycle", "$34.10 of $100.00", "of Claude, work. 2 more below")}</dl>
 <h3 class="wf-h3">Included credit, one for each login</h3>""" + credit_meter("Claude, work", "Claude Max", "3 Jan", 34.10, 4.00, 100) + credit_meter("Claude, own", "Claude Ultra", "20 Jan", 61.00, 0, 200) + credit_meter("ChatGPT", "ChatGPT Pro", "12 Jan", 0, 0, 500) +
                   note("Each plan gives another amount, on its own day. Nothing here is added up: not the three numbers, and not one login&#39;s credit with another&#39;s."), id_="p-wpc-spend", sub="on Spend, a third number beside the two of today")
-    small = "".join(f'<li><div><b>{t}</b><p>{s}</p></div>{credit_line(r, True, t)}</li>' for t, s, r in [
-        ("The plan has room", "The credit is kept.", [("now", "38% of its 5 hours"), ("later", "$65.90 left"), ("later", "not needed")]),
-        ("The credit is used up too", "Nothing is billed.", [("full", "full until 17:10"), ("full", "used up until 3 Jan"), ("wait", "until 17:10")]),
-        ("The plan resets", "The next job is on the plan again.", [("now", "reset at 17:10"), ("later", "$61.90 left"), ("later", "not needed")])])
-    order = wcard("The plan first, then its credit, then wait", credit_line([("full", "full until 17:10"), ("now", "$61.90 left, on the same model"), ("later", "not needed")]) +
+    small = "".join(f'<li><div><b>{t}</b><p>{s}</p></div>{pays20(r)}</li>' for t, s, r in [
+        ("The plan has room", "The credit is kept.", [("now", "38% of its 5 hours"), ("", "$65.90 left"), ("", "off"), ("", "not needed")]),
+        ("The credit is used up too", "Nothing is billed.", [("full", "until 17:10"), ("full", "used up until 3 Jan"), ("", "off"), ("now", "until 17:10")]),
+        ("The plan resets", "The next job is on the plan again.", [("now", "reset at 17:10"), ("", "$61.90 left"), ("", "off"), ("", "not needed")])])
+    order = wcard("The plan first, then its credit", pays20([("full", "until 17:10"), ("now", "$61.90 left"), ("", "off"), ("", "not needed")]) +
                   '<p class="tc-why"><b>Claude Max is full, and work goes on.</b> The next job takes the credit the plan came with.</p>' + f'<ul class="tcs">{small}</ul>', id_="p-wpc-order", sub="decided for each job before it starts")
     each = wcard("One amount for each login", wt([("Login", False), ("Its plan gives", True), ("Renews", False), ("Key", False), ("Who may use it", False), ("", False)], [
         ["<b>Claude, work</b><small>Claude Max</small>", "$100.00", "every month, 3 Jan", "stored on mini1", "2 marked automations", btn("Change", "ghost", "edit")],
@@ -120,8 +112,8 @@ def credit_page():
                  '<label class="wf-check lgn-c"><input type="checkbox" checked> Auto-reload is off at Anthropic, and no credits were bought</label>' +
                  confirm("paid", "Use the included credit of Claude, work", ["At most $100.00 a month, from the 3rd to the 3rd", "By every automation on it that has a limit in dollars", "Only when the plan is full"], "Stop using the credit", "Use the credit"),
                  id_="p-wpc-set", sub="nothing is filled in for you")
-    auto = wcard("On an automation", '<ul class="setl">' + swrow("Use the included credit when the plan is full", "Fix api issues. At most $2.00 a run, its own limit") +
-                 swrow("Use the included credit when the plan is full", "Triage new api issues. It has No limit, so it can&#39;t: set dollars a run first", False) + "</ul>", id_="p-wpc-auto", sub="its Edit tab, Limits")
+    auto = wcard("On an automation", '<ul class="setl">' + swrow("Go on with the plan&#39;s credit when the plan is full", "Fix api issues. At most $2.00 a run, its own limit") +
+                 swrow("Go on with the plan&#39;s credit when the plan is full", "Triage new api issues. It has No limit, so it can&#39;t: set dollars a run first", False) + "</ul>", id_="p-wpc-auto", sub="its Edit tab, Limits")
     cant = wcard("What pi-dispatch can&#39;t see", bullets(("What another tool spends", "from this credit. No provider page names a way to read what is left, so the number is our own count."),
                                                          ("Whether auto-reload is on.", "With it, calls go on after the credit and cost real money. Only the provider can stop that.")), id_="p-wpc-cant")
     says = wcard("What it says", '<ul class="wq-lines">' + pline("ok", "A run", "On the plan&#39;s included credit, $0.42", "Beside its model. It is in neither Paid nor On plans.") +
@@ -165,7 +157,7 @@ CSS20 = """
 README20 = {
     "WorkPlanCredit": rd("The API credit a plan includes: used when the plan is full, counted apart, and never more than the amount.",
                          "- **Spend gets a third number**, Included credit, beside Paid and On plans. The three are never added up (#1457).\n"
-                         "- **The plan first, then its credit, then wait.** The line says which of the three pays for the next job. After the reset, jobs are on the plan again.\n"
+                         "- **The plan first, then its credit, then the next login, then wait (#1751).** One row says which of them pays for the next job, the same on every page. Paid extra usage is a step more, right before wait, only where a person turned it on. After the reset, jobs are on the plan again.\n"
                          "- **One amount for each login**: every plan gives another amount, on its own day, and some give none. A job spends only the credit of the login it runs on. Two logins never share a key.\n"
                          "- **Add the included credit** takes a login, its amount, when it renews, its key and who may use it. No amount is filled in, and a person confirms that auto-reload is off. **Next on** is the day the provider's page shows, a day earlier only where your clock is ahead of UTC. The key is sealed to the login's machine and is never shown again.\n"
                          "- **When it closes**: until the next cycle where the provider says it is used up, for 15 minutes to 6 hours after a refusal that may pass, and until a person sets the count after a backup or where the count is not known. In the first 48 hours after a renewal what the last cycle spent still counts.\n"
@@ -177,16 +169,17 @@ README20 = {
                          "Each connection's own credit (amount, monthly or yearly renewal, the key's name, who may use it), what pi-dispatch's own jobs spent and set aside this cycle, and why a job waits (#1606). The provider offers no read of what is left. The page says whether the key is stored; the name of its slot shows to an operator, in the preview.",
                          "That credit is paid for already, and unused it is gone at the end of the cycle.\n\n"
                          "**pi-dispatch can't see what other tools spend from it, and can't stop a bill at the provider.** The card says both where a person sets it up.\n\n"
-                         "**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. Paid extra usage goes last, after the next login, since it is money on the bill. As built paid extra usage and every plan in the list go before the credit.", PCRD),
+                         "**In a pool** a full plan's model stays in the draw while its credit lasts. **With a list of logins** the credit of a login goes before the plan of the next one (#1751): the owner said on 29 Dec to use the credits up first. Paid extra usage goes last, after the next login, since it is money on the bill.", PCRD),
 }
 
 CARDS20 = [
     ("WorkLogins", 2600, 1440, "Several logins of one subscription provider: which work uses which, and what a full one does", "Connections, subscriptions", logins_page),
-    ("WorkPlanCredit", 2600, 1440, "The API credit a plan includes: the plan first, then its credit, then wait", "Spend, included credit", credit_page),
+    ("WorkPlanCredit", 2600, 1440, "The API credit a plan includes: the plan first, then its credit, and who pays after that", "Spend, included credit", credit_page),
 ]
 
 if __name__ == "__main__":
+    from planuse import PLU_CSS
     for name, h, w, subtitle, title, page in CARDS20:
-        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20)
+        write(name, card_marker(GROUP, h, w, subtitle), title, page(), PAGE_CSS + CSS2 + CSS3 + CSS4 + CSS5 + CSS6 + CSS9 + CSS14 + CSS15 + CSS16 + CSS17 + CSS18 + CSS20 + (PLU_CSS if name == "WorkPlanCredit" else ""))
         readme(name, README20.get(name))
     print("work first, several logins and a plan's included credit, written")

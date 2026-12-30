@@ -8,6 +8,7 @@ import { modelsForAgent } from "../src/models-view.mjs";
 import { subscriptionAuthForAgent, subscriptionAuthView } from "../src/subscription-auth-view.mjs";
 import { wideningFieldRefusal } from "../src/write-plans.mjs";
 import { consoleSubscriptionFixture } from "./helpers/subscription-auth-fixture.mjs";
+import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 
 // Issue #1008: what the console says of the deployment quota reserve (`PI_QUOTA_RESERVE_PERCENT`) and of the jobs it holds,
 // and that no tool may mark a trigger `run.quotaReserve`.
@@ -71,11 +72,16 @@ test("while the reserve holds, the badge and the Pickup line say so instead of r
   assert.doesNotMatch(text(drawModels(available((c) => { c.quotaWindows = ["five-hour"]; }))), /Week \d/, "without the reserve the focus hides it, as before");
 });
 
-test("a hold by a scoped window alone says only that scope's models wait, never that every job does", () => {
-  const scoped = { id: "seven-day:scoped", window: "seven-day", scope: "scoped", usedPercent: 96, resetAt: NOW + 86_400_000, state: "available" };
+/** The limit of Fable alone, by the id a reading of the plan gives it. */
+const FABLE = normalizeClaudeQuota({ limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: 96, resets_at: new Date(NOW + 86_400_000).toISOString() }] }, { observedAt: NOW }).windows.find((w) => w.scope === "scoped").id;
+
+test("a hold by the limit of one family alone says only its models wait, and one that nobody here knows holds every job", () => {
+  const scoped = { id: FABLE, window: "seven-day", scope: "scoped", usedPercent: 96, resetAt: NOW + 86_400_000, state: "available" };
   const only = text(drawModels(available((c) => { c.reservePercent = 95; c.quota.windows.push(scoped); })));
-  assert.ok(only.includes("Claude A scoped window is at or above the quota reserve"), only);
-  assert.match(only, /Now A scoped window is at or above the quota reserve: on the models it applies to, only jobs of triggers with run\.quotaReserve start \(the reviewed Fable weekly scope does not apply to anthropic\/claude-opus-5-5 ?\)/);
+  assert.ok(only.includes("Claude Its limit for Fable is at or above the quota reserve"), only);
+  assert.match(only, /Now Its limit for Fable is at or above the quota reserve: on the Fable models only jobs of triggers with run\.quotaReserve start, and every other model goes on/);
+  const nobody = text(drawModels(available((c) => { c.reservePercent = 95; c.quota.windows.push({ ...scoped, id: "seven-day:scoped" }); })));
+  assert.ok(nobody.includes("Claude At or above the quota reserve") && nobody.includes("the others wait"), nobody);
   assert.doesNotMatch(only, /Claude At or above the quota reserve|start while a window is at or above the quota reserve; the others wait/);
   // An account window holding too: every job waits, and the card says so.
   const both = text(drawModels(available((c) => { c.reservePercent = 85; c.quota.windows.push(scoped); })));

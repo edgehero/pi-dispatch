@@ -1027,8 +1027,10 @@ test("each action's Undo, inverse, confirm label and banner title, as literals o
     ["host-auth-remove", { payload: { host: "mini1", input: { connection: "gpt-b" }, plan: {} } }, twice("Add it again and sign it in"), null, "Remove the login", "Removed gpt-b from mini1"],
     ["login-choose", { plan: { level: "project", project: "web", provider: "openai", login: "gpt-b", before: null } }, twice("Take the choice away again"), { action: "login-choose", body: { level: "project", project: "web", was: "gpt-b", provider: "openai", login: "" } }, "Use this login", "web runs on gpt-b"],
     ["login-choose", { plan: { level: "automation", index: 2, row: "trigger row 3", after: "d".repeat(64), provider: "openai", login: null, before: "gpt-b" } }, twice("Choose gpt-b again"), { action: "login-choose", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), provider: "openai", login: "gpt-b" } }, "Take it away", "trigger row 3 chooses no ChatGPT login any more"],
-    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: true, before: false, after: "d".repeat(64) } }, twice("Stop using the credit"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Use the credit", "trigger row 3 may use the included credit when its plan is full"],
-    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, before: true, after: "d".repeat(64) } }, twice("Let it use the credit again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: true } }, "Stop using it", "trigger row 3 uses no credit that is for marked automations any more"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: true, was: false, after: "d".repeat(64) } }, twice("Turn it off here again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Use the credit", "trigger row 3 may use the included credit when its plan is full"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, was: true, after: "d".repeat(64) } }, twice("Let it use the credit again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: true } }, "Stop using it", "trigger row 3 uses no included credit any more"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: false, was: null, after: "d".repeat(64) } }, twice("Take what it says of the credit away again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: "unset" } }, "Stop using it", "trigger row 3 uses no included credit any more"],
+    ["plan-credit-use", { plan: { index: 2, row: "trigger row 3", on: null, was: false, after: "d".repeat(64) } }, twice("Turn it off here again"), { action: "plan-credit-use", body: { index: 2, pageDigest: "d".repeat(64), on: false } }, "Let it follow", "trigger row 3 says nothing of the included credit itself any more"],
     ["egress-allow", { plan: { level: "automation", index: 2, row: "trigger row 3", list: "allow", change: "add", names: ["pkg.example.com"], after: "d".repeat(64) } }, twice("Take pkg.example.com off the list again"), { action: "egress-remove", body: { level: "automation", index: 2, pageDigest: "d".repeat(64), names: ["pkg.example.com"], list: "allow" } }, "Allow 1 host", "Allowed pkg.example.com for trigger row 3"],
     ["egress-block", { plan: { level: "everyone", list: "block", change: "add", names: ["a.example.com", ".b.example.com"] }, payload: { undo: { host: "mini1" } } }, twice("Take the 2 hosts off the list again"), { action: "egress-remove", body: { level: "everyone", host: "mini1", names: ["a.example.com", ".b.example.com"], list: "block" } }, "Block 2 hosts", "Blocked a.example.com and .b.example.com for everyone"],
     ["egress-remove", { plan: { level: "project", project: "web", list: "block", change: "remove", names: ["ads.example.com"] } }, twice("Block ads.example.com again"), { action: "egress-block", body: { level: "project", project: "web", names: ["ads.example.com"] } }, "Take 1 host off", "Took ads.example.com off the block list of web"],
@@ -11103,9 +11105,11 @@ test("a person marks an automation for its plan's included credit, only with dol
   assert.match(said, /^It spends no other login's credit$/m);
   assert.match(said, /1 job in line takes it when it starts, unless an attempt already ran: .*gh-1/);
   const undo = on.confirm.json().change.inverse;
-  assert.deepEqual(undo, { action: "plan-credit-use", body: { index: 0, pageDigest: triggerDigest(paths), on: false } });
+  assert.deepEqual(undo, { action: "plan-credit-use", body: { index: 0, pageDigest: triggerDigest(paths), on: "unset" } });
   assert.equal((await c.both("plan-credit-use", undo.body)).confirm.status, 200);
-  assert.equal("planCredit" in first().run, false, "taken off, not written as false");
+  assert.equal("planCredit" in first().run, false, "it says nothing of its own again, as before: false would keep a credit that is for every automation from it");
+  assert.equal((await c.both("plan-credit-use", ask("false"))).confirm.status, 200); assert.equal(first().run.planCredit, false, "off is a word of its own (#1751)");
+  assert.match((await c.act("plan-credit-use", ask("false"))).text, /does not use the included credit already/);
   assert.equal((await c.act("plan-credit-use", ask(true, { pageDigest: "0".repeat(64) }))).status, 409, "a page drawn before another change");
   assert.equal((await c.act("plan-credit-use", ask(true), await c.cookieFor(AGENT_TOKEN))).status, 403);
   assert.ok(!PAGE_ASKABLE_ACTIONS.includes("plan-credit-use"));
@@ -11277,7 +11281,9 @@ test("each preview and each refusal of a login and of a plan's credit that a per
     "an automation stops using the credit, open to every one": ["plan-credit-use", { ...marked, on: "false" }, published("every", null)],
     "an automation stops using the credit, with a list of next logins": ["plan-credit-use", { ...marked, on: "false" }, published("marked", "every", LIST)],
     "an automation stops using the credit, the machines unread": ["plan-credit-use", { ...marked, on: "false" }, null],
-    "an automation that does not use it already": ["plan-credit-use", { ...row, on: "false" }],
+    "an automation keeps it off": ["plan-credit-use", { ...row, on: "false" }, published("every", null)],
+    "an automation says nothing of it again": ["plan-credit-use", { ...marked, on: "unset" }, published("every", null)],
+    "one that said nothing of it already": ["plan-credit-use", { ...row, on: "unset" }],
   };
   const said = {};
   for (const [name, [action, body, ...more]] of Object.entries(asks)) {

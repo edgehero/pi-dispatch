@@ -103,7 +103,6 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
 			keeps, ownerOf: auth.ownerOf, lists: () => auth.next(), check: (job) => runtime.check(job), log,
 			readUsage: async (id) => (await runtime.usage(id, { signal: AbortSignal.timeout(USAGE_READ_MS) }).catch(() => null))?.kind === "observation",
 			elsewhere: makeElsewhere({ redis, readFleet, reserveGranted, creditMarked, now }),
-			drawn: async (job) => job.data?.modelSelection !== undefined && (await readModelSelection(redis, identityForModelSelection(job, { queueName: job.queueName }))) !== null,
 			giveUp: async (job, providers) => {
 				const id = identityForModelSelection(job, { queueName: job.queueName });
 				const drew = job.data?.modelSelection === undefined || id === null ? null : await readModelSelection(redis, id);

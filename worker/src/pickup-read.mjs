@@ -23,6 +23,7 @@ import { MODEL_COOLDOWN_MAX_MS, loginCooldownsKey, modelCooldownKey } from "./mo
 import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
 import { modelsAsked, nextPublished } from "./login-next.mjs";
+import { pickPaidLast } from "./what-pays.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
 import { loginOf, loginsAtPickup, withLogins } from "./job-logins.mjs";
 import { mainModelEndpoints } from "./model-endpoints.mjs";
@@ -110,15 +111,17 @@ export async function readModelStep(queued, facts, at) {
 	// Issue #1683: the shared pool the job names, as it stands and in this world's project, where the pickup asks for it (index.mjs).
 	const pooled = resolveModelPool(queued, facts.modelPools ?? {}, at.project);
 	const data = pooled.data ?? queued;
-	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false, planCredit = false } = facts;
-	const creditMarked = async () => planCredit;
+	const { now, settings, allowedModels = null, modelRoles = {}, endpoints = [], lookup = catalogModel, status = null, quotaReserve = false, planCredit = null } = facts;
+	const creditMarked = async () => (typeof planCredit === "boolean" ? planCredit : null);
 	const limits = facts.limits ?? [];
 	const { host } = at;
 	// As the pickup resolves them: the ones it chose, and for every other provider the host's default by its id.
 	const own = loginsAtPickup((await facts.jobLogins?.(data, { project: at.project })) ?? null, publishedDefaults(status, host.name));
 	// Where a person's list lets a job go on with the next login (login-next.mjs), a new job would.
 	const base = settings === null || settings === undefined ? null : effectiveJobOf(data, settings, allowedModels);
-	const logins = base === null ? own : await nextPublished({ logins: own, status, host: host.name, base, asked: modelsAsked(base, { modelRoles, project: at.project }), now: () => now, lookup, reserveGranted: async () => quotaReserve, creditMarked });
+	const asks = base === null ? null : modelsAsked(base, { modelRoles, project: at.project });
+	const nextOf = (part) => nextPublished({ logins: own, status, host: host.name, base, asked: asks, part, now: () => now, lookup, reserveGranted: async () => quotaReserve, creditMarked });
+	const logins = at.moved ?? (base === null ? own : await nextOf(false));
 	const missing = new Set();
 	const left = new Map();
 	const servers = new Set();
@@ -166,7 +169,7 @@ export async function readModelStep(queued, facts, at) {
 		if (scopeHasCandidates(modelRoles, at.project)) needLimits();
 		const roles = await pickupModelRoles(data, {
 			settings, allowedModels, readRoles: () => modelRoles, project: at.project, log,
-			holds: makeRoleHolds({ job: withLogins(data, logins, { payers: {} }), models: overlay, endpoints, credential, subscriptionCheck, lookup }),
+			holds: makeRoleHolds({ job: withLogins(base === null ? data : { ...data, maxCostMicros: base.maxCostMicros, ...(base.models === undefined ? {} : { models: base.models }) }, logins, { payers: {} }), models: overlay, endpoints, credential, subscriptionCheck, lookup }),
 			limited: makeRoleLimited({ redis, limits, now: clock, logins, endpoints, overlay, builtinModel: lookup }),
 		});
 		if (roles.refused) return answer({ state: "refuses", reason: roles.refused });
@@ -178,7 +181,7 @@ export async function readModelStep(queued, facts, at) {
 			// The candidate this world draws first, and then the others in their own order: an unweighted shuffle that swaps
 			// nothing, and a weighted one that always takes the first left.
 			const asked = random ? { ...job, modelSelection: { ...job.modelSelection, candidates: [at.first, ...job.modelSelection.candidates.filter((ref) => ref !== at.first)] } } : job;
-			const picked = await (random ? selectRandomModelJob : selectFailoverJob)(asked, {
+			const picked = await pickPaidLast((subscriptionCheck) => (random ? selectRandomModelJob : selectFailoverJob)(asked, {
 				redis, id: READ_ID, models, limits, now: clock, log, subscriptionCheck,
 				randomInt: job.modelSelection?.weights === undefined ? (n) => n - 1 : () => 0,
 				subscriptionPolicyCheck: (candidate) => runtime.inspectPolicy(candidate),
@@ -189,7 +192,7 @@ export async function readModelStep(queued, facts, at) {
 					for (const endpoint of set) servers.add(endpoint.id);
 					return set.length === 0 || at.slots !== false;
 				},
-			});
+			}), subscriptionCheck);
 			for (const { ref, freeAt } of picked.models ?? []) if (left.has(ref)) left.get(ref).freeAt = freeAt;
 			if (picked.refused) return answer({ state: "refuses", reason: picked.refused });
 			if (picked.wait) return answer({ state: "holds", why: picked.wait, until: soonest([picked.resetAt, ...(picked.models ?? []).map((m) => m.freeAt)], now) });
@@ -202,6 +205,11 @@ export async function readModelStep(queued, facts, at) {
 			const until = checked.wait ? soonest([checked.status?.until, checked.resetAt], now) : null;
 			left.set(ref, { ref, reason: checked.wait ?? checked.reason, freeAt: until });
 			return answer(checked.wait ? { state: "holds", why: checked.wait, until, ...(checked.credit === undefined ? {} : { credit: checked.credit }) } : { state: "refuses", reason: checked.reason });
+		}
+		// Before paid extra usage a next login with room for a model that is full here has the job (login-next.mjs `beforePaid`).
+		if (base !== null && at.moved === undefined && (checked.managed ?? []).some((row) => row.onExtraUsage === true)) {
+			const moved = await nextOf(true);
+			if (moved !== own) { const got = await readModelStep(queued, facts, { ...at, moved }); return { ...got, at }; }
 		}
 		const gates = await pickupModelGates(job, { checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: overlay }) });
 		if (gates.unavailable) return unread("models-file");

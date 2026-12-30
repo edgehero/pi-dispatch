@@ -91,7 +91,7 @@ test("a test of main waits for its own login by name, takes a change of the choi
 	const marked = makeFindPlanCredit({ triggersPath: w.triggersPath });
 	assert.equal(marked(data), true, "the mark of its own automation, with no digest to find it by");
 	w.write([main(on(B)), fixer({ planCredit: true, maxCostUsd: 2 })], 25);
-	assert.equal(marked(data), false, "never another's");
+	assert.equal(marked(data), null, "never another's");
 });
 
 const ITEM = { title: "main does not work", body: "Fix it." };
@@ -192,12 +192,12 @@ test("what a learning automation starts takes the listed automation's own login,
 		const watching = { version: 25, watchSources: { prod: { verify: "hmac-sha256", secretEnv: "WATCH_PROD_SECRET" } } };
 		writeFileSync(path, JSON.stringify({ ...watching, triggers: [row, fixer(on(A)), look] }));
 		assert.deepEqual(makeFindLogins({ triggersPath: path })(data), { logins: run.logins });
-		assert.equal(makeFindPlanCredit({ triggersPath: path })(data), run.planCredit === true);
+		assert.equal(makeFindPlanCredit({ triggersPath: path })(data), run.planCredit === true ? true : null);
 		const watch = { kind: "watch", watch: { findingId: "c".repeat(64), ruleId: "deep-look", phase: "start", start: { dispatcher: "release-watch", workflow: "a".repeat(32), id: "b".repeat(32) } } };
 		const ordinary = { kind: "watch", watch: { findingId: "c".repeat(64), ruleId: "deep-look", phase: "action" } };
 		for (const job of [watch, ordinary]) {
 			assert.deepEqual(makeFindLogins({ triggersPath: path })(job), {}, job.watch.phase);
-			assert.equal(makeFindPlanCredit({ triggersPath: path })(job), false, job.watch.phase);
+			assert.equal(makeFindPlanCredit({ triggersPath: path })(job), null, job.watch.phase);
 		}
 	}
 });

@@ -161,7 +161,7 @@ function reviewUnlimited(run, review, modelPools) {
 const WIDENS = Object.freeze({
   // Issues #1605 and #1606: whose plan pays. Only an entry put back whole brings one here: each has a preview of its own.
   logins: (b, a) => `Who pays: its jobs run on ${a === undefined ? "their project's login, or their machine's default" : Object.entries(a).map(([provider, id]) => `${id} for ${provider}`).join(", ")}.`,
-  planCredit: (b, a) => (a === true ? "Billing: when its login's plan is full, its jobs may use the credit that plan includes." : null),
+  planCredit: (b, a) => (a === true ? "Billing: when its login's plan is full, its jobs may use the credit that plan includes." : a === undefined && b === false ? "Billing: its jobs use an included credit that is for every automation again." : null),
   image: (b, a) => `The job image: what its jobs run, with their credentials inside, is ${a === undefined ? "each host's own job image" : a}${b === undefined ? ", where it was each host's own" : `, where it was ${b}`}.`,
   command: (b, a) => (a !== undefined ? `What runs: the command ${short(String(a))}, inside its job's container.` : null),
   folder: (b, a) => (a !== undefined ? `The folder its jobs mount: ${a}.` : null),

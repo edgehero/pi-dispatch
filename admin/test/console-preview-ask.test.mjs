@@ -157,6 +157,12 @@ test("what changes is said, and a sentence that explains is not a change", () =>
   assert.deepEqual(said("model-role-edit", ["Set model role default/editor"], { payload: { body: { model: "openai/gpt-5" } } })[0], ["Its first model is openai/gpt-5", ""]);
 });
 
+test("who may use a new credit, and what a job does without it, are said as they will be (#1751)", () => {
+  const said = (name, plan) => { const got = askOf(name, { out: { target: "mini1", payload: { host: "mini1", plan }, summary: ["Use the included credit"] }, body: {}, label: "Confirm" }); return got.lines.map((l) => `${l.words} ${l.small ?? ""}`).join(" / "); };
+  const credit = (usedBy) => said("host-auth-credit", { connection: "claude-own", after: { usd: "100.00", usedBy } });
+  assert.match(credit("every"), /For every automation with a dollar limit of its own one can turn it off for itself/); assert.match(credit("marked"), /Only for the automations you allow it/);
+});
+
 test("a line never says what its planner denies", () => {
   const lines = (name, summary, more = {}) => { const got = askOf(name, { out: { summary, ...more }, label: "Confirm", undoable: false }); return [got.title, ...got.lines.map((l) => [l.words, l.small].filter(Boolean).join(", "))]; };
   const says = (name, summary, more) => lines(name, summary, more).join(" | ");

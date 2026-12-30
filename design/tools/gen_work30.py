@@ -38,7 +38,7 @@ missing = fields_without_a_line()
 assert not missing, f"docs/triggers.md names settings that no line of WorkAutomationEditCalm has: {missing}. Give each a line and add it to FIELDS."
 PC = ("**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>/edit`. It took the place of the card of #1359. "
       "Where the console differs: Pause until, and quiet hours for one automation, wait for #1693; a setting that only a person sets keeps its own Preview on its line, since it is a change of its own; "
-      "The memory its runs used is said, and not drawn as a bar. A plan's extra credit is still used only where an automation says so, after every plan in the list, until #1751 is built.")
+      "The memory its runs used is said, and not drawn as a bar.")
 NQ = "**Planned (#1693).** Not built, but for the windows that Settings has today."
 BOTH = [(WORKDAYS, 20, 4), (WEEKEND, 0, 6)]
 

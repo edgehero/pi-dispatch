@@ -501,22 +501,22 @@ const fableScope = () => ({ model: { id: null, display_name: "Fable" }, surface:
 const scopedLimit = (scope = fableScope()) => ({ kind: "weekly_scoped", group: "weekly", scope, percent: 100 });
 const opusPolicy = { modelRef: "anthropic/claude-opus-5-5", consumeTrial: false, requireExtraUsageKnownDisabled: true };
 
-test("the reviewed Fable weekly scope does not exhaust Opus 5.5 or rewrite old opaque evidence", async () => {
+test("a full Fable limit stops the Fable models alone, and rewrites no stored evidence (issue #1751)", async () => {
 	for (const model of [{ id: null, display_name: "Fable" }, { display_name: "Fable", id: null }]) for (const scope of [{ model, surface: null }, { surface: null, model }]) {
 		const { store, redis } = fixture();
 		await store.record(identity(), claude(known(61, { limits: [scopedLimit(scope)] })));
 		const before = await redis.get(subscriptionQuotaKey(identity()));
-		const eligible = await store.admit(identity(), opusPolicy);
-		assert.equal(eligible.ok, true);
-		assert.equal(eligible.status.state, "available");
-		assert.equal(eligible.status.windows.length, 2);
+		for (const id of ["claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-3-5-haiku-20241022"]) {
+			const eligible = await store.admit(identity(), { ...opusPolicy, modelRef: `anthropic/${id}` });
+			assert.deepEqual([eligible.ok, eligible.status.state, eligible.status.windows.length], [true, "available", 2], id);
+		}
 		assert.equal(await redis.get(subscriptionQuotaKey(identity())), before, "eligibility does not rewrite or discard the scoped limit");
 		assert.equal((await store.read(identity())).state, "exhausted", "the connection view still records Fable exhaustion");
-		for (const modelRef of [undefined, "anthropic/claude-fable-5-2", "anthropic/claude-opus-5-4", "other/claude-opus-5-5"]) assert.equal((await store.admit(identity(), { ...opusPolicy, modelRef })).reason, "subscription-quota");
+		for (const modelRef of [undefined, "anthropic/claude-fable-5", "anthropic/claude-fable-5-2", "other/claude-opus-5-5"]) assert.equal((await store.admit(identity(), { ...opusPolicy, modelRef })).reason, "subscription-quota");
 	}
 });
 
-test("Opus still obeys account, unknown scope, provider-error and extra-usage refusals", async () => {
+test("every model still obeys the account, a limit or a field nobody knows, provider-error and extra-usage refusals", async () => {
 	for (const raw of [
 		known(100, { limits: [scopedLimit()] }),
 		known(61, { limits: [scopedLimit(), scopedLimit({ model: { id: null, display_name: "Unknown" }, surface: null })] }),
@@ -526,7 +526,7 @@ test("Opus still obeys account, unknown scope, provider-error and extra-usage re
 		known(61, { limits: [{ ...scopedLimit(), group: "unknown" }] }),
 	]) {
 		const { store } = fixture();await store.record(identity(), claude(raw));
-		assert.equal((await store.admit(identity(), opusPolicy)).reason, "subscription-quota");
+		for (const id of ["claude-opus-5-5", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"]) assert.equal((await store.admit(identity(), { ...opusPolicy, modelRef: `anthropic/${id}` })).reason, "subscription-quota", id);
 	}
 	const { store, setTime } = fixture();
 	await store.record(identity(), claude(known(61, { limits: [scopedLimit()], extra_usage: { is_enabled: true } })));

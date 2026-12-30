@@ -111,7 +111,7 @@ test("observe says what became of a limit: confirmed, not ruled out, or a passin
 			status: async () => [{ ...connection, id: connection.connectionId, active: true }],
 			usage: async () => ({ kind: "observation", ...connection, payload: {}, observedAt: instant, ...answer }),
 		},
-		quota: { invalidate: async () => ({ ok: true }), read: async () => ({ version: 1 }), record: async () => ({ ok: true, status: { state, bindingValid: true } }) },
+		quota: { invalidate: async () => ({ ok: true }), read: async () => ({ version: 1 }), record: async () => ({ ok: true, status: { state, windows: [], bindingValid: true } }) },
 	});
 	for (const kind of ["quota-exhausted", "rate-limited"]) {
 		const refusal = failure({ kind, subscriptionProvider: "anthropic" });

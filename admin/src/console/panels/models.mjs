@@ -111,7 +111,7 @@ function paidFrom(all, c, m) {
 export function canRun(c, m = {}, all = null) {
   const stop = stopOf(c);
   const until = c.stoppedUntil ?? (c.state === "cooling-down" ? list(m.cooldowns).find((row) => row.ref === c.ref)?.until : null);
-  if (c.onExtraUsage) return said(html`On paid extra usage${Number.isSafeInteger(c.upToMicros) ? html`, up to ${usd(c.upToMicros)} a job` : null}<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}. What goes past it is on your bill, and its included credit is not used.</small>`);
+  if (c.onExtraUsage) return said(html`On paid extra usage${Number.isSafeInteger(c.upToMicros) ? html`, up to ${usd(c.upToMicros)} a job` : null}<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}. Nothing else can carry a job here, so what goes past the plan is on your bill.</small>`);
   if (c.onCredit) return said(html`On its plan's included credit<small class="wt-n">The plan is full${Number.isSafeInteger(c.planUntil) ? html` until ${wholeTime(c.planUntil)}` : null}, and the model stays in the draw.</small>`);
   const credit = creditWhy(c, m.now);
   if (stop !== null) return said(html`${ui.mark("fix")} ${stop}${Number.isSafeInteger(until) ? html` until ${wholeTime(until)}` : null}${credit === null ? null : html`<small class="wt-n">${credit}</small>`}${c.check?.how && stop === c.check.text ? html`<small class="wt-n">${c.check.how}</small>` : null}`);

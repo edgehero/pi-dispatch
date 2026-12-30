@@ -133,7 +133,7 @@ export function appliesFacts({ triggersPath, snapshot = null, env = null, endpoi
     const raw = JSON.parse(text);
     reserves = raw.triggers.map((entry) => entry?.run?.quotaReserve === true);
     // Issue #1606: and so is `run.planCredit`.
-    credits = raw.triggers.map((entry) => entry?.run?.planCredit === true);
+    credits = raw.triggers.map((entry) => (typeof entry?.run?.planCredit === "boolean" ? entry.run.planCredit : null));
     // Issue #1610: and so is a size of its own.
     sizes = raw.triggers.map((entry) => triggerSizeShown(entry?.run));
     fileVersion = Number.isSafeInteger(raw.version) ? raw.version : 1;
@@ -200,7 +200,7 @@ function subjectOf(facts, { index, event = null, place = null }) {
   const scope = asked !== null ? { kind: asked.kind ?? entry.run.kind, repo: asked.repo } : automationScope(entry);
   const repository = entry.run.kind === "local" || scope === null ? null : { kind: scope.kind, repo: scope.repo, from: event !== null ? "event" : asked !== null ? "asked" : "file" };
   const differ = entry.on.type === "cron" ? scheduleFilesDiffer(facts.snapshot?.hostBudgets) : null;
-  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, planCredit: facts.credits?.[index] === true, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
+  return { entry, index, off: isOff(loaded) && differ === null, offHere: isOff(loaded), differ, name: automationName(loaded, index, () => null), on: entry.on, run: entry.run, quotaReserve: facts.reserves?.[index] === true, planCredit: facts.credits?.[index] ?? null, size: facts.sizes?.[index] ?? {}, scope, repository, event, project: scope === null || facts.projects === null ? null : projectOf(scope, facts.projects) };
 }
 
 /** Its run as a job carries it: the logins it chose (issue #1605) under the name a producer puts them. */
@@ -521,7 +521,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
 
   // ── Models ──
   const asked = await readModelWorlds(dataOf(subject), {
-    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit === true,
+    now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
     status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null, loginCooldowns: reads?.loginCooldowns ?? null,

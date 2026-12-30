@@ -50,7 +50,7 @@ export function makeLoginSource({ redis, findLogins, projects = () => [], source
 		const pin = await readLoginPin(redis, runId, options);
 		return pin?.newer ? { newer: true } : pin?.invalid ? { refused: "login-pin-missing" } : pin;
 	};
-	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, payers: pin.payers === undefined ? onPlans() : { ...pin.payers }, pinned: true, from: null, host: pin.host, ...more });
+	const held = (pin, more = {}) => ({ logins: { ...pin.logins }, why: { ...pin.why }, chosen: { ...pin.chosen }, payers: pin.payers === undefined ? onPlans() : { ...pin.payers }, extra: pin.extra ?? [], pinned: true, from: null, host: pin.host, ...more });
 
 	// A connections file the worker refuses whole refuses the job by the file's own reason, as its check would, and costs no attempt.
 	return async function loginsOf(job, options) {
@@ -148,8 +148,8 @@ export const recordedLoginsOf = (job, { logins, why }) => [...new Set(subscripti
 
 /** Whether two answers put a job on the same logins. */
 export const sameLogins = (a, b) => JSON.stringify(wholeLogins(a)) === JSON.stringify(wholeLogins(b));
-/** And, where both have a login, on the same of its two payers. */
-const samePayers = (a, b) => SUBSCRIPTION_ROUTE_PROVIDERS.every((provider) => (a.logins?.[provider] ?? null) === null || (a.payers?.[provider] === "credit") === (b.payers?.[provider] === "credit"));
+/** And, where both have a login, on the same of its two payers, `b` not on paid extra usage where `a` waits for its plan. */
+const samePayers = (a, b) => SUBSCRIPTION_ROUTE_PROVIDERS.every((provider) => (a.logins?.[provider] ?? null) === null || ((a.payers?.[provider] === "credit") === (b.payers?.[provider] === "credit") && !(b.extra?.includes(provider) && heldToPlan(a).includes(provider))));
 
 /**
  * Once the workspace is prepared and before anything is spent: the conversation a run resumes is known for certain, and it may not be
@@ -181,7 +181,13 @@ export function makeSettleLogins({ redis, loginsOf, host = null }) {
 }
 
 /** The pin of `job` on what its pickup decided. */
-export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }), ...(source.ran === true ? { ran: true } : {}) });
+export const pinOfSource = (job, source, host = null, { moved = null } = {}) => ({ runId: job.id, queuedAt: job.timestamp, logins: source.logins, why: source.why ?? {}, chosen: source.chosen ?? {}, host, moved, ...(source.payers === undefined || source.payers === null ? {} : { payers: source.payers }), ...(source.ran === true ? { ran: true } : {}), ...(source.extra?.length > 0 ? { extra: source.extra } : {}) });
+
+/**
+ * The providers on whose plan a run began, and not on paid extra usage: it waits for that plan (issue #1751). None for new work, for which
+ * nothing is decided. `withLogins` holds such a run inside its plan, as it does one on a next login.
+ */
+export const heldToPlan = (source) => Object.entries(source?.payers ?? {}).filter(([provider, payer]) => payer === "plan" && !source.extra?.includes(provider)).map(([provider]) => provider);
 
 /** The providers whose login a list of next logins chose, by who chose each: what `withLogins` holds inside its plan. */
 export const nextOnes = (source) => Object.entries(source?.why ?? {}).filter(([provider, why]) => why === "next" && typeof source.logins?.[provider] === "string").map(([provider]) => provider);

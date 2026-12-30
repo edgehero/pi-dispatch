@@ -11,7 +11,7 @@ import { authError } from "./auth-store.mjs";
 import { OPENAI_LOGIN_INSTRUCTIONS } from "./oauth-openai.mjs";
 import { GOOGLE_AI_ULTRA_LOGIN_INSTRUCTIONS } from "./oauth-google-ai-ultra.mjs";
 import { LOGIN_NOTICES, framesInteraction, lineAnswers } from "./auth-login-frames.mjs";
-
+import { LOGIN_VERBS } from "./login-cli.mjs";
 /** Native pi selects use `id`; older community callbacks use `value`. Only an offered choice can leave the prompt. */
 export function authSelectAnswer(question, answer) {
 	const options = Array.isArray(question?.options) ? question.options : [];
@@ -56,7 +56,7 @@ export async function runAuth(args, { env = process.env, write = (value) => proc
 	// one JSON line per frame, its answers from stdin, and its outcome as a last frame.
 	const frames = command === "login" && rest.length === 1 && rest[0] === "--frames";
 	if (!["status", "login", "logout", "usage", "trial"].includes(command) || (rest.length > 0 && !frames) || (command === "status" ? id !== undefined : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id ?? ""))) {
-		writeErr("usage: pi-dispatch auth status | add | edit | default | next | remove | login CONNECTION [--frames] | logout CONNECTION | usage CONNECTION | trial CONNECTION\n");
+		writeErr(`usage: pi-dispatch auth status | ${LOGIN_VERBS.join(" | ")} | login CONNECTION [--frames] | logout CONNECTION | usage CONNECTION | trial CONNECTION\n`);
 		return 2;
 	}
 	const send = (frame) => write(`${JSON.stringify(frame)}\n`);

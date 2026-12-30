@@ -43,7 +43,7 @@ export const creditKeyNameOf = (id) => {
  *   used-up           nothing of it is left until the next cycle
  *   too-little-left   less is left than this run may spend
  */
-export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "not-marked", "no-limit", "no-price", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "refused-for-now", "renewal-pending", "used-up", "too-little-left"]);
+export const CREDIT_WHYS = Object.freeze(["other-provider", "not-for-this-work", "held-to-plan", "none", "turned-off", "automation-unread", "not-marked", "no-limit", "no-price", "count-unknown", "key-missing", "key-shared", "key-refused", "provider-closed", "refused-for-now", "renewal-pending", "used-up", "too-little-left"]);
 /** How a login's slot stands on its host. `refused` is the count's to say, and joins these where both are read. */
 export const CREDIT_KEY_STATES = Object.freeze(["ok", "missing", "shared"]);
 /** The ones that end by themselves, with the next cycle or sooner; any other needs a person. */
@@ -196,22 +196,30 @@ export function creditRoom(view, micros, cap = micros) {
 	return view.left <= 0 ? { ok: false, why: "used-up", until: view.end } : { ok: false, why: "too-little-left", until: cap > view.amount ? null : view.end };
 }
 
-/** Whether a credit is open to work: one for every automation is, whatever is marked; any other only to work that is marked. */
-export const creditOpenTo = (credit, marked = false) => credit.usedBy === "every" || marked === true;
+/**
+ * What an automation says of its login's credit (`run.planCredit`, triggers-file.mjs `makeFindPlanCredit`): `true` marks it, `false` turns the
+ * credit off for it (issue #1751), null says nothing, and "unread" is an automation nobody can read now, which may have turned it off.
+ *
+ * Why a credit is closed to such work, or null where it is open: one for every automation is, but for those that turned it off; any other
+ * only to work that is marked. `null` where the word is not known yet, for a credit's own view, asks the credit alone.
+ */
+export const creditClosedTo = (credit, marked = null) => (marked === true ? null : marked === false ? "turned-off" : marked === "unread" ? "automation-unread" : credit.usedBy === "every" ? null : "not-marked");
+export const creditOpenTo = (credit, marked = null) => creditClosedTo(credit, marked) === null;
 
 /**
- * THE one answer. `credit` the login's own as `creditOf` gives it, or null; `marked` whether the job's automation says
- * `run.planCredit: true` now; `cap` the job's own limit (`ownCapMicros`); `priced` whether every
+ * THE one answer. `credit` the login's own as `creditOf` gives it, or null; `marked` what the job's automation says of it
+ * now (`creditClosedTo`); `cap` the job's own limit (`ownCapMicros`); `priced` whether every
  * model of the job has a price here; `view` the counter's (`creditView`), null where it cannot
  * be known; `micros` what would be set aside, the whole limit unless a run that waited has spent some of it; `key` one of `ok`, `missing`, `shared`, `refused`. Answers `{ ok: true }` or `{ ok: false, why, until }`, `until` the end of
  * the cycle where that is what ends it.
  */
-export function creditVerdict({ job, provider, routes, credit, marked = false, priced = true, view = null, key = "missing", micros = null }) {
+export function creditVerdict({ job, provider, routes, credit, marked = null, priced = true, view = null, key = "missing", micros = null }) {
 	const no = (why, until = null) => ({ ok: false, why, until });
 	if (!routes.every((ref) => ref.provider === provider)) return no("other-provider");
 	if (neverOnCredit(job)) return no("not-for-this-work");
 	if (credit === null) return no("none");
-	if (!creditOpenTo(credit, marked)) return no("not-marked");
+	const closed = creditClosedTo(credit, marked);
+	if (closed !== null) return no(closed);
 	const cap = ownCapMicros(job);
 	if (cap === null) return no("no-limit");
 	if (priced !== true) return no("no-price");
@@ -222,7 +230,7 @@ export function creditVerdict({ job, provider, routes, credit, marked = false, p
 }
 
 /** The same answer over what a machine published of a login's credit (`creditSaid`), null where it has none: a count it could not read has nothing left to give. */
-export function saidVerdict(said, { job, provider, routes, marked = false, priced = true }) {
+export function saidVerdict(said, { job, provider, routes, marked = null, priced = true }) {
 	const view = said === null || said.left === null ? null : { amount: said.amount, left: said.left, before: said.before, sure: said.sure, closed: said.closed, opens: said.opens, end: said.end };
 	return creditVerdict({ job, provider, routes, credit: said === null ? null : { usedBy: said.usedBy }, marked, priced, view, key: said?.key ?? "missing" });
 }

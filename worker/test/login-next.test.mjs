@@ -177,7 +177,7 @@ test("one model of a job with room keeps it on its login, and every auxiliary on
 	assert.equal((await stands({ a: { ok: true, managed: [{ needsUsage: true }] } }, [a])).state, "unread");
 });
 
-test("a pool takes the next login for its whole draw, and a pool that drew waits", async () => {
+test("a pool takes the next login for its whole draw, and one that drew before draws again there", async () => {
 	const pool = [refOf("openai"), "openai/gpt-5.6-luna"];
 	const data = { provider: undefined, model: undefined, models: pool, modelSelection: { strategy: "random", candidates: pool }, modelSelectionGeneration: "12345678-1234-4234-8234-123456789abc" };
 	const deps = { randomInt: (n) => n - 1, checkFailoverCandidate: async () => null };
@@ -185,13 +185,13 @@ test("a pool takes the next login for its whole draw, and a pool that drew waits
 	await w.full("chatgpt-a");
 	const out = await w.pickup("openai", { data, deps });
 	assert.deepEqual(out.logins, [["chatgpt-b"]], JSON.stringify([out.end, out.logs]));
-	// Its draw is held to the login it was made on: the job waits and is not refused for a login that changed under it.
+	// A draw nothing ran on is given up with its login: the job draws again on the next one, and is not refused for a login that changed under it.
 	const drawn = await listed();
 	const imagePreflight = async () => { throw Object.assign(new Error("not now"), {}); };
 	await drawn.pickup("openai", { data, deps: { ...deps, imagePreflight }, attempts: 1 }).catch(() => {});
 	await drawn.full("chatgpt-a");
 	const again = await drawn.pickup("openai", { data, deps });
-	assert.equal(again.end.name, "DelayedError", JSON.stringify([again.end, again.logs]));
+	assert.deepEqual(again.logins, [["chatgpt-b"]], JSON.stringify([again.end, again.logs]));
 });
 
 const REMOTE = [ROWS[2], { ...ROWS[3], ownerHost: "h2" }];
@@ -404,15 +404,12 @@ test("the next login spends no paid extra usage: a used-up plan is full there, a
 	assert.deepEqual((await own.pickup("anthropic", { data })).logins, [["claude-b"]]);
 });
 
-test("a login signed in anew since its limit was read is not full, and a job whose draw was made waits for its own", async () => {
+test("a login signed in anew since its limit was read is not full", async () => {
 	// The refusal kept is of the sign-in before: `bindingValid` false, so nobody knows whether this one has room.
 	const full = { ok: false, wait: "subscription-quota", status: { state: "exhausted", until: 5 } };
 	const one = (answer) => loginStands({}, "openai", "x", { mains: new Map([["openai", ["openai/a"]]]), aux: new Map([["openai", []]]), check: async () => answer });
 	assert.equal((await one(full)).state, "full");
 	assert.equal((await one({ ...full, status: { ...full.status, bindingValid: false } })).state, "unknown");
-	// Asked where a limit was first read at the start: may the next pickup, at once, take another login?
-	const stands = (drawn) => makeNextLogins({ lists: async () => ({ openai: LIST }), keeps: async () => true, ownerOf: async () => null, check: async () => full, drawn: async () => drawn, write: async () => {} }).stands({ data: {} }, { pinned: false, logins: { openai: "chatgpt-a" } }, "chatgpt-a");
-	assert.deepEqual([await stands(false), await stands(true)], [true, false], "a random pool that drew its model is held to the login it drew it on");
 });
 
 test("another machine's login is taken only where that machine says it can, and never from a queue it does not read", async () => {
@@ -464,4 +461,22 @@ test("a list a tool, a repository or the queue could write is none: only this ho
 	await w.full("chatgpt-a");
 	await held(await w.pickup("openai", { data: { next: { openai: LIST }, logins: { openai: "chatgpt-b" }, nextLogins: LIST } }), w);
 	assert.deepEqual(entry().run, { kind: "github", flow: "fix" });
+});
+
+test("a job that would go on paid extra usage and asks two providers is moved to a login of its own machine alone, whichever of its models is full (issue #1751)", async () => {
+	const full = { ok: false, wait: "subscription-quota", status: { state: "exhausted", until: NOW + HOUR } }, room = { ok: true, managed: [{ provider: "anthropic" }] };
+	const FABLE = "anthropic/claude-fable-5-2", job = { id: "gh-1", data: {}, attemptsMade: 0 };
+	const base = { provider: "anthropic", model: "claude-fable-5-2" };
+	const source = { logins: { anthropic: "claude-a", openai: "chatgpt-a" }, why: {} };
+	const moves = async (mains, here) => {
+		const wrote = [];
+		const next = makeNextLogins({ lists: async () => ({ anthropic: CLAUDES }), keeps: async (_provider, id) => id !== "claude-b" || here, ownerOf: async () => "mini2", readUsage: async () => true, write: async (_job, to) => { wrote.push(to.logins.anthropic); },
+			check: async (one) => (one.model === "claude-fable-5-2" && one.logins.anthropic === "claude-a" ? full : room), elsewhere: async () => async () => room });
+		await next.beforePaid(job, source, { base, asked: { mains: new Map(mains), aux: new Map() } });
+		return wrote;
+	};
+	const claude = ["anthropic", [FABLE, "anthropic/claude-opus-5-6"]], openai = ["openai", ["openai/gpt-6.1-sol"]];
+	assert.deepEqual(await moves([claude], false), ["claude-b"], "of one provider it may go to another machine");
+	assert.deepEqual(await moves([claude, openai], true), ["claude-b"], "and of two to a login that is here");
+	assert.deepEqual(await moves([claude, openai], false), [], "what it has for the other provider is this machine's");
 });

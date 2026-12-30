@@ -58,5 +58,5 @@ export async function credited({ valkey, used = [], at = null, provider = "opena
 	const start = (options = {}) => w.pickup(provider, { ...options, data: { loginsRow, ...(run.maxCostUsd === undefined ? {} : { maxCostUsd: run.maxCostUsd }), ...options.data }, options: { ...options.options } });
 	/** Another worker process of this host, as one that starts anew: the same count, nothing in its memory. */
 	const restarted = () => makeCredits({ auth: w.auth, now: () => w.clock.at });
-	return Object.assign(w, { id, key, loginsRow, restarted, dir, logs, counter: () => counter, view, start, credit, unmark: () => { marked = async () => false; } });
+	return Object.assign(w, { id, key, loginsRow, restarted, dir, logs, counter: () => counter, view, start, credit, unmark: (to = null) => { marked = async () => to; } });
 }

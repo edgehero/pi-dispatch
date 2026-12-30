@@ -8,6 +8,7 @@ import { creditFixture, endsIn, loginsFixture, loginsWork } from "./logins-fixtu
 import { DAY, faultSnapshot } from "./fault-goldens.mjs";
 import { NOW as DAY_NOW } from "./overview-snapshot.mjs";
 import { agentsUsed, chatgptFull, plansStates, plansUsed } from "./plan-use-fixture.mjs";
+import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 
@@ -49,6 +50,19 @@ const details = (s, { row, now }) => {
   Object.assign(own, { reservePercent: 80, extraUsageCreditMicros: 5_000_000 });
   Object.assign(own.quota, { state: "exhausted", until: null, blockedUnknownReset: true, retestAt: now + 6 * 3_600_000, windows: [...own.quota.windows, { id: "scoped", window: "seven-day", scope: "scoped", usedPercent: 84, resetAt: now + 86_400_000, state: "available" }] });
   Object.assign(row("ultra-main"), { googleClientKind: "own", estimatedGrantEndAt: now - 3_600_000, loginEnds: endsIn(now, "expected", -1 / 24) });
+};
+export const fableFull = (s, { row, now }) => {
+  const resetAt = now + 2 * 86_400_000, scope = { model: { id: null, display_name: "Fable" }, surface: null };
+  const limit = normalizeClaudeQuota({ limits: [{ kind: "weekly_scoped", group: "weekly", scope, percent: 100, resets_at: new Date(resetAt).toISOString() }] }, { observedAt: now }).windows.find((w) => w.scope === "scoped");
+  const { quota } = row("claude-own");
+  Object.assign(quota, { state: "exhausted", until: resetAt, blockedUnknownReset: false, windows: [...quota.windows, limit] });
+};
+// Issue #1751: its plan is full, its credit is used up and so is the next login, so what its owner allowed on the bill pays.
+const allFull = (s, { row, now }) => {
+  both(s); s.hosts.mini1.next = { anthropic: ["claude-team", "claude-own"] };
+  const own = row("claude-team"), next = row("claude-own"), until = own.quota.until ?? now + 80 * 60_000;
+  Object.assign(own, { extraUsageCreditMicros: 2_000_000, credit: creditFixture(now, { spent: 100_000_000, reserved: 0, left: 0 }) }); own.quota.extraUsage = { ...own.quota.extraUsage, enabled: true };
+  Object.assign(next, { credit: null }); Object.assign(next.quota, { state: "exhausted", until: until + 3_600_000, blockedUnknownReset: false, windows: next.quota.windows.map((w, i) => (i === 0 ? { ...w, usedPercent: 100, state: "exhausted", resetAt: until + 3_600_000 } : w)) });
 };
 // Issue #1646: a plan with a week and no 5-hour limit, and one with a month and a limit of another length.
 export const weeklyAlone = (s, { row, now }) => {
@@ -168,5 +182,9 @@ export const LOGINS_DRAW = Object.freeze({
   // Issue #1630: a reserve, paid extra usage, a full plan nobody knows the reset of with a limit of some models, and Google's week over.
   "connections-logins-details.operator": () => drawLogins({ logins: details }),
   "connections-logins-details.viewer": () => drawLogins({ logins: details, role: "viewer" }),
+  // Issue #1751: one login's limit of the Fable models is full, and its week is not.
+  "connections-logins-fable.operator": () => drawLogins({ logins: fableFull }),
+  "connections-logins-extra.operator": () => drawLogins({ logins: allFull }),
+  "connections-logins-fable.viewer": () => drawLogins({ logins: fableFull, role: "viewer" }),
   "connections-logins-twelve.operator": () => drawLogins({ logins: twelve }),
 });

@@ -49,6 +49,7 @@
     {"el":"As a viewer: counts, and no word of a request","kind":"state","status":"new","panel":"p-wkc-ask","source":"admin/src/console/needs-you.mjs#needViewerText","golden":["panels/task-council-split.viewer"],"shows":["Only an operator sees the rest.","2 blocks, 2 choices, 3 details, 3 links"]},
     {"el":"The story is the task's own events, each in a sentence","kind":"provides","status":"new","source":"admin/src/console/panels/tasks.mjs#storyOf"},
     {"el":"The steps, Done means, the rounds and the settled answers are kept with the task's record","kind":"provides","status":"real","source":"admin/src/work-view.mjs#workRounds"},
-    {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw their own fixed deployment"}
+    {"el":"The December story: titles, steps, times and amounts","kind":"sample","status":"illustrative","reason":"sample data; the goldens draw their own fixed deployment"},
+    {"el":"A task that waits for a full limit of some models, and a credit that does not help it (#1751)","kind":"state","status":"new","panel":"p-wkc-done","source":"admin/src/console/panels/login-wait.mjs#loginWaitSaid","golden":["panels/task-waits-plan-credit.operator"],"shows":["the limit for Fable is full until then","Let it use the credit"]}
   ]
 }

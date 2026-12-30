@@ -26051,7 +26051,7 @@ read the row as invalid).
 - **The credit that comes with a plan (2026-12-25, #1606, `REQ-PLAN-CREDIT`)**:
   - **One function decides**, `creditVerdict` (`plan-credit.mjs`, pure): `makePlanCredits` feeds it on the login's own host, `publishedCredits`
     from what that host published, for a console and for another machine's list. The check asks it in one place, where admission found the plan
-    exhausted or where the run is held to the credit. Every other answer of the check, a sign-in that is needed, a reserve, an unread
+    exhausted or where the run is held to the credit. The plan is asked alone first, without paid extra usage (AMENDED 2026-12-29, #1751). Every other answer of the check, a sign-in that is needed, a reserve, an unread
     usage, a due retest, comes before and stays as it was.
   - **Who pays is on the job a worker hands its own steps**, `payers`, dropped from queued data as `logins` is. A caller that does not pass it gets no
     credit: canaries, pool checks, residents and the chat spend nothing by saying nothing, and are refused besides: by a field of the job, and a resident, the chat being one, by its kind.
@@ -26059,12 +26059,28 @@ read the row as invalid).
     read when the money is set aside, joins the job's secret values, so that everything that keeps those out of a log, a page or a
     checkpoint keeps it out too, and is handed to the one container by name.
   - **The key reader is a module of its own** (`plan-credit-keys.mjs`), which nothing the console's read model loads reaches (`admin/test/insights-assembly.test.mjs` holds it).
+  - **One order of what pays (2026-12-29, #1751)**: `PAY_ORDER` and `whatPays` (`what-pays.mjs`, a leaf). The check of one login walks its plan, its credit and its
+    paid extra usage; the list of next logins walks the credits and the plans; a page walks all of it over what the machines published (`paysOf`,
+    `login-reach.mjs`). A pool, a list of fallbacks and a role choose a model first, so they are walked twice (`pickPaidLast`): with every model that would only start on
+    paid extra usage held as full, and then with it, where nothing was left. Whatever chose the model, a start that would go on paid extra usage asks the list once more, for the
+    models that are full on the job's own login alone (`beforePaid`, a page: `nextPublished`). A login can be full for one model of a job and have room for another that a cooldown or an
+    unknown price holds, and then the list was not opened at pickup. The job that moves says so in its record (`part`), so the next look judges the same models and does not put it back,
+    and it is taken up again a second later, for its model to be chosen there. A draw nothing ran on is given up when the job's login changes.
+    A job that was moved goes back for room on its own login alone, not because that one cannot be judged now. REJECTED: going on paid extra usage while the held model is waited for and the next login has room.
+    Without paid extra usage such a job waits for its own login, as before: that costs nothing.
+    A role judges each of its models alone, but not whether the credit may pay: a job that may call another provider's model has no credit for any of them (`creditCouldPay`, `role-holds.mjs`).
+    The models that the scope's other roles take are among those, so the roles are chosen a second time where the first choice brought in another provider (`pickupModelRoles`).
+    The move to a next login is made at pickup, and a plan can fill up between that and the start. So a job that finds its plan full
+    only at the start, and would go on paid extra usage the pickup did not know of (`extraKnown`), is put back for a second, and the next pickup walks the whole order.
+    REJECTED: moving the job inside the check, which would write a pin under a lease that is already held for another login; and ordering by price, since the credit is already paid and gone at the end of its cycle.
+  - **What an automation says is one of four words** (`creditClosedTo`, #1751): marked, turned off, nothing, or unread. Unread closes a credit that is for
+    everyone too: a person may have turned it off, and a wait costs nothing.
   - REJECTED: trying the plan again inside a run on the credit, or the other way (a run would have two payers, and a resumed conversation
     would not know its own); a role class of its own for the credit (a role would then have to be written twice for one login);
     sending each job where credit is left (which login pays is a person's choice); reading the balance from the provider's console with
     a person's session (no documented read exists).
   - **Code evidence**: worker/src/plan-credit.mjs; plan-credit-runtime.mjs; plan-credit-start.mjs; plan-credit-keys.mjs; plan-credit-counter.mjs;
-    billing-class.mjs; subscription-runtime.mjs -> check; processor.mjs -> takeCredit, withPlanCredit; index.mjs -> creditHold;
+    billing-class.mjs; what-pays.mjs; subscription-runtime.mjs -> check; login-next.mjs -> nextLogins, wouldMove; processor.mjs -> takeCredit, withPlanCredit; index.mjs -> creditHold;
     subscription-config.mjs -> overlayPriced.
 
 - **Signing in again before it ends (2026-12-29, #1756, `REQ-WORK-LOGINS`)**:
@@ -26396,7 +26412,7 @@ read the row as invalid).
   quota with no code or no provider named). It grants no random draw another candidate, which stays `quotaExhausted`
   alone. A reading of `available` is the only one that answers nothing for a limit on a route with a usage read. It is
   judged as admission judges it, for each model the attempt could call (`statusForModel`): a used-up Fable week is no
-  limit of an Opus 5.5 job, and only the root's own model confirms the root's limit. A throttle that names no connection
+  limit of a job on another Claude model, and only the root's own model confirms the root's limit. A throttle that names no connection
   stays no evidence, and so does one on a route with no usage read: there only a used-up quota counts as a limit.
   Another binding is another connection, sign-in, account group, owner, adapter or policy row (`sameBinding`): its plan
   says nothing of the one that refused, so the limit is not ruled out, nothing is recorded, and the job ends. A token
@@ -26577,8 +26593,11 @@ read the row as invalid).
   `scope.model = { id: null, display_name: "Fable" }` and `scope.surface = null` is Fable-specific, as documented
   in [Anthropic's plan guide](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan).
   Its four JSON key-order fingerprints are recognized from the existing opaque IDs, without rewriting stored
-  evidence or persisting display text. Only the exact physical `anthropic/claude-opus-5-5` route is exempt from
-  this scope; no label substring, unknown model, surface or extra field grants an exception. Admission judges
+  evidence or persisting display text. AMENDED 2026-12-29 (#1751): it is the one line of `FAMILY_LIMITS` (`subscription-quota.mjs`), a limit's name, its
+  scope as the reading has it whole, and the models it covers, `claude-fable-*`. It counts for those and for no other model of the provider, where before
+  the exact `anthropic/claude-opus-5-5` route alone was exempt and Sonnet and Haiku waited for a limit that is not theirs. No label substring, unknown
+  surface or extra field makes a row of the list: such a limit stops the whole login. The next family is one line there, after its provider documents it.
+  Admission judges
   every finite job route separately, including after an invalidation or generation-binding CAS. Connection-wide
   status and the Fable refusal retain their evidence. Account limits, unknown scopes and paid-overage policy
   still apply. Reset timestamps accept up to nine fractional digits and round upward to milliseconds.
@@ -26696,7 +26715,8 @@ read the row as invalid).
   **A job that resumes** is found only once its workspace is there. A pull request with `resume` is not moved to begin with, since its
   branch has nearly always had a run. An issue is, and `settleLogins` puts it back, at the cost of one preparation and at no attempt.
   **Inside the plan alone** (`planOnly`, on the worker's own copy of the job and never in its data): the admission of such a login ignores
-  its paid extra usage, at the decision and at every later start. A plan that fills up during the run may still bill, up to the job's
+  its paid extra usage, at the decision and at every later start. A run that began on a plan is held to it the same way when it goes on (`heldToPlan`, 2026-12-29, #1751):
+  it waits for the plan, and one that began on paid extra usage goes on with that (the pin's `extra`). A plan that fills up during the run may still bill, up to the job's
   cost cap, as an own login's does: nothing stops a run between two calls for it.
   Only the machine that keeps the job's own login decides, from its own store; of another machine's login it knows what that one
   publishes (`publishedCheck`, the pickup's own rules over the published status, its reserve with them). A usage older than a start
@@ -30468,5 +30488,6 @@ Issue #1254. How a roadmap stays current without giving a flow authority over it
 | 2026-12-29 (#1320, what each agent can do) | **NEW `DES-AGENT-TABLE`**: why a table beside the venues', what its words mean, why every `run` field is listed, where a job is judged and why it has a reason of its own. **`DES-CONTAINER-BACKEND-REGISTRY` UNCHANGED, checked**: its table and its words are read, not changed. |
 | 2026-12-29 (#1778, one set of tools for each agent) | **NEW `DES-DISPATCH-TOOLS-MCP`**: why one server over the tools' own factories, why in the runner's process, why it has one client, and why a call does nothing until the agent's own output names it. `DES-AGENT-TABLE` UNCHANGED, checked: pi's row and its tools are what they were. |
 | 2026-12-30 (#1320, try an agent) | **NEW `DES-AGENT-TRIAL`**. **`DES-DISPATCH-TOOLS-MCP` AMENDED**: the trial starts its server. `DES-AGENT-TABLE` UNCHANGED, checked: pi is its only row, and what a trial saw is no row of it. `DES-PACKAGE-UPDATES-PREPARED-NOT-APPLIED` UNCHANGED, checked: a trial adopts nothing. |
+| 2026-12-29 (#1751, a full Fable limit, and the credit first) | **`DES-HOST-OWNED-SUBSCRIPTION-AUTH` AMENDED**: one list of the limits that are for a family of models, one order of what pays, walked twice where a model is chosen first, a run that goes on held to what it began on, and the four words an automation has for the credit. |
 | 2026-12-30 (#1778, how full Antigravity is) | **NEW `DES-AGENT-USE-SHOWN`**: the worker runs the program a person named, asks for the sign-in first, takes no number from an answer nobody saw, and calls silence about credits not known. |
 | 2026-12-30 (#1742, #1771, #1772, #1773, #1786, five faults of the console's pages) | **`DES-OPERATOR-CONSOLE` AMENDED**. A banner's text keeps 340 px, or what a phone has beside the tile, and buttons that do not fit beside it stand under it, on every page: `.banner` wraps where it had three columns, whose last took the width its buttons asked for. "Two checks hold the look": the width check fails a banner higher than 300 px above a phone's width, and runs three named pages at the width where each was wrong (`EXTRA_WIDTHS`). Secrets leads who may change nothing to a value and never to its form. An automation's Keys counts a key file once, and its raise and what it waits for are said as not shown to an agent. `secretBundlesView` gives an automation that starts on an event `maybe`, the bundles of the projects with a repository on its forge, and What jobs hold names them. **Code evidence**: design/system/components/bundle.css; .github/scripts/console-width-check.mjs -> bannerProblems, EXTRA_WIDTHS; admin/src/console/panels/secrets.mjs -> envChange; admin/src/console/panels/automation-edit-calm.mjs -> getsLines, askLines, whenLines; admin/src/read-model.mjs -> secretBundlesView; admin/src/console/held-by-jobs.mjs -> jobsHold, jobsHoldShort. |

@@ -1,6 +1,6 @@
 An automation's Edit tab, calm: every setting it can have, a line each, with its value.
 
-**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>/edit`. It took the place of the card of #1359. Where the console differs: Pause until, and quiet hours for one automation, wait for #1693; a setting that only a person sets keeps its own Preview on its line, since it is a change of its own; The memory its runs used is said, and not drawn as a bar. A plan's extra credit is still used only where an automation says so, after every plan in the list, until #1751 is built.
+**Built (#1710), by the rules of #1675**, at `/automation/triggers/<row>/edit`. It took the place of the card of #1359. Where the console differs: Pause until, and quiet hours for one automation, wait for #1693; a setting that only a person sets keeps its own Preview on its line, since it is a change of its own; The memory its runs used is said, and not drawn as a bar.
 
 **How a person uses it.**
 - **Every setting is in sight.** A line has its name and its value. A value set here is bold. One that comes from the project or the deployment is grey, and says the value it has, never only that it is not set.

@@ -12,7 +12,7 @@ import { drawnModels, splitModelEntry } from "@edgehero/pi-dispatch/model-ref";
 import { withLogins } from "../../worker/src/job-logins.mjs";
 import { nextOnes } from "../../worker/src/login-source.mjs";
 import { creditMarkRefusal } from "../src/login-plans.mjs";
-import { creditMarkLines, loginReach, takesItsPlaceLines } from "../src/login-reach.mjs";
+import { creditMarkLines, creditsUsed, loginReach, takesItsPlaceLines } from "../src/login-reach.mjs";
 import { creditFixture, loginsFixture } from "./helpers/logins-fixture.mjs";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50), HOUR = 3_600_000;
@@ -68,7 +68,7 @@ function published(credits, list, only = null, room = null, extra = null) {
  * What the worker does with one job, at every machine that may pick it up and for each model it may start on: whose credit it `spent`,
  * and the logins it `moved` to.
  */
-async function workerTakes({ status, on, run, allowed, logins, marked = false }) {
+async function workerTakes({ status, on, run, allowed, logins, marked = null }) {
   const data = { ...run, target: { type: on.type === "pull_request" ? "pull_request" : "issue" } };
   const base = effectiveJobOf(data, { ...main(CLAUDE), maxTurns: 30, maxTokens: null }, allowed ?? null), asked = modelsAsked(base);
   const facts = { now: () => NOW, lookup, creditMarked: async () => marked };
@@ -92,11 +92,13 @@ async function workerTakes({ status, on, run, allowed, logins, marked = false })
   return { spent, moved };
 }
 
-/** The logins whose credit a preview says is spent, out of its words. */
+/** The logins whose credit a preview says is spent, out of its words, or the Edit tab where the automation says nothing of it. */
 function pageSays({ status, on, run, allowed, projects, marked }) {
   const reach = loginReach({ status, on, run, projects, deployment: { ...main(CLAUDE), allowedModels: allowed ?? null } });
-  const words = creditMarkLines(reach, marked, { limited: creditMarkRefusal(on, run) === null });
-  const told = words.flatMap((line) => /^(?:It may then go on with|Its jobs still go on with|The) (?:the )?credits? of (.+?)(?:$| when | is open| are open)/.exec(line)?.[1] ?? []).join(" ");
+  const limited = creditMarkRefusal(on, run) === null;
+  // With no word of its own nothing is previewed: the Edit tab says what it uses now.
+  if (marked === null) return new Set(creditsUsed(reach, null, { limited }).map((one) => one.id));
+  const told = creditMarkLines(reach, marked, { limited }).flatMap((line) => /^It may then go on with the credits? of (.+)$/.exec(line)?.[1] ?? []).join(" ");
   return new Set(IDS.filter((id) => told.includes(id)));
 }
 
@@ -111,7 +113,7 @@ test("the credits a page says an automation spends are the ones the worker spend
     const projects = [{ id: "docs", members: ["github:acme/docs"], ...(one.login.project ? { logins: { anthropic: one.login.project } } : {}) }];
     // An event may be of any repository, so of a project that chose a login or of none.
     const anywhere = one.login.project && one.on.type !== "cron" ? ["claude-team", one.login.project] : [one.login.chosen ?? one.login.project ?? "claude-team"];
-    for (const marked of [false, true]) {
+    for (const marked of [false, null, true]) {
       const page = pageSays({ ...one, status: published(one.credit, one.list, null, null, one.extra), projects, marked }), worker = new Set();
       for (const only of IDS.filter((_id, i) => one.credit[i] !== null)) for (const anthropic of anywhere) {
         for (const id of (await workerTakes({ ...one, status: published(one.credit, one.list, only, null, one.extra), logins: { anthropic, openai: "chatgpt-main" }, marked })).spent) worker.add(id);
@@ -121,7 +123,7 @@ test("the credits a page says an automation spends are the ones the worker spend
     }
   }
   assert.ok(seen.some > 1000 && seen.none > 1000, "both answers are among the cases");
-  assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} of ${cases.length * 2} are told wrong`);
+  assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} of ${cases.length * 3} are told wrong`);
 });
 
 test("the next logins a preview promises are the ones the worker moves a job to, in every case, and no other", async () => {

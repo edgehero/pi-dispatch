@@ -8,7 +8,8 @@ import { modelsAsked, waitForFirst } from "./login-next.mjs";
 import { heldLogin, loginsAtPickup, payerOf, pinLogins, withLogins } from "./job-logins.mjs";
 import { creditNeedsPerson, creditRefusalOf } from "./plan-credit.mjs";
 import { storedBilling } from "./billing-class.mjs";
-import { nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
+import { heldToPlan, nextOnes, recordedLoginsOf, wholeLogins } from "./login-source.mjs";
+import { pickPaidLast } from "./what-pays.mjs";
 import { LOGIN_SIGNED_OUT_WAIT, LOGIN_SIGN_IN_MAX_MS, SubscriptionWait, signInHold } from "./subscription-wait.mjs";
 import { hasNoTools, limitMayRepeatTools, noToolRan } from "./subscription-limit.mjs";
 import { SUBSCRIPTION_USAGE_RECHECK_MS, SUBSCRIPTION_USAGE_WAIT, passingUsageAnswer, passingUsageError, usageHold, usageRead } from "./subscription-usage-wait.mjs";
@@ -1864,6 +1865,10 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 		let loginSource = null;
 		// Of a provider none of whose logins has room, the one that comes free first (login-next.mjs).
 		let loginFrees = {};
+		// What the lists were asked with at this pickup, for the same question of one model of a pool.
+		let nextAsked = null;
+		// Issue #1751: the providers this attempt pays with paid extra usage, as the pickup decided it after everything that goes before that.
+		let onExtraUsage = [];
 		// Issue #1593: a usage that was read ends the count of an earlier wait for one. A write that fails leaves the count as it
 		// was, which can only end a later wait sooner, and never fails the pickup.
 		const endUsageHold = async (answer) => {
@@ -1986,18 +1991,20 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				// Issue #1605: where a person's list allows it, a job whose own login is at its limit goes on with the next (login-next.mjs).
 				if (loginSource !== null && deps?.nextLogins) {
 					const base = effectiveJobOf(asked, settings, deps?.allowedModels ?? null);
-					({ source: loginSource, frees: loginFrees } = await deps.nextLogins(job, loginSource, { base, asked: modelsAsked(base, { modelRoles: readModelRoles(), project }), ownQueue: String(job.queueName ?? "").startsWith(hostQueueName("")) }));
+					nextAsked = { base, asked: modelsAsked(base, { modelRoles: readModelRoles(), project }), ownQueue: String(job.queueName ?? "").startsWith(hostQueueName("")) };
+					({ source: loginSource, frees: loginFrees } = await deps.nextLogins(job, loginSource, nextAsked));
 				}
 				const logins = loginSource === null ? loginsAtPickup(null, await deps?.subscriptionRuntime?.defaults?.()) : loginSource.logins;
-				const planOnly = nextOnes(loginSource);
+				const planOnly = [...new Set([...nextOnes(loginSource), ...heldToPlan(loginSource)])];
 				// Issue #1606: what is decided of who pays at each login. Null where no login was asked for: then no credit is open to the job.
 				const payers = loginSource === null ? null : loginSource.payers ?? null;
 				// The model role step (issue #1145): one export, which the console's model role edit preview asks about every job in
 				// line, so a role edit names the jobs this refuses by the reason this records.
 				// Issue #1193: a role of candidates takes the first one this host holds (role-holds.mjs), asked only when the
 				// scope lists one. An overlay this build cannot use refuses as the failover walk does.
+				const wholeOf = (data) => { const { maxCostMicros, models } = effectiveJobOf(data, settings, deps?.allowedModels ?? null); return { maxCostMicros, ...(models === undefined ? {} : { models }) }; };
 				const roleHolds = makeRoleHolds({
-					job: withLogins(payers === null ? asked : { ...asked, maxCostMicros: effectiveJobOf(asked, settings, deps?.allowedModels ?? null).maxCostMicros }, logins, { planOnly, payers }),
+					job: withLogins(payers === null ? asked : { ...asked, ...wholeOf(asked) }, logins, { planOnly, payers }),
 					models: () => {
 						try { return overlayModels(); }
 						catch (error) {
@@ -2095,7 +2102,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const random = effective.modelSelection !== undefined;
 					const waitMayApply = (random || effective.fallbackModels !== undefined) && retry && !recoveryModel;
 					priorRecordNewer = waitMayApply && priorAttemptRecord !== null && !recordReadable(priorAttemptRecord) && (random ? randomSelectionId && await readModelSelection(redis, randomSelectionId) : await readModelAttempt(redis, modelAttemptId)) === null;
-					const selection = priorRecordNewer ? {} : !random && effective.fallbackModels === undefined ? { job: effective } : await (random ? selectRandomModelJob : selectFailoverJob)(effective, {
+					const selection = priorRecordNewer ? {} : !random && effective.fallbackModels === undefined ? { job: effective } : await pickPaidLast((subscriptionCheck) => (random ? selectRandomModelJob : selectFailoverJob)(effective, {
 						redis, id: random ? randomSelectionId : modelAttemptId, retry,
 						attempt: attemptsBefore + 1,
 						lockedModel: recoveryModel ?? continuation?.ref ?? null,
@@ -2112,7 +2119,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						// What a candidate's model windows are judged against: 0 for a zero-rated candidate and (issue #1008) for one
 						// on a notional subscription, whose model rows leave the ledgers at the reserve step; its cap otherwise.
 						reservationFor: (candidate, checked = null) => candidateWindowReservation(candidate, checked, { modelEndpoints: failoverSnapshot, builtinModel: deps?.builtinModel }),
-						subscriptionCheck: deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null,
+						subscriptionCheck,
 						checkCandidate: async (candidate) => {
 							const bad = await (deps?.checkFailoverCandidate ? deps.checkFailoverCandidate(candidate, { models, endpoints }) : checkFailoverCandidate(candidate, { models, endpoints, credential: deps?.checkProviderCredential, lookup: deps?.builtinModel }));
 							// Issue #1580: a model whose provider, or whose payer, is behind a fault is not drawn while another is free.
@@ -2142,7 +2149,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							failoverSnapshot.set = set;
 							return true;
 						},
-					});
+					}), deps?.subscriptionRuntime ? (candidate) => deps.subscriptionRuntime.check(candidate) : null);
 					selectedEffective = selection.job ?? null;
 					chosenModel = selection.ref ?? null;
 					randomSelection = selection.selection ?? null;
@@ -2168,7 +2175,13 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						} else selectionRefused = subscription.reason;
 					}
 					// Issue #1605: decided. Everything after this, up to the container's last renewal, asks for these logins by id.
-					else selectedEffective = pinLogins(selectedEffective, subscription.managed);
+					else {
+						selectedEffective = pinLogins(selectedEffective, subscription.managed);
+						onExtraUsage = (Array.isArray(subscription.managed) ? subscription.managed : []).filter((row) => row.onExtraUsage === true).map((row) => row.provider);
+						// Issue #1751: money on the bill, so a next login with room for a model that is full here goes before it. The job is on that
+						// one now, and is taken up again at once: its model is chosen for the login it is on.
+						if (onExtraUsage.length > 0 && nextAsked !== null && (await deps.nextLogins.beforePaid(job, loginSource, nextAsked)) !== loginSource) selectionWait = { wait: "login-choice", until: now() + 1_000 };
+					}
 				}
 			} catch (error) {
 				if (error instanceof NewerReleaseHold) { priorRecordNewer = true; newerModelState = error.what; }
@@ -2199,7 +2212,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			selectionWait = waitForFirst(selectionWait, loginFrees, now(), { own: Boolean(loginSource?.moved) });
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
-			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt, connection: selectionWait.connection, credit: selectionWait.credit, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...(selectionWait.wait === LOGIN_SIGNED_OUT_WAIT ? waitEnds() : heldToCredit(selectionWait)), ...named });
+			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt ?? selectionWait.status?.until, connection: selectionWait.connection, credit: selectionWait.credit, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...(selectionWait.wait === LOGIN_SIGNED_OUT_WAIT ? waitEnds() : heldToCredit(selectionWait)), ...named });
 		}
 
 		// Issue #1580: every candidate it may take is refused or behind a fault, so it waits for that rather than end.
@@ -3021,7 +3034,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 							return { ok: false, managed: true, wait: SUBSCRIPTION_USAGE_WAIT, until: now() + SUBSCRIPTION_USAGE_RECHECK_MS, connection };
 						};
 						try {
-							const answer = await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId, onLogin: (login) => { subscriptionPreparedFor = pinLogins(subscriptionPreparedFor, [login]); } });
+							const answer = await deps.subscriptionRuntime.prepare(j, { deadlineAt: subscriptionDeadlineAt, signal, renewable, attemptId: subscriptionAttemptId, extraKnown: onExtraUsage, onLogin: (login) => { subscriptionPreparedFor = pinLogins(subscriptionPreparedFor, [login]); } });
 							await endUsageHold(answer);
 							return signal?.aborted !== true && passingUsageAnswer(answer) ? passing(answer.connection, answer.why) : answer;
 						} catch (cause) {
@@ -3039,7 +3052,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				} : {}),
 				// Issue #1605: whether the logins above are still the right ones now that the conversation this run resumes is known, which a
 				// pull request's is only after the mint. Else they are written down as they should be and the job is taken up again.
-				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers }, session, { project }) } : {}),
+				...(loginSource !== null && deps?.settleLogins ? { settleLogins: (session) => deps.settleLogins(job, { ...loginSource, payers: selectedEffective?.payers ?? loginSource.payers, extra: onExtraUsage }, session, { project }) } : {}),
 				...(Object.keys(loginSource?.chosen ?? {}).length > 0 ? { chosenLogins: loginSource.chosen } : {}),
 				// Issue #1309 part 4: the closed item check with the two facts only this pickup holds: when the job was asked for
 				// (its queue time, or a later Start now), and whether an attempt of it was made already. Deps, never job fields.
@@ -3102,7 +3115,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						const payers = { ...loginSource.payers, ...selectedEffective?.payers };
 						payerWritten = JSON.stringify(payers) !== JSON.stringify(loginSource.payers ?? {});
 						ranWritten = Object.values(payers).includes("credit") && !hasNoTools(effectiveJob);
-						try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), payers, ran: ranWritten }); }
+						try { await deps.writeLoginPin(job, { ...loginSource, logins: wholeLogins(loginSource.logins, selectedEffective?.logins), payers, extra: onExtraUsage, ran: ranWritten }); }
 						catch (cause) { throw new InfraRetry("the run's logins could not be written down", { cause, reason: "container-never-started", budgetReserved: false }); }
 						loginsRan = recordedLoginsOf(selectedEffective ?? job.data, { ...loginSource, logins: selectedEffective?.logins ?? loginSource.logins });
 					}

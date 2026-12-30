@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { creditFixture } from "./helpers/logins-fixture.mjs";
 import { test } from "node:test";
 import { MODELS_MAX, OTHER_MODEL_REFUSALS, otherModelOf, otherModelsFor, providersOnPlans } from "../src/other-model.mjs";
+import { fableFull } from "./helpers/logins-goldens.mjs";
 import { waitsForLogin } from "./helpers/task-page-goldens.mjs";
 import { makeOtherModelActions } from "../src/console/other-model-actions.mjs";
 import { TASKS_NOW } from "./helpers/task-goldens.mjs";
@@ -70,14 +71,42 @@ test("a task that waits for its plan says until when in its line of steps, with 
   // A run held to its plan's credit waits for that.
   const credit = ask(await waitsForLogin({ payer: "credit", credit: "used-up" }));
   assert.doesNotMatch(credit, /start-other-model/);
-  assert.match(said(credit), /it waits for its credit .* Goes on by itself at \d\d:\d\d UTC It waits for the included credit of Claude, work\. Open Subscriptions/);
+  assert.match(said(credit), /it waits for its credit .* Goes on by itself at \d\d:\d\d UTC It waits for the included credit of Claude, work\. See its credit/);
   assert.doesNotMatch(said(credit), /work is full/, "the plan may have room");
   assert.match(said(credit), /While it waits [^]*The included credit is used up until its next cycle/, "why stands behind the ?");
   // Put right since the worker looked: it goes on by itself, and the worker's old word on the credit is not said beside that.
   const open = said(ask(await waitsForLogin({ payer: "credit", credit: "key-missing", resetAt: null, giveUpAt: TASKS_NOW + 5 * 86_400_000 }, { over: creditOpen })));
   assert.match(open, /for its credit .*Goes on by itself once there is room/);
-  assert.doesNotMatch(open, /for its plan|is not stored|nobody puts it right/);
+  assert.doesNotMatch(open, /for its plan|is not stored|nobody puts it right|Put its credit right/);
   assert.match(said(ask(await waitsForLogin({ payer: "credit", credit: "provider-closed", resetAt: null }))), /It needs a person to go on It waits for the included credit of Claude, work\. The provider says the included credit is used up/);
+  // With only Fable full on its login it waits for the credit too, and for no limit of the plan.
+  const held = ask(await waitsForLogin({ connection: "claude-own", host: "mini2", payer: "credit", credit: "used-up" }, { logins: fableFull }));
+  assert.doesNotMatch(held, /start-other-model/);
+  assert.match(said(held), /It waits for the included credit of Claude, own\./); assert.doesNotMatch(said(held), /for its plan|is full|limit for Fable/, "its plan may have room, and it does not wait for that");
+  // No end is known: nothing stands before "until then".
+  assert.match(said(ask(await waitsForLogin({ resetAt: null }, { logins: (_s, { row }) => { Object.assign(row("claude-team"), { quota: null }); } }))), /Goes on by itself once there is room Claude, work is full now\./);
+});
+
+test("#1751: a task that waits for its plan says which limit is full, and has the button that helps where the plan's credit does not", async () => {
+  const own = { trigger: 0, connection: "claude-own", host: "mini2" }, drawn = ask(await waitsForLogin(own, { logins: fableFull }));
+  assert.match(said(drawn), /On Claude, own the limit for Fable is full until then\./);
+  const button = (html, label, href) => assert.match(html, new RegExp(`href="${href}"[^>]*>(?:<svg[^]*?</svg>)?${label}`), label);
+  button(drawn, "Let it use the credit", "/automation/triggers/1/edit#p-waec-spend");
+  button(drawn, "Open Subscriptions", "/settings/connections/subscriptions");
+  button(ask(await waitsForLogin({ trigger: 0, credit: "no-limit" })), "Give its next jobs a dollar limit", "/automation/triggers/1/edit#p-waec-spend");
+  // The credit itself stands on Subscriptions: one button leads there, not two.
+  const key = ask(await waitsForLogin({ trigger: 0, credit: "key-missing" }));
+  const little = ask(await waitsForLogin({ trigger: 0, credit: "too-little-left" }));
+  button(little, "Lower its next jobs&#39; limit", "/automation/triggers/1/edit#p-waec-spend"); button(little, "See its credit", "/settings/connections/subscriptions#p-wlgc-credit"); assert.doesNotMatch(little, /Open Subscriptions/);
+  button(key, "Put its credit right", "/settings/connections/subscriptions#p-wlgc-credit");
+  assert.doesNotMatch(key, /Open Subscriptions/);
+  const viewer = ask(await waitsForLogin(own, { role: "viewer", logins: fableFull }));
+  assert.doesNotMatch(viewer, /p-waec-spend|p-wlgc-credit/, "who may not change it gets no button for it");
+  // An agent is not told who pays, so it is told no more than that it waits for a login.
+  for (const over of [{ payer: "credit", credit: "used-up", resetAt: null }, {}, { why: "subscription-reserve" }]) {
+    const agent = said(ask(await waitsForLogin(over, { role: "agent" })));
+    assert.match(agent, /it waits for its login .*It waits for its login\./); assert.doesNotMatch(agent, /is full|its plan|a plan|credit|work marked/i);
+  }
 });
 
 test("a plan that stays full names its login and why its credit does not help, and does not say that it goes on by itself", async () => {

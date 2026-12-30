@@ -57,7 +57,7 @@ export const planLimitRow = (row) => row.id !== "provider-error" || row.window !
 const leftOut = (login, row) => row.scope === "account" && ["five-hour", "seven-day"].includes(row.window) && Array.isArray(login.quotaWindows) && !login.quotaWindows.includes(row.window)
 	&& row.level !== "full" && !(Number.isFinite(login.reservePercent) && row.usedPercent !== null && row.usedPercent >= login.reservePercent);
 /** The numbers of a machine from before they were kept apart: what its quota status measured. */
-const fromQuota = (quota) => (Number.isSafeInteger(quota?.observedAt) ? { observedAt: quota.observedAt, windows: (quota.windows ?? []).filter(planLimitRow).map((row) => ({ ...row, usedPercent: row.usedPercent ?? null, ...(Number.isSafeInteger(row.observedAt) && row.observedAt < quota.observedAt ? { at: row.observedAt } : {}) })), models: [] } : null);
+const fromQuota = (quota) => (Number.isSafeInteger(quota?.observedAt) ? { observedAt: quota.observedAt, windows: (quota.windows ?? []).filter(planLimitRow).map((row) => ({ ...row, name: row.name ?? row.family ?? null, usedPercent: row.usedPercent ?? null, ...(Number.isSafeInteger(row.observedAt) && row.observedAt < quota.observedAt ? { at: row.observedAt } : {}) })), models: [] } : null);
 
 /**
  * What may be said of `login` (`{ provider, state, quota, use }`) at `now`. `away` says that the machine that keeps it is off.

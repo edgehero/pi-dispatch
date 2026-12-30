@@ -25,7 +25,7 @@ Each day in numbers, on Spend, starts with up to three numbers for the range, an
 subscription carried, for each login by its name ("Claude, work 148 runs"), with what they would have cost at list price. **Included credit** is what
 [the credit that comes with a plan](subscription-auth.md#the-credit-that-comes-with-a-plan) paid. It stands there only where a login has one, or
 a run in the range was on one. Each login and its credit has a bar for each, with what was spent and what is set aside for runs at work, what is left, and when it renews.
-**What goes first** says for each login which one pays now: the plan, its included credit, or nothing yet, so its jobs wait.
+Where a plan is full, a line says what pays for the next job: its credit, the next login, paid extra usage, or nothing yet, so its jobs wait.
 
 Breakdown has a row for each login and one for what its credit paid. A viewer reads a login's id where an operator reads the name you gave it.
 

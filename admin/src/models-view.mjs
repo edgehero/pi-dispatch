@@ -29,7 +29,7 @@ import { effectiveCostCapMicros, formatMicros } from "@edgehero/pi-dispatch/mone
 import { isNoLimit } from "@edgehero/pi-dispatch/no-limit";
 import { makeRedisClient } from "@edgehero/pi-dispatch/connection";
 import { attributeRunsToTriggers, readModelDelivery, readSettingsView, readTriggers } from "./read-model.mjs";
-import { creditOfDraw, loginsOfWork, planPaysOf } from "./login-reach.mjs";
+import { creditOfDraw, loginsOfWork, paysOf, planPaysOf } from "./login-reach.mjs";
 import { COMPARISON_DAYS, compareModels, comparisonForAgent } from "./model-comparison.mjs";
 import { modelPoolDigest, triggerEntryDigest } from "./trigger-edit-core.mjs";
 import { dollarWindowSpecs } from "./dollar-windows.mjs";
@@ -241,7 +241,7 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
   const dedup = new Map(); for (const record of ordered) if (!dedup.has(record.jobId)) dedup.set(record.jobId, record);
   const retained = [...dedup.values()].slice(0, MODELS_LIMITS.records);
   const coolingOf = (ref, login) => { const row = observedCooldowns.find((one) => one.ref === ref && one.login === login); return row === undefined ? null : { code: "cooling-down", text: "Cooling down", until: row.until }; };
-  const candidateBlockerOf = (ref, state, check, entry, work, capMicros) => {
+  const candidateBlockerOf = (ref, state, check, entry, work, capMicros, stays = false) => {
     const marked = entry.run.quotaReserve === true;
     // Whose cooldown counts is the payer's: a login's own, else the key's. Where no login was read, any of the model's stands.
     if (work === null && state === "cooling-down") return { code: "cooling-down", text: "Cooling down", until: observedCooldowns.find((row) => row.ref === ref)?.until ?? null };
@@ -261,20 +261,19 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
       // The published reading itself: the view leaves out which window is one model's own.
       const conn = subAuth.connections.find(mine), quota = rawConnections.find(mine)?.quota ?? conn?.quota;
       const plan = planPaysOf(conn && { ...conn, quota }, { now, marked, next: at.next, modelRef: ref });
-      const stop = plan.stop ?? coolingOf(ref, at.id);
-      if (stop === null && plan.pays === "extra-usage") return { onExtraUsage: at, upToMicros: plan.upTo, planUntil: Number.isSafeInteger(quota?.until) ? quota.until : null };
+      // This model's own end: another limit of the login may last longer, and is for other models (issue #1751).
+      const stop = plan.stop ?? coolingOf(ref, at.id), planUntil = Number.isSafeInteger(plan.stop?.until) ? plan.stop.until : null;
       // Issue #1606: a login whose plan is full keeps its model in the draw while its credit could pay for the run.
       const credit = stop?.code !== "plan-window-full" ? null : creditOfDraw({ status: snapshot.subscriptionAuth, run: entry.run, deployment, at, provider, ref, capMicros, priced: status(ref).priced === true });
-      return stop === null ? null : { ...stop, at, ...(credit === null ? {} : credit.ok ? { onCredit: true } : credit.unsaid ? { creditUnsaid: credit.unsaid } : credit.why === "none" ? {} : { creditWhy: credit.why, ...(Number.isSafeInteger(credit.until) ? { creditUntil: credit.until } : {}) }) };
+      return { next: at.next, plan: { ...plan, stop }, credit: credit?.ok === true, planUntil, stop: stop === null ? null : { ...stop, at, ...(credit === null ? {} : credit.ok ? { onCredit: true } : credit.unsaid ? { creditUnsaid: credit.unsaid } : credit.why === "none" ? {} : { creditWhy: credit.why, ...(Number.isSafeInteger(credit.until) ? { creditUntil: credit.until } : {}) }) }, at };
     });
-    // The first that takes a job: its plan, or paid extra usage past it, which only a login of its own has.
-    const start = plans.find((stop) => stop === null || stop.onExtraUsage);
-    if (start !== undefined) return start;
-    // Every plan goes first, then the credits in the same order (login-next.mjs).
-    const paid = plans.find((stop) => stop.onCredit);
-    if (paid !== undefined) return { onCredit: paid.at, planUntil: paid.until ?? null };
+    // In the worker's own order (`paysOf`): each login's plan and then its credit, and paid extra usage of its own login last.
+    // A job whose own login can take another model of its pool stays there, so for this one no next login is asked (login-next.mjs).
+    const paid = paysOf(stays ? plans.filter((one) => !one.next) : plans);
+    if (paid !== null) return paid.pays === "credit" ? { onCredit: paid.at.at, planUntil: paid.at.stop.until ?? null } : paid.pays === "extra-usage" ? { onExtraUsage: paid.at.at, upToMicros: paid.upTo, planUntil: paid.at.planUntil } : null;
     // It is free again when the first machine's plan is, which nobody knows where one of them says no time.
-    return { ...plans[0], until: plans.every((stop) => Number.isSafeInteger(stop.until)) ? Math.min(...plans.map((stop) => stop.until)) : null };
+    const stops = plans.filter((one) => !stays || !one.next).map((one) => one.stop).filter((stop) => stop !== null);
+    return { ...stops[0], until: stops.every((stop) => Number.isSafeInteger(stop.until)) ? Math.min(...stops.map((stop) => stop.until)) : null };
   };
   /**
    * One pool as the jobs of one automation meet it. `entry` holds the models themselves; `drawn` says whose draws of today count, and `more`
@@ -285,12 +284,19 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
     const shares = sel.weights === undefined ? null : new Map(modelSelectionShares(sel).map(row => [row.ref, row.share]));
     const refs = sel.candidates.filter(ref => splitModelEntry(ref)).slice(0, 16);
     let capMicros = null; try { capMicros = effectiveCostCapMicros(entry.run.maxCostUsd, deployment.maxCostUsd); } catch { /* the settings banner names it */ }
-    const prelim = refs.map(ref => {
+    // The providers whose own login has room, by its plan or its credit, for one of the pool's models at least.
+    const stays = new Set(refs.flatMap(ref => {
+      const { provider } = splitModelEntry(ref), work = loginsFor(entry, provider), own = work === null ? [] : work.logins.filter(at => !at.next);
+      if (own.length === 0 || own.length === work.logins.length) return [];
+      const alone = candidateBlockerOf(ref, "available", null, entry, { ...work, logins: own }, capMicros);
+      return alone === null || alone.onCredit ? [provider] : [];
+    }));
+    const drawable = refs.map(ref => {
       const parsed = splitModelEntry(ref);
       const work = loginsFor(entry, parsed.provider);
       const general = models.find(model => model.ref === ref)?.state ?? "unknown";
       const check = poolCheckOf(entry, ref, index, authored);
-      const stop = candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros);
+      const stop = candidateBlockerOf(ref, work !== null && general === "cooling-down" ? stateWithout(ref) : general, check, entry, work, capMicros, stays.has(parsed.provider));
       const { onCredit = null, onExtraUsage = null, upToMicros = null, planUntil = null } = stop ?? {}, blocker = onCredit === null && onExtraUsage === null ? stop : null;
       const state = work === null ? general : blocker?.code === "cooling-down" ? "cooling-down" : general === "cooling-down" ? stateWithout(ref) : general;
       const planOrKey = providerPlanOrKey(parsed.provider, { subscription: work !== null && (work.logins.length > 0 || work.lost.length > 0) });
@@ -302,6 +308,13 @@ export function modelsViewOf({ entries = [], modelRoles = {}, modelPools = {}, p
         && (drawn !== null ? drawn(r) : Number.isSafeInteger(r.triggerIndex) ? r.triggerIndex === index : !entry.run.flow || r.flow === entry.run.flow)
       ).length;
       return { ref, state, ...(shares ? { share: shares.get(ref) } : {}), check, planOrKey, blocker, drawsToday, ...(work !== null && work.logins.length > 0 ? { logins: work.logins } : {}), ...(work?.unsure ? { loginsUnsure: true } : {}), ...(onCredit === null ? {} : { onCredit }), ...(onExtraUsage === null ? {} : { onExtraUsage, upToMicros }), ...(Number.isSafeInteger(planUntil) ? { planUntil } : {}) };
+    });
+    // Paid extra usage goes last (`pickPaidLast`, what-pays.mjs): a model that would start on it is not drawn while another one can be.
+    const free = drawable.some(c => c.blocker === null && c.onExtraUsage === undefined);
+    const prelim = drawable.map(c => {
+      if (!free || c.onExtraUsage === undefined) return c;
+      const { onExtraUsage, upToMicros: _upTo, ...rest } = c;
+      return { ...rest, blocker: { code: "plan-window-full", text: "Plan window full", until: c.planUntil ?? null, at: onExtraUsage } };
     });
     const eligibleRefs = prelim.filter(c => c.blocker === null).map(c => c.ref);
     const liveShares = eligibleRefs.length > 0

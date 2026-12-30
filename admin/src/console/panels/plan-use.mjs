@@ -27,6 +27,41 @@ export const planCompany = (provider) => (SUBSCRIPTION_ROUTE_PROVIDERS.includes(
 /** A share of a plan as it is written on every page: 61.4 is 61%, and 99.6 is no full plan. */
 export const usedText = planShare;
 
+/**
+ * The one family of models a hold is for ("Fable"), where only its limit holds, or null: the worker counts a limit for the models it covers
+ * alone (`limitFamily`, subscription-quota.mjs, issue #1751), and one that nobody knows for every model of the login.
+ */
+export const familyOnly = (held) => { const names = new Set(held.map((window) => window.family ?? null)); return names.size === 1 ? [...names][0] : null; };
+const fullRows = (login, now) => (login.quota?.windows ?? []).filter((w) => w.state === "exhausted" && (w.resetAt === null || w.resetAt > now));
+/** The family of models whose limit alone is full on this login, so that every other model goes on, or null. By what starts and holds jobs, not by the shown number. */
+export const familyFull = (login, now) => familyOnly(fullRows(login, now));
+/**
+ * When a full login opens again: `{ until, family, familyUntil }`. Beside a limit that holds every model, one of a family may last longer: then
+ * `until` is the end for the others and `familyUntil` the family's own. Else `until` is the one end there is, and `family` null.
+ */
+export function fullEnds(login, now) {
+  const rows = fullRows(login, now), end = (some) => (some.some((w) => w.resetAt === null) ? null : Math.max(...some.map((w) => w.resetAt)));
+  const own = rows.filter((w) => w.family), all = rows.filter((w) => !w.family), family = familyOnly(own);
+  if (family === null || all.length === 0 || end(all) === null || (end(own) !== null && end(own) <= end(all))) return { until: login.quota?.until ?? null, family: null, familyUntil: null };
+  return { until: end(all), family, familyUntil: end(own) };
+}
+/** The end of a family that lasts longer than the rest (`fullEnds`), to write behind it: ", its Fable models until 20 Jul 15:50 UTC", or nothing. */
+export const familyEnd = ({ family, familyUntil }, now) => (family === null ? "" : familyUntil === null ? `, its ${family} models for longer` : html`, its ${family} models until ${clockHtml(familyUntil, now)}`);
+
+/**
+ * A window the reserve holds, by the worker's rule (`quotaReserveBlock`) as far as a page can see it: a measured percentage at or above the
+ * reserve, with its reset still ahead, or with no reset on a fresh reading. A passed reset opened a new window, which the worker no longer counts. The
+ * host publishes no freshness per window, so a window with no reset is judged on its connection's reading. The worker decides at pickup.
+ */
+export const atReserve = (row, window, now) => Number.isSafeInteger(row.reservePercent) && window.usedPercent !== null && window.usedPercent >= row.reservePercent && (window.resetAt !== null ? window.resetAt > now : row.quota.fresh);
+/** Where one family's limit alone is full: whether the reserve holds the other models of the login meanwhile. */
+export const othersHeld = (login, now) => familyFull(login, now) !== null && login.quota.windows.some((w) => !w.family && atReserve(login, w, now));
+/** What the other models do while one family is full, as the end of a sentence. */
+export const othersSay = (login, now) => (othersHeld(login, now) ? `are at the reserve of ${login.reservePercent}%` : "go on");
+
+/** Whether a limit is full that is for some models and nobody here knows which: it holds them all. */
+export const strangeFull = (login, now) => fullRows(login, now).some((w) => w.scope !== "account" && !w.family);
+
 /** What is known of a login's plan now. `away` is a login whose machine is off (`auth.away`). */
 export const planUseOf = (login, now) => planUseView(login, now, { away: login.state === "unknown" && login.quota === undefined });
 
@@ -65,7 +100,8 @@ const STOPS = Object.freeze({ "reauth-required": "It needs signing in again.", d
 export function planStop(login, use, now) {
   if (Object.hasOwn(STOPS, login.state)) return STOPS[login.state];
   if (use.gives === false || login.quota?.state !== "exhausted") return null;
-  return login.quota.until === null ? "It is full, and nobody knows until when." : login.quota.until > now ? html`It is full until ${clockHtml(login.quota.until, now)}.` : null;
+  const family = familyFull(login, now), it = family === null ? "It" : `Its limit for ${family}`, on = family === null ? "" : ` Its other models ${othersSay(login, now)}.`, ends = fullEnds(login, now);
+  return ends.until === null ? `${it} is full, and nobody knows until when.${on}` : ends.until > now ? html`${it} is full until ${clockHtml(ends.until, now)}${familyEnd(ends, now)}.${on}` : null;
 }
 /** What a plan's lines do not say: ChatGPT's runs, and why there is no number where its provider gives one. A paragraph each, or none. */
 export function planSaid(login, use, now, { cls = "plu-q", stops = false } = {}) {
@@ -119,8 +155,9 @@ export function planShort(login, now) {
   const why = planTone(login, now);
   if (why === "signed-out") return "signed out";
   if (why !== "full") return `${fullestText(login, now)} used`;
-  const until = login.quota?.until ?? null;
-  return login.quota?.state !== "exhausted" ? `${fullestText(login, now)} used` : until === null ? "full" : `full until ${timeWords("clock", until, now, true)}`;
+  const { until } = fullEnds(login, now);
+  const family = familyFull(login, now), full = family === null ? "full" : `${family} full`;
+  return login.quota?.state !== "exhausted" ? `${fullestText(login, now)} used` : until === null ? full : `${full} until ${timeWords("clock", until, now, true)}`;
 }
 
 /** Whether a login has room by its provider's own word, and the fullest limit it named, for a line of words: "84% of its week, Fable only". */

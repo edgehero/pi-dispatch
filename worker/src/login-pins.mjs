@@ -12,9 +12,12 @@
  *   - `host`: the machine that wrote it, which kept those logins then;
  *   - `moved`: only until its first container is asked for, for each provider whose login that machine's list of next logins chose:
  *     `{ from, why }`, the login it would have been and who had chosen that one. While it stands the list may still take it back.
- *     `credit: true` with it where it moved for that login's credit, no plan of the list having room (issue #1606);
+ *     `credit: true` with it where it moved for that login's credit, no plan of the list having room (issue #1606), and `part: true`
+ *     where only some of its models were full on its own login (issue #1751). A release before this one does not read `part`, and puts the job back;
  *   - `payers`: for each provider with a login, `plan` or `credit`, whichever a container was asked for on. A provider that is not in
  *     it is undecided: no container of this run started yet. Without the field, a run of the plan, as all were before there was one;
+ *   - `extra`: the providers whose container was asked for on paid extra usage of that login (issue #1751). A run that is not in it began inside its
+ *     plan and waits for that. A release before this one does not read it;
  *   - `ran: true`: a container of this very job was asked for on a credit, and nothing says since that no tool of it ran. It is not started
  *     again on that credit then (issue #1606).
  *
@@ -58,11 +61,12 @@ export function parseLoginPin(raw) {
 		|| !mapOf(row.logins, (id) => id === null || (typeof id === "string" && LOGIN_ID_RE.test(id)))
 		|| !mapOf(row.why, (why) => LOGIN_WHYS.includes(why))
 		|| !mapOf(row.chosen, (id) => typeof id === "string" && LOGIN_ID_RE.test(id))
-		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why) && (one.credit === undefined || one.credit === true)))
+		|| !(row.moved === undefined || mapOf(row.moved, (one) => object(one) && typeof one.from === "string" && LOGIN_ID_RE.test(one.from) && LOGIN_WHYS.includes(one.why) && (one.credit === undefined || one.credit === true) && (one.part === undefined || one.part === true)))
 		|| !(row.payers === undefined || mapOf(row.payers, (payer) => PAYERS.includes(payer)))
 		|| !(row.ran === undefined || row.ran === true)
+		|| !(row.extra === undefined || (Array.isArray(row.extra) && row.extra.length <= 16 && row.extra.every((provider) => typeof provider === "string" && PROVIDER.test(provider))))
 		|| !(row.host === null || (typeof row.host === "string" && HOST.test(row.host)))) return { invalid: true };
-	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.ran === true ? { ran: true } : {}) };
+	return { runId: row.runId, queuedAt: row.queuedAt, logins: row.logins, why: row.why, chosen: row.chosen, host: row.host, moved: row.moved !== undefined && Object.keys(row.moved).length > 0 ? row.moved : null, ...(row.payers === undefined ? {} : { payers: row.payers }), ...(row.ran === true ? { ran: true } : {}), ...(row.extra?.length > 0 ? { extra: row.extra } : {}) };
 }
 
 /**
@@ -91,8 +95,8 @@ export async function creditLoginOf(redis, runId, { queuedAt = null } = {}) {
 }
 
 /** Write `runId`'s pin, for its whole life again. Rejects as the client does: the caller starts no container then. */
-export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null, moved = null, payers = null, ran = false }) {
-	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}) });
+export async function writeLoginPin(redis, { runId, queuedAt, logins, why = {}, chosen = {}, host = null, moved = null, payers = null, ran = false, extra = [] }) {
+	const raw = JSON.stringify({ v: LOGIN_PIN_VERSION, runId: String(runId), queuedAt, logins, why, chosen, host, ...(moved === null ? {} : { moved }), ...(payers === null ? {} : { payers }), ...(ran === true ? { ran: true } : {}), ...(extra.length > 0 ? { extra } : {}) });
 	if (parseLoginPin(raw).invalid) throw new Error("invalid login pin");
 	await redis.set(loginPinKey(runId), raw, "PX", LOGIN_PIN_TTL_MS);
 }

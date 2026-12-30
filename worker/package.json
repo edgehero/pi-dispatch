@@ -120,6 +120,7 @@
     "./plan-use-view": "./src/plan-use-view.mjs",
     "./login-pins": "./src/login-pins.mjs",
     "./login-next": "./src/login-next.mjs",
+    "./what-pays": "./src/what-pays.mjs",
     "./effective-job": "./src/effective-job.mjs",
     "./egress-refusals": "./src/egress-refusals.mjs",
     "./egress": "./src/egress.mjs",

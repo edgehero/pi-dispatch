@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runAuth, authSelectAnswer } from "../src/auth-cli.mjs";
+import { main } from "../src/cli.mjs";
 import { configError, loadConfig } from "../src/config.mjs";
 import { EXIT_POLICY } from "../src/exit-code.mjs";
 import { loadNativeAnthropicAuth } from "../src/community-auth-helper.mjs";
+import { LOGIN_USAGE, LOGIN_VERBS } from "../src/login-cli.mjs";
 import { OPENAI_LOGIN_INSTRUCTIONS } from "../src/oauth-openai.mjs";
+import { tempDir } from "./helpers/temp-dir.mjs";
 
 function fixture() {
 	const calls = [];
@@ -41,6 +44,16 @@ test("issue #1046: a configuration error is said by its own words and exits as a
 	assert.equal(await runAuth(["status"], untagged.options), 2);
 	assert.equal(untagged.output.join(""), "Subscription authentication: auth-unavailable. Run auth status on the connection owner host.\n");
 });
+test("every command that changes a login is reached from the command line itself, and each usage text names it (#1751)", async () => {
+	const said = async (...argv) => { const out = [], write = (chunk) => out.push(String(chunk)); const code = await main(argv, { PATH: process.env.PATH }, { write, writeErr: write, cwd: tempDir("pd-auth-verbs-") }); return { code, text: out.join("") }; };
+	const { text } = await said("auth", "no-such-verb"), help = (await said("--help")).text;
+	for (const verb of LOGIN_VERBS) {
+		const got = await said("auth", verb);
+		assert.equal(got.code, 2, verb); assert.equal(got.text, `${LOGIN_USAGE}\n`, `auth ${verb} answers with the login commands' own usage`);
+		assert.ok(text.includes(` | ${verb} | `), `the short usage has ${verb}`); assert.match(help, new RegExp(`auth <[^>]*\\b${verb} [A-Z]`), `the help has ${verb}`);
+	}
+});
+
 test("only the explicit host trial command supplies person authority and the read state version", async () => {
 	const { options, calls } = fixture();
 	assert.equal(await runAuth(["trial", "claude"], options), 0);

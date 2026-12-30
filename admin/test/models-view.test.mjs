@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 import { test } from "node:test";
 import * as fs from "node:fs";
 import { join } from "node:path";
@@ -505,6 +506,21 @@ test("#1605 two automations with one pool, each on its own login: each is judged
   // A list of next logins keeps the model in while one of them has room, and is free when the first is.
   assert.deepEqual(says(claudeOf({ connections: both, machines: hosts({ next: { anthropic: ["work", "spare"] } }) })[0]), ["available", null, null, "Claude", ["work", "spare"]]);
   assert.equal(claudeOf({ connections: [login("work", { full: NOW + 3 * H, active: true }), login("spare", { full: NOW + H })], machines: hosts({ next: { anthropic: ["work", "spare"] } }) })[0].stoppedUntil, NOW + H);
+  // Not while its own login can take another model of the pool (#1751): Fable alone is full there, so the job stays, and Fable is out until that ends.
+  const fable = normalizeClaudeQuota({ limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: 100, resets_at: new Date(NOW + 2 * H).toISOString() }] }, { observedAt: NOW - 60_000 }).windows.find((w) => w.scope === "scoped");
+  const partly = login("work", { full: NOW + 2 * H, active: true }); partly.quota.windows.push({ ...fable, resetAt: NOW + 2 * H, state: "exhausted" });
+  const mix = (candidates) => claudeOf({ connections: [partly, login("spare")], machines: hosts({ next: { anthropic: ["work", "spare"] } }), runs: [{ modelSelection: { strategy: "random", candidates } }] })[0];
+  assert.deepEqual([mix(["anthropic/claude-fable-5", "anthropic/claude-haiku-4-5"]), mix(["anthropic/claude-haiku-4-5", "anthropic/claude-fable-5"])].map((c) => [c.ref, c.stoppedCode ?? null, c.stoppedUntil ?? null]), [["anthropic/claude-fable-5", "plan-window-full", NOW + 2 * H], ["anthropic/claude-haiku-4-5", null, null]]);
+  assert.equal(mix(["anthropic/claude-fable-5", "openai/gpt-5"]).stoppedCode ?? null, null, "with no other model on it, the next login takes the job");
+  // The worker moves such a job on where the other model is held by something else, and before its own login's paid extra usage.
+  const pair = ["anthropic/claude-fable-5", "anthropic/claude-haiku-4-5"], lined = (own, more = {}) => claudeOf({ connections: [own, login("spare")], machines: hosts({ next: { anthropic: ["work", "spare"] } }), runs: [{ maxCostUsd: 1, modelSelection: { strategy: "random", candidates: pair } }], ...more })[0];
+  assert.equal(lined(partly, { cooldowns: [{ ref: pair[1], kind: "rate-limited", until: NOW + H, login: "work" }] }).stoppedCode ?? null, null, "a cooldown");
+  const billed = login("work", { full: NOW + 2 * H, active: true }); billed.extraUsageCreditMicros = 5_000_000; billed.quota.extraUsage = { enabled: true };
+  assert.deepEqual([lined(billed).stoppedCode ?? null, lined(billed).onExtraUsage ?? null], [null, null], "paid extra usage of its own login is no room there");
+  // And the time a stop ends is this model's own, not that of a longer limit for others.
+  const longer = login("work", { full: NOW + 9 * H, active: true }); longer.quota.windows = [{ ...fable, resetAt: NOW + 9 * H, state: "exhausted" }, { id: "five-hour", window: "five-hour", scope: "account", usedPercent: 100, resetAt: NOW + 2 * H, state: "exhausted" }];
+  const ends = claudeOf({ connections: [longer], runs: [{ modelSelection: { strategy: "random", candidates: ["anthropic/claude-haiku-4-5"] } }] })[0];
+  assert.equal(ends.stoppedUntil, NOW + 2 * H);
   const mixed = claudeOf({ connections: both, cooldowns: cool("spare"), machines: hosts({ next: { anthropic: ["work", "spare"] } }) })[0];
   assert.deepEqual([mixed.stoppedCode, mixed.stoppedUntil, mixed.shareNow], ["plan-window-full", NOW + H, 0], "one full and one cooling down is none left");
   // A chosen login no machine has: refused, never the default; and where not every machine was read, nobody says so.
@@ -520,6 +536,7 @@ test("#1606 a full plan's model stays in the draw while its login's credit could
   const draw = (set, run = {}, { priced = true, extra = null } = {}) => view({ entries: [{ on: { type: "cron", pattern: "0 6 * * *" }, run: { kind: "github", repository: "acme/web", flow: "fix", modelSelection: pool, maxCostUsd: 5, planCredit: true, ...run } }], status: () => ({ known: true, priced }),
     snapshot: { ...snapshot, subscriptionAuth: { state: "ready", partial: false, hosts: { a: { bound: { anthropic: { id: "work", ownerHost: "a" } }, logins: { work: { provider: "anthropic", ownerHost: "a" } } } },
       connections: [{ id: "work", provider: "anthropic", adapter: "pi-anthropic-oauth@0.3.11", ownerHost: "a", active: true, state: "connected", compatibility: "verified", credit: set, ...(extra === null ? {} : { extraUsageCreditMicros: extra.upTo }), quota: { observedAt: NOW - 60_000, fresh: true, extraUsage: { enabled: extra !== null }, state: "exhausted", until: NOW + H, windows: [] } }] } } }).randomPools[0].candidates[0];
+  const claude = { modelSelection: { strategy: "random", candidates: ["anthropic/claude-haiku-4-5", "anthropic/claude-sonnet-4-5"] } };
   const paid = draw(credit());
   assert.deepEqual([paid.stoppedCode, paid.onCredit, paid.planUntil], [null, { id: "work", host: "a", next: false }, NOW + H]);
   assert.ok(paid.shareNow > 0);
@@ -534,10 +551,14 @@ test("#1606 a full plan's model stays in the draw while its login's credit could
   assert.deepEqual(why(credit(), {}, { priced: false }), ["plan-window-full", "no-price", null]);
   // Not known is neither yes nor a reason.
   assert.deepEqual([...why(undefined), draw(undefined).creditUnsaid, "creditUnsaid" in draw(null)], ["plan-window-full", null, null, "silent", false]);
-  // A login whose owner lets its jobs go past the plan starts them there, on the bill: its credit is not used, and neither is it left out.
-  const past = draw(credit(), {}, { extra: { upTo: 5_000_000 } });
+  // Paid extra usage is last (issue #1751): the credit goes first, and what it can't carry goes past the plan, on the bill.
+  const extra = { extra: { upTo: 5_000_000 } };
+  assert.deepEqual([draw(credit(), {}, extra).onCredit?.id, draw(credit(), {}, extra).onExtraUsage ?? null], ["work", null]);
+  const used = credit({ spent: 100_000_000, reserved: 0, left: 0 }), past = draw(used, claude, extra);
+  const last = draw(used, {}, extra);
+  assert.deepEqual([last.stoppedCode, last.onExtraUsage ?? null, last.planUntil], ["plan-window-full", null, NOW + H], "never on the bill while another model of the pool can go");
   assert.deepEqual([past.stoppedCode, past.onCredit ?? null, past.onExtraUsage.id, past.upToMicros, past.planUntil, past.shareNow > 0], [null, null, "work", 5_000_000, NOW + H, true]);
-  assert.match(String(canRun(past, { now: NOW })), /On paid extra usage, up to \$5\.00 a job.*its included credit is not used/);
+  assert.match(String(canRun(past, { now: NOW })), /On paid extra usage, up to \$5\.00 a job/);
   const agent = modelsForAgent({ randomPools: [{ index: 0, candidates: [past] }] }).randomPools[0].candidates[0];
   assert.deepEqual([agent.onExtraUsage, agent.upToMicros], [{ id: "work" }, 5_000_000]);
   // On at the provider with nobody here having allowed it, a job is refused, whatever the credit has.

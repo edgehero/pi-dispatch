@@ -294,7 +294,12 @@ export async function pickupModelRoles(data, { settings, allowedModels = null, r
 			const keeps = base.resume === true || base.parkedReply === true || Boolean(base.approvalRequestId) || Boolean(base.recoveryOf);
 			// The seam is asked about each candidate with the EFFECTIVE job (`base`), which carries the cost cap a dollar
 			// window is judged against; queued job data carries only `maxCostUsd`.
-			choice = await resolveRoleCandidates({ entries, requested, own, holds: keeps ? stillHolds(holds) : holds, limited: keeps || typeof limited !== "function" ? null : (ref, hold) => limited(ref, base, hold) });
+			const choose = (asks) => resolveRoleCandidates({ entries, requested, own, holds: keeps ? stillHolds(asks) : asks, limited: keeps || typeof limited !== "function" ? null : (ref, hold) => limited(ref, base, hold) });
+			choice = await choose(holds);
+			// Issue #1751: the models of every role join the job's, and one of another provider closes the plan's credit for all of them. That is
+			// known only now, so the roles are then chosen once more by what the whole job may call (`over`, role-holds.mjs).
+			const all = typeof holds.over === "function" ? resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice }).models ?? [] : [];
+			if (new Set(all.map((ref) => splitModelEntry(ref)?.provider)).size > 1) choice = await choose(holds.over(all));
 		}
 		const job = resolveModelRoles(base, roles, project, { authoredProvider: data.provider, choice });
 		return { pass: true, job: data.fixDraft ? onOneModel(job) : job, ...(choice?.moved?.length ? { moved: choice.moved } : {}) };

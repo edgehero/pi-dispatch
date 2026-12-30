@@ -91,7 +91,8 @@ export function creditMarkRefusal(on, run) {
 }
 
 /**
- * Plan automation `params.index`'s mark, on or off. Taking it away needs nothing; putting it on needs dollars a run. Which credits it
+ * Plan automation `params.index`'s own word on the credit: on, off, or `null`, which takes that word away again, as an Undo of the first one
+ * does. Turning it off needs nothing; putting it on needs dollars a run. Which credits it
  * then uses, and which it uses whatever the mark says, is what the machines publish: login-actions.mjs adds it (login-reach.mjs).
  */
 export function planTriggerCredit({ params, paths, fs = nodeFs }) {
@@ -99,13 +100,14 @@ export function planTriggerCredit({ params, paths, fs = nodeFs }) {
   const found = triggerToMark({ index, pageDigest, paths, surface: "console", fs });
   if (found.refusal) return found;
   const { entry, row, expect } = found;
-  const before = entry.run?.planCredit === true;
-  if (before === on) return { unchanged: `${row} ${on ? "may use" : "does not use"} the included credit already; nothing was changed` };
+  // On is a mark of its own, and off is a word too (issue #1751): a credit for every automation is kept from it by that alone.
+  const before = typeof entry.run?.planCredit === "boolean" ? entry.run.planCredit : null;
+  if (before === on) return { unchanged: on === null ? `${row} says nothing of the included credit itself; nothing was changed` : `${row} ${on ? "may use" : "does not use"} the included credit already; nothing was changed` };
   const why = on ? creditMarkRefusal(entry.on, entry.run) : null;
   if (why !== null) return { refusal: `${why} Nothing was changed.` };
   const marked = (t) => {
     const { planCredit: _was, ...run } = t.run ?? {};
-    return { ...t, run: on ? { ...run, planCredit: true } : run };
+    return { ...t, run: on === null ? run : { ...run, planCredit: on } };
   };
   const lines = on
     ? [`When its login's plan is full, a job of it goes on with the credit that comes with that plan, on the same model. ${capText(entry.run.maxCostUsd)} a run at most, its own limit: that much is set aside first`,
@@ -113,10 +115,10 @@ export function planTriggerCredit({ params, paths, fs = nodeFs }) {
     : ["A run at work on a credit goes on with it"];
   return {
     plan: {
-      index, row, on, before, after: triggerEntryDigest(marked(entry)),
+      index, row, on, was: before, after: triggerEntryDigest(marked(entry)),
       mutate: (raw) => raw.map((t, i) => (i === index ? marked(t) : t)),
       target: paths.triggersPath, expect,
-      ...confirmOf(on ? `Let ${row} use the included credit when the plan is full` : `Stop ${row} from using the included credit`, lines.join("\n")),
+      ...confirmOf(on === null ? `Let ${row} follow what is set for every automation` : on ? `Let ${row} use the included credit when the plan is full` : `Stop ${row} from using the included credit`, lines.join("\n")),
     },
   };
 }

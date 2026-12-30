@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PICKUP_FACTS, PICKUP_OPEN, dependsOnOf, handedOver, pickupCooldownRefs, readModelStep, readModelWorlds } from "../src/pickup-read.mjs";
 import { parseScopedLimits } from "../src/scoped-limits.mjs";
+import { normalizeClaudeQuota } from "../src/subscription-quota.mjs";
 
 // Issue #1325: the pickup's model step as a read. That its answers are the worker's is admin/test/applies-worker.test.mjs's to
 // hold, against the running pickup; here is what the module adds to the worker's own functions: which facts an answer
@@ -150,6 +151,15 @@ test("the step is read for the login the job uses, machine by machine, and never
 	const lists = (next) => ({ ...status, hosts: { mini1: { ...status.hosts.mini1, bound: { anthropic: { id: "two", ownerHost: "mini1" } }, ...(next && { next: { anthropic: next } }) } } });
 	const onNext = async (next, login = null) => { const got = await readModelStep(claude, facts({ status: lists(next), jobLogins: () => login }), at()); return got.plans?.[0]?.id ?? got.why; };
 	assert.deepEqual([await onNext(["two", "max"]), await onNext(["two", "out", "max"]), await onNext(null), await onNext(["max", "out"])], ["max", "max", "subscription-quota", "subscription-quota"]);
+	// Before paid extra usage of its own login the next one with room is read, also where a model with room there is held by something else.
+	const FABLE = "anthropic/claude-fable-5";
+	const partly = (spare) => ({ ...lists(["two", "max"]), connections: [row("max", { quota: { ...QUOTA, ...(spare ? {} : full()) } }), row("two", { active: true, extraUsageCreditMicros: 5_000_000, quota: { ...QUOTA, ...full(), extraUsage: { enabled: true } } })] });
+	const full = () => ({ state: "exhausted", until: NOW + HOUR, windows: normalizeClaudeQuota({ limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: 100, resets_at: new Date(NOW + HOUR).toISOString() }] }, { observedAt: NOW }).windows.map((w) => (w.scope === "scoped" ? { ...w, state: "exhausted" } : w)) });
+	const held = new Map([[FABLE, new Map()], [PLAN, new Map([["two", NOW + 6 * HOUR]])]]);
+	for (const [spare, login] of [[true, "max"], [false, "two"]]) {
+		const got = await readModelStep(job({ model: "role:worker", models: [FABLE, PLAN, "anthropic/claude-opus-4-8", "anthropic/claude-opus-5"] }), facts({ status: partly(spare), cooldowns: new Map([...FREE, [FABLE, null]]), loginCooldowns: held, modelRoles: { default: { worker: { candidates: [FABLE, PLAN] } } } }), at());
+		assert.deepEqual([got.state, got.ref, got.plans?.[0]?.id], ["go", FABLE, login], JSON.stringify(got));
+	}
 	// A cooldown is of the login too: the default's holds the work that chose none, and no other login's does.
 	cooling = new Map([[PLAN, new Map([["max", NOW + HOUR]])], [LUNA, new Map()]]);
 	assert.deepEqual([await role(null), await role({ anthropic: "max" })], [LUNA, LUNA]);

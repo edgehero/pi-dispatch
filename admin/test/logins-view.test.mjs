@@ -15,6 +15,7 @@ import { parseDocument } from "./helpers/script-dom.mjs";
 import { creditFixture, loginsFixture, loginsWork } from "./helpers/logins-fixture.mjs";
 import { SIGNED_OUT, weeklyAlone, drawLogins } from "./helpers/logins-goldens.mjs";
 import { PROJECT_SETTINGS_DRAW, projectSettingsPage } from "./helpers/project-settings-goldens.mjs";
+import { normalizeClaudeQuota } from "@edgehero/pi-dispatch/subscription-quota";
 
 const NOW = Date.UTC(2026, 6, 18, 15, 50);
 const text = (value) => String(value).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replaceAll("&#39;", "'").replace(/ ([.,;])/g, "$1");
@@ -384,7 +385,7 @@ test("an automation's Edit tab: a login for each provider, one form a choice, an
   // A mark on the default login, whose credit is for marked automations alone, is a switch that is on; a credit open to every one is none.
   const marked = loginPart(await drawAutomation({ page: "trigger-edit", logins: true, file: { run: { maxCostUsd: "2.00", planCredit: true } } }));
   assert.match(marked, /<form class="act" data-action="plan-credit-use"[^]*name="on" value="false"[^]*aria-checked="true"/);
-  assert.doesNotMatch(part, /data-action="plan-credit-use"/);
+  assert.match(part, /data-action="plan-credit-use"[^]*name="on" value="false"[^]*aria-checked="true"/, "and one for every automation is on from the start, to turn off here");
   assert.doesNotMatch(text(part), /Claude, work: /, "only the credit of the login it chose");
   assert.match(text(loginPart(await edit("login-gone.operator"))), /No machine has claude-gone: its jobs wait, and are refused after ten minutes/);
 });
@@ -429,12 +430,12 @@ test("a project's Settings: a viewer and a read-only console read the choice and
   assert.equal(await project("login-agent.viewer"), "");
 });
 
-test("the credit's switch is a choice only where it is one: not without dollars a run, and not under every automation", async () => {
-  for (const [state, says] of [["credit-no-limit.operator", /It has No limit, so it can't: set dollars a run first/], ["login-every.operator", /open to every automation, so it is no choice here/]]) {
-    const part = loginPart(await edit(state));
-    assert.match(text(part).replace(/&#39;/g, "'"), says);
-    assert.doesNotMatch(part, /data-action="plan-credit-use"/);
-  }
+test("the credit's switch is a choice only where it is one: not without dollars a run, and off from the start only where it is for marked automations", async () => {
+  const none = loginPart(await edit("credit-no-limit.operator"));
+  assert.match(text(none).replace(/&#39;/g, "'"), /It has No limit, so it can't: set dollars a run first/);
+  assert.doesNotMatch(none, /data-action="plan-credit-use"/);
+  const every = loginPart(await edit("login-every.operator"));
+  assert.match(text(every), /On from the start, for each automation with a limit in dollars\. Off here keeps the credit for the others/); assert.match(every, /name="on" value="false"[^]*aria-checked="true"/);
   assert.match(loginPart(await edit("login-default.operator")), /name="on" value="true"/);
 });
 
@@ -452,7 +453,7 @@ test("nobody but an operator reads a login's name on that tab, and one login wit
   const given = (role, more = {}) => ({ role, now: NOW, data: { now: NOW, loginText: published.text, snapshot: { subscriptionAuth: published.status }, ...more } });
   const at = { index: 0, pageDigest: "a".repeat(64), slot: "x" };
   assert.match(String(automationLoginPart(given("operator"), t, at).login.body), /Claude, own/);
-  assert.match(automationCreditLine(given("operator"), t), /goes on with the included credit/);
+  assert.match(automationCreditLine(given("operator"), t), /^first, when the plan is full: that of Claude, own/);
   for (const role of ["viewer", "agent", undefined]) assert.deepEqual([automationLoginPart(given(role), t, at), automationCreditLine(given(role), t)], [null, null], String(role));
   for (const [role, name] of [["operator", "Claude, own"], ["viewer", null], ["agent", null]]) assert.equal(loginsOf(given(role)).logins.find((l) => l.id === "claude-own").name, name, role);
   // Issue #1581: a test of main that a skill proves runs on a login; the repository's own checks run nothing.
@@ -489,4 +490,29 @@ test("a login shows the limits its plan has, and one that could not be read stay
   assert.equal(fullest(limit("seven-day", "account", 100, 1_000)), null);
   // Only a refusal, or nothing at all: neither limit was read. The refusal's own row is no limit with a use.
   for (const windows of [[], [{ id: "provider-error", window: "other", scope: "account", usedPercent: null, resetAt: null, state: "exhausted" }]]) assert.deepEqual(bars(await drawLogins({ logins: (s, { row }) => { row("claude-team").quota.windows = windows; } }), "claude-team"), ["5 hours", "Week"]);
+});
+
+test("a full limit of one family stops its models alone on every line of the page, and one that nobody here knows stops the login and says why (#1751)", async () => {
+  const at = Date.UTC(2027, 0, 1), scope = { model: { id: null, display_name: "Fable" }, surface: null };
+  const fable = normalizeClaudeQuota({ limits: [{ kind: "weekly_scoped", group: "weekly", scope, percent: 100, resets_at: new Date(at).toISOString() }] }, { observedAt: at - 1 }).windows.find((w) => w.scope === "scoped").id;
+  const only = (id, more = {}) => (s, { row, now }) => {
+    const { quota } = row("claude-own"), until = now + 72 * 3_600_000;
+    Object.assign(quota, { state: "exhausted", until, blockedUnknownReset: false }); quota.windows.push({ id, window: "seven-day", scope: "scoped", usedPercent: 100, resetAt: until, state: "exhausted", ...more });
+  };
+  const page = async (change) => { const html = await drawLogins({ logins: change }); return { card: text(card(html, "claude-own") ?? card(html, "Claude, own")), all: text(html) }; };
+  const published = (id, more = {}) => subscriptionAuthView({ state: "ready", partial: false, connections: [{ id: "a", provider: "anthropic", quota: { windows: [{ id, window: "seven-day", scope: "scoped", usedPercent: 9, resetAt: at, state: "available", ...more }] } }] }, { now: NOW });
+  const familyIn = (v) => v.connections[0].quota.windows.find((w) => w.scope === "scoped").family;
+  assert.equal(familyIn(published(fable)), "Fable"); assert.equal(familyIn(subscriptionAuthView(published(fable), { now: NOW })), "Fable", "a page closes the view it was handed once more");
+  assert.equal(familyIn(published("seven-day:0123", { family: "Fable" })), null, "a word beside another limit says nothing");
+  const known = await page(only(fable));
+  assert.match(known.card, /Fable full until/); assert.match(known.card, /Week, Fable only/);
+  assert.match(known.card, /Only the Fable models wait or go by the plan's credit\. Every other model goes on/);
+  assert.match(known.all, /Fable is full until [^.]+, and the other Claude models go on\./); assert.doesNotMatch(known.card, /Everything on this login waits/);
+  const other = await page(only("seven-day:0123456789abcdef"));
+  assert.match(other.card, /Full until/); assert.doesNotMatch(other.card, /Fable/);
+  assert.match(other.card, /Week, for some models/); assert.match(other.card, /Everything on this login waits: pi-dispatch does not know which models that limit is for/);
+  // On the card itself, and nothing of the kind where its week is full too: then everything waits.
+  assert.match(other.all, /A limit nobody here knows is full, so everything on it waits\./);
+  const both = await page((s, tools) => { only(fable)(s, tools); Object.assign(tools.row("claude-own").quota.windows.find((w) => w.id === "seven-day"), { usedPercent: 100, state: "exhausted" }); });
+  assert.doesNotMatch(both.all, /other Claude models go on|nobody here knows/); assert.match(both.all, /Full until/);
 });

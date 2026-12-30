@@ -10,16 +10,16 @@
  * the value of when the worker started (plan-credit-keys.mjs, which nothing a console loads reaches). It is in no status, log line, record or error; a look answers `ok`, `missing` or `shared`.
  */
 import { createHash } from "node:crypto";
-import { creditMicros, creditOpenTo, creditVerdict, ownCapMicros, saidVerdict } from "./plan-credit.mjs";
+import { creditMicros, creditVerdict, ownCapMicros, saidVerdict } from "./plan-credit.mjs";
 
 /** What tells two keys of one login apart, for a key the provider refused; it is written beside the count and says nothing of the key. */
 export const keyMark = (id, value) => createHash("sha256").update(`plan-credit\0${id}\0${value}`).digest("hex").slice(0, 16);
 
 /**
  * This host's credits. `creditOf(id)` the setting of a login this host keeps, or null; `counter` plan-credit-counter.mjs'; `keys` the slots
- * above; `priced(ref)` whether a model of the job has a price on this machine (`overlayPriced`); `marked(job)` whether the job's automation says so now (triggers-file.mjs `makeFindPlanCredit`).
+ * above; `priced(ref)` whether a model of the job has a price on this machine (`overlayPriced`); `marked(job)` what the job's automation says of it now (triggers-file.mjs `makeFindPlanCredit`).
  */
-export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = async () => false, priced, log = () => {} }) {
+export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = async () => null, priced, log = () => {} }) {
 	// A connections file that cannot be read has its own refusal, on the login itself: here it is no credit.
 	// What a worker before this one had set aside when it went is spent, once for a login, at the first job of this one that asks after its
 	// credit: also where nothing can be set aside any more, or it would read as set aside for good.
@@ -43,9 +43,9 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 		if (view !== null && view.closed === "key-refused" && state === "ok" && view.mark !== keyMark(id, value)) view = { ...view, closed: null, opens: null };
 		return { credit, view, key: state, value };
 	}
-	/** The one answer over what stands. The mark is read only where it decides: for a credit that is for marked work. */
+	/** The one answer over what stands. The automation's word is read only where there is a credit to spend, and as the start needs it: now. */
 	async function judged({ job, provider, routes, micros = null }, { credit, view, key }) {
-		const mark = credit !== null && !creditOpenTo(credit) ? await marked(job) === true : false;
+		const mark = credit === null ? null : await marked(job);
 		// A price list nobody can read prices nothing. Asked only where there is a credit to spend.
 		let known = true;
 		if (credit !== null) try { known = routes.every((ref) => priced(ref) === true); } catch { known = false; }
@@ -102,14 +102,12 @@ export function makePlanCredits({ creditOf: settingOf, counter, keys, marked = a
 }
 
 /** The same look over what a machine published of its logins (`view` above): it takes nothing. `viewOf(id)` one of them, or null. */
-export function publishedCredits({ viewOf, marked = async () => false }) {
+export function publishedCredits({ viewOf, marked = async () => null }) {
 	return {
 		async look({ job, provider, routes, id }) {
 			const said = viewOf(id);
-			const credit = said === null ? null : { usedBy: said.usedBy };
-			const mark = credit !== null && !creditOpenTo(credit) ? await marked(job) === true : false;
-			const got = saidVerdict(said, { job, provider, routes, marked: mark });
-			return { ...got, set: credit !== null, spend: ownCapMicros(job), left: said?.left ?? null };
+			const got = saidVerdict(said, { job, provider, routes, marked: said === null ? null : await marked(job) });
+			return { ...got, set: said !== null, spend: ownCapMicros(job), left: said?.left ?? null };
 		},
 	};
 }

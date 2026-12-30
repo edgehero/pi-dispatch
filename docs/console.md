@@ -6353,11 +6353,11 @@ of names, hosts, receiver counts/times and key presence, with no credentials, re
 Open **Subscriptions** from Connections (`/settings/connections/subscriptions`). It says which plans the deployment signs in to and whether they
 have room. **Each login** stands first with [how full it is](subscription-auth.md#how-full-each-plan-is) and when that was read, the share its machine keeps for people, what uses it, [until when it is signed in](subscription-auth.md#signing-in-again-before-it-ends) and the button that signs it in again. **More of this plan**
   folds the rest: what each number means, the part of each model, what pi-dispatch did on it, and the provider's own page. **Which work uses which** has a line for
-each choice of a project or an automation. **When one is full** says what waits for one and until when, what goes on with another, and has the
-switch that lets new jobs take the next login. Behind its lines:
+each choice of a project or an automation. **When one is full** has a row for each full one, [what pays for the next job](subscription-auth.md#the-credit-that-comes-with-a-plan): its plan, its credit, the next login, paid extra usage where that is on, or a wait. It says too when only
+the limit of one family is full, so that the other models go on, what waits for a login and until when, and has the switch that lets new jobs take the next login. Behind its lines:
 
 - **Subscriptions:** a card for every [login](subscription-auth.md#several-logins-of-one-provider) of a Claude, ChatGPT or Google plan: its name, plan, id and
-  machine, whether it is the default, its state, its own limits (one that holds for some models apart), the credit its plan includes and the work that uses it.
+  machine, whether it is the default, its state, its own limits (one of some models apart, with [which models it stops](subscription-auth.md#claude-community-compatibility)), the credit its plan includes and the work that uses it.
   Then when its sign-in ends, from what share its machine keeps a reserve, and whether a full plan may go on as paid extra usage, and up to what a job. An
   operator adds a login here, makes one the default, edits its name and plan, signs it in or out, reads its usage where its provider reports it, authorizes
   one trial of a full plan whose reset nobody knows, and removes it. **Change** beside the reserve opens that machine's setting. **Set paid extra usage** says up to what a job may cost

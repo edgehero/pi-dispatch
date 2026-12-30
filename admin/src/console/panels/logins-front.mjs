@@ -18,12 +18,13 @@ import { jobTitle, moreLink, note, tableOf } from "./fleet-parts.mjs";
 import { addLoginForm, nextLogins } from "./login-forms.mjs";
 import { LOGIN_WORDS, askable, connectionsSubscriptionAuth, frontLogins, goOnWithNext, loginName, loginsOf, signedOutFirst, stateOf, usedParts, waitsText, whichWorkLogins } from "./logins.mjs";
 import { says } from "./machine-parts.mjs";
-import { agentItem, planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf } from "./plan-use.mjs";
+import { agentItem, familyFull, fullEnds, planElsewhere, planHasRoom, planLine, planLines, planRead, planSaid, planUseOf, strangeFull } from "./plan-use.mjs";
 import { creditCantSee, creditForEach } from "./plan-credit.mjs";
 import { creditLine, creditShut, creditStatus, spentText } from "./plan-credit-parts.mjs";
+import { orderOf, paysRow } from "./pays-next.mjs";
 import { planMore } from "./plan-more.mjs";
 import { signInFoot } from "./sign-in-lines.mjs";
-import { AUTH_ACTION_OF, heldByReserve, readsUsage, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
+import { AUTH_ACTION_OF, familyHeld, heldByReserve, readsUsage, subscriptionEmpty, subscriptionPartial } from "./subscription-auth.mjs";
 
 const fullPart = (words) => html`<a class="link" href="#p-wlgc-all">${words}</a>`;
 const lower = (words) => (typeof words === "string" ? words.charAt(0).toLowerCase() + words.slice(1) : words);
@@ -34,8 +35,8 @@ const lower = (words) => (typeof words === "string" ? words.charAt(0).toLowerCas
  */
 export function loginRoom(m, login) {
   const [status, words, icon] = stateOf(m, login), { quota } = login, use = planUseOf(login, m.now);
-  if (status !== "ok") return ["wait", icon === "hourglass" ? "clock" : icon ?? "attention", quota?.state === "exhausted" && quota.until !== null && icon === "hourglass" ? html`<span>full until ${clockHtml(quota.until, m.now)}</span>` : lower(words)];
-  if (heldByReserve(login, m.now)) return ["wait", "clock", "at its reserve"];
+  if (status !== "ok") return ["wait", icon === "hourglass" ? "clock" : icon ?? "attention", quota?.state === "exhausted" && quota.until !== null && icon === "hourglass" ? html`<span>${familyFull(login, m.now) ?? ""} full until ${clockHtml(fullEnds(login, m.now).until, m.now)}</span>` : lower(words)];
+  if (heldByReserve(login, m.now)) return ["wait", "clock", familyHeld(login, m.now) === null ? "at its reserve" : `${familyHeld(login, m.now)} at its reserve`];
   if (use.gives === false) return ["say", null, planRead(use, m.now) ?? "signed in"];
   return ["ok", "done", !m.agent && planHasRoom(use) ? "has room" : "signed in"];
 }
@@ -55,10 +56,9 @@ function told(view, m, login) {
   if (m.agent) return null;
   if (["disconnected", "reauth-required"].includes(login.state)) lines.push(html`${waitsText(view, login)}Its jobs wait for the sign-in, 7 days at most.`);
   else if (login.state === "connected") {
-    const full = use.limits.filter((row) => row.scope === "scoped" && row.level === "full");
     if (use.gives === true && use.at === null) lines.push(use.failedAt === null ? "How much is used was not read yet." : html`How much is used could not be read at ${clockHtml(use.failedAt, m.now)}.${login.provider === "anthropic" ? " New runs on it wait, and it is tried again by itself." : null}`);
-    // Which models a limit is of, only its provider knows. Of the one it calls Fable the worker lets one other model go on (`statusForModel`).
-    for (const row of full) lines.push(`${row.name}, is full, so ${/^week, fable/i.test(row.name) ? "of its models only claude-opus-5-5 still starts" : "the whole login waits"}.`);
+    // One that nobody here knows holds every model (issue #1751). What a known one leaves is said where the page says what pays then.
+    if (strangeFull(login, m.now)) lines.push("A limit nobody here knows is full, so everything on it waits.");
   }
   if (login.credit !== null && creditShut(login.credit) !== null) lines.push(html`Its credit: ${creditLine(login.credit, m.now, { whole: false })}.`);
   return html`${login.state === "connected" ? planSaid(login, use, m.now, { cls: "lgc-q" }) : null}${lines.map((line) => html`<p class="lgc-q">${line}</p>`)}`;
@@ -124,6 +124,12 @@ const WAITS = Object.freeze({
   "subscription-quota": (name, until) => html`waits for ${name}${until}`,
 });
 const LINES = 3;
+/** What pays for the next job of each login that is full, the row WorkPlanUse draws; a login that none of these is about has none. */
+const FULL = 2;
+function fullPays(m) {
+  const full = m.logins.filter((login) => login.state === "connected" && login.quota.state === "exhausted" && (login.quota.until === null || login.quota.until > m.now));
+  return full.length === 0 ? null : html`${full.slice(0, FULL).map((login) => { const said = orderOf(m, login, m.now); return html`${full.length === 1 || said.family === null ? null : html`<h3 class="wf-h3">${login.title}</h3>`}<p class="pg-say"><b>${said.title}</b>${said.more ? html` ${said.more}` : null}</p>${paysRow(said.steps, `What pays for the next job on ${login.title}`)}`; })}${moreLink(full.length - FULL, "#p-wlgc-all")}`;
+}
 /** `p-wlgc-full`: what waits for a login, what goes on, and the switch that lets new jobs take the next one. */
 export function loginsFull(view) {
   const m = loginsOf(view), s = view.data?.snapshot;
@@ -136,8 +142,8 @@ export function loginsFull(view) {
     lines.push({ mark: "clock", title: jobTitle(view, r), small: WAITS[r.why](login?.title ?? r.connection, until), href: hrefOf("run", { id: r.jobId }) });
   }
   // A job that waits never moves by itself, so what goes on is the work of another login of the same provider.
-  const shut = m.logins.filter((login) => login.state !== "connected" || login.quota.state === "exhausted");
-  const on = m.logins.filter((login) => !shut.includes(login) && shut.some((other) => other.provider === login.provider) && Array.isArray(usedParts(m, login)));
+  const shut = m.logins.filter((login) => login.state !== "connected" || (login.quota.state === "exhausted" && familyFull(login, m.now) === null));
+  const on = m.logins.filter((login) => !shut.includes(login) && login.quota.state !== "exhausted" && shut.some((other) => other.provider === login.provider) && Array.isArray(usedParts(m, login)));
   if (on.length > 0) lines.push({ mark: "play", title: `Work on ${listed(on.map((login) => login.title))}`, small: "goes on" });
   const floor = read === null ? null : waitingFloor(read), unread = read === null || floor?.unread === true;
   const nothing = unread ? says("attention", ui.mark("fix"), "Which jobs wait for a login could not be read. Reload to try again.") : waits.length === 0 ? note(floor === null ? "No job waits for a login now." : "No job waits for a login in the part of the line that could be read.") : null;
@@ -147,7 +153,7 @@ export function loginsFull(view) {
   const why = dark ? "whether it is on could not be read" : two ? "off. It takes two logins of one provider on one machine" : "needs two logins of one provider";
   const pic = dark ? ui.badge("idle", "not known") : ui.switchHtml({ on: started, label: words });
   const next = html`<ul class="setl"><li class="setr"><span><b>${words}</b><small>${started ? `on for ${listed(m.next.map((n) => `${m.providers.find((p) => p.provider === n.provider)?.label ?? n.provider} on ${n.host}`))}` : lists && !dark ? "for a job that has not started" : why}</small></span><div>${lists ? html`<a href="#p-wlgc-next" title="Open its setting">${pic}</a>` : pic}</div></li></ul>`;
-  return wfCard({ title: "When one is full", body: html`${nothing}${ui.lineList(lines, { say: true })}${moreLink(waits.length - LINES, hrefOf("jobs"))}${next}` });
+  return wfCard({ title: "When one is full", body: html`${fullPays(m)}${nothing}${ui.lineList(lines, { say: true })}${moreLink(waits.length - LINES, hrefOf("jobs"))}${next}` });
 }
 
 /** `p-wlgc-rest`: the rest a login has, each with how it is set now. */

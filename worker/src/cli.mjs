@@ -73,7 +73,7 @@ const USAGE = `pi-dispatch — run pi coding-agent flows on your own folders
                            (--webhook-url <URL> | --no-webhook) [--org <org>] [--name <appName>]
   pi-dispatch auth <status|login CONNECTION|logout CONNECTION|usage CONNECTION|trial CONNECTION>
                            manage host-owned subscription authentication, see docs/subscription-auth.md
-  pi-dispatch auth <add CONNECTION PROVIDER|edit CONNECTION|default CONNECTION|next PROVIDER CONNECTION...|remove CONNECTION>
+  pi-dispatch auth <add CONNECTION PROVIDER|edit CONNECTION|default CONNECTION|next PROVIDER CONNECTION...|credit CONNECTION|credit-stop CONNECTION|credit-count CONNECTION|extra CONNECTION|extra-stop CONNECTION|remove CONNECTION|link CONNECTION PROVIDER|unlink CONNECTION>
                            change this machine's logins: it says what would change and asks (--yes answers), see docs/subscription-auth.md
   pi-dispatch machine finish
                            go on with a rename or a retirement of this machine that a person asked for and that was cut short
@@ -204,9 +204,10 @@ with a consent per action:  pi install npm:@edgehero/pi-dispatch-admin`;
 export async function main(argv = process.argv.slice(2), env = process.env, { write = (chunk) => process.stdout.write(chunk), writeErr = (chunk) => process.stderr.write(chunk), valkeyRefusal = valkeyRefusalAtStart, now = () => new Date(), controlClients = {}, cwd = process.cwd(), statusDeadlineMs = STATUS_DEADLINE_MS } = {}) {
 	const cmd = argv[0];
 	if (cmd === "auth") {
-		if (["add", "edit", "default", "next", "remove"].includes(argv[1])) {
-			// Issue #1605: a change of this machine's logins, which also reads what names one.
-			const { runLoginEdit } = await import("./login-cli.mjs");
+		const { LOGIN_VERBS, runLoginEdit } = await import("./login-cli.mjs");
+		if (LOGIN_VERBS.includes(argv[1])) {
+			// Issue #1605: a change of this machine's logins, which also reads what names one. By the command's own list: one written here
+			// again left out the credit, paid extra usage and the links (issue #1751).
 			const logins = cliDeploymentEnv(env, ["PI_AUTH_CONNECTIONS_FILE", "PI_AUTH_STORE_DIR", "PI_WORKER_NAME", "PI_SETTINGS_FILE", "PI_GLOBAL_PI_DIR", "PI_TRIGGERS_FILE", "PI_PROJECTS_FILE", "VALKEY_URL"], { cwd });
 			if (logins.problem) { writeErr(`${logins.problem}\n`); return 2; }
 			return runLoginEdit(argv.slice(1), { env: logins.env, cwd, write, writeErr, now: () => Number(now()) });

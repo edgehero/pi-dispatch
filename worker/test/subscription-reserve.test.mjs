@@ -185,12 +185,12 @@ test("a fallback list's wait names the earliest reset its subscription candidate
 	assert.equal(connection, claude.id);
 });
 
-test("the reserve counts the windows admission counts: the reviewed Fable scope does not hold Opus 5.5, and does hold Sonnet", async () => {
+test("the reserve counts the windows admission counts: one that only Fable reached holds Fable alone (issue #1751)", async () => {
 	const fable = { limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: 96, resets_at: iso(NOW + 2 * DAY) }] };
 	const f = fixture();
 	await f.seed(usage({ utilization: 30, resets_at: iso(NOW + 2 * DAY) }, fable));
-	assert.equal((await f.runtime.check({ ...sonnet, model: "claude-opus-5-5", models: ["anthropic/claude-opus-5-5"] })).ok, true);
-	assert.equal((await f.runtime.check(sonnet)).wait, "subscription-reserve");
+	for (const id of ["claude-opus-5-5", "claude-opus-4-5", sonnet.model, "claude-haiku-4-5"]) assert.equal((await f.runtime.check({ ...sonnet, model: id, models: [`anthropic/${id}`] })).ok, true, id);
+	assert.equal((await f.runtime.check({ ...sonnet, model: "claude-fable-5", models: ["anthropic/claude-fable-5"] })).wait, "subscription-reserve");
 });
 
 test("quotaReserveBlock: the latest reset among the holding windows, none when one has none, and nothing on a bad reserve", () => {
@@ -371,11 +371,14 @@ test("collectChecks prints the reserve's lines: the triggers file the worker rea
 	assert.deepEqual(lines.map((line) => line[2]), ["Quota reserve 85% (openai chatgpt-main): does not apply, since a ChatGPT connection publishes no usage percentages, so its jobs are never held by it"]);
 });
 
-test("doctor names a scoped window as holding only its models, and says why an unreadable or stale window holds nothing", async () => {
+test("doctor names the limit of one family as holding only its models, one that nobody here knows as holding every job, and says why an unreadable or stale window holds nothing", async () => {
 	const env = { PI_QUOTA_RESERVE_PERCENT: "85", PI_AUTH_CONNECTIONS_FILE: "/d/auth-connections.json" };
-	const scoped = { windows: [{ window: "seven-day", scope: "scoped", usedPercent: 96, resetAt: NOW + DAY, fresh: true }, { window: "five-hour", scope: "account", usedPercent: 20, resetAt: NOW + MINUTE, fresh: true }] };
+	const fable = normalizeClaudeQuota({ limits: [{ kind: "weekly_scoped", group: "weekly", scope: { model: { id: null, display_name: "Fable" }, surface: null }, percent: 96, resets_at: new Date(NOW + DAY).toISOString() }] }, { observedAt: NOW }).windows.find((w) => w.scope === "scoped");
+	const scoped = { windows: [{ ...fable, usedPercent: 96, resetAt: NOW + DAY, fresh: true }, { window: "five-hour", scope: "account", usedPercent: 20, resetAt: NOW + MINUTE, fresh: true }] };
 	const lineOf = async (status) => (await quotaReserveChecks(env, { connections: async () => [claude], readQuota: async () => status, now: () => NOW }))[0].label;
-	assert.equal(await lineOf(scoped), `Quota reserve 85% (anthropic claude-main): the seven-day scoped window at 96% (resets ${iso(NOW + DAY)}) is at or above it, so jobs of triggers without run.quotaReserve on the models it covers wait until it drops below it or resets`);
+	assert.equal(await lineOf(scoped), `Quota reserve 85% (anthropic claude-main): the seven-day Fable window at 96% (resets ${iso(NOW + DAY)}) is at or above it, so jobs of triggers without run.quotaReserve on the models it covers wait until it drops below it or resets`);
+	const strange = { windows: [{ ...scoped.windows[0], id: "seven-day:0123" }] };
+	assert.equal(await lineOf(strange), `Quota reserve 85% (anthropic claude-main): the seven-day scoped window at 96% (resets ${iso(NOW + DAY)}) is at or above it, so jobs of triggers without run.quotaReserve wait until it drops below it or resets`);
 	const mixed = { windows: [scoped.windows[0], { window: "five-hour", scope: "account", usedPercent: 90, resetAt: NOW + MINUTE, fresh: true }] };
 	assert.match(await lineOf(mixed), /are at or above it, so jobs of triggers without run\.quotaReserve wait until they drop below it or reset \(a scoped window holds only the jobs of the models it covers\)$/);
 	const notes = { windows: [{ window: "five-hour", scope: "account", usedPercent: 90, resetAt: null, fresh: false }, { window: "seven-day", scope: "account", usedPercent: null, resetAt: null, fresh: true }, { window: "other", scope: "scoped", usedPercent: null, resetAt: null, fresh: true }] };

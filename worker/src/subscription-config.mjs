@@ -50,7 +50,7 @@ export const overlayPriced = (models) => (ref) => {
  * `reserveGranted(job)` is the worker's read of a job's `run.quotaReserve` (issue #1008, triggers-file.mjs
  * `makeCheckQuotaReserve`); the reserve itself is `config.quotaReservePercent`. Without the read nothing is granted.
  * `creditMarked(job)` is its read of `run.planCredit` (issue #1606, `makeFindPlanCredit`), and without it only a credit for every
- * automation is used. `counter` in the answer counts what was spent of the credits, and `credits` is what the runtime asks.
+ * automation is used, and no automation can have turned that off. `counter` in the answer counts what was spent of the credits, and `credits` is what the runtime asks.
  */
 export function configuredSubscriptions({ config, redis, now = Date.now, adapters, fetch, reserveGranted, creditMarked, creditKeys = makeCreditKeys({ dir: process.cwd() }), log } = {}) {
 	if (!config.authConnectionsFile) return null;

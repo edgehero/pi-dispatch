@@ -3745,6 +3745,13 @@ button.op.op--on { background: var(--parked-tint); }
   .vws svg { height: 30px; margin-bottom: 7px; }
 }
 @media (max-width: 760px) { #p-wtlc-chart .seg, #p-wtlc-rest .seg { flex-wrap: wrap; border-radius: 18px; } }
+/* What pays for the next job (#1751), the row WorkPlanUse draws: its plan, its credit, the next login, paid extra usage where it is on, wait. */
+.pays { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin: 2px 0 16px; padding: 0; list-style: none; } .pays li { position: relative; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; line-height: 19px; } .pays li:not(:last-child)::after { content: ""; position: absolute; right: -16px; top: 50%; width: 7px; height: 7px; margin-top: -4px; border: solid var(--ink-faint); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.pays b { display: block; font-weight: 600; } .pays small { display: block; color: var(--ink-muted); font-size: 13px; line-height: 17px; } .pays time, .pays time > span { white-space: normal; } .pays--full b { color: var(--ink-muted); text-decoration: line-through; text-decoration-thickness: 1.5px; } .pays--now { box-shadow: inset 0 0 0 2px var(--running); }
+.pays-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* As rows where its own card is narrow, whatever the window: beside another card its words would break into letters. */
+.wf-card:has(> .pays) { container: pays / inline-size; }
+@container pays (max-width: 480px) { .pays, .pays-5 { grid-template-columns: minmax(0, 1fr); gap: 11px; } .pays li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 12px; } .pays small { text-align: right; } .pays li:not(:last-child)::after { right: 50%; top: auto; bottom: -7px; width: 5px; height: 5px; transform: rotate(135deg); } }
 /* How full each plan is (#1746): a limit as its provider said it, grey once it is old, and words for a provider that gives no number. */
 .plu { display: grid; align-content: start; margin: 0; padding: 0; list-style: none; } .plu > li { padding: 14px 0; border-top: 1px solid var(--line); } .plu > li:first-child { padding-top: 2px; border-top: 0; } .plu > li:last-child { padding-bottom: 0; }
 .plu-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; font-size: 15px; line-height: 21px; } .plu-h small, .plu-r { color: var(--ink-muted); font-size: 13px; line-height: 18px; font-weight: 450; }

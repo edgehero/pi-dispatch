@@ -343,7 +343,7 @@ test("BY SHAPE: every reason in the table is written by a site, and every site w
 	for (const why of randomWhys) literal.add(why);
 	const subscription = strip(readFileSync(join(SRC, "subscription-runtime.mjs"), "utf8"));
 	const subscriptionWhys = [...subscription.matchAll(/wait: "([^"]+)"/g)].map((m) => m[1]);
-	assert.equal(subscriptionWhys.length, 4, "subscription owner, quota, the same for a run held to the credit of a plan (issue #1606) and the quota reserve (issue #1008) are the only subscription waits");
+	assert.equal(subscriptionWhys.length, 5, "subscription owner, quota, the same for a run held to the credit of a plan (issue #1606) and for one a next login can carry (issue #1751) and the quota reserve (issue #1008) are the only subscription waits");
 	assert.match(index, /selectionWait = subscription/);
 	for (const why of subscriptionWhys) literal.add(why);
 	for (const m of index.matchAll(/\bawait deferScope\(("[^"]*"|scopeWhy), /g)) if (m[1] !== "scopeWhy") literal.add(JSON.parse(m[1]));
