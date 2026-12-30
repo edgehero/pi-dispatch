@@ -13,6 +13,12 @@ import { tempDir } from "./helpers/temp-dir.mjs";
 // Issue #1778, REQ-AGENT-ON-A-TASK: a task keeps the agent it began with, each run says which one it was where that is not pi, and one whose tool was refused is not done.
 
 const NEON = "google-ai-ultra/gemini-4-neon", CHOICE = { "google-ai-ultra": "antigravity" };
+// A talk written now by the clock the store reads: a file's own date comes from the disk, which no shifted clock moves.
+const writeTalk = (file) => {
+	const now = new Date(Date.now());
+	writeFileSync(file, "{}\n");
+	utimesSync(file, now, now);
+};
 const SESSIONS = { deps: { sessionsDir: "/sessions" } }, recordOf = (d) => buildRecord({ startedAt: 0, endedAt: 1, ...d.records.at(-1) });
 
 test("a talk pi had goes on with pi whatever was chosen since, and a new task does not", async () => {
@@ -23,7 +29,7 @@ test("a talk pi had goes on with pi whatever was chosen since, and a new task do
 	assert.deepEqual([recordOf(d).reason, recordOf(d).agent], [AGENT_NOT_ALLOWED, "antigravity"], "the run says whose jobs do not run");
 	const key = sessionKeyFor({ kind: "github", repo: "acme/web", target: { type: "issue", number: 7 } });
 	mkdirSync(join(dir, key));
-	writeFileSync(join(dir, key, "current.jsonl"), "{}\n");
+	writeTalk(join(dir, key, "current.jsonl"));
 	assert.equal((await d.go("j2")).outcome, "completed");
 	assert.deepEqual([d.ran.length, Object.hasOwn(recordOf(d), "agent")], [1, false], "and pi's run says nothing of an agent");
 	assert.equal((await d.go("j3", { target: { type: "issue", number: 8 } })).reason, AGENT_NOT_ALLOWED, "another item is another task");
@@ -40,7 +46,7 @@ test("what counts as a kept talk: the job's own, a file, and only where its auto
 	mkdirSync(file, { recursive: true });
 	assert.equal(store.keepsTalk(job), false, "a folder is no talk");
 	rmSync(file, { recursive: true });
-	writeFileSync(file, "{}\n");
+	writeTalk(file);
 	assert.equal(store.keepsTalk(job), true);
 	assert.deepEqual([store.keepsTalk({ ...job, resume: undefined }), store.keepsTalk({ ...job, target: { type: "pull_request", number: 7 } }), store.keepsTalk(null)], [false, false, false]);
 	const old = new Date(Date.now() - 15 * 86_400_000);
