@@ -640,7 +640,7 @@ test("every action has frozen fields, a danger flag never beside paid, and its u
     "cancel-active": ["jobId"], "cancel-held": ["jobId"], "cancel-all-held": [], "cancel-queued": ["jobId", "queue"], "start-now": ["jobId", "queue"], "held-change": ["jobId", "queue", "after", "shown", "check"], "cooldown-clear": ["model"],
     "task-draft": ["project", "repository", "folder", "words", "again"],
     "task-draft-stop": ["draft"],
-    "task-start": ["item", "with"], "start-elsewhere": ["jobId", "host"], "start-other-model": ["jobId", "model"], "task-tell": ["item", "on"],
+    "task-start": ["item", "with"], "start-elsewhere": ["jobId", "host"], "start-other-model": ["jobId", "model", "others"], "task-tell": ["item", "on"],
     "folder-task-create": ["project", "folder", "title", "body", "doneWhen", "flow", "model", "maxTurns", "image", "uncommitted", "pauseHours", "goal"],
     "folder-task-again": ["item", "n", "on", "note", "uncommitted", "pauseHours"], "folder-task-apply": ["item"], "folder-task-put-back": ["item"], "folder-task-drop": ["item"],
     "task-create": ["project", "repository", "automation", "digest", "title", "body", "doneWhen", "goal", "start", "only", "flow", "model", "maxTurns", "image"],

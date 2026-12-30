@@ -124,6 +124,8 @@ test("each change: its words, its reason for an operator alone, and its result, 
   const flagged = await page(data({ extra: { roadmapCouncils: { rows: [{ outcomes: ["flagged"] }] } } }));
   assert.doesNotMatch(flagged, /launch path/, "no reason of a flagged request");
   assert.match(text(panel(flagged, "p-wruc-you")), /A member of the project's council flagged it, so the flow's reason is left out\./);
+  // Neither answer weighs more than the other then, as on the Roadmap tab.
+  assert.doesNotMatch(panel(flagged, "p-wruc-you"), /btn--answer|btn--ghost/);
   const unread = await page(data({ extra: { roadmapCouncils: { unreachable: true } } }));
   assert.match(text(panel(unread, "p-wruc-you")), /What the project's council made of them could not be read\./);
 });

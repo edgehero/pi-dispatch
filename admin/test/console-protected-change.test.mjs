@@ -179,11 +179,13 @@ test("issue #1734: while the checks of an approved change run, its page names th
 
 test("issue #1734: after Decline the page says what pi does without it, with the way back while there is one", async () => {
   const page = main(String(await drawDeclined()));
-  assert.ok(text(page).includes(`${CHANGE_WORDS.declined} ${CHANGE_WORDS.declinedBack}`) && text(page).includes("Declined the change to a protected file on api#183: Not in this pull request"));
+  assert.ok(text(page).includes(`${CHANGE_WORDS.declined} \u201cNot in this pull request\u201d ${CHANGE_WORDS.declinedStays} ${CHANGE_WORDS.declinedBack}`), "with what the person wrote");
+  assert.match(text(page), /Sent by \S+?\. .*is in line\./, "who sent it, and which run takes it");
   assert.deepEqual(actions(page), ["answer-withdraw"]);
   for (const opts of [{ taken: true }, { readOnly: true }]) {
     const said = text(main(String(await drawDeclined(opts))));
     assert.ok(said.includes(CHANGE_WORDS.declined) && !said.includes(CHANGE_WORDS.declinedBack), JSON.stringify(opts));
+    assert.equal(said.includes("No undo: pi has your answer"), opts.taken === true, "a worker that took it has it for good");
   }
   assert.ok(!text(main(String(await drawDeclined({ role: "viewer" })))).includes(CHANGE_WORDS.declined));
 });

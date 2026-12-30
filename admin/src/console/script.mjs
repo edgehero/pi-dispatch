@@ -5285,7 +5285,7 @@ ${FIT_JS}
   function pagesAway() {
     var frames = pageFrames(document);
     for (var i = 0; i < frames.length; i++) if (!slot.contains(frames[i])) {
-      pageAway(frames[i], "This page is put away while a Confirm is open.");
+      pageAway(frames[i], "Put away while you confirm.");
       // Whoever opened this bar: a page may have scrolled the button that did under a press meant for itself.
       pageCareful = true;
     }

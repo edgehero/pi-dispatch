@@ -227,19 +227,63 @@ export const CALM_MORE = Object.freeze({
 	// Edit has its settings in seven groups, under the chips that choose among them.
 	"panels.automation-edit.operator": Object.freeze({ panels: 8 }), "panels.automation-edit.viewer": Object.freeze({ panels: 8 }),
 	// A conversation is as long as what was said in it, here with one card of each kind pi can show (#1717).
-	"panels.chat-cards.operator": Object.freeze({ phone: 3250 }),
-	"panels.chat-council.operator": Object.freeze({ words: 360, phone: 2950 }), "panels.chat-council-read-only.operator": Object.freeze({ words: 360, phone: 2950 }),
+	"panels.chat-cards.operator": Object.freeze({ phone: 3400 }),
+	"panels.chat-council.operator": Object.freeze({ words: 360, phone: 3100 }), "panels.chat-council-read-only.operator": Object.freeze({ words: 360, phone: 3100 }),
 	// Every row of a view, which a person asked for: fifty cards in twelve lanes (#1720).
 	"panels.project-views-busy-all.operator": Object.freeze({ words: 700, wide: 5200, phone: 10500 }),
 	// Every MCP server of a deployment that has many, a line each (#1717).
-	"panels.connections-mcp-many.operator": Object.freeze({ phone: 3000 }),
+	"panels.connections-mcp-many.operator": Object.freeze({ phone: 3650 }),
+	// A council with every name as long as one can be, which is taller yet where the page has one column (761 to 1101 px) and on the narrowest phone (#1792).
+	"panels.project-council-long.operator": Object.freeze({ wide: 3250, phone: 4950 }),
+	// An automation's form with a preview open in it, which the runner's letters make some lines longer; and the form of one that starts after a merge, which
+	// always stands open: it holds close to half of the page's words and two cards more than another automation's.
+	"panels.trigger-image-preview.operator": Object.freeze({ wide: 3100 }), "panels.automation-main-edit.operator": Object.freeze({ words: 560, panels: 10 }),
+	// The whole map drawn, with a name on each of its lines.
+	"panels.automation-map-drawn.operator": Object.freeze({ words: 620 }),
 	// A new goal with its whole form open, and a Roadmap of eight goals.
 	"panels.goals-new.operator": Object.freeze({ words: 380 }), "panels.roadmap-by-goal-many.operator": Object.freeze({ words: 380 }),
 });
 /**
+ * How many words a part of a calm page may have in its sentences (issue #1792, design rule 27), its paragraphs, but for what is no sentence of the page. `design/tools/check.py`
+ * counts a card's the same way. No sentence of the page is a request and the steps of a To do, which say all they need; a row, a table, a form and a line that opens; a warning; and what
+ * names the marks of a drawing. Not counted here, and counted on a card, is what only a built page has: a warning's banner and Needs you's own rows. A part with a headline (`.pg-say`) is held to it on any page.
+ */
+export const SAY = 25;
+export const SAY_PARTS = "[data-panel]";
+export const SAY_NOT_IN = "[data-ask], li, .rq, .ny, .do, .do-m, table, details, label, form, .st-f, .banner.tone-attention, .banner.tone-failed, .banner.tone-refused";
+export const SAY_NOT = ".pg-say, .ask1__w, .ask1__s, .hs, .hx, .sp-n, .do-p, .mr__h, .mx__k, .wk__tot, .hw-key, .wf-key, .lgc-k, .ice-k, .rm-legend, .gt-legend, .db-k, .sl-k, .kp__strip, .cl-more";
+/**
+ * The parts that say more than that in one of their stored states, each with the most any state of it says. A number here only goes down, which their sum in the test holds: a new part gets none, and one
+ * that is at most `SAY` leaves the list. Mostly what is said is that something could not be read, which has to say what that leaves unknown.
+ */
+export const SAY_MORE = Object.freeze({
+	"p-chat": 48, "p-pv-1": 41, "p-pv-2": 41, "p-pv-4": 26, "p-pv-6": 27, "p-pv-7": 32, "p-question": 38, "p-transcript": 30, "p-viewer": 46, "p-wa1c-did": 26,
+	"p-wa1c-limits": 34, "p-wa1c-state": 42, "p-wa1c-weights": 26, "p-wac-list": 68, "p-wac-week": 39, "p-wae-pool": 48, "p-waec-top": 37, "p-waec-when": 44, "p-wahc-day": 30, "p-wahc-gets": 29,
+	"p-wahc-line": 33, "p-wahc-runs": 27, "p-walc-whole": 30, "p-wanc-json": 28, "p-wanc-save": 31, "p-wanc-set": 37, "p-wcoc-list": 39, "p-wcoc-out": 67, "p-wcrc-relay": 37, "p-wdfc-pick": 41,
+	"p-wdfc-xchange": 44, "p-wdkc-now": 76, "p-wecc-then": 54, "p-wfc-line": 53, "p-wfc-machines": 72, "p-wfmc-look": 26, "p-wgd-broke": 42, "p-wgd-held": 37, "p-wgl-may": 43,
+	"p-wgl-time": 38, "p-whc-jobs": 51, "p-whc-look": 44, "p-whc-tips": 33, "p-whc-today": 48, "p-whc-week": 43, "p-whc-work": 43, "p-whc-you": 102, "p-whrc-state": 83, "p-wkc-ask": 156,
+	"p-wkc-done": 29, "p-wkc-states": 57, "p-wkn-form": 32, "p-wkn-know": 58, "p-wkn-prop": 32, "p-wkpc-page": 34, "p-wlc-list": 30, "p-wlg-set": 83, "p-wmgc-may": 29, "p-wmgc-states": 50,
+	"p-wntc-drafts": 39, "p-wntc-steps": 72, "p-woc-held": 26, "p-wpc-list": 67, "p-wpcc-record": 57, "p-wpgc-now": 39, "p-wprc-done": 37, "p-wprc-off": 35, "p-wprc-you": 71, "p-wps-state": 37,
+	"p-wpsc-health": 52, "p-wpsc-kinds": 51, "p-wpsc-repos": 64, "p-wpsc-secret": 38, "p-wrc-road": 119, "p-wric-cost": 44, "p-wric-where": 42, "p-wrl-refused": 103, "p-wrl-state": 130, "p-wrlc-now": 27,
+	"p-wrm-timeline": 136, "p-wrmc-talk": 35, "p-wrnc-cost": 26, "p-wrnc-out": 89, "p-wrsc-ask": 88, "p-wrsc-page": 28, "p-wrtc-chart": 50, "p-wruc-did": 32, "p-wsbc-fresh": 38, "p-wsbc-now": 44,
+	"p-wsbc-one": 71, "p-wsc-limits": 36, "p-wsc-look": 31, "p-wsec-tell": 26, "p-wsia-steps": 61, "p-wskc-list": 45, "p-wspc-days": 28, "p-wspc-plans": 27,
+	"p-wtc-board": 36, "p-wtc-you": 78, "p-wvc-form": 26, "p-wvc-list": 51, "p-wvc-view": 48, "p-wwl-board": 49, "p-wwl-steps": 38, "p-wzc-ask": 35, "p-wzc-nums": 55,
+});
+/** What of a page's parts says too much, as sentences. `say` is `[{ id, words }]` of its parts, or undefined where they were not counted. */
+export function sayProblems(say, { mobile = false } = {}) {
+	if (mobile || !Array.isArray(say)) return [];
+	return say.map(({ id, words }) => ({ id, words, most: Object.hasOwn(SAY_MORE, id) ? SAY_MORE[id] : SAY })).filter(({ words, most }) => words > most)
+		.map(({ id, words, most }) => `${id} says ${words} words in sentences, of at most ${most}: a headline and one sentence, and the rest behind its ?, on a line that opens or in the preview of its button`);
+}
+/**
+ * What a calm page may be with a part of it open: a preview, a fault, every row of a list, or many requests at once. The pages people read each day are held to `CALM`
+ * itself (`CALM_HELD`, and every page that is calm as a whole).
+ */
+export const CALM_OPEN = Object.freeze({ words: 530, panels: 9, wide: 2950, phone: 4700 });
+/**
  * The pages whose calm part stands inside `<main>` (issues #1709, #1710 and #1711): a project's settings, a council and its run, the automations
  * and their map, Check an event and Watch. They are held to the same as they are read each day; their other goldens are a part that is opened, a
- * fault, a preview or many requests at once, which may be longer.
+ * fault, a preview or many requests at once, which may be longer (`CALM_OPEN`, issue #1792).
  */
 export const CALM_HELD = Object.freeze([
 	...["project-answers", "project-council", "project-health", "project-kinds", "project-money", "project-repositories", "project-secrets", "council", "automation-map", "watch", "watch-board", "dispatchers"].flatMap((name) => [`${name}.operator`, `${name}.viewer`]),
@@ -254,11 +298,11 @@ export const CALM_SHEETS = Object.freeze([
 	"panels.views-empty.operator", "panels.views-unread.operator",
 ]);
 /** Whether a golden is a calm page's. */
-const isCalm = (doc) => typeof doc.html === "string" && !CALM_SHEETS.includes(doc.id) && (/<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html) || CALM_HELD.includes(doc.id));
+const isCalm = (doc) => typeof doc.html === "string" && !CALM_SHEETS.includes(doc.id) && (/<main\b[^>]*\sclass="[^"]*\bcalm\b/.test(doc.html) || CALM_HELD.includes(doc.id) || /<div class="[^"]*\bcalm\b/.test(doc.html));
 /** What of a calm page is over its limits, as sentences. `calm` is what the page measured, or null where it is none. */
 export function calmProblems(calm, { id = "", mobile = false } = {}) {
-	if (calm === null || calm === undefined || CALM_SHEETS.includes(id) || (calm.inside === true && !CALM_HELD.includes(id))) return [];
-	const most = { ...CALM, ...(Object.hasOwn(CALM_MORE, id) ? CALM_MORE[id] : {}) };
+	if (calm === null || calm === undefined || CALM_SHEETS.includes(id)) return [];
+	const most = { ...(calm.inside === true && !CALM_HELD.includes(id) ? CALM_OPEN : CALM), ...(Object.hasOwn(CALM_MORE, id) ? CALM_MORE[id] : {}) };
 	const end = mobile ? most.phone : most.wide;
 	return [
 		...(calm.words > most.words ? [`a calm page of ${calm.words} words, of at most ${most.words}: what is not read each time goes in a line that opens, or on the page it is of`] : []),
@@ -1188,7 +1232,7 @@ export const UNSETTLED_NOTE = "the page did not settle within 1.5 s (its fonts, 
  * phone at and below the card breakpoint, desktop above it) and `settled`. Returns `{ failures, notes, width }`.
  */
 export function runVerdict({ id = "", csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
-	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile }), ...bannerProblems(measured.banners, { mobile })];
+	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile }), ...sayProblems(measured.say, { mobile }), ...bannerProblems(measured.banners, { mobile })];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
 	for (const e of errors) notes.push(`page error: ${e}`);
@@ -1803,7 +1847,11 @@ export function measureSource(width, slack) {
 		end: Math.round(main.getBoundingClientRect().bottom + scrollY - [...main.querySelectorAll("[data-full], #p-wprc-view")].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)),
 	};
 	const banners = [...document.querySelectorAll(".banner")].filter((el) => el.getClientRects().length > 0).map((el) => ({ height: Math.round(el.getBoundingClientRect().height), text: el.innerText.trim().slice(0, 40) }));
-	return { updateActions, calm, banners, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
+	const say = [...document.querySelectorAll(${JSON.stringify(SAY_PARTS)})].filter((part) => part.closest(".calm") || part.querySelector(".pg-say")).map((part) => ({
+		id: part.id,
+		words: [...part.querySelectorAll("p")].filter((el) => el.getClientRects().length > 0 && el.querySelector(".btn") === null && el.closest(${JSON.stringify(SAY_NOT_IN)}) === null && !el.matches(${JSON.stringify(SAY_NOT)})).reduce((sum, el) => sum + wordsOf(el), 0),
+	})).filter((part) => part.words > ${String(SAY)});
+	return { updateActions, calm, say, banners, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;
 }
 

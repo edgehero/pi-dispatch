@@ -119,7 +119,7 @@ function suggestion(view, w, s) {
     return html`<li><b>Look at ${s.automation}</b><small>${s.n} of the pipeline's ${s.of} own tasks came from it.</small>${ui.btn({ href: row === null ? hrefOf("triggers") : hrefOf("trigger", { index: row.index }), kind: ["sm"], icon: "chev-r", label: row === null ? "Open Automations" : `Open ${s.automation}` })}</li>`;
   }
   const asked = (view.data?.weekDecisions ?? []).find((d) => d.id === s.id);
-  return html`<li><b>${asked?.question ?? "Decide what these tasks wait for"}</b><small>${s.id} holds ${plural(s.holds, "task")}.</small>${ui.btn({ href: hrefOf("project-roadmap", { id: w.project }), kind: ["sm"], icon: "flag", label: "Decide" })}</li>`;
+  return html`<li><b>${asked?.question ?? "Decide what these tasks wait for"}</b><small>${s.id} holds ${plural(s.holds, "task")}.</small>${ui.btn({ href: hrefOf("project-roadmap", { id: w.project }), kind: ["sm", "answer"], icon: "flag", label: "Decide" })}</li>`;
 }
 function change(view, w) {
   if (w.change === undefined) return null;
@@ -207,7 +207,7 @@ export function changeLines(view) {
       return { mark: "bolt", href, title: `Look at ${s.automation}`, small: `${s.n} of the pipeline's ${s.of} own tasks`, button: ui.btn({ href, kind: ["sm"], label: "Open it" }) };
     }
     const href = hrefOf("project-roadmap", { id: w.project });
-    return { mark: "flag", href, title: (view.data?.weekDecisions ?? []).find((d) => d.id === s.id)?.question ?? "Decide what these tasks wait for", small: `It holds ${plural(s.holds, "task")}.`, button: ui.btn({ href, kind: ["sm"], label: "Decide" }) };
+    return { mark: "flag", href, title: (view.data?.weekDecisions ?? []).find((d) => d.id === s.id)?.question ?? "Decide what these tasks wait for", small: `It holds ${plural(s.holds, "task")}.`, button: ui.btn({ href, kind: ["sm", "answer"], label: "Decide" }) };
   });
   return [...learnt, ...asked];
 }

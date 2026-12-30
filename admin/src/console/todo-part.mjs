@@ -95,7 +95,7 @@ export const TODO_WORDS = Object.freeze({
   comes: "It comes on",
   askAgain: "Ask me again on",
   stops: "What stops you",
-  agent: "the agent",
+  agent: "pi",
   // Issue #1475: the photo pi asked for. The console keeps the picture alone.
   photo: "a photo",
   photoTakes: "JPEG, PNG or WebP, at most 2 MB. Its place, time and device are taken out. Only operators and pi see it.",

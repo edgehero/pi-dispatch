@@ -89,7 +89,7 @@ def keptpage_calm():
     for a, b in [("api#171 · labelled pi:fix", "Exports fail in Safari: labelled pi:fix"), ("web#537 · asked a person", "Export button does nothing: asked a person"), ("docs#92 · closed as a duplicate", "Broken link in the guide: a duplicate"), ("Open attempt gh-03a9", "Open the run")]:
         assert a in frame, a
         frame = frame.replace(a, b)
-    page = f'<section class="wf-card kp" id="p-wkpc-page" data-panel aria-label="decisions.html">{frame}<p class="wf-note">{sm("shield")} It is sealed. Its buttons only ask, and you confirm each one here.</p></section>'
+    page = f'<section class="wf-card kp" id="p-wkpc-page" data-panel aria-label="decisions.html">{frame}<p class="wf-note">{sm("shield")} Sealed: its buttons only ask, and you confirm.</p></section>'
     about = wcard("About it", sets([("Made by", "triage", 1), ("Updated", "6m ago", 0), ("Kept", "for as long as triage keeps it", 0), ("On", "mini2, 41 KB", 0), ("Pinned on Home by", "ops", 0)]) + acts(btn("Unpin from Home", "", "flag"), btn("Download", "ghost")), id_="p-wkpc-about")
     also = wcard("Kept with it", say_l([("layers", "inbox.html", "2h ago"), ("eye", "by-label.png", "yesterday"), ("clock", "report-1-dec.html", "until 14 December")]), id_="p-wkpc-also")
     rest = ways("p-wkpc-rest", [("shield", "Who sees what", "and what the page can reach"), ("bolt", "What its buttons may ask", ""), ("info", "How a page is drawn", "scripts are on"), ("attention", "2 messages were dropped", "they had no shape the console takes")])

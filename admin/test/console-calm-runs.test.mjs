@@ -211,12 +211,12 @@ test("#1713 past the first files a line opens the same choice as a table, and a 
 
 test("#1713 the line under a kept file expects a page by its name, and says of any other text what happens if it holds one", () => {
   const on = { renderHtml: true, scripts: true };
-  assert.match(textOf(artifactStrip(on, { page: true })), /^It is sealed\. Its buttons only ask/);
+  assert.match(textOf(artifactStrip(on, { page: true })), /^Sealed: its buttons only ask, and you confirm\.$/);
   assert.equal(textOf(artifactStrip(on, { page: false })), "It is shown as its text. If it holds a page, it is sealed and its buttons only ask.");
   assert.equal(textOf(artifactStrip({ renderHtml: true }, { page: false })), "It is shown as its text. If it holds a page, it is sealed, and drawn without its scripts.");
   assert.equal(textOf(artifactStrip({}, { page: false })), "It is shown as its text.");
   const drawn = (name) => textOf(artifactPanel({ role: "operator", readOnly: false, now: NOW, session: { name: "ops", role: "operator" }, query: { id: "gh-1", name }, data: { artifactSettings: on, artifactEntry: { state: "kept", name, type: "text/plain", size: 9, at: NOW, host: "mini1", self: true } } }));
-  assert.match(drawn("plan.HTML"), /It is sealed\. Its buttons/);
+  assert.match(drawn("plan.HTML"), /Sealed: its buttons only ask/);
   assert.match(drawn("notes.txt"), /It is shown as its text\. If it holds a page/);
 });
 

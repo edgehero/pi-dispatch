@@ -47,8 +47,9 @@ export const CHANGE_WORDS = Object.freeze({
   unknown: "Its lines could not be read just now. The next refresh tries again.",
   applying: "The change a person approved is being put on its branch. Its checks and pi follow by themselves, and nothing asks for you now.",
   checks: "The checks run on the change a person approved, and pi goes on after them. Nothing asks for you now.",
-  declined: "pi goes on without it: these lines are not applied. What it built so far stays on its pull request.",
-  declinedBack: "Withdraw brings the request back, where you can still approve it or ask for something else.",
+  declined: "pi goes on without it",
+  declinedStays: "What it built so far stays on its pull request.",
+  declinedBack: "Withdraw brings the request back.",
   stuck: "Nobody can say yet whether it was taken back. Take it back looks first, so it is never done twice.",
   unsure: "The forge stopped answering while it was put there, so nobody can say yet whether it stands. pi-dispatch looks again every minute.",
 });
@@ -187,8 +188,8 @@ function afterApprove(c, view, merge) {
   return html`<ol class="sp">${steps.map(([state, name, small]) => html`<li class="sp__s sp__s--${state}"${state === "now" ? html` aria-current="step"` : null}><i>${ui.icon(STEP_ICONS[state], { size: "sm" })}</i><b>${name}</b><small>${small}</small></li>`)}</ol>`;
 }
 
-/** What pi does without a change a person declined, and the way back while the answer waits in line. `line` is whether Withdraw stands beside it. */
-export const declinedSays = (line) => html`<p class="wf-sys__l">${CHANGE_WORDS.declined}</p>${line ? html`<p class="wf-sys__l">${CHANGE_WORDS.declinedBack}</p>` : null}`;
+/** What pi does without a change a person declined: one sentence, the way back while the answer waits in line (`act`, its Withdraw), what the person wrote with it, and `by`, who sent it and which run takes it, in a line. */
+export const declinedSays = (act, by, words = null) => html`<div data-slot-here><p class="pg-say">${CHANGE_WORDS.declined}</p>${words === null ? null : html`<p class="ask1__t">\u201c${words}\u201d</p>`}<p class="ask1__t">${CHANGE_WORDS.declinedStays}${act === null ? null : ` ${CHANGE_WORDS.declinedBack}`}</p>${act === null ? null : html`<div class="tk__acts">${act}</div>`}</div><p class="wf-sys__l">${by}</p>`;
 
 /** What became of the changes on a task, `over` once its pull request is, newest first: each that stands on its branch, was taken back or could not be, an operator's. Null for none. */
 export function changesDone(read, view, { over = false, merge = null } = {}) {

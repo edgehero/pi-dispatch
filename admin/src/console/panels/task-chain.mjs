@@ -20,8 +20,8 @@ import { mainStepOf } from "../../main-check-view.mjs";
 import { rejectionStays, reviewOfAutomation, testsSaid } from "../review-part.mjs";
 import { cardQuestions, raisedKindOf } from "../task-board.mjs";
 import { waitContextOf, waitMoreHtml } from "../wait-words.mjs";
-import { waitsForLogin } from "./login-wait.mjs";
 import { ageText, clockHtml, count, moneyHtml, plural, withCreditHtml } from "./common.mjs";
+import { acts } from "./fleet-parts.mjs";
 import { mainFactsOf } from "./main-check.mjs";
 import { hrefTo } from "./overview.mjs";
 import { TASK_WORDS, activeRow, automationRowFor, currentVerdict, doingWords, endedHtml, itemParts, mergeActs, progressOf, pullRequestOf, stepLead, stepWords, taskStepOf, waitLine } from "./tasks.mjs";
@@ -49,15 +49,20 @@ export const CHAIN_HELP = Object.freeze({
 /** The same where main is tested after a merge (issue #1581), which adds the sixth step. */
 export const CHAIN_HELP_MAIN = Object.freeze({ ...CHAIN_HELP, body: CHAIN_HELP.body.replace(" A dashed step", " On main: main is tested after the merge, and the task is done once it works. A dashed step") });
 
+/** What a wait costs and when it ends, behind the "?" of the part that says it. */
+export const waitHelp = (waits) => ({ what: "While it waits", body: waits.help, docs: waits.docs });
+/** A wait in one sentence with its buttons (issue #1792): under the steps, or in a folder task's own part. */
+export const waitHtml = (waits) => html`<p class="pg-say">${waits.say}</p><p class="ask1__t">${waits.text}</p>${acts(waits.acts)}`;
+
 /** Each state's glyph, its tone and what a screen reader hears before its words. */
-const DRAWN = Object.freeze({ done: ["done", "ok", "done"], now: ["running", "running", "now"], you: ["parked", "parked", "waits for you"], back: ["rerun", "attention", "sent it back"], later: ["", "idle", "later"], skip: ["", "idle", "not needed"] });
+const DRAWN = Object.freeze({ done: ["done", "ok", "done"], now: ["running", "running", "now"], you: ["parked", "parked", "waits for you"], back: ["rerun", "attention", "sent it back"], wait: ["clock", "attention", "waits"], later: ["", "idle", "later"], skip: ["", "idle", "not needed"] });
 
 /** The steps as the card draws them: five, or six where main is tested after a merge (issue #1581). */
 export function chainHtml(steps, { now, viewer = false, label = CHAIN_WORDS.title } = {}) {
   return html`<ol class="${steps.length > 5 ? "tc tc--6" : "tc"}" aria-label="${label}">${steps.map(({ step, state, text, since = null, when = null }) => {
     const [glyph, tone, word] = DRAWN[state];
     const age = Number.isSafeInteger(since) && Number.isFinite(now) && now >= since ? `, ${ageText(now - since)}` : "";
-    return html`<li class="tc__s tc__s--${state} tone-${tone}"${state === "now" || state === "you" ? html` aria-current="step"` : null}><span class="tc__m">${glyph === "" ? null : ui.icon(glyph, { size: "sm" })}</span><b>${CHAIN_NAMES[step]}</b><span class="sr">${state === "you" && viewer ? "waits for a person" : word}:</span><small>${text}${age}${Number.isSafeInteger(when) ? html`, ${clockHtml(when, now)}` : null}</small></li>`;
+    return html`<li class="tc__s tc__s--${state} tone-${tone}"${["now", "you", "wait"].includes(state) ? html` aria-current="step"` : null}><span class="tc__m">${glyph === "" ? null : ui.icon(glyph, { size: "sm" })}</span><b>${CHAIN_NAMES[step]}</b><span class="sr">${state === "you" && viewer ? "waits for a person" : word}:</span><small>${text}${age}${Number.isSafeInteger(when) ? html`, ${clockHtml(when, now)}` : null}</small></li>`;
   })}</ol>`;
 }
 
@@ -141,7 +146,7 @@ function standsText(task, t, steps, view) {
   if (card.lane === "review" && t.verdict?.yours > 0) return { lead: CHAIN_WORDS[operator ? "yours" : "theirs"], text: `${capitalised(testsSaid(t.verdict, card.followUp ?? null).join("; "))}.` };
   if (card.lane === "line") {
     const wait = waitLine(card, view);
-    const more = wait.row === null || waitsForLogin(wait) ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now, view.data?.loginText), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
+    const more = wait.row === null ? null : waitMoreHtml(wait.row, { ctx: waitContextOf(task.s, view.role, view.now, view.data?.loginText), href: (name, query) => hrefTo(view, name, query), operator, drop: (l) => l.page === "run" });
     return { lead: wait.text, text: null, more };
   }
   if (card.lane === "work") {
@@ -174,22 +179,23 @@ function roundsFold(rounds, kept) {
 
 /**
  * Where the task is, for `p-wkc-done`: `{ sub, body, help, facts }`, or null for a task that has no such steps. `task` is the page's own (`taskOf`),
- * so the two cannot differ. `asksEnd` where the request over it draws the rounds itself; `facts` its rounds and what it cost, each `[term, value]`.
+ * so the two cannot differ. `waits` is what it waits for where one sentence and its buttons say all of it (`waitSaid`, task.mjs). `asksEnd` where the request over it draws the rounds itself; `facts` its rounds and what it cost, each `[term, value]`.
  */
-export function chainParts(task, view, { asksEnd = false } = {}) {
-  const t = chainInput(task, view);
-  if (t === null) return null;
+export function chainParts(task, view, { asksEnd = false, waits = null } = {}) {
+  const input = chainInput(task, view);
+  if (input === null) return null;
+  const t = { ...input, waits: waits?.step ?? null };
   const { card, record, item } = task;
   const steps = taskChain(t);
   const back = t.lane === null || t.lane === "done" ? null : cameBackText(t);
-  const stands = standsText(task, t, steps, view);
+  const stands = waits === null ? standsText(task, t, steps, view) : null;
   // What it waits for in line, whom it waits for, and a rejection that goes nowhere come before why it came back.
   const first = asksEnd || (stands !== null && (["you", "line"].includes(t.lane) || stands.lead === CHAIN_WORDS.stays));
   const said = back !== null && !first ? back : stands;
   const doing = t.lane === "work" && t.round !== null && back === null ? { lead: `${followUpDoingText({ cause: t.round.cause, checks: t.round.found, findings: t.round.found })}.`, text: null } : null;
-  const why = doing ?? said;
+  const why = waits === null ? doing ?? said : null;
   // Beside what it waits for: how often it came back, and why where the wait is not for that itself.
-  const also = why === stands && back !== null && t.lane === "line" && t.round?.ahead !== true && t.end === null ? { lead: back.lead, text: t.round === null ? back.text : null } : null;
+  const also = why !== null && why === stands && back !== null && t.lane === "line" && t.round?.ahead !== true && t.end === null ? { lead: back.lead, text: t.round === null ? back.text : null } : null;
   const micros = record?.spentMicros ?? card?.spentMicros ?? null;
   const credit = record?.creditMicros ?? card?.creditMicros ?? 0;
   const limit = card?.followUp?.limit;
@@ -203,7 +209,7 @@ export function chainParts(task, view, { asksEnd = false } = {}) {
   const lead = why === null ? null : why.more ? why.lead : typeof why.lead === "string" ? why.lead.replace(/([^.?!…])$/u, "$1.") : html`${why.lead}.`;
   const text = why === null ? null : html`<p class="tc-why">${lead === null ? null : html`<b>${lead}</b>`}${why.more ? html`${why.more}.` : null}${why.text ? ` ${why.text}` : null}${also === null ? null : ` ${also.lead}${also.text === null ? "" : ` ${also.text}`}`}</p>`;
   return {
-    sub: view.role === "operator" && pr !== null ? (pr.href === null ? pr.label : ui.outLink({ href: pr.href, label: pr.label })) : null, facts, help: steps.length > 5 ? CHAIN_HELP_MAIN : CHAIN_HELP,
-    body: html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${text}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : null}`,
+    sub: waits !== null ? waits.sub : view.role === "operator" && pr !== null ? (pr.href === null ? pr.label : ui.outLink({ href: pr.href, label: pr.label })) : null, facts, help: waits !== null ? waitHelp(waits) : steps.length > 5 ? CHAIN_HELP_MAIN : CHAIN_HELP,
+    body: html`${chainHtml(steps, { now: view.now, viewer: view.role !== "operator" })}${waits === null ? text : waitHtml(waits)}${asksEnd ? null : roundsFold(t.rounds, kept)}${card?.lane === "merge" ? mergeActs(card, view) : null}`,
   };
 }

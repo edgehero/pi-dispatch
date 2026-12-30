@@ -227,13 +227,13 @@ test("an image as the card draws it: its thumbnail from the kept-file route, ope
   assert.equal((out.match(/<img/g) ?? []).length, 1);
   // What is shown is counted as a link is, and what was held back beside it, so a closed item never reads as if there
   // had been no image: the one whose name held a secret is in no detail and still counted.
-  assert.match(out, /<b>Which tests are left<\/b><span>the agent · 1 image, 1 held back<\/span>/);
-  assert.match(out, /<b>The change<\/b><span>the agent, 1 held back<\/span>/);
-  assert.match(out, /<b>No picture<\/b><span>the agent<\/span>/);
+  assert.match(out, /<b>Which tests are left<\/b><span>pi · 1 image, 1 held back<\/span>/);
+  assert.match(out, /<b>The change<\/b><span>pi, 1 held back<\/span>/);
+  assert.match(out, /<b>No picture<\/b><span>pi<\/span>/);
   assert.match(out, /<b>More from pi<\/b><span>3 details, 1 image, 3 images held back<\/span>/);
   const source = "Images are files gh-7b21 kept, shown from the console&#39;s own address and not scrubbed. Each opens full size; a tall one shows only its top here.</p>";
   for (const size of ["row", "full"]) assert.ok(drawnWith(kept({ "report.png": png() }), { size }).includes(source), `${size}: said where the words are said to be scrubbed`);
-  assert.match(drawnWith(kept({ "report.png": png() }), { size: "full" }), /<\/details><\/div><p class="ny__src">From the agent: [^<]*<\/p><\/div>$/, "under the accordion, on its task");
+  assert.match(drawnWith(kept({ "report.png": png() }), { size: "full" }), /<\/details><\/div><p class="ny__src">From pi: [^<]*<\/p><\/div>$/, "under the accordion, on its task");
   assert.match(drawnWith(kept({ "report.png": png() }), { size: "card" }), /More on its task: 3 details, 1 image, 3 images held back/, "the board's card counts them");
   assert.doesNotMatch(drawnWith(kept({ "report.png": png() }), { size: "card" }), /<img|report\.png|11 passed/);
   assert.match(drawnWith(kept({ "report.png": png() }), { size: "full" }), /<div class="ny__acc">[^]*<img class="ny-img"/, "a task's page draws them in full, by the same part");
@@ -245,7 +245,7 @@ test("an image as the card draws it: its thumbnail from the kept-file route, ope
 });
 
 test("an image whose file is not there now: its caption and name stay, and it says where it went; nothing read draws it and leaves the route to answer (#1405)", () => {
-  const gone = (state) => { const out = drawnWith(state); assert.ok(out.includes("11 passed<span>report.png</span>"), "its caption stays"); assert.ok(!out.includes("<img")); assert.match(out, /the agent · 1 image, 1 held back/); assert.ok(!out.includes("Images are files"), "nothing is shown, so nothing says it is"); return out.match(/report\.png<\/span><\/figcaption><p class="ny__s">[^]*?<\/svg>([^<]*)<\/p>/)[1].replaceAll("&#39;", "'"); };
+  const gone = (state) => { const out = drawnWith(state); assert.ok(out.includes("11 passed<span>report.png</span>"), "its caption stays"); assert.ok(!out.includes("<img")); assert.match(out, /pi · 1 image, 1 held back/); assert.ok(!out.includes("Images are files"), "nothing is shown, so nothing says it is"); return out.match(/report\.png<\/span><\/figcaption><p class="ny__s">[^]*?<\/svg>([^<]*)<\/p>/)[1].replaceAll("&#39;", "'"); };
   assert.equal(gone({ state: "removed" }), "Removed: this run's files are past the days its machine keeps them.");
   // The run's files are there and this one is not among them: it was kept again without it, so no day took it.
   for (const without of [kept({}), kept({ "other.png": png() })]) assert.equal(gone(without), "No longer kept. Its run page says what the run kept.");

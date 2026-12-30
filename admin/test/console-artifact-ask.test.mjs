@@ -140,7 +140,7 @@ async function asked() {
 test("a page is put away from the moment a bar opens until it closes, its room kept, and it is never loaded again (#1329)", async () => {
   const { w, frame, slot, early } = await asked();
   assert.deepEqual(early, ["none", "420px"], "before the preview is even back");
-  assert.match(text(frame.parentNode), /This page is put away while a Confirm is open\./);
+  assert.match(text(frame.parentNode), /Put away while you confirm\./);
   const src = frame.getAttribute("src");
   slot.querySelector("[data-cancel]").click();
   assert.deepEqual([slot.hidden, frame.style.display, frame.parentNode.style.minHeight, w.document.querySelectorAll("[data-page-away]").length, frame.getAttribute("src")], [true, "", "", 0, src]);

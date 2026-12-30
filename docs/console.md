@@ -1011,7 +1011,7 @@ opens the page it pointed at.
 | `/settings/credentials` | [What jobs hold](#what-jobs-hold): the model relay on each machine, the newest forge tokens and how each ended, what each automation's jobs would hold, and what ended in the last day. |
 | `/settings/secrets` | What can't be read and what that stops, each secret by name with who uses it and when it was last read, never a value, and a try of each bundle on a machine ([Secrets](#secrets)). |
 | `/settings/connections` | What pi-dispatch works with: a line for each login with its room, each place the code is, each model key, and what is your own (MCP servers, model servers, private devices), each with whether it works. Every form and table is behind its line: connecting a forge (`?forge=`), an endpoint (`?endpoint=`), the folders, and a machine's global files (`?file=`, `?host=`) ([Connections](#connections)). |
-| `/settings/connections/subscriptions` | [Subscriptions](#subscriptions): each login with its limits, its reserve and who uses it, which work runs on which login, what waits for one, and behind its lines each login in full, how work chooses one, the next login a job may go on with, and the credit a plan includes. A login's name is read by an operator alone. |
+| `/settings/connections/subscriptions` | [Subscriptions](#subscriptions): each login with its limits and its reserve, which work runs on which login, what waits for one, and behind its lines each login in full, how work chooses one, the next login a job may go on with, and the credit a plan includes. A login's name is read by an operator alone. |
 | `/settings/connections/subscriptions/sign-in` | [Signing in again](subscription-auth.md#signing-in-again-before-it-ends): until when each login is signed in, the first to end on top, what to do when one ends soon, and the steps of the login a button opened (`?host=` and `?connection=`, both or neither) for an operator. A viewer reads the days, an agent token without a name, a machine or what uses a login. |
 | `/settings/connections/mcp` | [MCP servers](mcp.md): the servers that need a sign-in, each server with the automations that name it, who holds a sign-in and what happens when it ends, and behind its lines each server in full and a form that adds one. |
 | `/goals` | Every [goal](goals.md) of every project, as the WorkGoals card draws it (#1674): a row for each with what it was from day to day, its own day and its days of slack, its subgoals under it; what happened to them, and what holds them up. `?view=map` draws which goal helps which. `?show=`, `?project=`, `?news=` and `?all=1` narrow or widen it, `?open=` opens the goals it names, `?form=new` is the form for a new goal, `?form=pi` asks pi for a look and says what it may do alone, and `?form=proposed` opens what it proposes. |
@@ -6262,7 +6262,7 @@ these extra file/lease reads.
 The page itself is five short cards:
 
 - **What needs a look**, only while something does: each problem with its way out.
-- **Subscriptions:** each login with its room and who uses it, and **Add a login**. It opens [Subscriptions](#subscriptions).
+- **Subscriptions:** each login with its room, and **Add a login**. It opens [Subscriptions](#subscriptions).
 - **Where the code is:** each forge that is connected, whether its events arrive, and what is wrong where they do not; the folders jobs may
   work in; and a **Connect** button for each forge that is not connected.
 - **Model keys:** each provider's key on this console's machine, first the ones that something uses and that are not there.

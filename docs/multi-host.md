@@ -282,7 +282,7 @@ A minute after a machine's last beat its page says so, and System, Home and each
 | A job in line for that machine alone | It waits |
 | A job in line for any machine | Another one takes it |
 
-- **What to try** stands on the machine's page: see that it is on, look at its worker, start it again. **Look again** reads it anew, and **It is gone for good** opens [Retire](#rename-or-retire-a-machine).
+- **What to try** stands on the machine's page: the command that starts its worker again, and behind **2 more things to try** that it is on and what its worker says. The page reads it anew by itself. **It is gone for good** opens [Retire](#rename-or-retire-a-machine).
 - **Start again on another machine**, on the task or on the machine's page and only while another machine answers, takes a waiting run out of that line and begins it from the start. What was kept is not used, it costs money again, and
   its preview says how much at most. A machine that is only cut off from Valkey may still be at work on it: that is paid too, until it reaches Valkey again. Then it stops
   that run by itself, as one you cancelled.

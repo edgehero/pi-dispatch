@@ -52,7 +52,7 @@ test("both sides stand beside each other with their number of runs, the change i
   const html = drawn(view(), changed()), said = text(html);
   assert.match(said, /\$1\.31 a run, was \$2\.05/);
   assert.match(said, /12 runs before 5 runs since Paid a run \$2\.05 \$1\.31 Merged 9 of 12 4 of 5 First time right 8 of 12 3 of 5/);
-  assert.match(said, /On 7 Dec sam changed its turns a run from 60 to 40\. This stays until 10 runs are in, and is a mark in Last 30 days after that\. Under 10 runs it draws no conclusion\./);
+  assert.match(said, /It stays here until 10 runs are in, and is a mark in Last 30 days after that\. With fewer it draws no conclusion\..* On 7 Dec sam changed its turns a run from 60 to 40\.$/);
   assert.match(html, /data-action="trigger-put-back"/);
   assert.ok(html.includes("{&quot;maxTurns&quot;:60}"), html);
   assert.doesNotMatch(said, /better|worse|helped/);
@@ -70,7 +70,7 @@ test("a viewer gets the numbers without a name or a button, an agent no price, a
   const holes = text(drawn(view(), changed({ compared: { before: side({ unpriced: 2, firstPassUnknown: 1 }), since: side({ runs: 5, paidMicros: null, unpriced: 5, open: 1 }), enough: false, short: true } })));
   assert.match(holes, /5 runs since/);
   assert.match(holes, /\$2\.05 not known Merged ≥9 of 12/);
-  assert.match(holes, /1 pull request since is still open\. What 7 runs cost is not known, so they are in no price\. Whether 1 of the merged was right the first time is not known\./);
+  assert.match(holes, /1 pull request since is still open\. The cost of 7 runs is not known\. Whether 1 of the merged was right the first time is not known\./);
   assert.match(text(drawn(view(), changed({ compared: { before: side(), since: side({ runs: 0, paidMicros: null, merged: 0, firstPass: 0 }), enough: false, short: false } }))), /No run since .*0 runs since Paid a run \$2\.05 none/);
   assert.match(text(drawn(view(), changed({ compared: null }))), /What its runs came to could not be read\./);
 });

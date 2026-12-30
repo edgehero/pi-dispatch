@@ -1,7 +1,7 @@
 {
   "card": "WorkRunLiveCalm",
   "pr": 1713,
-  "words": "82f6ee1945ecd377ce5e8ec75e26676632c1e61fbfd908d1fda22b959c8295b6",
+  "words": "aecfe3fb3241c1c63832aa8d5d13c0bd383a65a09ca88b4eceb70a01e0819ecd",
   "elements": [
     {"el":"p-wrlc-now","kind":"panel","status":"new","source":"admin/src/console/panels/run-calm.mjs#runNow","golden":["panels/run-live.operator"],"shows":["Change the code","step 3 of 5"],"reason":"Done in about 1 hour comes with #1699: until then the step it is on leads."},
     {"el":"p-wrlc-live","kind":"panel","status":"new","as":"p-transcript","source":"admin/src/console/panels/run-live.mjs#runTranscriptState","golden":["panels/run-live.operator"],"shows":["What pi does now","Follow","Hold"],"reason":"The transcript is one part, at work and after, under its own name."},

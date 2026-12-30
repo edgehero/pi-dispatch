@@ -175,11 +175,11 @@ def task_calm():
                 note("It names the project and how much waits, never the question itself. It opens this request, not the list. The second one opens the result."), id_="p-wkc-msg")
     planned = wcard("Before it starts", f'<p class="ask1__w">{ptag("api")}Customers can schedule an export</p><p class="pg-say">Keep an export schedule for each account</p><p class="ask1__t">Nothing runs yet. Fix api issues takes it, for at most $5.00.</p>' + acts(btn("Start it", "primary", "play"), btn("Change it", "", "edit")), id_="p-wkc-start")
     # A task that waits (#1734): the line of steps that is on its page anyway shows where, and no part is added for it (rule 27).
-    wait = lambda id_, sub, at, say_, words, *press: wcard("When is it done?", chain([("wait", at), later, later, later, mine]) + f'<p class="pg-say">{say_}</p><p class="ask1__t">{words}</p>' + acts(*press), id_=id_, sub=sub,
-                                                             help_=("While it waits", "It costs nothing, and keeps its place in line. After 7 days it ends and says so."))
+    wait = lambda id_, sub, at, say_, words, *press, ends="": wcard("When is it done?", chain([("wait", at), later, later, later, mine]) + f'<p class="pg-say">{say_}</p><p class="ask1__t">{words}</p>' + acts(*press), id_=id_, sub=sub,
+                                                             help_=("While it waits", "It costs nothing, and keeps its place in line." + ends))
     plan = wait("p-wkc-plan", "it waits for a plan", "until 17:10", "Goes on by itself at 17:10", "Claude, work is full until then.", btn("Start it on another model", "", "play"), btn("Open Subscriptions", "ghost", "chev-r"), btn("Take it out of line", "ghost", "cancel"))
-    out = wait("p-wkc-out", "it waits for a sign-in", "for a sign-in", "Claude, work is signed out since 15:31", "Sign in, and this and 2 other tasks go on.", btn("Sign in again", "primary", "plug"), btn("Start it on another model", "", "play"))
-    mach = wait("p-wkc-mach", "it waits for its machine", "for build3", "build3 does not answer since 14:20", "Once it is back, pi goes on from 14:19 by itself.", btn("Open build3", "", "chev-r"), btn("Start again on another machine", "ghost", "rerun"))
+    out = wait("p-wkc-out", "it waits for a sign-in", "for a sign-in", "Claude, work has been signed out since 15:31", "Sign in, and this and 2 other tasks go on.", btn("Sign in again", "primary", "plug"), btn("Start it on another model", "", "play"), ends=" If nobody signs in again, it ends after 7 days and says so.")
+    mach = wait("p-wkc-mach", "it waits for its machine", "for build3", "build3 has not answered since 14:20", "Once it is back, pi goes on from 14:19 by itself.", btn("Open build3", "", "chev-r"), btn("Start again on another machine", "ghost", "rerun"), ends=" If build3 stays away, it ends 6 hours after it stopped, and says so.")
     ok, tests = ("done", "once"), ("done", "9 of 9 passed")
     goes = wcard("The same part, as it goes on", lives([
         ("Done in about 2 hours", "Today around 17:40. pi changes the code.", [("now", "step 3 of 5"), later, later, later, mine]),
@@ -382,7 +382,7 @@ button.chip { border: 0; cursor: pointer; font-family: inherit; }
 """
 BTSC = ("**Built (#1706), by the rules of #1675**, at `/tasks` and `/parked`. It took the place of WorkBoard and WorkRequests. "
         "As built, the picked request is in the address, so a link opens it. A goal that waits for decisions is a line of the list, and its decisions open in full there. The list says Show for what a protected change needs first.")
-BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, **with Start it, Tell me when it is done and the next request after Send (#1724)**, and with what a task says that waits for its plan, a sign-in or its machine (#1734), but for this. **Planned (#1699)**: the time it takes from here. **Planned (#1792)**: a task that waits says so in its own line of steps, with less text. It took the place of WorkTask. "
+BTKC = ("**Built (#1706), by the rules of #1675**, at `/tasks/<item>`, **with Start it, Tell me when it is done and the next request after Send (#1724)**, and with what a task says that waits for its plan, a sign-in or its machine (#1734), and says it in its own line of steps (#1792), but for this. **Planned (#1699)**: the time it takes from here. It took the place of WorkTask. "
         "As built, How should this end? and a protected change stand in the place of the request, each with its own buttons, and the answer rule has its own page at `/parked/rules`.")
 PCD = lambda old: PCLM.format(old=old)
 # a calm card whose page is built: the issue that built it, and what the page does otherwise than the card draws

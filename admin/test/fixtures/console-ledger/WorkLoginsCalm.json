@@ -1,9 +1,9 @@
 {
   "card": "WorkLoginsCalm",
   "pr": 1717,
-  "words": "6552e00dc62d5cde5d1a22fcbbf8f22e6741378cd5601941d075034f1b28883e",
+  "words": "cb18bfe096d26ae01ed932b201aca66dfaf1d5f2c1b41c8eeaf10322f6a30710",
   "elements": [
-    {"el":"p-wlgc-each","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsEach","golden":["panels/connections-subscriptions-calm.operator","panels/connections-subscriptions-calm.viewer"],"shows":"Each login","reason":"Each login also repeats who uses it, which the card has once, in Which work uses which: #1792 takes it off."},
+    {"el":"p-wlgc-each","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsEach","golden":["panels/connections-subscriptions-calm.operator","panels/connections-subscriptions-calm.viewer"],"shows":"Each login"},
     {"el":"p-wlgc-who","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsWho","golden":["panels/connections-subscriptions-calm.operator"],"shows":"Which work uses which"},
     {"el":"p-wlgc-full","kind":"panel","status":"new","source":"admin/src/console/panels/logins-front.mjs#loginsFull","golden":["panels/connections-subscriptions-calm.operator"],"shows":"When one is full"},
     {"el":"p-wlgc-out","kind":"panel","status":"illustrative","reason":"The card's own drawing of one login in that state: it stands first on p-wlgc-each (#1734), with since when it is signed out and Sign in (#1756)."},

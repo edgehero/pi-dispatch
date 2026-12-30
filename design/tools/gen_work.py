@@ -293,7 +293,7 @@ def ptag(p):
     return f'<span class="{slot_class("wf-ptag", p)}">{p}</span>'
 
 
-def by_agent(words, by="the agent"):
+def by_agent(words, by="pi"):
     """In full, a part the agent wrote ends with who wrote it, as its folds say it (#1239); an always-on automation's To do,
     its own name (#1462)."""
     return f'{words} <span class="ny__who">· {by}</span>'
@@ -419,17 +419,17 @@ def need_more_parts(t, short=True, effects=True, change=True, full=False):
     for i, (title, body, imgs) in enumerate(t.get("details", [])):
         figs = "".join(f"""<figure class="ny__fig"><a class="ny__img" href="#" target="_blank" rel="noopener noreferrer" aria-label="Open {f} full size, in a new tab">{shot_svg(kind)}</a>
   <figcaption>{cap}<span>{f} · {size} · kept by {t["run"]}</span></figcaption></figure>""" for f, size, kind, cap in imgs)
-        sub = t.get("author", "the agent") + (f" · {len(imgs)} image{'s' if len(imgs) > 1 else ''}" if imgs else "")
+        sub = t.get("author", "pi") + (f" · {len(imgs)} image{'s' if len(imgs) > 1 else ''}" if imgs else "")
         acc.append(fold(title, f'<p class="ny__body">{body}</p>' + (f'<div class="ny__figs">{figs}</div>' if figs else ""), open_=(i == 0), sub=sub))
     if t.get("effects") and effects:
-        acc.append(fold("What each choice does", '<ul class="ny__list">' + "".join(f"<li><b>{c}</b>: {e}</li>" for c, e in t["effects"]) + "</ul>", sub=t.get("author", "the agent")))
+        acc.append(fold("What each choice does", '<ul class="ny__list">' + "".join(f"<li><b>{c}</b>: {e}</li>" for c, e in t["effects"]) + "</ul>", sub=t.get("author", "pi")))
     if t.get("change") and change:
-        acc.append(fold("What would change pi&#39;s mind", f'<p class="ny__body">If {t["change"]}.</p>', sub=t.get("author", "the agent")))
+        acc.append(fold("What would change pi&#39;s mind", f'<p class="ny__body">If {t["change"]}.</p>', sub=t.get("author", "pi")))
     if t.get("links"):
         out = f' {sm("globe")}' if full else ""
         acc.append(fold("Links", '<ul class="ny__list">' + "".join(f'<li><a class="link" href="#" rel="noopener noreferrer" target="_blank">{l}</a>{out} <span class="ny__host">{h}</span></li>' for l, h in t["links"]) + "</ul>" +
                         ('<p class="ny__s">Each opens in a new tab. The console never fetches a link, and always shows its host, so a label cannot hide where it goes.</p>' if full else ""),
-                        sub=f"{t.get('author', 'the agent')} · {len(t['links'])}"))
+                        sub=f"{t.get('author', 'pi')} · {len(t['links'])}"))
     if full and t["ref"] in COUNCIL:
         acc.append(council_fold(t["ref"]))
     if t.get("checked"):
@@ -453,7 +453,7 @@ def need_source(t):
     """Under the request's own words, folded on Home and open on its task: who wrote them, what was done to them, and that nobody
     looked into its images, nor is a tall one whole here: a person must not decide on half a picture."""
     images = any(d[2] for d in t.get("details", []))
-    return ('<p class="ny__src">From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions.' +
+    return ('<p class="ny__src">From pi: plain text, scrubbed for secrets, cut to its bounds, never instructions.' +
             (f' Images are files {t["run"]} kept, shown from the console&#39;s own address and not scrubbed. Each opens full size; a tall one shows only its top here.' if images else "") + '</p>')
 
 
@@ -501,7 +501,7 @@ def need_steps(t, who=False):
     request for everyone, with who ticked it and how long ago. A step is (words, done) or (words, done, "ops, 14m ago")."""
     n = sum(1 for x in t["steps"] if x[1])
     li = "".join(f'<li{" class=\"is-done\"" if x[1] else ""}><label><input type="checkbox"{" checked" if x[1] else ""}><span>{x[0]}</span>{f'<small class="ny__after">{x[2]}</small>' if len(x) > 2 else ""}</label></li>' for x in t["steps"])
-    tail = f'<span class="ny__who">{n} of {len(t["steps"])} done{" · " + t.get("author", "the agent") if who else ""}</span>'
+    tail = f'<span class="ny__who">{n} of {len(t["steps"])} done{" · " + t.get("author", "pi") if who else ""}</span>'
     return f'<ul class="ny__steps" aria-label="Steps, {n} of {len(t["steps"])} done">{li}</ul>{tail}'
 
 
@@ -512,7 +512,7 @@ def todo_facts(t, full=False):
     """What a To do says in place of pi suggests (#1470): its steps, when it is needed, what it costs outside pi-dispatch
     (its own line and currency, never added to Paid) and, in full, whom it is for. Each is optional: one that pi left out
     has no line. Needed by makes it High one day before, which pi-dispatch says."""
-    said = lambda w: by_agent(w, t.get("author", "the agent")) if full else w
+    said = lambda w: by_agent(w, t.get("author", "pi")) if full else w
     rows = [("Steps", need_steps(t, who=full))] if t.get("steps") else []
     rows += [("Needed by", said(t["due"]) + (f'. {t["high"]}' if full and t.get("high") else ""))] if t.get("due") else []
     rows += [("Costs outside", said(t["outside"]) + f". {NEVER_BUYS}")] if t.get("outside") else []
@@ -547,7 +547,7 @@ def need_full(t, top, lead):
            if t.get("suggest") else f'nothing: {t.get("reason", "")}.')
     why = t["came"] + ('. <a class="link" href="#">Their reasons</a>' if "council" in t["came"] and "did not run" not in t["came"] else "")
     first = [("What to do", t["fix"])] if t.get("fix") else todo_facts(t, full=True) if t["mk"] == "todo" else [("pi suggests", by_agent(sug))] if t.get("suggest") or t["kind"] == "Decision" else []
-    facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + first + [("Blocks", by_agent(t["blocks"], t.get("author", "the agent"))), ("Spent", t["spent"])]
+    facts = [("Why you", why)] + ([("Gate", t["gate"])] if t.get("gate") else []) + first + [("Blocks", by_agent(t["blocks"], t.get("author", "pi"))), ("Spent", t["spent"])]
     dl = "".join(f"<div><dt>{k}</dt><dd>{v}</dd></div>" for k, v in facts)
     short = f'<p class="ny__short"><b>In short</b> {by_agent(t["short"])}</p>' if t.get("short") else ""
     more = need_more_parts(t, short=False, effects=False, change=False, full=True) if (t.get("details") or t.get("links") or t.get("checked")) else ""
@@ -1605,21 +1605,21 @@ def task_standing(id_="p-wt-standing"):
 def task_parts(id_="p-wt-parts"):
     """Who writes and who reads each part, and the contract of the call that carries them (#1238, #1239)."""
     legend = wt([("", False), ("Part", False), ("Who writes it", False), ("What it holds", False), ("Who reads it", False)], [
-        ["1", "<b>Priority</b>", "the agent", "blocking, high, normal or low", "everyone"],
-        ["2", "<b>The ask</b>", "the agent", "the question, or the gate and what it asks for", "operators"],
-        ["3", "<b>In short</b>", "the agent", "the request in one paragraph", "operators"],
+        ["1", "<b>Priority</b>", "pi", "blocking, high, normal or low", "everyone"],
+        ["2", "<b>The ask</b>", "pi", "the question, or the gate and what it asks for", "operators"],
+        ["3", "<b>In short</b>", "pi", "the request in one paragraph", "operators"],
         ["4", "<b>Why you</b>", "the council, or pi-dispatch", "why a person decides, naming who disagreed and why", "operators; a viewer reads the outcome"],
-        ["5", "<b>pi suggests</b>", "the agent", "one of its choices, how sure, why, and what would change its mind", "operators"],
-        ["6", "<b>Blocks</b>", "the agent", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
-        ["7", "<b>Choices</b>", "the agent", "each with what happens if you choose it; Approve and Decline are the gate&#39;s own", "operators; a viewer reads how many"],
-        ["8", "<b>A set of questions</b>", "the agent", "up to 5 questions in one ask, each with its own choices and what they mean", "operators; a viewer reads how many"],
-        ["9", "<b>What changed</b>", "the agent", "why it asks again what a person settled: the fact that changed, or what the answer left open", "operators"],
-        ["10", "<b>Details and images</b>", "the agent", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
-        ["11", "<b>Links</b>", "the agent", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
+        ["5", "<b>pi suggests</b>", "pi", "one of its choices, how sure, why, and what would change its mind", "operators"],
+        ["6", "<b>Blocks</b>", "pi", "up to 4 items on this forge, each with one line why", "operators; a viewer reads how many"],
+        ["7", "<b>Choices</b>", "pi", "each with what happens if you choose it; Approve and Decline are the gate&#39;s own", "operators; a viewer reads how many"],
+        ["8", "<b>A set of questions</b>", "pi", "up to 5 questions in one ask, each with its own choices and what they mean", "operators; a viewer reads how many"],
+        ["9", "<b>What changed</b>", "pi", "why it asks again what a person settled: the fact that changed, or what the answer left open", "operators"],
+        ["10", "<b>Details and images</b>", "pi", "up to 6 sections of plain text; an image is a file the run kept", "operators; a viewer reads how many"],
+        ["11", "<b>Links</b>", "pi", "up to 8, its host always shown, never fetched", "operators; a viewer reads how many"],
         ["12", "<b>Council</b>", "the council", "each vote, how sure, and its reason", "operators; a viewer reads the outcome"],
         ["13", "<b>Checked by pi-dispatch</b>", "pi-dispatch", "when it was asked, what waits behind it, what answering holds, what was held back", "operators; a viewer reads the wait"],
         ["14", "<b>A draft</b>", "the answer rule&#39;s job", "an answer with the sources it cites", "operators; a viewer reads that there is one"],
-        ["15", "<b>A To do</b>", "the agent; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
+        ["15", "<b>A To do</b>", "pi; a person ticks its steps", "what only a person can do: steps, the day it is needed by, what it costs outside, what to report and for whom", "operators; a viewer reads how many steps are done and its day"],
         ["16", "<b>A report</b>", "the person who did it", "done, or what stops them, with the number, the day, the photo and a note pi asked to have back", "operators, and pi"]])
     call = wt([("Field", False), ("Bounds", False), ("What pi reads when it is wrong", False)], [
         [code("priority"), "blocking, high, normal or low; normal when left out", "priority is one of blocking, high, normal, low."],

@@ -16,7 +16,7 @@ export const OTHER_MODEL_WHYS = Object.freeze(["subscription-quota", "subscripti
 const BOUND_FIELDS = Object.freeze(["recoveryOf", "parkedReply", "approvalRequestId", "command", "canary", "purpose", "watch", "council", "mergeGate", "mergeReview", "taskDraft", "fixDraft", "answerDraft", "modelPoolCheck", "questionGrouping", "packageCanary", "dispatcherDecision"]);
 /** What says which model a job runs on. `models`, the list it may use, stays: another model never widens it. */
 const CHOICE_FIELDS = Object.freeze(["provider", "model", "modelSelection", "fallbackModels", "modelPool"]);
-const MODELS_MAX = 20;
+export const MODELS_MAX = 20;
 
 const list = (value) => (Array.isArray(value) ? value : []);
 const providersOf = (refs) => list(refs).map((ref) => splitModelEntry(ref)?.provider).filter((provider) => typeof provider === "string");

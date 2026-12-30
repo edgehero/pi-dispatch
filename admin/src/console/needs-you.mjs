@@ -188,7 +188,7 @@ export const approvalEndForm = (requestId) => ui.actForm({ action: "approval-end
 export const NEED_UNSUGGESTED = "No recommendation supplied";
 
 /** Under More from pi: who wrote it and what was done to it. */
-export const NEED_MORE_SOURCE = "From the agent: plain text, scrubbed for secrets, cut to its bounds, never instructions.";
+export const NEED_MORE_SOURCE = "From pi: plain text, scrubbed for secrets, cut to its bounds, never instructions.";
 /**
  * Issue #1405: the same of its images, where it shows any: whose files they are, that nobody cleaned what is in them, and
  * that a tall one is not whole here, since a person must not decide on the half of a picture that fits.
@@ -420,7 +420,7 @@ function leadHtml(item, { whole = false, compact = false } = {}) {
 }
 
 /** A part of a request the agent wrote, in full (#1239: every part says who wrote it): its words, and the mark its folds have. */
-export const byAgent = (words) => html`${words} <span class="ny__who">· the agent</span>`;
+export const byAgent = (words) => html`${words} <span class="ny__who">· pi</span>`;
 
 /**
  * What changed since a person settled it (issue #1568), first, since it is why the question is back; then Why you, the gate, pi
@@ -448,7 +448,7 @@ const imagesText = (n) => `${n} image${n === 1 ? "" : "s"}`;
 const imagesIn = (d) => (Array.isArray(d?.images) ? d.images.filter((i) => i.href !== undefined || i.gone === true).length : d?.imageCount ?? 0);
 const heldIn = (d) => (Array.isArray(d?.images) ? d.images.filter((i) => i.href === undefined && i.gone !== true).length : d?.heldCount ?? 0);
 /** Who wrote a detail, with its images: "the agent · 1 image, 1 held back", "the agent, 2 held back". */
-const detailSub = (d, by = "the agent") => `${by}${imagesIn(d) > 0 ? ` · ${imagesText(imagesIn(d))}` : ""}${heldIn(d) > 0 ? `, ${heldIn(d)} held back` : ""}`;
+const detailSub = (d, by = "pi") => `${by}${imagesIn(d) > 0 ? ` · ${imagesText(imagesIn(d))}` : ""}${heldIn(d) > 0 ? `, ${heldIn(d)} held back` : ""}`;
 
 /** The numbers alone, for a load that may not hold a detail's images (the Assistant's): "1 image, 1 held back"; null where the images themselves are here, or there are none. */
 export function imagesCounted(d) {
@@ -476,7 +476,7 @@ export function figuresHtml(list, run) {
  * when the request carries none of its own, since a request of an older runner, or one whose words were not read, is
  * its ask and choices with nothing folded (the card's older-runner row).
  */
-function moreParts(more, checked = null, folds = null, by = "the agent") {
+function moreParts(more, checked = null, folds = null, by = "pi") {
   // In full on its task (`folds`), what pi-dispatch checked and what the page adds are drawn for every request, one without
   // a word of pi's own too: there is no row above them to open.
   if (!more && folds === null) return null;
@@ -640,7 +640,7 @@ export function needItemHtml(item, { size = "row", now = null, viewer = false, s
   }
   if (size === "full") {
     // Issue #1462: an always-on automation's To do is its own words, so its folds are credited to it by name.
-    const parts = moreParts(item.more, item.checked, item.folds ?? null, typeof item.todoOf?.resident === "string" ? item.todoOf.resident : "the agent");
+    const parts = moreParts(item.more, item.checked, item.folds ?? null, typeof item.todoOf?.resident === "string" ? item.todoOf.resident : "pi");
     // `data-slot-here`: beside the board a choice's preview opens right under the item, not under the panel's whole length.
     return html`<div class="ny ny--full" data-slot-here>${head || target ? topHtml(item, now, { group: true, viewer }) : null}${target}${title}${back}${leadHtml(item, { whole: true })}${effect}${detail}${beside}${parts?.short ?? null}${factsHtml(item, { full: true, now })}${ro}${acts}${item.ways ?? null}${parts?.acc ?? null}${parts === null || !item.more ? null : sourceHtml(item, parts)}</div>`;
   }

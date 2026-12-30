@@ -22,7 +22,7 @@ export const FLEET_CSS = `
 .mrow { margin: 0; padding: 0; list-style: none; }
 .mrow a:not(.btn) { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 0; color: var(--ink); font-size: 15px; text-decoration: none; }
 .mrow li + li { border-top: 1px solid var(--line); }
-.mrow-more > summary { list-style: none; cursor: pointer; width: max-content; padding: 10px 0; } .mrow-more > summary::-webkit-details-marker { display: none; }
+.mrow-more > summary { list-style: none; cursor: pointer; width: max-content; padding: 10px 0; text-decoration: underline; } .mrow-more > summary::-webkit-details-marker { display: none; }
 .mrow-more > .mrow { border-top: 1px solid var(--line); }
 .mrow small { color: var(--ink-muted); font-size: 13.5px; }
 .sq { display: flex; gap: 5px; }

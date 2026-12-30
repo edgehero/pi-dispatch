@@ -411,6 +411,8 @@ export const SECONDARY_BTN = `.btn${BTN_KINDS.filter((k) => !BTN_SIZES.includes(
 export const SHELL_CSS = `
 .ask1 .code { white-space: normal; overflow-wrap: anywhere; }
 .ask1__t.ask1__t { overflow-wrap: anywhere; }
+/* An answer that is on its way says it in one line, wherever its request stands (issue #1792). */
+[data-slot-here] > .pg-say { margin: 0; overflow-wrap: anywhere; font-size: 18px; line-height: 26px; font-weight: 700; }
 .ask1 > .act > .field + .btn { margin-top: 10px; }
 .cl small .wf-ptag { max-width: 100%; height: auto; min-height: 20px; white-space: normal; overflow-wrap: anywhere; }
 .as-w{display:grid;gap:10px;min-width:0}
@@ -776,7 +778,7 @@ main>.cards-4>section>.card{height:100%}
 const TASK_CSS = `
 .tc--6{grid-template-columns:repeat(6,minmax(0,1fr))}
 @media ${PHONE}{.tc--6{grid-template-columns:minmax(0,1fr)}}
-#p-wkc-ask .wf-card .pg-say{margin:0;overflow-wrap:anywhere;font-size:18px;line-height:26px;font-weight:700}
+#p-wkc-ask .wf-card .pg-say,#p-wkc-done .pg-say{margin:0;overflow-wrap:anywhere;font-size:18px;line-height:26px;font-weight:700}
 `;
 
 /** Issue #1668: a long name breaks, and a reader who may not read the parts has one card in the last row, which then takes the row instead of half of it. */
