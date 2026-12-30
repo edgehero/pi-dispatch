@@ -124,7 +124,7 @@ export const DEFER_WHYS = Object.freeze({
 });
 
 /** The hash's fields, in the order a reader's HMGET asks for them. `n` is the writer's own nonce, never shown. */
-export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer", "n"]);
+export const DEFER_FIELDS = Object.freeze(["why", "at", "until", "project", "host", "holder", "endpoint", "budgetWhy", "trigger", "attempt", "attempts", "resetAt", "scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer", "passed", "n"]);
 
 /** `size-never-fits` on the only machine with the login chosen for the job (issue #1605): the record names it in `connection`. */
 export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the only machine with the login it runs on";
@@ -147,6 +147,8 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  *   - `owner`: the machine that keeps the login a job was given (issue #1605), for `subscription-owner`, where it is known.
  *   - `payer`: `credit` where the run started on that credit and is held to it (issue #1606), so its plan having room again is not what
  *     ends the wait. Absent for every other job.
+ *   - `passed`: on a `subscription-quota` or `subscription-reserve` wait, the other logins the job could not start on and why (`DEFER_PASSED_WHYS`, issue #1778), at
+ *     most `DEFER_MODELS_MAX`: `id|why|until` joined by `;`, as `models`. A reader gets them as `[{ id, why, until }]`.
  *   - `giveUpAt`: also on `login-signed-out`, and on a run held to a credit that only a person opens, the day the job ends at the
  *     earliest (`LOGIN_SIGN_IN_MAX_MS` of such waiting). Absent for a recovery, which its own deadline bounds.
  *   - `streak`: how many wait checks in a row answered in a way the worker cannot read, for `wait-unclear`.
@@ -175,7 +177,7 @@ export const DEFER_SIZE_LOGIN_SENTENCE = "Its size fits no slot on {host}, the o
  * Issue #1580, on `fault`, the fault it waits for: `fault`, its id, and `faultCause`, what kind it is (`DEFER_FAULT_CAUSES`). `host` is the
  * machine that held the job, and the fault is that machine's own or not, as its own record says (INT-FAULTS-KEY).
  */
-export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer"]);
+export const DEFER_BLOCKER_FIELDS = Object.freeze(["scope", "limit", "window", "connection", "streak", "dispatcher", "strategy", "models", "memMiB", "cpuCenti", "fit", "fitBy", "fitLimit", "newer", "declared", "reads", "release", "lock", "place", "giveUpAt", "fault", "faultCause", "owner", "credit", "payer", "passed"]);
 
 /** What a fault can be about. The keys of `FAULT_CAUSES` (fault-reasons.mjs), pinned equal by a test, since this leaf imports nothing. */
 export const DEFER_FAULT_CAUSES = Object.freeze(["runtime", "network", "image", "provider", "secrets", "forge", "setup", "unknown"]);
@@ -239,6 +241,9 @@ export const DEFER_MODEL_STRATEGIES = Object.freeze(["fixed", "role", "failover"
  * unpriced, no credential, its host not on the egress list, no cost cap for its window).
  */
 export const DEFER_MODEL_BLOCKERS = Object.freeze(["cooldown", "window", "endpoint", "subscription-quota", "subscription-reserve", "subscription-auth", "subscription-owner", "subscription-usage", "login-signed-out", "other-class", "unavailable"]);
+
+/** Why a login was passed over: `LOGIN_PASSED` of login-pins.mjs, pinned equal by a test, since this leaf imports nothing. */
+export const DEFER_PASSED_WHYS = Object.freeze(["full", "less-room", "as-much", "later", "reserve", "cooling", "signed-out", "not-known", "not-listed", "not-allowed"]);
 
 /** The most models a record names: a pool or a fallback list holds at most 16. */
 export const DEFER_MODELS_MAX = 16;
@@ -342,6 +347,7 @@ const FIELD_RULES = Object.freeze({
 	owner: (v) => textOf(v, DEFER_HOST_RE),
 	credit: (v) => (typeof v === "string" && Object.hasOwn(DEFER_CREDIT_WHYS, v) ? v : null),
 	payer: (v) => (v === "credit" ? v : null),
+	passed: (v) => passedText(v),
 	streak: (v) => intIn(v, 1, 1000),
 	dispatcher: (v) => textOf(v, DEFER_DISPATCHER_RE),
 	strategy: (v) => (typeof v === "string" && DEFER_MODEL_STRATEGIES.includes(v) ? v : null),
@@ -361,6 +367,23 @@ const FIELD_RULES = Object.freeze({
 	fault: (v) => textOf(v, DEFER_DIGEST_RE),
 	faultCause: (v) => (typeof v === "string" && DEFER_FAULT_CAUSES.includes(v) ? v : null),
 });
+
+/** One login that was passed over, judged: `{ id, why, until }` or null. */
+function passedState(entry) {
+	if (entry === null || typeof entry !== "object") return null;
+	const id = textOf(entry.id, DEFER_CONNECTION_RE), none = entry.until === null || entry.until === undefined, until = none ? null : intIn(entry.until, 0, DEFER_TIME_MAX_MS);
+	return id === null || !DEFER_PASSED_WHYS.includes(entry.why) || (!none && until === null) ? null : { id, why: entry.why, until };
+}
+/** The `passed` text read back, or null: whole or not at all, as `models` is. */
+function passedOf(text) {
+	if (typeof text !== "string" || text === "" || text.length > 4096) return null;
+	const rows = text.split(";").map((entry) => { const [id, why, until, ...more] = entry.split("|"); return until === undefined || more.length > 0 ? null : passedState({ id, why, until: until === "-" ? null : until }); });
+	return rows.length > DEFER_MODELS_MAX || rows.includes(null) ? null : rows;
+}
+function passedText(value) {
+	const rows = Array.isArray(value) ? value.map(passedState) : passedOf(value);
+	return rows === null || rows.length === 0 || rows.length > DEFER_MODELS_MAX || rows.includes(null) ? null : rows.map(({ id, why, until }) => `${id}|${why}|${until ?? "-"}`).join(";");
+}
 
 /** One model's state, judged: `{ ref, blocker, freeAt }` or null. */
 function modelState(entry) {
@@ -452,8 +475,8 @@ export function parseDefer(values) {
 		// Issue #1298: each blocker field only where the record holds a valid one, so a record without them reads as it did.
 		...Object.fromEntries(DEFER_BLOCKER_FIELDS.flatMap((field) => {
 			const value = FIELD_RULES[field](at(DEFER_FIELDS.indexOf(field)));
-			// `models` reads back as the list it was written from.
-			return value === null ? [] : [[field, field === "models" ? modelsOf(value) : value]];
+			// `models` and `passed` read back as the list they were written from.
+			return value === null ? [] : [[field, field === "models" ? modelsOf(value) : field === "passed" ? passedOf(value) : value]];
 		})),
 	};
 }

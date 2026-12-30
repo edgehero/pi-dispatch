@@ -22,6 +22,7 @@ import { dayKey, monthKey, weekKey } from "./budget.mjs";
 import { MODEL_COOLDOWN_MAX_MS, loginCooldownsKey, modelCooldownKey } from "./model-cooldowns.mjs";
 import { builtinModel as catalogModel, checkModelsKnown, isTransientOverlayRead, pickupModelGates } from "./model-catalog.mjs";
 import { effectiveJobOf } from "./effective-job.mjs";
+import { choiceBy } from "./login-limits.mjs";
 import { modelsAsked, nextPublished } from "./login-next.mjs";
 import { pickPaidLast } from "./what-pays.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
@@ -98,7 +99,7 @@ function storeOf({ now, limits, cooldowns, loginCooldowns, spentOf }, unread) {
  *     `loginCooldowns`, ref to a map of a login's id to its end (issue #1605); `spentOf(ref, window)`,
  *     a model window's micro-dollars, undefined when unread; `lookup`, the builtin catalog;
  *   - `jobLogins(data, { project })` (issue #1605), the logins the job uses, as the pickup asks for them (index.mjs), null
- *     for each host's default, awaited. Never `data`'s own. `jobLimits(data, { project })` (issue #1778) what holds it to some logins,
+ *     for each host's default, awaited. Never `data`'s own. `movable` false where no list moves such a job (issue #1778). `jobLimits(data, { project })` (issue #1778) what holds it to some logins,
  *     `{ allowed }` or `{ refused }` (login-limits.mjs `chooseLogins`).
  * `host` is `{ name, venue, credProviders, reservePercent }`, `credProviders` null where it says nothing.
  *
@@ -124,8 +125,10 @@ export async function readModelStep(queued, facts, at) {
 	// Where a person's list lets a job go on with the next login (login-next.mjs), a new job would.
 	const base = settings === null || settings === undefined ? null : effectiveJobOf(data, settings, allowedModels);
 	const asks = base === null ? null : modelsAsked(base, { modelRoles, project: at.project });
-	const nextOf = (part) => nextPublished({ logins: own, allowed: held.allowed, status, host: host.name, base, asked: asks, part, now: () => now, lookup, reserveGranted: async () => quotaReserve, creditMarked });
-	const logins = at.moved ?? (base === null ? own : await nextOf(false));
+	const nextOf = (part) => nextPublished({ logins: own, allowed: held.allowed, ...choiceBy(held.prefer), status, host: host.name, base, asked: asks, part, now: () => now, lookup, reserveGranted: async () => quotaReserve, creditMarked,
+		cools: async (refs, id) => refs.every((ref) => (facts.loginCooldowns?.get?.(ref)?.get?.(id) ?? 0) > now) });
+	// One that goes on with a pull request's conversation is moved by no list (`mayTakeNext`), which its trigger says and its data here does not.
+	const { logins, how } = at.moved !== undefined ? { logins: at.moved, how: at.how ?? {} } : base === null || facts.movable === false ? { logins: own, how: choiceBy(held.prefer).how } : await nextOf(false);
 	const missing = new Set();
 	const left = new Map();
 	const servers = new Set();
@@ -211,9 +214,9 @@ export async function readModelStep(queued, facts, at) {
 			return answer(checked.wait ? { state: "holds", why: checked.wait, until, ...(checked.credit === undefined ? {} : { credit: checked.credit }) } : { state: "refuses", reason: checked.reason });
 		}
 		// Before paid extra usage a next login with room for a model that is full here has the job (login-next.mjs `beforePaid`).
-		if (base !== null && at.moved === undefined && (checked.managed ?? []).some((row) => row.onExtraUsage === true)) {
+		if (base !== null && at.moved === undefined && facts.movable !== false && (checked.managed ?? []).some((row) => row.onExtraUsage === true)) {
 			const moved = await nextOf(true);
-			if (moved !== own) { const got = await readModelStep(queued, facts, { ...at, moved }); return { ...got, at }; }
+			if (moved.logins !== own) { const got = await readModelStep(queued, facts, { ...at, moved: moved.logins, how: moved.how }); return { ...got, at }; }
 		}
 		const gates = await pickupModelGates(job, { checkModelsKnown: (refs) => checkModelsKnown(refs, { readOverlay: overlay }) });
 		if (gates.unavailable) return unread("models-file");
@@ -233,7 +236,7 @@ export async function readModelStep(queued, facts, at) {
 		const onCredit = paidByCredit(checked);
 		const billed = !onCredit && reserveVerdict(job, { notional, modelEndpoints: { endpoints, models: endpoints.length > 0 ? overlay() : null }, builtinModel: lookup }).reserve === "cap";
 		return answer({
-			state: "go", job, ref, plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider, ...(row.onCredit === true ? { credit: true } : {}) })),
+			state: "go", job, ref, plans: (Array.isArray(checked.managed) ? checked.managed : []).map((row) => ({ id: row.connectionId, provider: row.provider, ...(row.onCredit === true ? { credit: true } : {}), ...(how[row.provider] === undefined ? {} : { how: how[row.provider] }) })),
 			gate: gates.refused ? { reason: gates.refused, why: gates.why ?? null } : null, keyless,
 			reserve: { billed, amountMicros: job.maxCostMicros ?? null, rows: onCredit ? [] : billedModelRows(modelDollarRows(limits, job.models ?? null), notional) },
 		});

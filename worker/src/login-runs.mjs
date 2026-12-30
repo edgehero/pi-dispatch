@@ -22,6 +22,7 @@ import { makeNextLogins, modelsAsked, publishedCheck, servesJob } from "./login-
 import { isNewWork, makeLoginSource, makeSettleLogins, pinOfSource, wholeLogins } from "./login-source.mjs";
 import { builtinModel } from "./model-catalog.mjs";
 import { resolveModelPool } from "./model-pools.mjs";
+import { readModelCooldown } from "./model-cooldowns.mjs";
 import { splitModelEntry } from "./model-ref.mjs";
 import { goesOnFrom } from "./question-record.mjs";
 import { identityForModelSelection, modelSelectionKey, readModelSelection } from "./model-selection-state.mjs";
@@ -116,6 +117,7 @@ export function makeLoginDeps({ redis, host, auth = NO_LOGINS, triggersPath, pro
 			keeps, ownerOf: auth.ownerOf, lists: () => auth.next(), check: (job) => runtime.check(job), log,
 			readUsage: async (id) => (await runtime.usage(id, { signal: AbortSignal.timeout(USAGE_READ_MS) }).catch(() => null))?.kind === "observation",
 			elsewhere: makeElsewhere({ redis, readFleet, reserveGranted, creditMarked, now }),
+			cools: async (refs, id) => (await Promise.all(refs.map((ref) => readModelCooldown(redis, ref, { now, login: id })))).every((row) => row !== null),
 			giveUp: async (job, providers) => {
 				const id = identityForModelSelection(job, { queueName: job.queueName });
 				const drew = job.data?.modelSelection === undefined || id === null ? null : await readModelSelection(redis, id);

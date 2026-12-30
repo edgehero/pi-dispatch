@@ -23,11 +23,13 @@
  *
  * WHO SEES WHAT (`appliesForRole`). No row holds a folder's path or a secret's name, for any role: a folder is "its folder".
  * A lock's and a wait check's names are the operator's own words, so a viewer and an agent token read the kind of thing, as
- * `wait-words.mjs` has it. A model, a machine, a project's id and a limit's numbers are what each already reads.
+ * `wait-words.mjs` has it. Why it is that login and not another (issue #1778) is said to a person alone (`toAgent`): it names logins
+ * the work never ran on, and when their plans are full. A model, a machine, a project's id and a limit's numbers are what each already reads.
  *
  * PURE but for `appliesFacts` (the triggers file, read once) and `readAppliesNow` (one round trip to Valkey). Every other fact
  * is the page's own snapshot.
  */
+import { listMoves } from "./login-reach.mjs";
 import { createHash } from "node:crypto";
 import * as nodeFs from "node:fs";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
@@ -69,6 +71,7 @@ import { afterMs } from "@edgehero/pi-dispatch/wait-for";
 import { scheduleFilesDiffer, scheduleFilesDifferText } from "./trigger-list.mjs";
 import { triggerSizeShown } from "./trigger-size-shown.mjs";
 import { listed } from "./words.mjs";
+import { passedWords } from "./login-how.mjs";
 
 export const APPLIES_STATES = Object.freeze(["clear", "holds", "refuses", "depends", "later", "unknown"]);
 
@@ -214,7 +217,7 @@ function loginsFor(facts, subject, project) {
   return Object.keys(logins).length === 0 ? null : logins;
 }
 /** The worker's own answer to what its project and it choose together (login-limits.mjs), with what the job is held to, or why it is refused. */
-const loginLimitsFor = (facts, subject, project) => chooseLogins({ automation: subject.run, project: (facts.projects ?? []).find((row) => row.id === project) ?? null, groups: facts.loginGroups ?? {} });
+const loginLimitsFor = (facts, subject, project) => chooseLogins({ automation: subject.run, project: (facts.projects ?? []).find((row) => row.id === project) ?? null, groups: facts.loginGroups ?? {}, now: facts.now ?? null });
 
 /** A new job's data as this trigger makes it: its run fields, by the names every producer carries them under, and its place. */
 const dataOf = ({ run, scope }) => ({ ...askedRun(run), ...(scope === null ? {} : scope.kind === "local" ? { folder: scope.folder } : { repo: scope.repo }) });
@@ -528,7 +531,7 @@ export async function appliesTo(facts, { index, event = null, place = null, read
     now, settings: facts.settings, allowedModels: facts.allowedModels, modelRoles: facts.modelRoles, modelPools: facts.modelPools, limits: facts.limits, quotaReserve: subject.quotaReserve, planCredit: subject.planCredit ?? null,
     endpoints: facts.modelEndpoints?.endpoints ?? [], overlay: facts.modelEndpointsUnread ? () => { throw Object.assign(new Error("model endpoints not read"), { code: "EAGAIN" }); } : facts.overlay,
     jobLogins: (_data, { project }) => loginsFor(facts, subject, project),
-    jobLimits: (_data, { project }) => loginLimitsFor(facts, subject, project),
+    jobLimits: (_data, { project }) => loginLimitsFor(facts, subject, project), movable: listMoves(subject.on, subject.run),
     status: s?.subscriptionAuth ?? null, lookup: facts.builtinModel, cooldowns: reads?.cooldowns ?? null, loginCooldowns: reads?.loginCooldowns ?? null,
     spentOf: (ref, window) => dollarsUsed(facts, (d) => d.ledger === "model" && d.name.toLowerCase() === ref, window) ?? undefined,
   }, { hosts: pickupHostsOf(facts, machines), projects: projectsOf(facts, subject) });
@@ -536,8 +539,8 @@ export async function appliesTo(facts, { index, event = null, place = null, read
   // On a machine's own queue nobody else takes what it hands back.
   const worlds = (machines.place.own ? (all) => all : handedOver)(machines.takers.length === 0 ? asked : asked.flatMap((w) => { const names = w.at.host.names.filter((name) => machines.takers.some((h) => h.name === name)); return names.length === 0 ? [] : [{ ...w, at: { ...w.at, host: { ...w.at.host, name: names[0], names } } }]; }));
   const standing = standingOf({ facts, subject, machines, asked });
-  const plans = plansOf(facts, subject, worlds);
-  const pool = modelRows({ facts, subject, worlds, plans, reads, add, skip, here });
+  const chose = plansOf(facts, subject, worlds), plans = tookOf(facts, chose, worlds.filter((w) => w.state === "go"));
+  const pool = modelRows({ facts, subject, worlds, plans: chose, took: plans, reads, add, skip, here });
 
   // ── Room on a machine ──
   const hosts = roomRow({ facts, subject, machines, standing, add });
@@ -824,6 +827,28 @@ function plansOf(facts, subject, worlds) {
   return view.connections.filter((row) => asked.has(row.provider) && (logins.length === 0 ? [null] : logins).some((chosen) => (Object.hasOwn(chosen ?? {}, row.provider) ? chosen[row.provider] === row.id : row.active === true))).map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until, ownerHost: row.ownerHost }));
 }
 
+/**
+ * The logins the worker would take, where it takes one: `plans` says what the work chose, and a group or a list of next logins may have moved it on. What
+ * was left out, and a provider nothing was taken of, keeps the row of `plans`.
+ */
+function tookOf(facts, plans, chosen) {
+  const took = chosen.flatMap((w) => w.plans.map((plan) => ({ ...plan, hosts: w.at.host.names })));
+  if (took.length === 0) return plans;
+  const rows = subscriptionAuthView(facts.snapshot?.subscriptionAuth ?? null, { now: facts.now }).connections.filter((row) => took.some((plan) => {
+    const at = (one) => one.id === plan.id && one.provider === plan.provider, near = (one) => at(one) && plan.hosts.includes(one.ownerHost);
+    return at(row) && (near(row) || !facts.snapshot.subscriptionAuth.connections.some(near));
+  }));
+  return [...rows.map((row) => ({ id: row.id, provider: row.provider, state: row.state, until: row.quota.until, ownerHost: row.ownerHost })), ...plans.filter((plan) => !rows.some((row) => row.provider === plan.provider))];
+}
+
+/** Why it would be that login (issue #1778), where one of several is taken and every machine that may take the job says the same; nothing otherwise. */
+function howSaid(worlds) {
+  const all = [...new Set(worlds.map((w) => JSON.stringify(w.plans.find((plan) => plan.provider === w.job.provider)?.how ?? null)))], how = all.length === 1 ? JSON.parse(all[0]) : null;
+  if (how === null) return "";
+  const passed = passedWords(how.passed), by = { room: "which has the most room now", hours: "which its group puts first at this hour" }[how.by] ?? null;
+  return `${by === null ? "" : `, ${by}`}${passed === "" ? "" : `: ${passed}`}`;
+}
+
 /** Why the worker passed a model over, in words: its own reason codes, with the plan a reason speaks of. */
 function leftWords(reason, plan, facts) {
   const named = plan === null ? "its plan" : `its plan, ${plan.id},`;
@@ -847,13 +872,15 @@ function poolRole(facts, { run, project }) {
 
 const MISSING_WORDS = Object.freeze({ settings: "this deployment's settings were not read", plans: "whether it is on a plan was not read", keys: "no machine says which keys it holds", cooldowns: "Valkey did not answer", windows: "its dollar windows were not read", "models-file": "the models file was not read", usage: "how much of its plan is used was not read in the last 5 minutes, and is read again when a run starts" });
 
-function modelRows({ facts, subject, worlds, plans, add, skip, here }) {
+function modelRows({ facts, subject, worlds, plans, took, add, skip, here }) {
   const run = shownRun(facts, subject), shared = run.modelPool ?? null, title = shared === null ? null : poolTitleOf(shared.name);
   const isPool = run.modelSelection !== undefined;
   const size = isPool ? run.modelSelection.candidates.length : 0;
   const list = run.models ?? facts.allowedModels;
   const allowedAt = run.models !== undefined ? here : { label: "Settings", page: "settings-defaults", anchor: "p-wdfc-xall" };
   const planFor = (ref) => plans.find((plan) => plan.provider === splitModelEntry(ref)?.provider) ?? null;
+  // Two machines that keep logins of their own can each take another one.
+  const takenFor = (ref) => { const ids = [...new Set(took.filter((plan) => plan.provider === splitModelEntry(ref)?.provider).map((plan) => plan.id))]; return ids.length === 0 ? "a plan" : ids.join(" or "); };
   const chosen = worlds.filter((w) => w.state === "go");
   const drawable = worlds.some((w) => w.state === "unread") ? null : new Set(chosen.map((w) => w.ref)).size;
   const pool = isPool ? { role: title ?? poolRole(facts, { run, project: subject.project }), size, drawable } : null;
@@ -882,7 +909,7 @@ function modelRows({ facts, subject, worlds, plans, add, skip, here }) {
   const leftOut = left.map((l) => `${l.ref} is left out: ${leftWords(l.reason, planFor(l.ref), facts)}`);
   const why = (w) => { const reason = w.state === "holds" ? w.why : w.reason; const mine = w.left.at(-1); return mine === undefined || isPool || run.fallbackModels?.length > 0 ? leftWords(reason, null, facts) : `${mine.ref}: ${leftWords(reason, planFor(mine.ref), facts)}`; };
   const missing = [...new Set(worlds.filter((w) => w.state === "unread").flatMap((w) => w.missing))];
-  const says = () => {
+  const says = (how = true) => {
     if (facts.settingsInvalid) return "not looked at: the settings file does not load";
     if (missing.length > 0) return `not known: ${listed(missing.map((what) => MISSING_WORDS[what]))}`;
     const tail = leftOut.length > 0 ? `. ${leftOut.slice(0, 2).join(". ")}${leftOut.length > 2 ? `, and ${leftOut.length - 2} more` : ""}` : "";
@@ -890,11 +917,11 @@ function modelRows({ facts, subject, worlds, plans, add, skip, here }) {
     const stopped = worlds.find((w) => w.state !== "go");
     if (chosen.length === 0) return isPool || run.fallbackModels?.length > 0 ? `none can run now${leftOut.length > 0 ? tail : `: ${why(stopped)}`}` : why(stopped);
     const refs = [...new Set(chosen.map((w) => w.ref))];
-    const lead = isPool ? `${pool.role === null ? "it" : pool.role} draws one when a run starts` : `${listed(refs)}${chosen.every((w) => w.plans.some((plan) => plan.provider === w.job.provider)) ? `, on ${planFor(refs[0])?.id ?? "a plan"}` : ""}${role !== null ? `, of ${role}` : run.fallbackModels?.length > 0 ? `, the first that can run of ${run.fallbackModels.length + 1}` : ""}`;
+    const lead = isPool ? `${pool.role === null ? "it" : pool.role} draws one when a run starts` : `${listed(refs)}${chosen.every((w) => w.plans.some((plan) => plan.provider === w.job.provider)) ? `, on ${takenFor(refs[0])}${how ? howSaid(chosen) : ""}` : ""}${role !== null ? `, of ${role}` : run.fallbackModels?.length > 0 ? `, the first that can run of ${run.fallbackModels.length + 1}` : ""}`;
     return `${lead}${tail}${open}`;
   };
   const cause = { subscription: AT.subscriptions, "model-window": AT.limits }[drawn.bound] ?? (isPool || run.fallbackModels !== undefined || run.model !== undefined ? here : AT.models);
-  add("drawn", ["model-choice", "subscription", "model-cooldown", "model-window"], name, says(), drawn.state, left.some((l) => l.reason?.startsWith("subscription-") || l.reason?.startsWith("auth-")) ? AT.subscriptions : cause, asRow(drawn, "model-choice"));
+  add("drawn", ["model-choice", "subscription", "model-cooldown", "model-window"], name, says(), drawn.state, left.some((l) => l.reason?.startsWith("subscription-") || l.reason?.startsWith("auth-")) ? AT.subscriptions : cause, { ...asRow(drawn, "model-choice"), ...(says() === says(false) ? {} : { toAgent: says(false) }) });
 
   const key = overChosen(worlds, (w) => (w.keyless === null ? { state: "unknown" } : w.keyless.length > 0 ? { state: "refuses", bound: "model-key" } : { state: "clear" }));
   const lacking = chosen.filter((w) => w.keyless?.length > 0);
@@ -1172,7 +1199,7 @@ function moneyRows({ facts, subject, worlds, add, without, skip, here }) {
 export function appliesForRole(view, role) {
   if (view === null || view === undefined) return null;
   const { rows, ...rest } = view;
-  return { ...rest, rows: rows.map(({ key, group, name, says, state, bounds, setIn, on, ref, until, own, run }) => ({ key, group, name, says, state, bounds: [...bounds], setIn: { ...setIn }, ...(on !== undefined ? { on: [...on] } : {}), ...(ref !== undefined ? { ref } : {}), ...(until !== undefined ? { until } : {}), ...(run !== undefined ? { run: { ...run } } : {}), ...(role === "operator" && own !== undefined ? { own: { ...own } } : {}) })) };
+  return { ...rest, rows: rows.map(({ key, group, name, says, toAgent, state, bounds, setIn, on, ref, until, own, run }) => ({ key, group, name, says: role === "agent" ? toAgent ?? says : says, state, bounds: [...bounds], setIn: { ...setIn }, ...(on !== undefined ? { on: [...on] } : {}), ...(ref !== undefined ? { ref } : {}), ...(until !== undefined ? { until } : {}), ...(run !== undefined ? { run: { ...run } } : {}), ...(role === "operator" && own !== undefined ? { own: { ...own } } : {}) })) };
 }
 
 /**

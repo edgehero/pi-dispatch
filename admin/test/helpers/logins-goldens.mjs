@@ -83,7 +83,9 @@ const noWork = (s) => { s.triggers = { triggers: [] }; s.projects = { missing: t
 
 /** Work that is held to some logins (issue #1778): a project to one, an automation to a group in use, a group nobody uses, and one whose group is gone. */
 const heldWork = (s) => {
-  s.triggers.loginGroups = { batch: { provider: "anthropic", logins: ["claude-own", "claude-team"] }, spare: { provider: "anthropic", logins: ["claude-team"] } };
+  s.triggers.loginGroups = { batch: { provider: "anthropic", logins: ["claude-own", "claude-team"] }, spare: { provider: "anthropic", logins: ["claude-team"] },
+    // The most room, and one first at some hours.
+    night: { provider: "anthropic", logins: ["claude-team", "claude-own"], prefer: "room", hours: [{ from: "22:00", to: "07:00", tz: "Europe/Amsterdam", days: ["mon", "tue"], first: "claude-own" }] } };
   delete s.triggers.triggers[1].logins; s.triggers.triggers[1].onlyLogins = { anthropic: "batch" };
   s.triggers.triggers[3].onlyLogins = { anthropic: "gone" };
   s.projects.projects[0].onlyLogins = { anthropic: true };

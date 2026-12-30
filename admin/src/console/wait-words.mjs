@@ -16,6 +16,7 @@
  * scope, a window's scope, what a person called a login); a viewer the kind of thing, and a login's id; an agent (`role: "agent"`) the
  * kind and the page, and a login's id where a provider has more than one, never an operator's words.
  */
+import { namedOn, passedParts } from "../login-how.mjs";
 import { DEFER_DUE_SENTENCE, DEFER_SIZE_LOGIN_SENTENCE, DEFER_TIME_MAX_MS, DEFER_WHYS, DEFER_WHY_RE } from "@edgehero/pi-dispatch/defer-reasons";
 import { automationName } from "@edgehero/pi-dispatch/automation-name";
 import { UPGRADE_VERSION_RE } from "@edgehero/pi-dispatch/setup-contract";
@@ -391,6 +392,10 @@ function blockerOf(row, ctx) {
 				...tryPart(row, c, until, ctx), ...(row.payer === "credit" ? [t(". This run never moves to the plan")] : []),
 				...(credit === null ? [] : [t(`. ${credit.words}`), ...(credit.at === null || credit.at === until ? [] : [t(`; ${credit.opens} `), time(credit.at)])]),
 				...(ends === null || signedInAgain(row, ctx) ? [] : [t(". If nobody does that, the job ends at "), time(ends)])];
+		const passed = ctx?.role === "agent" ? [] : passedParts(row.passed, { now: Number.isFinite(ctx?.now) ? ctx.now : null });
+		// Each other login as a page names one: what a person called it, else its id as it is written. A login this machine has with no name is not called what another one's is.
+		const known = passed.length === 0 || ctx?.role !== "operator" ? [] : [...(ctx.names ?? [])].map(([key, name]) => { const [host, id] = key.split("\0"); return { host, id, name }; }).concat((ctx.connections ?? []).map((one) => ({ host: one?.ownerHost, id: one?.id, name: null })));
+		if (passed.length > 0) head.push(t(". Of the others, "), ...passed.map((part) => (part.text !== undefined ? t(part.text) : part.at !== undefined ? time(part.at) : ((name) => (name === null ? code(part.login) : t(name)))(namedOn(known, part.login, loginMachine(row))))));
 		const others = Array.isArray(row.models) && row.models.length > 1 ? [t(`; ${modelsLead(row.strategy).toLowerCase()}`), ...modelsParts(row.models, { signInByPerson })] : [];
 		return [...head, ...others];
 	}

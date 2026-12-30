@@ -11,7 +11,9 @@ import { workFactsOf } from "@edgehero/pi-dispatch/work-record";
 import { agentReadProjection } from "../src/agent-read.mjs";
 import { CONSOLE_SCRIPT } from "../src/console/script.mjs";
 import { loadPageData, parsePageQuery, renderPage } from "../src/console/pages.mjs";
-import { capMicrosOf, runLoginOf, runLoginText, subscriptionsReadFor, withCreditHtml } from "../src/console/panels/common.mjs";
+import { LOGIN_PASSED } from "@edgehero/pi-dispatch/login-pins";
+import { groupLead, groupNames, namedOn, passedParts, passedWords } from "../src/login-how.mjs";
+import { capMicrosOf, runLoginOf, runLoginsHtml, runLoginText, subscriptionsReadFor, withCreditHtml } from "../src/console/panels/common.mjs";
 import { needsForAgent, waitsNeedingAPerson } from "../src/console/panels/overview.mjs";
 import { safeRunOf } from "../src/console/run-api.mjs";
 import { explainWait, partsText, waitContextOf, waitForAgent, waitNeedsPerson } from "../src/console/wait-words.mjs";
@@ -288,4 +290,57 @@ test("a read of the names that fails costs the names alone, and one of the login
 
 test("a credit that waits for a person is a subscription's and no project's, as the sign-in and the plan's use are", () => {
   assert.deepEqual(loneOf(["included-credit", "subscription-sign-in", "subscription-used"].map((kind) => ({ kind }))), { whose: ["a subscription"], work: 0 });
+});
+
+// ---- why that login (#1778) ---------------------------------------------------------------------------------------------------
+
+test("a wait says which other logins it passed over and why, by name for an operator alone, and an agent reads none of it", () => {
+  const logins = loginsFixture(NOW), row = full({ passed: [{ id: "claude-own", why: "full", until: NOW + 2 * HOUR }, { id: "claude-c", why: "not-allowed", until: null }] });
+  const operator = said(row, context("operator", logins)), viewer = said(row, context("viewer", logins));
+  assert.match(operator, /\. Of the others, Claude, own is full until [^.]*17:39[^.]* and claude-c is not for this work/);
+  assert.match(viewer, /\. Of the others, claude-own is full until/, "an id is exact, and gets no capital");
+  assert.doesNotMatch(viewer, /Claude, own/);
+  const agent = said(row, context("agent", logins));
+  assert.doesNotMatch(agent, /claude-own|claude-c|is full until|not for this work/i);
+  assert.doesNotMatch(said(full(), context("operator", logins)), /not for this work|is full until/, "nothing is said where nothing was passed over");
+});
+
+test("a run says why it was that login: the most room, its group's hours, or the order, and every other with a word of its own", () => {
+  const logins = loginsFixture(NOW), record = onLogin(), view = { role: "operator", data: { snapshot: { subscriptionAuth: { connections: logins.status.connections } }, loginText: logins.text } };
+  const text = (how, why = "next") => textOf(parseDocument(`<html><body><p id="x">${runLoginsHtml({ ...record, logins: record.logins.map((one) => ({ ...one, why, ...(how && { how }) })) }, view)}</p></body></html>`).getElementById("x"));
+  assert.match(text({ by: "room", passed: [{ id: "claude-team", why: "less-room" }, { id: "claude-c", why: "not-allowed" }] }), /has less room,? and claude-c is not for this work$/);
+  assert.match(text({ by: "room", passed: [{ id: "claude-team", why: "less-room" }] }), /^Claude, own, it had the most room: .+ has less room$/);
+  assert.equal(text({ by: "hours", passed: [] }), "Claude, own, its group puts it first at that hour");
+  assert.match(text({ by: "order", passed: [{ id: "claude-team", why: "full", until: NOW }] }), /^Claude, own, the next one, as the one before it was full: .+ is full until [^:]*15:39/);
+  assert.equal(text(null, "project"), "Claude, own, its project chose it");
+  for (const why of LOGIN_PASSED) assert.notEqual(passedWords([{ id: "a", why }]), "", why);
+  assert.match(passedWords(Array.from({ length: 9 }, (_, i) => ({ id: `l${i}`, why: "full" }))), /5 more could not take it/);
+});
+
+test("a login another machine named is not called that where this one has a login of its own with that id", () => {
+  const names = [{ id: "claude-team", host: "mini1", name: null }, { id: "claude-team", host: "mini2", name: "Claude, the client's" }, { id: "claude-b", host: "mini2", name: "Claude, b" }];
+  assert.deepEqual([namedOn(names, "claude-team", "mini1"), namedOn(names, "claude-team", "mini2"), namedOn(names, "claude-b", "mini1"), namedOn(names, "claude-z", "mini1")], [null, "Claude, the client's", "Claude, b", null]);
+});
+
+test("an end that is past is not said, and a time and an id are drawn as every other one of a page", () => {
+  const passed = [{ id: "claude-a", why: "full", until: NOW }, { id: "claude-b", why: "full", until: NOW + HOUR }];
+  assert.deepEqual(passedParts(passed, { now: NOW + 1 }), [{ login: "claude-a" }, { text: " is full" }, { text: " and " }, { login: "claude-b" }, { text: " is full" }, { text: " until " }, { at: NOW + HOUR }]);
+  const waits = explainWait(full({ passed }), context("viewer", loginsFixture(NOW)));
+  assert.ok(waits.blocker.some((part) => part.time === NOW + HOUR), JSON.stringify(waits.blocker));
+});
+
+test("an agent reads who chose a run's login and never why it was no other, on the run and on a waiting job", () => {
+  const how = { by: "room", passed: [{ id: "alice-private", why: "full", until: NOW }] };
+  const out = agentReadProjection({ run: { logins: [{ provider: "anthropic", id: "claude-own", why: "next", how }] }, job: { why: "subscription-quota", passed: how.passed }, applies: { how } });
+  assert.deepEqual(out.run.logins, [{ provider: "anthropic", id: "claude-own", why: "next" }]);
+  assert.doesNotMatch(JSON.stringify(out), /alice-private|"passed"|"how"/);
+});
+
+test("logins that are on no list with it are named once for all, hours are said where the order is, and an agent is not told that a plan was full", () => {
+  assert.equal(passedWords([{ id: "a", why: "full", until: null }, { id: "b", why: "not-listed" }, { id: "c", why: "not-listed" }]), "a is full; b and c can't take over from it: no list of next logins has them together");
+  assert.equal(groupLead({ hours: [{}] }, ["a", "b"]), "First a, then b, and at some hours another one first");
+  assert.equal(groupNames({ prefer: "room" }, ["a", "b"]), "the one with the most room of a and b");
+  const record = onLogin(), logins = loginsFixture(NOW), view = (role) => ({ role, data: { snapshot: { subscriptionAuth: { connections: logins.status.connections } } } }), run = { ...record, logins: record.logins.map((one) => ({ ...one, why: "next", how: { by: "room", passed: [] } })) };
+  assert.match(String(runLoginsHtml(run, view("viewer"))), /it had the most room/);
+  assert.match(String(runLoginsHtml(run, view("agent"))), /its list of next logins chose it/); assert.doesNotMatch(String(runLoginsHtml(run, view("agent"))), /was full|most room/);
 });

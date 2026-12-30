@@ -306,6 +306,8 @@ export const ABORT_GRACE_MS = 25_000;
  * bound this function exists for.
  */
 const GIVE_UP_FINISH_MS = 10_000;
+/** The waits for a plan with nothing left to give: what is said of the other logins, and when its group's hours turn, goes with these (issue #1778). */
+const LOGIN_FULL_WAITS = Object.freeze(["subscription-quota", "subscription-reserve"]);
 
 /**
  * Resolve `run` normally, but stop waiting once the abort has fired and the grace has passed.
@@ -1907,6 +1909,15 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			const ended = await signInExpired(waiting.connection ?? null);
 			return ended === null ? null : Object.assign(new UnrecoverableError(`the included credit of ${waiting.connection ?? "its login"} stayed closed for seven days, which this run is held to`), { reason: PLAN_CREDIT_CLOSED, provider: ended.provider, model: ended.model, budgetReserved: false });
 		};
+		/** What a wait for a plan says of the other logins of its list (issue #1778): each that could not take the job, and why. The one it waits for is not one of them. */
+		const passedOver = ({ wait, connection }) => {
+			// Only what this look found: a job that started somewhere waits because it stays there, whatever was full at that start.
+			const row = loginSource?.judged !== true || !LOGIN_FULL_WAITS.includes(wait) ? undefined : Object.entries(loginSource?.how ?? {}).find(([provider, one]) => loginSource.logins?.[provider] === connection || one.passed.some(({ id }) => id === connection));
+			const passed = row === undefined ? [] : row[1].passed.filter(({ id, why }) => id !== connection && !["less-room", "as-much", "later"].includes(why));
+			return passed.length === 0 ? {} : { passed };
+		};
+		/** When a wait for a login ends: no later than the hours of its group turn, since another login may go first then. A job that started has its login. */
+		const byTurn = (until) => (Number.isSafeInteger(loginSource?.turnsAt) ? Math.min(until, Math.max(loginSource.turnsAt, now() + 1_000)) : until);
 		/** What such a wait's record says of its end, for a page: when it gives up, and that the run is held to its credit. Asked after the two above, which count. */
 		const waitEnds = () => (job.data?.recoveryOf || !Number.isSafeInteger(job.data?.loginSignInHeldMs) ? {} : { giveUpAt: now() + LOGIN_SIGN_IN_MAX_MS - job.data.loginSignInHeldMs });
 		const heldToCredit = (waiting) => (typeof waiting.credit !== "string" || !Object.values(loginSource?.payers ?? {}).includes("credit") ? {} : { payer: "credit", ...(creditNeedsPerson(waiting) ? waitEnds() : {}) });
@@ -2118,6 +2129,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 						attempt: attemptsBefore + 1,
 						lockedModel: recoveryModel ?? continuation?.ref ?? null,
 						randomInt: deps?.randomInt,
+						...(random && loginSource?.turnsAt !== undefined ? { loginTurns: true } : {}),
 						subscriptionPolicyCheck: deps?.subscriptionRuntime?.inspectPolicy ? (candidate) => deps.subscriptionRuntime.inspectPolicy(candidate) : null,
 						releaseEndpoints: async () => { await releaseAllHolds({ candidateEndpoints: endpointHolds.splice(0) }); failoverSnapshot.set = []; },
 						// Read from a record this build can read only (issue #761): a newer one's `reason`, `budgetReserved` and
@@ -2224,7 +2236,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 			selectionWait = waitForFirst(selectionWait, loginFrees, now(), { own: Boolean(loginSource?.moved) });
 			// Issue #1298: a selection walk names every candidate it looked at; a subscription check on one model names that one.
 			const named = selectionWait.wait === "login-choice" ? {} : selectionWait.models ? { strategy: selectionWait.strategy, models: selectionWait.models } : modelWaitOf(selectedEffective ?? job.data, selectionWait.wait, selectionWait.resetAt ?? selectionWait.status?.until, chosenModel);
-			await deferTo(job, token, selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt ?? selectionWait.status?.until, connection: selectionWait.connection, credit: selectionWait.credit, ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...(selectionWait.wait === LOGIN_SIGNED_OUT_WAIT ? waitEnds() : heldToCredit(selectionWait)), ...named });
+			await deferTo(job, token, LOGIN_FULL_WAITS.includes(selectionWait.wait) ? byTurn(selectionWait.until) : selectionWait.until, selectionWait.wait, { project, resetAt: selectionWait.resetAt ?? selectionWait.status?.until, connection: selectionWait.connection, credit: selectionWait.credit, ...passedOver(selectionWait), ...(selectionWait.owner ? { owner: selectionWait.owner } : {}), ...(selectionWait.wait === LOGIN_SIGNED_OUT_WAIT ? waitEnds() : heldToCredit(selectionWait)), ...named });
 		}
 
 		// Issue #1580: every candidate it may take is refused or behind a fault, so it waits for that rather than end.
@@ -3531,7 +3543,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 					const free = reconsider || (loginSource !== null && !creditGone && (await deps?.nextLogins?.stands(job, loginSource, error.connection)));
 					const look = free || loginSource === null || creditGone ? null : await nextCreditLook(error);
 					const until = free || look?.ok === true ? now() + 1_000 : Math.min(error.until, look?.credit !== undefined && Number.isSafeInteger(look.until) ? look.until : error.until);
-					await deferTo(job, token, until, "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: look?.credit ?? error.credit, ...heldToCredit(error), ...named });
+					await deferTo(job, token, byTurn(until), "subscription-quota", { project, resetAt: error.resetAt, connection: error.connection, credit: look?.credit ?? error.credit, ...passedOver(error), ...heldToCredit(error), ...named });
 				}
 				if (error.wait === "subscription-owner") await deferTo(job, token, error.until, "subscription-owner", { project, ...named });
 				// Issue #1605: a retest this attempt claimed goes back, since the plan was never asked: kept, it held the job for hours
@@ -3542,7 +3554,7 @@ export function makeProcessor({ cancelJob, stopContainer, containerName = (job) 
 				}
 				// Issue #1008: a reading prepare took just now put the account at or above the quota reserve. Never a
 				// reselection: the reserve is not exhaustion, and a committed draw waits on it.
-				if (error.wait === "subscription-reserve") await deferTo(job, token, error.until, "subscription-reserve", { project, resetAt: error.resetAt, connection: error.connection, ...named });
+				if (error.wait === "subscription-reserve") await deferTo(job, token, byTurn(error.until), "subscription-reserve", { project, resetAt: error.resetAt, connection: error.connection, ...passedOver(error), ...named });
 				if (unread !== null) {
 					deps?.log?.("subscription_usage_hold", { jobId: job.id, connection: error.connection, reason: usageUnreadWhy, heldForMs: unread.heldMs, delayMs: unread.until - now() });
 					await deferTo(job, token, unread.until, "subscription-usage", { project, connection: error.connection, ...named });

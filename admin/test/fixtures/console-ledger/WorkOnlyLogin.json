@@ -1,7 +1,7 @@
 {
   "card": "WorkOnlyLogin",
   "pr": 1778,
-  "words": "f8332a2265e8b213162f23e1fdc3234fd61361607146b404492bf2e4292cc3a9",
+  "words": "2e78c99edd48450a43bb67fb3236d1bf034657becf9f5ea91d2f45c1870d074a",
   "elements": [
     {
       "el": "p-wol-choose",
@@ -32,6 +32,24 @@
         "panels/connections-logins-held.viewer"
       ],
       "shows": "Groups of logins"
+    },
+    {
+      "el": "p-wol-first",
+      "kind": "panel",
+      "status": "new",
+      "as": "p-wlgc-groups",
+      "source": "admin/src/console/panels/login-groups.mjs#loginGroups",
+      "golden": [
+        "panels/connections-logins-held.operator"
+      ],
+      "shows": "Which goes first",
+      "reason": "It stands in the form of a group, under its logins, and not as a card of its own."
+    },
+    {
+      "el": "p-wol-why",
+      "kind": "panel",
+      "status": "illustrative",
+      "reason": "One line on three pages that have their own cards: an automation's Edit tab, a waiting task and a run. login-waits.test.mjs and login-room.test.mjs hold its words."
     },
     {
       "el": "p-wol-who",

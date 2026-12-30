@@ -5,6 +5,7 @@
  *
  * Which window is over a job is the worker's own rule (`pauseWindowApplies`), so a page never says open where a job would wait.
  */
+import { windowText } from "../../window-words.mjs";
 import { pauseHoldOfEverything, pauseWindowApplies } from "@edgehero/pi-dispatch/pause-windows";
 import { quietIntervals } from "../../trigger-list.mjs";
 import { html } from "../html.mjs";
@@ -101,9 +102,7 @@ export const quietUntilHtml = (until, now) => (until === Number.POSITIVE_INFINIT
 /** The end of the quiet time over `at`, or null where `at` is open. */
 export const quietEnd = (spans, at) => spans.find((s) => s.start <= at && at < s.end)?.end ?? null;
 
-const SHORT = Object.freeze({ mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" });
-/** A window's hours as a setting says them: `20:00 to 04:00`, with its days and its zone where they are not every day and UTC. */
-export const windowText = (w) => `${w.from} to ${w.to}${Array.isArray(w.days) && w.days.length > 0 && w.days.length < 7 ? ` on ${w.days.map((d) => SHORT[d] ?? d).join(", ")}` : ""}${w.tz === undefined || w.tz === "UTC" ? "" : `, ${w.tz}`}`;
+export { windowText };
 
 const SEEN = Object.freeze({ ok: "ran", bad: "failed", you: "waits for a person", no: "ended with nothing", now: "at work", plan: "will start" });
 /**

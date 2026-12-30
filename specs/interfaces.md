@@ -9054,7 +9054,8 @@ and selects the `on.type` it owns (worker: `cron`; receiver: `label`, `comment`,
   beside `models`. The producers put it on a job as `loginsAsked` (`INT-JOB-LOGINS-KEY`), and the pickup reads the file again.
 - **`run.onlyLogins` and `loginGroups` (AMENDED 2026-12-30, #1778)**: `run.onlyLogins`, `{ "<provider>": true | "<group>" }`, where `run.logins` may stand, and needs version 28. `true` needs a login for that provider in `run.logins`; a group's name
   refuses one there. The top-level `loginGroups`, `{ "<name>": { "provider", "logins": [id, ...] } }`: at most 32, a name of a lowercase letter and then up to 31 letters, digits, dashes and underscores, 1 to 16 ids each once. It needs no version of its
-  own. An empty map, an unknown provider, a near miss of either word and either word in any other place refuse the file. A name that no group has does not: `pi-dispatch triggers check` says it, and its jobs are refused (`login-group-unknown`). A resident's entry takes neither.
+  own. A group may hold `prefer: "room"` (at least two logins, of a provider that says its use before a start: `anthropic`) and `hours`, 1 to 8 of `{ "from", "to", "tz"?, "days"?, "first": id | "prefer": "room" | "order" }`, the times by the
+  rules of a pause window (`INT-PAUSE-WINDOWS-FILE-CONTRACT`) and exactly one of `first`, a login of the group, and `prefer`. Another field, or `prefer: "order"` on the group itself, refuses the file. An empty map, an unknown provider, a near miss of either word and either word in any other place refuse the file. A name that no group has does not: `pi-dispatch triggers check` says it, and its jobs are refused (`login-group-unknown`). A resident's entry takes neither.
   The producers put it on a job as `onlyLoginsAsked`.
 
 ## INT-STARTER-FORMAT
@@ -10696,7 +10697,7 @@ does not offer.
 
 **Logins (AMENDED 2026-12-24, #1605).** A run that started on a login gains `logins`: `[{ provider, id, why }]`, one row for each
 provider the job may call that had one, `why` as in `INT-JOB-LOGINS-KEY`. Rebuilt by `recordedLogins` or left out whole. Additive,
-no version moves.
+no version moves. **AMENDED 2026-12-30 (#1778)**: a row may hold `how`, as in `INT-JOB-LOGINS-KEY`, where the login was one of several. One that is not that shape is left out, and the row stays.
 
 **Resident segments (AMENDED 2026-11-29, #1136, LANDED 2026-11-29 but for `hold` and the renewal and withdrawal rows,
 LANDED 2026-11-30 with them: `closeSegment` in `worker/src/resident-supervisor.mjs`, `makeResidentCredentials` in
@@ -22719,6 +22720,8 @@ reader cannot drift on the key, a field, a reason or a bucket. The writer is `wo
                 job now, a word of `DEFER_CREDIT_WHYS`; `none` where the login has none
     payer       optional, on `subscription-quota` (issue #1606): `credit` where the run started on that credit and is held to it,
                 so that its plan having room again is not what ends the wait
+    passed      optional, on `subscription-quota` and `subscription-reserve` (issue #1778): the other logins the job could not start
+                on, `id|why|until` joined by `;`, at most 16, `why` a word of `DEFER_PASSED_WHYS`, `until` epoch ms or `-`
     n           the writer's nonce, 16 hex characters; never returned by a reader
 ```
 
@@ -23771,6 +23774,9 @@ project's council was asked about.
   carries what was chosen for its parent, the project's choice too, and a job that has the field and whose parent, or the run it goes on
   with, has no pin is refused.
 - **`allowed`** (AMENDED 2026-12-30, #1778): `{ "<provider>": [id, ...] }`, which logins the run was held to, for each provider it was held at. A record with it has `v` 2, which an earlier worker leaves waiting; one without it stays 1.
+- **`prefer`** and **`how`** (NEW 2026-12-30, #1778): `{ "<provider>": "room" }` for each provider whose group goes by room, which a chained job takes over, and `{ "<provider>": { "by": "room" | "hours" | "order" | "kept", "passed": [{ "id", "why", "until"? }] } }`,
+  at most 16 each (`LOGIN_PASSED_MAX`), `until` within `DEFER_TIME_MAX_MS`, `why` one of `full`, `less-room`, `as-much`, `later`, `reserve`, `cooling`, `signed-out`, `not-known`, `not-listed` and `not-allowed` (`LOGIN_PASSED`). `hours` stands only for the login the hours put first, and `kept` for one a job was moved to for its room and stays on.
+  A machine that takes a moved job over keeps the words of the one that moved it. `prefer` stands only at `v` 2. Neither moves `v`. `moved` may hold `room: true`, on a job that is on that login for its room.
 - **`fresh`** (NEW 2026-12-30, #1778): `true`, on new work whose container was never seen to start. Its login stands only while its project and automation allow it, and else the choice is made again. It moves no `v`: an earlier worker keeps to the login the record names.
 - **`onlyLoginsAsked`** in job data (version 35): `run.onlyLogins` as it was when the job was queued. Like `loginsAsked` it chooses nothing and allows nothing: the pickup reads the files. An older worker leaves the job alone. A chained child carries `true` for each
   provider its parent was held at, and takes the logins from its parent's record.
@@ -26721,3 +26727,4 @@ exposition format (issue #1312), printed, or written to one file. **LANDED 2026-
 | 2026-12-30 (#1737, #1738, #1761: a wait's holder, a branch's newest pull request, the numbers of a resident's inbox) | **`INT-WAIT-PROFILES-CONTRACT` AMENDED**: `wait:key:<dedupId>` names the queue of a holder on a machine's own queue, and `wait:job:<id>` gains `leaseQueue`. **`INT-WORK-RECORD` CORRECTED**, Forgejo's reads: of two pull requests that ended, the lookup by base and head answers the oldest. **`INT-RESIDENT-RUNTIME-CONTRACT` AMENDED**: NEW `resident:inbox-seq:<name>`. **`INT-STEER-INBOX-CONTRACT` AMENDED**: a resident's numbers are taken in Valkey first. UNCHANGED, checked: `INT-DEFERRED-START`, whose lease named its queue already. |
 | 2026-12-30 (#1792, what people said on a task) | **NEW `INT-WORK-SAID`**, a bullet of the work record: `work:sd:<item>`, when an item was opened and its newest five replies, for an operator's own page of it. `itemStateOf` and the pull request reads answer `openedAt` and `said`. No version moves. |
 | 2026-12-30 (#1778, only this login) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `run.onlyLogins` at 28, and `loginGroups`. **`INT-PROJECTS-FILE-CONTRACT` AMENDED**: `onlyLogins` at 9. **`INT-JOB-LOGINS-KEY` AMENDED**: `allowed` at `v` 2, `onlyLoginsAsked` at job data 35. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: the reasons `login-not-allowed` and `login-group-unknown`. UNCHANGED, checked: `INT-RESIDENTS-BLOCK`, `INT-AUTH-CONNECTIONS-FILE-CONTRACT`. |
+| 2026-12-30 (#1778, the login with the most room) | **`INT-TRIGGERS-FILE-CONTRACT` AMENDED**: `prefer` and `hours` of a group in `loginGroups`. **`INT-JOB-LOGINS-KEY` AMENDED**: `prefer`, `how` and `moved.room`, at the same `v`. **`INT-DEFER-REASON-KEY` AMENDED**: `passed`. **`INT-RUN-HISTORY-FILE-CONTRACT` AMENDED**: `how` in a row of `logins`. No version moves. |

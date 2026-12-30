@@ -46,7 +46,7 @@ function snapshotOf(more = {}) {
 }
 const LABEL = { on: { type: "label", any: ["pi:frontend"] }, run: { kind: "github", flow: "fix", maxCostUsd: "2.00", maxTurns: 60 } };
 const NIGHTLY = { on: { type: "cron", id: "tidy", pattern: "0 3 * * *" }, run: { kind: "local", folder: "/srv/site", flow: "tidy", task: "Tidy" } };
-const factsOf = (trigger, { snapshot = {}, env = ENV, ...more } = {}) => appliesFacts({ triggersPath: "/d/triggers.json", fs: { readFileSync: () => JSON.stringify({ version: more.version ?? 20, triggers: [trigger].flat(), ...(more.modelRoles ? { modelRoles: more.modelRoles } : {}) }) }, env, snapshot: snapshot === null ? null : snapshotOf(snapshot), now: NOW, ...(more.endpoints ? { endpoints: more.endpoints } : {}) });
+const factsOf = (trigger, { snapshot = {}, env = ENV, ...more } = {}) => appliesFacts({ triggersPath: "/d/triggers.json", fs: { readFileSync: () => JSON.stringify({ version: more.version ?? 20, triggers: [trigger].flat(), ...(more.modelRoles ? { modelRoles: more.modelRoles } : {}), ...(more.loginGroups ? { loginGroups: more.loginGroups } : {}) }) }, env, snapshot: snapshot === null ? null : snapshotOf(snapshot), now: NOW, ...(more.endpoints ? { endpoints: more.endpoints } : {}) });
 const EVENT = { kind: "github", repo: "acme/web", type: "issue", number: 41, matched: { index: 0, type: "label" }, flow: "fix" };
 const READS = { canary: false, cooldowns: new Map(), loginCooldowns: new Map(), locks: new Map(), windows: [{ jobId: null, leftMs: -2 }] };
 /** The answer for one trigger; a model's cooldown the case does not name was read and is none. */
@@ -259,6 +259,31 @@ test("a run is judged by the login its automation or its project chose, not by t
   const gone = await at(claude({ anthropic: "gone" }));
   assert.notEqual(gone.verdict, "clear", "a login no machine keeps never reads as the default's");
   assert.deepEqual(gone.plans, []);
+});
+
+test("a group that goes by room or by the hour says which login it is and why, and by its order says nothing more (#1778)", async () => {
+  const row = plan().connections[0], used = (usedPercent) => ({ ...USAGE, windows: [{ id: "w", observedAt: NOW, window: "five-hour", scope: "account", usedPercent, resetAt: NOW + HOUR, state: "available" }] });
+  const next = { anthropic: ["max", "two"] }, logins = { max: { provider: "anthropic", ownerHost: "mini1" }, two: { provider: "anthropic", ownerHost: "mini1" } };
+  const status = (max, two) => ({ ...plan(), connections: [{ ...row, quota: max }, { ...row, id: "two", active: false, quota: two }], hosts: { mini1: { bound: { anthropic: { id: "max", ownerHost: "mini1" } }, logins, next } } });
+  const held = { ...LABEL, run: { ...LABEL.run, provider: "anthropic", model: "claude-sonnet-5-5", models: ["anthropic/claude-sonnet-5-5"], onlyLogins: { anthropic: "both" } } };
+  const at = async (group, max, two) => {
+    const view = await judge(held, { version: 28, loginGroups: { both: { provider: "anthropic", logins: ["max", "two"], ...group } }, snapshot: { hostBudgets: [{ ...HOST, caps: [...HOST.caps, "a:anthropic:max", "a:anthropic:two"], triggersVersion: "28", jobDataVersion: "35" }], subscriptionAuth: status(max, two) } });
+    return [view.plans.map((p) => p.id), rowOf(view, "drawn").says];
+  };
+  assert.deepEqual(await at({ prefer: "room" }, used(70), used(20)), [["two"], "anthropic/claude-sonnet-5-5, on two, which has the most room now: max has less room"]);
+  assert.deepEqual(await at({}, used(70), used(20)), [["max"], "anthropic/claude-sonnet-5-5, on max"]);
+  assert.deepEqual(await at({ prefer: "room" }, used(70), { ...USAGE, windows: [] }), [["max"], "anthropic/claude-sonnet-5-5, on max: two does not say how much it has left"], "one that does not say leaves them in their order");
+  assert.deepEqual(await at({ hours: [{ from: "00:00", to: "23:59", first: "two" }] }, used(20), used(20)), [["two"], "anthropic/claude-sonnet-5-5, on two, which its group puts first at this hour"]);
+  // The hours put the other one first, and that one is full: they are not why it is this one.
+  const full = { ...used(100), state: "exhausted", until: NOW + HOUR, windows: used(100).windows.map((one) => ({ ...one, state: "exhausted" })) };
+  assert.match((await at({ hours: [{ from: "00:00", to: "23:59", first: "two" }] }, used(20), full))[1], /, on max: two is full/);
+  // A job on a pull request that goes on with its conversation is moved by no list, so its room is not compared either.
+  const resumes = async (on) => { const view = await judge({ on, run: { ...held.run, resume: true } }, { version: 28, loginGroups: { both: { provider: "anthropic", logins: ["max", "two"], prefer: "room" } }, snapshot: { hostBudgets: [{ ...HOST, caps: [...HOST.caps, "a:anthropic:max", "a:anthropic:two"], triggersVersion: "28", jobDataVersion: "35" }], subscriptionAuth: status(used(70), used(20)) } }); return [view.plans.map((p) => p.id), rowOf(view, "drawn")?.says]; };
+  assert.deepEqual(await resumes({ type: "pull_request", action: ["synchronize"] }), [["max"], "anthropic/claude-sonnet-5-5, on max"]);
+  assert.deepEqual((await resumes(LABEL.on))[0], ["two"], "for an issue the move is taken back only where there is a conversation");
+  delete next.anthropic;
+  assert.deepEqual(await at({ prefer: "room" }, used(70), used(20)), [["max"], "anthropic/claude-sonnet-5-5, on max: two can't take over from it: no list of next logins has them together"], "why the most room changes nothing here");
+  assert.deepEqual([appliesForRole({ rows: [{ key: "drawn", says: "a model, on max: two is full", toAgent: "a model, on max", bounds: [], setIn: {} }] }, "agent").rows[0].says, appliesForRole({ rows: [{ key: "drawn", says: "a model, on max: two is full", toAgent: "a model, on max", bounds: [], setIn: {} }] }, "viewer").rows[0]], ["a model, on max", { key: "drawn", group: undefined, name: undefined, says: "a model, on max: two is full", state: undefined, bounds: [], setIn: {} }]);
 });
 
 test("the quota this deployment keeps back holds a job, but not one that may use it", async () => {

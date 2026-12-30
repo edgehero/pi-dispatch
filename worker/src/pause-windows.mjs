@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { existsSync as fsExistsSync, readFileSync as fsReadFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
+import { DAY_MS, readHours, windowEndAt } from "./clock-windows.mjs";
 import { configError } from "./config.mjs";
 import { FORGE_KINDS, isForgeKind } from "./forges.mjs";
 import { heldDocument } from "./held-document.mjs";
@@ -117,26 +118,12 @@ export function pauseWindowsText(doc, windows, { table = PAUSE_WINDOW_FIELD_VERS
 	return `${JSON.stringify(out, null, 2)}\n`;
 }
 
-/**
- * The weekdays a window's `days` may name, Sunday-first to match JS getUTCDay() and the Intl weekday index used in
- * zonedParts(). A `days` entry is read by its first three letters, lowercased. EXPORTED for the version bolt (issue
- * #761): a form added here is one an older build refuses, so it needs a `PAUSE_WINDOW_VALUE_VERSIONS.days` rule.
- */
-export const DAYS = Object.freeze(["sun", "mon", "tue", "wed", "thu", "fri", "sat"]);
-const DAY_SET = new Set(DAYS);
+// The weekdays a window's `days` may name, and the clock itself. EXPORTED for the version bolt (issue #761): a form added to them is one an
+// older build refuses, so it needs a `PAUSE_WINDOW_VALUE_VERSIONS.days` rule.
+export { DAYS, windowEndAt, windowStartAfter } from "./clock-windows.mjs";
 
 function isNonEmptyString(value) {
 	return typeof value === "string" && value.trim() !== "";
-}
-
-/** "HH:MM" -> minutes since midnight in [0,1439]; throws `configError` on anything malformed. */
-function parseHHMM(value, label, at, path) {
-	const m = isNonEmptyString(value) ? /^([0-9]{1,2}):([0-9]{2})$/.exec(value.trim()) : null;
-	if (!m) throw configError(`${at}: ${label} must be "HH:MM": ${JSON.stringify(value)} (${path})`);
-	const h = Number(m[1]);
-	const min = Number(m[2]);
-	if (h > 23 || min > 59) throw configError(`${at}: ${label} out of range 00:00-23:59: ${JSON.stringify(value)} (${path})`);
-	return h * 60 + min;
 }
 
 /** Validate a "YYYY-MM-DD" calendar date; throws `configError` when malformed. */
@@ -146,16 +133,6 @@ function assertDate(value, label, at, path) {
 	const d = m && Number(m[3]);
 	if (!m || mo < 1 || mo > 12 || d < 1 || d > 31) {
 		throw configError(`${at}: ${label} must be "YYYY-MM-DD": ${JSON.stringify(value)} (${path})`);
-	}
-}
-
-/** Confirm an IANA zone by constructing a formatter (throws for an unknown zone); returns the zone. */
-function validateTz(tz, at, path) {
-	try {
-		new Intl.DateTimeFormat("en-US", { timeZone: tz });
-		return tz;
-	} catch {
-		throw configError(`${at}: tz is not a valid IANA timezone: ${JSON.stringify(tz)} (${path})`);
 	}
 }
 
@@ -225,26 +202,7 @@ function normalizeWindow(w, index, path) {
 		if (parsed.type === "qualified") scope = `${parsed.kind}:${parsed.repo}`;
 	}
 
-	const fromMin = parseHHMM(w.from, "from", at, path);
-	const toMin = parseHHMM(w.to, "to", at, path);
-	// A from==to window would pause 24h forever and busy-defer; refuse it — remove the trigger instead.
-	if (fromMin === toMin) {
-		throw configError(`${at}: from and to must differ (a 24h pause is not expressible; remove the trigger): ${path}`);
-	}
-
-	const tz = w.tz === undefined ? "UTC" : validateTz(w.tz, at, path);
-
-	let days = null;
-	if (w.days !== undefined) {
-		if (!Array.isArray(w.days) || w.days.length === 0) {
-			throw configError(`${at}: days must be a non-empty array of weekday names (mon..sun): ${path}`);
-		}
-		days = w.days.map((d) => {
-			const key = String(d).trim().toLowerCase().slice(0, 3);
-			if (!DAY_SET.has(key)) throw configError(`${at}: unknown weekday ${JSON.stringify(d)} (use mon..sun): ${path}`);
-			return key;
-		});
-	}
+	const { fromMin, toMin, tz, days } = readHours(w, (what) => configError(`${at}: ${what} (${path})`));
 
 	let dateFrom = null;
 	let dateTo = null;
@@ -271,139 +229,6 @@ export function loadPauseWindows(config, { readFileSync = fsReadFileSync, exists
 }
 
 // ── the timezone-aware predicate ────────────────────────────────────────────────────────────────────────
-
-const WEEKDAY_INDEX = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-
-/** The wall-clock parts of instant `ms` in `tz`: `{ y, mo, d, hh, mi, dow }` (dow 0=Sun..6=Sat). */
-function zonedParts(tz, ms, formatters = null) {
-	const fmt = formatters?.get(tz) ?? new Intl.DateTimeFormat("en-US", {
-		timeZone: tz, hour12: false,
-		year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short",
-	});
-	if (formatters && !formatters.has(tz)) formatters.set(tz, fmt);
-	const p = {};
-	for (const part of fmt.formatToParts(new Date(ms))) p[part.type] = part.value;
-	let hh = Number(p.hour);
-	if (hh === 24) hh = 0; // some ICU builds render midnight as "24"
-	return { y: Number(p.year), mo: Number(p.month), d: Number(p.day), hh, mi: Number(p.minute), dow: WEEKDAY_INDEX[p.weekday] };
-}
-
-const MINUTE_MS = 60_000;
-const DAY_MS = 86_400_000;
-
-/**
- * Epoch ms for a wall-clock time `(y,mo,d,hh,mi)` in `tz`. One-pass offset correction: format the naive-UTC
- * guess back in `tz`, diff to recover the zone offset, subtract. An hour out near a clock change, so only `shiftDay`
- * asks it, for a noon; a window's end is `windowEndAt`'s own (issue #1587).
- */
-function wallToMs(tz, y, mo, d, hh, mi, formatters = null) {
-	const guess = Date.UTC(y, mo - 1, d, hh, mi);
-	const shown = zonedParts(tz, guess, formatters);
-	const shownAsUtc = Date.UTC(shown.y, shown.mo - 1, shown.d, shown.hh, shown.mi);
-	return guess - (shownAsUtc - guess);
-}
-
-/** The date `delta` days from `parts`' date, computed at local noon to dodge DST edges. Returns zoned parts. */
-function shiftDay(tz, parts, delta, formatters = null) {
-	const noon = wallToMs(tz, parts.y, parts.mo, parts.d, 12, 0, formatters);
-	return zonedParts(tz, noon + delta * 86400000, formatters);
-}
-
-function ymd(parts) {
-	return `${String(parts.y).padStart(4, "0")}-${String(parts.mo).padStart(2, "0")}-${String(parts.d).padStart(2, "0")}`;
-}
-
-/** Whether a window occurrence STARTING on `parts`' day is allowed by its `days` and `dateFrom`/`dateTo`. */
-function qualifies(w, parts) {
-	if (w.days && !w.days.includes(DAYS[parts.dow])) return false;
-	const date = ymd(parts);
-	if (w.dateFrom && date < w.dateFrom) return false;
-	if (w.dateTo && date > w.dateTo) return false;
-	return true;
-}
-
-/** Whether `w` is on where its zone's clock shows `p`: `now` for an occurrence that started today, `next` for one that ends the day after, else null. */
-function occurrenceAt(w, p, formatters) {
-	const nowMin = p.hh * 60 + p.mi;
-	if (w.fromMin < w.toMin) return nowMin >= w.fromMin && nowMin < w.toMin && qualifies(w, p) ? "now" : null;
-	// Overnight window (from > to): started tonight (>= from, today qualifies) -> ends tomorrow at `to`,
-	// or started last night (< to, yesterday qualified) -> ends today at `to`.
-	if (nowMin >= w.fromMin && qualifies(w, p)) return "next";
-	return nowMin < w.toMin && qualifies(w, shiftDay(w.tz, p, -1, formatters)) ? "now" : null;
-}
-
-/**
- * The end epoch ms of the pause `w` holds at `nowMs`, or null if `now` is not inside `w`: the first minute after `now` at which
- * the zone's clock shows a time outside the window (issue #1587). So on the night a clock changes, a `to` the clock skips ends
- * the window at the change, and a clock that goes back out of the window ends it there too, until it shows a time inside again.
- * Exported so the admin panel can mark a single window "currently paused, resumes in ..." without a synthetic job.
- * An optional caller-owned formatter cache lets a bounded calendar projection reuse clocks; the worker default
- * still constructs its clock per call, and both paths evaluate exactly the same wall-time rules.
- */
-export function windowEndAt(w, nowMs, formatters = null) {
-	const p = zonedParts(w.tz, nowMs, formatters);
-	const ends = occurrenceAt(w, p, formatters);
-	if (ends === null) return null;
-	const day = ends === "next" ? shiftDay(w.tz, p, 1, formatters) : p;
-	const shown = Date.UTC(day.y, day.mo - 1, day.d, Math.floor(w.toMin / 60), w.toMin % 60);
-	const minute = Math.floor(nowMs / MINUTE_MS) * MINUTE_MS;
-	const before = Date.UTC(p.y, p.mo - 1, p.d, p.hh, p.mi) - minute;
-	const end = shown - before;
-	if (offsetAt(w.tz, end, formatters) === before) return end;
-	// The clock changes on the way there: the window ends at the change if that takes the clock out of it, else where it ends as
-	// seen from the change.
-	const change = clockChangeIn(w.tz, minute, end, formatters);
-	return windowEndAt(w, change, formatters) ?? change;
-}
-
-/** What `tz`'s clock is ahead of UTC at the whole minute `ms`, in ms. */
-function offsetAt(tz, ms, formatters) {
-	const shown = zonedParts(tz, ms, formatters);
-	return Date.UTC(shown.y, shown.mo - 1, shown.d, shown.hh, shown.mi) - ms;
-}
-
-/** The minute `tz`'s clock changes in `(from, to]`, given that it does: whole minutes, a day or two apart. */
-function clockChangeIn(tz, from, to, formatters) {
-	const before = offsetAt(tz, from, formatters);
-	let low = from;
-	let high = to;
-	while (high - low > MINUTE_MS) {
-		const middle = low + Math.floor((high - low) / 2 / MINUTE_MS) * MINUTE_MS;
-		if (offsetAt(tz, middle, formatters) === before) low = middle;
-		else high = middle;
-	}
-	return high;
-}
-
-/**
- * When `w` next starts to hold jobs AFTER `nowMs`, in epoch ms, or null where it does not within `days` days of its own
- * zone. A window that is on at `nowMs` is not one: `pauseRunEnd` says when it ends.
- *
- * `windowEndAt` is what decides: an answer is a minute it holds a job at, right after one it does not, so the page and the
- * worker cannot name different times. Only where to ask is worked out here. A window starts where the clock shows its
- * `from`, which near a clock change may be at either offset, or at the change itself, where the clock skips over its `from`
- * or goes back into the window.
- */
-export function windowStartAfter(w, nowMs, { days = 8, formatters = null } = {}) {
-	const clocks = formatters ?? new Map();
-	const startsAt = (at) => at > nowMs && windowEndAt(w, at, clocks) !== null && windowEndAt(w, at - MINUTE_MS, clocks) === null;
-	const today = zonedParts(w.tz, nowMs, clocks);
-	let best = null;
-	let foundOn = null;
-	// From yesterday: far ahead of UTC a change early today is more than a day before today's own start.
-	for (let i = -1; i <= days; i++) {
-		// A change is looked for up to a day past the day's own start, so the day after a found one may still hold an earlier.
-		if (foundOn !== null && i > foundOn + 1) break;
-		const p = i === 0 ? today : shiftDay(w.tz, today, i, clocks);
-		const guess = Date.UTC(p.y, p.mo - 1, p.d, Math.floor(w.fromMin / 60), w.fromMin % 60);
-		const before = offsetAt(w.tz, guess - DAY_MS, clocks);
-		const after = offsetAt(w.tz, guess + DAY_MS, clocks);
-		const asked = before === after ? [guess - before] : [guess - before, guess - after, clockChangeIn(w.tz, guess - DAY_MS, guess + DAY_MS, clocks)];
-		for (const at of asked) if ((best === null || at < best) && startsAt(at)) best = at;
-		if (best !== null && foundOn === null) foundOn = i;
-	}
-	return best;
-}
 
 /** The most windows one pause is followed through (`pauseRunEnd`): far more than a week of windows written by hand meet. */
 const PAUSE_RUN_MAX = 100;

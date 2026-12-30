@@ -47,7 +47,7 @@ import { isModelPoolCheck, modelPoolCheckRefOf } from "./model-pool-checks.mjs";
 import { FIX_DRAFT_KIND, isDraftJob, isFixDraft } from "./fix-draft-ref.mjs";
 import { TASK_DRAFT_KIND, isTaskDraft } from "./task-draft-ref.mjs";
 import { LOGIN_ID_RE } from "./login-choice.mjs";
-import { LOGIN_WHYS } from "./login-pins.mjs";
+import { LOGIN_WHYS, parseHow } from "./login-pins.mjs";
 import { SUBSCRIPTION_ROUTE_PROVIDERS } from "./subscription-routes.mjs";
 import { recordedSkillSteps } from "./skill-steps.mjs";
 import { NEW_TASK_STARTED_BY, newTaskOfJob } from "./new-task-job.mjs";
@@ -449,7 +449,7 @@ export function modelRolesTelemetryOf(value) {
 	return { refusals };
 }
 /**
- * The logins a run was started on (issue #1605), `[{ provider, id, why }]`: the ids and who chose each (`LOGIN_WHYS`), rebuilt. An id
+ * The logins a run was started on (issue #1605), `[{ provider, id, why, how? }]`: the ids, who chose each (`LOGIN_WHYS`) and, where it was one of several, by what and why each other was passed over (issue #1778, `parseHow`), rebuilt. An id
  * names a login in a host's own file; its name, its plan and its account are never here. Null for anything else.
  */
 export function recordedLogins(value) {
@@ -458,7 +458,9 @@ export function recordedLogins(value) {
 	for (const row of value) {
 		if (row === null || typeof row !== "object" || !SUBSCRIPTION_ROUTE_PROVIDERS.includes(row.provider) || typeof row.id !== "string" || !LOGIN_ID_RE.test(row.id) || !LOGIN_WHYS.includes(row.why)) return null;
 		if (out.some((one) => one.provider === row.provider)) return null;
-		out.push({ provider: row.provider, id: row.id, why: row.why });
+		// One nobody can read is left out, and the login stays: who paid matters more than why.
+		const how = parseHow(row.how);
+		out.push({ provider: row.provider, id: row.id, why: row.why, ...(how === null ? {} : { how }) });
 	}
 	return out;
 }

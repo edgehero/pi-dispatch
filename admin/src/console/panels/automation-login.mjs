@@ -9,6 +9,7 @@
  */
 import { formatMicros } from "@edgehero/pi-dispatch/money";
 import { projectsOfEntry } from "../../login-holds.mjs";
+import { groupNames } from "../../login-how.mjs";
 import { creditMarkRefusal, leftOutLine, limitsAfter } from "../../login-plans.mjs";
 import { choiceParts, choiceWord, groupChoice } from "../../login-words.mjs";
 import { apartWords, automationOfRow, creditsUsed, loginReach, MODELS_UNREAD, pastPlanWords, runsNoModel, unsaidWords } from "../../login-reach.mjs";
@@ -54,7 +55,7 @@ function creditsOf(view, m, t) {
   const files = view.data?.snapshot?.projects, projects = Array.isArray(files?.projects) ? files.projects : files?.missing === true || files?.unset === true ? [] : null;
   // What the deployment runs on where the file names no model: only from a `.env` and settings that were read, or it stays not known.
   const editor = view.data?.triggerEditor, d = (editor?.settingsProblem ?? editor?.forgeProblem ?? null) === null ? editor?.defaults : null;
-  const deployment = typeof d?.provider === "string" ? { provider: d.provider, model: d.model, allowedModels: Array.isArray(d.models) ? d.models : null } : null;
+  const deployment = typeof d?.provider === "string" ? { provider: d.provider, model: d.model, allowedModels: Array.isArray(d.models) ? d.models : null, ...(editor.capUsd === undefined ? {} : { maxCostUsd: editor.capUsd }) } : null;
   const reach = loginReach({ status: view.data?.snapshot?.subscriptionAuth, ...automationOfRow(t), projects, deployment, groups: view.data?.snapshot?.triggers?.loginGroups ?? {} });
   if (reach === null) return null;
   const all = [...reach.credits, ...reach.extra], nameOne = (one) => ({ ...one, login: m.logins.find((l) => l.provider === one.provider && l.id === one.id && l.host === one.host) ?? { id: one.id, name: null, title: one.id }, twice: all.some((other) => other.id === one.id && other.host !== one.host) });
@@ -134,7 +135,7 @@ export function choiceOf(m, t, provider, { groups = {} } = {}) {
   const ids = [...new Set((p?.logins ?? []).map((l) => l.id))];
   const optionOf = (one) => { const title = titleNamed(m, provider, one), hosts = loginsNamed(m, provider, one).map((l) => l.host); return { value: one, label: `${title === one ? one : `${title}, ${one}`}${hosts.length > 1 ? `, on ${listed(hosts)}` : ""}` }; };
   const options = [{ value: "", label: "Same as everyone" }, ...ids.map(optionOf), ...(id !== "" && !known ? [{ value: id, label: `${id}, which ${m.partial ? "could not be read" : "no machine has"}` }] : [])];
-  const mine = Object.entries(groups).filter(([, group]) => group.provider === provider).map(([name, group]) => ({ value: groupChoice(name), label: `Group ${name}: ${group.logins.map((one) => titleNamed(m, provider, one)).join(", then ")}` }));
+  const mine = Object.entries(groups).filter(([, group]) => group.provider === provider).map(([name, group]) => ({ value: groupChoice(name), label: `Group ${name}: ${groupNames(group, group.logins.map((one) => titleNamed(m, provider, one)))}` }));
   // A group of a file nobody could read is not gone: its jobs wait for that file, and are not refused.
   const none = parts.group !== null && groupOf(groups, parts.group, provider) === null, unread = none && m.groupsUnread === true, gone = none && !unread;
   if (none) mine.push({ value: word, label: `Group ${parts.group}, which ${unread ? "could not be read" : "is not there"}` });

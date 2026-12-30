@@ -96,7 +96,7 @@ test("settings: a value rule stamps exactly the values that need it (a range a l
 const WINDOW = { scope: "*", from: "01:00", to: "02:00" };
 
 test("pause windows: PAUSE_WINDOW_FIELDS is exactly what the normalizer reads, and each listed field is read", () => {
-	const reads = [...new Set([...bodyOf(src("pause-windows.mjs"), "normalizeWindow").matchAll(/\bw\.(\w+)/g)].map((m) => m[1]))];
+	const reads = [...new Set([...`${bodyOf(src("pause-windows.mjs"), "normalizeWindow")}${bodyOf(src("clock-windows.mjs"), "readHours")}`.matchAll(/\bw\.(\w+)/g)].map((m) => m[1]))];
 	assert.deepEqual([...PAUSE_WINDOW_FIELDS].sort(), reads.sort());
 	assert.ok(Object.isFrozen(PAUSE_WINDOW_FIELDS));
 	const bad = { scope: "", from: "25:00", to: "x", tz: "Mars/Olympus", days: [], dateFrom: "soon", dateTo: "later" };

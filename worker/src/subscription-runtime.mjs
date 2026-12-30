@@ -44,6 +44,16 @@ export function quotaReserveBlock(status, percent, at) {
 }
 
 /**
+ * How much of a plan is left for new work (issue #1778), in percent of its tightest limit that counts for the route, the part its owner keeps back (`percent`)
+ * taken off, 0 at the least. Null where it can't be compared: a limit nobody measured, a reading that is not new, or one whose limit began again since.
+ */
+export function roomLeft(status, percent, at) {
+	if (!Array.isArray(status?.windows) || status.windows.length === 0 || status.fresh !== true) return null;
+	if (!status.windows.every((row) => typeof row?.usedPercent === "number" && (row.resetAt === null || row.resetAt > at))) return null;
+	return Math.max(0, (Number.isInteger(percent) ? percent : 100) - Math.max(...status.windows.map((row) => row.usedPercent)));
+}
+
+/**
  * Whether an admission found the plan FULL: its own limit, read and standing, under the sign-in it was read for. The one meaning of the
  * word for the list of next logins (login-next.mjs) and for the credit that comes with a plan (issue #1606): not a plan that is not
  * read, not the part its owner keeps back, and not a retest that is due. Paid extra usage does not make it less full: that comes after both.
@@ -263,12 +273,16 @@ export function makeSubscriptionRuntime({ auth, quota, credits = null, now = Dat
 			// A WAIT, never a refusal: the window drops at its reset, and holding a job costs nothing, where refusing it
 			// would lose a delivery the owner wants run later. Its auxiliary attribution is the quota wait's, so a panel
 			// member held here never grants the selected root a fresh random draw.
+			let keptBack = null;
 			if (route.quota.reserve && quotaReservePercent !== null) {
 				const at = now();
 				const held = quotaReserveBlock(available.status, quotaReservePercent, at);
-				if (held !== null && (await reserveGranted(job)) !== true) return withRoot({ ok: false, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-reserve", until: held.resetAt === null ? at + QUOTA_RESERVE_RECHECK_MS : Math.min(held.resetAt, at + QUOTA_RESERVE_RECHECK_MS), resetAt: held.resetAt, status: available.status, connection: row.connectionId ?? null });
+				// Asked of a login below its reserve too: how much is left (`room`) is compared with one above it.
+				const granted = (held !== null || roomLeft(available.status, null, at) !== null) && (await reserveGranted(job)) === true;
+				if (!granted) keptBack = quotaReservePercent;
+				if (held !== null && !granted) return withRoot({ ok: false, managed: true, ...(job.auxiliaryModels === undefined ? {} : { auxiliary: !primary }), wait: "subscription-reserve", until: held.resetAt === null ? at + QUOTA_RESERVE_RECHECK_MS : Math.min(held.resetAt, at + QUOTA_RESERVE_RECHECK_MS), resetAt: held.resetAt, status: available.status, connection: row.connectionId ?? null });
 			}
-			if (!managed.some((entry) => entry.provider === row.provider)) managed.push({ ...row, needsUsage, ...(available.reason === "subscription-trial" ? { trial: true } : paid && available.status?.state === "exhausted" ? { onExtraUsage: true, planUntil: available.status.until ?? null } : {}) });
+			if (!managed.some((entry) => entry.provider === row.provider)) managed.push({ ...row, needsUsage, room: route.quota.usage ? roomLeft(available.status, keptBack, now()) : null, ...(available.reason === "subscription-trial" ? { trial: true } : paid && available.status?.state === "exhausted" ? { onExtraUsage: true, planUntil: available.status.until ?? null } : {}) });
 		}
 		const rootSubscriptions = managed.filter(row => subscriptionRoutes(job).some(ref => ref.provider === row.provider && !auxiliaryRoute(job, ref)));
 		if (rootSubscriptions.length && unmanaged) return withRoot({ ok: false, managed: true, reason: "auth-mixed-billing" });
