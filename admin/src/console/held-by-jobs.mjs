@@ -87,15 +87,23 @@ function dueOf(trigger, snapshot) {
     bundleUnread: trigger.secretBundle !== false && (snapshot?.secretBundles === undefined ? (snapshot?.triggers?.secretBundles?.length ?? 0) > 0 : unread && snapshot.secretBundles !== null), provider: trigger.provider ?? snapshot?.settings?.overlay?.provider ?? null,
     noForge: local && trigger.github !== true, names: Number.isSafeInteger(trigger.secrets) ? trigger.secrets : 0,
     profile: typeof trigger.secretsProfile === "string" ? trigger.secretsProfile : null, bundle: bundle?.id && !bundle.optedOut ? bundle.id : null,
+    // An event's repository decides the project, so before one there is only which bundles it can be (issue #1742).
+    maybe: unread || trigger.secretBundle === false || !Array.isArray(bundle?.maybe) ? [] : bundle.maybe,
   };
 }
 
+/** The bundles a job can get by the repository of its event, in words: the first few by name. */
+const BUNDLES_NAMED = 3;
+const maybeBundle = (ids) => (ids.length === 1 ? `the bundle ${ids[0]}, if the repository is in its project`
+  : `the bundle of its repository's project, if it has one: ${ids.length <= BUNDLES_NAMED ? `${ids.slice(0, -1).join(", ")} or ${ids.at(-1)}` : `${ids.slice(0, BUNDLES_NAMED).join(", ")} or ${plural(ids.length - BUNDLES_NAMED, "other")}`}`);
+
 /** `{ model, forge, secrets }`, each a sentence, or null for all where no live machine is known that could run it. */
 export function jobsHold(trigger, snapshot) {
-  const { hosts, optedOut, provider, noForge, names, profile, bundle, bundleUnread } = dueOf(trigger, snapshot);
+  const { hosts, optedOut, provider, noForge, names, profile, bundle, maybe, bundleUnread } = dueOf(trigger, snapshot);
   const secrets = [
     names > 0 ? `${plural(names, "secret")} of its own${profile === null ? "" : `, through ${profile}`}` : null,
     bundle === null ? null : `the bundle ${bundle} of its project`,
+    maybe.length === 0 ? null : maybeBundle(maybe),
     bundleUnread ? (names > 0 ? "maybe a bundle of its project, which could not be read" : "not known: the projects file could not be read, and its project may have a bundle") : null,
   ].filter((part) => part !== null);
   return {
@@ -161,12 +169,12 @@ export function keyHeldAt(trigger, snapshot) {
 }
 export function jobsHoldShort(trigger, snapshot) {
   const nobody = { ...NOBODY, text: nobodyRuns(snapshot) };
-  const { hosts, optedOut, provider, noForge, names, profile, bundle, bundleUnread } = dueOf(trigger, snapshot);
+  const { hosts, optedOut, provider, noForge, names, profile, bundle, maybe, bundleUnread } = dueOf(trigger, snapshot);
   const nothing = { tone: "none", title: "none", text: null };
   const through = [profile === null || names === 0 ? null : `through ${profile}`, bundle === null ? null : names === 0 ? "of its project" : `and the bundle ${bundle}`].filter((part) => part !== null);
   return {
     model: hosts.length === 0 ? nobody : worst(hosts.map(({ row, backend }) => ({ name: row.name, ...modelShort(row, { provider, backend, optedOut }) }))),
     forge: noForge ? nothing : hosts.length === 0 ? nobody : worst(hosts.map(({ row, backend }) => ({ name: row.name, ...forgeShort(row, trigger, backend) }))),
-    secrets: trigger.credentialsHeld === true ? HELD_BACK : bundleUnread ? { tone: "unknown", title: names > 0 ? `${names}, maybe more` : "not known", text: "its project may have a bundle" } : names === 0 && bundle === null ? nothing : { tone: "ends", title: names > 0 ? String(names) : `the bundle ${bundle}`, text: through.length === 0 ? "of its own" : through.join(" ") },
+    secrets: trigger.credentialsHeld === true ? HELD_BACK : bundleUnread ? { tone: "unknown", title: names > 0 ? `${names}, maybe more` : "not known", text: "its project may have a bundle" } : maybe.length > 0 ? { tone: "ends", title: names > 0 ? `${names}, maybe more` : "maybe a bundle", text: "by the project of its repository" } : names === 0 && bundle === null ? nothing : { tone: "ends", title: names > 0 ? String(names) : `the bundle ${bundle}`, text: through.length === 0 ? "of its own" : through.join(" ") },
   };
 }

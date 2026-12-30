@@ -153,8 +153,6 @@ export const SPEND_CSS = `
 .rls .mx1 { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 16px; width: 100%; }
 .rls .mx1 > :first-child { width: 100%; max-width: none; }
 .setl + .sets { margin-top: 12px; }
-#p-wspc-state .banner__act { flex-wrap: wrap; }  /* two counters that were lost are two buttons, wider than a phone */
-#p-wspc-state .banner__act:has(> :nth-child(2)) { grid-column: 1 / -1; }  /* and they stand under what they are about, which else has no width left */
 @media (max-width: 760px) {
   .cnr li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .rls li { grid-template-columns: minmax(0, 1fr) auto; }

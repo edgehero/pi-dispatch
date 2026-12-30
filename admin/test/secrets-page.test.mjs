@@ -158,6 +158,9 @@ test("Role separation, trigger/project/run links and bundle facts are server-sid
     assert.equal(parseDocument(String(page({ title: "Secrets", name: "secrets", body: html`${secretsProfiles(ctxOf(v, role, readOnly))}${secretsBundles(ctxOf(v, role, readOnly))}${secretsAdd(ctxOf(v, role, readOnly))}${secretsHelp()}` }))).querySelectorAll("form").length, 0);
     assert.match(rendered, /MANAGER_VARIABLE_CANARY/);
     assert.match(rendered, /What a run gets/);
+    // Issue #1772: the way to a value, and never to a form that is empty for them.
+    assert.doesNotMatch(rendered, /change=/);
+    assert.match(rendered, /href="\/settings\/defaults#p-wdfc-xall">PI_SECRET_PROFILES in Settings/);
   }
 });
 

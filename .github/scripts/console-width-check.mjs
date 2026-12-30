@@ -34,6 +34,7 @@
  *   - every `PAGES` name has a golden for each role;
  *   - a calm page (issue #1675, `<main class="calm">`) keeps to `CALM`: its words, its panels and where it ends, here and
  *     at `CALM_WIDTH` too, in every state it has a golden of (`calmProblems`);
+ *   - a banner is at most `BANNER_HIGH` high above a phone's width, and the pages of `EXTRA_WIDTHS` run at theirs too;
  *   - the window is a phone's: the emulation is read back from the page (`EMULATION_PROBE`), since nothing that SETS
  *     it can say whether DevTools applied it.
  * A width failure names the page, role, theme, the outermost offending elements (widest first) and the platform font
@@ -200,6 +201,17 @@ export const CONFIG_DETAIL_WIDTHS = Object.freeze([320, 375, 390, 759, 760, 761,
  */
 export const CALM = Object.freeze({ words: 330, panels: 7, wide: 2000, phone: 2900 });
 export const CALM_WIDTH = 1440;
+/** Pages that were wrong at a width no other page's runs have, each with those: a restart's banner whose text had no width left (#1771), and a list's head past the narrowest phone (#1786). */
+export const EXTRA_WIDTHS = Object.freeze({
+	"panels.restart-needed.operator": Object.freeze([1024, 1280]),
+	"panels.network-lists-unread.operator": Object.freeze([320]), "panels.network-list-gone.operator": Object.freeze([320]),
+});
+/** The most pixels a banner may be high above a phone's width (#1771): past it, its buttons took the width of its text. */
+export const BANNER_HIGH = 300;
+export function bannerProblems(banners, { mobile = false } = {}) {
+	if (!Array.isArray(banners)) return ["the page's banners were not measured"];
+	return mobile ? [] : banners.filter((b) => b.height > BANNER_HIGH).map((b) => `the banner "${b.text}" is ${b.height} px high, of at most ${BANNER_HIGH}: buttons that do not fit beside its text stand under it`);
+}
 /** The pages that may be longer, each with what it may be: the List, whose content is a line for each task, and two whose words a test wrote as long as they can be. The fonts of GitHub's machine are wider than a Mac's, so each has room for some lines more. */
 export const CALM_MORE = Object.freeze({
 	"panels.tasks-list.operator": Object.freeze({ words: 420 }), "panels.tasks-todo-list.operator": Object.freeze({ words: 420 }),
@@ -593,6 +605,7 @@ export function planRuns(docs) {
 	for (const doc of docs) for (const theme of THEMES) {
 		if (theme === THEMES[0] && isCalm(doc) && !CONFIG_DETAIL_PAGES.includes(doc.page)) runs.push({ key: `${doc.id} ${theme} ${CALM_WIDTH}`, doc, width: CALM_WIDTH, emulated: theme, forced: null, expect: theme, label: `${theme}-${CALM_WIDTH}` });
 		runs.push({ key: `${doc.id} ${theme}`, doc, emulated: theme, forced: null, expect: theme, label: theme });
+		if (theme === THEMES[0]) for (const width of Object.hasOwn(EXTRA_WIDTHS, doc.id) ? EXTRA_WIDTHS[doc.id] : []) runs.push({ key: `${doc.id} ${theme} ${width}`, doc, width, emulated: theme, forced: null, expect: theme, label: `${theme}-${width}` });
 		if (CONFIG_DETAIL_PAGES.includes(doc.page) || /^panels\.project-not-found\./.test(doc.id)) for (const width of CONFIG_DETAIL_WIDTHS) {
 			if (width === VIEWPORT.width) continue;
 			runs.push({ key: `${doc.id} ${theme} ${width}`, doc, width, emulated: theme, forced: null, expect: theme, label: `${theme}-${width}` });
@@ -1175,7 +1188,7 @@ export const UNSETTLED_NOTE = "the page did not settle within 1.5 s (its fonts, 
  * phone at and below the card breakpoint, desktop above it) and `settled`. Returns `{ failures, notes, width }`.
  */
 export function runVerdict({ id = "", csp, errors = [], canvas, want, expect, measured, emulation, settled = true, width = VIEWPORT.width, mobile = width <= PHONE_MAX }) {
-	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile })];
+	const failures = [...cspFailures(csp), ...updateActionProblems(measured.updateActions), ...emulationProblems(emulation, mobile), ...projectChartTextProblems(measured.projectCharts), ...stackedLabelProblems(measured.stackedLabels), ...calmProblems(measured.calm, { id, mobile }), ...bannerProblems(measured.banners, { mobile })];
 	const notes = [];
 	if (!settled) notes.push(UNSETTLED_NOTE);
 	for (const e of errors) notes.push(`page error: ${e}`);
@@ -1789,7 +1802,8 @@ export function measureSource(width, slack) {
 		panels: [...main.querySelectorAll("section[data-panel]")].filter((el) => el.id !== "p-wprc-view" && el.getClientRects().length > 0 && el.innerText.trim() !== "" && el.querySelector(":scope > form.nxt-w") === null).length,
 		end: Math.round(main.getBoundingClientRect().bottom + scrollY - [...main.querySelectorAll("[data-full], #p-wprc-view")].reduce((sum, el) => sum + el.getBoundingClientRect().height, 0)),
 	};
-	return { updateActions, calm, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
+	const banners = [...document.querySelectorAll(".banner")].filter((el) => el.getClientRects().length > 0).map((el) => ({ height: Math.round(el.getBoundingClientRect().height), text: el.innerText.trim().slice(0, 40) }));
+	return { updateActions, calm, banners, scrollWidth: se.scrollWidth, clientWidth: document.documentElement.clientWidth, elements, projectCharts, stackedLabels };
 })()`;
 }
 

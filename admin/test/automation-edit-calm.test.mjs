@@ -283,6 +283,28 @@ test("a field whose form is its JSON starts as the file has it, for an operator 
   assert.match(lineOf(String(editDoes(view({ onlyWhenOff: '{"source":"web-health"}' }))), "target"), /value="\{(?:&quot;|&#34;)source/);
 });
 
+test("issue #1773: Keys counts a key and a key file once each, on a row the triggers file's own read makes", async () => {
+  const own = (over) => ({ ...KINDS.label, run: github({ secretsProfile: "ci", ...over }) });
+  const ref = "op://a/b/c";
+  const [file, both, keys] = await pages([own({ secretFiles: { A_FILE: ref } }), own({ secrets: { A: ref, B: ref }, secretFiles: { C_FILE: ref } }), own({ secrets: { A: ref } })]);
+  assert.match(lineOf(file, "keys"), /<b data-setting-value>1 of its own/);
+  assert.match(lineOf(both, "keys"), /<b data-setting-value>3 of its own/);
+  assert.match(lineOf(keys, "keys"), /<b data-setting-value>1 of its own/);
+});
+
+test("issue #1773: an agent's page does not answer for a raise or a wait that its read leaves out", async () => {
+  const entries = [{ ...KINDS.label, run: github({ gates: ["budget-raise"], gateTimeout: 3, gateBudgetRaiseUsd: "5", maxCostUsd: "1", resume: true, waitFor: [{ after: "2027-01-01T00:00:00.000Z" }, { profile: "jira" }] }) }, KINDS.label];
+  assert.equal(refusalOf(entries), null);
+  const [set, bare] = await pages(entries, { role: "agent" });
+  for (const page of [set, bare]) for (const id of ["raise", "waits"]) {
+    assert.match(lineOf(page, id), /not shown/, id);
+    assert.doesNotMatch(lineOf(page, id), /asks for none|undefined|nothing/, id);
+  }
+  const [mine] = await pages(entries, { role: "viewer" });
+  assert.match(lineOf(mine, "raise"), /up to \$5/);
+  assert.match(lineOf(mine, "waits"), /the check jira/);
+});
+
 test("an agent's read has no weights, so its own pool is counted and never drawn as equal shares", async () => {
   const { editModel } = await import("../src/console/panels/automation-edit-calm.mjs");
   const t = { type: "label", index: 0, any: ["pi:x"], forge: "github", flow: "fix", runKind: "github", modelSelection: { kind: "random", candidates: ["openai/gpt-5.5", "anthropic/claude-sonnet-5-5"] } };

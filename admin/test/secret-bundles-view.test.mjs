@@ -130,6 +130,13 @@ test("secretBundlesView: where each profile is declared, the project, the opted-
   assert.equal(triggerBundleOf({ index: 2 }, v), null, "a webhook trigger belongs to no project");
   assert.deepEqual(triggerBundleOf({ index: 3 }, v), { id: null, optedOut: true });
   assert.equal(triggerBundleOf({ index: 4 }, v), null, "a folder in no bundled project");
+  // Issue #1742: a webhook trigger can get the bundle of each project with a repository on its forge, and not a folder's or a project's that is not there.
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => v.byIndex[i].maybe), [undefined, undefined, ["web"], undefined, undefined]);
+  // What the worker never gives one: a watch rule's job, a resumable run, and any job where no projects file puts a repository in a project.
+  const label = { type: "label", flow: "fix" }, held = { secretBundles: [{ id: "vault", project: "web", profile: "op", forkReviews: false, endpoints: [] }], triggers: [{ index: 0, ...label }, { index: 1, type: "watch", forge: null, folder: "/srv/other", flow: "fix" }, { index: 2, ...label, resume: true }] };
+  const maybe = (projects) => { const got = secretBundlesView({ triggers: held, projects }); return [0, 1, 2].map((i) => got.byIndex[i].maybe); };
+  assert.deepEqual(maybe({ projects: [{ id: "web", members: ["github:acme/web"] }] }), [["vault"], undefined, undefined]);
+  for (const projects of [{ unset: true }, { missing: true }, { projects: [] }, null]) assert.deepEqual(maybe(projects), [undefined, undefined, undefined]);
   // An opt-out on a cron trigger outside every bundled project opts out of nothing, so nothing is said (review L5).
   const lone = secretBundlesView({ triggers: { triggers: [{ type: "cron", id: "lone", folder: "/srv/elsewhere", index: 0, secretBundle: false }], secretBundles: [{ id: "shop", project: "shop", profile: "p", forkReviews: false, endpoints: [] }] }, projects: { projects: [{ id: "shop", members: ["/srv/shop"] }] } });
   assert.equal(triggerBundleOf({ index: 0 }, lone), null);

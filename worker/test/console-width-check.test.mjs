@@ -100,7 +100,11 @@ import {
 	CALM_MORE,
 	CALM_SHEETS,
 	CALM_WIDTH,
+	bannerProblems,
+	measureSource,
+	BANNER_HIGH,
 	calmProblems,
+	EXTRA_WIDTHS,
 	planShellRuns,
 	ratchetVerdict,
 	readGoldens,
@@ -320,7 +324,7 @@ test("the window's emulation is read back from the page, not trusted from the ca
 });
 
 test("one golden run: a CSP violation, a probe that never ran and the wrong --canvas each fail it; page errors are notes", () => {
-	const measured = { scrollWidth: 375, clientWidth: 375, elements: [] };
+	const measured = { scrollWidth: 375, clientWidth: 375, elements: [], banners: [] };
 	const base = { csp: [], errors: [], canvas: " #EDEEEC ", want: "#edeeec", expect: "light", measured, emulation: PHONE };
 	const clean = runVerdict(base);
 	assert.deepEqual([clean.failures, clean.notes, clean.width.ok], [[], [], true], "the computed value is compared trimmed and in lower case");
@@ -854,6 +858,24 @@ test("forced themes carry exactly the head page() draws for the theme: data-them
 	assert.throws(() => planRuns([{ id: "login" }]), /no golden overview\.operator\.html/);
 });
 
+test("a banner above a phone's width is at most 300 px high, and the pages that were wrong at a width of their own run at it (issues #1771 and #1786)", () => {
+	assert.deepEqual(bannerProblems([{ height: BANNER_HIGH, text: "ok" }]), []);
+	assert.match(bannerProblems([{ height: 2480, text: "This console needs a restart" }])[0], /"This console needs a restart" is 2480 px high, of at most 300/);
+	assert.deepEqual(bannerProblems([{ height: 392, text: "x" }], { mobile: true }), [], "a phone's may be longer");
+	assert.deepEqual(bannerProblems(undefined), ["the page's banners were not measured"], "a measurement that got lost is no page without a banner");
+	assert.match(measureSource(1024), /querySelectorAll\("\.banner"\)/);
+	// And the run's verdict holds a page to it.
+	const run = (width, banners) => runVerdict({ csp: [], errors: [], canvas: "#edeeec", want: "#edeeec", expect: "light", width, emulation: desk(width), measured: { scrollWidth: width, clientWidth: width, elements: [], banners } }).failures;
+	assert.deepEqual(run(1024, [{ height: 192, text: "x" }]), []);
+	assert.match(run(1024, [{ height: 2480, text: "x" }]).join(), /2480 px high/);
+	const docs = [{ id: FORCED_DOC }, ...Object.keys(EXTRA_WIDTHS).map((id) => ({ id }))], runs = planRuns(docs);
+	for (const [id, widths] of Object.entries(EXTRA_WIDTHS)) {
+		assert.ok(existsSync(new URL(`../../admin/test/fixtures/console/${id.replace(/^panels\./, "panels/")}.html`, import.meta.url)), `${id} is a page that is there`);
+		assert.deepEqual(runs.filter((r) => r.doc.id === id && r.width !== undefined).map((r) => r.width), [...widths], id);
+	}
+	assert.equal(new Set(runs.map((r) => r.key)).size, runs.length);
+});
+
 test("a calm page is held to its words, cards and length at a phone's width and a desktop's, and only the named ones may be longer (issue #1675)", () => {
 	const calm = { id: "panels.tasks-list.operator", page: "tasks", html: '<main id="main" class="wf-main calm" tabindex="-1">' };
 	const docs = [{ id: FORCED_DOC, page: "overview", html: '<main id="main" class="wf-main" tabindex="-1">' }, calm, { ...calm, id: "panels.project-x.operator", page: "project" }];
@@ -942,7 +964,7 @@ test("Connections' stacked labels have room for whole words even when narrow aut
 test("full-page width verdict uses its actual window and checks the actual phone or desktop emulation", () => {
 	for (const width of [390, 800, 1024, 1440]) {
 		const mobile = width <= PHONE_MAX;
-		const base = { width, csp: [], canvas: "#000000", want: "#000000", expect: "dark", measured: { scrollWidth: width, clientWidth: width, elements: [] }, emulation: mobile ? PHONE : desk(width) };
+		const base = { width, csp: [], canvas: "#000000", want: "#000000", expect: "dark", measured: { scrollWidth: width, clientWidth: width, elements: [], banners: [] }, emulation: mobile ? PHONE : desk(width) };
 		assert.deepEqual(runVerdict(base), { failures: [], notes: [], width: widthVerdict(base.measured, width) });
 		assert.equal(runVerdict({ ...base, measured: { ...base.measured, scrollWidth: width + 20 } }).width.ok, false, `${width}: the full page overflows`);
 		assert.ok(runVerdict({ ...base, emulation: mobile ? desk(width) : PHONE }).failures.length > 0, `${width}: wrong device mode fails`);
